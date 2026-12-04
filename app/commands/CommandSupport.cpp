@@ -6,6 +6,7 @@
 #include <exception>
 #include <functional>
 #include <limits>
+#include <utility>
 
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepAdaptor_Surface.hxx>
@@ -424,6 +425,69 @@ std::optional<Selection> pathItems(const QJsonValue& path, const CommandContext&
     return items;
   }
   return std::nullopt;
+}
+
+bool curvesOfSeveralSketches(const Selection& items) {
+  if (items.isEmpty()) {
+    return false;
+  }
+  for (const SelectionItem& item : items) {
+    if (item.kind != SelectKind::SketchCurve) {
+      return false;
+    }
+  }
+  return std::any_of(items.begin(), items.end(),
+                     [&items](const SelectionItem& item) { return item.owner != items.first().owner; });
+}
+
+QJsonArray profileCurvesOf(const Selection& curves, bool chain) {
+  QStringList sketches;
+  for (const SelectionItem& item : curves) {
+    if (item.kind == SelectKind::SketchCurve && !sketches.contains(item.owner)) {
+      sketches << item.owner;
+    }
+  }
+  QJsonArray entries;
+  for (const QString& sketch : std::as_const(sketches)) {
+    QJsonArray ids;
+    for (const SelectionItem& item : curves) {
+      if (item.kind == SelectKind::SketchCurve && item.owner == sketch) {
+        ids.append(item.name);
+      }
+    }
+    QJsonObject entry{{QStringLiteral("sketch"), sketch}, {QStringLiteral("curves"), ids}};
+    if (chain) {
+      entry.insert(QStringLiteral("chain"), true);
+    }
+    entries.append(entry);
+  }
+  return entries;
+}
+
+std::optional<Selection> profileCurvesItems(const QJsonValue& entries, const CommandContext& context,
+                                            bool* chain) {
+  Selection items;
+  std::optional<bool> chained;
+  for (const QJsonValue& value : entries.toArray()) {
+    const QJsonObject entry = value.toObject();
+    const bool own = entry.value(QStringLiteral("chain")).toBool();
+    if (entry.contains(QStringLiteral("portions")) || (chained && *chained != own)) {
+      return std::nullopt;
+    }
+    chained = own;
+    const auto curves = pathItems(entry, context);
+    if (!curves) {
+      return std::nullopt;
+    }
+    items += *curves;
+  }
+  if (items.isEmpty()) {
+    return std::nullopt;
+  }
+  if (chain != nullptr) {
+    *chain = chained.value_or(false);
+  }
+  return items;
 }
 
 // ---------------------------------------------------------------------------

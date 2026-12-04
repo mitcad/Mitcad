@@ -769,8 +769,12 @@ void FloatingLayout::layoutCards() {
     if (!visible(entry) || entry.anchor != Anchor::Right) {
       continue;
     }
-    const int width = std::min(entry.sizing.width > 0 ? entry.sizing.width : 340,
-                               std::max(1, (view.width() - 2 * kMargin) * 2 / 3));
+    // As wide as asked or dragged (its left edge, mitcad#3197), at most two
+    // thirds of the view; at least the least width its grip allows (the
+    // Chat's message field and buttons) while the view has that room.
+    const int room = std::max(1, view.width() - 2 * kMargin);
+    const int width = std::max(std::min(entry.card->adjustableMinimumWidth(), room),
+                               std::min(entry.sizing.width > 0 ? entry.sizing.width : 340, std::max(1, room * 2 / 3)));
     const int height = std::max(entry.card->heightForContent(0), cardsBottom - topLimit);
     entry.card->setSlot(QRect(rightEdge - width, topLimit, width, height));
     entry.maxContent = std::max(0, height - entry.card->heightForContent(0));

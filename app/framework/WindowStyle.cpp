@@ -436,6 +436,12 @@ void PanelTitleBar::paintEvent(QPaintEvent*) {
   if (vertical()) {
     return; // a strip of the panel's surface, with the buttons
   }
+  // A floating panel with the system's title bar (FloatingPanelWindow,
+  // mitcad#3259): its name is there, not a second time below it.
+  if (m_dock->isWindow() && m_dock->windowType() == Qt::Window &&
+      !m_dock->windowFlags().testFlag(Qt::FramelessWindowHint)) {
+    return;
+  }
   QPainter painter(this);
   painter.setFont(panelTitleFont(font()));
   painter.setPen(windowColors(palette()).titleText);

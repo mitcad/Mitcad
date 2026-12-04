@@ -55,7 +55,9 @@ bool guideShortcutAnswer(const CommandRegistry& registry, const QString& id, QJs
 // "key" ("F4"); "scroll" is the wheel or a two-finger scroll as the scheme's
 // table has it, "move" the pointer moved with every button up and the keys
 // held (mitcad#2784). In the order left, middle, right button, scroll, move,
-// then F4.
+// then F4, then "middle+right" (the middle and the right button held
+// together) and "middle+right-tap" (the middle dragged after a right tap
+// while it was held; mitcad#3138).
 //
 // "mouse" and "trackpad" (mitcad#2439) are {"orbit": [...], "pan": [...],
 // "zoom": [...]} of one device, each gesture {"device": "mouse" |

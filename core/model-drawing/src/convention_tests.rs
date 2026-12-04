@@ -97,6 +97,7 @@ fn front() -> ViewSpec {
         section: None,
         deflection: 0.01,
         scale: None,
+        uncut: Vec::new(),
     }
 }
 

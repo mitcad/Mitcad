@@ -63,6 +63,8 @@
 #include "face_join.hpp"
 #include "far_features.hpp"
 #include "history.hpp"
+#include "invalid_result.hpp"
+#include "local_boolean.hpp"
 #include "mitcad/analysis/common.hpp"
 #include "mitcad/geometry/contact.hpp"
 #include "mitcad/geometry/query.hpp"
@@ -1208,7 +1210,11 @@ detail::FaceNamer run_operation(BooleanOp op, const std::vector<std::pair<const 
     return run_operation(op, targets, tool, tool_tag, false, seen, reduce, split, fuzzy, lost, unused);
   }
   if (!simplify && !untouched) {
-    detail::require_valid_where_changed(namer.result(), kept, "the boolean operation", &report);
+    // A refusal says why in words (mitcad#3157, invalid_result.hpp).
+    const detail::ExplainInvalid explain = [&](const detail::CheckFinding& finding) {
+      return detail::invalid_boolean_cause(finding, namer.result(), inputs, fuzzy);
+    };
+    detail::require_valid_where_changed(namer.result(), kept, "the boolean operation", &report, explain);
     trace.note(report.whole != nullptr ? std::string("checked=whole-") + report.whole
                                        : "checked=" + std::to_string(report.faces) + "-faces");
   }
@@ -1655,9 +1661,10 @@ bool detail::shapes_touch(const Shape& a, const Shape& b) { return touches(a, b)
 namespace {
 
 // The operation's pieces as OCCT's merge after it leaves them (boolean
-// below joins what that leaves of faces on one surface).
+// below joins what that leaves of faces on one surface). `made_locally`
+// gets the pieces the local cut made (local_boolean_named).
 BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool,
-                             double within) {
+                             double within, std::vector<const Shape*>& made_locally) {
   for (const Shape* target : targets) {
     detail::require_surfaces(target->occt(), operation_name(op));
   }
@@ -2151,6 +2158,23 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
       if (tool_box.IsOut(box_of(*targets[i]))) {
         continue;
       }
+      // (mitcad#3167) A small tool cut into a body of many faces (a hole
+      // into a rod threaded over a metre, about 16 000 faces) splits only
+      // the body's faces near it (local_boolean_named): the operation on
+      // the whole body, its face merge and its checks took longer than the
+      // thread itself. The faces it did not reach stay as they are, so
+      // nothing of them is merged or checked again. Where it cannot be
+      // done so, the cut below runs on the whole body.
+      if (op == BooleanOp::Cut && within <= 0.0 && targets[i]->face_count() >= detail::local_cut_faces()) {
+        if (const ShapePtr near =
+                detail::local_boolean_named(*targets[i], tool, detail::LocalOperation::Cut, "the cut")) {
+          trace.note("local cut");
+          made_locally.push_back(near.get());
+          result.touched[i] = true;
+          result.pieces.push_back({near, {i}});
+          continue;
+        }
+      }
       if (op == BooleanOp::Cut) {
         bool changed = false;
         if (const auto tiled = tiled_cut(*targets[i], static_cast<int>(i), tool, tool_tag, changed)) {
@@ -2343,7 +2367,8 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
 
 BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, const Shape& tool,
                       double within) {
-  BooleanResult result = merged_boolean(op, targets, tool, within);
+  std::vector<const Shape*> made_locally;
+  BooleanResult result = merged_boolean(op, targets, tool, within, made_locally);
   // OCCT's merge after the operation is exact without a fuzzy value: the
   // faces of one surface whose pieces lie a few 1e-7 mm apart (the arcs of
   // a solved sketch's circle, a cut's wall going on from a rim) it leaves
@@ -2352,9 +2377,16 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
   // (mitcad#1261).
   return detail::run(operation_name(op), [&] {
     for (BooleanPiece& piece : result.pieces) {
+      // (A piece the local cut made keeps the body's faces away from the
+      // tool as they were, each of the body's shells closed again round
+      // its own faces with every edge between two faces of opposite
+      // directions: it cannot have turned inside out, and integrating the
+      // volume of a body of thousands of faces is not done for nothing.)
+      const bool local =
+          std::find(made_locally.begin(), made_locally.end(), piece.shape.get()) != made_locally.end();
       piece.shape = detail::join_same_surfaces(piece.shape);
       // (mitcad#2979) Never a body of negative volume.
-      if (encloses_negative_volume(*piece.shape)) {
+      if (!local && encloses_negative_volume(*piece.shape)) {
         throw std::runtime_error(
             "the result would be a body turned inside out (only the walls of its hollow): the geometry kernel "
             "lost the body's outer faces where the tool meets them");

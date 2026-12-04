@@ -753,7 +753,8 @@ SketchItemCard sketchItemCard(const SelectionItem& item, const QJsonObject& sket
     card.title = sketchName.isEmpty() ? kind : selectionText("%1 in %2").arg(kind, sketchName);
     const QJsonValue value = dimension.value(QStringLiteral("measured"));
     if (value.isDouble() && std::isfinite(value.toDouble())) {
-      const bool angle = dimension.value(QStringLiteral("type")).toString() == QStringLiteral("angle");
+      const QString type = dimension.value(QStringLiteral("type")).toString();
+      const bool angle = type == QStringLiteral("angle") || type == QStringLiteral("arc_angle");
       // A length in the design's unit (mitcad#2787).
       card.measurements = selectionText("Value: <b>%1 %2</b>")
                               .arg(angle ? QString::number(value.toDouble() * 180.0 / std::acos(-1.0), 'g', 6)

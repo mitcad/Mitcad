@@ -495,11 +495,22 @@ expect_side() {
   ui_expect_new "Sketch plane seen from $2 (along $3)" "$1: seen from $2"
 }
 
-# palette_to_end: ten notches of the mouse wheel down over the Sketch
-# Palette (its first option row); the palette logs its places again when it
-# scrolls (ui_step syncs after it).
-palette_to_end() {
-  xdotool mousemove $(ui_logged_at "Palette paletteConstruction") click --repeat 10 --delay 30 5
+# palette_to_look_at: the mouse wheel down over the Sketch Palette (where
+# its first option row was), a notch at a time, until Look At is in sight;
+# the palette logs its places again when it scrolls. Not to the palette's
+# end: below the groups it has more rows than the short Floating Command
+# card shows (mitcad#3202), and at the end Look At has scrolled away above.
+palette_to_look_at() {
+  local at last
+  at=$(ui_logged_at "Palette paletteConstruction")
+  for _ in $(seq 1 15); do
+    ui_sync
+    last=$(grep -E "^Palette Look At (at |out of sight)" "$UI_LOG" | tail -1)
+    [[ $last == "Palette Look At at "* ]] && return 0
+    xdotool mousemove $at click 5
+    sleep 0.2
+  done
+  ui_fail "the palette's Look At did not come into sight"
 }
 
 # look_at_again where SIDE "along": Isometric View turns the view away
@@ -510,10 +521,10 @@ look_at_again() {
   ui_step "isometric view (search)"      ui_command "Isometric View"
   ui_expect_new "Camera direction" "$1: the view turned away" 8
   ui_expect_log "Palette Look At " "$1: the palette's Look At is laid out"
-  # Look At is in the palette's last rows: scrolled into sight first, as the
+  # Look At is in the palette's settings: scrolled into sight first, as the
   # Floating Command card below a cube nested beside the toolbar panel's
   # groups (mitcad#2872) is too short for the whole palette.
-  ui_step "palette scrolled to its end (wheel)" palette_to_end
+  ui_step "palette scrolled to Look At (wheel)" palette_to_look_at
   ui_mark
   ui_step "Look At (palette)"            ui_click_logged "Palette Look At"
   expect_side "$1 after Look At" "$2" "$3"

@@ -23,6 +23,7 @@
 // later fillets, booleans and imports lack. The shapes are not modified.
 
 #include <array>
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
@@ -86,6 +87,12 @@ struct DrawingViewSpec {
   // With `section`: the part of the plane the section is limited to; the
   // whole plane without it.
   std::optional<DrawingSectionBound> section_bound;
+  // With `section`: the shapes, by their index among those project_view is
+  // given, that the plane leaves whole (mitcad#3135, ISO 128-44: a ball, a
+  // pin or a screw cut along its axis is drawn in its outline). They are
+  // neither cut nor give cut faces; their edges hide and are hidden as
+  // any other shape's.
+  std::vector<std::size_t> uncut;
   // The largest distance of a polyline from the curve it stands for.
   double deflection = 0.01;
   // How far the polygonal algorithm's drawn lines may lie from the edges
@@ -136,6 +143,9 @@ using CutFace = std::vector<std::vector<Point2>>;
 struct DrawnView {
   std::vector<DrawnCurve> curves;
   std::vector<CutFace> cuts;
+  // The shape each cut face is of, by its index among those project_view
+  // was given (mitcad#3135: each body's own hatching); as many as `cuts`.
+  std::vector<int> cut_sources;
   // The polygonal algorithm made the view (asked for, or the exact one
   // failed).
   bool polygonal = false;

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: MIT
+# A field's preference link (mitcad#3246) while the macOS Settings window is
+# already open on another page, on sketch-profiles-on-open.json:
+#   1. Settings opened on Display; the design window brought to the front.
+#   2. Edit Sketch1; the Sketch Palette's Show profiles button: the open
+#      Settings window comes to the front on Sketch with Show profiles when
+#      a sketch opens shown, painted and given the keyboard.
+#   3. Closed, the sketch is still open; Finish.
+# Run by tools/ui-macos-preference-links-test.sh (macOS only: the
+# Preferences dialog of Linux and Windows is modal, so it is never open
+# behind a design window).
+expect-ever 'View area'
+wait-idle
+
+# 1. Settings on Display.
+mark
+command tools.preferences.display
+focus-dialog '^Settings$'
+wait-idle
+focus-main
+wait-idle
+
+# 2. The palette's button, Settings already open.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+mark
+button '.' preference_paletteProfiles
+wait-log '^Preference link show_profiles_on_open opened: sketch at showProfilesOnOpen$'
+focus-dialog '^Settings$'
+wait-log '^Preferences setting shown: showProfilesOnOpen on Sketch$'
+expect-widget-property showProfilesOnOpen preferencesSearchMatch true
+expect-widget-property showProfilesOnOpen focus true
+key ctrl+w
+expect-dialog-gone '^Settings$'
+focus-main
+wait-idle
+
+# 3. The sketch is still open.
+expect-no-log '^Sketch finished$'
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

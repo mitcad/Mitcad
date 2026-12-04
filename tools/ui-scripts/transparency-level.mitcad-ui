@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Display › Default transparency (mitcad#3250, GitHub
+# mitcad/Mitcad#898; setting view/transparency, 75 % by default), in the
+# Floating layout from a fresh profile, on transparency-level.json (Body1 and
+# Body2 in the root, Outer:1 with a body and Inner:1 inside it with another):
+#   1. Preferences › Display shows 75 %, from 5 to 95 %.
+#   2. Body1 made Transparent from the view's context menu: drawn see-through
+#      at 75 %.
+#   3. Outer:1 made Transparent from its Browser row's menu: its body and
+#      Inner:1's too, at 75 %; Body2 stays opaque.
+#   4. 95 % chosen (PageUp stops at the top of the range): saved, and the
+#      three bodies already transparent drawn at 95 % at once.
+#   5. Wireframe draws none of them see-through (still three transparent);
+#      the shaded style again draws them at 95 %.
+#   6. Undo and redo of Outer:1's toggle: the level kept.
+#   7. 5 % chosen (PageDown stops at the bottom): the three at 5 %, saved,
+#      which the next start reads (transparency-level-restart.mitcad-ui).
+# Preferences is a dialog on Windows and Linux (applied with OK) and the
+# Settings window on macOS (applied as it changes). Return (OK) is pressed
+# in the empty search field (mitcad#2187, tools/ui-scripts/boost-button.mitcad-ui).
+# Run by tools/ui-transparency-level-test.sh.
+expect-ever 'View area'
+wait-idle
+
+# 1. The default, and the range.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+# The spin box focused first: the step sets the window the steps below
+# read (the Settings window on macOS, the dialog elsewhere).
+focus-widget preferencesTransparency
+expect-widget-property preferencesTransparency value 75
+expect-widget-property preferencesTransparency minimum 5
+expect-widget-property preferencesTransparency maximum 95
+key Escape
+focus-main
+wait-idle
+expect-no-log '^Preferences: default transparency '
+
+# 2. Body1 Transparent from the view's context menu.
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/[^ ]+ at ' 20
+click-logged '^Pick face F1[.]b0/[^ ]+ at ' right
+wait-log '^Context menu: ' 20
+popup 'Transparent'
+wait-log '^Transparent: Body1$'
+wait-log '^View transparent: 1 body$'
+wait-log '^View transparent faces: 1 body at 75%$'
+wait-idle
+key Escape
+wait-idle
+
+# 3. Outer:1 Transparent from its Browser row: its contents, Inner:1's too.
+mark
+context-menu-logged '^Browser Root/Outer:1 at ' 'Transparent'
+wait-log '^Transparent: Outer:1$'
+wait-log '^View transparent: 3 bodies$'
+wait-log '^View transparent faces: 3 bodies at 75%$'
+wait-idle
+
+# 4. 95 %: the bodies already transparent drawn with it at once.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget preferencesTransparency
+expect-widget-property preferencesTransparency value 75
+key PageUp
+expect-widget-property preferencesTransparency value 95
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: default transparency 95%$'
+wait-log '^View transparent faces: 3 bodies at 95%$'
+expect-setting view/transparency 95
+wait-idle
+expect-no-log '^View transparent: '
+
+# 5. Wireframe: none drawn see-through, all three still transparent.
+mark
+command view.style.wireframe
+wait-log '^View transparent faces: none$'
+wait-idle
+mark
+command view.style.visible_edges
+wait-log '^View transparent faces: 3 bodies at 95%$'
+wait-idle
+expect-no-log '^View transparent: '
+
+# 6. Undo and redo of the toggle keep the level.
+mark
+command edit.undo
+wait-log '^Undo: Make Outer:1 Transparent$'
+wait-log '^View transparent: 1 body$'
+wait-log '^View transparent faces: 1 body at 95%$'
+wait-idle
+mark
+command edit.redo
+wait-log '^Redo: Make Outer:1 Transparent$'
+wait-log '^View transparent: 3 bodies$'
+wait-log '^View transparent faces: 3 bodies at 95%$'
+wait-idle
+
+# 7. 5 %: the other end of the range.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget preferencesTransparency
+expect-widget-property preferencesTransparency value 95
+key PageDown PageDown
+expect-widget-property preferencesTransparency value 5
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: default transparency 5%$'
+wait-log '^View transparent faces: 3 bodies at 5%$'
+expect-setting view/transparency 5
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

@@ -1,0 +1,975 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a flat face's rim and a notch's edge rounded where the notch lies
+beside the seam of the curved face the rim runs on (mitcad#3304, after
+mitcad#3165).
+
+The cases: a sphere cut flat (25 at z = 15, 2 at z = 1.2) or the upper
+half of a torus (30, 8), a notch (a cylinder) centred on the rim with its
+near side 1e-5 from the curved face's seam, the rim and the notch's edge
+rounded (the stress corpus' sphere items of "fillet wider than the face"
+and torus items of "would leave the body open"). OCCT gave invalid solids.
+
+1. ChFi3d_Couture took the first edge of the face with two p-curves on its
+   surface for its seam. A half torus' rim, on the line of the torus' other
+   seam, keeps both p-curves of that line after the boolean though the face
+   uses it once: the notch's end cut was tested against the rim and the
+   real seam left whole (the torus face open). A seam is now an edge the
+   face uses on both sides (BRepTools::IsReallyClosed).
+2. The rim's walk is split where its contact on the sphere crosses the
+   seam, past the rim's end; the notch wall's cut dips 0.0014 back across
+   that section (a self-intersecting wire), the corner with the notch's
+   rounding runs 2 mm back (a filling 100 mm across).
+   ChFi3d_Builder::WalkedAcrossSeamAtEnd walks such an end piece and the
+   piece before it again as one blend with the seam's face unbounded and
+   splits it four widths back into two pieces on that one surface (one
+   face); the end piece carries the crossing
+   (ChFiDS_SurfData::SetSeamCrossing), and ChFi3d_FilDS puts its contact
+   into the data structure as two curves meeting on the seam, each p-curve
+   in the face's period, the seam cut there (ChFi3d_SplitContactAtSeam).
+3. PerformTwoCornerbyInter: the pivot, split by the seam, no longer holds
+   the corner's vertex; its end nearer to the vertex is the corner's (the
+   two roundings had swapped roles). The big rounding's cut on the face at
+   the end is split where it crosses that face's seam, each p-curve in the
+   face's period, the seam limited there (ChFi3d_CutAcrossSeam).
+
+Result in the OCCT lab (case 3304-sphere-and-torus-rim-rounded-beside-the-
+seam): each body one valid solid, the sphere's rim taking 19.26 and its
+loop 26.74 as with the notch away from the seam, the small sphere's 0.01936
+and 0.02697, the torus' notch's edge 0.4813 and both rims with it 61.32
+(61.31 away). Of the lab's shared set (111 cases) only that case differs.
+
+Not solved (docs/fillet-rim-beside-a-seam-3304.md): a torus of 1.8 and 0.6
+with a notch of 0.07 over the seam rounded 0.06, whose rim's walk ends on
+the seam with no piece past it; a cylinder's rim rounded with a variable
+radius beside the seam line.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3304.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 981ad34a..f3922a67 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1381,6 +1381,16 @@ private:
+   //! that it reaches those points at both ends (the corners cut it there).
+   Standard_EXPORT bool RolledEndToEndAcrossSeam(const occ::handle<ChFiDS_Stripe>& Stripe);
+ 
++  //! A stripe whose walk was split where a contact crossed the seam of its
++  //! face within reach of an end (isFirst: the first end), the end piece no
++  //! longer than twice the blend's width: the end piece and the one before
++  //! it are walked again as one blend with that face's surface unbounded,
++  //! and the blend is split at the seam into two pieces on its one surface
++  //! (one face, its contact on that face split at the seam), so that the
++  //! end's cut and corner, which may reach back across the seam, lie on one
++  //! surface. Returns true when the stripe was changed.
++  Standard_EXPORT bool WalkedAcrossSeamAtEnd(const occ::handle<ChFiDS_Stripe>& Stripe, const bool isFirst);
++
+   //! A blend rolling on a straight edge whose vertices lie on the faces at the
+   //! ends of the spine, the stripe going on past the edge's ends: the blend is
+   //! walked again rolling on the edge's line up to the spine's ends, where the
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index fb57c774..c0534a28 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -4640,6 +4640,116 @@ static gp_Pnt2d ParametersNear(const occ::handle<Geom_Surface>& S, const gp_Pnt&
+   return gp_Pnt2d(u, v);
+ }
+ 
++//=======================================================================
++// function : ChFi3d_SplitContactAtSeam
++// purpose  : The contact of Fd on side S, the data structure's curve IC
++//            (its interference on Fd's face of that side the last one
++//            added there), where it crosses that face's seam inside Fd
++//            (ChFiDS_SurfData::SetSeamCrossing, mitcad#3304): split there
++//            into two curves meeting at a point on the seam, each part's
++//            p-curve on the face in the face's period; the seam is cut at
++//            that point as at the ends of two pieces of a walk split there.
++//            A contact cut short of the crossing lies on one side of it:
++//            its p-curve is moved into the face's period as that side's.
++//=======================================================================
++
++static void ChFi3d_SplitContactAtSeam(TopOpeBRepDS_DataStructure&         DStr,
++                                      const occ::handle<ChFiDS_SurfData>& Fd,
++                                      const int                           S,
++                                      const int                           IC,
++                                      const int                           Isurf,
++                                      const TopAbs_Orientation            TraFil,
++                                      NCollection_List<ChFiDS_Regul>&     reglist)
++{
++  if (Fd->SeamCrossingSide() != S || IC <= 0 || DStr.Curve(IC).Curve().IsNull())
++  {
++    return;
++  }
++  const ChFiDS_FaceInterference& Fi      = Fd->Interference(S);
++  const bool                     isOnFace = Fd->Index(S) > 0;
++  const int                      Ishape  = std::abs(Fd->Index(S));
++  NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& LS =
++    isOnFace ? DStr.ChangeShapeInterferences(Ishape) : DStr.ChangeSurfaceInterferences(Ishape);
++  occ::handle<TopOpeBRepDS_SurfaceCurveInterference> SCI;
++  for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator it(LS); it.More(); it.Next())
++  {
++    const occ::handle<TopOpeBRepDS_SurfaceCurveInterference> I =
++      occ::down_cast<TopOpeBRepDS_SurfaceCurveInterference>(it.Value());
++    if (!I.IsNull() && I->GeometryType() == TopOpeBRepDS_CURVE && I->Geometry() == IC)
++    {
++      SCI = I;
++    }
++  }
++  if (SCI.IsNull() || Fi.PCurveOnFace().IsNull())
++  {
++    return;
++  }
++  const auto aMoved = [](const occ::handle<Geom2d_Curve>& C, const gp_Vec2d& V) {
++    return V.Magnitude() <= Precision::PConfusion() ? C : occ::down_cast<Geom2d_Curve>(C->Translated(V));
++  };
++  const double w  = Fd->SeamCrossingParameter();
++  const double t1 = std::min(Fi.FirstParameter(), Fi.LastParameter());
++  const double t2 = std::max(Fi.FirstParameter(), Fi.LastParameter());
++  const occ::handle<Geom2d_Curve>& PC = Fi.PCurveOnFace();
++  if (w <= t1 + Precision::PConfusion())
++  {
++    SCI->PCurve(aMoved(PC, Fd->SeamCrossingShift(false)));
++    return;
++  }
++  if (w >= t2 - Precision::PConfusion())
++  {
++    SCI->PCurve(aMoved(PC, Fd->SeamCrossingShift(true)));
++    return;
++  }
++  // The part after w: a curve of its own, with IC's points past w.
++  const TopOpeBRepDS_Curve& C  = DStr.Curve(IC);
++  const int                 IB = DStr.AddCurve(
++    TopOpeBRepDS_Curve(occ::down_cast<Geom_Curve>(C.Curve()->Copy()), C.Tolerance()));
++  const ChFiDS_CommonPoint& Pb = Fd->SeamCrossingPoint(true);
++  const ChFiDS_CommonPoint& Pa = Fd->SeamCrossingPoint(false);
++  const int                 IP = ChFi3d_IndexPointInDS(Pb, DStr);
++  NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& LC = DStr.ChangeCurveInterferences(IC);
++  NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& LB = DStr.ChangeCurveInterferences(IB);
++  for (NCollection_List<occ::handle<TopOpeBRepDS_Interference>>::Iterator it(LC); it.More();)
++  {
++    const occ::handle<TopOpeBRepDS_CurvePointInterference> I =
++      occ::down_cast<TopOpeBRepDS_CurvePointInterference>(it.Value());
++    if (!I.IsNull() && I->Parameter() > w)
++    {
++      I->Support(IB);
++      LB.Append(I);
++      LC.Remove(it);
++    }
++    else
++    {
++      it.Next();
++    }
++  }
++  LC.Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, IC, IP, w, Pb.IsVertex()));
++  LB.Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, IB, IP, w, Pb.IsVertex()));
++  SCI->PCurve(aMoved(PC, Fd->SeamCrossingShift(true)));
++  LS.Append(ChFi3d_FilCurveInDS(IB, Ishape, aMoved(PC, Fd->SeamCrossingShift(false)), Fi.Transition()));
++  DStr.ChangeSurfaceInterferences(Isurf).Append(ChFi3d_FilCurveInDS(IB, Isurf, Fi.PCurveOnSurf(), TraFil));
++  ChFiDS_Regul aRegul;
++  aRegul.SetCurve(IB);
++  aRegul.SetS1(Isurf, false);
++  aRegul.SetS2(Ishape, isOnFace);
++  reglist.Append(aRegul);
++  // The seam cut at the point, as by the end of a piece on it and the start
++  // of the next where their transitions differ.
++  if (Pb.IsOnArc())
++  {
++    const int Iarc = DStr.AddShape(Pb.Arc());
++    DStr.ChangeShapeInterferences(Iarc).Append(
++      ChFi3d_FilPointInDS(Pb.TransitionOnArc(), Iarc, IP, Pb.ParameterOnArc(), Pb.IsVertex()));
++    if (Pa.IsOnArc() && Pa.Arc().IsSame(Pb.Arc()) && Pa.TransitionOnArc() != Pb.TransitionOnArc())
++    {
++      DStr.ChangeShapeInterferences(Iarc).Append(
++        ChFi3d_FilPointInDS(Pa.TransitionOnArc(), Iarc, IP, Pa.ParameterOnArc(), Pb.IsVertex()));
++    }
++  }
++}
++
+ void ChFi3d_FilDS(const int                         SolidIndex,
+                   const occ::handle<ChFiDS_Stripe>& CorDat,
+                   TopOpeBRepDS_DataStructure&       DStr,
+@@ -5409,6 +5519,8 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+       }
+       Ipoin1    = ipoin;
+       isVertex1 = isVertex;
++      // (Across its face's seam inside the piece: two curves, mitcad#3304.)
++      ChFi3d_SplitContactAtSeam(DStr, Fd, 1, IcFil1, Isurf, trafil1, reglist);
+     }
+ 
+     IcFil2 = Fi2.LineIndex();
+@@ -5517,6 +5629,8 @@ void ChFi3d_FilDS(const int                         SolidIndex,
+       }
+       Ipoin2    = ipoin;
+       isVertex2 = isVertex;
++      // (Across its face's seam inside the piece: two curves, mitcad#3304.)
++      ChFi3d_SplitContactAtSeam(DStr, Fd, 2, IcFil2, Isurf, trafil2, reglist);
+     }
+ 
+     ET1 = trafil1;
+@@ -9029,7 +9143,13 @@ void ChFi3d_Couture(const TopoDS_Face& F, bool& couture, TopoDS_Edge& edgecoutur
+     TopoDS_Shape aLocalShape = TopoDS_Shape(MapE1(i));
+     Ecur                     = TopoDS::Edge(aLocalShape);
+     //      Ecur=TopoDS::Edge(TopoDS_Shape (MapE1(i)));
+-    if (BRep_Tool::IsClosed(Ecur, Surf, Loc))
++    // (A seam of F: an edge F uses on both sides, FORWARD and REVERSED. An
++    // edge of F's boundary on the line of its surface's seam may keep both
++    // p-curves of that line, from a face beyond it on the same surface that
++    // a boolean took away, and F uses it once: a torus cut along its outer
++    // equator, whose rim was taken for the seam and the face's own seam
++    // (its meridian) left whole under a rounding's end cut, mitcad#3304.)
++    if (BRep_Tool::IsClosed(Ecur, Surf, Loc) && BRepTools::IsReallyClosed(Ecur, F))
+     {
+       couture     = true;
+       edgecouture = Ecur;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 48c01bd4..49a11f65 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -21114,6 +21114,376 @@ bool ChFi3d_Builder::RolledEndToEndAcrossSeam(const occ::handle<ChFiDS_Stripe>&
+   return true;
+ }
+ 
++//=======================================================================
++// function : WalkedAcrossSeamAtEnd
++// purpose  : The walk of a blend between two faces stops where its contact
++//            on one of them, N, crosses N's seam, and goes on with another
++//            piece (SurfData) past it, its section there the end of one
++//            face of the blend. Within reach of an end of the stripe the
++//            end's cut or corner may reach back across that section
++//            (mitcad#3304: a sphere cut flat, a notch on the flat face's rim
++//            beside the sphere's seam, the rim rounded; the rim's end lies
++//            0.0014 mm before the seam's line, the end piece wholly past
++//            it, and the notch wall's cut dips 0.0057 mm back into the
++//            piece before; the corner with the notch's own rounding reaches
++//            2 mm back): the end's face got a self-intersecting wire. Where
++//            the end piece E is no longer than twice the blend's width, E
++//            and the piece before it, P, are walked again as one blend X
++//            from P's other end with N's surface unbounded (its period
++//            centred on the stretch P's contact runs over), and X is split
++//            at P's and E's common section into two pieces on X's surface,
++//            each with P's or E's ends and its contact on N in N's own
++//            period: FilDS makes one face of them (no section between
++//            them), their contacts on N meeting at the seam as P's and E's
++//            did, and the end is cut on that one surface.
++//=======================================================================
++
++bool ChFi3d_Builder::WalkedAcrossSeamAtEnd(const occ::handle<ChFiDS_Stripe>& Stripe, const bool isFirst)
++{
++  const occ::handle<ChFiDS_Spine>& Spine = Stripe->Spine();
++  if (Spine.IsNull() || Spine->IsPeriodic() || Stripe->SetOfSurfData().IsNull())
++  {
++    return false;
++  }
++  NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeq = Stripe->ChangeSetOfSurfData()->ChangeSequence();
++  const int                                           nSD  = aSeq.Length();
++  if (nSD < 1)
++  {
++    return false;
++  }
++  TopOpeBRepDS_DataStructure& DStr = myDS->ChangeDS();
++  // The common section of piece Q and the next one R (Q's end on side
++  // isFirst, R's other end): the side (1 or 2) where both points lie on a
++  // seam of that side's face, the other side's on no edge; else 0.
++  const auto aSeamSide = [&](const occ::handle<ChFiDS_SurfData>& Q, const occ::handle<ChFiDS_SurfData>& R) {
++    int aSide = 0;
++    if (Q->IndexOfS1() <= 0 || Q->IndexOfS2() <= 0 || Q->Surf() <= 0 || Q->IsOnCurve1() || Q->IsOnCurve2()
++        || R->IndexOfS1() != Q->IndexOfS1() || R->IndexOfS2() != Q->IndexOfS2() || R->Surf() <= 0
++        || R->Surf() == Q->Surf() || R->IsOnCurve1() || R->IsOnCurve2())
++    {
++      return 0;
++    }
++    for (int s = 1; s <= 2; s++)
++    {
++      const ChFiDS_CommonPoint& a = Q->Vertex(isFirst, s);
++      const ChFiDS_CommonPoint& b = R->Vertex(!isFirst, s);
++      if (a.IsOnArc() != b.IsOnArc())
++      {
++        return 0;
++      }
++      if (!a.IsOnArc())
++      {
++        continue;
++      }
++      if (aSide != 0 || !a.Arc().IsSame(b.Arc())
++          || !BRepTools::IsReallyClosed(a.Arc(), TopoDS::Face(DStr.Shape(Q->Index(s)))))
++      {
++        return 0;
++      }
++      aSide = s;
++    }
++    return aSide;
++  };
++  // E, the end piece past a split at a seam, P the piece before it.
++  if (nSD < 2)
++  {
++    return false;
++  }
++  const int                          iE = isFirst ? 1 : nSD;
++  const int                          iP = isFirst ? 2 : nSD - 1;
++  const occ::handle<ChFiDS_SurfData> E  = aSeq.Value(iE);
++  const occ::handle<ChFiDS_SurfData> P  = aSeq.Value(iP);
++  const int                          ns = aSeamSide(P, E);
++  if (ns == 0)
++  {
++    return false;
++  }
++  const int no = 3 - ns;
++  // (Within reach of the end.)
++  const double aWidth = P->Vertex(isFirst, ns).Point().Distance(P->Vertex(isFirst, no).Point());
++  if (std::abs(E->LastSpineParam() - E->FirstSpineParam()) > 2. * aWidth)
++  {
++    return false;
++  }
++  const TopoDS_Face               N  = TopoDS::Face(DStr.Shape(P->Index(ns)));
++  const TopoDS_Face               Fo = TopoDS::Face(DStr.Shape(P->Index(no)));
++  const TopoDS_Edge               Es = TopoDS::Edge(P->Vertex(isFirst, ns).Arc());
++  const occ::handle<Geom_Surface> SN = BRep_Tool::Surface(N);
++  if (SN.IsNull())
++  {
++    return false;
++  }
++  // Which way the seam runs: across it, its two p-curves lie a period apart.
++  bool isU = true;
++  {
++    TopoDS_Face NF0 = N;
++    NF0.Orientation(TopAbs_FORWARD);
++    double                          f = 0., l = 0.;
++    const occ::handle<Geom2d_Curve> c1 =
++      BRep_Tool::CurveOnSurface(TopoDS::Edge(Es.Oriented(TopAbs_FORWARD)), NF0, f, l);
++    const occ::handle<Geom2d_Curve> c2 =
++      BRep_Tool::CurveOnSurface(TopoDS::Edge(Es.Oriented(TopAbs_REVERSED)), NF0, f, l);
++    if (c1.IsNull() || c2.IsNull())
++    {
++      return false;
++    }
++    const double   t = P->Vertex(isFirst, ns).ParameterOnArc();
++    const gp_Vec2d d(c2->Value(t), c1->Value(t));
++    isU = std::abs(d.X()) > std::abs(d.Y());
++  }
++  if (isU ? !SN->IsUPeriodic() : !SN->IsVPeriodic())
++  {
++    return false;
++  }
++  const double T = isU ? SN->UPeriod() : SN->VPeriod();
++  // The walk: from P's other end to E's end, on the guide holding both.
++  const double                W0   = isFirst ? P->LastSpineParam() : P->FirstSpineParam();
++  const double                WJ   = isFirst ? P->FirstSpineParam() : P->LastSpineParam();
++  const double                WEnd = isFirst ? E->FirstSpineParam() : E->LastSpineParam();
++  occ::handle<ChFiDS_ElSpine> HGuide;
++  for (NCollection_List<occ::handle<ChFiDS_ElSpine>>::Iterator it(Spine->ChangeElSpines()); it.More(); it.Next())
++  {
++    const occ::handle<ChFiDS_ElSpine>& G = it.Value();
++    if (!G.IsNull() && G->FirstParameter() <= std::min(W0, WEnd) + tolesp
++        && G->LastParameter() >= std::max(W0, WEnd) - tolesp)
++    {
++      HGuide = G;
++      break;
++    }
++  }
++  if (HGuide.IsNull())
++  {
++    return false;
++  }
++  const ChFiDS_FaceInterference& FI1 = P->Interference(1);
++  const ChFiDS_FaceInterference& FI2 = P->Interference(2);
++  const ChFiDS_FaceInterference& FIn = P->Interference(ns);
++  if (FI1.PCurveOnFace().IsNull() || FI2.PCurveOnFace().IsNull() || FIn.PCurveOnFace().IsNull()
++      || E->Interference(ns).PCurveOnFace().IsNull())
++  {
++    return false;
++  }
++  // N's surface unbounded, its period centred on the stretch P's contact on
++  // N runs over, from W0 to the seam.
++  const gp_Pnt2d uvS = FIn.PCurveOnFace()->Value(W0);
++  const gp_Pnt2d uvJ = FIn.PCurveOnFace()->Value(FIn.Parameter(isFirst));
++  const double   cS = isU ? uvS.X() : uvS.Y(), cJ = isU ? uvJ.X() : uvJ.Y();
++  const double   aSpan = std::abs(cJ - cS);
++  if (aSpan >= T - Precision::PConfusion())
++  {
++    return false;
++  }
++  const double lo = std::min(cS, cJ) - 0.5 * (T - aSpan);
++  double       u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++  SN->Bounds(u1, u2, v1, v2);
++  if (isU)
++  {
++    u1 = lo;
++    u2 = lo + T;
++  }
++  else
++  {
++    v1 = lo;
++    v2 = lo + T;
++  }
++  TopoDS_Face NF = BRepLib_MakeFace(SN, u1, u2, v1, v2, Precision::Confusion());
++  if (NF.IsNull())
++  {
++    return false;
++  }
++  NF.Orientation(N.Orientation());
++  occ::handle<BRepAdaptor_Surface>      HSN = new BRepAdaptor_Surface(NF);
++  occ::handle<BRepAdaptor_Surface>      HSO = new BRepAdaptor_Surface(Fo);
++  occ::handle<BRepAdaptor_Surface>      HS1 = ns == 1 ? HSN : HSO;
++  occ::handle<BRepAdaptor_Surface>      HS2 = ns == 1 ? HSO : HSN;
++  occ::handle<BRepTopAdaptor_TopolTool> It1 = new BRepTopAdaptor_TopolTool(HS1);
++  occ::handle<BRepTopAdaptor_TopolTool> It2 = new BRepTopAdaptor_TopolTool(HS2);
++  TopAbs_Orientation Or1 = HS1->Face().Orientation();
++  TopAbs_Orientation Or2 = HS2->Face().Orientation();
++  const int          Choix =
++    ChFi3d::NextSide(Or1, Or2, Stripe->OrientationOnFace1(), Stripe->OrientationOnFace2(), Stripe->Choix());
++  math_Vector    Soldep(1, 4);
++  const gp_Pnt2d uv1 = FI1.PCurveOnFace()->Value(W0);
++  const gp_Pnt2d uv2 = FI2.PCurveOnFace()->Value(W0);
++  Soldep(1)          = uv1.X();
++  Soldep(2)          = uv1.Y();
++  Soldep(3)          = uv2.X();
++  Soldep(4)          = uv2.Y();
++  NCollection_Sequence<occ::handle<ChFiDS_SurfData>> SeqSD;
++  SeqSD.Append(new ChFiDS_SurfData());
++  double                   First = W0, Last = WEnd;
++  int                      intf = 0, intl = 0;
++  const int                nbed     = Spine->NbEdges();
++  const double             MaxStep  = 0.05 * (Spine->LastParameter(nbed) - Spine->FirstParameter(1)) / nbed;
++  const double             Fleche   = (HGuide->LastParameter() - HGuide->FirstParameter()) * fleche;
++  bool                     walked   = false;
++  const bool               doneSave = done;
++  const ChFiDS_ErrorStatus stSave   = Spine->ErrorStatus();
++  try
++  {
++    OCC_CATCH_SIGNALS
++    walked = PerformSurf(SeqSD, HGuide, Spine, Choix, HS1, It1, HS2, It2, MaxStep, Fleche, tolesp, First, Last,
++                         false, false, !isFirst, false, false, Soldep, intf, intl);
++  }
++  catch (Standard_Failure const& anException)
++  {
++    // (Only OCCT's reports that this cannot be computed fail this step.)
++    if (!ChFi3d_IsComputationFailure(anException))
++    {
++      throw;
++    }
++    walked = false;
++  }
++  done = doneSave;
++  Spine->SetErrorStatus(stSave);
++  if (!walked || SeqSD.Length() != 1)
++  {
++    return false;
++  }
++  const occ::handle<ChFiDS_SurfData> X = SeqSD.First();
++  // X runs from W0 on past the common section to E's end.
++  const double WX0 = isFirst ? X->LastSpineParam() : X->FirstSpineParam();
++  const double WX1 = isFirst ? X->FirstSpineParam() : X->LastSpineParam();
++  if (std::abs(WX0 - W0) > 10. * tolesp || std::abs(WX1 - WEnd) > 10. * tolesp || X->Surf() <= 0
++      || X->Interference(1).LineIndex() <= 0 || X->Interference(2).LineIndex() <= 0)
++  {
++    return false;
++  }
++  // X is split back from the common section into P, past the reach of the
++  // end's cut and corners (four widths, at most half of P): XP with P's
++  // other end, XE with E's end and the crossing of the seam inside it.
++  const double aBack = std::min(4. * aWidth, 0.5 * std::abs(WJ - W0));
++  const double WM    = isFirst ? WJ + aBack : WJ - aBack;
++  // (The move by whole periods taking p-curve C's point at t onto Q's.)
++  const auto aShift = [&](const occ::handle<Geom2d_Curve>& C, const gp_Pnt2d& Q, const double t) {
++    const gp_Pnt2d b = C->Value(t);
++    const double   d = isU ? Q.X() - b.X() : Q.Y() - b.Y();
++    const double   m = T * std::round(d / T);
++    return isU ? gp_Vec2d(m, 0.) : gp_Vec2d(0., m);
++  };
++  const auto aMoved = [](const occ::handle<Geom2d_Curve>& C, const gp_Vec2d& V) {
++    return V.Magnitude() <= Precision::PConfusion() ? C : occ::down_cast<Geom2d_Curve>(C->Translated(V));
++  };
++  occ::handle<ChFiDS_SurfData>   XP  = new ChFiDS_SurfData();
++  occ::handle<ChFiDS_SurfData>   XE  = new ChFiDS_SurfData();
++  const ChFiDS_FaceInterference& Fpn = P->Interference(ns);
++  const double                   wS  = Fpn.Parameter(isFirst);
++  for (int k = 0; k < 2; k++)
++  {
++    const occ::handle<ChFiDS_SurfData>& Q  = k == 0 ? P : E;
++    const occ::handle<ChFiDS_SurfData>& XQ = k == 0 ? XP : XE;
++    // (Q's end kept: P's other end, E's end at the stripe's end.)
++    const bool aKeptFirst = k == 0 ? !isFirst : isFirst;
++    XQ->Copy(X);
++    XQ->ChangeSurf(X->Surf());
++    XQ->ChangeIndexOfS1(P->IndexOfS1());
++    XQ->ChangeIndexOfS2(P->IndexOfS2());
++    XQ->FirstSpineParam(aKeptFirst ? Q->FirstSpineParam() : WM);
++    XQ->LastSpineParam(aKeptFirst ? WM : Q->LastSpineParam());
++    XQ->FirstExtensionValue(Q->FirstExtensionValue());
++    XQ->LastExtensionValue(Q->LastExtensionValue());
++    for (int s = 1; s <= 2; s++)
++    {
++      ChFiDS_FaceInterference&       Fx = XQ->ChangeInterference(s);
++      const ChFiDS_FaceInterference& Fq = Q->Interference(s);
++      const occ::handle<Geom2d_Curve> Cx = Fx.PCurveOnFace();
++      if (Cx.IsNull() || Fq.PCurveOnFace().IsNull())
++      {
++        return false;
++      }
++      const double tq = Fq.Parameter(aKeptFirst);
++      Fx.SetParameter(tq, aKeptFirst);
++      Fx.SetParameter(WM, !aKeptFirst);
++      XQ->ChangeVertex(aKeptFirst, s) = Q->Vertex(aKeptFirst, s);
++      // (Its contact in its face's period at Q's end, as Q's.)
++      if (s == ns)
++      {
++        Fx.ChangePCurveOnFace() = aMoved(Cx, aShift(Cx, Fq.PCurveOnFace()->Value(tq), tq));
++      }
++      // The section at WM.
++      const TopoDS_Face aF = s == ns ? N : Fo;
++      BRepAdaptor_Surface aS(aF, false);
++      gp_Pnt2d            uv;
++      gp_Vec2d            duv;
++      Fx.PCurveOnFace()->D1(WM, uv, duv);
++      gp_Pnt p;
++      gp_Vec du, dv;
++      aS.D1(uv.X(), uv.Y(), p, du, dv);
++      ChFiDS_CommonPoint& CM = XQ->ChangeVertex(!aKeptFirst, s);
++      CM.Reset();
++      CM.SetPoint(p);
++      CM.SetVector(du * duv.X() + dv * duv.Y());
++      CM.SetParameter(WM);
++      CM.SetTolerance(tolesp);
++    }
++    // (Its ends' parameters on the faces.)
++    const ChFiDS_FaceInterference& G1 = XQ->Interference(1);
++    const ChFiDS_FaceInterference& G2 = XQ->Interference(2);
++    XQ->Set2dPoints(G1.PCurveOnFace()->Value(G1.FirstParameter()),
++                    G1.PCurveOnFace()->Value(G1.LastParameter()),
++                    G2.PCurveOnFace()->Value(G2.FirstParameter()),
++                    G2.PCurveOnFace()->Value(G2.LastParameter()));
++  }
++  // XP's and XE's points at WM are one point on each side.
++  for (int s = 1; s <= 2; s++)
++  {
++    XE->ChangeVertex(isFirst ? false : true, s) = XP->Vertex(isFirst ? true : false, s);
++  }
++  // XE's contact on N crosses the seam at P's and E's common section: the
++  // part on P's side moved into N's period as P's contact lies there.
++  {
++    const occ::handle<Geom2d_Curve> Cxe = XE->Interference(ns).PCurveOnFace();
++    const gp_Vec2d                  aP  = aShift(Cxe, Fpn.PCurveOnFace()->Value(wS), wS);
++    const gp_Vec2d                  a0(0., 0.);
++    const ChFiDS_CommonPoint& aPJ = P->Vertex(isFirst, ns);
++    const ChFiDS_CommonPoint& aEJ = E->Vertex(!isFirst, ns);
++    if (isFirst)
++    {
++      XE->SetSeamCrossing(ns, wS, aEJ, aPJ, a0, aP);
++    }
++    else
++    {
++      XE->SetSeamCrossing(ns, wS, aPJ, aEJ, aP, a0);
++    }
++  }
++  // XE's contacts are curves of their own.
++  for (int s = 1; s <= 2; s++)
++  {
++    const TopOpeBRepDS_Curve& C = DStr.Curve(X->Interference(s).LineIndex());
++    if (C.Curve().IsNull())
++    {
++      return false;
++    }
++    XE->ChangeInterference(s).SetLineIndex(
++      DStr.AddCurve(TopOpeBRepDS_Curve(occ::down_cast<Geom_Curve>(C.Curve()->Copy()), C.Tolerance())));
++  }
++  // X's face is generated by the spine's edges P's and E's were.
++  for (int ie = 1; ie <= Spine->NbEdges(); ie++)
++  {
++    if (NCollection_List<int>* aList = myEVIMap.ChangeSeek(Spine->Edges(ie)))
++    {
++      bool aHasX = false;
++      for (NCollection_List<int>::Iterator it(*aList); it.More();)
++      {
++        if (it.Value() == P->Surf() || it.Value() == E->Surf() || it.Value() == X->Surf())
++        {
++          if (aHasX)
++          {
++            aList->Remove(it);
++            continue;
++          }
++          it.ChangeValue() = X->Surf();
++          aHasX            = true;
++        }
++        it.Next();
++      }
++    }
++  }
++  aSeq.ChangeValue(iP) = XP;
++  aSeq.ChangeValue(iE) = XE;
++  return true;
++}
++
+ //=======================================================================
+ // function : WalkedOnSameToEndFace
+ // purpose  : An OnSame end at a vertex V of three edges (the spine's
+@@ -26112,6 +26482,15 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+         done = aDone;
+       }
+     }
++    // (A split at a seam within reach of an end: one surface across it.)
++    for (const bool isFirst : {true, false})
++    {
++      const bool aDone = done;
++      if (!WalkedAcrossSeamAtEnd(Stripe, isFirst))
++      {
++        done = aDone;
++      }
++    }
+     RolledEndToEndAcrossSeam(Stripe);
+     if (!RolledOnProlongedEdge(Stripe))
+     {
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+index 081115cd..324b90db 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C2.cxx
+@@ -66,6 +66,107 @@
+ #include <BRep_Tool.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
+ #include <Precision.hxx>
++#include <BRepTools.hxx>
++#include <TopExp.hxx>
++#include <TopOpeBRepDS_Point.hxx>
++#include <gp_Vec2d.hxx>
++#include <cmath>
++
++//=======================================================================
++// function : ChFi3d_CutAcrossSeam
++// purpose  : Where the cut PC on face F (parameters t1 to t2) crosses the
++//            line of F's seam (an edge F uses on both sides, on a periodic
++//            surface) inside the seam's edge: the cut's parameter there tC,
++//            the seam Es, its parameter wS in its own range, which way it
++//            runs (isU) and the period T. False where the cut does not
++//            cross the seam's edge.
++//=======================================================================
++
++static bool ChFi3d_CutAcrossSeam(const TopoDS_Face&               F,
++                                 const occ::handle<Geom2d_Curve>& PC,
++                                 const occ::handle<Geom_Curve>&   C3d,
++                                 const double                     t1,
++                                 const double                     t2,
++                                 const double                     tol3d,
++                                 TopoDS_Edge&                     Es,
++                                 double&                          tC,
++                                 double&                          wS,
++                                 bool&                            isU,
++                                 double&                          T)
++{
++  bool couture = false;
++  ChFi3d_Couture(F, couture, Es);
++  if (!couture || Es.IsNull() || BRep_Tool::Degenerated(Es) || PC.IsNull() || C3d.IsNull())
++  {
++    return false;
++  }
++  const occ::handle<Geom_Surface> S = BRep_Tool::Surface(F);
++  TopoDS_Face                     FF = F;
++  FF.Orientation(TopAbs_FORWARD);
++  double                          f = 0., l = 0.;
++  const occ::handle<Geom2d_Curve> c1 = BRep_Tool::CurveOnSurface(TopoDS::Edge(Es.Oriented(TopAbs_FORWARD)), FF, f, l);
++  const occ::handle<Geom2d_Curve> c2 = BRep_Tool::CurveOnSurface(TopoDS::Edge(Es.Oriented(TopAbs_REVERSED)), FF, f, l);
++  if (S.IsNull() || c1.IsNull() || c2.IsNull())
++  {
++    return false;
++  }
++  const gp_Pnt2d a = c1->Value(0.5 * (f + l)), b = c2->Value(0.5 * (f + l));
++  isU              = std::abs(a.X() - b.X()) > std::abs(a.Y() - b.Y());
++  if (isU ? !S->IsUPeriodic() : !S->IsVPeriodic())
++  {
++    return false;
++  }
++  T               = isU ? S->UPeriod() : S->VPeriod();
++  const double c0 = isU ? a.X() : a.Y();
++  const auto   g  = [&](const double t) {
++    const gp_Pnt2d p = PC->Value(t);
++    return ((isU ? p.X() : p.Y()) - c0) / T;
++  };
++  const int n  = 64;
++  double    tp = t1, gPrev = std::floor(g(t1));
++  for (int i = 1; i <= n; i++)
++  {
++    const double t  = t1 + (t2 - t1) * i / n;
++    const double gi = std::floor(g(t));
++    if (gi != gPrev)
++    {
++      // (The crossing of the line c0 + k T between tp and t.)
++      const double k  = std::max(gi, gPrev);
++      double       ta = tp, tb = t;
++      const double sa = g(ta) - k;
++      for (int it = 0; it < 60; it++)
++      {
++        const double tm = 0.5 * (ta + tb);
++        if ((g(tm) - k > 0.) == (sa > 0.))
++        {
++          ta = tm;
++        }
++        else
++        {
++          tb = tm;
++        }
++      }
++      tC                  = 0.5 * (ta + tb);
++      const double aMarg  = 1.e-6 * std::abs(t2 - t1);
++      double       sf = 0., sl = 0.;
++      const occ::handle<Geom_Curve> CS = BRep_Tool::Curve(Es, sf, sl);
++      if (CS.IsNull() || tC - std::min(t1, t2) <= aMarg || std::max(t1, t2) - tC <= aMarg)
++      {
++        return false;
++      }
++      GeomAPI_ProjectPointOnCurve aPr(C3d->Value(tC), CS, sf, sl);
++      if (aPr.NbPoints() == 0 || aPr.LowerDistance() > std::max(tol3d, BRep_Tool::Tolerance(Es)))
++      {
++        return false;
++      }
++      wS = aPr.LowerDistanceParameter();
++      return true;
++    }
++    tp = t;
++    gPrev = gi;
++  }
++  return false;
++}
+ 
+ static void Reduce(const double&                     p1,
+                    const double&                     p2,
+@@ -467,15 +568,30 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+     // and finally intersect the big with the face at end
+     // between this point and the point on arc.
+     bool            parcrois = false;
++    bool            aVtxOnPivot = false;
+     TopExp_Explorer Expl;
+     for (Expl.Init(pivot.Oriented(TopAbs_FORWARD), TopAbs_VERTEX); Expl.More(); Expl.Next())
+     {
+       if (Expl.Current().IsSame(Vtx))
+       {
+-        parcrois = (Expl.Current().Orientation() == TopAbs_FORWARD);
++        parcrois    = (Expl.Current().Orientation() == TopAbs_FORWARD);
++        aVtxOnPivot = true;
+         break;
+       }
+     }
++    if (!aVtxOnPivot)
++    {
++      // (The pivot cut off the corner's vertex by a seam of the face at the
++      // end, which crosses it near the vertex: a notch beside a sphere's
++      // seam, mitcad#3304. Its end nearer to the vertex is the corner's.)
++      TopoDS_Vertex aV1, aV2;
++      TopExp::Vertices(TopoDS::Edge(pivot.Oriented(TopAbs_FORWARD)), aV1, aV2);
++      if (!aV1.IsNull() && !aV2.IsNull())
++      {
++        const gp_Pnt aP = BRep_Tool::Pnt(Vtx);
++        parcrois        = BRep_Tool::Pnt(aV1).Distance(aP) < BRep_Tool::Pnt(aV2).Distance(aP);
++      }
++    }
+     occ::handle<ChFiDS_Stripe>       BigCD, SmaCD;
+     occ::handle<ChFiDS_SurfData>     BigFD, SmaFD;
+     occ::handle<GeomAdaptor_Surface> BigHS, SmaHS;
+@@ -781,17 +897,41 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+     // End of update of the BigCD and the DS.
+     WFirst = Gc->FirstParameter();
+     WLast  = Gc->LastParameter();
++    // (The cut across the seam of the face at the end, mitcad#3304: a
++    // notch's rounding cut by a sphere whose seam runs beside the notch,
++    // the corner with the rim's rounding. Split there, each part's p-curve
++    // on the face in its period, the seam cut there as by PerformOneCorner.)
++    TopoDS_Edge aSeam;
++    double      tC = 0., wSeam = 0., aT = 0.;
++    bool        aIsU    = true;
++    const bool  aAcross = ChFi3d_CutAcrossSeam(F, PGc1, Gc, WFirst, WLast, tolreached, aSeam, tC, wSeam, aIsU, aT);
+     ICurv  = DStr.AddCurve(TopOpeBRepDS_Curve(Gc, tolreached));
+     cpend.SetTolerance(std::max(cpend.Tolerance(), tolreached));
+     IpointArc = ChFi3d_IndexPointInDS(cpend, DStr);
+     BigCD->SetIndexPoint(IpointArc, isfirstBig, IFaArcBig);
++    int ICurv2 = 0, IpointSeam = 0;
++    if (aAcross)
++    {
++      ICurv2     = DStr.AddCurve(TopOpeBRepDS_Curve(occ::down_cast<Geom_Curve>(Gc->Copy()), tolreached));
++      IpointSeam = DStr.AddPoint(TopOpeBRepDS_Point(Gc->Value(tC), tolreached));
++    }
+ 
+     NCollection_List<occ::handle<TopOpeBRepDS_Interference>>& Li7 =
+       DStr.ChangeCurveInterferences(ICurv);
+     Interfp = ChFi3d_FilPointInDS(TopAbs_FORWARD, ICurv, IpointMil, WFirst);
+     Li7.Append(Interfp);
+-    Interfp = ChFi3d_FilPointInDS(TopAbs_REVERSED, ICurv, IpointArc, WLast);
+-    Li7.Append(Interfp);
++    if (aAcross)
++    {
++      Li7.Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, ICurv, IpointSeam, tC));
++      DStr.ChangeCurveInterferences(ICurv2).Append(ChFi3d_FilPointInDS(TopAbs_FORWARD, ICurv2, IpointSeam, tC));
++      DStr.ChangeCurveInterferences(ICurv2).Append(ChFi3d_FilPointInDS(TopAbs_REVERSED, ICurv2, IpointArc, WLast));
++      DStr.ChangeSurfaceInterferences(ISurf).Append(ChFi3d_FilCurveInDS(ICurv2, ISurf, PGc2, tracurv));
++    }
++    else
++    {
++      Interfp = ChFi3d_FilPointInDS(TopAbs_REVERSED, ICurv, IpointArc, WLast);
++      Li7.Append(Interfp);
++    }
+     Interfc = ChFi3d_FilCurveInDS(ICurv, ISurf, PGc2, tracurv);
+     DStr.ChangeSurfaceInterferences(ISurf).Append(Interfc);
+     BigCD->InDS(isfirstBig);
+@@ -814,8 +954,38 @@ bool ChFi3d_Builder::PerformTwoCornerbyInter(const int Index)
+         }
+       }
+     }
+-    Interfc = ChFi3d_FilCurveInDS(ICurv, IShape, PGc1, tracurv);
+-    DStr.ChangeShapeInterferences(IShape).Append(Interfc);
++    if (aAcross)
++    {
++      // Each part's p-curve in the face's period; the seam limited at the
++      // crossing, keeping the part away from its nearer end (as
++      // PerformOneCorner does).
++      double u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++      BRepTools::UVBounds(F, u1, u2, v1, v2);
++      const double aLo   = aIsU ? u1 : v1;
++      const auto   aPart = [&](const double ta, const double tb) {
++        const gp_Pnt2d m  = PGc1->Value(0.5 * (ta + tb));
++        const double   c  = aIsU ? m.X() : m.Y();
++        const double   dm = -aT * std::floor((c - aLo) / aT);
++        return std::abs(dm) <= Precision::PConfusion()
++                 ? PGc1
++                 : occ::down_cast<Geom2d_Curve>(PGc1->Translated(aIsU ? gp_Vec2d(dm, 0.) : gp_Vec2d(0., dm)));
++      };
++      DStr.ChangeShapeInterferences(IShape).Append(ChFi3d_FilCurveInDS(ICurv, IShape, aPart(WFirst, tC), tracurv));
++      DStr.ChangeShapeInterferences(IShape).Append(ChFi3d_FilCurveInDS(ICurv2, IShape, aPart(tC, WLast), tracurv));
++      const int     Iarc = DStr.AddShape(aSeam);
++      TopoDS_Vertex Vdeb, Vfin;
++      TopExp::Vertices(aSeam, Vdeb, Vfin);
++      const double pard = BRep_Tool::Parameter(Vdeb, aSeam);
++      const double parf = BRep_Tool::Parameter(Vfin, aSeam);
++      const TopAbs_Orientation ori =
++        std::abs(wSeam - pard) < std::abs(parf - wSeam) ? TopAbs_FORWARD : TopAbs_REVERSED;
++      DStr.ChangeShapeInterferences(Iarc).Append(ChFi3d_FilPointInDS(ori, Iarc, IpointSeam, wSeam));
++    }
++    else
++    {
++      Interfc = ChFi3d_FilCurveInDS(ICurv, IShape, PGc1, tracurv);
++      DStr.ChangeShapeInterferences(IShape).Append(Interfc);
++    }
+ 
+     // The tolerances of points are updated (end).
+     occ::handle<ChFiDS_Stripe> bidst;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx
+index 8f256fa7..f20033bc 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.cxx
+@@ -69,6 +69,58 @@ void ChFiDS_SurfData::Copy(const occ::handle<ChFiDS_SurfData>& Other)
+ 
+   twistons1 = Other->twistons1;
+   twistons2 = Other->twistons2;
++
++  seamCrossSide   = Other->seamCrossSide;
++  seamCrossParam  = Other->seamCrossParam;
++  seamCrossBefore = Other->seamCrossBefore;
++  seamCrossAfter  = Other->seamCrossAfter;
++  seamCrossShiftBefore = Other->seamCrossShiftBefore;
++  seamCrossShiftAfter  = Other->seamCrossShiftAfter;
++}
++
++//=================================================================================================
++
++void ChFiDS_SurfData::SetSeamCrossing(const int                 OnS,
++                                      const double              W,
++                                      const ChFiDS_CommonPoint& Before,
++                                      const ChFiDS_CommonPoint& After,
++                                      const gp_Vec2d&           ShiftBefore,
++                                      const gp_Vec2d&           ShiftAfter)
++{
++  seamCrossSide        = OnS;
++  seamCrossParam       = W;
++  seamCrossBefore      = Before;
++  seamCrossAfter       = After;
++  seamCrossShiftBefore = ShiftBefore;
++  seamCrossShiftAfter  = ShiftAfter;
++}
++
++//=================================================================================================
++
++int ChFiDS_SurfData::SeamCrossingSide() const
++{
++  return seamCrossSide;
++}
++
++//=================================================================================================
++
++double ChFiDS_SurfData::SeamCrossingParameter() const
++{
++  return seamCrossParam;
++}
++
++//=================================================================================================
++
++const ChFiDS_CommonPoint& ChFiDS_SurfData::SeamCrossingPoint(const bool Before) const
++{
++  return Before ? seamCrossBefore : seamCrossAfter;
++}
++
++//=================================================================================================
++
++const gp_Vec2d& ChFiDS_SurfData::SeamCrossingShift(const bool Before) const
++{
++  return Before ? seamCrossShiftBefore : seamCrossShiftAfter;
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx
+index 46dfb6ca..65f69c2b 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_SurfData.hxx
+@@ -22,6 +22,7 @@
+ #include <ChFiDS_CommonPoint.hxx>
+ #include <ChFiDS_FaceInterference.hxx>
+ #include <gp_Pnt2d.hxx>
++#include <gp_Vec2d.hxx>
+ #include <Standard_Real.hxx>
+ #include <Standard_Integer.hxx>
+ #include <TopAbs_Orientation.hxx>
+@@ -149,6 +150,33 @@ public:
+ 
+   void TwistOnS2(const bool T);
+ 
++  //! The contact on side OnS crosses the seam of its face inside this
++  //! piece, at parameter W of its interference (mitcad#3304): Before and
++  //! After are its points on the seam as a walk split there would end the
++  //! piece before W and start the one after it, ShiftBefore and ShiftAfter
++  //! move the p-curve on the face of the part before and after W into the
++  //! face's own period. The data structure gets the contact as two curves
++  //! meeting on the seam.
++  Standard_EXPORT void SetSeamCrossing(const int                 OnS,
++                                       const double              W,
++                                       const ChFiDS_CommonPoint& Before,
++                                       const ChFiDS_CommonPoint& After,
++                                       const gp_Vec2d&           ShiftBefore,
++                                       const gp_Vec2d&           ShiftAfter);
++
++  //! The side whose contact crosses its face's seam inside this piece, or 0.
++  Standard_EXPORT int SeamCrossingSide() const;
++
++  //! The parameter where it crosses (see SetSeamCrossing).
++  Standard_EXPORT double SeamCrossingParameter() const;
++
++  //! Its point on the seam as the part before (Before) or after it ends.
++  Standard_EXPORT const ChFiDS_CommonPoint& SeamCrossingPoint(const bool Before) const;
++
++  //! The move of the part before (Before) or after the crossing into the
++  //! face's period.
++  Standard_EXPORT const gp_Vec2d& SeamCrossingShift(const bool Before) const;
++
+   DEFINE_STANDARD_RTTIEXT(ChFiDS_SurfData, Standard_Transient)
+ 
+ private:
+@@ -177,6 +205,12 @@ private:
+   bool                            twistons1;
+   bool                            twistons2;
+   TopAbs_Orientation              orientation;
++  int                             seamCrossSide  = 0;
++  double                          seamCrossParam = 0.;
++  ChFiDS_CommonPoint              seamCrossBefore;
++  ChFiDS_CommonPoint              seamCrossAfter;
++  gp_Vec2d                        seamCrossShiftBefore;
++  gp_Vec2d                        seamCrossShiftAfter;
+ };
+ 
+ #include <ChFiDS_SurfData.lxx>

@@ -152,3 +152,72 @@ fn a_derive_whose_document_is_not_found_says_so() {
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].urn, ASSEMBLY_URN);
 }
+
+/// The part's derive with the block's import as its source: the report
+/// and the part's document, with `context` as the derives made in a design
+/// being imported around it.
+fn derive_into_part(context: Vec<i64>) -> (DesignReport, Document<MockKernel>) {
+    let mut block = Document::new(MockKernel::default());
+    let block_report = import(&mut block, &block_dump());
+    let body = block.bodies()[0].uid;
+    let entities = BTreeMap::from([(2495, body)]);
+    let stored = HashMap::new();
+    let sources = HashMap::from([(
+        BLOCK_URN.to_owned(),
+        Referenced {
+            document: &block,
+            occurrence_guids: &block_report.components.occurrence_guids,
+            occurrence_objects: &block_report.components.occurrence_objects,
+            name: "Block".to_owned(),
+            stored_bodies: &stored,
+            entity_bodies: &entities,
+            object_guids: None,
+        },
+    )]);
+    let mut doc = Document::new(MockKernel::default());
+    let report = crate::import_design_with(
+        &mut doc,
+        &derive_dump(block_entity()),
+        &mut NoGeometry,
+        &Options {
+            context_derives: context,
+            ..Options::default()
+        },
+        Some(&sources),
+    );
+    (report, doc)
+}
+
+#[test]
+fn a_derive_made_in_the_design_around_it_is_hidden() {
+    // mitcad#2966: a part drawn in an assembly's context derives the
+    // assembly's other parts; placed in that assembly, the derived copies
+    // lay a second body over each part the assembly places itself (a
+    // reported package drew its side plates and base twice, the coincident
+    // faces flickering). The caller names the derives made in a design
+    // being imported around the part; their bodies are hidden.
+    let sources = crate::derive::item_sources(&derive_dump(block_entity()));
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].0, 0);
+    assert_eq!(sources[0].1.urn, ASSEMBLY_URN);
+    // Nothing listed derives nothing.
+    assert!(crate::derive::item_sources(&derive_dump(json!([]))).is_empty());
+
+    let (report, doc) = derive_into_part(vec![0]);
+    let item = &report.items[0];
+    assert_eq!(item.outcome, Outcome::Parametric, "{item:?}");
+    let uid: FeatureUid = item.features[0].parse().unwrap();
+    let copy = mitcad_model::BodyUid::new(uid, 0);
+    assert!(doc.body_shape(copy).is_some());
+    assert!(!doc.body_attributes(copy).visible);
+    assert_eq!(report.components.context_bodies_hidden, 1);
+
+    // Opened on its own (or placed in another design), the part shows it.
+    let (report, doc) = derive_into_part(Vec::new());
+    let uid: FeatureUid = report.items[0].features[0].parse().unwrap();
+    assert!(
+        doc.body_attributes(mitcad_model::BodyUid::new(uid, 0))
+            .visible
+    );
+    assert_eq!(report.components.context_bodies_hidden, 0);
+}

@@ -221,10 +221,19 @@ fn two_perpendicular_arcs_cross_at_right_angles() {
     check(&s);
 
     // A common center leaves only zero radii: a conflict, refused in words.
+    // A person reads one whole message for the new constraint, the
+    // Perpendicular painted; agents read that it blocks (mitcad#3159).
     let error = rejected(&mut d, constraint(&a, &b, "concentric"));
-    let message = FeatureError::from_text(&error).message;
-    assert!(message.contains("Perpendicular"), "{error}");
-    assert!(!names_an_id(&message), "{error}");
+    let (refusal, ids) = mitcad_model::sketch::conflict::split(&error);
+    let said = FeatureError::from_text(refusal);
+    assert_eq!(
+        said.message,
+        "the new constraint can't hold with other constraints of the sketch (in conflict: 1)",
+        "{error}"
+    );
+    assert!(said.agent_text().contains("Perpendicular"), "{error}");
+    assert!(!names_an_id(said.agent_text()), "{error}");
+    assert_eq!(ids.map(|ids| ids.len()), Some(1), "{error}");
     check(&sketch(&d));
 }
 

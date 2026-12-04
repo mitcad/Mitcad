@@ -89,6 +89,7 @@
 #include "update/InstallationCheck.hpp"
 #include "update/OpenSslConfiguration.hpp"
 #include "view/SmallCirclesPreference.hpp"
+#include "view/ComponentColorsPreference.hpp"
 #include "webbrowser/BrowserComponent.hpp"
 #include "webbrowser/ComponentWebFiles.hpp"
 
@@ -810,6 +811,11 @@ int runApplication(int argc, char* argv[]) {
   // any body is meshed for display.
   mitcad::applySavedSmallCircles();
   qDebug().noquote() << QStringLiteral("Small circles: %1").arg(mitcad::smallCirclesId(mitcad::viewSmallCircles()));
+  // The component colour palette as Preferences has it (mitcad#3134),
+  // before any window shows a component.
+  mitcad::applySavedComponentColors();
+  qDebug().noquote() << QStringLiteral("Component color palette: %1")
+                            .arg(mitcad::savedComponentColors().describe());
   mitcad::WindowManager manager(nativeUiRequested);
   mitcad::DocumentFrame::install(manager);
   mitcad::MainWindow* ownedWindow = nullptr;
@@ -846,7 +852,10 @@ int runApplication(int argc, char* argv[]) {
         // Isolate and Unisolate (mitcad#2482): no key; the user binds them.
         {"view.isolate", ""},                                 {"view.unisolate", ""},
         // Invert Selection (mitcad#2647): no key; the user binds it.
-        {"edit.invert_selection", ""}};
+        {"edit.invert_selection", ""},
+        // Hide/Show Bodies in a sketch and over its panels (mitcad#3236);
+        // Fade Bodies has no key.
+        {"sketch.toggle_bodies", "V"},                        {"sketch.fade_bodies", ""}};
     bool expectedKeys = true;
     for (const auto& entry : expected) {
       const QString id = QString::fromLatin1(entry[0]);
@@ -859,6 +868,14 @@ int runApplication(int argc, char* argv[]) {
       if (id.startsWith(QLatin1String("sketch.constraint.")) &&
           registry->shortcutContexts(id) != unsigned(mitcad::SketchShortcutContext)) {
         qCritical().noquote() << QStringLiteral("%1 has a key outside sketches").arg(id);
+        expectedKeys = false;
+      }
+      // In a sketch and over a sketch's panel, never in the 3D view, where
+      // V is Hide/Show of the selection (mitcad#3236).
+      if (id == QLatin1String("sketch.toggle_bodies") &&
+          registry->shortcutContexts(id) !=
+              unsigned(mitcad::SketchShortcutContext | mitcad::CommandShortcutContext)) {
+        qCritical().noquote() << QStringLiteral("%1 is not in the Sketch and Command Panel contexts").arg(id);
         expectedKeys = false;
       }
     }

@@ -117,20 +117,43 @@ pub struct Resolver {
     scanned: HashMap<PathBuf, Vec<String>>,
     /// The `.f3z` package imported.
     package: Option<Package>,
+    /// The design's own file (canonical), never taken for a document it
+    /// refers to.
+    own: Option<PathBuf>,
     warnings: Vec<String>,
 }
 
+/// Whether `folder` is a reference folder: it holds a `references.json`
+/// of the reference format.
+fn is_reference_folder(folder: &Path) -> bool {
+    std::fs::read_to_string(folder.join("references.json"))
+        .ok()
+        .and_then(|t| serde_json::from_str::<FolderFile>(&t).ok())
+        .is_some_and(|f| f.format.as_deref().is_none_or(is_reference_format))
+}
+
 impl Resolver {
-    /// The reference folder next to `path` (`<design> vN.refs`), then
-    /// `folders`, and the files given by URN.
+    /// `folders`, the reference folder next to `path` (`<design>
+    /// vN.refs`), then the folder `path` is in where that is a reference
+    /// folder itself (a design of another design's reference folder: the
+    /// documents it refers to are beside it, mitcad#3120), and the files
+    /// given by URN.
     pub fn new(path: &Path, folders: &[String], files: &HashMap<String, String>) -> Self {
-        let mut r = Resolver::default();
+        let mut r = Resolver {
+            own: std::fs::canonicalize(path).ok(),
+            ..Resolver::default()
+        };
         for f in folders {
             r.add_folder(Path::new(f));
         }
         let next = path.with_extension("refs");
         if next.is_dir() {
             r.add_folder(&next);
+        }
+        if let Some(folder) = path.parent()
+            && is_reference_folder(folder)
+        {
+            r.add_folder(folder);
         }
         for (urn, file) in files {
             r.files.insert(urn.clone(), PathBuf::from(file));
@@ -373,9 +396,12 @@ impl Resolver {
             };
             for e in dir.flatten() {
                 let p = e.path();
+                // (The design's own manifest lists the GUIDs of the
+                // documents it refers to too.)
                 if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("f3d"))
                     && e.metadata()
                         .is_ok_and(|m| m.is_file() && m.len() <= MAX_SCANNED_SIZE)
+                    && (self.own.is_none() || std::fs::canonicalize(&p).ok() != self.own)
                 {
                     candidates.push(p);
                 }
@@ -590,6 +616,44 @@ mod tests {
         assert_eq!(part.file, Some(elsewhere.join(t::file_name(&PART))));
         // A GUID no file has.
         assert_eq!(resolver.resolve("urn:x?version=1", Some("0000")).file, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A design opened from another design's reference folder (mitcad#3120):
+    /// the documents it refers to are beside it, in that folder, which has
+    /// no reference folder of its own for it.
+    #[test]
+    fn a_design_of_a_reference_folder_finds_its_documents_beside_it() {
+        let dir = write_files("beside");
+        let refs = dir.join("Assembly v1.refs");
+        let holder = refs.join(t::file_name(&HOLDER));
+        let listed = list(&holder.to_string_lossy(), &[], &HashMap::new()).unwrap();
+        let docs = listed["documents"].as_array().unwrap();
+        assert_eq!(docs.len(), 1, "{listed}");
+        assert_eq!(docs[0]["document"], PART.urn);
+        assert_eq!(docs[0]["name"], "Part");
+        assert_eq!(docs[0]["found"], "reference folder");
+        assert_eq!(
+            docs[0]["file"],
+            refs.join(t::file_name(&PART)).to_string_lossy().as_ref()
+        );
+
+        // By the GUID the design's own manifest lists too, its own file is
+        // never taken for the document (it sorts first here).
+        std::fs::write(&holder, t::holder_listing(&[PART.document_guid])).unwrap();
+        let mut resolver = Resolver::new(&holder, &[], &HashMap::new());
+        let found = resolver.resolve("urn:mitcad.test:x", Some(PART.document_guid));
+        assert_eq!(found.how, Some("by its GUID"));
+        assert_eq!(found.file, Some(refs.join(t::file_name(&PART))));
+
+        // A folder without references.json is no reference folder: the
+        // design's own folder is not searched.
+        std::fs::remove_file(refs.join("references.json")).unwrap();
+        let mut resolver = Resolver::new(&holder, &[], &HashMap::new());
+        assert_eq!(
+            resolver.resolve(PART.urn, Some(PART.document_guid)).file,
+            None
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

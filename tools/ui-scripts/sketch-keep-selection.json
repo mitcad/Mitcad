@@ -1,0 +1,13 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for the selection kept across constraint commands (mitcad#3232): two free points that frame the view's fit; a nearly vertical line A from (10, -20) to (12, 0) and an arc through (14, 2), (22, 10) and (30, 2) beside its top end; two nearly vertical lines B from (-26, -22) to (-24, -8) and C from (-14, -22) to (-12, -8); two slanted lines E from (-28, 18) to (-20, 20) and F from (-16, 20) to (-6, 22) whose near ends can be joined."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-40,-30]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[40,30]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[10,-20],"end":[12,0]},
+  {"cmd":"sketch.arc","sketch":"F1","mode":"three_point","start":[14,2],"through":[22,10],"end":[30,2]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[-26,-22],"end":[-24,-8]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[-14,-22],"end":[-12,-8]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[-28,18],"end":[-20,20]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[-16,20],"end":[-6,22]}
+]

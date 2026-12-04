@@ -2,8 +2,8 @@
 // Create Sketch's and the Construct commands' question whether to activate
 // the picked geometry's component (mitcad#960): when it asks (a face of
 // the active component, of its child occurrence, of another top-level
-// component, an origin plane, a pick the design policy refuses, the
-// preference off), the names it gives, and the message box with its
+// component, an origin plane and another component's, mitcad#3322, a pick
+// the design policy refuses, the preference off), the names it gives, and the message box with its
 // buttons, default and check box.
 #include "UnitTests.hpp"
 #include "browser/ActivateQuestion.hpp"
@@ -156,6 +156,16 @@ void decisionTests() {
   // An origin plane is the active component's own: nothing asked.
   CHECK(!activateQuestion(snapshot, datum(QStringLiteral("xy"), QString()), QString(), true).ask);
   CHECK(!activateQuestion(snapshot, datum(QStringLiteral("xz"), QStringLiteral("O1")), QString(), true).ask);
+  // Another component's origin plane, from its Origin folder in the
+  // Browser (mitcad#3322): asked as its other planes are.
+  const ActivateQuestion origin =
+      activateQuestion(snapshot, datum(QStringLiteral("xz"), QStringLiteral("O3")), QString(), true);
+  CHECK(origin.ask);
+  CHECK(origin.component == QStringLiteral("C3"));
+  CHECK(origin.occurrence == QStringLiteral("O3"));
+  CHECK(origin.text() == QStringLiteral("The plane belongs to Plate:1, but Corner brace:1 is active."));
+  // A path that leads nowhere: nothing asked.
+  CHECK(!activateQuestion(snapshot, datum(QStringLiteral("xz"), QStringLiteral("O9")), QString(), true).ask);
 
   // A construction plane of the child occurrence's component: asked as a
   // plane.

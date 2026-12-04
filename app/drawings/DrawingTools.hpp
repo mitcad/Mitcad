@@ -381,6 +381,27 @@ std::optional<QPair<QString, QString>> lineStyleOf(const QJsonArray& lines, cons
 // "none".
 QString lineStylesText(const QJsonArray& lines);
 
+// Edit Hatching in a section's or a detail's menu (mitcad#3135): the
+// edit_drawing_hatch command for the body a `drawing_hatch` query found
+// (`found`: its `body` and `occurrence`), or for its component (`of`:
+// "body", "component"). `angle`: "auto", "45" or "135"; `spacing`: paper
+// mm, 0 for automatic; `sectioned`: "auto", "yes" or "no". What is
+// automatic is sent as null (the sheet's own again). With `reset` the
+// choice is taken away. Empty for "component" when the body lies in no
+// component, or when nothing was found.
+QJsonObject hatchEdit(const QString& drawing, int view, const QJsonObject& found, const QString& of,
+                      const QString& angle, double spacing, const QString& sectioned, bool reset = false);
+// The sheet's choice the dialog starts from: the query's `body_choice`
+// or `component_choice` (`of`), as "auto"/"45"/"135", the spacing (0:
+// automatic) and "auto"/"yes"/"no".
+struct HatchChoiceText {
+  QString angle = QStringLiteral("auto");
+  double spacing = 0.0;
+  QString sectioned = QStringLiteral("auto");
+  bool chosen = false;
+};
+HatchChoiceText hatchChoiceOf(const QJsonObject& found, const QString& of);
+
 // Weld symbols (mitcad#2350). The Weld Symbol tool's options and a
 // selected weld symbol's panel name its fields alike: "arrow_symbol" and
 // "other_symbol" (a basic symbol as the model names it, "fillet", "v", …,

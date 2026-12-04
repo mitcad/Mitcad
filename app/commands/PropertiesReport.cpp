@@ -61,6 +61,27 @@ using Values = QVector<QPair<QString, QString>>;
 
 void add(Values& values, const QString& label, const QString& value) { values.append(qMakePair(label, value)); }
 
+// A number with exactly `decimals` decimals, rounded; never "-0.00".
+QString fixedText(double value, int decimals) {
+  QString text = QString::number(value, 'f', std::max(0, decimals));
+  if (text.startsWith(QLatin1Char('-'))) {
+    bool zero = true;
+    for (const QChar c : text.mid(1)) {
+      zero = zero && (c == QLatin1Char('0') || c == QLatin1Char('.'));
+    }
+    if (zero) {
+      text.remove(0, 1);
+    }
+  }
+  return text;
+}
+
+// A volume's or an area's number: with the design's decimals when it has
+// them (mitcad#3189), else with at most three.
+QString quantityText(double value, std::optional<int> decimals) {
+  return decimals ? fixedText(value, *decimals) : plainDecimal(value, 3);
+}
+
 } // namespace
 
 PropertiesUnits propertiesUnits(PropertiesUnitChoice choice, const QString& designLength,
@@ -68,19 +89,20 @@ PropertiesUnits propertiesUnits(PropertiesUnitChoice choice, const QString& desi
   const QString length = unitOf(designLength);
   switch (choice) {
   case PropertiesUnitChoice::Design:
-    return {length, designSystem};
+    return {length, designSystem, std::nullopt};
   case PropertiesUnitChoice::Metric:
-    return {designSystem == PropertiesSystem::Metric ? length : QStringLiteral("mm"), PropertiesSystem::Metric};
+    return {designSystem == PropertiesSystem::Metric ? length : QStringLiteral("mm"), PropertiesSystem::Metric,
+            std::nullopt};
   case PropertiesUnitChoice::Imperial:
-    return {designSystem == PropertiesSystem::Imperial ? length : QStringLiteral("in"), PropertiesSystem::Imperial};
+    return {designSystem == PropertiesSystem::Imperial ? length : QStringLiteral("in"), PropertiesSystem::Imperial,
+            std::nullopt};
   }
-  return {length, designSystem};
+  return {length, designSystem, std::nullopt};
 }
 
-QString propertiesMassText(double kilograms, PropertiesSystem system) {
+QString propertiesMassText(double kilograms, PropertiesSystem system, std::optional<int> decimals) {
   const bool imperial = system == PropertiesSystem::Imperial;
-  const QString text = QString::number(imperial ? kilograms / kKilogramsPerPound : kilograms, 'f', 3);
-  return (text == QStringLiteral("-0.000") ? QStringLiteral("0.000") : text) +
+  return fixedText(imperial ? kilograms / kKilogramsPerPound : kilograms, decimals.value_or(3)) +
          (imperial ? QStringLiteral(" lb") : QStringLiteral(" kg"));
 }
 
@@ -103,34 +125,34 @@ QString propertiesMomentsText(const PropertiesPoint& kilogramSquareMillimetres, 
   return QStringLiteral("%1, %2, %3 kg mm²").arg(plainDecimal(m[0], 3), plainDecimal(m[1], 3), plainDecimal(m[2], 3));
 }
 
-QString propertiesVolumeText(double cubicMillimetres, PropertiesSystem system) {
+QString propertiesVolumeText(double cubicMillimetres, PropertiesSystem system, std::optional<int> decimals) {
   const double size = std::abs(cubicMillimetres);
   if (system == PropertiesSystem::Imperial) {
     if (size >= kCubicMillimetresPerCubicFoot) {
-      return plainDecimal(cubicMillimetres / kCubicMillimetresPerCubicFoot, 3) + QStringLiteral(" ft³");
+      return quantityText(cubicMillimetres / kCubicMillimetresPerCubicFoot, decimals) + QStringLiteral(" ft³");
     }
-    return plainDecimal(cubicMillimetres / kCubicMillimetresPerCubicInch, 3) + QStringLiteral(" in³");
+    return quantityText(cubicMillimetres / kCubicMillimetresPerCubicInch, decimals) + QStringLiteral(" in³");
   }
   if (size >= 1e9) {
-    return plainDecimal(cubicMillimetres / 1e9, 3) + QStringLiteral(" m³");
+    return quantityText(cubicMillimetres / 1e9, decimals) + QStringLiteral(" m³");
   }
   if (size >= 1e6) {
-    return plainDecimal(cubicMillimetres / 1e6, 3) + QStringLiteral(" dm³");
+    return quantityText(cubicMillimetres / 1e6, decimals) + QStringLiteral(" dm³");
   }
-  return plainDecimal(cubicMillimetres / 1e3, 3) + QStringLiteral(" cm³");
+  return quantityText(cubicMillimetres / 1e3, decimals) + QStringLiteral(" cm³");
 }
 
-QString propertiesAreaText(double squareMillimetres, PropertiesSystem system) {
+QString propertiesAreaText(double squareMillimetres, PropertiesSystem system, std::optional<int> decimals) {
   if (system == PropertiesSystem::Imperial) {
     if (std::abs(squareMillimetres) >= kSquareMillimetresPerSquareFoot) {
-      return plainDecimal(squareMillimetres / kSquareMillimetresPerSquareFoot, 3) + QStringLiteral(" ft²");
+      return quantityText(squareMillimetres / kSquareMillimetresPerSquareFoot, decimals) + QStringLiteral(" ft²");
     }
-    return plainDecimal(squareMillimetres / kSquareMillimetresPerSquareInch, 3) + QStringLiteral(" in²");
+    return quantityText(squareMillimetres / kSquareMillimetresPerSquareInch, decimals) + QStringLiteral(" in²");
   }
   if (std::abs(squareMillimetres) >= 1e6) {
-    return plainDecimal(squareMillimetres / 1e6, 3) + QStringLiteral(" m²");
+    return quantityText(squareMillimetres / 1e6, decimals) + QStringLiteral(" m²");
   }
-  return plainDecimal(squareMillimetres / 1e2, 3) + QStringLiteral(" cm²");
+  return quantityText(squareMillimetres / 1e2, decimals) + QStringLiteral(" cm²");
 }
 
 QString propertiesSizeText(const PropertiesPoint& size, const QString& unit) {
@@ -150,6 +172,11 @@ PropertiesReport propertiesReport(const QJsonObject& answer, const QHash<QString
   report.designSystem = answer.value(QStringLiteral("units")).toString() == QStringLiteral("imperial")
                             ? PropertiesSystem::Imperial
                             : PropertiesSystem::Metric;
+  // The design's decimals of masses, areas and volumes (mitcad#3189).
+  const QJsonValue decimals = answer.value(QStringLiteral("decimals"));
+  if (decimals.isDouble()) {
+    report.decimals = std::clamp(decimals.toInt(), 0, kPropertiesMaxDecimals);
+  }
   for (const QJsonValue& value : answer.value(QStringLiteral("bodies")).toArray()) {
     const QJsonObject entry = value.toObject();
     PropertiesBody body;
@@ -294,8 +321,8 @@ QStringList propertiesRowCells(const PropertiesReport& report, int row, const Pr
     }
   }
   return {QString::number(static_cast<int>(members.size())), names.join(QStringLiteral(", ")), first.material,
-          first.hasMaterial ? propertiesMassText(first.mass, units.system) : QString(),
-          propertiesVolumeText(first.volume, units.system),
+          first.hasMaterial ? propertiesMassText(first.mass, units.system, units.decimals) : QString(),
+          propertiesVolumeText(first.volume, units.system, units.decimals),
           first.hasBox ? propertiesSizeText(first.size, units.length) : QString()};
 }
 
@@ -303,11 +330,11 @@ QVector<QPair<QString, QString>> propertiesSummaryValues(const PropertiesSummary
                                                          const PropertiesUnits& units) {
   Values values;
   add(values, QObject::tr("Bodies"), QString::number(summary.count));
-  add(values, QObject::tr("Mass"), propertiesMassText(summary.mass, units.system));
+  add(values, QObject::tr("Mass"), propertiesMassText(summary.mass, units.system, units.decimals));
   if (summary.withoutMaterial > 0) {
     add(values, QObject::tr("Bodies without material"), QString::number(summary.withoutMaterial));
   }
-  add(values, QObject::tr("Volume"), propertiesVolumeText(summary.volume, units.system));
+  add(values, QObject::tr("Volume"), propertiesVolumeText(summary.volume, units.system, units.decimals));
   if (summary.center) {
     add(values, QObject::tr("Center of Mass"), propertiesPointText(*summary.center, units.length));
   }
@@ -324,10 +351,10 @@ PropertiesGroups propertiesGroups(const PropertiesBody& body, const PropertiesUn
     add(groups.physical, QObject::tr("Density"), propertiesDensityText(body.density, units.system));
     groups.physical += units.system == PropertiesSystem::Imperial ? body.imperialMaterialValues
                                                                   : body.metricMaterialValues;
-    add(groups.physical, QObject::tr("Mass"), propertiesMassText(body.mass, units.system));
+    add(groups.physical, QObject::tr("Mass"), propertiesMassText(body.mass, units.system, units.decimals));
   }
-  add(groups.physical, QObject::tr("Volume"), propertiesVolumeText(body.volume, units.system));
-  add(groups.physical, QObject::tr("Area"), propertiesAreaText(body.area, units.system));
+  add(groups.physical, QObject::tr("Volume"), propertiesVolumeText(body.volume, units.system, units.decimals));
+  add(groups.physical, QObject::tr("Area"), propertiesAreaText(body.area, units.system, units.decimals));
   // The center of the body's volume where no material gives it a mass:
   // the same point for any one density.
   add(groups.place, QObject::tr("Center of Mass"), propertiesPointText(body.center, units.length));

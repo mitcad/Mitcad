@@ -18,7 +18,7 @@ them out.
 | `tables` | Hole tables and parts lists drawn from their rows |
 | `template` | Sheet templates drawn, with their title blocks' images (mitcad#1625); the built-in ones (`templates/*.json`) and the user's and projects' libraries |
 | `sheet` | The sheet's groups, pens (the one table of ISO 128 line widths, also for the application's sheet) and texts that the writers write |
-| `pdf`, `svg`, `dxf`, `dwg` | The writers |
+| `pdf`, `svg`, `dxf`, `dwg` | The writers; an annotation's own color (mitcad#3188, a group's `color`) painted in the PDF and the SVG, and on layers `<category>_<COLOR>_<pen's layer>` / `…_TEXT` of its color index in the DXF and the DWG |
 | `pdf_image` | A title block's images (mitcad#1625) as PDF images: a PNG decoded with its transparency as a soft mask, a JPEG as it is; the exports' warnings for what a format leaves out of the images |
 | `svg_image` | A title block's SVG images (mitcad#1627) read with usvg into paths of lines and cubic Béziers with solid colours, opacities, strokes and clip paths, their text as its glyphs' outlines (mitcad#1637: the system's fonts and the bundled Droid Sans, `svg_image::fonts`), fitted in their box as the view draws them: the PDF writer's vector paths, the DXF and DWG writers' lines (flattened within 0.01 mm) |
 | `cut_sheet` | Cut sheets (mitcad#853): a part's outline as the body's silhouette from its projection, parts placed, turned and checked for overlaps, the DXF and SVG of their outlines |

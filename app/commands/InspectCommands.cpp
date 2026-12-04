@@ -3,8 +3,9 @@
 // Analysis, Print Analysis, Draft Analysis (mitcad#2166), Point Cloud
 // Deviation (mitcad#2240), Minimum Radius (mitcad#2518), Continuity
 // Analysis (mitcad#2521), Minimum Distance (mitcad#2519), Thickness
-// Analysis (mitcad#2639) and Physical Properties, on the model's
-// analysis queries (commands.md, "Analysis queries", "Print analysis").
+// Analysis (mitcad#2639), Check Geometry (mitcad#3113) and Physical
+// Properties, on the model's analysis queries (commands.md, "Analysis
+// queries", "Print analysis").
 // They show answers; only Section, Print and Draft Analysis and the
 // other analyses leave
 // something behind: OK keeps them in the document as analyses (the
@@ -82,6 +83,7 @@
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 #include "AccessibilityAnalysis.hpp"
+#include "CheckGeometry.hpp"
 #include "CommandSupport.hpp"
 #include "ContinuityAnalysis.hpp"
 #include "CurvatureCombCommand.hpp"
@@ -784,13 +786,39 @@ CommandDef measureCommand() {
       selectionInput(QStringLiteral("a"), QObject::tr("Selection 1"), kinds, 1, 1)
           .withVisible(geometry)
           .withSketchesBehind(),
+      // After an item selected before the command, the next click is the
+      // second (mitcad#3168).
       selectionInput(QStringLiteral("b"), QObject::tr("Selection 2"), kinds, 0, 1)
           .withVisible(geometry)
-          .withSketchesBehind(),
+          .withSketchesBehind()
+          .withActiveAfterPreselection(),
       selectionInput(QStringLiteral("body_a"), QObject::tr("Body 1"), SelectKind::Body, 1, 1).withVisible(bodies),
-      selectionInput(QStringLiteral("body_b"), QObject::tr("Body 2"), SelectKind::Body, 0, 1).withVisible(bodies),
+      selectionInput(QStringLiteral("body_b"), QObject::tr("Body 2"), SelectKind::Body, 0, 1)
+          .withVisible(bodies)
+          .withActiveAfterPreselection(),
       selectionInput(QStringLiteral("sketch_a"), QObject::tr("Selection 1"), sketchKinds, 1, 1).withVisible(sketches),
-      selectionInput(QStringLiteral("sketch_b"), QObject::tr("Selection 2"), sketchKinds, 0, 1).withVisible(sketches),
+      selectionInput(QStringLiteral("sketch_b"), QObject::tr("Selection 2"), sketchKinds, 0, 1)
+          .withVisible(sketches)
+          .withActiveAfterPreselection(),
+  };
+  // A body selected before the command is Body 1, under Bodies; sketch
+  // curves and points are also the Sketch Curves and Points filter's picks
+  // (mitcad#3168).
+  def.preselected = [](const Selection&, CommandState& state, const CommandContext&) {
+    if (state.items(QStringLiteral("a")).isEmpty() && !state.items(QStringLiteral("body_a")).isEmpty()) {
+      state.setChoice(QStringLiteral("filter"), QStringLiteral("bodies"));
+    }
+    const auto sketchOnly = [](const Selection& items) {
+      return !items.isEmpty() && std::all_of(items.cbegin(), items.cend(), [](const SelectionItem& item) {
+        return item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint;
+      });
+    };
+    if (sketchOnly(state.items(QStringLiteral("a"))) && state.items(QStringLiteral("sketch_a")).isEmpty()) {
+      state.items(QStringLiteral("sketch_a")) = state.items(QStringLiteral("a"));
+      if (sketchOnly(state.items(QStringLiteral("b"))) && state.items(QStringLiteral("sketch_b")).isEmpty()) {
+        state.items(QStringLiteral("sketch_b")) = state.items(QStringLiteral("b"));
+      }
+    }
   };
   // The filter's choices on a line of their own under its label, whole at
   // the panel's default width (mitcad#1010).
@@ -2156,7 +2184,8 @@ CommandDef pointCloudDeviationCommand() {
           .withTooltip(QObject::tr("The body whose faces the points are measured from")),
       // mitcad#2265: some of its faces only.
       selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 0, 0)
-          .withTooltip(QObject::tr("Measure from these faces of the body only; none: from all of them")),
+          .withTooltip(QObject::tr("Measure from these faces of the body only; none: from all of them"))
+          .withActiveAfterPreselection(), // after a body selected before (mitcad#3168)
       valueInput(QStringLiteral("tolerance"), QObject::tr("Tolerance"), ValueKind::Length, QStringLiteral("0.1 mm"))
           .withTooltip(QObject::tr("A point at most this far from the faces is within tolerance")),
       checkInput(QStringLiteral("signed"), QObject::tr("Signed"), true)
@@ -3023,6 +3052,21 @@ QComboBox* propertiesUnitsChoice(PropertiesSystem designSystem) {
   return choice;
 }
 
+// The Properties window's Decimals choice (mitcad#3189): the design's
+// decimals of masses, volumes and areas, Automatic (-1) or 0 to 6.
+QComboBox* propertiesDecimalsChoice(std::optional<int> decimals) {
+  auto* choice = new QComboBox;
+  choice->setObjectName(QStringLiteral("propertiesDecimals"));
+  choice->addItem(QObject::tr("Automatic"), -1);
+  for (int d = 0; d <= kPropertiesMaxDecimals; ++d) {
+    choice->addItem(QString::number(d), d);
+  }
+  choice->setCurrentIndex(decimals ? std::clamp(*decimals, 0, kPropertiesMaxDecimals) + 1 : 0);
+  choice->setToolTip(QObject::tr("Decimals of masses, volumes and areas, saved with the design for its title blocks too"));
+  choice->setAccessibleName(QObject::tr("Decimals"));
+  return choice;
+}
+
 void presentProperties(const Inspection& result, QWidget* window, CommandHost* host, const QString& unit) {
   qDebug().noquote() << QStringLiteral("Physical properties: %1").arg(result.log);
   const QString title = result.report.value(QStringLiteral("title")).toString(QObject::tr("Properties"));
@@ -3040,6 +3084,8 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
   // otherwise (mitcad#2905); a choice only changes what is shown.
   const auto units =
       std::make_shared<PropertiesUnits>(propertiesUnits(PropertiesUnitChoice::Design, unit, report->designSystem));
+  // The design's decimals of masses, volumes and areas (mitcad#3189).
+  units->decimals = report->decimals;
 
   QDialog dialog(window);
   dialog.setObjectName(QStringLiteral("physicalPropertiesDialog"));
@@ -3051,9 +3097,16 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
   unitsLabel->setBuddy(unitsBox);
   unitsRow->addWidget(unitsLabel);
   unitsRow->addWidget(unitsBox);
+  auto* decimalsLabel = new QLabel(QObject::tr("Decimals"));
+  QComboBox* decimalsBox = propertiesDecimalsChoice(report->decimals);
+  decimalsLabel->setBuddy(decimalsBox);
+  unitsRow->addSpacing(12);
+  unitsRow->addWidget(decimalsLabel);
+  unitsRow->addWidget(decimalsBox);
   unitsRow->addStretch(1);
   layout->addLayout(unitsRow);
   qDebug().noquote() << QStringLiteral("Properties units: %1").arg(unitsBox->currentText());
+  qDebug().noquote() << QStringLiteral("Properties decimals: %1").arg(decimalsBox->currentText());
   auto* content = new QWidget;
   content->setObjectName(QStringLiteral("physicalPropertiesReport"));
   auto* contentLayout = new QVBoxLayout(content);
@@ -3174,10 +3227,25 @@ void presentProperties(const Inspection& result, QWidget* window, CommandHost* h
     dialog.resize(680, 520);
   }
   QObject::connect(unitsBox, &QComboBox::currentIndexChanged, &dialog, [unitsBox, units, report, unit, refresh] {
+    const std::optional<int> decimals = units->decimals;
     *units = propertiesUnits(static_cast<PropertiesUnitChoice>(unitsBox->currentData().toInt()), unit,
                              report->designSystem);
+    units->decimals = decimals;
     qDebug().noquote() << QStringLiteral("Properties units: %1").arg(unitsBox->currentText());
     refresh();
+  });
+  // Decimals is the design's (mitcad#3189): the values are shown with
+  // them at once, and the design keeps them (one undo step), so that its
+  // title blocks and exported drawings read the same.
+  QObject::connect(decimalsBox, &QComboBox::currentIndexChanged, &dialog, [decimalsBox, units, refresh, host] {
+    const int chosen = decimalsBox->currentData().toInt();
+    units->decimals = chosen < 0 ? std::nullopt : std::optional<int>(chosen);
+    qDebug().noquote() << QStringLiteral("Properties decimals: %1").arg(decimalsBox->currentText());
+    refresh();
+    if (host != nullptr) {
+      host->runCommand({{QStringLiteral("cmd"), QStringLiteral("set_physical_decimals")},
+                        {QStringLiteral("decimals"), chosen < 0 ? QJsonValue(QJsonValue::Null) : QJsonValue(chosen)}});
+    }
   });
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
   auto* copy = buttons->addButton(QObject::tr("Copy"), QDialogButtonBox::ActionRole);
@@ -3730,6 +3798,105 @@ CommandDef thicknessAnalysisCommand(const CommandContext& model) {
   return def;
 }
 
+// ---------------------------------------------------------------------------
+// Check Geometry (mitcad#3113; app/COMMANDS.md "Check Geometry"): what is
+// wrong with the picked solid and surface bodies' B-rep, each finding a
+// row that paints what it is about while the pointer is over it and frames
+// it when clicked (CheckGeometry.hpp). Read only: nothing is kept, the
+// design is untouched.
+
+// The check, which reads every face of large bodies and compares their
+// pairs for crossing: in the window as a model job with the progress and
+// its Cancel, as Interference runs; a cancel throws ComputationCancelled,
+// which the panel shows as a cancelled inspection.
+QJsonObject checkGeometryJob(const CommandContext& context, const QJsonObject& request) {
+  if (const auto* host = dynamic_cast<const CommandHost*>(&context)) {
+    return const_cast<CommandHost*>(host)->jobQuery(request, QObject::tr("Checking the bodies' geometry"));
+  }
+  return context.queryObject(request);
+}
+
+CommandDef checkGeometryCommand(const CommandContext& model) {
+  CommandDef def;
+  def.id = QStringLiteral("inspect.check_geometry");
+  def.name = QObject::tr("Check Geometry");
+  def.icon = QStringLiteral("check-geometry");
+  def.tooltip = QObject::tr("Finds openings, gaps, small, collapsed, crossing and turned faces and edges");
+  def.keywords = {QStringLiteral("check"),        QStringLiteral("validity"),     QStringLiteral("defect"),
+                  QStringLiteral("repair"),       QStringLiteral("free edge"),    QStringLiteral("gap"),
+                  QStringLiteral("non-manifold"), QStringLiteral("sliver"),       QStringLiteral("micro edge"),
+                  QStringLiteral("self-intersection"), QStringLiteral("normals"), QStringLiteral("orientation")};
+  def.changesNoDesign = true;
+  def.inputs = {
+      selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 1, 0)
+          .withoutMeshes()
+          .withAccepts([&model](const SelectionItem& item) { return model.bodyShape(item.owner) != nullptr; })
+          .withTooltip(QObject::tr("The solid and surface bodies to check: a click on a body adds or removes it")),
+      valueInput(QStringLiteral("gap"), QObject::tr("Gap Search"), ValueKind::Length,
+                 QStringLiteral("%1 mm").arg(n(kDefaultCheckGap)))
+          .withSameLengthDefault()
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("Free edges at most this far apart are listed as a gap")),
+      valueInput(QStringLiteral("small"), QObject::tr("Small Geometry"), ValueKind::Length,
+                 QStringLiteral("%1 mm").arg(n(kDefaultCheckSmall)))
+          .withSameLengthDefault()
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("Edges shorter and faces narrower than this are listed as small")),
+      checkInput(QStringLiteral("intersections"), QObject::tr("Crossing Faces"), true)
+          .withTooltip(QObject::tr("Also looks for faces that cross each other, the slowest part of the check")),
+  };
+  def.enabled = [&model] { return hasBodies(model); };
+  // The bodies the selection has, or those of its faces, edges and
+  // vertices; none: the panel waits for a pick.
+  def.preselect = [](const Selection& before, CommandState& state, const CommandContext& context) {
+    Selection bodies;
+    QStringList seen;
+    for (const SelectionItem& item : before) {
+      const bool takes = item.kind == SelectKind::Body || item.kind == SelectKind::Face ||
+                         item.kind == SelectKind::Edge || item.kind == SelectKind::Vertex;
+      const QString key = item.owner + QLatin1Char('@') + item.occurrence;
+      if (!takes || item.owner.isEmpty() || seen.contains(key) || context.bodyShape(item.owner) == nullptr) {
+        continue;
+      }
+      seen << key;
+      bodies.append(SelectionItem{SelectKind::Body, item.owner, QString(), QString(), item.occurrence});
+    }
+    state.setItems(QStringLiteral("bodies"), bodies);
+  };
+  def.inspect = [](const CommandState& state, const CommandContext& context) {
+    Inspection result;
+    const QJsonArray bodies = checkGeometryBodies(state.items(QStringLiteral("bodies")));
+    if (bodies.isEmpty()) {
+      result.error = QObject::tr("Select the solid or surface bodies to check.");
+      result.asks = true;
+      return result;
+    }
+    const double gap = state.value(QStringLiteral("gap"));
+    if (!(gap >= 0.0 && std::isfinite(gap))) {
+      result.error = QObject::tr("Gap Search: 0 mm or more.");
+      return result;
+    }
+    const double small = state.value(QStringLiteral("small"));
+    if (!(small >= 0.0 && std::isfinite(small))) {
+      result.error = QObject::tr("Small Geometry: 0 mm or more.");
+      return result;
+    }
+    const QJsonObject answer = checkGeometryJob(
+        context, checkGeometryQuery(bodies, gap, small, state.checked(QStringLiteral("intersections"))));
+    const QJsonValue error = answer.value(QStringLiteral("error"));
+    if (error.isString()) {
+      result.error = userText(error.toString()); // in plain words (mitcad#1612)
+      return result;
+    }
+    const QString unit = context.lengthUnit();
+    result.text = checkGeometryText(answer, unit);
+    result.log = checkGeometryLog(answer);
+    checkGeometryRows(answer, unit, result);
+    return result;
+  };
+  return def;
+}
+
 } // namespace
 
 void registerInspectCommands(CommandRegistry& registry, const CommandContext& context,
@@ -3751,6 +3918,7 @@ void registerInspectCommands(CommandRegistry& registry, const CommandContext& co
   registry.add(curvatureCombCommand());       // mitcad#2520
   registry.add(accessibilityAnalysisCommand(context)); // mitcad#2638
   registry.add(thicknessAnalysisCommand(context)); // mitcad#2639
+  registry.add(checkGeometryCommand(context));     // mitcad#3113
 
   CommandDef properties;
   properties.id = QStringLiteral("inspect.properties");

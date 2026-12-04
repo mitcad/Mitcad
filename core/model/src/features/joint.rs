@@ -130,22 +130,86 @@ pub struct JointOrigin {
     #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
     pub occurrence: OccurrencePath,
     pub geometry: GeomRef,
+    /// The z axis of an origin on a point, along other geometry of the
+    /// same component (mitcad#3185); the frame's x axis is then the
+    /// default for that z. Applied before `frame_override`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direction: Option<OriginDirection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub frame_override: Option<FrameOverride>,
+}
+
+/// The direction of a joint origin on a point (mitcad#3185, GitHub
+/// mitcad/Mitcad#1044): a straight edge, an axis (origin, construction or
+/// fixed), a sketch line, a circular edge's or a face's axis of the
+/// component the origin's path ends in, as a reference, so that the frame
+/// turns when that geometry turns. The frame's z axis points along it (a
+/// straight edge's from its start to its end), the other way with
+/// `reverse`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct OriginDirection {
+    pub geometry: GeomRef,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reverse: bool,
 }
 
 impl JointOrigin {
     pub(crate) fn add_references(&self, references: &mut References) {
         self.geometry.add_to(references);
+        if let Some(d) = &self.direction {
+            d.geometry.add_to(references);
+        }
+    }
+
+    /// The origin's geometry and its direction's: what follows the
+    /// component's geometry when it is copied, replaced or moved.
+    pub fn geometries_mut(&mut self) -> impl Iterator<Item = &mut GeomRef> {
+        std::iter::once(&mut self.geometry).chain(self.direction.as_mut().map(|d| &mut d.geometry))
     }
 
     pub(crate) fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         check_geometry(ctx, &self.geometry)?;
+        if let Some(d) = &self.direction {
+            check_direction(ctx, &self.geometry, &d.geometry)?;
+        }
         if let Some(o) = &self.frame_override {
             o.check()?;
         }
         Ok(())
     }
+
+    /// Refuses a direction where only a joint's origin takes one: the
+    /// references of constraints and motion links.
+    pub(crate) fn check_undirected(&self) -> Result<(), String> {
+        match self.direction {
+            Some(_) => Err("only a joint's origin on a point takes a direction".to_owned()),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Checks a joint origin's direction (mitcad#3185): the origin is on a
+/// point (a vertex, a sketch point, a fixed point, the origin point or a
+/// construction point), and the direction is geometry with an axis.
+fn check_direction(
+    ctx: &CheckContext<'_>,
+    origin: &GeomRef,
+    direction: &GeomRef,
+) -> Result<(), String> {
+    use crate::datum::DatumKind;
+    let on_point = match origin {
+        GeomRef::Vertex { .. } | GeomRef::SketchPoint { .. } | GeomRef::FixedPoint(_) => true,
+        GeomRef::Origin(o) => o.kind() == DatumKind::Point,
+        GeomRef::Datum(uid) => datum_kind(&ctx.feature(*uid)?.def) == Some(DatumKind::Point),
+        _ => false,
+    };
+    if !on_point {
+        return Err("a direction is only for an origin on a point".to_owned());
+    }
+    direction
+        .check(ctx, Want::Axis)
+        .map_err(|e| format!("direction: {e}"))
 }
 
 /// Checks that a joint origin's geometry can give a frame (only

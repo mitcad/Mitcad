@@ -42,6 +42,7 @@
 #include <QRect>
 #include <QRectF>
 #include <QSaveFile>
+#include <QScrollBar>
 #include <QSet>
 #include <QSettings>
 #include <QSize>
@@ -345,8 +346,9 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
   styleItemList(m_list);
   m_list->installEventFilter(this);
   mac::styleListTree(m_list);
+  // The places' headings without an arrow and always open; each class
+  // folds and opens by its arrow (mitcad#3179, GitHub #938).
   m_list->setRootIsDecorated(false);
-  m_list->setItemsExpandable(false);
   panel::setCompactIndentation(m_list, panel::Indent::GroupedList);
   // A row's Duplicate, Hide or Delete (mitcad#1270).
   m_list->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -476,7 +478,8 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
   m_form->setGeneralPage(general, tr("General"));
   m_form->setGeneralNames({tr("Class"), tr("Sheet Process"), tr("Density"), tr("Appearances"), tr("Young's modulus"),
                            tr("Poisson's ratio"), tr("Yield strength"), tr("Maximum service temperature"),
-                           tr("Coefficient of thermal expansion"), tr("Extruder temperature"),
+                           tr("Coefficient of thermal expansion"), tr("Thermal conductivity"),
+                           tr("Extruder temperature"),
                            tr("Bed temperature")});
   // Search shows General's fields it finds and only those (mitcad#1228),
   // so a search such as "temperature" keeps the print settings found in
@@ -564,6 +567,45 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
     qDebug().noquote() << QStringLiteral("%1 search: %2, %3 shown").arg(m_log, wanted).arg(shown);
     logRows();
   });
+
+  // A class folded or opened by its arrow (mitcad#3179): remembered by its
+  // place and class while the window lives, across the list's rebuilds;
+  // during a search it is the search's alone, the user's choice kept for
+  // when the search is cleared. A place's heading has no arrow and stays
+  // open (a double-click or Left would fold it).
+  const auto folded = [this](QTreeWidgetItem* row, bool fold) {
+    if (m_building || row == nullptr) {
+      return;
+    }
+    if (row->parent() == nullptr) {
+      if (fold) {
+        row->setExpanded(true);
+      }
+      return;
+    }
+    if (!row->data(0, kKeyRole).toString().isEmpty()) {
+      return; // a material: no rows under it
+    }
+    const QString key = classKey(row);
+    const bool searching = !m_search->text().trimmed().isEmpty();
+    if (!searching) {
+      if (fold) {
+        m_collapsed.insert(key);
+      } else {
+        m_collapsed.remove(key);
+      }
+    }
+    qDebug().noquote() << QStringLiteral("%1 class %2 › %3 %4%5")
+                              .arg(m_log, placeName(row->parent()->data(1, kKeyRole).toString()), row->text(0),
+                                   fold ? QStringLiteral("collapsed") : QStringLiteral("expanded"),
+                                   searching ? QStringLiteral(" during the search") : QString());
+    logRows();
+    scheduleLogPlaces();
+  };
+  connect(m_list, &QTreeWidget::itemCollapsed, this, [folded](QTreeWidgetItem* row) { folded(row, true); });
+  connect(m_list, &QTreeWidget::itemExpanded, this, [folded](QTreeWidgetItem* row) { folded(row, false); });
+  // The rows' and arrows' places again once the list scrolled.
+  connect(m_list->verticalScrollBar(), &QScrollBar::valueChanged, this, &MaterialsPanel::scheduleLogPlaces);
 
   connect(m_class, &QComboBox::activated, this, [this](int index) {
     const LibraryItem* item = current();
@@ -958,8 +1000,27 @@ void MaterialsPanel::rebuildList() {
       }
     }
   }
-  m_list->expandAll();
+  // The places always open; each class as the user left it (mitcad#3179);
+  // during a search every class, which is listed only with a match, open,
+  // the user's folding kept for when it is cleared.
+  const bool searching = !m_search->text().trimmed().isEmpty();
+  for (int index = 0; index < m_list->topLevelItemCount(); ++index) {
+    QTreeWidgetItem* placeRow = m_list->topLevelItem(index);
+    placeRow->setExpanded(true);
+    for (int child = 0; child < placeRow->childCount(); ++child) {
+      QTreeWidgetItem* classRow = placeRow->child(child);
+      classRow->setExpanded(searching || !m_collapsed.contains(classKey(classRow)));
+    }
+  }
+  // The selected one in a folded class stays selected out of sight: the
+  // view's scroll to a new current row would open its class.
+  const bool outOfSight = selected != nullptr && selected->parent() != nullptr && !selected->parent()->isExpanded();
+  const bool autoScroll = m_list->hasAutoScroll();
+  if (outOfSight) {
+    m_list->setAutoScroll(false);
+  }
   m_list->setCurrentItem(selected);
+  m_list->setAutoScroll(autoScroll);
   // Show hidden while one is hidden, or while it is on (mitcad#1270).
   const bool anyHidden = std::any_of(m_items.cbegin(), m_items.cend(), [](const LibraryItem& item) {
     return item.hidden;
@@ -968,6 +1029,12 @@ void MaterialsPanel::rebuildList() {
   m_building = false;
   fitListWidth();
   scheduleLogPlaces();
+}
+
+QString MaterialsPanel::classKey(const QTreeWidgetItem* classRow) {
+  const QTreeWidgetItem* placeRow = classRow->parent();
+  return (placeRow != nullptr ? placeRow->data(1, kKeyRole).toString() : QString()) + QLatin1Char('/') +
+         classRow->data(1, kKeyRole).toString();
 }
 
 bool MaterialsPanel::listed(const LibraryItem& item) const {
@@ -2092,14 +2159,30 @@ void MaterialsPanel::logRows() {
     }
     groups << QStringLiteral("%1 %2").arg(placeName(heading->data(1, kKeyRole).toString())).arg(count);
   }
+  // The classes folded now (mitcad#3179), "This design › FDM Plastics".
+  QStringList foldedClasses;
+  for (int i = 0; i < m_list->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* heading = m_list->topLevelItem(i);
+    for (int j = 0; j < heading->childCount(); ++j) {
+      QTreeWidgetItem* classRow = heading->child(j);
+      if (classRow->data(0, kKeyRole).toString().isEmpty() && !classRow->isExpanded()) {
+        foldedClasses << QStringLiteral("%1 › %2").arg(placeName(heading->data(1, kKeyRole).toString()),
+                                                       classRow->text(0));
+      }
+    }
+  }
   const QString logged = rows.join(QLatin1Char('\n')) + QLatin1Char('|') + groups.join(QLatin1Char('|')) +
-                         QLatin1Char('|') + grayed.join(QLatin1Char('\n'));
+                         QLatin1Char('|') + grayed.join(QLatin1Char('\n')) + QLatin1Char('|') +
+                         foldedClasses.join(QLatin1Char('|'));
   if (logged == m_loggedRows) {
     return;
   }
   m_loggedRows = logged;
   qDebug().noquote() << QStringLiteral("%1: %2 items").arg(m_log).arg(rows.size());
   qDebug().noquote() << QStringLiteral("%1 groups: %2").arg(m_log, groups.join(QStringLiteral(" | ")));
+  qDebug().noquote() << QStringLiteral("%1 folded: %2")
+                            .arg(m_log, foldedClasses.isEmpty() ? QStringLiteral("none")
+                                                                : foldedClasses.join(QStringLiteral(" | ")));
   qDebug().noquote() << QStringLiteral("%1 grayed: %2")
                             .arg(m_log, grayed.isEmpty() ? QStringLiteral("none") : grayed.join(QStringLiteral(", ")));
   for (const QString& row : std::as_const(rows)) {
@@ -2187,6 +2270,21 @@ void MaterialsPanel::logPlaces() {
       lines << QStringLiteral("%1 item %2 at %3").arg(m_log).arg(name, place);
     }
     lines << QStringLiteral("%1 %2 item %3 at %4").arg(m_log, key.section(QLatin1Char('/'), 0, 0), name, place);
+  }
+  // Each class's fold arrow (mitcad#3179), centred in the step before its
+  // title: "Materials class design/fdm_plastics arrow at x,y".
+  for (int i = 0; i < m_list->topLevelItemCount(); ++i) {
+    QTreeWidgetItem* heading = m_list->topLevelItem(i);
+    for (int j = 0; j < heading->childCount(); ++j) {
+      QTreeWidgetItem* classRow = heading->child(j);
+      const QRect rect = m_list->visualRect(m_list->indexFromItem(classRow, 0));
+      if (!classRow->data(0, kKeyRole).toString().isEmpty() || classRow->isHidden() || !rect.isValid() ||
+          !m_list->viewport()->rect().contains(rect.center())) {
+        continue;
+      }
+      const QPoint arrow(rect.left() - m_list->indentation() / 2, rect.center().y());
+      lines << QStringLiteral("%1 class %2 arrow at %3").arg(m_log, classKey(classRow), at(m_list->viewport(), arrow));
+    }
   }
   QVector<std::pair<QString, QWidget*>> widgets{
       {QStringLiteral("search"), m_search},

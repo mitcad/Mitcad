@@ -4172,6 +4172,7 @@ NSEvent* pointerEvent(NSEventType type, NSPoint location, NSWindow* window) {
 NSView* cardContent(NSView* card, const QString& identifier) {
   const QString content = identifier == QStringLiteral("native.projectsCard") ? QStringLiteral("projectsTree")
                           : identifier == QStringLiteral("native.sidebar")    ? QStringLiteral("native.modelTree")
+                          : identifier == QStringLiteral("native.chatCard")   ? QStringLiteral("native.chat")
                                                                                : QStringLiteral("native.inspector");
   NSView* view = identifiedView(card, content);
   return [view isKindOfClass:NSOutlineView.class] ? view.enclosingScrollView : view;

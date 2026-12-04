@@ -66,6 +66,8 @@ mod groups;
 mod history;
 mod policy;
 mod undo;
+// mitcad#3206: the history of a design moved or copied outside MitCad.
+mod history_match;
 
 #[cfg(test)]
 mod acp_tests;
@@ -73,6 +75,8 @@ mod acp_tests;
 mod api_tests;
 #[cfg(test)]
 mod codex_tests;
+#[cfg(test)]
+mod history_match_tests;
 #[cfg(test)]
 mod tests;
 
@@ -237,6 +241,12 @@ pub(crate) fn guidance() -> String {
 /// - `units_context`: `length` (the design's length unit, as the document
 ///   query gives it) → `context`: what a message tells the agent about it,
 ///   empty in millimetres (mitcad#1452)
+/// - `history_preview`: `content` (a history file) → `entries`, `count`,
+///   `messages` (`role`, `text`), `first`, `last`: what Attach Conversation
+///   lists of it (mitcad#3206)
+/// - `history_match`: `candidates` (`key`, `state`, `time`) → `action`
+///   (`move`, `copy`, `ask`, `none`), `key`, `keys`: which stored history a
+///   design without one at its path continues (mitcad#3206)
 pub fn request(request: &Value) -> Result<Value, String> {
     let op = request
         .get("op")
@@ -298,6 +308,8 @@ pub fn request(request: &Value) -> Result<Value, String> {
         "acp_handshake" => Ok(acp::handshake()),
         "acp_handshake_answer" => Ok(acp::handshake_answer(text_field(request, "output"))),
         "units_context" => Ok(json!({"context": units_context(text_field(request, "length"))})),
+        "history_preview" => Ok(history::preview(text_field(request, "content"))),
+        "history_match" => Ok(history_match::decide(request)),
         other => Err(format!("unknown chat op “{}”", crate::echoed(other))),
     }
 }

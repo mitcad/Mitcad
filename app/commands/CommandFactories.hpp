@@ -235,4 +235,8 @@ CommandDef kerfCutsCommand(const CommandContext& context);
 // Joints, made by the model's add_casework.
 CommandDef caseworkCommand(const CommandContext& context);
 
+// SweepCommands.cpp (mitcad#3116): Blend Curve in the Solid tab's Create
+// group, Curves submenu, a 3D curve between the ends of two sketch curves.
+CommandDef blendCurveCommand(const CommandContext& context);
+
 } // namespace mitcad::cmd

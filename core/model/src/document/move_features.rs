@@ -1057,6 +1057,7 @@ fn follow_references(
             FeatureDef::Combine(c) => c.has_links(),
             FeatureDef::Sweep(s) => !s.body_links.is_empty(),
             FeatureDef::IsoparametricCurve(i) => !i.links.is_empty(),
+            FeatureDef::BlendCurve(b) => !b.links.is_empty(),
             FeatureDef::ShaftSpline(s) => s.mate_link.is_some(),
             FeatureDef::SplitBody(s) => !s.tool_links.is_empty(),
             FeatureDef::Extrude(x) => !x.object_links.is_empty(),
@@ -1109,6 +1110,12 @@ fn follow_references(
             // (mitcad#2554), as a sweep's.
             FeatureDef::IsoparametricCurve(iso) => {
                 for (body, link) in &mut iso.links {
+                    follow(link, &BTreeSet::from([body.feature]), own);
+                }
+            }
+            // A Blend Curve from another component's edge (mitcad#3118).
+            FeatureDef::BlendCurve(blend) => {
+                for (body, link) in &mut blend.links {
                     follow(link, &BTreeSet::from([body.feature]), own);
                 }
             }
@@ -1197,6 +1204,7 @@ fn follow_references(
                 let mut origin = JointOrigin {
                     occurrence: edge.occurrence.clone(),
                     geometry: edge.edge.clone(),
+                    direction: None,
                     frame_override: None,
                 };
                 follow_origin(&mut origin, component, &ends_in_source, moved, occurrence);
@@ -1310,7 +1318,8 @@ fn follow_origin(
     occurrence: OccurrenceUid,
 ) {
     let mut references = References::default();
-    origin.geometry.add_to(&mut references);
+    // With its direction's (mitcad#3185).
+    origin.add_references(&mut references);
     if references.features.iter().any(|f| moved.contains(f))
         && ends_in_source(component, &origin.occurrence.0)
     {

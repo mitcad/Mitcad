@@ -75,3 +75,17 @@ mod purchased_cases_tests;
 // Joints of library parts inserted with options, and between parts of one
 // library design inserted together (mitcad#2948).
 mod library_joint_options_tests;
+// Library components not sectioned in drawings (mitcad#3135).
+mod not_sectioned_tests;
+// A chosen component color through Update Link and Update All Links
+// (mitcad#3170).
+mod link_color_tests;
+// Reference Faces and Reference Edges: faces and an edge chain of other
+// components reused, detached and linked again (mitcad#3200).
+mod reference_geometry_tests;
+// A linked board's stand-ins and its parts left out of the bill of
+// materials (mitcad#3193).
+mod board_stand_ins_3193_tests;
+// Reference Geometry: whole solids, faces and curves of bodies in several
+// components as one named body, exported with its curves (mitcad#3360).
+mod reference_collection_3360_tests;

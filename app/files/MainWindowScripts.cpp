@@ -76,7 +76,7 @@ void MainWindow::registerScriptCommands() {
   record.enabled = [this] { return !m_documentSession->macro().recording(); };
   record.disabledReason = [] { return tr("a macro is being recorded"); };
   m_registry->add(record);
-  CommandDef stop = def("tools.macro_stop", tr("Stop Recording"), "macro-record",
+  CommandDef stop = def("tools.macro_stop", tr("Stop Recording"), "macro-stop",
                         tr("Ends the macro's recording; Save Macro writes it"), [this] { stopMacroRecording(); });
   stop.mode = CommandDef::Mode::Any;
   stop.duringCommands = true;
@@ -91,7 +91,7 @@ void MainWindow::registerScriptCommands() {
   save.enabled = [this] { return m_documentSession->macro().count() > 0; };
   save.disabledReason = [] { return tr("nothing recorded"); };
   m_registry->add(save);
-  CommandDef run = def("tools.run_script", tr("Run Script…"), "open",
+  CommandDef run = def("tools.run_script", tr("Run Script…"), "run-script",
                        tr("Runs a script file's commands in the open design as one undo step"),
                        [this] { runScriptFile(); });
   run.keywords = {QStringLiteral("macro"), QStringLiteral("script"), QStringLiteral("json"),

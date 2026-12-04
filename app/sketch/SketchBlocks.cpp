@@ -34,6 +34,7 @@
 #include <QDebug>
 #include <QtLogging>
 
+#include "../framework/Dialogs.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 #include "SketchTool.hpp"
@@ -388,7 +389,8 @@ void SketchController::insertBlock() {
       names << action->text();
     }
     qDebug().noquote() << QStringLiteral("Insert Block list: %1").arg(names.join(QStringLiteral(" | ")));
-    const QAction* picked = menu.exec(QCursor::pos());
+    // The shared presenter: it closes with its design (mitcad#3341).
+    const QAction* picked = execMenu(&menu, QCursor::pos());
     if (picked == nullptr) {
       return;
     }

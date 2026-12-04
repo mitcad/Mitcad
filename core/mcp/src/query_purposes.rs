@@ -447,6 +447,10 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "Tells what a click at a place on a drawing sheet picks: a point, a line, a circle or a dimension of a view.",
     ),
     (
+        "drawing_hatch",
+        "Tells which body a point on a section view falls on and how the sheet hatches it: its own and its component's choices and whether it is cut.",
+    ),
+    (
         "sketch_fragment",
         "Copies sketch geometry: the chosen curves, points and texts with what holds them, ready to paste into a sketch.",
     ),
@@ -834,7 +838,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "board_options",
-        "Gives the options a circuit board linked from its board file is read with: which holes are drilled, whether its copper and silkscreen are bodies, and the file it follows.",
+        "Gives the options a circuit board linked from its board file is read with: which holes are drilled, whether its copper and silkscreen are bodies, whether stand-ins come in for footprints without a model and parts left out of the bill of materials with theirs, and the file it follows.",
     ),
     (
         "cam_thread_standard",
@@ -887,6 +891,60 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "kerf_cuts",
         "Gives a Kerf Cuts feature's kerf layout, or the previewed one's: the number of kerfs, their width, spacing and centers along the board, the wood between them, how open they stay at the target bend, the bend's radii, angle and arc, and the board's thickness, cut depth and length.",
+    ),
+    // Blend Curve's picks (mitcad#3116).
+    (
+        "sketch_curve_ends",
+        "Gives where a curve of a sketch or a 3D sketch starts and ends in space, as a Blend Curve takes its ends.",
+    ),
+    // Show Surrounding Bodies (mitcad#3114).
+    (
+        "surrounding_bodies",
+        "Lists the bodies placed within a distance (1 mm by default) of one body where its occurrence places it, measured exactly between the placed shapes, touching ones included, each with whether it is shown and its distance.",
+    ),
+    // Bend tables as an unfold method (mitcad#3122).
+    (
+        "sheet_bend_table",
+        "Lists the bend tables MitCad ships, and gives the rows and CSV text of the bend table of sheet rules, of an allowance as the rules take it, or of a shipped table.",
+    ),
+    (
+        "check_geometry",
+        "Checks bodies for defects before stitching, shelling or booleans: openings, gaps between free edges, non-manifold edges and vertices, small or collapsed edges and faces, crossing or turned faces and invalid geometry, each with where it is. Nothing changes.",
+    ),
+    // Where Used of a parameter (mitcad#3112).
+    (
+        "parameter_uses",
+        "Lists every use of a parameter in the design: the dimensions and feature fields that refer to it directly or through other parameters' formulas, those formulas and its other stored uses, or the parameters an expression refers to.",
+    ),
+    // A thread size's undercut (mitcad#3137).
+    (
+        "thread_undercut",
+        "Gives the standard thread undercut of a metric thread size from the public tables: its width, bottom diameter, corner radius and transition angle, on a shaft or in a tapped hole.",
+    ),
+    // The bend table in the bends' order (mitcad#3124).
+    (
+        "bend_table",
+        "Gives a sheet-metal body's bend table as the bend table export writes it, without writing a file: one row per piece of each bend line on its Flat Pattern, in the order the bends are made in, with the bend's number, direction, angle, inside radius, K factor, allowance and the line's ends.",
+    ),
+    // The decimals of masses, areas and volumes (mitcad#3189).
+    (
+        "physical_decimals",
+        "Gives how many decimals the design shows masses, areas and volumes with in Physical Properties and drawing title blocks, or null for the automatic texts.",
+    ),
+    // The sheet a Contour Roll would join (mitcad#3216).
+    (
+        "contour_roll_join",
+        "Gives the sheet-metal body a Contour Roll would join when its profile is the given sketch curves: one line along a free straight edge of a flat face of that sheet, from one end of the edge to the other. Nothing changes.",
+    ),
+    // A mesh body's triangles (mitcad#3366).
+    (
+        "mesh_triangles",
+        "Gives triangles of a mesh body with their corners: those with the numbers asked for, or the one nearest a point and how far the point lies from it, numbered as Remove Region takes them.",
+    ),
+    // The parameters by model location (mitcad#3255).
+    (
+        "parameter_locations",
+        "Lists every parameter's direct uses with the model paths of each dimension and field use: the sketch, feature, body and component placements from child to parent, then the formulas and other uses. Nothing changes.",
     ),
 ];
 

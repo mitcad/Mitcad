@@ -150,4 +150,31 @@ wait-log '^Preferences: orientation cube label height 100 %$'
 focus-main
 wait-idle
 expect-setting view/cubeLabelHeight 100
+
+# 7. The settings of GitHub mitcad/Mitcad#1117 (mitcad#3290) for the
+#    restart that tools/ui-cube-label-height-test.sh makes next
+#    (cube-label-height-restart.mitcad-ui): Orientation cube Follow the
+#    View, Size 75 %, Label height 150 %, Compact view on, all with OK.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesCubeProjection currentIndex 0
+expect-widget-property preferencesCompactView checked false
+qt-choice preferencesCubeSize '75 %'
+wait-log '^Orientation cube size 75 %$'
+qt-choice preferencesCubeLabelHeight '150 %'
+wait-log '^Orientation cube label height 150 %$'
+focus-widget preferencesCompactView
+key Space
+expect-widget-property preferencesCompactView checked true
+key Return
+focus-main
+wait-log '^Preferences: orientation cube size 75 %$'
+wait-log '^Preferences: orientation cube label height 150 %$'
+wait-log '^Preferences: compact view on$'
+wait-idle
+expect-setting view/cubeSize 75
+expect-setting view/cubeLabelHeight 150
+expect-setting view/compactView true
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-before-restart.png'
 expect-never 'OCCT view event failed|TestDriver: FAIL'

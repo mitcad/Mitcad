@@ -127,6 +127,33 @@ pub enum SpacingType {
     Spacing,
     /// The distance from the first element to the last.
     Extent,
+    /// Up to an object (mitcad#3316, rectangular patterns only): along each
+    /// direction the extent is measured from the direction's `from` to its
+    /// `to` ([`PatternDirection::from`]), less its `offset`, on every
+    /// recompute; the copies are spread evenly over it, so that the last
+    /// copy's `from` lands on `to`.
+    ToObject,
+}
+
+/// How a rectangular pattern places its copies along its directions
+/// (mitcad#3209).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RectangularLayout {
+    /// Rows, columns and layers: a copy at every combination of the
+    /// directions' steps.
+    #[default]
+    Grid,
+    /// Two runs from the original, each with its own quantity and spacing:
+    /// `direction1`'s copies, then `direction2`'s, sharing the original
+    /// (no combinations of the two, no third direction, neither direction
+    /// symmetric). Two runs along one axis in opposite directions with
+    /// different spacings, or along two axes as an L.
+    TwoSided,
+}
+
+fn is_grid(layout: &RectangularLayout) -> bool {
+    *layout == RectangularLayout::Grid
 }
 
 /// One direction of a rectangular pattern.
@@ -137,12 +164,31 @@ pub struct PatternDirection<P = ParamId> {
     /// Elements along the direction, the original included.
     pub quantity: P,
     /// Spacing or extent (see [`SpacingType`]); negative goes against the
-    /// axis.
-    pub distance: P,
+    /// axis. None with [`SpacingType::ToObject`], which measures it.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub distance: Option<P>,
     /// The `quantity` elements on both sides of the original, ⌊quantity /
     /// 2⌋ of them before it (the extent and the spacing as without).
+    /// With [`SpacingType::ToObject`] the outermost copies on both sides
+    /// lie at the measured extent: the copies before the original reach it,
+    /// and with an odd quantity those after it too.
     #[serde(default, skip_serializing_if = "is_false")]
     pub symmetric: bool,
+    /// With [`SpacingType::ToObject`] (mitcad#3316): what the extent is
+    /// measured from, usually a face, an edge or a vertex of the objects
+    /// the pattern repeats: a planar face or a plane at right angles to the
+    /// direction, or a point (a vertex, an edge's middle or a circle's
+    /// centre, a sketch point, a construction point).
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub from: Option<GeomRef>,
+    /// With [`SpacingType::ToObject`]: what the extent is measured to (the
+    /// object to pattern to), of the same kinds as `from`.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub to: Option<GeomRef>,
+    /// With [`SpacingType::ToObject`]: how far before `to` the last copy's
+    /// `from` stops (negative: past it); 0 when left out.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub offset: Option<P>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -227,6 +273,13 @@ pub struct RectangularPatternDef<P = ParamId> {
     /// element when empty (the default).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub inner_elements: Vec<u32>,
+    /// How the directions combine (mitcad#3209): a grid (the default, left
+    /// out when saved, as every pattern made before reads), or two runs
+    /// from the original ([`RectangularLayout::TwoSided`]), numbered
+    /// element 0 the original, 1 … q1 − 1 along `direction1`, then
+    /// q1 … q1 + q2 − 2 along `direction2`.
+    #[serde(default, skip_serializing_if = "is_grid")]
+    pub layout: RectangularLayout,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -512,9 +565,53 @@ impl<P> PatternDirection<P> {
         Ok(PatternDirection {
             axis: self.axis.clone(),
             quantity: f(&format!("{prefix}.quantity"), &self.quantity)?,
-            distance: f(&format!("{prefix}.distance"), &self.distance)?,
+            distance: self
+                .distance
+                .as_ref()
+                .map(|p| f(&format!("{prefix}.distance"), p))
+                .transpose()?,
             symmetric: self.symmetric,
+            from: self.from.clone(),
+            to: self.to.clone(),
+            offset: self
+                .offset
+                .as_ref()
+                .map(|p| f(&format!("{prefix}.offset"), p))
+                .transpose()?,
         })
+    }
+
+    /// Whether the direction has what its distance type needs
+    /// (mitcad#3316): a distance for a spacing or an extent; the object to
+    /// measure from and the one to pattern to, and no distance, for a
+    /// pattern to an object.
+    fn check_distance_type(&self, number: usize, distance_type: SpacingType) -> Result<(), String> {
+        if distance_type == SpacingType::ToObject {
+            if self.from.is_none() {
+                return Err(format!(
+                    "direction {number} has no face, edge or point to measure from"
+                ));
+            }
+            if self.to.is_none() {
+                return Err(format!("direction {number} has no object to pattern to"));
+            }
+            if self.distance.is_some() {
+                return Err(format!(
+                    "direction {number} patterns to an object and has no distance of its own"
+                ));
+            }
+            return Ok(());
+        }
+        if self.distance.is_none() {
+            return Err(format!("direction {number} has no distance"));
+        }
+        if self.from.is_some() || self.to.is_some() || self.offset.is_some() {
+            return Err(format!(
+                "direction {number} has an object to measure from, to or an offset, \
+                 which only a pattern to an object uses"
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -552,7 +649,43 @@ impl<P> RectangularPatternDef<P> {
             suppressed_elements: self.suppressed_elements.clone(),
             cell_names: self.cell_names,
             inner_elements: self.inner_elements.clone(),
+            layout: self.layout,
         })
+    }
+
+    /// A two-sided pattern's two runs (mitcad#3209): a second direction, no
+    /// third, and neither symmetric.
+    fn check_layout(&self) -> Result<(), String> {
+        if self.layout != RectangularLayout::TwoSided {
+            return Ok(());
+        }
+        let Some(second) = &self.direction2 else {
+            return Err("a two-sided pattern needs a second direction".to_owned());
+        };
+        if self.direction3.is_some() {
+            return Err("a two-sided pattern has no third direction".to_owned());
+        }
+        if self.direction1.symmetric || second.symmetric {
+            return Err("the directions of a two-sided pattern cannot be symmetric".to_owned());
+        }
+        Ok(())
+    }
+
+    /// Each direction has what the distance type needs (mitcad#3316).
+    fn check_distance_types(&self) -> Result<(), String> {
+        for (i, direction) in [
+            Some(&self.direction1),
+            self.direction2.as_ref(),
+            self.direction3.as_ref(),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if let Some(direction) = direction {
+                direction.check_distance_type(i + 1, self.distance_type)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -898,9 +1031,111 @@ fn positions(quantity: u32, symmetric: bool) -> Vec<f64> {
 fn step(distance_type: SpacingType, distance: f64, quantity: u32) -> f64 {
     match distance_type {
         SpacingType::Spacing => distance,
-        SpacingType::Extent if quantity > 1 => distance / f64::from(quantity - 1),
-        SpacingType::Extent => 0.0,
+        SpacingType::Extent | SpacingType::ToObject if quantity > 1 => {
+            distance / f64::from(quantity - 1)
+        }
+        SpacingType::Extent | SpacingType::ToObject => 0.0,
     }
+}
+
+/// How far a plane measured to may lean from right angles to a pattern's
+/// direction (mitcad#3316): the cosine of the angle between its normal and
+/// the direction must be at least 1 − this.
+const TO_OBJECT_ANGLE: f64 = 1e-6;
+
+/// The step of a pattern to an object along one direction (mitcad#3316):
+/// `measured` is the distance along the direction from the object measured
+/// from to the object patterned to (negative: against the direction). The
+/// last copy lands `offset` before the object (past it when negative), the
+/// copies evenly between; symmetric, the copies before the original reach
+/// as far the other way ([`positions`]: ⌊q / 2⌋ of them).
+fn to_object_step(
+    measured: f64,
+    offset: f64,
+    quantity: u32,
+    symmetric: bool,
+) -> Result<f64, String> {
+    if quantity < 2 {
+        return Ok(0.0);
+    }
+    if !measured.is_finite() || !offset.is_finite() {
+        return Err("the distance to the object to pattern to is not finite".to_owned());
+    }
+    let length = measured.abs() - offset;
+    if measured.abs() <= 1e-9 {
+        return Err(
+            "the object to measure from already lies level with the object to pattern to"
+                .to_owned(),
+        );
+    }
+    if length <= 1e-9 {
+        return Err(
+            "the offset is as long as the distance to the object to pattern to, or longer"
+                .to_owned(),
+        );
+    }
+    let steps = if symmetric {
+        quantity / 2
+    } else {
+        quantity - 1
+    };
+    Ok(measured.signum() * length / f64::from(steps))
+}
+
+/// Where `reference` lies along the unit direction `along` (mitcad#3316):
+/// a plane's or a planar face's distance from the origin along it (the
+/// plane at right angles to it), a point's projection on it.
+fn position_along<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    reference: &GeomRef,
+    along: [f64; 3],
+) -> Result<f64, String> {
+    let plane = match reference {
+        GeomRef::Face { .. } | GeomRef::FixedPlane { .. } => true,
+        GeomRef::Origin(origin) => origin.kind() == crate::datum::DatumKind::Plane,
+        GeomRef::Datum(uid) => matches!(ctx.datum(*uid)?, crate::datum::Datum::Plane(_)),
+        _ => false,
+    };
+    if !plane {
+        return Ok(dot(ctx.point(reference)?, along));
+    }
+    let plane = ctx.plane(reference)?;
+    if dot(plane.normal(), along).abs() < 1.0 - TO_OBJECT_ANGLE {
+        return Err(reference.error(|what| {
+            format!("{what} is not at right angles to the direction of the pattern")
+        }));
+    }
+    Ok(dot(plane.origin, along))
+}
+
+/// [`position_along`] of a direction's object to measure from or to
+/// pattern to, a failure saying which (mitcad#3316), the object's place
+/// painted with the places the failure names.
+fn direction_position<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    reference: &GeomRef,
+    along: [f64; 3],
+    what: &str,
+) -> Result<f64, String> {
+    // The body of a face, an edge or a vertex no longer there (its feature
+    // deleted or suppressed): said in words, its place painted.
+    if let GeomRef::Face { body, .. } | GeomRef::Edge { body, .. } | GeomRef::Vertex { body, .. } =
+        reference
+        && let Err(e) = super::geom_ref::Resolver::shape(&mut *ctx, *body)
+    {
+        return Err(
+            crate::notice::FeatureError::new(format!("{what} is no longer in the design"))
+                .with_detail(format!("{what}: {e}"))
+                .with_places(reference.place())
+                .text(),
+        );
+    }
+    position_along(ctx, reference, along).map_err(|e| {
+        crate::notice::FeatureError::from_text(&e)
+            .prefixed(&format!("{what}: "))
+            .with_places(reference.place())
+            .text()
+    })
 }
 
 /// A copy: its element number (`inst<index>`) and transform, and its cell
@@ -977,6 +1212,14 @@ impl RectangularPatternDef {
                 }
                 None => vec![0.0],
             });
+        }
+        if self.layout == RectangularLayout::TwoSided {
+            // Direction 1's run keeps its element numbers (they are its
+            // steps); direction 2's copies, whose numbers a change of
+            // direction 1's quantity moves, are its cells (0, j).
+            let mut cells = cells_of(&axes[0], &[0.0], &[0.0]);
+            cells.extend(axes[1].iter().skip(1).map(|j| Cell::of([0, *j as i32, 0])));
+            return Ok(cells);
         }
         Ok(cells_of(&axes[0], &axes[1], &axes[2]))
     }
@@ -1086,7 +1329,10 @@ pub(crate) fn changes_sheet(def: &FeatureDef) -> bool {
         | FeatureDef::SheetCornerRound(_)
         | FeatureDef::SheetCornerChamfer(_)
         | FeatureDef::SheetCornerRelief(_)
-        | FeatureDef::SheetPerforate(_) => true,
+        | FeatureDef::SheetPerforate(_)
+        | FeatureDef::SheetExtend(_)
+        | FeatureDef::SheetCornerSeam(_)
+        | FeatureDef::SheetRip(_) => true,
         _ => false,
     }
 }
@@ -2067,12 +2313,17 @@ type Elements = (Vec<Element>, Option<Scaling>);
 
 impl RectangularPatternDef {
     fn elements<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Elements, String> {
+        self.check_layout()?;
+        self.check_distance_types()?;
         let mut directions = Vec::new();
-        for (name, direction) in [
+        for (number, (name, direction)) in [
             ("direction1", Some(&self.direction1)),
             ("direction2", self.direction2.as_ref()),
             ("direction3", self.direction3.as_ref()),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             let Some(direction) = direction else {
                 directions.push(([0.0; 3], vec![0.0]));
                 continue;
@@ -2081,36 +2332,86 @@ impl RectangularPatternDef {
                 &ctx.param_name(direction.quantity),
                 ctx.param(direction.quantity)?,
             )?;
-            let distance = ctx.param(direction.distance)?;
-            if !distance.is_finite() || (q > 1 && distance == 0.0) {
-                return Err(format!(
-                    "{} must not be zero",
-                    ctx.param_name(direction.distance)
-                ));
-            }
             let axis = ctx
                 .axis(&direction.axis)
                 .map_err(|e| format!("{name}: {e}"))?;
-            let offset = scaled(axis.direction, step(self.distance_type, distance, q));
+            let step = match (direction.distance, &direction.from, &direction.to) {
+                (Some(id), ..) => {
+                    let distance = ctx.param(id)?;
+                    if !distance.is_finite() || (q > 1 && distance == 0.0) {
+                        return Err(format!("{} must not be zero", ctx.param_name(id)));
+                    }
+                    step(self.distance_type, distance, q)
+                }
+                // Up to an object (mitcad#3316): measured on every
+                // recompute, so the copies follow the objects.
+                (None, Some(from), Some(to)) => {
+                    let number = number + 1;
+                    let start = direction_position(
+                        ctx,
+                        from,
+                        axis.direction,
+                        &format!("direction {number}, the object to measure from"),
+                    )?;
+                    let end = direction_position(
+                        ctx,
+                        to,
+                        axis.direction,
+                        &format!("direction {number}, the object to pattern to"),
+                    )?;
+                    let offset = direction
+                        .offset
+                        .map(|id| ctx.param(id))
+                        .transpose()?
+                        .unwrap_or(0.0);
+                    to_object_step(end - start, offset, q, direction.symmetric)
+                        .map_err(|e| format!("direction {number}: {e}"))?
+                }
+                // Not reached: check_distance_types refuses it.
+                _ => return Err(format!("direction {} has no distance", number + 1)),
+            };
+            let offset = scaled(axis.direction, step);
             directions.push((offset, positions(q, direction.symmetric)));
         }
         let (offset1, along1) = &directions[0];
         let (offset2, along2) = &directions[1];
         let (offset3, along3) = &directions[2];
-        let count = along1.len() * along2.len() * along3.len();
+        let two_sided = self.layout == RectangularLayout::TwoSided;
+        let count = if two_sided {
+            along1.len() + along2.len() - 1
+        } else {
+            along1.len() * along2.len() * along3.len()
+        };
         if count > MAX_ELEMENTS as usize {
             return Err(format!(
                 "the pattern has {count} elements, at most {MAX_ELEMENTS} are allowed"
             ));
         }
         let mut all = Vec::with_capacity(count);
-        for k in along3 {
-            for j in along2 {
-                for i in along1 {
-                    all.push(Transform::translation(add(
-                        add(scaled(*offset1, *i), scaled(*offset2, *j)),
-                        scaled(*offset3, *k),
-                    )));
+        if two_sided {
+            // Two runs from the original (mitcad#3209): direction 1's
+            // elements, then direction 2's after its original, which the
+            // runs share; no copy at a combination of the two.
+            all.extend(
+                along1
+                    .iter()
+                    .map(|i| Transform::translation(scaled(*offset1, *i))),
+            );
+            all.extend(
+                along2
+                    .iter()
+                    .skip(1)
+                    .map(|j| Transform::translation(scaled(*offset2, *j))),
+            );
+        } else {
+            for k in along3 {
+                for j in along2 {
+                    for i in along1 {
+                        all.push(Transform::translation(add(
+                            add(scaled(*offset1, *i), scaled(*offset2, *j)),
+                            scaled(*offset3, *k),
+                        )));
+                    }
                 }
             }
         }
@@ -2235,6 +2536,7 @@ impl PathPatternDef {
             ));
         }
         let sign = if self.flip { -1.0 } else { 1.0 };
+        check_path_distance_type(self.distance_type)?;
         let step = sign * step(self.distance_type, distance, q);
         let all: Vec<Transform> = if let PathRef::SketchCurves {
             sketch,
@@ -3613,6 +3915,8 @@ impl Copying<'_> {
             present_participants(ctx, *uid, tool_use.operation, &tool_use.participants, set)?
         };
         let mut reached = false;
+        // The bodies the copies make from here on (mitcad#3158).
+        let first_new = ctx.next_body;
         if self.compute == ComputeOption::Adjust {
             let mut copies = adjust_copies(ctx, set, &entry, place, stored.as_ref(), elements)?;
             refuse_foreign_copies(ctx, *uid, &copies)?;
@@ -3648,7 +3952,51 @@ impl Copying<'_> {
                 reached = apply_tool(ctx, set, tool_use.operation, &participants, &tool)?;
             }
         }
+        record_copies_source(ctx, place.feature, tool_use.operation, first_new);
         Ok(reached)
+    }
+}
+
+/// The bodies a pattern's or mirror's copies of feature `feature` made
+/// (mitcad#3158): a New Body's (or New Component's) copies and a Join's
+/// copies that touch nothing, numbered from `first_new` on, are made from
+/// the body the feature made or joined (the first of its own new bodies, else the first
+/// body it set), so they take its material and appearance as the copies
+/// of a pattern of bodies do (mitcad#3103,
+/// [`super::FeatureOutput::made_from`]). A cut's and an intersect's pieces
+/// are recorded as pieces of the body they came from (`piece_ids`).
+fn record_copies_source<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    feature: FeatureUid,
+    operation: Operation,
+    first_new: u32,
+) {
+    if matches!(operation, Operation::Cut | Operation::Intersect) || ctx.next_body == first_new {
+        return;
+    }
+    // (None for a feature a table pattern's rows build that the design
+    // suppresses: its copies follow no body.)
+    let Ok(changes) = ctx.feature_body_changes(feature) else {
+        return;
+    };
+    let set: Vec<BodyUid> = changes
+        .into_iter()
+        .filter_map(|(body, shape)| shape.map(|_| body))
+        .collect();
+    let Some(source) = set
+        .iter()
+        .find(|b| b.feature == feature)
+        .or_else(|| set.first())
+        .copied()
+    else {
+        return;
+    };
+    for index in first_new..ctx.next_body {
+        let copy = BodyUid::new(ctx.uid, index);
+        // (Ids of remembered pieces the new bodies passed by, mitcad#408.)
+        if copy != source && !ctx.pieces.reserved.contains(&index) {
+            ctx.pieces.made_from.insert(copy, source);
+        }
     }
 }
 
@@ -5132,6 +5480,74 @@ fn verb_of(operation: Operation) -> &'static str {
     }
 }
 
+/// A path pattern's copies are spaced or spread over an extent; patterning
+/// to an object is a rectangular pattern's (mitcad#3316).
+fn check_path_distance_type(distance_type: SpacingType) -> Result<(), String> {
+    if distance_type == SpacingType::ToObject {
+        return Err("a pattern on a path is spaced or spread over an extent, \
+                    not patterned to an object"
+            .to_owned());
+    }
+    Ok(())
+}
+
+/// An object a rectangular pattern's direction measures from or patterns to
+/// (mitcad#3316): a face, a plane, an edge or a point, still in the design.
+fn check_to_object_ref(
+    ctx: &CheckContext<'_>,
+    reference: &GeomRef,
+    number: usize,
+    what: &str,
+) -> Result<(), String> {
+    use crate::datum::DatumKind;
+    let wrong_kind = || {
+        crate::notice::FeatureError::new(format!(
+            "direction {number}: {what} must be a face, a plane, an edge or a point"
+        ))
+        .with_detail(format!(
+            "direction {number}: {what}, {reference}, is not a face, a plane, an edge or a point"
+        ))
+        .text()
+    };
+    let found = match reference {
+        GeomRef::Face { .. } | GeomRef::FixedPlane { .. } => reference.check(ctx, Want::Plane),
+        GeomRef::Origin(origin) => {
+            return match origin.kind() {
+                DatumKind::Plane | DatumKind::Point => Ok(()),
+                DatumKind::Axis => Err(wrong_kind()),
+            };
+        }
+        GeomRef::Datum(uid) => match ctx.feature(*uid) {
+            Ok(_) => {
+                return if reference.check(ctx, Want::Plane).is_ok()
+                    || reference.check(ctx, Want::Point).is_ok()
+                {
+                    Ok(())
+                } else {
+                    Err(wrong_kind())
+                };
+            }
+            Err(e) => Err(e),
+        },
+        GeomRef::Edge { .. }
+        | GeomRef::Vertex { .. }
+        | GeomRef::SketchPoint { .. }
+        | GeomRef::FixedPoint(_)
+        | GeomRef::Mount { .. } => reference.check(ctx, Want::Point),
+        GeomRef::Body(_) | GeomRef::SketchCurves { .. } | GeomRef::FixedAxis { .. } => {
+            return Err(wrong_kind());
+        }
+    };
+    found.map_err(|e| {
+        crate::notice::FeatureError::new(format!(
+            "direction {number}: {what} is no longer in the design"
+        ))
+        .with_detail(format!("direction {number}, {what}: {e}"))
+        .with_places(reference.place())
+        .text()
+    })
+}
+
 fn check_distance(what: &str, q: u32, value: f64) -> Result<(), String> {
     if !value.is_finite() || (q > 1 && value == 0.0) {
         Err(format!("the {what} must not be zero"))
@@ -5401,6 +5817,15 @@ impl FeatureInfo for RectangularPatternDef {
         for direction in self.direction2.iter().chain(&self.direction3) {
             direction.axis.add_to(&mut references);
         }
+        // The objects measured from and patterned to (mitcad#3316).
+        for direction in std::iter::once(&self.direction1)
+            .chain(&self.direction2)
+            .chain(&self.direction3)
+        {
+            for reference in direction.from.iter().chain(&direction.to) {
+                reference.add_to(&mut references);
+            }
+        }
         add_scale_references(&self.scale_spec(), &mut references);
         references
     }
@@ -5410,6 +5835,20 @@ impl FeatureInfo for RectangularPatternDef {
         self.direction1.axis.check(ctx, Want::Axis)?;
         for direction in self.direction2.iter().chain(&self.direction3) {
             direction.axis.check(ctx, Want::Axis)?;
+        }
+        self.check_layout()?;
+        self.check_distance_types()?;
+        for (i, direction) in std::iter::once(&self.direction1)
+            .chain(&self.direction2)
+            .chain(&self.direction3)
+            .enumerate()
+        {
+            if let Some(from) = &direction.from {
+                check_to_object_ref(ctx, from, i + 1, "the object to measure from")?;
+            }
+            if let Some(to) = &direction.to {
+                check_to_object_ref(ctx, to, i + 1, "the object to pattern to")?;
+            }
         }
         check_combine_any(self.combine, self.combine_any)?;
         check_options(
@@ -5429,7 +5868,14 @@ impl FeatureInfo for RectangularPatternDef {
             .chain(&self.direction3)
         {
             let q = quantity("pattern quantity", value(direction.quantity))?;
-            check_distance("pattern distance", q, value(direction.distance))?;
+            if let Some(distance) = direction.distance {
+                check_distance("pattern distance", q, value(distance))?;
+            }
+            if let Some(offset) = direction.offset
+                && !value(offset).is_finite()
+            {
+                return Err("the pattern offset must be finite".to_owned());
+            }
         }
         check_scale_values(value, &self.scale_spec())
     }
@@ -5498,6 +5944,7 @@ impl FeatureInfo for PathPatternDef {
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         self.objects.check(ctx)?;
         self.path.check(ctx)?;
+        check_path_distance_type(self.distance_type)?;
         if !self.start.is_finite()
             || self
                 .start_point

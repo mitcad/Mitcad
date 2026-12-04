@@ -1,0 +1,26 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The UI saved (tools/ui-scripts/sketch-arc-dimensions.mitcad-ui, mitcad#3320, mitcad#3389) in F1 a Center Point Arc c1 with a typed Radius 20 (d1) and Angle 90 (d2, its sweep dimension) and a second arc with a typed Radius 15 (d3); in F2 one with Radius 10 (d4) and Angle 270 (d5, its sweep dimension). The sketches solve without conflicts."},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": [], "dimensions": [
+    {"type": "radius", "curve": "c1", "value": "d1", "measured": 20},
+    {"type": "arc_angle", "arc": "c1", "value": "d2", "measured": 1.5707963267948966},
+    {"type": "radius", "value": "d3", "measured": 15}
+  ]}, "tolerance": 0.000001}},
+  {"expect": {"query": {"query": "sketch", "uid": "F2"}, "result": {"solved": true, "conflicts": [], "dimensions": [
+    {"type": "radius", "curve": "c1", "value": "d4", "measured": 10},
+    {"type": "arc_angle", "arc": "c1", "value": "d5", "measured": 4.71238898038469}
+  ]}, "tolerance": 0.000001}},
+  {"comment": "The sweeps and the radius are editable, across 180 degrees both ways: 270 degrees and 25 move the first arc's end and size it, 120 degrees the second arc's end."},
+  {"cmd": "set_parameter", "name": "d2", "value": "270 deg"},
+  {"cmd": "set_parameter", "name": "d1", "value": 25},
+  {"cmd": "set_parameter", "name": "d5", "value": "120 deg"},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": [], "dimensions": [
+    {"type": "radius", "curve": "c1", "value": "d1", "measured": 25},
+    {"type": "arc_angle", "arc": "c1", "value": "d2", "measured": 4.71238898038469},
+    {"type": "radius", "value": "d3", "measured": 15}
+  ]}, "tolerance": 0.000001}},
+  {"expect": {"query": {"query": "sketch", "uid": "F2"}, "result": {"solved": true, "conflicts": [], "dimensions": [
+    {"type": "radius", "curve": "c1", "value": "d4", "measured": 10},
+    {"type": "arc_angle", "arc": "c1", "value": "d5", "measured": 2.0943951023931953}
+  ]}, "tolerance": 0.000001}}
+]

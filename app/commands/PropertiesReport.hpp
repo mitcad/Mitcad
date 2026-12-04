@@ -9,7 +9,8 @@
 // mass weighted by those masses, the box around all), the table's rows
 // with equal bodies merged, the even units (kg with three decimals; cm³,
 // dm³ or m³; cm² or m²; lengths in the design's unit; or, imperial, lb,
-// in³ or ft³, in² or ft², lb/in³ and lb in², mitcad#2905) and the text
+// in³ or ft³, in² or ft², lb/in³ and lb in², mitcad#2905; masses, volumes
+// and areas with the design's decimals when it has them, mitcad#3189) and the text
 // Copy puts on the clipboard. Plain Qt Core, without the model or widgets.
 
 #include <array>
@@ -41,7 +42,14 @@ enum class PropertiesUnitChoice { Design, Metric, Imperial };
 struct PropertiesUnits {
   QString length;
   PropertiesSystem system = PropertiesSystem::Metric;
+  // The design's decimals of masses, areas and volumes (mitcad#3189);
+  // none for the automatic texts.
+  std::optional<int> decimals;
 };
+
+// The largest number of decimals a design's precision takes (the model's
+// MAX_PHYSICAL_DECIMALS).
+constexpr int kPropertiesMaxDecimals = 6;
 
 // The units of a choice: the design's length unit and system for Design;
 // for Metric or Imperial, the design's length unit when its system is the
@@ -49,16 +57,23 @@ struct PropertiesUnits {
 PropertiesUnits propertiesUnits(PropertiesUnitChoice choice, const QString& designLength,
                                 PropertiesSystem designSystem);
 
+// The three below take the design's decimals (mitcad#3189): given, the
+// number has exactly that many, rounded in the unit shown ("1.20 kg",
+// "8.00 cm³"); none, the automatic texts described with each.
+//
 // A mass with three decimals, in kg ("3.672 kg") or lb ("8.095 lb").
-QString propertiesMassText(double kilograms, PropertiesSystem system = PropertiesSystem::Metric);
+QString propertiesMassText(double kilograms, PropertiesSystem system = PropertiesSystem::Metric,
+                           std::optional<int> decimals = std::nullopt);
 // A volume with at most three decimals: metric in cm³ below 1 dm³, else
 // in dm³ below 1 m³, else in m³ ("8 cm³", "5.4 dm³"); imperial in in³
 // below 1 ft³, else in ft³ ("1 in³", "2.5 ft³").
-QString propertiesVolumeText(double cubicMillimetres, PropertiesSystem system = PropertiesSystem::Metric);
+QString propertiesVolumeText(double cubicMillimetres, PropertiesSystem system = PropertiesSystem::Metric,
+                             std::optional<int> decimals = std::nullopt);
 // An area with at most three decimals: metric in cm² below 1 m², else in
 // m² ("24 cm²", "2.72 m²"); imperial in in² below 1 ft², else in ft² ("6
 // in²").
-QString propertiesAreaText(double squareMillimetres, PropertiesSystem system = PropertiesSystem::Metric);
+QString propertiesAreaText(double squareMillimetres, PropertiesSystem system = PropertiesSystem::Metric,
+                           std::optional<int> decimals = std::nullopt);
 // A density given in g/cm³: "7.85 g/cm³" with at most four decimals, or
 // "0.2836 lb/in³" with at most five.
 QString propertiesDensityText(double gramsPerCubicCentimetre, PropertiesSystem system = PropertiesSystem::Metric);
@@ -135,6 +150,9 @@ struct PropertiesReport {
   PropertiesSummary summary;
   // The design's unit system, the answer's `units` (mitcad#2905).
   PropertiesSystem designSystem = PropertiesSystem::Metric;
+  // The design's decimals of masses, areas and volumes, the answer's
+  // `decimals` (mitcad#3189); none for the automatic texts.
+  std::optional<int> decimals;
 };
 
 // The report of the model's `properties` answer; `materialNames` gives a

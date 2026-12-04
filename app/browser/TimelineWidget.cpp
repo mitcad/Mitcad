@@ -715,7 +715,7 @@ protected:
         cellLines.insert(head ? m_groups[item.group].name : feature.name, timeline::describeCell(state, look));
       }
       if (item.colour >= 0) {
-        const QColor colour = componentColor(item.colour);
+        const QColor colour = componentColor(item.colour, isDarkPalette(palette()));
         painter.setPen(Qt::NoPen);
         painter.setBrush(colour);
         painter.drawRoundedRect(QRectF(rect.left() + 4, bandTop(), itemSide() - 8, kBand - 0.5), 1.5, 1.5);
@@ -1409,6 +1409,12 @@ void TimelineWidget::applyPalette() {
   if (m_list != nullptr) {
     m_list->viewport()->update(); // its marker in the new colours (mitcad#2427)
   }
+  // An accessible component palette's values for the new theme
+  // (mitcad#3134): the History list's bars and the search results' swatches.
+  if (isDarkPalette(palette()) != m_componentColorsDark) {
+    m_componentColorsDark = isDarkPalette(palette());
+    refreshComponentColors();
+  }
   const QString colours = QStringLiteral("Timeline colours: %1, marker %2, buttons %3, window %4, handle %5")
                               .arg(darkPalette(palette()) ? QStringLiteral("dark") : QStringLiteral("light"),
                                    markerColor(palette()).name(),
@@ -1421,14 +1427,31 @@ void TimelineWidget::applyPalette() {
   }
 }
 
+void TimelineWidget::refreshComponentColors() {
+  if (m_strip == nullptr || m_list == nullptr) {
+    return; // still being built
+  }
+  // The bands, the History list's bars and the logged colours from the
+  // palette in effect; the search results' swatches too.
+  rebuild(m_snapshot);
+  if (m_searchList != nullptr && m_searchList->isVisible()) {
+    fillSearchList();
+  }
+}
+
 void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
   m_snapshot = snapshot;
+  m_componentColorsDark = isDarkPalette(palette());
   m_guardTexts.clear();
   QHash<QString, int> colours;
   QStringList bands;
+  // Each component's palette colour (ComponentColors.hpp): the one chosen
+  // for it (mitcad#3134), else its own by its place; a variant its family's.
+  const bool dark = isDarkPalette(palette());
   for (int i = 1; i < snapshot.components.size(); ++i) {
-    colours.insert(snapshot.components[i].uid, i - 1);
-    bands << QStringLiteral("%1 %2").arg(snapshot.components[i].name, componentColor(i - 1).name());
+    const int colour = componentColorIndex(snapshot.components, snapshot.components[i].uid);
+    colours.insert(snapshot.components[i].uid, colour);
+    bands << QStringLiteral("%1 %2").arg(snapshot.components[i].name, componentColor(colour, dark).name());
   }
   // The components' band colours, which the Browser's bars take too
   // (mitcad#1876), when they changed.
@@ -1466,7 +1489,7 @@ void TimelineWidget::rebuild(const DocumentSnapshot& snapshot) {
     const int colour = colours.value(feature.markComponent(), -1);
     items.append({feature, colour, -1, filtered});
     marks << QStringLiteral("%1 %2").arg(feature.name,
-                                         colour < 0 ? QStringLiteral("root") : componentColor(colour).name());
+                                         colour < 0 ? QStringLiteral("root") : componentColor(colour, dark).name());
   }
   const QString markLine = QStringLiteral("Timeline feature colors: %1")
                                .arg(marks.isEmpty() ? QStringLiteral("none") : marks.join(QStringLiteral(", ")));
@@ -2234,7 +2257,7 @@ QColor TimelineWidget::searchResultColor(const QString& uid) const {
   const DocumentSnapshot::Feature* feature = m_snapshot.feature(uid);
   // The strip's bands (ComponentColors.hpp): none for the root.
   const int index = feature != nullptr ? componentColorIndex(m_snapshot.components, feature->component) : -1;
-  return index >= 0 ? componentColor(index) : QColor();
+  return index >= 0 ? componentColor(index, isDarkPalette(palette())) : QColor();
 }
 
 QString TimelineWidget::searchResultToolTip(const QString& uid) const {

@@ -27,6 +27,8 @@ namespace {
 const char* const kHolesKey = "import/boardHoles";
 const char* const kCopperKey = "import/boardCopper";
 const char* const kSilkscreenKey = "import/boardSilkscreen";
+const char* const kStandInsKey = "import/boardStandIns";
+const char* const kBomExcludedKey = "import/boardBomExcluded";
 
 QString onOff(bool on) { return on ? QStringLiteral("on") : QStringLiteral("off"); }
 
@@ -45,6 +47,8 @@ BoardChoice savedBoardChoice() {
   }
   choice.copper = settings.value(QString::fromLatin1(kCopperKey), false).toBool();
   choice.silkscreen = settings.value(QString::fromLatin1(kSilkscreenKey), false).toBool();
+  choice.standIns = settings.value(QString::fromLatin1(kStandInsKey), true).toBool();
+  choice.bomExcluded = settings.value(QString::fromLatin1(kBomExcludedKey), false).toBool();
   return choice;
 }
 
@@ -92,9 +96,23 @@ std::optional<BoardChoice> askBoardChoice(QWidget* parent, const BoardDialogText
   form->addRow(QString(), copper);
   auto* silkscreen = new QCheckBox(QObject::tr("&Silkscreen as thin bodies"), &dialog);
   silkscreen->setObjectName(QStringLiteral("boardSilkscreen"));
-  silkscreen->setToolTip(QObject::tr("The silkscreen's lines, shapes and texts on the board's faces"));
+  silkscreen->setToolTip(
+      QObject::tr("The silkscreen's lines, shapes and texts and the solder mask's artwork on the board's faces"));
   silkscreen->setChecked(initial.silkscreen);
   form->addRow(QString(), silkscreen);
+  // mitcad#3193: what stands for a part without a 3D model, and the parts
+  // left out of the bill of materials.
+  auto* standIns = new QCheckBox(QObject::tr("S&tand-ins for parts without a 3D model"), &dialog);
+  standIns->setObjectName(QStringLiteral("boardStandIns"));
+  standIns->setToolTip(QObject::tr("A 1 mm high body of its outline for each part whose 3D model cannot be read"));
+  standIns->setChecked(initial.standIns);
+  form->addRow(QString(), standIns);
+  auto* bomExcluded = new QCheckBox(QObject::tr("&Parts left out of the BOM"), &dialog);
+  bomExcluded->setObjectName(QStringLiteral("boardBomExcluded"));
+  bomExcluded->setToolTip(
+      QObject::tr("Parts left out of the bill of materials come in with their 3D models, not counted"));
+  bomExcluded->setChecked(initial.bomExcluded);
+  form->addRow(QString(), bomExcluded);
   auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
   if (QPushButton* ok = buttons->button(QDialogButtonBox::Ok)) {
     if (!words.accept.isEmpty()) {
@@ -116,8 +134,12 @@ std::optional<BoardChoice> askBoardChoice(QWidget* parent, const BoardDialogText
   choice.holes = holes->currentData().toString();
   choice.copper = copper->isChecked();
   choice.silkscreen = silkscreen->isChecked();
-  qDebug().noquote() << QStringLiteral("%1: holes %2, copper %3, silkscreen %4")
-                            .arg(words.logName, choice.holes, onOff(choice.copper), onOff(choice.silkscreen));
+  choice.standIns = standIns->isChecked();
+  choice.bomExcluded = bomExcluded->isChecked();
+  qDebug().noquote() << QStringLiteral("%1: holes %2, copper %3, silkscreen %4, stand-ins %5, parts left out of "
+                                       "the BOM %6")
+                            .arg(words.logName, choice.holes, onOff(choice.copper), onOff(choice.silkscreen),
+                                 onOff(choice.standIns), onOff(choice.bomExcluded));
   return choice;
 }
 
@@ -139,6 +161,8 @@ std::optional<BoardChoice> askBoardInsert(QWidget* parent, const QString& file) 
     settings.setValue(QString::fromLatin1(kHolesKey), choice->holes);
     settings.setValue(QString::fromLatin1(kCopperKey), choice->copper);
     settings.setValue(QString::fromLatin1(kSilkscreenKey), choice->silkscreen);
+    settings.setValue(QString::fromLatin1(kStandInsKey), choice->standIns);
+    settings.setValue(QString::fromLatin1(kBomExcludedKey), choice->bomExcluded);
   }
   return choice;
 }
@@ -162,6 +186,9 @@ BoardChoice boardChoiceOf(const QJsonObject& options) {
   }
   choice.copper = options.value(QStringLiteral("copper")).toBool();
   choice.silkscreen = options.value(QStringLiteral("silkscreen")).toBool();
+  // A board linked before these options reads with stand-ins (mitcad#3193).
+  choice.standIns = options.value(QStringLiteral("stand_ins")).toBool(true);
+  choice.bomExcluded = options.value(QStringLiteral("bom_excluded")).toBool();
   return choice;
 }
 
@@ -170,7 +197,9 @@ QJsonObject boardOptionsCommand(const QString& component, const BoardChoice& cho
                       {QStringLiteral("component"), component},
                       {QStringLiteral("holes"), choice.holes},
                       {QStringLiteral("copper"), choice.copper},
-                      {QStringLiteral("silkscreen"), choice.silkscreen}};
+                      {QStringLiteral("silkscreen"), choice.silkscreen},
+                      {QStringLiteral("stand_ins"), choice.standIns},
+                      {QStringLiteral("bom_excluded"), choice.bomExcluded}};
   if (!base.isEmpty()) {
     command.insert(QStringLiteral("base"), base);
   }
@@ -182,7 +211,9 @@ QJsonObject boardCommand(const QString& file, const BoardChoice& choice, const Q
                       {QStringLiteral("path"), file},
                       {QStringLiteral("holes"), choice.holes},
                       {QStringLiteral("copper"), choice.copper},
-                      {QStringLiteral("silkscreen"), choice.silkscreen}};
+                      {QStringLiteral("silkscreen"), choice.silkscreen},
+                      {QStringLiteral("stand_ins"), choice.standIns},
+                      {QStringLiteral("bom_excluded"), choice.bomExcluded}};
   if (!base.isEmpty()) {
     command.insert(QStringLiteral("base"), base);
   }
@@ -213,6 +244,12 @@ QString leftOutLayerName(const QString& key) {
   if (key == QStringLiteral("silkscreen_bottom")) {
     return QObject::tr("the bottom silkscreen");
   }
+  if (key == QStringLiteral("mask_top")) {
+    return QObject::tr("the artwork on the top solder mask");
+  }
+  if (key == QStringLiteral("mask_bottom")) {
+    return QObject::tr("the artwork on the bottom solder mask");
+  }
   return key;
 }
 
@@ -230,17 +267,43 @@ QString boardInsertedHint(const QString& file, const QJsonObject& result) {
                            .arg(name)
                            .arg(boxes);
   // The copper or silkscreen layers that could not be built (mitcad#3009).
-  QStringList layers;
-  for (const QJsonValue& key : result.value(QStringLiteral("layers_left_out")).toArray()) {
-    layers << leftOutLayerName(key.toString());
-  }
+  const QString layers = boardLayersLeftOutText(result.value(QStringLiteral("layers_left_out")).toArray());
   if (!layers.isEmpty()) {
-    const int count = static_cast<int>(layers.size());
-    hint += QLatin1Char(' ') + QObject::tr("%n layer(s) could not be built and are left out: %1 (the log says why).",
-                                           nullptr, count)
-                                   .arg(layers.join(QStringLiteral(", ")));
+    hint += QLatin1Char(' ') + layers;
   }
   return hint;
+}
+
+QString boardLayersLeftOutText(const QJsonArray& keys) {
+  QStringList layers;
+  for (const QJsonValue& key : keys) {
+    layers << leftOutLayerName(key.toString());
+  }
+  if (layers.isEmpty()) {
+    return {};
+  }
+  const int count = static_cast<int>(layers.size());
+  return QObject::tr("%n layer(s) could not be built and are left out: %1 (the log says why).", nullptr, count)
+      .arg(layers.join(QStringLiteral(", ")));
+}
+
+QStringList linkedBoardLayersLeftOutLines(const QJsonObject& result, const QString& board) {
+  QStringList lines;
+  const QString line = QStringLiteral("Board %1: the layer %2 could not be built and is left out (the board's line "
+                                      "says why)");
+  for (const QJsonValue& value : result.value(QStringLiteral("layers_left_out")).toArray()) {
+    if (value.isString()) {
+      // set_board_options: the one board's keys.
+      lines << line.arg(board, value.toString());
+      continue;
+    }
+    const QJsonObject linked = value.toObject();
+    const QString name = linked.value(QStringLiteral("name")).toString();
+    for (const QJsonValue& key : linked.value(QStringLiteral("layers")).toArray()) {
+      lines << line.arg(name, key.toString());
+    }
+  }
+  return lines;
 }
 
 void logBoardInserted(const QString& file, const QJsonObject& result) {

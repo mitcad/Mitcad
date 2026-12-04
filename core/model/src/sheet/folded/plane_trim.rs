@@ -68,7 +68,7 @@ pub(crate) fn chart_cut(
 /// Points of a panel's boundary, enough to tell which side of a line its
 /// material lies on: the ends of straight pieces, samples along curved
 /// ones.
-fn boundary_points(patch: &SheetPatch) -> Result<Vec<[f64; 2]>, String> {
+pub(crate) fn boundary_points(patch: &SheetPatch) -> Result<Vec<[f64; 2]>, String> {
     let mut points = Vec::new();
     for edge in patch
         .regions
@@ -92,7 +92,7 @@ fn boundary_points(patch: &SheetPatch) -> Result<Vec<[f64; 2]>, String> {
 /// The region a [`ChartCut`] takes away, as a quadrilateral far larger
 /// than the panel (its bounds `min`, `max`), counter-clockwise, its curves
 /// numbered `slot` on; the side on the cut's line is its third curve.
-fn cut_region(
+pub(crate) fn cut_region(
     feature: FeatureUid,
     slot: u32,
     cut: ChartCut,
@@ -132,7 +132,8 @@ fn about_panel(body: BodyUid, panel: PanelId, said: &str) -> String {
 
 /// The refusal of a plane that leaves a selected panel nothing.
 const WHOLE: &str = "the plane would remove a selected face whole; Sheet Cut to a plane trims only \
-                     the free ends of flat faces";
+                     the free ends of flat faces, so turn Flip to keep the face's side of the \
+                     plane, or pick another plane";
 
 /// Sheet Cut to a plane (mitcad#2675; see the module documentation).
 pub(crate) fn plane_trim<K: Kernel>(
@@ -207,7 +208,7 @@ pub(crate) fn plane_trim<K: Kernel>(
                         SheetDomainRef::Bend(_) => {
                             "the plane would cut into the bend of a selected face; Sheet Cut to a \
                              plane trims only the free ends of flat faces, so pick a plane that \
-                             leaves the bend whole"
+                             leaves the bend whole, or turn Flip to keep the bend's side of it"
                         }
                         SheetDomainRef::Panel(_) => {
                             "the plane would cut where a selected face joins the rest of the \

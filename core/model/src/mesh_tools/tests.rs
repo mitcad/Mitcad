@@ -6,7 +6,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use super::decimate::{DecimateOptions, decimate};
 use super::fit::{Fitted, SurfaceKind, boundary, fit_auto, fit_surface};
-use super::region::{Brush, Lasso, Pick, picked, remove};
+use super::region::{Brush, Lasso, Pick, picked, remove, triangle_at};
 use super::repair::{RepairOptions, repair};
 use super::section::{Polyline, SectionCurve, fit_curves, fit_polyline, plane_section};
 use super::segment::{RegionKind, segment};
@@ -394,6 +394,37 @@ fn a_brush_removes_the_triangles_about_its_points() {
             .unwrap_err()
             .contains("picks no triangle")
     );
+}
+
+#[test]
+fn a_click_names_its_triangle_and_picked_triangles_go_by_number() {
+    // mitcad#3366: Remove Region's triangles clicked one by one.
+    let mesh = block();
+    let count = mesh.triangles.len();
+    // A click inside a triangle names that one, at no distance.
+    for t in [0, 7, count / 2, count - 1] {
+        let at = super::centroid(&super::corners(&mesh, t));
+        let (found, distance) = triangle_at(&mesh, at).unwrap();
+        assert_eq!(found as usize, t);
+        assert!(distance < 1e-9, "{distance}");
+    }
+    // A point off the mesh: the nearest triangle, and how far away it is.
+    let (_, distance) = triangle_at(&mesh, [20.0, 10.0, 30.0]).unwrap();
+    assert!((distance - 20.0).abs() < 0.1, "{distance}");
+    assert!(triangle_at(&TriangleMesh::default(), [0.0; 3]).is_none());
+    // Two triangles picked by their numbers go, the rest stays.
+    let pick = Pick {
+        triangles: vec![7, (count / 2) as u32],
+        ..Pick::default()
+    };
+    let (out, removed) = remove(&mesh, &pick, false).unwrap();
+    assert_eq!(removed.triangles, 2);
+    assert_eq!(out.triangles.len(), count - 2);
+    assert!(mesh_stats(&out).open_edges > 0);
+    // With Fill Hole the mesh is closed again.
+    let (closed, removed) = remove(&mesh, &pick, true).unwrap();
+    assert!(removed.holes_filled >= 1);
+    assert_eq!(mesh_stats(&closed).open_edges, 0);
 }
 
 // Segmentation.

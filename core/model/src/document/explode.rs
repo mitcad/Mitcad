@@ -583,6 +583,7 @@ impl<K: Kernel> Document<K> {
         let origin = JointOrigin {
             occurrence: axis.occurrence.clone(),
             geometry,
+            direction: None,
             frame_override: None,
         };
         let local =

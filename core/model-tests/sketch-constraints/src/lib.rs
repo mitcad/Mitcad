@@ -56,3 +56,10 @@ mod sketch_constraint_check_2184_tests;
 mod sketch_memory_refusal_2437_tests;
 // Tangent dimensions to a circle's or arc's far side (mitcad#2451).
 mod sketch_tangent_far_2451_tests;
+// A line's or an arc's midpoint as a constraint's point, `c4:mid`
+// (mitcad#3356, GitHub mitcad/Mitcad#1049).
+mod sketch_midpoint_picks_3356_tests;
+// Tangent between an ellipse and a circular arc (mitcad#3235).
+mod sketch_ellipse_arc_tangent_3235_tests;
+// An arc's sweep as a dimension, also 180 degrees and more (mitcad#3389).
+mod sketch_arc_angle_3389_tests;

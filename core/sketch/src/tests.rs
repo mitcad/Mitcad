@@ -688,11 +688,24 @@ fn the_solver_reports_freedom_conflicts_and_driven_values() {
     // (mitcad#1566).
     let vertical = Constraint::new(ConstraintUid(3), ConstraintKind::Vertical { line: c(3) });
     let error = solve(&entities, &[horizontal, vertical], &driving).unwrap_err();
+    // The agents' detail names them; a person reads them counted
+    // (mitcad#3159).
+    let said = mitcad_model_base::notice::FeatureError::from_text(&error.message);
+    let agents = said.agent_text();
     assert!(
-        error.message.contains("Horizontal")
-            && error.message.contains("Vertical")
-            && !error.message.contains("k1")
-            && !error.message.contains("k3"),
+        agents.contains("Horizontal")
+            && agents.contains("Vertical")
+            && !agents.contains("k1")
+            && !agents.contains("k3"),
+        "{}",
+        error.message
+    );
+    assert!(
+        said.message.starts_with("conflicting constraints: ")
+            && said
+                .message
+                .contains(" constraints and dimensions can't all hold")
+            && !said.message.contains("Horizontal"),
         "{}",
         error.message
     );
@@ -973,6 +986,8 @@ fn a_seeded_offset_corner_of_a_line_and_an_arc_lies_on_both() {
         derived: false,
         round: false,
         shifts: Vec::new(),
+        pair: None,
+        symmetric: false,
         point_aliases: Default::default(),
     }];
     let at = |entities: &[Entity], id: EntityUid| match entities
@@ -1056,6 +1071,8 @@ fn a_seeded_tangent_offset_corner_lies_where_the_line_touches_the_arc() {
         derived: false,
         round: false,
         shifts: Vec::new(),
+        pair: None,
+        symmetric: false,
         point_aliases: Default::default(),
     }];
     let point = |entities: &[Entity], id: EntityUid| match entities
@@ -1152,6 +1169,8 @@ fn a_seeded_corner_of_two_arcs_of_one_circle_stays_on_the_circle() {
         derived: false,
         round: false,
         shifts: Vec::new(),
+        pair: None,
+        symmetric: false,
         point_aliases: Default::default(),
     }];
     let point = |entities: &[Entity], id: EntityUid| match entities
@@ -1232,6 +1251,8 @@ fn tangent_corners_of_offsets_are_those_whose_sources_touch_by_definition() {
         derived: false,
         round: false,
         shifts: Vec::new(),
+        pair: None,
+        symmetric: false,
         point_aliases: Default::default(),
     };
     let held = |b: &[Binding]| -> Vec<(u32, u32, u32, u32)> {

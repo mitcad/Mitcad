@@ -11,10 +11,12 @@
 #     of the latest message, in the band's place.
 #   - The error again, then Extrude (E): the next command closes it.
 #   - Esc cancels Extrude: the hint "Command canceled." fades after about
-#     6 s and leaves its stub.
-#   - A click on the stub opens the history: the newest message first, the
-#     error below it; a click on the error's row selects Fillet2 (without
-#     saying its error again) and closes the history. Esc closes it too.
+#     6 s and leaves no stub (mitcad#3203): the band's card and row go and
+#     the navigation bar moves down into their room, above the timeline.
+#   - View > Message History (through the command search) opens the
+#     history without the band: the newest message first, the error below
+#     it; a click on the error's row selects Fillet2 (without saying its
+#     error again) and closes the history. Esc closes it too.
 #   - The close button (mitcad#2182): the shared close mark
 #     (app/icons/dismiss.svg) on a small card button, its middle that of
 #     the band's row within 2 px (the logged "Message band close at").
@@ -216,7 +218,7 @@ ui_step "extrude (E)"                      ui_key e
 ui_expect_new "Command Extrude started" "Extrude started"
 expect_line "^Message band stub: error Fillet2: .* \(next command\)$" "the next command closed the error"
 
-echo "--- A hint fades after about 6 s and leaves its stub"
+echo "--- A hint fades after about 6 s and frees the band's row (mitcad#3203)"
 ui_mark
 ui_step "cancel (Esc)"                     ui_key Escape
 ui_expect_new "Command Extrude cancelled" "Extrude cancelled"
@@ -224,23 +226,46 @@ expect_line "^Message band full: hint Command canceled\.$" "the hint in the band
 SHOWN=$SECONDS
 sleep 3
 ui_sync
-not_since "^Message band stub: " "the hint is still shown 3 s later"
-expect_line "^Message band stub: hint .* \(faded\)$" "the hint faded to its stub" 12
+not_since "^Message band (stub|freed): " "the hint is still shown 3 s later"
+# The navigation bar above the band's row while the hint shows.
+CARDS=$(grep "^Floating cards: " "$UI_LOG" | tail -1)
+grep -q "; messageBandCard " <<< "$CARDS" || ui_fail "the band is not among the cards: '$CARDS'"
+read -r NY1 NH1 <<< "$(sed -nE 's/.*; navigationBar [0-9-]+,([0-9-]+) [0-9]+x([0-9]+).*/\1 \2/p' <<< "$CARDS")"
+[ -n "$NH1" ] || ui_fail "the navigation bar is not in '$CARDS'"
+ui_mark
+expect_line "^Message band freed: hint Command canceled\. \(faded\)$" "the hint faded and left no stub" 12
 FADED=$((SECONDS - SHOWN))
 [ "$FADED" -ge 4 ] && [ "$FADED" -le 10 ] || ui_fail "the hint faded after $FADED s, not about 6 s"
 echo "ok   faded after about $FADED s"
-ui_expect_log "Message stub at" "the stub is placed"
+not_since "^Message band stub: " "no stub of the hint"
+# The band's card and its row gone (the cards placed again without them);
+# the navigation bar down in their room, still above the timeline.
+for _ in $(seq 1 30); do
+  LINE=$(grep "^Floating cards: " "$UI_LOG" | tail -1)
+  grep -qF "; messageBandCard " <<< "$LINE" || break
+  sleep 0.2
+done
+if grep -qE "; messageBand(Card|Row) " <<< "$LINE"; then
+  ui_fail "the band still keeps its row: '$LINE'"
+fi
+echo "ok   the band's card and row are gone"
+read -r NY2 NH2 <<< "$(sed -nE 's/.*; navigationBar [0-9-]+,([0-9-]+) [0-9]+x([0-9]+).*/\1 \2/p' <<< "$LINE")"
+[ -n "$NH2" ] || ui_fail "the navigation bar is not in '$LINE'"
+[ "$NY2" -gt "$NY1" ] || ui_fail "the navigation bar did not move down: $NY1 -> $NY2"
+[ $((NY2 + NH2)) -le "$TY" ] || ui_fail "the navigation bar reaches into the timeline: $NY2 + $NH2 > $TY"
+echo "ok   the navigation bar moved down by $((NY2 - NY1)) px into the band's row"
 
-echo "--- The history: newest first; a feature's row selects it"
+echo "--- The history from View > Message History: newest first; a feature's row selects it"
 ui_mark
-ui_step "click the stub"                   ui_click_logged "Message stub"
+ui_step "Message History (search)"         ui_command "Message History"
+ui_expect_new "Message history opened from the menu" "the history opened without the band"
 expect_line "^Message history row 1: hint Command canceled\. at " "the newest message is row 1"
 expect_line "^Message history row [0-9]+: error Fillet2: " "Fillet2's error is in it"
 [ "$(row_number "error Fillet2: ")" -gt 1 ] || ui_fail "the error is not below the newer hint"
 echo "ok   the error below the newer hint"
 select_from_history "Floating"
 ui_mark
-ui_step "click the stub"                   ui_click_logged "Message stub"
+ui_step "Message History (search)"         ui_command "Message History"
 ui_expect_new "Message history: " "the history opened again"
 ui_step "close it (Esc)"                   ui_key Escape
 ui_expect_new "Message history: closed" "Esc closed it"

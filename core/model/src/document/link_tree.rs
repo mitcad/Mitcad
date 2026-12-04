@@ -775,6 +775,7 @@ fn fixed_origin(origin: &JointOrigin, frame: &Transform) -> JointOrigin {
     JointOrigin {
         occurrence: origin.occurrence.clone(),
         geometry: super::mounts::fixed_plane(frame),
+        direction: None,
         frame_override: None,
     }
 }
@@ -949,10 +950,13 @@ impl LinkPathRemap<'_> {
             .iter()
             .find(|entry| entry.component == to);
         if let (Some(old), Some(new)) = (old, new) {
-            origin.geometry = super::copy::copy_geometry(
-                &origin.geometry,
-                &HashMap::from([(old.feature, new.feature)]),
-            );
+            // With its direction's (mitcad#3185).
+            for geometry in origin.geometries_mut() {
+                *geometry = super::copy::copy_geometry(
+                    geometry,
+                    &HashMap::from([(old.feature, new.feature)]),
+                );
+            }
         }
         true
     }

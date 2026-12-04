@@ -31,6 +31,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch.set_dimension",
     "sketch.set_driven",
     "sketch.set_signed",
+    "sketch.set_diameter",
     "sketch.set_dimension_text",
     "sketch.set_active",
     "sketch.redefine_plane",
@@ -151,6 +152,7 @@ const DIMENSIONS: &[&str] = &[
     "spacing",
     "tangent_circle_distance",
     "tangent_point_distance",
+    "arc_angle",
 ];
 
 /// The 3D sketch's dimension types (`SpatialDimensionKind`; `in_plane` is a
@@ -287,7 +289,8 @@ fn planar(name: &str) -> Option<Value> {
                 "occurrence": text("Where the plane was picked: the occurrence path of another component's plane"),
                 "context": text("Where the active component is seen (its first occurrence path when left out)"),
                 "upright": flag(false, "Without frame: the frame that shows the design upright"),
-                "project_face": flag(false, "On a planar face: its outline projected into the sketch, linked (result: projected)")
+                "project_face": flag(false, "On a planar face: its outline projected into the sketch, linked (result: projected)"),
+                "origin": {"description": "Its origin on the plane (mitcad#3204): \"face_center\" of a planar face, {\"vertex\", \"body\"}, {\"edge\", \"body\"} (a circle's center, a line's middle) or {\"point\": \"F7\"}; default the plane's own", "type": ["string", "object"]}
             },
             "required": [],
             "examples": [{"cmd": "sketch.create"}, {"cmd": "sketch.create", "plane": "xz", "name": "Profile"}]
@@ -412,7 +415,8 @@ fn planar(name: &str) -> Option<Value> {
                 "b": point("An end's centre"),
                 "center": point("The middle, or the arc slot's centre"),
                 "start": point("arc: the first end's centre"),
-                "end": point("center_point: an end's centre; arc: the direction of the far end, a position of numbers")
+                "end": point("center_point: an end's centre; arc: the direction of the far end, a position of numbers"),
+                "construction": flag(false, "The outline as construction geometry too")
             },
             "required": ["sketch", "mode", "width"],
             "examples": [{"cmd": "sketch.slot", "sketch": "F1", "mode": "center_to_center", "width": 6, "a": [0, 0], "b": [30, 0]}]
@@ -506,7 +510,7 @@ fn planar(name: &str) -> Option<Value> {
             "examples": [{"cmd": "sketch.edit_text", "sketch": "F1", "id": "t5", "text": "v2", "bold": true}]
         }),
         "sketch.add_constraint" => json!({
-            "description": "Adds a constraint; a coincident between two curves' end points merges them into one point.",
+            "description": "Adds a constraint; a coincident between two curves' end points merges them into one point. A point of coincident, horizontal_points, vertical_points and symmetric may be a line's or an arc's midpoint \"c<n>:mid\" (no point is made; it follows the curve).",
             "properties": {
                 "sketch": sketch(),
                 "constraint": constraint(),
@@ -515,7 +519,8 @@ fn planar(name: &str) -> Option<Value> {
             },
             "required": ["sketch", "constraint"],
             "examples": [{"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "horizontal", "line": "c3"}},
-                         {"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "coincident", "point": "p2", "entity": "p5"}}]
+                         {"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "coincident", "point": "p2", "entity": "p5"}},
+                         {"cmd": "sketch.add_constraint", "sketch": "F1", "constraint": {"type": "coincident", "point": "c3:mid", "entity": "c7"}}]
         }),
         "sketch.add_dimension" => json!({
             "description": "Adds a dimension, driving (with a parameter) or driven.",
@@ -552,6 +557,12 @@ fn planar(name: &str) -> Option<Value> {
             "required": ["sketch", "dimension"],
             "examples": [{"cmd": "sketch.set_signed", "sketch": "F1", "dimension": "k3"}]
         }),
+        "sketch.set_diameter" => json!({
+            "description": "Makes a radius dimension a diameter or a diameter a radius, in place; what uses its parameter keeps its value.",
+            "properties": {"sketch": sketch(), "dimension": id("The dimension (k<n>)"), "diameter": flag(true, "Diameter (true) or radius")},
+            "required": ["sketch", "dimension"],
+            "examples": [{"cmd": "sketch.set_diameter", "sketch": "F1", "dimension": "k3", "diameter": false}]
+        }),
         "sketch.set_dimension_text" => json!({
             "description": "Where a dimension's value is shown.",
             "properties": {"sketch": sketch(), "dimension": id("The dimension (k<n>)"), "text": position("Where")},
@@ -581,7 +592,8 @@ fn planar(name: &str) -> Option<Value> {
                 "y": value_input("The place along y; left out: kept"),
                 "angle": value_input("The turn on the plane; left out: kept"),
                 "flip": {"type": "boolean", "description": "Flipped"},
-                "upright": flag(false, "On a new plane: the frame that shows the design upright")
+                "upright": flag(false, "On a new plane: the frame that shows the design upright"),
+                "origin": {"description": "Its origin on the plane, as sketch.create takes it, or \"plane\" for the plane's own; left out: kept on the same plane, dropped on another", "type": ["string", "object"]}
             },
             "required": ["sketch"],
             "examples": [{"cmd": "sketch.redefine_plane", "sketch": "F1", "plane": "xz", "offset": 5}]
@@ -696,19 +708,26 @@ fn planar(name: &str) -> Option<Value> {
                 "sketch": sketch(),
                 "curves": ids("The chain (c<n>)"),
                 "distance": value_input("The distance"),
-                "corners": json!({"type": "string", "enum": ["sharp", "round"], "default": "sharp", "description": "The outer corners"})
+                "corners": json!({"type": "string", "enum": ["sharp", "round"], "default": "sharp", "description": "The outer corners"}),
+                "direction": json!({"type": "string", "enum": ["one_side", "two_sides", "symmetric"], "default": "one_side", "description": "two_sides: a second offset on the other side by distance2; symmetric: by the same distance (mitcad#3215)"}),
+                "distance2": value_input("two_sides: the other side's distance, above zero")
             },
             "required": ["sketch", "curves", "distance"],
-            "examples": [{"cmd": "sketch.offset", "sketch": "F1", "curves": ["c1", "c2", "c3", "c4"], "distance": 2}]
+            "examples": [
+                {"cmd": "sketch.offset", "sketch": "F1", "curves": ["c1", "c2", "c3", "c4"], "distance": 2},
+                {"cmd": "sketch.offset", "sketch": "F1", "curves": ["c1"], "distance": 3, "direction": "two_sides", "distance2": 5}
+            ]
         }),
         "sketch.edit_offset" => json!({
-            "description": "Changes an offset's distance, side or corners.",
+            "description": "Changes an offset's distance, side or corners; of an offset to both sides, both sides.",
             "properties": {
                 "sketch": sketch(),
                 "offset": id("The offset (k<n>)"),
                 "distance": value_input("Its distance"),
                 "flip": flag(false, "To the other side"),
-                "corners": choice(&["sharp", "round"], "Its corners; left out: as they are")
+                "corners": choice(&["sharp", "round"], "Its corners; left out: as they are"),
+                "distance2": value_input("Of an offset to both sides: the other side's distance (two_sides)"),
+                "direction": choice(&["two_sides", "symmetric"], "Of an offset to both sides: its direction; left out: as it is")
             },
             "required": ["sketch", "offset"],
             "examples": [{"cmd": "sketch.edit_offset", "sketch": "F1", "offset": "k8", "distance": 3}]

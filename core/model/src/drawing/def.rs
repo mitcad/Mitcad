@@ -209,6 +209,11 @@ pub struct DrawingSheet {
     /// sheet millimetres.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sketch: Vec<SketchItem>,
+    /// The hatching chosen for bodies and occurrences in its section,
+    /// detail and broken views (mitcad#3135): a direction, a spacing, or
+    /// not sectioned; the same in every view of the sheet.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub hatches: Vec<super::hatch_def::HatchChoice>,
 }
 
 /// The fields of a sheet's title block. Left out: the title is the
@@ -1242,6 +1247,7 @@ impl DrawingSheet {
             views: Vec::new(),
             notes: Vec::new(),
             sketch: Vec::new(),
+            hatches: Vec::new(),
         }
     }
 
@@ -1496,6 +1502,9 @@ impl DrawingSheet {
             deflection: 0.01,
             // The quick path's lines follow the view's scale (mitcad#1671).
             scale: Some(self.scale(id)),
+            // The bodies it leaves whole are chosen where the bodies it
+            // shows are known (mitcad#3135).
+            uncut: Vec::new(),
         })
     }
 

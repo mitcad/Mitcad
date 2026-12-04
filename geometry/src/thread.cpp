@@ -12,6 +12,9 @@
 #include <exception>
 #include <functional>
 #include <limits>
+#include <map>
+#include <memory>
+#include <mutex>
 #include <new>
 #include <optional>
 #include <sstream>
@@ -42,6 +45,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <GC_MakeArcOfCircle.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2dAPI_Interpolate.hxx>
@@ -55,6 +59,7 @@
 #include <Geom_CylindricalSurface.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_Surface.hxx>
+#include <Geom_TrimmedCurve.hxx>
 #include <NCollection_HArray1.hxx>
 #include <NCollection_List.hxx>
 #include <OSD_Parallel.hxx>
@@ -177,6 +182,8 @@ struct FaceTrace {
 // The batches of grooves of many turns cut after the first one
 // (mitcad#2973), over the process so far (thread_counts()).
 std::atomic<std::size_t> g_batched_cuts{0};
+// Those of them whose cut stayed local (mitcad#3081).
+std::atomic<std::size_t> g_local_batched_cuts{0};
 
 double* tools_time(FaceTrace* trace) { return trace != nullptr ? &trace->tools : nullptr; }
 double* booleans_time(FaceTrace* trace) { return trace != nullptr ? &trace->booleans : nullptr; }
@@ -200,15 +207,16 @@ private:
 };
 
 // A batch of grooves of many turns built and cut (mitcad#2973), traced as
-// it ends (tracing()): the seconds its tool and its cut took and the
+// it ends (tracing()): the seconds its tool (built beside others,
+// kBatchesAhead) and its cut took and the
 // body's faces after it, whether the cut took only the body's faces near
 // the batch (`local`) or the whole body, so that a long thread shows where
 // its time goes before its own line at its end.
-void trace_batch(const std::string& name, int k, int batches, Clock::time_point started, Clock::time_point cut,
+void trace_batch(const std::string& name, int k, int batches, double tool, Clock::time_point cut,
                  const detail::LocalResult& result) {
   if (tracing()) {
     std::fprintf(stderr, "thread-trace: batch %d/%d of %s tool=%f cut=%f faces=%d %s\n", k + 1, batches,
-                 name.c_str(), std::chrono::duration<double>(cut - started).count(), seconds_since(cut),
+                 name.c_str(), tool, seconds_since(cut),
                  result.shape->face_count(), result.local ? "local" : "whole");
   }
 }
@@ -561,6 +569,20 @@ int groove_batches(const Thread& t, double from, double to) {
   return std::max(1, (turns + per_batch - 1) / per_batch);
 }
 
+// The later batches of a face's grooves of many turns (mitcad#3081): a
+// batch of a straight thread (no taper) without run-outs that lies wholly
+// within the thread's length is the same sweep cut to the same tube as any
+// other such batch of as many turns, moved along the axis by the whole
+// turns between them. The first of each number of turns is built and kept
+// here; the others are its moved copies (a batch's sweep and its cut to
+// length took 1.2 s, its copy a fraction of that). Shared by the jobs that
+// build a face's batches side by side (kBatchesAhead).
+struct GrooveTemplates {
+  std::mutex mutex;
+  // By the batch's turns: the turn it begins at and its tool.
+  std::map<int, std::pair<int, TopoDS_Shape>> by_turns;
+};
+
 // The grooves between two radii, from `from` to `to` along the axis: whole
 // turns covering more than a pitch past both ends, cut to the length by a
 // cylinder of radius `outer`; for several starts, each start's groove (the
@@ -571,10 +593,13 @@ int groove_batches(const Thread& t, double from, double to) {
 // meet in the groove's section where the one sweep's turns meet, so that
 // cut one after another they leave the faces the grooves in one piece
 // leave. Batch 0 gives `screws` the screw surfaces the faces of all the
-// turns approximate (screw_surfaces); the others leave it as it is.
+// turns approximate (screw_surfaces); the others leave it as it is. With
+// `templates`, a later batch of a straight thread without run-outs that
+// lies wholly within the length is the first such batch of as many turns
+// moved along the axis by its whole turns (GrooveTemplates).
 TopoDS_Shape grooves(const Thread& t, double low, double high, double from, double to, double outer,
                      std::vector<occ::handle<Geom_Surface>>& screws, const std::vector<HalfPlane>& limits,
-                     int batch, int batches) {
+                     int batch, int batches, GrooveTemplates* templates) {
   const GrooveTurns span = groove_turns(t, from, to);
   if (batch < 0 || batch >= batches) {
     throw std::logic_error("the thread's grooves have no such batch");
@@ -594,6 +619,36 @@ TopoDS_Shape grooves(const Thread& t, double low, double high, double from, doub
   // whole turn of the helix (2 pi about the axis) each.
   const int begin = static_cast<int>(static_cast<long long>(span.turns) * batch / batches);
   const int end = static_cast<int>(static_cast<long long>(span.turns) * (batch + 1) / batches);
+  if (templates != nullptr && batch > 0 && t.slope == 0.0 && limits.empty()) {
+    // Wholly within the length (a lead and a pitch to spare: the other
+    // starts lie up to a lead along), so that the cut to length takes
+    // nothing at its ends and it is a moved copy of any other such batch.
+    const double a = t.groove_centre(span.first + kTwoPi * begin);
+    const double b = t.groove_centre(span.first + kTwoPi * end);
+    const double half = std::max(std::abs(t.groove_half(low)), std::abs(t.groove_half(high)));
+    const double spare = t.lead + t.pitch;
+    if (std::min(a, b) - half - spare > from && std::max(a, b) + half + spare < to) {
+      std::unique_lock<std::mutex> lock(templates->mutex);
+      const auto found = templates->by_turns.find(end - begin);
+      if (found == templates->by_turns.end()) {
+        std::vector<occ::handle<Geom_Surface>> unused;
+        const TopoDS_Shape made = grooves(t, low, high, from, to, outer, unused, limits, batch, batches, nullptr);
+        templates->by_turns[end - begin] = {begin, made};
+        return made;
+      }
+      const std::pair<int, TopoDS_Shape> model = found->second;
+      lock.unlock();
+      // (A turn of 2 pi about the axis moves the groove a lead along it,
+      // up for a right-hand thread.)
+      gp_Trsf shift;
+      shift.SetTranslation(gp_Vec(t.along) * ((t.right_handed ? 1.0 : -1.0) * t.lead * (begin - model.first)));
+      BRepBuilderAPI_Transform moved(model.second, shift, true);
+      if (!moved.IsDone()) {
+        throw std::runtime_error("the thread's grooves could not be moved along the thread");
+      }
+      return moved.Shape();
+    }
+  }
   TopoDS_Shape sweep = groove_sweep(t, span.first + kTwoPi * begin, end - begin, low, high);
   if (t.starts > 1) {
     // The starts' grooves lie apart from each other (the teeth between
@@ -809,8 +864,10 @@ TopoDS_Shape radial_band(const std::vector<TopoDS_Shape>& pieces, const std::str
 // The end chamfers of one face (mitcad#304), in the thread's axis terms:
 // whether its low and high end are to get one, the cone's radius at the
 // end and the tangent of its angle to the axis, and the names of the cones;
-// whether the grooves run out along a cone at that angle past its low and
-// high end where they lie inside the face (mitcad#1300).
+// whether the grooves run out along a cone past its low and high end where
+// they lie inside the face (mitcad#1300), and the tangents of those cones'
+// angles to the axis: the chamfers' angle, or a fade's own (mitcad#3136),
+// which also runs out with `flat_ends`.
 struct EndChamfers {
   bool low = false;
   bool high = false;
@@ -820,21 +877,27 @@ struct EndChamfers {
   std::string high_name;
   bool low_runout = false;
   bool high_runout = false;
+  double low_tan = 1.0;
+  double high_tan = 1.0;
+  bool low_fade = false;
+  bool high_fade = false;
 };
 
 // How far past the end of its part a modelled straight thread's run-out
-// along a cone of the chamfers' angle reaches (mitcad#1300): from the root
-// at the end until the cone has passed the tools' radii, down to `inner`
-// inside (a little inside the face or the crest), out to `outer` outside.
-double runout_reach(const Thread& t, const EndChamfers& c, double inner, double outer) {
-  return (t.internal ? t.root() - inner : outer - t.root()) / c.tan;
+// along a cone whose angle to the axis has the tangent `cone_tan`
+// reaches (mitcad#1300): from the root at the end until the cone has passed the
+// tools' radii, down to `inner` inside (a little inside the face or the
+// crest), out to `outer` outside.
+double runout_reach(const Thread& t, double cone_tan, double inner, double outer) {
+  return (t.internal ? t.root() - inner : outer - t.root()) / cone_tan;
 }
 
 // The run-outs' cones of a face's part from `from` to `to` (mitcad#1300),
 // as limits of its tools' axial section: inside the cone that narrows from
 // an internal thread's root at the end away from the thread, outside the
-// one that widens from an external thread's root; none at ends without a
-// run-out. Within the part the cones lie beyond the root.
+// one that widens from an external thread's root, each end's at its own
+// angle; none at ends without a run-out. Within the part the cones lie
+// beyond the root.
 std::vector<HalfPlane> runout_limits(const Thread& t, const EndChamfers& c, bool low, bool high, double from,
                                      double to) {
   const double root = t.root();
@@ -842,18 +905,18 @@ std::vector<HalfPlane> runout_limits(const Thread& t, const EndChamfers& c, bool
   if (t.internal) {
     // r <= root + (s - from) tan, r <= root - (s - to) tan.
     if (low) {
-      limits.push_back({-c.tan, 1.0, root - c.tan * from});
+      limits.push_back({-c.low_tan, 1.0, root - c.low_tan * from});
     }
     if (high) {
-      limits.push_back({c.tan, 1.0, root + c.tan * to});
+      limits.push_back({c.high_tan, 1.0, root + c.high_tan * to});
     }
   } else {
     // r >= root - (s - from) tan, r >= root + (s - to) tan.
     if (low) {
-      limits.push_back({-c.tan, -1.0, -(root + c.tan * from)});
+      limits.push_back({-c.low_tan, -1.0, -(root + c.low_tan * from)});
     }
     if (high) {
-      limits.push_back({c.tan, -1.0, c.tan * to - root});
+      limits.push_back({c.high_tan, -1.0, c.high_tan * to - root});
     }
   }
   return limits;
@@ -908,9 +971,10 @@ double chamfer_depth(const Thread& t, const EndChamfers& c, double material, con
 }
 
 // The stages of a face's thread, in the order they change the body.
-enum class Stage { Band, Taper, ChamferLow, ChamferHigh, BeyondCrest, Grooves };
-constexpr Stage kStages[] = {Stage::Band,        Stage::Taper,       Stage::ChamferLow,
-                             Stage::ChamferHigh, Stage::BeyondCrest, Stage::Grooves};
+// (The undercuts, mitcad#3137, after the thread.)
+enum class Stage { Band, Taper, ChamferLow, ChamferHigh, BeyondCrest, Grooves, Undercut };
+constexpr Stage kStages[] = {Stage::Band,        Stage::Taper,       Stage::ChamferLow, Stage::ChamferHigh,
+                             Stage::BeyondCrest, Stage::Grooves,     Stage::Undercut};
 
 const char* stage_name(Stage stage) {
   switch (stage) {
@@ -926,6 +990,8 @@ const char* stage_name(Stage stage) {
     return "beyond-crest";
   case Stage::Grooves:
     return "grooves";
+  case Stage::Undercut:
+    return "undercut";
   }
   return "other";
 }
@@ -942,8 +1008,9 @@ using Screws = std::vector<occ::handle<Geom_Surface>>;
 // takes nothing; the grooves' build gives `screws` the screw surfaces
 // their faces approximate. Its faces get `name`. Grooves of many turns
 // (mitcad#2973) are `batches` tools: `build` makes the first, `batch(k)`
-// the k-th (k from 1), each built when the one before has been cut out of
-// the body, so that one batch's tool and boolean are in memory at a time.
+// the k-th (k from 1), a few built side by side (kBatchesAhead) when the
+// ones before have been cut out of the body, so that only a few batches'
+// tools and one boolean are in memory at a time.
 struct Step {
   Step(Stage of_stage, std::string named, std::function<TopoDS_Shape(Screws&)> builds)
       : stage(of_stage), name(std::move(named)), build(std::move(builds)) {}
@@ -957,6 +1024,49 @@ struct Step {
   // The tool of batch k (0 the first).
   TopoDS_Shape tool(Screws& screws, int k) const { return k == 0 ? build(screws) : batch(k); }
 };
+
+// How many of a step's later batches (Step::batch) are built side by side
+// before they are cut out of the body one after another (mitcad#3081: a
+// batch's tool took 1.2 s, its cut 0.7 s, on a thread a metre long 31
+// batches one after another). Two keep the memory near one batch's.
+constexpr int kBatchesAhead = 2;
+
+// The tools of a step's later batches from `from` to `to` - 1, built side
+// by side (each an operation of its own under the calling thread's cancel
+// source, as the planned tools are), with the seconds each took; the first
+// error is rethrown, as building them in turn would throw it.
+std::vector<TopoDS_Shape> batch_tools(const Step& step, int from, int to, std::vector<double>& seconds) {
+  const auto count = static_cast<std::size_t>(std::max(0, to - from));
+  std::vector<TopoDS_Shape> tools(count);
+  std::vector<std::exception_ptr> errors(count);
+  seconds.assign(count, 0.0);
+  const CancelSource* source = cancel_source();
+  OSD_Parallel::For(
+      0, static_cast<int>(count),
+      [&](int i) {
+        const auto j = static_cast<std::size_t>(i);
+        const Clock::time_point start = Clock::now();
+        const auto work = [&] { tools[j] = step.batch(from + i); };
+        try {
+          if (source != nullptr) {
+            const CancelScope scope(*source);
+            detail::run("thread tools", work);
+          } else {
+            detail::run("thread tools", work);
+          }
+        } catch (...) {
+          errors[j] = std::current_exception();
+        }
+        seconds[j] = seconds_since(start);
+      },
+      !detail::thread_options().parallel || count < 2);
+  for (const std::exception_ptr& error : errors) {
+    if (error) {
+      std::rethrow_exception(error);
+    }
+  }
+  return tools;
+}
 
 // The end chamfers at the free ends of the thread's part from `from` to
 // `to` (`free_low`, `free_high`: nothing lies beyond those ends); `inner`
@@ -1057,16 +1167,17 @@ TopoDS_Shape taper_tool(const Thread& t, double radius, double from, double to, 
 // `limits`, mitcad#1300); of grooves of many turns batch `batch`
 // (grooves).
 TopoDS_Shape thread_grooves(const Thread& t, double from, double to, double outer, Screws& screws,
-                            const std::vector<HalfPlane>& limits, int batch, int batches) {
+                            const std::vector<HalfPlane>& limits, int batch, int batches,
+                            GrooveTemplates* templates = nullptr) {
   const double margin = 0.1 * t.pitch;
   // Where the flanks of a tooth meet.
   const double reach = t.reach();
   if (t.internal) {
     const double past = std::min(margin / 2.0, 0.5 * (t.minor_radius - (t.pitch_radius - reach)));
-    return grooves(t, t.minor_radius - past, t.major_radius, from, to, outer, screws, limits, batch, batches);
+    return grooves(t, t.minor_radius - past, t.major_radius, from, to, outer, screws, limits, batch, batches, templates);
   }
   const double past = std::min(margin / 2.0, 0.5 * (t.pitch_radius + reach - t.major_radius));
-  return grooves(t, t.minor_radius, t.major_radius + past, from, to, outer, screws, limits, batch, batches);
+  return grooves(t, t.minor_radius, t.major_radius + past, from, to, outer, screws, limits, batch, batches, templates);
 }
 
 // The step of a face's grooves from `from` to `to` (thread_grooves), its
@@ -1081,12 +1192,90 @@ Step grooves_step(const std::string& name, const Thread& t, double from, double 
     return thread_grooves(t, from, to, outer, screws, limits, 0, batches);
   });
   step.batches = batches;
-  step.batch = [t, from, to, outer, limits, batches](int k) {
+  // (The later batches within the length moved copies of one, mitcad#3081.)
+  const auto templates = std::make_shared<GrooveTemplates>();
+  step.batch = [t, from, to, outer, limits, batches, templates](int k) {
     // (The first batch gave the screw surfaces of all the turns.)
     Screws unused;
-    return thread_grooves(t, from, to, outer, unused, limits, k, batches);
+    return thread_grooves(t, from, to, outer, unused, limits, k, batches, templates.get());
   };
   return step;
+}
+
+// A thread undercut of one face (mitcad#3137), along the thread's axis:
+// its thread side, where its transition leaves the material, and its far
+// end (the shoulder's or the hole bottom's side).
+struct UndercutSpan {
+  double near_end = 0.0;
+  double far_end = 0.0;
+};
+
+// The solid a thread undercut takes away (mitcad#3137), `span` along the
+// axis: its axial section from the material at the face (`material`, the
+// face's radius or the crest's where that lies further into the material)
+// at the near end along the transition, at the angle to the axis whose
+// tangent is `tan`, to the bottom's radius `groove` (inside the material:
+// smaller for an external thread, larger for a hole), along the bottom to
+// the far end, its corner there rounded by `radius` (none for 0), and
+// back across to the material; past the material by `margin` (the
+// transition carried on beyond it) so that the tool leaves no sliver of
+// the face. Turned about the thread's axis.
+TopoDS_Shape undercut_tool(const Thread& t, const UndercutSpan& span, double groove, double radius, double transition_tan,
+                           double material, double margin) {
+  // Along the axis from the near to the far end; across it from the
+  // bottom towards the material and beyond.
+  const double along = span.far_end > span.near_end ? 1.0 : -1.0;
+  const double out = t.internal ? -1.0 : 1.0;
+  const double depth = std::abs(material - groove);
+  const auto point = [&](double s, double r) {
+    return t.origin.Translated(gp_Vec(t.along) * s + gp_Vec(t.reference) * r);
+  };
+  const gp_Pnt start = point(span.near_end - along * margin / transition_tan, material + out * margin);
+  const gp_Pnt bottom = point(span.near_end + along * depth / transition_tan, groove);
+  const gp_Pnt beyond = point(span.far_end, material + out * margin);
+  BRepBuilderAPI_MakeWire wire;
+  const auto line = [&](const gp_Pnt& a, const gp_Pnt& b) {
+    BRepBuilderAPI_MakeEdge edge(a, b);
+    if (!edge.IsDone()) {
+      throw std::runtime_error("the thread's undercut could not be built");
+    }
+    wire.Add(edge.Edge());
+  };
+  line(start, bottom);
+  if (radius > kSame) {
+    const double c = std::sqrt(0.5);
+    const gp_Pnt corner = point(span.far_end - along * radius, groove);
+    const gp_Pnt mid = point(span.far_end - along * radius * (1.0 - c), groove + out * radius * (1.0 - c));
+    const gp_Pnt wall = point(span.far_end, groove + out * radius);
+    line(bottom, corner);
+    GC_MakeArcOfCircle arc(corner, mid, wall);
+    if (!arc.IsDone()) {
+      throw std::runtime_error("the thread's undercut could not be built");
+    }
+    BRepBuilderAPI_MakeEdge rounded(arc.Value());
+    if (!rounded.IsDone()) {
+      throw std::runtime_error("the thread's undercut could not be built");
+    }
+    wire.Add(rounded.Edge());
+    line(wall, beyond);
+  } else {
+    const gp_Pnt corner = point(span.far_end, groove);
+    line(bottom, corner);
+    line(corner, beyond);
+  }
+  line(beyond, start);
+  if (!wire.IsDone()) {
+    throw std::runtime_error("the thread's undercut could not be built");
+  }
+  BRepBuilderAPI_MakeFace face(wire.Wire(), true);
+  if (!face.IsDone()) {
+    throw std::runtime_error("the thread's undercut could not be built");
+  }
+  BRepPrimAPI_MakeRevol revol(face.Face(), gp_Ax1(t.origin, t.along), kTwoPi);
+  if (!revol.IsDone()) {
+    throw std::runtime_error("the thread's undercut could not be built");
+  }
+  return revol.Shape();
 }
 
 // One face of a thread as modeled_thread reads it from the body and the
@@ -1111,7 +1300,32 @@ struct FacePlan {
   // Whether the thread's axis points against the face's cylinder's: the
   // low end along the thread is then the face's high end.
   bool reversed = false;
+  // The thread undercuts (mitcad#3137), along the thread's axis, and the
+  // radii at the face their transitions start from and of their bottoms.
+  std::vector<UndercutSpan> undercuts;
+  double undercut_material = 0.0;
+  double undercut_groove = 0.0;
 };
+
+// The steps of a face's thread undercuts (mitcad#3137), after the thread:
+// a groove each, named <feature>:thread_undercut(<face>).
+void undercut_steps(std::vector<Step>& steps, const FacePlan& p, const ThreadSpec& spec) {
+  if (p.undercuts.empty()) {
+    return;
+  }
+  const Thread t = p.thread;
+  const double groove = spec.undercut_diameter / 2.0;
+  const double radius = spec.undercut_radius;
+  const double transition_tan = std::tan(spec.undercut_angle);
+  const double material = p.undercut_material;
+  const double margin = std::min(0.1 * t.pitch, 0.5 * material);
+  const std::string name = face_name(spec.feature, "thread_undercut", p.face);
+  for (const UndercutSpan& span : p.undercuts) {
+    steps.push_back({Stage::Undercut, name, [t, span, groove, radius, transition_tan, material, margin](Screws&) {
+                       return undercut_tool(t, span, groove, radius, transition_tan, material, margin);
+                     }});
+  }
+}
 
 // The first step of a face's modelled straight thread where the face lies
 // inside the crest: the band between them, filled over the face itself
@@ -1144,7 +1358,7 @@ std::vector<Step> band_steps(const Shape& body, const FacePlan& p, const ThreadS
 // modelled straight thread's end chamfers, what lies beyond the crest and
 // the grooves; a taper pipe thread's crest cone and grooves; a cosmetic
 // thread's taper cone or end chamfers.
-std::vector<Step> other_steps(const Shape& body, const FacePlan& p, const ThreadSpec& spec, FaceTrace* trace) {
+std::vector<Step> profile_steps(const Shape& body, const FacePlan& p, const ThreadSpec& spec, FaceTrace* trace) {
   std::vector<Step> steps;
   const Thread& t = p.thread;
   double from = p.from;
@@ -1232,20 +1446,20 @@ std::vector<Step> other_steps(const Shape& body, const FacePlan& p, const Thread
       chamfer_steps(steps, t, from, to, chamfers, free_low, free_high, tool_inner, tool_outer, material, p.face);
     }
     // The run-outs along the chamfers' cones past the ends of the part
-    // inside the face (mitcad#1300), up to the face's ends.
-    const bool cone_low = chamfers.low_runout && !spec.flat_ends && p.from > kSame;
-    const bool cone_high = chamfers.high_runout && !spec.flat_ends && p.to < t.length - kSame;
+    // inside the face (mitcad#1300), and the fades along their own cones
+    // (mitcad#3136, with flat ends too), up to the face's ends.
+    const bool cone_low = chamfers.low_runout && (chamfers.low_fade || !spec.flat_ends) && p.from > kSame;
+    const bool cone_high = chamfers.high_runout && (chamfers.high_fade || !spec.flat_ends) && p.to < t.length - kSame;
     const std::vector<HalfPlane> limits = runout_limits(t, chamfers, cone_low, cone_high, from, to);
-    const double cone_reach = runout_reach(t, chamfers, inner, outer);
     if (run_low) {
       from -= t.pitch;
     } else if (cone_low) {
-      from = std::max(0.0, from - cone_reach);
+      from = std::max(0.0, from - runout_reach(t, chamfers.low_tan, inner, outer));
     }
     if (run_high) {
       to += t.pitch;
     } else if (cone_high) {
-      to = std::min(t.length, to + cone_reach);
+      to = std::min(t.length, to + runout_reach(t, chamfers.high_tan, inner, outer));
     }
     // What lies beyond the crest goes first, then the grooves.
     if (std::abs(face - t.crest()) > kSame) {
@@ -1293,6 +1507,14 @@ std::vector<Step> other_steps(const Shape& body, const FacePlan& p, const Thread
   return steps;
 }
 
+// The other steps of a face's thread (profile_steps), then its undercuts
+// (mitcad#3137).
+std::vector<Step> other_steps(const Shape& body, const FacePlan& p, const ThreadSpec& spec, FaceTrace* trace) {
+  std::vector<Step> steps = profile_steps(body, p, spec, trace);
+  undercut_steps(steps, p, spec);
+  return steps;
+}
+
 // One face's thread on the body, its steps one after another: the band
 // first, then the others with the checks on the body the band left.
 ShapePtr thread_one_face(const Shape& body, const FacePlan& p, const ThreadSpec& spec, Screws& screws,
@@ -1303,12 +1525,30 @@ ShapePtr thread_one_face(const Shape& body, const FacePlan& p, const ThreadSpec&
       // (Grooves of many turns a batch after another, mitcad#2973; the
       // batches before the last with their faces' names only, the next
       // batch reading no more.)
+      // (The later batches' tools built kBatchesAhead side by side,
+      // mitcad#3081.)
+      std::vector<TopoDS_Shape> ahead;
+      std::vector<double> ahead_seconds;
+      int ahead_from = 1;
       for (int k = 0; k < step.batches; ++k) {
-        const Clock::time_point started = Clock::now();
         TopoDS_Shape tool;
+        double tool_seconds = 0.0;
         {
           const Timed timed(tools_time(trace));
-          tool = step.tool(screws, k);
+          if (k == 0) {
+            const Clock::time_point started = Clock::now();
+            tool = step.tool(screws, 0);
+            tool_seconds = seconds_since(started);
+          } else {
+            if (k >= ahead_from + static_cast<int>(ahead.size())) {
+              ahead_from = k;
+              ahead = batch_tools(step, k, std::min(step.batches, k + kBatchesAhead), ahead_seconds);
+            }
+            const auto at = static_cast<std::size_t>(k - ahead_from);
+            tool = ahead[at];
+            ahead[at].Nullify();
+            tool_seconds = ahead_seconds[at];
+          }
         }
         if (tool.IsNull()) {
           continue;
@@ -1322,9 +1562,10 @@ ShapePtr thread_one_face(const Shape& body, const FacePlan& p, const ThreadSpec&
         current = result.shape;
         if (k > 0) {
           ++g_batched_cuts;
+          g_local_batched_cuts += result.local ? std::size_t{1} : std::size_t{0};
         }
         if (step.batches > 1) {
-          trace_batch(step.name, k, step.batches, started, cut, result);
+          trace_batch(step.name, k, step.batches, tool_seconds, cut, result);
         }
       }
     }
@@ -1465,7 +1706,7 @@ ShapePtr per_turn_names(const Shape& body, const std::vector<TurnNamed>& threads
     names[static_cast<std::size_t>(i)] = body.face_names(i);
   }
   for (const TurnNamed& thread : threads) {
-    std::vector<Place> places;
+    std::vector<int> pieces;
     for (int i = 0; i < body.face_count(); ++i) {
       NameList& own = names[static_cast<std::size_t>(i)];
       const auto found = std::find(own.begin(), own.end(), thread.name);
@@ -1473,12 +1714,34 @@ ShapePtr per_turn_names(const Shape& body, const std::vector<TurnNamed>& threads
         continue;
       }
       own.erase(found);
-      GProp_GProps properties;
-      BRepGProp::SurfaceProperties(body.face(i), properties);
-      const gp_Vec centre(thread.origin, properties.CentreOfMass());
-      const double along = centre.Dot(gp_Vec(thread.along));
-      const double off = (centre - gp_Vec(thread.along) * along).Magnitude();
-      places.push_back({{along, off, properties.Mass()}, detail::shape_key(body.face(i)), i});
+      pieces.push_back(i);
+    }
+    // Each piece's place measured on all cores, into its own slot (the
+    // same places in the same order as one after another): a thread a metre
+    // long has 16000 pieces, which took 44 s on one core (mitcad#3081).
+    std::vector<Place> places(pieces.size());
+    std::vector<std::exception_ptr> errors(pieces.size());
+    OSD_Parallel::For(
+        0, static_cast<int>(pieces.size()),
+        [&](int k) {
+          const auto j = static_cast<std::size_t>(k);
+          const int i = pieces[j];
+          try {
+            GProp_GProps properties;
+            BRepGProp::SurfaceProperties(body.face(i), properties);
+            const gp_Vec centre(thread.origin, properties.CentreOfMass());
+            const double along = centre.Dot(gp_Vec(thread.along));
+            const double off = (centre - gp_Vec(thread.along) * along).Magnitude();
+            places[j] = {{along, off, properties.Mass()}, detail::shape_key(body.face(i)), i};
+          } catch (...) {
+            errors[j] = std::current_exception();
+          }
+        },
+        !detail::thread_options().parallel || pieces.size() < 2);
+    for (const std::exception_ptr& error : errors) {
+      if (error) {
+        std::rethrow_exception(error);
+      }
     }
     if (places.size() == 1) {
       names[static_cast<std::size_t>(places.front().face)].push_back(thread.name);
@@ -1869,9 +2132,122 @@ FacePlan plan_face(const Shape& body, const ThreadSpec& spec, std::size_t k, Fac
     // (A modelled straight thread's run-outs along the cones, mitcad#1300.)
     chamfers.low_runout = spec.groove && spec.taper <= 0.0 && spec.chamfer_ends[k].low_runout;
     chamfers.high_runout = spec.groove && spec.taper <= 0.0 && spec.chamfer_ends[k].high_runout;
+    chamfers.low_tan = chamfers.tan;
+    chamfers.high_tan = chamfers.tan;
+  }
+  // A modelled straight thread's fades (mitcad#3136): past an end of its
+  // part inside the face, along a cone from the root at the end to the
+  // material at the face `fade_length` further on.
+  if (!spec.fade_ends.empty() && spec.groove && spec.taper <= 0.0) {
+    const ThreadSpec::FadeEnds ends = spec.fade_ends[k];
+    if (ends.low || ends.high) {
+      const double material =
+          thread.internal ? std::min(thread.face_radius, thread.crest()) : std::max(thread.face_radius, thread.crest());
+      const double depth = std::abs(thread.root() - material);
+      if (depth <= kSame) {
+        throw std::invalid_argument(face_error(face, "the thread has no groove to fade out",
+                                               "the thread on face " + face + " has no groove to fade out"));
+      }
+      const auto fades = [&](bool asked, double room) {
+        if (!asked) {
+          return false;
+        }
+        if (room <= tolerance) {
+          throw std::invalid_argument(face_error(
+              face, "the thread reaches the end of the face where it is to fade out",
+              "the thread reaches the end of face " + face + " where it is to fade out"));
+        }
+        if (spec.fade_length > room + tolerance) {
+          throw std::invalid_argument(face_error(face, "the thread's fade runs past the end of the face",
+                                                 "the thread's fade runs past the end of face " + face));
+        }
+        return true;
+      };
+      const double fade_tan = depth / spec.fade_length;
+      if (fades(ends.low, from)) {
+        chamfers.low_runout = true;
+        chamfers.low_fade = true;
+        chamfers.low_tan = fade_tan;
+      }
+      if (fades(ends.high, cylinder.length - to)) {
+        chamfers.high_runout = true;
+        chamfers.high_fade = true;
+        chamfers.high_tan = fade_tan;
+      }
+    }
+  }
+  // A thread undercut at ends of the part (mitcad#3137): past an end that
+  // lies inside the face, or over the face's last `undercut_width` where
+  // the part reaches its end; along the face's cylinder's axis here.
+  std::vector<UndercutSpan> undercuts;
+  double undercut_material = 0.0;
+  if (!spec.undercut_ends.empty() && (spec.undercut_ends[k].low || spec.undercut_ends[k].high)) {
+    const ThreadSpec::UndercutEnds ends = spec.undercut_ends[k];
+    const double width = spec.undercut_width;
+    const auto span_at = [&](bool high) {
+      const double end = high ? to : from;
+      const double face_end = high ? cylinder.length : 0.0;
+      // Outwards from the part.
+      const double side = high ? 1.0 : -1.0;
+      if (std::abs(face_end - end) > tolerance) {
+        if (width > std::abs(face_end - end) + tolerance) {
+          throw std::invalid_argument(face_error(face, "the thread's undercut runs past the end of the face",
+                                                 "the thread's undercut runs past the end of face " + face));
+        }
+        return UndercutSpan{end, end + side * width};
+      }
+      if (width >= to - from - tolerance) {
+        throw std::invalid_argument(face_error(face, "the thread's undercut is wider than the thread is long",
+                                               "the thread's undercut on face " + face +
+                                                   " is wider than the thread is long"));
+      }
+      return UndercutSpan{face_end - side * width, face_end};
+    };
+    if (ends.low) {
+      undercuts.push_back(span_at(false));
+    }
+    if (ends.high) {
+      undercuts.push_back(span_at(true));
+    }
+    if (undercuts.size() == 2 && std::max(undercuts[0].near_end, undercuts[0].far_end) >
+                                     std::min(undercuts[1].near_end, undercuts[1].far_end) - tolerance) {
+      throw std::invalid_argument(face_error(face, "the thread's undercuts at its two ends overlap",
+                                             "the thread's undercuts on face " + face + " overlap"));
+    }
+    // From the face, or the crest of a modelled thread where that lies
+    // further into the material, to the bottom; the transition and the
+    // rounded corner must fit the width.
+    undercut_material = !spec.groove      ? thread.face_radius
+                        : thread.internal ? std::min(thread.face_radius, thread.crest())
+                                          : std::max(thread.face_radius, thread.crest());
+    const double groove = spec.undercut_diameter / 2.0;
+    const double depth = thread.internal ? groove - undercut_material : undercut_material - groove;
+    if (depth <= kSame) {
+      throw std::invalid_argument(
+          thread.internal
+              ? face_error(face, "the undercut's diameter must be larger than the hole's",
+                           "the undercut's diameter must be larger than face " + face)
+              : face_error(face, "the undercut's diameter must be smaller than the thread's",
+                           "the undercut's diameter must be smaller than face " + face));
+    }
+    if (spec.undercut_radius > kSame && spec.undercut_radius >= depth - kSame) {
+      throw std::invalid_argument(face_error(face, "the undercut's radius must be smaller than its depth",
+                                             "the undercut's radius on face " + face +
+                                                 " must be smaller than its depth"));
+    }
+    if (depth / std::tan(spec.undercut_angle) + spec.undercut_radius >= width - kSame) {
+      throw std::invalid_argument(
+          face_error(face, "the undercut is too narrow for its depth, transition angle and radius",
+                     "the undercut on face " + face + " is too narrow for its depth, transition angle and radius"));
+    }
   }
   const bool reversed = !thread.along.IsEqual(cylinder.axis.Direction(), 1.0e-9);
   if (reversed) {
+    // (The undercuts along the thread's axis.)
+    for (UndercutSpan& span : undercuts) {
+      span.near_end = cylinder.length - span.near_end;
+      span.far_end = cylinder.length - span.far_end;
+    }
     // Measured along the thread's axis.
     std::swap(from, to);
     from = cylinder.length - from;
@@ -1879,6 +2255,8 @@ FacePlan plan_face(const Shape& body, const ThreadSpec& spec, std::size_t k, Fac
     std::swap(chamfers.low, chamfers.high);
     std::swap(chamfers.low_name, chamfers.high_name);
     std::swap(chamfers.low_runout, chamfers.high_runout);
+    std::swap(chamfers.low_tan, chamfers.high_tan);
+    std::swap(chamfers.low_fade, chamfers.high_fade);
   }
   // A taper pipe thread (mitcad#733): where it starts, and which ends
   // of its part are free (nothing of the body beyond them).
@@ -1920,6 +2298,9 @@ FacePlan plan_face(const Shape& body, const ThreadSpec& spec, std::size_t k, Fac
   plan.chamfers = chamfers;
   plan.free_low = free_low;
   plan.free_high = free_high;
+  plan.undercuts = undercuts;
+  plan.undercut_material = undercut_material;
+  plan.undercut_groove = undercuts.empty() ? 0.0 : spec.undercut_diameter / 2.0;
   if (spec.groove && thread.slope == 0.0) {
     const FaceEnds ends = face_ends(body, face, thread);
     plan.even_low = ends.low;
@@ -1960,13 +2341,23 @@ Bnd_Box reach_of(const FacePlan& p) {
   double past = 2.0 * t.pitch;
   if (p.chamfers.low_runout || p.chamfers.high_runout) {
     const double margin = 0.1 * t.pitch;
-    const double reach = runout_reach(t, p.chamfers, std::max(0.0, std::min(t.face_radius, t.crest()) - margin),
-                                      std::max(t.face_radius, t.crest()) + margin);
-    past = std::max(past, reach + t.pitch);
+    const double inner = std::max(0.0, std::min(t.face_radius, t.crest()) - margin);
+    const double outer = std::max(t.face_radius, t.crest()) + margin;
+    // (The flatter of the two ends' cones reaches the furthest; mitcad#3136.)
+    const double flattest = std::min(p.chamfers.low_runout ? p.chamfers.low_tan : p.chamfers.high_tan,
+                                    p.chamfers.high_runout ? p.chamfers.high_tan : p.chamfers.low_tan);
+    past = std::max(past, runout_reach(t, flattest, inner, outer) + t.pitch);
   }
-  const double low = p.from - past;
-  const double high = p.to + past;
+  double low = p.from - past;
+  double high = p.to + past;
   double radius = std::max({t.face_radius, t.major_radius, t.minor_radius});
+  // The undercuts (mitcad#3137): along their spans, out to a recess's
+  // bottom.
+  for (const UndercutSpan& span : p.undercuts) {
+    low = std::min({low, span.near_end - past, span.far_end - t.pitch});
+    high = std::max({high, span.near_end + past, span.far_end + t.pitch});
+    radius = std::max({radius, p.undercut_material + 0.1 * t.pitch, p.undercut_groove + 0.1 * t.pitch});
+  }
   if (p.chamfers.low || p.chamfers.high) {
     radius = std::max(radius, p.chamfers.radius + 0.1 * t.pitch * p.chamfers.tan);
   }
@@ -2164,22 +2555,31 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
       trace.note(std::string(stage_name(stage)) + "-tools=" + std::to_string(tools.size()) +
                  (merged ? " merged" : ""));
     }
-    // The later batches of grooves of many turns (mitcad#2973), each built
-    // when the one before has been cut out of the body: the faces'
-    // batches do not reach each other's either.
+    // The later batches of grooves of many turns (mitcad#2973), built a
+    // few at a time (kBatchesAhead) when the ones before have been cut out
+    // of the body: the faces' batches do not reach each other's either.
     std::size_t later = 0;
     for (std::size_t k = 0; k < count; ++k) {
       for (const Step& step : steps[k]) {
         if (step.stage != stage) {
           continue;
         }
+        // (Built kBatchesAhead side by side, mitcad#3081.)
+        std::vector<TopoDS_Shape> batch_ahead;
+        std::vector<double> ahead_seconds;
+        int ahead_from = 1;
         for (int b = 1; b < step.batches; ++b) {
-          const Clock::time_point started = Clock::now();
           TopoDS_Shape tool;
           {
             const Timed timed(tools_time(&traces[k]));
-            tool = step.batch(b);
+            if (b >= ahead_from + static_cast<int>(batch_ahead.size())) {
+              ahead_from = b;
+              batch_ahead = batch_tools(step, b, std::min(step.batches, b + kBatchesAhead), ahead_seconds);
+            }
+            tool = batch_ahead[static_cast<std::size_t>(b - ahead_from)];
+            batch_ahead[static_cast<std::size_t>(b - ahead_from)].Nullify();
           }
+          const double tool_seconds = ahead_seconds[static_cast<std::size_t>(b - ahead_from)];
           if (tool.IsNull()) {
             continue;
           }
@@ -2192,7 +2592,8 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
           }
           current = result.shape;
           ++later;
-          trace_batch(step.name, b, step.batches, started, cut, result);
+          g_local_batched_cuts += result.local ? std::size_t{1} : std::size_t{0};
+          trace_batch(step.name, b, step.batches, tool_seconds, cut, result);
         }
       }
     }
@@ -2257,6 +2658,7 @@ ThreadCounts thread_counts() {
   counts.merged_booleans = g_merged_booleans.load();
   counts.merged_tools = g_merged_tools.load();
   counts.batched_cuts = g_batched_cuts.load();
+  counts.local_batched_cuts = g_local_batched_cuts.load();
   return counts;
 }
 
@@ -2310,6 +2712,40 @@ ShapePtr modeled_thread(const Shape& body, const ThreadSpec& spec) {
     }
     if (spec.chamfer_ends.size() != spec.faces.size()) {
       throw std::invalid_argument("the thread's chamfer ends must be given for each face");
+    }
+  }
+  // A fade (mitcad#3136).
+  const bool fading = std::any_of(spec.fade_ends.begin(), spec.fade_ends.end(),
+                                  [](const ThreadSpec::FadeEnds& ends) { return ends.low || ends.high; });
+  if (fading) {
+    if (spec.fade_ends.size() != spec.faces.size()) {
+      throw std::invalid_argument("the thread's fade ends must be given for each face");
+    }
+    detail::require_positive("thread fade length", spec.fade_length);
+    if (!spec.groove) {
+      throw std::invalid_argument("only a modeled thread fades out");
+    }
+    if (spec.taper > 0.0) {
+      throw std::invalid_argument("a taper pipe thread does not fade out");
+    }
+  }
+  // An undercut (mitcad#3137).
+  if (!spec.undercut_ends.empty()) {
+    if (spec.undercut_ends.size() != spec.faces.size()) {
+      throw std::invalid_argument("the thread's undercut ends must be given for each face");
+    }
+    detail::require_positive("thread undercut width", spec.undercut_width);
+    detail::require_positive("thread undercut diameter", spec.undercut_diameter);
+    detail::require_finite("thread undercut radius", spec.undercut_radius);
+    detail::require_finite("thread undercut angle", spec.undercut_angle);
+    if (spec.undercut_radius < 0.0) {
+      throw std::invalid_argument("the undercut's radius must not be negative");
+    }
+    if (!(spec.undercut_angle > 0.0 && spec.undercut_angle < kTwoPi / 4.0)) {
+      throw std::invalid_argument("the undercut's transition angle must be between 0 and 90 degrees to the axis");
+    }
+    if (spec.taper > 0.0) {
+      throw std::invalid_argument("a taper pipe thread has no undercut");
     }
   }
   if (!spec.full_length) {

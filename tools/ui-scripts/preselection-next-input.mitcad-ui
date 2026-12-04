@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# A selection made before a command fills the first input, and the next
+# click goes to the input after it where the command opts in
+# (InputDef::activeAfterPreselection, mitcad#3168), on
+# preselection-next-input.json (Body1 F1.b0, a cylinder 10 high; Body2
+# F2.b0, one 30 high beside it):
+#   1. Measure, started by I with Body1's top selected: Selection 1 keeps
+#      that top, the click on Body2's top is Selection 2, 20 mm apart.
+#   2. Measure with Body1 selected in the browser: the Bodies filter,
+#      Body 1 kept, the click on Body2 is Body 2.
+#   3. T-Nut Slot with Body1's top selected: End Face kept, the click on
+#      Body2 is the Mating Plate.
+#   4. Fillet with an edge selected: Edges takes several items, so the
+#      click on another edge is added to it.
+#   5. Section Analysis with Body2's top selected: the plane input stays
+#      active, a click on Body1's top moves the plane there.
+# Run by tools/ui-preselection-next-input-test.sh (Linux),
+# tools/ui-windows-preselection-next-input-test.ps1 (Windows) and
+# tools/ui-macos-preselection-next-input-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Measure: the face selected before I is Selection 1.
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^Selected: 1 face [[]face F1:top of F1[.]b0[]]$'
+mark
+key i
+wait-log '^Command Measure started'
+wait-log '^Measure Selection 1: 1 face [[]face F1:top of F1[.]b0[]]$'
+wait-log '^Panel Measure Selection 2 takes the next picks after the selection made before the command$'
+wait-log '^Pick places:' 30
+wait-idle
+mark
+click-pick 'face F2[.]b0/F2:top at '
+wait-log '^Measure Selection 2: 1 face [[]face F2:top of F2[.]b0[]]$' 20
+wait-log '^Panel Measure result values: Distance = 20 mm' 30
+expect-no-log '^Measure Selection 1: '
+key Escape
+wait-log '^Command Measure cancelled$'
+wait-idle
+
+# 2. Measure with a body selected before: Bodies, and the click is Body 2.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Selected: 1 body [[]body F1[.]b0[]]$'
+mark
+command inspect.measure
+wait-log '^Command Measure started'
+wait-log '^Measure Body 1: 1 body [[]body F1[.]b0[]]$'
+wait-log '^Panel Measure Body 2 takes the next picks after the selection made before the command$'
+expect-choice-text filter '^Bodies$'
+wait-log '^Pick places:' 30
+wait-idle
+mark
+click-pick 'body F2[.]b0/ at '
+wait-log '^Measure Body 2: 1 body [[]body F2[.]b0[]]$' 20
+wait-log '^Panel Measure result values: ' 30
+expect-no-log '^Measure Body 1: '
+key Escape
+wait-log '^Command Measure cancelled$'
+wait-idle
+
+# 3. T-Nut Slot: the end face selected before, the click picks the mating plate.
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^Selected: 1 face [[]face F1:top of F1[.]b0[]]$'
+mark
+command sheet.t_nut_slot
+wait-log '^Command T-Nut Slot started' 30
+wait-log '^T-Nut Slot End Face: 1 face [[]face F1:top of F1[.]b0[]]$'
+wait-log '^Panel T-Nut Slot Mating Plate takes the next picks after the selection made before the command$'
+wait-log '^Pick places:' 30
+wait-idle
+mark
+click-pick 'body F2[.]b0/ at '
+wait-log '^T-Nut Slot Mating Plate: 1 body [[]body F2[.]b0[]]$' 20
+expect-no-log '^T-Nut Slot End Face: '
+key Escape
+wait-log '^Command T-Nut Slot cancelled' 30
+wait-idle
+
+# 4. Fillet: its Edges take several items and keep the clicks.
+mark
+click-pick-offset 'edge F1[.]b0/' 0 0 '^edge .* of F1[.]b0$'
+wait-log '^Selected: 1 edge '
+mark
+command solid.fillet
+wait-log '^Command Fillet started' 30
+wait-log '^Fillet Edges: 1 edge '
+expect-no-log 'takes the next picks after the selection made before the command'
+wait-log '^Pick places:' 30
+wait-idle
+mark
+click-pick 'edge F2[.]b0/'
+wait-log '^Fillet Edges: 2 edges ' 20
+key Escape
+wait-log '^Command Fillet cancelled' 30
+wait-idle
+
+# 5. Section Analysis: the plane input stays active and moves the plane.
+mark
+click-pick-offset 'face F2[.]b0/F2:top' 0 0 '^face F2:top of F2[.]b0$'
+wait-log '^Selected: 1 face [[]face F2:top of F2[.]b0[]]$'
+mark
+command inspect.section
+wait-log '^Command Section Analysis started' 30
+wait-log '^Section Analysis Faces/Plane: 1 face [[]face F2:top of F2[.]b0[]]$'
+expect-no-log 'takes the next picks after the selection made before the command'
+wait-idle 30
+mark
+click-pick-offset 'face F1[.]b0/F1:top' 0 0 '^face F1:top of F1[.]b0$'
+wait-log '^Section Analysis Faces/Plane: 1 face [[]face F1:top of F1[.]b0[]]$' 20
+key Escape
+wait-idle 30
+expect-never 'OCCT view event failed|TestDriver: FAIL'

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Editable folded sheet operations; geometry is shared with material trimming.
 
+use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::sheet::{Allowance, Relief, warn_legacy_bend_relief};
 use super::{
@@ -59,6 +60,18 @@ pub enum SheetFlangeWidth<P> {
     Middle {
         before: P,
         after: P,
+        #[serde(default = "Option::default", skip_serializing_if = "Option::is_none")]
+        root: Option<P>,
+    },
+    /// Between two picks along the edge (mitcad#3125): vertices, points,
+    /// edges across the edge or planes crossing it, read where they cross
+    /// the edge's line as the flange is evaluated, so the wall follows
+    /// them when they move. The wall runs from the one nearer the edge's
+    /// start to the other, and may pass the edge's ends as `middle` does
+    /// (`root` as there).
+    Between {
+        from: Box<GeomRef>,
+        to: Box<GeomRef>,
         #[serde(default = "Option::default", skip_serializing_if = "Option::is_none")]
         root: Option<P>,
     },
@@ -195,6 +208,34 @@ pub enum SheetMiter {
 pub struct SheetMiterCorner {
     pub edges: [u32; 2],
     pub miter: SheetMiter,
+    /// The corner's shape in place of the flange's `corner_shape`
+    /// (mitcad#3125); none: the flange's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<SheetCornerShape>,
+}
+
+/// The shape of a corner of a flange on several edges (mitcad#3125),
+/// besides how its walls are mitred ([`SheetMiter`]):
+///
+/// - `miter`: as the miter says (the bends end where they clear the
+///   bisecting plane, or open as the rules' corner relief opens them);
+/// - `trim_to_bend`: each bend runs on to the other bend's tangent line and
+///   ends there, so that the zone where the two bends would cross is left
+///   open (in the flat pattern, the corner is cut square to both bends'
+///   tangent lines), with no corner relief cut beyond it; the walls are
+///   mitred as the miter says. Only at a corner of two edges of one flat
+///   face whose bends leave it on either side of the corner;
+/// - `weld_gap`: each wall ends the corner gap short of the other wall's
+///   inner surface, leaving the outer corner open for a weld; the miter is
+///   not used. Needs a Corner Gap above 0 and walls that do not run side
+///   by side.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SheetCornerShape {
+    #[default]
+    Miter,
+    TrimToBend,
+    WeldGap,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -202,6 +243,16 @@ pub struct SheetMiterCorner {
 pub struct SheetLength<P> {
     pub mode: SheetLengthMode,
     pub value: P,
+    /// The wall runs To this geometry instead of `value` (mitcad#3125): a
+    /// vertex or point (the wall ends in the plane through it square to
+    /// the wall), a straight edge square to the wall's direction (one
+    /// along the flange's edge), or a plane or planar face (the wall ends
+    /// where it reaches it). The mode says which surface's end lies there:
+    /// `inner` the wall's inner surface, any other its outer surface.
+    /// Read as the flange is evaluated, so the wall follows it; `value` is
+    /// then not used.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to: Option<GeomRef>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -282,9 +333,30 @@ pub struct SheetFlangeDef<P = ParamId> {
     /// flange's bend relief). Only without offsets, a width or a profile.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub relieve_ends: bool,
+    /// The angle is measured from this face or plane instead of from the
+    /// flange's panel (mitcad#3125): the plane must run along the flange's
+    /// edge; at an angle of 0 the wall is parallel to it, and the angle
+    /// turns the wall towards the side the plane's normal (a face's
+    /// outward normal) points to, as it turns towards the panel's front.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub angle_from: Option<GeomRef>,
+    /// How the corners of a flange on several edges are shaped
+    /// (mitcad#3125); none: `miter`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corner_shape: Option<SheetCornerShape>,
 }
 
 impl<P> SheetFlangeDef<P> {
+    /// The geometry the flange's sizes are taken from (mitcad#3125): the
+    /// length's `to`, the width's two picks and `angle_from`.
+    pub fn picked(&self) -> Vec<&GeomRef> {
+        let mut picked: Vec<&GeomRef> = self.length.to.iter().collect();
+        if let Some(SheetFlangeWidth::Between { from, to, .. }) = &self.width {
+            picked.extend([&**from, &**to]);
+        }
+        picked.extend(&self.angle_from);
+        picked
+    }
     /// The flange's edges in order: `boundary`, then `boundaries`.
     pub fn edges(&self) -> Vec<&BoundaryRef> {
         std::iter::once(&self.boundary)
@@ -318,6 +390,35 @@ pub struct SheetBendDef<P = ParamId> {
     /// rows picks the rules' rows in its direction.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub allowance: Option<Allowance<P>>,
+    /// How a double bend is shaped (mitcad#3125); none: `angle`, its bends
+    /// of the typed angle. Only with port mode `double`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shape: Option<DoubleBendShape>,
+}
+
+/// The shape of a double bend (mitcad#3125):
+///
+/// - `angle`: two bends of the bend's `angle` and a straight between them;
+///   the panel that is not whole is cut back to where the second bend ends;
+/// - `fix_edges`: both boundaries stay where they are and neither panel is
+///   cut back: the two bends' angle follows from how far apart the
+///   boundaries are, across and along the panels;
+/// - `degrees_45`, `degrees_90`: two bends of 45 or 90 degrees, the
+///   `angle` not used;
+/// - `full_radius`: two bends of 90 degrees with no straight between them,
+///   their inside radius half the panels' distance less half the
+///   thickness (the bend's own `radius` not used).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DoubleBendShape {
+    #[default]
+    Angle,
+    FixEdges,
+    #[serde(rename = "degrees_45")]
+    Degrees45,
+    FullRadius,
+    #[serde(rename = "degrees_90")]
+    Degrees90,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -384,11 +485,18 @@ pub struct SheetCornerRoundDef<P = ParamId> {
     pub corner_slots: Vec<CornerSlot>,
 }
 
+/// A bevel's size (mitcad#3125): `first` along the boundary coming into
+/// the corner, and either `second` along the boundary leaving it, or
+/// `angle`, the bevel's angle from the incoming boundary (more than 0 and
+/// less than 180 degrees less the corner's angle).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, bound(deserialize = "P: Deserialize<'de>"))]
 pub struct CornerDistances<P> {
     pub first: P,
-    pub second: P,
+    #[serde(default = "Option::default", skip_serializing_if = "Option::is_none")]
+    pub second: Option<P>,
+    #[serde(default = "Option::default", skip_serializing_if = "Option::is_none")]
+    pub angle: Option<P>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -401,7 +509,7 @@ pub struct SheetCornerChamferDef<P = ParamId> {
     pub corner_slots: Vec<CornerSlot>,
 }
 
-fn map_relief<P, Q, E>(
+pub(super) fn map_relief<P, Q, E>(
     r: &Option<Relief<P>>,
     f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
 ) -> Result<Option<Relief<Q>>, E> {
@@ -439,6 +547,7 @@ impl<P> SheetFlangeDef<P> {
             length: SheetLength {
                 mode: self.length.mode,
                 value: f("length.value", &self.length.value)?,
+                to: self.length.to.clone(),
             },
             position: self.position,
             offsets: self
@@ -455,15 +564,21 @@ impl<P> SheetFlangeDef<P> {
                 .width
                 .as_ref()
                 .map(|w| {
-                    let SheetFlangeWidth::Middle {
-                        before,
-                        after,
-                        root,
-                    } = w;
-                    Ok(SheetFlangeWidth::Middle {
-                        before: f("width.before", before)?,
-                        after: f("width.after", after)?,
-                        root: root.as_ref().map(|r| f("width.root", r)).transpose()?,
+                    Ok(match w {
+                        SheetFlangeWidth::Middle {
+                            before,
+                            after,
+                            root,
+                        } => SheetFlangeWidth::Middle {
+                            before: f("width.before", before)?,
+                            after: f("width.after", after)?,
+                            root: root.as_ref().map(|r| f("width.root", r)).transpose()?,
+                        },
+                        SheetFlangeWidth::Between { from, to, root } => SheetFlangeWidth::Between {
+                            from: from.clone(),
+                            to: to.clone(),
+                            root: root.as_ref().map(|r| f("width.root", r)).transpose()?,
+                        },
                     })
                 })
                 .transpose()?,
@@ -510,6 +625,8 @@ impl<P> SheetFlangeDef<P> {
             allowance: map_allowance(&self.allowance, f)?,
             run: self.run,
             relieve_ends: self.relieve_ends,
+            angle_from: self.angle_from.clone(),
+            corner_shape: self.corner_shape,
         })
     }
 }
@@ -540,6 +657,7 @@ impl<P> SheetBendDef<P> {
             relief: map_relief(&self.relief, f)?,
             fixed: self.fixed,
             allowance: map_allowance(&self.allowance, f)?,
+            shape: self.shape,
         })
     }
 }
@@ -585,7 +703,18 @@ impl<P> SheetCornerChamferDef<P> {
             corners: self.corners.clone(),
             distances: CornerDistances {
                 first: f("distances.first", &self.distances.first)?,
-                second: f("distances.second", &self.distances.second)?,
+                second: self
+                    .distances
+                    .second
+                    .as_ref()
+                    .map(|p| f("distances.second", p))
+                    .transpose()?,
+                angle: self
+                    .distances
+                    .angle
+                    .as_ref()
+                    .map(|p| f("distances.angle", p))
+                    .transpose()?,
             },
             corner_slots: self.corner_slots.clone(),
         })
@@ -598,7 +727,7 @@ fn curve_ref(refs: &mut References, c: &SheetCurveId) {
         SheetCurveId::Generated { feature, .. } => *feature,
     });
 }
-fn boundary_ref(refs: &mut References, b: &BoundaryRef) {
+pub(super) fn boundary_ref(refs: &mut References, b: &BoundaryRef) {
     refs.features.insert(b.panel.feature);
     curve_ref(refs, &b.curve);
 }
@@ -693,6 +822,9 @@ impl FeatureInfo for SheetFlangeDef {
         if let Some(profile) = self.profile {
             r.features.insert(profile);
         }
+        for picked in self.picked() {
+            picked.add_to(&mut r);
+        }
         r
     }
     fn check(&self, c: &CheckContext<'_>) -> Result<(), String> {
@@ -715,6 +847,31 @@ impl FeatureInfo for SheetFlangeDef {
                 );
             }
         }
+        // Picked geometry (mitcad#3125): the height's and the width's a
+        // vertex, a point, an edge or a plane; the angle's a face or plane.
+        let wants = |r: &GeomRef, wants: &[Want]| -> Result<(), String> {
+            let mut first = None;
+            for want in wants {
+                match r.check(c, *want) {
+                    Ok(()) => return Ok(()),
+                    Err(e) => {
+                        first.get_or_insert(e);
+                    }
+                }
+            }
+            Err(first.unwrap_or_default())
+        };
+        let any = [Want::Point, Want::Line, Want::Plane];
+        if let Some(to) = &self.length.to {
+            wants(to, &any)?;
+        }
+        if let Some(SheetFlangeWidth::Between { from, to, .. }) = &self.width {
+            wants(from, &any)?;
+            wants(to, &any)?;
+        }
+        if let Some(plane) = &self.angle_from {
+            wants(plane, &[Want::Plane])?;
+        }
         checked(c, self.body, self.references())
     }
     fn creates_bodies(&self) -> bool {
@@ -734,6 +891,9 @@ impl FeatureInfo for SheetBendDef {
         c.body(self.moving_body.unwrap_or(self.body))?;
         if self.fixed.is_some() && self.resolved_mode() != BendPortMode::Double {
             return Err("a sheet bend's fixed boundary is chosen only for a double bend".into());
+        }
+        if self.shape.is_some() && self.resolved_mode() != BendPortMode::Double {
+            return Err("a sheet bend's shape is chosen only for a double bend".into());
         }
         checked(c, self.body, self.references())
     }

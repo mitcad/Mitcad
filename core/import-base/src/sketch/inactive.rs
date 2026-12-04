@@ -144,7 +144,7 @@ pub(crate) fn describe(item: &Value) -> String {
     let (kind, on) = if let Ok(c) = serde_json::from_value::<ConstraintKind>(fields.clone()) {
         let on = match &c {
             ConstraintKind::Coincident { point, entity } => {
-                format!("{} on {entity}", Ref::Point(*point))
+                format!("{point} on {entity}")
             }
             other => refs(other.refs()),
         };

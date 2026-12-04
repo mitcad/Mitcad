@@ -158,6 +158,20 @@ pub mod ffi {
         /// The ends as threads were cut before mitcad#1300 (`ThreadSpec`
         /// in thread.hpp).
         flat_ends: bool,
+        /// A modelled straight thread's fade (mitcad#3136; `ThreadSpec` in
+        /// thread.hpp): its length along the axis and per face whether it
+        /// fades past its part's low (1) and high (2) end; empty: none.
+        fade_length: f64,
+        fade_ends: Vec<u8>,
+        /// A thread undercut (mitcad#3137; `ThreadSpec` in thread.hpp): its
+        /// width, bottom diameter, corner radius and transition angle, and
+        /// per face whether its part's low (1) and high (2) end get one;
+        /// empty: none.
+        undercut_width: f64,
+        undercut_diameter: f64,
+        undercut_radius: f64,
+        undercut_angle: f64,
+        undercut_ends: Vec<u8>,
     }
 
     struct PlaneOutput {
@@ -549,6 +563,23 @@ pub fn thread_input(spec: &ThreadSpec<'_>) -> ffi::ThreadInput {
         starts: spec.starts,
         flank_angle: spec.flank_angle,
         flat_ends: spec.flat_ends,
+        fade_length: spec.fade.as_ref().map_or(0.0, |f| f.length),
+        fade_ends: spec.fade.as_ref().map_or_else(Vec::new, |f| {
+            f.ends
+                .iter()
+                .map(|&(low, high)| u8::from(low) | (u8::from(high) << 1))
+                .collect()
+        }),
+        undercut_width: spec.undercut.as_ref().map_or(0.0, |u| u.width),
+        undercut_diameter: spec.undercut.as_ref().map_or(0.0, |u| u.diameter),
+        undercut_radius: spec.undercut.as_ref().map_or(0.0, |u| u.radius),
+        undercut_angle: spec.undercut.as_ref().map_or(0.0, |u| u.angle),
+        undercut_ends: spec.undercut.as_ref().map_or_else(Vec::new, |u| {
+            u.ends
+                .iter()
+                .map(|&(low, high)| u8::from(low) | (u8::from(high) << 1))
+                .collect()
+        }),
     }
 }
 

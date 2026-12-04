@@ -281,6 +281,16 @@ pub struct SketchOffset<P> {
     /// result ends.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub shifts: Vec<OffsetShift>,
+    /// The offset on the other side of the same source, made with this one
+    /// (mitcad#3215, Direction: Two Sides or Symmetric); each names the
+    /// other. Edit Offset edits the two together
+    /// ([`SketchEdit::edit_offset_sides`]); otherwise each is an offset of
+    /// its own. One whose other side is gone is an offset to one side.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pair: Option<ConstraintUid>,
+    /// With `pair`: Symmetric, the two use one parameter as their distance.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub symmetric: bool,
     /// Evaluated source joins, rebuilt from the projection links.
     #[serde(skip)]
     pub point_aliases: std::sync::Arc<crate::OffsetPointAliases>,
@@ -333,6 +343,8 @@ impl<P> SketchOffset<P> {
             derived: self.derived,
             round: self.round,
             shifts: self.shifts.clone(),
+            pair: self.pair,
+            symmetric: self.symmetric,
             point_aliases: Default::default(),
         })
     }
@@ -426,6 +438,9 @@ impl<P> SketchOffset<P> {
         }
         if self.derived && !self.whole() {
             return Err(format!("{what}: one result per curve that does not vanish"));
+        }
+        if self.pair == Some(self.id) {
+            return Err(format!("{what}: an offset is not its own other side"));
         }
         if let Some(c) = self.dropped.iter().find(|c| !self.curves.contains(c)) {
             return Err(format!("{what}: c{} vanishes but is not offset", c.0));
@@ -917,6 +932,23 @@ impl Vanish {
                     .to_owned()
             }
         }
+    }
+}
+
+/// A failure of one side of a Two Sides or Symmetric offset (mitcad#3215),
+/// saying which: the first (the side of its first distance) or the second.
+pub(crate) fn on_side(second: bool, error: String) -> String {
+    let inner = mitcad_model_base::notice::FeatureError::from_text(&error);
+    if second {
+        crate::said(
+            format!("the second side cannot be offset: {}", inner.message),
+            format!("the second side cannot be offset: {}", inner.agent_text()),
+        )
+    } else {
+        crate::said(
+            format!("the first side cannot be offset: {}", inner.message),
+            format!("the first side cannot be offset: {}", inner.agent_text()),
+        )
     }
 }
 
@@ -2845,10 +2877,7 @@ pub fn held_points<P>(
                 .filter(|d| d.active && d.value.is_some())
                 .flat_map(|d| d.kind.refs()),
         )
-        .filter_map(|r| match r {
-            Ref::Point(p) => Some(p),
-            Ref::Curve(_) => None,
-        })
+        .filter_map(Ref::point)
         .collect()
 }
 
@@ -3627,7 +3656,7 @@ pub fn independent<P>(
     for c in &active {
         match c.kind {
             ConstraintKind::Coincident {
-                point,
+                point: Ref::Point(point),
                 entity: Ref::Curve(curve),
             } => {
                 on.insert((point, curve), c.id);
@@ -3906,7 +3935,7 @@ pub fn constraints_of<P>(
         .filter(|c| match c.kind {
             ConstraintKind::Parallel { a, b } => pairs.contains(&(a, b)),
             ConstraintKind::Coincident {
-                point,
+                point: Ref::Point(point),
                 entity: Ref::Curve(curve),
             } => {
                 offset.helpers.contains(&curve)
@@ -4465,6 +4494,8 @@ impl SketchEdit<'_> {
             derived: true,
             round: false,
             shifts: Vec::new(),
+            pair: None,
+            symmetric: false,
             point_aliases: self.offset_point_aliases.clone(),
         });
         self.report.constraints.push(id);
@@ -4601,13 +4632,10 @@ impl SketchEdit<'_> {
     /// Older designs have the same structure, without stored dimension ids.
     fn offset_dimensions(&self, offset: &SketchOffset<ParamId>) -> BTreeSet<ConstraintUid> {
         let on = |point, curve| {
-            self.def.constraints.iter().any(|c| {
-                c.kind
-                    == ConstraintKind::Coincident {
-                        point,
-                        entity: Ref::Curve(curve),
-                    }
-            })
+            self.def
+                .constraints
+                .iter()
+                .any(|c| c.kind == ConstraintKind::coincident(point, Ref::Curve(curve)))
         };
         self.def
             .dimensions
@@ -4651,6 +4679,20 @@ impl SketchEdit<'_> {
         distance: Option<&ValueInput>,
         flip: bool,
     ) -> Result<(), String> {
+        self.edit_offset_with(id, distance, flip, true)
+    }
+
+    /// [`SketchEdit::edit_offset`]; a number or an expression sets the
+    /// offset's own parameter with `shared` (the one it has, also when the
+    /// other side of a Symmetric offset uses it), else a new one of its own
+    /// (a Symmetric offset made Two Sides, mitcad#3215).
+    fn edit_offset_with(
+        &mut self,
+        id: ConstraintUid,
+        distance: Option<&ValueInput>,
+        flip: bool,
+        shared: bool,
+    ) -> Result<(), String> {
         let i = self
             .def
             .offsets
@@ -4664,7 +4706,8 @@ impl SketchEdit<'_> {
             {
                 return Err("the offset distance is not negative; flip the side instead".to_owned());
             }
-            let param = self.offset_param(id, v, Some(offset.distance))?;
+            let old = shared.then_some(offset.distance);
+            let param = self.offset_param(id, v, old)?;
             if param != offset.distance && !offset.derived {
                 // Other dimensions may deliberately share the old parameter.
                 let dimensions = self.offset_dimensions(&offset);
@@ -4701,7 +4744,18 @@ impl SketchEdit<'_> {
     /// go along (those on a corner arc that goes are removed with a
     /// warning). A derived offset rounds its outer corners anyway, and an
     /// offset whose corners are already so is left as it is.
+    /// The other side of a Two Sides or Symmetric offset (mitcad#3215) has
+    /// them too.
     pub fn set_offset_corners(&mut self, id: ConstraintUid, round: bool) -> Result<(), String> {
+        let other = self.other_side(id);
+        self.set_corners_of(id, round)?;
+        match other {
+            Some(other) => self.set_corners_of(other, round),
+            None => Ok(()),
+        }
+    }
+
+    fn set_corners_of(&mut self, id: ConstraintUid, round: bool) -> Result<(), String> {
         let i = self
             .def
             .offsets
@@ -4714,6 +4768,122 @@ impl SketchEdit<'_> {
         }
         self.def.offsets[i].round = round;
         self.remake_offset(id, false, true).map(|_| ())
+    }
+
+    /// The offset on the other side of `id`'s source made with it
+    /// (mitcad#3215, [`SketchOffset::pair`]), while it is there.
+    pub fn other_side(&self, id: ConstraintUid) -> Option<ConstraintUid> {
+        let pair = self.def.offsets.iter().find(|o| o.id == id)?.pair?;
+        self.def
+            .offsets
+            .iter()
+            .any(|o| o.id == pair && o.pair == Some(id))
+            .then_some(pair)
+    }
+
+    /// Unlinks the offsets whose other side is gone (mitcad#3215): its
+    /// curves removed, or freed from the source; what is left is an offset
+    /// to one side.
+    pub(crate) fn unpair_gone(&mut self) {
+        let linked: BTreeSet<(ConstraintUid, ConstraintUid)> = self
+            .def
+            .offsets
+            .iter()
+            .filter_map(|o| Some((o.id, o.pair?)))
+            .collect();
+        for o in &mut self.def.offsets {
+            if let Some(pair) = o.pair
+                && !linked.contains(&(pair, o.id))
+            {
+                o.pair = None;
+                o.symmetric = false;
+            }
+        }
+    }
+
+    /// Edit Offset of an offset and of the one on the other side of its
+    /// source made with it (mitcad#3215, Direction: Two Sides or
+    /// Symmetric; an offset to one side as [`SketchEdit::edit_offset`]).
+    /// `distance` is `id`'s, `distance2` the other side's (Two Sides);
+    /// `symmetric` Some changes the direction: Symmetric gives the other
+    /// side `id`'s parameter, Two Sides a parameter of its own (`distance2`,
+    /// or the value it has). The distance of a Symmetric pair is set through
+    /// either side and is both sides'; `flip` turns both to the other side.
+    pub fn edit_offset_sides(
+        &mut self,
+        id: ConstraintUid,
+        distance: Option<&ValueInput>,
+        distance2: Option<&ValueInput>,
+        symmetric: Option<bool>,
+        flip: bool,
+    ) -> Result<(), String> {
+        let offset = self
+            .def
+            .offsets
+            .iter()
+            .find(|o| o.id == id)
+            .cloned()
+            .ok_or_else(|| format!("offset {id} does not exist"))?;
+        let Some(other) = self.other_side(id) else {
+            if distance2.is_some() || symmetric.is_some() {
+                return Err(crate::said(
+                    "the offset runs to one side only: it has no second distance or direction",
+                    format!(
+                        "offset {id} runs to one side only: it has no second distance or \
+                         direction"
+                    ),
+                ));
+            }
+            return self.edit_offset(id, distance, flip);
+        };
+        let symmetric = symmetric.unwrap_or(offset.symmetric);
+        if symmetric && distance2.is_some() {
+            return Err(
+                "a symmetric offset has one distance for both sides; leave out the second"
+                    .to_owned(),
+            );
+        }
+        let first = |e: String| on_side(false, e);
+        let second = |e: String| on_side(true, e);
+        self.edit_offset(id, distance, false).map_err(first)?;
+        let param = self
+            .def
+            .offsets
+            .iter()
+            .find(|o| o.id == id)
+            .map(|o| o.distance)
+            .ok_or_else(|| format!("offset {id} does not exist"))?;
+        if symmetric {
+            // One parameter for both sides.
+            let shared = ValueInput::Name(self.params.name(param));
+            self.edit_offset(other, Some(&shared), false)
+                .map_err(second)?;
+        } else if offset.symmetric {
+            // Made Two Sides: the other side's own parameter.
+            let value = match distance2 {
+                Some(v) => v.clone(),
+                None => ValueInput::Number(
+                    self.params
+                        .value(param)
+                        .ok_or("the offset's parameter is gone")?,
+                ),
+            };
+            self.edit_offset_with(other, Some(&value), false, false)
+                .map_err(second)?;
+        } else {
+            self.edit_offset(other, distance2, false).map_err(second)?;
+        }
+        for (i, k) in [(id, other), (other, id)] {
+            if let Some(o) = self.def.offsets.iter_mut().find(|o| o.id == i) {
+                o.pair = Some(k);
+                o.symmetric = symmetric;
+            }
+        }
+        if flip {
+            self.edit_offset(id, None, true).map_err(first)?;
+            self.edit_offset(other, None, true).map_err(second)?;
+        }
+        Ok(())
     }
 
     /// The solve that finishes an edit, with every offset fitted to the
@@ -5136,6 +5306,11 @@ impl SketchEdit<'_> {
         };
         self.reuse_results.clear();
         self.renumber_offset(remade?.0, offset.id);
+        // Still the other side's pair (mitcad#3215).
+        if let Some(o) = self.def.offsets.iter_mut().find(|o| o.id == offset.id) {
+            o.pair = offset.pair;
+            o.symmetric = offset.symmetric;
+        }
         let mut made = self
             .def
             .offsets

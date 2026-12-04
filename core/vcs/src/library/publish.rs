@@ -484,6 +484,8 @@ pub(super) fn add_command(command: &Value) -> Result<Value, VcsError> {
         // Not for print services (mitcad#2214): set by hand in the
         // manifest only, kept when the component's design is replaced.
         non_printable: old.non_printable,
+        // Not sectioned in drawings (mitcad#3135): kept the same way.
+        not_sectioned: old.not_sectioned,
         parts: design_parts,
     };
     match manifest.components.iter_mut().find(|c| c.id == id) {

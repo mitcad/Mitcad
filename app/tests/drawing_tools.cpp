@@ -64,7 +64,8 @@ int drawingToolsTests() {
                               QStringLiteral("Text"), QStringLiteral("Note"), QStringLiteral("Hole Callout"),
                               QStringLiteral("Datum Label"), QStringLiteral("Feature Control Frame"),
                               QStringLiteral("Surface Finish"), QStringLiteral("Hole Table"),
-                              QStringLiteral("Bill of Materials"), QStringLiteral("Balloon"),
+                              QStringLiteral("Bill of Materials"), QStringLiteral("Bend Table"),
+                              QStringLiteral("Balloon"),
                               QStringLiteral("Weld Symbol"), QStringLiteral("Propose Welds")}));
   // The annotations' and the tables' tools pick on views (the model says
   // what) or take a view, and show their icons only; the views' tools
@@ -83,9 +84,10 @@ int drawingToolsTests() {
   // Symbols, Tables, each with its caption; Geometry with Line, Arc, Center
   // Pattern and Edge Extension (mitcad#729); Dimensions with Model Items
   // (mitcad#1406); Text with Hole Callout after Note (mitcad#2054); Symbols
-  // with Weld Symbol and Propose Welds (mitcad#2350).
+  // with Weld Symbol and Propose Welds (mitcad#2350); Tables with Bend
+  // Table (mitcad#3124).
   CHECK(groups.count(0) == 6 && groups.count(1) == 6 && groups.count(2) == 4 && groups.count(3) == 3 &&
-        groups.count(4) == 5 && groups.count(5) == 3);
+        groups.count(4) == 5 && groups.count(5) == 4);
   CHECK(toolGroupName(0) == QStringLiteral("Create") && toolGroupName(1) == QStringLiteral("Geometry") &&
         toolGroupName(2) == QStringLiteral("Dimensions") && toolGroupName(3) == QStringLiteral("Text") &&
         toolGroupName(4) == QStringLiteral("Symbols") && toolGroupName(5) == QStringLiteral("Tables"));
@@ -785,6 +787,24 @@ int drawingToolsTests() {
         QStringLiteral("numbers"));
   CHECK(annotationName(QStringLiteral("parts_list")) == QStringLiteral("Bill of Materials"));
   CHECK(annotationName(QStringLiteral("balloon")) == QStringLiteral("Balloon"));
+  // A bend table (mitcad#3124): a click on a Flat Pattern view, then where
+  // the table goes; in the Tables group with its own settings left to its
+  // panel.
+  const DrawingToolDef* bends = drawingTool(QStringLiteral("drawing.bend_table"));
+  CHECK(bends != nullptr);
+  if (bends != nullptr) {
+    CHECK(bends->name == QStringLiteral("Bend Table") && toolGroup(*bends) == 5);
+    CHECK(bends->pick == SheetPick::ViewThenPlace && bends->place && bends->options.isEmpty());
+    CHECK(bends->command(QStringLiteral("D1"), 0, picks(3, {QPointF(80, 160)}), none).isEmpty());
+    command = bends->command(QStringLiteral("D1"), 0, picks(3, {QPointF(80, 160), QPointF(260, 60)}), none);
+    CHECK(command.value(QStringLiteral("cmd")).toString() == QStringLiteral("add_drawing_annotation"));
+    CHECK(command.value(QStringLiteral("type")).toString() == QStringLiteral("bend_table"));
+    CHECK(command.value(QStringLiteral("view")).toInt() == 3);
+    CHECK(command.value(QStringLiteral("at")).toArray() == QJsonArray({260.0, 60.0}));
+    CHECK(command.value(QStringLiteral("table")).toObject().isEmpty());
+    CHECK(toolKeywords(QStringLiteral("drawing.bend_table")).contains(QStringLiteral("bend order")));
+  }
+  CHECK(annotationName(QStringLiteral("bend_table")) == QStringLiteral("Bend Table"));
   // Drawn outside the model (mitcad#729): a line in the view under its
   // first click, or on the sheet; an arc of three points; a text in a
   // view when chosen.
@@ -1095,6 +1115,43 @@ int drawingToolsTests() {
     CHECK(once.size() == 2 && once.at(0).text == QStringLiteral("b") && once.at(0).count == 1 &&
           once.at(1).text == QStringLiteral("a") && once.at(1).count == 1);
     CHECK(repeatedTexts({}).isEmpty());
+  }
+  // Edit Hatching (mitcad#3135): the body found or its component, each
+  // automatic field sent as null, a reset without fields; the sheet's
+  // choice the dialog starts from.
+  {
+    const QJsonObject found{
+        {QStringLiteral("body"), QStringLiteral("F6.b0")},
+        {QStringLiteral("occurrence"), QStringLiteral("O2")},
+        {QStringLiteral("body_choice"),
+         QJsonObject{{QStringLiteral("angle"), 135}, {QStringLiteral("sectioned"), false}}},
+        {QStringLiteral("component_choice"), QJsonValue(QJsonValue::Null)}};
+    QJsonObject edit = hatchEdit(QStringLiteral("D1"), 2, found, QStringLiteral("body"), QStringLiteral("135"), 0.0,
+                                 QStringLiteral("no"));
+    CHECK(edit.value(QStringLiteral("cmd")).toString() == QStringLiteral("edit_drawing_hatch"));
+    CHECK(edit.value(QStringLiteral("body")).toString() == QStringLiteral("F6.b0") &&
+          edit.value(QStringLiteral("occurrence")).toString() == QStringLiteral("O2"));
+    CHECK(edit.value(QStringLiteral("angle")).toInt() == 135);
+    CHECK(edit.value(QStringLiteral("spacing")).isNull() && edit.contains(QStringLiteral("spacing")));
+    CHECK(edit.value(QStringLiteral("sectioned")).isBool() && !edit.value(QStringLiteral("sectioned")).toBool());
+    edit = hatchEdit(QStringLiteral("D1"), 2, found, QStringLiteral("component"), QStringLiteral("auto"), 4.0,
+                     QStringLiteral("yes"));
+    CHECK(!edit.contains(QStringLiteral("body")) && edit.value(QStringLiteral("occurrence")).toString() == QStringLiteral("O2"));
+    CHECK(edit.value(QStringLiteral("angle")).isNull() && edit.value(QStringLiteral("spacing")).toDouble() == 4.0);
+    CHECK(edit.value(QStringLiteral("sectioned")).toBool());
+    edit = hatchEdit(QStringLiteral("D1"), 2, found, QStringLiteral("body"), QString(), 0.0, QString(), true);
+    CHECK(edit.value(QStringLiteral("reset")).toBool() && !edit.contains(QStringLiteral("angle")));
+    QJsonObject alone = found;
+    alone.remove(QStringLiteral("occurrence"));
+    CHECK(hatchEdit(QStringLiteral("D1"), 2, alone, QStringLiteral("component"), QStringLiteral("45"), 0.0,
+                    QStringLiteral("auto"))
+              .isEmpty());
+    const HatchChoiceText own = hatchChoiceOf(found, QStringLiteral("body"));
+    CHECK(own.chosen && own.angle == QStringLiteral("135") && own.spacing == 0.0 &&
+          own.sectioned == QStringLiteral("no"));
+    const HatchChoiceText unchosen = hatchChoiceOf(found, QStringLiteral("component"));
+    CHECK(!unchosen.chosen && unchosen.angle == QStringLiteral("auto") &&
+          unchosen.sectioned == QStringLiteral("auto"));
   }
   return failures;
 }

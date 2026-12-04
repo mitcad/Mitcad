@@ -67,6 +67,10 @@ struct DocumentSnapshot {
     // How many of a sketch's linked projections Project Again repairs
     // (mitcad#1303: the timeline's `project_again`); 0: not offered.
     int projectAgain = 0;
+    // A Reference Faces' or Reference Edges' link to its sources
+    // (mitcad#3200: the timeline's `source_link`): "linked" or "detached";
+    // empty for another feature.
+    QString sourceLink;
     // The places its notices name (mitcad#1327: the faces of a fillet's
     // corner that folds, its farthest point), painted in the view while
     // the pointer is over the feature's notice; empty for none.
@@ -91,10 +95,12 @@ struct DocumentSnapshot {
     bool isAnySketch() const { return isSketch() || isSpatialSketch(); }
     // A feature whose output is a 3D curve that paths, Project and the view
     // take: an Intersection Curve (mitcad#1405), a Helix Curve
-    // (mitcad#1777) or an Isoparametric Curve (mitcad#2522).
+    // (mitcad#1777), an Isoparametric Curve (mitcad#2522), a Blend Curve
+    // (mitcad#3116) or a Reference Edges (mitcad#3200).
     static bool makesCurve(const QString& featureType) {
       return featureType == QStringLiteral("intersection_curve") || featureType == QStringLiteral("helix_curve") ||
-             featureType == QStringLiteral("isoparametric_curve");
+             featureType == QStringLiteral("isoparametric_curve") || featureType == QStringLiteral("blend_curve") ||
+             featureType == QStringLiteral("reference_edges");
     }
     bool makesCurve() const { return makesCurve(type); }
     // Construction planes, axes and points, the curve features
@@ -203,6 +209,10 @@ struct DocumentSnapshot {
     // A circuit board linked from its .kicad_pcb file (the `components`
     // query's `board`, mitcad#2847): Board Options… changes how it is read.
     bool board = false;
+    // The palette colour chosen for it in the Browser (mitcad#3134, the
+    // `components` query's `color`): 0 to 7, -1 for the automatic one
+    // (ComponentColors.hpp).
+    int color = -1;
   };
   struct Body {
     QString uid;
@@ -348,6 +358,10 @@ struct DocumentSnapshot {
   // while nothing is isolated.
   static bool isolationShows(const Selection& isolation, const QString& body, const QString& occurrence);
   static bool isolationReaches(const Selection& isolation, const QString& occurrence);
+  // Whether `occurrence` (a path, "O1/O4") is itself an item of the
+  // isolation, not only reached through a parent, a child or a body
+  // (mitcad#3243: its Browser row's isolated marker). False for the root.
+  static bool isolationTargets(const Selection& isolation, const QString& occurrence);
   // View › Show of the whole design (mitcad#1287): the kinds shown, from the
   // `document` query's display.show (everything while it has none). The
   // light bulbs (featureShown, originShown) stay as they are.

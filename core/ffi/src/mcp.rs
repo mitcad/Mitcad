@@ -239,6 +239,12 @@ impl LiveMcpSession {
     pub fn set_mcp_input_tools(&mut self, allowed: bool) {
         self.0.set_input_tools(allowed);
     }
+
+    /// MitCad Cloud available (mitcad#3221): off, cloud_publish_suggest is
+    /// neither listed nor accepted.
+    pub fn set_mcp_cloud_tools(&mut self, available: bool) {
+        self.0.set_cloud_tools(available);
+    }
 }
 
 /// Validate one model command before the GUI submits it to its worker.
@@ -1123,7 +1129,14 @@ impl Backend for CadBackend {
                     "path": path_text(&path)?,
                     "model_folders": [path_text(&self.workspace.root)?],
                 });
-                for field in ["holes", "copper", "silkscreen", "name"] {
+                for field in [
+                    "holes",
+                    "copper",
+                    "silkscreen",
+                    "stand_ins",
+                    "bom_excluded",
+                    "name",
+                ] {
                     if let Some(value) = arguments.get(field) {
                         command[field] = value.clone();
                     }

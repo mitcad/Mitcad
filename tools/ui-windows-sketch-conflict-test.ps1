@@ -10,7 +10,8 @@
 # Windows, the shared input script tools/ui-scripts/sketch-conflict.mitcad-ui
 # as tools/ui-sketch-conflict-test.sh runs it on Linux: Sketch Fillet R 2
 # at the corner of the upper line and the left arc fails, the panel says
-# in words, without ids, that the Equal can't hold with the fillet, and the
+# in one whole message, without ids, that the fillet can't hold with
+# another constraint of the sketch (the log names the Equal), and the
 # Equal's symbol and lines are painted in the view, in the hover's colour
 # while the pointer is over the message; Esc clears them. Then Replace
 # (mitcad#2090) on tools/ui-scripts/sketch-conflict-replace.mitcad-ui, in
@@ -44,7 +45,7 @@ $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "sketch conflict driver failed (exit code $exitCode)"
 }
-Ui-ExpectLog 'Panel Sketch Fillet error: the Equal between two lines can' 'the panel says what cannot hold, without ids'
+Ui-ExpectLog 'Panel Sketch Fillet error: the fillet can' 'the panel says what cannot hold, one whole message without ids'
 Ui-ExpectLog 'Sketch conflict painted: k14 on c6, c9 (hovered)' 'the Equal is painted, in the hover colour over the message'
 Ui-ExpectLog 'TestDriver: done' 'the refused fillet names and paints the Equal'
 Ui-StopApp

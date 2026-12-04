@@ -762,3 +762,40 @@ target_sources(mitcad_geometry PRIVATE
 target_sources(mitcad_geometry PRIVATE
   src/rolled_past.cpp
   src/rolled_past.hpp)
+
+# Why a boolean's result is invalid, in words: edges widened far beyond the
+# modelling tolerance, a face whose seam the tool body meets (mitcad#3157).
+target_sources(mitcad_geometry PRIVATE
+  src/invalid_result.cpp
+  src/invalid_result.hpp)
+
+# Chamfers whose band on a flat face beside their edge runs into material
+# standing on that face (a boss, a pin): refused in words before the
+# geometry kernel, never built with that material cut away (mitcad#3164).
+target_sources(mitcad_geometry PRIVATE
+  src/protrusion_in_band.cpp
+  src/protrusion_in_band.hpp)
+
+# Check Geometry: what is wrong with a body's B-rep, each finding with the
+# faces, edges and vertices it is about (mitcad#3113).
+target_sources(mitcad_geometry PRIVATE
+  src/geometry_check.cpp
+  include/mitcad/geometry/geometry_check.hpp)
+
+# The separate pieces of a body: Split Body's Separate Pieces keeps some of
+# them without a splitting tool (mitcad#3208).
+target_sources(mitcad_geometry PRIVATE
+  src/connected_pieces.cpp
+  include/mitcad/geometry/connected_pieces.hpp)
+
+# Profile offsets: sketch regions offset in their plane for a solid Extrude
+# or Revolve (mitcad#3211).
+target_sources(mitcad_geometry PRIVATE
+  src/profile_offset.cpp
+  include/mitcad/geometry/profile_offset.hpp)
+
+# Copies of a body's edges as free curves, which a Reference Geometry
+# collects with whole bodies and faces into one body (mitcad#3360).
+target_sources(mitcad_geometry PRIVATE
+  src/edge_copies.cpp
+  include/mitcad/geometry/edge_copies.hpp)

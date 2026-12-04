@@ -173,7 +173,15 @@ corrosion_add_cxxbridge(mitcad_bridge CRATE mitcad_ffi_bridges_sources FILES
   # The view's display normals of mesh bodies (mitcad#2795; Rust only).
   mesh_shading.rs
   # Solid offsets: a Combine cut's clearance grows its tools (mitcad#2928).
-  kernel/solid_offset.rs)
+  kernel/solid_offset.rs
+  # Check Geometry: what is wrong with a body's B-rep (mitcad#3113).
+  kernel/geometry_check.rs
+  # Separate pieces of a body: Split Body's Separate Pieces (mitcad#3208).
+  kernel/connected_pieces.rs
+  # Profile offsets of a solid Extrude or Revolve (mitcad#3211).
+  kernel/profile_offset.rs
+  # Copies of edges as free curves for Reference Geometry (mitcad#3360).
+  kernel/edge_copies.rs)
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/boolean.cpp
   cpp/bridge/boolean.hpp
@@ -422,6 +430,22 @@ target_sources(mitcad_bridge PRIVATE
 target_sources(mitcad_bridge PRIVATE
   cpp/bridge/solid_offset.cpp
   cpp/bridge/solid_offset.hpp)
+# Check Geometry: what is wrong with a body's B-rep (mitcad#3113).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/geometry_check.cpp
+  cpp/bridge/geometry_check.hpp)
+# Separate pieces of a body: Split Body's Separate Pieces (mitcad#3208).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/connected_pieces.cpp
+  cpp/bridge/connected_pieces.hpp)
+# Profile offsets of a solid Extrude or Revolve (mitcad#3211).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/profile_offset.cpp
+  cpp/bridge/profile_offset.hpp)
+# Copies of edges as free curves for Reference Geometry (mitcad#3360).
+target_sources(mitcad_bridge PRIVATE
+  cpp/bridge/edge_copies.cpp
+  cpp/bridge/edge_copies.hpp)
 target_include_directories(mitcad_bridge PUBLIC cpp)
 # What corrosion_add_cxxbridge links for a CRATE that Corrosion imported
 # (mitcad#792): the bridge with the Rust library, both ways.

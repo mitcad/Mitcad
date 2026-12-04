@@ -57,7 +57,9 @@ wait-log '^Cloud feedback policy: community \(without an account\)$'
 wait-log '^Report to MitCad Cloud without an account: text public, diagnostics public, screenshot private, logs private, design private, files private$' 60
 screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w46-preview-without-account.png
 button '^Send$'
-focus-dialog '^Send Without an Account$' 30
+# A message box by its title or, on macOS, where Qt shows a message box
+# without a title (QMessageBox::setWindowTitle), by its text.
+focus-dialog '^Send Without an Account$|^MitCad makes a key on this computer' 30
 wait-log '^Cloud identity: asked$'
 screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w46-first-send.png
 button '^Send$'
@@ -69,7 +71,7 @@ wait-log '^Cloud commands: on, no account signed in$'
 wait-log '^Account menu: Sign In to MitCad Cloud. [|] Sign Out of MitCad Cloud [|] MitCad Cloud Preferences.$'
 wait-log '^Cloud report sending: .Bug: Sketch snaps to the wrong point., bug, text public, diagnostics public' 60
 wait-log '^Cloud report sent: issue 2, public, ' 120
-focus-dialog '^Report Sent$' 30
+focus-dialog '^Report Sent$|^Your report is in MitCad Cloud as issue' 30
 wait-log '^Cloud report Open in MitCad Cloud at '
 screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/w46-sent-without-account.png
 button '^Close$'
@@ -153,7 +155,7 @@ mark
 button '^Send$'
 wait-log '^Cloud report sending: .Bug: Fillet preview flickers., bug, text public, diagnostics public; attachments: screenshot[.]png private, Bug-Fillet-preview-flickers-[0-9-]+[.]zip private$' 60
 wait-log '^Cloud report sent: issue 3, public, 2 attachments, new issue; 1 occurrences$' 120
-focus-dialog '^Report Sent$' 30
+focus-dialog '^Report Sent$|^Your report is in MitCad Cloud as issue' 30
 screenshot-dialog ${MITCAD_FEEDBACK_SHOTS}/a15-sent.png
 button '^Close$'
 focus-main

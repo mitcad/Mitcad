@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindow.cpp app/OcctViewer.cpp app/framework/Selection.cpp tools/cli
+# check-all sources: app/commands/SweepCommands.cpp
 # check-all sources: core/model/src/features/helix_curve.rs core/model/src/features/intersection_curve.rs
 # check-all sources: tools/ui-scripts/construction-curve-hover.mitcad-ui
 # check-all sources: tools/ui-scripts/construction-curve-hover.json
@@ -13,7 +14,9 @@
 # of a component placed as an occurrence (mitcad#3147); Construction
 # Geometry off in the Selection Filters, or the curve's light bulb off,
 # and the helix does not hover; Pipe's Path takes the helix clicked in the
-# view.
+# view; Sweep's Path hovers the helix readably (at least 3:1 against its
+# orange, mitcad#3180), stops when the pointer leaves and takes it on a
+# click.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-construction-curve-hover-test.sh
@@ -41,5 +44,7 @@ ui_expect_log 'Idle hover: feature F4' 'the intersection curve hovers with no co
 ui_expect_log 'Idle hover: feature F5 in O1' "the placed component's helix curve hovers with no command"
 ui_expect_log 'Selected: 1 feature [feature F5 in O1]' "a click selects the placed component's helix curve"
 ui_expect_log 'Pipe Path: 1 feature [feature F1]' "Pipe's Path takes the helix clicked in the view"
+ui_expect_log 'Command hover: feature F1 in Hover, darker' "Sweep's Path hovers the helix readably"
+ui_expect_log 'Sweep Path: 1 feature [feature F1]' "Sweep's Path takes the helix clicked in the view"
 ui_expect_log 'TestDriver: done' 'every step passed'
 ui_finish 'UI construction curve hover'

@@ -174,6 +174,7 @@ impl<K: Kernel> PointsCrateOps<K> for Document<K> {
                     b: JointOrigin {
                         occurrence: OccurrencePath(path.clone()),
                         geometry: geometry.clone(),
+                        direction: None,
                         frame_override: Some(FrameOverride {
                             origin: Some(origin_local),
                             z_axis: Some(d_local),
@@ -189,6 +190,7 @@ impl<K: Kernel> PointsCrateOps<K> for Document<K> {
                         from: JointOrigin {
                             occurrence: OccurrencePath(path),
                             geometry,
+                            direction: None,
                             frame_override: None,
                         },
                         shift: frame_inverse.apply_point(origin_local),
@@ -607,6 +609,7 @@ impl<K: Kernel> FaceSheetCrateOps<K> for Document<K> {
                 feature: target.part()?,
                 name: face.clone(),
             },
+            direction: None,
             frame_override: Some(FrameOverride {
                 origin: Some(lo),
                 z_axis: Some(lz),

@@ -32,7 +32,11 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QLabel>
+#include <QLayout>
 #include <QLineEdit>
+#include <QList>
+#include <QMargins>
+#include <QRect>
 #include <QStyle>
 #include <QStyleOption>
 #include <QStyleOptionComboBox>
@@ -76,6 +80,7 @@
 #include "PanelTree.hpp"
 #include "ParameterField.hpp"
 #include "PickerComboBox.hpp"
+#include "PreferenceLinks.hpp"
 #include "ResultRows.hpp"
 #include "TestSync.hpp"
 #include "Theme.hpp"
@@ -548,7 +553,13 @@ QString choiceLabel(const QString& label) {
     // hole's Screw Standard and an inch screw's fits (mitcad#3034; Normal
     // is above).
     QT_TRANSLATE_NOOP("Choice", "Metric"), QT_TRANSLATE_NOOP("Choice", "Inch"),
-    QT_TRANSLATE_NOOP("Choice", "Close"), QT_TRANSLATE_NOOP("Choice", "Loose")};
+    QT_TRANSLATE_NOOP("Choice", "Close"), QT_TRANSLATE_NOOP("Choice", "Loose"),
+    // commands/HoleCommands.cpp: a thread's Fade Size (mitcad#3136; Custom,
+    // End, Start and Both are above).
+    QT_TRANSLATE_NOOP("Choice", "From Pitch"),
+    // commands/HoleCommands.cpp: a thread's Undercut (mitcad#3137; None,
+    // Normal, From Thread Size, Custom, End, Start and Both are above).
+    QT_TRANSLATE_NOOP("Choice", "Short")};
 
 // Colours of the selection inputs in order, unless an input sets its own
 // (the role table's, shared with the AppKit panel).
@@ -638,6 +649,33 @@ void focusField(QLineEdit* edit) {
   }
   edit->setFocus();
   edit->selectAll();
+}
+
+// A value field the panel gave the keyboard by itself (focusFirstValue: as
+// the panel opens, or once its picks are there, mitcad#338) keeps this
+// property until it is typed into, clicked or left. Meanwhile the keys of
+// the window's actions marked kPassesUntouchedFields pass it by and run the
+// action (mitcad#3236: V, Hide/Show Bodies, over a sketch command's panel);
+// a field the user typed into or chose takes them as letters.
+const char* const kAutoFocused = "mitcadAutoFocused";
+
+bool passesUntouchedField(const QWidget* field, const QKeyEvent* key) {
+  const QKeySequence pressed(key->keyCombination());
+  // The actions of the field's own design window, which is a page of a
+  // DocumentFrame (not a top-level widget): those of the widgets around the
+  // field, out to its window and the frame.
+  for (const QWidget* around = field; around != nullptr; around = around->parentWidget()) {
+    for (const QAction* action : around->actions()) {
+      if (!action->property(kPassesUntouchedFields).toBool() || !action->isEnabled()) {
+        continue;
+      }
+      const QList<QKeySequence> keys = action->shortcuts();
+      if (std::any_of(keys.begin(), keys.end(), [&pressed](const QKeySequence& own) { return own == pressed; })) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // What has the keyboard, for the log: its class and its object name.
@@ -750,6 +788,127 @@ QToolButton* smallButton(const QString& text, const QString& tip) {
 class PanelFormLayout : public QFormLayout {
 public:
   QSize minimumSize() const override { return {0, QFormLayout::minimumSize().height()}; }
+};
+
+// A choice's icon buttons (InputDef::choiceIcons) in lines that wrap at the
+// field's width (mitcad#2990, GitHub mitcad/Mitcad#993): in one line,
+// Gear's fourteen types were wider than the Command panel, and the types
+// past its right edge were cut off where no click could reach them. Each
+// button at its own size, left to right, the next line where one does not
+// fit; a button not offered now (hidden) takes no place. Its size hint is
+// the buttons in one line, as before; its minimum the widest button, so
+// that the form keeps the field beside its label where one button fits
+// there, and its height follows the width it gets.
+class IconFlowLayout : public QLayout {
+public:
+  IconFlowLayout(QWidget* parent, int gap) : QLayout(parent), m_gap(gap) { setContentsMargins(0, 0, 0, 0); }
+  ~IconFlowLayout() override {
+    while (QLayoutItem* item = takeAt(0)) {
+      delete item;
+    }
+  }
+
+  void addItem(QLayoutItem* item) override { m_items.append(item); }
+  int count() const override { return static_cast<int>(m_items.size()); }
+  QLayoutItem* itemAt(int index) const override {
+    return index >= 0 && index < m_items.size() ? m_items.at(index) : nullptr;
+  }
+  QLayoutItem* takeAt(int index) override {
+    return index >= 0 && index < m_items.size() ? m_items.takeAt(index) : nullptr;
+  }
+  Qt::Orientations expandingDirections() const override { return {}; }
+  bool hasHeightForWidth() const override { return true; }
+  int heightForWidth(int width) const override { return arrange(QRect(0, 0, width, 0), false); }
+  void setGeometry(const QRect& rect) override {
+    QLayout::setGeometry(rect);
+    const int needed = arrange(rect, true);
+    // Given less height than its lines take, the field asks for its
+    // height again (mitcad#3329): the panel's layout pass when its message
+    // box appeared gave Gear's Type row the height of one line while its
+    // icons took four, the Module and Teeth fields lay over the types'
+    // second to fourth lines (a click on Rack went to Module), and the row
+    // kept that height until another change laid the panel out again. A
+    // pass with the height-for-width cache emptied gives the row its lines.
+    // Once for a given size, so a panel that truly cannot give the height
+    // (squeezed, not scrolling) is not laid out over and over.
+    if (needed <= rect.height()) {
+      m_shortSize = QSize();
+      return;
+    }
+    QWidget* field = parentWidget();
+    if (field == nullptr || m_askPending || rect.size() == m_shortSize) {
+      return;
+    }
+    m_shortSize = rect.size();
+    m_askPending = true;
+    // Watched: UI tests' sync waits for the row's new height and its
+    // places logged again (CommandPanel's moved check).
+    TestSync::singleShot(0, field, [this, field] {
+      m_askPending = false;
+      field->updateGeometry();
+    });
+  }
+  QSize sizeHint() const override {
+    int width = 0;
+    int height = 0;
+    int shown = 0;
+    for (const QLayoutItem* item : m_items) {
+      if (item->isEmpty()) {
+        continue;
+      }
+      const QSize hint = item->sizeHint();
+      width += hint.width();
+      height = std::max(height, hint.height());
+      ++shown;
+    }
+    width += m_gap * std::max(0, shown - 1);
+    const QMargins margins = contentsMargins();
+    return {width + margins.left() + margins.right(), height + margins.top() + margins.bottom()};
+  }
+  QSize minimumSize() const override {
+    QSize size(0, 0);
+    for (const QLayoutItem* item : m_items) {
+      if (!item->isEmpty()) {
+        size = size.expandedTo(item->minimumSize());
+      }
+    }
+    const QMargins margins = contentsMargins();
+    return size + QSize(margins.left() + margins.right(), margins.top() + margins.bottom());
+  }
+
+private:
+  // The buttons placed (when `apply`) in `rect`; the height they take.
+  int arrange(const QRect& rect, bool apply) const {
+    const QMargins margins = contentsMargins();
+    const QRect area = rect.marginsRemoved(margins);
+    int x = area.x();
+    int y = area.y();
+    int line = 0;
+    bool started = false; // a button on the current line already
+    for (QLayoutItem* item : m_items) {
+      if (item->isEmpty()) {
+        continue;
+      }
+      const QSize hint = item->sizeHint();
+      if (started && x + hint.width() > area.x() + area.width()) {
+        x = area.x();
+        y += line + m_gap;
+        line = 0;
+      }
+      if (apply) {
+        item->setGeometry(QRect(QPoint(x, y), hint));
+      }
+      x += hint.width() + m_gap;
+      line = std::max(line, hint.height());
+      started = true;
+    }
+    return started ? y + line - area.y() + margins.top() + margins.bottom() : 0;
+  }
+
+  QList<QLayoutItem*> m_items;
+  int m_gap;
+  QSize m_shortSize;         // the size last given too low, its height asked again
+  bool m_askPending = false; // the ask posted, not handled yet
 };
 
 // A drop-down's least height: its current text's line in its own font with
@@ -1542,8 +1701,10 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     // Its own tooltip, which a text too long for the field puts its whole
     // text before (updateCutTip, mitcad#2691).
     row.edit->setProperty("mitcadTip", row.edit->toolTip());
-    connect(row.edit, &QLineEdit::textEdited, this,
-            [this, key](const QString& text) { emit textEdited(key, text); });
+    connect(row.edit, &QLineEdit::textEdited, this, [this, key, edit = row.edit](const QString& text) {
+      edit->setProperty(kAutoFocused, false); // typed into (kPassesUntouchedFields)
+      emit textEdited(key, text);
+    });
     if (input.type == InputDef::Type::Value && input.autoText) {
       // Empty: the model works it out (mitcad#656), shown once a preview has it.
       row.edit->setPlaceholderText(tr("Auto"));
@@ -1754,11 +1915,9 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     }
     if (!input.choiceIcons.isEmpty() && !input.choicesFor) {
       // A row of icon buttons, the chosen one pressed (mitcad#394: BUILD's
-      // X / Y / Z).
+      // X / Y / Z), in lines that wrap at the field's width (mitcad#2990).
       auto* line = new QWidget;
-      auto* box = new QHBoxLayout(line);
-      box->setContentsMargins(0, 0, 0, 0);
-      box->setSpacing(4);
+      auto* box = new IconFlowLayout(line, 4);
       for (const auto& option : input.choices) {
         const QString value = option.first;
         const QString label = choiceLabel(option.second);
@@ -1776,7 +1935,6 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
         row.choiceButtons.insert(value, button);
         box->addWidget(button);
       }
-      box->addStretch();
       field = line;
       break;
     }
@@ -1961,8 +2119,32 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
   }
   }
   field->setObjectName(QStringLiteral("input_") + key);
-  if (field != container) {
-    column->addWidget(field);
+  // The preference behind the field (mitcad#3246): its settings button
+  // after it, on its line, in a form's row (not in a list's line or a
+  // grid's cell, which have no room for it).
+  QWidget* shownField = field;
+  if (const QString link =
+          form != nullptr && field != container ? mitcad::preferenceLinkOf(m_def, input, m_editing) : QString();
+      !link.isEmpty()) {
+    if (PreferenceLinkButton* button = PreferenceLinkButton::create(link)) {
+      button->setObjectName(QStringLiteral("preference_") + key);
+      // Tab from it goes on in the panel's order (stepFocus).
+      button->installEventFilter(this);
+      auto* line = new QWidget;
+      auto* box = new QHBoxLayout(line);
+      box->setContentsMargins(0, 0, 0, 0);
+      box->setSpacing(4);
+      box->addWidget(field, 1);
+      box->addWidget(button, 0, Qt::AlignVCenter);
+      row.preference = button;
+      shownField = line;
+      container->setBeside(button, box->spacing());
+      // For UI tests: which rows have one (an edit's none).
+      qDebug().noquote() << QStringLiteral("Panel %1 %2 settings button: %3").arg(m_def.name, key, link);
+    }
+  }
+  if (shownField != container) {
+    column->addWidget(shownField);
   }
   if (row.picks != nullptr && row.picks != field) {
     column->addWidget(row.picks); // the gone picks' list (mitcad#1780)
@@ -3280,7 +3462,15 @@ void CommandPanel::scheduleLogFit() {
 }
 
 void CommandPanel::settleLayout() const {
-  QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+  // Each pass delivers the layout requests posted before it; those they
+  // post, a level up (a choice's icon lines in their row's box, in the
+  // form, in the panel: mitcad#2990), wait for the next pass. Read after
+  // one pass, Gear's icon lines were laid out for a new width while their
+  // row still had the height of the old one ("kind icons (2 of 14 cut)",
+  // settled a moment later).
+  for (int pass = 0; pass < 4; ++pass) {
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+  }
   // The scroll area the panel is in resizes the panel to the width the
   // page will have at once, but shows or hides its scroll bar, which
   // changes the page's width, one event later (Qt queues it). Read in
@@ -3534,6 +3724,8 @@ bool CommandPanel::focusFirstValue() {
       if (row->edit != nullptr && row->input->type == InputDef::Type::Value &&
           (!marked || row->input->keyboardFirst) && row->field->isVisibleTo(this)) {
         focusField(row->edit);
+        // Given by the panel, not chosen (kPassesUntouchedFields).
+        row->edit->setProperty(kAutoFocused, true);
         watchFieldKeys(this, row->edit, m_def.name, QStringLiteral("first value field (%1)").arg(row->input->id));
         return true;
       }
@@ -3845,6 +4037,27 @@ QStringList CommandPanel::layoutLines() const {
         clipped << QStringLiteral("%1 selection height (%2 of %3)").arg(row->key).arg(high).arg(row->select->height());
       }
     }
+    // A choice's icon buttons whole within their field and the panel
+    // (mitcad#2990, GitHub mitcad/Mitcad#993: Gear's types past the
+    // panel's right edge, cut off): "kind icons (7 of 14 cut)".
+    if (!row->choiceButtons.isEmpty()) {
+      int iconsShown = 0;
+      int iconsCut = 0;
+      const QRect fieldBox(row->field->mapTo(this, QPoint(0, 0)), row->field->size());
+      for (const QToolButton* icon : std::as_const(row->choiceButtons)) {
+        if (!icon->isVisibleTo(this)) {
+          continue;
+        }
+        ++iconsShown;
+        const QRect iconBox(icon->mapTo(this, QPoint(0, 0)), icon->size());
+        if (!fieldBox.contains(iconBox) || !rect().contains(iconBox)) {
+          ++iconsCut;
+        }
+      }
+      if (iconsCut > 0) {
+        clipped << QStringLiteral("%1 icons (%2 of %3 cut)").arg(row->key).arg(iconsCut).arg(iconsShown);
+      }
+    }
     // The field's box as high as what it holds needs: a form that gives a
     // row less cuts its controls at the box's bottom (mitcad#2956).
     if (const int high = row->field->minimumSizeHint().height(); row->form != nullptr && row->field->height() < high) {
@@ -3917,6 +4130,24 @@ QStringList CommandPanel::layoutLines() const {
 }
 
 bool CommandPanel::eventFilter(QObject* watched, QEvent* event) {
+  // A value field the panel gave the keyboard by itself (mitcad#3236): an
+  // action's key marked kPassesUntouchedFields runs the action instead of
+  // typing, until the field is typed into, clicked or left.
+  if (auto* edit = qobject_cast<QLineEdit*>(watched); edit != nullptr && edit->property(kAutoFocused).toBool()) {
+    if (event->type() == QEvent::ShortcutOverride &&
+        passesUntouchedField(edit, static_cast<const QKeyEvent*>(event))) {
+      event->ignore();
+      return true;
+    }
+    // Left for good: not for a popup or another window over it, after which
+    // it has the keyboard again as it was.
+    const bool left = event->type() == QEvent::FocusOut &&
+                      static_cast<const QFocusEvent*>(event)->reason() != Qt::PopupFocusReason &&
+                      static_cast<const QFocusEvent*>(event)->reason() != Qt::ActiveWindowFocusReason;
+    if (event->type() == QEvent::MouseButtonPress || left) {
+      edit->setProperty(kAutoFocused, false);
+    }
+  }
   if (event->type() == QEvent::Paint) {
     // A value field too narrow for its text ends it in "…" while it does
     // not have the keyboard (mitcad#2691): the field paints itself, its
@@ -4131,18 +4362,20 @@ bool CommandPanel::stepFocus(QWidget* from, bool back) {
   std::vector<std::pair<QWidget*, QString>> stops;
   qsizetype at = -1;
   for (const Row* row : orderedRows()) {
-    QWidget* stop = tabStop(*row);
-    if (stop == nullptr) {
-      continue;
+    // The field, then its settings button (mitcad#3246).
+    for (QWidget* stop : {tabStop(*row), static_cast<QWidget*>(row->preference)}) {
+      if (stop == nullptr) {
+        continue;
+      }
+      const bool current = stop == from;
+      if (!current && (!stop->isVisibleTo(this) || !stop->isEnabled() || !row->field->isVisibleTo(this))) {
+        continue;
+      }
+      if (current) {
+        at = static_cast<qsizetype>(stops.size());
+      }
+      stops.emplace_back(stop, stop == row->preference ? row->key + QStringLiteral(" settings") : row->key);
     }
-    const bool current = stop == from;
-    if (!current && (!stop->isVisibleTo(this) || !stop->isEnabled() || !row->field->isVisibleTo(this))) {
-      continue;
-    }
-    if (current) {
-      at = static_cast<qsizetype>(stops.size());
-    }
-    stops.emplace_back(stop, row->key);
   }
   if (at < 0 || stops.size() < 2) {
     return false;

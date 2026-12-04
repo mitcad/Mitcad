@@ -1,0 +1,25 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3356: the line c3 from p1 (-20, 10) to p2 (20, 10), its midpoint at (0, 10); the arc c7 about p4 (-10, -25) from p5 (10, -25) to p6 (-10, -5), counter-clockwise, its midpoint at (4.142, -10.858); the line c12 from p10 (-35, 20) to p11 (-25, 26), its midpoint at (-30, 23); the free points p8 (25, 20), p9 (25, -10) and p13 (-10, 25). The curves' points are fixed, so only the free points move. No point at any curve's middle. Two fixed points frame the view. mitcad#3403: the free slanted line c18 from p16 (15, -32) to p17 (35, -24), its middle at (25, -28)."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-20, 10], "fixed": true},
+      {"id": "p2", "type": "point", "at": [20, 10], "fixed": true},
+      {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
+      {"id": "p4", "type": "point", "at": [-10, -25], "fixed": true},
+      {"id": "p5", "type": "point", "at": [10, -25], "fixed": true},
+      {"id": "p6", "type": "point", "at": [-10, -5], "fixed": true},
+      {"id": "c7", "type": "arc", "center": "p4", "start": "p5", "end": "p6"},
+      {"id": "p8", "type": "point", "at": [25, 20]},
+      {"id": "p9", "type": "point", "at": [25, -10]},
+      {"id": "p10", "type": "point", "at": [-35, 20], "fixed": true},
+      {"id": "p11", "type": "point", "at": [-25, 26], "fixed": true},
+      {"id": "c12", "type": "line", "start": "p10", "end": "p11"},
+      {"id": "p13", "type": "point", "at": [-10, 25]},
+      {"id": "p14", "type": "point", "at": [-45, -35], "fixed": true},
+      {"id": "p15", "type": "point", "at": [45, 35], "fixed": true},
+      {"id": "p16", "type": "point", "at": [15, -32]},
+      {"id": "p17", "type": "point", "at": [35, -24]},
+      {"id": "c18", "type": "line", "start": "p16", "end": "p17"}]}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "constraints": []}}}
+]

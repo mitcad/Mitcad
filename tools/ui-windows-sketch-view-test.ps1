@@ -456,10 +456,24 @@ function Expect-LookAtAgain([string]$Description, [string]$Side, [string]$Along)
   Ui-Step 'isometric view (F12)'          { Ui-Key 'F12' }
   Ui-ExpectNew 'Camera direction' "${Description}: the view turned away" 8
   Ui-ExpectLog 'Palette Look At ' "${Description}: the palette's Look At is laid out"
-  # Look At is in the palette's last rows: scrolled into sight first, as the
+  # Look At is in the palette's settings: scrolled into sight first, as the
   # Floating Command card below a cube nested beside the toolbar panel's
-  # groups (mitcad#2872) is too short for the whole palette.
-  Ui-Step 'palette scrolled to its end (wheel)' { Ui-WheelLogged 'Palette paletteConstruction' -10 }
+  # groups (mitcad#2872) is too short for the whole palette. A notch at a
+  # time, not to the palette's end: below the groups it has more rows than
+  # the card shows (mitcad#3202), and at the end Look At is out of sight
+  # above.
+  Ui-Step 'palette scrolled to Look At (wheel)' {
+    $at = Ui-LoggedAt 'Palette paletteConstruction'
+    for ($i = 0; $i -lt 15; $i++) {
+      Ui-Sync
+      $last = "$(Ui-LastLineWith 'Palette Look At ')"
+      if ($last -match 'Palette Look At at \d+,\d+') { break }
+      [UiInput]::Move($script:UiWindow, $at[0], $at[1], 0)
+      Start-Sleep -Milliseconds 80
+      [UiInput]::Wheel($script:UiWindow, $at[0], $at[1], -1)
+      Start-Sleep -Milliseconds 200
+    }
+  }
   Ui-Sync
   Ui-Mark
   Ui-Step 'Look At (palette)'             { Ui-ClickLogged 'Palette Look At' }

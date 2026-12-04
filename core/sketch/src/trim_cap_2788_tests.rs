@@ -49,7 +49,7 @@ fn sketch(edit: &mut SketchEdit, stored: [P2; 3]) -> Case {
     edit.add_constraint(ConstraintKind::Horizontal { line: chord });
     for end in [left, right] {
         edit.add_constraint(ConstraintKind::Coincident {
-            point: end,
+            point: Ref::Point(end),
             entity: Ref::Curve(circle),
         });
     }
@@ -66,7 +66,7 @@ fn sketch(edit: &mut SketchEdit, stored: [P2; 3]) -> Case {
     let on_line = edit.add_point(stored[2]);
     for on in [line, circle] {
         edit.add_constraint(ConstraintKind::Coincident {
-            point: on_line,
+            point: Ref::Point(on_line),
             entity: Ref::Curve(on),
         });
     }

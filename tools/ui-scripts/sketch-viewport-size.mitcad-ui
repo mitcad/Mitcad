@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Sketch › Show viewport size (mitcad#3234, GitHub
+# mitcad/Mitcad#888; settings sketch/showViewportSize, off by default), in
+# the Floating layout from a fresh profile, on sketch-viewport-size.json
+# (Sketch1, F1, a free 100 x 50 mm rectangle on XY, the design in mm):
+#   1. Off: Edit Sketch shows no viewport size; the check box is off.
+#   2. Turned on while the sketch is open: the readout appears at once,
+#      without a pointer move in the view, in mm,
+#      between the pointer's place and the badge (the pointer's place
+#      moves up a row). Its height is the camera's at the target; its
+#      width and height over the view's pixels are the sketch's own mm per
+#      pixel (face-on, orthographic): the scale the rectangle is drawn at.
+#      The shown values are the extent rounded to 0.01 mm.
+#   3. A zoom with the wheel: the readout follows once the view rests.
+#   4. The window wide, then tall: the readout follows the resize (wider
+#      than tall, then taller than wide), the same scale each way.
+#   5. Perspective: the readout says it holds at the target depth, with the
+#      camera's height at the target; Orthographic again: without it.
+#   6. A click on the status badge is still Show Unconstrained.
+# Left on, which the next start reads (sketch-viewport-size-restart.mitcad-ui).
+# Preferences is a dialog on Windows and Linux (applied with OK) and the
+# Settings window on macOS (applied as it changes). Return (OK) is pressed
+# in the empty search field (mitcad#2187).
+# Run by tools/ui-sketch-viewport-size-test.sh (Linux) and
+# tools/ui-macos-sketch-viewport-size-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.orthographic
+wait-idle
+
+# 1. Off (the default).
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch viewport size hidden$'
+wait-idle
+expect-no-log '^Sketch viewport size .view '
+capture placeOff '^Sketch badge .*, pointer place -?[0-9]+,(-?[0-9]+) [0-9]+x[0-9]+, view '
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+# The check box focused first: the step logs every widget of its name and
+# the window it is in, then sets the window the steps below read.
+focus-widget showViewportSize
+expect-widget-property showViewportSize checked false
+
+# 2. On, with the sketch open.
+key space
+expect-widget-property showViewportSize checked true
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: show viewport size on$'
+expect-setting sketch/showViewportSize true
+wait-log '^Sketch viewport size .view [0-9]+[.][0-9][0-9] . [0-9]+[.][0-9][0-9] mm. at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+, extent [0-9.]+ x [0-9.]+ mm orthographic, '
+wait-idle
+capture placeOn '^Sketch badge .*, pointer place -?[0-9]+,(-?[0-9]+) [0-9]+x[0-9]+, view '
+expect-less ${placeOn} ${placeOff}
+capture-view-height camera
+capture shownWidth '^Sketch viewport size .view ([0-9.]+) . [0-9.]+ mm. at '
+capture shownHeight '^Sketch viewport size .view [0-9.]+ . ([0-9.]+) mm. at '
+capture width '^Sketch viewport size .*, extent ([0-9.]+) x [0-9.]+ mm orthographic, '
+capture height '^Sketch viewport size .*, extent [0-9.]+ x ([0-9.]+) mm orthographic, '
+capture perX '^Sketch viewport size .*, per pixel ([0-9.e+-]+) x [0-9.e+-]+, sketch pixel '
+capture perY '^Sketch viewport size .*, per pixel [0-9.e+-]+ x ([0-9.e+-]+), sketch pixel '
+capture sketchPixel '^Sketch viewport size .*, sketch pixel ([0-9.e+-]+)$'
+expect-near ${height} ${camera} 1e-6 0.001
+expect-near ${shownWidth} ${width} 0 0.006
+expect-near ${shownHeight} ${height} 0 0.006
+expect-near ${perX} ${perY} 0.01 0
+expect-near ${perY} ${sketchPixel} 0.01 0
+
+# 3. Zoomed in with the wheel.
+mark
+wheel 50 50 4
+wait-idle
+sleep 600
+expect-view-zoom ${camera} in
+capture-view-height zoomed
+capture zoomedHeight '^Sketch viewport size .*, extent [0-9.]+ x ([0-9.]+) mm orthographic, '
+expect-near ${zoomedHeight} ${zoomed} 1e-6 0.001
+expect-less ${zoomedHeight} ${height}
+
+# 4. Wide, then tall.
+mark
+window-resize 1400 760
+wait-idle
+sleep 600
+capture-view-height wideCamera
+capture wideWidth '^Sketch viewport size .*, extent ([0-9.]+) x [0-9.]+ mm orthographic, '
+capture wideHeight '^Sketch viewport size .*, extent [0-9.]+ x ([0-9.]+) mm orthographic, '
+capture widePerX '^Sketch viewport size .*, per pixel ([0-9.e+-]+) x [0-9.e+-]+, sketch pixel '
+capture widePerY '^Sketch viewport size .*, per pixel [0-9.e+-]+ x ([0-9.e+-]+), sketch pixel '
+expect-near ${wideHeight} ${wideCamera} 1e-6 0.001
+expect-less ${wideHeight} ${wideWidth}
+expect-near ${widePerX} ${widePerY} 0.01 0
+mark
+window-resize 820 980
+wait-idle
+sleep 600
+capture-view-height tallCamera
+capture tallWidth '^Sketch viewport size .*, extent ([0-9.]+) x [0-9.]+ mm orthographic, '
+capture tallHeight '^Sketch viewport size .*, extent [0-9.]+ x ([0-9.]+) mm orthographic, '
+capture tallPerX '^Sketch viewport size .*, per pixel ([0-9.e+-]+) x [0-9.e+-]+, sketch pixel '
+capture tallPerY '^Sketch viewport size .*, per pixel [0-9.e+-]+ x ([0-9.e+-]+), sketch pixel '
+capture tallSketchPixel '^Sketch viewport size .*, sketch pixel ([0-9.e+-]+)$'
+expect-near ${tallHeight} ${tallCamera} 1e-6 0.001
+expect-less ${tallWidth} ${tallHeight}
+expect-near ${tallPerX} ${tallPerY} 0.01 0
+expect-near ${tallPerY} ${tallSketchPixel} 0.01 0
+
+# 5. Perspective: at the target depth; Orthographic again.
+mark
+command view.perspective
+expect-view-projection perspective
+wait-log '^Sketch viewport size .view [0-9]+[.][0-9][0-9] . [0-9]+[.][0-9][0-9] mm at the target depth. at .*, extent [0-9.]+ x [0-9.]+ mm perspective, '
+wait-idle
+sleep 300
+capture-view-height perspectiveCamera
+capture perspectiveHeight '^Sketch viewport size .*, extent [0-9.]+ x ([0-9.]+) mm perspective, '
+expect-near ${perspectiveHeight} ${perspectiveCamera} 1e-6 0.001
+mark
+command view.orthographic
+expect-view-projection orthographic
+wait-log '^Sketch viewport size .view [0-9]+[.][0-9][0-9] . [0-9]+[.][0-9][0-9] mm. at .*, extent [0-9.]+ x [0-9.]+ mm orthographic, '
+wait-idle
+
+# 6. The status badge takes its click.
+mark
+click-logged '^Sketch badge middle at '
+wait-log '^Sketch badge clicked$'
+wait-log '^Show Unconstrained: [0-9]+ curve\(s\), [0-9]+ point\(s\): '
+wait-idle
+mark
+key Escape
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-setting sketch/showViewportSize true
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

@@ -15,7 +15,7 @@ commands make (`SketchEdit`). It sits below the model's core, on
 | `geometry`, `intersect`, `regions` | 2D curves, their intersections, the profile regions |
 | `solve` | The solve and its status |
 | `edit`, `modify`, `tools`, `points`, `cleanup`, `stale`, `convert`, `axes` | Sketch edits (`SketchEdit`) |
-| `fillet` | The tangent circle of a sketch fillet at a corner of a circular arc with a line or an arc (mitcad#1192) |
+| `fillet` | The tangent circle of a sketch fillet at a corner of a circular arc with a line or an arc (mitcad#1192), of a conic (mitcad#2255) or of an elliptical arc (mitcad#3233) |
 | `conic` | Conic curves (mitcad#2236): the rational quadratic of two ends, a shoulder point and Rho, its pieces for Trim, Break and Extend, the Conic Curve tool and a conic's Rho (`SketchEdit::set_conic_rho`) |
 | `equation` | Equation curves (mitcad#2237): formulas of the design's parameters kept beside the fit point spline whose fixed points they place, placed again before every solve; Equation Curve and Edit Equation Curve |
 | `project` | Model geometry and other sketches' curves and points (`ProjectionSource`, `SketchEntityRef`, mitcad#904) projected into the sketch; linked projections that follow their sources |
@@ -24,6 +24,7 @@ commands make (`SketchEdit`). It sits below the model's core, on
 | `point_file`, `point_fit`, `bspline` | Insert Points (mitcad#2232): x y coordinates of a point file and airfoils (Selig, Lednicer) into the sketch, the least-squares cubic spline fit, the cubic B-spline basis it shares with the mesh tools' surface fit |
 | `legacy` | The shapes of early version 2 files |
 | `offset_hold` | Points held on derived offsets (mitcad#2278): a `coincident` with what a derived offset computes, solved as the exact offset of its source curve (`PointOnOffset`, `PointOnOffsetCorner` of the solver) |
+| `size_switch` | A placed radius made a diameter and back (mitcad#3213, `SketchEdit::set_diameter`): the value scaled or wrapped in `2 * (…)` / `0.5 * (…)`, which switching back takes off, and what uses its parameter kept at its scale |
 | `spline_tangents` | Tangent handles of fit point splines (mitcad#2627): a fit point's own tangent (`FitTangent`, `dC/ds` in the chord length), solved through `System::add_fitted_spline_with_tangents`; the handles the sketch query lists (`tangent_handles`) and their drags (`SketchEdit::set_spline_tangent`) |
 
 The model re-exports the crate as `mitcad_model::sketch` and the

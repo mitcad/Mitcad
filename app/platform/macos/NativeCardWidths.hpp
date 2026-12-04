@@ -2,8 +2,9 @@
 #pragma once
 
 // The widths of the AppKit frontend's side cards (mitcad#818): Projects and
-// Browser on the left, the inspector on the right. The user drags a card's
-// inner edge; the width is remembered with the shared settings (Projects:
+// Browser on the left, the inspector on the right, and the Chat card on the
+// right edge (mitcad#3197, placed by chatCardPlacedWidth). The user drags a
+// card's inner edge; the width is remembered with the shared settings (Projects:
 // projects/cardWidth, as the Floating Qt card) and placed within limits
 // like FloatingLayout::setCardWidth's. Included by Objective-C++ sources
 // only.
@@ -16,9 +17,9 @@
 
 namespace mitcad::mac {
 
-enum class NativeCard { Projects, Browser, Inspector };
+enum class NativeCard { Projects, Browser, Inspector, Chat };
 
-// "projects", "browser" and "inspector": the names of the cards in
+// "projects", "browser", "inspector" and "chat": the names of the cards in
 // NativeMacWindowCallbacks::cardWidthChosen and NativeMacWindow::setCardWidth.
 QString nativeCardName(NativeCard card);
 bool nativeCardNamed(const QString& name, NativeCard& card);
@@ -35,7 +36,10 @@ struct NativeCardPlacement {
 // margins; with cards shown on both sides, a free canvas of at least
 // freeCanvas between them, for which the inspector narrows first and then
 // the left cards, each down to its minimum. A narrow window narrows the
-// cards without changing the remembered widths.
+// cards without changing the remembered widths. The Chat card is not one
+// of them: the others share the canvas left of it; its width is 0 until it
+// is dragged or restored (its standard placement), and a drag of its left
+// edge keeps it between its minimum and two thirds of the whole canvas.
 class NativeCardWidths {
 public:
   static constexpr CGFloat margin = 12;      // the cards' distance from the canvas edges
@@ -55,11 +59,12 @@ public:
   NativeCardPlacement place(CGFloat canvasWidth, bool projectsShown, bool browserShown, bool inspectorShown) const;
 
 private:
-  CGFloat m_widths[3] = {260, 260, 300};
+  CGFloat m_widths[4] = {260, 260, 300, 0};
 };
 
 // Adds a handle along the inner edge of `card` (a frame-placed, flipped
-// floating card): its right edge, its left one for the inspector. Pointer
+// floating card): its right edge, its left one for the inspector and the
+// Chat card. Pointer
 // drags on it show the resize cursor and report the width they ask for
 // while dragging, and once more with `finished` when released. The
 // handle's accessibility identifier is the card's with ".width" appended.

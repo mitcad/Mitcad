@@ -17,7 +17,7 @@ use mitcad_model::datum::Vec3;
 use mitcad_model::features::{
     AsBuiltJointDef, ConstraintRow, ConstraintSetDef, ConstraintType, Coupling, FeatureDef,
     FrameOverride, GeomRef, JointDef, JointOrigin, JointPosition, Limits, LinkedMotion,
-    MotionLinkDef, OccurrencePath, RigidGroupDef, ValueInput,
+    MotionLinkDef, OccurrencePath, OriginDirection, RigidGroupDef, ValueInput,
 };
 use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::internal::document::status_text;
@@ -36,6 +36,10 @@ pub(crate) struct OriginInput {
     #[serde(default)]
     occurrence: String,
     geometry: GeomRef,
+    /// The z axis of an origin on a point along geometry of the same
+    /// component (mitcad#3185); a joint's origin only.
+    #[serde(default)]
+    direction: Option<OriginDirection>,
     #[serde(default)]
     frame_override: Option<FrameOverride>,
 }
@@ -257,6 +261,10 @@ pub(crate) struct JointFrameQuery {
     #[serde(default)]
     occurrence: String,
     geometry: GeomRef,
+    /// An origin on a point aimed along geometry of the same component
+    /// (mitcad#3185).
+    #[serde(default)]
+    direction: Option<Box<OriginDirection>>,
     #[serde(default)]
     frame_override: Option<FrameOverride>,
     /// The component the path starts in (the root when left out), whose
@@ -641,10 +649,11 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
             None => ComponentUid::ROOT,
         };
         let frame = self
-            .joint_frame(
+            .joint_frame_directed(
                 from,
                 &query.occurrence,
                 &query.geometry,
+                query.direction.as_deref(),
                 query.frame_override.as_ref(),
             )
             .map_err(ApiError)?;
@@ -973,6 +982,7 @@ impl<K: Kernel> JointsLocal<K> for Document<K> {
         Ok(JointOrigin {
             occurrence: OccurrencePath(self.path_from(component, &input.occurrence)?),
             geometry: input.geometry,
+            direction: input.direction,
             frame_override: input.frame_override,
         })
     }
@@ -1338,6 +1348,9 @@ impl<K: Kernel> JointsLocal<K> for Document<K> {
             "geometry": origin.geometry,
             "on": self.geometry_on(&origin.geometry),
         });
+        if let Some(d) = &origin.direction {
+            value["direction"] = json!(d);
+        }
         if let Some(o) = &origin.frame_override {
             value["frame_override"] = json!(o);
         }

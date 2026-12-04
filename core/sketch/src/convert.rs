@@ -60,6 +60,58 @@ impl SketchEdit<'_> {
                 .any(|p| p.entities.iter().any(|r| r.uid() == id))
     }
 
+    /// The projected points among `deleting` that a curve of the sketch's
+    /// own (not projected) keeps (mitcad#3182): a line drawn from a
+    /// projected point before lines got points of their own there uses the
+    /// projected point as its end. The curve stays when it is not deleted
+    /// and none of its other points is deleted, except other such projected
+    /// points; its projected points then become ordinary points of it
+    /// ([`SketchEdit::unproject_points`]) instead of going.
+    pub(crate) fn projected_points_kept(
+        &self,
+        deleting: &BTreeSet<EntityUid>,
+    ) -> BTreeSet<EntityUid> {
+        let candidates: BTreeSet<EntityUid> = deleting
+            .iter()
+            .copied()
+            .filter(|p| self.def.entity(*p).is_some_and(|e| e.is_point()) && self.projected(*p))
+            .collect();
+        let mut kept = BTreeSet::new();
+        for e in &self.def.entities {
+            if e.is_point() || deleting.contains(&e.id) || self.projected(e.id) {
+                continue;
+            }
+            let points = e.kind.points();
+            let stays = points
+                .iter()
+                .all(|q| !deleting.contains(q) || candidates.contains(q));
+            if stays {
+                kept.extend(points.into_iter().filter(|q| candidates.contains(q)));
+            }
+        }
+        kept
+    }
+
+    /// Makes projected points ordinary sketch points (mitcad#3182): no
+    /// longer reference geometry nor fixed, out of their projections; a
+    /// projection with nothing left goes.
+    pub(crate) fn unproject_points(&mut self, points: &BTreeSet<EntityUid>) {
+        if points.is_empty() {
+            return;
+        }
+        for e in &mut self.def.entities {
+            if points.contains(&e.id) {
+                e.reference = false;
+                e.fixed = false;
+            }
+        }
+        for projection in &mut self.def.projections {
+            projection.entities.retain(|r| !points.contains(&r.uid()));
+            projection.keep_listed_boundaries();
+        }
+        self.def.projections.retain(|p| !p.entities.is_empty());
+    }
+
     /// Turns the projected entities among `entities` into ordinary sketch
     /// geometry, and frees the offsets that made the curves among them
     /// (see the module documentation). Refused when none of them is

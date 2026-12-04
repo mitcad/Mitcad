@@ -32,7 +32,7 @@ impl<K: Kernel> Document<K> {
     /// kernel cannot cut gives nothing. A job that reads it in the
     /// background stops at a cancel between bodies.
     pub fn plane_section(&self, sketch: FeatureUid) -> Result<Vec<PlaneItem>, ModelError> {
-        let Inputs { frame, seen } = self.plane_inputs(sketch)?;
+        let Inputs { frame, seen, .. } = self.plane_inputs(sketch)?;
         let normal = unit(cross(frame.x_axis, frame.y_axis));
         let plane = DatumPlane {
             origin: frame.origin,

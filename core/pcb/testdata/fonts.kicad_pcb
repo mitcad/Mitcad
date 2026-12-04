@@ -1,0 +1,87 @@
+(kicad_pcb
+	(version 20241229)
+	(generator "mitcad-test")
+	(generator_version "9.0")
+	(general
+		(thickness 1.6)
+	)
+	(paper "A4")
+	(layers
+		(0 "F.Cu" signal)
+		(2 "B.Cu" signal)
+		(5 "F.SilkS" user "F.Silkscreen")
+		(7 "B.SilkS" user "B.Silkscreen")
+		(25 "Edge.Cuts" user)
+	)
+	(setup
+		(pad_to_mask_clearance 0)
+	)
+	(net 0 "")
+	(gr_rect
+		(start 0 0)
+		(end 40 20)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "Edge.Cuts")
+		(uuid "00000000-0000-0000-0000-000000003192")
+	)
+	(gr_text "BEAM"
+		(at 20 5 0)
+		(layer "F.SilkS")
+		(uuid "00000000-0000-0000-0000-000000003193")
+		(effects
+			(font
+				(face "MitCad Embedded Test")
+				(size 2 2)
+				(thickness 0.2)
+			)
+		)
+	)
+	(gr_text "HEM"
+		(at 20 10 0)
+		(layer "F.SilkS")
+		(uuid "00000000-0000-0000-0000-000000003194")
+		(effects
+			(font
+				(face "Mock Sans")
+				(size 2 2)
+				(thickness 0.2)
+			)
+		)
+	)
+	(gr_text "MAB"
+		(at 20 15 0)
+		(layer "F.SilkS")
+		(uuid "00000000-0000-0000-0000-000000003195")
+		(effects
+			(font
+				(face "No Such Face")
+				(size 2 2)
+				(thickness 0.2)
+			)
+		)
+	)
+	(embedded_fonts yes)
+	(embedded_files
+		(file
+			(name "MitCadEmbeddedTest-Regular.ttf")
+			(type font)
+			(data
+				|KLUv/WDQA+0RAHbobT3gGKc5FAErYnEZcYYcgpEjA+EED8bNGOMmATjfkD+WZn+loldqpHyYX0A9
+				dZHpYFyUHuthVvF2FPY+kVKmawBdAFYAFxK6dMfr4dFhvbBpuFMPeiC4WaFyrqvcLgdk+aBW12Xc
+				rNAoGx2Vgk9wvzATAZ+eFc6Cj9xALIYFp8KdtFkwOagU6gYHxol94UcLDxUvVCtkPmIfYD6yUCub
+				GiDXUcLAiJKEESGubowCzgYy7yF3ceVWW8nz2SGTV/OYvJ+3ZOqSpWwBRVuNQbu0JfKKvCMPyYPy
+				Mrz+3syYHGp4DW1bMAwdnXXZv95qSdiSl9vCu9zMK4YbYGhmsiRWeoJ9+Km12ixrsFMLvQKPaSqR
+				2KcmyjJof2qzz7Ytn+JcKyYCKHbcmIGDXURQkxFeECkTvJ/348KuElTg/fOo3GfN28Ybh+0kaBLL
+				3shNXOBNJVDQT9im7AFF3VZT0DZ1G/kLC0tzvN8NYSeqaosr3hRB80pNpbjK4WWTRdUrTQ+kPHvy
+				XHk2mIoKM/O6U6eK15w3PVncSSKQFAIoo4OhLrpsQXSQDeIBQqyrIcv23VHRWRjsCewoBwo8IHBO
+				zVh1KNGPfkdEJE5Yx4CC/yiHtiPAsh4QAPg4P26mhHjpqy7gN8pGgVH8rGoemSzm7gErX7uS3oiE
+				K1TECtGfwyuTItOUoF3wtANTAAQA4BuFpHgoiqCyGPaPQ5j8hmiDiAA7B2AmhtuqTaLh16wYjsit
+				0RC57g47qIANIANQeA==|
+			)
+		)
+	)
+)

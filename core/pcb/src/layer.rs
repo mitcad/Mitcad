@@ -9,6 +9,7 @@ use std::f64::consts::{PI, TAU};
 
 use crate::board::Drill;
 use crate::geom::{Area, Loop, P2, Seg, add, angle_of, dist, scale, sub, unit};
+use crate::text::Knockout;
 
 /// Corners of different outlines closer than this (mm) are made one point
 /// ([`snap_corners`]). The file's coordinates are whole nanometres; a
@@ -52,6 +53,9 @@ pub struct LayerPart {
     /// A point inside what is left of it, as deep as one is found; none
     /// for a sliver thinner than [`PROBE_DEPTH`] twice.
     pub probe: Option<P2>,
+    /// A knockout text's letters, to be cut out of the body made of its
+    /// box (mitcad#3141); none for other outlines.
+    pub knocked_out: Vec<Area>,
 }
 
 /// The outlines of one side (`copper` or `silkscreen`, their corners made
@@ -62,33 +66,56 @@ pub struct LayerPart {
 /// inside what is left of it.
 pub fn layer_parts(areas: Vec<Area>, holes: &[Drill]) -> Vec<LayerPart> {
     let outlines: Vec<Area> = holes.iter().map(Drill::area).collect();
-    let mut parts = Vec::with_capacity(areas.len());
-    'areas: for area in areas {
-        let [lo, hi] = area.outer.bounds();
-        let mut own = area;
-        let mut cut_by = Vec::new();
-        for (drill, outline) in holes.iter().zip(&outlines) {
-            // (The bounds are of points along the arcs: an arc of a large
-            // radius may bulge past them by a little.)
-            let (c, r) = (drill.center, drill.reach() + 0.1);
-            if c[0] + r < lo[0] || c[0] - r > hi[0] || c[1] + r < lo[1] || c[1] - r > hi[1] {
-                continue;
-            }
-            match relation(&own, &outline.outer, c, drill.reach()) {
-                Relation::Apart => {}
-                Relation::Inside => own.holes.push(outline.outer.clone()),
-                Relation::Covers => continue 'areas,
-                Relation::Crosses => cut_by.push(outline.clone()),
-            }
+    areas
+        .into_iter()
+        .filter_map(|area| drilled_part(area, Vec::new(), holes, &outlines))
+        .collect()
+}
+
+/// [`layer_parts`] of knockout texts' boxes (mitcad#3141): each box with
+/// the holes taken out as an outline's are, its letters to be cut out of
+/// its body, its point inside off the letters.
+pub fn knockout_parts(knockouts: Vec<Knockout>, holes: &[Drill]) -> Vec<LayerPart> {
+    let outlines: Vec<Area> = holes.iter().map(Drill::area).collect();
+    knockouts
+        .into_iter()
+        .filter_map(|k| drilled_part(k.area, k.letters, holes, &outlines))
+        .collect()
+}
+
+/// One outline with the holes (`outlines`: the holes' own) taken out, and
+/// `knocked_out` to be cut out of it; None when a hole covers it.
+fn drilled_part(
+    area: Area,
+    knocked_out: Vec<Area>,
+    holes: &[Drill],
+    outlines: &[Area],
+) -> Option<LayerPart> {
+    let [lo, hi] = area.outer.bounds();
+    let mut own = area;
+    let mut cut_by = Vec::new();
+    for (drill, outline) in holes.iter().zip(outlines) {
+        // (The bounds are of points along the arcs: an arc of a large
+        // radius may bulge past them by a little.)
+        let (c, r) = (drill.center, drill.reach() + 0.1);
+        if c[0] + r < lo[0] || c[0] - r > hi[0] || c[1] + r < lo[1] || c[1] - r > hi[1] {
+            continue;
         }
-        let probe = probe(&own, &cut_by);
-        parts.push(LayerPart {
-            area: own,
-            cut_by,
-            probe,
-        });
+        match relation(&own, &outline.outer, c, drill.reach()) {
+            Relation::Apart => {}
+            Relation::Inside => own.holes.push(outline.outer.clone()),
+            Relation::Covers => return None,
+            Relation::Crosses => cut_by.push(outline.clone()),
+        }
     }
-    parts
+    let removed: Vec<Area> = cut_by.iter().chain(&knocked_out).cloned().collect();
+    let probe = probe(&own, &removed);
+    Some(LayerPart {
+        area: own,
+        cut_by,
+        probe,
+        knocked_out,
+    })
 }
 
 /// The corners of different outlines that lie within [`CORNER_SNAP`] of

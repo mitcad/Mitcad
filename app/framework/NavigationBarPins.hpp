@@ -14,8 +14,9 @@ namespace mitcad {
 // preference of the user's, kept in the settings: "navigationBarPins", the
 // command ids joined by commas ("solid.parameters,inspect.measure"); an
 // empty value is no pins. Without the key the defaults are pinned: Edit
-// Parameters (mitcad#1582), which is unpinned like any other. Every change
-// is saved at once. Plain Qt Core.
+// Parameters (mitcad#1582) and Turntable after it (mitcad#3249), each
+// unpinned like any other (the value then saved holds the others). Every
+// change is saved at once. Plain Qt Core.
 class NavigationBarPins {
 public:
   // The command for an id read from the settings or pinned: the command's
@@ -24,7 +25,8 @@ public:
 
   // The settings' key.
   static QString settingsKey();
-  // What is pinned while the settings have no key: solid.parameters.
+  // What is pinned while the settings have no key: solid.parameters and
+  // view.turntable.
   static QStringList defaults();
 
   // The pins in the settings (the defaults without the key). An id that

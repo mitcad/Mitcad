@@ -2,7 +2,8 @@
 # The Browser rows' Activate radio button and Show eye places (mitcad#2223,
 # GitHub mitcad/Mitcad#508) in the Docked layout, on the design of
 # tools/ui-scripts/browser-control-places.json (Frame:1 with Pin:1 a level
-# deeper, a component with a long name; the root active):
+# deeper, a component with a long name; the root active; the rows folded by
+# Collapse All, then the root's Bodies and Frame:1 opened):
 #   0. The defaults (Classic): the radio button right after each name.
 #   1. Browser Activate button: Right. Every radio button's centre has the
 #      same x (within 1 px) just inside the panel's visible right edge, the
@@ -22,6 +23,24 @@ wait-idle
 window-resize 1260 860
 wait-idle
 sleep 300
+# The Browser opens folded or expanded as its height takes the rows: each
+# component's own Origin folder (mitcad#3322) made the design's 16 rows
+# too many for the Docked Browser of the Windows test window (15 in
+# sight). So the same rows everywhere: folded by Collapse All, then the
+# root's Bodies folder and Frame:1 opened for Body1's eye and Pin:1's row.
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Body1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Frame:1 at '
+wait-log '^Browser radio Root/Frame:1/Pin:1 at ' 30
+wait-idle
 
 # 0. The defaults.
 expect-ever '^Browser controls: activate classic, eye classic$'

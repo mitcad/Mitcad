@@ -813,6 +813,13 @@ void MainWindow::addDrawingsCard() {
       m_drawingWorkspace->setItemHidden(drawing, view, annotation, hidden);
     }
   };
+  // A sheet's row (mitcad#3129): the sheet tab's menu and Add Sheet, for
+  // that sheet, its drawing opened only by Edit Title Block.
+  hooks.sheetMenu = [this](const QString& drawing, int sheet, const QPoint& at) {
+    if (m_drawingWorkspace != nullptr) {
+      m_drawingWorkspace->sheetRowMenu(drawing, sheet, at, [this, drawing] { openDrawing(drawing); });
+    }
+  };
   m_drawingsPanel = new drawings::DrawingsPanel(std::move(hooks));
   if (m_floating == nullptr) {
     // Docked (mitcad#2620): the same list as a dock under the Browser,

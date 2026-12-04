@@ -1379,3 +1379,82 @@ fn a_reference_after_a_siblings_removal_finds_its_body_by_its_record() {
         report.text()
     );
 }
+
+/// A cut pasted into the component it was cut from, whose body the file's
+/// design no longer holds (mitcad#3318): the history keeps the block and
+/// adds its copy in the item's state, but the stored design holds the copy
+/// alone (the block's record names no body of it). The item is the copy
+/// with the block taken out, checked against its state without the block,
+/// and the replay ends with the stored design's one body by itself: no
+/// stored body replaces anything at the end.
+#[test]
+fn a_cut_whose_body_the_design_no_longer_holds_takes_the_body_out() {
+    let first = vec![
+        rectangle_sketch(0),
+        extrude(1, 0, "NewBodyFeatureOperation", "d2"),
+    ];
+    let mut reference = Document::new(TestKernel::default());
+    import_design(
+        &mut reference,
+        &timeline_dump(first.clone()),
+        &mut NoGeometry,
+        &Options::default(),
+    );
+    let block = shapes(&reference)[0].clone();
+    add(
+        &mut reference,
+        json!({"type": "move", "bodies": ["F2.b0"], "copy": true,
+               "transform": {"type": "free", "matrix": [[1.0, 0.0, 0.0, 0.0],
+                                                        [0.0, 1.0, 0.0, 0.0],
+                                                        [0.0, 0.0, 1.0, 0.0]]}}),
+    );
+    let both = shapes(&reference);
+    assert_eq!(both.len(), 2);
+    let copy = both[1].clone();
+    // States: the block (Extrude1), the block and its copy (the cut and
+    // paste, as the history keeps it), and the stored design: the copy.
+    // Stored bodies by their ids: the block #0, the copy #2.
+    let geometry = TestGeometry {
+        states: vec![Vec::new(), vec![block.clone()], both, vec![copy]],
+        items: HashMap::from([(1, 1), (2, 2)]),
+        ids: true,
+        ..TestGeometry::default()
+    };
+    let source = json!({"kind": "body", "objectType": "BRepBody",
+                        "_f3d": {"producer": 1, "body_index": 0, "body_entity": 300}});
+    let mut items = first;
+    items.push(
+        json!({"index": 2, "name": "CutPasteBodies1", "objectType": "CopyPasteBodies",
+               "detail": {"sourceBody": [source]}, "_f3d": {"base_name": "CutPasteBodies"}}),
+    );
+    let mut value = serde_json::to_value(timeline_dump(items)).unwrap();
+    value["_f3d"] = json!({"appearance": {"bodies": [
+        {"entity": 300, "name": "Body1", "blob": "BREP.test.smbh", "record": 0},
+        {"entity": 301, "name": "Body1 (1)", "blob": "BREP.test.smbh", "record": 2}
+    ]}});
+    let mut doc = Document::new(TestKernel::default());
+    let report = import_design(
+        &mut doc,
+        &dump(value),
+        &mut RecordGeometry(geometry),
+        &Options::default(),
+    );
+    let text = report.text();
+    let paste = &report.items[2];
+    assert_eq!(paste.outcome, Outcome::Parametric, "{text}");
+    assert_eq!(paste.verified, Some(true), "{text}");
+    assert!(
+        paste
+            .note
+            .as_deref()
+            .is_some_and(|n| n.contains("the body cut leaves the design")),
+        "{text}"
+    );
+    assert_eq!(doc.bodies().len(), 1, "{text}");
+    assert!(
+        doc.features().all(|f| f.def.type_name() != "base"),
+        "{text}"
+    );
+    assert_eq!(report.replay_result, ReplayResult::Matching, "{text}");
+    assert_eq!(report.replaced, None, "{text}");
+}

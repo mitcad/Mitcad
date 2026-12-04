@@ -32,7 +32,10 @@ namespace mitcad {
 // `Message band full: <level> <text>` when the band shows it in full and
 // `Message band stub: <level> <text> (faded|closed|next command|cleared|withdrawn|put right)`
 // when the band turns into the stub of the latest message (cleared: a
-// cleared status line, or the source of the error closed, mitcad#1621), `Message band
+// cleared status line, or the source of the error closed, mitcad#1621),
+// `Message band freed: <level> <text> (<the same reasons>)` instead when
+// the latest message is a routine notice, which leaves no stub and frees
+// the band's row (mitcad#3203, MessageLog::leavesStub), `Message band
 // cleared (another design)` when another design empties it (mitcad#1174).
 class MessageCenter : public QObject {
   Q_OBJECT
@@ -113,7 +116,8 @@ private:
 // with its level's icon, word and colour role, the text wrapping to two
 // lines before it is elided (the whole text in its tooltip) and a close
 // button (×); or, once the message faded or was closed, the dimmed
-// one-line stub of the latest message, which opens the history. Its object
+// one-line stub of the latest message, which opens the history, or
+// nothing when that is a routine notice (mitcad#3203). Its object
 // name is `messageBand`, its property `message` the text shown (in full or
 // in the stub), its property `state` full, stub or none.
 class MessageBand : public QWidget {

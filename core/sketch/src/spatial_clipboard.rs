@@ -183,6 +183,8 @@ pub fn copy(
                     base = Some(at);
                 }
             }
+            // An entity id names no midpoint (mitcad#3356).
+            Ref::Mid(_) => continue,
             Ref::Curve(id) => {
                 let curve = def.curve(id).ok_or_else(|| {
                     said(
@@ -498,13 +500,15 @@ pub fn from_planar(
     }
     let on_reference = |refs: &[Ref]| refs.iter().any(|r| references.contains_key(&r.uid()));
     for c in &fragment.constraints {
-        if !c.active || on_reference(&c.kind.refs()) {
+        // Nor a constraint on a curve's midpoint (mitcad#3356), which a 3D
+        // sketch does not take.
+        if !c.active || on_reference(&c.kind.refs()) || c.kind.names_mid() {
             out.left_out += 1;
             continue;
         }
         let kind = match &c.kind {
             ConstraintKind::Coincident {
-                point,
+                point: Ref::Point(point),
                 entity: Ref::Point(b),
             } => SpatialConstraintKind::Coincident { a: *point, b: *b },
             relation => SpatialConstraintKind::InPlane {
@@ -573,6 +577,8 @@ pub fn from_planar(
                     }
                 }
             }
+            // Only entities are fixed (mitcad#3356).
+            Ref::Mid(_) => {}
         }
     }
     for kind in fixes {

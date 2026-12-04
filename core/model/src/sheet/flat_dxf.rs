@@ -14,7 +14,7 @@ use std::f64::consts::TAU;
 
 use mitcad_vec3::vec2::distance as dist;
 
-use super::flat::{FlatBead, FlatBend, FlatLine};
+use super::flat::{FlatBead, FlatBend, FlatForm, FlatLine};
 use super::process::{OutputPreset, SheetProcess};
 use super::{BoundedCurve2Ext, MaterialRegion};
 use crate::expr::LengthUnit;
@@ -36,6 +36,9 @@ pub const FACET_LINE: &str = "FACET_LINE";
 /// Beads (mitcad#2645): the outline each leaves on its face and its centre
 /// lines, a form on the flat blank.
 pub const BEAD: &str = "BEAD";
+/// Punched forms (mitcad#3121): each form formed, its footprint or a mark
+/// at its point, as its punch says.
+pub const FORM: &str = "FORM";
 
 /// What a Flat Pattern drawing holds and how it is written.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -197,6 +200,21 @@ pub fn drawing_with_forms(
     beads: &[FlatBead],
     options: &FlatDxfOptions,
 ) -> Result<mitcad_dxf::Drawing, String> {
+    drawing_with_punches(regions, bends, facets, beads, &[], options)
+}
+
+/// [`drawing_with_forms`] with the sheet's punched forms (mitcad#3121) on
+/// the layer [`FORM`], as each punch says they are drawn (formed, their
+/// footprints or a mark at each point); the drawing has the layer when
+/// there are some.
+pub fn drawing_with_punches(
+    regions: &[MaterialRegion],
+    bends: &[FlatBend],
+    facets: &[FlatLine],
+    beads: &[FlatBead],
+    forms: &[FlatForm],
+    options: &FlatDxfOptions,
+) -> Result<mitcad_dxf::Drawing, String> {
     use mitcad_dxf::Layer;
 
     let preset = OutputPreset::of(options.process);
@@ -269,6 +287,12 @@ pub fn drawing_with_forms(
             curves.push((BEAD.to_owned(), name.clone(), piece.clone()));
         }
     }
+    for form in forms {
+        let name = format!("punch {}", form.feature);
+        for piece in &form.curves {
+            curves.push((FORM.to_owned(), name.clone(), piece.clone()));
+        }
+    }
     let mut drawing = crate::exchange::sketch_drawing(
         curves
             .iter()
@@ -293,6 +317,9 @@ pub fn drawing_with_forms(
     }
     if !beads.is_empty() {
         names.push(BEAD);
+    }
+    if forms.iter().any(|f| !f.curves.is_empty()) {
+        names.push(FORM);
     }
     drawing.layers = names
         .into_iter()

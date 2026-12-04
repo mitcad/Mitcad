@@ -641,6 +641,59 @@ pub(super) fn concentric_dimension(
 /// `curves` as `sketch.offset` orders it (its first curve with a free end,
 /// else the first; forward when that end is its start or, in a closed
 /// chain, when it meets the next curve at its end): true for the left.
+/// An offset's pairs (source, result) in the order of the chain their
+/// sources make through shared end points, as the model's offset takes its
+/// `curves` (the chain in order; each curve's direction along it comes
+/// from its neighbours there): from a curve with a free end, else from the
+/// first, toward its end. The file lists them in its own order (mitcad#2899:
+/// an enclosure's outline listed out of chain order had one source run the
+/// wrong way, and its result was solved 2 mm away on the other side). Pairs
+/// whose sources are no single chain (a closed curve, a branch) keep the
+/// file's order.
+fn chain_ordered(s: &Sketch<'_>, pairs: Vec<(String, String)>) -> Vec<(String, String)> {
+    let ends: Option<Vec<(String, String)>> = pairs
+        .iter()
+        .map(|(p, _)| {
+            let e = s.entity(p).ok()?;
+            Some((
+                e["start"].as_str()?.to_owned(),
+                e["end"].as_str()?.to_owned(),
+            ))
+        })
+        .collect();
+    let Some(ends) = ends.filter(|_| pairs.len() > 2) else {
+        return pairs;
+    };
+    let degree = |q: &str| ends.iter().filter(|(a, b)| a == q || b == q).count();
+    let first = ends
+        .iter()
+        .position(|(a, b)| degree(a) == 1 || degree(b) == 1)
+        .unwrap_or(0);
+    let mut used = vec![false; ends.len()];
+    used[first] = true;
+    let mut order = vec![first];
+    let (s0, t0) = &ends[first];
+    let mut at = if degree(t0) == 1 && degree(s0) != 1 {
+        s0
+    } else {
+        t0
+    };
+    while order.len() < ends.len() {
+        let Some(i) = (0..ends.len()).find(|&i| !used[i] && (ends[i].0 == *at || ends[i].1 == *at))
+        else {
+            return pairs;
+        };
+        used[i] = true;
+        order.push(i);
+        at = if ends[i].0 == *at {
+            &ends[i].1
+        } else {
+            &ends[i].0
+        };
+    }
+    order.into_iter().map(|i| pairs[i].clone()).collect()
+}
+
 fn offset_left(s: &Sketch<'_>, pairs: &[(String, String)]) -> Result<bool, String> {
     let ends: Vec<Option<(String, String)>> = pairs
         .iter()
@@ -848,8 +901,15 @@ pub(super) fn offset(
             radius_gap(s, parent, child, Some(value.clone()), None, &mut g)?;
         }
     }
+    let pairs = chain_ordered(s, pairs);
     let left = offset_left(s, &pairs)?;
     let (curves, results): (Vec<String>, Vec<String>) = pairs.into_iter().unzip();
+    if crate::tracing() {
+        eprintln!(
+            "import:   offset {:?}: sources {curves:?}, results {results:?}, left {left}",
+            c.id
+        );
+    }
     g.offsets
         .push(json!({"curves": curves, "distance": value, "left": left,
                           "results": results}));

@@ -43,7 +43,7 @@ use mitcad_model::notice;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, ModelError};
 use mitcad_model_build::prelude::*;
-use mitcad_model_drawing::annotate::{turned, turned_with_view};
+use mitcad_model_drawing::annotate::{AnnotationColor, turned, turned_with_view};
 use mitcad_model_drawing::clip::{self, Band, ViewMap};
 use mitcad_model_drawing::compose::{
     self, Bounds, Composed, DetailMark, HoleInput, PlacedView, SectionMark, SheetContent,
@@ -385,6 +385,15 @@ named_enum! {
         // Weld symbols proposed from BUILD's joints (mitcad#2350,
         // `drawing_welds.rs`).
         "propose_drawing_welds" => ProposeWelds(Box<super::drawing_welds::ProposeWeldsCommand>),
+        // Section hatching per body (mitcad#3135, `drawing_hatches.rs`).
+        "edit_drawing_hatch" => EditHatch(Box<super::drawing_hatches::EditHatchCommand>),
+        // A sheet moved to another place in its drawing, as its tab is
+        // dragged (mitcad#3187).
+        "move_drawing_sheet" => MoveSheet {
+            drawing: String,
+            sheet: usize,
+            to: usize,
+        },
     }
 }
 
@@ -789,6 +798,14 @@ pub(super) fn view_key(tag: &str, shown: &[(BodyUid, u128, Transform)], spec: &V
             }
         }
     });
+    // The bodies a section leaves whole (mitcad#3135); nothing when it
+    // cuts them all, whose key stays as it was.
+    if !spec.uncut.is_empty() {
+        fp.str("uncut").u64(spec.uncut.len() as u64);
+        for i in &spec.uncut {
+            fp.u64(*i as u64);
+        }
+    }
     fp.u64(shown.len() as u64);
     for (body, version, t) in shown {
         fp.str(&body.to_string()).u128(*version);
@@ -1498,6 +1515,23 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             DrawingCommand::EditLine(c) => self.edit_drawing_line(*c),
             DrawingCommand::EditTitleBlock(c) => self.edit_drawing_title_block(*c),
             DrawingCommand::ProposeWelds(c) => self.propose_drawing_welds(*c),
+            DrawingCommand::EditHatch(c) => self.edit_drawing_hatch(*c),
+            // The whole sheet with its views, notes, template and title
+            // block; the other sheets keep their order around it. One
+            // undo step; the same place is no change and no step.
+            DrawingCommand::MoveSheet { drawing, sheet, to } => {
+                let old = self.find_drawing(&drawing)?.clone();
+                let count = old.sheets.len();
+                if let Some(missing) = [sheet, to].into_iter().find(|&i| i >= count) {
+                    return Err(ApiError(format!("{} has no sheet {missing}", old.name)));
+                }
+                let mut changed = old.clone();
+                let moved = changed.sheets.remove(sheet);
+                let label = format!("Move {} of {}", moved.name, old.name);
+                changed.sheets.insert(to, moved);
+                self.set_drawing(old.uid, label, changed)?;
+                Ok(json!({"drawing": old.uid, "sheet": to}))
+            }
         }
     }
 
@@ -1862,7 +1896,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 }
                 // A detail is projected in its own style, as the view it
                 // enlarges looks, and cut to its circle.
-                let spec = sheet.spec(view.id)?;
+                let mut spec = sheet.spec(view.id)?;
                 let style = sheet.style(view.id);
                 let (mut shown, gone) =
                     self.subject_shown(drawing.component, &sheet.subject(view.id))?;
@@ -1894,6 +1928,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         }
                     },
                 };
+                // A section (and its details and broken views) leaves
+                // whole the bodies not sectioned (mitcad#3135).
+                if spec.section.is_some() {
+                    spec.uncut = self.uncut_of(sheet, &shown);
+                }
                 let mut own: Vec<usize> = Vec::new();
                 for s in &shown {
                     let i = match out.shown.iter().position(|o| o == s) {
@@ -2070,6 +2109,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                         holes: None,
                         pens,
                         notes,
+                        // Given for the whole sheet below (mitcad#3135).
+                        cut_patterns: Vec::new(),
                     },
                     own,
                 ))
@@ -2085,6 +2126,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 }
             }
         }
+        // Each body's hatching, the same in every view of the sheet and
+        // apart from the bodies it touches (mitcad#3135).
+        self.hatch_sheet(sheet, &mut out);
         if tracing() {
             let (n, ms) = PROJECTIONS.with(std::cell::Cell::get);
             let projected = n - before.0;
@@ -2469,6 +2513,11 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     "annotations": sheet.annotations,
                     "views": current.views.iter().map(|v| view_json(&current, v)).collect::<Vec<_>>(),
                 });
+                // Its hatching per body and occurrence (mitcad#3135), when
+                // it chose any.
+                if !sheet.hatches.is_empty() {
+                    value["hatches"] = json!(sheet.hatches);
+                }
                 if si == query.sheet
                     && let Some(drawn) = &drawn
                 {
@@ -2562,6 +2611,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     if query.geometry {
                         value["groups"] = groups_json(&drawn.composed.sheet);
                         value["pens"] = pens_json();
+                        value["annotation_colors"] = annotation_colors_json();
                     }
                 }
                 value
@@ -3878,7 +3928,25 @@ pub(super) fn group_json(group: &Group) -> Value {
             }}),
         })
         .collect();
-    json!({"class": group.class, "id": group.id, "items": items})
+    let mut out = json!({"class": group.class, "id": group.id, "items": items});
+    // An annotation's own color (mitcad#3188): its lines, arrows and texts
+    // drawn in it, `#rrggbb`.
+    if let Some(color) = group.color {
+        out["color"] = json!(color.hex());
+    }
+    out
+}
+
+/// The colors a drawing annotation takes (mitcad#3188), in the panel's
+/// order: each one's name, its `#rrggbb` on the sheet and its color index
+/// in a DXF or DWG file.
+pub(super) fn annotation_colors_json() -> Value {
+    Value::Array(
+        AnnotationColor::ALL
+            .iter()
+            .map(|c| json!({"color": c.key(), "rgb": c.hex(), "index": c.index()}))
+            .collect(),
+    )
 }
 
 /// The largest of ISO 5455's scales at which a view's box takes at most

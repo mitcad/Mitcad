@@ -1,0 +1,71 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a stripe is under another one's ball (patches 0700, 1060 and
+1726) only where that ball's other contact lies inside its contact on that
+face (mitcad#3305).
+
+The case: a block of 60 by 40 by 25, a square notch of 4.8 by 4.8 and 12.5
+deep centred on the top's edge at +y (its side walls 2.4 long), and the
+top's outer loop rounded with 2.8 (the stress corpus' blocks with a
+square notch narrower than two radii and a constant radius, refused as
+"roundings intersect" or "fillet wider than the face"). It
+built with 2.4 and failed with anything over the side walls' length:
+"StripeEdgeInter : fillets have too big radiuses" between the rounding of
+the block's -x edge and that of the front edge's +x piece.
+
+The first deviation: 0700's JoinOverNarrowFaces dropped the notch's three
+stripes (its side and back edges) as under the front pieces' balls. The
+front pieces' analytic pieces have their contact on the top run on to the
+ends of the face (x from -30 to 30 at y = 17.2, 2.8 behind the front), and
+the notch's edges lie within that range, on the ball's side of the front
+face; edgesUnderBlend tested no more. But each piece's contact on the front
+face ends at the notch's side wall (x = 2.4 or -2.4): over the notch the
+ball touches no front face, and no ball rolls there. The join over the
+notch that would have made one blend of the two pieces never came either
+(no face of the notch holds both of its vertices: three walls), so each
+piece ended alone at the notch with its contact on the top still running
+over the notch to the block's far end, across the -x rounding's contact.
+
+- edgesUnderBlend (ChFi3d_Builder_Trim.cxx): a point counts as under the
+  blend only where the ball through it has its other contact inside that
+  contact's range (or at a junction of two pieces), not at or past its
+  end. The notch's stripes stay; with them the corners at the notch's
+  vertices are the usual two-blend corners (mitred), as with a radius up
+  to the walls' length. The result's volume is the mitred rounding's
+  exactly: 336.1534 mm3 taken with 2.8, 521.9513 with 3.5 (the sum of the
+  edges' sections times their lengths, less the four overlaps of the six
+  convex corners and plus the two of the reflex ones). The same test
+  serves PierceBlends (a narrow face poking through a blend), for
+  fillets of constant radius only; chamfers are not touched.
+
+Upstream: new (fixes Mitcad's patches 0700, 1060 and 1726).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3305.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+index afc1ee9e..3f2f8cd2 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+@@ -414,6 +414,21 @@ bool edgesUnderBlend(const TopOpeBRepDS_DataStructure&     DStr,
+             if (ballAt(DStr, FI, So, FN, Sn, RA, t, Pc, Po, Pn, tb))
+             {
+               found = gp_Vec(Pn, Q).Dot(gp_Vec(Pn, Pc)) >= -0.01 * RA * RA;
++              // (And the ball's other contact inside its contact on that
++              // face, not past its end: a piece whose contact on Fo runs on
++              // to the end of its face while the one on the other face
++              // ends where a notch cuts that face (a square notch's walls,
++              // the edges along them shorter than the radius) has no ball
++              // over the notch; those edges' own blends stay (mitcad#3305).)
++              const double an = std::min(FN.FirstParameter(), FN.LastParameter());
++              const double bn = std::max(FN.FirstParameter(), FN.LastParameter());
++              const occ::handle<Geom_Curve>& aLn = DStr.Curve(FN.LineIndex()).Curve();
++              const double aEndTol = 10. * Precision::Confusion();
++              const bool   aPast   = (tb < an || tb > bn || aLn->Value(an).Distance(Pn) <= aEndTol
++                                   || aLn->Value(bn).Distance(Pn) <= aEndTol)
++                                  && !(j > 1 && std::abs(tb - an) <= Precision::PConfusion())
++                                  && !(j < nbD && std::abs(tb - bn) <= Precision::PConfusion());
++              found = found && !aPast;
+             }
+             else
+             {

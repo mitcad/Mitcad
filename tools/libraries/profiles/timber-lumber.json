@@ -1,0 +1,60 @@
+{
+  "notes": [
+    "US dimensional lumber, surfaced dry (mitcad#3210): MitCad's own parts of the American Softwood Lumber Standard's sizes (Voluntary Product Standard PS 20), no supplier. A row is named and chosen by its nominal size in inches (2x4: thickness x width); its geometry is the minimum dressed dry size of PS 20's table of dimension lumber and boards (dry: 19 % moisture or less): nominal 1 dressed 3/4 in, 2 1-1/2, 3 2-1/2, 4 3-1/2, 6 5-1/2, 8 7-1/4, 10 9-1/4, 12 11-1/4, 14 13-1/4. Thus a 2x4 is 1-1/2 x 3-1/2 in (38.1 x 88.9 mm). The sizes are written in inches and stored in mm (25.4 mm per inch).",
+    "The 6x6 is a timber (5 in and thicker), dressed 1/2 in under its nominal size as PS 20 gives it.",
+    "Species: spruce (the spruce-pine-fir framing species group), 450 kg/m3, the density the metric families give spruce.",
+    "Stock lengths: 8 to 20 ft in steps of 2 ft (2438.4 to 6096 mm); any length up to 24 ft (7315.2 mm) can be typed.",
+    "PS 20 gives the minimum dressed sizes, not a plus or minus tolerance: the rows have none."
+  ],
+  "categories": [{"id": "dimensional-lumber", "name": "Dimensional lumber (inch)"}],
+  "parts": [
+    {
+      "id": "lumber-dimensional",
+      "name": "Dimensional lumber (inch)",
+      "category": "dimensional-lumber",
+      "make": "model",
+      "data_source": "the minimum dressed dry sizes of the American Softwood Lumber Standard (PS 20) for nominal inch sizes",
+      "designation": "Lumber {Size} L={L}",
+      "description": "Surfaced dry softwood lumber in the US nominal sizes 1x2 to 6x6 (2x4, 2x6, 4x4 and the others), modelled at the actual dressed size: a 2x4 is 1-1/2 x 3-1/2 in.",
+      "keywords": ["lumber", "timber", "dimensional", "dimension lumber", "nominal", "inch", "imperial", "framing",
+                   "stud", "joist", "rafter", "board", "post", "spruce", "SPF", "S4S", "2x4", "2x6", "2x8",
+                   "2x10", "2x12", "4x4", "1x4"],
+      "license": "MIT",
+      "dimensions": {
+        "shape": "board",
+        "width": "W",
+        "thickness": "T",
+        "length": "L",
+        "parameters": {"W": 88.9, "T": 38.1, "L": 2438.4}
+      },
+      "default": "2x4",
+      "sizes": {
+        "unit": "in",
+        "dressed": {"1": "3/4", "2": "1-1/2", "3": "2-1/2", "4": "3-1/2", "6": "5-1/2", "8": "7-1/4",
+                    "10": "9-1/4", "12": "11-1/4", "14": "13-1/4"},
+        "species": {"spruce": 450},
+        "species_default": "spruce",
+        "rows": [
+          {"thickness": "1", "widths": ["2", "3", "4", "6", "8", "10", "12"]},
+          {"thickness": "2", "widths": ["2", "3", "4", "6", "8", "10", "12"]},
+          {"thickness": "2", "widths": ["14"], "availability": "less common"},
+          {"thickness": "4", "widths": ["4", "6"]},
+          {"thickness": "4", "widths": ["8", "10", "12"], "availability": "less common"},
+          {"thickness": "6", "widths": ["6"]}
+        ]
+      },
+      "appearance": {
+        "id": "lumber-dimensional", "name": "Dimensional lumber", "based_on": "wood_maple",
+        "base_color": [0.86, 0.74, 0.55], "roughness": 0.7, "texture": "grain", "size": [60, 600]
+      },
+      "build": {
+        "role": "profile",
+        "kind": "timber",
+        "material": {"species": "spruce", "finish": "dimensioned", "grade": "", "density": 450, "moisture": 19},
+        "availability": "standard",
+        "length": {"parameter": "L", "min": 100, "max": 7315.2, "default": 2438.4,
+                   "stock": [2438.4, 3048, 3657.6, 4267.2, 4876.8, 5486.4, 6096]}
+      }
+    }
+  ]
+}

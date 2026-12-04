@@ -16,6 +16,7 @@
 #include <QItemSelectionModel>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QList>
 #include <QListView>
 #include <QtLogging>
 #include <QPointer>
@@ -228,7 +229,17 @@ void prepareProgressDialog(QProgressDialog* dialog) {
 #endif
 }
 
-QAction* execMenu(QMenu* menu, const QPoint& position) {
+namespace {
+
+// The menus execMenu shows now, the innermost last (mitcad#3341).
+QList<QPointer<QMenu>>& shownMenus() {
+  static QList<QPointer<QMenu>> menus;
+  return menus;
+}
+
+constexpr const char* kMenuReleased = "mitcadMenuReleased";
+
+QAction* presentMenu(QMenu* menu, const QPoint& position) {
 #ifdef MITCAD_MACOS_NATIVE_UI
   if (nativeDialogsActive()) {
     for (QWidget* parent = menu->parentWidget(); parent != nullptr; parent = parent->parentWidget()) {
@@ -240,6 +251,52 @@ QAction* execMenu(QMenu* menu, const QPoint& position) {
   }
 #endif
   return menu->exec(position);
+}
+
+} // namespace
+
+QAction* execMenu(QMenu* menu, const QPoint& position) {
+  if (menu == nullptr) return nullptr;
+  const QPointer<QMenu> shown = menu;
+  menu->setProperty(kMenuReleased, QVariant());
+  shownMenus().append(shown);
+  QAction* chosen = presentMenu(menu, position);
+  shownMenus().removeIf([menu](const QPointer<QMenu>& entry) { return entry.isNull() || entry.data() == menu; });
+  if (!shown || shown->property(kMenuReleased).toBool()) return nullptr;
+  return chosen;
+}
+
+void releaseMenusOf(QWidget* owner, const QString& why, bool ownerGoes) {
+  if (owner == nullptr) return;
+  // A copy: closing a menu can end another one's loop. The innermost first.
+  const QList<QPointer<QMenu>> menus = shownMenus();
+  for (auto it = menus.crbegin(); it != menus.crend(); ++it) {
+    QMenu* menu = it->data();
+    // One closed with the Start page's design still belongs to the window,
+    // which may go before the menu's loop has ended.
+    const bool released = menu != nullptr && menu->property(kMenuReleased).toBool();
+    if (menu == nullptr || (released && !ownerGoes)) continue;
+    bool owned = false;
+    for (QWidget* up = menu->parentWidget(); up != nullptr && !owned; up = up->parentWidget()) owned = up == owner;
+    if (!owned) continue;
+    if (!released) {
+      menu->setProperty(kMenuReleased, true);
+      // Closed: its loop ends, its open submenu closes with it.
+      menu->close();
+      qInfo().noquote() << QStringLiteral("Context menu closed: %1").arg(why);
+    }
+    if (ownerGoes) {
+      const auto actions = menu->findChildren<QAction*>();
+      for (QAction* action : actions) action->setEnabled(false);
+      // No longer a child of the owner, whose children go with it: the
+      // presenter still owns it.
+      menu->setParent(nullptr, menu->windowFlags());
+    }
+  }
+}
+
+bool menuReleased(const QMenu* menu) {
+  return menu != nullptr && menu->property(kMenuReleased).toBool();
 }
 
 QString dialogText(QWidget* parent, const QString& title, const QString& label,

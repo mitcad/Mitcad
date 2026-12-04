@@ -13,6 +13,7 @@
 #include "Commands.hpp"
 
 #include <exception>
+#include <optional>
 #include <utility>
 
 #include <QColor>
@@ -27,6 +28,7 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../sketch/SketchController.hpp"
+#include "../sketch/SketchOrigin.hpp"
 #include "../sketch/SketchSurface.hpp"
 #include "CommandSupport.hpp"
 
@@ -36,6 +38,11 @@ namespace {
 const QString kSketch = QStringLiteral("sketch");
 const QString kPlane = QStringLiteral("plane");
 const QString kFlip = QStringLiteral("flip");
+// The origin chosen on the plane (mitcad#3204): a picked point, or the
+// planar face's center; the sketch's plane as loaded, kept in the state.
+const QString kOrigin = QStringLiteral("origin");
+const QString kFaceCenter = QStringLiteral("face_center");
+const QString kLoadedPlane = QStringLiteral("loaded_plane");
 
 // The placement's values: input id (the command's field) and its kind.
 struct PlacementValue {
@@ -75,6 +82,23 @@ QJsonValue planeRef(const SelectionItem& item, const CommandContext& context) {
 bool developedPick(const CommandState& s) {
   const Selection& planes = s.items(kPlane);
   return !planes.isEmpty() && sketch::isDevelopedFace(planes.first());
+}
+
+// Whether the sketch is to lie on a planar face, which has a center for
+// its origin (mitcad#3204): the face picked, or without a pick the face it
+// lies on.
+bool onPlanarFace(const CommandState& s) {
+  const Selection& planes = s.items(kPlane);
+  if (!planes.isEmpty()) {
+    return planes.first().kind == SelectKind::Face && cmd::isPlanar(planes.first());
+  }
+  const QJsonObject plane = s.object(kLoadedPlane).value(kPlane).toObject();
+  return plane.contains(QStringLiteral("face")) && !plane.contains(QStringLiteral("developed"));
+}
+
+// The face's center chosen for the origin, where the plane has one.
+bool faceCenterChosen(const CommandState& s) {
+  return onPlanarFace(s) && s.checked(kFaceCenter);
 }
 
 // The sketch the panel moves.
@@ -122,6 +146,12 @@ void loadSketch(CommandState& s, const CommandContext& context) {
     }
   }
   s.setChecked(kFlip, placement.value(kFlip).toBool());
+  // Its plane, and the origin chosen on it (mitcad#3204).
+  s.setObject(kLoadedPlane, QJsonObject{{kPlane, def.value(kPlane)}});
+  const QJsonValue origin = def.value(kOrigin);
+  s.setChecked(kFaceCenter, sketch::isFaceCenterOrigin(origin));
+  const std::optional<SelectionItem> point = sketch::originItem(origin);
+  s.setItems(kOrigin, point ? Selection{*point} : Selection{});
 }
 
 // "(x, y, z)" of a JSON vector.
@@ -156,6 +186,20 @@ void registerSketchPlaneCommands(CommandRegistry& registry, sketch::SketchContro
                                "the sketch"))
       .withAccepts([](const SelectionItem& item) { return cmd::isPlanar(item) || sketch::isDevelopedFace(item); });
   planeInput.emptyShows = [](const CommandState&) { return std::make_pair(QObject::tr("Same Plane"), QColor()); };
+  // Another plane takes its origin anew (mitcad#3204): the point picked
+  // for the old one goes.
+  planeInput.withOnPick([](const SelectionItem&, CommandState& s, const CommandContext&) { s.setItems(kOrigin, {}); });
+  // The origin on the plane (mitcad#3204): a vertex, an edge's center or a
+  // construction point; empty, the plane's own.
+  InputDef originInput = selectionInput(kOrigin, QObject::tr("Origin"),
+                                        SelectKind::Vertex | SelectKind::Edge | SelectKind::Point, 0, 1);
+  originInput
+      .withTooltip(QObject::tr("A vertex, an edge's center or a construction point; empty, the plane's own origin"))
+      .withAccepts([](const SelectionItem& item) { return sketch::isOriginPick(item); })
+      .withVisible([](const CommandState& s) { return !developedPick(s) && !faceCenterChosen(s); });
+  originInput.emptyShows = [](const CommandState&) {
+    return std::make_pair(QObject::tr("Plane Origin"), QColor());
+  };
   def.inputs = {
       // In the sketch being edited it is that sketch, not pickable (a
       // browser or timeline pick would move another one).
@@ -166,6 +210,12 @@ void registerSketchPlaneCommands(CommandRegistry& registry, sketch::SketchContro
             loadSketch(s, context);
           }),
       planeInput,
+      // The origin on a planar face at its center, else at a point picked
+      // (mitcad#3204); neither on a curved face, whose development sets it.
+      checkInput(kFaceCenter, QObject::tr("Face Center"))
+          .withTooltip(QObject::tr("Puts the sketch's origin at the center of the planar face"))
+          .withVisible([](const CommandState& s) { return !developedPick(s) && onPlanarFace(s); }),
+      originInput,
       // None of them on a curved face (mitcad#1768): the sketch lies in its
       // developed coordinates there.
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
@@ -223,6 +273,16 @@ void registerSketchPlaneCommands(CommandRegistry& registry, sketch::SketchContro
         command.insert(id, s.expression(id));
       }
       command.insert(kFlip, s.checked(kFlip));
+      // The origin chosen on the plane (mitcad#3204): the face's center, a
+      // point, or the plane's own ("plane").
+      const Selection& origin = s.items(kOrigin);
+      if (faceCenterChosen(s)) {
+        command.insert(kOrigin, sketch::faceCenterOrigin());
+      } else if (!origin.isEmpty() && !sketch::originRef(origin.first()).isNull()) {
+        command.insert(kOrigin, sketch::originRef(origin.first()));
+      } else {
+        command.insert(kOrigin, kPlane);
+      }
     }
     return Built::of(command);
   };
@@ -243,6 +303,12 @@ void registerSketchPlaneCommands(CommandRegistry& registry, sketch::SketchContro
     text += QStringLiteral(", ") + values.join(QStringLiteral(", "));
     if (s.checked(kFlip)) {
       text += QStringLiteral(", flipped");
+    }
+    // The origin chosen on the plane (mitcad#3204).
+    if (faceCenterChosen(s)) {
+      text += QStringLiteral(", origin at the face's center");
+    } else if (!s.items(kOrigin).isEmpty()) {
+      text += QStringLiteral(", origin at %1").arg(s.items(kOrigin).first().logDescription());
     }
     try {
       const QJsonObject frame =

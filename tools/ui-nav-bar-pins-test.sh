@@ -7,8 +7,9 @@
 # Any command pinned to the navigation bar (mitcad#1589, GitHub
 # mitcad/Mitcad#224) through the real UI, in the Floating and then the
 # Docked layout, each with settings of its own:
-#   1. The bar has Edit Parameters pinned by default, after its separator;
-#      the preference (navigationBarPins) is not written yet.
+#   1. The bar has Edit Parameters and Turntable after it pinned by default
+#      (mitcad#3249), after its separator; the preference
+#      (navigationBarPins) is not written yet.
 #   2. Measure, a button of SOLID > INSPECT, is pinned from the ⋮ of its
 #      row in the INSPECT menu: the row's menu has Pin to Toolbar
 #      (unavailable: Measure has its button), Pin to Navigation Bar and
@@ -23,9 +24,10 @@
 #      Measure; then Unpin from Navigation Bar: the bar without it, its row
 #      in the INSPECT menu offering Pin to Navigation Bar again.
 #   7. Edit Parameters unpinned from its row in the MANAGE > PARAMETERS
-#      menu (mitcad#1975: its home on the Manage tab): the bar without
-#      pins (and its separator), saved as an empty value; pinned again from
-#      the same row.
+#      menu (mitcad#1975: its home on the Manage tab) and Turntable from
+#      its button's right-click: the bar without pins (and its separator),
+#      saved as an empty value; Edit Parameters pinned again from the same
+#      row; restarted, Turntable stays unpinned.
 # The Windows counterpart is tools/ui-windows-nav-bar-pins-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -78,12 +80,18 @@ round() {
   export XDG_CONFIG_HOME=$UI_SETTINGS_ROOT/$layout
   mkdir -p "$XDG_CONFIG_HOME"
 
-  # 1. Edit Parameters pinned by default.
+  # 1. Edit Parameters and Turntable pinned by default.
   ui_start_app --chrome="$layout"
   wide
   ui_expect_log "Navigation bar shown ($place) at " "$layout: the navigation bar is shown ($place)"
-  ui_expect_log "Navigation bar pinned: solid.parameters" "$layout: Edit Parameters pinned by default"
+  ui_expect_log "Navigation bar pinned: solid.parameters, view.turntable" \
+    "$layout: Edit Parameters and Turntable pinned by default"
   ui_expect_log "Navigation bar Edit Parameters at " "$layout: Edit Parameters on the bar"
+  ui_expect_log "Navigation bar Turntable at " "$layout: Turntable on the bar"
+  ui_sync
+  [ "$(x_of "Navigation bar Edit Parameters")" -lt "$(x_of "Navigation bar Turntable")" ] ||
+    ui_fail "$layout: Turntable not right of Edit Parameters"
+  echo "ok   $layout: Turntable after Edit Parameters"
   pins_saved "<none>" "$layout: the default is not written"
 
   # 2. Measure pinned from its row in SOLID > INSPECT.
@@ -95,7 +103,8 @@ round() {
   row_menu "SOLID/INSPECT" inspect.measure "Pin to Navigation Bar" \
     "Pin to Toolbar | Pin to Navigation Bar | Change Keyboard Shortcut…"
   ui_expect_new "Pinned to navigation bar: Measure" "$layout: Measure pinned"
-  ui_expect_new "Navigation bar pinned: solid.parameters, inspect.measure" "$layout: Measure after Edit Parameters"
+  ui_expect_new "Navigation bar pinned: solid.parameters, view.turntable, inspect.measure" \
+    "$layout: Measure after Edit Parameters and Turntable"
   ui_sync
   ui_expect_new "Navigation bar Measure at " "$layout: Measure's button on the bar"
   [ "$(x_of "Navigation bar Edit Parameters")" -lt "$(x_of "Navigation bar Measure")" ] ||
@@ -103,7 +112,7 @@ round() {
   grep "^Navigation bar tooltips: " "$UI_LOG" | tail -1 | grep -qF "| Measure: Distances, angles" ||
     ui_fail "$layout: Measure's tooltip is not the command's: $(grep "^Navigation bar tooltips: " "$UI_LOG" | tail -1)"
   echo "ok   $layout: Measure's tooltip is the command's"
-  pins_saved "solid.parameters,inspect.measure" "$layout: saved"
+  pins_saved "solid.parameters,view.turntable,inspect.measure" "$layout: saved"
 
   # 3. Measure from the bar in the BUILD workspace.
   ui_mark
@@ -122,9 +131,10 @@ round() {
   ui_mark
   ui_step "drag Measure before Edit Parameters" \
     ui_drag_logged "Navigation bar Measure" "Navigation bar Edit Parameters" -12
-  ui_expect_new "Navigation bar pinned order: Measure, Edit Parameters" "$layout: Measure dragged first"
-  ui_expect_new "Navigation bar pinned: inspect.measure, solid.parameters" "$layout: the bar in the new order"
-  pins_saved "inspect.measure,solid.parameters" "$layout: the new order saved"
+  ui_expect_new "Navigation bar pinned order: Measure, Edit Parameters, Turntable" "$layout: Measure dragged first"
+  ui_expect_new "Navigation bar pinned: inspect.measure, solid.parameters, view.turntable" \
+    "$layout: the bar in the new order"
+  pins_saved "inspect.measure,solid.parameters,view.turntable" "$layout: the new order saved"
   tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Command Measure started" && ui_fail "$layout: the drag started Measure"
   echo "ok   $layout: the drag started no command"
   ui_crashed && ui_fail "$layout: the application crashed"
@@ -133,7 +143,8 @@ round() {
   # 5. Restarted with the same settings.
   ui_start_app --chrome="$layout"
   wide
-  ui_expect_log "Navigation bar pinned: inspect.measure, solid.parameters" "$layout: the pins read back after a restart"
+  ui_expect_log "Navigation bar pinned: inspect.measure, solid.parameters, view.turntable" \
+    "$layout: the pins read back after a restart"
   ui_expect_log "Navigation bar Measure at " "$layout: Measure on the bar after a restart"
   ui_sync
   [ "$(x_of "Navigation bar Measure")" -lt "$(x_of "Navigation bar Edit Parameters")" ] ||
@@ -157,8 +168,8 @@ round() {
   ui_expect_new "Navigation bar menu entry Unpin from Navigation Bar at" "its Unpin from Navigation Bar"
   ui_step "Unpin from Navigation Bar"      ui_click_logged "Navigation bar menu entry Unpin from Navigation Bar"
   ui_expect_new "Unpinned from navigation bar: Measure" "$layout: Measure unpinned"
-  ui_expect_new "Navigation bar pinned: solid.parameters" "$layout: Edit Parameters left"
-  pins_saved "solid.parameters" "$layout: Measure no longer saved"
+  ui_expect_new "Navigation bar pinned: solid.parameters, view.turntable" "$layout: Edit Parameters and Turntable left"
+  pins_saved "solid.parameters,view.turntable" "$layout: Measure no longer saved"
   ui_sync
   tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Navigation bar Measure at " &&
     ui_fail "$layout: Measure still on the bar"
@@ -187,12 +198,26 @@ round() {
   row_menu "MANAGE/PARAMETERS" solid.parameters "Unpin from Navigation Bar" \
     "Pin to Toolbar | Unpin from Navigation Bar | Change Keyboard Shortcut…"
   ui_expect_new "Unpinned from navigation bar: Edit Parameters" "$layout: Edit Parameters unpinned"
-  ui_expect_new "Navigation bar pinned: none" "$layout: no pins left"
-  pins_saved "" "$layout: an empty value, the default not back"
+  ui_expect_new "Navigation bar pinned: view.turntable" "$layout: Turntable left"
+  pins_saved "view.turntable" "$layout: Edit Parameters no longer saved"
   ui_sync
   tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Navigation bar Edit Parameters at " &&
     ui_fail "$layout: Edit Parameters still on the bar"
   echo "ok   $layout: Edit Parameters gone from the bar"
+  # Turntable (mitcad#3249) unpinned from its button's right-click.
+  ui_mark
+  ui_step "right-click Turntable (bar)"    ui_click_logged "Navigation bar Turntable" 3
+  ui_expect_new "Navigation bar menu view.turntable: Unpin from Navigation Bar | Change Keyboard Shortcut…" \
+    "$layout: Turntable's pinned button menu"
+  ui_expect_new "Navigation bar menu entry Unpin from Navigation Bar at" "its Unpin from Navigation Bar"
+  ui_step "Unpin from Navigation Bar"      ui_click_logged "Navigation bar menu entry Unpin from Navigation Bar"
+  ui_expect_new "Unpinned from navigation bar: Turntable" "$layout: Turntable unpinned"
+  ui_expect_new "Navigation bar pinned: none" "$layout: no pins left"
+  pins_saved "" "$layout: an empty value, the defaults not back"
+  ui_sync
+  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Navigation bar Turntable at " &&
+    ui_fail "$layout: Turntable still on the bar"
+  echo "ok   $layout: Turntable gone from the bar"
   ui_mark
   ui_step "open the PARAMETERS menu"       ui_click_logged "Ribbon MANAGE/PARAMETERS"
   row_menu "MANAGE/PARAMETERS" solid.parameters "Pin to Navigation Bar" \
@@ -202,6 +227,21 @@ round() {
   ui_sync
   ui_expect_new "Navigation bar Edit Parameters at " "$layout: its button"
   pins_saved "solid.parameters" "$layout: saved again"
+  ui_crashed && ui_fail "$layout: the application crashed"
+  ui_stop_app
+
+  # Restarted (a new log): Turntable's unpinning is remembered (mitcad#3249).
+  ui_start_app --chrome="$layout"
+  wide
+  ui_expect_log "Navigation bar pinned: solid.parameters" "$layout: Edit Parameters after a restart"
+  ui_expect_log "Navigation bar Edit Parameters at " "$layout: Edit Parameters on the bar after a restart"
+  ui_sync
+  grep -q "^Navigation bar pinned: solid.parameters, view.turntable" "$UI_LOG" &&
+    ui_fail "$layout: Turntable pinned again after a restart"
+  grep -q "^Navigation bar Turntable at " "$UI_LOG" &&
+    ui_fail "$layout: Turntable back on the bar after a restart"
+  echo "ok   $layout: Turntable stays unpinned after a restart"
+  pins_saved "solid.parameters" "$layout: still saved without Turntable"
   ui_crashed && ui_fail "$layout: the application crashed"
   ui_stop_app
 }

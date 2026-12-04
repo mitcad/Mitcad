@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The pattern the UI made (mitcad#3316, tools/ui-scripts/pattern-to-object.mitcad-ui): Body1 (top face at z = 10) along Z to Plane1 (z = 100), 5 elements, offset 10 mm: 80 mm in four steps of 20, the copies' centres at z = 25 ... 85. Plane1 moved to z = 150: the copies follow, 130 mm in four steps of 32.5."},
+  {"expect": {"query": {"query": "feature", "uid": "F4"}, "result": {
+    "type": "rectangular_pattern", "def": {"distance_type": "to_object"}}}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"body": "F4.b0", "center": [5, 5, 25]}},
+  {"expect": {"body": "F4.b3", "center": [5, 5, 85]}},
+  {"cmd": "edit_feature", "uid": "F3", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": 150}}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"body": "F4.b0", "center": [5, 5, 37.5]}},
+  {"expect": {"body": "F4.b3", "center": [5, 5, 135]}}
+]

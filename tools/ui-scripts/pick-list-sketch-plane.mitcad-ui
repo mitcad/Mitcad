@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: MIT
+# A plane chosen from the pick list while Create Sketch waits for one
+# (mitcad#3340, cloud report #1098) on pick-list-sketch-plane.json: Body1
+# (F1.b0) overlapping the origin planes and Plane1 (F2) inside it, seen
+# from the top, so that Plane1 and XY lie behind the body's top face. Every
+# press is made where the view draws XY ("Datum xy at"), over the top face.
+#   1. Create Sketch, a click there: the face in front takes the sketch, as
+#      before.
+#   2. Create Sketch, a press held there: the list names the top face,
+#      Plane1 and XY behind it; the XY row starts one sketch on XY, not
+#      refused for the face in front.
+#   3. The same with Plane1's row: one sketch on Plane1.
+#   4. The face's row: one sketch on the top face.
+#   5. Body1 Transparent: the XY row still starts one sketch on XY.
+#   6. Create 3D Sketch, Body1 still Transparent: the XY row starts one 3D
+#      sketch on XY.
+# Run by tools/ui-pick-list-sketch-plane-test.sh (Linux),
+# tools/ui-macos-pick-list-sketch-plane-test.sh (macOS) and
+# tools/ui-windows-pick-list-sketch-plane-test.ps1 (Windows), in the
+# Floating and the Docked layout.
+wait-idle
+command view.top
+command view.fit
+expect-model-bodies 1 32000
+wait-idle
+
+# 1. A click over XY picks the face in front of it, as before.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^Create Sketch picked 1 face$'
+wait-log '^Sketch started on [{]"body":"F1[.]b0","face":"F1:top"[}], origin ' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 2. The XY row, behind the opaque top face.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+mark
+hold-logged '^Datum xy at '
+wait-log '^Pick list at [0-9]+,[0-9]+: [0-9]+ items: face F1:top of F1[.]b0 \[Body1: Face\]; plane F2 \[Plane1\]; plane xy \[Origin: XY\]'
+wait-log '^Pick list row [0-9]+ plane xy \[Origin: XY\] at '
+screenshot '${MITCAD_TEST_WORK}/pick-list-sketch-plane-open.png'
+click-logged '^Pick list row [0-9]+ plane xy '
+wait-log '^Pick list chose plane xy '
+wait-log '^Sketch started on xy, origin ' 20
+expect-no-log '^Create Sketch: refused pick '
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 3. Plane1's row, also behind the face.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+mark
+hold-logged '^Datum xy at '
+wait-log '^Pick list row [0-9]+ plane F2 \[Plane1\] at '
+click-logged '^Pick list row [0-9]+ plane F2 '
+wait-log '^Pick list chose plane F2 '
+wait-log '^Sketch started on F2, origin ' 20
+expect-no-log '^Create Sketch: refused pick '
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. The face's own row: the sketch on the face.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+mark
+hold-logged '^Datum xy at '
+wait-log '^Pick list row [0-9]+ face F1:top of F1[.]b0 \[Body1: Face\] at '
+click-logged '^Pick list row [0-9]+ face F1:top of F1[.]b0 '
+wait-log '^Pick list chose face F1:top of F1[.]b0 '
+wait-log '^Sketch started on [{]"body":"F1[.]b0","face":"F1:top"[}], origin ' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 5. Body1 Transparent: the XY row through the see-through face.
+mark
+model-command '{"cmd":"set_body_transparent","uid":"F1.b0","transparent":true}'
+wait-log '^View transparent: 1 body$'
+wait-idle
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+mark
+hold-logged '^Datum xy at '
+wait-log '^Pick list row [0-9]+ plane xy \[Origin: XY\] at '
+screenshot '${MITCAD_TEST_WORK}/pick-list-sketch-plane-transparent.png'
+click-logged '^Pick list row [0-9]+ plane xy '
+wait-log '^Pick list chose plane xy '
+wait-log '^Sketch started on xy, origin ' 20
+expect-no-log '^Create Sketch: refused pick '
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 6. Create 3D Sketch, Body1 still Transparent: the XY row.
+mark
+command sketch.create_3d
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+mark
+hold-logged '^Datum xy at '
+wait-log '^Pick list row [0-9]+ plane xy \[Origin: XY\] at '
+click-logged '^Pick list row [0-9]+ plane xy '
+wait-log '^Pick list chose plane xy '
+wait-log '^3D sketch started on xy, origin ' 20
+expect-no-log '^Create Sketch: refused pick '
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-model-bodies 1 32000
+expect-never 'OCCT view event failed|Recompute failed'

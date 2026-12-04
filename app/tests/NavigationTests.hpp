@@ -20,6 +20,10 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
   NAV_CHECK(settings.turnStep == 15.0); // the arrow keys' step (mitcad#1211)
   NAV_CHECK(settings.orbitCenter == OrbitCenter::Model); // the orbit's center (mitcad#1791)
   NAV_CHECK(!settings.keepZoomOnFaces); // cube and face turns fit by default (mitcad#2684, mitcad#3096)
+  // View › Turntable: 30 degrees a second, a turn in 12 s (mitcad#3249).
+  NAV_CHECK(settings.turntableSpeed == 30.0 && kTurntableDefaultSpeed == 30.0);
+  NAV_CHECK(sanitizeTurntableSpeed(0.0) == 1.0 && sanitizeTurntableSpeed(1000.0) == 360.0 &&
+            sanitizeTurntableSpeed(45.0) == 45.0 && sanitizeTurntableSpeed(std::numeric_limits<double>::quiet_NaN()) == 30.0);
   NAV_CHECK(orbitCenterFromId(QStringLiteral("cursor")) == OrbitCenter::Cursor &&
             orbitCenterFromId(QStringLiteral("model")) == OrbitCenter::Model &&
             orbitCenterFromId(QStringLiteral("other")) == OrbitCenter::Model);
@@ -88,6 +92,69 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
             navigationScrollFollowsTable(NavigationScheme::Trackpad) &&
             navigationScrollFollowsTable(NavigationScheme::Custom) &&
             !navigationScrollFollowsTable(NavigationScheme::MiddlePan));
+  // The named presets' own schemes (mitcad#3138).
+  settings.scheme = NavigationScheme::MiddleOrbitShiftPan;
+  NAV_CHECK(navigationAction(settings, Input::MiddleButton, Qt::NoModifier) == Action::Orbit);
+  NAV_CHECK(navigationAction(settings, Input::MiddleButton, Qt::ShiftModifier) == Action::Pan);
+  NAV_CHECK(navigationAction(settings, Input::MiddleButton, Qt::ControlModifier) == Action::Zoom);
+  settings.scheme = NavigationScheme::MiddlePanCtrlShiftZoom;
+  NAV_CHECK(navigationAction(settings, Input::MiddleButton, Qt::NoModifier) == Action::Pan);
+  NAV_CHECK(navigationAction(settings, Input::MiddleButton, Qt::ShiftModifier) == Action::Orbit);
+  NAV_CHECK(navigationAction(settings, Input::MiddleButton, Qt::ControlModifier | Qt::ShiftModifier) == Action::Zoom);
+  NAV_CHECK(navigationAction(settings, Input::MiddleButton, Qt::ControlModifier) == Action::None);
+  settings.scheme = NavigationScheme::MiddleRightTapZoom;
+  NAV_CHECK(navigationAction(settings, Input::MiddleButton, Qt::NoModifier) == Action::Pan);
+  NAV_CHECK(navigationAction(settings, Input::MiddleRightButtons, Qt::NoModifier) == Action::Orbit);
+  NAV_CHECK(navigationAction(settings, Input::MiddleRightTap, Qt::NoModifier) == Action::Zoom);
+  NAV_CHECK(navigationAction(settings, Input::RightButton, Qt::NoModifier) == Action::None); // the menu's
+  NAV_CHECK(navigationAction(settings, Input::MiddleRightButtons, Qt::ShiftModifier) == Action::None);
+  settings.scheme = NavigationScheme::MiddleRightOrbit;
+  NAV_CHECK(navigationAction(settings, Input::MiddleRightButtons, Qt::NoModifier) == Action::Orbit);
+  NAV_CHECK(navigationAction(settings, Input::MiddleRightTap, Qt::NoModifier) == Action::None);
+  // The middle and the right button's rows: without keys only; no earlier
+  // scheme binds them.
+  NAV_CHECK(navigationBindingAllowed({Input::MiddleRightButtons, Qt::NoModifier, false, Action::Orbit}));
+  NAV_CHECK(navigationBindingAllowed({Input::MiddleRightTap, Qt::NoModifier, false, Action::Zoom}));
+  NAV_CHECK(!navigationBindingAllowed({Input::MiddleRightButtons, Qt::ControlModifier, false, Action::Orbit}));
+  NAV_CHECK(!navigationBindingAllowed({Input::MiddleRightTap, Qt::NoModifier, true, Action::Zoom}));
+  for (const auto scheme : {NavigationScheme::MiddlePan, NavigationScheme::AltButtons, NavigationScheme::MiddlePanF4,
+                            NavigationScheme::MiddleOrbit, NavigationScheme::RightOrbit, NavigationScheme::Trackpad,
+                            NavigationScheme::TrackpadShift, NavigationScheme::PointerMove}) {
+    for (const NavigationBinding& binding : navigationBindings(scheme)) {
+      if (navigationInputIsChord(binding.input)) {
+        NAV_CHECK(binding.action == Action::None);
+      }
+    }
+  }
+  // The presets: SW and I are earlier schemes, the others their own; only
+  // F's double-click fits; the middle click's actions.
+  {
+    NavigationSettings named;
+    for (const NavigationPresetSpec& spec : kNavigationPresets) {
+      NAV_CHECK(navigationPresetFromId(QLatin1String(spec.id)) == spec.preset);
+      named.scheme = spec.scheme;
+      named.preset = spec.preset;
+      NAV_CHECK(navigationPresetInEffect(named) == spec.preset);
+      NAV_CHECK(navigationMiddleDoubleClickFits(named) == (spec.preset == NavigationPreset::F));
+      NAV_CHECK(navigationAction(named, Input::LeftButton, Qt::NoModifier) == Action::None);
+    }
+    NAV_CHECK(navigationPresetFromId(QStringLiteral("other")) == NavigationPreset::None);
+    named.scheme = NavigationScheme::MiddleOrbit;
+    named.preset = NavigationPreset::Sw;
+    NAV_CHECK(navigationMiddleClick(named) == MiddleClickAction::OrbitCenter);
+    named.preset = NavigationPreset::None; // the same scheme by its own name
+    NAV_CHECK(navigationMiddleClick(named) == MiddleClickAction::None && !navigationMiddleDoubleClickFits(named));
+    named.preset = NavigationPreset::Ca; // a preset of another scheme: none
+    NAV_CHECK(navigationPresetInEffect(named) == NavigationPreset::None);
+    named.scheme = NavigationScheme::MiddleRightTapZoom;
+    named.preset = NavigationPreset::None; // a preset's own scheme stands for it
+    NAV_CHECK(navigationPresetInEffect(named) == NavigationPreset::Ca);
+    NAV_CHECK(navigationMiddleClick(named) == MiddleClickAction::CenterAndOrbitCenter);
+    named.scheme = NavigationScheme::MiddleRightOrbit;
+    NAV_CHECK(navigationMiddleClick(named) == MiddleClickAction::Center);
+    named.scheme = NavigationScheme::Custom;
+    NAV_CHECK(navigationPresetInEffect(named) == NavigationPreset::None);
+  }
   NAV_CHECK(!navigationBindingAllowed({Input::PointerMove, Qt::NoModifier, false, Action::Pan}));
   NAV_CHECK(!navigationBindingAllowed({Input::PointerMove, Qt::ShiftModifier, true, Action::Pan}));
   NAV_CHECK(navigationBindingAllowed({Input::PointerMove, Qt::ControlModifier, false, Action::Orbit}));
@@ -95,7 +162,9 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
   // The editable canonical table is unique and never exposes left selection
   // drags or the orientation cube's private synthetic flags as navigation.
   auto custom = navigationBindings(NavigationScheme::Trackpad);
-  NAV_CHECK(custom.size() == 41); // five inputs with each set of keys, and F4 + left
+  // Five inputs with each set of keys, F4 + left, and the middle and the
+  // right button together twice (mitcad#3138).
+  NAV_CHECK(custom.size() == 43);
   for (qsizetype i = 0; i < custom.size(); ++i) {
     for (qsizetype j = i + 1; j < custom.size(); ++j) {
       NAV_CHECK(custom[i].input != custom[j].input || custom[i].modifiers != custom[j].modifiers ||
@@ -169,6 +238,26 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
     NAV_CHECK(!reopened.customBindings.isEmpty());
     NAV_CHECK(navigationAction(reopened, Input::MiddleButton, Qt::NoModifier) == Action::Pan);
   }
+  // A named preset survives a restart while its scheme is the one chosen
+  // (mitcad#3138); its scheme chosen by name forgets it.
+  {
+    QSettings store(path, QSettings::IniFormat);
+    NavigationSettings named;
+    named.scheme = NavigationScheme::MiddleOrbit;
+    named.preset = NavigationPreset::Sw;
+    saveNavigationDetails(store, named);
+    NAV_CHECK(store.value(QStringLiteral("view/navigationPreset")).toString() == QStringLiteral("sw"));
+    NavigationSettings reopened;
+    reopened.scheme = NavigationScheme::MiddleOrbit;
+    loadNavigationDetails(store, reopened);
+    NAV_CHECK(reopened.preset == NavigationPreset::Sw);
+    reopened.scheme = NavigationScheme::MiddlePan; // another scheme saved by a later version's list
+    loadNavigationDetails(store, reopened);
+    NAV_CHECK(reopened.preset == NavigationPreset::None);
+    named.preset = NavigationPreset::None;
+    saveNavigationDetails(store, named);
+    NAV_CHECK(!store.contains(QStringLiteral("view/navigationPreset")));
+  }
   {
     QSettings store(path, QSettings::IniFormat);
     settings.orbitSpeed = 0.5;
@@ -180,6 +269,7 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
     settings.reversePanVertical = true; // mitcad#1873
     settings.reverseScrollOrbit = true;
     settings.keepZoomOnFaces = true; // mitcad#2684
+    settings.turntableSpeed = 90.0; // mitcad#3249
     saveNavigationDetails(store, settings);
     store.sync();
     NAV_CHECK(store.status() == QSettings::NoError);
@@ -204,6 +294,13 @@ inline void navigationSettingsTests(void (*verify)(bool, const char*, int)) {
               !store.value(QStringLiteral("view/reversePanHorizontal")).toBool());
     NAV_CHECK(scrollDragDelta(loaded, Action::Pan, QPointF(2.0, 4.0)) == QPointF(2.0, -4.0));
     NAV_CHECK(loaded.keepZoomOnFaces && store.value(QStringLiteral("view/keepZoomOnFaces")).toBool());
+    NAV_CHECK(loaded.turntableSpeed == 90.0 && store.value(QStringLiteral("view/turntableSpeed")).toDouble() == 90.0);
+    store.setValue(QStringLiteral("view/turntableSpeed"), QStringLiteral("invalid"));
+    loadNavigationDetails(store, loaded);
+    NAV_CHECK(loaded.turntableSpeed == 30.0); // no number: the default
+    store.setValue(QStringLiteral("view/turntableSpeed"), 5000.0);
+    loadNavigationDetails(store, loaded);
+    NAV_CHECK(loaded.turntableSpeed == 360.0); // clamped
     store.setValue(QStringLiteral("view/orbitCenter"), QStringLiteral("invalid"));
     store.setValue(QStringLiteral("view/orbitSpeed"), QStringLiteral("invalid"));
     store.setValue(QStringLiteral("view/panSpeed"), -100.0);

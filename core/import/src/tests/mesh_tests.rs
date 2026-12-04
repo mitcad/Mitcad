@@ -366,6 +366,15 @@ fn a_step_that_moved_a_mesh_body_is_a_move_of_it() {
     let step = &report.items[1];
     assert_eq!(step.outcome, Outcome::Parametric, "{text}");
     assert_eq!(step.input_provenance, Some(InputProvenance::Read), "{text}");
+    // Taken as the file stores it: the history's states hold no mesh
+    // bodies, so none checks it (the backplate's move was refused by the
+    // next state, which could not show it).
+    assert!(
+        step.note
+            .as_deref()
+            .is_some_and(|n| n.contains("no mesh bodies to check it against")),
+        "{text}"
+    );
     assert_eq!(step.features.len(), 1, "{text}");
     let uid: FeatureUid = step.features[0].parse().unwrap();
     match &doc.feature(uid).unwrap().def {

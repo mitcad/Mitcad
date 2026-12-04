@@ -837,9 +837,10 @@ fn corners(pieces: &[Piece]) -> Vec<LoopCorner> {
 }
 
 /// A curve between parameters `t0 < t1` of its own (a closed curve, which
-/// has no corners, whole).
-fn restricted(curve: &Curve2, t0: f64, t1: f64) -> Curve2 {
-    match curve {
+/// has no corners, whole). None for a spline's piece that is empty once
+/// its ends snap to its knots (mitcad#3402).
+fn restricted(curve: &Curve2, t0: f64, t1: f64) -> Option<Curve2> {
+    Some(match curve {
         Curve2::Line { .. } => Curve2::Line {
             a: curve.point(t0),
             b: curve.point(t1),
@@ -864,9 +865,9 @@ fn restricted(curve: &Curve2, t0: f64, t1: f64) -> Curve2 {
             start: t0,
             end: t1,
         },
-        Curve2::Nurbs(n) => Curve2::Nurbs(n.piece(t0, t1)),
+        Curve2::Nurbs(n) => Curve2::Nurbs(n.piece(t0, t1)?),
         Curve2::Circle { .. } | Curve2::Ellipse { .. } => curve.clone(),
-    }
+    })
 }
 
 /// Where a chamfer `c` long cuts a curve of the loop that meets a corner
@@ -1024,7 +1025,8 @@ fn chamfered(outline: &Outline, c: f64, size: (f64, f64)) -> Result<Outline, Str
             if t1 - t0 <= 1e-9 * (hi - lo) {
                 return Err(nothing_left(false));
             }
-            out.push((restricted(&piece.0, t0, t1), piece.1));
+            let rest = restricted(&piece.0, t0, t1).ok_or_else(|| nothing_left(false))?;
+            out.push((rest, piece.1));
         }
         if let Some(cut) = &follows[i] {
             out.push(cut.clone());

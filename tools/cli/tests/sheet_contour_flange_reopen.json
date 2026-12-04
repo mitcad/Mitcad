@@ -1,0 +1,7 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. sheet_contour_flange.json saved and opened again (mitcad#3127): the contour flange on the plate's edge recomputes with its last definition, the two-line section (its last line 20) between the offsets 4 and 6, and its Flat Pattern; the standalone contour beside it."},
+  {"expect":{"feature":"F5","status":"ok","body":"F3.b0","volume":3112.115008234622,"min":[-30,0,-3],"max":[25,20,20]}},
+  {"expect":{"body":"F3.b0","center":[-4.577996767078621,10.325217739561865,3.6222882316900606],"tolerance":1e-4}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1018.522113490002,"bends":[{"bend":{"feature":"F5","slot":0}},{"bend":{"feature":"F5","slot":1}}]}}},
+  {"expect":{"feature":"F6","status":"ok","bodies":2}}
+]

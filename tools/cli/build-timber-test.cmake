@@ -178,6 +178,38 @@ expect_field(timber-planed "0.5" rows 18x45 tolerance thickness 1)
 expect_field(timber-dimensioned "pine" rows 20x95 material species)
 expect_field(timber-dimensioned "less common" rows 48x248 availability)
 expect_field(timber-dimensioned "standard" rows 42x66 availability)
+# US dimensional lumber (mitcad#3210): 21 nominal sizes, 4 less common,
+# each row named by its nominal size and sized at PS 20's dressed dry size
+# (2x4: 1-1/2 x 3-1/2 in, 38.1 x 88.9 mm); the nominal in mm with its name.
+component_index(lumber-dimensional index)
+string(JSON category GET "${manifest}" components ${index} category)
+same("${category}" "dimensional-lumber" "lumber-dimensional: its category")
+string(JSON rows LENGTH "${manifest}" components ${index} build rows)
+same("${rows}" "21" "lumber-dimensional: its sizes")
+expect_field(lumber-dimensional "timber" kind)
+expect_field(lumber-dimensional "profile" role)
+expect_field(lumber-dimensional "dimensioned" material finish)
+foreach(entry IN ITEMS "1x4|19.05|88.9|25.4|101.6" "2x4|38.1|88.9|50.8|101.6" "2x6|38.1|139.7|50.8|152.4"
+                       "2x8|38.1|184.15|50.8|203.2" "2x10|38.1|234.95|50.8|254" "2x12|38.1|285.75|50.8|304.8"
+                       "4x4|88.9|88.9|101.6|101.6" "6x6|139.7|139.7|152.4|152.4")
+  string(REPLACE "|" ";" fields "${entry}")
+  list(GET fields 0 name)
+  list(GET fields 1 thickness)
+  list(GET fields 2 width)
+  list(GET fields 3 nominal_t)
+  list(GET fields 4 nominal_w)
+  expect_field(lumber-dimensional "${thickness} mm" rows ${name} section height)
+  expect_field(lumber-dimensional "${width} mm" rows ${name} section width)
+  expect_field(lumber-dimensional "${nominal_t} mm" rows ${name} nominal height)
+  expect_field(lumber-dimensional "${nominal_w} mm" rows ${name} nominal width)
+  expect_field(lumber-dimensional "${name}" rows ${name} nominal name)
+endforeach()
+expect_field(lumber-dimensional "standard" rows 2x4 availability)
+expect_field(lumber-dimensional "less common" rows 2x14 availability)
+# The metric family keeps its sizes, its nominal without a name.
+expect_field(timber-dimensioned "98 mm" rows 48x98 section width)
+expect_field(timber-dimensioned "48 mm" rows 48x98 section height)
+expect_field(timber-dimensioned "(none)" rows 48x98 nominal name)
 
 # 2. The designs at two sizes: the body and its mass (density x volume,
 #    in grams).
@@ -269,7 +301,7 @@ if(out MATCHES "timber-")
   message(FATAL_ERROR "the Profile picker lists timber:\n${out}")
 endif()
 cli(library candidates --role profile --kind timber)
-foreach(id timber-sawn timber-planed timber-dimensioned)
+foreach(id timber-sawn timber-planed timber-dimensioned lumber-dimensional)
   if(NOT out MATCHES "mitcad-parts/${id} ")
     message(FATAL_ERROR "the Timber picker has no ${id}:\n${out}")
   endif()

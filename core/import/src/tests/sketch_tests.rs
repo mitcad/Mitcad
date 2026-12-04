@@ -729,6 +729,83 @@ fn offsets_keep_their_distance() {
     assert!((radius(&s, &c10) - 22.0).abs() < 1e-6);
 }
 
+/// An offset whose curves the file lists out of the order of their chain,
+/// one of them running against it (mitcad#2899: an enclosure's stepped
+/// outline and its offset 1 mm outside): the offset's sources go to the
+/// model in chain order, so each result stays on the file's side. In the
+/// file's order one source ran the wrong way, its result was solved 2 mm
+/// away on the other side, and the sketch came in with everything
+/// inactive.
+#[test]
+fn an_offset_listed_out_of_chain_order_keeps_its_side() {
+    // The source outline (fixed), a stepped one, mm: A (22, 10.35),
+    // B (22, 0), C (20.7, 19.85), D (20.7, 10.35), E (9.5, 10.35),
+    // F (9.5, 19.85), G (8.2, 10.35), H (8.2, 0); its offset 1 mm outside.
+    let points = vec![
+        gfixed("p0", 2.2, 1.035),
+        gfixed("p1", 2.2, 0.0),
+        gfixed("p2", 2.07, 1.985),
+        gfixed("p3", 2.07, 1.035),
+        gfixed("p4", 0.95, 1.035),
+        gfixed("p5", 0.95, 1.985),
+        gfixed("p6", 0.82, 1.035),
+        gfixed("p7", 0.82, 0.0),
+        gpoint("p10", 2.3, 1.135),
+        gpoint("p11", 2.3, -0.1),
+        gpoint("p12", 2.17, 2.085),
+        gpoint("p13", 2.17, 1.135),
+        gpoint("p14", 0.85, 1.135),
+        gpoint("p15", 0.85, 2.085),
+        gpoint("p16", 0.72, 1.135),
+        gpoint("p17", 0.72, -0.1),
+    ];
+    let curves = vec![
+        gline("c0", "p0", "p1"),
+        gline("c1", "p2", "p3"),
+        gline("c2", "p0", "p3"),
+        gline("c3", "p4", "p5"),
+        gline("c4", "p6", "p4"),
+        gline("c5", "p7", "p6"),
+        gline("c6", "p1", "p7"),
+        gline("c7", "p5", "p2"),
+        gline("c10", "p10", "p11"),
+        gline("c11", "p12", "p13"),
+        gline("c12", "p10", "p13"),
+        gline("c13", "p14", "p15"),
+        gline("c14", "p16", "p14"),
+        gline("c15", "p17", "p16"),
+        gline("c16", "p11", "p17"),
+        gline("c17", "p15", "p12"),
+    ];
+    let sources = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"];
+    let results = ["c10", "c11", "c12", "c13", "c14", "c15", "c16", "c17"];
+    let entities: Vec<&str> = sources.iter().chain(&results).copied().collect();
+    let dump = group_sketch_dump(
+        vec![json!({"name": "d1", "expression": "1 mm", "value": 0.1, "unit": "mm"})],
+        points,
+        curves,
+        json!([{"id": "k0", "type": "OffsetConstraint", "refs": {"entities": entities},
+                "props": {"distance": 0.1, "dimension": "d0",
+                          "parentCurves": sources, "childCurves": results}}]),
+        json!([{"id": "d0", "type": "SketchOffsetCurvesDimension",
+                "parameter": param("d1", "1 mm", 0.1, "mm"), "refs": {"entities": ["c0"]}}]),
+    );
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_parametric(&report);
+    let s = sketch_query(&doc);
+    // The step's outer corner, where the file has it; at 2 mm it moves
+    // out with the offset, the side kept.
+    let corner = point_at(&s, [21.7, 11.35]);
+    doc.set_parameter_expression("d1", "2 mm", None).unwrap();
+    let s = sketch_query(&doc);
+    let p = at(&s, &corner);
+    assert!(
+        (p[0] - 22.7).abs() < 1e-6 && (p[1] - 12.35).abs() < 1e-6,
+        "{p:?}"
+    );
+}
+
 /// The flags the decoder reads from the sketch curves (mitcad#186): a
 /// linked curve is a fixed reference entity, a fixed one is fixed, and
 /// the three spline kinds come in with their stored NURBS data.

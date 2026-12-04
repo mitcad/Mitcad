@@ -39,6 +39,11 @@ key Escape
 wait-idle
 
 # 3D Sketch checked: Sketch1 becomes a 3D sketch in place, on the face.
+# The Command card starts below the orientation cube and the palette
+# scrolls in it (mitcad#2872): the box is scrolled into sight first, its
+# place logged again.
+reveal-widget palette3dSketch
+wait-idle
 mark
 click-logged '^Palette palette3dSketch at '
 wait-log '^Palette: 3D Sketch checked for F3$'

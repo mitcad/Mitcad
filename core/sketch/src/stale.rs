@@ -272,7 +272,10 @@ impl SketchEdit<'_> {
         for c in &self.def.constraints {
             if tying(c.kind.refs().as_slice()) {
                 return Some(match c.kind {
-                    ConstraintKind::Coincident { point, .. } if user(point) => Keep::UserCurve,
+                    ConstraintKind::Coincident {
+                        point: Ref::Point(point),
+                        ..
+                    } if user(point) => Keep::UserCurve,
                     _ => Keep::Constrained,
                 });
             }
@@ -383,11 +386,17 @@ impl SketchEdit<'_> {
             if trims(end) { hi } else { length },
         );
         for c in &self.def.constraints {
-            if !c.kind.refs().contains(&Ref::Curve(line)) {
+            // Its midpoint too (mitcad#3356), which the change would move.
+            if !c
+                .kind
+                .refs()
+                .iter()
+                .any(|r| !r.is_point() && r.uid() == line)
+            {
                 continue;
             }
             let ConstraintKind::Coincident {
-                point,
+                point: Ref::Point(point),
                 entity: Ref::Curve(_),
             } = c.kind
             else {

@@ -19,6 +19,7 @@ use super::svg_image::{self, Cap, Join, Segment, Shape, Subpath, SvgImage};
 use super::template::ImageKind;
 use super::trim_number;
 use mitcad_model::appearance::ImageData;
+use mitcad_model::drawing::annotate_def::AnnotationColor;
 
 /// What a PDF holds of an image.
 enum Form {
@@ -340,7 +341,29 @@ fn content(sheet: &Sheet, images: &mut Images, shadings: &mut Vec<(String, Vec<u
     let _ = writeln!(text, "1 J 1 j 0 G 0 g");
     let mut pen = None;
     let mut run: Vec<(&[P2], &Gradient)> = Vec::new();
+    // The ink the lines, fills and texts are in now: black, or an
+    // annotation's own color (mitcad#3188) for its group's.
+    let mut ink: Option<AnnotationColor> = None;
     for group in &sheet.groups {
+        if group.color != ink {
+            paint_shades(&mut run, &mut text, shadings);
+            match group.color {
+                Some(color) => {
+                    let [r, g, b] = color.rgb();
+                    let _ = writeln!(
+                        text,
+                        "{r} {g} {b} RG {r} {g} {b} rg",
+                        r = n(r),
+                        g = n(g),
+                        b = n(b)
+                    );
+                }
+                None => {
+                    let _ = writeln!(text, "0 G 0 g");
+                }
+            }
+            ink = group.color;
+        }
         for item in &group.items {
             if !matches!(item, Item::Shade { .. }) {
                 paint_shades(&mut run, &mut text, shadings);

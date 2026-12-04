@@ -548,7 +548,22 @@ void DrawingsPanel::contextMenu(const QPoint& at) {
     execMenu(&menu, m_list->viewport()->mapToGlobal(at));
     return;
   }
-  // A sheet's row and the rows under it: its drawing's actions.
+  if (item != nullptr && kind == Kind::Sheet) {
+    // A sheet's own (mitcad#3129): the sheet tab's menu and Add Sheet, for
+    // this sheet alone; the drawing's actions stay on the drawing's row.
+    const QString drawing = drawingOf(item);
+    const int sheet = sheetOf(item);
+    QString drawingName;
+    if (const QTreeWidgetItem* parent = item->parent()) {
+      drawingName = parent->data(0, kNameRole).toString();
+    }
+    qDebug().noquote() << QStringLiteral("Drawings card sheet menu: %1/%2").arg(drawingName, item->text(0));
+    if (m_hooks.sheetMenu) {
+      m_hooks.sheetMenu(drawing, sheet, m_list->viewport()->mapToGlobal(at));
+    }
+    return;
+  }
+  // Under the drawing's row: its actions.
   while (item != nullptr && item->parent() != nullptr) {
     item = item->parent();
   }

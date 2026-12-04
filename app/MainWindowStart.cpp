@@ -608,6 +608,8 @@ bool MainWindow::closeToStartPage() {
     }
     return false;
   }
+  // Its open menu closes with it (mitcad#3341); the window stays.
+  releaseMenusOf(this, QStringLiteral("its design closed"), false);
   // The design goes (its edit lock with it, installDocument); an empty
   // untitled one waits under the page for New, as the window's design
   // before any is made.

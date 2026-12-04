@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
-# The Bill of Materials' Kind and the Sheet Metal list (mitcad#1980), with
+# The Bill of Materials' Kind and the Sheet Parts tab (mitcad#1980), with
 # the BOM Structure (mitcad#1985), on bom-kinds.json (Bracket and Plate,
-# placed twice, of sheet metal, Block a plain solid that the user buys):
+# placed twice, sheet parts, Block a plain solid that the user buys):
 #   1. Kind and BOM Structure as property columns: each component's kind
 #      and structure, the user's Purchased over Block's Normal.
-#   2. The filters: Kind Sheet metal lists Bracket and Plate; BOM Structure
+#   2. The filters: Kind Sheet part lists Bracket and Plate; BOM Structure
 #      Purchased lists Block alone.
-#   3. The Sheet Metal tab: each sheet part's quantity, thickness, material
+#   3. The Sheet Parts tab: each sheet part's quantity, thickness, material
 #      and developed blank (40 x 20 and 30 x 10 mm, no bends); Copy as CSV
 #      and Save as PDF… as the other tabs.
 #   4. Add All to Cut Sheet: a new cut sheet with the three Flat Patterns
@@ -30,15 +30,15 @@ type 'Kind, BOM Structure'
 mark
 key Tab
 expect-log '^Build parts list columns: Kind, BOM Structure$'
-expect-log '^Build parts list row: Bracket: Sheet metal \| Normal$'
-expect-log '^Build parts list row: Plate: Sheet metal \| Normal$'
+expect-log '^Build parts list row: Bracket: Sheet part \| Normal$'
+expect-log '^Build parts list row: Plate: Sheet part \| Normal$'
 expect-log '^Build parts list row: Block: Solid \| Purchased$'
 expect-widget-property buildPartsList rowCount 3
 
 # 2. The filters.
 mark
-qt-choice buildPartsKind 'Sheet metal'
-expect-log '^Build parts list filter: kind Sheet metal, structure all$'
+qt-choice buildPartsKind 'Sheet part'
+expect-log '^Build parts list filter: kind Sheet part, structure all$'
 expect-widget-property buildPartsList rowCount 2
 expect-log '^Build BOM row: 1 x Bracket$'
 expect-log '^Build BOM row: 2 x Plate$'
@@ -55,12 +55,12 @@ qt-choice buildPartsStructure 'All structures'
 expect-log '^Build parts list filter: kind all, structure all$'
 expect-widget-property buildPartsList rowCount 3
 
-# 3. The Sheet Metal tab, after the Bill of Materials. Its rows are logged
+# 3. The Sheet Parts tab, after the Bill of Materials. Its rows are logged
 # when the window loads (the last load: All structures, since the mark
 # above), not when the tab is shown.
 focus-widget buildPartsColumns
 key Ctrl+Tab
-expect-log '^Build lists tab: Sheet Metal$'
+expect-log '^Build lists tab: Sheet Parts$'
 expect-widget-property buildSheetMetalList rowCount 2
 expect-log '^Sheet metal row: 1 x Bracket / .+: 1[.]00 mm No material, 40[.]0 x 20[.]0 mm, 800[.]0 mm2, 0 bend\(s\)$'
 expect-log '^Sheet metal row: 2 x Plate / .+: 1[.]00 mm No material, 30[.]0 x 10[.]0 mm, 300[.]0 mm2, 0 bend\(s\)$'
@@ -71,14 +71,14 @@ expect-log '^Build list copied as CSV: 3 line\(s\)$'
 expect-clipboard '\AQuantity,Component,Body,Thickness \(mm\),Material,Flat Width \(mm\),Flat Height \(mm\),Area \(mm²\),Bends,Flat Pattern\r\n'
 expect-clipboard '(?m)^2,Plate,[^,]+,1[.]00,No material,30[.]0,10[.]0,300[.]0,0,\r$'
 button '.*' listSavePdf
-focus-dialog '^Save Sheet Metal List as PDF$'
+focus-dialog '^Save Sheet Parts as PDF$'
 focus-widget fileNameEdit
 key Ctrl+a
-type "${MITCAD_TEST_WORK}/sheet-metal.pdf"
+type "${MITCAD_TEST_WORK}/sheet-parts.pdf"
 key Return
-expect-dialog-gone '^Save Sheet Metal List as PDF$'
+expect-dialog-gone '^Save Sheet Parts as PDF$'
 focus-dialog '^Bill of Materials$'
-expect-log '^Build list PDF written: .*sheet-metal[.]pdf \([0-9]+ bytes; Sheet Metal of '
+expect-log '^Build list PDF written: .*sheet-parts[.]pdf \([0-9]+ bytes; Sheet Parts of '
 
 # 4. The Flat Patterns onto a new cut sheet.
 expect-widget-property sheetMetalCutSheet currentText 'New Cut Sheet'

@@ -1088,6 +1088,11 @@ impl<'a> Import<'a> {
             // bodies "not found" (mitcad#1913).
             "geometry": report["geometry"],
             "seconds": seconds,
+            // Matching, replaced by its stored bodies where it differed,
+            // differing or not replayed (mitcad#3318): a replayed part the
+            // stored bodies replace is not counted as replayed.
+            "replay_result": report["design"]["replay_result"],
+            "replay_message": report["design"]["replay_message"],
         });
         if outcome == "replayed"
             && let Some(light_bulbs) = report["design"].get("light_bulbs")
@@ -1604,6 +1609,11 @@ impl Document {
                 .as_ref()
                 .is_some_and(|p| p["outcome"].as_str() == Some(outcome))
         };
+        let replaced = |f: &File| {
+            f.part
+                .as_ref()
+                .is_some_and(|p| p["replay_result"] == "replaced")
+        };
         // The parts that came in without geometry (mitcad#1913), with what
         // the assemblies' translation reports say of them.
         let reports = translation_reports(&file, &files);
@@ -1721,7 +1731,10 @@ impl Document {
                 "identity_confirmed": parts(&|f| f.identity == Some(true)),
                 "identity_differs": parts(&|f| f.identity == Some(false)),
                 // How the imported parts came in (mitcad#507).
-                "replayed": parts(&|f| came_in(f, "replayed")),
+                "replayed": parts(&|f| came_in(f, "replayed") && !replaced(f)),
+                // Replayed, but the stored bodies replace what differed
+                // (mitcad#3318).
+                "replaced": parts(&|f| came_in(f, "replayed") && replaced(f)),
                 "as_bodies": parts(&|f| came_in(f, "bodies")),
                 "copied_after_replay": parts(&|f| {
                     f.part.as_ref().is_some_and(|p| p["copied_after_replay"] == true)
@@ -2091,6 +2104,9 @@ fn file_outcome(file: &File) -> Option<FileOutcome> {
         return Some(FileOutcome::Assembly);
     }
     let part = file.part.as_ref()?;
+    if part["outcome"] == "replayed" && part["replay_result"] == "replaced" {
+        return Some(FileOutcome::Replaced);
+    }
     if part["outcome"] == "replayed" {
         return Some(FileOutcome::Replayed);
     }
@@ -2198,6 +2214,14 @@ fn summary(report: &Value) -> String {
             n(&p["replayed"]),
             n(&p["as_bodies"]).saturating_sub(copied)
         );
+        // Replayed, but not to their stored bodies on their own
+        // (mitcad#3318).
+        let replaced = n(&p["replaced"]);
+        if replaced > 0 {
+            text += &format!(
+                ", {replaced} replayed with their stored bodies in place of what differed"
+            );
+        }
         if copied > 0 {
             text += &format!(", {copied} as transformed body copies");
         }
@@ -2260,6 +2284,14 @@ fn summary(report: &Value) -> String {
             // With the history: replayed, or the bodies placed and why
             // (mitcad#507).
             let outcome = match (report["history"] == true, part["outcome"].as_str()) {
+                // (mitcad#3318) Not replayed to its stored bodies on its own.
+                (true, Some("replayed")) if part["replay_result"] == "replaced" => format!(
+                    "; replayed, its stored bodies in place of what differed: {} items, {} \
+                     verified, {} parameters",
+                    n(&part["items"]),
+                    n(&part["verified"]),
+                    n(&part["parameters"])
+                ),
                 (true, Some("replayed")) => format!(
                     "; replayed: {} items, {} verified, {} parameters",
                     n(&part["items"]),

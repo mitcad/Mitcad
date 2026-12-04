@@ -27,3 +27,8 @@ mod sketch_plane_tests;
 mod sketch_xz_front_1060_tests;
 // Copy and paste of a planar sketch as a sketch of its own (mitcad#2904).
 mod sketch_paste_2904_tests;
+// Construction slots and arcs (mitcad#3321).
+mod sketch_slot_construction_3321_tests;
+// A sketch's origin chosen on its plane: a face's centre, a vertex, an
+// edge's centre or a construction point (mitcad#3204).
+mod sketch_origin_3204_tests;

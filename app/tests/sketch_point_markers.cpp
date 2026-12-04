@@ -63,7 +63,7 @@ void lookTests() {
     const QColor background = dark ? kDarkBackground : kLightBackground;
     const PointMarkerLook freeLook = pointMarkerLook(PointState::Free, dark);
     const PointMarkerLook fixedLook = pointMarkerLook(PointState::Constrained, dark);
-    // A light fill, clearly apart from the selection's and the hover's blue.
+    // A light fill, clearly apart from the selection's blue and the hover's color.
     const PointMarkerLook both[] = {freeLook, fixedLook};
     for (const PointMarkerLook& look : both) {
       CHECK(luminance(look.fill) > 0.85);

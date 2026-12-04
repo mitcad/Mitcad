@@ -166,6 +166,9 @@ ChatController::ChatController(ChatHost host, QObject* parent)
   // Preferences cleared every design's history.
   connect(&ChatNotifier::instance(), &ChatNotifier::historyCleared, this, [this] {
     m_unsaved.clear();
+    m_indexedPath.clear();
+    m_indexedDigest.clear();
+    m_suggested.clear();
     startOver(false);
   });
   // Preferences chose the agent.
@@ -818,6 +821,8 @@ void ChatController::record(QJsonObject entry) {
   } else if (!m_store.append(m_path, bytes)) {
     qWarning().noquote() << QStringLiteral("Chat: the history could not be written to %1")
                                 .arg(QDir::toNativeSeparators(m_store.directory()));
+  } else {
+    noteIdentity();
   }
 }
 
@@ -891,9 +896,15 @@ QString ChatController::replacementNotice(bool given) const {
       .arg(m_agent->name());
 }
 
-void ChatController::documentChanged(const QString& documentId, const QString& path) {
+void ChatController::documentChanged(const QString& documentId, const QString& path, const QString& fileState) {
   if (documentId == m_documentId) {
     if (path == m_path) {
+      if (fileState != m_fileState) {
+        // Saved (or the window's digest of the opened file came): the
+        // index records the file as it is now (mitcad#3206).
+        m_fileState = fileState;
+        refreshDigest();
+      }
       return;
     }
     if (m_path.isEmpty()) {
@@ -907,6 +918,8 @@ void ChatController::documentChanged(const QString& documentId, const QString& p
     }
     qInfo().noquote() << QStringLiteral("Chat: the conversation follows the design to %1").arg(QDir::toNativeSeparators(path));
     m_path = path;
+    m_fileState = fileState;
+    refreshDigest();
     return;
   }
   if (m_inTool) {
@@ -917,6 +930,9 @@ void ChatController::documentChanged(const QString& documentId, const QString& p
     m_documentId = documentId;
     m_path = path;
     m_unsaved.clear();
+    m_fileState = fileState;
+    m_suggested.clear();
+    refreshDigest();
     m_turn.startDepth = -1;
     return;
   }
@@ -928,6 +944,7 @@ void ChatController::documentChanged(const QString& documentId, const QString& p
   m_documentId = documentId;
   m_path = path;
   m_unsaved.clear();
+  m_fileState = fileState;
   m_queue.clear();
   m_cards.clear();
   m_turn = Turn();
@@ -935,9 +952,182 @@ void ChatController::documentChanged(const QString& documentId, const QString& p
   m_marker.clear();
   m_model.clear();
   setActivity(Activity::Idle);
+  // The file as it is now identifies the design for its history: one moved
+  // or copied outside MitCad finds it (mitcad#3206).
+  m_indexedPath.clear();
+  m_indexedDigest.clear();
+  m_suggested.clear();
+  m_digest = !path.isEmpty() && ChatSettings::load().history ? ChatHistoryStore::designDigest(path) : QString();
+  const QString found = findHistory();
   loadHistory();
+  noteIdentity();
+  if (!found.isEmpty()) {
+    notice(found, NoticeLevel::Information, false);
+  }
   emit conversationReset();
   emit setupChanged();
+}
+
+QString ChatController::findHistory() {
+  if (m_path.isEmpty() || m_digest.isEmpty() || !ChatSettings::load().history || m_store.hasHistory(m_path)) {
+    return QString();
+  }
+  // A copy's history goes on in a session of its own: the notice that
+  // starts it is kept in the copy's history (core/mcp/src/chat/history.rs).
+  const QJsonObject copied = chatRequest(
+      {{QStringLiteral("op"), QStringLiteral("history_entry")},
+       {QStringLiteral("entry"),
+        QJsonObject{{QStringLiteral("role"), QStringLiteral("notice")},
+                    {QStringLiteral("event"), QStringLiteral("new_session")},
+                    {QStringLiteral("time"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
+                    {QStringLiteral("text"), tr("This design is a copy of another one. Its conversation was copied, "
+                                                "and the agent starts a new session for this copy.")}}}});
+  const QByteArray copyLines = copied.value(QStringLiteral("line")).toString().toUtf8();
+  const ChatHistoryStore::Found found = m_store.find(
+      m_path, m_digest,
+      [](const QJsonArray& candidates) {
+        return chatRequest(
+            {{QStringLiteral("op"), QStringLiteral("history_match")}, {QStringLiteral("candidates"), candidates}});
+      },
+      copyLines);
+  switch (found.action) {
+  case ChatHistoryStore::Found::Action::Moved:
+    qInfo().noquote() << QStringLiteral("Chat: the design was moved from %1; its history follows it")
+                             .arg(QDir::toNativeSeparators(found.formerPath));
+    return tr("This design was moved or renamed outside MitCad. Its conversation came with it.");
+  case ChatHistoryStore::Found::Action::Copied:
+    qInfo().noquote() << QStringLiteral("Chat: the design is a copy of %1; its history was copied, a new session starts")
+                             .arg(QDir::toNativeSeparators(found.formerPath));
+    return QString(); // the kept notice says so
+  case ChatHistoryStore::Found::Action::Ask:
+    m_suggested = found.keys;
+    qInfo().noquote() << QStringLiteral("Chat: %1 stored histories may be this design's; offered, nothing moved")
+                             .arg(found.keys.size());
+    return tr("An earlier conversation may belong to this design, but its former place cannot be checked or more "
+              "than one conversation fits. Nothing was moved. To see them and attach one, choose Attach "
+              "Conversation… in the … menu.");
+  case ChatHistoryStore::Found::Action::None:
+    break;
+  }
+  return QString();
+}
+
+void ChatController::refreshDigest() {
+  m_digest.clear();
+  noteIdentity();
+}
+
+void ChatController::noteIdentity() {
+  if (m_path.isEmpty() || !ChatSettings::load().history || !m_store.hasHistory(m_path)) {
+    return;
+  }
+  if (m_digest.isEmpty()) {
+    // Saved since, or the history was turned on after the design opened.
+    m_digest = ChatHistoryStore::designDigest(m_path);
+  }
+  if (m_digest.isEmpty() || (m_indexedPath == m_path && m_indexedDigest == m_digest)) {
+    return;
+  }
+  if (m_store.record(m_path, m_digest)) {
+    m_indexedPath = m_path;
+    m_indexedDigest = m_digest;
+  }
+}
+
+QList<ChatController::StoredConversation> ChatController::storedConversations() const {
+  QList<StoredConversation> list;
+  if (!ChatSettings::load().history) {
+    return list;
+  }
+  // The newest part of each file is enough for its preview.
+  constexpr qint64 kPreviewRead = 1024 * 1024;
+  const QString own = m_path.isEmpty() ? QString() : ChatHistoryStore::keyFor(m_path);
+  for (const ChatHistoryStore::Record& record : m_store.histories()) {
+    if (record.key == own) {
+      continue;
+    }
+    StoredConversation stored;
+    stored.key = record.key;
+    stored.formerPath = record.path;
+    stored.written = record.written;
+    stored.suggested = m_suggested.contains(record.key) || (!m_digest.isEmpty() && record.digest == m_digest);
+    if (record.detached) {
+      stored.place = QStringLiteral("detached");
+    } else if (record.path.isEmpty()) {
+      stored.place = QStringLiteral("unknown");
+    } else {
+      const QString state = ChatHistoryStore::placeState(record.path, record.digest, m_path);
+      if (state == QStringLiteral("same")) {
+        continue; // its design is still in its place
+      }
+      stored.place = state == QStringLiteral("alias")  ? QStringLiteral("this")
+                     : state == QStringLiteral("gone") ? QStringLiteral("moved")
+                                                       : state;
+    }
+    const QJsonObject preview =
+        chatRequest({{QStringLiteral("op"), QStringLiteral("history_preview")},
+                     {QStringLiteral("content"), QString::fromUtf8(m_store.readKey(record.key, kPreviewRead))}});
+    if (preview.value(QStringLiteral("entries")).toInt() == 0) {
+      continue;
+    }
+    stored.first = preview.value(QStringLiteral("first")).toString();
+    stored.last = preview.value(QStringLiteral("last")).toString();
+    stored.count = preview.value(QStringLiteral("count")).toInt();
+    for (const QJsonValue& message : preview.value(QStringLiteral("messages")).toArray()) {
+      stored.messages.append(message.toObject());
+    }
+    list.append(stored);
+  }
+  // Those that may be this design's first, then the newest.
+  std::stable_sort(list.begin(), list.end(), [](const StoredConversation& a, const StoredConversation& b) {
+    return a.suggested && !b.suggested;
+  });
+  return list;
+}
+
+bool ChatController::canAttach() const {
+  return !m_path.isEmpty() && ChatSettings::load().history && m_activity == Activity::Idle && !m_checkingAccount;
+}
+
+bool ChatController::hasConversation() const {
+  return !m_path.isEmpty() && m_store.hasHistory(m_path);
+}
+
+bool ChatController::attachConversation(const QString& key) {
+  if (!canAttach() || key.isEmpty() || key == ChatHistoryStore::keyFor(m_path) ||
+      !QFileInfo::exists(m_store.fileForKey(key))) {
+    return false;
+  }
+  // The design's own conversation is set aside, never overwritten: it is
+  // listed as a detached one from now on.
+  if (m_store.hasHistory(m_path)) {
+    const QString aside = m_store.detach(m_path);
+    if (aside.isEmpty()) {
+      qWarning().noquote() << QStringLiteral("Chat: the design's own history could not be set aside; nothing attached");
+      return false;
+    }
+    qInfo().noquote() << QStringLiteral("Chat: the design's own history set aside as a detached one");
+  }
+  if (!m_store.moveKey(key, m_path)) {
+    qWarning().noquote() << QStringLiteral("Chat: the conversation could not be attached");
+    return false;
+  }
+  qInfo().noquote() << QStringLiteral("Chat: a stored conversation attached to %1").arg(QDir::toNativeSeparators(m_path));
+  m_suggested.removeAll(key);
+  m_queue.clear();
+  m_cards.clear();
+  m_turn = Turn();
+  m_agent->shutdown();
+  m_marker.clear();
+  m_model.clear();
+  setActivity(Activity::Idle);
+  m_indexedPath.clear();
+  m_indexedDigest.clear();
+  loadHistory();
+  noteIdentity();
+  emit conversationReset();
+  emit setupChanged();
+  return true;
 }
 
 void ChatController::startOver(bool mark) {
@@ -989,6 +1179,10 @@ void ChatController::clearHistory(bool all) {
   }
   const bool cleared = all ? m_store.clearAll() : m_store.clear(m_path);
   m_unsaved.clear();
+  // Its index record went too: the next entry records it again.
+  m_indexedPath.clear();
+  m_indexedDigest.clear();
+  m_suggested.clear();
   qInfo().noquote() << QStringLiteral("Chat: history of %1 cleared%2")
                            .arg(all ? QStringLiteral("every design") : QStringLiteral("this design"))
                            .arg(cleared ? QString() : QStringLiteral(" (not all of it could be removed)"));

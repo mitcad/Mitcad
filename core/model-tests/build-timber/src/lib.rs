@@ -24,3 +24,5 @@ mod wall_splice_tests;
 mod convert_tests;
 // Panel joints: a panel's edge in a dado or groove (mitcad#2604).
 mod panel_joint_tests;
+// Lumber of nominal inch sizes: the 2x4 (mitcad#3210).
+mod lumber_tests;

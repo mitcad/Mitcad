@@ -179,7 +179,7 @@ fn kind_says_each_components_form_and_origin() {
     }
     assert!(doc.is_sheet_metal_body(d.bracket.1));
     let listed = rows(doc, json!({"properties": ["Kind"]}));
-    assert_eq!(row(&listed, "Bracket")["kind"], "Sheet metal");
+    assert_eq!(row(&listed, "Bracket")["kind"], "Sheet part");
     // Combo's two bodies are a row each, each of its own kind; its
     // property column says what the component is.
     let mut combo: Vec<(&str, &str)> = listed
@@ -203,7 +203,7 @@ fn kind_says_each_components_form_and_origin() {
     // A property search finds it by its value.
     let found = query(
         doc,
-        json!({"query": "property_search", "text": "Kind = Sheet metal"}),
+        json!({"query": "property_search", "text": "Kind = Sheet part"}),
     );
     let names: Vec<&str> = found["matches"]
         .as_array()
@@ -270,8 +270,12 @@ fn bom_structure_is_worked_out_and_the_users_choice_overrides_it() {
     let bought = rows(&d.doc, json!({"bom_structure": ["Purchased"]}));
     assert_eq!(bought.len(), 1, "{bought:?}");
     assert_eq!(bought[0]["name"], "Block");
-    let sheets = rows(&d.doc, json!({"kind": ["sheet metal"]}));
+    let sheets = rows(&d.doc, json!({"kind": ["sheet part"]}));
     let names: Vec<&str> = sheets.iter().filter_map(|r| r["name"].as_str()).collect();
+    assert_eq!(names, ["Bracket", "Plate"]);
+    // The kind's name before mitcad#3338 still reads, for older scripts.
+    let older = rows(&d.doc, json!({"kind": ["Sheet metal"]}));
+    let names: Vec<&str> = older.iter().filter_map(|r| r["name"].as_str()).collect();
     assert_eq!(names, ["Bracket", "Plate"]);
     let normal_solids = rows(
         &d.doc,

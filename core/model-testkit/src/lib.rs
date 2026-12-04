@@ -52,6 +52,8 @@ use mitcad_model_base::flex_drape::{
 /// Temporary folders of a test's own (mitcad#1017).
 pub mod temp;
 pub use temp::{remove_temp, unique_temp_dir, unique_temp_path};
+// The mock's profile offsets (mitcad#3211).
+mod profile_offset;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct MockShape {
@@ -326,6 +328,9 @@ pub struct MockKernel {
     /// Drawings (mitcad#2479): the section plane each `project_view` call
     /// was given (`ViewSpec::section`, with its bound), in order.
     pub projected_sections: RefCell<Vec<Option<mitcad_model_base::drawing_view::CutPlane>>>,
+    /// Drawings (mitcad#3135): the shapes each `project_view` call was
+    /// told to leave whole (`ViewSpec::uncut`), in order.
+    pub projected_uncut: RefCell<Vec<Vec<usize>>>,
     /// Drawings (mitcad#1286): lines in the model (polylines through
     /// these points) that `project_view` draws as visible in every view
     /// besides the boxes' edges, as the kernel draws the rim of a hole the
@@ -518,6 +523,24 @@ pub struct MockKernel {
     /// OCCT facade gives them; mitcad#3085); None: the mock cannot tell,
     /// as before.
     pub validity_problems: RefCell<Option<Vec<String>>>,
+    /// What `boundary_body` reports as left out, and its builder's notes
+    /// (mitcad#3166: faces that do not build a closed solid); None: none
+    /// left out and no notes, as before.
+    pub boundary_left_out: RefCell<Option<(usize, Vec<String>)>>,
+    /// With `box_faces` and `box_edges`, `curves_of` an edge of a box
+    /// gives the line `edge_geometry` gives, from the shape's bounds now,
+    /// and nothing for an edge the shape no longer has (mitcad#3118: a
+    /// Blend Curve from an edge's end follows a box's new size); names in
+    /// `named_curves` keep theirs.
+    pub box_edge_curves: Cell<bool>,
+    /// Edges and faces stored as other types (mitcad#3178: a folded
+    /// sheet's, stored as splines): what `edge_geometries` and
+    /// `face_geometries` list for these names instead, while
+    /// `recognised_edge_geometries` and `recognised_face_geometries` read
+    /// them as `edge_geometry` and `face_geometry` do; every other item
+    /// they read as listed.
+    pub stored_curves: RefCell<BTreeMap<String, CurveGeometry>>,
+    pub stored_surfaces: RefCell<BTreeMap<String, SurfaceGeometry>>,
 }
 
 /// A definition of a tree `write_step_tree` wrote ([`MockKernel::step_trees`],
@@ -2209,6 +2232,17 @@ impl Kernel for MockKernel {
         if let Some(curve) = self.named_curves.borrow().get(&name.to_string()) {
             return Ok(vec![curve.clone()]);
         }
+        // A box's edge on its bounds now (mitcad#3118).
+        if self.box_edge_curves.get()
+            && let mitcad_model_base::topo::TopoName::Edge(edge) = name
+        {
+            if shape.matching_edges(edge).is_empty() {
+                return Ok(Vec::new());
+            }
+            if let CurveGeometry::Line { start, end } = self.edge_geometry(shape, edge)? {
+                return Ok(vec![mitcad_model_base::kernel::Curve3::Line { start, end }]);
+            }
+        }
         // A round face's circles and seam (mitcad#1265).
         if let mitcad_model_base::topo::TopoName::Face(face) = name
             && let Some(round) = self.round_faces.borrow().get(&face.to_string())
@@ -2925,6 +2959,21 @@ impl Kernel for MockKernel {
         if spec.flat_ends {
             clearance += " flat ends";
         }
+        // A fade (mitcad#3136), only when there is one.
+        if let Some(fade) = &spec.fade {
+            clearance += &format!(" fade {:.4} at {:?}", fade.length, fade.ends);
+        }
+        // An undercut (mitcad#3137), only when there is one.
+        if let Some(undercut) = &spec.undercut {
+            clearance += &format!(
+                " undercut {:.4}/{:.4}/{:.4} deg {:.4} at {:?}",
+                undercut.width,
+                undercut.diameter,
+                undercut.radius,
+                undercut.angle.to_degrees(),
+                undercut.ends
+            );
+        }
         // Per face angles (a pattern's copies, mitcad#733).
         if !spec.face_angles.is_empty() {
             clearance += &format!(" angles {:?}", spec.face_angles);
@@ -3043,6 +3092,12 @@ impl Kernel for MockKernel {
             // A cosmetic taper pipe thread's cone (mitcad#733).
             if spec.taper.is_some() && !spec.groove {
                 shape.faces.push(named("thread_taper"));
+            }
+            // An undercut's groove at an end of the face (mitcad#3137), as
+            // the OCCT facade names its faces.
+            let undercut = spec.undercut.as_ref().and_then(|u| u.ends.get(i));
+            if undercut.is_some_and(|&(low, high)| low || high) {
+                shape.faces.push(named("thread_undercut"));
             }
         }
         Ok(shape)
@@ -3687,8 +3742,10 @@ impl Kernel for MockKernel {
         let mut faces = Vec::new();
         for section in &spec.sections {
             match section {
+                // A hollow loft's holes (mitcad#3207) make the opening's
+                // sides.
                 LoftSection::Region { region, .. } => {
-                    for segment in &region.loops[0].segments {
+                    for segment in region.loops.iter().flat_map(|l| &l.segments) {
                         faces.push(FaceName::side(spec.feature, segment.key.clone()));
                     }
                     break;
@@ -4369,6 +4426,10 @@ impl Kernel for MockKernel {
             extrude_fail_starts: self.extrude_fail_starts.clone(),
             adopts_bounds: self.adopts_bounds.clone(),
             validity_problems: self.validity_problems.clone(),
+            boundary_left_out: self.boundary_left_out.clone(),
+            box_edge_curves: self.box_edge_curves.clone(),
+            stored_curves: self.stored_curves.clone(),
+            stored_surfaces: self.stored_surfaces.clone(),
             ..MockKernel::default()
         })
     }
@@ -4495,11 +4556,13 @@ impl Kernel for MockKernel {
             body.faces.len(),
         );
         shape.bounds = points_box(&body.vertices);
+        let (left_out, messages) = self.boundary_left_out.borrow().clone().unwrap_or_default();
         let report = mitcad_model_base::boundary::BoundaryReport {
             solid,
             valid: true,
             faces: body.faces.len(),
-            ..Default::default()
+            left_out,
+            messages,
         };
         Ok((shape, report))
     }
@@ -5504,6 +5567,7 @@ impl Kernel for MockKernel {
             .push(shapes.iter().map(|s| s.history.clone()).collect());
         self.projected_scales.borrow_mut().push(spec.scale);
         self.projected_sections.borrow_mut().push(spec.section);
+        self.projected_uncut.borrow_mut().push(spec.uncut.clone());
         let mut projection = ViewProjection {
             polygonal: self.projects_polygonal.get(),
             ..ViewProjection::default()
@@ -5521,6 +5585,10 @@ impl Kernel for MockKernel {
         };
         for (index, shape) in shapes.iter().enumerate() {
             let Some(b) = shape.bounds else { continue };
+            // A shape the section leaves whole (mitcad#3135): all of its
+            // box, no cut face.
+            let whole = spec.uncut.contains(&index);
+            let side = |p: [f64; 3]| if whole { -1.0 } else { side(p) };
             let corner = |i: usize| {
                 [
                     if i & 1 == 0 { b.min[0] } else { b.max[0] },
@@ -5568,6 +5636,7 @@ impl Kernel for MockKernel {
                         .total_cmp(&(b[1] - c[1]).atan2(b[0] - c[0]))
                 });
                 projection.cuts.push(vec![crossings]);
+                projection.cut_sources.push(Some(index));
             }
         }
         if section.is_some() {
@@ -5577,6 +5646,7 @@ impl Kernel for MockKernel {
                         .map(|lp| lp.iter().map(|p| spec.project(*p)).collect())
                         .collect(),
                 );
+                projection.cut_sources.push(None);
             }
         }
         for curve in self.drawn_curves.borrow().iter() {
@@ -6558,23 +6628,17 @@ impl Kernel for MockKernel {
         if !self.lists_geometry.get() {
             return Err(KernelError::Unsupported("face geometries"));
         }
+        let stored = self.stored_surfaces.borrow();
         Ok(shape
             .faces
             .iter()
             .map(|face| {
-                let surface = self
-                    .face_geometry(shape, face)
-                    .or_else(|_| {
-                        self.face_plane(shape, face)
-                            .map(|plane| SurfaceGeometry::Plane {
-                                origin: plane.origin,
-                                normal: plane.normal,
-                            })
-                    })
-                    .unwrap_or_else(|_| SurfaceGeometry::Other {
-                        kind: "plane".to_owned(),
-                    });
-                (vec![face.to_string()], surface)
+                let name = face.to_string();
+                let surface = match stored.get(&name) {
+                    Some(surface) => surface.clone(),
+                    None => self.read_surface(shape, face),
+                };
+                (vec![name], surface)
             })
             .collect())
     }
@@ -6595,8 +6659,65 @@ impl Kernel for MockKernel {
             // leaves out what it cannot describe (drawings' picks, mitcad#707).
             .filter_map(|((a, b), info)| {
                 let edge = EdgeName::new(a.clone(), b.clone());
-                let curve = self.edge_geometry(shape, &edge).ok()?;
+                let stored = info
+                    .name
+                    .as_ref()
+                    .and_then(|n| self.stored_curves.borrow().get(n).cloned());
+                let curve = match stored {
+                    Some(curve) => curve,
+                    None => self.edge_geometry(shape, &edge).ok()?,
+                };
                 Some(Ok((info.name, curve)))
+            })
+            .collect()
+    }
+
+    /// With `lists_geometry`: each face as `face_geometries` lists it, but
+    /// one in `stored_surfaces` as `face_geometry` reads it (mitcad#3178).
+    fn recognised_face_geometries(
+        &self,
+        shape: &MockShape,
+        faces: &[usize],
+    ) -> Result<Vec<SurfaceGeometry>, KernelError> {
+        if !self.lists_geometry.get() {
+            return Err(KernelError::Unsupported("recognised face geometries"));
+        }
+        faces
+            .iter()
+            .map(|&i| {
+                let face = shape.faces.get(i).ok_or_else(|| {
+                    KernelError::failed("a face asked for is past the body's faces")
+                })?;
+                Ok(self.read_surface(shape, face))
+            })
+            .collect()
+    }
+
+    /// With `lists_geometry`: each edge as `edge_geometry` reads it (one in
+    /// `stored_curves` too, mitcad#3178), a degenerate one where it has
+    /// none.
+    fn recognised_edge_geometries(
+        &self,
+        shape: &MockShape,
+        edges: &[usize],
+    ) -> Result<Vec<CurveGeometry>, KernelError> {
+        if !self.lists_geometry.get() {
+            return Err(KernelError::Unsupported("recognised edge geometries"));
+        }
+        edges
+            .iter()
+            .map(|&i| {
+                let (a, b) = shape.edges.get(i).ok_or_else(|| {
+                    KernelError::failed("an edge asked for is past the body's edges")
+                })?;
+                let edge = EdgeName::new(a.clone(), b.clone());
+                Ok(self
+                    .edge_geometry(shape, &edge)
+                    .unwrap_or_else(|_| CurveGeometry::Other {
+                        kind: "degenerate".to_owned(),
+                        start: [0.0; 3],
+                        end: [0.0; 3],
+                    }))
             })
             .collect()
     }
@@ -8307,6 +8428,329 @@ impl Kernel for MockKernel {
             .clone()
             .ok_or(KernelError::Unsupported("validity problems"))
     }
+
+    // Check Geometry (mitcad#3113): a surface body's every face an
+    // opening, as `open_boundaries` takes them, named by that face (its
+    // bounds' XY perimeter round, closed); a solid has none. A small geometry limit of 1 mm or
+    // more makes one small edge of no name (0.5 mm) at the bounds' lower
+    // corner, a warning. The limits go to `specs`.
+    fn check_geometry(
+        &self,
+        shape: &MockShape,
+        spec: &mitcad_model_base::kernel::GeometryCheckSpec,
+    ) -> Result<mitcad_model_base::kernel::GeometryCheckReport, KernelError> {
+        use mitcad_model_base::kernel::{GeometryCheckReport, GeometryFinding};
+        const KINDS: [&str; 13] = [
+            "opening",
+            "gap",
+            "non_manifold_edge",
+            "non_manifold_vertex",
+            "collapsed_edge",
+            "small_edge",
+            "collapsed_face",
+            "small_face",
+            "self_intersecting_face",
+            "intersecting_faces",
+            "orientation",
+            "inside_out",
+            "invalid",
+        ];
+        self.call("check_geometry")?;
+        self.specs.borrow_mut().push(format!(
+            "check_geometry(gap {}, small {}, intersections {})",
+            number(spec.gap),
+            number(spec.small),
+            spec.intersections
+        ));
+        let kind = self.body_kind(shape)?;
+        if kind == BodyKind::Mesh {
+            return Err(KernelError::failed("check geometry: a mesh body"));
+        }
+        let bounds = shape.bounds.unwrap_or(BoundingBox {
+            min: [0.0; 3],
+            max: [0.0; 3],
+        });
+        let mut findings = Vec::new();
+        let mut openings = Vec::new();
+        if kind == BodyKind::Sheet {
+            for face in &shape.faces {
+                openings.push(mitcad_model_base::kernel::OpeningName {
+                    faces: vec![face.to_string()],
+                    index: 0,
+                });
+                findings.push(GeometryFinding {
+                    kind: "opening".to_owned(),
+                    severity: "opening".to_owned(),
+                    opening: Some(openings.len() - 1),
+                    value: 2.0 * (bounds.max[0] - bounds.min[0] + bounds.max[1] - bounds.min[1]),
+                    closed: true,
+                    at: bounds.min,
+                    min: bounds.min,
+                    max: bounds.max,
+                    ..GeometryFinding::default()
+                });
+            }
+        }
+        if spec.small >= 1.0 {
+            findings.push(GeometryFinding {
+                kind: "small_edge".to_owned(),
+                severity: "warning".to_owned(),
+                unnamed: 1,
+                value: 0.5,
+                at: bounds.min,
+                min: bounds.min,
+                max: bounds.min,
+                ..GeometryFinding::default()
+            });
+        }
+        let counts = KINDS
+            .iter()
+            .map(|word| {
+                let found = findings.iter().filter(|f| f.kind == *word).count();
+                ((*word).to_owned(), found)
+            })
+            .collect();
+        Ok(GeometryCheckReport {
+            solid: kind == BodyKind::Solid,
+            valid: true,
+            intersections_failed: false,
+            faces: shape.faces.len(),
+            edges: shape.edges.len(),
+            vertices: 0,
+            counts,
+            findings,
+            openings,
+        })
+    }
+
+    // Gaps between bodies (mitcad#3307): two surface bodies whose placed
+    // bounds come within the gap limit, one gap from the point of the
+    // first's bounds nearest the second's centre to the second's point
+    // nearest that, each side's free edge named by the opening of its first
+    // face (as `check_geometry` names it) at its bounds' lower corner. The
+    // points in the first body's coordinates undo its translation only (the
+    // mock's placements are moves).
+    fn check_gaps_between(
+        &self,
+        bodies: &[(&MockShape, &Transform)],
+        spec: &mitcad_model_base::kernel::GeometryCheckSpec,
+    ) -> Result<mitcad_model_base::kernel::BodyGapsReport, KernelError> {
+        use mitcad_model_base::kernel::{BodyGap, BodyGapsReport, FreeEdgeName, GapSide};
+        self.call("check_gaps_between")?;
+        self.specs
+            .borrow_mut()
+            .push(format!("check_gaps_between(gap {})", number(spec.gap)));
+        let mut report = BodyGapsReport::default();
+        let mut placed = Vec::new();
+        for (shape, at) in bodies {
+            let kind = self.body_kind(shape)?;
+            if kind == BodyKind::Mesh {
+                return Err(KernelError::failed("check geometry: a mesh body"));
+            }
+            let openings: Vec<_> = if kind == BodyKind::Sheet {
+                shape
+                    .faces
+                    .iter()
+                    .map(|face| mitcad_model_base::kernel::OpeningName {
+                        faces: vec![face.to_string()],
+                        index: 0,
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+            let bounds = shape.bounds.map(|b| {
+                let corners: Vec<[f64; 3]> = b.corners().map(|c| at.apply_point(c)).collect();
+                let low: [f64; 3] = std::array::from_fn(|k| {
+                    corners.iter().map(|c| c[k]).fold(f64::INFINITY, f64::min)
+                });
+                let high: [f64; 3] = std::array::from_fn(|k| {
+                    corners
+                        .iter()
+                        .map(|c| c[k])
+                        .fold(f64::NEG_INFINITY, f64::max)
+                });
+                (b.min, low, high)
+            });
+            placed.push((!openings.is_empty(), bounds));
+            report.openings.push(openings);
+        }
+        let clamp = |p: [f64; 3], low: [f64; 3], high: [f64; 3]| -> [f64; 3] {
+            std::array::from_fn(|k| p[k].clamp(low[k], high[k]))
+        };
+        for (i, first) in placed.iter().enumerate() {
+            let (true, Some((own_i, low_i, high_i))) = *first else {
+                continue;
+            };
+            for (j, second) in placed.iter().enumerate().skip(i + 1) {
+                let (true, Some((own_j, low_j, high_j))) = *second else {
+                    continue;
+                };
+                let centre: [f64; 3] = std::array::from_fn(|k| (low_j[k] + high_j[k]) / 2.0);
+                let from = clamp(centre, low_i, high_i);
+                let to = clamp(from, low_j, high_j);
+                let value = (0..3)
+                    .map(|k| (to[k] - from[k]).powi(2))
+                    .sum::<f64>()
+                    .sqrt();
+                if value > spec.gap {
+                    continue;
+                }
+                let side = |body: usize, own: [f64; 3]| GapSide {
+                    body,
+                    free_edges: vec![FreeEdgeName {
+                        opening: 0,
+                        at: own,
+                    }],
+                    ..GapSide::default()
+                };
+                let back = |p: [f64; 3]| -> [f64; 3] {
+                    std::array::from_fn(|k| p[k] - bodies[i].1.translation[k])
+                };
+                report.gaps.push(BodyGap {
+                    sides: [side(i, own_i), side(j, own_j)],
+                    value,
+                    largest: value,
+                    from,
+                    to,
+                    from_in_first: back(from),
+                    to_in_first: back(to),
+                    min: std::array::from_fn(|k| from[k].min(to[k])),
+                    max: std::array::from_fn(|k| from[k].max(to[k])),
+                });
+            }
+        }
+        report.found = report.gaps.len();
+        Ok(report)
+    }
+
+    // Separate pieces of a body (mitcad#3208): a shape of several solids
+    // gives its solids (`parts`); another its faces grouped by the edges
+    // between them, each group `piece(<k>,<shape>)` with the shape's
+    // bounds; a shape without faces none.
+    fn connected_pieces(&self, shape: &MockShape) -> Result<Vec<MockShape>, KernelError> {
+        self.call("connected_pieces")?;
+        if !shape.parts.is_empty() {
+            return Ok(shape.parts.clone());
+        }
+        let count = shape.faces.len();
+        let mut group: Vec<usize> = (0..count).collect();
+        fn root(group: &mut [usize], mut i: usize) -> usize {
+            while group[i] != i {
+                group[i] = group[group[i]];
+                i = group[i];
+            }
+            i
+        }
+        for (a, b) in &shape.edges {
+            let (Some(i), Some(j)) = (
+                shape.faces.iter().position(|f| f == a),
+                shape.faces.iter().position(|f| f == b),
+            ) else {
+                continue;
+            };
+            let (ri, rj) = (root(&mut group, i), root(&mut group, j));
+            group[ri.max(rj)] = ri.min(rj);
+        }
+        let mut roots: Vec<usize> = Vec::new();
+        for i in 0..count {
+            let r = root(&mut group, i);
+            if !roots.contains(&r) {
+                roots.push(r);
+            }
+        }
+        if roots.len() <= 1 {
+            return Ok(if count == 0 {
+                Vec::new()
+            } else {
+                vec![shape.clone()]
+            });
+        }
+        Ok(roots
+            .iter()
+            .enumerate()
+            .map(|(k, r)| {
+                let faces: Vec<FaceName> = (0..count)
+                    .filter(|i| root(&mut group, *i) == *r)
+                    .map(|i| shape.faces[i].clone())
+                    .collect();
+                let edges = shape
+                    .edges
+                    .iter()
+                    .filter(|(a, b)| faces.contains(a) && faces.contains(b))
+                    .cloned()
+                    .collect();
+                MockShape {
+                    history: format!("piece({k},{})", shape.history),
+                    faces,
+                    edges,
+                    bounds: shape.bounds,
+                    parts: Vec::new(),
+                }
+            })
+            .collect())
+    }
+
+    // Profile offsets of a solid Extrude or Revolve (mitcad#3211;
+    // profile_offset.rs).
+    fn offset_regions(
+        &self,
+        _frame: &mitcad_model_base::profile::SketchFrame,
+        regions: &[mitcad_model_base::profile::ProfileRegion],
+        distance: f64,
+    ) -> Result<Vec<mitcad_model_base::profile::ProfileRegion>, KernelError> {
+        self.call("offset_regions")?;
+        let offset = profile_offset::offset_regions(regions, distance);
+        // What came out: each region's loops, a line `L`, a circle or an
+        // arc by its radius (`C8`, `A3`).
+        let summary = match &offset {
+            Ok(offset) => offset
+                .iter()
+                .map(profile_offset::summary)
+                .collect::<Vec<_>>()
+                .join("; "),
+            Err(error) => error.to_string(),
+        };
+        self.specs
+            .borrow_mut()
+            .push(format!("offset_regions {}: {summary}", number(distance)));
+        offset
+    }
+
+    // Reference collections (mitcad#3360): copies of edges are a shape
+    // without faces, `curves(<count>,<shape>)` with the shape's bounds;
+    // a shape's free curves are the counts its history holds.
+    fn edge_copies(&self, shape: &MockShape, edges: &[EdgeName]) -> Result<MockShape, KernelError> {
+        self.call("edge_copies")?;
+        if edges.is_empty() {
+            return Err(KernelError::failed("copies of edges: no edges are given"));
+        }
+        for edge in edges {
+            if self.count_edges(shape, edge) != 1 {
+                return Err(KernelError::failed(format!(
+                    "copies of edges: {edge} is not one edge of the body"
+                )));
+            }
+        }
+        Ok(MockShape {
+            history: format!("curves({},{})", edges.len(), shape.history),
+            faces: Vec::new(),
+            edges: Vec::new(),
+            bounds: shape.bounds,
+            parts: Vec::new(),
+        })
+    }
+
+    fn free_curve_count(&self, shape: &MockShape) -> Result<usize, KernelError> {
+        Ok(shape
+            .history
+            .match_indices("curves(")
+            .filter_map(|(at, tag)| {
+                let rest = &shape.history[at + tag.len()..];
+                rest[..rest.find(',')?].parse::<usize>().ok()
+            })
+            .sum())
+    }
 }
 
 /// A side of a mock shape's box: its four corners and its outward normal.
@@ -8997,6 +9441,23 @@ fn revolve_radius(axis: &Axis, p: [f64; 3]) -> (f64, f64) {
 pub type MockOpening = ([f64; 2], [f64; 2], Option<f64>);
 
 impl MockKernel {
+    /// A face's surface as `face_geometry` reads it, else its `face_plane`
+    /// (a box's sides with `box_faces`); a face neither describes is a
+    /// plane of unknown place (`Other`), as `face_geometries` lists it.
+    fn read_surface(&self, shape: &MockShape, face: &FaceName) -> SurfaceGeometry {
+        self.face_geometry(shape, face)
+            .or_else(|_| {
+                self.face_plane(shape, face)
+                    .map(|plane| SurfaceGeometry::Plane {
+                        origin: plane.origin,
+                        normal: plane.normal,
+                    })
+            })
+            .unwrap_or_else(|_| SurfaceGeometry::Other {
+                kind: "plane".to_owned(),
+            })
+    }
+
     /// [`MockKernel::openings`]: where a vertical segment over an opening
     /// enters and leaves the material under its floor (none through it);
     /// None for other segments.

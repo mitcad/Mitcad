@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-hide-planes.mitcad-ui (mitcad#3315): Plane1 (F1), a construction plane 30 mm above XY; Axis1 (F2), a construction axis along Z through (40, 40, 0); Sketch1 (F3), empty, on XY, after them, so that editing it (the timeline marker moved back to it) keeps them; 3DSketch1 (F4) on XY with two free points p1 (-30, -30, 0) and p2 (-30, -30, 60), mirror images across Plane1. The origin is shown (its light bulb and View > Show > Origins on), and so is the construction geometry."},
+  {"cmd": "add_feature", "def": {"type": "construction_plane", "definition": {"type": "offset", "plane": "xy", "distance": 30}}},
+  {"cmd": "add_feature", "def": {"type": "construction_axis", "definition": {"type": "fixed", "origin": [40, 40, 0], "direction": [0, 0, 1]}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch3d.create", "support": "xy"},
+  {"cmd": "sketch3d.add_point", "sketch": "F4", "at": [-30, -30, 0]},
+  {"cmd": "sketch3d.add_point", "sketch": "F4", "at": [-30, -30, 60]},
+  {"cmd": "set_view_show", "origins": true, "construction": true},
+  {"cmd": "set_origin_visible", "visible": true},
+  {"expect": {"feature": "Plane1", "status": "ok"}},
+  {"expect": {"feature": "Axis1", "status": "ok"}},
+  {"expect": {"feature": "Sketch1", "status": "ok"}},
+  {"expect": {"feature": "3DSketch1", "status": "ok"}}
+]

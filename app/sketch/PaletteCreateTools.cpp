@@ -80,4 +80,94 @@ QString paletteToolName(const QString& id) {
   return id.startsWith(prefix) ? id.mid(prefix.size()) : id;
 }
 
+QStringList PaletteToolPlan::ids() const {
+  QStringList all;
+  for (const PaletteSectionPlan& section : sections) {
+    for (const PaletteButtonPlan& button : section.buttons) {
+      all.append(button.id);
+    }
+  }
+  return all;
+}
+
+PaletteToolPlan planPaletteTools(const QList<PaletteGroup>& groups, const QStringList& pinned,
+                                 const QHash<QString, int>& counts, int limit) {
+  PaletteToolPlan plan;
+  QStringList ribbon;       // every command, in the layout's order
+  QStringList candidates;   // those that can be quick tools, likewise
+  QStringList own;          // the commands of the groups' own buttons
+  QList<QList<PaletteButtonPlan>> fixed; // by group
+  int fixedCount = 0;
+  for (const PaletteGroup& group : groups) {
+    QList<PaletteButtonPlan> buttons;
+    for (const PaletteGroupEntry& entry : group.entries) {
+      QStringList ids;
+      for (const QString& id : entry.ids) {
+        if (!id.isEmpty() && !ribbon.contains(id)) {
+          ids.append(id);
+          ribbon.append(id);
+        }
+      }
+      if (ids.isEmpty()) {
+        continue;
+      }
+      const bool marked = !entry.button.isEmpty() && ids.contains(entry.button);
+      if (marked && ids.size() > 1 && !entry.family.isEmpty()) {
+        // A family: its button and its variants. A variant is a quick tool
+        // only when pinned (below).
+        buttons.append({entry.family, entry.button, ids});
+        own.append(ids);
+        for (const QString& id : std::as_const(ids)) {
+          if (pinned.contains(id)) {
+            candidates.append(id);
+          }
+        }
+      } else if (marked) {
+        buttons.append({QString(), entry.button, {}});
+        own.append(entry.button);
+        for (const QString& id : std::as_const(ids)) {
+          if (id != entry.button) {
+            candidates.append(id);
+          }
+        }
+      } else {
+        candidates.append(ids);
+      }
+    }
+    fixedCount += static_cast<int>(buttons.size());
+    fixed.append(buttons);
+  }
+  // A pinned command that is a group's own button needs no other.
+  QStringList quickPinned;
+  for (const QString& id : pinned) {
+    if (!own.contains(id) || candidates.contains(id)) {
+      quickPinned.append(id);
+    }
+  }
+  plan.quick = choosePaletteCreateTools(candidates, quickPinned, counts, std::max(0, limit - fixedCount));
+  const auto place = [&ribbon](const PaletteButtonPlan& button) {
+    return ribbon.indexOf(button.variants.isEmpty() ? button.id : button.variants.constFirst());
+  };
+  QStringList placed; // the quick tools placed: each in the first group that has it
+  for (qsizetype g = 0; g < groups.size(); ++g) {
+    PaletteSectionPlan section;
+    section.group = groups[g].group;
+    section.buttons = fixed[g];
+    for (const PaletteGroupEntry& entry : groups[g].entries) {
+      for (const QString& id : entry.ids) {
+        if (plan.quick.ids.contains(id) && !placed.contains(id)) {
+          placed.append(id);
+          section.buttons.append({QString(), id, {}});
+        }
+      }
+    }
+    std::stable_sort(section.buttons.begin(), section.buttons.end(),
+                     [&place](const PaletteButtonPlan& a, const PaletteButtonPlan& b) { return place(a) < place(b); });
+    if (!section.buttons.isEmpty()) {
+      plan.sections.append(section);
+    }
+  }
+  return plan;
+}
+
 } // namespace mitcad::sketch

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Builds the metric fasteners of Mitcad's parts library (mitcad-parts;
+"""Builds the metric and inch fasteners of Mitcad's parts library (mitcad-parts;
 mitcad#64; the fastener library mitcad-fasteners until 2.0.0) from the
 standards' dimension tables: one Mitcad design per kind of fastener, its
 ISO standard and the DIN one it replaced, each row tagged with its
@@ -32,6 +32,15 @@ A preview is rendered only when its design or the studio setup changed
 since the picture in --out was made (--rerender renders them all);
 without a render worker (--no-render, or none found) each is drawn from
 the dimensions instead.
+
+The inch fasteners (mitcad#3195, GitHub mitcad/Mitcad#933) are components
+of their own beside the metric ones: hex cap screws (ASME B18.2.1), hex
+nuts (ASME B18.2.2) and type A plain washers (ASME B18.22.1), 1/4 to 3/4
+in, the screws and nuts in UNC and UNF. Their sizes are those of the
+thread table's Unified threads (`1/4-20 UNC`), the lengths and dimensions
+written in inches as exact expressions (`0.15625 in`, a pitch `1 in /
+13`), so that the model has them exactly in millimetres (25.4 mm per
+inch). --sizes takes them as `1/4`, `5/16`, ...
 """
 
 import argparse
@@ -43,6 +52,8 @@ import subprocess
 import sys
 import tempfile
 import zlib
+from decimal import Decimal, localcontext
+from fractions import Fraction
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import library_previews as previews  # noqa: E402
@@ -51,8 +62,9 @@ import library_tags  # noqa: E402
 
 LIBRARY_ID = "mitcad-parts"
 LIBRARY_NAME = "Mitcad parts"
-LIBRARY_DESCRIPTION = ("Mitcad's parts: ISO and DIN metric screws, nuts and washers, and slot profiles, connectors, "
-                       "nuts, caps, panels and linear parts for the BUILD tab.")
+LIBRARY_DESCRIPTION = ("Mitcad's parts: ISO and DIN metric screws, nuts and washers, inch hex cap screws, nuts and "
+                       "washers, and slot profiles, connectors, nuts, caps, panels and linear parts for the BUILD "
+                       "tab.")
 # The suppliers whose articles the fasteners' rows list (mitcad#949; the
 # articles: fastener_suppliers.py).
 SUPPLIERS = fastener_suppliers.SUPPLIERS
@@ -282,13 +294,104 @@ DIN934 = {
 LEGACY_ROWS = [("iso4762", "M6", 8), ("iso4762", "M8", 10), ("iso4017", "M6", 10), ("iso4017", "M8", 12),
                ("iso4017", "M10", 16), ("iso4017", "M12", 20)]
 
+# The inch fasteners (mitcad#3195), inches as the standards write them
+# (fractions, washers' decimals): their basic (nominal) dimensions, the
+# heads' and nuts' width across flats F and height H, the washers' inside
+# diameter, outside diameter and thickness. A size is the nominal size
+# of the Unified thread (ASME B1.1), named as the thread table names it
+# (core/model/data/threads.json), with its UNC and UNF threads per inch.
+INCH_SIZES = ["1/4", "5/16", "3/8", "7/16", "1/2", "5/8", "3/4"]
+UNIFIED_TPI = {"1/4": (20, 28), "5/16": (18, 24), "3/8": (16, 24), "7/16": (14, 20), "1/2": (13, 20),
+               "5/8": (11, 18), "3/4": (10, 16)}
+UNIFIED_SERIES = ("UNC", "UNF")
+
+# ASME B18.2.1 hex cap screws (finished hex bolts): F, H; and the lengths
+# of each size, a selection of the common stock lengths in the standard's
+# length increments (1/8 in up to 1 in, 1/4 in up to 4 in, then 1/2 in or
+# more). The thread length is the standard's 2 D + 1/4 in (lengths up to
+# 6 in), the whole shank when it is shorter.
+ASME_B18_2_1 = {
+    "1/4": ("7/16", "5/32", ["1/2", "5/8", "3/4", "1", "1 1/4", "1 1/2", "1 3/4", "2", "2 1/2", "3"]),
+    "5/16": ("1/2", "13/64", ["1/2", "3/4", "1", "1 1/4", "1 1/2", "1 3/4", "2", "2 1/2", "3"]),
+    "3/8": ("9/16", "15/64", ["3/4", "1", "1 1/4", "1 1/2", "1 3/4", "2", "2 1/2", "3", "3 1/2", "4"]),
+    "7/16": ("5/8", "9/32", ["1", "1 1/4", "1 1/2", "2", "2 1/2", "3", "3 1/2", "4"]),
+    "1/2": ("3/4", "5/16", ["1", "1 1/4", "1 1/2", "1 3/4", "2", "2 1/2", "3", "3 1/2", "4", "5", "6"]),
+    "5/8": ("15/16", "25/64", ["1 1/4", "1 1/2", "2", "2 1/2", "3", "3 1/2", "4", "5", "6"]),
+    "3/4": ("1 1/8", "15/32", ["1 1/2", "2", "2 1/2", "3", "3 1/2", "4", "5", "6"]),
+}
+INCH_THREAD_LENGTH = "min(L, 2 * d + 0.25 in)"
+
+# ASME B18.2.2 hex nuts: F, H.
+ASME_B18_2_2 = {
+    "1/4": ("7/16", "7/32"),
+    "5/16": ("1/2", "17/64"),
+    "3/8": ("9/16", "21/64"),
+    "7/16": ("11/16", "3/8"),
+    "1/2": ("3/4", "7/16"),
+    "5/8": ("15/16", "35/64"),
+    "3/4": ("1 1/8", "41/64"),
+}
+
+# ASME B18.22.1 type A plain washers, the preferred sizes of the narrow and
+# wide series: inside diameter, outside diameter, thickness (basic).
+INCH_WASHER_SERIES = ("Narrow", "Wide")
+ASME_B18_22_1 = {
+    "1/4": {"Narrow": ("0.281", "0.625", "0.065"), "Wide": ("0.312", "0.734", "0.065")},
+    "5/16": {"Narrow": ("0.344", "0.688", "0.065"), "Wide": ("0.375", "0.875", "0.083")},
+    "3/8": {"Narrow": ("0.406", "0.812", "0.065"), "Wide": ("0.438", "1.000", "0.083")},
+    "7/16": {"Narrow": ("0.469", "0.922", "0.065"), "Wide": ("0.500", "1.250", "0.083")},
+    "1/2": {"Narrow": ("0.531", "1.062", "0.095"), "Wide": ("0.562", "1.375", "0.109")},
+    "5/8": {"Narrow": ("0.656", "1.312", "0.095"), "Wide": ("0.688", "1.750", "0.134")},
+    "3/4": {"Narrow": ("0.812", "1.469", "0.134"), "Wide": ("0.812", "2.000", "0.148")},
+}
+
+INCH_MM = Fraction(254, 10)
+
+
+def inches(text):
+    """A size in inches as the tables write it, exactly: `1 1/4`, `5/32`,
+    `0.281`, `2`."""
+    whole, _, rest = text.strip().partition(" ")
+    return Fraction(whole) + (Fraction(rest) if rest else 0)
+
+
+def inch_text(value):
+    """Inches as the rows name them: `1/2`, `1 1/4`, `2`."""
+    whole, rest = divmod(Fraction(value), 1)
+    if not rest:
+        return str(whole)
+    return f"{whole} {rest}" if whole else str(rest)
+
+
+def inch_expression(value):
+    """An exact expression of inches: a decimal when it has one (`0.15625
+    in`, `2 in`), else the fraction (`1 in / 13`, a pitch of 13 threads
+    per inch)."""
+    value = Fraction(value)
+    rest = value.denominator
+    for factor in (2, 5):
+        while rest % factor == 0:
+            rest //= factor
+    if rest != 1:
+        return f"{value.numerator} in / {value.denominator}"
+    with localcontext() as context:
+        context.prec = 40
+        text = format((Decimal(value.numerator) / Decimal(value.denominator)).normalize(), "f")
+    return f"{text} in"
+
+
+def inch_mm(value):
+    """Inches in millimetres (25.4 mm per inch)."""
+    return float(Fraction(value) * INCH_MM)
+
 HEXAGON ="r{c1[c6,c2],c2[c1,c3],c3[c2,c4],c4[c3,c5],c5[c4,c6],c6[c5,c1]}"
 
 # Each standard's surface (library_previews.FINISHES): the socket screws
 # black oxide, the usual finish of their property classes; the others zinc
 # plated steel.
 FINISH = {"iso4762": "black_oxide", "iso10642": "black_oxide", "iso4017": "zinc_plated",
-          "iso4032": "zinc_plated", "iso7089": "zinc_plated"}
+          "iso4032": "zinc_plated", "iso7089": "zinc_plated", "inch-hex-cap-screw": "zinc_plated",
+          "inch-hex-nut": "zinc_plated", "inch-plain-washer": "zinc_plated"}
 
 # Each fastener's mount frame (mitcad#1197; docs/libraries.md, "Mount
 # frames"), so that Insert from Library places it by Place Component: a
@@ -321,8 +424,11 @@ def mm(value):
 
 
 def parameters(values, comments):
+    """The design's parameters: millimetres, or an expression as given (the
+    inch fasteners' `0.25 in`)."""
     return [
-        {"cmd": "add_parameter", "name": name, "expression": mm(value), "comment": comments.get(name, "")}
+        {"cmd": "add_parameter", "name": name, "expression": value if isinstance(value, str) else mm(value),
+         "comment": comments.get(name, "")}
         for name, value in values.items()
     ]
 
@@ -367,9 +473,9 @@ COMMENTS = {
 }
 
 
-def socket_head(first):
+def socket_head(first, comments=None):
     """ISO 4762: head on the XY plane, shank down, socket from the top."""
-    return parameters(first, COMMENTS) + [
+    return parameters(first, comments or COMMENTS) + [
         cylinder("Head", "dk", "k", "new_body"),
         cylinder("Shank", "d", "-L", "join"),
         {"cmd": "add_feature", "name": "Head top",
@@ -378,9 +484,9 @@ def socket_head(first):
     ] + hexagon("F4", "s") + [extrude("Socket", "F4", "t", "cut", flip=True)]
 
 
-def hex_head(first):
+def hex_head(first, comments=None):
     """ISO 4017: hexagon head on the XY plane, shank down."""
-    return parameters(first, COMMENTS) + [
+    return parameters(first, comments or COMMENTS) + [
         {"cmd": "sketch.create", "plane": "xy", "name": "Head sketch"},
     ] + hexagon("F1", "s") + [
         extrude("Head", "F1", "k", "new_body"),
@@ -388,10 +494,10 @@ def hex_head(first):
     ]
 
 
-def countersunk(first):
+def countersunk(first, comments=None):
     """ISO 10642: the head's top on the XY plane, a cone down to the shank,
     the socket from the top."""
-    return parameters(first, COMMENTS) + [
+    return parameters(first, comments or COMMENTS) + [
         {"cmd": "sketch.create", "plane": "xy", "name": "Head top"},
         {"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": "dk"},
         {"cmd": "add_feature", "name": "Head bottom plane",
@@ -407,9 +513,9 @@ def countersunk(first):
     ] + hexagon("F6", "s") + [extrude("Socket", "F6", "t", "cut", flip=True)]
 
 
-def nut(first):
+def nut(first, comments=None):
     """ISO 4032: on the XY plane, the hole through."""
-    return parameters(first, COMMENTS) + [
+    return parameters(first, comments or COMMENTS) + [
         {"cmd": "sketch.create", "plane": "xy", "name": "Nut sketch"},
     ] + hexagon("F1", "s") + [
         extrude("Nut", "F1", "mn", "new_body"),
@@ -417,9 +523,9 @@ def nut(first):
     ]
 
 
-def washer(first):
+def washer(first, comments=None):
     """ISO 7089: on the XY plane."""
-    return parameters(first, COMMENTS) + [
+    return parameters(first, comments or COMMENTS) + [
         cylinder("Washer", "d2", "h", "new_body"),
         cylinder("Hole", "d1", "h", "cut"),
     ]
@@ -556,6 +662,9 @@ def standards(sizes):
 
     def screw(sid, table, din, din_heads, name, keywords, values, build, folder, profile):
         sizes_here = [s for s in sizes if s in table]
+        if not sizes_here:
+            # None of the sizes asked for (--sizes) is the standard's.
+            return
         rows, default = screw_rows(sid, sizes_here, table, din, values, din_heads)
         first = next(r for r in rows if r["name"] == default)
         out.append({
@@ -586,6 +695,8 @@ def standards(sizes):
          lambda size, e: {"d1": e[0], "d2": e[1], "h": e[2]}, washer, "washers", "washers", "washer"),
     ]:
         sizes_here = [s for s in sizes if s in table]
+        if not sizes_here:
+            continue
         rows, default = size_rows(sid, sizes_here, table, values, din, din_table)
         first = next(r for r in rows if r["name"] == default)
         out.append({
@@ -594,6 +705,97 @@ def standards(sizes):
             "build": build, "selectors": ["Size"], "rows": rows, "default": default,
             "first": {k: float(v.split()[0]) for k, v in first["values"].items()}, "profile": profile,
         })
+    out.extend(inch_standards(sizes))
+    return out
+
+
+# The inch fasteners' components (mitcad#3195): ids, standards, names.
+INCH_SCREW = "inch-hex-cap-screw"
+INCH_NUT = "inch-hex-nut"
+INCH_WASHER = "inch-plain-washer"
+INCH_STANDARD = {INCH_SCREW: "ASME B18.2.1", INCH_NUT: "ASME B18.2.2", INCH_WASHER: "ASME B18.22.1"}
+INCH_COMMENTS = dict(COMMENTS, d="Nominal size (basic major diameter)", P="Thread pitch (1 in / threads per inch)",
+                     mn="Nut height (H in ASME B18.2.2)", d1="Inside diameter")
+
+
+def unified_thread(size, series):
+    """The Unified thread of a size and series, as the thread table names
+    it: `1/4-20 UNC`."""
+    return f"{size}-{UNIFIED_TPI[size][UNIFIED_SERIES.index(series)]} {series}"
+
+
+def inch_row(name, select, values, standard):
+    """A row of an inch fastener: its values (inches, exact) as expressions
+    in inches; and the same values in millimetres, apart, for the default
+    row's design and preview."""
+    row = {"name": name, "select": select, "values": {k: inch_expression(v) for k, v in values.items()},
+           "standards": [standard]}
+    return row, {k: inch_mm(v) for k, v in values.items()}
+
+
+def inch_standards(sizes):
+    """The inch fasteners of the sizes asked for (those of INCH_SIZES among
+    `sizes`): hex cap screws and hex nuts in each size's UNC and UNF
+    thread, plain washers of the narrow and wide series."""
+    sizes_here = [s for s in INCH_SIZES if s in sizes]
+    if not sizes_here:
+        return []
+    out = []
+
+    def item(sid, category, folder, name, keywords, designation, selectors, rows, default, build, profile,
+             **more):
+        made = [row for row, _ in rows]
+        first_row, first = next((row, mm_values) for row, mm_values in rows if row["name"] == default)
+        out.append(dict({
+            "id": sid, "category": category, "path": f"{folder}/{sid}.mitcad", "name": name,
+            "standard": INCH_STANDARD[sid], "keywords": keywords, "designation": designation,
+            "build": build, "selectors": selectors, "rows": made, "default": default,
+            # The design's parameters as the default row's expressions in
+            # inches; `first` in millimetres for the dress-up and preview.
+            "expressions": dict(first_row["values"]), "first": first, "profile": profile,
+            "comments": INCH_COMMENTS,
+        }, **more))
+
+    screws, nuts, washers = [], [], []
+    for size in sizes_here:
+        across, height, lengths = ASME_B18_2_1[size]
+        nut_across, nut_height = ASME_B18_2_2[size]
+        for series in UNIFIED_SERIES:
+            thread = unified_thread(size, series)
+            pitch = Fraction(1, UNIFIED_TPI[size][UNIFIED_SERIES.index(series)])
+            for length in lengths:
+                text = inch_text(inches(length))
+                screws.append(inch_row(
+                    f"{thread} x {text} in", {"Size": thread, "Length": f"{text} in"},
+                    {"d": inches(size), "P": pitch, "s": inches(across), "k": inches(height), "L": inches(length)},
+                    INCH_STANDARD[INCH_SCREW]))
+            nuts.append(inch_row(thread, {"Size": thread},
+                                 {"d": inches(size), "P": pitch, "s": inches(nut_across), "mn": inches(nut_height)},
+                                 INCH_STANDARD[INCH_NUT]))
+        for series in INCH_WASHER_SERIES:
+            inside, outside, thickness = ASME_B18_22_1[size][series]
+            washers.append(inch_row(f"{size} {series}", {"Size": size, "Series": series},
+                                    {"d1": inches(inside), "d2": inches(outside), "h": inches(thickness)},
+                                    INCH_STANDARD[INCH_WASHER]))
+    first_size = sizes_here[0]
+    default_thread = unified_thread(first_size, "UNC")
+    lengths = ASME_B18_2_1[first_size][2]
+    default_length = "1" if "1" in lengths else lengths[min(3, len(lengths) - 1)]
+    item(INCH_SCREW, "screws", "screws", "Hex cap screw, inch",
+         ["hex bolt", "hex cap screw", "finished hex bolt", "inch", "imperial", "SAE", "UNC", "UNF",
+          "ASME B18.2.1"],
+         "{standard} hex cap screw {Size} x {Length}", ["Size", "Length"], screws,
+         f"{default_thread} x {inch_text(inches(default_length))} in", hex_head, "hex",
+         # The thread's designation is the default row's (as the metric
+         # screws'); its length the standard's, from the tip.
+         thread={"standard": "unified", "designation": default_thread}, thread_length=INCH_THREAD_LENGTH)
+    item(INCH_NUT, "nuts", "nuts", "Hex nut, inch",
+         ["hex nut", "nut", "inch", "imperial", "SAE", "UNC", "UNF", "ASME B18.2.2"],
+         "{standard} hex nut {Size}", ["Size"], nuts, default_thread, nut, "nut")
+    item(INCH_WASHER, "washers", "washers", "Plain washer, inch",
+         ["washer", "flat washer", "plain washer", "type A", "SAE", "USS", "inch", "imperial", "ASME B18.22.1"],
+         "{standard} type A plain washer {Size} {Series}", ["Size", "Series"], washers,
+         f"{first_size} {INCH_WASHER_SERIES[0]}", washer, "washer")
     return out
 
 
@@ -743,11 +945,14 @@ def dress_screw(cli, item, commands, target, scratch):
             previews.warn(f"{item['id']}: the head's edge was left sharp ({failed})")
     shank = feature_uid(commands, "Shank")
     # The tip's chamfer from the row's own size: its minor diameter (ISO
-    # 68-1, d - 1.082532 P) less a tenth of a pitch, as the thread's
-    # default for its designation (the default row's) would be.
-    thread = previews.thread_command([{"body": body, "face": f"{shank}:side0"}],
-                                     previews.metric_thread(item["first"]["d"]), THREAD_LENGTH[kind],
-                                     None if THREAD_LENGTH[kind] is None else "low_end",
+    # 68-1, d - 1.082532 P; the Unified threads' basic profile is the
+    # same) less a tenth of a pitch, as the thread's default for its
+    # designation (the default row's) would be. An inch screw names its
+    # Unified thread and its thread length (mitcad#3195).
+    size = item.get("thread") or previews.metric_thread(item["first"]["d"])
+    length = item.get("thread_length", THREAD_LENGTH[kind])
+    thread = previews.thread_command([{"body": body, "face": f"{shank}:side0"}], size, length,
+                                     None if length is None else "low_end",
                                      chamfer_diameter="d - 1.182532 * P")
     failed = previews.apply_checked(cli, target, [thread], scratch)
     if failed:
@@ -812,6 +1017,17 @@ copied):
   M12 and M14, and DIN 934's widths and heights. Each row of a component
   names the standards whose tables have it; a supplier's length in no
   table is marked non-standard.
+- ASME B18.2.1, hex cap screws (finished hex bolts), inch: width across
+  flats and head height (basic), 1/4 to 3/4 in; the thread length
+  2 D + 1/4 in. The lengths are a selection of the common stock lengths.
+- ASME B18.2.2, hex nuts, inch: width across flats and height (basic).
+- ASME B18.22.1, type A plain washers, the preferred sizes of the narrow
+  and wide series: inside and outside diameter, thickness (basic).
+- ASME B1.1, Unified inch screw threads: the UNC and UNF threads per inch
+  of each size (parameter P = 1 in / threads per inch).
+
+The inch fasteners' dimensions are written in inches, exactly (`0.15625
+in`, `1 in / 13`), and are 25.4 mm per inch in the model.
 
 The suppliers' part numbers, materials and finishes of the rows (Würth,
 Etra) were read from their public catalogue pages on the date each entry
@@ -853,8 +1069,9 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-The fasteners (the screws, nuts and washers to ISO standards in screws/,
-nuts/iso*.mitcad and washers/: their designs, tables and images) name
+The fasteners (the screws, nuts and washers to ISO and ASME standards in
+screws/, nuts/iso*.mitcad, nuts/inch-*.mitcad and washers/: their
+designs, tables and images) name
 {LICENSE} as their own licence: they are dedicated to the public domain
 under Creative Commons Zero v1.0 Universal.
 {LICENSE}'s text: https://creativecommons.org/publicdomain/zero/1.0/legalcode
@@ -886,8 +1103,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--cli", required=True, help="mitcad-cli")
     parser.add_argument("--out", required=True, help="the library's folder (made when missing)")
-    parser.add_argument("--sizes", default=",".join(SIZES), help="sizes, e.g. M3,M5 (default all)")
-    parser.add_argument("--standards", default="iso4762,iso4017,iso10642,iso4032,iso7089")
+    parser.add_argument("--sizes", default=",".join(SIZES + INCH_SIZES),
+                        help="sizes, e.g. M3,M5,1/4 (default all, metric and inch)")
+    parser.add_argument("--standards", default="iso4762,iso4017,iso10642,iso4032,iso7089,"
+                                               f"{INCH_SCREW},{INCH_NUT},{INCH_WASHER}")
     parser.add_argument("--version", default="1.0.0", help="the library's version")
     parser.add_argument("--commit", action="store_true",
                         help="record the folder as a git version and tag it v<version>")
@@ -906,9 +1125,9 @@ def main():
     args = parser.parse_args()
 
     sizes = [s.strip() for s in args.sizes.split(",") if s.strip()]
-    unknown = [s for s in sizes if s not in SIZES]
+    unknown = [s for s in sizes if s not in SIZES + INCH_SIZES]
     if unknown:
-        sys.exit(f"unknown sizes {unknown}; known: {SIZES}")
+        sys.exit(f"unknown sizes {unknown}; known: {SIZES + INCH_SIZES}")
     wanted = [s.strip() for s in args.standards.split(",") if s.strip()]
     items = [item for item in standards(sizes) if item["id"] in wanted]
     if not items:
@@ -932,7 +1151,8 @@ def main():
     components = []
     with tempfile.TemporaryDirectory(prefix=".fastener-work-", dir=work) as scratch:
         for item in items:
-            commands = item["build"](item["first"])
+            # The inch fasteners' parameters in inches (mitcad#3195).
+            commands = item["build"](item.get("expressions") or item["first"], item.get("comments"))
             parameters_used = list(item["first"].keys())
             # A row's standards and suppliers' articles (mitcad#949) go into
             # the manifest's `rows`, not the design's table.
@@ -979,6 +1199,9 @@ def main():
                 "license": LICENSE, "designation": item["designation"],
                 "description": f"{len(item['rows'])} sizes, {item['rows'][0]['name']} to {item['rows'][-1]['name']}.",
                 "mounts": manifest_mounts(item),
+                # Screws, nuts and washers are drawn whole in sections
+                # (ISO 128-44, mitcad#3135).
+                "not_sectioned": True,
             }
             rows = manifest_rows(item["rows"])
             if rows:
@@ -991,6 +1214,7 @@ def main():
                               {"id": "washers", "name": "General fasteners/Washers"}]
                   if any(item["category"] == c["id"] for item in components)]
     sources = ["ISO 4762", "ISO 4017", "ISO 10642", "ISO 4032", "ISO 7089", "ISO 261", "ISO 724",
+               "ASME B18.2.1", "ASME B18.2.2", "ASME B18.22.1", "ASME B1.1",
                "Tabulated for this library; see SOURCES.md"]
     if args.merge:
         # The library's other parts stay: those of the manifest there that
@@ -1012,8 +1236,9 @@ def main():
     write(os.path.join(out, "SOURCES.md"), SOURCES)
     write(os.path.join(out, "README.md"),
           f"# {LIBRARY_NAME}\n\n"
-          "ISO metric screws, nuts and washers for Mitcad's assemblies: each standard is one design\n"
-          "with a table of its sizes. In Mitcad: Libraries, add this repository's URL, Fetch, then\n"
+          "ISO metric screws, nuts and washers, and inch hex cap screws, hex nuts and plain washers\n"
+          "(UNC and UNF), for Mitcad's assemblies: each standard is one design with a table of its\n"
+          "sizes. In Mitcad: Libraries, add this repository's URL, Fetch, then\n"
           "Insert Component from Library. Designs record the version they use.\n\n"
           f"Licence: {LIBRARY_LICENSE}, the fasteners {LICENSE} (LICENSE). Sources of the dimensions: "
           "SOURCES.md.\n")

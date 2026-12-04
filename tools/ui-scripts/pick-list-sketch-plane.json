@@ -1,0 +1,7 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A centered 40 x 40 mm rectangle extruded 20 mm from z = -10 into Body1 (F1.b0), so that the body overlaps the XY, XZ and YZ planes, and Plane1 (F2) 5 mm above XY inside it: seen from the top, XY and Plane1 lie behind the body's top face (mitcad#3340, a plane chosen from the pick list in Create Sketch)."},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"origin":[0,0,-10],"normal":[0,0,1]},"corner":[-20,-20],"length":40,"width":40,"height":20,"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"construction_plane","definition":{"type":"offset","plane":"xy","distance":5}}},
+  {"expect":{"instances":1,"world_volume":32000}}
+]

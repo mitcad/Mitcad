@@ -49,4 +49,10 @@ QJsonArray setMemberRemovals(const QVector<BrowserNode>& nodes);
 // "occurrence O1/O4").
 QString setMemberText(const QJsonObject& member);
 
+// Browser rows dragged onto a selection set's row (mitcad#3261): the
+// members of `rows` (setMembersOf; a set's member rows, links, are left
+// out) that the set, whose member rows are `inSet`, does not have yet, in
+// the rows' order; empty when none (the drop is refused).
+QJsonArray setDropMembers(const QVector<BrowserNode>& rows, const QVector<BrowserNode>& inSet);
+
 } // namespace mitcad

@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Rectangular Pattern To Object through the UI (mitcad#3316): a 10 x 10 x 10 block from the origin (Body1, F2.b0, its top face F2:end at z = 10) and the construction plane Plane1 (F3) 100 mm above the XY plane."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "construction_plane",
+    "definition": {"type": "offset", "plane": "xy", "distance": 100}}},
+  {"expect": {"feature": "F2", "status": "ok", "bodies": 1, "body": "F2.b0"}},
+  {"expect": {"body": "F2.b0", "center": [5, 5, 5]}}
+]

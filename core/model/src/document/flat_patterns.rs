@@ -14,9 +14,10 @@ use super::{Added, Document, ModelError, PreviewReport, invalid};
 use crate::features::{FeatureDef, ValueInput};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
+use crate::sheet::bend_order;
 use crate::sheet::flat::{self, FlatFailure, FlatPattern, FlatPatternDef};
 use crate::sheet::process::SheetProcess;
-use crate::sheet::{EdgeChange, FeatureWords, PanelId, SheetDomainRef, SheetReferenceSide};
+use crate::sheet::{BendId, EdgeChange, FeatureWords, PanelId, SheetDomainRef, SheetReferenceSide};
 
 /// The last evaluation of each body's Flat Pattern, by its fingerprint. It
 /// is separate from modelling results: evaluating a pattern changes no state.
@@ -90,6 +91,10 @@ impl<K: Kernel> Document<K> {
                 .or(old.as_ref().map(|d| d.reference_side))
                 .unwrap_or(SheetReferenceSide::Front),
             shown: shown.or(old.as_ref().map(|d| d.shown)).unwrap_or(false),
+            bend_order: old
+                .as_ref()
+                .map(|d| d.bend_order.clone())
+                .unwrap_or_default(),
         };
         if old.as_ref() == Some(&def) {
             return Ok(());
@@ -256,11 +261,27 @@ impl<K: Kernel> Document<K> {
     /// The `flat_pattern` query: one body's pattern, or all of them.
     pub fn flat_pattern_json(&self, body: Option<BodyUid>) -> Value {
         let one = |body: BodyUid| {
+            let def = self.state.flat_patterns.get(&body);
             let mut value = match &*self.flat_pattern(body) {
-                Ok(pattern) => pattern.json(),
+                Ok(pattern) => {
+                    let mut value = pattern.json();
+                    // The bends' order and numbers (mitcad#3124): whether
+                    // it is set, or automatic.
+                    let set = def.map_or(&[][..], |d| d.bend_order.as_slice());
+                    let order = bend_order::of_pattern(pattern, set);
+                    value["bend_order"] = json!({
+                        "set": !set.is_empty(),
+                        "bends": order
+                            .iter()
+                            .enumerate()
+                            .map(|(i, bend)| json!({"number": i + 1, "bend": bend}))
+                            .collect::<Vec<_>>(),
+                    });
+                    value
+                }
                 Err(failure) => flat::failure_json(body, failure),
             };
-            if let Some(def) = self.state.flat_patterns.get(&body) {
+            if let Some(def) = def {
                 value["settings"] = json!(def);
             }
             value
@@ -297,6 +318,7 @@ impl<K: Kernel> Document<K> {
             x_axis: flat::FlatXAxis::PanelX,
             reference_side: SheetReferenceSide::Front,
             shown: false,
+            bend_order: Vec::new(),
         })
     }
 
@@ -360,13 +382,78 @@ impl<K: Kernel> Document<K> {
     ) -> Result<(FlatPatternDef, crate::sheet::bend_table::BendTable), ModelError> {
         let (def, outcome) = self.evaluate_flat_pattern(body, reference_side)?;
         let pattern = outcome.as_ref().as_ref().expect("a valid Flat Pattern");
-        let table = crate::sheet::bend_table::BendTable::from_bends(
+        // In the bends' order, numbered (mitcad#3124).
+        let order = bend_order::of_pattern(pattern, &def.bend_order);
+        let table = crate::sheet::bend_table::BendTable::in_order(
             &self.body_name(body),
             &self.flat_feature_name(pattern.developed.rules),
             pattern.thickness,
             &pattern.bends,
+            &order,
         );
         Ok((def, table))
+    }
+
+    /// The order a sheet's bends are made in now (mitcad#3124): its Flat
+    /// Pattern's set order with the bends it still has, then the others
+    /// in their automatic order; the automatic order while none is set (a
+    /// body without a Flat Pattern too). Only a valid pattern has one;
+    /// otherwise the reasons are the error, as the bend table's.
+    pub fn bend_order(&self, body: BodyUid) -> Result<Vec<BendId>, ModelError> {
+        let (def, outcome) = self.evaluate_flat_pattern(body, None)?;
+        let pattern = outcome.as_ref().as_ref().expect("a valid Flat Pattern");
+        Ok(bend_order::of_pattern(pattern, &def.bend_order))
+    }
+
+    /// Numbers bends of a sheet (mitcad#3124, Bend Order): the `picked`
+    /// bends, in the order given, take the numbers from `first` (1 for the
+    /// first bend) on, the others keep their order around them. The whole
+    /// order is kept with the body's Flat Pattern, which is made with a
+    /// new item's settings when the body has none. One undo step; the same
+    /// order again is none.
+    pub fn set_bend_order(
+        &mut self,
+        body: BodyUid,
+        picked: &[BendId],
+        first: usize,
+    ) -> Result<(), ModelError> {
+        let current = self.bend_order(body)?;
+        let order = bend_order::reordered(&current, picked, first).map_err(|refusal| {
+            let detail = format!("sheet {body}: {refusal} (picked {picked:?}, first {first})");
+            told(refusal.to_string(), detail)
+        })?;
+        self.store_bend_order(body, order, "Bend Order")
+    }
+
+    /// Gives a sheet's bends their automatic order again (mitcad#3124).
+    pub fn reset_bend_order(&mut self, body: BodyUid) -> Result<(), ModelError> {
+        if !self.state.flat_patterns.contains_key(&body) {
+            // No item: the order is automatic already, if it is a sheet.
+            self.flat_settings(body)?;
+            return Ok(());
+        }
+        self.store_bend_order(body, Vec::new(), "Automatic Bend Order")
+    }
+
+    /// Keeps a bend order with the body's Flat Pattern item (a new item's
+    /// settings when it has none): one undo step, none when nothing
+    /// changes.
+    fn store_bend_order(
+        &mut self,
+        body: BodyUid,
+        order: Vec<BendId>,
+        label: &str,
+    ) -> Result<(), ModelError> {
+        let mut def = self.flat_settings(body)?;
+        if self.state.flat_patterns.contains_key(&body) && def.bend_order == order {
+            return Ok(());
+        }
+        def.bend_order = order;
+        let label = label.to_owned();
+        self.apply_with(|state| {
+            state.flat_patterns.insert(body, def);
+            Ok((label, (), false))
+        })
     }
 
     /// Writes the Flat Pattern of a sheet-metal body to a DXF file
@@ -395,11 +482,12 @@ impl<K: Kernel> Document<K> {
         if options.folds {
             bends.extend(crate::sheet::folded::triangulated::fold_bends(pattern));
         }
-        let drawing = crate::sheet::flat_dxf::drawing_with_forms(
+        let drawing = crate::sheet::flat_dxf::drawing_with_punches(
             &pattern.regions,
             &bends,
             &pattern.facet_lines,
             &pattern.beads,
+            &pattern.forms,
             &options,
         )
         .map_err(|e| {
@@ -836,5 +924,45 @@ impl<K: Kernel> Document<K> {
     /// the marker, or every one's, as the query answers it.
     pub fn sheet_rules_json(&self, feature: Option<FeatureUid>) -> Value {
         crate::sheet::rules_query(self.last_result(), feature)
+    }
+
+    /// The `contour_roll_join` query (mitcad#3216): the sheet body at the
+    /// marker that a Contour Roll whose profile is `curves` of `sketch`
+    /// would join: its profile one line along a free straight edge of a
+    /// flat face of that sheet, on the edge's end face, from one end of the
+    /// edge to the other. `{"body": null}` when no sheet's edge holds it or
+    /// the profile is not one line.
+    pub fn contour_roll_join_json(&self, sketch: FeatureUid, curves: &[String]) -> Value {
+        let result = self.last_result();
+        let none = json!({ "body": null });
+        let [curve] = curves else {
+            return none;
+        };
+        let Ok(id) = crate::ids::EntityUid::parse_curve(curve) else {
+            return none;
+        };
+        let Some(output) = result.sketches.get(&sketch) else {
+            return none;
+        };
+        let output = &output.value;
+        if output.developed.is_some() {
+            return none;
+        }
+        let Some(crate::sketch::geometry::Curve2::Line { a, b }) =
+            crate::features::sketch::curve_of(&output.solved, id)
+        else {
+            return none;
+        };
+        let (a, b) = (output.frame.point(*a), output.frame.point(*b));
+        let sheets: Vec<(BodyUid, &crate::sheet::SheetState, f64)> = result
+            .sheets
+            .iter()
+            .filter(|(_, state)| state.value.status() == "valid")
+            .filter_map(|(body, state)| {
+                let rules = result.sheet_rules.get(&state.value.rules)?;
+                Some((*body, &state.value, rules.value.thickness))
+            })
+            .collect();
+        json!({ "body": crate::sheet::folded::roll::joined_by(&sheets, a, b) })
     }
 }

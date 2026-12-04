@@ -2,18 +2,24 @@
 #pragma once
 
 #include <functional>
+#include <utility>
+#include <vector>
 
 #include <QDialog>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QPair>
 #include <QString>
 
 #include "../framework/ParameterEdits.hpp"
 #include "ConfigurationsData.hpp"
+#include "ParameterLocations.hpp"
 
 class QCheckBox;
+class QComboBox;
 class QEvent;
+class QKeyEvent;
 class QLabel;
 class QLineEdit;
 class QPushButton;
@@ -52,6 +58,19 @@ public:
 
   // Shows the parameters as the model has them now.
   void refresh();
+
+  // Find in Browser and Find in Timeline on a name of a model path in the
+  // grouped views (mitcad#3255), given by the browser's controller: whether
+  // a place has a destination there, and going to it (a body's creating
+  // feature in the timeline, a component's timeline filter). Without
+  // them, no name offers either.
+  struct Navigation {
+    std::function<bool(const ModelPlace&)> inBrowser;
+    std::function<void(const ModelPlace&)> findInBrowser;
+    std::function<bool(const ModelPlace&)> inTimeline;
+    std::function<void(const ModelPlace&)> findInTimeline;
+  };
+  void setNavigation(Navigation navigation) { m_navigation = std::move(navigation); }
 
 private:
   // Limits' columns come after the first six (whose numbers test scripts
@@ -246,6 +265,79 @@ private:
   QWidget* m_parametersPage = nullptr;
   QScrollArea* m_formPage = nullptr;
   ParameterForm* m_form = nullptr;
+
+  // Undo, Redo and Delete in the window (mitcad#3177, GitHub
+  // mitcad/Mitcad#1106 and #1107). While the table has the keyboard and no
+  // cell is edited, the main window's Undo and Redo keys (as configured)
+  // undo and redo the design's steps there, as in the main window (an open
+  // panel's own steps first); a cell's editor keeps them for its text. A
+  // user parameter's row has Delete on its context menu and the Delete key
+  // (also Backspace on macOS) deletes the selected rows, as their delete
+  // buttons do: one undo step, refused with the buttons' reason while one
+  // of them is in use or held by the open panel (the menu's Delete then
+  // disabled with that reason as its tooltip). On a group's row the key is
+  // its menu's Delete.
+  enum class TableKey { None, Undo, Redo, Delete };
+  TableKey tableKey(const QKeyEvent* key) const;
+  void pressTableKey(TableKey key);
+  void deleteSelectedRows();
+  // Why the parameters cannot be deleted now (their delete buttons'
+  // tooltip), empty when they can.
+  QString deleteRefusal(const QStringList& names) const;
+  // Deletes the user parameters, one undo step; `by` says how, for the log.
+  void deleteParameters(const QStringList& names, const QString& by);
+
+  // Add User Parameter beside New Group… (mitcad#3269, GitHub
+  // mitcad/Mitcad#1053): the empty row brought into view and its Name
+  // edited, however long the list. User Parameters is opened when it was
+  // closed; a search or Only limited, which hide the row, is cleared first
+  // (the button's tooltip says so while they do) and the message line says
+  // what was cleared. What the row holds stays typed.
+  void addUserParameter();
+  void updateAddParameterTip(bool rowHidden);
+  QPushButton* m_addParameter = nullptr;
+
+  // Grouping by model location or by parameter name (mitcad#3255, GitHub
+  // mitcad/Mitcad#957; ParameterLocations.hpp). Two lists above the table:
+  // No grouping (the default: the table as without it, with the user's
+  // own groups), Group by model location or Group by parameter name, and
+  // the scope, User parameters or All parameters (disabled while not
+  // grouped). Both views come from the model's `parameter_locations`
+  // answer and are read again at each refresh, so they follow a sketch
+  // edited meanwhile. By model location a heading row stands for each
+  // place (a model path from child to parent, another parameter's
+  // formula, another stored use) with the parameters it uses under it,
+  // the unused ones under Not Used at the end; by name each parameter's
+  // row is the heading of its uses' rows (No uses for none). The headings
+  // and the uses sort by their labels in the sort's direction, the
+  // parameters by the table's sort. Every parameter's row is the editable
+  // row of the table, wherever it is. With User parameters the model
+  // parameters stay under their features in Model Parameters; with All
+  // parameters one section, Parameters, takes all. The choice is kept per
+  // design (ParameterGroupingChoice::load), and the heading rows opened or
+  // closed are kept per design for the session. A right-click on a name of
+  // a model path offers Find in Browser and Find in Timeline when it has
+  // them (elsewhere on the row: each name's own menu); a row without a
+  // model place offers none.
+  void followDesign();
+  void chooseGrouping(const ParameterGroupingChoice& choice, const QString& by);
+  void updateGroupingControls();
+  QTreeWidgetItem* addGroupedRows(QTreeWidgetItem* section, const QJsonArray& parameters,
+                                  const std::vector<int>& order, bool all,
+                                  const QHash<QString, QVector<ParameterReference>>& locations,
+                                  const QString& current);
+  QTreeWidgetItem* addHeadingRow(QTreeWidgetItem* parent, ParameterHeading::Kind kind, const QString& key,
+                                 const QString& label, const ModelPath& path, const QString& detail);
+  bool showPathMenu(QTreeWidgetItem* item, const QPoint& at);
+  QComboBox* m_groupBy = nullptr;
+  QComboBox* m_groupScope = nullptr;
+  ParameterGroupingChoice m_grouping;
+  bool m_groupingRead = false;   // read for a design yet
+  QString m_groupingDesign;      // the design whose choice m_grouping is
+  QString m_groupingFile;        // and its file then
+  QHash<QString, ModelPath> m_paths; // the heading rows' paths by their keys
+  Navigation m_navigation;
+  QString m_loggedGrouped;       // the grouped view as shown
 };
 
 } // namespace mitcad

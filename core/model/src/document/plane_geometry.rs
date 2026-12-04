@@ -11,14 +11,22 @@
 //! shows count: those hidden by their light bulbs and those Isolate leaves
 //! out are not looked at (mitcad#1702). The curves where the plane cuts
 //! those bodies, by face, are the section form's (mitcad#2324, `section.rs`).
+//!
+//! A sketch on a cylindrical or conical face (mitcad#1768) has the face for
+//! its plane (mitcad#3324): the edges and vertices on the face count as in
+//! it, each as its development in the sketch, and the others as out of it,
+//! developed too, with where they are above or below the face, as
+//! `sketch.project` makes them all on such a sketch.
 
 mod section;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use mitcad_vec3::unit_div_above;
 
 use super::{Document, ModelError, invalid};
+use crate::developed::{DevelopedSurface, Development};
 use crate::features::FeatureDef;
 use crate::fingerprint::Fingerprint;
 use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
@@ -31,7 +39,7 @@ use crate::sketch::project::{Projected, project, transform_curve};
 use crate::topo::TopoName;
 use crate::transform::Transform;
 use mitcad_model_base::curves::{bspline_point, conic_point, helix_point};
-use mitcad_vec3::{cross, dot};
+use mitcad_vec3::{cross, dot, norm, sub};
 
 /// A body edge or vertex that lies in a sketch's plane.
 #[derive(Debug, Clone, PartialEq)]
@@ -277,6 +285,109 @@ fn named_edge_curves<K: Kernel>(kernel: &K, shape: &K::Shape) -> Vec<(TopoName, 
         .collect()
 }
 
+/// How far from a curved sketch face (relative to the body's size) an edge
+/// or vertex may be and still lie on it (mitcad#3324): looser than the
+/// plane's, for the edges the kernel approximates on the face (where a
+/// hole or a split crosses it).
+const ON_FACE: f64 = 10.0 * mitcad_model_base::internal::datum::LINEAR;
+
+/// How far a model point is from the (unbounded) face of a developed
+/// sketch: from the face's point nearest to it. None where the face has no
+/// such point the sketch can name (a point on a cylinder's axis, beyond a
+/// cone's apex).
+fn off_face(face: &Development, p: [f64; 3]) -> Option<f64> {
+    let uv = face.sketch_point_of(p, None)?;
+    Some(norm(sub(p, face.point(uv))))
+}
+
+/// Points along a model curve to test it against a curved face: a line's
+/// ends and points between them (a chord of a cylinder leaves it between
+/// its ends), else [`points_along`].
+fn face_samples(curve: &Curve3) -> Vec<[f64; 3]> {
+    match curve {
+        Curve3::Line { start, end } => (0..=8)
+            .map(|k| {
+                let t = f64::from(k) / 8.0;
+                std::array::from_fn(|i| start[i] + (end[i] - start[i]) * t)
+            })
+            .collect(),
+        _ => points_along(curve),
+    }
+}
+
+/// Whether every point of a model curve lies on a curved sketch face within
+/// `tolerance`.
+fn on_face(face: &Development, curve: &Curve3, tolerance: f64) -> bool {
+    face_samples(curve)
+        .into_iter()
+        .all(|p| off_face(face, p).is_some_and(|d| d <= tolerance))
+}
+
+/// A model point in a developed sketch's coordinates (the sketch point of
+/// the face's point nearest to it, on the turn nearest `near`), with its
+/// height above the face along its outward normal there.
+fn lifted_on_face(face: &Development, p: [f64; 3], near: Option<[f64; 2]>) -> Option<[f64; 3]> {
+    let uv = face.sketch_point_of(p, near)?;
+    let height = dot(sub(p, face.point(uv)), face.outward(uv));
+    Some([uv[0], uv[1], height])
+}
+
+/// Where an edge or vertex off a curved sketch face is ([`OutOfPlane`]):
+/// its points ([`face_samples`]: a line's too, which the development bends)
+/// in the sketch's developed coordinates, each with its height above the
+/// face, the angle followed along it; the height of its middle point. None
+/// when one of its points has no place in the sketch (on a cylinder's
+/// axis).
+fn off_face_path(face: &Development, curve: &Curve3) -> Option<OutOfPlane> {
+    let mut path: Vec<[f64; 3]> = Vec::new();
+    for p in face_samples(curve) {
+        let near = path.last().map(|q| [q[0], q[1]]);
+        path.push(lifted_on_face(face, p, near)?);
+    }
+    let height = path.get(path.len() / 2)?[2];
+    Some(OutOfPlane { path, height })
+}
+
+/// What `sketch.project` makes of a model curve in a sketch on a curved
+/// face: its development (`Development::flattened`) in sketch coordinates;
+/// a point for one whose development has no length (an edge across the
+/// face, along its normals). None for one that has no development (a
+/// point of it on a cylinder's axis).
+fn developed_shape(
+    face: &Development,
+    curve: &Curve3,
+    frame: &SketchFrame,
+    tolerance: f64,
+) -> Option<PlaneShape> {
+    if !matches!(curve, Curve3::Point(_)) {
+        // The sketch points along it: all at one place, a point.
+        let mut near = None;
+        let mut first: Option<[f64; 2]> = None;
+        let mut spread = 0.0_f64;
+        for p in face_samples(curve) {
+            let uv = face.sketch_point_of(p, near)?;
+            near = Some(uv);
+            let at = *first.get_or_insert(uv);
+            spread = spread.max((uv[0] - at[0]).hypot(uv[1] - at[1]));
+        }
+        if spread <= tolerance {
+            return first.map(PlaneShape::Point);
+        }
+    }
+    let developed = face.flattened(curve)?;
+    match project(std::slice::from_ref(&developed), frame)
+        .into_iter()
+        .next()?
+    {
+        Projected::Curve(c) if !matches!(curve, Curve3::Point(_)) => Some(PlaneShape::Curve(c)),
+        Projected::Point(p) => Some(match curve {
+            Curve3::Point(_) => PlaneShape::Vertex(p),
+            _ => PlaneShape::Point(p),
+        }),
+        Projected::Curve(_) => None,
+    }
+}
+
 /// A body to look at: its shape in its component's coordinates (with the
 /// version of the result that made it) and the transform into the
 /// sketch's.
@@ -294,6 +405,9 @@ struct Seen<'a, S> {
 struct Inputs<'a, S> {
     frame: SketchFrame,
     seen: Vec<Seen<'a, S>>,
+    /// The face of a sketch on a cylindrical or conical face as it last
+    /// evaluated (mitcad#3324): what is on it counts as in the plane.
+    developed: Option<Arc<Development>>,
 }
 
 impl<K: Kernel> Document<K> {
@@ -319,7 +433,11 @@ impl<K: Kernel> Document<K> {
         sketch: FeatureUid,
         out_of_plane: bool,
     ) -> Result<Vec<PlaneItem>, ModelError> {
-        let Inputs { frame, seen } = self.plane_inputs(sketch)?;
+        let Inputs {
+            frame,
+            seen,
+            developed,
+        } = self.plane_inputs(sketch)?;
         let normal = unit(cross(frame.x_axis, frame.y_axis));
         let mut items = Vec::new();
         let mut others = Vec::new();
@@ -331,7 +449,12 @@ impl<K: Kernel> Document<K> {
                 return Err(ModelError::Cancelled);
             }
             let mut found = Vec::new();
-            self.plane_items_of(body, &frame, normal, out_of_plane, &mut found);
+            match developed.as_deref() {
+                Some(face) => {
+                    self.developed_items_of(body, &frame, face, out_of_plane, &mut found);
+                }
+                None => self.plane_items_of(body, &frame, normal, out_of_plane, &mut found),
+            }
             for item in found {
                 if item.out_of_plane.is_some() {
                     others.push(item);
@@ -353,13 +476,29 @@ impl<K: Kernel> Document<K> {
     /// sketch itself (a dimension added) leaves it, unlike the document's
     /// revision. Cheap: no kernel call.
     pub fn plane_geometry_key(&self, sketch: FeatureUid) -> Result<u128, ModelError> {
-        let Inputs { frame, seen } = self.plane_inputs(sketch)?;
+        let Inputs {
+            frame,
+            seen,
+            developed,
+        } = self.plane_inputs(sketch)?;
         let mut key = Fingerprint::new("plane_geometry");
         for v in [frame.origin, frame.x_axis, frame.y_axis] {
             for x in v {
                 key.f64(x);
             }
         }
+        // The face of a sketch on a curved face (mitcad#3324): its size and
+        // place.
+        key.option(developed.as_deref(), |key, face| {
+            match face.surface {
+                DevelopedSurface::Cylinder { radius } => key.str("cylinder").f64(radius),
+                DevelopedSurface::Cone { half_angle } => key.str("cone").f64(half_angle),
+            };
+            for x in face.origin.iter().chain(&face.axis) {
+                key.f64(*x);
+            }
+            key.bool(face.internal);
+        });
         key.u64(seen.len() as u64);
         for body in &seen {
             key.str(&body.body.to_string()).u128(body.version);
@@ -403,6 +542,9 @@ impl<K: Kernel> Document<K> {
     /// What the `plane_geometry` query of `sketch` reads ([`Inputs`]).
     fn plane_inputs(&self, sketch: FeatureUid) -> Result<Inputs<'_, K::Shape>, ModelError> {
         let position = self.state.require(sketch)?;
+        let developed = self
+            .sketch_output(sketch)
+            .and_then(|output| output.developed.clone());
         let frame = match (
             self.sketch_output(sketch),
             &self.state.features[position].def,
@@ -492,7 +634,11 @@ impl<K: Kernel> Document<K> {
                 to_sketch: Some(to_sketch),
             });
         }
-        Ok(Inputs { frame, seen })
+        Ok(Inputs {
+            frame,
+            seen,
+            developed,
+        })
     }
 
     /// The edges and vertices of one body in the plane, and with
@@ -602,6 +748,115 @@ impl<K: Kernel> Document<K> {
                 let place = out.then(|| self::out_of_plane(&point, frame, normal));
                 items.push(item(source, PlaneShape::Vertex(p), place));
             }
+        }
+    }
+    /// The edges and vertices of one body on a curved sketch face
+    /// (mitcad#3324), each as its development in the sketch, and with
+    /// `out_of_plane` the others too, developed as well, with where they are
+    /// above or below the face.
+    fn developed_items_of(
+        &self,
+        seen: &Seen<'_, K::Shape>,
+        frame: &SketchFrame,
+        face: &Development,
+        out_of_plane: bool,
+        items: &mut Vec<PlaneItem>,
+    ) {
+        let kernel = &self.kernel;
+        let moved = |curve: Curve3| match &seen.to_sketch {
+            Some(t) => transform_curve(t, &curve),
+            None => curve,
+        };
+        // The tolerance grows with the body's size; a body whose box (a
+        // ball about its middle) stays off the face has nothing on it (but
+        // what is off it).
+        let boxed = match kernel.enclosing_box(seen.shape) {
+            Ok(Some(b)) => Some(b),
+            _ => kernel.bounding_box(seen.shape).ok().flatten(),
+        };
+        let mut size = 1.0_f64;
+        if let Some(b) = boxed {
+            let middle: [f64; 3] = std::array::from_fn(|i| (b.min[i] + b.max[i]) / 2.0);
+            let middle = match &seen.to_sketch {
+                Some(t) => t.apply_point(middle),
+                None => middle,
+            };
+            let diagonal = norm(sub(b.max, b.min));
+            size = size.max(diagonal);
+            let tolerance = ON_FACE * size;
+            if !out_of_plane
+                && off_face(face, middle).is_some_and(|d| d - diagonal / 2.0 > tolerance)
+            {
+                return;
+            }
+        }
+        let tolerance = ON_FACE * size;
+        let item = |source: TopoName, shape: PlaneShape, out: Option<OutOfPlane>| PlaneItem {
+            source,
+            body: seen.body,
+            occurrence: seen.occurrence.clone(),
+            shape,
+            out_of_plane: out,
+        };
+        // Edges on the face (and the others).
+        for (source, curve) in named_edge_curves(kernel, seen.shape) {
+            let curve = moved(curve);
+            let on = on_face(face, &curve, tolerance);
+            if !on && !out_of_plane {
+                continue;
+            }
+            let Some(shape) = developed_shape(face, &curve, frame, tolerance) else {
+                continue;
+            };
+            if on {
+                if matches!(shape, PlaneShape::Curve(_)) {
+                    items.push(item(source, shape, None));
+                }
+                continue;
+            }
+            if let Some(out) = off_face_path(face, &curve) {
+                items.push(item(source, shape, Some(out)));
+            }
+        }
+        // Vertices on the face (and the others).
+        for index in 0.. {
+            let Ok(Some(element)) = kernel.indexed_element(seen.shape, ElementKind::Vertex, index)
+            else {
+                break;
+            };
+            let Some(Ok(source @ TopoName::Vertex(_))) =
+                element.name.map(|n| n.parse::<TopoName>())
+            else {
+                continue;
+            };
+            let [Curve3::Point(at)] = &element.curves[..] else {
+                continue;
+            };
+            let point = moved(Curve3::Point(*at));
+            let Curve3::Point(p) = point else {
+                continue;
+            };
+            let Some(off) = off_face(face, p) else {
+                continue;
+            };
+            let on = off <= tolerance;
+            if !on && !out_of_plane {
+                continue;
+            }
+            let Some(shape @ PlaneShape::Vertex(_)) =
+                developed_shape(face, &point, frame, tolerance)
+            else {
+                continue;
+            };
+            let place = if on {
+                None
+            } else {
+                let Some(out) = off_face_path(face, &point) else {
+                    continue;
+                };
+                Some(out)
+            };
+            items.push(item(source, shape, place));
         }
     }
 }

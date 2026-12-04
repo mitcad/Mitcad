@@ -78,6 +78,11 @@ struct Snap {
   // extended, it is `curve`.
   bool extended = false;
   bool extended2 = false;
+  // Point, Center: the point is projected geometry (mitcad#3182, GitHub
+  // mitcad/Mitcad#1103). A new curve does not share it: it gets a point of
+  // its own held on it by a Coincident, as at a body vertex, so deleting
+  // the projected point leaves the curve.
+  bool projected = false;
   // The keys held at a press a tool gets (mitcad#2090: Shift at the click
   // that adds a constraint replaces what blocks it); none otherwise.
   Qt::KeyboardModifiers modifiers = Qt::NoModifier;
@@ -101,6 +106,9 @@ struct Snap {
   }
   // At an existing point, which a new curve can share.
   bool atPoint() const { return kind == Kind::Point || kind == Kind::Center; }
+  // At an existing point a new curve takes as its own: not a projected one
+  // (mitcad#3182).
+  bool sharesPoint() const { return atPoint() && !projected; }
   // On a line's extension, or where one meets another curve (mitcad#2035).
   bool onExtension() const { return extended || extended2; }
   QString describe() const;

@@ -289,7 +289,7 @@ impl SketchEdit<'_> {
             .iter()
             .filter(|c| {
                 idle(c.kind.refs())
-                    || matches!(c.kind, ConstraintKind::Coincident { point, entity: Ref::Curve(on) }
+                    || matches!(c.kind, ConstraintKind::Coincident { point: Ref::Point(point), entity: Ref::Curve(on) }
                         if index.get(on).is_some_and(|e| e.kind.points().contains(&point)))
             })
             .map(|c| c.id)
@@ -429,12 +429,12 @@ pub(super) fn remap_dimension(kind: &mut DimensionKind, map: &BTreeMap<EntityUid
         }
         D::Length { line } => m(line),
         D::Radius { curve } | D::Diameter { curve } => m(curve),
-        D::ArcLength { arc } => m(arc),
+        D::ArcLength { arc } | D::ArcAngle { arc } => m(arc),
         D::MajorRadius { ellipse } | D::MinorRadius { ellipse } => m(ellipse),
         D::LinearDiameter { axis, entity } => {
             m(axis);
             match entity {
-                Ref::Point(u) | Ref::Curve(u) => m(u),
+                Ref::Point(u) | Ref::Curve(u) | Ref::Mid(u) => m(u),
             }
         }
         D::Spacing { .. } => {}

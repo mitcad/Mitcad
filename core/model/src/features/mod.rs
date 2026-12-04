@@ -123,7 +123,7 @@ pub use {
     moves::{MoveDef, MoveSpec},
     pattern::{
         CircularAxis, CircularPatternDef, ComputeOption, PathPatternDef, PatternDirection,
-        PatternObjects, RectangularPatternDef, SpacingType,
+        PatternObjects, RectangularLayout, RectangularPatternDef, SpacingType,
     },
     primitive::{BoxDef, CylinderDef, SphereDef, TorusDef, TorusPosition},
     scale::{ScaleDef, ScaleSpec},
@@ -156,6 +156,8 @@ pub use joint::{
     AsBuiltJointDef, FrameOverride, JointDef, JointOrigin, JointOriginDef, JointPosition, Limit,
     Limits, OccurrencePath, RelativeFrame, RigidGroupDef,
 };
+// A joint origin's direction on a point (mitcad#3185).
+pub use joint::OriginDirection;
 // Assembly constraints (mitcad#148).
 pub use constraint_set::{ConstraintRow, ConstraintSetDef, ConstraintType};
 // Placeholders of imported items that did not come in (mitcad#170).
@@ -408,6 +410,48 @@ pub use weld::{WeldBead, WeldDef, WeldPiece, WeldRuns, WeldSides, WeldType};
 // (mitcad/Mitcad#964).
 pub mod kerf_cuts;
 pub use kerf_cuts::{KerfCutsDef, KerfCutsOutput};
+// Blend Curve: a 3D curve between two sketch curve ends, G1 or G2 at each
+// (mitcad#3116).
+pub mod blend_curve;
+pub use blend_curve::{BlendCurveDef, BlendEndRef, CurveEnd};
+// Contour Roll: a rolled sheet from an open profile turned about an axis
+// (mitcad#3126).
+pub mod sheet_contour_roll;
+pub use sheet_contour_roll::{RollUnroll, SheetContourRollDef};
+// Extend: a free edge of a sheet's flat panel moved outward in its plane
+// (mitcad#3117).
+pub mod sheet_extend;
+pub use sheet_extend::SheetExtendDef;
+// Punch: library forms (louver, dimple, knockout, lance, flanged hole)
+// placed at points of a flat panel of a sheet (mitcad#3121).
+pub mod sheet_punch;
+pub use sheet_punch::SheetPunchDef;
+// Contour Flange on an edge of a sheet: a cross-section's bends and walls
+// added to the sheet (mitcad#3127).
+pub mod sheet_contour_flange;
+pub use sheet_contour_flange::{SheetContourExtent, SheetContourFlangeDef};
+// Corner Seam and Rip on an existing sheet (mitcad#3123).
+pub mod sheet_seam;
+pub use sheet_seam::{SheetCornerSeamDef, SheetRipDef, SheetRipMode, SheetSeamType};
+// Curves of one sketch or several cut at the joins that close them, for
+// Boundary Surface's loop and profiles of curves (mitcad#3212).
+pub mod curve_loop;
+pub use curve_loop::{CurvePortion, ProfileCurves};
+// Keep Pieces: Split Body's Separate Pieces, the picked solids and sheets
+// of a body kept without a splitting tool (mitcad#3208).
+pub mod keep_pieces;
+pub use keep_pieces::KeepPiecesDef;
+// Reference Faces and Reference Edges: faces or an edge chain of bodies,
+// also of other components, reused linked to their sources and detachable
+// (mitcad#3200).
+pub mod reference_geometry;
+pub use reference_geometry::{
+    DetachedEdges, DetachedFaces, ReferenceEdgesDef, ReferenceFacesDef, ReferenceSource,
+};
+// Profile offsets of a solid Extrude or Revolve: its profiles offset in
+// their sketch plane before the solid is built (mitcad#3211).
+pub mod profile_offset;
+pub use profile_offset::ProfileOffset;
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -634,6 +678,22 @@ feature_types! {
     Weld(WeldDef),
     // Kerf Cuts (mitcad/Mitcad#964).
     KerfCuts(KerfCutsDef),
+    // Blend Curve between sketch curve ends (mitcad#3116).
+    BlendCurve(BlendCurveDef),
+    // Contour Roll (mitcad#3126).
+    SheetContourRoll(SheetContourRollDef),
+    // Extend of a sheet's edge (mitcad#3117).
+    SheetExtend(SheetExtendDef),
+    // Punch (mitcad#3121).
+    SheetPunch(SheetPunchDef),
+    // Contour Flange on an edge (mitcad#3127).
+    SheetContourFlange(SheetContourFlangeDef),
+    // Corner Seam and Rip (mitcad#3123).
+    SheetCornerSeam(SheetCornerSeamDef), SheetRip(SheetRipDef),
+    // Keep Pieces, Split Body's Separate Pieces (mitcad#3208).
+    KeepPieces(KeepPiecesDef),
+    // Reference Faces and Reference Edges (mitcad#3200).
+    ReferenceFaces(ReferenceFacesDef), ReferenceEdges(ReferenceEdgesDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -656,17 +716,20 @@ impl<P> FeatureDef<P> {
             FeatureDef::Extrude(e) => e.active_cut_scope(),
             FeatureDef::Revolve(r) => r.active_cut_scope(),
             FeatureDef::Hole(h) => h.cut_scope.as_ref(),
+            // A Combine cut across components (mitcad#3176).
+            FeatureDef::Combine(c) => c.active_cut_scope(),
             _ => None,
         }
     }
 
     /// The stored cut scope of an Extrude, Revolve or Hole, active or not
-    /// (mitcad#2131).
+    /// (mitcad#2131), and of a Combine (mitcad#3176).
     pub(crate) fn stored_cut_scope(&self) -> Option<&extrude_scope::CutScope> {
         match self {
             FeatureDef::Extrude(e) => e.cut_scope.as_ref(),
             FeatureDef::Revolve(r) => r.cut_scope.as_ref(),
             FeatureDef::Hole(h) => h.cut_scope.as_ref(),
+            FeatureDef::Combine(c) => c.cut_scope.as_ref(),
             _ => None,
         }
     }
@@ -679,6 +742,7 @@ impl<P> FeatureDef<P> {
             FeatureDef::Extrude(e) => Some(&mut e.cut_scope),
             FeatureDef::Revolve(r) => Some(&mut r.cut_scope),
             FeatureDef::Hole(h) => Some(&mut h.cut_scope),
+            FeatureDef::Combine(c) => Some(&mut c.cut_scope),
             _ => None,
         }
     }
@@ -724,14 +788,17 @@ impl FeatureDef {
 
     /// Whether the feature makes a 3D curve ([`FeatureOutput::curve`]) that
     /// later features take as a path, project or grow from: an Intersection
-    /// Curve (mitcad#1405), a Helix Curve (mitcad#1777) or an Isoparametric
-    /// Curve (mitcad#2522).
+    /// Curve (mitcad#1405), a Helix Curve (mitcad#1777), an Isoparametric
+    /// Curve (mitcad#2522), a Blend Curve (mitcad#3116) or a Reference Edges
+    /// (mitcad#3200).
     pub fn makes_curve(&self) -> bool {
         matches!(
             self,
             FeatureDef::IntersectionCurve(_)
                 | FeatureDef::HelixCurve(_)
                 | FeatureDef::IsoparametricCurve(_)
+                | FeatureDef::BlendCurve(_)
+                | FeatureDef::ReferenceEdges(_)
         ) || self.cosmetic_weld()
     }
 
@@ -895,8 +962,9 @@ pub struct FeatureOutput<S> {
     pub measured: Vec<(ParamId, f64)>,
     /// A tapped hole's walls whose modelled thread has its crest off them
     /// (leaving no piece of them, or only pieces outside the thread's
-    /// part), as they were before the thread (mitcad#436, mitcad#628): the
-    /// threads query lists the thread from them.
+    /// part), or with a thread undercut's recess (mitcad#3137), as they were
+    /// before the thread (mitcad#436, mitcad#628): the threads query lists
+    /// the thread from them.
     pub threaded_walls: Vec<hole::ThreadedWall>,
     /// A thread's faces whose diameter does not fit it, with what sets
     /// each (mitcad#1632): Auto Fix changes that.

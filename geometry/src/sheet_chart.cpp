@@ -738,6 +738,29 @@ struct NamedFace {
   std::size_t member;
 };
 
+// Whether MITCAD_TRACE_SHEET_TRIM is set (not empty, not 0): a bend's
+// material curve outside the bend's angle interval then says on the
+// standard error which edge it is and what the region's edges are
+// (mitcad#3088), as lines starting `sheet bend:`; nothing else changes.
+bool tracing_bend_regions() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_TRACE_SHEET_TRIM") != 0 || value == nullptr) {
+      return false;
+    }
+    const bool set = value[0] != '\0' && std::string(value) != "0";
+    std::free(value);
+    return set;
+#else
+    const char* value = std::getenv("MITCAD_TRACE_SHEET_TRIM");
+    return value != nullptr && value[0] != '\0' && std::string(value) != "0";
+#endif
+  }();
+  return on;
+}
+
 void region_faces(const MaterialRegion& input, const Embedding& embedding, std::size_t member,
                   std::vector<Port>& ports, double tolerance, std::vector<NamedFace>& faces) {
   const auto region = normalized(input, tolerance);
@@ -765,7 +788,29 @@ void region_faces(const MaterialRegion& input, const Embedding& embedding, std::
                                      std::max(curve.native_range.first, curve.native_range.last), 0, bounds);
         double u0, v0, u1, v1;
         bounds.Get(u0, v0, u1, v1);
-        if (u0 < -tolerance || u1 > cylinder->neutral_radius * cylinder->angle_extent + tolerance) {
+        // The box of a spline is widened by the kernel's own confusion
+        // (1e-7 mm on each side, its gap besides): a spline edge that ends
+        // on both sides of the bend, as a cut's footprint across the whole
+        // bend does (mitcad#3088), is inside it all the same.
+        const double slack = tolerance + Precision::Confusion() + bounds.GetGap();
+        if (u0 < -slack || u1 > cylinder->neutral_radius * cylinder->angle_extent + slack) {
+          if (tracing_bend_regions()) {
+            std::fprintf(stderr,
+                         "sheet bend: %s: edge %s %s [%.12g, %.12g] spans u %.12g..%.12g v %.12g..%.12g, "
+                         "the bend u 0..%.12g\n",
+                         domain_key(embedding.patch->domain).c_str(), edge.piece.curve.c_str(),
+                         curve.curve->DynamicType()->Name(), curve.native_range.first, curve.native_range.last,
+                         u0, u1, v0, v1, cylinder->neutral_radius * cylinder->angle_extent);
+            for (const auto& traced_loop : region.loops) {
+              for (const auto& traced : traced_loop.edges) {
+                const auto traced_curve = detail::make_sheet_curve(traced.curve);
+                const gp_Pnt2d from = traced_curve.curve->Value(traced_curve.native_range.first);
+                const gp_Pnt2d to = traced_curve.curve->Value(traced_curve.native_range.last);
+                std::fprintf(stderr, "sheet bend:   %s %s (%.9g %.9g) to (%.9g %.9g)\n", traced.piece.curve.c_str(),
+                             traced_curve.curve->DynamicType()->Name(), from.X(), from.Y(), to.X(), to.Y());
+              }
+            }
+          }
           throw std::invalid_argument("sheet material curve lies outside the cylinder angle interval");
         }
       }

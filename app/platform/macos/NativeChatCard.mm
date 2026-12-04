@@ -2,6 +2,7 @@
 #import "NativeChatCard.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 #include <QObject>
 #include <QString>
@@ -103,7 +104,10 @@
 
 namespace mitcad::mac {
 
-CGFloat chatCardPlacedWidth(CGFloat room) {
+CGFloat chatCardPlacedWidth(CGFloat room, CGFloat dragged) {
+  if (dragged > 0) {
+    return std::max(chatCardMinimumWidth, std::min(dragged, std::floor(room * 2 / 3)));
+  }
   return std::max(chatCardMinimumWidth, std::min(chatCardWidth, room / 3));
 }
 

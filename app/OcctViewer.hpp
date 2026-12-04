@@ -26,6 +26,7 @@
 #include <QRect>
 #include <QRectF>
 #include <QSet>
+#include <QSizeF>
 #include <QString>
 #include <QStringList>
 #include <QSurfaceFormat>
@@ -49,6 +50,7 @@
 #include <TopoDS_Shape.hxx>
 #include <V3d_View.hxx>
 #include <V3d_Viewer.hxx>
+#include <gp_Ax1.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
@@ -64,10 +66,13 @@
 #include "view/Decals.hpp"
 #include "view/FirstBodiesFit.hpp"
 #include "view/ImageReferences.hpp"
+#include "view/LiveResize.hpp"
 #include "view/PointClouds.hpp"
 #include "view/MeasurementDrawing.hpp"
 #include "view/SelectionLook.hpp"
+#include "view/ConstrainedCurveLook.hpp"
 #include "view/SketchDashes.hpp"
+#include "view/AnchoredDashes.hpp"
 #include "view/ViewMatch.hpp"
 #include "view/ViewNavigation.hpp"
 #include "view/SpaceMouseTiming.hpp"
@@ -75,6 +80,7 @@
 #include "view/Navigation.hpp"
 #include "view/OrbitWrap.hpp"
 #include "view/MiddleHomeClick.hpp"
+#include "view/MiddleRightChord.hpp"
 
 class OpenGl_Context;
 class QNativeGestureEvent;
@@ -202,6 +208,11 @@ struct BodyDisplay {
   // 0 the preview's blue (PreviewAdd), 1 its second tone for a piece beside
   // another (PreviewPiece), 2 a part that joins pieces (PreviewPart).
   int tone = 0;
+  // Faded while a 2D sketch is edited (mitcad#3236: Fade Bodies): how
+  // see-through a normal body in the shaded styles is drawn (0 not faded,
+  // up to 1), with its edges faded as much towards the background. It is
+  // picked as it would be otherwise, and hides nothing.
+  double fade = 0.0;
 };
 
 // A sketch curve or point in model space.
@@ -249,6 +260,15 @@ struct DatumDisplay {
   // A coordinate system's triad (mitcad#1775): 0, 1 or 2 for the line of
   // its X, Y or Z, drawn solid in that axis's colour; -1 for any other.
   int axis = -1;
+  // The root's origin while another component is active (mitcad#3322):
+  // drawn pale whatever Ghost inactive components says, and not pickable,
+  // so that a click takes the active component's own origin.
+  bool dimmed = false;
+  // An origin datum of the active component drawn at a size on the screen
+  // (Size Screen, mitcad#1748, #3322): its shape is in device pixels, turned
+  // as the occurrence turns the component, and scaled about this point,
+  // where the occurrence places the component's origin.
+  std::optional<gp_Pnt> screenAnchor = std::nullopt;
 };
 
 // A selected item drawn in its input's colour.
@@ -385,6 +405,11 @@ public:
   // Display settings (U5).
   void setVisualStyle(VisualStyle style);
   void setComponentColors(bool on);
+  bool componentColors() const { return m_componentColors; }
+  // While Component Colors is on, the bodies drawn anew in the component
+  // palette in effect (mitcad#3134: Preferences › Display › Component colors
+  // changed); nothing while it is off.
+  void recolorComponentBodies();
   // Every body drawn anew from its faces' triangulations, which changed
   // (the small circles' choice, mitcad#879: their display meshes made
   // again): the objects drawn keep the meshes they were made from.
@@ -421,6 +446,26 @@ public:
   // (SpaceMouseWheelGuard.hpp), as the driver's emulated wheel steps come
   // then, even for an axis that is switched off or locked here.
   void spaceMouseInput(bool deflected);
+  // View › Turntable (mitcad#3249, view/LiveTurntableView.cpp): the view
+  // turned on and on from where it is, about the design's Z axis through
+  // the middle of the shown bodies' box (the view's target without
+  // bodies), by Export Turntable's camera (turntableCamera, eye, target and
+  // up turned together), at the navigation settings' turntableSpeed read
+  // at each frame; the zoom and the projection are kept (Perspective with
+  // Orthographic Faces is in perspective while it turns, as during a 3D
+  // mouse's motion). It is a navigation while it turns (isNavigating: the
+  // rendered view waits for its end). stopTurntable stops it, and so do
+  // the user's navigation (a press that navigates, the wheel, a gesture,
+  // the arrow keys, the 3D mouse), a camera command (Look At, Fit, a
+  // standard or named view, Home, the cube, a sketch's view), the camera
+  // moved by anything else, other bodies shown and the view hidden. Logs
+  // "View turntable on: …", "View turntable: <n> full turn(s) at <s>
+  // deg/s" and "View turntable off (<why>): …" with what the camera did
+  // (view/LiveTurntable.hpp); turntableChanged follows each change. False
+  // (and a log line) when the view cannot turn yet (no window).
+  bool startTurntable();
+  void stopTurntable(const QString& why);
+  bool turntableOn() const { return m_turntable.has_value(); }
   // The background: a vertical gradient from top to bottom, or one colour.
   void setBackground(const QColor& top, const QColor& bottom, bool gradient);
   // The layout grid on the grid plane (XY, or the sketch plane): `step`
@@ -628,6 +673,11 @@ public:
   void setCameraProjection(CameraProjection projection);
   CameraProjection cameraProjection() const;
   bool isPerspective() const;
+  // The model width and height the view spans at the target, mm, along the
+  // view's horizontal and vertical (the camera's ViewDimensions() X and Y;
+  // in perspective at the target's depth): the 2D sketch editor's viewport
+  // size (mitcad#3234).
+  QSizeF visibleSize() const;
   // The orientation cube's projection (mitcad#774); its size and place in
   // the corner are the same in each. Follow the View (mitcad#2641) draws
   // it as Perspective while the camera is a perspective one and as
@@ -868,6 +918,13 @@ public:
   // Preferences' Ghost Inactive Components (`view/ghostInactive`, default
   // on): off draws everything normally whatever the scope.
   void setGhostInactive(bool on);
+  // Preferences' Default transparency (mitcad#3250,
+  // view/TransparencyPreference.hpp): how see-through, in percent (5 to 95,
+  // 75 by default), the shaded styles draw the faces of the transparent
+  // bodies (BodyDisplay::transparent, mitcad#1093); the bodies drawn so are
+  // drawn again at once. Logs "View transparent faces: <n> bodies at <p>%"
+  // or "View transparent faces: none" when that changes.
+  void setTransparentLevel(int percent);
   // Preferences' Pick the Active Component First (`view/activePickPriority`,
   // default on; mitcad#420): while the scope is on, a click, a command's
   // pick and the hover take the nearest item of the active component under
@@ -887,6 +944,16 @@ public:
   // (setActivePickPriority), so a face of another component in front of an
   // origin plane is picked; otherwise the order by depth stays.
   void setPlanesByDepth(bool on) { m_planesByDepth = on; }
+  // While Create Sketch waits for a plane (mitcad#3231, GitHub
+  // mitcad/Mitcad#820): the plane a click would take is marked under the
+  // pointer (its whole square in the hover's colour, more opaque than the
+  // plane, with a wide outline; drawn as the plane is, at its size on the
+  // screen too, in depth with the bodies and not pickable), and a plane
+  // that lies behind a face the pick refuses is not taken there, so that
+  // neither the hover nor a click goes through that face (the click gives
+  // the face's refusal, MainWindow::refusePlanePick). Off, the mark goes.
+  // Logs "View plane hover cue: plane xy" and "View plane hover cue: none".
+  void setPlanePickCue(bool on);
   // With no command (mitcad#1955) and while an input takes openings
   // (InputDef::takesOpenings, mitcad#1927: Patch's edges): a surface body's
   // free edge, which has no name, is picked as a single free edge, by the
@@ -943,6 +1010,10 @@ public:
   // ViewNavigation), as of the last frame drawn; navigationFinished() when
   // it ends (mitcad#214).
   bool isNavigating() const { return m_navigationState.active(); }
+  // How many drawn frames had another camera than the frame before them
+  // (its eye, center, up, scale or projection): what is placed by the
+  // camera is placed again only when this changed (mitcad#2997).
+  quint64 cameraChanges() const { return m_cameraChanges; }
   // The background's colours, top and bottom (the same for one colour).
   void backgroundColors(QColor& top, QColor& bottom) const;
   // Whether the background is dark (what is drawn over it needs light lines).
@@ -1188,6 +1259,24 @@ public:
   enum class HandCursor { None, Open, Closed };
   void setHandCursor(HandCursor hand);
   HandCursor handCursor() const { return m_handCursor; }
+  // Preferences › Display › High-contrast pointer (mitcad#3368,
+  // view/PointerPreference.hpp; off by default): the idle arrow becomes the
+  // high-contrast arrow and a sketch tool's precision cross its
+  // high-contrast form, same hot spots (framework/Cursors.hpp); the hand
+  // and the move cursor stay the system's. Changed: the cursor at once,
+  // logged ("3D view cursor: ..." or, in a sketch tool, "Sketch cursor:
+  // ..., high contrast").
+  void setHighContrastPointer(bool on);
+  bool highContrastPointer() const { return m_highContrastPointer; }
+  // Preferences › Display › Hidden edge style (mitcad#3313,
+  // view/HiddenEdgeStylePreference.hpp; Normal Dashes by default): how
+  // Shaded with Hidden Edges and Wireframe with Hidden Edges draw the edges
+  // behind faces. Changed: the kept dash period is dropped and every
+  // body's hidden edges are laid again at once (updateHiddenEdgeDashes) in
+  // the style's colour (hiddenEdgeColor); logged ("View hidden edge style:
+  // <id>").
+  void setHiddenEdgeStyle(HiddenEdgeStyle style);
+  HiddenEdgeStyle hiddenEdgeStyle() const { return m_hiddenEdgeStyle; }
   // The point under a widget position on the plane through `through` that
   // faces the viewer; none when the view looks along it.
   std::optional<gp_Pnt> viewPlanePoint(const QPointF& position, const gp_Pnt& through) const;
@@ -1206,6 +1295,15 @@ public:
   // the face's boundary, edges and vertices opaque, hidden by nearer
   // geometry (mitcad#149; as the selections of setHighlights()).
   void setHoverColor(const QColor& color);
+  // A command's active selection input's colour as the hover's (mitcad#3180):
+  // as setHoverColor, but over a construction plane, axis, point or curve
+  // and a sketch curve the colour is readableHoverColor's against the
+  // object's own (the view's Hover where the input's is under 3:1 against
+  // it, as the input's orange over the datums' orange). setHoverColor ends
+  // it. Logs "Command hover: <item> in <role>, <ratio>:1" for the object
+  // under the mouse when that changes while it lasts (UI tests, with
+  // MITCAD_LOG_PICKS).
+  void setInputHoverColor(const QColor& color);
   // Preferences › Display's Selection color and Selected line width
   // (mitcad#1803): OCCT's own selection drawn in the colour, the hover's and
   // the highlights' lines (edges, curves, wires, face boundaries) at the
@@ -1218,6 +1316,16 @@ public:
   // edges 1 px" from what OCCT draws it with.
   void setSelectionLook(const SelectionLook& look);
   const SelectionLook& selectionLook() const { return m_selectionLook; }
+  // Preferences › Sketch's custom style for fully constrained curves
+  // (mitcad#3201): with it on, a fully constrained curve (a centre line
+  // too, keeping its dash-dot; not construction or projected geometry,
+  // not a point) is drawn in its colour and line width times the device
+  // pixel ratio, without the outline (hasSketchHalo), and its copy through
+  // the bodies in the same colour and width, dashed and faint as before;
+  // off, as the view chooses. The curves shown are restyled at once. Logs
+  // "Sketch constrained curves: ..." (logConstrainedCurves) when it changed.
+  void setConstrainedCurveLook(const ConstrainedCurveLook& look);
+  const ConstrainedCurveLook& constrainedCurveLook() const { return m_constrainedLook; }
   // The highlights' line widths in device pixels: Selected line width's
   // (selectedEdgeWidth, selectedBoundaryWidth) times the ratio.
   double highlightEdgeWidth() const;
@@ -1295,6 +1403,10 @@ public:
   // empty design's origin is hidden), frames the origin (setOriginBox).
   // A camera glide still running ends at its end first, so the fit holds.
   void fitAll();
+  // Preferences › Sketch › Fit zoom (mitcad#3214): a fit just made (a
+  // pending one is made first) zoomed by `factor` (2: twice as large, 0.5:
+  // half) about what the middle of the free area shows, the fitted centre.
+  void zoomFitted(double factor);
   // A new, empty design (mitcad#1000): on the next frame, the view of the
   // origin planes' box at the same share of the view's height whatever the
   // view's size, logged "View: new design framed, scale <mm> mm per view
@@ -1517,6 +1629,11 @@ public:
   // report it (clickedAt, picked) with `modifiers` held: a pick list's
   // chosen row (this view's, and sketch editing's, mitcad#2957).
   void clickItem(const SelectionItem& item, const QPointF& position, Qt::KeyboardModifiers modifiers);
+  // Whether click number `click` (clickedAt's and picked's) named its item
+  // by clickItem (a pick list's chosen row) rather than hit it at its
+  // position: what lies in front of it there was listed apart and passed
+  // over (mitcad#3340: Create Sketch's plane behind a face). False for 0.
+  bool clickNamedItem(quint64 click) const { return click != 0 && click == m_namedClick; }
 
 signals:
   void documentVisibilityChanged(bool visible);
@@ -1599,6 +1716,9 @@ signals:
   // Emitted at each frame that moves it, while the view paints: connect
   // queued.
   void viewNavigated(const QString& action);
+  // View › Turntable turned the view on or stopped (mitcad#3249): the
+  // command's check follows.
+  void turntableChanged(bool on);
 
 protected:
   // Shift anywhere in the window widens a scope's clicks (setPickScope).
@@ -1672,6 +1792,8 @@ private:
     bool sectioned = false;
     // BodyDisplay::tone.
     int tone = 0;
+    // BodyDisplay::fade.
+    double fade = 0.0;
     // The hidden-edge styles' edges: dashed through faces, solid in sight.
     occ::handle<AIS_Shape> hiddenEdges;
     occ::handle<AIS_Shape> visibleEdges;
@@ -1754,6 +1876,18 @@ private:
   // `owner`: the datum's uid; an origin axis takes its axis' colour in the Corner
   // style (setOriginLook, mitcad#1748).
   int styleDatum(const occ::handle<AIS_Shape>& object, SelectKind kind, const QString& owner = QString()) const;
+  // setInputHoverColor (mitcad#3180): the hover's colour over an object of
+  // its own colour (the hover's own colour without one); each datum's and
+  // sketch curve's hover style for it, after their looks change; the
+  // hover's style of a colour put in the hover's place.
+  QColor hoverColorOver(const occ::handle<AIS_InteractiveObject>& object) const;
+  // setHoverColor's and setInputHoverColor's styles in `color`.
+  void applyHoverColor(const QColor& color);
+  void updateReadableHovers();
+  const occ::handle<Prs3d_Drawer>& readableHoverStyle(const QColor& color);
+  // Logs "Command hover: …" for the object under the mouse
+  // (setInputHoverColor).
+  void logCommandHover();
   void logInactiveGhosts();
   // Whether a picked item is a transparent body's (BodyDisplay::transparent),
   // or one of its faces, edges or vertices, or their highlight.
@@ -1761,6 +1895,16 @@ private:
   // Logs "View transparent: <n> bodies" or "View transparent: none" when
   // that changes.
   void logTransparent();
+  // Whether the body is drawn as a faint see-through surface (a transparent
+  // normal body, not inactive, in a shaded style; showBody).
+  bool drawnSeeThrough(const BodyEntry& entry) const;
+  // Logs "View transparent faces: <n> bodies at <p>%" (the levels of the
+  // bodies drawn see-through as their presentations have them) or "View
+  // transparent faces: none" when that changes (mitcad#3250).
+  void logSeeThrough();
+  // Logs "View faded: <n> bodies at <p>%" or "View faded: none" when that
+  // changes (BodyDisplay::fade, mitcad#3236).
+  void logFaded();
   // The rendered mode's layer for a body, and its edges hidden under a
   // rendered image.
   void applyRenderedVisibility(BodyEntry& entry);
@@ -1870,6 +2014,19 @@ private:
   // light one only over a dark face (mitcad#2034: over the default body
   // the dark line has contrast enough, and the halo only made a fringe).
   bool hasSketchHalo(const SketchEntityLook& look) const;
+  // Whether the entity takes the custom style of fully constrained curves
+  // (setConstrainedCurveLook, mitcad#3201): a fully constrained curve, not
+  // construction or projected geometry, while the style is on.
+  bool customConstrainedStroke(const SketchEntityLook& look) const;
+  // A sketch curve's line width in device pixels: the custom style's for
+  // those that take it, else `plain` (logical pixels), times the ratio.
+  double sketchCurveWidth(const SketchEntityLook& look, double plain) const;
+  // Logs "Sketch constrained curves: custom, color #209a48, line width
+  // normal; 4 curves 3 px (3 x ratio 1) in #209a48, 0 outlined, 4 through
+  // 3 px in #209a48" (the first curve's and copy's line as OCCT draws it)
+  // or "automatic (...); 4 curves 2 px (2 x ratio 1), 3 outlined" when it
+  // changed (for UI tests).
+  void logConstrainedCurves();
   // The halo: a wider line in the background's tone under the entity's.
   void styleSketchHalo(const occ::handle<AIS_Shape>& halo, const SketchEntityLook& look) const;
   // Gives the shown entity its halo, restyles it or takes it away, as
@@ -1992,11 +2149,20 @@ private:
   void updateGrid(bool force = false);
   // The hidden-edge styles' dash period for the camera now
   // (view/AnchoredDashes.hpp, mitcad#2661): kept while the zoom stays near
-  // its step; logged when it changes.
+  // its step; logged when it changes. The hidden edge style's (mitcad#3313):
+  // Wide and Close Dashes 15 % longer and shorter than Normal Dashes, 0 for
+  // Solid Line (the edges whole).
   double hiddenDashPeriodNow();
   // Lays the hidden edges' dashes again where the period changed (a zoom);
-  // a pan or an orbit keeps them, as they are on the edges.
-  void updateHiddenEdgeDashes();
+  // a pan or an orbit keeps them, as they are on the edges. With `restyle`
+  // (a new hidden edge style) every body's are laid again, in
+  // hiddenEdgeColor.
+  void updateHiddenEdgeDashes(bool restyle = false);
+  // The colour of the edges behind faces: HiddenEdge for the dashes; for a
+  // Solid Line HiddenEdgeSolid, its dark value only on the dark paper of
+  // Wireframe with Hidden Edges (Shaded with Hidden Edges draws it over the
+  // body's light faces whatever the background).
+  Quantity_Color hiddenEdgeColor() const;
   // Model units a device pixel at the camera's target; 0 without a view
   // size yet.
   double modelPerDevicePixel() const;
@@ -2040,6 +2206,14 @@ private:
   // nothing, as OCCT's picking would crash (mitcad#2295).
   bool ignoresClickWithoutGraphics(const QMouseEvent* event, const char* what) const;
   bool accepts(const occ::handle<SelectMgr_EntityOwner>& owner) const;
+  // Whether the first item of the filter's kinds under the pointer before
+  // `plane` in the pick's order is a face the pick refuses (setPlanePickCue,
+  // mitcad#3231): what a click there would hit without the input's test,
+  // as untestedClickItem() finds it.
+  bool refusedFaceBefore(const occ::handle<SelectMgr_EntityOwner>& plane) const;
+  // The mark of the plane under the pointer as the hover found it
+  // (setPlanePickCue): drawn, moved to another plane or taken away.
+  void updatePlaneHoverCue();
   // Selection scopes (mitcad#217): the kinds pickable now (the expanded
   // ones while Shift is held), Shift's state (`hover`: pick again where the
   // pointer is), whether a point of the design is behind a face of a shown
@@ -2103,9 +2277,14 @@ private:
   // Rolls the view about its direction of sight (clockwise positive, as Qt's rotation
   // gesture counts).
   void rollView(double degrees);
-  // The arrow, or the sketch tool's precision cursor for the screen's ratio;
-  // `log` tells which (for UI tests), not each snap.
+  // The arrow, or the sketch tool's precision cursor for the screen's ratio
+  // (viewCursor in framework/Cursors.hpp); `log` tells which (for UI
+  // tests), not each snap.
   void updateCursor(bool log);
+  // Logs the cursor outside a sketch tool: "3D view cursor: arrow" (hand,
+  // move) or "3D view cursor: high-contrast arrow, hot spot 2,2, 24x24,
+  // ratio 2, 48x48 device pixels" (mitcad#3368).
+  void logViewCursor() const;
 
 #if !defined(_WIN32) && !defined(Q_OS_MACOS) && !defined(MITCAD_OCCT_EGL)
   // Qt 6 makes the widget's context current on an offscreen pbuffer, but
@@ -2139,6 +2318,13 @@ private:
   // one, for the pick order, and the log line last written.
   std::set<std::string> m_transparentBodies;
   QString m_loggedTransparent = QStringLiteral("none");
+  // Their keys as last logged ("View transparent bodies: ...", mitcad#3286).
+  QString m_loggedTransparentKeys = QStringLiteral("none");
+  // How see-through their faces are drawn (setTransparentLevel, 0.05 to
+  // 0.95), and the see-through log line last written (mitcad#3250).
+  double m_transparentLevel = 0.75;
+  QString m_loggedSeeThrough = QStringLiteral("none");
+  QString m_loggedFaded = QStringLiteral("none"); // logFaded
   std::map<ProfileKey, occ::handle<AIS_Shape>> m_profiles;
   // The profiles drawn without fill (setProfiles, mitcad#2194), and the
   // log line last written of them.
@@ -2336,6 +2522,18 @@ private:
   bool m_sizesToCheck = false;
   bool m_sizesToLog = false;
   void logViewSizes();
+  // A window resized live (mitcad#2967, view/LiveResize.hpp): its size
+  // steps, the samples the view draws with, the timer that ends it once the
+  // size rests, and its summary until the frame after it is drawn.
+  LiveResize m_liveResize;
+  int m_configuredSamples = 4; // NbMsaaSamples outside a live resize
+  QTimer* m_liveResizeTimer = nullptr;
+  std::optional<LiveResize::Summary> m_liveResizeDone;
+  void endLiveResize();
+  void cancelLiveResize();
+  // A frame of the resize, `milliseconds` long, or the first after it,
+  // which logs the resize ("View resize: …").
+  void noteLiveResizeFrame(double milliseconds);
   // "View area x y w h": where the view is in its window, for UI tests
   // that click in it; after a resize and when the view is shown again.
   void logViewArea();
@@ -2422,6 +2620,9 @@ private:
   bool m_clickDoubleClick = false;
   // The last click's number (clickedAt, picked).
   quint64 m_clickSerial = 0;
+  // The number of the last click that named its item (clickItem: a pick
+  // list's chosen row; clickNamedItem), 0 before any.
+  quint64 m_namedClick = 0;
   // Diagnostic probes must not replace detection before queued pointer
   // input (especially release -> selection) has reached FlushViewEvents.
   bool m_pointerInputPending = false;
@@ -2451,6 +2652,7 @@ private:
   bool m_dragRefused = false; // the press is neither a drag nor a window selection
   bool m_dragCursor = false;
   HandCursor m_handCursor = HandCursor::None;
+  bool m_highContrastPointer = false; // mitcad#3368
   // What the scrolling of a trackpad does until it pauses; a pan or an orbit
   // is a drag of the left button that is passed to the view in steps, so
   // that it goes the way of a mouse drag (m_scrollPoint: device pixels).
@@ -2505,6 +2707,20 @@ private:
   // press when it turns out to be a drag.
   MiddleHomeClick m_middleHome;
   void passHeldMiddlePress(Qt::KeyboardModifiers keys);
+  // The middle and the right button together (mitcad#3138,
+  // view/MiddleRightChord.hpp): followed only while the navigation binds
+  // one of their rows (m_middleRightBound), so that elsewhere a right click
+  // with the middle held opens the menu as before.
+  MiddleRightChord m_middleRight;
+  bool m_middleRightBound = false;
+  // The tap's row is bound: only then does a middle drag after a tap take
+  // its own flag (viewFlags); else it stays the middle button's drag.
+  bool m_middleTapBound = false;
+  // A still click of the middle button alone, for a named preset's action
+  // (mitcad#3138, navigationMiddleClick): where it was pressed, while it may
+  // still be a click; middleClicked does the action as it is released.
+  std::optional<QPointF> m_middleClickAt;
+  void middleClicked(const QPointF& position);
   // An orbit goes on past the edge of the screen, on the screen it began.
   OrbitWrap m_orbitWrap;
   QPointer<QScreen> m_orbitScreen;
@@ -2637,6 +2853,8 @@ private:
   // The hidden edges' dash period in model units (hiddenDashPeriodNow); 0
   // before the first.
   double m_hiddenDashPeriod = 0.0;
+  // Preferences' Hidden edge style (mitcad#3313, setHiddenEdgeStyle).
+  HiddenEdgeStyle m_hiddenEdgeStyle = HiddenEdgeStyle::NormalDashes;
   // The sketch curves' dash period in model units (updateSketchDashes); 0
   // before the first (the lines solid until then).
   double m_sketchDashPeriod = 0.0;
@@ -2700,6 +2918,10 @@ private:
   // The selection look (Preferences › Display, mitcad#1803) and the device
   // pixel ratio its line widths are drawn at; as last logged.
   SelectionLook m_selectionLook;
+  // The fully constrained curves' style (Preferences › Sketch, mitcad#3201)
+  // and as last logged ("Sketch constrained curves:").
+  ConstrainedCurveLook m_constrainedLook;
+  QString m_loggedConstrainedCurves;
   qreal m_highlightRatio = 0.0;
   QString m_loggedSelectionLook;
   // The last edge or curve highlight drawn ("View highlight line:"), and as
@@ -2763,6 +2985,7 @@ private:
   QString m_restedView; // the eye and scale when the camera last rested
   double m_loggedGridStep = -1.0;
   QString m_restingCamera; // the camera when the rest timer started
+  quint64 m_cameraChanges = 0; // cameraChanges()
   // What the mouse was last over, for hovered().
   occ::handle<SelectMgr_EntityOwner> m_hoveredOwner;
   // Where the mouse was last on it, for hoverMoved(), and whether it moved
@@ -2772,7 +2995,22 @@ private:
   // The hover's colour, and the rest of the hovered tangent chain
   // (setHoverChain, mitcad#290).
   QColor m_hoverColor = viewColor(ColorRole::Hover, false);
+  // The hover's colour as last logged ("View hover color:", mitcad#3270).
+  QString m_loggedHoverColor;
   occ::handle<AIS_Shape> m_hoverChain;
+  // setInputHoverColor (mitcad#3180): whether the hover's colour is a
+  // command input's, the hover styles of the colours put in its place over
+  // objects it is not readable on (by their RGB value), and the last
+  // "Command hover" line logged.
+  bool m_inputHover = false;
+  std::map<QRgb, occ::handle<Prs3d_Drawer>> m_readableHovers;
+  QString m_loggedCommandHover;
+  // setPlanePickCue (mitcad#3231): on, the mark drawn of the hovered plane
+  // and the plane it marks, and the log line last written.
+  bool m_planePickCue = false;
+  occ::handle<AIS_Shape> m_planeHoverCue;
+  occ::handle<AIS_Shape> m_planeHoverSource;
+  QString m_loggedPlaneHoverCue;
   // setBrowserHover (mitcad#1022): what the row stands for, the shadows
   // drawn of the bodies' presentations (in sight and through the others),
   // and what they were made from (each presentation with its placement),
@@ -2829,6 +3067,22 @@ private:
   SpaceMouseWheelGuard m_spaceMouseWheel;
   QElapsedTimer m_spaceMouseWheelClock;
   std::int64_t spaceMouseNow();
+  // View › Turntable's turn (startTurntable, mitcad#3249): its axis, the
+  // camera it began at and the one its last step set (a camera moved by
+  // anything else stops it), its clock and the angle turned in all.
+  // stepTurntable moves the camera at each frame.
+  struct LiveTurntableState {
+    gp_Ax1 axis;
+    occ::handle<Graphic3d_Camera> start;
+    occ::handle<Graphic3d_Camera> last;
+    QElapsedTimer clock;
+    double time = -1.0; // the clock's seconds at the last step (-1: none yet)
+    double angle = 0.0; // degrees
+    int turns = 0;      // the full turns logged
+    double speed = 0.0; // degrees a second, as last logged
+  };
+  void stepTurntable();
+  std::optional<LiveTurntableState> m_turntable;
   // The Center of Mass marker (setCenterOfMass, mitcad#1094): the point
   // drawn and its tooltip, the marker, and the image's tone and ratio.
   void paintCenterOfMass();

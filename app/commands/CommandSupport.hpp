@@ -70,6 +70,18 @@ QJsonValue pathOf(const Selection& items, bool chain, Built& error, const QStrin
 // against the first one.
 std::optional<Selection> pathItems(const QJsonValue& path, const CommandContext& context,
                                    bool* chain = nullptr, bool* reversed = nullptr);
+// Whether the items are sketch curves alone, of more than one sketch: a
+// profile assembled across sketches (mitcad#3212).
+bool curvesOfSeveralSketches(const Selection& items);
+// A profile of curves of one sketch or several (mitcad#3212, the features'
+// `profile_curves`): one entry for each sketch's curves, in the order the
+// sketches' first curves were picked, each chained with `chain`.
+QJsonArray profileCurvesOf(const Selection& curves, bool chain);
+// The curves of a profile of curves, and whether its entries chain; none
+// when the panel cannot show it (entries chained differently, or portions
+// to keep, which only the model's commands set).
+std::optional<Selection> profileCurvesItems(const QJsonValue& entries, const CommandContext& context,
+                                            bool* chain = nullptr);
 // Whether a feature is a 3D sketch (mitcad#1524), by the `feature` query.
 bool isSpatialSketch(const QString& uid, const CommandContext& context);
 // The `sketch3d` query's answer for a 3D sketch; empty for anything else.

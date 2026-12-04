@@ -216,6 +216,11 @@ struct OffsetData {
   bool left = false;
   bool derived = false;
   bool round = false; // Corners: Round (mitcad#1774)
+  // The offset on the other side of the same source made with it
+  // (mitcad#3215, Direction: Two Sides or Symmetric), and whether the two
+  // share one distance (Symmetric).
+  QString pair;
+  bool symmetric = false;
 };
 
 // An equation curve's formulas (the `sketch` query's `equations`,
@@ -376,6 +381,9 @@ public:
   // The block instance an entity is part of, open ones too (mitcad#2110).
   const BlockInstanceData* instanceOf(const QString& entity) const;
   const OffsetData* offsetOf(const QString& curve) const;
+  // The offset on the other side of `offset`'s source made with it
+  // (mitcad#3215); null for an offset to one side.
+  const OffsetData* otherSideOf(const OffsetData& offset) const;
   // The formulas of an equation curve (mitcad#2237); null for another.
   const EquationData* equationOf(const QString& curve) const;
   // A curve of the face's outline the sketch got when it was made
@@ -391,7 +399,16 @@ public:
   bool convertible(const QString& id) const;
   const ConstraintData* constraint(const QString& id) const;
   const DimensionData* dimension(const QString& id) const;
+  // Where point `id` is; also the midpoint of a line or an arc by its
+  // midpoint id (`c4:mid`, mitcad#3356).
   std::optional<V2> pointAt(const QString& id) const;
+  // The midpoint of a line or an arc as a constraint's point (mitcad#3356):
+  // `c4:mid` for curve `c4`, a position the curve gives and no entity of its
+  // own. midpointCurve() is the line or arc a midpoint id names, else
+  // empty (another id, or a curve of another kind).
+  static QString midpointId(const QString& curve);
+  QString midpointCurve(const QString& id) const;
+  bool isMidpoint(const QString& id) const { return !midpointCurve(id).isEmpty(); }
   // A fixed point at the sketch origin, which stands for the origin.
   QString originPoint() const;
   // The sketch's axes and origin as picks (mitcad#500). The line that

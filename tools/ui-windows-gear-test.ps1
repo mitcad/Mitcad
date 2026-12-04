@@ -69,7 +69,11 @@ Write-Host '--- A rack meshing it'
 Ui-Mark
 Ui-Step 'gear (F7)'                      { Ui-Key 'F7' }
 Ui-ExpectNew 'Command Gear started' 'the panel opened, waiting for a pick' 30
+# Rack taken: its icon reached, not covered by the fields under the Type
+# row (mitcad#3329).
+Ui-Mark
 Ui-Step 'Rack'                           { Ui-ClickLogged 'Panel Gear input kind=rack' }
+Ui-ExpectNew 'Gear: Type = Rack' 'Rack taken'
 Ui-Step 'teeth 10'                       { Ui-TypeIn 'Panel Gear input teeth' '10' }
 Ui-Step 'height 12'                      { Ui-TypeIn 'Panel Gear input height' '12' }
 Ui-Mark

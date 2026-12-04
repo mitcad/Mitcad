@@ -4,7 +4,7 @@
 // Grid and Comment Pins, the View menu's own actions, and after a
 // separator the commands the user pinned to it (mitcad#1589: from a group
 // menu row's or a pinned toolbar button's Pin to Navigation Bar; Edit
-// Parameters by default, mitcad#1582). In the Floating
+// Parameters, mitcad#1582, and Turntable, mitcad#3249, by default). In the Floating
 // layout a capsule card at the bottom centre of the view, above the timeline
 // (FloatingLayout::Anchor::BottomCenter); in the Docked layout in the
 // status bar. It shows in every workspace and in sketches; Preferences ›

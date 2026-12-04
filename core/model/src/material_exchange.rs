@@ -101,7 +101,7 @@ const fn column(key: &'static str, kind: Kind, quantity: Option<Quantity>) -> Co
 }
 
 /// The columns in the order the files write them.
-static COLUMNS: [Column; 17] = [
+static COLUMNS: [Column; 18] = [
     column("id", Kind::Id, None),
     column("name", Kind::Name, None),
     column("class", Kind::Class, None),
@@ -118,6 +118,11 @@ static COLUMNS: [Column; 17] = [
         "thermal_expansion",
         Kind::Property,
         Some(Quantity::Expansion),
+    ),
+    column(
+        "thermal_conductivity",
+        Kind::Property,
+        Some(Quantity::Conductivity),
     ),
     column(
         "extruder_temperature",
@@ -166,6 +171,7 @@ fn plural(quantity: Quantity) -> &'static str {
         Quantity::Temperature => "temperatures",
         Quantity::Expansion => "expansion coefficients",
         Quantity::Ratio => "ratios",
+        Quantity::Conductivity => "thermal conductivities",
     }
 }
 
@@ -772,6 +778,7 @@ mod tests {
             yield_strength: Some(235.0),
             max_service_temperature: Some(400.0),
             thermal_expansion: Some(12.0),
+            thermal_conductivity: Some(50.0),
         };
         m.reference = Some(MaterialReference {
             source: "Shop sheet, \"S235\"".to_owned(),

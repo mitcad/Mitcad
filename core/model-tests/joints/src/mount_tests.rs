@@ -109,6 +109,7 @@ impl LinkResolver for Parts {
             build: None,
             rows: Default::default(),
             non_printable: false,
+            not_sectioned: false,
             parts: Vec::new(),
         })
     }

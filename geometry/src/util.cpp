@@ -305,8 +305,9 @@ std::string status_name(BRepCheck_Status status) {
 // What made the checker call `face` unorientable (mitcad#1504): the first
 // problem of one of its edges or wires in the face (an edge's curve off the
 // face's surface, a wire not closed in the face's parameters), which the
-// statuses of the face itself do not tell, as "; its <kind>: BRepCheck_...".
-std::string unorientable_cause(const BRepCheck_Analyzer& analyzer, const TopoDS_Shape& face) {
+// statuses of the face itself do not tell; detail::CheckFinding's cause,
+// "; its <kind>: BRepCheck_..." in its text.
+void unorientable_cause(const BRepCheck_Analyzer& analyzer, const TopoDS_Shape& face, CheckFinding& finding) {
   static const std::pair<TopAbs_ShapeEnum, const char*> kinds[] = {
       {TopAbs_EDGE, "edge"}, {TopAbs_WIRE, "wire"}, {TopAbs_VERTEX, "vertex"}};
   for (const auto& [type, kind] : kinds) {
@@ -317,17 +318,39 @@ std::string unorientable_cause(const BRepCheck_Analyzer& analyzer, const TopoDS_
       }
       for (const BRepCheck_Status status : result->StatusOnShape(face)) {
         if (status != BRepCheck_NoError) {
-          return std::string("; its ") + kind + ": " + status_name(status);
+          finding.cause_shape = it.Current();
+          finding.cause = status;
+          finding.cause_kind = kind;
+          return;
         }
       }
     }
   }
-  return "";
 }
 
-// The first problem the analyzer found, as " (<kind>: BRepCheck_...)" for
-// messages: of a sub-shape itself, or of one in the context of another.
-std::string first_problem(const BRepCheck_Analyzer& analyzer, const TopoDS_Shape& shape) {
+// The word for a shape's type in a finding's text and kind.
+const char* kind_name(TopAbs_ShapeEnum type) {
+  switch (type) {
+  case TopAbs_VERTEX:
+    return "vertex";
+  case TopAbs_EDGE:
+    return "edge";
+  case TopAbs_WIRE:
+    return "wire";
+  case TopAbs_FACE:
+    return "face";
+  case TopAbs_SHELL:
+    return "shell";
+  case TopAbs_SOLID:
+    return "solid";
+  default:
+    return "shape";
+  }
+}
+
+// The first problem the analyzer found: of a sub-shape itself, or of one in
+// the context of another; its text " (<kind>: BRepCheck_...)" for details.
+std::optional<CheckFinding> first_finding(const BRepCheck_Analyzer& analyzer, const TopoDS_Shape& shape) {
   static const std::pair<TopAbs_ShapeEnum, const char*> kinds[] = {
       {TopAbs_VERTEX, "vertex"}, {TopAbs_EDGE, "edge"},   {TopAbs_WIRE, "wire"},
       {TopAbs_FACE, "face"},     {TopAbs_SHELL, "shell"}, {TopAbs_SOLID, "solid"}};
@@ -339,10 +362,19 @@ std::string first_problem(const BRepCheck_Analyzer& analyzer, const TopoDS_Shape
       }
       for (const BRepCheck_Status status : result->Status()) {
         if (status != BRepCheck_NoError) {
-          const std::string cause =
-              status == BRepCheck_UnorientableShape && type == TopAbs_FACE ? unorientable_cause(analyzer, it.Current())
-                                                                           : std::string();
-          return std::string(" (") + kind + ": " + status_name(status) + cause + ")";
+          CheckFinding finding;
+          finding.shape = it.Current();
+          finding.status = status;
+          finding.kind = kind;
+          if (status == BRepCheck_UnorientableShape && type == TopAbs_FACE) {
+            unorientable_cause(analyzer, it.Current(), finding);
+          }
+          finding.text = std::string(" (") + kind + ": " + status_name(status) +
+                         (finding.cause != BRepCheck_NoError
+                              ? std::string("; its ") + finding.cause_kind + ": " + status_name(finding.cause)
+                              : std::string()) +
+                         ")";
+          return finding;
         }
       }
       // Sub-shapes checked in this one's context (wires of a face).
@@ -353,17 +385,114 @@ std::string first_problem(const BRepCheck_Analyzer& analyzer, const TopoDS_Shape
           }
           for (const BRepCheck_Status status : result->StatusOnShape(sub.Current())) {
             if (status != BRepCheck_NoError) {
-              return std::string(" (") + sub_kind + " of a " + kind + ": " + status_name(status) + ")";
+              CheckFinding finding;
+              finding.shape = sub.Current();
+              finding.status = status;
+              finding.kind = sub_kind;
+              finding.context = it.Current();
+              finding.context_kind = kind;
+              finding.text = std::string(" (") + sub_kind + " of a " + kind + ": " + status_name(status) + ")";
+              return finding;
             }
           }
         }
       }
     }
   }
-  return "";
+  // (mitcad#3157) A status the checker keeps only in the context of a
+  // shape that holds this one: a shell turned the wrong way in its solid, a
+  // face in its shell, an edge's curve off one of its faces. A cut whose
+  // result held only such a finding was refused with no words at all.
+  for (const auto& [type, kind] : kinds) {
+    for (TopExp_Explorer it(shape, type); it.More(); it.Next()) {
+      const occ::handle<BRepCheck_Result>& result = analyzer.Result(it.Current());
+      if (result.IsNull()) {
+        continue;
+      }
+      for (result->InitContextIterator(); result->MoreShapeInContext(); result->NextShapeInContext()) {
+        const TopoDS_Shape& holder = result->ContextualShape();
+        if (holder.IsSame(it.Current())) {
+          continue;
+        }
+        for (const BRepCheck_Status status : result->StatusOnShape()) {
+          if (status != BRepCheck_NoError) {
+            CheckFinding finding;
+            finding.shape = it.Current();
+            finding.status = status;
+            finding.kind = kind;
+            finding.context = holder;
+            finding.context_kind = kind_name(holder.ShapeType());
+            finding.text = std::string(" (") + kind + " in its " + finding.context_kind + ": " +
+                           status_name(status) + ")";
+            return finding;
+          }
+        }
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+// require_valid's check, its refusal in `explain`'s words where one is
+// given.
+void require_valid_explained(const TopoDS_Shape& shape, const char* operation, const ExplainInvalid* explain) {
+  throw_if_cancelled();
+  const std::size_t failed = failed_allocations_in_thread();
+  const BRepCheck_Analyzer analyzer(shape, true, true);
+  throw_if_allocation_failed(failed);
+  if (!analyzer.IsValid()) {
+    // The checker's findings (BRepCheck_… names) go to the detail and the
+    // log only; a person reads the words (mitcad#1851).
+    std::optional<CheckFinding> finding = first_finding(analyzer, shape);
+    if (!finding) {
+      finding = CheckFinding();
+    }
+    throw std::runtime_error(invalid_error(operation, *finding, explain != nullptr ? *explain : ExplainInvalid()));
+  }
 }
 
 } // namespace
+
+TopoDS_Shape CheckFinding::face() const {
+  if (!shape.IsNull() && shape.ShapeType() == TopAbs_FACE) {
+    return shape;
+  }
+  if (!context.IsNull() && context.ShapeType() == TopAbs_FACE) {
+    return context;
+  }
+  return TopoDS_Shape();
+}
+
+std::optional<CheckFinding> check_finding(const TopoDS_Shape& shape) {
+  throw_if_cancelled();
+  const std::size_t failed = failed_allocations_in_thread();
+  const BRepCheck_Analyzer analyzer(shape, true, true);
+  throw_if_allocation_failed(failed);
+  if (analyzer.IsValid()) {
+    return std::nullopt;
+  }
+  std::optional<CheckFinding> finding = first_finding(analyzer, shape);
+  return finding ? finding : std::optional<CheckFinding>(CheckFinding());
+}
+
+std::string invalid_error(const char* operation, const CheckFinding& finding, const ExplainInvalid& explain) {
+  const std::string invalid = std::string(operation) + " produced an invalid shape";
+  InvalidCause cause;
+  if (explain) {
+    try {
+      OCC_CATCH_SIGNALS
+      cause = explain(finding);
+    } catch (const Standard_Failure&) {
+      cause = InvalidCause();
+    }
+  }
+  const std::string said = cause.words.empty() ? invalid : invalid + ": " + cause.words;
+  std::string detail = said + finding.text;
+  if (!cause.detail.empty()) {
+    detail += "; " + cause.detail;
+  }
+  return placed_error(said, detail, cause.places);
+}
 
 // (The checker catches an allocation that fails and calls the sub-shape
 // invalid, mitcad#132: that is no answer. It runs on OCCT's thread pool,
@@ -378,16 +507,7 @@ bool is_valid(const TopoDS_Shape& shape) {
 }
 
 void require_valid(const TopoDS_Shape& shape, const char* operation) {
-  throw_if_cancelled();
-  const std::size_t failed = failed_allocations_in_thread();
-  const BRepCheck_Analyzer analyzer(shape, true, true);
-  throw_if_allocation_failed(failed);
-  if (!analyzer.IsValid()) {
-    // The checker's findings (BRepCheck_… names) go to the detail and the
-    // log only; a person reads the words (mitcad#1851).
-    const std::string said = std::string(operation) + " produced an invalid shape";
-    throw std::runtime_error(placed_error(said, said + first_problem(analyzer, shape)));
-  }
+  require_valid_explained(shape, operation, nullptr);
 }
 
 namespace {
@@ -596,9 +716,9 @@ void note_counts(const LocalCheck& check, WhereChanged* report) {
 }
 
 // The first problem OCCT's check of a solid finds (how its shells lie in
-// each other and face), as " (solid: BRepCheck_...)"; empty when none.
-// Failed allocations are no answer, as in is_valid.
-std::string solids_problem(const std::vector<TopoDS_Shape>& solids) {
+// each other and face), its text " (solid: BRepCheck_...)"; none when
+// none. Failed allocations are no answer, as in is_valid.
+std::optional<CheckFinding> solids_problem(const std::vector<TopoDS_Shape>& solids) {
   for (const TopoDS_Shape& solid : solids) {
     throw_if_cancelled();
     const std::size_t failed = failed_allocations_in_thread();
@@ -606,11 +726,33 @@ std::string solids_problem(const std::vector<TopoDS_Shape>& solids) {
     throw_if_allocation_failed(failed);
     for (const BRepCheck_Status status : check->Status()) {
       if (status != BRepCheck_NoError) {
-        return " (solid: " + status_name(status) + ")";
+        CheckFinding finding;
+        finding.shape = solid;
+        finding.status = status;
+        finding.kind = "solid";
+        finding.text = " (solid: " + status_name(status) + ")";
+        return finding;
       }
     }
   }
-  return "";
+  return std::nullopt;
+}
+
+// require_valid_where_changed, its refusal in `explain`'s words where one
+// is given.
+void require_valid_where_changed_explained(const TopoDS_Shape& result, const ShapeMap& kept, const char* operation,
+                                           WhereChanged* report, const ExplainInvalid* explain) {
+  throw_if_cancelled();
+  const LocalCheck check = faces_to_check(result, kept);
+  note_counts(check, report);
+  if (!check.faces) {
+    require_valid_explained(result, operation, explain);
+    return;
+  }
+  require_valid_explained(*check.faces, operation, explain);
+  if (const std::optional<CheckFinding> problem = solids_problem(check.solids)) {
+    throw std::runtime_error(invalid_error(operation, *problem, explain != nullptr ? *explain : ExplainInvalid()));
+  }
 }
 
 } // namespace
@@ -622,23 +764,17 @@ bool is_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, Wh
   if (!check.faces) {
     return is_valid(result);
   }
-  return is_valid(*check.faces) && solids_problem(check.solids).empty();
+  return is_valid(*check.faces) && !solids_problem(check.solids);
 }
 
 void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, const char* operation,
                                  WhereChanged* report) {
-  throw_if_cancelled();
-  const LocalCheck check = faces_to_check(result, kept);
-  note_counts(check, report);
-  if (!check.faces) {
-    require_valid(result, operation);
-    return;
-  }
-  require_valid(*check.faces, operation);
-  const std::string problem = solids_problem(check.solids);
-  if (!problem.empty()) {
-    throw std::runtime_error(std::string(operation) + " produced an invalid shape" + problem);
-  }
+  require_valid_where_changed_explained(result, kept, operation, report, nullptr);
+}
+
+void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, const char* operation,
+                                 WhereChanged* report, const ExplainInvalid& explain) {
+  require_valid_where_changed_explained(result, kept, operation, report, &explain);
 }
 
 ChecksWhereChanged checks_where_changed() { return {g_local_checks.load(), g_local_faces.load()}; }

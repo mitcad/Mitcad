@@ -43,6 +43,7 @@
 #include <QRectF>
 #include <QSaveFile>
 #include <QScopeGuard>
+#include <QSet>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -361,7 +362,7 @@ void MainWindow::registerFileCommands() {
   svgSketch.mode = CommandDef::Mode::Sketch;
   m_registry->add(svgSketch);
   // Point files and airfoils (mitcad#2232).
-  CommandDef pointsDef = def("insert.points", tr("Insert Points"), "insert-dxf",
+  CommandDef pointsDef = def("insert.points", tr("Insert Points"), "insert-points",
                              tr("Brings x y coordinates of a file into a new sketch as a spline or points"),
                              [this] { insertPoints(); });
   pointsDef.keywords = {QStringLiteral("points"), QStringLiteral("csv"), QStringLiteral("dat"),
@@ -2586,9 +2587,21 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
       drawingOpen() && !others.isEmpty() && others.first().first.startsWith(QLatin1String("drawing."))
           ? others.first().first
           : QString();
+  // The bodies the design shows (mitcad#3191), as the model's `visible`
+  // export writes them: each body with a shown placement (the `instances`
+  // query lists only those).
+  QSet<QString> visible;
+  try {
+    for (const QJsonValue& value : queryArray(QStringLiteral("instances"))) {
+      visible.insert(value.toObject().value(QStringLiteral("body")).toString());
+    }
+  } catch (const std::exception& e) {
+    qWarning().noquote()
+        << QStringLiteral("Export: the visible bodies could not be read: %1").arg(QString::fromUtf8(e.what()));
+  }
   const std::optional<ExportChoice> choice =
-      askExport(this, suggested, static_cast<int>(selected.size()), sketches, sketch,
-                !m_snapshot.occurrences.isEmpty(), lengthUnit(), plates, frames, others, startOther);
+      askExport(this, suggested, static_cast<int>(selected.size()), static_cast<int>(visible.size()), sketches,
+                sketch, !m_snapshot.occurrences.isEmpty(), lengthUnit(), plates, frames, others, startOther);
   if (!choice) {
     return;
   }
@@ -2690,6 +2703,10 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
     command = cmd("export", {{QStringLiteral("path"), choice->path}, {QStringLiteral("format"), choice->format}});
     if (choice->selectedOnly) {
       command.insert(QStringLiteral("bodies"), QJsonArray::fromStringList(selected));
+    } else if (choice->visibleOnly) {
+      // Only the bodies the design shows (mitcad#3191): the hidden ones
+      // left out of an STL or a 3MF file.
+      command.insert(QStringLiteral("visible"), true);
     }
     if (choice->format == QStringLiteral("step")) {
       command.insert(QStringLiteral("schema"), choice->schema);

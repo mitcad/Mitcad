@@ -21,6 +21,7 @@
 
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
+#include "../platform/MacDialogs.hpp"
 #include "mitcad_bridge/lib.h"
 
 namespace mitcad {
@@ -123,7 +124,9 @@ BoardModelFoldersBox::BoardModelFoldersBox(QWidget* parent) : QWidget(parent) {
   m_table->setHorizontalHeaderLabels({tr("Variable"), tr("Folder")});
   m_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::ResizeToContents);
   m_table->horizontalHeader()->setStretchLastSection(true);
-  m_table->verticalHeader()->setVisible(false);
+  // The dialogs' list look (mitcad#645): no grid, no row numbers, as the
+  // Settings window's other tables (macOS dialog gallery).
+  mac::styleListTable(m_table);
   m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
   m_table->setSelectionMode(QAbstractItemView::ExtendedSelection);
   m_table->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed |

@@ -42,6 +42,7 @@
 
 #include "OcctViewer.hpp"
 #include "browser/DocumentHost.hpp"
+#include "framework/Dialogs.hpp"
 #include "framework/GlassCard.hpp"
 #include "framework/Icons.hpp"
 #include "framework/ModelMessages.hpp"
@@ -908,7 +909,8 @@ void RenderWorkspace::buildLook() {
     const bool favorite = savedList(kFavoritesKey).contains(id);
     QMenu menu(m_swatches);
     QAction* toggle = menu.addAction(favorite ? tr("Remove from Favorites") : tr("Add to Favorites"));
-    if (menu.exec(m_swatches->viewport()->mapToGlobal(at)) == toggle) {
+    // The shared presenter: it closes with its design (mitcad#3341).
+    if (execMenu(&menu, m_swatches->viewport()->mapToGlobal(at)) == toggle) {
       setFavorite(id, !favorite);
     }
   });

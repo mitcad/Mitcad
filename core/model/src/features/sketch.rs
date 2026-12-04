@@ -48,6 +48,13 @@ impl FeatureInfo for SketchDef {
             }
             SketchPlane::Xy | SketchPlane::Xz | SketchPlane::Yz => {}
         }
+        // The origin chosen on the plane (mitcad#3204).
+        if let Some(origin) = &self.origin {
+            references.features.extend(origin.features());
+            if let Some(body) = origin.body() {
+                references.body(body);
+            }
+        }
         for projection in &self.projections {
             references
                 .features
@@ -83,6 +90,27 @@ impl FeatureInfo for SketchDef {
                 }
             }
             SketchPlane::Xy | SketchPlane::Xz | SketchPlane::Yz => {}
+        }
+        // The origin chosen on the plane (mitcad#3204): made before the
+        // sketch, a construction point when it is a construction feature.
+        if let Some(origin) = &self.origin {
+            for feature in origin.features() {
+                ctx.feature(feature)
+                    .map_err(|e| format!("the sketch's origin: {e}"))?;
+            }
+            if let Some(body) = origin.body() {
+                ctx.body(body)
+                    .map_err(|e| format!("the sketch's origin: {e}"))?;
+            }
+            if let crate::sketch::origin::SketchOrigin::Point(uid) = &**origin {
+                let entry = ctx.feature(*uid)?;
+                if datum_kind(&entry.def) != Some(DatumKind::Point) {
+                    return Err(format!(
+                        "the sketch's origin: {} ({uid}) is not a construction point",
+                        entry.name
+                    ));
+                }
+            }
         }
         for projection in &self.projections {
             // The source's name is shown as its kind (mitcad#1650).
@@ -410,7 +438,14 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
             (None, SketchPlane::Construction(uid), None) => ctx.datum_plane(*uid)?.frame(),
             (None, _, None) => face_frame(&self.plane, ctx)?,
         };
-        let base = self.place(&plane);
+        // The origin chosen on the plane (mitcad#3204): the plane's frame
+        // moved there before the own frame and the placement; `plane`
+        // stays the plane's own frame, which a face sketch keeps
+        // (mitcad#2409).
+        let base = match &self.origin {
+            Some(origin) => self.place(&chosen_origin(self, origin, &plane, ctx)?),
+            None => self.place(&plane),
+        };
         // Its place on the plane (mitcad#787).
         let frame = match &self.placement {
             Some(placement) => placement.resolve(&mut |id| ctx.param(id))?.apply(&base),
@@ -1187,6 +1222,13 @@ pub(crate) fn sketch_entity_curve(
                 .curves
                 .get(&id)
                 .map(|c| super::developed::curve3(development, c)),
+            // A line's or an arc's midpoint (mitcad#3356).
+            crate::sketch::Ref::Mid(id) => output
+                .solved
+                .curves
+                .get(&id)
+                .and_then(|c| c.middle())
+                .map(|p| Curve3::Point(development.point(p))),
         };
     }
     match entity {
@@ -1200,6 +1242,12 @@ pub(crate) fn sketch_entity_curve(
             .curves
             .get(&id)
             .map(|c| super::path::curve3(&output.frame, c)),
+        crate::sketch::Ref::Mid(id) => output
+            .solved
+            .curves
+            .get(&id)
+            .and_then(|c| c.middle())
+            .map(|p| Curve3::Point(output.frame.point(p))),
     }
 }
 
@@ -1238,6 +1286,102 @@ pub(crate) fn face_frame<K: Kernel>(
         Some(placed) => plane.carry(placed),
         None => plane.frame(),
     })
+}
+
+/// The plane's frame `plane` moved to the origin chosen on it (mitcad#3204,
+/// `mitcad_sketch::origin`): the point found where it is now, projected
+/// onto the plane. A point that is not found any more fails the sketch
+/// with the reason, in words.
+pub(crate) fn chosen_origin<K: Kernel>(
+    def: &SketchDef,
+    origin: &crate::sketch::origin::SketchOrigin,
+    plane: &SketchFrame,
+    ctx: &mut super::EvalContext<'_, K>,
+) -> Result<SketchFrame, String> {
+    use crate::sketch::origin::SketchOrigin;
+    let point = match origin {
+        SketchOrigin::FaceCenter => face_center(def, plane, ctx),
+        SketchOrigin::Vertex { vertex, body } => ctx.point(&GeomRef::Vertex {
+            body: *body,
+            vertex: vertex.clone(),
+        }),
+        SketchOrigin::Edge { edge, body } => ctx.point(&GeomRef::Edge {
+            body: *body,
+            edge: edge.clone(),
+        }),
+        SketchOrigin::Point(uid) => ctx.point(&GeomRef::Datum(*uid)),
+    };
+    match point {
+        Ok(point) => Ok(crate::sketch::origin::moved_to(plane, point)),
+        Err(error) => {
+            let inner = crate::notice::FeatureError::from_text(&error);
+            let said = &inner.message;
+            let message = match origin {
+                SketchOrigin::FaceCenter => {
+                    format!("the face's center chosen as the sketch's origin is not found: {said}")
+                }
+                SketchOrigin::Vertex { .. } => {
+                    format!("the vertex chosen as the sketch's origin is not found: {said}")
+                }
+                SketchOrigin::Edge { .. } => {
+                    format!("the edge chosen as the sketch's origin is not found: {said}")
+                }
+                SketchOrigin::Point(_) => format!(
+                    "the construction point chosen as the sketch's origin is not found: {said}"
+                ),
+            };
+            Err(crate::notice::FeatureError::new(message)
+                .with_places(inner.places.clone())
+                .with_detail(format!("the sketch's origin: {}", inner.agent_text()))
+                .text())
+        }
+    }
+}
+
+/// The centre of the planar face a sketch lies on (mitcad#3204): the
+/// middle of the face's outline along the plane's axes, in the sketch's
+/// coordinates (another component's face moved into them, mitcad#100).
+fn face_center<K: Kernel>(
+    def: &SketchDef,
+    plane: &SketchFrame,
+    ctx: &mut super::EvalContext<'_, K>,
+) -> Result<[f64; 3], String> {
+    let SketchPlane::Face { face, body, .. } = &def.plane else {
+        return Err("only a planar face has a center".to_owned());
+    };
+    let (shapes, to_sketch) = match &def.plane_link {
+        Some(link) => {
+            let (component, to_sketch) = ctx.linked(link)?;
+            let shapes = match body {
+                Some(body) => vec![(*body, ctx.body_in(component, *body)?)],
+                None => ctx.bodies_in(component),
+            };
+            (shapes, to_sketch)
+        }
+        None => {
+            let shapes = match body {
+                Some(body) => vec![(*body, ctx.body(*body)?)],
+                None => ctx.bodies(),
+            };
+            (shapes, Transform::IDENTITY)
+        }
+    };
+    // Found as the plane found it (its frame told what it took).
+    let SketchFace { shape, found, .. } = sketch_face(ctx.kernel, face, shapes)?;
+    let name = found.unwrap_or_else(|| (**face).clone());
+    let curves: Vec<Curve3> = ctx
+        .kernel
+        .face_boundary(&shape, &name)
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|(_, curve)| curve)
+        .collect();
+    let points: Vec<[f64; 3]> = super::mortise_tenon::outline_points(&curves)
+        .into_iter()
+        .map(|p| to_sketch.apply_point(p))
+        .collect();
+    crate::sketch::origin::extent_middle(plane, &points)
+        .ok_or_else(|| "the face has no edges to find its center from".to_owned())
 }
 
 /// The body among `shapes` that has the face: exactly one must. A face a

@@ -1151,6 +1151,7 @@ impl SketchEdit<'_> {
                 text: d.text.map(|t| unplace(t, at, angle)),
                 active: d.active,
                 inactive_reason: d.inactive_reason.clone(),
+                switched: d.switched,
             });
         }
         // The instances of other blocks among its geometry become the
@@ -1526,6 +1527,7 @@ impl SketchEdit<'_> {
                 text: d.text.map(|t| unplace(t, base, angle)),
                 active: d.active,
                 inactive_reason: d.inactive_reason.clone(),
+                switched: d.switched,
             });
         }
         // The block's frame: the selection's ids, positions from the base.

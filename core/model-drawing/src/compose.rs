@@ -22,6 +22,7 @@ use mitcad_vec3::{cross, dot, unit_div as unit};
 
 use super::clip::ViewMap;
 use super::def::Annotations;
+use super::hatching::HatchPattern;
 use super::shade::Gradient;
 use super::sheet::{Anchor, Group, Item, Pen, Sheet, text_width};
 use super::{
@@ -46,6 +47,10 @@ pub struct ViewInput {
 pub struct HoleInput {
     pub hole: RoundHole,
     pub thread: Option<String>,
+    /// The depth of a thread along part of the wall, from the hole's start
+    /// (the `threads` query's `depth`, mitcad#3310); None for a thread over
+    /// the whole wall and for a hole without one.
+    pub thread_depth: Option<f64>,
 }
 
 /// A dimension of a sketch, in model coordinates, drawn in a view that
@@ -118,7 +123,6 @@ const ROOM_LEFT: f64 = 16.0;
 const ROOM_BELOW: f64 = 16.0;
 const ROOM_RIGHT: f64 = 14.0;
 const ROOM_ABOVE: f64 = 14.0;
-const HATCH_SPACING: f64 = 2.5;
 const ROW_HEIGHT: f64 = 5.0;
 /// Under the hole table: where its X and Y are measured from.
 const TABLE_NOTE: [&str; 2] = ["X, Y FROM THE LOWER LEFT", "CORNER OF THE VIEW"];
@@ -271,6 +275,10 @@ pub struct PlacedView {
     pub label_offset: P2,
     /// Its cut faces hatched.
     pub hatch: bool,
+    /// Each cut face's hatch pattern (mitcad#3135), by its index in
+    /// `projection.cuts`: its body's on the sheet; the plain one past the
+    /// end.
+    pub cut_patterns: Vec<HatchPattern>,
     /// Faces shaded under the lines, each a polygon in view coordinates
     /// with its gradient in its body's colour (mitcad#2660), the farthest
     /// first.
@@ -850,45 +858,6 @@ fn leader(center: P2, radius: f64, knee: P2, side: f64, lines: &[String]) -> Gro
     g
 }
 
-/// Hatching at 45 degrees of a face's loops (sheet points), even-odd.
-fn hatch(group: &mut Group, loops: &[Vec<P2>]) {
-    // Turned by -45 degrees the hatch lines are horizontal.
-    let (c, s) = (FRAC_1_SQRT_2, -FRAC_1_SQRT_2);
-    let turn = |p: P2| [p[0] * c - p[1] * s, p[0] * s + p[1] * c];
-    let back = |p: P2| [p[0] * c + p[1] * s, -p[0] * s + p[1] * c];
-    let turned: Vec<Vec<P2>> = loops
-        .iter()
-        .map(|l| l.iter().map(|p| turn(*p)).collect())
-        .collect();
-    let mut low = f64::INFINITY;
-    let mut high = f64::NEG_INFINITY;
-    for p in turned.iter().flatten() {
-        low = low.min(p[1]);
-        high = high.max(p[1]);
-    }
-    if high.partial_cmp(&low) != Some(std::cmp::Ordering::Greater) {
-        return;
-    }
-    let mut y = (low / HATCH_SPACING).floor() * HATCH_SPACING + HATCH_SPACING / 2.0;
-    while y < high {
-        let mut xs = Vec::new();
-        for lp in &turned {
-            for i in 0..lp.len() {
-                let p = lp[i];
-                let q = lp[(i + 1) % lp.len()];
-                if (p[1] <= y) != (q[1] <= y) {
-                    xs.push(p[0] + (y - p[1]) / (q[1] - p[1]) * (q[0] - p[0]));
-                }
-            }
-        }
-        xs.sort_by(f64::total_cmp);
-        for pair in xs.as_chunks::<2>().0 {
-            group.line(Pen::Hatch, back([pair[0], y]), back([pair[1], y]));
-        }
-        y += HATCH_SPACING;
-    }
-}
-
 /// A view's place in the grid of views: (row from the top, column).
 fn cell(name: Option<ViewName>, projection: super::Projection) -> (usize, usize) {
     use super::Projection::{FirstAngle, ThirdAngle};
@@ -1135,8 +1104,11 @@ fn plan<'a>(
             let mut sizes: Vec<(String, Vec<&ViewHole<'_>>)> = Vec::new();
             for h in holes {
                 // A tapped hole by its thread, others by their diameter: the
-                // engine of the model's hole callouts too (mitcad#902).
-                let lines = hole_callout(h.input, 1, None, units, CalloutStyle::Words);
+                // engine of the model's hole callouts too (mitcad#902). A
+                // thread along part of the wall has its own depth on the
+                // first line and the drill's below (mitcad#3310).
+                let lines =
+                    hole_callout(h.input, 1, h.input.thread_depth, units, CalloutStyle::Words);
                 let key = lines.join("\n");
                 match sizes.iter_mut().find(|(k, _)| *k == key) {
                     Some((_, members)) => members.push(h),
@@ -1426,6 +1398,48 @@ pub fn edge_on_view(views: &[PlacedView], plane: &CutPlane) -> Option<usize> {
     })
 }
 
+/// Gives the cut faces of a sheet's hatched views their bodies' patterns
+/// (mitcad#3135, [`super::hatching::assign`]): one per body for all the
+/// views, touching bodies apart. `body_of(view, source)` is the sheet's
+/// body of a face of `views[view]` whose shape is `source` among those the
+/// view projected; `fixed` what the sheet's choices fix, by body.
+pub fn hatch_views(
+    views: &mut [PlacedView],
+    body_of: impl Fn(usize, usize) -> Option<usize>,
+    fixed: &BTreeMap<usize, super::hatching::Fixed>,
+) {
+    let bodies: Vec<Vec<Option<usize>>> = views
+        .iter()
+        .enumerate()
+        .map(|(i, v)| {
+            (0..v.projection.cuts.len())
+                .map(|k| v.projection.cut_source(k).and_then(|s| body_of(i, s)))
+                .collect()
+        })
+        .collect();
+    let cut: Vec<super::hatching::CutView<'_>> = views
+        .iter()
+        .zip(&bodies)
+        .filter(|(v, _)| v.hatch)
+        .map(|(v, bodies)| super::hatching::CutView {
+            faces: &v.projection.cuts,
+            bodies: bodies.clone(),
+            scale: v.map.scale,
+        })
+        .collect();
+    let patterns = super::hatching::assign(&cut, fixed);
+    drop(cut);
+    for (view, bodies) in views.iter_mut().zip(bodies) {
+        view.cut_patterns = bodies
+            .iter()
+            .map(|b| {
+                b.and_then(|b| patterns.get(&b).copied())
+                    .unwrap_or_default()
+            })
+            .collect();
+    }
+}
+
 pub fn compose(options: &DrawingOptions, units: Units, input: &SheetInput) -> Composed {
     let mut warnings = Vec::new();
     let shown = shown_views(&input.views, &mut warnings);
@@ -1448,8 +1462,12 @@ pub fn compose(options: &DrawingOptions, units: Units, input: &SheetInput) -> Co
             holes: None,
             pens: LinePens::default(),
             notes: Vec::new(),
+            cut_patterns: Vec::new(),
         });
     }
+    // Touching bodies hatched apart (mitcad#3135): every view projects the
+    // same bodies, so a face's source is its body.
+    hatch_views(&mut views, |_, source| Some(source), &BTreeMap::new());
     // The section's cutting plane in a view that sees it edge on.
     let sections = views
         .iter()
@@ -1573,12 +1591,14 @@ pub fn render(
             });
         }
         if view.hatch {
-            for face in &view.projection.cuts {
+            for (k, face) in view.projection.cuts.iter().enumerate() {
                 let loops: Vec<Vec<P2>> = face
                     .iter()
                     .map(|l| l.iter().map(|p| place.at(*p)).collect())
                     .collect();
-                hatch(&mut g, &loops);
+                // Its body's own pattern (mitcad#3135).
+                let pattern = view.cut_patterns.get(k).copied().unwrap_or_default();
+                super::hatching::draw(&mut g, &loops, pattern);
             }
         }
         // Details smaller than the pen as sharp corners (mitcad#1112).
@@ -2295,6 +2315,7 @@ pub fn section_spec(plane: &CutPlane, hidden: bool, smooth: bool, exact: bool) -
         section: Some(*plane),
         deflection: 0.01,
         scale: None,
+        uncut: Vec::new(),
     }
 }
 
@@ -2365,6 +2386,7 @@ mod tests {
         let mut plain = HoleInput {
             hole: hole(6.6, true, 10.0),
             thread: None,
+            thread_depth: None,
         };
         plain.hole.counterbore = Some((11.0, 6.8));
         assert_eq!(
@@ -2378,6 +2400,7 @@ mod tests {
         let mut sunk = HoleInput {
             hole: hole(5.0, false, 12.0),
             thread: None,
+            thread_depth: None,
         };
         sunk.hole.countersink = Some((10.0, std::f64::consts::FRAC_PI_2));
         assert_eq!(
@@ -2393,6 +2416,7 @@ mod tests {
         let tapped = HoleInput {
             hole: hole(5.0, false, 15.0),
             thread: Some("M6x1 - 6H".to_owned()),
+            thread_depth: None,
         };
         assert_eq!(
             hole_callout(&tapped, 1, Some(15.0), Units::MM, CalloutStyle::Symbols),

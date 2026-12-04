@@ -2166,16 +2166,27 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
   return detail::run("draft", [&] {
     ShapePtr result;
     if (!spec.angle2) {
-      const detail::DraftOf plain = [&](const Shape& from, const std::vector<int>& own) {
+      const detail::DraftOf bare = [&](const Shape& from, const std::vector<int>& own) {
         ShapePtr made = draft_faces(from, own, std::vector<gp_Pln>(own.size(), neutral), pull, spec.angle,
                                     spec.tangent_chain);
         check_result(made, "the draft");
         return made;
       };
-      const auto drafted = [&](const Shape& from, const std::vector<int>& own) {
+      // A body with a closed hollow (a shell with no face removed) is
+      // refused in words where the draft drives its outer faces through
+      // the wall into the hollow (mitcad#3115).
+      const detail::DraftOf plain = [&](const Shape& from, const std::vector<int>& own) {
+        return detail::draft_keeping_hollows(from, own, bare);
+      };
+      // The draft of `own` of `from` made by `draft_of`, or where that fails,
+      // past the cut-outs and features in the drafted faces' way.
+      const auto drafted = [&](const Shape& from, const std::vector<int>& own,
+                               const detail::DraftOf& draft_of) -> ShapePtr {
         try {
-          return plain(from, own);
+          return draft_of(from, own);
         } catch (const Cancelled&) {
+          throw;
+        } catch (const detail::DraftRefused&) {
           throw;
         } catch (const std::runtime_error&) {
           // The drafted faces may run into cut-outs of their neighbours,
@@ -2183,10 +2194,13 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
           // (mitcad#2971), or into features standing on or cut into the
           // body near them (mitcad#3080).
           const std::exception_ptr failure = std::current_exception();
-          const std::vector<int> tilted = spec.tangent_chain ? detail::tangent_closure(from, own) : own;
+          // The faces the draft moves: through a rounded rim's roundings the
+          // tangent closure would reach the top, which stays (a feature's
+          // foot on it is no foot on a drafted face; mitcad#3115).
+          const std::vector<int> tilted = spec.tangent_chain ? detail::drafted_chain(from, own, pull) : own;
           std::optional<ShapePtr> through;
           try {
-            through = detail::draft_past_cutouts(from, own, tilted, plain);
+            through = detail::draft_past_cutouts(from, own, tilted, draft_of);
             if (through) {
               check_result(*through, "the draft");
             }
@@ -2197,7 +2211,8 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
           }
           if (!through) {
             try {
-              through = detail::draft_past_features(from, own, tilted, draft_reach(from, neutral, spec.angle), plain);
+              through =
+                  detail::draft_past_features(from, own, tilted, draft_reach(from, neutral, spec.angle), draft_of);
               if (through) {
                 check_result(*through, "the draft");
               }
@@ -2219,16 +2234,25 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
           return *through;
         }
       };
-      // Roundings the tangent chain runs into are made again on the drafted
-      // faces (mitcad#2971).
-      const std::optional<detail::DraftRounds> rounds =
-          spec.tangent_chain ? detail::draft_rounds(body, faces, pull) : std::nullopt;
-      if (rounds) {
-        result = detail::round_again(*drafted(*rounds->sharp, rounds->faces), *rounds);
-        check_result(result, "the draft");
-      } else {
-        result = drafted(body, faces);
-      }
+      // Roundings the tangent chain runs into are taken away, and made again
+      // on the drafted faces (mitcad#2971).
+      const detail::DraftOf rounded = [&](const Shape& from, const std::vector<int>& own) -> ShapePtr {
+        const std::optional<detail::DraftRounds> rounds =
+            spec.tangent_chain ? detail::draft_rounds(from, own, pull) : std::nullopt;
+        if (!rounds) {
+          return plain(from, own);
+        }
+        ShapePtr made = detail::round_again(*drafted(*rounds->sharp, rounds->faces, plain), *rounds);
+        check_result(made, "the draft");
+        return made;
+      };
+      // Where a feature stands at or cuts into a rounded rim (a pad at the
+      // rim over the rounding, a notch through it), the roundings cannot be
+      // taken away or made again with it in their way: then the features
+      // are taken away first, the plain body drafted with its roundings
+      // made again, and the features put back, in the order the body was
+      // made (mitcad#3115).
+      result = drafted(body, faces, rounded);
     } else {
       // Each side of the plane tilts on its own: split the body there, draft
       // the halves (so that OCCT does not carry a draft across the split

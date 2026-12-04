@@ -1009,6 +1009,9 @@ impl TestLibrary {
                 designation: String::new(),
             },
         );
+        // Lumber of a nominal inch size (mitcad#3210): a 2x4, its section
+        // the dressed 1-1/2 x 3-1/2 in, its nominal 2 x 4 in named `2x4`.
+        add("lumber2x4", V1, lumber_2x4());
         Arc::new(library)
     }
 }
@@ -1128,6 +1131,20 @@ fn board(name: &str, w: f64, t: f64, rows: &[&str]) -> Part {
         part_number: String::new(),
         name: name.to_owned(),
         designation: format!("{name} L={{L}}"),
+    }
+}
+
+/// A 2x4 of US lumber (mitcad#3210): 88.9 (3-1/2 in) wide and 38.1 (1-1/2
+/// in) thick, its nominal 4 x 2 in with the name it is sold by.
+fn lumber_2x4() -> Part {
+    let mut build = board_build(88.9, 38.1, "dimensioned");
+    build["nominal"] = json!({"width": "101.6 mm", "height": "50.8 mm", "name": "2x4"});
+    Part {
+        text: board_design(88.9, 38.1, &[]),
+        build: Some(build),
+        part_number: String::new(),
+        name: "Lumber 2x4".to_owned(),
+        designation: "Lumber 2x4 L={L}".to_owned(),
     }
 }
 
@@ -1529,6 +1546,7 @@ impl LinkResolver for TestLibrary {
             build: part.build,
             rows: Default::default(),
             non_printable: false,
+            not_sectioned: false,
             parts: Vec::new(),
         })
     }

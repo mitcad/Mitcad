@@ -1976,7 +1976,7 @@ impl<'a> SpatialEdit<'a> {
         if request.inscribed {
             for p in &corners {
                 let relation = ConstraintKind::Coincident {
-                    point: *p,
+                    point: Ref::Point(*p),
                     entity: Ref::Curve(circle),
                 };
                 made.constraints.push(self.in_plane(relation, normal)?);
@@ -1999,7 +1999,7 @@ impl<'a> SpatialEdit<'a> {
             }
             for p in &corners {
                 let relation = ConstraintKind::Coincident {
-                    point: *p,
+                    point: Ref::Point(*p),
                     entity: Ref::Curve(around),
                 };
                 made.constraints.push(self.in_plane(relation, normal)?);

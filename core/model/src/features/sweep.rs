@@ -9,6 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::curve_loop::{self, ProfileCurves};
 use super::extrude::{
     Operation, ProfileRef, apply_operation, check_participants, participant_bodies,
     profile_references, profile_regions,
@@ -347,6 +348,14 @@ pub struct SweepDef<P = ParamId> {
     /// first point square to the path's start.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fixed_curves: Vec<FixedCurve>,
+    /// A profile of sketch curves of one sketch or several instead of
+    /// profile regions (mitcad#3212, as an extrusion's `profile_curves`):
+    /// a solid sweep takes the areas their closed loops bound, a surface
+    /// sweep their loops and open chains (then as its `curves`: no twist,
+    /// taper, guide rail or guide surfaces). No `profiles`, `curves`,
+    /// `profile_face` or `fixed_curves`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profile_curves: Vec<ProfileCurves>,
 }
 
 /// A sweep's frame along its path (mitcad#539; [`PathFrame`] in the
@@ -414,6 +423,7 @@ impl<P> SweepDef<P> {
             frame: clone,
             profile_face: clone,
             fixed_curves: clone,
+            profile_curves: clone,
         }
     }
 }
@@ -452,6 +462,7 @@ impl FeatureInfo for SweepDef {
         if let Some(curves) = &self.curves {
             curves.add_references(&mut references);
         }
+        curve_loop::add_references(&self.profile_curves, &mut references);
         self.path.add_references(&mut references);
         if let Some(rail) = &self.guide_rail {
             rail.add_references(&mut references);
@@ -482,6 +493,7 @@ impl FeatureInfo for SweepDef {
                 || !self.profiles.is_empty()
                 || self.curves.is_some()
                 || self.profile_face.is_some()
+                || !self.profile_curves.is_empty()
             {
                 return Err(
                     "fixed curves are a surface sweep's alone: no profiles, sketch curves or body \
@@ -511,7 +523,11 @@ impl FeatureInfo for SweepDef {
             }
         } else if let Some(face) = &self.profile_face {
             // A body face as the profile (mitcad#543).
-            if !self.profiles.is_empty() || self.curves.is_some() || self.surface {
+            if !self.profiles.is_empty()
+                || self.curves.is_some()
+                || self.surface
+                || !self.profile_curves.is_empty()
+            {
                 return Err(
                     "a sweep of a body face takes no sketch profiles, curves or surface".to_owned(),
                 );
@@ -526,6 +542,18 @@ impl FeatureInfo for SweepDef {
                 );
             }
             face.check(ctx)?;
+        } else if !self.profile_curves.is_empty() {
+            // A profile of curves of one sketch or several (mitcad#3212),
+            // alone.
+            if !self.profiles.is_empty() || self.curves.is_some() {
+                return Err(
+                    "a profile of curves goes alone: no profiles or curves beside it".to_owned(),
+                );
+            }
+            if self.surface && !self.operation.makes_bodies() {
+                return Err("a surface sweep is a new body or a new component".to_owned());
+            }
+            curve_loop::check_profile_curves(ctx, &self.profile_curves)?;
         } else {
             surface_sweeps::check_inputs(
                 ctx,
@@ -537,7 +565,9 @@ impl FeatureInfo for SweepDef {
                 false,
             )?;
         }
-        if self.curves.is_some()
+        let swept_curves =
+            self.curves.is_some() || (self.surface && !self.profile_curves.is_empty());
+        if swept_curves
             && (self.guide_rail.is_some()
                 || !self.guide_surfaces.is_empty()
                 || self.twist_angle.is_some()
@@ -610,7 +640,7 @@ impl FeatureInfo for SweepDef {
             if self.guide_rail.is_some()
                 || !self.guide_surfaces.is_empty()
                 || self.binormal.is_some()
-                || self.curves.is_some()
+                || swept_curves
             {
                 return Err(
                     "a sweep's frame is not taken with a guide rail, guide surfaces, a fixed binormal or curves"
@@ -755,10 +785,21 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
             None => None,
         };
         let fixed = !self.fixed_curves.is_empty();
+        // A surface sweep of a profile of curves (mitcad#3212): its loops
+        // and open chains, where they lie.
+        let mut curve_chains = None;
         let (mut frame, regions) = if face_profile.is_some() || fixed {
             (SketchFrame::XY, Vec::new())
         } else {
             let (sketch, regions) = match (&self.curves, self.profiles.is_empty()) {
+                _ if !self.profile_curves.is_empty() && self.surface => {
+                    let assembled = curve_loop::assemble(ctx, &self.profile_curves)?;
+                    curve_chains = Some(assembled.chains()?);
+                    (assembled.output.clone(), Vec::new())
+                }
+                _ if !self.profile_curves.is_empty() => {
+                    curve_loop::profile_regions(ctx, &self.profile_curves)?
+                }
                 (Some(curves), true) => (ctx.sketch(curves.sketch)?, Vec::new()),
                 _ => profile_regions(ctx, &self.profiles)?,
             };
@@ -769,6 +810,9 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
             (Some(curves), true) => Some(surface_sweeps::chains(ctx, curves, &frame)?),
             _ => None,
         };
+        if let Some(pieces) = curve_chains {
+            chains = Some(path::wall_chains(pieces.concat(), &frame)?);
+        }
         let participants = participant_bodies(ctx, self.operation, &self.participants)?;
         let mut path = match &self.path {
             CurvePath::Path(PathRef::Edges {

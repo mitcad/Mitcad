@@ -1956,7 +1956,8 @@ struct NativeMacWindowState {
     const CGFloat height = canvasRoot.bounds.size.height;
     // The Chat card on the right edge (mitcad#1075); the other cards share
     // the canvas left of it.
-    const CGFloat chatWidth = chatCard.hidden ? 0 : chatCardPlacedWidth(width - margin * 2);
+    const CGFloat chatWidth =
+        chatCard.hidden ? 0 : chatCardPlacedWidth(width - margin * 2, cardWidths.width(NativeCard::Chat));
     const CGFloat chatRoom = chatSpace();
     // The side cards' widths as dragged, within the canvas (mitcad#818).
     const NativeCardPlacement cards = cardWidths.place(width - chatRoom, !projectsCard.hidden, !sidebarCard.hidden,
@@ -2631,13 +2632,17 @@ struct NativeMacWindowState {
         dragCardWidth(which, width, finished);
       });
     };
+    // The Chat card's left edge too (mitcad#3197): it widens to the left,
+    // its right edge stays.
     cardWidthHandles = @[handle(projectsCard, NativeCard::Projects), handle(sidebarCard, NativeCard::Browser),
-                         handle(inspectorCard, NativeCard::Inspector)];
+                         handle(inspectorCard, NativeCard::Inspector), handle(chatCard, NativeCard::Chat)];
   }
 
   void dragCardWidth(NativeCard card, CGFloat width, bool finished) {
-    const CGFloat chosen = cardWidths.drag(card, width, canvasRoot.bounds.size.width - chatSpace(), !projectsCard.hidden,
-                                           !sidebarCard.hidden, !inspectorCard.hidden);
+    // The Chat card within the whole canvas, the others left of it.
+    const CGFloat canvas = canvasRoot.bounds.size.width - (card == NativeCard::Chat ? 0 : chatSpace());
+    const CGFloat chosen = cardWidths.drag(card, width, canvas, !projectsCard.hidden, !sidebarCard.hidden,
+                                           !inspectorCard.hidden);
     layoutOverlays();
     if (finished && callbacks.cardWidthChosen) callbacks.cardWidthChosen(nativeCardName(card), int(std::lround(chosen)));
   }
@@ -3641,7 +3646,9 @@ struct NativeMacWindowState {
   CGFloat chatSpace() const {
     constexpr CGFloat margin = 12;
     constexpr CGFloat gap = 8;
-    return chatCard.hidden ? 0 : chatCardPlacedWidth(canvasRoot.bounds.size.width - margin * 2) + gap;
+    return chatCard.hidden ? 0
+                           : chatCardPlacedWidth(canvasRoot.bounds.size.width - margin * 2,
+                                                 cardWidths.width(NativeCard::Chat)) + gap;
   }
 
   // The toolbar's Chat button: the command's CAD artwork, its tooltip, on

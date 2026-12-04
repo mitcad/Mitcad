@@ -74,10 +74,18 @@ impl<K: Kernel> Document<K> {
     /// left out: what it is made of once its own material is cleared, when
     /// one of them names one.
     pub(super) fn made_from_material(&self, uid: BodyUid) -> Option<&Material> {
+        self.made_from_material_holder(uid)
+            .and_then(|holder| self.named_material(holder))
+    }
+
+    /// The body whose material a body takes once its own is cleared: the
+    /// nearest body it was made from that names one (the Material tool's
+    /// Default names that material, mitcad#3158); None when none does.
+    pub fn made_from_material_holder(&self, uid: BodyUid) -> Option<BodyUid> {
         self.made_chain(uid)
             .into_iter()
             .skip(1)
-            .find_map(|b| self.named_material(b))
+            .find(|b| self.named_material(*b).is_some())
     }
 
     /// The material a body is made of by itself or by a body it was made
@@ -102,6 +110,18 @@ impl<K: Kernel> Document<K> {
             attributes.appearance = self.body_appearance(uid).map(str::to_owned);
         }
         attributes
+    }
+
+    /// The body whose appearance a body takes once its own is cleared:
+    /// the nearest body it was made from that has one (the Appearance
+    /// tool's Default, mitcad#3158); None when none has.
+    pub fn made_from_appearance_holder(&self, uid: BodyUid) -> Option<BodyUid> {
+        self.made_chain(uid).into_iter().skip(1).find(|b| {
+            self.state
+                .body_attributes
+                .get(b)
+                .is_some_and(|a| a.appearance.is_some())
+        })
     }
 
     /// A body's appearance id: its own, else that of the nearest body it

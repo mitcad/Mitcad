@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Owner and frame resolution for Move/Copy of placed components
-// (mitcad#2302, mitcad#2724), including picks with different owners.
+// (mitcad#2302, mitcad#2724), a parent in another branch than the active
+// component (mitcad#3196), including picks with different owners.
 #include "UnitTests.hpp"
 #include "commands/MoveTarget.hpp"
 
@@ -88,11 +89,11 @@ void targetTests() {
   target = moveTargetOf({QStringLiteral("O1/O2/O3/O4"), QStringLiteral("O1/O2/O3")}, active, occurrences);
   CHECK(target.component == QStringLiteral("C3"));
   CHECK(target.mixed);
-  // Not under the active component at all: stays with it, the model says
-  // why it cannot move it.
+  // Not under the active component at all (another branch, mitcad#3196):
+  // moves in Other, its parent, at Other's occurrence on the picked path.
   target = moveTargetOf({QStringLiteral("O7/O8")}, active, occurrences);
-  CHECK(target.component == active);
-  CHECK(target.parentPath.isEmpty());
+  CHECK(target.component == QStringLiteral("C6"));
+  CHECK(target.parentPath == QStringLiteral("O7"));
   CHECK(!target.mixed);
   // The root active: a component deep inside moves in its parent; one in
   // the root in the root.
@@ -145,6 +146,70 @@ void ancestorTargetTests() {
   CHECK(target.component == QStringLiteral("C2") && target.parentPath.isEmpty());
   target = moveTargetOf({QStringLiteral("O1/O2/O9/O4")}, QStringLiteral("C1"), occurrences);
   CHECK(target.component == QStringLiteral("C1") && target.parentPath.isEmpty());
+}
+
+// The reported case of mitcad#3196, two branches of the root: Base (C1,
+// O1) places Cradle (C2, O2), the active component; Holder (C3) is placed
+// twice in the root, O3 along X and O5 turned a quarter about Z, each
+// with Pin (C4, its own occurrence O4, seen once per Holder).
+QJsonArray branchTree() {
+  const QJsonArray pin{node("O4", "C4", 10)};
+  const QJsonArray turned{QJsonArray{0, -1, 0, 0}, QJsonArray{1, 0, 0, 100}, QJsonArray{0, 0, 1, 0}};
+  QJsonObject holder2 = node("O5", "C3", 0, pin);
+  holder2.insert(QStringLiteral("world"), turned);
+  return {node("O1", "C1", 0, QJsonArray{node("O2", "C2", 0)}), node("O3", "C3", 100, pin), holder2};
+}
+
+void otherBranchTargetTests() {
+  const QJsonArray occurrences = branchTree();
+  const QString cradle = QStringLiteral("C2");
+  // Pin picked through the turned Holder while Cradle stays active: the
+  // move goes into Holder, Pin's parent, drawn at that Holder, and the
+  // definition records it (Holder is used twice).
+  const QString turnedPin = QStringLiteral("O5/O4");
+  MoveTarget target = moveTargetOf({turnedPin}, cradle, occurrences);
+  CHECK(target.component == QStringLiteral("C3"));
+  CHECK(target.parentPath == QStringLiteral("O5"));
+  CHECK(!target.mixed);
+  CHECK(frameOccurrenceOf({turnedPin}, target.component, occurrences) == QStringLiteral("O5"));
+  CHECK(parentOccurrenceToWrite({turnedPin}, target.component, occurrences) == QStringLiteral("O5"));
+  const QJsonArray world =
+      occurrenceNodeAt(occurrences, frameOccurrenceOf({turnedPin}, target.component, occurrences))
+          .value(QStringLiteral("world"))
+          .toArray();
+  CHECK(world.size() == 3 && world.at(0).toArray().at(1).toDouble() == -1.0 &&
+        world.at(1).toArray().at(3).toDouble() == 100.0);
+  // An edit loads Pin under the recorded Holder.
+  CHECK(loadedOccurrencePath(QStringLiteral("O4"), QStringLiteral("O5"), QStringLiteral("O3/O4"), occurrences) ==
+        turnedPin);
+  // The same Pin through the first Holder: the same component, that frame.
+  target = moveTargetOf({QStringLiteral("O3/O4")}, cradle, occurrences);
+  CHECK(target.component == QStringLiteral("C3"));
+  CHECK(target.parentPath == QStringLiteral("O3"));
+  CHECK(parentOccurrenceToWrite({QStringLiteral("O3/O4")}, target.component, occurrences) == QStringLiteral("O3"));
+  // Both Pins: one component, one feature.
+  target = moveTargetOf({QStringLiteral("O3/O4"), turnedPin}, cradle, occurrences);
+  CHECK(target.component == QStringLiteral("C3") && !target.mixed);
+  // Pin beside Cradle (placed in Base): two parents, refused as before.
+  target = moveTargetOf({turnedPin, QStringLiteral("O1/O2")}, cradle, occurrences);
+  CHECK(target.component == QStringLiteral("C3"));
+  CHECK(target.mixed);
+  // Holder itself, placed in the root.
+  target = moveTargetOf({QStringLiteral("O5")}, cradle, occurrences);
+  CHECK(target.component == QStringLiteral("C0"));
+  CHECK(target.parentPath.isEmpty());
+  // The active branch as before: Cradle's own occurrence moves in Base.
+  target = moveTargetOf({QStringLiteral("O1/O2")}, cradle, occurrences);
+  CHECK(target.component == QStringLiteral("C1"));
+  CHECK(target.parentPath == QStringLiteral("O1"));
+  target = moveTargetOf({QStringLiteral("O1/O2")}, QStringLiteral("C1"), occurrences);
+  CHECK(target.component == QStringLiteral("C1"));
+  // A path that leads nowhere in the other branch stays with Cradle.
+  target = moveTargetOf({QStringLiteral("O5/O9")}, cradle, occurrences);
+  CHECK(target.component == cradle && target.parentPath.isEmpty());
+  // A point picked on Cradle for the move in Holder: written with its path.
+  CHECK(pickedOccurrenceToWrite(QStringLiteral("O1/O2"), QStringLiteral("C3"), occurrences) ==
+        QStringLiteral("O1/O2"));
 }
 
 void frameTests() {
@@ -215,6 +280,7 @@ int moveTargetTests() {
   treeTests();
   targetTests();
   ancestorTargetTests();
+  otherBranchTargetTests();
   frameTests();
   writtenPathTests();
   return failures;

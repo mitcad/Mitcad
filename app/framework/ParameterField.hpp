@@ -136,7 +136,9 @@ struct ParameterFieldOptions {
 // field's own parameter (a hint and an action that writes the form), and
 // Add User Parameter... makes an independent user parameter in a
 // small editor (its name prefilled with the name typed) and puts its
-// reference in. The field's right-click menu has the same actions.
+// reference in. The field's right-click menu has the same actions, and
+// Where Used… (mitcad#3112, WhereUsedDialog.hpp): the uses in the design of
+// the parameters the value refers to and of the field's own parameter.
 //
 // Tables (mitcad#667): typing offers the design's tables with the
 // parameters (choosing one puts `Screws.` in), and after `Screws.` the

@@ -276,6 +276,10 @@ mod ffi {
         /// ui_dialog listed and accepted, only in a run started with
         /// --mcp-folder and never for the chat's own connection.
         fn set_mcp_input_tools(self: &mut LiveMcpSession, allowed: bool);
+        /// MitCad Cloud available (mitcad#3221): off, the tools that exist
+        /// only for it (cloud_publish_suggest) are neither listed nor
+        /// accepted, as unknown tools.
+        fn set_mcp_cloud_tools(self: &mut LiveMcpSession, available: bool);
 
         fn new_document() -> Box<Document>;
         /// A new, empty design: Root and an empty component Component1,

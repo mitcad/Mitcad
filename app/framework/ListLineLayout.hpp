@@ -138,6 +138,10 @@ public:
   // the minimum follows (none: only the sample counts).
   void setReadable(QLineEdit* edit, const QString& text, QFormLayout* form, const QString& widest = QString());
   QLineEdit* readableEdit() const { return m_edit; }
+  // A widget on the line edit's line after it, `spacing` apart (a field's
+  // preference link, mitcad#3246): its width counts in the minimum too,
+  // while it is not hidden.
+  void setBeside(QWidget* widget, int spacing);
   // The text the readable width is measured for: the sample, or the line
   // edit's own text where it is wider, up to the widest text.
   QString readableText() const;
@@ -163,6 +167,8 @@ private:
   QString m_measured;
   QPointer<QFormLayout> m_form;
   QMetaObject::Connection m_textChanged;
+  QPointer<QWidget> m_beside;
+  int m_besideSpacing = 0;
 };
 
 } // namespace mitcad

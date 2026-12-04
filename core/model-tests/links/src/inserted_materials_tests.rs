@@ -380,6 +380,7 @@ impl LinkResolver for Library {
             build: self.build.clone(),
             rows: BTreeMap::new(),
             non_printable: false,
+            not_sectioned: false,
             parts: Vec::new(),
         })
     }

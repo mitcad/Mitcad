@@ -226,6 +226,7 @@ void OcctViewer::clickItem(const SelectionItem& item, const QPointF& position, Q
   m_windowPick = false;
   m_clickPickedNothing = false;
   const quint64 click = ++m_clickSerial;
+  m_namedClick = click; // its item is the row's, not what the position hits first
   if (!isCovered(position)) {
     emit clickedAt(position, modifiers, click, Selection{item});
   }

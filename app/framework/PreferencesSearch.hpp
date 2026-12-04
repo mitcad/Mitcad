@@ -38,6 +38,14 @@ bool preferencesSearchMatches(const QString& text, const QStringList& words);
 QString preferencesSearchQueryFor(const QString& typed, const QString& commandName);
 // A widget's text as it is read: without mnemonics (&) and markup.
 QString preferencesPlainText(const QString& text);
+// A field's preference link (mitcad#3246, framework/PreferenceLinks): the
+// control named `objectName` under `root` (a page, or the whole window)
+// brought into view: the sub-tabs it is on opened, scrolled into the view
+// of the scroll area it is in. nullptr when `root` has no such control.
+QWidget* revealPreferenceControl(QWidget* root, const QString& objectName);
+// The widget of `control` that takes the keyboard: itself, or the first of
+// its children that takes it.
+QWidget* preferenceFocusTarget(QWidget* control);
 
 // The index of the pages and the looks of a search's matches. The index is
 // made from the pages' widgets as they are at each search, never from a
@@ -68,6 +76,11 @@ public:
   // Scrolls `page`'s first match into view (on the tab shown) and returns
   // its control, or nullptr when the page has no setting that matches.
   QWidget* revealFirst(int page);
+  // A field's preference link (mitcad#3246): the control named `objectName`
+  // on `page` revealed (revealPreferenceControl) and painted as a match is,
+  // with its form row's label, until the next search; the earlier looks put
+  // back first. Returns the control, or nullptr when the page has none.
+  QWidget* showSetting(int page, const QString& objectName);
 
 private:
   struct Entry {
@@ -140,6 +153,12 @@ public:
   void addPage(QWidget* page, const QString& name, const QStringList& keywords);
   PreferencesSearch& search() { return m_search; }
   static QString noMatchText();
+  // A field's preference link (mitcad#3246): the search cleared, `page`
+  // shown and the control named `objectName` on it shown and painted
+  // (PreferencesSearch::showSetting) and given the keyboard. Logged
+  // "Preferences setting shown: <objectName> on <page>". Returns the
+  // control, or nullptr when the page has none.
+  QWidget* showSetting(int page, const QString& objectName);
 
 protected:
   bool event(QEvent* event) override;

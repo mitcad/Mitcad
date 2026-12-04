@@ -194,7 +194,7 @@ impl<K: Kernel> Document<K> {
             };
             match &used.def {
                 FeatureDef::Combine(combine) if used.component == owner => {
-                    pinned.insert(combine.target);
+                    pinned.extend(combine.target);
                     pinned.extend(combine.tool_links.keys().copied());
                     for tool in &combine.tools {
                         if tool.link.is_some() {

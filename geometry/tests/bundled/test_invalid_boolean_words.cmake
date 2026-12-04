@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: MIT
+# A boolean's invalid result refused in words that say why (mitcad#3157):
+# a face's outline open at a seam the tool body meets, crossing outlines,
+# edges widened far beyond the modelling tolerance, the error's message and
+# detail; a finding kept only in a holder's context, a body with an edge
+# left far off its faces, a tool running along a face's seam, and the stress
+# corpus's hole leaving a 1e-7 mm wall on a rounded cylinder's seam
+# (refused in words; turned off the seam, it cuts).
+target_sources(test_geometry_booleans PRIVATE tests/test_invalid_boolean_words.cpp)
+add_test(NAME geometry.invalid_boolean_words COMMAND test_geometry_booleans invalid_boolean_words)

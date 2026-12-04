@@ -19,7 +19,7 @@
 use std::path::Path;
 
 use harfrust::{Buffer, Direction, ShapeOptions, ShaperFont};
-use skrifa::attribute::Style;
+use skrifa::attribute::{Style, Weight};
 use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::raw::FileRef;
@@ -124,6 +124,12 @@ impl FontData {
     /// Whether the face is an italic or oblique one.
     pub fn is_italic(&self) -> bool {
         !matches!(self.font().attributes().style, Style::Normal)
+    }
+
+    /// Whether the face is a bold one: semibold or heavier (a board's
+    /// embedded fonts, mitcad#3192).
+    pub fn is_bold(&self) -> bool {
+        self.font().attributes().weight >= Weight::SEMI_BOLD
     }
 
     /// The text shaped in the font (see the module's notes), in em units.

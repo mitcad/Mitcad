@@ -24,3 +24,6 @@ mod threemf_face_colors_2385_tests;
 // colouring pattern of the reporter's circuit board of GitHub
 // mitcad/Mitcad#677 (mitcad#2423).
 mod body_colors_2423_tests;
+// The export's visible bodies, File › Export's Visible bodies scope for STL
+// and 3MF files (mitcad#3191).
+mod visible_export_3191_tests;

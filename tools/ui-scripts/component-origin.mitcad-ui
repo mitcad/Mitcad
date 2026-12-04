@@ -1,0 +1,106 @@
+# SPDX-License-Identifier: MIT
+# The active component's origin (mitcad#3322, Discord report sieve #1068)
+# on component-origin.json: A:1 (O1) turned 45 degrees about Z and moved
+# 4 mm up, A active, the Origin folder's light bulb on. The view logs
+# where it draws the origin a click picks ("Origin drawn: ...", each
+# plane's origin and normal in the design).
+#   1. Create Sketch with A active: A's origin drawn at A:1 (its XZ
+#      through (0, 0, 4) with the normal (-0.707107, 0.707107, 0)), the
+#      root's pale and not picked ("Datum xz in O1", never "Datum xz");
+#      a click on XZ starts the sketch on A's XZ, its frame in that plane
+#      (its normal the plane's, turned to face the default view, and its
+#      x axis level), and the view looks along that normal.
+#   2. Offset Plane on XZ with A active: the preview 10 mm along the drawn
+#      normal from the drawn XZ, and the finished plane where the preview
+#      was.
+#   3. Root active: the design's origin drawn and picked as before; a
+#      sketch on XZ at the design's origin.
+#   4. Still in Root, A:1's own Origin folder in the Browser: its XZ row
+#      gives a sketch on A's XZ (linked into Root), where A:1 places it.
+# Run by tools/ui-component-origin-test.sh (Linux, Floating and Docked),
+# tools/ui-macos-component-origin-test.sh (macOS) and
+# tools/ui-windows-component-origin-test.ps1 (Windows).
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+
+# 1. Create Sketch on A's XZ.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+sleep 500
+expect-ever '^Origin drawn: A.s at O1, the root.s pale; .*xz origin [(]0[.]000000, 0[.]000000, 4[.]000000[)], normal [(]-0[.]707107, 0[.]707107, 0[.]000000[)]'
+expect-ever '^Datum xz in O1 at '
+expect-no-log '^Datum xz at '
+mark
+click-logged '^Datum xz in O1 at '
+wait-log '^Sketch started on xz in O1, origin ' 20
+expect-ever '^Sketch frame in the design [(]at O1[)]: origin [(]0[.]000000, 0[.]000000, 4[.]000000[)], normal [(]0[.]707107, -0[.]707107, 0[.]000000[)], x axis [(]0[.]707107, 0[.]707107, 0[.]000000[)]$'
+expect-ever '^Sketch view along [(]-0[.]707107, 0[.]707107, 0[.]000000[)]$'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 2. Offset Plane on A's XZ.
+mark
+command construct.offset_plane
+wait-log '^Command Offset Plane started' 30
+wait-idle
+sleep 500
+expect-ever '^Datum xz in O1 at '
+click-logged '^Datum xz in O1 at '
+wait-log '^Offset Plane Plane: 1 ' 30
+wait-log '^Preview Offset Plane: ok' 30
+wait-log '^Preview datum in the design: origin [(]-7[.]07107, 7[.]07107, 4[)], normal [(]-0[.]707107, 0[.]707107, 0[)]$' 30
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added plane Plane1: origin [(]0, 10, 0[)], normal [(]0, 1, 0[)]; in the design: origin [(]-7[.]07107, 7[.]07107, 4[)], normal [(]-0[.]707107, 0[.]707107, 0[)]$' 30
+wait-idle
+
+# 3. Root active: the design's origin, as before.
+mark
+click-logged '^Browser radio Root at '
+wait-log '^Activated Root$' 30
+wait-log '^Origin drawn: the design.s; .*xz origin [(]0[.]000000, 0[.]000000, 0[.]000000[)], normal [(]0[.]000000, 1[.]000000, 0[.]000000[)]' 30
+wait-idle
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+sleep 500
+expect-ever '^Datum xz at '
+mark
+click-logged '^Datum xz at '
+wait-log '^Sketch started on xz, origin ' 20
+expect-ever '^Sketch frame in the design: origin [(]0[.]000000, 0[.]000000, 0[.]000000[)], normal [(]0[.]000000, -?1[.]000000, 0[.]000000[)]'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. A:1's Origin folder in the Browser (A:1's row is open, as the
+# active component's was): its XZ row.
+expect-ever '^Browser Root/A:1/Origin at '
+mark
+click-logged '^Browser arrow Root/A:1/Origin at '
+wait-log '^Browser Root/A:1/Origin/XZ at ' 30
+wait-idle
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+click-logged '^Browser Root/A:1/Origin/XZ at '
+wait-log '^Sketch started on xz in O1, origin ' 20
+expect-ever '^Sketch frame in the design: origin [(]0[.]000000, 0[.]000000, 4[.]000000[)], normal [(](0[.]707107, -0[.]707107|-0[.]707107, 0[.]707107), 0[.]000000[)]'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -211,13 +211,10 @@ std::string whole_key(const NameList& names) {
   return key;
 }
 
-} // namespace
-
-std::optional<DraftRounds> draft_rounds(const Shape& body, const std::vector<int>& faces, const gp_Dir& pull) {
-  Ancestors edge_faces;
-  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, edge_faces);
-  // The chain, grown through smooth edges into faces that run along the
-  // pull direction; the faces beyond its smooth edges that do not.
+// The chain, grown from `faces` through smooth edges into faces that run
+// along the pull direction; the faces beyond its smooth edges that do not.
+std::pair<std::set<int>, std::set<int>> chain_and_rounds(const Shape& body, const std::vector<int>& faces,
+                                                         const gp_Dir& pull, const Ancestors& edge_faces) {
   std::set<int> chain(faces.begin(), faces.end());
   std::set<int> rounds;
   std::deque<int> queue(faces.begin(), faces.end());
@@ -245,6 +242,25 @@ std::optional<DraftRounds> draft_rounds(const Shape& body, const std::vector<int
       }
     }
   }
+  return {chain, rounds};
+}
+
+} // namespace
+
+std::vector<int> drafted_chain(const Shape& body, const std::vector<int>& faces, const gp_Dir& pull) {
+  Ancestors edge_faces;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, edge_faces);
+  const auto [chain, rounds] = chain_and_rounds(body, faces, pull, edge_faces);
+  std::set<int> all(chain);
+  all.insert(rounds.begin(), rounds.end());
+  return {all.begin(), all.end()};
+}
+
+std::optional<DraftRounds> draft_rounds(const Shape& body, const std::vector<int>& faces, const gp_Dir& pull) {
+  Ancestors edge_faces;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, edge_faces);
+  const auto found = chain_and_rounds(body, faces, pull, edge_faces);
+  const std::set<int>& rounds = found.second;
   if (rounds.empty()) {
     return std::nullopt;
   }

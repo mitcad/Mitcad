@@ -434,6 +434,12 @@ pub struct SketchDef<P = ParamId> {
     /// spline (mitcad#2237, `equation.rs`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub equations: Vec<crate::equation::EquationCurve>,
+    /// The origin chosen on the plane (mitcad#3204, `origin.rs`): a face's
+    /// centre, a vertex, an edge's centre or a construction point, the
+    /// plane's frame moved there before the own frame and the placement.
+    /// None: the plane's own origin.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Box<crate::origin::SketchOrigin>>,
 }
 
 impl<P> Default for SketchDef<P> {
@@ -455,6 +461,7 @@ impl<P> Default for SketchDef<P> {
             blocks: Vec::new(),
             conic_rhos: Vec::new(),
             equations: Vec::new(),
+            origin: None,
         }
     }
 }
@@ -504,6 +511,9 @@ struct SketchDefIn<P> {
     conic_rhos: Vec<ConicRho<P>>,
     #[serde(default)]
     equations: Vec<crate::equation::EquationCurve>,
+    /// None in designs saved before mitcad#3204.
+    #[serde(default)]
+    origin: Option<Box<crate::origin::SketchOrigin>>,
 }
 
 impl<'de, P: Deserialize<'de>> Deserialize<'de> for SketchDef<P> {
@@ -527,6 +537,7 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for SketchDef<P> {
             blocks: def.blocks,
             conic_rhos: def.conic_rhos,
             equations: def.equations,
+            origin: def.origin,
         };
         if !def.shapes.is_empty() {
             if !sketch.entities.is_empty() || !sketch.dimensions.is_empty() {
@@ -880,6 +891,7 @@ impl<P> SketchDef<P> {
                 .map(|r| r.map_value(f))
                 .collect::<Result<_, _>>()?,
             equations: self.equations.clone(),
+            origin: self.origin.clone(),
         })
     }
 
@@ -1521,6 +1533,7 @@ fn check_range(range: ValueRange, v: f64) -> Result<(), String> {
         ValueRange::NotNegative => v.is_finite() && v >= 0.0,
         ValueRange::Angle => (0.0..=std::f64::consts::PI).contains(&v),
         ValueRange::Signed => v.is_finite(),
+        ValueRange::Sweep => v > 0.0 && v < std::f64::consts::TAU,
     };
     if ok {
         Ok(())
@@ -1532,6 +1545,10 @@ fn check_range(range: ValueRange, v: f64) -> Result<(), String> {
             ValueRange::Angle => {
                 format!("must be between 0 and 180 degrees, got {}°", v.to_degrees())
             }
+            ValueRange::Sweep => format!(
+                "must be more than 0 and less than 360 degrees, got {}°",
+                v.to_degrees()
+            ),
         })
     }
 }
@@ -1542,6 +1559,12 @@ fn check_kinds(index: &EntityIndex<'_>, what: &str, refs: &[(Ref, &[&str])]) -> 
         let entity = index
             .get(r.uid())
             .ok_or_else(|| format!("{what}: {r} does not exist"))?;
+        // The midpoint of a line or an arc (mitcad#3356), where a point
+        // goes: its curve's kind.
+        if r.is_mid() {
+            check_kinds(index, what, &[(Ref::Curve(r.uid()), MIDPOINT_OF)])?;
+            continue;
+        }
         if entity.is_point() != r.is_point() {
             return Err(format!("{what}: {r} is a {}", entity.kind.type_name()));
         }
@@ -1554,6 +1577,18 @@ fn check_kinds(index: &EntityIndex<'_>, what: &str, refs: &[(Ref, &[&str])]) -> 
         }
     }
     Ok(())
+}
+
+/// Whether `refs` name a curve's midpoint with the curve itself, or with
+/// its midpoint again (mitcad#3356).
+fn mid_with_own_curve(refs: &[Ref]) -> bool {
+    refs.iter().enumerate().any(|(i, m)| {
+        m.is_mid()
+            && refs
+                .iter()
+                .enumerate()
+                .any(|(j, r)| i != j && r.uid() == m.uid())
+    })
 }
 
 /// Why a curve of `kind` takes no Perpendicular (mitcad#2114), a whole
@@ -1603,6 +1638,8 @@ fn perpendicular_kinds(
 }
 
 const LINE: &[&str] = &["line"];
+/// The curves that have a midpoint to constrain (mitcad#3356).
+const MIDPOINT_OF: &[&str] = &["line", "arc"];
 const ROUND: &[&str] = &["circle", "arc"];
 const ANY: &[&str] = &[];
 
@@ -1646,9 +1683,14 @@ impl<P> SketchDef<P> {
                 // A point of the sketch on a computed curve or at a
                 // computed point, either way round; not a computed point
                 // on a curve of the sketch.
-                ConstraintKind::Coincident { point, entity } => match entity {
+                ConstraintKind::Coincident {
+                    point: Ref::Point(point),
+                    entity,
+                } => match entity {
                     Ref::Curve(e) => is(e) && !is(point),
                     Ref::Point(q) => is(q) != is(point),
+                    // Not the midpoint of a computed curve (mitcad#3356).
+                    Ref::Mid(_) => false,
                 },
                 _ => false,
             };
@@ -1681,10 +1723,47 @@ impl<P> SketchDef<P> {
             return Ok(());
         };
         let index = EntityIndex::new(&self.entities);
+        // A midpoint only of a line or an arc, and not with its own curve
+        // (mitcad#3356), before the solve, which has no point for another
+        // one's and would find the other always met.
+        let refs = c.kind.refs();
+        for r in refs.iter().filter(|r| r.is_mid()) {
+            check_kinds(&index, &id.to_string(), &[(*r, ANY)])?;
+        }
+        if mid_with_own_curve(&refs) {
+            return Err(format!("{id}: an entity is constrained to itself"));
+        }
         match &c.kind {
             ConstraintKind::Perpendicular { a, b } => {
                 perpendicular_kinds(&index, &id.to_string(), *a, *b)
             }
+            _ => Ok(()),
+        }
+    }
+
+    /// Whether the plane takes the origin chosen on it (mitcad#3204,
+    /// `origin.rs`): a face's centre needs a planar face, a curved face's
+    /// development sets the origin itself, and the points are found in the
+    /// sketch's own component.
+    fn check_origin(&self, origin: &crate::origin::SketchOrigin) -> Result<(), String> {
+        use crate::origin::SketchOrigin;
+        if self.plane.is_developed() {
+            return Err(
+                "a sketch on a curved face takes no origin of its own: the face sets it".to_owned(),
+            );
+        }
+        match origin {
+            SketchOrigin::FaceCenter if !matches!(self.plane, SketchPlane::Face { .. }) => Err(
+                "only a planar face has a center for the sketch's origin; pick a vertex, an edge \
+                 or a construction point instead"
+                    .to_owned(),
+            ),
+            SketchOrigin::FaceCenter => Ok(()),
+            _ if self.plane_link.is_some() => Err(
+                "on another component's face the sketch's origin can be the face's center, not \
+                 a point of its own"
+                    .to_owned(),
+            ),
             _ => Ok(()),
         }
     }
@@ -1705,6 +1784,10 @@ impl<P> SketchDef<P> {
                     "a sketch on a curved face lies on a face of its own component".to_owned(),
                 );
             }
+        }
+        // The origin chosen on the plane (mitcad#3204).
+        if let Some(origin) = &self.origin {
+            self.check_origin(origin)?;
         }
         // Points, curves and texts share one id numbering (mitcad#1485):
         // the first one keeps its number and a later one is named with it.
@@ -1882,8 +1965,8 @@ impl<P> SketchDef<P> {
             let cv = Ref::Curve;
             match &c.kind {
                 K::Coincident { point, entity } => {
-                    check_kinds(&index, &what, &[(p(*point), ANY), (*entity, ANY)])?;
-                    if *entity == p(*point) {
+                    check_kinds(&index, &what, &[(*point, ANY), (*entity, ANY)])?;
+                    if entity == point {
                         return Err(format!("{what}: a point is coincident with itself"));
                     }
                 }
@@ -1891,7 +1974,7 @@ impl<P> SketchDef<P> {
                     check_kinds(&index, &what, &[(cv(*line), LINE)])?;
                 }
                 K::HorizontalPoints { a, b } | K::VerticalPoints { a, b } => {
-                    check_kinds(&index, &what, &[(p(*a), ANY), (p(*b), ANY)])?;
+                    check_kinds(&index, &what, &[(*a, ANY), (*b, ANY)])?;
                 }
                 K::Parallel { a, b } | K::Collinear { a, b } => {
                     check_kinds(&index, &what, &[(cv(*a), LINE), (cv(*b), ANY)])?;
@@ -1932,7 +2015,7 @@ impl<P> SketchDef<P> {
                 }
                 K::Symmetric { a, b, axis, .. } => {
                     check_kinds(&index, &what, &[(*a, ANY), (*b, ANY), (cv(*axis), LINE)])?;
-                    if a.is_point() != b.is_point() {
+                    if a.is_position() != b.is_position() {
                         return Err(format!("{what}: two points or two curves"));
                     }
                 }
@@ -1944,7 +2027,8 @@ impl<P> SketchDef<P> {
                     crate::spacing::check(&index, &what, anchors, *mode, *direction)?;
                 }
             }
-            if c.kind.refs().windows(2).any(|w| w[0] == w[1]) {
+            let refs = c.kind.refs();
+            if refs.windows(2).any(|w| w[0] == w[1]) || mid_with_own_curve(&refs) {
                 return Err(format!("{what}: an entity is constrained to itself"));
             }
         }
@@ -1993,7 +2077,7 @@ impl<P> SketchDef<P> {
                 }
                 D::Length { line } => vec![(cv(*line), LINE)],
                 D::Radius { curve } | D::Diameter { curve } => vec![(cv(*curve), ROUND)],
-                D::ArcLength { arc } => vec![(cv(*arc), &["arc"][..])],
+                D::ArcLength { arc } | D::ArcAngle { arc } => vec![(cv(*arc), &["arc"][..])],
                 D::MajorRadius { ellipse } | D::MinorRadius { ellipse } => {
                     vec![(cv(*ellipse), &["ellipse", "elliptical_arc"][..])]
                 }

@@ -138,7 +138,11 @@ impl BoundedCurve2Ext for BoundedCurve2 {
         {
             return Ok(support.whole());
         }
-        Ok(support.piece(a, b))
+        // A spline's piece empty once its ends snap to its knots
+        // (mitcad#3402).
+        support
+            .piece(a, b)
+            .ok_or_else(|| "a curve of the profile has no length".to_owned())
     }
 
     fn orientation_samples(&self) -> Result<Vec<[f64; 2]>, String> {

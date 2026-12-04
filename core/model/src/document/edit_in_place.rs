@@ -445,6 +445,7 @@ impl<K: Kernel> Document<K> {
             return Ok(LinksUpdated {
                 updated: Vec::new(),
                 messages,
+                layers_left_out: Vec::new(),
             });
         }
         let label = format!("Edit in Place {name}");
@@ -464,6 +465,7 @@ impl<K: Kernel> Document<K> {
         Ok(LinksUpdated {
             updated: vec![component],
             messages,
+            layers_left_out: Vec::new(),
         })
     }
 

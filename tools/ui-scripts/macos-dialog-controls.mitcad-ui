@@ -29,7 +29,7 @@ expect-dialog-gone '^Component Picker'
 focus-main
 show-dialog-style-fixture project-settings
 focus-dialog '^Project Settings'
-button '^Cloud \(git\)$'
+button '^Git$' projectStorageCloud
 button '^Local$'
 focus-widget projectDisplayName
 key Return

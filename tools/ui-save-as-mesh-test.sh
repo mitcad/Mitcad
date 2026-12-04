@@ -63,9 +63,14 @@ EOF
 # The last "Context menu: ..." line's entries, " | " between them.
 menu_line() { grep -F "Context menu: " "$UI_LOG" | tail -1 | sed "s/.*Context menu: //"; }
 # last_entry ENTRY: ENTRY is the browser row menu's last entry before
-# Collapse All, which ends every row's menu (mitcad#312).
+# Collapse All, which ends every row's menu (mitcad#312); a row with
+# children has its own Expand or Collapse just before Collapse All
+# (mitcad#3257).
 last_entry() {
-  [[ "$(menu_line | sed 's/…/.../g')" == *"| ${1//…/...} | Collapse All" ]] ||
+  local line
+  line=$(menu_line | sed 's/…/.../g')
+  [[ $line == *"| ${1//…/...} | Collapse All" || $line == *"| ${1//…/...} | Expand | Collapse All" ||
+    $line == *"| ${1//…/...} | Collapse | Collapse All" ]] ||
     ui_fail "'$1' is not the context menu's last entry before Collapse All: $(menu_line)"
   echo "ok   the context menu ends with $1, then Collapse All"
 }

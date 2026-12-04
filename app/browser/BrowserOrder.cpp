@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <utility>
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 
@@ -224,6 +225,95 @@ QJsonArray moveCommands(const QVector<Sibling>& siblings, const QStringList& mov
     commands.append(reorder);
   }
   return commands;
+}
+
+ParentVerdict ParentVerdicts::of(const QString& parent) const {
+  if (!problems.isEmpty()) {
+    return {false, problems};
+  }
+  return parents.value(parent);
+}
+
+namespace {
+
+QJsonObject reparentRequest(const char* kind, const QStringList& occurrences) {
+  QJsonObject out{{QString::fromLatin1(kind), QStringLiteral("reparent_occurrence")},
+                  {QStringLiteral("occurrence"), occurrences.value(0)}};
+  if (occurrences.size() > 1) {
+    out.insert(QStringLiteral("with"), QJsonArray::fromStringList(occurrences.mid(1)));
+  }
+  return out;
+}
+
+QStringList strings(const QJsonValue& value) {
+  QStringList out;
+  for (const QJsonValue& item : value.toArray()) {
+    if (const QString text = item.toString(); !text.isEmpty()) {
+      out << text;
+    }
+  }
+  return out;
+}
+
+} // namespace
+
+QJsonObject reparentQuery(const QStringList& occurrences) { return reparentRequest("query", occurrences); }
+
+QJsonObject reparentQuery(const QStringList& occurrences, const QString& parent) {
+  QJsonObject out = reparentRequest("query", occurrences);
+  out.insert(QStringLiteral("parent"), parent);
+  return out;
+}
+
+QJsonObject reparentCommand(const QStringList& occurrences, const QString& parent) {
+  QJsonObject out = reparentRequest("cmd", occurrences);
+  out.insert(QStringLiteral("parent"), parent);
+  return out;
+}
+
+QStringList rigidGroup(const QJsonObject& answer) {
+  QStringList paths;
+  for (const QJsonValue& value : answer.value(QStringLiteral("rigid_group")).toArray()) {
+    const QString path = value.toObject().value(QStringLiteral("path")).toString();
+    if (!path.isEmpty() && !paths.contains(path)) {
+      paths << path;
+    }
+  }
+  return paths;
+}
+
+ParentVerdicts parentVerdicts(const QJsonObject& answer) {
+  ParentVerdicts out;
+  out.problems = strings(answer.value(QStringLiteral("problems")));
+  for (const QJsonValue& value : answer.value(QStringLiteral("destinations")).toArray()) {
+    const QJsonObject row = value.toObject();
+    ParentVerdict verdict;
+    verdict.eligible = row.value(QStringLiteral("eligible")).toBool();
+    if (!verdict.eligible) {
+      // Each blocker on its own; `reason` joins them (older answers have
+      // only it).
+      verdict.reasons = strings(row.value(QStringLiteral("reasons")));
+      if (verdict.reasons.isEmpty()) {
+        if (const QString reason = row.value(QStringLiteral("reason")).toString(); !reason.isEmpty()) {
+          verdict.reasons << reason;
+        }
+      }
+    }
+    out.parents.insert(row.value(QStringLiteral("occurrence")).toString(), verdict);
+  }
+  return out;
+}
+
+bool planAllows(const QJsonObject& answer, QStringList* problems) {
+  const QJsonObject plan = answer.value(QStringLiteral("plan")).toObject();
+  QStringList found = strings(answer.value(QStringLiteral("problems")));
+  found << strings(plan.value(QStringLiteral("problems")));
+  found.removeDuplicates();
+  const bool allowed = found.isEmpty() && plan.value(QStringLiteral("eligible")).toBool();
+  if (problems != nullptr) {
+    *problems = found;
+  }
+  return allowed;
 }
 
 } // namespace mitcad::browser_order

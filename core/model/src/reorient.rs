@@ -668,6 +668,7 @@ fn turn_fields(
             }
         } else {
             new.geometry = old.geometry;
+            new.direction = old.direction;
             new.frame_override = old.frame_override;
         }
     }

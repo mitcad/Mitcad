@@ -341,6 +341,16 @@ pub fn shape(spec: &SheetShapeSpec<'_>) -> Result<SheetGeometry<SharedPtr<Shape>
             "a lofted flange's transition is not rebuilt by the sheet construction",
         ));
     }
+    // A Contour Roll's chart (mitcad#3126) is built by its feature too.
+    if spec
+        .patches
+        .iter()
+        .any(|p| matches!(p.embedding, SheetEmbedding::Rolled(_)))
+    {
+        return Err(KernelError::failed(
+            "a contour roll is not rebuilt by the sheet construction",
+        ));
+    }
     let patches: Vec<_> = spec
         .patches
         .iter()
@@ -411,8 +421,8 @@ pub fn shape(spec: &SheetShapeSpec<'_>) -> Result<SheetGeometry<SharedPtr<Shape>
                     output.angle_extent = c.angle_extent;
                     output.inner_is_front = c.inner_is_front;
                 }
-                // Refused above (mitcad#2512).
-                SheetEmbedding::Lofted(_) => {}
+                // Refused above (mitcad#2512, mitcad#3126).
+                SheetEmbedding::Lofted(_) | SheetEmbedding::Rolled(_) => {}
             }
             output
         })

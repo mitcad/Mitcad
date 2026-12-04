@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <iterator>
 #include <utility>
 
 #include <QFile>
@@ -651,6 +652,17 @@ LayoutUserLayer LayoutUserLayer::fromJson(const QJsonObject& json, QString* erro
     place = renamedTabPlace(place);
   }
   layer.hiddenGroups.removeDuplicates();
+  // The submenus' button choices (mitcad#3198); a value this version does
+  // not know is left out, the submenu follows its commands' buttons.
+  const QJsonObject submenus = json.value(QStringLiteral("submenuButtons")).toObject();
+  for (auto it = submenus.begin(); it != submenus.end(); ++it) {
+    const QString choice = it.value().toString();
+    if (choice == QLatin1String("hidden")) {
+      layer.submenuButtons.insert(renamedTabPlace(it.key()), SubmenuButton::Hidden);
+    } else if (choice == QLatin1String("menu")) {
+      layer.submenuButtons.insert(renamedTabPlace(it.key()), SubmenuButton::Menu);
+    }
+  }
   const QJsonValue pins = json.value(QStringLiteral("pins"));
   if (!pins.isUndefined() && !pins.isObject()) {
     return fail(QStringLiteral("the pins are no object"));
@@ -722,6 +734,16 @@ QJsonObject LayoutUserLayer::toJson() const {
   }
   if (!hiddenGroups.isEmpty()) {
     json.insert(QStringLiteral("hiddenGroups"), QJsonArray::fromStringList(hiddenGroups));
+  }
+  if (!submenuButtons.isEmpty()) {
+    QJsonObject submenus;
+    for (auto it = submenuButtons.cbegin(); it != submenuButtons.cend(); ++it) {
+      if (it.value() != SubmenuButton::Default) {
+        submenus.insert(it.key(), it.value() == SubmenuButton::Hidden ? QStringLiteral("hidden")
+                                                                      : QStringLiteral("menu"));
+      }
+    }
+    json.insert(QStringLiteral("submenuButtons"), submenus);
   }
   return json;
 }
@@ -825,6 +847,17 @@ void LayoutUserLayer::resetTab(const QString& tab) {
                 changes.end());
   pins.remove(tab);
   hiddenGroups.removeIf([&prefix](const QString& place) { return place.startsWith(prefix); });
+  for (auto it = submenuButtons.begin(); it != submenuButtons.end();) {
+    it = it.key().startsWith(prefix) ? submenuButtons.erase(it) : std::next(it);
+  }
+}
+
+void LayoutUserLayer::setSubmenuButton(const QString& place, SubmenuButton choice) {
+  if (choice == SubmenuButton::Default) {
+    submenuButtons.remove(place);
+  } else {
+    submenuButtons.insert(place, choice);
+  }
 }
 
 void LayoutUserLayer::setButtonShown(const CommandLayout& defaults, const QString& place, const QString& id,

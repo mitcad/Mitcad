@@ -35,3 +35,6 @@ mod sketch_rounded_offset_1774_tests;
 // Points held on derived offsets of splines and ellipses: on their curves,
 // at their ends and on their round corners (mitcad#2278).
 mod sketch_offset_points_2278_tests;
+// Offset's Direction: Two Sides and Symmetric offsets of lines, open chains
+// and closed loops, edited as a pair from either side (mitcad#3215).
+mod sketch_offset_sides_3215_tests;

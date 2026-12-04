@@ -778,7 +778,7 @@ ui_drawing_tool_group() {
   Dimension | Ordinate | Baseline | "Model Items") echo DRAWING/DIMENSIONS ;;
   Text | Note | "Hole Callout") echo DRAWING/TEXT ;;
   "Datum Label" | "Feature Control Frame" | "Surface Finish") echo DRAWING/SYMBOLS ;;
-  "Hole Table" | "Bill of Materials" | Balloon) echo DRAWING/TABLES ;;
+  "Hole Table" | "Bill of Materials" | "Bend Table" | Balloon) echo DRAWING/TABLES ;;
   *) echo DRAWING/CREATE ;;
   esac
 }

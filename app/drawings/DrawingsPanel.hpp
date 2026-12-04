@@ -22,9 +22,12 @@ namespace mitcad::drawings {
 // `drawings` query's rows, a component's drawing named with its component),
 // each drawing with its sheets as rows under it; the open drawing in bold,
 // the sheet shown selected. A click on a drawing opens it, on a sheet
-// shows that sheet (opening its drawing first); a right-click has the
-// drawing's actions of the Browser's row (Open, Rename, Delete, Create
-// Drawing…), Rename editing the name in the list. "+ Drawing" under the
+// shows that sheet (opening its drawing first); a right-click on a drawing
+// has the drawing's actions of the Browser's row (Open, Rename, Delete,
+// Create Drawing…), Rename editing the name in the list; on a sheet, the
+// sheet tab's menu (Rename…, Delete Sheet, Edit Title Block, Save as
+// Template…) and Add Sheet, for that sheet alone (mitcad#3129). Logs
+// "Drawings card sheet menu: Drawing1/Sheet2". "+ Drawing" under the
 // list runs Create Drawing. Logs, in the window's coordinates and when
 // they change: "Drawings card Drawing1 at x,y", "Drawings card
 // Drawing1/Sheet1 at x,y", "Drawings card add at x,y", and the rows as
@@ -74,6 +77,10 @@ public:
     std::function<void(int sheet)> editTitleBlock;
     // A view's or an annotation's eye: hidden on its sheet, or shown again.
     std::function<void(const QString& drawing, int view, int annotation, bool hidden)> hide;
+    // A sheet's row's right-click menu at a global point (mitcad#3129):
+    // the sheet tab's menu and Add Sheet, for the sheet (0-based) of the
+    // drawing, open or not.
+    std::function<void(const QString& drawing, int sheet, const QPoint& at)> sheetMenu;
   };
 
   explicit DrawingsPanel(Hooks hooks, QWidget* parent = nullptr);

@@ -6,7 +6,8 @@
 #      value." without a leading colon, on the status line and in the
 #      message band; the editor stays open.
 #   2. Esc closes the editor: the error goes from the status line and the
-#      band (its stub, cleared); the history still lists it.
+#      band (the stub of the latest message, or none after a routine
+#      notice, mitcad#3203); View › Message History still lists it.
 #   3. The editor emptied again, Enter, then a value and Enter: the value
 #      taken closes the editor, and its error goes too.
 #   4. Finish Sketch.
@@ -42,11 +43,14 @@ key Escape
 wait-log '^Sketch value editor closed$'
 wait-log '^Status line cleared \(sketch/editor closed\)$'
 wait-log '^Message band source closed: error Enter a value\. \(sketch/editor\)$'
-wait-log '^Message band stub: [a-z]+ .* \(cleared\)$'
-# The history keeps it: the band's stub (Floating) or the status bar's
-# history button (Docked) opens it.
+# The stub of the latest message, or none when that is a routine notice
+# (mitcad#3203).
+wait-log '^Message band (stub|freed): [a-z]+ .* \(cleared\)$'
+# The history keeps it: View › Message History opens it in either layout,
+# whether the band shows a stub or not.
 mark
-click-logged '^Message (stub|history button) at '
+menu 'View/Message History'
+wait-log '^Message history opened from the menu$'
 wait-log '^Message history: [0-9]+ entries$'
 wait-log '^Message history row [0-9]+: error Enter a value\. at '
 key Escape
@@ -68,7 +72,7 @@ wait-log '^Sketch value editor closed$'
 # (The status line may say what the value did by now: the band, where a
 # hint does not push an error away, shows that the error went.)
 wait-log '^Message band source closed: error Enter a value\. \(sketch/editor\)$'
-wait-log '^Message band stub: [a-z]+ .* \(cleared\)$'
+wait-log '^Message band (stub|freed): [a-z]+ .* \(cleared\)$'
 expect-model-parameter d1 25 model
 
 command sketch.finish

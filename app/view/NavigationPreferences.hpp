@@ -70,8 +70,34 @@ inline QString navigationInputText(const NavigationBinding& binding) {
   case NavigationInput::TrackpadScroll: keys << QObject::tr("Two-finger scroll"); break;
   // With every button up: a mouse, or one finger on a trackpad (mitcad#2784).
   case NavigationInput::PointerMove: keys << QObject::tr("Pointer move"); break;
+  // The middle and the right button together (mitcad#3138).
+  case NavigationInput::MiddleRightButtons: keys << QObject::tr("Middle + right drag"); break;
+  case NavigationInput::MiddleRightTap: keys << QObject::tr("Middle drag after a right tap"); break;
   }
   return keys.join(QStringLiteral(" + "));
+}
+
+// A named preset's tooltip (mitcad#3138): what its buttons do, in one line,
+// and what of the program's left-button navigation it leaves out or takes
+// another way (Navigation.hpp has the sources).
+inline QString navigationPresetTip(NavigationPreset preset) {
+  switch (preset) {
+  case NavigationPreset::Sw:
+    return QObject::tr("Middle orbits, Ctrl + middle pans, Shift + middle zooms; a middle click sets the orbit center");
+  case NavigationPreset::I:
+    return QObject::tr("Middle pans, Shift + middle or F4 + left orbits; F2 and F3 + left are left out");
+  case NavigationPreset::F:
+    return QObject::tr("Middle pans, Shift + middle orbits, Ctrl + Shift + middle zooms; middle double-click fits");
+  case NavigationPreset::Fc:
+    return QObject::tr("Middle pans; middle + right (not left) orbits; the wheel zooms; middle click centers the view");
+  case NavigationPreset::Bl:
+    return QObject::tr("Middle orbits, Shift + middle pans, Ctrl + middle zooms");
+  case NavigationPreset::Ca:
+    return QObject::tr("Middle pans; middle + right (not left) orbits; a right tap, then drag, zooms; middle click centers");
+  case NavigationPreset::None:
+    break;
+  }
+  return {};
 }
 
 // Pure artwork shared by the Qt guide and its native AppKit image view.
@@ -94,7 +120,8 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
   // A primary mapping for each physical input fits the drawing at every
   // scale. The scrollable table below always lists every modifier binding.
   for (const auto input : {NavigationInput::LeftButton, NavigationInput::MiddleButton,
-                           NavigationInput::RightButton, NavigationInput::TrackpadScroll,
+                           NavigationInput::RightButton, NavigationInput::MiddleRightButtons,
+                           NavigationInput::MiddleRightTap, NavigationInput::TrackpadScroll,
                            NavigationInput::PointerMove}) {
     const NavigationBinding* primary = nullptr;
     for (const auto& binding : bindings) {
@@ -115,6 +142,11 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
   // the lines still end above the actions' artwork.
   scroll << QObject::tr("Pinch: Zoom")
          << (pointerMove.isEmpty() ? QObject::tr("Modifiers: see bindings below") : pointerMove);
+  // Three lines end above the actions' artwork; the table lists the rest
+  // (a Custom table with the middle and right button's rows too, mitcad#3138).
+  while (mouse.size() > 3) {
+    mouse.removeLast();
+  }
   QFont smaller = p.font();
   smaller.setPointSizeF(std::max(8.0 * uiTextScale(), smaller.pointSizeF() - 1.0));
   p.setFont(smaller);
@@ -242,13 +274,34 @@ public:
     m_scheme->setObjectName(QStringLiteral("navigationScheme"));
     m_seed = new QComboBox;
     m_seed->setObjectName(QStringLiteral("navigationStartFrom"));
+    // The named presets (mitcad#3138) after the schemes, before Custom, by
+    // their abbreviations, each with a tooltip of what its buttons do.
+    bool presetsAdded = false;
+    const auto addPresets = [this, &presetsAdded](bool beforeCustom) {
+      presetsAdded = true;
+      m_scheme->insertSeparator(m_scheme->count());
+      for (const NavigationPresetSpec& spec : kNavigationPresets) {
+        QString tip = navigationPresetTip(spec.preset);
+#ifdef Q_OS_MACOS
+        tip.replace(QStringLiteral("Ctrl"), QStringLiteral("Command")); // as the table names the keys
+#endif
+        const int choice = kPresetChoice + int(spec.preset);
+        m_scheme->addItem(QLatin1String(spec.label), choice);
+        m_scheme->setItemData(m_scheme->count() - 1, tip, Qt::ToolTipRole);
+        m_seed->addItem(QLatin1String(spec.label), choice);
+        m_seed->setItemData(m_seed->count() - 1, tip, Qt::ToolTipRole);
+      }
+      if (beforeCustom) m_scheme->insertSeparator(m_scheme->count());
+    };
     for (const auto& entry : schemes) {
+      if (entry.first == NavigationScheme::Custom && !presetsAdded) addPresets(true);
       m_scheme->addItem(entry.second, int(entry.first));
       if (entry.first != NavigationScheme::Custom) m_seed->addItem(entry.second, int(entry.first));
     }
-    m_scheme->setCurrentIndex(m_scheme->findData(int(settings.scheme)));
-    m_seed->setCurrentIndex(m_seed->findData(int(settings.scheme == NavigationScheme::Custom
-                                                   ? NavigationScheme::MiddlePan : settings.scheme)));
+    if (!presetsAdded) addPresets(false);
+    m_scheme->setCurrentIndex(m_scheme->findData(choiceOf(settings)));
+    m_seed->setCurrentIndex(m_seed->findData(settings.scheme == NavigationScheme::Custom
+                                                 ? int(NavigationScheme::MiddlePan) : choiceOf(settings)));
     top->addRow(tr("Pan, zoom, orbit shortcuts:"), m_scheme);
     auto* seedRow = new QHBoxLayout;
     seedRow->addWidget(m_seed, 1);
@@ -316,7 +369,24 @@ public:
     orbitCenterLabel->setBuddy(orbitCenter);
     turnRow->addWidget(orbitCenterLabel);
     turnRow->addWidget(orbitCenter);
+    // View › Turntable's speed (mitcad#3249), in the same row: it applies
+    // at once, also to a turn that is on.
+    auto* turntable = new QSpinBox;
+    turntable->setObjectName(QStringLiteral("navigationTurntableSpeed"));
+    turntable->setRange(int(kTurntableMinSpeed), int(kTurntableMaxSpeed));
+    turntable->setSuffix(tr("°/s"));
+    turntable->setValue(int(std::lround(sanitizeTurntableSpeed(m_settings.turntableSpeed))));
+    turntable->setToolTip(tr("How fast View › Turntable turns the 3D view, in degrees a second"));
+    turnRow->addSpacing(12);
+    auto* turntableLabel = new QLabel(tr("Turntable speed:"));
+    turntableLabel->setBuddy(turntable);
+    turnRow->addWidget(turntableLabel);
+    turnRow->addWidget(turntable);
     turnRow->addStretch(1);
+    connect(turntable, &QSpinBox::valueChanged, this, [this](int degrees) {
+      m_settings.turntableSpeed = degrees;
+      notify();
+    });
     turnForm->addRow(tr("Arrow key step:"), turnRow);
     layout->addLayout(turnForm);
     connect(turnStep, &QSpinBox::valueChanged, this, [this](int degrees) {
@@ -373,18 +443,21 @@ public:
     status.capturing = [this] { return takesSpaceMouseButtons(); };
     status.capture = [this](int button) { showSpaceMouseButton(button, true); };
     connect(m_scheme, &QComboBox::currentIndexChanged, this, [this] {
-      m_settings.scheme = static_cast<NavigationScheme>(m_scheme->currentData().toInt());
+      // A scheme by its name, or a named preset: its scheme (mitcad#3138).
+      const int choice = m_scheme->currentData().toInt();
+      m_settings.scheme = schemeOfChoice(choice);
+      m_settings.preset = presetOfChoice(choice);
       if (m_settings.scheme == NavigationScheme::Custom && m_settings.customBindings.isEmpty())
-        m_settings.customBindings = navigationBindings(static_cast<NavigationScheme>(m_seed->currentData().toInt()));
+        m_settings.customBindings = navigationBindings(schemeOfChoice(m_seed->currentData().toInt()));
       if (m_settings.scheme != NavigationScheme::Custom) {
         const QSignalBlocker blocker(m_seed);
-        m_seed->setCurrentIndex(m_seed->findData(int(m_settings.scheme)));
+        m_seed->setCurrentIndex(m_seed->findData(choice));
       }
       rebuildBindings();
       notify();
     });
     connect(seed, &QPushButton::clicked, this, [this] {
-      m_settings.customBindings = navigationBindings(static_cast<NavigationScheme>(m_seed->currentData().toInt()));
+      m_settings.customBindings = navigationBindings(schemeOfChoice(m_seed->currentData().toInt()));
       chooseCustom();
       rebuildBindings();
       notify();
@@ -528,8 +601,26 @@ private:
     m_guide->setNavigation(m_settings);
     if (changed) changed();
   }
+  // The list's data (mitcad#3138): a scheme by its number, a named preset
+  // by kPresetChoice and its number.
+  static constexpr int kPresetChoice = 100;
+  static int choiceOf(const NavigationSettings& settings) {
+    const NavigationPreset preset = navigationPresetInEffect(settings);
+    return preset != NavigationPreset::None ? kPresetChoice + int(preset) : int(settings.scheme);
+  }
+  static NavigationPreset presetOfChoice(int choice) {
+    return choice >= kPresetChoice ? static_cast<NavigationPreset>(choice - kPresetChoice) : NavigationPreset::None;
+  }
+  static NavigationScheme schemeOfChoice(int choice) {
+    if (choice >= kPresetChoice) {
+      const NavigationPresetSpec* spec = navigationPresetSpec(presetOfChoice(choice));
+      return spec != nullptr ? spec->scheme : NavigationScheme::MiddlePan;
+    }
+    return static_cast<NavigationScheme>(choice);
+  }
   void chooseCustom() {
     m_settings.scheme = NavigationScheme::Custom;
+    m_settings.preset = NavigationPreset::None;
     const QSignalBlocker blocker(m_scheme);
     m_scheme->setCurrentIndex(m_scheme->findData(int(NavigationScheme::Custom)));
   }

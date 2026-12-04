@@ -333,6 +333,7 @@ pub fn copy(
             text: d.text,
             active: d.active,
             inactive_reason: d.inactive_reason.clone(),
+            switched: d.switched,
         });
     }
     let entities: Vec<Entity> = def
@@ -470,6 +471,7 @@ pub fn held(fragment: &Fragment) -> [bool; 2] {
             | D::Radius { .. }
             | D::Diameter { .. }
             | D::ArcLength { .. }
+            | D::ArcAngle { .. }
             | D::MajorRadius { .. }
             | D::MinorRadius { .. }
             | D::ConcentricDistance { .. }

@@ -49,6 +49,8 @@ pub(super) const COMMANDS: &[&str] = &[
     // Values an occurrence of an inserted component keeps of its own
     // (mitcad#2691).
     "set_occurrence_parameters",
+    // A component's chosen color of the component palette (mitcad#3134).
+    "set_component_color",
 ];
 
 /// MCP's form of `insert_component` (`command_class_with` in
@@ -361,6 +363,16 @@ fn components(name: &str) -> Option<Value> {
                 {"cmd": "insert_component", "library": {"id": "example-boxes", "component": "cable-box", "config": "Small"}, "link": false, "name": "Spare box", "transform": {"translation": [0, 0, 100]}}
             ],
             "restrictions": [INSTALLED_LIBRARY_ONLY]
+        }),
+        "set_component_color" => json!({
+            "description": "Gives a component (not the root) one of the application's eight component palette colors, which its Browser rows, timeline band, Component Colors and section caps take, or the automatic color again. Result: component, color.",
+            "properties": {
+                "component": component(),
+                "color": {"type": ["integer", "null"], "minimum": 0, "maximum": 7, "description": "The palette's color, 0 to 7; null or left out: the automatic one"}
+            },
+            "required": ["component"],
+            "examples": [{"cmd": "set_component_color", "component": "C2", "color": 3},
+                         {"cmd": "set_component_color", "component": "C2", "color": null}]
         }),
         _ => return None,
     };

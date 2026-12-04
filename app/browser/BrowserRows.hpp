@@ -16,6 +16,7 @@
 #include <QtGlobal>
 
 #include "../framework/NoticeLevel.hpp"
+#include "../framework/Theme.hpp"
 
 class QAbstractItemView;
 class QPainter;
@@ -80,11 +81,42 @@ inline QColor activeComponentTint(QColor component) {
 }
 // The tint as it shows over an opaque `surface`: what the row's text is
 // read on.
-inline QColor activeComponentTintOn(const QColor& component, const QColor& surface) {
-  const double a = kActiveComponentTintAlpha;
+inline QColor activeComponentTintOn(const QColor& component, const QColor& surface,
+                                    double alpha = kActiveComponentTintAlpha) {
+  const double a = alpha;
   const auto mix = [a](int top, int under) { return qRound(a * top + (1.0 - a) * under); };
   return QColor(mix(component.red(), surface.red()), mix(component.green(), surface.green()),
                 mix(component.blue(), surface.blue()));
+}
+// The tint's opacity for `component` in a light or a dark theme
+// (mitcad#3134): kActiveComponentTintAlpha for every Default color; less for
+// a color so dark on a light theme or so light on a dark one (an accessible
+// or a custom component palette's) that the names (Text, TextHidden) would
+// read under 4.5:1 on its 25% over the theme's Surface, also under the Rows
+// background's hover tint (the text at 8%): the largest hundredth below
+// that keeps them, 0 when none does.
+inline double activeComponentTintAlpha(const QColor& component, bool dark) {
+  const QColor surface = themeColor(ColorRole::Surface, dark);
+  const QColor text = themeColor(ColorRole::Text, dark);
+  const QColor hidden = themeColor(ColorRole::TextHidden, dark);
+  for (int percent = qRound(kActiveComponentTintAlpha * 100.0); percent > 0; --percent) {
+    const double alpha = percent / 100.0;
+    const QColor shown = activeComponentTintOn(component, surface, alpha);
+    const QColor hovered = activeComponentTintOn(text, shown, 0.08);
+    if (contrastRatio(text, shown) >= 4.5 && contrastRatio(hidden, shown) >= 4.5 &&
+        contrastRatio(text, hovered) >= 4.5 && contrastRatio(hidden, hovered) >= 4.5) {
+      return alpha;
+    }
+  }
+  return 0.0;
+}
+// The tint of `component` at the opacity activeComponentTintAlpha gives it
+// in the theme of `dark`.
+inline QColor activeComponentTint(QColor component, bool dark) {
+  if (component.isValid()) {
+    component.setAlphaF(static_cast<float>(activeComponentTintAlpha(component, dark)));
+  }
+  return component;
 }
 
 } // namespace mitcad::browserRows

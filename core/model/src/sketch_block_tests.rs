@@ -48,6 +48,7 @@ fn slot_sketch(doc: &mut Document<MockKernel>) -> FeatureUid {
                 b: PointInput::At([20.0, 0.0]),
             },
             6.0,
+            false,
         )
     })
     .unwrap();
@@ -125,7 +126,7 @@ fn design() -> Design {
             });
             edit.set_fixed(&[Ref::Point(corner), Ref::Curve(line)], true)?;
             edit.add_constraint(ConstraintKind::Coincident {
-                point: record.base,
+                point: Ref::Point(record.base),
                 entity: Ref::Point(corner),
             });
             edit.add_dimension(
@@ -201,7 +202,7 @@ fn an_edited_block_moves_both_instances_and_a_lost_constraint_is_reported() {
         .edit_sketch(d.second, "Hold", |edit| {
             let p = edit.add_point([0.0, 0.0]);
             edit.add_constraint(ConstraintKind::Coincident {
-                point: p,
+                point: Ref::Point(p),
                 entity: Ref::Curve(on),
             });
             Ok(())

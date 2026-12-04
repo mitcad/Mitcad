@@ -28,7 +28,9 @@
 #   - its triangle dragged past the edge's end (mitcad#1296): on the
 #     edge's line, beyond the end; a datum clicked inside the front face:
 #     the face picked, a dot; its Terminator switched to Triangle in its
-#     panel.
+#     panel;
+#   - a note on the bottom edge, its arrowhead dragged along the edge
+#     (mitcad#3186): the arrow slides, the text stays, undo puts it back.
 # tools/ui-windows-drawing-spacing-test.ps1 runs the same on Windows (the
 # dimensions).
 #
@@ -413,5 +415,51 @@ ui_expect_new "Drawing annotation 6 tip at" "drawn again"
 no_refusal
 grep "Drawing annotation 6 tip at" "$UI_LOG" | tail -1 | grep -q "(triangle)" || ui_fail "the datum kept its dot"
 echo "ok   switched to a triangle"
+
+echo "--- A note's arrowhead dragged along its edge: its text stays (mitcad#3186)"
+ui_mark
+ui_step "Note"                             ui_drawing_tool "Note"
+ui_expect_new "Drawing tool: Note" "the note tool is on"
+settled_place "Drawing panel drawingOption_text"
+ui_step "its text"                         ui_click_logged "Drawing panel drawingOption_text"
+ui_key ctrl+a
+xdotool type --delay 40 -- "DEBURR"
+ui_expect_new "Drawing option text: DEBURR" "the text typed"
+ui_step "the front view's bottom edge"     sheet_click 100 100.5
+ui_expect_new "Drawing picked line (1)" "the edge picked"
+ui_step "where the text goes"              sheet_click 95 70
+ui_expect_new '"type":"note"' "a note asked for"
+ui_expect_new "7 = DEBURR" "the note drawn"
+ui_expect_new "Drawing annotation 7 tip at" "its arrowhead logged"
+no_refusal
+ui_mark
+ui_step "end the tool (Esc)"               ui_key Escape
+ui_expect_new "Drawing tool: selection" "back to the selection"
+PPM=$(px_per_mm)
+# The arrowhead's logged middle sits 2 mm back from its point along the
+# leader, so it turns a little with the leader: about 1 mm of slack.
+SLACK=$(awk -v p="$PPM" 'BEGIN { printf "%d", 1.5 * p + 2 }')
+read -r NX0 NY0 <<< "$(logged_xy "Drawing annotation 7 tip")"
+read -r NT0 NU0 <<< "$(logged_xy "Drawing annotation 7")"
+[ -n "$NY0" ] && [ -n "$NU0" ] || ui_fail "the note's arrowhead or text was not logged"
+ui_mark
+ui_step "drag its arrowhead 20 right, 3 down" sheet_drag_by "Drawing annotation 7 tip" 20 -3
+ui_expect_new "Drawing annotation 7 tip dragged by" "the arrowhead dragged"
+ui_expect_new '"slide":' "its slide along the edge asked for"
+ui_expect_new "Drawing annotation 7 tip at" "drawn again"
+no_refusal
+read -r NX1 NY1 <<< "$(logged_xy "Drawing annotation 7 tip")"
+read -r NT1 NU1 <<< "$(logged_xy "Drawing annotation 7")"
+within "$NY1" "$NY0" "$SLACK" "the arrow stays on the edge"
+within "$((NX1 - NX0))" "$(awk -v p="$PPM" 'BEGIN { printf "%d", 20 * p }')" "$SLACK" "the arrow slid 20 mm along it"
+within "$NT1" "$NT0" 1 "the text stayed"
+within "$NU1" "$NU0" 1 "at its height"
+ui_mark
+ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
+ui_expect_new "Drawing annotation 7 tip at" "drawn again"
+read -r NX2 NY2 <<< "$(logged_xy "Drawing annotation 7 tip")"
+read -r NT2 NU2 <<< "$(logged_xy "Drawing annotation 7")"
+within "$NX2" "$NX0" 1 "undo put the arrow back"
+within "$NT2" "$NT0" 1 "and the text where it was"
 
 ui_finish 'UI drawing dimension spacing'

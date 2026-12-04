@@ -131,8 +131,8 @@ pub use mitcad_import_base::outcomes;
 pub use mitcad_import_base::report_status;
 pub use report::{
     BodyReport, ComponentReport, DesignReport, ImportReport, InputProvenance, ItemReport,
-    JointReport, LightBulbReport, LowMemoryReport, Outcome, ReferenceReport, RetryQuestionReport,
-    RetryReport, StopReport,
+    JointReport, LightBulbReport, LowMemoryReport, Outcome, ReferenceReport, ReplacedReport,
+    ReplayResult, RetryQuestionReport, RetryReport, StopReport,
 };
 
 use params::ParamMap;
@@ -257,6 +257,12 @@ pub struct Options {
     /// <name>`), so that the application's progress dialog says whose items
     /// it counts. None for the design opened.
     pub document_name: Option<String>,
+    /// The derives (timeline indices) made in a design being imported
+    /// around this one, which places this document itself (mitcad#2966,
+    /// [`derive::item_sources`]): their bodies are copies of that design's
+    /// own parts and are hidden after the replay. Empty for the design
+    /// opened.
+    pub context_derives: Vec<i64>,
 }
 
 impl Default for Options {
@@ -287,6 +293,7 @@ impl Default for Options {
             commands: None,
             upright: false,
             document_name: None,
+            context_derives: Vec::new(),
         }
     }
 }
@@ -825,6 +832,8 @@ pub fn replay_design<K: ImportKernel>(
     // Mesh bodies converted where the file's bodies stood in (mitcad#2899).
     importer.hide_converted_meshes();
     families.appearances(&mut importer);
+    // Derived copies of the parts of the design around it (mitcad#2966).
+    importer.hide_context_derives();
     let dump = importer.dump;
     importer.report.set_body_entities(dump);
     importer.timeline_notes();
@@ -857,6 +866,8 @@ pub fn replay_design<K: ImportKernel>(
         doc.merge_undo(depth, label);
     }
     doc.set_memory_budget(budget);
+    // Matching, replaced, differing or not replayed (mitcad#3318).
+    report.settle_replay();
     report
 }
 
@@ -1120,6 +1131,8 @@ mod patches;
 mod ribs;
 // Component mirrors: derived, mirrored and the copies taken out (mitcad#3002).
 pub mod mirror_component;
+// Holes where their body has no material (mitcad#2966).
+pub mod empty_holes;
 
 fn item_name(item: &TimelineItem) -> String {
     item.name().unwrap_or("?").to_owned()
@@ -1804,6 +1817,9 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
     pub fn run(&mut self) {
         self.set_units();
         self.params = params::import_parameters(self.doc, self.dump, &mut self.report.parameters);
+        if let Some(warning) = self.report.parameters.undecoded_warning() {
+            self.report.warnings.push(warning);
+        }
         let names = self.oracle.component_names();
         self.components = components::import_components(
             self.doc,
@@ -2196,6 +2212,11 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         // The file's mesh bodies (mitcad#1366, `meshes.rs`).
         if object_type.as_deref() == Some(meshes::MESH_FEATURE) {
             self.mesh_item(at, item, suppressed);
+            return;
+        }
+        // A step that moved a mesh body, which no history state can check
+        // (mitcad#2899, `meshes.rs`).
+        if object_type.is_none() && self.mesh_move_item(at, index, item) {
             return;
         }
         if suppressed
@@ -3011,6 +3032,12 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             }
             return;
         }
+        // A cut pasted into its own component whose bodies cut the file's
+        // design no longer holds (mitcad#3318): they leave the history's
+        // states from the item's on, before it is translated.
+        if item.object_type() == Some("CopyPasteBodies") && self.halted(index).is_none() {
+            self.retire_cut_source(index, item);
+        }
         // A cut and paste into another component moves bodies and the
         // features that made them: no state of the history checks it.
         if item.object_type() == Some("CopyPasteBodies")
@@ -3369,6 +3396,18 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
                     continue;
                 };
                 self.tick();
+                // Its own bodies first, with the features after it rolled
+                // back (mitcad#2966: each edit evaluated every feature
+                // after the extrusion again, 2.3 to 4.3 s each on a
+                // reported base, for alternatives that changed the
+                // extrusion's own bodies).
+                if self.changes_own_bodies(f, &parsed) == Some(true) {
+                    trace!(
+                        "{name}: {f} as {} changes its own bodies",
+                        summary(&Candidate::new(def.clone()))
+                    );
+                    continue;
+                }
                 self.trying = true;
                 let edited = self.interruptible(|doc| doc.edit_feature(f, &parsed));
                 self.trying = false;
@@ -3459,6 +3498,41 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             }
         }
         false
+    }
+
+    /// Whether `def` as the definition of the feature `f` changes the
+    /// bodies right after `f` (mitcad#2966): the timeline marker goes to
+    /// just after it, so that only `f` is evaluated again (the features
+    /// before it come from the cached results), the edit's solids there are
+    /// compared with the current definition's, and the document is left as
+    /// it was (its steps undone, the features after it again from the
+    /// cache). Some(true) where it changes them or fails; None where it was
+    /// not checked (`f` the last feature before the marker, a marker that
+    /// did not move). An alternative that changes them changes the bodies
+    /// at the end too unless a later feature takes the difference away,
+    /// which an extrusion's other set of regions does not count on (its
+    /// regions lie in material already removed or added).
+    fn changes_own_bodies(&mut self, f: FeatureUid, def: &FeatureDef<ValueInput>) -> Option<bool> {
+        let end = self.doc.marker();
+        let position = self.doc.features().position(|e| e.uid == f)?;
+        if position + 1 >= end {
+            return None;
+        }
+        let depth = self.doc.undo_depth();
+        let moved = self.interruptible(|doc| doc.set_marker(position + 1));
+        if moved.is_err() || self.doc.marker() != position + 1 {
+            self.undo_to(depth);
+            return None;
+        }
+        let own = self.current_sigs();
+        self.trying = true;
+        let edited = self.interruptible(|doc| doc.edit_feature(f, def));
+        self.trying = false;
+        let same = edited.is_ok()
+            && self.doc.status(f).and_then(|s| s.error()).is_none()
+            && history::bodies_distance(&own, &self.current_sigs()).is_some_and(|(_, exact)| exact);
+        self.undo_to(depth);
+        (self.doc.marker() == end).then_some(!same)
     }
 
     /// With `MITCAD_IMPORT_TRACE_STATES` too, every history state's solids
@@ -4068,6 +4142,38 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         }
         if start.is_some() {
             self.oracle.cursor = start;
+        }
+        // A hole where its bodies have no material, at the file's state
+        // before it, whose state the file's history shows unchanged within
+        // the geometric tolerance: it cuts nothing, and is skipped as after
+        // its definitions failed, without evaluating them (mitcad#2966,
+        // `empty_holes.rs`: 1.2 s a hole on a board of 2 626 faces, with the
+        // search for the material it removes after it).
+        if let Some(before) = start.filter(|&s| s < state)
+            && expected.is_some()
+            && carried <= history::RELATIVE
+            && self.pending.is_empty()
+            && self.learn.is_none()
+            && self.oracle.enabled
+            && self.give_up(index).is_none()
+            && self.hole_without_material(item)
+            && let Some(d) = self.change_within_tolerance(before, state)
+        {
+            trace!(
+                "{name}: no material where it goes; states {before} and {state} agree within {d:.1e} mm"
+            );
+            self.oracle.cursor = Some(state);
+            self.commit(Before::Keep, Some(state), None);
+            self.note(
+                at,
+                Outcome::Skipped,
+                format!(
+                    "the hole does not cut into any participant body: its bodies have no \
+                     material where it goes; the file's history shows no change by it beyond \
+                     the geometric tolerance ({d:.1e} mm)"
+                ),
+            );
+            return;
         }
         let budget = self.options.item_seconds;
         let fresh = self.give_up(index).is_none();
@@ -5687,6 +5793,23 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         source: &str,
         stay: Stay<'_>,
     ) -> Result<Option<FeatureUid>, String> {
+        Ok(self
+            .replace_bodies_with(target, sheets, name, source, stay)?
+            .map(|(uid, _)| uid))
+    }
+
+    /// [`Importer::replace_bodies_as`], with what it brought in and took
+    /// out ([`report::ReplacedReport`]: the places of the `target` bodies
+    /// brought in, the replay's bodies taken out, the sheets brought in),
+    /// for the report of the last fallback (mitcad#3318).
+    fn replace_bodies_with(
+        &mut self,
+        target: &[(StoredBody<K::Shape>, Sig)],
+        sheets: &[(StoredBody<K::Shape>, SheetSig)],
+        name: Option<&str>,
+        source: &str,
+        stay: Stay<'_>,
+    ) -> Result<Option<(FeatureUid, report::ReplacedReport)>, String> {
         self.tick();
         let current: Vec<(BodyUid, Sig, ComponentUid)> = self
             .current_bodies()
@@ -5708,6 +5831,8 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         let mut used = vec![false; current.len()];
         type Bodies<'b, S> = Vec<(&'b StoredBody<S>, &'b Sig)>;
         let mut new: BTreeMap<ComponentUid, Bodies<'_, K::Shape>> = BTreeMap::new();
+        // The places (from 1) of the target's bodies brought in.
+        let mut brought: Vec<usize> = Vec::new();
         for (j, (body, sig)) in target.iter().enumerate() {
             let component = self.components.of_body(body.component);
             let staying = match stay {
@@ -5723,7 +5848,10 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             };
             match staying {
                 Some(i) => used[i] = true,
-                None => new.entry(component).or_default().push((body, sig)),
+                None => {
+                    brought.push(j + 1);
+                    new.entry(component).or_default().push((body, sig));
+                }
             }
         }
         let mut old: BTreeMap<ComponentUid, Vec<(BodyUid, Sig)>> = BTreeMap::new();
@@ -5754,6 +5882,13 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         if new.is_empty() && old.is_empty() && new_sheets.is_empty() && old_sheets.is_empty() {
             return Ok(None);
         }
+        let swapped = report::ReplacedReport {
+            bodies: brought,
+            taken_out: old.values().map(Vec::len).sum::<usize>()
+                + old_sheets.values().map(Vec::len).sum::<usize>(),
+            sheets: new_sheets.values().map(Vec::len).sum(),
+            ..report::ReplacedReport::default()
+        };
         if tracing() {
             for (component, bodies) in &new {
                 let sigs: Vec<Sig> = bodies.iter().map(|(_, s)| **s).collect();
@@ -5906,7 +6041,7 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
         // A body the file's replaced carries no accepted deviation any more
         // (mitcad#379).
         self.not_deviated(&replaced);
-        Ok(uids.first().copied())
+        Ok(uids.first().map(|uid| (*uid, swapped)))
     }
 
     /// The lineages (`StoredBody::lineage`) of the replay's bodies that are
@@ -6103,9 +6238,28 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             &self.current_sigs(),
         ) || self.components_differ(&finals);
         let sheets_differ = self.sheets_differ(&sheets);
+        // What the last fallback brought in, for the replay's result
+        // (mitcad#3318): the bodies compared below are then the file's own.
+        let mut swapped: Option<report::ReplacedReport> = None;
         if (solids_differ || sheets_differ) && self.options.fallback && !self.at_final {
             let replayed = crate::body_scope::bodies(self.doc).len();
-            match self.replace_bodies(&finals, &sheets, Some("Stored bodies"), "stored design") {
+            let replaced = self.replace_bodies_with(
+                &finals,
+                &sheets,
+                Some("Stored bodies"),
+                "stored design",
+                Stay::Matching,
+            );
+            let replaced = match replaced {
+                Ok(Some((uid, mut what))) => {
+                    what.nothing_replayed = replayed == 0;
+                    swapped = Some(what);
+                    Ok(Some(uid))
+                }
+                Ok(None) => Ok(None),
+                Err(e) => Err(e),
+            };
+            match replaced {
                 Ok(Some(uid)) if replayed == 0 => self.base_warning(
                     uid,
                     format!("nothing replayed: the file's bodies come in as they are ({uid})"),
@@ -6150,6 +6304,16 @@ impl<'a, K: ImportKernel> Importer<'a, K> {
             .map(|(b, _)| self.components.of_body(b.component))
             .collect();
         self.report.bodies = refs::compare_bodies(self.doc, &finals, &components, compare, &tick);
+        // The rows of the stored bodies the last fallback brought in say so:
+        // they match the file's because they are its own (mitcad#3318).
+        if let Some(what) = swapped {
+            for &place in &what.bodies {
+                if let Some(body) = self.report.bodies.get_mut(place - 1) {
+                    body.stored = true;
+                }
+            }
+            self.report.replaced = Some(what);
+        }
         let matched: Vec<String> = self
             .report
             .bodies

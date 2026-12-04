@@ -21,10 +21,6 @@ struct ConflictText {
   QStringList items;
   // Whether the text was a refusal for conflicting constraints.
   bool conflict = false;
-  // The blocking items in the model's words, as the message names them
-  // before "can't hold with" ("the Horizontal on a line", "the 20.00 mm
-  // distance"); empty when the message names none (mitcad#2090).
-  QString words;
 };
 
 // The message and the blocking items of a model error; any other text is
@@ -62,5 +58,25 @@ bool offersReplace(const ConflictText& text, RefusedBy by, bool severalSets);
 // constraint tool's click or at the Enter that accepts a dimension's value;
 // never for the selection (its keys hold Shift already).
 bool shiftReplaces(const ConflictText& text, RefusedBy by, bool severalSets, bool shift);
+
+// The kind of the one item a Replace swaps out, as the sketch has it: its
+// notices say it in one whole message for each kind (mitcad#3303), never
+// in the model's words ("the Horizontal on a line"), which are the agents'
+// detail. Unknown when the sketch has no such item.
+enum class BlockerKind {
+  Unknown,
+  Constraint,
+  Dimension,
+};
+
+// The warning of a dimension added driven because one item blocks its
+// value, which stays painted while Replace is offered.
+QString drivenNotice(BlockerKind blocker);
+
+// What Shift did, an information notice: a new dimension, or the constraint
+// named `added` (the tool's name, as the application shows it), replaced the
+// item of that kind that blocked it.
+QString replacedNotice(BlockerKind blocker);
+QString replacedNotice(const QString& added, BlockerKind blocker);
 
 } // namespace mitcad::sketch

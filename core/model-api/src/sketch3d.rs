@@ -2394,6 +2394,8 @@ fn remove(e: &mut SpatialEdit<'_>, items: &[String], dependents: bool) -> Result
 
                 curves.push(id);
             }
+            // An entity id names no midpoint (mitcad#3356).
+            Ref::Mid(_) => {}
         }
     }
     for id in texts {

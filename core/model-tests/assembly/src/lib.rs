@@ -64,3 +64,7 @@ mod construction_set_tests;
 // The empty component of a file an import did not find, filled later by
 // Locate Missing File (mitcad#2658).
 mod missing_file_tests;
+// The color chosen for a component in the Browser (mitcad#3134).
+mod component_color_tests;
+// A Combine Cut across the components of an assembly (mitcad#3176).
+mod combine_assembly_cut_tests;

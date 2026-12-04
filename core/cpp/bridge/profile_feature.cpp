@@ -249,6 +249,19 @@ std::shared_ptr<geometry::Shape> modeled_thread(rust::Str feature, const geometr
   spec.starts = static_cast<int>(input.starts);
   spec.flank_angle = input.flank_angle;
   spec.flat_ends = input.flat_ends;
+  // A fade (mitcad#3136).
+  spec.fade_length = input.fade_length;
+  for (const std::uint8_t ends : input.fade_ends) {
+    spec.fade_ends.push_back({(ends & 1U) != 0, (ends & 2U) != 0});
+  }
+  // An undercut (mitcad#3137).
+  spec.undercut_width = input.undercut_width;
+  spec.undercut_diameter = input.undercut_diameter;
+  spec.undercut_radius = input.undercut_radius;
+  spec.undercut_angle = input.undercut_angle;
+  for (const std::uint8_t ends : input.undercut_ends) {
+    spec.undercut_ends.push_back({(ends & 1U) != 0, (ends & 2U) != 0});
+  }
   return geometry::modeled_thread(body, spec);
 }
 

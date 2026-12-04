@@ -73,6 +73,13 @@ pub struct LibraryRef {
     /// that it holds without the library.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub non_printable: bool,
+    /// The library says its bodies are not sectioned in drawings
+    /// (mitcad#3135, the manifest's `not_sectioned`; ISO 128-44: balls,
+    /// rollers, pins, keys, fasteners): a section view draws them whole in
+    /// their outline without hatching, unless the sheet chooses otherwise.
+    /// Kept with the design so that it holds without the library.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub not_sectioned: bool,
     /// The part of a library design of several parts that this component
     /// is (mitcad#2909, the manifest's `parts`); None for a component
     /// made of the whole design.
@@ -340,6 +347,9 @@ pub struct LibrarySource {
     /// The manifest's `non_printable` of the component, else of the
     /// library (mitcad#2214): its bodies are not for print services.
     pub non_printable: bool,
+    /// The manifest's `not_sectioned` of the component, else of the
+    /// library (mitcad#3135): its bodies are drawn uncut in sections.
+    pub not_sectioned: bool,
     /// The manifest's `parts` of the component (mitcad#2909): the groups
     /// of its design's bodies that are inserted as components of their
     /// own; empty for a design inserted whole.
@@ -561,6 +571,7 @@ mod tests {
             build: None,
             rows: BTreeMap::new(),
             non_printable: false,
+            not_sectioned: false,
             parts: Vec::new(),
         }
     }

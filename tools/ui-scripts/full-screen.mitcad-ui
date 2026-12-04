@@ -7,7 +7,11 @@
 #      it back at the same place and size (the check mark off).
 #   2. View › Full Screen does the same.
 #   3. A maximized window: F11 puts it in full screen, and leaving it is
-#      maximized again; the same by View › Full Screen.
+#      maximized again; the same by View › Full Screen. Maximized as the
+#      system has it (capture-window-state): Windows' session 0, where the
+#      Windows UI tests run, does not maximize the window (Qt tells it
+#      maximized as asked, at its normal size), and leaving full screen
+#      brings it back as the system has it, normal.
 #   4. Full screen set on the window itself, as the system's own keys and
 #      buttons set it: the check mark follows it on and off.
 #   5. The tools work through the change: a command's panel opened in full
@@ -60,10 +64,12 @@ sleep 300
 wait-idle
 expect-window-place 70 50 900 600
 
-# 3. From a maximized window, which comes back maximized.
+# 3. From a maximized window, which comes back maximized (as the system
+# has it).
 window-state maximized
 expect-window-state maximized
 wait-idle
+capture-window-state back
 mark
 key F11
 wait-log '^Full screen entered \(F11\)$'
@@ -73,7 +79,7 @@ wait-idle
 mark
 key F11
 wait-log '^Full screen left \(F11\)$'
-expect-window-state maximized
+expect-window-state ${back}
 wait-log '^Full screen check mark off$'
 wait-idle
 mark
@@ -83,7 +89,7 @@ expect-window-state fullscreen
 wait-idle
 menu 'View/Full Screen'
 wait-log '^Full screen left \(F11\)$'
-expect-window-state maximized
+expect-window-state ${back}
 wait-log '^Full screen check mark off$'
 wait-idle
 

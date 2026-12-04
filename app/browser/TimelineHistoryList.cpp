@@ -246,7 +246,8 @@ void TimelineHistoryList::rebuild() {
       row->setData(0, browserRows::kBindingsRole, 1);
     }
     if (const int colour = m_owner.itemColour(i); colour >= 0) {
-      row->setData(0, browserRows::kComponentColorRole, QVariant::fromValue(componentColor(colour)));
+      row->setData(0, browserRows::kComponentColorRole,
+                   QVariant::fromValue(componentColor(colour, isDarkPalette(palette()))));
     }
     // The light bulb of what it shows at the marker: a sketch's or a
     // construction feature's own, or the bodies it made or last changed.

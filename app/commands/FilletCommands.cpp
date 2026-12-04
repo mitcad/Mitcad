@@ -785,8 +785,11 @@ CommandDef chamferCommand(const CommandContext& context) {
                             QStringLiteral("1 mm")).withStepMinimum(0.0, true)
                      .withTooltip(QObject::tr("From the edge on each face, or on the reference face; "
                                               "its arrow drags it"))
-                     // A new chamfer starts with the sizes of the last one (mitcad#1028).
+                     // A new chamfer starts with the sizes of the last one (mitcad#1028),
+                     // or with Preferences › General › Default distance when one is
+                     // set (mitcad#3245).
                      .withRemembered()
+                     .withDefaultDistance()
                      .withManipulator([](const CommandState& row, const CommandContext& model) {
                        return chamferHandle(row, model, false);
                      }),
@@ -795,6 +798,7 @@ CommandDef chamferCommand(const CommandContext& context) {
                      .withTooltip(QObject::tr("From the edge on the other face; its arrow along that "
                                               "face drags it"))
                      .withRemembered()
+                     .withDefaultDistance()
                      .withVisible(typeIs("two_distances"))
                      .withManipulator([](const CommandState& row, const CommandContext& model) {
                        return chamferHandle(row, model, true);
@@ -1098,6 +1102,8 @@ CommandDef pressPullCommand(const CommandContext& context) {
                  QStringLiteral("5 mm"))
           .withTooltip(QObject::tr("Out of the material for faces, the radius for edges, the "
                                    "height for profiles"))
+          // Preferences › General › Default distance when one is set (mitcad#3245).
+          .withDefaultDistance()
           .withManipulator([](const CommandState& state,
                               const CommandContext& model) -> std::optional<Manipulator> {
             const Selection& items = state.items(kTarget);

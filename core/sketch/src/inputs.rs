@@ -238,7 +238,7 @@ impl DrawnInputs {
         if let Some(before) = before {
             let change = std::mem::replace(
                 &mut edit.change,
-                "the coordinates written as expressions".to_owned(),
+                super::conflict::Change::CoordinateExpressions,
             );
             let checked = edit.require_needed(before);
             edit.change = change;

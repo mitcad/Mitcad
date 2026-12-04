@@ -247,7 +247,7 @@ pub(super) fn row_of(
 
 /// The rows of a table sorted by a column (its index in `columns`, if the
 /// table shows it) and in which way.
-fn sorted<T>(rows: &mut [(T, Vec<String>)], at: Option<usize>, descending: bool) {
+pub(super) fn sorted<T>(rows: &mut [(T, Vec<String>)], at: Option<usize>, descending: bool) {
     if let Some(at) = at {
         rows.sort_by(|a, b| {
             let order = compare_cells(&a.1[at], &b.1[at]);

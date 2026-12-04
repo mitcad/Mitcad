@@ -18,6 +18,8 @@
 #   5. Sketch: an empty Insert group still opens its menu. Hiding Insert
 #      leaves its commands in search, and showing it brings its chosen
 #      button back in place. Reset Toolbar restores the default group.
+#   6. Sketch: Lines and Rectangles taken off the toolbar with their Show
+#      button ticks and shown again (mitcad#3198).
 expect-ever 'View area' 30
 wait-idle
 expect-ever '^Ribbon tab SURFACE at ' 30
@@ -249,3 +251,83 @@ wait-log '^Toolbar reset: SKETCH$'
 wait-log '^Ribbon groups of SKETCH: CREATE, MODIFY, CONSTRAINTS, INSPECT, INSERT, SELECT, FINISH SKETCH$'
 wait-log '^Ribbon group SKETCH/INSERT buttons: sketch.insert_dxf$'
 wait-idle
+
+# 6. A submenu's button (mitcad#3198, GitHub #1108). Line's tick cleared
+# leaves Lines as a menu button; Show Lines button cleared takes it off the
+# toolbar while Create and its other buttons stay and Create's menu still
+# offers Line and Midpoint Line; ticked again, the menu button is back.
+# Rectangles hidden the same way, then a tick on one of its commands shows
+# it again as that command's split button. Reset Toolbar restores the tab.
+mark
+context-menu-logged '^Ribbon tab SKETCH at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+expect-widget-property 'customizeSubmenu_SKETCH/CREATE/Lines' checked true
+expect-widget-property customize_sketch.line checked true
+expect-widget-property customize_sketch.line_midpoint checked false
+focus-widget customize_sketch.line
+key space
+key Return
+focus-main
+wait-log '^Customize Toolbar SKETCH: sketch.line off$'
+wait-log '^Ribbon menu button SKETCH/CREATE/Lines$'
+wait-idle
+
+mark
+context-menu-logged '^Ribbon tab SKETCH at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+expect-widget-property 'customizeGroup_SKETCH/CREATE' checked true
+expect-widget-property 'customizeSubmenu_SKETCH/CREATE/Lines' checked true
+expect-widget-property customize_sketch.line checked false
+focus-widget 'customizeSubmenu_SKETCH/CREATE/Lines'
+key space
+key Return
+focus-main
+wait-log '^Customize Toolbar SKETCH: submenu SKETCH/CREATE/Lines off$'
+wait-log '^Ribbon submenu button hidden SKETCH/CREATE/Lines$'
+wait-log '^Ribbon group SKETCH/CREATE buttons: sketch\.point, sketch\.rectangle, sketch\.circle, '
+wait-idle
+expect-no-log '^Ribbon menu button SKETCH/CREATE/Lines$'
+expect-no-log '^Ribbon split SKETCH/CREATE/Lines at '
+click-logged '^Ribbon SKETCH/CREATE at '
+wait-log '^Ribbon menu SKETCH/CREATE: Lines > \[Line \| Midpoint Line\] \| Point \| Rectangles > '
+key Escape
+focus-main
+wait-idle
+
+mark
+context-menu-logged '^Ribbon tab SKETCH at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+expect-widget-property 'customizeSubmenu_SKETCH/CREATE/Lines' checked false
+expect-widget-property 'customizeSubmenu_SKETCH/CREATE/Rectangles' checked true
+focus-widget 'customizeSubmenu_SKETCH/CREATE/Lines'
+key space
+focus-widget 'customizeSubmenu_SKETCH/CREATE/Rectangles'
+key space
+key Return
+focus-main
+wait-log '^Customize Toolbar SKETCH: submenu SKETCH/CREATE/Lines on, submenu SKETCH/CREATE/Rectangles off$'
+wait-log '^Ribbon menu button SKETCH/CREATE/Lines$'
+wait-log '^Ribbon submenu button hidden SKETCH/CREATE/Rectangles$'
+wait-log '^Ribbon group SKETCH/CREATE buttons: sketch\.point, sketch\.circle, '
+wait-idle
+
+mark
+context-menu-logged '^Ribbon tab SKETCH at ' 'Customize Toolbar'
+focus-dialog '^Customize Toolbar$'
+expect-widget-property 'customizeSubmenu_SKETCH/CREATE/Rectangles' checked false
+focus-widget customize_sketch.rectangle_center
+key space
+expect-widget-property 'customizeSubmenu_SKETCH/CREATE/Rectangles' checked true
+key Return
+focus-main
+wait-log '^Customize Toolbar SKETCH: sketch.rectangle_center on, submenu SKETCH/CREATE/Rectangles on$'
+wait-log '^Ribbon group SKETCH/CREATE buttons: sketch\.point, sketch\.rectangle_center, sketch\.circle, '
+wait-idle
+expect-no-log '^Ribbon submenu button hidden '
+
+mark
+context-menu-logged '^Ribbon tab SKETCH at ' 'Reset Toolbar'
+wait-log '^Toolbar reset: SKETCH$'
+wait-log '^Ribbon group SKETCH/CREATE buttons: sketch\.line, sketch\.point, sketch\.rectangle, sketch\.circle, '
+wait-idle
+expect-no-log '^Ribbon menu button SKETCH/CREATE/Lines$'

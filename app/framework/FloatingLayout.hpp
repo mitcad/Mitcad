@@ -201,6 +201,9 @@ public:
   // A card's width as the user dragged it (GlassCard::setWidthAdjustable,
   // mitcad#529), placed at once: at most two thirds of the view less the
   // margins. A card added with a width wider than the view gets the view's.
+  // A card on the right edge (Anchor::Right, the Chat, mitcad#3197) keeps
+  // its right edge: its width grip is on its left edge, and the cube and
+  // the upper right cards stay left of it.
   void setCardWidth(GlassCard* card, int width);
 
   // The settings key under which the user's split of the left column is

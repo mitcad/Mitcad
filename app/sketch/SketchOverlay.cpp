@@ -23,7 +23,9 @@
 #include "GlyphRows.hpp"
 #include "PointMarkers.hpp"
 #include "SketchController.hpp"
+#include "SketchPreferences.hpp"
 #include "SketchTool.hpp"
+#include "SymbolFilter.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/UiSizes.hpp"
@@ -45,6 +47,15 @@ QColor sketchRole(ColorRole role, bool dark = false) { return viewColor(role, da
 constexpr double kThroughOpacity = 0.35;
 constexpr double kSightMovePixels = 2.0;
 
+// The snaps' midpoint cue at `c` (screen): a triangle, which a constraint
+// tool's midpoint pick shows too (mitcad#3356).
+QPolygonF midpointCue(const QPointF& c) {
+  constexpr double r = 5.5;
+  QPolygonF triangle;
+  triangle << QPointF(c.x(), c.y() - r) << QPointF(c.x() + r, c.y() + r * 0.8) << QPointF(c.x() - r, c.y() + r * 0.8);
+  return triangle;
+}
+
 const QColor kDimensionColor = sketchRole(ColorRole::SketchDimension);
 const QColor kDrivenColor = sketchRole(ColorRole::SketchDriven);
 // The lines of the two above on a dark background (their values stay dark
@@ -59,7 +70,9 @@ const QColor kInactiveFill = sketchRole(ColorRole::SketchInactiveFill);
 // The selection's: Preferences › Display › Selection color (mitcad#1803),
 // the selection role's blue by default.
 QColor selectedColor() { return selectionColor(); }
-const QColor kHoverColor = sketchRole(ColorRole::Hover);
+// The hover's: Preferences › Display › Hover color (mitcad#3270), the
+// hover role's by default.
+QColor hoveredColor() { return hoverColor(); }
 const QColor kPreviewColor = sketchRole(ColorRole::SketchPreview);
 const QColor kConstructionPreview = sketchRole(ColorRole::SketchConstruction);
 const QColor kRemoveColor = sketchRole(ColorRole::SketchTrim);
@@ -523,6 +536,14 @@ std::optional<double> measure(const DimensionData& d, const SketchModel& model) 
     }
     return c->curve.radius * sweep(c->curve.start, c->curve.end);
   }
+  // An arc's sweep (mitcad#3389), counter-clockwise from its start.
+  if (t == QStringLiteral("arc_angle")) {
+    const CurveData* c = r.curve(d.json, "arc");
+    if (c == nullptr || !c->isArc()) {
+      return std::nullopt;
+    }
+    return sweep(c->curve.start, c->curve.end);
+  }
   if (t == QStringLiteral("major_radius") || t == QStringLiteral("minor_radius")) {
     const CurveData* c = r.curve(d.json, "ellipse");
     if (c == nullptr || !c->isEllipse()) {
@@ -655,7 +676,7 @@ V2 defaultTextPosition(const DimensionData& d, const SketchModel& model, const P
       return rays->corner + unit(rays->da + rays->db) * (60.0 * pixel);
     }
   }
-  const CurveData* c = r.curve(d.json, t == QStringLiteral("arc_length") ? "arc"
+  const CurveData* c = r.curve(d.json, t == QStringLiteral("arc_length") || t == QStringLiteral("arc_angle") ? "arc"
                                       : t.endsWith(QStringLiteral("radius")) &&
                                               t != QStringLiteral("radius")
                                           ? "ellipse"
@@ -663,7 +684,10 @@ V2 defaultTextPosition(const DimensionData& d, const SketchModel& model, const P
   if (c != nullptr) {
     if (c->isArc()) {
       const double middle = c->curve.start + sweep(c->curve.start, c->curve.end) / 2.0;
-      return c->curve.center + polar(middle, c->curve.radius + off);
+      // An arc's sweep (mitcad#3389) a value's width farther out, clear
+      // of its radius's value there, which Center Point Arc adds with it.
+      const double out = t == QStringLiteral("arc_angle") ? off + (kValueWidth + 8.0) * pixel : off;
+      return c->curve.center + polar(middle, c->curve.radius + out);
     }
     if (c->isEllipse()) {
       const double angle = c->curve.rotation + (t == QStringLiteral("minor_radius") ? kPi / 2 : 0.0);
@@ -840,6 +864,39 @@ DimensionShape dimensionShape(const DimensionData& d, const SketchModel& model,
     shape.valid = true;
     return shape;
   }
+  // An arc's sweep (mitcad#3389): an arc about its centre through the
+  // value, between lines from the centre through the arc's ends, the whole
+  // sweep also at 180 degrees and more.
+  if (t == QStringLiteral("arc_angle")) {
+    const CurveData* c = r.curve(d.json, "arc");
+    if (c == nullptr || !c->isArc()) {
+      return shape;
+    }
+    const V2 center = c->curve.center;
+    const double radius = std::max(dist(at, center), 12.0 * px);
+    const double start = c->curve.start;
+    const double span = sweep(start, c->curve.end);
+    std::vector<V2> arc;
+    for (int i = 0; i <= 48; ++i) {
+      arc.push_back(center + polar(start + span * i / 48.0, radius));
+    }
+    shape.arcs.push_back(path(arc));
+    // A value placed out of the view while its arc crosses the view is
+    // drawn on the arc's part in it, as an angle's (mitcad#2809).
+    if (reach) {
+      if (const std::optional<QPointF> moved = valueInReach(shape.arcs.back(), shape.textAt, *reach)) {
+        shape.textAt = *moved;
+        shape.valueMoved = true;
+      }
+    }
+    for (const double angle : {start, start + span}) {
+      segment(center, center + polar(angle, radius + 4.0 * px));
+    }
+    arrow(center + polar(start, radius), -perp(polar(start)));
+    arrow(center + polar(start + span, radius), perp(polar(start + span)));
+    shape.valid = true;
+    return shape;
+  }
   if (t == QStringLiteral("major_radius") || t == QStringLiteral("minor_radius")) {
     const CurveData* c = r.curve(d.json, "ellipse");
     if (c == nullptr || !c->isEllipse()) {
@@ -895,9 +952,27 @@ SketchOverlay::SketchOverlay(SketchController& controller, OcctViewer& view)
     m_behind.clear();
     update();
   });
+  // Show viewport size (mitcad#3234) turned on or off in Preferences while
+  // a sketch is open: its row shown or taken away with the next frame (and
+  // placed at once where the view never paints).
+  m_showViewportSize = showViewportSize();
+  connect(&SketchPreferenceNotifier::instance(), &SketchPreferenceNotifier::viewportSizeChanged, this,
+          [this](bool on) {
+            if (on == m_showViewportSize) {
+              return;
+            }
+            m_showViewportSize = on;
+            if (m_c.isActive() && isVisible()) {
+              update();
+              placeBadge();
+            }
+          });
 }
 
-void SketchOverlay::show() { m_layer->setShown(true); }
+void SketchOverlay::show() {
+  m_showViewportSize = showViewportSize(); // mitcad#3234: as saved now
+  m_layer->setShown(true);
+}
 
 void SketchOverlay::hide() {
   if (!m_layer->isShown()) {
@@ -907,6 +982,7 @@ void SketchOverlay::hide() {
   m_loggedAxes.clear(); // the next sketch edit logs its axes again
   m_loggedHighlights.clear(); // and its highlights
   m_loggedBadge.clear();      // and its badge's place
+  m_loggedViewportSize.clear(); // and its viewport size (mitcad#3234)
   m_loggedThrough.clear();    // and what it draws dimmed (mitcad#1762)
   m_loggedDimensionsOnFace.clear(); // and its dimensions on a curved face (mitcad#1853)
   m_behind.clear();
@@ -1052,7 +1128,9 @@ QString SketchOverlay::dimensionTooltip(const DimensionData& d) const {
 }
 
 QString SketchOverlay::dimensionText(const DimensionData& d, double lengthScale, int textMode) {
-  QString value = d.type == QStringLiteral("angle") ? angleText(d.measured) : lengthText(d.measured, lengthScale);
+  // An arc's sweep is an angle too (mitcad#3389).
+  const bool angle = d.type == QStringLiteral("angle") || d.type == QStringLiteral("arc_angle");
+  QString value = angle ? angleText(d.measured) : lengthText(d.measured, lengthScale);
   if (d.type == QStringLiteral("radius")) {
     value = QStringLiteral("R") + value;
   } else if (d.type == QStringLiteral("diameter") || d.type == QStringLiteral("linear_diameter")) {
@@ -1083,7 +1161,7 @@ QString SketchOverlay::dimensionText(const DimensionData& d, double lengthScale,
 }
 
 QString SketchOverlay::dimensionTooltip(const DimensionData& d, double lengthScale, const QString& lengthUnit) {
-  const bool angle = d.type == QStringLiteral("angle");
+  const bool angle = d.type == QStringLiteral("angle") || d.type == QStringLiteral("arc_angle");
   const QString value =
       angle ? angleText(d.measured) : QStringLiteral("%1 %2").arg(lengthText(d.measured, lengthScale), lengthUnit);
   QString text = d.parameter.isEmpty() ? QString() : d.parameter + QStringLiteral(" = ");
@@ -1146,7 +1224,8 @@ void SketchOverlay::logInactive() {
   QStringList drawn;
   if (m_c.showConstraints()) {
     for (const ConstraintData& k : model.constraints) {
-      if (!k.active) {
+      // Not a type the symbol filter hides (mitcad#3239).
+      if (!k.active && m_c.symbolFilter().shows(k.type)) {
         drawn << QStringLiteral("%1 constraint").arg(k.id);
       }
     }
@@ -1242,7 +1321,7 @@ std::optional<V2> perpendicularAt(const SketchModel& model, const ConstraintData
 
 } // namespace
 
-std::vector<SketchOverlay::Glyph> SketchOverlay::glyphs() const {
+std::vector<SketchOverlay::Glyph> SketchOverlay::glyphEntries() const {
   const SketchModel& model = m_c.model();
   // Glyphs per entity, in order, then laid out in a row beside it.
   // Every constraint keeps at least one glyph of its own, so that each can
@@ -1305,6 +1384,39 @@ std::vector<SketchOverlay::Glyph> SketchOverlay::glyphs() const {
       add(QString(), QStringList{c.id}, QStringLiteral("fix"), false);
     }
   }
+  return all;
+}
+
+QStringList SketchOverlay::symbolTypes() const {
+  QStringList types;
+  for (const Glyph& g : glyphEntries()) {
+    const QString type = symbolFilterType(g.type);
+    if (!types.contains(type)) {
+      types.append(type);
+    }
+  }
+  return types;
+}
+
+std::map<QString, int> SketchOverlay::shownSymbols() const {
+  std::map<QString, int> counts;
+  if (m_c.showConstraints()) {
+    for (const Glyph& g : glyphs()) {
+      ++counts[symbolFilterType(g.type)];
+    }
+  }
+  return counts;
+}
+
+std::vector<SketchOverlay::Glyph> SketchOverlay::glyphs() const {
+  const SketchModel& model = m_c.model();
+  std::vector<Glyph> all = glyphEntries();
+  // The Sketch Palette's symbol filter (mitcad#3239): the types it leaves
+  // out are neither laid out, drawn nor picked; the others are laid out as
+  // if they were the only ones, each row with its leader.
+  const SymbolFilter& filter = m_c.symbolFilter();
+  all.erase(std::remove_if(all.begin(), all.end(), [&filter](const Glyph& g) { return !filter.shows(g.type); }),
+            all.end());
 
   std::vector<QRectF> dimensionRects;
   if (m_c.showDimensions()) {
@@ -1540,7 +1652,7 @@ void SketchOverlay::paintGlyph(QPainter& painter, const Glyph& glyph, bool selec
                  : glyph.inactive ? QPen(kInactiveColor, 1.0, Qt::DashLine)
                                   : QPen(kGuideColor, 1.0));
   painter.setBrush(selected           ? selectedColor()
-                   : hovered          ? kHoverColor.lighter(150)
+                   : hovered          ? hoveredColor().lighter(150)
                    : conflicted       ? kConflictFill
                    : glyph.inactive   ? kInactiveFill
                                       : labelBox(225));
@@ -1656,7 +1768,7 @@ void SketchOverlay::paintDimension(QPainter& painter, const DimensionShape& plac
 }
 
 std::pair<QColor, QColor> SketchOverlay::dimensionColors(bool driven, bool inactive, bool hovered, bool dark) {
-  const QColor color = hovered    ? kHoverColor
+  const QColor color = hovered    ? hoveredColor()
                        : inactive ? kInactiveColor
                        : driven   ? kDrivenColor
                                   : kDimensionColor;
@@ -1688,7 +1800,7 @@ std::vector<std::pair<QString, QColor>> SketchOverlay::idleHighlights() const {
   // What a refused edit's blocking constraints and dimensions are on
   // (mitcad#1566), in the hover's colour while the pointer is over its
   // message.
-  const QColor conflict = m_c.conflictHovered() ? kHoverColor : kConflictColor;
+  const QColor conflict = m_c.conflictHovered() ? hoveredColor() : kConflictColor;
   for (const QString& entity : m_c.conflictEntities()) {
     highlighted.emplace_back(entity, conflict);
   }
@@ -1705,11 +1817,11 @@ std::vector<std::pair<QString, QColor>> SketchOverlay::idleHighlights() const {
     highlighted.emplace_back(entity, kPickColor);
   }
   if (!m_c.hover().isEmpty()) {
-    highlighted.emplace_back(m_c.hover(), kHoverColor);
+    highlighted.emplace_back(m_c.hover(), hoveredColor());
     // A block's instance is hovered as one (mitcad#2110).
     for (const QString& member : m_c.instanceMembers(m_c.hover())) {
       if (member != m_c.hover()) {
-        highlighted.emplace_back(member, kHoverColor);
+        highlighted.emplace_back(member, hoveredColor());
       }
     }
   }
@@ -1778,8 +1890,8 @@ HighlightLayers SketchOverlay::highlightLayers(const std::vector<std::pair<QStri
     const CurveData* c = onBody ? nullptr : model.curve(entity);
     if (const Curve2* curve = onBody ? body.curve(entity) : c != nullptr ? &c->curve : nullptr) {
       // Bent with a curved face's sketch (mitcad#1768).
-      const std::vector<V2> points = curve->sample(2.0 * m_c.pixel());
-      const QPolygonF polyline = m_c.screenPath(points);
+      const std::vector<V2> samples = curve->sample(2.0 * m_c.pixel());
+      const QPolygonF polyline = m_c.screenPath(samples);
       // A sketch curve's highlight in the curve's own line type
       // (mitcad#1619): a selected or hovered construction line stays
       // dashed, a centre line dash-dot; a body's edge solid.
@@ -1790,7 +1902,7 @@ HighlightLayers SketchOverlay::highlightLayers(const std::vector<std::pair<QStri
       // curve's start, which lengthens with the pen.
       if (lineStyle != Qt::SolidLine) {
         for (const std::vector<V2>& piece :
-             laidDashes(*curve, points, lineStyle, m_c.viewer().sketchDashPeriod())) {
+             laidDashes(*curve, samples, lineStyle, m_c.viewer().sketchDashPeriod())) {
           layers.strokes.back().dashes.push_back(m_c.screenPath(piece));
         }
       }
@@ -1854,8 +1966,24 @@ void SketchOverlay::logHighlights() {
     return;
   }
   HighlightSummary summary;
-  highlightLayers(idleHighlights(), &summary);
+  const std::vector<std::pair<QString, QColor>> highlighted = idleHighlights();
+  highlightLayers(highlighted, &summary);
   logHighlightSummary(summary);
+  // "Sketch overlay hover: c1 in #e040e0" (mitcad#3270): the entity under
+  // the pointer and the colour the overlay paints it in (the last of its
+  // highlights, drawn over the others), or "none".
+  QString hover = QStringLiteral("none");
+  if (!m_c.hover().isEmpty()) {
+    for (const auto& [entity, color] : highlighted) {
+      if (entity == m_c.hover()) {
+        hover = QStringLiteral("%1 in %2").arg(entity, color.name());
+      }
+    }
+  }
+  if (hover != m_loggedHover) {
+    m_loggedHover = hover;
+    qDebug().noquote() << QStringLiteral("Sketch overlay hover: %1").arg(hover);
+  }
 }
 
 void SketchOverlay::logHighlightSummary(const HighlightSummary& summary) {
@@ -1909,6 +2037,14 @@ void SketchOverlay::logHighlightSummary(const HighlightSummary& summary) {
   if (look != m_loggedHighlightLook) {
     m_loggedHighlightLook = look;
     qDebug().noquote() << QStringLiteral("Sketch overlay highlight look: %1").arg(look);
+  }
+  // "Sketch overlay hover color: #e040e0" (mitcad#3270): the colour the
+  // overlay paints hovered curves, points, constraint symbols and
+  // dimensions in, as Preferences › Display says.
+  const QString hover = hoveredColor().name();
+  if (hover != m_loggedHoverColor) {
+    m_loggedHoverColor = hover;
+    qDebug().noquote() << QStringLiteral("Sketch overlay hover color: %1").arg(hover);
   }
 }
 
@@ -2048,6 +2184,15 @@ void SketchOverlay::paintSnap(QPainter& painter) const {
       painter.drawLine(QPointF(m.x(), m.y() - arm), QPointF(m.x(), m.y() + arm));
     }
   }
+  // A constraint tool's pick of a line's or arc's midpoint (mitcad#3356):
+  // the drawing tools' midpoint cue where the pointer is over it.
+  if (m_c.tool() != nullptr && m_c.cursorInView() && m_c.model().isMidpoint(m_c.hover())) {
+    if (const auto mid = m_c.model().pointAt(m_c.hover())) {
+      painter.setPen(QPen(kSnapColor, 1.8));
+      painter.setBrush(Qt::NoBrush);
+      painter.drawPolygon(midpointCue(m_c.toScreen(*mid)));
+    }
+  }
   const Snap& snap = m_c.snapped();
   if (!snap.onGeometry() || !m_c.cursorInView()) {
     return;
@@ -2089,13 +2234,9 @@ void SketchOverlay::paintSnap(QPainter& painter) const {
     painter.drawLine(QPointF(c.x(), c.y() - 2), QPointF(c.x(), c.y() + 2));
     break;
   case Snap::Kind::BodyMidpoint:
-  case Snap::Kind::Midpoint: {
-    QPolygonF triangle;
-    triangle << QPointF(c.x(), c.y() - r) << QPointF(c.x() + r, c.y() + r * 0.8)
-             << QPointF(c.x() - r, c.y() + r * 0.8);
-    painter.drawPolygon(triangle);
+  case Snap::Kind::Midpoint:
+    painter.drawPolygon(midpointCue(c));
     break;
-  }
   case Snap::Kind::Quadrant: {
     QPolygonF diamond;
     diamond << QPointF(c.x(), c.y() - r) << QPointF(c.x() + r, c.y()) << QPointF(c.x(), c.y() + r)
@@ -2337,7 +2478,7 @@ void SketchOverlay::paint(QPainter& painter) {
       const bool marked = selected || hovered || conflicted;
       painter.setOpacity(dimmed[i] ? kThroughOpacity : 1.0);
       const QColor color = selected ? selectedColor()
-                           : hovered ? kHoverColor
+                           : hovered ? hoveredColor()
                            : conflicted ? kConflictColor
                            : inactive ? kInactiveColor
                            : driven ? kDrivenColor
@@ -2461,7 +2602,19 @@ void SketchOverlay::paint(QPainter& painter) {
     painter.setPen(kStatusFixed);
     painter.drawText(layout.place, Qt::AlignCenter, layout.pointer);
   }
+  // The view's size (mitcad#3234), as the pointer's place is drawn; also
+  // while the pointer is outside the view.
+  if (!layout.size.isEmpty()) {
+    painter.setPen(QPen(kGuideColor, 1.0));
+    painter.setBrush(labelBox(220));
+    painter.drawRoundedRect(layout.sizePlace, 4, 4);
+    painter.setPen(kStatusFixed);
+    painter.drawText(layout.sizePlace, Qt::AlignCenter, layout.size);
+  }
   logBadge(layout.status, layout.badge.toAlignedRect(), layout.place.toAlignedRect());
+  if (!navigating) {
+    logViewportSize(layout);
+  }
 }
 
 SketchOverlay::BadgeLayout SketchOverlay::badgeLayout() const {
@@ -2494,30 +2647,100 @@ SketchOverlay::BadgeLayout SketchOverlay::badgeLayout() const {
       14.0;
   const qreal badgeWidth = metrics.horizontalAdvance(status) + 14.0;
   const qreal rowHeight = metrics.height() + 6.0;
+  // The view's size (mitcad#3234): a row of its own between the pointer's
+  // place and the badge, at least as wide as a size of four digits each
+  // way so that it does not jump as the view zooms. Off: no row.
+  QString size;
+  qreal sizeWidth = 0.0;
+  if (m_showViewportSize) {
+    const QSizeF extent = m_view.visibleSize();
+    if (std::isfinite(extent.width()) && std::isfinite(extent.height()) && extent.width() > 0.0 &&
+        extent.height() > 0.0) {
+      size = viewportSizeText(m_c.formatLength(extent.width()), m_c.formatLength(extent.height()));
+      sizeWidth = std::max(metrics.horizontalAdvance(size),
+                           metrics.horizontalAdvance(
+                               viewportSizeText(QStringLiteral("0000.00"), QStringLiteral("0000.00")))) +
+                  14.0;
+    }
+  }
+  out.size = size;
+  const int rows = size.isEmpty() ? 2 : 3;
+  const qreal blockHeight = rows * rowHeight + (rows - 1) * 4.0;
   QRectF badge;
   QRectF place;
+  QRectF sizePlace;
   if (bottomInset > 0) {
     // Floating: at the lower left, above the timeline card, the pointer's
-    // place above the badge; both clear of the cards and rows over the view
-    // (mitcad#1756: the Browser card, the navigation bar, the chat panel),
-    // as the version watermark is.
-    QRectF block(14.0, height() - bottomInset - 8.0 - (2.0 * rowHeight + 4.0), std::max(badgeWidth, pointerWidth),
-                 2.0 * rowHeight + 4.0);
+    // place above the badge (the view's size between them); all clear of
+    // the cards and rows over the view (mitcad#1756: the Browser card, the
+    // navigation bar, the chat panel), as the version watermark is.
+    QRectF block(14.0, height() - bottomInset - 8.0 - blockHeight, std::max({badgeWidth, pointerWidth, sizeWidth}),
+                 blockHeight);
     const QRectF free(0.0, topInset, width(), height() - topInset - bottomInset);
     block = clearOfCards(block, free, covered);
     place = QRectF(block.left(), block.top(), pointerWidth, rowHeight);
+    if (!size.isEmpty()) {
+      sizePlace = QRectF(block.left(), place.bottom() + 4.0, sizeWidth, rowHeight);
+    }
     badge = QRectF(block.left(), block.bottom() - rowHeight, badgeWidth, rowHeight);
     // The navigation bar and the status pill keep right of it.
     out.room = static_cast<int>(std::ceil(block.right()));
   } else {
-    // Docked: at the lower right, clear of the command card on the right.
+    // Docked: at the lower right, clear of the command card on the right;
+    // the view's size above the badge and the pointer's place above that.
     badge = QRectF(width() - badgeWidth - 8.0, height() - metrics.height() - 14.0, badgeWidth, rowHeight);
-    place = QRectF(badge.right() - pointerWidth, badge.top() - badge.height() - 4.0, pointerWidth, rowHeight);
+    qreal above = badge.top();
+    if (!size.isEmpty()) {
+      sizePlace = QRectF(badge.right() - sizeWidth, above - rowHeight - 4.0, sizeWidth, rowHeight);
+      above = sizePlace.top();
+    }
+    place = QRectF(badge.right() - pointerWidth, above - rowHeight - 4.0, pointerWidth, rowHeight);
     out.room = 0;
   }
   out.badge = badge;
   out.place = place;
+  out.sizePlace = sizePlace;
   return out;
+}
+
+QString SketchOverlay::viewportSizeText(const QString& width, const QString& height) const {
+  // In perspective the view spans more far away and less near: the size
+  // holds at the depth of the camera's target.
+  return m_view.isPerspective()
+             ? tr("view %1 × %2 %3 at the target depth").arg(width, height, m_c.lengthUnit())
+             : tr("view %1 × %2 %3").arg(width, height, m_c.lengthUnit());
+}
+
+void SketchOverlay::logViewportSize(const BadgeLayout& layout) {
+  // In the main window's coordinates, as the badge's line.
+  if (m_view.window() == nullptr || !m_view.window()->isVisible()) {
+    return;
+  }
+  QString line = QStringLiteral("Sketch viewport size hidden");
+  if (!layout.size.isEmpty()) {
+    const QSizeF extent = m_view.visibleSize();
+    const QRect place = layout.sizePlace.toAlignedRect();
+    const QPoint at = GlassCard::mapToHost(&m_view, place.topLeft());
+    const double perPixelX = width() > 0 ? extent.width() / width() : 0.0;
+    const double perPixelY = height() > 0 ? extent.height() / height() : 0.0;
+    line = QStringLiteral("Sketch viewport size '%1' at %2,%3 %4x%5, extent %6 x %7 mm %8, per pixel %9 x %10, "
+                          "sketch pixel %11")
+               .arg(layout.size)
+               .arg(at.x())
+               .arg(at.y())
+               .arg(place.width())
+               .arg(place.height())
+               .arg(extent.width(), 0, 'f', 4)
+               .arg(extent.height(), 0, 'f', 4)
+               .arg(m_view.isPerspective() ? QStringLiteral("perspective") : QStringLiteral("orthographic"))
+               .arg(perPixelX, 0, 'g', 6)
+               .arg(perPixelY, 0, 'g', 6)
+               .arg(m_c.pixel(), 0, 'g', 6);
+  }
+  if (line != m_loggedViewportSize) {
+    m_loggedViewportSize = line;
+    qDebug().noquote() << line;
+  }
 }
 
 void SketchOverlay::placeBadge() {
@@ -2531,6 +2754,7 @@ void SketchOverlay::placeBadge() {
   m_badgeRoom = layout.room;
   m_view.setBadgeWidth(layout.room);
   logBadge(layout.status, layout.badge.toAlignedRect(), layout.place.toAlignedRect());
+  logViewportSize(layout);
 }
 
 void SketchOverlay::logBadge(const QString& status, const QRect& badge, const QRect& place) {

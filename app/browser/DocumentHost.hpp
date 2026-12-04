@@ -5,11 +5,13 @@
 
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QKeySequence>
 #include <QList>
 #include <QObject>
 #include <QString>
 
 #include "../framework/Command.hpp"
+#include "../framework/GroupSeeThrough.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/ParameterEdits.hpp"
 #include "../framework/Selection.hpp"
@@ -391,6 +393,26 @@ public:
   // names (EditOptionsCard::target: the component, its name, the
   // occurrence, ...), from the Browser's gear and Edit Options….
   virtual void editComponentOptions(const QJsonObject& /*target*/) {}
+
+  // The main window's commands from a window of the design's own
+  // (mitcad#3177: Undo and Redo in Edit Parameters, a separate window the
+  // main window's shortcuts do not reach): the keys the command `id` has
+  // now (as configured, in the window's mode), and the command run as its
+  // key runs it in the main window (Undo takes an open panel's own steps
+  // first). No keys and nothing without a main window.
+  virtual QList<QKeySequence> commandKeys(const QString& /*id*/) const { return {}; }
+  virtual void runCommandByKey(const QString& /*id*/) {}
+
+  // Set All to Transparent (mitcad#3286, MainWindowGroupSeeThrough.cpp,
+  // framework/GroupSeeThrough.hpp): whether a Browser row's group is drawn
+  // see-through, and that turned on or off; the view alone, the design's
+  // Transparent settings and Undo as they are.
+  virtual bool isGroupSeeThrough(const SeeThroughGroup& /*group*/) const { return false; }
+  virtual void setGroupSeeThrough(const SeeThroughGroup& /*group*/, bool /*on*/) {}
+
+  // The design's file (mitcad#3255: Edit Parameters keeps its grouping per
+  // design across restarts by it); empty while the design has none.
+  virtual QString designFile() const { return {}; }
 };
 
 } // namespace mitcad

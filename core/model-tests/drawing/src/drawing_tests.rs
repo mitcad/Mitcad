@@ -64,10 +64,12 @@ fn view(name: ViewName, edges: Vec<ViewEdge>) -> ViewInput {
             section: None,
             deflection: 0.01,
             scale: None,
+            uncut: Vec::new(),
         },
         projection: ViewProjection {
             edges,
             cuts: Vec::new(),
+            cut_sources: Vec::new(),
             polygonal: false,
         },
     }
@@ -94,6 +96,7 @@ fn plate() -> SheetInput {
                 countersink: None,
             },
             thread: None,
+            thread_depth: None,
         });
     }
     top.push(circle([20.0, 15.0], 2.5));
@@ -109,6 +112,7 @@ fn plate() -> SheetInput {
             countersink: None,
         },
         thread: Some("M6x1".to_owned()),
+        thread_depth: None,
     });
     // A hole drilled from below is not seen from above.
     holes.push(HoleInput {
@@ -123,6 +127,7 @@ fn plate() -> SheetInput {
             countersink: None,
         },
         thread: None,
+        thread_depth: None,
     });
     SheetInput {
         title: "Plate".to_owned(),
@@ -380,6 +385,7 @@ fn a_section_view_is_hatched_and_its_plane_drawn_in_the_front_view() {
                 [16.7, 20.0],
                 [0.0, 20.0],
             ]]],
+            cut_sources: Vec::new(),
             polygonal: false,
         },
     });
@@ -604,6 +610,221 @@ fn export_drawing_writes_the_shown_bodies_on_one_sheet_or_one_each() {
     ] {
         let error = run(&mut doc, command).unwrap_err();
         assert!(error.contains(message), "{error}");
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// The reported hole (mitcad#3310) as the kernel shows it in the top of a
+/// 30 x 20 x 20 block, at `x`: M6x1 with a 90-degree countersink 7 wide,
+/// drilled 15 deep as wide as the thread's minor diameter; its thread
+/// `thread_depth` deep (None: over the whole wall).
+fn tapped_hole(x: f64, thread_depth: Option<f64>) -> HoleInput {
+    HoleInput {
+        hole: RoundHole {
+            face: None,
+            opening: [x, 10.0, 20.0],
+            direction: [0.0, 0.0, -1.0],
+            diameter: 4.9175,
+            through: false,
+            depth: 15.0,
+            counterbore: None,
+            countersink: Some((7.0, std::f64::consts::FRAC_PI_2)),
+        },
+        thread: Some("M6x1".to_owned()),
+        thread_depth,
+    }
+}
+
+/// A callout's lines in sorted order (a sheet's group lists them as it
+/// draws them).
+fn sorted(lines: &[&str]) -> Vec<String> {
+    let mut lines: Vec<String> = lines.iter().map(|l| (*l).to_owned()).collect();
+    lines.sort();
+    lines
+}
+
+#[test]
+fn a_sheets_callout_gives_a_partial_threads_own_depth_and_the_drills() {
+    // mitcad#3310: the thread 10 deep in the 15 deep drill has its own
+    // depth on its line and the drill's size and depth below, then the
+    // countersink; the thread over the whole wall is called out as before.
+    let mut top = rectangle(30.0, 20.0);
+    for x in [8.0, 22.0] {
+        top.push(circle([x, 10.0], 3.5));
+        top.push(circle([x, 10.0], 4.9175 / 2.0));
+    }
+    let input = SheetInput {
+        title: "Block".to_owned(),
+        bodies: vec!["Block".to_owned()],
+        date: "2026-12-03".to_owned(),
+        views: vec![
+            view(ViewName::Front, rectangle(30.0, 20.0)),
+            view(ViewName::Top, top),
+            view(ViewName::Right, rectangle(20.0, 20.0)),
+        ],
+        holes: vec![tapped_hole(8.0, Some(10.0)), tapped_hole(22.0, None)],
+        sketch_dimensions: Vec::new(),
+    };
+    let options = DrawingOptions {
+        sheet: mitcad_model_drawing::SheetSize::A3,
+        ..DrawingOptions::default()
+    };
+    let composed = compose(&options, Units::MM, &input);
+    let callouts: Vec<Vec<String>> = composed
+        .sheet
+        .groups_of("dimension")
+        .map(|g| {
+            let mut lines = texts(g);
+            lines.sort();
+            lines
+        })
+        .collect();
+    assert!(
+        callouts.contains(&sorted(&["M6x1 10", "Ø4.92 15", "CSK Ø7 × 90°"])),
+        "{callouts:?}"
+    );
+    assert!(
+        callouts.contains(&sorted(&["M6x1 15", "CSK Ø7 × 90°"])),
+        "{callouts:?}"
+    );
+    // The hole table's rows as before: the drill's depth, the thread.
+    let rows: Vec<Vec<String>> = composed.sheet.groups_of("hole-row").map(texts).collect();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    for row in &rows {
+        assert_eq!(row[4..], ["15", "M6x1"], "{rows:?}");
+    }
+    // In the written file as on the sheet.
+    let text = svg::write(&composed.sheet);
+    assert!(text.contains(">M6x1 10</text>"), "the thread's line");
+    assert!(text.contains(">Ø4.92 15</text>"), "the drill's line");
+    assert!(text.contains(">M6x1 15</text>"), "the whole wall's line");
+}
+
+/// A 60 x 40 x 20 block (F2.b0) with the reported hole (mitcad#3310, F3):
+/// M6x1 6H with a 90-degree countersink, drilled 15 deep up from the XY
+/// plane into the block's bottom, its thread with `thread`'s fields. The
+/// mock kernel shows the block's hole as one through it from the middle of
+/// its top, as wide as the thread's minor diameter, on the axis of the
+/// mock's hole wall: the drawing finds the hole's thread on it.
+fn tapped_block(thread: Value) -> Document<MockKernel> {
+    let mut doc = Document::new(MockKernel::default());
+    doc.kernel().box_holes.set(Some(4.9175));
+    let mut fields = json!({"designation": "M6x1", "class": "6H"});
+    for (key, field) in thread.as_object().unwrap() {
+        fields[key] = field.clone();
+    }
+    run(
+        &mut doc,
+        json!([
+            {"cmd": "sketch.create"},
+            {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 60, "height": 40},
+            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": R}],
+              "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+            {"cmd": "add_feature", "def": {"type": "hole",
+              "placement": {"type": "plane", "plane": "xy", "points": [[30, 20, 0]]},
+              "flip": true, "diameter": 6,
+              "kind": {"type": "countersink", "diameter": 7,
+                       "angle": std::f64::consts::FRAC_PI_2},
+              "extent": {"type": "distance", "depth": 15},
+              "thread": fields}},
+        ]),
+    )
+    .unwrap();
+    doc
+}
+
+/// The `threads` query's thread of the hole.
+fn hole_thread(doc: &Document<MockKernel>) -> Value {
+    let threads: Value =
+        serde_json::from_str(&doc.query(&json!({"query": "threads"}).to_string()).unwrap())
+            .unwrap();
+    threads
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["feature"] == "F3")
+        .cloned()
+        .unwrap_or_else(|| panic!("{threads}"))
+}
+
+/// The file `name` exported by `command` (with its `path`), as text.
+fn exported(
+    doc: &mut Document<MockKernel>,
+    dir: &std::path::Path,
+    name: &str,
+    command: Value,
+) -> String {
+    let path = dir.join(name);
+    let mut command = command;
+    command["path"] = json!(path.to_string_lossy());
+    run(doc, command).unwrap();
+    String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned()
+}
+
+#[test]
+fn an_exported_sheets_callout_gives_a_partial_threads_own_depth() {
+    // mitcad#3310: the thread 10 deep in the 15 deep drill. The threads
+    // query gives its depth; every format the export writes has the
+    // thread's depth on its line and the drill below it (through the
+    // block, as the mock shows the hole).
+    let dir = mitcad_model::testing::unique_temp_dir("thread-depth-callout");
+    let mut doc = tapped_block(json!({"length": 10}));
+    let thread = hole_thread(&doc);
+    assert_eq!(thread["depth"], 10.0, "{thread}");
+    let export = json!({"cmd": "export_drawing", "sheet": "A3"});
+    let svg = exported(&mut doc, &dir, "partial.svg", export.clone());
+    assert!(svg.contains(">M6x1 10</text>"), "the thread's line");
+    assert!(svg.contains(">Ø4.92 THRU</text>"), "the drill's line");
+    assert!(!svg.contains(">M6x1 THRU</text>"));
+    for name in ["partial.pdf", "partial.dxf"] {
+        let text = exported(&mut doc, &dir, name, export.clone());
+        assert!(text.contains("M6x1 10"), "{name}");
+        assert!(!text.contains("M6x1 THRU"), "{name}");
+    }
+    // A kept drawing's sheet with its automatic callouts says the same.
+    run(
+        &mut doc,
+        json!({"cmd": "add_drawing", "size": "A3", "annotations": {"dimensions": true}}),
+    )
+    .unwrap();
+    run(
+        &mut doc,
+        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
+               "at": [150, 150], "scale": "1:1"}),
+    )
+    .unwrap();
+    let kept = exported(
+        &mut doc,
+        &dir,
+        "kept.svg",
+        json!({"cmd": "export_drawing", "drawing": "D1"}),
+    );
+    assert!(
+        kept.contains(">M6x1 10</text>"),
+        "the kept sheet's thread line"
+    );
+    assert!(
+        kept.contains(">Ø4.92 THRU</text>"),
+        "the kept sheet's drill line"
+    );
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+#[test]
+fn an_exported_sheets_callout_of_a_thread_over_the_whole_wall_is_unchanged() {
+    // mitcad#3310: Full Wall: no depth of its own, the thread called out
+    // to the drill's end as before.
+    let dir = mitcad_model::testing::unique_temp_dir("full-wall-callout");
+    let mut doc = tapped_block(json!({}));
+    let thread = hole_thread(&doc);
+    assert!(thread.get("depth").is_none(), "{thread}");
+    let export = json!({"cmd": "export_drawing", "sheet": "A3"});
+    let svg = exported(&mut doc, &dir, "full.svg", export.clone());
+    assert!(svg.contains(">M6x1 THRU</text>"), "the thread's line");
+    assert!(!svg.contains(">Ø4.92 THRU</text>"), "no drill line");
+    for name in ["full.pdf", "full.dxf"] {
+        let text = exported(&mut doc, &dir, name, export.clone());
+        assert!(text.contains("M6x1 THRU"), "{name}");
     }
     std::fs::remove_dir_all(&dir).ok();
 }

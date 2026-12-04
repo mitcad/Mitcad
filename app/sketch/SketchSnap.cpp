@@ -148,6 +148,10 @@ Snap snap(const SnapSettings& settings, const V2& raw, const QPointF& screen) {
         break;
       }
     }
+    // A projected point (mitcad#3182): what is drawn from it gets a point
+    // of its own held on it (Convert to Unlinked Sketch Geometry's test of
+    // projected geometry).
+    s.projected = model.convertible(p.id);
     best.offer(0, d, s);
   }
   if (!originPoint) {

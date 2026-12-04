@@ -147,8 +147,18 @@ double screenDistance(const QPointF& a, const QPointF& b) {
 }
 
 // Points that snapped onto existing points become those points; elsewhere
-// a snap only places them.
-bool shares(const Snap& snap) { return snap.atPoint() || snap.kind == Snap::Kind::Origin; }
+// a snap only places them. A projected point is not shared (mitcad#3182):
+// the new point there is held on it by a Coincident.
+bool shares(const Snap& snap) { return snap.sharesPoint() || snap.kind == Snap::Kind::Origin; }
+
+// The existing point a snap is at, for a constraint that holds a new curve
+// through it: the point itself, the projected one too, or the origin's.
+QString pointAtSnap(SketchOp& op, const Snap& snap) {
+  if (snap.atPoint()) {
+    return snap.point;
+  }
+  return snap.kind == Snap::Kind::Origin ? op.pointInput(snap).toString() : QString();
+}
 
 // The point a command made at `at` (the nearest new one of `result`, where
 // it really is), held where `snap` put it, as the line tool does
@@ -1911,7 +1921,7 @@ protected:
         }
         QString point;
         if (s.atPoint() || s.kind == Snap::Kind::Origin) {
-          point = op.pointInput(s).toString();
+          point = pointAtSnap(op, s);
         } else if (s.kind == Snap::Kind::BodyVertex) {
           point = op.projectBody(s.bodyItem).point;
         }
@@ -1993,6 +2003,16 @@ public:
     }
     if (m_mode == QStringLiteral("center") && clicked() == 1) {
       m_sweep = 0.0;
+    }
+    // A centre point arc's radius is typed in the second step; its field
+    // is gone at the last click, so what was typed is kept for its
+    // dimension (mitcad#3320), as a slot keeps its length.
+    if (m_mode == QStringLiteral("center")) {
+      if (clicked() == 0) {
+        m_radius.clear();
+      } else if (clicked() == 1) {
+        m_radius = m_c.typed(QStringLiteral("radius")) ? m_c.fieldExpression(QStringLiteral("radius")) : QString();
+      }
     }
     StepTool::press(snap);
   }
@@ -2116,7 +2136,7 @@ protected:
     }
     const bool center = m_mode == QStringLiteral("center");
     const AutoCircle circle =
-        autoCircle({arc->center, arc->radius}, plan->reference, plan->types, m_c.typed(QStringLiteral("radius")),
+        autoCircle({arc->center, arc->radius}, plan->reference, plan->types, radiusTyped(),
                    center ? std::optional<V2>(click(1)) : std::nullopt);
     if (circle.radius <= 1e-9) {
       return arc;
@@ -2187,9 +2207,13 @@ protected:
       holdPoint(op, result, click(1), snapOf(1), true);
       holdLastClick(op, result, arc);
     }
-    if (m_c.typed(QStringLiteral("radius"))) {
-      op.addDimension({{QStringLiteral("type"), QStringLiteral("radius")}, {QStringLiteral("curve"), arc}},
-                      m_c.fieldExpression(QStringLiteral("radius")));
+    // The typed Radius and Angle become the arc's dimensions (mitcad#3320,
+    // mitcad#3389); a refused one is left out and said (SketchOp::attempt).
+    if (!m_radius.isEmpty() && m_mode == QStringLiteral("center")) {
+      op.addDimension({{QStringLiteral("type"), QStringLiteral("radius")}, {QStringLiteral("curve"), arc}}, m_radius);
+    }
+    if (m_mode == QStringLiteral("center") && m_c.typed(QStringLiteral("angle"))) {
+      dimensionSweep(op, arc);
     }
     if (!m_c.applyAutoConstraints(op, arc, QObject::tr("arc"))) {
       takenBack(m_c, op, name());
@@ -2209,6 +2233,28 @@ protected:
   }
 
 private:
+  // The radius typed for the arc: its field while it shows, then what was
+  // kept of it.
+  bool radiusTyped() const {
+    return clicked() >= 2 ? !m_radius.isEmpty() : m_c.typed(QStringLiteral("radius"));
+  }
+
+  // A typed Angle as the arc's sweep dimension (mitcad#3389): the angle
+  // from its start to its end as the arc runs, below 180 degrees and also
+  // at 180 degrees and more, which an angle between two lines does not
+  // measure (mitcad#3320 kept those between construction lines from the
+  // centre, which sketches drawn then still have). The arc is stored
+  // counter-clockwise, so one drawn clockwise has the same sweep.
+  void dimensionSweep(SketchOp& op, const QString& arc) {
+    const auto angle = m_c.fieldValue(QStringLiteral("angle"));
+    if (!angle || op.model().curve(arc) == nullptr) {
+      return;
+    }
+    op.addDimension({{QStringLiteral("type"), QStringLiteral("arc_angle")}, {QStringLiteral("arc"), arc}},
+                    m_c.fieldExpression(QStringLiteral("angle")));
+    qDebug().noquote() << QStringLiteral("Arc %1: sweep dimension %2 deg").arg(arc).arg(*angle * 180.0 / kPi);
+  }
+
   // The last click held where its snap marker showed (mitcad#1645), as
   // the circle tool holds its clicks: a 3-point arc's middle click on an
   // existing point keeps the arc through that point; a centre point arc's
@@ -2219,7 +2265,7 @@ private:
     }
     const Snap& last = snapOf(2);
     if (m_mode == QStringLiteral("three_point") && (last.atPoint() || last.kind == Snap::Kind::Origin)) {
-      const QString point = op.pointInput(last).toString();
+      const QString point = pointAtSnap(op, last);
       if (point.isEmpty() || arc.isEmpty()) {
         return;
       }
@@ -2238,6 +2284,7 @@ private:
 
   QString m_mode;
   double m_sweep = 0.0; // a centre point arc's sweep so far, signed
+  QString m_radius;     // a centre point arc's typed radius, kept past its step (mitcad#3320)
 };
 
 // ---------------------------------------------------------------------------
@@ -2673,6 +2720,9 @@ protected:
     SketchOp op(m_c);
     QJsonObject cmd = op.command(QStringLiteral("sketch.slot"));
     cmd.insert(QStringLiteral("width"), w);
+    // Construction (X) makes the whole outline construction (mitcad#3321);
+    // the centre line or arc is construction either way.
+    cmd.insert(QStringLiteral("construction"), m_c.construction());
     if (arcSlot()) {
       const auto axis = axisArc(click(2));
       if (!axis) {
@@ -2787,9 +2837,10 @@ protected:
             : QStringLiteral(", %1 %2").arg(dimensionLog.size() == 1 ? QStringLiteral("dimension")
                                                                      : QStringLiteral("dimensions"),
                                             dimensionLog.join(QStringLiteral(", ")));
-    qDebug().noquote() << QStringLiteral("Added slot, width %1 mm [%2]%3")
+    qDebug().noquote() << QStringLiteral("Added slot, width %1 mm [%2]%3%4")
                               .arg(w)
-                              .arg(made(result).join(QStringLiteral(", ")), dimensionText);
+                              .arg(made(result).join(QStringLiteral(", ")), dimensionText,
+                                   m_c.construction() ? QStringLiteral(", construction") : QString());
   }
 
 private:

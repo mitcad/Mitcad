@@ -4,10 +4,11 @@
 //! fills and drawn items, in millimetres with y up (the file's y points
 //! down), from the board's place origin when the file sets one.
 
+use crate::embedded::{EmbeddedFont, embedded_fonts};
 use crate::geom::{Affine, Area, Loop, P2, Seg, add, chain, dist, nest, unbridged_areas};
 use crate::layer::snap_corners;
 use crate::sexpr::{Node, parse};
-use crate::text::{BoardText, TextRead, drawn_box_layer, expand_variables, read_text};
+use crate::text::{BoardText, TextBox, TextRead, expand_variables, read_text, read_text_box};
 
 /// The board thickness when the file gives none (mm).
 pub const DEFAULT_THICKNESS: f64 = 1.6;
@@ -22,18 +23,21 @@ pub struct Board {
     pub outline: Vec<Seg>,
     pub footprints: Vec<Footprint>,
     pub vias: Vec<Via>,
-    /// Tracks and the copper and silkscreen drawn items, in board
+    /// Tracks and the copper, silkscreen and solder mask drawn items (the
+    /// mask's: its openings drawn as artwork, mitcad#3192), in board
     /// coordinates, each on its layer.
     pub drawn: Vec<Drawn>,
-    /// Zone fills on copper layers.
+    /// Zone fills on copper layers (and on the solder mask's).
     pub fills: Vec<(String, Area)>,
-    /// The texts of the outer copper and silkscreen layers, the board's
-    /// and its footprints', their variables put in (mitcad#2847).
+    /// The texts of the outer copper, silkscreen and solder mask layers,
+    /// the board's and its footprints', knockout ones too, their variables
+    /// put in (mitcad#2847, mitcad#3141, mitcad#3192).
     pub texts: Vec<BoardText>,
-    /// Texts there that are not drawn, the layer of each: knockout texts
-    /// (letters cut out of a filled box) and text boxes.
-    pub knockout_texts: Vec<String>,
-    pub text_boxes: Vec<String>,
+    /// The text boxes there, their variables put in (mitcad#3141).
+    pub text_boxes: Vec<TextBox>,
+    /// The fonts the file embeds, the board's and its footprints'
+    /// (`embedded_files`, mitcad#3192).
+    pub embedded_fonts: Vec<EmbeddedFont>,
 }
 
 /// A footprint placed on the board.
@@ -59,9 +63,39 @@ pub struct Footprint {
     /// The courtyard's curves in the footprint's own coordinates: those
     /// its component has, its top towards the component's +z.
     pub courtyard: Vec<Seg>,
-    /// The pads' extent in the same coordinates.
+    /// The curves of its fabrication layers' outlines (`F.Fab`, `B.Fab`;
+    /// filled shapes left out) in the same coordinates (mitcad#3193).
+    pub fabrication: Vec<Seg>,
+    /// The curves of its silkscreen outlines (filled shapes, such as a pin
+    /// mark, left out) in the same coordinates (mitcad#3193); the
+    /// silkscreen's drawn items are also the board's ([`Board::drawn`]).
+    pub silkscreen: Vec<Seg>,
+    /// The pads' extent in the same coordinates: of each pad's shape and
+    /// hole as its size and rotation make them (mitcad#3193).
     pub pad_extent: Option<[P2; 2]>,
+    /// It draws on the layers read: the outline, the outer copper,
+    /// silkscreen or solder mask (drawn items, shown texts; mitcad#3192).
+    pub artwork: bool,
+    /// The pads' centres in the same coordinates.
+    pub pad_centers: Vec<P2>,
 }
+
+/// Where the outline of a stand-in for a footprint without a model comes
+/// from ([`Footprint::stand_in_outlines`], mitcad#3193), in the order they
+/// are tried.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutlineSource {
+    Courtyard,
+    /// Its fabrication layer's outline.
+    Fabrication,
+    Silkscreen,
+    /// The rectangle of its pads' extent.
+    Pads,
+}
+
+/// Loops smaller than this (mm²) bound nothing a stand-in could be made
+/// of.
+const MIN_OUTLINE_AREA: f64 = 1e-6;
 
 /// A pad, in board coordinates.
 #[derive(Debug, Clone, PartialEq)]
@@ -173,6 +207,84 @@ impl Footprint {
     /// and not left out of the list.
     pub fn is_part(&self) -> bool {
         !self.has_attribute("board_only") && !self.has_attribute("exclude_from_bom")
+    }
+
+    /// Whether it is only artwork of the board (mitcad#3192): it draws on
+    /// the layers read (a logo on the solder mask or the silkscreen, a
+    /// text) and has no pads, no 3D model and no courtyard, so nothing
+    /// stands on the board for it; its artwork is the board's.
+    pub fn is_artwork(&self) -> bool {
+        self.artwork && self.pads.is_empty() && self.models.is_empty() && self.courtyard.is_empty()
+    }
+
+    /// Whether the board's design makes it a component: a part
+    /// ([`Footprint::is_part`]) that is not only artwork
+    /// ([`Footprint::is_artwork`]). A part without a 3D model that can be
+    /// read is one, a box of its courtyard or pads standing for it.
+    pub fn is_component(&self) -> bool {
+        self.is_part() && !self.is_artwork()
+    }
+
+    /// Whether it is left out of the bill of materials but is no footprint
+    /// only of the board: a part that takes space without being counted
+    /// (mitcad#3193).
+    pub fn is_bom_excluded(&self) -> bool {
+        !self.has_attribute("board_only") && self.has_attribute("exclude_from_bom")
+    }
+
+    /// The outlines a stand-in of it may be made of, in the order they are
+    /// tried (mitcad#3193): its courtyard, its fabrication outline, its
+    /// silkscreen outline, each when its curves close into loops that do
+    /// not cross themselves, and the rectangle of its pads' extent; each
+    /// in its own coordinates. Of a layer's loops those that lie inside no
+    /// other and hold its origin or a pad's centre are taken (a pin mark
+    /// beside the outline is not), and a layer with none is skipped.
+    pub fn stand_in_outlines(&self) -> Vec<(OutlineSource, Vec<Loop>)> {
+        let mut out = Vec::new();
+        for (source, segs) in [
+            (OutlineSource::Courtyard, &self.courtyard),
+            (OutlineSource::Fabrication, &self.fabrication),
+            (OutlineSource::Silkscreen, &self.silkscreen),
+        ] {
+            let loops = self.outline_loops(segs);
+            if !loops.is_empty() {
+                out.push((source, loops));
+            }
+        }
+        if let Some([lo, hi]) = self.pad_extent
+            && hi[0] - lo[0] > 1e-6
+            && hi[1] - lo[1] > 1e-6
+        {
+            let corners = [lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]];
+            out.push((OutlineSource::Pads, vec![Loop::polygon(&corners)]));
+        }
+        out
+    }
+
+    /// A layer's loops a stand-in is made of ([`Footprint::stand_in_outlines`]);
+    /// none when one of them crosses itself.
+    fn outline_loops(&self, segs: &[Seg]) -> Vec<Loop> {
+        let (loops, _) = chain(segs);
+        let loops: Vec<Loop> = loops
+            .into_iter()
+            .filter(|l| l.signed_area().abs() > MIN_OUTLINE_AREA)
+            .collect();
+        if loops.iter().any(|l| !l.is_simple()) {
+            return Vec::new();
+        }
+        let areas: Vec<f64> = loops.iter().map(|l| l.signed_area().abs()).collect();
+        let marks: Vec<P2> = std::iter::once([0.0, 0.0])
+            .chain(self.pad_centers.iter().copied())
+            .collect();
+        (0..loops.len())
+            .filter(|&i| {
+                let probe = loops[i].points().first().copied().unwrap_or([0.0, 0.0]);
+                let inside_another = (0..loops.len())
+                    .any(|j| j != i && areas[j] > areas[i] && loops[j].contains(probe));
+                !inside_another && marks.iter().any(|m| loops[i].contains(*m))
+            })
+            .map(|i| loops[i].clone())
+            .collect()
     }
 
     /// The courtyard's extent, else the pads', in its own coordinates.
@@ -369,6 +481,31 @@ pub fn silkscreen(board: &Board, top: bool) -> Vec<Area> {
     out
 }
 
+/// The artwork of one side's solder mask (`F.Mask` on the top, `B.Mask` on
+/// the bottom; mitcad#3192): the items drawn on it, the board's and its
+/// footprints' (a logo), and its zone fills, which are openings in the
+/// mask; its texts are in [`Board::texts`]. The pads' own openings are not
+/// artwork and are not in it. As in [`copper`], corners of two outlines
+/// that meet are one point.
+pub fn mask(board: &Board, top: bool) -> Vec<Area> {
+    let layer = if top { "F.Mask" } else { "B.Mask" };
+    let mut out: Vec<Area> = board
+        .drawn
+        .iter()
+        .filter(|d| d.layer == layer)
+        .map(|d| d.area.clone())
+        .collect();
+    out.extend(
+        board
+            .fills
+            .iter()
+            .filter(|(l, _)| l == layer)
+            .map(|(_, a)| a.clone()),
+    );
+    snap_corners(&mut out);
+    out
+}
+
 /// The layer's name as the file writes it in version 6 and later
 /// (`F.Silkscreen` is the user name of `F.SilkS`).
 fn canonical_layer(layer: &str) -> String {
@@ -377,6 +514,8 @@ fn canonical_layer(layer: &str) -> String {
         "B.Silkscreen" => "B.SilkS".to_owned(),
         "F.Courtyard" => "F.CrtYd".to_owned(),
         "B.Courtyard" => "B.CrtYd".to_owned(),
+        "F.Fabrication" => "F.Fab".to_owned(),
+        "B.Fabrication" => "B.Fab".to_owned(),
         other => other.to_owned(),
     }
 }
@@ -595,6 +734,14 @@ struct Place {
 
 /// Reads a `.kicad_pcb` file's text.
 pub fn parse_board(text: &str) -> Result<Board, String> {
+    parse_board_with(text, &[])
+}
+
+/// Reads a `.kicad_pcb` file's text, its texts' variables put in from the
+/// board file and then from `project`: the text variables of the project
+/// file beside it (`<board>.kicad_pro`, its `text_variables`, which the
+/// caller reads, as this crate reads no JSON; mitcad#3141).
+pub fn parse_board_with(text: &str, project: &[(String, String)]) -> Result<Board, String> {
     let root = parse(text).map_err(|e| format!("the board file cannot be read: {e}"))?;
     if root.head() != Some("kicad_pcb") {
         return Err("the file is not a printed circuit board".to_owned());
@@ -625,8 +772,8 @@ pub fn parse_board(text: &str) -> Result<Board, String> {
         drawn: Vec::new(),
         fills: Vec::new(),
         texts: Vec::new(),
-        knockout_texts: Vec::new(),
         text_boxes: Vec::new(),
+        embedded_fonts: Vec::new(),
     };
     for item in root.items() {
         let Some(head) = item.head() else { continue };
@@ -705,10 +852,10 @@ pub fn parse_board(text: &str) -> Result<Board, String> {
                 keep_text(read_text(item, text, &board_map, false), &mut board);
             }
             "gr_text_box" => {
-                if let Some(layer) = drawn_box_layer(item) {
-                    board.text_boxes.push(layer.to_owned());
-                }
+                let text = item.str_at(1).unwrap_or_default();
+                keep_text(read_text_box(item, text, &board_map), &mut board);
             }
+            "embedded_files" => board.embedded_fonts.extend(embedded_fonts(item)),
             _ => {
                 if let Some(kind) = head.strip_prefix("gr_")
                     && let Some(g) = graphic(item, kind, &board_map)
@@ -718,9 +865,15 @@ pub fn parse_board(text: &str) -> Result<Board, String> {
             }
         }
     }
-    // The board's variables in the texts: its title block's and its own
-    // properties' (a footprint's own were put in with it).
+    // The board's variables in the texts: its own properties', its title
+    // block's, then its project's, in the order the board program tries
+    // them (a footprint's own were put in with it).
     let mut variables: Vec<(String, String)> = Vec::new();
+    for p in root.children("property") {
+        if let (Some(key), Some(value)) = (p.str_at(1), p.str_at(2)) {
+            variables.push((key.to_owned(), value.to_owned()));
+        }
+    }
     if let Some(block) = root.child("title_block") {
         for (key, name) in [
             ("title", "TITLE"),
@@ -738,18 +891,15 @@ pub fn parse_board(text: &str) -> Result<Board, String> {
             }
         }
     }
-    for p in root.children("property") {
-        if let (Some(key), Some(value)) = (p.str_at(1), p.str_at(2)) {
-            variables.push((key.to_owned(), value.to_owned()));
-        }
-    }
+    variables.extend(project.iter().cloned());
     let lookup = |name: &str| {
         variables
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case(name))
             .map(|(_, v)| v.clone())
     };
-    for t in &mut board.texts {
+    let boxed = board.text_boxes.iter_mut().map(|b| &mut b.text);
+    for t in board.texts.iter_mut().chain(boxed) {
         if t.names_variable() {
             t.text = expand_variables(&t.text, &lookup);
         }
@@ -757,30 +907,32 @@ pub fn parse_board(text: &str) -> Result<Board, String> {
     Ok(board)
 }
 
-/// A text item read: a text of the copper or silkscreen kept, a knockout
-/// one's layer noted.
+/// A text item read: a text or a text box of the copper, silkscreen or
+/// solder mask kept.
 fn keep_text(read: TextRead, board: &mut Board) {
     match read {
         TextRead::Drawn(t) => board.texts.push(t),
-        TextRead::Knockout(layer) => board.knockout_texts.push(layer.to_owned()),
+        TextRead::Boxed(b) => board.text_boxes.push(b),
         TextRead::Other => {}
     }
 }
 
 /// A drawn item of the board or of a footprint into the board: the
-/// outline layer's curves, the copper's and silkscreen's outlines.
-fn keep_graphic(g: Graphic, board: &mut Board) {
+/// outline layer's curves, the copper's, silkscreen's and solder mask's
+/// outlines (mitcad#3192). Whether it is on one of those layers.
+fn keep_graphic(g: Graphic, board: &mut Board) -> bool {
     match g.layer.as_str() {
         "Edge.Cuts" => board.outline.extend(g.segs),
-        "F.Cu" | "B.Cu" | "F.SilkS" | "B.SilkS" => {
+        "F.Cu" | "B.Cu" | "F.SilkS" | "B.SilkS" | "F.Mask" | "B.Mask" => {
             let areas = drawn_areas(&g);
             board.drawn.extend(areas.into_iter().map(|area| Drawn {
                 layer: g.layer.clone(),
                 area,
             }));
         }
-        _ => {}
+        _ => return false,
     }
+    true
 }
 
 fn three(node: Option<&Node>, default: f64) -> [f64; 3] {
@@ -796,7 +948,8 @@ fn three(node: Option<&Node>, default: f64) -> [f64; 3] {
 }
 
 /// A footprint: its placement, properties, pads, models and courtyard;
-/// its outline curves and copper and silkscreen items go to the board.
+/// its outline curves, its copper, silkscreen and solder mask items and
+/// its embedded fonts go to the board.
 fn footprint(node: &Node, board_map: &Affine, board: &mut Board) -> Footprint {
     let lib_id = node.str_at(1).unwrap_or_default().to_owned();
     let at = node.child("at");
@@ -832,7 +985,11 @@ fn footprint(node: &Node, board_map: &Affine, board: &mut Board) -> Footprint {
         pads: Vec::new(),
         models: Vec::new(),
         courtyard: Vec::new(),
+        fabrication: Vec::new(),
+        silkscreen: Vec::new(),
         pad_extent: None,
+        artwork: false,
+        pad_centers: Vec::new(),
     };
     let mut extent: Option<[P2; 2]> = None;
     // Its texts, whose variables are put in once its fields are read.
@@ -866,10 +1023,11 @@ fn footprint(node: &Node, board_map: &Affine, board: &mut Board) -> Footprint {
                 texts.push(read_text(item, text, &place.to_board, true));
             }
             "fp_text_box" => {
-                if let Some(layer) = drawn_box_layer(item) {
-                    board.text_boxes.push(layer.to_owned());
-                }
+                let text = item.str_at(1).unwrap_or_default();
+                texts.push(read_text_box(item, text, &place.to_board));
             }
+            // The fonts it carries (mitcad#3192).
+            "embedded_files" => board.embedded_fonts.extend(embedded_fonts(item)),
             "attr" => {
                 f.attributes.extend(
                     item.items()[1..]
@@ -896,19 +1054,32 @@ fn footprint(node: &Node, board_map: &Affine, board: &mut Board) -> Footprint {
             }
             "pad" => {
                 let pad = pad(item, &place, angle);
-                if let Some(local) = item.point("at") {
+                if item.point("at").is_some() {
+                    // Its shape and hole in the footprint's own
+                    // coordinates, as its size and rotation make them
+                    // (mitcad#3193; a slot 4 × 1.5 mm is that, not 4 × 4).
+                    let own = pad_map(item, &place.to_own, angle);
+                    f.pad_centers.push(own.apply([0.0, 0.0]));
                     let size = item.point("size").unwrap_or([0.0, 0.0]);
-                    let reach = size[0].max(size[1]) / 2.0;
-                    let c = place.to_own.apply(local);
-                    let lo = [c[0] - reach, c[1] - reach];
-                    let hi = [c[0] + reach, c[1] + reach];
-                    extent = Some(match extent {
-                        None => [lo, hi],
-                        Some([a, b]) => [
-                            [a[0].min(lo[0]), a[1].min(lo[1])],
-                            [b[0].max(hi[0]), b[1].max(hi[1])],
-                        ],
-                    });
+                    let shape = item.str_at(3).unwrap_or("circle");
+                    let mut outlines = pad_copper(item, shape, size, &own);
+                    if let Some((hole, offset)) = drill_size(item) {
+                        let at = Affine::translation(offset);
+                        outlines.push(Area::oval(hole).map(&own.after(&at)));
+                    }
+                    for area in &outlines {
+                        let [lo, hi] = area.outer.bounds();
+                        if !(lo[0] <= hi[0] && lo[1] <= hi[1]) {
+                            continue;
+                        }
+                        extent = Some(match extent {
+                            None => [lo, hi],
+                            Some([a, b]) => [
+                                [a[0].min(lo[0]), a[1].min(lo[1])],
+                                [b[0].max(hi[0]), b[1].max(hi[1])],
+                            ],
+                        });
+                    }
                 }
                 f.pads.push(pad);
             }
@@ -917,12 +1088,40 @@ fn footprint(node: &Node, board_map: &Affine, board: &mut Board) -> Footprint {
                     continue;
                 };
                 let layer = item.text("layer").map(canonical_layer);
-                if matches!(layer.as_deref(), Some("F.CrtYd" | "B.CrtYd")) {
-                    if let Some(g) = graphic(item, kind, &place.to_own) {
-                        f.courtyard.extend(g.segs);
+                match layer.as_deref() {
+                    Some("F.CrtYd" | "B.CrtYd") => {
+                        if let Some(g) = graphic(item, kind, &place.to_own) {
+                            f.courtyard.extend(g.segs);
+                        }
                     }
-                } else if let Some(g) = graphic(item, kind, &place.to_board) {
-                    keep_graphic(g, board);
+                    // The fabrication and silkscreen outlines a stand-in
+                    // may be made of (mitcad#3193).
+                    Some("F.Fab" | "B.Fab") => {
+                        if let Some(g) = graphic(item, kind, &place.to_own)
+                            && !g.filled
+                        {
+                            f.fabrication.extend(g.segs);
+                        }
+                    }
+                    Some("F.SilkS" | "B.SilkS") => {
+                        if let Some(g) = graphic(item, kind, &place.to_own)
+                            && !g.filled
+                        {
+                            f.silkscreen.extend(g.segs);
+                        }
+                        if let Some(g) = graphic(item, kind, &place.to_board)
+                            && keep_graphic(g, board)
+                        {
+                            f.artwork = true;
+                        }
+                    }
+                    _ => {
+                        if let Some(g) = graphic(item, kind, &place.to_board)
+                            && keep_graphic(g, board)
+                        {
+                            f.artwork = true;
+                        }
+                    }
                 }
             }
         }
@@ -946,16 +1145,24 @@ fn footprint(node: &Node, board_map: &Affine, board: &mut Board) -> Footprint {
             .find(|(k, _)| k.eq_ignore_ascii_case(name))
             .map(|(_, v)| v.clone())
     };
+    // A text it shows is artwork of it (mitcad#3192).
+    let mut shown = false;
     for read in texts {
+        shown |= !matches!(read, TextRead::Other);
         let read = match read {
             TextRead::Drawn(mut t) => {
                 t.text = expand_variables(&t.text, &lookup);
                 TextRead::Drawn(t)
             }
-            other => other,
+            TextRead::Boxed(mut b) => {
+                b.text.text = expand_variables(&b.text.text, &lookup);
+                TextRead::Boxed(b)
+            }
+            TextRead::Other => TextRead::Other,
         };
         keep_text(read, board);
     }
+    f.artwork |= shown;
     f
 }
 
@@ -969,37 +1176,10 @@ fn pad(node: &Node, place: &Place, footprint_angle: f64) -> Pad {
         _ => PadKind::Smd,
     };
     let shape = node.str_at(3).unwrap_or("circle");
-    let at = node.child("at");
-    let local = [
-        at.and_then(|a| a.num_at(1)).unwrap_or(0.0),
-        at.and_then(|a| a.num_at(2)).unwrap_or(0.0),
-    ];
-    // The file gives a pad's rotation on the board, the footprint's
-    // included (none written: 0).
-    let angle = at.and_then(|a| a.num_at(3)).unwrap_or(0.0);
-    // The pad's own coordinates to the board's: the file's frame turned by
-    // the footprint, then the pad's rotation on the board relative to it.
-    let pad_map = place
-        .to_board
-        .after(&Affine::translation(local))
-        .after(&Affine::file_rotation(angle - footprint_angle));
+    let pad_map = pad_map(node, &place.to_board, footprint_angle);
     let size = node.point("size").unwrap_or([0.0, 0.0]);
     let layers = layers_of(node);
-    let drill = node.child("drill").and_then(|d| {
-        let oval = d.has_atom("oval");
-        let nums: Vec<f64> = d.items()[1..]
-            .iter()
-            .filter_map(|n| match n {
-                Node::Atom(s) => s.parse::<f64>().ok(),
-                _ => None,
-            })
-            .collect();
-        let (w, h) = match (oval, nums.as_slice()) {
-            (true, [w, h, ..]) => (*w, *h),
-            (_, [w, ..]) => (*w, *w),
-            _ => return None,
-        };
-        let offset = d.point("offset").unwrap_or([0.0, 0.0]);
+    let drill = drill_size(node).map(|([w, h], offset)| {
         let center = pad_map.apply(offset);
         // The slot's turn on the board, y up.
         let turn = {
@@ -1007,12 +1187,12 @@ fn pad(node: &Node, place: &Place, footprint_angle: f64) -> Pad {
             let base = pad_map.apply([0.0, 0.0]);
             (dir[1] - base[1]).atan2(dir[0] - base[0]).to_degrees()
         };
-        Some(Drill {
+        Drill {
             center,
             width: w,
             height: h,
             angle: turn,
-        })
+        }
     });
     // A hole without copper has no ring, whatever layers it names.
     let copper = if kind != PadKind::NonPlated {
@@ -1027,6 +1207,43 @@ fn pad(node: &Node, place: &Place, footprint_angle: f64) -> Pad {
         layers,
         drill,
     }
+}
+
+/// A pad's own coordinates to `footprint`'s map's (the board's, or the
+/// footprint's component's): the file's frame turned by the footprint
+/// (`footprint_angle`), moved to the pad's place, then turned by the pad's
+/// rotation relative to the footprint (the file gives a pad's rotation on
+/// the board, the footprint's included; none written: 0).
+fn pad_map(node: &Node, footprint: &Affine, footprint_angle: f64) -> Affine {
+    let at = node.child("at");
+    let local = [
+        at.and_then(|a| a.num_at(1)).unwrap_or(0.0),
+        at.and_then(|a| a.num_at(2)).unwrap_or(0.0),
+    ];
+    let angle = at.and_then(|a| a.num_at(3)).unwrap_or(0.0);
+    footprint
+        .after(&Affine::translation(local))
+        .after(&Affine::file_rotation(angle - footprint_angle))
+}
+
+/// A pad's hole: its width and height (a round one's both its diameter)
+/// and its offset in the pad's own coordinates; None without one.
+fn drill_size(node: &Node) -> Option<(P2, P2)> {
+    let d = node.child("drill")?;
+    let oval = d.has_atom("oval");
+    let nums: Vec<f64> = d.items()[1..]
+        .iter()
+        .filter_map(|n| match n {
+            Node::Atom(s) => s.parse::<f64>().ok(),
+            _ => None,
+        })
+        .collect();
+    let size = match (oval, nums.as_slice()) {
+        (true, [w, h, ..]) => [*w, *h],
+        (_, [w, ..]) => [*w, *w],
+        _ => return None,
+    };
+    Some((size, d.point("offset").unwrap_or([0.0, 0.0])))
 }
 
 /// A pad's copper outline on the board: its shape in its own coordinates

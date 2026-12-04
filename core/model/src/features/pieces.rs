@@ -113,7 +113,9 @@ pub(crate) struct PieceState {
     pub(crate) used: bool,
     changed: ChangedPieces,
     /// The body each new piece's id was made from (mitcad#3103): the
-    /// body it is a piece of, for its material and appearance.
+    /// body it is a piece of, for its material and appearance; also the
+    /// copies a pattern or mirror of features made of a feature's new body
+    /// (mitcad#3158, `pattern::record_copies_source`).
     pub(crate) made_from: BTreeMap<BodyUid, BodyUid>,
 }
 

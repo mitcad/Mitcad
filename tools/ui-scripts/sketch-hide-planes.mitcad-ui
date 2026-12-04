@@ -1,0 +1,175 @@
+# SPDX-License-Identifier: MIT
+# Planes hidden while a sketch is edited (mitcad#3315, GitHub
+# mitcad/Mitcad#1118; Preferences › Sketch › Hide planes while sketching,
+# settings sketch/hidePlanesWhileSketching, on by default), on
+# sketch-hide-planes.json (Plane1 F1 30 mm above XY, Axis1 F2 along Z,
+# Sketch1 F3 on XY after them, 3DSketch1 F4 on XY with the points p1, p2; the
+# origin and the construction geometry shown):
+#   1. Create Sketch: the plane pick shows the origin planes (mitcad#844);
+#      on XY, the open sketch draws no plane ("View origin drawn: planes
+#      none; axes x, y, z; point origin", "Construction shown: Axis1"),
+#      its own origin and axes, and the Origin folder's light bulb stays
+#      on. Finish Sketch: the planes are drawn again.
+#   2. The same with Cancel Sketch.
+#   3. The same with Esc (Esc leaves an unchanged sketch, set on here).
+#   4. Edit Sketch1 (no plane pick before it): Plane1 hidden, Axis1 kept;
+#      Finish Sketch shows Plane1 again.
+#   5. Edit 3DSketch1: the planes stay drawn, and Symmetric's plane step
+#      takes Plane1 clicked in the view.
+#   6. Hide planes while sketching turned off while Sketch1 is open: the
+#      planes are drawn at once; a new sketch then keeps them.
+# No light bulb changes and no undo step is made by any of it.
+# Preferences is a dialog on Windows and Linux (applied with OK). Return
+# (OK) is pressed in the empty search field (mitcad#2187).
+# Run by tools/ui-sketch-hide-planes-test.sh (Linux) and
+# tools/ui-windows-sketch-hide-planes-test.ps1 (Windows).
+expect-ever 'View area'
+set-setting sketch/escLeavesUnchangedSketch true
+wait-idle
+expect-ever '^View origin drawn: planes xy, xz, yz; axes x, y, z; point origin$'
+expect-ever '^Construction shown: Plane1, Axis1$'
+expect-ever '^Design origin shown in the view; the Origin folder.s light bulb on$'
+capture-undo-depth baseline
+
+# 1. Create Sketch on XY, Finish Sketch.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+expect-ever '^View origin drawn: planes xy, xz, yz; axes x, y, z; point origin$'
+click-logged '^Datum xy at '
+wait-log '^Sketch started on xy, origin ' 20
+wait-log '^View origin drawn: planes none; axes x, y, z; point origin$'
+wait-log '^Construction shown: Axis1$'
+wait-log '^Sketch axes drawn: '
+wait-idle
+expect-no-log '^Design origin hidden in the view'
+expect-no-log '^Visibility Root/Origin: '
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-log '^View origin drawn: planes xy, xz, yz; axes x, y, z; point origin$'
+wait-log '^Construction shown: Plane1, Axis1$'
+wait-idle
+expect-no-log '^Design origin hidden in the view'
+capture-undo-depth afterNew
+
+# 2. Create Sketch on XY, Cancel Sketch.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+click-logged '^Datum xy at '
+wait-log '^Sketch started on xy, origin ' 20
+wait-log '^View origin drawn: planes none; axes x, y, z; point origin$'
+wait-log '^Construction shown: Axis1$'
+wait-idle
+mark
+command sketch.cancel
+wait-log '^Sketch cancelled: ' 30
+wait-log '^View origin drawn: planes xy, xz, yz; axes x, y, z; point origin$'
+wait-log '^Construction shown: Plane1, Axis1$'
+wait-idle
+expect-undo-depth ${afterNew} 0
+
+# 3. Create Sketch on XY, Esc.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+click-logged '^Datum xy at '
+wait-log '^Sketch started on xy, origin ' 20
+wait-log '^View origin drawn: planes none; axes x, y, z; point origin$'
+wait-log '^Construction shown: Axis1$'
+wait-idle
+mark
+key Escape
+wait-log '^Esc: ' 30
+wait-log '^View origin drawn: planes xy, xz, yz; axes x, y, z; point origin$'
+wait-log '^Construction shown: Plane1, Axis1$'
+wait-idle
+
+# 4. Edit Sketch1: no plane pick before it.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F3 \(Sketch1\)'
+wait-log '^View origin drawn: planes none; axes x, y, z; point origin$'
+wait-log '^Construction shown: Axis1$'
+wait-idle
+expect-no-log '^Visibility '
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-log '^View origin drawn: planes xy, xz, yz; axes x, y, z; point origin$'
+wait-log '^Construction shown: Plane1, Axis1$'
+wait-idle
+
+# 5. Edit 3DSketch1: the planes stay; Symmetric about Plane1 picked in the
+#    view.
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F4 [(]3DSketch1[)]'
+wait-log '^3D sketch entity F4/p1 at '
+wait-log '^3D sketch entity F4/p2 at '
+wait-idle
+expect-no-log '^View origin drawn: planes none'
+expect-no-log '^Construction shown: Axis1$'
+click-logged '^3D sketch entity F4/p1 at '
+wait-log 'Selected: 1 '
+click-logged '^3D sketch entity F4/p2 at ' ctrl
+wait-log 'Selected: 2 '
+wait-idle
+button '^Symmetric$' 'sketch3dEdit symmetric'
+wait-log '^3D sketch symmetric: pick a plane$'
+wait-idle
+click-logged '^Datum F1 at '
+wait-log '^3D sketch edit symmetric about [{]"construction":"F1"[}]: done, made k[0-9]+'
+wait-idle
+expect-no-log '^View origin drawn: planes none'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 6. The preference off while Sketch1 is open: the planes at once.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F3 \(Sketch1\)'
+wait-log '^View origin drawn: planes none; axes x, y, z; point origin$'
+wait-idle
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget hidePlanesWhileSketching
+expect-widget-property hidePlanesWhileSketching checked true
+key space
+expect-widget-property hidePlanesWhileSketching checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: hide planes while sketching off$'
+expect-setting sketch/hidePlanesWhileSketching false
+wait-log '^View origin drawn: planes xy, xz, yz; axes x, y, z; point origin$'
+wait-log '^Construction shown: Plane1, Axis1$'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+#    A new sketch with it off keeps the planes, as before mitcad#3315.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+click-logged '^Datum xy at '
+wait-log '^Sketch started on xy, origin ' 20
+wait-log '^Sketch axes drawn: '
+wait-idle
+expect-no-log '^View origin drawn: planes none'
+expect-no-log '^Construction shown: Axis1$'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-no-log '^Design origin hidden in the view'

@@ -7,7 +7,9 @@ the Materials window's **Export…** and **Import…**, the commands
 The bundled material dataset is kept in the same JSON format
 ([third_party/material-properties](../third_party/material-properties/README.md)),
 and so are MitCad's own woods and panels beside it
-(`core/model/data/wood_materials.json`, [below](#the-woods-and-panels)).
+(`core/model/data/wood_materials.json`, [below](#the-woods-and-panels));
+the entries' thermal conductivities are MitCad's own, kept beside them
+([below](#thermal-conductivities)).
 The model reads and writes them in `core/model/src/material_exchange.rs`;
 [examples/materials.json](examples/materials.json) and
 [examples/materials.csv](examples/materials.csv) are example files (the
@@ -32,6 +34,7 @@ design MPa, g/cm³ and µm/(m·°C), an inch design psi, lb/in³ and
 | `yield_strength` | stress | The yield strength, above 0. |
 | `max_service_temperature` | temperature | The maximum service temperature, above absolute zero. |
 | `thermal_expansion` | expansion | The coefficient of thermal expansion. |
+| `thermal_conductivity` | conductivity | The thermal conductivity, above 0 (thermal simulation studies need it, mitcad#3277). |
 | `extruder_temperature` | temperature | The print settings' nozzle temperature (`temperature`). |
 | `extruder_temperature_min`, `extruder_temperature_max` | temperature | The recommended nozzle temperature range (`nozzle_temperature_range_low`, `_high`), whole degrees. |
 | `bed_temperature` | temperature | The print settings' bed temperature. |
@@ -50,6 +53,7 @@ The units each quantity may be written in (any case, the symbols with
 | stress | `MPa`, `N/mm2`, `GPa`, `psi`, `ksi` |
 | temperature | `C`, `F` |
 | expansion | `um/(m*C)`, `um/(m*K)`, `1e-6/K`, `uin/(in*F)`, `1e-6/F` |
+| conductivity | `W/(m*K)`, `W/(m*C)`, `BTU/(h*ft*F)` |
 
 ## JSON
 
@@ -171,3 +175,58 @@ as such. The Wood Database reserves the rights to its pages and gives no
 licence for its data; what the file takes from it is two measured physical
 values per species (facts, not its expression), credited, not its text,
 pictures or arrangement.
+
+## Thermal conductivities
+
+The third-party dataset gives no thermal conductivity. MitCad keeps its
+own (mitcad#3333) in `core/model/data/thermal_conductivity.json`, MIT
+like MitCad's code: one value in W/(m·K) per dataset entry id, which the
+model adds to the entry when it reads the dataset
+(`core/model/src/material_dataset.rs`); the dataset's own file is not
+changed. The values are typical published figures of public sources
+(handbook values as material data sites reproduce them, mills' and alloy
+makers' data sheets, polymer reference tables), near room temperature or,
+for the stainless steels, at 100 °C as those sources give them. An entry no public source was
+found to give a value for is listed under `missing` and has none: no
+value is guessed or taken from a similar alloy. A test checks that every
+entry is either given or listed.
+
+| Entries | W/(m·K) |
+|---|---|
+| Aluminum 2014 T6, T651; 6061 T4 | 154 |
+| Aluminum 2024 T4 | 121 |
+| Aluminum 5052 H32 | 138 |
+| Aluminum 5083 H116, H321, H32 | 117 |
+| Aluminum 6061 T6 | 167 |
+| Aluminum 7075 T6, T651 | 130 |
+| Carbon steel AISI 1020, every condition | 51.9 |
+| Carbon steel ANSI 1045, every condition | 49.8 |
+| Low-alloy steel AISI 4130, every condition | 42.7 |
+| Low-alloy steel AISI 4140, every condition | 42.6 |
+| Inconel 625 | 9.8 |
+| Inconel 718 | 11.4 |
+| Monel 400 | 21.8 |
+| Monel K-500 | 17.2 |
+| Stainless steel AISI 302, 304, 304L | 16.2 |
+| Stainless steel AISI 316, 316L | 16.3 |
+| Stainless steel AISI 410 | 24.9 |
+| Stainless steel AISI 430 | 26.1 |
+| Stainless steel Alloy 2205 | 19 |
+| Titanium Pure, Grade 2 | 16.4 |
+| Titanium Ti-5Al-2.5Sn | 7.8 |
+| Titanium Ti-6Al-4V, Grade 5 and ELI Grade 23 | 6.7 |
+| ABS | 0.17 |
+| PLA | 0.13 |
+| Nylon | 0.25 |
+| Polycarbonate | 0.2 |
+
+**Missing** (no value): the carbon steels ASTM A36 and A516; the cast
+irons (ASTM A159 and A536, every grade); the copper alloys (copper-nickel
+70/30 and 90/10, aluminum bronze, beryllium copper, nickel aluminum
+bronze); the low-alloy steels to ASTM standards (A242, A302, A514, A517,
+A533, A572, A588, A633, A656, A710) and HY-80, HY-100; Hastelloy C-276,
+Inconel 686 and 725; the stainless steels AISI 201, 202, 405, 446,
+15-5PH, 17-4PH, 17-7PH, A-286 and Ferrallium 225; titanium Ti-5-1-1-1;
+the printing materials HIPS, PETG and ASA; and the woods and panels,
+whose sources give no conductivity. A user can give any of them on the
+material made from the entry.

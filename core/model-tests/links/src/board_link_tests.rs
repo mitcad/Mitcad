@@ -126,7 +126,8 @@ fn insert_board_links_the_board_with_its_parts_where_the_file_places_them() {
     );
     assert_eq!(
         reply["options"],
-        json!({"holes": "all", "copper": false, "silkscreen": false})
+        json!({"holes": "all", "copper": false, "silkscreen": false, "stand_ins": true,
+               "bom_excluded": false})
     );
     // On the board's top face, and J1 on its bottom face.
     assert!(near(placed(&doc, "R1"), [20.0, 15.0, 1.6]));
@@ -229,7 +230,8 @@ fn board_options_read_the_board_again_with_the_copper() {
     assert_eq!(changed["changed"], true, "{changed}");
     assert_eq!(
         changed["options"],
-        json!({"holes": "all", "copper": true, "silkscreen": false})
+        json!({"holes": "all", "copper": true, "silkscreen": false, "stand_ins": true,
+               "bom_excluded": false})
     );
     let component = reply["component"].as_str().unwrap().parse().unwrap();
     // The copper of both sides beside the board.
@@ -255,7 +257,8 @@ fn board_options_read_the_board_again_with_the_copper() {
     };
     assert_eq!(
         listed("sample")["board"],
-        json!({"holes": "all", "copper": true, "silkscreen": false})
+        json!({"holes": "all", "copper": true, "silkscreen": false, "stand_ins": true,
+               "bom_excluded": false})
     );
     assert!(listed("R1").get("board").is_none());
     // The silkscreen of both sides: the bottom's is J1's reference, a
@@ -653,4 +656,210 @@ fn a_footprint_s_model_folder_from_mitcad_s_setting_holds_on_update_and_reopenin
     );
     assert!(!says_j1(&reply["messages"]), "{reply}");
     mitcad_model::set_board_model_folders(Default::default());
+}
+
+/// The header's model read by `doc`'s mock kernel, as `setup` gives it.
+fn header_model(doc: &Document<MockKernel>, dir: &Path) {
+    let model = format!("{}/3d/PinHeader_1x02.step", base(dir)).replace('\\', "/");
+    doc.kernel().files.borrow_mut().insert(
+        model,
+        vec![ImportBody {
+            name: Some("Header".to_owned()),
+            color: None,
+            shape: MockShape::imported("header", 6),
+            face_colors: Vec::new(),
+        }],
+    );
+}
+
+/// The sample board's file with R2 moved along x from `from` to `to`.
+fn move_r2(dir: &Path, from: u32, to: u32) {
+    let file = dir.join("sample.kicad_pcb");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let moved = text.replace(&format!("(at {from} 15)"), &format!("(at {to} 15)"));
+    assert_ne!(moved, text);
+    std::fs::write(&file, moved).unwrap();
+}
+
+/// The lines of an answer's `messages` that say a layer could not be
+/// built.
+fn layer_lines(reply: &Value) -> Vec<String> {
+    reply["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m.as_str().unwrap().to_owned())
+        .filter(|m| m.contains("could not be built"))
+        .collect()
+}
+
+#[test]
+fn a_board_read_again_without_a_layer_that_cannot_be_built_says_which() {
+    // mitcad#3161: a linked board read again after its file changed, the
+    // top copper failing now: the update is taken without that layer (the
+    // board, its parts and the bottom copper kept), and the answers of
+    // update_link, update_links and set_board_options name the side and
+    // the layer, as insert_board's does (mitcad#3009).
+    let (mut doc, dir) = setup("board-update-layer-left-out");
+    let inserted = run(
+        &mut doc,
+        json!({"cmd": "insert_board", "path": "sample.kicad_pcb", "base": base(&dir),
+               "copper": true}),
+    );
+    assert_eq!(inserted["layers_left_out"], json!([]), "{inserted}");
+    let component = inserted["component"].as_str().unwrap().parse().unwrap();
+    let whole = doc.component_bodies(component).len();
+    let top_copper = "sample: the copper of the board's top could not be built, so it is left \
+                      out: the profile produced an invalid shape";
+    let left_out = json!([{"component": inserted["component"], "name": "sample",
+                           "layers": ["copper_top"]}]);
+    // Update Link.
+    move_r2(&dir, 30, 35);
+    doc.kernel().extrude_fail_starts.borrow_mut().push(1.6);
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "update_link", "component": "sample", "base": base(&dir)}),
+    );
+    assert_eq!(reply["updated"], json!([inserted["component"]]), "{reply}");
+    assert_eq!(reply["layers_left_out"], left_out, "{reply}");
+    assert_eq!(layer_lines(&reply), [top_copper], "{reply}");
+    assert!(near(placed(&doc, "R2"), [35.0, 15.0, 1.6]));
+    for name in ["R1", "R2", "J1"] {
+        assert!(
+            doc.assembly().components.iter().any(|c| c.name == name),
+            "{name}"
+        );
+    }
+    // The top copper's body alone is gone.
+    assert_eq!(doc.component_bodies(component).len(), whole - 1);
+    // Read again with every layer built: none left out, no line about one.
+    doc.kernel().extrude_fail_starts.borrow_mut().clear();
+    move_r2(&dir, 35, 40);
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "update_link", "component": "sample", "base": base(&dir)}),
+    );
+    assert_eq!(reply["updated"], json!([inserted["component"]]), "{reply}");
+    assert_eq!(reply["layers_left_out"], json!([]), "{reply}");
+    assert!(layer_lines(&reply).is_empty(), "{reply}");
+    assert_eq!(doc.component_bodies(component).len(), whole);
+    // Other options read it again: the same of the one board.
+    doc.kernel().extrude_fail_starts.borrow_mut().push(1.6);
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "set_board_options", "component": "sample", "holes": "mounting",
+               "base": base(&dir)}),
+    );
+    assert_eq!(reply["changed"], true, "{reply}");
+    assert_eq!(reply["layers_left_out"], json!(["copper_top"]), "{reply}");
+    assert_eq!(layer_lines(&reply), [top_copper], "{reply}");
+    doc.kernel().extrude_fail_starts.borrow_mut().clear();
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "set_board_options", "component": "sample", "holes": "all",
+               "base": base(&dir)}),
+    );
+    assert_eq!(reply["layers_left_out"], json!([]), "{reply}");
+    assert!(layer_lines(&reply).is_empty(), "{reply}");
+    // Opened again after the file changed (update_links): the same.
+    let mut reopened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    header_model(&reopened, &dir);
+    reopened.kernel().extrude_fail_starts.borrow_mut().push(1.6);
+    move_r2(&dir, 40, 45);
+    let reply = run(
+        &mut reopened,
+        json!({"cmd": "update_links", "base": base(&dir)}),
+    );
+    assert_eq!(reply["updated"], json!([inserted["component"]]), "{reply}");
+    assert_eq!(reply["layers_left_out"], left_out, "{reply}");
+    assert_eq!(layer_lines(&reply), [top_copper], "{reply}");
+    reopened.recompute();
+    assert!(near(placed(&reopened, "R2"), [45.0, 15.0, 1.6]));
+    assert_eq!(reopened.component_bodies(component).len(), whole - 1);
+    // Opened again with the file unchanged: nothing read, nothing left out.
+    let reply = run(
+        &mut reopened,
+        json!({"cmd": "update_links", "base": base(&dir)}),
+    );
+    assert_eq!(reply["layers_left_out"], json!([]), "{reply}");
+    assert!(layer_lines(&reply).is_empty(), "{reply}");
+}
+
+/// The markings board (mitcad#3192, `core/pcb/testdata/markings.kicad_pcb`):
+/// with the silkscreen, the artwork on each side's solder mask is a body
+/// of its own in its own look beside the silkscreen's, the two logos that
+/// are only artwork on the mask make no components (R1, whose model is
+/// missing, keeps its box), and all of it holds on Update Link (the file
+/// changed) and on reopening.
+#[test]
+fn the_solder_mask_s_artwork_and_no_logo_components_hold_on_update_and_reopening() {
+    let dir = mitcad_model::testing::unique_temp_dir("board-markings");
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("markings.kicad_pcb");
+    std::fs::write(&file, mitcad_pcb::MARKINGS_BOARD).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "insert_board", "path": "markings.kicad_pcb", "base": base(&dir),
+               "silkscreen": true}),
+    );
+    let names: Vec<&str> = reply["components"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["R1"], "{reply}");
+    assert_eq!(reply["boxes"], 1, "{reply}");
+    assert_eq!(reply["layers_left_out"], json!([]), "{reply}");
+    assert!(!reply["messages"].to_string().contains("LOGO"), "{reply}");
+    let layers = |doc: &Document<MockKernel>| -> Vec<(String, Value)> {
+        let bodies = query(doc, json!({"query": "bodies"}));
+        bodies
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|b| {
+                let name = b["name"].as_str()?;
+                (name.starts_with("Silkscreen") || name.starts_with("Mask"))
+                    .then(|| (name.to_owned(), b["appearance"].clone()))
+            })
+            .collect()
+    };
+    let expected: Vec<(String, Value)> = [
+        ("Silkscreen top", "paint_white"),
+        ("Silkscreen bottom", "paint_white"),
+        ("Mask openings top", "gold_polished"),
+        ("Mask openings bottom", "gold_polished"),
+    ]
+    .into_iter()
+    .map(|(n, a)| (n.to_owned(), json!(a)))
+    .collect();
+    let no_logos = |doc: &Document<MockKernel>| {
+        let a = doc.assembly();
+        a.components.iter().all(|c| !c.name.starts_with("LOGO"))
+            && a.components.iter().any(|c| c.name == "R1")
+    };
+    assert_eq!(layers(&doc), expected);
+    assert!(no_logos(&doc));
+    // The file changed (R1 moved): read again, the same markings.
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(&file, text.replacen("(at 30 10)", "(at 31 10)", 1)).unwrap();
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "update_link", "component": "markings", "base": base(&dir)}),
+    );
+    assert_eq!(reply["updated"].as_array().unwrap().len(), 1, "{reply}");
+    assert!(near(placed(&doc, "R1"), [31.0, -10.0, 1.6]));
+    assert_eq!(layers(&doc), expected);
+    assert!(no_logos(&doc));
+    // Saved and opened again, its links followed, then evaluated.
+    let saved = dir.join("holder.mitcad");
+    doc.save_file(&saved, FileFormat::Auto).unwrap();
+    let text = std::fs::read_to_string(&saved).unwrap();
+    let mut again = Document::from_json_at(&text, &saved, MockKernel::default()).unwrap();
+    again.update_links(Some(&dir)).unwrap();
+    again.recompute();
+    assert_eq!(layers(&again), expected);
+    assert!(no_logos(&again));
 }

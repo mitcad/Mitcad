@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
+#include <exception>
 #include <set>
 #include <stdexcept>
 #include <string>
@@ -20,6 +21,7 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <Bnd_Box.hxx>
+#include <BRepClass3d.hxx>
 #include <BRepClass3d_SolidClassifier.hxx>
 #include <BRepClass_FaceClassifier.hxx>
 #include <BRepExtrema_DistShapeShape.hxx>
@@ -47,6 +49,7 @@
 
 #include "face_select.hpp"
 #include "history.hpp"
+#include "mitcad/geometry/cancel.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry::detail {
@@ -743,6 +746,131 @@ std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector
   }
   if (solid_count(result->occt()) != solid_count(whole)) {
     throw DraftRefused("draft failed; the features the drafted faces run into would come apart from the body");
+  }
+  return result;
+}
+
+namespace {
+
+// A solid of the shell, its material inside the shell (an inner shell of a
+// solid faces the other way).
+TopoDS_Shape solid_of(const TopoDS_Shape& shell) {
+  BRep_Builder builder;
+  TopoDS_Solid solid;
+  builder.MakeSolid(solid);
+  builder.Add(solid, shell);
+  if (region_volume(solid) < 0.0) {
+    builder.MakeSolid(solid);
+    builder.Add(solid, shell.Reversed());
+  }
+  return solid;
+}
+
+// The closed hollows of the shape's solids (their shells other than the
+// outer one), each as a solid of its own.
+std::vector<TopoDS_Shape> hollows_of(const TopoDS_Shape& shape) {
+  std::vector<TopoDS_Shape> hollows;
+  for (TopExp_Explorer s(shape, TopAbs_SOLID); s.More(); s.Next()) {
+    const TopoDS_Solid& solid = TopoDS::Solid(s.Current());
+    const TopoDS_Shell outer = BRepClass3d::OuterShell(solid);
+    for (TopoDS_Iterator it(solid); it.More(); it.Next()) {
+      if (it.Value().ShapeType() == TopAbs_SHELL && !it.Value().IsSame(outer)) {
+        hollows.push_back(solid_of(it.Value()));
+      }
+    }
+  }
+  return hollows;
+}
+
+// The shape's solids with their outer shells only.
+TopoDS_Shape outer_solids(const TopoDS_Shape& shape) {
+  BRep_Builder builder;
+  TopoDS_Compound compound;
+  builder.MakeCompound(compound);
+  for (TopExp_Explorer s(shape, TopAbs_SOLID); s.More(); s.Next()) {
+    builder.Add(compound, solid_of(BRepClass3d::OuterShell(TopoDS::Solid(s.Current()))));
+  }
+  return compound;
+}
+
+// Whether some hollow reaches out of `outer` (more than a sliver of its
+// volume lies outside it). False where the boolean fails.
+bool reaches_out(const std::vector<TopoDS_Shape>& hollows, const TopoDS_Shape& outer) {
+  for (const TopoDS_Shape& hollow : hollows) {
+    BRepAlgoAPI_Cut outside;
+    run_boolean(outside, hollow, outer);
+    if (!outside.IsDone() || outside.HasErrors()) {
+      continue;
+    }
+    const double slack = 1.0e-6 * std::max(1.0, std::abs(precise_volume(hollow)));
+    if (solid_count(outside.Shape()) > 0 && precise_volume(outside.Shape()) > slack) {
+      return true;
+    }
+  }
+  return false;
+}
+
+const char* const kIntoHollow =
+    "draft failed; at this angle the drafted faces would cut through the body's wall into its closed hollow "
+    "inside";
+
+} // namespace
+
+ShapePtr draft_keeping_hollows(const Shape& body, const std::vector<int>& faces, const DraftOf& draft) {
+  const std::vector<TopoDS_Shape> hollows = hollows_of(body.occt());
+  if (hollows.empty()) {
+    return draft(body, faces);
+  }
+  ShapePtr result;
+  try {
+    result = draft(body, faces);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::runtime_error&) {
+    const std::exception_ptr failure = std::current_exception();
+    // The body without its hollows, drafted alike: where the hollows reach
+    // out of it, that is why the draft fails.
+    const TopoDS_Shape outer = outer_solids(body.occt());
+    ShapeMap outer_faces;
+    TopExp::MapShapes(outer, TopAbs_FACE, outer_faces);
+    std::vector<Shape::NamedFace> named;
+    for (int i = 0; i < body.face_count(); ++i) {
+      if (outer_faces.Contains(body.face(i))) {
+        named.push_back({body.face(i), body.face_names(i)});
+      }
+    }
+    const Shape plain(outer, named);
+    std::vector<int> own;
+    for (const int f : faces) {
+      const int index = plain.face_index(body.face(f));
+      if (index < 0) {
+        // A drafted face of a hollow: the outer shell alone does not tell.
+        std::rethrow_exception(failure);
+      }
+      own.push_back(index);
+    }
+    ShapePtr drafted_outer;
+    try {
+      drafted_outer = draft(plain, own);
+    } catch (const Cancelled&) {
+      throw;
+    } catch (const std::invalid_argument&) {
+      // Refused in words (a side that narrows to a point): so is the body.
+      throw;
+    } catch (const std::exception&) {
+      std::rethrow_exception(failure);
+    }
+    if (reaches_out(hollows, drafted_outer->occt())) {
+      draft_trace("a closed hollow reaches out of the drafted outer shell");
+      throw std::invalid_argument(kIntoHollow);
+    }
+    std::rethrow_exception(failure);
+  }
+  // A draft that succeeded leaves the hollows as they were: its outer shell
+  // must still hold them.
+  if (reaches_out(hollows_of(result->occt()), outer_solids(result->occt()))) {
+    draft_trace("a closed hollow reaches out of the drafted outer shell");
+    throw std::invalid_argument(kIntoHollow);
   }
   return result;
 }

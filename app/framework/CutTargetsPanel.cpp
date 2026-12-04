@@ -474,6 +474,9 @@ void CutTargetsPanel::rebuild() {
     // The extrusion's own component with several occurrences (mitcad#769):
     // cut in its definition, so every occurrence changes.
     const QString note = row.value(QStringLiteral("note")).toString();
+    // Why a cut with walls square to the sheet cuts the tool's own walls in
+    // this row's bodies (mitcad#3176).
+    const QString walls = row.value(QStringLiteral("walls")).toString();
     const bool eligible = row.value(QStringLiteral("eligible")).toBool();
     const bool intersects = row.value(QStringLiteral("intersects")).toBool();
     const bool hidden = row.value(QStringLiteral("hidden")).toBool(); // mitcad#475
@@ -493,7 +496,8 @@ void CutTargetsPanel::rebuild() {
     // The reason and the note in full under the name, wrapped (mitcad#1789).
     if (!reason.isEmpty()) { text += QLatin1Char('\n') + modelMessage(reason); }
     if (!note.isEmpty()) { text += QLatin1Char('\n') + modelMessage(note); }
-    m_wraps = m_wraps || !reason.isEmpty() || !note.isEmpty();
+    if (!walls.isEmpty()) { text += QLatin1Char('\n') + modelMessage(walls); }
+    m_wraps = m_wraps || !reason.isEmpty() || !note.isEmpty() || !walls.isEmpty();
     auto* item = new QTreeWidgetItem(m_tree, {text});
     // In words (mitcad#1741): the component's and the occurrences' ids are
     // the row's data.
@@ -501,7 +505,7 @@ void CutTargetsPanel::rebuild() {
     item->setData(0, kTargetRole, identity(row));
     item->setData(0, kBodiesRole, row.value(QStringLiteral("bodies")).toArray());
     item->setData(0, kMovesRole, moves);
-    item->setData(0, kWrapRole, !reason.isEmpty() || !note.isEmpty());
+    item->setData(0, kWrapRole, !reason.isEmpty() || !note.isEmpty() || !walls.isEmpty());
     item->setData(0, NativeControlIdentifierRole, QStringLiteral("cut_target_") + component + QLatin1Char('@') + path);
     item->setFlags(Qt::ItemIsSelectable | Qt::ItemIsUserCheckable |
                    (m_current && (eligible || moves) ? Qt::ItemIsEnabled : Qt::NoItemFlags));
@@ -530,6 +534,9 @@ void CutTargetsPanel::rebuild() {
       qDebug().noquote() << QStringLiteral("Cut body %1@%2 tooltip: %3").arg(uid, path, child->toolTip(0));
     }
     item->setExpanded(expanded.contains(item->data(0, NativeControlIdentifierRole).toString()));
+    if (!walls.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Cut target %1@%2 walls: %3").arg(component, path, walls);
+    }
     qDebug().noquote() << QStringLiteral("Cut target %1@%2: %3, %4, %5%6%7")
         .arg(component, path, eligible ? QStringLiteral("eligible") : machinable ? QStringLiteral("machinable here") : moves ? QStringLiteral("moves through joints")
                                                                             : QStringLiteral("unavailable"),

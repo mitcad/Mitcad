@@ -22,11 +22,20 @@
 //! third-party materials first. Five common ones are also built-in
 //! materials, their values read from here (mitcad#1706,
 //! `crate::material::BUILT_IN_WOODS`).
+//!
+//! The thermal conductivities of both parts are MitCad's own data too
+//! (mitcad#3333, `core/model/data/thermal_conductivity.json`, MIT), by
+//! entry id, each from a public source; an entry none gives a value for is
+//! listed there as missing and has none.
 
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
+
+use serde::Deserialize;
 
 use crate::material::Material;
 use crate::material_exchange::{self, FileFormat, MaterialRow};
+use crate::material_units::{Quantity, parse_unit};
 
 /// The dataset as the exchange format writes it, in its own units.
 const DATA: &str = include_str!("../../../third_party/material-properties/materials.json");
@@ -54,9 +63,11 @@ pub fn sources() -> [(&'static str, &'static str); 2] {
 
 /// The dataset's materials, each with its entry id (`aluminum/2014/t6`,
 /// `wood/oak`), in its order (the third-party ones, then the woods and
-/// panels), in the model's units.
+/// panels), in the model's units, with MitCad's thermal conductivities
+/// (mitcad#3333, [`conductivities`]).
 pub fn entries() -> &'static [MaterialRow] {
     static ENTRIES: LazyLock<Vec<MaterialRow>> = LazyLock::new(|| {
+        let values = conductivities();
         [DATA, WOOD_DATA]
             .into_iter()
             .flat_map(|text| {
@@ -64,9 +75,64 @@ pub fn entries() -> &'static [MaterialRow] {
                     .map(|read| read.rows)
                     .unwrap_or_default()
             })
+            .map(|mut row| {
+                if row.properties.thermal_conductivity.is_none() {
+                    row.properties.thermal_conductivity =
+                        row.id.as_deref().and_then(|id| values.get(id)).copied();
+                }
+                row
+            })
             .collect()
     });
     &ENTRIES
+}
+
+/// MitCad's thermal conductivities of the dataset's entries (mitcad#3333,
+/// `core/model/data/thermal_conductivity.json`, MIT): the third-party
+/// dataset gives none, so they are kept beside it, by entry id, each from a
+/// public source (`docs/material-files.md`, "Thermal conductivities"). An
+/// entry no public source gives a value for is listed as missing there and
+/// has none.
+const CONDUCTIVITY_DATA: &str = include_str!("../data/thermal_conductivity.json");
+
+/// The conductivities file as it is written.
+#[derive(Deserialize)]
+struct ConductivityFile {
+    /// The values' unit, as the materials files write it (`W/(m*K)`).
+    unit: String,
+    /// The values by entry id, in `unit`.
+    values: BTreeMap<String, f64>,
+    /// The entries no public source gives a value for.
+    #[serde(default)]
+    missing: Vec<String>,
+}
+
+fn conductivity_file() -> Option<ConductivityFile> {
+    serde_json::from_str(CONDUCTIVITY_DATA).ok()
+}
+
+/// The dataset entries' thermal conductivities by entry id, W/(m·K) (the
+/// model's unit): those a public source gives.
+pub fn conductivities() -> &'static BTreeMap<String, f64> {
+    static VALUES: LazyLock<BTreeMap<String, f64>> = LazyLock::new(|| {
+        let Some(file) = conductivity_file() else {
+            return BTreeMap::new();
+        };
+        let Some(unit) = parse_unit(Quantity::Conductivity, &file.unit) else {
+            return BTreeMap::new();
+        };
+        file.values
+            .into_iter()
+            .map(|(id, value)| (id, unit.to_model(value)))
+            .collect()
+    });
+    &VALUES
+}
+
+/// The dataset entries no public source gives a thermal conductivity for
+/// (mitcad#3333): listed, not guessed.
+pub fn conductivities_missing() -> Vec<String> {
+    conductivity_file().map(|f| f.missing).unwrap_or_default()
 }
 
 /// An entry by its id.
@@ -204,6 +270,47 @@ mod tests {
         assert_eq!(
             (reference.material.as_deref(), reference.grade.as_deref()),
             (Some("PLA"), Some("Default"))
+        );
+    }
+
+    /// mitcad#3333: every entry of the dataset either has its thermal
+    /// conductivity from MitCad's file or is listed there as missing, never
+    /// both; the file names no entry the dataset lacks.
+    #[test]
+    fn every_entry_has_its_conductivity_or_is_listed_as_missing() {
+        let file = conductivity_file().expect("the conductivities file reads");
+        assert_eq!(file.unit, "W/(m*K)");
+        let missing = conductivities_missing();
+        assert_eq!(missing.len(), file.missing.len());
+        for id in file.values.keys().chain(&missing) {
+            assert!(entry(id).is_some(), "{id} is no dataset entry");
+        }
+        for row in entries() {
+            let id = row.id.as_deref().unwrap();
+            let listed = missing.iter().any(|m| m == id);
+            match row.properties.thermal_conductivity {
+                Some(value) => {
+                    assert!(!listed, "{id} has a value and is listed as missing");
+                    assert!(value > 0.0 && value < 500.0, "{id}: {value}");
+                    assert_eq!(conductivities().get(id), Some(&value), "{id}");
+                    row.material("x")
+                        .check()
+                        .unwrap_or_else(|e| panic!("{id}: {e}"));
+                }
+                None => assert!(listed, "{id} has no value and is not listed as missing"),
+            }
+        }
+        // A few values as the file gives them, in the model's unit.
+        let value = |id: &str| entry(id).unwrap().properties.thermal_conductivity;
+        assert_eq!(value("aluminum/6061/t6"), Some(167.0));
+        assert_eq!(value("titanium/ti-6al-4v/grade_5"), Some(6.7));
+        // A material made from an entry takes it.
+        assert_eq!(
+            material("aluminum/6061/t6")
+                .unwrap()
+                .properties
+                .thermal_conductivity,
+            Some(167.0)
         );
     }
 

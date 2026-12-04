@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MIT
+# The selection kept across constraint commands (mitcad#3232, GitHub
+# mitcad/Mitcad#844). The wrapper replaces ENTER_SKETCH with the frontend's
+# ordinary timeline activation on the fixture's Sketch1
+# (sketch-keep-selection.json): a nearly vertical line A (mid (11, -10))
+# with an arc beside its top end (its top at (22, 10)), two nearly
+# vertical lines B (mid (-25, -15)) and C (mid (-13, -15)), and two slanted
+# lines E from (-28, 18) to (-20, 20) and F from (-16, 20) to (-6, 22).
+# The clicks stay within x -30..30 mm, y -25..25 mm.
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+
+# 1. One selection of line A through Horizontal/Vertical (Shift+V),
+# Construction (X) and Tangent (Shift+T), which takes it as its first pick:
+# one click on the arc adds the Tangent, and A is selected again after it.
+mark
+sketch-click 11 -10
+expect-selection 1 0
+mark
+key shift+v
+wait-log '^Added constraint vertical .* on c\d+$'
+expect-selection 1 0
+mark
+key x
+wait-log '^Construction on: \["c\d+"\]$'
+expect-selection 1 0
+mark
+key shift+t
+wait-log '^Sketch tool Tangent$'
+wait-log '^Tangent takes the selection as its picks: c\d+$'
+expect-selection 0 0
+sketch-click 22 10
+wait-log '^Added constraint tangent '
+wait-log '^Tangent gives back the selection: c\d+$'
+wait-log '^Sketch tool ended: Tangent$'
+expect-selection 1 0
+# Still the line, for another command: Construction off.
+mark
+key x
+wait-log '^Construction off: \["c\d+"\]$'
+expect-selection 1 0
+# Tangent again on the selection it kept: as before, the tool starts with
+# no picks for the next pair, and the selection is cleared.
+mark
+key shift+t
+wait-log '^Tangent again on the selection it kept: the tool starts with no picks$'
+wait-log '^Sketch tool Tangent$'
+wait-idle
+expect-selection 0 0
+expect-no-log 'takes the selection as its picks'
+expect-no-log '^Added constraint '
+mark
+key Escape
+wait-log '^Sketch tool ended: Tangent$'
+
+# 2. Two lines selected: Horizontal/Vertical from the palette's or the
+# toolbar's command makes each vertical; both stay selected, in their
+# order (the selection does not change), and Construction takes both.
+mark
+sketch-click -25 -15
+expect-selection 1 0
+sketch-click -13 -15 ctrl
+expect-selection 2 0
+mark
+command sketch.constraint.horizontal_vertical
+wait-log '^Added constraint vertical .* on c\d+$'
+wait-idle
+expect-selection 2 0
+expect-no-log '^Selected: '
+expect-no-log '^Sketch tool Horizontal/Vertical$'
+mark
+key x
+wait-log '^Construction on: \["c\d+","c\d+"\]$'
+expect-selection 2 0
+# An unmodified click on empty sketch space (clear of the axes) clears it.
+sketch-click -5 8
+expect-selection 0 0
+
+# 3. Two curve ends selected, Coincident (Shift+C) joins them: the point
+# that remains is selected once.
+mark
+sketch-click -20 20
+expect-selection 1 0
+sketch-click -16 20 ctrl
+expect-selection 2 0
+mark
+key shift+c
+wait-log '^Merged points p\d+ into p\d+'
+wait-log '^Selected: 1 sketch point '
+expect-selection 1 0
+key Escape
+expect-selection 0 0
+
+# 4. Cancelled as before: Parallel takes line C as its first pick; Esc
+# drops the pick and does not select C again; a second Esc ends the tool.
+mark
+sketch-click -13 -15
+expect-selection 1 0
+mark
+key shift+p
+wait-log '^Parallel takes the selection as its picks: c\d+$'
+key Escape
+wait-idle
+expect-selection 0 0
+expect-no-log 'gives back the selection'
+mark
+key Escape
+wait-log '^Sketch tool ended: Parallel$'
+
+# 5. Click-first constraints repeat as before: Perpendicular with nothing
+# selected, F then C; the tool stays for the next pair and nothing is
+# selected.
+mark
+key shift+r
+wait-log '^Sketch tool Perpendicular$'
+sketch-click -8 21.65
+sketch-click -13 -15
+wait-log '^Added constraint perpendicular '
+wait-idle
+expect-no-log '^Sketch tool ended: Perpendicular$'
+expect-no-log 'gives back the selection'
+expect-selection 0 0
+screenshot '${MITCAD_TEST_WORK}/sketch-keep-selection.png'
+key Escape
+wait-log '^Sketch tool ended: Perpendicular$'
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -138,6 +138,10 @@ pub struct MaterialProperties {
     /// The coefficient of thermal expansion, µm/(m·°C).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thermal_expansion: Option<f64>,
+    /// The thermal conductivity, W/(m·K) (mitcad#3277: thermal
+    /// simulation studies need it).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thermal_conductivity: Option<f64>,
 }
 
 /// The group a material property is shown in.
@@ -177,7 +181,7 @@ pub struct PropertyDef {
 
 /// The material properties in the order they are shown (mitcad#1213):
 /// Mechanical, then Thermal.
-pub static PROPERTY_DEFS: [PropertyDef; 5] = [
+pub static PROPERTY_DEFS: [PropertyDef; 6] = [
     PropertyDef {
         key: "youngs_modulus",
         name: "Young's modulus",
@@ -208,6 +212,12 @@ pub static PROPERTY_DEFS: [PropertyDef; 5] = [
         group: PropertyGroup::Thermal,
         quantity: Quantity::Expansion,
     },
+    PropertyDef {
+        key: "thermal_conductivity",
+        name: "Thermal conductivity",
+        group: PropertyGroup::Thermal,
+        quantity: Quantity::Conductivity,
+    },
 ];
 
 /// A material property by its key.
@@ -237,6 +247,7 @@ impl MaterialProperties {
             "yield_strength" => self.yield_strength,
             "max_service_temperature" => self.max_service_temperature,
             "thermal_expansion" => self.thermal_expansion,
+            "thermal_conductivity" => self.thermal_conductivity,
             _ => None,
         }
     }
@@ -249,15 +260,17 @@ impl MaterialProperties {
             "yield_strength" => &mut self.yield_strength,
             "max_service_temperature" => &mut self.max_service_temperature,
             "thermal_expansion" => &mut self.thermal_expansion,
+            "thermal_conductivity" => &mut self.thermal_conductivity,
             _ => return false,
         };
         *slot = value;
         true
     }
 
-    /// Whether the values are valid: Young's modulus and the yield
-    /// strength above 0, Poisson's ratio above -1 and at most 0.5, the
-    /// service temperature above absolute zero, every value finite.
+    /// Whether the values are valid: Young's modulus, the yield strength
+    /// and the thermal conductivity above 0, Poisson's ratio above -1 and
+    /// at most 0.5, the service temperature above absolute zero, every
+    /// value finite.
     pub fn check(&self) -> Result<(), String> {
         for def in &PROPERTY_DEFS {
             let Some(value) = self.get(def.key) else {
@@ -277,7 +290,7 @@ pub fn check_property(def: &PropertyDef, value: f64) -> Result<(), String> {
         return Err(format!("{name} must be a number"));
     }
     match def.key {
-        "youngs_modulus" | "yield_strength" if value <= 0.0 => {
+        "youngs_modulus" | "yield_strength" | "thermal_conductivity" if value <= 0.0 => {
             Err(format!("{name} must be greater than zero, got {value}"))
         }
         "poissons_ratio" if value <= -1.0 || value > 0.5 => Err(format!(
@@ -321,6 +334,8 @@ pub struct PropertiesChange {
     pub max_service_temperature: Option<Option<f64>>,
     #[serde(default, deserialize_with = "some")]
     pub thermal_expansion: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "some")]
+    pub thermal_conductivity: Option<Option<f64>>,
 }
 
 impl PropertiesChange {
@@ -345,6 +360,7 @@ impl PropertiesChange {
             "yield_strength" => &mut self.yield_strength,
             "max_service_temperature" => &mut self.max_service_temperature,
             "thermal_expansion" => &mut self.thermal_expansion,
+            "thermal_conductivity" => &mut self.thermal_conductivity,
             _ => return false,
         };
         *slot = change;
@@ -359,6 +375,7 @@ impl PropertiesChange {
             "yield_strength" => self.yield_strength,
             "max_service_temperature" => self.max_service_temperature,
             "thermal_expansion" => self.thermal_expansion,
+            "thermal_conductivity" => self.thermal_conductivity,
             _ => None,
         }
     }

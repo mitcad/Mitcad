@@ -245,6 +245,7 @@ impl DocState {
                     feature: features[k],
                     name: frame.to_owned(),
                 },
+                direction: None,
                 frame_override: None,
             };
             let mut def = joint.def.clone();

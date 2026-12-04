@@ -163,6 +163,7 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("sketch.set_dimension", Model),
     ("sketch.set_driven", Model),
     ("sketch.set_signed", Model),
+    ("sketch.set_diameter", Model),
     ("sketch.remove", Model),
     ("sketch.set_construction", Model),
     ("sketch.set_centerline", Model),
@@ -664,6 +665,21 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("add_casework", Model),
     // A copy of a CAM operation right after it (mitcad#3019).
     ("cam_operation_duplicate", Model),
+    // A component's chosen color (`components.rs`, mitcad#3134).
+    ("set_component_color", Model),
+    // Section hatching per body on a drawing sheet (mitcad#3135,
+    // `drawing_hatches.rs`).
+    ("edit_drawing_hatch", Model),
+    // The order a sheet's bends are made in (mitcad#3124).
+    ("set_bend_order", Model),
+    // A drawing sheet moved to another place, its tab dragged (mitcad#3187).
+    ("move_drawing_sheet", Model),
+    // The design's decimals of masses, areas and volumes (mitcad#3189).
+    ("set_physical_decimals", Model),
+    // A Reference Faces' or Reference Edges' link to its sources
+    // (mitcad#3200, `reference_links.rs`).
+    ("detach_reference", Model),
+    ("link_reference", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1051,6 +1067,31 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("cam_edge_chain", Model),
     // A Kerf Cuts feature's layout (mitcad/Mitcad#964).
     ("kerf_cuts", Model),
+    // A sketch curve's ends in space, for Blend Curve's picks (mitcad#3116).
+    ("sketch_curve_ends", Model),
+    // The body under a point of a drawing's view and its hatching
+    // (mitcad#3135, `drawing_hatches.rs`).
+    ("drawing_hatch", Model),
+    // The bodies placed near one placed body (mitcad#3114).
+    ("surrounding_bodies", Model),
+    // Shipped bend tables and a bend table's CSV text (mitcad#3122).
+    ("sheet_bend_table", Model),
+    // Check Geometry (mitcad#3113).
+    ("check_geometry", Model),
+    // Where Used of a parameter (mitcad#3112).
+    ("parameter_uses", Model),
+    // A thread size's undercut from the public tables (mitcad#3137).
+    ("thread_undercut", Model),
+    // A sheet's bend table in the bends' order (mitcad#3124).
+    ("bend_table", Model),
+    // The design's decimals of masses, areas and volumes (mitcad#3189).
+    ("physical_decimals", Model),
+    // The sheet a Contour Roll's profile would join (mitcad#3216).
+    ("contour_roll_join", Model),
+    // A mesh body's triangles by number or nearest a point (mitcad#3366).
+    ("mesh_triangles", Model),
+    // Every parameter's references with their model paths (mitcad#3255).
+    ("parameter_locations", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

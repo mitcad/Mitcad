@@ -1,0 +1,14 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The design tools/ui-scripts/sketch-curved-face-edges.mitcad-ui saved (mitcad#3324), opened: Sketch3's points p1 and p3 held on the cylinder's projected top arc, p2 on its projected straight edge at 0 degrees (x = -6.981); Sketch4's p1 on the cone's projected top arc and p2 on its straight edge, every projection following its edge."},
+  {"expect":{"query":{"query":"sketch","uid":"F5"},"result":{"warnings":[],
+    "entities":[{"id":"p1","at":[-2,40]},{"id":"p2","at":[-6.981317007977318,20]},{"id":"p3","at":[6,40]},{},{},{},{},{}]}}},
+  {"expect":{"query":{"query":"sketch","uid":"F6"},"result":{"warnings":[]}}},
+  {"comment":"The cylinder made 25 in radius (Sketch1's width d1) and 50 long (its height d2): the arc is at y = 50, the straight edge at x = -25 * 20 degrees; the points follow."},
+  {"cmd":"set_parameter","name":"d1","value":25},
+  {"cmd":"set_parameter","name":"d2","value":50},
+  {"expect":{"feature":"Sketch3","status":"ok"}},
+  {"expect":{"query":{"query":"sketch","uid":"F5"},"tolerance":1e-6,"result":{"warnings":[],"surface":{"radius":25},
+    "entities":[{"id":"p1","at":[-2,50]},{"id":"p2","at":[-8.726646259971648,20]},{"id":"p3","at":[6,50]},{},{},{},{},{}]}}},
+  {"expect":{"query":{"query":"sketch","uid":"F6"},"result":{"warnings":[]}}}
+]

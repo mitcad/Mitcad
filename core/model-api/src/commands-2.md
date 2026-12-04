@@ -2864,7 +2864,9 @@ Tests: `core/model-tests/assembly/src/reparent_tests.rs`, `cli.reparent_occurren
 `cli.reparent_occurrence_reopened` (real geometry, undo/redo, save/reopen,
 a joint that goes to the root with its occurrence), `app.unit` (the
 picker), `tools/ui-move-test.sh`, `tools/ui-move-occurrence-group-test.sh` (two selected
-occurrences of a rigid group joined to a shaft, mitcad#1847).
+occurrences of a rigid group joined to a shaft, mitcad#1847), `tools/ui-browser-reparent-test.sh`
+(the Browser's drag onto a parent's row, mitcad#3194, which asks the query
+and runs the command as Move to Component does).
 
 ## Autoselect profile groups
 
@@ -3046,7 +3048,11 @@ of the body, it uses the body's rules, and its regions are added to that
 panel's material through the thickness (one union, so the regions must
 touch or overlap the panel; touching several coplanar panels is refused).
 The added material has no panel identity of its own: its sketch curves are
-the panel's boundaries (lineage), as a coplanar join leaves no seam.
+the panel's boundaries (lineage), as a coplanar join leaves no seam. A face
+in no panel's plane joins by a bend with `bend_edges`, and a Face's
+material may lie on either side of its sketch plane or both
+(`thickness_side`): [Face options: thickness side and Bend
+Edges](commands.md#face-options-thickness-side-and-bend-edges-mitcad3128).
 
 ```json
 {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F2","body":"F3.b0",
@@ -3087,11 +3093,17 @@ contour corner), each planar chart's new outline is read from the result's
 faces on its front surface, the material it lost is removed from the domains as
 `sheet_cut` removes regions (new curves are generated curves of the feature,
 `F<feature>/g<k>`), and the rebuilt sheet must have the result's volume, area
-and centre of mass; the body then stays a valid sheet. Otherwise (material
-added, a bend changed, walls not normal to the material, faces on the surfaces
-broken by a dressup) the sheet is invalidated with that reason (`ordinary
-modelling replaced this body and the sheet-domain adapter could not re-derive
-its material: …`). An ordinary fillet or chamfer the domains cannot hold (a
+and centre of mass; the body then stays a valid sheet. Material it added in
+a panel's plane, through the thickness with walls normal to it and touching
+the panel's material (an Extrude Join of a sketch on the sheet's face by its
+thickness into it) is united with that panel, and its edges on the Extrude's
+profile curves keep those sketch curves' identities (mitcad#3117, [Extend and
+Joins that stay sheet](commands.md#extend-and-joins-that-stay-sheet-mitcad3117)).
+Otherwise (material added outside a panel's plane or thickness or touching no
+panel, a bend changed, walls not normal to the material, faces on the
+surfaces broken by a dressup) the sheet is invalidated with that reason
+(`ordinary modelling replaced this body and the sheet-domain adapter could
+not re-derive its material: …`). An ordinary fillet or chamfer the domains cannot hold (a
 countersink at a hole's edge, a rounded surface edge) is instead kept as a
 `change` overlay of the sheet (`sheet_state.overlays`: `{"feature", "type":
 "change", "placement", "removed"}`): every later sheet feature rebuilds the
@@ -4318,6 +4330,8 @@ The JSON file has the number of written bends and a `rows` array whose
 `bend` preserves the Flat Pattern's `{feature, slot}` id. CSV uses
 `feature:slot` for that id. Its text fields are quoted and a leading
 apostrophe protects names that a spreadsheet could read as formulas.
+Since mitcad#3124 the rows come in the sheet's bend order and the last
+column, `order`, is the bend's number in it (commands.md, "Bend Order").
 The result gives `path`, `body`, `format`, `reference_side`, `bends` (the
 number of distinct written bends) and `rows` (the number of line pieces).
 This is a file IO command.
@@ -4641,6 +4655,22 @@ dimension or a point is made from it. The answer is an array:
 - Visibility is the model's (the body and every occurrence on its path
   shown, as the `instances` query's `visible`); Hide Above Sketch only cuts
   what the view draws, so the edges in the plane stay in the answer.
+- A sketch on a cylindrical or conical face (mitcad#3324,
+  [Sketches on cylindrical and conical faces](commands.md#sketches-on-cylindrical-and-conical-faces)):
+  its face is its plane. An edge counts when its points (a line's ends
+  and seven points between them, 25 points of another curve) lie on the
+  face's (unbounded) surface within 1e-5 of the body's size, a vertex
+  when its point does; each is its development, as `sketch.project`
+  makes it (an end circle of a cylinder a line once around it). A body
+  whose enclosing box, as a ball about its middle, stays off the surface
+  is skipped. Out of the plane the others are developed as well, an edge
+  across the face, whose development has no length, as `kind` `point`;
+  `path` holds the sketch points of the face's points nearest to theirs
+  with their heights above the face along its outward normal there (a
+  line's nine points), `height` that of its middle point. An edge or
+  vertex with a point on a cylinder's axis has no development and is
+  left out. The key (`plane_geometry_key`) also follows the face's size
+  and place.
 
 ### Out of the plane
 
@@ -6223,7 +6253,8 @@ kg/m³ or % or a text with its unit):
   `{width, height}` is the actual size: the section lies on XY centred at
   the origin, `width` (W) along X and `height` (T, the thickness) along Y;
   `L` runs along +Z. `nominal` `{width, height}` is the nominal size (at
-  20 % moisture). `material` `{species, finish, grade, density, moisture,
+  20 % moisture), with an optional `name`, the nominal size it is sold by
+  (`2x4`, mitcad#3210), which the cut list carries. `material` `{species, finish, grade, density, moisture,
   product}`: `species` `spruce`, `pine`, ...; `finish` `sawn`, `planed` or
   `dimensioned`; `grade` (`""` or `C24`, ...) the default grade;
   `density` kg/m³; `moisture` %. `availability` `standard` or
@@ -6745,7 +6776,9 @@ The cuts are kept in the members' derived parts, in `cuts` (beside
   (`{running_metres, volume, mass}` over the timber rows), and every row
   adds `kind` (`timber` or null), `material` (`{species, finish, grade,
   density}`, the grade the part's own), `nominal` and `section`
-  (`{width, height}`, mm), `availability`, `running_metres` (length ×
+  (`{width, height}`, mm; `nominal` adds `name`, the nominal size the
+  member is sold by, when its part's `nominal` has one: lumber's `2x4`,
+  mitcad#3210), `availability`, `running_metres` (length ×
   quantity / 1000) and `volume` (m³, the section's area × length ×
   quantity; the area W × T, a profiled board's `board.area`). A timber
   row's `mass` (each) is the density × the area × length.
@@ -7489,6 +7522,11 @@ straight part of line `i` (slot `i`, its curves `g<50+100i>` to
 and `i+1`. Refused: curves that are not lines or do not join, lines in one
 line, and a line not longer than the setbacks of its bends.
 
+The Contour Flange command makes it when no edge is picked; on an edge of
+an existing sheet the same section is a `sheet_contour_flange` on that
+sheet ([Contour Flange on an edge](commands.md#contour-flange-on-an-edge-mitcad3127),
+mitcad#3127).
+
 ### Convert to Sheet Metal
 
 ```json
@@ -8137,8 +8175,18 @@ solid body** of planar faces (`features/mesh_convert/faceted.rs`):
   out) is Faceted solid's only: an analytic definition with one is
   refused. The application's panel starts with 0.01 mm and 0.5 degrees.
 - **Weld:** vertices within `tolerance` of a vertex kept before them are
-  that vertex (the nearest; the first stays where it is). Triangles that
-  welding made degenerate are left out.
+  that vertex (the nearest; the first stays where it is); vertices at the
+  same point always weld alike. Triangles that welding made degenerate
+  are left out. Where that would leave an edge on other than two
+  triangles in a mesh whose every edge is on two as it is (close corners
+  that no edge joins, as a fine tessellation has them), the mesh keeps its
+  topology instead (mitcad#3339): only edges no longer than `tolerance`
+  collapse, shortest first, each while its two corners have no neighbour
+  in common but the third corners of the two triangles on it (so every
+  edge stays on two triangles), no triangle turns over, and every vertex
+  stays within `tolerance` of the one it welded into. `tolerance` is then
+  the most a vertex moves. A mesh that is open or not manifold before
+  welding keeps the nearest-vertex weld and its counts below.
 - **Duplicates** (mitcad#3085): of triangles on the same three welded
   vertices one stays, either way round (a triangle written twice). Where
   such a triangle that the file has both ways round makes an edge of
@@ -9137,7 +9185,7 @@ face's triangles hid short pieces of it, drawing the outer contour broken
 | `section` | none | a section view: `{"analysis": "<Section Analysis>"}` (where it cuts) or `{"origin": [x,y,z], "normal": [x,y,z]}`; what lies on the normal's side goes, the view looks against the normal |
 | `hidden_lines` | false | hidden edges dashed (not in the isometric and section views) |
 | `tangent_edges` | false | edges between faces that meet smoothly, thin |
-| `dimensions` | true | the width and height of each orthographic view, and one callout per hole size (`4x Ø6.6 THRU`, `CBORE Ø11 DEPTH 6.8`, a tapped hole by its thread) |
+| `dimensions` | true | the width and height of each orthographic view, and one callout per hole size (`4x Ø6.6 THRU`, `CBORE Ø11 DEPTH 6.8`, a tapped hole by its thread; a thread along part of the wall with its own depth and the drill's size and depth on the line below, `M6x1 10` then `Ø4.92 15`, mitcad#3310) |
 | `sketch_dimensions` | false | the distances, lengths, radii and diameters of the sketches whose plane faces a view square on, in that view |
 | `hole_table` | true | the holes each view shows end on, tagged per view (`A1`, `A2`, … `B1`), with X and Y from the view's lower left corner, size, depth and thread |
 | `units` | the design's length unit | the unit of the values (`mm`, `in`, …), and of a DXF file's coordinates: the sheet in that unit of paper (mitcad#1408, [DXF units](commands.md#the-length-unit-of-dxf-exports-mitcad1408)); with `drawing` only the DXF file's unit (each sheet's own, else the design's, when left out) |
@@ -13800,7 +13848,7 @@ gone`.
 | Command | Fields | Result |
 |---|---|---|
 | `add_drawing_annotation` | `drawing`, `view`, `type` (below), `picks` (picks or sheet points), `along`, `at` (a sheet point: a dimension's line and text there, a leader's text, a symbol), `format`, `tolerance`, `text`, `letter`, `frame`, `finish`, `weld` (a weld symbol's, mitcad#2350), `series`, `terminator` (a datum label's, mitcad#1296); a text note: `"type": "text"`, `sheet` (0), `at`, `text`, `height` (3.5 mm) | `annotation` (its id), `annotations` (all of a series); undo step `Add dimension 3 to Drawing1`, `Add note 4 to Drawing1`, `Add 2 dimensions to Drawing1` |
-| `edit_drawing_annotation` | `drawing`, `annotation`, and what changes: `move` (`[dx, dy]`, a drag on the sheet), `slide` (`[dx, dy]`, a drag of a datum label's triangle or a frame's arrow: its tip slides along its pick, below; mitcad#1295), `at`, `picks` (drawn afresh), `along`, `format` (the fields that change; `null` back to the default), `tolerance` (`null`: none), `text`, `letter`, `frame`, `finish`, `weld`, `line_offset`, `text_offset` (`null`: the default); a text note's `text`, `at`, `move`, `height` | undo step `Move dimension 3 of Drawing1` (a move alone) or `Edit dimension 3 of Drawing1` |
+| `edit_drawing_annotation` | `drawing`, `annotation`, and what changes: `move` (`[dx, dy]`, a drag on the sheet), `slide` (`[dx, dy]`, a drag of a datum label's triangle, a frame's arrow, or a note's or a balloon's arrowhead: its tip slides along its pick, below; mitcad#1295, mitcad#3186), `at`, `picks` (drawn afresh), `along`, `format` (the fields that change; `null` back to the default), `tolerance` (`null`: none), `text`, `letter`, `frame`, `finish`, `weld`, `line_offset`, `text_offset` (`null`: the default); a text note's `text`, `at`, `move`, `height` | undo step `Move dimension 3 of Drawing1` (a move alone) or `Edit dimension 3 of Drawing1` |
 | `delete_drawing_annotation` | `drawing`, `annotation` or `annotations` | `deleted`; undo step `Delete annotation 3 of Drawing1` |
 
 | `type` | Picks | Shows |
@@ -13842,7 +13890,9 @@ and `tip_along` then that point's), the square or the frame keeping its
 along the edge's line past its ends instead (mitcad#1296, below), and
 one on a face over the face's plane. One undo step, `Move datum A of
 Drawing1` (a datum label moved is named by its letter; mitcad#1294);
-refused for the other annotations (tests:
+refused for the other annotations except a note and a balloon, whose
+text or circle stays (commands.md, *Moving a note's or a balloon's arrow*,
+mitcad#3186; tests:
 `core/model-drawing/src/annotate.rs`, a quarter along an edge made twice
 as long, the slide and its clamp, a frame's arrow, arcs, round faces;
 `drawing_annotation_tests.rs`, the slide, its undo and a longer edge in
@@ -14930,6 +14980,9 @@ recompute. One undo step, `Redefine Plane of Sketch1`.
   `parameters` (those made), `warnings` (the sketch's) and `frame` (the
   sketch's frame now, when it evaluated); `failed_features` names the
   later features the move breaks.
+- `origin` (mitcad#3204): the origin chosen on the plane, or `"plane"`;
+  the placement acts from it. See [A sketch's origin on its
+  plane](commands.md#a-sketchs-origin-on-its-plane-mitcad3204).
 - The `sketch` query's `frame` is the placed frame. Reorient Design turns
   the base frame and keeps the placement.
 
@@ -15592,8 +15645,10 @@ than 2.5 mm`. Curves tangent where they end together make no corner (a
 slot's joins): `curves` leaves them out, `a` and `b` are refused (`c1
 and c3 are tangent at p2: there is no corner to round`), as is such a
 point (`p2 is no corner: c1 and c3 are tangent there`). Circles,
-ellipses, elliptical arcs and splines are refused. Conics use the same
-corner selection with their exact offset intersections (mitcad#2255).
+ellipses and splines are refused. Conics use the same corner selection
+with their exact offset intersections (mitcad#2255), and so do elliptical
+arcs since mitcad#3233 (see Sketch Fillet at elliptical arcs in
+commands.md).
 
 ```json
 {"cmd": "sketch.fillet", "sketch": "F1", "a": "c5", "b": "c2", "radius": 2}

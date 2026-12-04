@@ -43,6 +43,10 @@ DrawingProjection project_view(const ShapeList& shapes, const DrawingView& view)
       bound.to = view.section_to;
       spec.section_bound = bound;
     }
+    // The shapes the section leaves whole (mitcad#3135).
+    for (const std::size_t i : view.uncut) {
+      spec.uncut.push_back(i);
+    }
   }
   spec.deflection = view.deflection;
   spec.quick_deviation = view.quick_deviation;
@@ -82,6 +86,8 @@ DrawingProjection project_view(const ShapeList& shapes, const DrawingView& view)
     for (const std::vector<geometry::Point2>& loop : drawn.cuts[face]) {
       DrawingLoop cut;
       cut.face = face;
+      // The shape the face is of (mitcad#3135).
+      cut.source = face < drawn.cut_sources.size() ? static_cast<std::int32_t>(drawn.cut_sources[face]) : -1;
       push_points(loop, cut.points);
       out.cuts.push_back(std::move(cut));
     }

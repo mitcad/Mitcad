@@ -18,3 +18,5 @@ mod face_extrude_tests;
 mod joint_motion_cut_tests;
 // A cut inserted from another design keeps to the copied design (mitcad#1667).
 mod inserted_cut_scope_tests;
+// Profile offsets of a solid Extrude and Revolve (mitcad#3211).
+mod profile_offset_tests;

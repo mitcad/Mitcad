@@ -134,6 +134,19 @@ ui_step "fit (F6)"                         ui_key F6
 ui_expect_log "Browser Root/Component1:2 at" "the browser lists Component1:2"
 ui_expect_log "Browser Root/Bodies/Body2 at" "and the root's Body2"
 ui_expect_log "Bodies shown: F2.b0, F3.b0, F4.b0 in O1, F4.b0 in O2, F4.b0 in O3" "the five bodies shown"
+# The Browser opens folded or expanded as its height takes the rows: each
+# component's own Origin folder (mitcad#3322) made this design's rows too
+# many for the test screen. So the same rows either way: folded by
+# Collapse All, then the root's Bodies folder opened for Body1 and Body2.
+ui_expect_log "Browser opened " "the Browser laid out the design's rows"
+ui_mark
+ui_step "right-click the root's row"       ui_click_logged "Browser Root" 3
+ui_step "choose Collapse All"              ui_menu_choose "Collapse All"
+ui_expect_new "Browser collapsed all" "the Browser folded"
+ui_mark
+ui_step "open the root's Bodies"           ui_click_logged "Browser arrow Root/Bodies"
+ui_expect_new "Browser Root/Bodies/Body2 at" "Body1 and Body2 in sight"
+ui_wait_idle
 
 echo "--- One occurrence among three"
 ui_mark

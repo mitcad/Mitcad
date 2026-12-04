@@ -1675,6 +1675,7 @@ pub(crate) fn compare_bodies<K: Kernel>(
             mitcad_faces: None,
             center_distance: None,
             box_distance: None,
+            stored: false,
             source: body.source.clone(),
             uid: None,
         };

@@ -24,10 +24,13 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
+using mitcad::sketch::BlockerKind;
 using mitcad::sketch::ConflictText;
+using mitcad::sketch::drivenNotice;
 using mitcad::sketch::offersReplace;
 using mitcad::sketch::RefusedBy;
 using mitcad::sketch::replaceable;
+using mitcad::sketch::replacedNotice;
 using mitcad::sketch::shiftReplaces;
 using mitcad::sketch::splitConflict;
 
@@ -49,11 +52,44 @@ void splitTests() {
   CHECK(other.message == QStringLiteral("the fillet does not fit on the lines"));
   CHECK(other.items.isEmpty());
   CHECK(!splitConflict(QStringLiteral("[conflicts: k1]")).conflict);
-  // The blocking item's words, before "can't hold with".
-  const ConflictText one = splitConflict(
-      QStringLiteral("the Horizontal on a line can't hold with the new Vertical\n[conflicts: k5]"));
-  CHECK(one.words == QStringLiteral("the Horizontal on a line"));
-  CHECK(fixed.words.isEmpty());
+  // Since mitcad#3159 a person reads one whole message for the change; the
+  // blocking item's words are the agents' detail after it, which the
+  // message shown leaves out.
+  const QString person = QStringLiteral("the new constraint can't hold with other constraints of the sketch (in "
+                                        "conflict: 1)");
+  const ConflictText whole = splitConflict(
+      person + QStringLiteral("\n[placed: {\"message\":\"") + person +
+      QStringLiteral("\",\"detail\":\"the Horizontal on a line can't hold with the new constraint\"}]"
+                     "\n[conflicts: k5]"));
+  CHECK(whole.conflict);
+  CHECK(whole.message == person);
+  CHECK(whole.items == (QStringList{QStringLiteral("k5")}));
+  CHECK(!whole.message.contains(QStringLiteral("Horizontal")));
+}
+
+// The Replace notices (mitcad#3303): one whole message for each kind of
+// blocking item, without the model's words for it; the generic one when the
+// sketch has no such item.
+void noticeTests() {
+  CHECK(drivenNotice(BlockerKind::Constraint) ==
+        QStringLiteral("The dimension would over-constrain the sketch: added as a driven dimension; it can't hold "
+                       "with a constraint of the sketch."));
+  CHECK(drivenNotice(BlockerKind::Dimension) ==
+        QStringLiteral("The dimension would over-constrain the sketch: added as a driven dimension; it can't hold "
+                       "with another dimension of the sketch."));
+  CHECK(drivenNotice(BlockerKind::Unknown) ==
+        QStringLiteral("The dimension would over-constrain the sketch: added as a driven dimension."));
+  CHECK(replacedNotice(BlockerKind::Constraint) ==
+        QStringLiteral("Dimension added; it replaced a constraint that blocked it."));
+  CHECK(replacedNotice(BlockerKind::Dimension) ==
+        QStringLiteral("Dimension added; it replaced a dimension that blocked it."));
+  CHECK(replacedNotice(BlockerKind::Unknown) == QStringLiteral("Dimension added; it replaced what blocked it."));
+  CHECK(replacedNotice(QStringLiteral("Perpendicular"), BlockerKind::Constraint) ==
+        QStringLiteral("Perpendicular added; it replaced a constraint that blocked it."));
+  CHECK(replacedNotice(QStringLiteral("Perpendicular"), BlockerKind::Dimension) ==
+        QStringLiteral("Perpendicular added; it replaced a dimension that blocked it."));
+  CHECK(replacedNotice(QStringLiteral("Perpendicular"), BlockerKind::Unknown) ==
+        QStringLiteral("Perpendicular added; it replaced what blocked it."));
 }
 
 void replaceTests() {
@@ -99,6 +135,7 @@ int sketchConflictTests() {
   failures = 0;
   splitTests();
   replaceTests();
+  noticeTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchConflictTests);

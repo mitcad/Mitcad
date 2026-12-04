@@ -80,12 +80,21 @@ struct MaterialCache {
   QString project;
   QString rootDefault = QStringLiteral("steel"); // the root's default material's id
   QString rootDefaultName;
+  // The picked bodies and whether a component or a face is picked too:
+  // what Default gives them (mitcad#3158, `noteTargets`); kept when the
+  // lists are read again.
+  QStringList targets;
+  bool targetOthers = false;
 };
 
 const DocumentHost* hostOf(const CommandContext& context) { return dynamic_cast<const DocumentHost*>(&context); }
 
 void readCache(MaterialCache& cache, const CommandContext& context, bool materials) {
+  const QStringList targets = cache.targets;
+  const bool targetOthers = cache.targetOthers;
   cache = MaterialCache();
+  cache.targets = targets;
+  cache.targetOthers = targetOthers;
   if (const DocumentHost* host = hostOf(context)) {
     cache.project = host->projectFolder();
   }
@@ -138,6 +147,36 @@ QJsonObject bodyRow(const MaterialCache& cache, const QString& uid) {
   return {};
 }
 
+// The picked targets, for what Default gives them (mitcad#3158).
+void noteTargets(MaterialCache& cache, const CommandState& state) {
+  cache.targets.clear();
+  cache.targetOthers = !state.items(QStringLiteral("faces")).isEmpty();
+  for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
+    if (item.kind != SelectKind::Body) {
+      cache.targetOthers = true;
+    } else if (!cache.targets.contains(item.owner)) {
+      cache.targets << item.owner;
+    }
+  }
+}
+
+// What Default gives the picked bodies: the material of the body they were
+// made from (a pattern's copies, mitcad#3158); none: the root's default.
+DefaultTaken takenByDefault(const MaterialCache& cache) {
+  return defaultTaken(cache.bodies, cache.targets, cache.targetOthers);
+}
+
+// The line under the Appearance tool's Default (`brief`: the tile's,
+// without the material): its material's look, or the appearance of the
+// body the picked bodies were made from (mitcad#3158).
+QString defaultAppearanceLine(const MaterialCache& cache, bool brief) {
+  const QString from = cache.targetOthers ? QString() : defaultAppearanceFrom(cache.bodies, cache.targets);
+  if (!from.isEmpty()) {
+    return defaultAppearanceEntryLine(from);
+  }
+  return brief ? QObject::tr("No appearance of its own") : QObject::tr("No appearance of its own: its material's");
+}
+
 // A rounded square of a colour (none: the default look's grey).
 QImage colorSwatch(const QColor& color, int size) {
   QImage image(size, size, QImage::Format_ARGB32_Premultiplied);
@@ -168,17 +207,46 @@ bool inDesign(const LibraryItem& item) {
   return !item.designId().isEmpty() && (!isBuiltIn(item) || usedByDesign(item));
 }
 
-// The item a key names; Default: the root's default material.
+// The item a key names; Default: the material the picked bodies take
+// from the body they were made from (mitcad#3158), else the root's
+// default material.
 const LibraryItem* materialItem(const MaterialCache& cache, const QString& key) {
   if (key == defaultKey()) {
-    return findDesignCopy(cache.items, cache.rootDefault);
+    const DefaultTaken taken = takenByDefault(cache);
+    return findDesignCopy(cache.items, taken.material.isEmpty() ? cache.rootDefault : taken.material);
   }
   return findItem(cache.items, key);
 }
 
-QString defaultMaterialName(const MaterialCache& cache) {
+// Default named by the root's default material: "Default (Steel)".
+QString rootDefaultMaterialName(const MaterialCache& cache) {
   // The default's name as the language shows a built-in one (mitcad#1689).
   return QObject::tr("Default (%1)").arg(shownMaterialName(cache.rootDefault, cache.rootDefaultName));
+}
+
+// Default named by what it gives the picked bodies: the material of the
+// body they were made from ("Default (Wood - Oak)", mitcad#3158), else the
+// root's default.
+QString defaultMaterialName(const MaterialCache& cache) {
+  const DefaultTaken taken = takenByDefault(cache);
+  if (taken.material.isEmpty()) {
+    return rootDefaultMaterialName(cache);
+  }
+  QString name;
+  for (const QJsonValue& value : cache.designMaterials) {
+    if (str(value.toObject(), "id") == taken.material) {
+      name = str(value.toObject(), "name");
+    }
+  }
+  const QString shown = shownMaterialName(taken.material, name);
+  return QObject::tr("Default (%1)").arg(shown.isEmpty() ? taken.material : shown);
+}
+
+// The line under Default: no material of its own, and whose it takes when
+// that is a body's it was made from (mitcad#3158).
+QString defaultMaterialLine(const MaterialCache& cache) {
+  const DefaultTaken taken = takenByDefault(cache);
+  return taken.material.isEmpty() ? QObject::tr("No material of its own") : defaultEntryLine(taken);
 }
 
 QString materialName(const MaterialCache& cache, const QString& key) {
@@ -271,7 +339,7 @@ QVector<PickerEntry> materialEntries(const MaterialCache& cache) {
   const LibraryItem* fallback = materialItem(cache, defaultKey());
   entries.append(PickerEntry{defaultKey(), defaultMaterialName(cache), QString(),
                              colorSwatch(fallback != nullptr ? fallback->displayColor : QColor(), kSwatch * 2),
-                             QObject::tr("No material of its own")});
+                             defaultMaterialLine(cache)});
   for (const LibraryItem* item : orderedMaterials(cache)) {
     PickerEntry entry{item->key(), item->shownName(), materialSection(*item),
                       colorSwatch(item->displayColor, kSwatch * 2), QString()};
@@ -311,7 +379,9 @@ QString materialResult(const MaterialCache& cache, const QString& key, const Lib
     return key.mid(1);
   }
   if (key == defaultKey()) {
-    return quotedText(cache.rootDefault);
+    // The material Default names (mitcad#3158: a copy's source's).
+    const DefaultTaken taken = takenByDefault(cache);
+    return quotedText(taken.material.isEmpty() ? cache.rootDefault : taken.material);
   }
   const LibraryItem* item = findItem(cache.items, key);
   if (item == nullptr) {
@@ -386,7 +456,7 @@ QVector<PickerEntry> appearanceEntries(const MaterialCache& cache, bool withDefa
   QVector<PickerEntry> entries;
   if (withDefault) {
     entries.append(PickerEntry{defaultKey(), QObject::tr("Default"), QString(), colorSwatch(QColor(), kSwatch * 2),
-                               QObject::tr("No appearance of its own: its material's")});
+                               defaultAppearanceLine(cache, false)});
   }
   QStringList known;
   for (const Appearance& appearance : cache.appearances) {
@@ -708,14 +778,14 @@ ChoiceTile valueTile(const ToolKind& kind, const MaterialCache& cache, const Com
     const LibraryItem* item = materialItem(cache, key);
     tile.title = materialName(cache, key);
     tile.image = colorSwatch(item != nullptr ? item->displayColor : QColor(), kTileSwatch);
-    tile.detail = key == defaultKey() ? QObject::tr("No material of its own")
+    tile.detail = key == defaultKey() ? defaultMaterialLine(cache)
                   : item != nullptr   ? materialSection(*item)
                                       : QString();
   } else {
     const Appearance* found = key == defaultKey() ? nullptr : findAppearance(cache.appearances, key);
     tile.title = key == defaultKey() ? QObject::tr("Default") : (found != nullptr ? found->name : unquotedText(key));
     tile.image = found != nullptr ? appearanceSwatch(*found, kTileSwatch) : colorSwatch(QColor(), kTileSwatch);
-    tile.detail = key == defaultKey() ? QObject::tr("No appearance of its own")
+    tile.detail = key == defaultKey() ? defaultAppearanceLine(cache, true)
                   : found != nullptr  ? (found->library ? QObject::tr("Library") : QObject::tr("This design"))
                                       : QString();
   }
@@ -945,7 +1015,9 @@ QString sharedMaterial(const MaterialCache& cache, const CommandState& state) {
         }
       }
     } else {
-      id = str(bodyRow(cache, item.owner), "material");
+      // A copy that takes its source's material has none of its own
+      // (mitcad#3158): Default.
+      id = ownMaterialOf(bodyRow(cache, item.owner));
     }
     if (!own.contains(id)) {
       own << id;
@@ -968,7 +1040,9 @@ QString sharedAppearance(const MaterialCache& cache, const CommandState& state) 
   for (const QString& input : inputs) {
     for (const SelectionItem& item : state.items(input)) {
       const QJsonObject body = bodyRow(cache, item.owner);
-      QString look = str(body, "appearance");
+      // A copy that takes its source's appearance has none of its own
+      // (mitcad#3158): Default.
+      QString look = ownAppearanceOf(body);
       if (item.kind == SelectKind::Face) {
         for (const QJsonValue& entry : body.value(QStringLiteral("face_appearances")).toArray()) {
           const QJsonObject faceLook = entry.toObject();
@@ -1074,6 +1148,7 @@ CommandDef materialCommand(const CommandContext& context) {
         return materialsNow(*cache, state, model);
       })
       .withOnChange([cache, kind](CommandState& state, const CommandContext&) {
+        noteTargets(*cache, state);
         loadBinding(kind, *cache, state);
         if (state.choice(QStringLiteral("material")).isEmpty()) {
           state.setChoice(QStringLiteral("material"), sharedMaterial(*cache, state));
@@ -1124,6 +1199,7 @@ CommandDef materialCommand(const CommandContext& context) {
   def.enabled = [&context] { return hasBodies(context); };
   def.init = [cache, kind](CommandState& state, const CommandContext& model) {
     readCache(*cache, model, true);
+    noteTargets(*cache, state);
     state.setObject(QStringLiteral("binding"), QJsonObject());
     loadBinding(kind, *cache, state);
     // What the targets share, so that nothing changes until it does.
@@ -1295,6 +1371,7 @@ CommandDef appearanceCommand(const CommandContext& context) {
   InputDef bodies = selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies"), SelectKind::Body, 0, 0);
   InputDef faces = selectionInput(QStringLiteral("faces"), QObject::tr("Faces"), SelectKind::Face, 0, 0);
   const auto targetsChanged = [cache, kind](CommandState& state, const CommandContext&) {
+    noteTargets(*cache, state);
     loadBinding(kind, *cache, state);
     if (state.choice(QStringLiteral("value")).isEmpty()) {
       state.setChoice(QStringLiteral("value"), sharedAppearance(*cache, state));
@@ -1309,6 +1386,7 @@ CommandDef appearanceCommand(const CommandContext& context) {
   def.enabled = [&context] { return hasBodies(context); };
   def.init = [cache, kind](CommandState& state, const CommandContext& model) {
     readCache(*cache, model, false);
+    noteTargets(*cache, state);
     state.setObject(QStringLiteral("binding"), QJsonObject());
     loadBinding(kind, *cache, state);
     if (state.choice(QStringLiteral("value")).isEmpty()) {

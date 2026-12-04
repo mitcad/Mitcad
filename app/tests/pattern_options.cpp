@@ -5,7 +5,7 @@
 // Pattern Type a selection made before the command picks (mitcad#1290); the
 // Operation of Mirror and Circular Pattern as `combine` and back
 // (mitcad#2617); the copies' cell names a new pattern asks for
-// (mitcad#2815).
+// (mitcad#2815); Rectangular Pattern's Layout (mitcad#3209).
 #include "UnitTests.hpp"
 #include "commands/PatternOptions.hpp"
 #include "framework/Command.hpp"
@@ -243,6 +243,72 @@ void cellNamesTests() {
   CHECK(kept.size() == 1);
 }
 
+// Rectangular Pattern's Layout (mitcad#3209): Two Sides writes `layout:
+// "two_sided"` and its directions go one way each; Grid leaves the key out,
+// as every pattern made before reads; the options in words end with "two
+// sides".
+void layoutTests() {
+  const QString layout = QStringLiteral("layout");
+  // A definition without `layout` (the default, older designs) is a grid.
+  CHECK(layoutOf(QJsonObject{}) == gridLayout());
+  CHECK(layoutOf(QJsonObject{{layout, QStringLiteral("grid")}}) == gridLayout());
+  CHECK(layoutOf(QJsonObject{{layout, QStringLiteral("two_sided")}}) == twoSidedLayout());
+
+  QJsonObject def{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")}};
+  setLayout(def, twoSidedLayout());
+  CHECK(def.value(layout).toString() == QStringLiteral("two_sided"));
+  CHECK(layoutOf(def) == twoSidedLayout());
+  setLayout(def, gridLayout());
+  CHECK(!def.contains(layout));
+  CHECK(def.size() == 1);
+
+  // Two Sides builds each direction one way, whatever Direction Type was
+  // chosen before; a grid keeps the choice.
+  CHECK(directionTypeIn(twoSidedLayout(), symmetricDirection()) == oneDirection());
+  CHECK(directionTypeIn(twoSidedLayout(), oneDirection()) == oneDirection());
+  CHECK(directionTypeIn(gridLayout(), symmetricDirection()) == symmetricDirection());
+  CHECK(directionTypeIn(gridLayout(), oneDirection()) == oneDirection());
+
+  // The reported pattern: 3 at 25 mm along Y, 3 at 30 mm against it.
+  const QJsonObject twoSided{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")},
+                             {QStringLiteral("direction1"),
+                              QJsonObject{{QStringLiteral("axis"), QStringLiteral("y")},
+                                          {QStringLiteral("quantity"), 3},
+                                          {QStringLiteral("distance"), QStringLiteral("25 mm")}}},
+                             {QStringLiteral("direction2"),
+                              QJsonObject{{QStringLiteral("axis"), QStringLiteral("y")},
+                                          {QStringLiteral("quantity"), 3},
+                                          {QStringLiteral("distance"), QStringLiteral("-30 mm")}}},
+                             {layout, QStringLiteral("two_sided")}};
+  CHECK(patternOptionsText(twoSided) == QStringLiteral("direction 1 one direction, quantity 3, spacing 25 mm; "
+                                                       "direction 2 one direction, quantity 3, spacing -30 mm; "
+                                                       "two sides"));
+}
+
+// Distance Type To Object (mitcad#3316): the directions measured to an
+// object read "to object", with their offsets.
+void toObjectTests() {
+  CHECK(toObjectDistance() == QStringLiteral("to_object"));
+  const QJsonObject face{{QStringLiteral("body"), QStringLiteral("F1.b0")},
+                         {QStringLiteral("face"), QStringLiteral("F1:end")}};
+  const QJsonObject toObject{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")},
+                             {QStringLiteral("distance_type"), QStringLiteral("to_object")},
+                             {QStringLiteral("direction1"),
+                              QJsonObject{{QStringLiteral("axis"), QStringLiteral("x")},
+                                          {QStringLiteral("quantity"), 5},
+                                          {QStringLiteral("from"), face},
+                                          {QStringLiteral("to"), face}}},
+                             {QStringLiteral("direction2"),
+                              QJsonObject{{QStringLiteral("axis"), QStringLiteral("y")},
+                                          {QStringLiteral("quantity"), 3},
+                                          {QStringLiteral("symmetric"), true},
+                                          {QStringLiteral("from"), face},
+                                          {QStringLiteral("to"), face},
+                                          {QStringLiteral("offset"), QStringLiteral("5 mm")}}}};
+  CHECK(patternOptionsText(toObject) == QStringLiteral("direction 1 one direction, quantity 5, to object; "
+                                                       "direction 2 symmetric, quantity 3, to object, offset 5 mm"));
+}
+
 } // namespace
 
 int patternOptionsTests() {
@@ -253,6 +319,8 @@ int patternOptionsTests() {
   preselectedTypeTests();
   operationTests();
   cellNamesTests();
+  layoutTests();
+  toObjectTests();
   return failures;
 }
 MITCAD_UNIT_TEST(patternOptionsTests);

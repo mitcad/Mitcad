@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Sketch › Show viewport size (mitcad#3234, GitHub
+# mitcad/Mitcad#888), the start after sketch-viewport-size.mitcad-ui (which
+# left it on), in the Docked layout, on sketch-viewport-size-inch.json (the
+# same Sketch1, the design in inches):
+#   1. Kept across the restart: Edit Sketch shows the readout at once, in
+#      inches (the wrapper checks the shown values against the extent in
+#      mm), with the camera's height at the target and the sketch's own
+#      scale, above the badge; the badge takes its click.
+#   2. Turned off in Preferences › Sketch while the sketch is open: the
+#      readout and its row go (the pointer's place moves down a row), saved
+#      off.
+# Preferences is a dialog on Windows and Linux (applied with OK) and the
+# Settings window on macOS (applied as it changes).
+# Run by tools/ui-sketch-viewport-size-test.sh (Linux) and
+# tools/ui-macos-sketch-viewport-size-test.sh (macOS) after
+# sketch-viewport-size.mitcad-ui, with the same settings.
+expect-ever 'View area'
+wait-idle
+expect-setting sketch/showViewportSize true
+command view.orthographic
+wait-idle
+
+# 1. Kept: the readout in inches, Docked.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Sketch viewport size .view [0-9]+[.][0-9][0-9] . [0-9]+[.][0-9][0-9] in. at -?[0-9]+,-?[0-9]+ [0-9]+x[0-9]+, extent [0-9.]+ x [0-9.]+ mm orthographic, '
+wait-idle
+sleep 300
+capture-view-height camera
+capture height '^Sketch viewport size .*, extent [0-9.]+ x ([0-9.]+) mm orthographic, '
+capture perX '^Sketch viewport size .*, per pixel ([0-9.e+-]+) x [0-9.e+-]+, sketch pixel '
+capture perY '^Sketch viewport size .*, per pixel [0-9.e+-]+ x ([0-9.e+-]+), sketch pixel '
+capture sketchPixel '^Sketch viewport size .*, sketch pixel ([0-9.e+-]+)$'
+expect-near ${height} ${camera} 1e-6 0.001
+expect-near ${perX} ${perY} 0.01 0
+expect-near ${perY} ${sketchPixel} 0.01 0
+capture placeOn '^Sketch badge .*, pointer place -?[0-9]+,(-?[0-9]+) [0-9]+x[0-9]+, view '
+mark
+click-logged '^Sketch badge middle at '
+wait-log '^Sketch badge clicked$'
+wait-log '^Show Unconstrained: [0-9]+ curve\(s\), [0-9]+ point\(s\): '
+wait-idle
+key Escape
+wait-idle
+
+# 2. Off, with the sketch open: no readout, no row for it.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget showViewportSize
+expect-widget-property showViewportSize checked true
+key space
+expect-widget-property showViewportSize checked false
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: show viewport size off$'
+expect-setting sketch/showViewportSize false
+wait-log '^Sketch viewport size hidden$'
+wait-idle
+capture placeOff '^Sketch badge .*, pointer place -?[0-9]+,(-?[0-9]+) [0-9]+x[0-9]+, view '
+expect-less ${placeOn} ${placeOff}
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

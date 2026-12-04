@@ -7,6 +7,7 @@
 #include <QDialog>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -68,8 +69,14 @@ class SlicerImportBar;
 // also in a row's context menu (Delete removes too). A filament's colour
 // is its appearance: the print settings have no colour field, the export
 // writes the colour of a body's appearance.
-// The list of materials is shallow: the places' headings flush left,
-// their classes and materials small steps in; it is as wide as its names
+// The list of materials is shallow: the places' headings flush left and
+// always open, their classes and materials small steps in; a class folds
+// and opens by its arrow (mitcad#3179, GitHub #938), kept by its place and
+// class across the list's rebuilds while the window lives; a search opens
+// every class with a match and its clearing restores the folding (logged
+// "Materials class This design › FDM Plastics collapsed" or "expanded",
+// "Materials folded: This design › FDM Plastics" or "none", and "Materials
+// class design/fdm_plastics arrow at x,y"); it is as wide as its names
 // need (at most under half the window) until the user moves the divider,
 // and a name is elided only when it is narrowed, its full name the tooltip.
 // Each field is saved at Enter or when it is left, in the item's own
@@ -192,6 +199,9 @@ private:
   // Whether the list shows `item` now: the search, and a hidden one only
   // with Show hidden.
   bool listed(const LibraryItem& item) const;
+  // A class heading's key in m_collapsed: "<place>/<group>"
+  // ("design/fdm_plastics").
+  static QString classKey(const QTreeWidgetItem* classRow);
   // Asks once about the selected item when another design changed it.
   void askChanges();
   // One of the material's appearances made its default (mitcad#1055).
@@ -244,6 +254,9 @@ private:
   QString m_pendingFocus;    // a row made just now, whose Name takes the keyboard
   bool m_pendingDensity = false; // ... its Density instead (a new material of no typical one)
   bool m_building = false;
+  // The classes the user folded by their arrows, "<place>/<group>"
+  // (mitcad#3179): kept while the window lives, not saved.
+  QSet<QString> m_collapsed;
   QLineEdit* m_search = nullptr; // across the places (mitcad#1135)
   QTreeWidget* m_list = nullptr;
   QSplitter* m_splitter = nullptr;  // the list and the editor

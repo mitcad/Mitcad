@@ -47,12 +47,20 @@
 //! Its diameters at the start are the size's (`ThreadData::taper_start`) or
 //! given (`diameters`, as .f3d designs store them). It has no end
 //! chamfers.
+//!
+//! A straight metric thread, modelled or cosmetic, may have an undercut
+//! at its ends (mitcad#3137, [`undercut`]): a groove from the public
+//! tables (ISO 4755 for an external thread, IS 1369-3's forms for a
+//! tapped hole's recess), cut into the geometry after the thread.
 
 use serde::{Deserialize, Serialize};
 
 // What sets a misfitting face's diameter (mitcad#1632).
 pub mod fit;
 pub use fit::{FitSource, ThreadFitMiss};
+// Thread undercuts from the public tables (mitcad#3137).
+pub mod undercut;
+pub use undercut::{ThreadUndercut, UndercutForm};
 
 use super::reference::FaceRef;
 use super::thread_table::{self, ThreadData, ThreadStandard};
@@ -61,7 +69,9 @@ use super::{
     is_false,
 };
 use crate::ids::{BodyUid, FeatureUid};
-use crate::kernel::{Axis, Cylinder, Kernel, ThreadChamfer, ThreadSpec, ThreadTaper};
+use crate::kernel::{
+    Axis, Cylinder, Kernel, ThreadChamfer, ThreadFadeOut, ThreadSpec, ThreadTaper, UndercutSpec,
+};
 use crate::parameters::ParamId;
 use crate::topo::FaceName;
 use crate::transform::Transform;
@@ -402,6 +412,123 @@ pub struct ThreadDef<P = ParamId> {
     /// a cosmetic thread.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub ends: Option<ThreadEnds>,
+    /// A modelled straight thread's fade at ends of its part inside the
+    /// face (mitcad#3136, [`ThreadFade`]); none without (threads saved
+    /// before).
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub fade: Option<ThreadFade<P>>,
+    /// A thread undercut at ends of its part (mitcad#3137,
+    /// [`ThreadUndercut`]), modelled or cosmetic: a groove cut into the
+    /// geometry; none without (threads saved before).
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub undercut: Option<ThreadUndercut<P>>,
+}
+
+/// A modelled straight thread's fade (mitcad#3136): past the asked ends of
+/// its part, which must lie inside the face, the grooves taper out to the
+/// face over `length` along the axis, from their full depth at the end of
+/// the part (`ThreadFadeOut`); [`DEFAULT_FADE_PITCHES`] pitches of the
+/// size without (it follows the size). The face must go on at least the
+/// fade's length past each such end. `ends` are measured like `location`
+/// (as Chamfer Ends'): the start is the end `location` names, the end the
+/// other one; `end` without. A tapped hole's fade (`HoleThread::fade`)
+/// measures them from the hole's start: its end is the thread's deep end.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ThreadFade<P = ParamId> {
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub length: Option<P>,
+    #[serde(default = "fade_end", skip_serializing_if = "is_fade_end")]
+    pub ends: ThreadChamferEnds,
+}
+
+impl<P> ThreadFade<P> {
+    /// The fade with its length mapped, under `<prefix>length`.
+    pub fn map_params<Q, E>(
+        &self,
+        prefix: &str,
+        f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+    ) -> Result<ThreadFade<Q>, E> {
+        Ok(ThreadFade {
+            length: self
+                .length
+                .as_ref()
+                .map(|v| f(&format!("{prefix}length"), v))
+                .transpose()?,
+            ends: self.ends,
+        })
+    }
+}
+
+impl ThreadFade {
+    /// The fade's length (mm): given, checked, or [`DEFAULT_FADE_PITCHES`]
+    /// pitches of `pitch`.
+    pub(crate) fn length_of<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        pitch: f64,
+    ) -> Result<f64, String> {
+        let length = match self.length {
+            Some(id) => ctx.param(id)?,
+            None => DEFAULT_FADE_PITCHES * pitch,
+        };
+        check_fade_length(length)?;
+        Ok(length)
+    }
+}
+
+fn fade_end() -> ThreadChamferEnds {
+    ThreadChamferEnds::End
+}
+
+fn is_fade_end(ends: &ThreadChamferEnds) -> bool {
+    *ends == ThreadChamferEnds::End
+}
+
+/// The default length of a fade (mitcad#3136), in pitches: 2.5 pitches,
+/// the length of the examples the request was made with. (It makes no
+/// claim to any standard's run-out.)
+pub const DEFAULT_FADE_PITCHES: f64 = 2.5;
+
+/// The part of a face of `length` a thread part (`thread_part`) covers:
+/// from and to along the axis of the face's cylinder, from its low end;
+/// the whole face without one.
+pub(crate) fn part_span(part: Option<(f64, f64, bool)>, length: f64) -> (f64, f64) {
+    match part {
+        None => (0.0, length),
+        Some((l, offset, true)) => (length - offset - l, length - offset),
+        Some((l, offset, false)) => (offset, offset + l),
+    }
+}
+
+/// Checks that a fade of `fade` asked past an end of a thread's part
+/// (`asked`) has room on the face, `room` long past that end (mitcad#3136):
+/// the end must lie inside the face, and the fade must not run past the
+/// face's end. `wall`: a hole's wall rather than a face.
+pub(crate) fn check_fade_room(asked: bool, room: f64, fade: f64, wall: bool) -> Result<(), String> {
+    const NEAR: f64 = 1e-6;
+    if !asked {
+        return Ok(());
+    }
+    if room <= NEAR {
+        return Err(if wall {
+            "the thread reaches the end of the wall where it is to fade out: a fade needs wall \
+             past the thread"
+        } else {
+            "the thread reaches the end of the face where it is to fade out: a fade needs face \
+             past the thread"
+        }
+        .to_owned());
+    }
+    if fade > room + NEAR {
+        return Err(if wall {
+            "the thread's fade runs past the end of the wall: shorten the fade or the thread"
+        } else {
+            "the thread's fade runs past the end of the face: shorten the fade or the thread"
+        }
+        .to_owned());
+    }
+    Ok(())
 }
 
 /// How a modelled thread's ends are cut (mitcad#1300).
@@ -474,6 +601,16 @@ impl<P> ThreadDef<P> {
                 .transpose()?,
             starts: self.starts.as_ref().map(|v| f("starts", v)).transpose()?,
             ends: self.ends,
+            fade: self
+                .fade
+                .as_ref()
+                .map(|fade| fade.map_params("fade.", &mut *f))
+                .transpose()?,
+            undercut: self
+                .undercut
+                .as_ref()
+                .map(|undercut| undercut.map_params("undercut.", &mut *f))
+                .transpose()?,
         })
     }
 
@@ -498,14 +635,15 @@ impl<P> ThreadDef<P> {
     }
 }
 
-/// A body's threaded faces with the ends (low, high) to chamfer of each
-/// and those whose chamfers are run-outs inside the face (mitcad#1300),
-/// and the angle each is turned by.
+/// A body's threaded faces with the ends (low, high) to chamfer of each,
+/// those whose chamfers are run-outs inside the face (mitcad#1300) and
+/// those that fade out (mitcad#3136), and the angle each is turned by.
 type ThreadedBody<S> = (BodyUid, S, Vec<FaceName>, Vec<FaceEnds>, Vec<f64>);
 
-/// A face's ends (low, high) to chamfer, and those to run out along the
-/// chamfer's cone inside the face (mitcad#1300).
-type FaceEnds = ((bool, bool), (bool, bool));
+/// A face's ends (low, high) to chamfer, those to run out along the
+/// chamfer's cone inside the face (mitcad#1300), and those that fade out
+/// along a fade's cone (mitcad#3136).
+type FaceEnds = ((bool, bool), (bool, bool), (bool, bool));
 
 /// A threaded face with its body, the body's shape before the thread and
 /// the face's cylinder (the fit checks, mitcad#1262).
@@ -837,6 +975,32 @@ impl FeatureInfo for ThreadDef {
         {
             return Err("a thread without a chamfer has no chamfer angle or diameter".to_owned());
         }
+        // A fade (mitcad#3136): a modelled straight thread's, past ends of
+        // its part inside the face.
+        if self.fade.is_some() {
+            if !self.modeled {
+                return Err("only a modeled thread fades out at its end".to_owned());
+            }
+            if self.tapers() {
+                return Err("a tapered taper pipe thread does not fade out".to_owned());
+            }
+            if self.length.is_none() {
+                return Err(
+                    "a thread over the whole face has no room to fade out: give it a length"
+                        .to_owned(),
+                );
+            }
+        }
+        // An undercut (mitcad#3137): a straight metric thread's, not at an
+        // end that fades.
+        if let Some(asked) = &self.undercut {
+            undercut::check_undercut_thread(self.thread.standard, self.tapers())?;
+            if let Some(fade) = &self.fade
+                && undercut::ends_meet(fade.ends, asked.ends)
+            {
+                return Err("an end of a thread has a fade or an undercut, not both".to_owned());
+            }
+        }
         check_custom(&self.thread, self.custom.is_some())?;
         if self.custom.is_some() {
             return Ok(());
@@ -892,7 +1056,38 @@ impl FeatureInfo for ThreadDef {
                 value(diameter)
             ));
         }
+        if let Some(length) = self.fade.as_ref().and_then(|fade| fade.length) {
+            check_fade_length(value(length))?;
+        }
+        if let Some(asked) = &self.undercut {
+            check_undercut_values(asked, value)?;
+        }
         Ok(())
+    }
+}
+
+/// Checks an undercut's given values (mitcad#3137), each against what the
+/// table's would pass (a width of 1 where none is given).
+pub(crate) fn check_undercut_values(
+    given: &ThreadUndercut,
+    value: &dyn Fn(ParamId) -> f64,
+) -> Result<(), String> {
+    undercut::check_undercut_size(&undercut::UndercutSize {
+        width: given.width.map_or(1.0, value),
+        diameter: given.diameter.map_or(1.0, value),
+        radius: given.radius.map_or(0.0, value),
+        angle: given.angle.map_or(undercut::DEFAULT_UNDERCUT_ANGLE, value),
+    })
+}
+
+/// A fade's length (mitcad#3136): a finite length greater than zero.
+pub(crate) fn check_fade_length(length: f64) -> Result<(), String> {
+    if length.is_finite() && length > 0.0 {
+        Ok(())
+    } else {
+        Err(format!(
+            "the thread's fade length must be greater than zero, got {length}"
+        ))
     }
 }
 
@@ -1036,6 +1231,22 @@ impl ThreadDef {
             .filter(|_| ends_asked.is_some())
             .map(|id| ctx.positive(id))
             .transpose()?;
+        // A modelled straight thread's fade (mitcad#3136): its length
+        // (checked before the faces) and ends.
+        let fade = match &self.fade {
+            Some(fade) if self.modeled && !self.tapers() => {
+                Some((fade.length_of(ctx, size.pitch)?, fade.ends))
+            }
+            _ => None,
+        };
+        // The ends (low, high) of an undercut (mitcad#3137); its size is
+        // read once the faces tell an internal from an external thread.
+        let undercut_ends = self
+            .undercut
+            .as_ref()
+            .filter(|_| !self.tapers())
+            .map(|undercut| undercut.ends.low_high(self.location));
+        let cut = undercut_ends.unwrap_or((false, false));
         // The faces by body, each a cylinder, all on one side of their
         // material, with the ends to chamfer (low, high) of each.
         let mut bodies: Vec<ThreadedBody<K::Shape>> = Vec::new();
@@ -1115,6 +1326,28 @@ impl ThreadDef {
                 }
                 None => ((false, false), (false, false)),
             };
+            // The ends that fade out (mitcad#3136), each inside the face with
+            // room for the fade past it; a fade takes the place of a
+            // chamfer's run-out there.
+            let fades = match fade {
+                Some((length, fade_ends)) => {
+                    let (low, high) = fade_ends.low_high(self.location);
+                    let (from, to) = part_span(part, cylinder.length);
+                    check_fade_room(low, from, length, false)?;
+                    check_fade_room(high, cylinder.length - to, length, false)?;
+                    (low, high)
+                }
+                None => (false, false),
+            };
+            // (An undercut takes the place of a run-out too, mitcad#3137.)
+            let ends = (
+                ends.0,
+                (
+                    ends.1.0 && !fades.0 && !cut.0,
+                    ends.1.1 && !fades.1 && !cut.1,
+                ),
+                fades,
+            );
             // The material at the face: the face, or the crest of a modelled
             // thread where that lies further into the material.
             let material = if !self.modeled {
@@ -1151,6 +1384,25 @@ impl ThreadDef {
             .unwrap_or_else(|| data.profile(is_internal))
         });
         let flank_angle = data.flank_angle();
+        // The undercut's size (mitcad#3137): given, or the table's row for
+        // the pitch on an internal or an external thread; it must fit each
+        // face.
+        let undercut = match (&self.undercut, undercut_ends) {
+            (Some(asked), Some(ends)) => {
+                let size = asked.size_of(ctx, data, is_internal)?;
+                for (_, _, _, cylinder) in &placed {
+                    undercut::check_undercut_room(
+                        ends,
+                        part_span(part, cylinder.length),
+                        cylinder.length,
+                        size.width,
+                        false,
+                    )?;
+                }
+                Some((size, ends))
+            }
+            _ => None,
+        };
         // A tapered taper pipe thread (mitcad#733): even a cosmetic one
         // tapers the faces. Without `taper` (saved before) it is straight.
         let taper = data.taper.filter(|_| self.tapers()).map(|t| ThreadTaper {
@@ -1176,10 +1428,10 @@ impl ThreadDef {
         // along a chamfer's cone (mitcad#1300).
         let chamfered = bodies
             .iter()
-            .any(|(_, _, _, ends, _)| ends.iter().any(|&((l, h), _)| l || h));
+            .any(|(_, _, _, ends, _)| ends.iter().any(|&((l, h), _, _)| l || h));
         let runs_out = bodies
             .iter()
-            .any(|(_, _, _, ends, _)| ends.iter().any(|&(_, (l, h))| l || h));
+            .any(|(_, _, _, ends, _)| ends.iter().any(|&(_, (l, h), _)| l || h));
         let chamfer = match chamfer_angle {
             Some(angle) if chamfered || runs_out => {
                 // The profile's root diameter, moved by the radial clearance.
@@ -1254,7 +1506,7 @@ impl ThreadDef {
                 }
             }
         }
-        if !self.modeled && chamfer.is_none() && taper.is_none() {
+        if !self.modeled && chamfer.is_none() && taper.is_none() && undercut.is_none() {
             return Ok((output, misses));
         }
         if self.modeled {
@@ -1277,12 +1529,20 @@ impl ThreadDef {
             };
             // The ends to chamfer, and those to run out inside the faces
             // (none when no face has one).
-            let runouts: Vec<(bool, bool)> = if ends.iter().any(|&(_, (l, h))| l || h) {
-                ends.iter().map(|&(_, runout)| runout).collect()
+            let runouts: Vec<(bool, bool)> = if ends.iter().any(|&(_, (l, h), _)| l || h) {
+                ends.iter().map(|&(_, runout, _)| runout).collect()
             } else {
                 Vec::new()
             };
-            let ends: Vec<(bool, bool)> = ends.iter().map(|&(chamfer, _)| chamfer).collect();
+            // The ends that fade out (none when no face has one,
+            // mitcad#3136).
+            let fade_out = fade
+                .filter(|_| ends.iter().any(|&(_, _, (l, h))| l || h))
+                .map(|(length, _)| ThreadFadeOut {
+                    length,
+                    ends: ends.iter().map(|&(_, _, fades)| fades).collect(),
+                });
+            let ends: Vec<(bool, bool)> = ends.iter().map(|&(chamfer, _, _)| chamfer).collect();
             let spec = ThreadSpec {
                 feature,
                 faces: &faces,
@@ -1307,9 +1567,18 @@ impl ThreadDef {
                 starts,
                 flank_angle,
                 flat_ends: self.flat_ends(),
+                fade: fade_out,
+                undercut: undercut.map(|(size, ends)| UndercutSpec {
+                    width: size.width,
+                    diameter: size.diameter,
+                    radius: size.radius,
+                    angle: size.angle,
+                    ends: vec![ends; faces.len()],
+                }),
             };
             if !self.modeled
                 && spec.taper.is_none()
+                && spec.undercut.is_none()
                 && spec
                     .chamfer
                     .as_ref()

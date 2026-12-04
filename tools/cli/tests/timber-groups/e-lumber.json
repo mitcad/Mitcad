@@ -1,0 +1,32 @@
+{
+  "categories": [{"id": "lumber", "name": "Lumber"}],
+  "parts": [
+    {
+      "id": "test-lumber", "name": "Test lumber", "category": "lumber", "make": "model",
+      "data_source": "nominal inch sizes for the test",
+      "designation": "Test lumber {Size} L={L}",
+      "dimensions": {"shape": "board", "width": "W", "thickness": "T", "length": "L",
+                     "parameters": {"W": 88.9, "T": 38.1, "L": 2438.4}},
+      "default": "2x4",
+      "sizes": {
+        "unit": "in",
+        "dressed": {"1": "3/4", "2": "1-1/2", "4": "3-1/2", "6": "5-1/2", "10": "9-1/4"},
+        "species": {"spruce": 450},
+        "species_default": "spruce",
+        "rows": [
+          {"thickness": "4", "widths": ["4"]},
+          {"thickness": "2", "widths": ["10"], "availability": "less common"},
+          {"thickness": "2", "widths": ["4", "6"]},
+          {"thickness": "1", "widths": ["4"]}
+        ]
+      },
+      "appearance": {"id": "test-lumber-wood", "name": "Test lumber wood", "based_on": "wood_maple",
+                     "base_color": [0.86, 0.74, 0.55], "texture": "grain", "size": [60, 600]},
+      "build": {"role": "profile", "kind": "timber",
+                "material": {"species": "spruce", "finish": "dimensioned", "grade": "", "density": 450, "moisture": 19},
+                "availability": "standard",
+                "length": {"parameter": "L", "min": 100, "max": 7315.2, "default": 2438.4,
+                           "stock": [2438.4, 3048, 3657.6]}}
+    }
+  ]
+}

@@ -483,15 +483,14 @@ TopoDS_Wire sharp_corners(const gp_Pln& plane, const TopoDS_Wire& wire, const Sh
   return maker.Wire();
 }
 
-// The outlines of the face's loops offset by `distance` (positive: away
-// from the material), by the index of the loop's wire in `loops`. A loop
-// that the offset closes up has none. `origin` maps each offset edge to the
-// loop edge it comes from. Loops with a corner next to a curve other than a
-// line or a circle are offset with round joins and get their corners
-// sharp again (`sharp_corners`, mitcad#2730).
-std::map<int, TopoDS_Wire> offset_loops(const TopoDS_Face& face, const std::vector<TopoDS_Wire>& loops,
-                                        double distance, ShapeMap& offset_edges,
-                                        std::vector<TopoDS_Shape>& origin) {
+} // namespace
+
+// Declared in sweep.hpp: every outline of the offset, with the loop of its
+// first edge that comes from a loop edge (mitcad#3211's profile offsets
+// tell a loop the offset splits from one it keeps whole).
+std::vector<std::pair<int, TopoDS_Wire>> offset_outlines(const TopoDS_Face& face,
+                                                         const std::vector<TopoDS_Wire>& loops, double distance,
+                                                         ShapeMap& offset_edges, std::vector<TopoDS_Shape>& origin) {
   bool round = false;
   for (const TopoDS_Wire& loop : loops) {
     round = round || free_curve_corner(edges_of(loop), true);
@@ -514,7 +513,7 @@ std::map<int, TopoDS_Wire> offset_loops(const TopoDS_Face& face, const std::vect
     }
   }
   const gp_Pln plane = BRepAdaptor_Surface(face, false).Plane();
-  std::map<int, TopoDS_Wire> result;
+  std::vector<std::pair<int, TopoDS_Wire>> result;
   for (TopExp_Explorer w(offset.Shape(), TopAbs_WIRE); w.More(); w.Next()) {
     TopoDS_Wire outline = TopoDS::Wire(w.Current());
     if (round) {
@@ -536,10 +535,29 @@ std::map<int, TopoDS_Wire> offset_loops(const TopoDS_Face& face, const std::vect
     for (TopExp_Explorer e(outline, TopAbs_EDGE); e.More(); e.Next()) {
       const int index = offset_edges.FindIndex(e.Current());
       if (index > 0) {
-        result.emplace(loop_of[static_cast<std::size_t>(index - 1)], outline);
+        result.emplace_back(loop_of[static_cast<std::size_t>(index - 1)], outline);
         break;
       }
     }
+  }
+  return result;
+}
+
+namespace {
+
+// The outlines of the face's loops offset by `distance` (positive: away
+// from the material), by the index of the loop's wire in `loops`. A loop
+// that the offset closes up has none; of a loop the offset splits, the
+// first outline. `origin` maps each offset edge to the loop edge it comes
+// from. Loops with a corner next to a curve other than a line or a circle
+// are offset with round joins and get their corners sharp again
+// (`sharp_corners`, mitcad#2730).
+std::map<int, TopoDS_Wire> offset_loops(const TopoDS_Face& face, const std::vector<TopoDS_Wire>& loops,
+                                        double distance, ShapeMap& offset_edges,
+                                        std::vector<TopoDS_Shape>& origin) {
+  std::map<int, TopoDS_Wire> result;
+  for (const auto& [loop, outline] : offset_outlines(face, loops, distance, offset_edges, origin)) {
+    result.emplace(loop, outline);
   }
   return result;
 }

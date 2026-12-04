@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: MIT
+# Where Used… of a parameter (mitcad#3112, GitHub mitcad/Mitcad#955) on
+# where-used.json (width = 40 mm, depth = width / 2, gap = 2 mm unused;
+# Sketch1's width dimension k5 is width; Extrude1's distance is depth):
+#   1. Edit Parameters: width's row menu, Where Used…: the width dimension
+#      of Sketch1 directly, Extrude1's distance through depth, depth's
+#      formula. Close.
+#   2. Sketch1 edited: k5's menu in the view, Where Used…: the same uses of
+#      width; the dimension stays selected and nothing is undone or added.
+#   3. Extrude1 edited, (width + gap) typed in Distance and not applied:
+#      the field's right-click menu, Where Used…: width first, the same
+#      uses again; gap chosen in Parameter: no use. Closed, the field still
+#      holds (width + gap); Esc cancels the edit with nothing changed.
+# The same uses of width each time: the window, the query and its words
+# are one. Run by tools/ui-where-used-test.sh (Linux) in the Floating and
+# the Docked layout.
+expect-ever 'View area'
+wait-idle 30
+set-setting parameters/sort none
+capture-undo-depth start
+
+# 1. Edit Parameters: width's row.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+wait-idle
+click-parameter width 0
+focus-widget parametersTable
+key shift+F10
+wait-log '^Context menu: .*Where Used…'
+popup 'Where Used…'
+wait-log '^Where used opened: width$'
+focus-dialog '^Where Used$'
+wait-log '^Where used width: 3 use[(]s[)]: Sketch1 [|] [A-Z][a-z ]+ dimension( d[0-9]+)? [|] width [|] Directly; Extrude1 [|] Distance( [(]d[0-9]+[)])? [|] depth [|] Through depth; User Parameters [|] Formula of depth [|] width / 2 [|] Directly$'
+button '^Close$'
+wait-log '^Where used closed: width$'
+focus-dialog '^Parameters$'
+wait-idle
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+wait-idle 30
+expect-undo-depth ${start} 0
+
+# 2. Sketch1: the width dimension's menu in the view.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle 30
+wait-log '^Dimension k5 text at '
+capture-undo-depth sketch
+mark
+click-logged '^Dimension k5 text at ' right
+wait-log '^Context menu: '
+expect-log '^Context menu: .*Where Used…'
+popup 'Where Used…'
+wait-log '^Where used opened: width(, [A-Za-z_][A-Za-z0-9_]*)?$'
+focus-dialog '^Where Used$'
+wait-log '^Where used width: 3 use[(]s[)]: Sketch1 [|] [A-Z][a-z ]+ dimension( d[0-9]+)? [|] width [|] Directly; Extrude1 [|] Distance( [(]d[0-9]+[)])? [|] depth [|] Through depth; User Parameters [|] Formula of depth [|] width / 2 [|] Directly$'
+button '^Close$'
+wait-log '^Where used closed: width$'
+focus-main
+wait-idle 30
+# The dimension right-clicked is still the selection; nothing was done.
+expect-selection 1 0
+expect-undo-depth ${sketch} 0
+mark
+command sketch.finish
+wait-idle 30
+
+# 3. Extrude1 edited: a value typed, not applied, and the field's menu.
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F2 with Extrude' 20
+wait-log '^Preview Extrude: ok' 30
+capture-undo-depth edit
+mark
+type-in '^Panel Extrude input distance at ' '(width + gap)'
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-input-text distance '^[(]width [+] gap[)]$'
+mark
+context-menu-logged '^Panel Extrude input distance at ' 'Where Used…'
+wait-log '^Where used opened: width, gap(, [A-Za-z_][A-Za-z0-9_]*)?$'
+focus-dialog '^Where Used$'
+wait-log '^Where used width: 3 use[(]s[)]: Sketch1 [|] [A-Z][a-z ]+ dimension( d[0-9]+)? [|] width [|] Directly; Extrude1 [|] Distance( [(]d[0-9]+[)])? [|] depth [|] Through depth; User Parameters [|] Formula of depth [|] width / 2 [|] Directly$'
+# The value's other parameter: unused in the design.
+qt-choice whereUsedParameter gap
+wait-log '^Where used gap: no use$'
+button '^Close$'
+wait-log '^Where used closed: gap$'
+focus-main
+wait-idle 30
+# The typed value is still there, not applied.
+expect-input-text distance '^[(]width [+] gap[)]$'
+expect-undo-depth ${edit} 0
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle 30
+# The edit's own level gone with the cancel: the depth the design opened
+# with, nothing added by the steps.
+expect-undo-depth ${start} 0
+expect-model-parameter width 40
+expect-model-parameter depth 20
+expect-never 'TestDriver: FAIL'

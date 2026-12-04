@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 [package]
 name = "mitcad-pcb"
-description = "Reader of .kicad_pcb printed circuit boards: outline, thickness, holes, footprints with their placements, properties, 3D models and courtyards, and the outer copper and silkscreen, for the linked board import"
+description = "Reader of .kicad_pcb printed circuit boards: outline, thickness, holes, footprints with their placements, properties, 3D models and courtyards, the outer copper, silkscreen and solder mask artwork and the embedded fonts, for the linked board import"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,3 +14,5 @@ name = "mitcad_pcb"
 [dependencies]
 # The board editor's common settings (kicad_common.json, mitcad#3110).
 serde_json.workspace = true
+# The fonts a board file embeds, Zstandard compressed (mitcad#3192).
+ruzstd = { version = "0.9.1", default-features = false, features = ["std"] }

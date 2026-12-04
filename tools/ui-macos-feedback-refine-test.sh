@@ -25,6 +25,9 @@ MITCAD_TEST_STEP_MS=70 MITCAD_TEST_LOG_URLS=1 \
   ui_run_app feedback-refine --ui=qt --no-recovery --no-mcp --no-native-dialogs
 ui_expect_log 'TestDriver: done' 'the shared steps ran to their end'
 ui_expect_no_log '^TestDriver: FAIL' 'no failed driver assertion'
-ui_expect_no_log '^Open URL' 'nothing was sent'
+# The address MITCAD_TEST_LOG_URLS logs instead of opening it; literal
+# text, as ui_expect_no_log reads it (the driver's own trace of the
+# script's expect-no-log '^Open URL' holds "^Open URL").
+ui_expect_no_log 'Open URL (test, not opened)' 'nothing was sent'
 [ "$UI_FAILURES" = 0 ] || exit 1
 echo "PASS: Qt Refine with AI in Send Feedback"

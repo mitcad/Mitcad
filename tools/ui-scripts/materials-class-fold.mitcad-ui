@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: MIT
+# The Materials window's classes fold and open by their arrows
+# (mitcad#3179, GitHub #938), through the real Qt controls; shared by
+# tools/ui-materials-class-fold-test.sh (Linux, Xvfb) and
+# tools/ui-macos-materials-class-fold-test.sh. The design is
+# materials-class-fold.json: two boxes and three FDM plastics of its own
+# (Shop PLA, Shop PETG, Shop TPU). Pictures go to ${MITCAD_TEST_WORK}.
+#   1. Body1 picked, the Material tool: its Material Library… opens the
+#      Materials window; every class open.
+#   2. This design's FDM Plastics arrow folds the class: its materials out
+#      of sight.
+#   3. A refresh (New ▸ Metal ▸ This design, a material made) keeps it
+#      folded.
+#   4. A search for "Shop" opens it with its three matches, the user's
+#      folding kept; cleared, it is folded again.
+#   5. Its arrow opens it again, its materials in sight.
+wait-idle
+window-resize 1280 860
+focus-main
+capture-undo-depth start
+mark
+
+# 1. The Material tool's Material Library…
+expect-ever '^Browser Root/Bodies/Body1 at '
+click-logged '^Browser Root/Bodies/Body1 at '
+expect-log '^Browser selected: Root/Bodies/Body1$'
+command solid.material
+expect-log '^Panel Material action library\.0 at '
+wait-idle
+mark
+click-logged '^Panel Material action library\.0 at '
+expect-log '^Material tool: Material Library opened$'
+expect-log '^Materials opened$'
+focus-dialog '^Materials$'
+wait-idle
+# Opened on My library: the list back at its top, This design in sight
+# (its places logged again when the list scrolled; the last ones are
+# current).
+focus-widget materialsList
+key Home
+wait-idle
+expect-ever '^Materials class design/fdm_plastics arrow at '
+expect-ever '^Materials design item Shop PLA at '
+expect-ever '^Materials folded: none$'
+screenshot-dialog '${MITCAD_TEST_WORK}/materials-classes-open.png'
+
+# 2. FDM Plastics folded by its arrow.
+mark
+dialog-click-logged '^Materials class design/fdm_plastics arrow at '
+expect-log '^Materials class This design › FDM Plastics collapsed$'
+expect-log '^Materials folded: This design › FDM Plastics$'
+wait-idle
+expect-no-log '^Materials design item Shop (PLA|PETG|TPU) at '
+screenshot-dialog '${MITCAD_TEST_WORK}/materials-fdm-folded.png'
+
+# 3. A refresh of the list: a material made in This design.
+mark
+button '^New'
+expect-log '^Materials new menu: Metal \| General Plastic \| FDM Plastic \| Resin \| Wood \| Other \| Browse Material Dataset…$'
+popup 'Metal'
+expect-log '^Materials new menu: (My library \| )?This design$'
+popup 'This design'
+expect-log '^Material created: .+ in design$'
+expect-undo-depth ${start} 1
+expect-log '^Materials folded: This design › FDM Plastics$'
+focus-dialog '^Materials$'
+wait-idle
+expect-no-log '^Materials folded: none$'
+expect-no-log '^Materials design item Shop (PLA|PETG|TPU) at '
+
+# 4. A search opens the class with its matches; cleared, folded again.
+mark
+focus-widget printManagerSearch
+key ctrl+a
+type 'Shop'
+expect-log '^Materials search: Shop, 3 shown$'
+expect-log '^Materials folded: none$'
+expect-log '^Materials design item Shop PLA at '
+expect-log '^Materials design item Shop PETG at '
+expect-log '^Materials design item Shop TPU at '
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/materials-search.png'
+mark
+key ctrl+a
+key Delete
+expect-log '^Materials search: , [0-9]+ shown$'
+expect-log '^Materials folded: This design › FDM Plastics$'
+wait-idle
+expect-no-log '^Materials design item Shop (PLA|PETG|TPU) at '
+expect-log '^Materials class design/fdm_plastics arrow at '
+
+# 5. Its arrow opens it again.
+mark
+dialog-click-logged '^Materials class design/fdm_plastics arrow at '
+expect-log '^Materials class This design › FDM Plastics expanded$'
+expect-log '^Materials folded: none$'
+expect-log '^Materials design item Shop PLA at '
+wait-idle
+screenshot-dialog '${MITCAD_TEST_WORK}/materials-fdm-open.png'
+button '^Close$' printManagerClose
+focus-main
+key Escape
+wait-idle

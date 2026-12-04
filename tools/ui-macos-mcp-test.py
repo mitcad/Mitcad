@@ -309,7 +309,11 @@ def _run_locked(app, cli, out, ui, gui_options):
         if ui == "native":
             script += "expect-native-history\n"
         script += "command view.fit\nscreenshot-view '${MITCAD_MCP_TEST_OUT}/edited.png'\n"
+        # File › New Design… is the preset chooser since mitcad#2781 (Quick
+        # New, file.new_design, left the menu); Hybrid then asks about the
+        # dirty design's changes.
         script += "expect-file '${MITCAD_MCP_TEST_WORK}/replace' 60\nmenu 'File/New Design'\n"
+        script += "focus-dialog '^Choose a design preset\\.$'\nbutton '^Hybrid$'\n"
         script += "focus-dialog '^Save changes to .*'\nbutton \"^Don't Save$\"\nexpect-model-bodies 0 0\n"
         script += "screenshot-view '${MITCAD_MCP_TEST_OUT}/replaced.png'\n"
         if ui == "qt":

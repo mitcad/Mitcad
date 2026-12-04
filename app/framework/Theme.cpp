@@ -251,7 +251,13 @@ const std::vector<RoleEntry>& roleTable() {
       // About 4.6:1 against the dark background, where the plain blue has
       // about 2.6:1 (mitcad#957).
       MITCAD_ROLE(SelectLine, hex(0x1f7aff), hex(0x66b2ff), View, SelectLine),
-      MITCAD_SAME(Hover, hex(0x2f9bff), View),
+      // Magenta, not a blue (mitcad#3270, GitHub mitcad/Mitcad#1100): the
+      // earlier #2f9bff could hardly be told from an unconstrained sketch
+      // curve's blue. At least 80 degrees of hue from the selection's and
+      // the sketch's blues and at least 2.6:1 on every view background
+      // preset (unit test color_roles); Preferences › Display › Hover
+      // color overrides it in the view and sketch mode.
+      MITCAD_SAME(Hover, hex(0xe040e0), View),
       MITCAD_ROLE(HoverFill, hex(0xe9f1fc), hex(0x343c48), Fill, Text),
       MITCAD_ROLE(SearchMatch, hex(0x00838f), hex(0x4dd0e1), Indicator, SearchMatch),
       MITCAD_ROLE(DropAllowed, hex(0x1a7f37), hex(0x6ccf86), Indicator, DropAllowed),
@@ -459,6 +465,13 @@ const std::vector<RoleEntry>& roleTable() {
       // (mitcad#2727, IconSizeStyle): the style's own (the window's colour
       // darkened) read about 1.1:1 on a dark window and 2:1 on a light one.
       MITCAD_ROLE(FieldBorder, hex(0x6b717a), hex(0x80858f), Indicator, FieldBorder),
+      // The hidden edges drawn as a Solid Line (mitcad#3313): a muted
+      // indigo, a hint of the body's blue-grey edges yet apart from them in
+      // hue, at least 3:1 on the body's faces and the light view
+      // backgrounds; its light value over the faces of Shaded with Hidden
+      // Edges whatever the background (the faces are light), its dark value
+      // on the dark paper of Wireframe with Hidden Edges.
+      MITCAD_ROLE(HiddenEdgeSolid, hex(0x5f58a8), hex(0x9f95ea), View, HiddenEdgeSolid),
   };
   return table;
 }
@@ -499,11 +512,142 @@ QColor themeColor(ColorRole role, bool dark) { return dark ? entry(role).dark : 
 
 QColor viewColor(ColorRole role, bool darkBackground) { return themeColor(role, darkBackground); }
 
-QColor componentPaletteColor(int index) {
+// The component color palettes (mitcad#3134). Each pre-made one's eight
+// colors are one hue and chroma (CIE LCh) at a lightness for light surfaces
+// and at one for dark surfaces, chosen to keep the eight apart under its
+// deficiency (simulated as Machado, Oliveira and Fernandes 2009 do, at full
+// severity) and in normal vision, each at least 3:1 against its theme's
+// surfaces and off the status hues and olive. The smallest CIELAB difference
+// of two of them under the deficiency is about 19 (Monochrome, by lightness
+// alone: about 6, what eight steps of lightness at 3:1 leave).
+namespace {
+
+struct PremadePalette {
+  unsigned light[kComponentPaletteSize];
+  unsigned dark[kComponentPaletteSize];
+};
+
+const PremadePalette kDeuteranopia = {
+    {0xb75b07, 0x327cd9, 0xb43468, 0x5c883e, 0x3a859c, 0x5d3a21, 0x82339b, 0x534167},
+    {0xf89243, 0x5e9bfc, 0xd75686, 0x7ba85b, 0x76bdd5, 0xf1c3a4, 0xb462cd, 0x88749d}};
+const PremadePalette kProtanopia = {
+    {0x1685b4, 0xc06312, 0x93268c, 0x845d42, 0x2d5fcc, 0x62466a, 0x0f8c7b, 0x27530a},
+    {0x6fc5f7, 0xee8a3c, 0xbe51b5, 0xf1c3a4, 0x597dee, 0x9879a0, 0x40ac9a, 0xbcea9a}};
+const PremadePalette kTritanopia = {
+    {0x3c8883, 0xd23577, 0x744f35, 0xac5bc4, 0x2e5a13, 0xb75b07, 0x706891, 0x0351bb},
+    {0x8ed9d3, 0xf75a96, 0xa57b5f, 0xdf8af8, 0x639045, 0xf89243, 0x8f86b1, 0x597dee}};
+const PremadePalette kMonochrome = {
+    {0x508f4d, 0x380548, 0x8c696a, 0x2a3a4f, 0x5f664e, 0x604f64, 0x354c3b, 0x2c2c2c},
+    {0x9ddf97, 0x9962a9, 0xd3adad, 0x8797b0, 0xdbe3c7, 0x938097, 0x92ac98, 0xf1f1f1}};
+
+int paletteSlot(int index) { return ((index % kComponentPaletteSize) + kComponentPaletteSize) % kComponentPaletteSize; }
+
+QColor defaultComponentColor(int index) {
   static const ColorRole palette[] = {ColorRole::Component0, ColorRole::Component1, ColorRole::Component2,
                                       ColorRole::Component3, ColorRole::Component4, ColorRole::Component5,
                                       ColorRole::Component6, ColorRole::Component7};
-  return themeColor(palette[((index % 8) + 8) % 8], false);
+  return themeColor(palette[paletteSlot(index)], false);
+}
+
+struct ComponentPaletteState {
+  ComponentPalette palette = ComponentPalette::Default;
+  std::vector<QColor> custom;
+};
+
+ComponentPaletteState& paletteState() {
+  static ComponentPaletteState state;
+  return state;
+}
+
+} // namespace
+
+QString componentPaletteId(ComponentPalette palette) {
+  switch (palette) {
+  case ComponentPalette::Deuteranopia:
+    return QStringLiteral("deuteranopia");
+  case ComponentPalette::Protanopia:
+    return QStringLiteral("protanopia");
+  case ComponentPalette::Tritanopia:
+    return QStringLiteral("tritanopia");
+  case ComponentPalette::Monochrome:
+    return QStringLiteral("monochrome");
+  case ComponentPalette::Custom:
+    return QStringLiteral("custom");
+  case ComponentPalette::Default:
+    break;
+  }
+  return QStringLiteral("default");
+}
+
+ComponentPalette componentPaletteFromId(const QString& id) {
+  for (const ComponentPalette palette : allComponentPalettes()) {
+    if (id == componentPaletteId(palette)) {
+      return palette;
+    }
+  }
+  return ComponentPalette::Default;
+}
+
+const std::vector<ComponentPalette>& allComponentPalettes() {
+  static const std::vector<ComponentPalette> palettes = {
+      ComponentPalette::Default,    ComponentPalette::Deuteranopia, ComponentPalette::Protanopia,
+      ComponentPalette::Tritanopia, ComponentPalette::Monochrome,   ComponentPalette::Custom};
+  return palettes;
+}
+
+QColor componentPaletteColor(ComponentPalette palette, int index, bool dark) {
+  const int slot = paletteSlot(index);
+  const PremadePalette* premade = nullptr;
+  switch (palette) {
+  case ComponentPalette::Deuteranopia:
+    premade = &kDeuteranopia;
+    break;
+  case ComponentPalette::Protanopia:
+    premade = &kProtanopia;
+    break;
+  case ComponentPalette::Tritanopia:
+    premade = &kTritanopia;
+    break;
+  case ComponentPalette::Monochrome:
+    premade = &kMonochrome;
+    break;
+  case ComponentPalette::Custom: {
+    const std::vector<QColor>& custom = paletteState().custom;
+    const std::size_t at = static_cast<std::size_t>(slot);
+    return at < custom.size() && custom[at].isValid() ? custom[at] : defaultComponentColor(slot);
+  }
+  case ComponentPalette::Default:
+    break;
+  }
+  if (premade == nullptr) {
+    return defaultComponentColor(slot);
+  }
+  return hex(dark ? premade->dark[slot] : premade->light[slot]);
+}
+
+QColor componentPaletteColor(int index, bool dark) {
+  return componentPaletteColor(paletteState().palette, index, dark);
+}
+
+void setComponentPalette(ComponentPalette palette, const std::vector<QColor>& custom) {
+  ComponentPaletteState& state = paletteState();
+  state.palette = palette;
+  state.custom.clear();
+  for (int i = 0; i < kComponentPaletteSize; ++i) {
+    const std::size_t at = static_cast<std::size_t>(i);
+    const bool given = at < custom.size() && custom[at].isValid();
+    state.custom.push_back(given ? QColor(custom[at].rgb()) : defaultComponentColor(i));
+  }
+}
+
+ComponentPalette componentPalette() { return paletteState().palette; }
+
+std::vector<QColor> customComponentColors() {
+  std::vector<QColor> colors = paletteState().custom;
+  for (int i = static_cast<int>(colors.size()); i < kComponentPaletteSize; ++i) {
+    colors.push_back(defaultComponentColor(i));
+  }
+  return colors;
 }
 
 QColor commandInputColor(int index) {
@@ -515,6 +659,26 @@ double contrastRatio(const QColor& a, const QColor& b) {
   const double la = luminance(a);
   const double lb = luminance(b);
   return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+QColor readableHoverColor(const QColor& wanted, const QColor& resting, const QColor& hover) {
+  if (contrastRatio(wanted, resting) >= kHoverContrast) {
+    return wanted;
+  }
+  if (contrastRatio(hover, resting) >= kHoverContrast) {
+    return hover;
+  }
+  // Black is at least 3:1 against a luminance from 0.1 up, white against
+  // one up to 0.3: darker from about their middle up, lighter below it.
+  const bool darken = luminance(resting) >= 0.18;
+  QColor shade = hover;
+  for (int factor = 110; factor <= 2000; factor += 10) {
+    shade = darken ? hover.darker(factor) : hover.lighter(factor);
+    if (contrastRatio(shade, resting) >= kHoverContrast) {
+      break;
+    }
+  }
+  return shade;
 }
 
 bool isDarkPalette(const QPalette& palette) { return palette.color(QPalette::Window).lightness() < 128; }

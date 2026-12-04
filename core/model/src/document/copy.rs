@@ -285,6 +285,7 @@ impl DocState {
                 FeatureDef::SheetContour(d) => Some(d.rules),
                 FeatureDef::SheetConvert(d) => Some(d.rules),
                 FeatureDef::SheetLoftedFlange(d) => Some(d.rules),
+                FeatureDef::SheetContourRoll(d) => Some(d.rules),
                 _ => None,
             })
             .collect();
@@ -342,6 +343,8 @@ impl DocState {
                 // The empty component of a missing file stays one
                 // (mitcad#2658).
                 copy.missing_file = a.component(*c).and_then(|d| d.missing_file.clone());
+                // Its chosen color (mitcad#3134).
+                copy.color = a.component(*c).and_then(|d| d.color);
                 // The purchased items its design gave it, or those its
                 // options give (mitcad#2941); another design's root's are
                 // given by the insert that copies it.
@@ -613,6 +616,13 @@ impl DocState {
                 let mut def = def.clone();
                 if let Some(panel) = uids.get(&def.stationary.feature) {
                     def.stationary.feature = *panel;
+                }
+                // Its bend order with the bends' features mapped likewise
+                // (mitcad#3124).
+                for bend in &mut def.bend_order {
+                    if let Some(copied) = uids.get(&bend.feature) {
+                        bend.feature = *copied;
+                    }
                 }
                 Some((BodyUid::new(*feature, body.index), def))
             })
@@ -1346,6 +1356,16 @@ impl CopyReferences<'_> {
                     copy.links.insert(mapped, link);
                 }
             }
+            // A Blend Curve's edges on another component's bodies
+            // (mitcad#3118): as an Isoparametric Curve's.
+            (FeatureDef::BlendCurve(copy), FeatureDef::BlendCurve(original)) => {
+                copy.links.clear();
+                for (body, link) in &original.links {
+                    let (link, internal) = self.link(link, component)?;
+                    let mapped = if internal { self.body(*body) } else { *body };
+                    copy.links.insert(mapped, link);
+                }
+            }
             // A construction plane's faces on other components' bodies
             // (mitcad#196): as a sweep's.
             (FeatureDef::ConstructionPlane(copy), FeatureDef::ConstructionPlane(original)) => {
@@ -1750,6 +1770,12 @@ impl TopologyCopy<'_> {
                     segment: Box::new(self.segment(segment)),
                 },
             })),
+            // Another sketch's curve in a profile of several sketches'
+            // (mitcad#3212): that sketch's copy.
+            CurveId::SketchCurve { sketch, curve } => CurveId::SketchCurve {
+                sketch: self.uid(*sketch),
+                curve: *curve,
+            },
             // Curve and glyph ids are local to their copied sketch.
             _ => curve.clone(),
         }

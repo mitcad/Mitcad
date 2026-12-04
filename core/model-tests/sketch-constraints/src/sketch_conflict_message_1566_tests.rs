@@ -4,11 +4,14 @@
 //! the constraints' types and the dimensions' values, never by ids, and
 //! names the constraint that blocks the change, not the whole chain the
 //! solver found; the ids stay on the refusal's last line, and in the
-//! `sketch` query's `conflicts` of a sketch that does not solve.
+//! `sketch` query's `conflicts` of a sketch that does not solve. Those
+//! words are the agents' detail; a person reads one whole message for the
+//! change (mitcad#3159).
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
+use mitcad_model::notice::{FeatureError, user_text_leaks};
 use mitcad_model::sketch::conflict;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
@@ -173,11 +176,20 @@ fn a_fillet_the_equal_blocks_names_the_equal_without_ids() {
         json!({"cmd": "sketch.fillet", "sketch": "F1", "a": upper, "b": left_arc, "radius": 2}),
     );
     let (message, ids) = conflict::split(&error);
-    assert!(!names_an_id(message), "{error}");
+    let said = FeatureError::from_text(message);
+    assert!(!names_an_id(said.agent_text()), "{error}");
     assert!(
-        message.starts_with("the Equal between two lines can't hold with the fillet"),
+        said.agent_text()
+            .starts_with("the Equal between two lines can't hold with the fillet"),
         "{error}"
     );
+    // A person reads one whole message for the fillet, the Equal painted
+    // (mitcad#3159).
+    assert_eq!(
+        said.message, "the fillet can't hold with other constraints of the sketch (in conflict: 1)",
+        "{error}"
+    );
+    assert_eq!(user_text_leaks(&said.message), None, "{error}");
     assert_eq!(ids, Some(vec![equal]), "{error}");
     // Refused: the sketch is as it was.
     let after = sketch(&d);
@@ -202,13 +214,25 @@ fn a_contradicting_constraint_names_what_blocks_it() {
                "constraint": {"type": "vertical", "line": upper}}),
     );
     let (message, ids) = conflict::split(&error);
-    assert!(!names_an_id(message), "{error}");
+    let said = FeatureError::from_text(message);
+    assert!(!names_an_id(said.agent_text()), "{error}");
     assert!(
-        message.ends_with("can't hold with the new constraint"),
+        said.agent_text()
+            .ends_with("can't hold with the new constraint"),
         "{error}"
     );
     let ids = ids.unwrap_or_else(|| panic!("{error}"));
     assert!(!ids.is_empty(), "{error}");
+    // A person reads one whole message for the new constraint, those that
+    // block it counted (mitcad#3159).
+    assert_eq!(
+        said.message,
+        format!(
+            "the new constraint can't hold with other constraints of the sketch (in conflict: {})",
+            ids.len()
+        ),
+        "{error}"
+    );
     let s = sketch(&d);
     let known: Vec<&Value> = s["constraints"]
         .as_array()

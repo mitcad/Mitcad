@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Sweep, Loft, Rib, Web, Coil and Pipe (commands.md, "sweep",
 // "loft", "pipe", "coil", "rib, web"), with all of their panel options, and
-// Helix (mitcad#27; commands.md, "helix").
+// Helix (mitcad#27; commands.md, "helix"); the curve tools Intersection
+// Curve, Helix Curve, Isoparametric Curve and Blend Curve.
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <exception>
 #include <initializer_list>
 #include <iterator>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include <QDebug>
 #include <QJsonArray>
@@ -2057,9 +2061,11 @@ struct IsoHome {
   QString occurrence;
 };
 
-IsoHome isoHome(const CommandState& state, const CommandContext& context) {
+// `key`: the state's object that keeps an edited curve's home (a Blend
+// Curve keeps its own, mitcad#3118).
+IsoHome isoHome(const CommandState& state, const CommandContext& context, const QString& key = kIsoHome) {
   IsoHome home;
-  const QJsonObject kept = state.object(kIsoHome);
+  const QJsonObject kept = state.object(key);
   if (kept.contains(QStringLiteral("component"))) {
     home.component = str(kept, "component");
   } else {
@@ -2247,6 +2253,232 @@ CommandDef isoparametricCurveCommand(const CommandContext& context) {
                   ? QStringLiteral("at position %1").arg(number(state.value(QStringLiteral("position"))))
                   : QStringLiteral("through the picked point");
     return QStringLiteral("Added isoparametric curve, %1 direction, %2").arg(direction, where);
+  };
+  return def;
+}
+
+// ---------------------------------------------------------------------------
+// Blend Curve (mitcad#3116, GitHub mitcad/Mitcad#1078): a 3D curve between an
+// end of a curve of one sketch and an end of a curve of another (planar or
+// 3D, skew in space), Tangent or Curvature continuous at each end, each end
+// with its own choice. Each curve is picked near the end to join, as the
+// Sketch tab's Blend Curve takes them; the model's `sketch_curve_ends`
+// query tells which end is nearer the click and where it is, for its mark.
+// An end may also be an end of a model edge (mitcad#3118, GitHub
+// mitcad/Mitcad#1087), in a placed component too: its body linked from
+// where it was picked, as an Isoparametric Curve's face.
+
+namespace {
+
+const QString kBlendCurve1 = QStringLiteral("curve1");
+const QString kBlendCurve2 = QStringLiteral("curve2");
+// The end chosen on each pick, kept with the item it was chosen on: {item,
+// end ("start" or "end"), point (the end in the curve's component, when
+// the model gave it)}.
+const QString kBlendEnd1 = QStringLiteral("end1");
+const QString kBlendEnd2 = QStringLiteral("end2");
+// An edited curve's component and its links' target, kept for isoHome().
+const QString kBlendHome = QStringLiteral("blend_home");
+
+// The choices' labels, for the catalogues (their lists are made before the
+// language is installed).
+[[maybe_unused]] const char* const kBlendChoiceNames[] = {QT_TRANSLATE_NOOP("Choice", "Tangent"),
+                                                        QT_TRANSLATE_NOOP("Choice", "Curvature")};
+
+// Whether a picked sketch curve can have ends (a circle or an ellipse has
+// none; a closed spline is refused by the model). Any edge of a body is
+// taken: the model refuses a closed one (a whole circle) in words.
+bool blendCurveOpen(const SelectionItem& item) {
+  if (item.kind == SelectKind::Edge) {
+    return true;
+  }
+  return item.kind == SelectKind::SketchCurve && item.geometry != QStringLiteral("circle") &&
+         item.geometry != QStringLiteral("ellipse");
+}
+
+// The end of `item` to join, as kept for it: `given` ("start" or "end"),
+// or without one the end nearer where the curve was clicked (its end when
+// it was not clicked or the model cannot tell), with the end's place.
+QJsonObject blendEndOf(const SelectionItem& item, const QString& given, const CommandContext& context) {
+  QString end = given.isEmpty() ? QStringLiteral("end") : given;
+  QJsonArray point;
+  try {
+    const QJsonObject ends = context.queryObject(
+        {{QStringLiteral("query"), QStringLiteral("sketch_curve_ends")}, {QStringLiteral("curve"), item.reference()}});
+    const QJsonArray start = ends.value(QStringLiteral("start")).toArray();
+    const QJsonArray finish = ends.value(QStringLiteral("end")).toArray();
+    if (given.isEmpty() && item.at && start.size() == 3 && finish.size() == 3) {
+      const auto squared = [&item](const QJsonArray& p) {
+        double sum = 0.0;
+        for (int i = 0; i < 3; ++i) {
+          const double d = p.at(i).toDouble() - (*item.at)[static_cast<size_t>(i)];
+          sum += d * d;
+        }
+        return sum;
+      };
+      end = squared(start) < squared(finish) ? QStringLiteral("start") : QStringLiteral("end");
+    }
+    point = end == QStringLiteral("start") ? start : finish;
+  } catch (const std::exception& error) {
+    // A curve the model cannot give ends of: the model's own message comes
+    // with the preview.
+    qDebug().noquote() << QStringLiteral("sketch_curve_ends of %1: %2")
+                              .arg(item.logDescription(), QString::fromUtf8(error.what()));
+  }
+  QJsonObject pick{{QStringLiteral("item"), item.logDescription()}, {QStringLiteral("end"), end}};
+  if (point.size() == 3) {
+    pick.insert(QStringLiteral("point"), point);
+  }
+  return pick;
+}
+
+// The end kept for the curve picked now in `input`; empty when none was
+// kept for it.
+QJsonObject keptBlendEnd(const CommandState& state, const QString& input, const QString& key) {
+  const Selection& items = state.items(input);
+  const QJsonObject kept = state.object(key);
+  if (items.size() != 1 || str(kept, "item") != items.first().logDescription()) {
+    return QJsonObject();
+  }
+  return kept;
+}
+
+} // namespace
+
+CommandDef blendCurveCommand(const CommandContext& context) {
+  CommandDef def;
+  def.id = QStringLiteral("solid.blend_curve");
+  def.name = QObject::tr("Blend Curve");
+  def.icon = QStringLiteral("blend-curve");
+  def.tooltip = QObject::tr("A 3D curve that joins the ends of two curves or edges smoothly");
+  def.keywords = {QStringLiteral("blend"),    QStringLiteral("connect"),   QStringLiteral("smooth"),
+                  QStringLiteral("3d curve"), QStringLiteral("curve"),     QStringLiteral("path"),
+                  QStringLiteral("tangent"),  QStringLiteral("curvature continuous")};
+  def.featureType = QStringLiteral("blend_curve");
+  const auto curveInput = [](const QString& id, const QString& key, const QString& label) {
+    return selectionInput(id, label, SelectKind::SketchCurve | SelectKind::Edge, 1, 1)
+        .withTooltip(QObject::tr("A sketch curve or a model edge, picked near the end to join"))
+        .withAccepts(blendCurveOpen)
+        .withRefusedHint([](const SelectionItem&, const CommandState&) {
+          return QObject::tr("A closed curve has no end to join: pick a line, an arc or an open spline.");
+        })
+        .withOnPick(
+            [key](const SelectionItem& item, CommandState& state, const CommandContext& context) {
+              state.setObject(key, blendEndOf(item, QString(), context));
+            },
+            false);
+  };
+  const QVector<QPair<QString, QString>> continuity = {{QStringLiteral("tangent"), QStringLiteral("Tangent")},
+                                                       {QStringLiteral("curvature"), QStringLiteral("Curvature")}};
+  def.inputs = {
+      curveInput(kBlendCurve1, kBlendEnd1, QObject::tr("Curve 1")),
+      choiceInput(QStringLiteral("continuity1"), QObject::tr("Continuity 1"), continuity, QStringLiteral("tangent"))
+          .withTooltip(QObject::tr("At the first end: Tangent keeps the curve's direction, Curvature its curvature "
+                                   "too")),
+      curveInput(kBlendCurve2, kBlendEnd2, QObject::tr("Curve 2")),
+      choiceInput(QStringLiteral("continuity2"), QObject::tr("Continuity 2"), continuity, QStringLiteral("tangent"))
+          .withTooltip(QObject::tr("At the second end: Tangent keeps the curve's direction, Curvature its "
+                                   "curvature too")),
+  };
+  def.enabled = [&context] { return hasSketches(context, true) || hasBodies(context); };
+
+  def.build = [](const CommandState& state, const CommandContext& context) {
+    Built result;
+    const std::array<std::array<QString, 4>, 2> ends = {
+        std::array<QString, 4>{kBlendCurve1, kBlendEnd1, QStringLiteral("continuity1"), QStringLiteral("first")},
+        std::array<QString, 4>{kBlendCurve2, kBlendEnd2, QStringLiteral("continuity2"), QStringLiteral("second")}};
+    QJsonObject feature{{QStringLiteral("type"), QStringLiteral("blend_curve")}};
+    QJsonObject links;
+    for (const auto& [input, key, choice, field] : ends) {
+      const Selection& items = state.items(input);
+      if (items.size() != 1) {
+        return Built::failure(input == kBlendCurve1
+                                  ? QObject::tr("Pick the first curve or edge near the end to join.")
+                                  : QObject::tr("Pick the second curve or edge near the end to join."),
+                              input);
+      }
+      QJsonObject kept = keptBlendEnd(state, input, key);
+      if (kept.isEmpty()) {
+        // Selected before the command started: the end nearer its click.
+        kept = blendEndOf(items.first(), QString(), context);
+      }
+      feature.insert(field, QJsonObject{{QStringLiteral("curve"), items.first().reference()},
+                                        {QStringLiteral("end"), str(kept, "end")},
+                                        {QStringLiteral("continuity"), state.choice(choice)}});
+      // An edge of another component, linked from where it was picked
+      // (mitcad#3118).
+      if (items.first().kind == SelectKind::Edge) {
+        const QJsonObject link = isoFaceLinks(items.first(), isoHome(state, context, kBlendHome), context);
+        for (auto it = link.constBegin(); it != link.constEnd(); ++it) {
+          links.insert(it.key(), it.value());
+        }
+      }
+    }
+    if (!links.isEmpty()) {
+      feature.insert(QStringLiteral("links"), links);
+    }
+    result.def = feature;
+    return result;
+  };
+
+  def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+    const std::array<std::array<QString, 4>, 2> ends = {
+        std::array<QString, 4>{kBlendCurve1, kBlendEnd1, QStringLiteral("continuity1"), QStringLiteral("first")},
+        std::array<QString, 4>{kBlendCurve2, kBlendEnd2, QStringLiteral("continuity2"), QStringLiteral("second")}};
+    // Linked edges back in the occurrences they were picked at
+    // (mitcad#3118), and the curve's component and its links' target for
+    // isoHome().
+    const QJsonObject links = feature.value(QStringLiteral("links")).toObject();
+    QJsonObject home;
+    try {
+      home.insert(QStringLiteral("component"),
+                  context
+                      .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
+                                    {QStringLiteral("uid"), feature.value(QStringLiteral("uid")).toString()}})
+                      .value(QStringLiteral("component"))
+                      .toString(QStringLiteral("C0")));
+    } catch (const std::exception&) {
+      // Not known: the active component, as for a new curve.
+    }
+    if (!links.isEmpty()) {
+      home.insert(QStringLiteral("target"), str(links.constBegin().value().toObject(), "target"));
+    }
+    state.setObject(kBlendHome, home);
+    for (const auto& [input, key, choice, field] : ends) {
+      const QJsonObject end = feature.value(field).toObject();
+      SelectionItem item = itemOf(end.value(QStringLiteral("curve")), context);
+      if (item.kind == SelectKind::Edge && links.contains(item.owner)) {
+        item.occurrence = str(links.value(item.owner).toObject(), "source");
+      }
+      if (item.isValid()) {
+        state.setItems(input, {item});
+        state.setObject(key, blendEndOf(item, end.value(QStringLiteral("end")).toString(QStringLiteral("end")),
+                                        context));
+      }
+      state.setChoice(choice, end.value(QStringLiteral("continuity")).toString() == QStringLiteral("curvature")
+                                  ? QStringLiteral("curvature")
+                                  : QStringLiteral("tangent"));
+    }
+  };
+
+  // The ends joined, marked while the panel is open.
+  def.previewMarkersIn = [](const QJsonObject&, const CommandState& state) {
+    std::vector<PreviewMarker> markers;
+    const std::array<std::pair<QString, QString>, 2> picks = {std::pair<QString, QString>{kBlendCurve1, kBlendEnd1},
+                                                             std::pair<QString, QString>{kBlendCurve2, kBlendEnd2}};
+    for (const auto& [input, key] : picks) {
+      const QJsonArray point = keptBlendEnd(state, input, key).value(QStringLiteral("point")).toArray();
+      if (point.size() == 3) {
+        markers.push_back({input == kBlendCurve1 ? QObject::tr("End 1") : QObject::tr("End 2"),
+                           gp_Pnt(point.at(0).toDouble(), point.at(1).toDouble(), point.at(2).toDouble())});
+      }
+    }
+    return markers;
+  };
+
+  def.describe = [](const CommandState& state, const CommandContext&) {
+    return QStringLiteral("Added blend curve, %1 at the first end and %2 at the second")
+        .arg(state.choice(QStringLiteral("continuity1")), state.choice(QStringLiteral("continuity2")));
   };
   return def;
 }

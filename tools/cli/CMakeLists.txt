@@ -4342,6 +4342,15 @@ if(BUILD_TESTING)
   set_tests_properties(cli.closing_point_notch_boss cli.closing_point_pad_boss_join PROPERTIES TIMEOUT 600)
 endif()
 
+# The side of a spline plate drafted with a notch 0.0001 and 0.00001 mm
+# clear of the side's seam, also on the plate hollowed (mitcad#3171, port
+# patch 3171): one valid body each, the notch kept.
+if(BUILD_TESTING)
+  add_test(NAME cli.closing_point_draft_seam
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/closing_point_draft_seam.json")
+  set_tests_properties(cli.closing_point_draft_seam PROPERTIES TIMEOUT 600)
+endif()
+
 # Both loops of a half ring's flat face rounded, the outer one broken by a
 # notch narrower than the ball (mitcad#2970, OCCT port patch 2970): one
 # fillet, ok, the volume the two rims take less what the notch had taken.
@@ -4400,13 +4409,14 @@ if(BUILD_TESTING)
   set_tests_properties(cli.chamfer_across_rounding PROPERTIES TIMEOUT 600)
 endif()
 
-# A rounding over a square notch whose roundings cannot join (mitcad#3038):
-# the kernel's open shell is refused at once, in words, instead of after a
-# minute of shape healing that cannot close it.
+# A spline outline's top loop rounded with 90 over a square notch of 150
+# centred on its edge (mitcad#3305, OCCT port patch 3305; mitcad#3038
+# refused it at once as an open shell): the notch's edges are rounded too,
+# its corners mitred; ok, with the volume (11170595.17 taken).
 if(BUILD_TESTING)
-  add_test(NAME cli.fillet_square_notch_refused_at_once
-    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/fillet_square_notch_refused_at_once.json")
-  set_tests_properties(cli.fillet_square_notch_refused_at_once PROPERTIES TIMEOUT 60)
+  add_test(NAME cli.fillet_square_notch_spline_past_its_walls
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/fillet_square_notch_spline_past_its_walls.json")
+  set_tests_properties(cli.fillet_square_notch_spline_past_its_walls PROPERTIES TIMEOUT 300)
 endif()
 
 # Four items of documents of the reported .f3z package that fell back to the
@@ -4532,6 +4542,314 @@ if(BUILD_TESTING)
   add_test(NAME cli.chamfer_across_rounding_rims
     COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/chamfer_across_rounding_rims.json")
   set_tests_properties(cli.chamfer_across_rounding_rims PROPERTIES TIMEOUT 600)
+endif()
+
+# Contour Roll (mitcad#3126): a line running on into an arc turned a
+# quarter turn about a sketch line, its body by Pappus and its box; its
+# blank for the K-factor, a developed length and a neutral radius, the arc
+# a bend line, a DXF; the angle edited; a full turn of the line opened by
+# its seam gap; the sketch's profile moved; the material on the other side.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_contour_roll
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_contour_roll.json")
+endif()
+
+# Show Surrounding Bodies' bodies (mitcad#3114, GitHub mitcad/Mitcad#989):
+# the surrounding_bodies query on the OCCT kernel lists the bodies whose true
+# shortest distance to a placed cube is at most 1 mm (a touching one, a hidden
+# one 0.8 mm away, a hidden occurrence's plate but not its far sibling), not
+# one 1.5 mm away nor a long tilted bar whose box holds the cube, each where
+# the clicked occurrence places it.
+if(BUILD_TESTING)
+  add_test(NAME cli.surrounding_bodies
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/surrounding_bodies.json")
+  set_tests_properties(cli.surrounding_bodies PROPERTIES TIMEOUT 120)
+endif()
+
+# The four edges between a block's top and the roundings of its top loop
+# chamfered across the tangent edge (mitcad#3163, OCCT port patch 3163): the
+# corner of two such chamfers, on a block, a shim and a long plate; each ok
+# with its exact volume.
+if(BUILD_TESTING)
+  add_test(NAME cli.chamfer_rounded_top_loop
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/chamfer_rounded_top_loop.json")
+  set_tests_properties(cli.chamfer_rounded_top_loop PROPERTIES TIMEOUT 600)
+endif()
+
+# A notch's edge on a sphere's flat cap rounded beside the sphere's seam
+# (mitcad#3165, OCCT port patch 3165): the rounding's end cut across the
+# seam keeps the right part of the seam; ok, with the volumes the rounding
+# takes with the notch away from the seam (a rounding wider than the notch
+# too).
+if(BUILD_TESTING)
+  add_test(NAME cli.fillet_notch_beside_sphere_seam
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/fillet_notch_beside_sphere_seam.json")
+  set_tests_properties(cli.fillet_notch_beside_sphere_seam PROPERTIES TIMEOUT 300)
+endif()
+
+# Extend of a sheet's edge and Extrude Joins that stay sheet or say why
+# (mitcad#3117, GitHub #1057): an edge of a flat sheet and of a flange's
+# wall extended, a flange on the new edge, the Flat Pattern and a distance
+# edit; a curved edge, an edge where a bend starts and an edge that would run
+# into the sheet's own material refused; the reported sketch on the sheet's
+# face extruded by its thickness into it, flanged, and one extruded out of it
+# with its remark.
+if(BUILD_TESTING)
+  foreach(sheet_case sheet_extend sheet_extend_folded sheet_extend_overlap sheet_extrude_join)
+    add_test(NAME cli.${sheet_case} COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/${sheet_case}.json")
+  endforeach()
+endif()
+
+# Blend Curve from the ends of model edges (mitcad#3118, GitHub
+# mitcad/Mitcad#1087): two boxes joined by a Tangent and by a Curvature
+# blend between their edges' ends, a loft along each as a rail between the
+# boxes' facing faces (volume and box), both following the first box made
+# longer, and a blend to an edge of a box in a placed component.
+if(BUILD_TESTING)
+  add_test(NAME cli.blend_curve_edges COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/blend_curve_edges.json")
+endif()
+
+# Punch (mitcad#3121): louvers and dimples at four points of plates and of
+# their 90-degree flanges, each form a thickness thick, the Flat Pattern's
+# forms, a size and a point edited, a later cut that rebuilds the sheet, the
+# DXF's form layer drawn formed, as footprints and as marks, and a form near
+# a bend and one off its face refused in words.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_punch COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_punch.json")
+endif()
+
+# Bend tables and unfold equations as allowance methods (mitcad#3122): a
+# row's own allowance, linear between rows, a table of deductions, the
+# shipped steel table, a fold outside the table refused in words, and an
+# equation equal to the K-factor formula giving the K-factor's flat pattern.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_bend_table_equation COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_bend_table_equation.json")
+endif()
+
+# Sheet Parts options (mitcad#3125): a Flange's length To a plane, angle
+# from a plane and width Between two planes, each following its pick when
+# it moves, and their refusals; the Trim to Bend and Weld Gap corners of a
+# flange on several edges; Corner Chamfer by distance and angle; a double
+# bend's 45 Degrees, 90 Degrees, Full Radius and Fix Edges shapes.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_flange_picks COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_flange_picks.json")
+  add_test(NAME cli.sheet_double_bend_shapes
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_double_bend_shapes.json")
+endif()
+
+# Pattern on Path's dots on the reported design (mitcad#3152, the
+# after-check of mitcad#3050 and mitcad#3144), found by its content id in
+# pattern-on-path-dots/ under MITCAD_MITCAD_REPORTED, with the real kernel:
+# the pattern's edit previewed (mitcad-cli run --preview) reports a point
+# for each of its 40 elements, each at its copy along the straight and the
+# rounded parts of the wall, the suppressed 16, 32 and 38 apart from their
+# neighbours and where their copies come back (skipped without the design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.pattern_on_path_dots_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/pattern-on-path-dots-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/pattern-on-path-dots-reported")
+    set_tests_properties(cli.pattern_on_path_dots_reported PROPERTIES TIMEOUT 600
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "pattern on path dots reported: skipped")
+  endif()
+endif()
+
+# Surface Loft between two circles on perpendicular planes on the reported
+# design of GitHub mitcad/Mitcad#1058 (mitcad#3154, after mitcad#3051),
+# found by its content id under MITCAD_MITCAD_REPORTED
+# (surface-loft-circles-reported-test.py): its Loft1 with Merge, Keep and
+# Merge again, and the same loft made anew with Merge and Keep, without and
+# with the reporter's two rails, each previewed, committed and recomputed:
+# through both whole circles, untwisted (the middles of the lines across on
+# it) or through the rails (skipped without the design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.surface_loft_circles_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/surface-loft-circles-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/surface-loft-circles-reported")
+    set_tests_properties(cli.surface_loft_circles_reported PROPERTIES TIMEOUT 600
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "surface loft circles reported: skipped")
+  endif()
+endif()
+
+# A chamfer whose band on a block's top runs into two pins standing on it,
+# 1e-6 and 1e-4 apart on the bevel's contact line (mitcad#3164, two scripts
+# of the stress corpus): refused in words at once, the pins kept whole
+# (never cut down to slivers by the bevel's plane), the rounding after it
+# failing at once; a pin standing clear of the band chamfered as before,
+# with its exact volume.
+if(BUILD_TESTING)
+  add_test(NAME cli.chamfer_protrusion_in_band_refused
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/chamfer_protrusion_in_band_refused.json")
+  set_tests_properties(cli.chamfer_protrusion_in_band_refused PROPERTIES TIMEOUT 60)
+endif()
+
+# STL and 3MF of the visible bodies on the reported design of GitHub
+# mitcad/Mitcad#886 (mitcad#3191), found by its content id under
+# MITCAD_MITCAD_REPORTED: with two hidden bodies overlapping the shown,
+# bevelled one, `export` with `visible` writes the shown body alone (closed,
+# its volume, as it is written alone), All bodies the hidden ones too, and
+# nothing shown is refused in words without a file (skipped without the
+# design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.visible_export_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/visible-export-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/visible-export-reported")
+    set_tests_properties(cli.visible_export_reported PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "visible export reported: skipped")
+  endif()
+endif()
+
+# Contour Flange on an edge (mitcad#3127, GitHub mitcad/Mitcad#877): a 3 mm
+# plate and a two-line cross-section at one end of a free straight edge, two
+# bends and two walls on the same body over the whole edge, between two
+# unequal offsets, from a width and between a point and a plane, with
+# analytic volumes, centres and Flat Pattern areas; the section edited, the
+# refusals (no width left, a line apart, a section off the edge) leaving the
+# plate as it was; saved and opened again.
+if(BUILD_TESTING)
+  set(contour_flange_file "${CMAKE_CURRENT_BINARY_DIR}/sheet_contour_flange.mitcad")
+  add_test(NAME cli.sheet_contour_flange
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_contour_flange.json"
+            --save "${contour_flange_file}")
+  set_tests_properties(cli.sheet_contour_flange PROPERTIES FIXTURES_SETUP cli_sheet_contour_flange)
+  add_test(NAME cli.sheet_contour_flange_reopen
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_contour_flange_reopen.json"
+            --open "${contour_flange_file}")
+  set_tests_properties(cli.sheet_contour_flange_reopen PROPERTIES FIXTURES_REQUIRED cli_sheet_contour_flange)
+endif()
+
+# Bend Order (mitcad#3124): a bracket with four bends in its automatic order
+# (from the outside in), then in orders set by picks; the bend_table query,
+# the flat_pattern query and a drawing's Flat Pattern view (bend line
+# numbers and notes, a bend table) list them so; a bend deleted and one
+# added keep the others' numbers in order.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_bend_order COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_bend_order.json")
+endif()
+
+# The Face's options (mitcad#3128, GitHub #985): two flush tabs joined to a
+# panel in one feature, Bend Edges joining an upright face to the panel's
+# edge by a bend of the rules' radius (edited to the flipped side and back),
+# a block and a sheet of other rules refused as targets, and a new face
+# symmetric about its sketch plane, on the OCCT kernel.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_face_options
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_face_options.json")
+endif()
+
+# Extrude cuts in folded sheet metal with walls square to the sheet
+# (mitcad#3088, GitHub mitcad/Mitcad#1014): straight and arc-profile cuts of
+# flanges at 70 degrees and a circle through a face, its bend and its flange,
+# rebuilt square with a valid Flat Pattern (the straight one as Sheet Cut to
+# a plane makes it); the cutter's own walls and a cut saved before the
+# choice, no sheet.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_cut_square_walls
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_cut_square_walls.json")
+endif()
+
+# Corner Seam and Rip on an existing sheet (mitcad#3123): a box of four
+# Flanges with open corners takes each seam type at one corner (Symmetric,
+# Overlap, Reverse Overlap, Miter, with Extend Corner; the facing ends'
+# places, the volumes and the Flat Pattern areas), and a closed section
+# (a lid with an Open corner) is ripped free of the wall it ends on, the
+# lid gets a slot from
+# point to point, a converted plate is ripped, and rips across a bend or
+# cutting the sheet in two are refused.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_corner_seam COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_corner_seam.json")
+  add_test(NAME cli.sheet_rip COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_rip.json")
+endif()
+
+# One Combine Cut across the components of an assembly (mitcad#3176): two
+# sheet components at different angles and a fillet weld's bead cut by one
+# closed Form, each sheet rebuilt with walls square to its own faces and
+# flattened; the cutter's walls, a cosmetic bead, and a fused weldment whose
+# sheet is gone cut with the tool's walls and a warning, on the OCCT kernel.
+if(BUILD_TESTING)
+  add_test(NAME cli.combine_sheet_assembly_cut
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/combine_sheet_assembly_cut.json")
+endif()
+
+# A block's top loop rounded over a square notch centred on its edge, the
+# notch's side walls shorter than the radius (mitcad#3305, OCCT port patch
+# 3305): each edge is rounded, the notch's corners mitred; ok, with the
+# mitred rounding's exact volume (two of the stress corpus' block sizes).
+if(BUILD_TESTING)
+  add_test(NAME cli.fillet_square_notch_past_its_walls
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/fillet_square_notch_past_its_walls.json")
+  set_tests_properties(cli.fillet_square_notch_past_its_walls PROPERTIES TIMEOUT 300)
+endif()
+
+# A rim rounded beside the seam of the curved face it runs on, a notch in
+# the rim there (mitcad#3304, OCCT port patch 3304): a sphere's flat cap
+# with its rim and the notch's edge rounded, and a half torus with the
+# notch's edge rounded alone and with both rims; ok, with the volumes the
+# roundings take with the notch away from the seam.
+if(BUILD_TESTING)
+  add_test(NAME cli.fillet_rim_beside_sphere_and_torus_seam
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/fillet_rim_beside_sphere_and_torus_seam.json")
+  set_tests_properties(cli.fillet_rim_beside_sphere_and_torus_seam PROPERTIES TIMEOUT 300)
+endif()
+
+# Contour Roll joined to a sheet's edge (mitcad#3216): a plate and a quarter
+# roll drawn on its edge, joined by a bend of 90 degrees from the edge as one
+# sheet body (the volume and box analytic), its Flat Pattern one blank of the
+# plate, the bend allowance and the roll's developed length, a DXF; the
+# contour_roll_join query; the angle and the sketch edited; refusals in words
+# (rules of another thickness, a profile off the edge, the material on the
+# other side); the same profile as a new body; saved and opened again.
+if(BUILD_TESTING)
+  set(contour_roll_join_file "${CMAKE_CURRENT_BINARY_DIR}/sheet_contour_roll_join.mitcad")
+  add_test(NAME cli.sheet_contour_roll_join
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_contour_roll_join.json"
+            --save "${contour_roll_join_file}")
+  set_tests_properties(cli.sheet_contour_roll_join PROPERTIES FIXTURES_SETUP cli_sheet_contour_roll_join)
+  add_test(NAME cli.sheet_contour_roll_join_reopen
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_contour_roll_join_reopen.json"
+            --open "${contour_roll_join_file}")
+  set_tests_properties(cli.sheet_contour_roll_join_reopen PROPERTIES FIXTURES_REQUIRED cli_sheet_contour_roll_join)
+endif()
+
+# User parameters with comments drive a reported design (mitcad#3357;
+# f3d-reported-commented-parameters-test.py): every parameter of the file
+# read, the commented ones and the dimensions that use them as expressions,
+# and the main parameters' changes moving the geometry within the file's
+# clamps (skipped without the design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.f3d_reported_commented_parameters
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/f3d-reported-commented-parameters-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/f3d-reported-commented-parameters")
+    set_tests_properties(cli.f3d_reported_commented_parameters PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "f3d reported commented parameters: skipped")
+  endif()
+endif()
+
+# The top loop of a 1 mm spline plate with a notch on its edge, far from the
+# outline's closing point, rounded with 0.28 and chamfered 0.4 x 0.2
+# (mitcad#3172, port patch 3172): the rim's walk ended on the side's seam
+# with its guide parameter a run of the rim on, and both failed. The
+# rounding runs on over the notch (the volume of the plate rounded first
+# and notched after); the chamfer builds.
+if(BUILD_TESTING)
+  add_test(NAME cli.notched_plate_top_loop_dressups
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/notched_plate_top_loop_dressups.json")
+  set_tests_properties(cli.notched_plate_top_loop_dressups PROPERTIES TIMEOUT 600)
 endif()
 
 # Every mitcad-cli test (mitcad-cli loads Qt's DLLs, mitcad-cli render): on

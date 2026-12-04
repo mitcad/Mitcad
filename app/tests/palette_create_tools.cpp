@@ -11,6 +11,7 @@
 
 #include <QCoreApplication>
 #include <QHash>
+#include <QList>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -199,12 +200,118 @@ void settingsTests() {
         QStringLiteral("rectangle_center"));
 }
 
+// The Sketch toolbar's Create and Modify groups as the default layout has
+// them (mitcad#3202): the Lines, Rectangles, Circles and Arcs submenus with
+// a split button, Point and Dimension buttons of their own, the Other
+// Geometry, Text, Patterns and References submenus without; Modify's
+// Fillet, Trim and Offset buttons among its other commands.
+QList<mitcad::sketch::PaletteGroup> toolbarGroups() {
+  using mitcad::sketch::PaletteGroupEntry;
+  const auto family = [](const QString& name, const QStringList& names) {
+    const QStringList commands = ids(names);
+    return PaletteGroupEntry{name, commands, commands.constFirst()};
+  };
+  const auto menu = [](const QString& name, const QStringList& names) {
+    return PaletteGroupEntry{name, ids(names), QString()};
+  };
+  const auto own = [](const QString& name, bool button) {
+    const QString id = QStringLiteral("sketch.") + name;
+    return PaletteGroupEntry{QString(), {id}, button ? id : QString()};
+  };
+  mitcad::sketch::PaletteGroup create{QStringLiteral("CREATE"), {}};
+  create.entries = {
+      family(QStringLiteral("Lines"), {QStringLiteral("line"), QStringLiteral("line_midpoint")}),
+      own(QStringLiteral("point"), true),
+      family(QStringLiteral("Rectangles"), {QStringLiteral("rectangle"), QStringLiteral("rectangle_3pt"),
+                                            QStringLiteral("rectangle_center")}),
+      family(QStringLiteral("Circles"), {QStringLiteral("circle"), QStringLiteral("circle_2pt"),
+                                         QStringLiteral("circle_3pt")}),
+      family(QStringLiteral("Arcs"), {QStringLiteral("arc"), QStringLiteral("arc_center"),
+                                      QStringLiteral("arc_tangent")}),
+      menu(QStringLiteral("Other Geometry"),
+           {QStringLiteral("ellipse"), QStringLiteral("polygon"), QStringLiteral("slot"), QStringLiteral("spline")}),
+      menu(QStringLiteral("Text"), {QStringLiteral("text")}),
+      menu(QStringLiteral("Patterns"), {QStringLiteral("rectangular_pattern"), QStringLiteral("mirror")}),
+      own(QStringLiteral("dimension"), true)};
+  mitcad::sketch::PaletteGroup modify{QStringLiteral("MODIFY"), {}};
+  modify.entries = {own(QStringLiteral("fillet"), true), own(QStringLiteral("chamfer"), false),
+                    own(QStringLiteral("trim"), true),   own(QStringLiteral("extend"), false),
+                    own(QStringLiteral("offset"), true), own(QStringLiteral("move"), false)};
+  return {create, modify};
+}
+
+void planTests() {
+  using mitcad::sketch::PaletteButtonPlan;
+  using mitcad::sketch::planPaletteTools;
+  using mitcad::sketch::PaletteToolPlan;
+  // Without counts: Modify between Create and the constraints, with Trim
+  // and Offset; Lines, Rectangles, Circles and Arcs each a family button
+  // with the toolbar's variants; the defaults that are no group's own
+  // button beside them, 14 buttons in all as before.
+  const PaletteToolPlan plan = planPaletteTools(toolbarGroups(), {}, {});
+  CHECK(plan.sections.size() == 2);
+  CHECK(plan.sections[0].group == QStringLiteral("CREATE"));
+  CHECK(plan.sections[1].group == QStringLiteral("MODIFY"));
+  CHECK(plan.ids() == defaultsInRibbonOrder());
+  CHECK(!plan.quick.fromCounts);
+  CHECK(plan.sections[0].buttons.size() == 10);
+  CHECK(plan.sections[1].buttons.size() == 4);
+  const PaletteButtonPlan& lines = plan.sections[0].buttons[0];
+  CHECK(lines.family == QStringLiteral("Lines"));
+  CHECK(lines.id == QStringLiteral("sketch.line"));
+  CHECK(lines.variants == ids({QStringLiteral("line"), QStringLiteral("line_midpoint")}));
+  QStringList families;
+  for (const PaletteButtonPlan& button : plan.sections[0].buttons) {
+    if (!button.family.isEmpty()) {
+      families << button.family;
+    }
+  }
+  CHECK(families == QStringList({QStringLiteral("Lines"), QStringLiteral("Rectangles"), QStringLiteral("Circles"),
+                                 QStringLiteral("Arcs")}));
+  QStringList modify;
+  for (const PaletteButtonPlan& button : plan.sections[1].buttons) {
+    CHECK(button.family.isEmpty());
+    modify << button.id;
+  }
+  CHECK(modify == ids({QStringLiteral("fillet"), QStringLiteral("trim"), QStringLiteral("extend"),
+                       QStringLiteral("offset")}));
+
+  // A counted variant of a family is no button of its own (its family's
+  // reaches it); a counted command of a menu without one is.
+  QHash<QString, int> counts;
+  counts.insert(QStringLiteral("sketch.rectangle_center"), 50);
+  counts.insert(QStringLiteral("sketch.ellipse"), 3);
+  const PaletteToolPlan counted = planPaletteTools(toolbarGroups(), {}, counts);
+  CHECK(counted.quick.fromCounts);
+  CHECK(!counted.ids().contains(QStringLiteral("sketch.rectangle_center")));
+  CHECK(counted.ids().contains(QStringLiteral("sketch.ellipse")));
+  CHECK(counted.ids().size() == kPaletteCreateCount);
+  // Mirror, the last default, made room; Ellipse sits where its menu is.
+  CHECK(!counted.ids().contains(QStringLiteral("sketch.mirror")));
+  CHECK(counted.ids().indexOf(QStringLiteral("sketch.ellipse")) == counted.ids().indexOf(QStringLiteral("sketch.arc")) + 1);
+
+  // A pinned variant keeps a button of its own, after its family's; a
+  // pinned own button is not doubled.
+  const PaletteToolPlan pinned = planPaletteTools(
+      toolbarGroups(), {QStringLiteral("sketch.rectangle_center"), QStringLiteral("sketch.point")}, {});
+  const QStringList shown = pinned.ids();
+  CHECK(shown.count(QStringLiteral("sketch.point")) == 1);
+  CHECK(shown.indexOf(QStringLiteral("sketch.rectangle_center")) == shown.indexOf(QStringLiteral("sketch.rectangle")) + 1);
+  CHECK(shown.size() == kPaletteCreateCount);
+
+  // The groups' own buttons are always there, whatever the limit.
+  const PaletteToolPlan small = planPaletteTools(toolbarGroups(), {}, {}, 3);
+  CHECK(small.ids().size() == 9);
+  CHECK(small.quick.ids.isEmpty());
+}
+
 } // namespace
 
 int paletteCreateToolsTests() {
   defaultsTests();
   countsTests();
   pinnedTests();
+  planTests();
   // The settings in a folder of the test's own, never the user's.
   QTemporaryDir directory;
   CHECK(directory.isValid());

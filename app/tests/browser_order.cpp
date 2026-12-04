@@ -9,6 +9,9 @@
 // at its ends, the commands of a move (a folder's rows kept together where
 // its first one is), and rows dropped before or after a sibling. A lathe
 // setup's block of manual G-code dragged within its setup (mitcad#2532).
+// Component rows dropped into another parent (mitcad#3194): the middle of a
+// sibling's row, any other component's row and the root's, and the
+// helpers that read the model's verdicts and build its query and command.
 #include "UnitTests.hpp"
 #include "browser/BrowserOrder.hpp"
 #include "browser/BrowserPanel.hpp"
@@ -134,19 +137,20 @@ void dropTests() {
   BrowserDrop place = BrowserDrop::After;
 
   // Into a folder of their parent's: allowed while one is not in it.
-  CHECK(BrowserPanel::dropFor({post}, frame, false, &place) && place == BrowserDrop::Onto);
-  CHECK(BrowserPanel::dropFor({rail, post}, braces, true, &place));
-  CHECK(!BrowserPanel::dropFor({rail}, frame, false, &place));
-  // Out of their folders onto their parent's row; nothing to take out.
-  CHECK(BrowserPanel::dropFor({rail, post}, root, false, &place) && place == BrowserDrop::Onto);
-  CHECK(!BrowserPanel::dropFor({post}, root, false, &place));
+  CHECK(BrowserPanel::dropFor({post}, frame, 0.1, &place) && place == BrowserDrop::Onto);
+  CHECK(BrowserPanel::dropFor({rail, post}, braces, 0.9, &place));
+  CHECK(!BrowserPanel::dropFor({rail}, frame, 0.1, &place));
+  // Out of their folders onto their parent's row; with nothing to take
+  // out, a parent change the model refuses (mitcad#3194: already there).
+  CHECK(BrowserPanel::dropFor({rail, post}, root, 0.1, &place) && place == BrowserDrop::Onto);
+  CHECK(BrowserPanel::dropFor({post}, root, 0.1, &place) && place == BrowserDrop::Into);
   // Another parent's folder, rows of two parents, another component's
   // folder of its own (Rail:1's Bodies), rows of two kinds: refused.
-  CHECK(!BrowserPanel::dropFor({post}, pins, false, &place));
-  CHECK(!BrowserPanel::dropFor({post, pin}, frame, false, &place));
-  CHECK(!BrowserPanel::dropFor({post}, bodiesOfRail, false, &place));
+  CHECK(!BrowserPanel::dropFor({post}, pins, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({post, pin}, frame, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({post}, bodiesOfRail, 0.1, &place));
   const BrowserNode pane = row(Type::Body, QStringLiteral("F1.b0"), QString(), QStringLiteral("C0"));
-  CHECK(!BrowserPanel::dropFor({post, pane}, frame, false, &place));
+  CHECK(!BrowserPanel::dropFor({post, pane}, frame, 0.1, &place));
 
   // Bodies: into a folder of their Bodies folder, out of it onto the
   // Bodies folder; not into another component's.
@@ -154,15 +158,15 @@ void dropTests() {
   const BrowserNode bodies = row(Type::Bodies, QString(), QString(), QStringLiteral("C0"));
   const BrowserNode sash = row(Type::Body, QStringLiteral("F3.b0"), QString(), QStringLiteral("C0"),
                                QStringLiteral("Glass"));
-  CHECK(BrowserPanel::dropFor({pane, sash}, glass, false, &place));
-  CHECK(!BrowserPanel::dropFor({sash}, glass, false, &place));
-  CHECK(BrowserPanel::dropFor({sash}, bodies, false, &place));
-  CHECK(!BrowserPanel::dropFor({pane}, bodies, false, &place));
-  CHECK(!BrowserPanel::dropFor({pane}, bodiesOfRail, false, &place));
+  CHECK(BrowserPanel::dropFor({pane, sash}, glass, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({sash}, glass, 0.1, &place));
+  CHECK(BrowserPanel::dropFor({sash}, bodies, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({pane}, bodies, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({pane}, bodiesOfRail, 0.1, &place));
   const BrowserNode railGlass =
       row(Type::BodyFolder, QStringLiteral("Glass"), QStringLiteral("O1"), QStringLiteral("C1"));
-  CHECK(!BrowserPanel::dropFor({pane}, railGlass, false, &place));
-  CHECK(!BrowserPanel::dropFor({}, glass, false, &place));
+  CHECK(!BrowserPanel::dropFor({pane}, railGlass, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({}, glass, 0.1, &place));
 
   // A lathe setup's block of manual G-code (mitcad#2532): within its own
   // setup, below the setup's row, before or after an operation or another
@@ -179,16 +183,16 @@ void dropTests() {
   const BrowserNode other = cam(Type::CamOperation, QStringLiteral("4"), QStringLiteral("2"));
   const BrowserNode pull = cam(Type::CamManualCode, QStringLiteral("1:0"), QStringLiteral("1"));
   const BrowserNode dwell = cam(Type::CamManualCode, QStringLiteral("1:1"), QStringLiteral("1"));
-  CHECK(BrowserPanel::dropFor({pull}, setup1, false, &place) && place == BrowserDrop::After);
-  CHECK(BrowserPanel::dropFor({pull}, facing, false, &place) && place == BrowserDrop::Before);
-  CHECK(BrowserPanel::dropFor({pull}, facing, true, &place) && place == BrowserDrop::After);
-  CHECK(BrowserPanel::dropFor({pull}, dwell, false, &place) && place == BrowserDrop::Before);
-  CHECK(BrowserPanel::dropFor({pull}, dwell, true, &place) && place == BrowserDrop::After);
-  CHECK(!BrowserPanel::dropFor({pull}, pull, true, &place));
-  CHECK(!BrowserPanel::dropFor({pull}, setup2, false, &place));
-  CHECK(!BrowserPanel::dropFor({pull}, other, false, &place));
-  CHECK(!BrowserPanel::dropFor({pull}, frame, false, &place));
-  CHECK(!BrowserPanel::dropFor({pull, dwell}, facing, false, &place));
+  CHECK(BrowserPanel::dropFor({pull}, setup1, 0.1, &place) && place == BrowserDrop::After);
+  CHECK(BrowserPanel::dropFor({pull}, facing, 0.1, &place) && place == BrowserDrop::Before);
+  CHECK(BrowserPanel::dropFor({pull}, facing, 0.9, &place) && place == BrowserDrop::After);
+  CHECK(BrowserPanel::dropFor({pull}, dwell, 0.1, &place) && place == BrowserDrop::Before);
+  CHECK(BrowserPanel::dropFor({pull}, dwell, 0.9, &place) && place == BrowserDrop::After);
+  CHECK(!BrowserPanel::dropFor({pull}, pull, 0.9, &place));
+  CHECK(!BrowserPanel::dropFor({pull}, setup2, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({pull}, other, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({pull}, frame, 0.1, &place));
+  CHECK(!BrowserPanel::dropFor({pull, dwell}, facing, 0.1, &place));
 }
 
 // The order among siblings (mitcad#2104): A (O1), C (O3) and H (O6) in no
@@ -267,12 +271,105 @@ void orderTests() {
   const BrowserNode b = row(Type::Component, QStringLiteral("C2"), QStringLiteral("O2"), QStringLiteral("C2"),
                             QStringLiteral("F"));
   BrowserDrop place = BrowserDrop::Onto;
-  CHECK(BrowserPanel::dropFor({c}, a, false, &place) && place == BrowserDrop::Before);
-  CHECK(BrowserPanel::dropFor({c}, a, true, &place) && place == BrowserDrop::After);
-  CHECK(BrowserPanel::dropFor({a, c}, b, true, &place) && place == BrowserDrop::After);
-  CHECK(!BrowserPanel::dropFor({a, c}, c, false, &place));
+  CHECK(BrowserPanel::dropFor({c}, a, 0.1, &place) && place == BrowserDrop::Before);
+  CHECK(BrowserPanel::dropFor({c}, a, 0.9, &place) && place == BrowserDrop::After);
+  CHECK(BrowserPanel::dropFor({a, c}, b, 0.9, &place) && place == BrowserDrop::After);
+  CHECK(!BrowserPanel::dropFor({a, c}, c, 0.1, &place));
   const BrowserNode pin = row(Type::Component, QStringLiteral("C5"), QStringLiteral("O1/O5"), QStringLiteral("C5"));
-  CHECK(!BrowserPanel::dropFor({c}, pin, false, &place));
+
+  // Into another parent (mitcad#3194): the middle of a sibling's row, its
+  // edges (kDropEdge) still before or after it; any row of another
+  // component, nested or not, and the root's for a nested one; never into
+  // one of themselves.
+  CHECK(BrowserPanel::dropFor({c}, a, 0.5, &place) && place == BrowserDrop::Into);
+  CHECK(BrowserPanel::dropFor({c}, a, 0.31, &place) && place == BrowserDrop::Into);
+  CHECK(BrowserPanel::dropFor({c}, a, 0.69, &place) && place == BrowserDrop::Into);
+  CHECK(BrowserPanel::dropFor({c}, a, 0.29, &place) && place == BrowserDrop::Before);
+  CHECK(BrowserPanel::dropFor({c}, a, 0.71, &place) && place == BrowserDrop::After);
+  CHECK(BrowserPanel::dropFor({a, c}, b, 0.5, &place) && place == BrowserDrop::Into);
+  CHECK(!BrowserPanel::dropFor({c}, c, 0.5, &place));
+  CHECK(!BrowserPanel::dropFor({a, c}, a, 0.5, &place));
+  CHECK(BrowserPanel::dropFor({c}, pin, 0.1, &place) && place == BrowserDrop::Into);
+  CHECK(BrowserPanel::dropFor({c}, pin, 0.9, &place) && place == BrowserDrop::Into);
+  const BrowserNode root = row(Type::Component, QStringLiteral("C0"), QString(), QStringLiteral("C0"));
+  CHECK(BrowserPanel::dropFor({pin}, root, 0.5, &place) && place == BrowserDrop::Into);
+  CHECK(BrowserPanel::dropFor({pin}, c, 0.1, &place) && place == BrowserDrop::Into);
+  // Its own parent's row: Into as well, which the model refuses (it is
+  // already there); a descendant's row: Into, refused by the model too.
+  CHECK(BrowserPanel::dropFor({pin}, a, 0.5, &place) && place == BrowserDrop::Into);
+  CHECK(BrowserPanel::dropFor({a}, pin, 0.5, &place) && place == BrowserDrop::Into);
+  // Rows of other kinds take no parent change.
+  const BrowserNode bodiesOfA = row(Type::Bodies, QString(), QStringLiteral("O1"), QStringLiteral("C1"));
+  CHECK(!BrowserPanel::dropFor({c}, bodiesOfA, 0.5, &place));
+}
+
+// The model's verdicts on parents (mitcad#3194), as the
+// `reparent_occurrence` query answers them.
+void parentTests() {
+  const QJsonObject shaft{{QStringLiteral("path"), QStringLiteral("O4")},
+                          {QStringLiteral("name"), QStringLiteral("Shaft:1")}};
+  const QJsonObject answer{
+      {QStringLiteral("problems"), QJsonArray{}},
+      {QStringLiteral("rigid_group"), QJsonArray{shaft, shaft}},
+      {QStringLiteral("destinations"),
+       QJsonArray{QJsonObject{{QStringLiteral("occurrence"), QString()}, {QStringLiteral("eligible"), true},
+                              {QStringLiteral("reason"), QString()}, {QStringLiteral("reasons"), QJsonArray{}}},
+                  QJsonObject{{QStringLiteral("occurrence"), QStringLiteral("O2")},
+                              {QStringLiteral("eligible"), false},
+                              {QStringLiteral("reason"), QStringLiteral("Holder is placed 2 times; a; b")},
+                              {QStringLiteral("reasons"),
+                               QJsonArray{QStringLiteral("Holder is placed 2 times"), QStringLiteral("a; b")}}},
+                  QJsonObject{{QStringLiteral("occurrence"), QStringLiteral("O1/O3")},
+                              {QStringLiteral("eligible"), false},
+                              {QStringLiteral("reason"), QStringLiteral("Pin:1 is already in Arm")}}}}};
+  const browser_order::ParentVerdicts verdicts = browser_order::parentVerdicts(answer);
+  CHECK(verdicts.problems.isEmpty());
+  CHECK(verdicts.of(QString()).eligible && verdicts.of(QString()).reasons.isEmpty());
+  CHECK(!verdicts.of(QStringLiteral("O2")).eligible);
+  CHECK(verdicts.of(QStringLiteral("O2")).reasons ==
+        QStringList({QStringLiteral("Holder is placed 2 times"), QStringLiteral("a; b")}));
+  // An answer with only the joined reason.
+  CHECK(verdicts.of(QStringLiteral("O1/O3")).reasons == QStringList{QStringLiteral("Pin:1 is already in Arm")});
+  // A parent the model did not list: refused, without a reason.
+  CHECK(!verdicts.of(QStringLiteral("O9")).eligible && verdicts.of(QStringLiteral("O9")).reasons.isEmpty());
+  // Problems of the occurrences themselves refuse every parent.
+  QJsonObject stuck = answer;
+  stuck.insert(QStringLiteral("problems"), QJsonArray{QStringLiteral("Pin:1 is placed by the joints")});
+  const browser_order::ParentVerdicts refused = browser_order::parentVerdicts(stuck);
+  CHECK(!refused.of(QString()).eligible &&
+        refused.of(QString()).reasons == QStringList{QStringLiteral("Pin:1 is placed by the joints")});
+
+  // Its rigid group's other members, each once.
+  CHECK(browser_order::rigidGroup(answer) == QStringList{QStringLiteral("O4")});
+
+  // The query and the command: the first occurrence, the others in `with`.
+  const QStringList moving{QStringLiteral("O1/O3"), QStringLiteral("O1/O4")};
+  QJsonObject query = browser_order::reparentQuery(moving);
+  CHECK(query.value(QStringLiteral("query")).toString() == QStringLiteral("reparent_occurrence"));
+  CHECK(query.value(QStringLiteral("occurrence")).toString() == QStringLiteral("O1/O3"));
+  CHECK(query.value(QStringLiteral("with")).toArray() == QJsonArray{QStringLiteral("O1/O4")});
+  CHECK(!query.contains(QStringLiteral("parent")));
+  query = browser_order::reparentQuery({QStringLiteral("O1/O3")}, QString());
+  CHECK(query.contains(QStringLiteral("parent")) && query.value(QStringLiteral("parent")).toString().isEmpty());
+  CHECK(!query.contains(QStringLiteral("with")));
+  const QJsonObject command = browser_order::reparentCommand(moving, QStringLiteral("O2"));
+  CHECK(command.value(QStringLiteral("cmd")).toString() == QStringLiteral("reparent_occurrence"));
+  CHECK(command.value(QStringLiteral("occurrence")).toString() == QStringLiteral("O1/O3"));
+  CHECK(command.value(QStringLiteral("parent")).toString() == QStringLiteral("O2"));
+  CHECK(command.value(QStringLiteral("with")).toArray() == QJsonArray{QStringLiteral("O1/O4")});
+
+  // The plan checked again before the command.
+  QStringList problems;
+  const auto planned = [](bool eligible, const QJsonArray& planProblems) {
+    return QJsonObject{{QStringLiteral("problems"), QJsonArray{}},
+                       {QStringLiteral("plan"), QJsonObject{{QStringLiteral("eligible"), eligible},
+                                                            {QStringLiteral("problems"), planProblems}}}};
+  };
+  CHECK(browser_order::planAllows(planned(true, {}), &problems) && problems.isEmpty());
+  CHECK(!browser_order::planAllows(planned(false, {QStringLiteral("Joint1: it joins Pin:1")}), &problems) &&
+        problems == QStringList{QStringLiteral("Joint1: it joins Pin:1")});
+  CHECK(!browser_order::planAllows(planned(false, {}), &problems) && problems.isEmpty());
+  CHECK(!browser_order::planAllows(QJsonObject{}, &problems));
 }
 
 } // namespace
@@ -282,6 +379,7 @@ int browserOrderTests() {
   folderCommandTests();
   dropTests();
   orderTests();
+  parentTests();
   return failures;
 }
 MITCAD_UNIT_TEST(browserOrderTests);

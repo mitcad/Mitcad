@@ -157,7 +157,7 @@ void CloudLinkPanel::showPublication(const QString& title, const QString& author
                                      const QVector<Design>& designs, int selected) {
   m_designs = designs;
   m_list->clear();
-  const QIcon icon = themeIcon(QStringLiteral("project"));
+  const QIcon icon = themeIcon(QStringLiteral("design"));
   for (const Design& design : designs) {
     auto* item = new QTreeWidgetItem(m_list);
     item->setText(0, links::designRowText(design.path));

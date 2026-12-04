@@ -30,7 +30,9 @@ wait-idle
 expect-ever '^Account indicator: on, not signed in$'
 mark
 menu 'File/Design Properties'
-wait-log '^File menu: New Design [|] New Project [|] Open [|] Open Recent > [|] Close [|] - [|] Save [|] Save As [|] Save with Description [|] Version History [|] Design Properties [|] - [|] Project > \[New Project [|] Open\] [|] Share > \[Publish Design to MitCad Cloud [|] Web Viewer [|] Update Web Viewer\] [|] - [|] Import [|] Export( [|] Print)? [|] Drawing Book [|] - [|] Exit$'
+# No separator before Exit on macOS, which moves Quit to the application
+# menu (MainWindow's menu bar from the layout, mitcad#3349).
+wait-log '^File menu: New Design [|] New Project [|] Open [|] Open Recent > [|] Close [|] - [|] Save [|] Save As [|] Save with Description [|] Version History [|] Design Properties [|] - [|] Project > \[New Project [|] Open\] [|] Share > \[Publish Design to MitCad Cloud [|] Web Viewer [|] Update Web Viewer\] [|] - [|] Import [|] Export( [|] Print)? [|] Drawing Book( [|] -)? [|] Exit$'
 expect-no-log '^File menu: .*(Open from Project|Open Read-Only|Save to Project|Check for Newer Versions|Turn on MitCad Cloud|Sign In|Sign Out|Export Snapshot|Export Timeline|Create Drawing|Export Drawing|MitCad Cloud >)'
 focus-dialog '^Design Properties$'
 key Escape

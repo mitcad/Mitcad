@@ -28,6 +28,7 @@
 
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "../view/PickList.hpp"
 #include "TitleBlockEditor.hpp"
 
 namespace mitcad::drawings {
@@ -115,6 +116,13 @@ QBrush shadeBrush(const QJsonObject& item, bool dim) {
   gradient.setColorAt(1.0, second);
   gradient.setSpread(QGradient::PadSpread);
   return QBrush(gradient);
+}
+
+// A group's ink on the sheet: an annotation's own color as the model gives
+// it (`color`, #rrggbb; mitcad#3188), else the paper's black.
+QColor groupInk(const QJsonObject& group) {
+  const QColor own(group.value(QStringLiteral("color")).toString());
+  return own.isValid() ? own : QColor(Qt::black);
 }
 
 // A pen by its name from the table of widths (mm) and dashes (mm) the
@@ -205,6 +213,13 @@ bool onTip(const QPolygonF& tip, const QPointF& at, double reach) {
     }
   }
   return false;
+}
+
+// Whether a drag of the annotation's tip moves its arrow alone: a note's
+// text and a balloon's circle stay where they are (mitcad#3186), while a
+// datum's square and a frame follow their tips.
+bool keepsLabelOnTipDrag(const QString& type) {
+  return type == QStringLiteral("note") || type == QStringLiteral("balloon");
 }
 
 // A text item's area on the sheet: from its baseline up to its height,
@@ -300,6 +315,26 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
   }
   m_groups = sheet.value(QStringLiteral("groups")).toArray();
   m_pens = sheet.value(QStringLiteral("pens")).toObject();
+  m_annotationColors = sheet.value(QStringLiteral("annotation_colors")).toArray();
+  // For UI tests: the annotations drawn in a color of their own
+  // (mitcad#3188), when they change.
+  {
+    QStringList colored;
+    for (const QJsonValue& groupValue : std::as_const(m_groups)) {
+      const QJsonObject group = groupValue.toObject();
+      const QString groupId = group.value(QStringLiteral("id")).toString();
+      const QString color = group.value(QStringLiteral("color")).toString();
+      if (groupId.startsWith(QLatin1Char('A')) && !color.isEmpty()) {
+        colored << QStringLiteral("%1 %2").arg(groupId.mid(1), color);
+      }
+    }
+    const QString logged = QStringLiteral("Drawing annotation colors: %1")
+                               .arg(colored.isEmpty() ? QStringLiteral("none") : colored.join(QStringLiteral(", ")));
+    if (logged != m_loggedColors) {
+      m_loggedColors = logged;
+      qDebug().noquote() << logged;
+    }
+  }
   // For UI tests: the views' thin phantom lines (an explode view's trail
   // lines, mitcad#2113), when their count changes.
   {
@@ -365,8 +400,10 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
       } else if (item.contains(QStringLiteral("fill"))) {
         const QPolygonF fill = polygonOf(item.value(QStringLiteral("fill")));
         entry->areas.append(fill);
-        // A datum's triangle, a frame's arrow: its tip (mitcad#1295).
-        const bool tipped = entry->type == QStringLiteral("datum") || entry->type == QStringLiteral("frame");
+        // A datum's triangle, a frame's arrow: its tip (mitcad#1295); a
+        // note's or a balloon's arrowhead (mitcad#3186).
+        const bool tipped = entry->type == QStringLiteral("datum") || entry->type == QStringLiteral("frame") ||
+                            keepsLabelOnTipDrag(entry->type);
         if (tipped && entry->tip.isEmpty()) {
           entry->tip = fill;
         }
@@ -874,6 +911,46 @@ void DrawingSheetView::setPointSnap(std::function<std::optional<QPointF>(int vie
   m_pointSnap = std::move(snap);
 }
 
+void DrawingSheetView::setPickHold(std::function<bool(int view, const QPointF& at, const QPoint& pointer)> hold) {
+  m_pickHold = std::move(hold);
+}
+
+void DrawingSheetView::armHold(const QPointF& position) {
+  disarmHold();
+  // An annotation tool's picks, and the placing click that may still pick.
+  if (!m_pickHold || m_pick != SheetPick::Picks || (m_placing && !m_picksWhilePlacing)) {
+    return;
+  }
+  if (m_holdTimer == nullptr) {
+    m_holdTimer = new QTimer(this);
+    m_holdTimer->setSingleShot(true);
+    m_holdTimer->setInterval(kPickListHoldMs);
+    connect(m_holdTimer, &QTimer::timeout, this, &DrawingSheetView::holdStill);
+  }
+  m_holdAt = position;
+  m_holdArmed = true;
+  m_holdTimer->start();
+}
+
+void DrawingSheetView::disarmHold() {
+  m_holdArmed = false;
+  if (m_holdTimer != nullptr) {
+    m_holdTimer->stop();
+  }
+}
+
+void DrawingSheetView::holdStill() {
+  if (!m_holdArmed || !m_pickHold) {
+    return;
+  }
+  m_holdArmed = false;
+  const QPointF at = toSheet(m_holdAt);
+  if (m_pickHold(viewAt(at), at, m_holdAt.toPoint())) {
+    m_holdTaken = true;
+    update();
+  }
+}
+
 bool DrawingSheetView::asksHover() const {
   // An annotation tool's picks (and, mitcad#1272, while one pick of the
   // Dimension tool's Auto is placed); a line's or an arc's snapping
@@ -1097,6 +1174,7 @@ void DrawingSheetView::setPick(SheetPick pick, bool place) {
   m_pick = pick;
   m_place = place && (pick == SheetPick::Line || pick == SheetPick::Circle || pick == SheetPick::Picks ||
                       pick == SheetPick::ViewThenPlace);
+  disarmHold(); // another tool: a press held now opens no list (mitcad#3190)
   resetPicks();
   if (pick != SheetPick::OutOfView) {
     m_parentView = 0;
@@ -1557,7 +1635,18 @@ void DrawingSheetView::paintAnnotations(QPainter& painter) const {
     painter.setBrush(Qt::NoBrush);
     // A dimension dragged alone by its snapped drag (mitcad#1173).
     const bool snappedDrag = dragged && m_dragSnapped && draggedAlone();
-    const QPointF offset = dragged ? (snappedDrag ? m_dragSnap : m_dragOffset) : QPointF();
+    // A note's or a balloon's arrowhead dragged alone (mitcad#3186): its
+    // text or circle stays, the arrowhead's outline goes with the pointer.
+    const bool arrowAlone = dragged && a.id == m_dragView && m_dragTip && keepsLabelOnTipDrag(a.type);
+    const QPointF offset =
+        dragged && !arrowAlone ? (snappedDrag ? m_dragSnap : m_dragOffset) : QPointF();
+    if (arrowAlone) {
+      QPolygonF moved;
+      for (const QPointF& p : a.tip) {
+        moved << toWidget(p + m_dragOffset);
+      }
+      painter.drawPolygon(moved);
+    }
     QRectF box = a.box.translated(offset);
     if (dragged && a.id == m_dragView) {
       const QJsonArray previewBox = m_draggedCallout.value(QStringLiteral("box")).toArray();
@@ -1573,7 +1662,7 @@ void DrawingSheetView::paintAnnotations(QPainter& painter) const {
   }
   // What a click would pick under the pointer, light (mitcad#725), and
   // what an annotation tool picked so far, in the handles' orange
-  // (mitcad#1041: what is under the pointer in the hover's blue). Each
+  // (mitcad#1041: what is under the pointer in the hover role's colour). Each
   // line, circle or arc as wide as the line it marks and a little more,
   // see-through so that the line shows under it (mitcad#1618).
   QColor hoverMark = themeColor(ColorRole::Hover, false);
@@ -1811,13 +1900,13 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
     }
   }
   bool dim = false;
+  // The group's ink: black, or an annotation's own color (mitcad#3188).
+  QColor ink(Qt::black);
   const auto withPen = [&](const QString& name) {
     // At least a pixel wide on the screen, the dashes where the paper has
     // them (mitcad#2477).
     QPen pen = sheetPen(m_pens, name, m_zoom);
-    if (dim) {
-      pen.setColor(kUpdatingInk);
-    }
+    pen.setColor(dim ? kUpdatingInk : ink);
     painter.setPen(pen);
     painter.setBrush(Qt::NoBrush);
   };
@@ -1862,6 +1951,7 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
     }
     const auto found = scaled.constFind(groupValue.toObject().value(QStringLiteral("id")).toString());
     dim = found != scaled.cend();
+    ink = groupInk(groupValue.toObject());
     const QPointF place = dim ? found->place : QPointF();
     const double factor = dim ? found->factor : 1.0;
     if (dim) {
@@ -1901,7 +1991,7 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
         }
       } else if (item.contains(QStringLiteral("fill"))) {
         painter.setPen(Qt::NoPen);
-        painter.setBrush(dim ? kUpdatingInk : QColor(Qt::black));
+        painter.setBrush(dim ? kUpdatingInk : ink);
         painter.drawPolygon(polygonOf(item.value(QStringLiteral("fill"))));
       } else if (item.contains(QStringLiteral("shade"))) {
         // Outlined in its own paint, a hair wide (at least most of a pixel),
@@ -1918,7 +2008,7 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
         const QPointF at = pointOf(item.value(QStringLiteral("at")));
         labels.append({place + (at - place) * factor, item.value(QStringLiteral("height")).toDouble() * factor,
                        item.value(QStringLiteral("angle")).toDouble(), item.value(QStringLiteral("anchor")).toString(),
-                       item.value(QStringLiteral("text")).toString(), dim ? kUpdatingInk : QColor(Qt::black)});
+                       item.value(QStringLiteral("text")).toString(), dim ? kUpdatingInk : ink});
       }
     }
     if (dim) {
@@ -1958,6 +2048,9 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
 void DrawingSheetView::hideEvent(QHideEvent* event) {
   QWidget::hideEvent(event);
   setDraggedCallout({});
+  // A press held on a hidden sheet opens no pick list (mitcad#3190).
+  disarmHold();
+  m_holdTaken = false;
   // A 3D mouse motion stops with the sheet (mitcad#3132).
   if (m_spaceMouse.moving()) {
     m_spaceMouse = SpaceMouseRates();
@@ -1982,6 +2075,9 @@ void DrawingSheetView::resizeEvent(QResizeEvent* event) {
 
 void DrawingSheetView::mousePressEvent(QMouseEvent* event) {
   setFocus(Qt::MouseFocusReason);
+  // Another press (another button too): a held press lists nothing; a
+  // tool's left press arms it again below (mitcad#3190).
+  disarmHold();
   if (event->button() == Qt::RightButton) {
     // While a tool picks, a right click is its Esc on the release, as in a
     // sketch (mitcad#1404); with no tool, contextMenuEvent opens the menu.
@@ -2058,8 +2154,9 @@ void DrawingSheetView::mousePressEvent(QMouseEvent* event) {
       m_dragView = note;
       m_dragFrom = at;
       m_dragOffset = QPointF();
-      // On a datum's triangle or a frame's arrow, alone: the drag slides
-      // its tip along its edge (mitcad#1295).
+      // On a datum's triangle, a frame's arrow or a note's or a balloon's
+      // arrowhead, alone: the drag slides its tip along its edge
+      // (mitcad#1295, mitcad#3186).
       const SheetAnnotation* pressed = annotation(note);
       m_dragTip =
           !ofSeveral && pressed != nullptr && onTip(pressed->tip, at, std::max(0.8, 4.0 / m_zoom));
@@ -2086,12 +2183,28 @@ void DrawingSheetView::mousePressEvent(QMouseEvent* event) {
       m_dragFrom = at;
     }
     break;
+  case SheetPick::Picks:
+    // An annotation tool's click comes on release; held still, its pick
+    // list opens (mitcad#3190).
+    armHold(event->position());
+    break;
   default:
     break; // the clicks of the other tools come on release
   }
 }
 
 void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
+  // The press that opened the pick list (mitcad#3190): its moves ask no
+  // hover; a press that moves is no hold.
+  if (m_holdTaken) {
+    if ((event->buttons() & Qt::LeftButton) != 0) {
+      return;
+    }
+    m_holdTaken = false; // a release the sheet did not get
+  }
+  if (m_holdArmed && distance(event->position(), m_holdAt) > kHoldPixels) {
+    disarmHold();
+  }
   const QPointF at = toSheet(event->position());
   const bool wasIn = m_pointerIn;
   m_pointer = at;
@@ -2255,6 +2368,16 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
     }
     return;
   }
+  if (event->button() == Qt::LeftButton) {
+    disarmHold();
+    if (m_holdTaken) {
+      // The release of the press that opened the pick list (mitcad#3190):
+      // no click; the list stays open for a row's.
+      m_holdTaken = false;
+      m_drag = Drag::None;
+      return;
+    }
+  }
   const QPointF at = toSheet(event->position());
   // Shift or Alt with the click or at the drag's end: placed freely
   // (mitcad#1173, mitcad#1362).
@@ -2338,7 +2461,9 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
   }
   if (drag == Drag::Annotation && m_dragTip) {
     // A datum's triangle or a frame's arrow: its tip slides along its
-    // edge, the square or the frame following (mitcad#1295).
+    // edge, the square or the frame following (mitcad#1295); a note's or a
+    // balloon's arrowhead slides alone, its text or circle staying
+    // (mitcad#3186).
     m_dragTip = false;
     if (m_dragMoved) {
       qDebug().noquote() << QStringLiteral("Drawing annotation %1 tip dragged by %2,%3")

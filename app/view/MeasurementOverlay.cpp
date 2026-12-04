@@ -174,6 +174,12 @@ MeasurementOverlay::MeasurementOverlay(OcctViewer* viewer) : QWidget(viewer), m_
       follow();
     }
   });
+  // Their places where a navigation ended (follow logs none during one).
+  connect(viewer, &OcctViewer::navigationFinished, this, [this] {
+    if (isVisible()) {
+      m_viewer->logAnnotationPlaces();
+    }
+  });
   // The background turned dark or light: the halos take its tone, and
   // Auto's ink what lies behind (mitcad#902) once the camera rests.
   connect(viewer, &OcctViewer::backgroundToneChanged, this, [this] {
@@ -265,8 +271,9 @@ void MeasurementOverlay::follow() {
     moved = true;
   }
   // For UI tests: the labels' places again once the view is laid out or
-  // the camera moved them (a fit, a turn), not only when they change.
-  if (moved) {
+  // the camera moved them (a fit, a turn), not only when they change; not
+  // at each frame of a navigation, but where it ended (mitcad#2997).
+  if (moved && !m_viewer->isNavigating()) {
     m_viewer->logAnnotationPlaces();
   }
 }

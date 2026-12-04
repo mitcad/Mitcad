@@ -54,16 +54,26 @@ if scenario == 'measure':
             'key Return', "expect-log '^Done Dimension$'")
 
     # A history row's context menu, and the history's menu at the end of
-    # its header (mitcad#1010).
+    # its header (mitcad#1010). The Command card starts below the
+    # orientation cube and scrolls (mitcad#2872): a shown row's result
+    # grows above the history and can push it out of the card's sight, so
+    # it is scrolled into sight first and its places logged again. The
+    # header's menu button is revealed: the scroll area keeps 50 px below
+    # it in sight, which takes in the first row under it (the list itself
+    # never counts as in view, its viewport child covering it).
     def row_menu(entry):
-        add(f"native-context-menu measureHistory.row.1 '{entry}'" if native else
-            f"context-menu-logged '^Measure history row 1 at ' '{entry}'")
+        if native:
+            add(f"native-context-menu measureHistory.row.1 '{entry}'")
+        else:
+            add('reveal-widget measureHistoryMenu', 'wait-idle',
+                f"context-menu-logged '^Measure history row 1 at ' '{entry}'")
 
     def history_menu(entry):
         if native:
             add(f"native-popup measureHistoryMenu '{entry}'")
         else:
-            add("click-logged '^Measure history menu at '", f"popup '{entry}'")
+            add('reveal-widget measureHistoryMenu', 'wait-idle',
+                "click-logged '^Measure history menu at '", f"popup '{entry}'")
 
     # The history is folded as the panel opens.
     def unfold_history():

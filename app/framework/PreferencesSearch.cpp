@@ -567,6 +567,83 @@ QWidget* PreferencesSearch::revealFirst(int page) {
   return entry.control.data();
 }
 
+QWidget* preferenceFocusTarget(QWidget* control) { return focusTarget(control); }
+
+QWidget* revealPreferenceControl(QWidget* root, const QString& objectName) {
+  if (root == nullptr || objectName.isEmpty()) {
+    return nullptr;
+  }
+  QWidget* control = root->objectName() == objectName ? root : root->findChild<QWidget*>(objectName);
+  if (control == nullptr) {
+    return nullptr;
+  }
+  // Every sub-tab it is on, the outer ones first.
+  std::vector<std::pair<QTabWidget*, int>> tabs;
+  for (QWidget* at = control; at != nullptr && at != root; at = at->parentWidget()) {
+    auto* stack = qobject_cast<QStackedWidget*>(at->parentWidget());
+    auto* owner = stack != nullptr ? qobject_cast<QTabWidget*>(stack->parentWidget()) : nullptr;
+    if (owner != nullptr && owner->indexOf(at) >= 0) {
+      tabs.emplace_back(owner, owner->indexOf(at));
+    }
+  }
+  for (auto it = tabs.rbegin(); it != tabs.rend(); ++it) {
+    if (it->first->currentIndex() != it->second) {
+      it->first->setCurrentIndex(it->second);
+    }
+  }
+  for (QWidget* at = control->parentWidget(); at != nullptr; at = at->parentWidget()) {
+    if (auto* scroll = qobject_cast<QScrollArea*>(at)) {
+      scroll->ensureWidgetVisible(control);
+      break;
+    }
+    if (at == root) {
+      break;
+    }
+  }
+  return control;
+}
+
+QWidget* PreferencesSearch::showSetting(int page, const QString& objectName) {
+  restore();
+  if (page < 0 || page >= pageCount() || m_pages[std::size_t(page)].widget.isNull()) {
+    return nullptr;
+  }
+  QWidget* control = revealPreferenceControl(m_pages[std::size_t(page)].widget, objectName);
+  if (control == nullptr) {
+    return nullptr;
+  }
+  const QColor color = themeColor(ColorRole::SearchMatch);
+  // Its form row's label, or the label whose buddy it is; a check box
+  // carries its own text.
+  QWidget* label = nullptr;
+  if (QWidget* parent = control->parentWidget()) {
+    QList<QFormLayout*> forms = parent->findChildren<QFormLayout*>();
+    if (auto* own = qobject_cast<QFormLayout*>(parent->layout())) {
+      forms.prepend(own);
+    }
+    for (QFormLayout* form : forms) {
+      if (QWidget* found = form->labelForField(control)) {
+        label = found;
+        break;
+      }
+    }
+  }
+  if (label == nullptr) {
+    const QList<QLabel*> labels = m_pages[std::size_t(page)].widget->findChildren<QLabel*>();
+    for (QLabel* candidate : labels) {
+      if (candidate->buddy() == control) {
+        label = candidate;
+        break;
+      }
+    }
+  }
+  if (label != nullptr) {
+    paint(label, color);
+  }
+  paint(control, color);
+  return control;
+}
+
 PreferencesSearchField::PreferencesSearchField(QListWidget* list, std::function<void(int)> showPage,
                                                QWidget* parent)
     : QLineEdit(parent), m_list(list), m_showPage(std::move(showPage)) {
@@ -589,6 +666,26 @@ PreferencesSearchField::PreferencesSearchField(QListWidget* list, std::function<
 }
 
 QString PreferencesSearchField::noMatchText() { return tr("No setting matches"); }
+
+QWidget* PreferencesSearchField::showSetting(int page, const QString& objectName) {
+  if (!text().isEmpty()) {
+    clear(); // the search's looks put back, the page names plain
+  }
+  if (page < 0 || page >= m_search.pageCount()) {
+    return nullptr;
+  }
+  m_showPage(page);
+  QWidget* control = m_search.showSetting(page, objectName);
+  if (control == nullptr) {
+    qDebug().noquote() << QStringLiteral("Preferences setting %1 not found on %2").arg(objectName, m_names.value(page));
+    return nullptr;
+  }
+  if (QWidget* target = preferenceFocusTarget(control)) {
+    target->setFocus(Qt::OtherFocusReason);
+  }
+  qDebug().noquote() << QStringLiteral("Preferences setting shown: %1 on %2").arg(objectName, m_names.value(page));
+  return control;
+}
 
 void PreferencesSearchField::addPage(QWidget* page, const QString& name, const QStringList& keywords) {
   m_search.addPage(page, name, keywords);

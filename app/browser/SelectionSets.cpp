@@ -134,4 +134,24 @@ QString setMemberText(const QJsonObject& member) {
   return text;
 }
 
+QJsonArray setDropMembers(const QVector<BrowserNode>& rows, const QVector<BrowserNode>& inSet) {
+  QVector<BrowserNode> own;
+  for (const BrowserNode& row : rows) {
+    if (!row.isSetMember()) {
+      own.append(row);
+    }
+  }
+  QJsonArray has;
+  for (const BrowserNode& member : inSet) {
+    appendOnce(has, setMemberOf(member));
+  }
+  QJsonArray added;
+  for (const QJsonValue& value : setMembersOf(own)) {
+    if (!has.contains(value)) {
+      added.append(value);
+    }
+  }
+  return added;
+}
+
 } // namespace mitcad

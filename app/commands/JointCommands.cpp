@@ -500,6 +500,106 @@ QJsonObject withKeptOverride(QJsonObject origin, const CommandState& state, cons
   return origin;
 }
 
+// --- A direction for an origin on a point (mitcad#3185, GitHub
+// mitcad/Mitcad#1044): Joint's optional input `<input>_direction` picks a
+// straight edge, an axis or a face with an axis of the origin's component,
+// which the origin's Z axis points along (`<input>_reverse`: the other
+// way); the model keeps it as the origin's `direction`, a reference that
+// turns the frame when the geometry turns. The origin stays at the point.
+
+QString directionInput(const QString& input) { return input + QStringLiteral("_direction"); }
+
+QString reverseInput(const QString& input) { return input + QStringLiteral("_reverse"); }
+
+// A vertex, a sketch point, the origin or a construction point.
+bool isPointPick(const SelectionItem& item) {
+  return item.kind == SelectKind::Vertex || item.kind == SelectKind::SketchPoint || item.kind == SelectKind::Point;
+}
+
+bool pointPicked(const CommandState& state, const QString& input) {
+  const Selection& items = state.items(input);
+  return !items.isEmpty() && isPointPick(items.first());
+}
+
+// Geometry with an axis the model takes as a direction: a straight or
+// circular edge, a sketch line, an origin or construction axis, a
+// cylindrical, conical or toroidal face.
+bool givesDirection(const SelectionItem& item) {
+  switch (item.kind) {
+  case SelectKind::Edge:
+    return item.geometry == QStringLiteral("line") || item.geometry == QStringLiteral("circle");
+  case SelectKind::SketchCurve:
+    return item.geometry == QStringLiteral("line");
+  case SelectKind::Face:
+    return item.geometry == QStringLiteral("cylinder") || item.geometry == QStringLiteral("cone") ||
+           item.geometry == QStringLiteral("torus");
+  case SelectKind::Axis:
+    return true;
+  default:
+    return false;
+  }
+}
+
+// The direction of `input`'s origin as the model takes it: while the
+// origin is on a point and the direction on the same occurrence; empty
+// otherwise.
+QJsonObject directionOf(const CommandState& state, const QString& input) {
+  const Selection& directions = state.items(directionInput(input));
+  if (!pointPicked(state, input) || directions.isEmpty() ||
+      directions.first().occurrence != state.items(input).first().occurrence) {
+    return QJsonObject();
+  }
+  QJsonObject direction{{QStringLiteral("geometry"), directions.first().reference()}};
+  if (state.checked(reverseInput(input))) {
+    direction.insert(QStringLiteral("reverse"), true);
+  }
+  return direction;
+}
+
+// The direction pick of `input` and its Reverse. Shown while the origin is
+// on a point once both origins are picked: before that origin A is a
+// ghost while B waits for its pick, and no click reaches it. Picks only on
+// the origin's occurrence.
+QVector<InputDef> directionInputs(const QString& input, const QString& label, const QString& tip) {
+  const QString direction = directionInput(input);
+  const auto shown = [input](const CommandState& state) {
+    return pointPicked(state, input) && !state.items(QStringLiteral("a")).isEmpty() &&
+           !state.items(QStringLiteral("b")).isEmpty();
+  };
+  const SelectFilter kinds = SelectKind::Edge | SelectKind::SketchCurve | SelectKind::Face | SelectKind::Axis;
+  const auto onOrigin = [input](const SelectionItem& item, const CommandState& state) {
+    const auto at = sideOccurrence(state, input);
+    return at && item.occurrence == *at;
+  };
+  InputDef pick =
+      selectionInput(direction, label, kinds, 0, 1).withTooltip(tip).withAccepts(givesDirection).withVisible(shown);
+  pick.withPickRule([kinds](const CommandState&) { return kinds; }, onOrigin)
+      .withRefusedHint([onOrigin](const SelectionItem& item, const CommandState& state) {
+        return onOrigin(item, state) ? QString()
+                                     : QObject::tr("Pick an edge or an axis of the component the origin is on.");
+      });
+  const auto reversible = [shown, direction](const CommandState& state) {
+    return shown(state) && !state.items(direction).isEmpty();
+  };
+  return {pick, flipInput(reverseInput(input), QObject::tr("Reverse"))
+                    .withTooltip(QObject::tr("Points the Z axis the other way along the direction"))
+                    .withVisible(reversible)};
+}
+
+// Keeps a loaded origin's direction in its inputs; none for an origin
+// without one.
+void loadDirection(CommandState& state, const QString& input, const QJsonValue& origin, const SelectionItem& item,
+                   const CommandContext& context) {
+  const QJsonObject direction = origin.toObject().value(QStringLiteral("direction")).toObject();
+  SelectionItem picked;
+  if (!direction.isEmpty() && item.isValid()) {
+    picked = itemOf(direction.value(QStringLiteral("geometry")), context);
+    picked.occurrence = item.occurrence;
+  }
+  state.setItems(directionInput(input), picked.isValid() ? Selection{picked} : Selection());
+  state.setChecked(reverseInput(input), direction.value(QStringLiteral("reverse")).toBool());
+}
+
 // Why a joint's panel cannot hold a definition, in words (mitcad#1885):
 // empty when it can. `origins` are the origins' keys of the definition (or
 // of a row).
@@ -529,9 +629,11 @@ Frame frameOf(const QJsonObject& frame) {
 }
 
 // The frame an origin gives at the marker, in the design; with the
-// override an edit keeps (mitcad#1885).
+// override an edit keeps (mitcad#1885) and the direction of an origin on a
+// point (mitcad#3185).
 std::optional<Frame> originFrame(const SelectionItem& item, const CommandContext& context,
-                                 const QJsonObject& frameOverride = QJsonObject()) {
+                                 const QJsonObject& frameOverride = QJsonObject(),
+                                 const QJsonObject& direction = QJsonObject()) {
   QJsonObject request{{QStringLiteral("query"), QStringLiteral("joint_frame")},
                       {QStringLiteral("geometry"), item.reference()}};
   if (!item.occurrence.isEmpty()) {
@@ -539,6 +641,9 @@ std::optional<Frame> originFrame(const SelectionItem& item, const CommandContext
   }
   if (!frameOverride.isEmpty()) {
     request.insert(QStringLiteral("frame_override"), frameOverride);
+  }
+  if (!direction.isEmpty()) {
+    request.insert(QStringLiteral("direction"), direction);
   }
   try {
     return frameOf(context.queryObject(request));
@@ -554,7 +659,7 @@ std::optional<Frame> pickedFrame(const CommandState& state, const CommandContext
   for (const QString& input : inputs) {
     const Selection& items = state.items(input);
     if (!items.isEmpty()) {
-      if (auto frame = originFrame(items.first(), context, keptOverride(state, input))) {
+      if (auto frame = originFrame(items.first(), context, keptOverride(state, input), directionOf(state, input))) {
         return frame;
       }
     }
@@ -648,7 +753,8 @@ std::optional<Frame> jointHandleFrame(const CommandState& state, const CommandCo
   const Selection& a = state.items(QStringLiteral("a"));
   const Selection& b = state.items(QStringLiteral("b"));
   if (!a.isEmpty() && !b.isEmpty() && movedInPreview(b.first(), state) && !movedInPreview(a.first(), state)) {
-    if (auto frame = originFrame(a.first(), context, keptOverride(state, QStringLiteral("a")))) {
+    if (auto frame = originFrame(a.first(), context, keptOverride(state, QStringLiteral("a")),
+                                 directionOf(state, QStringLiteral("a")))) {
       if (!state.checked(QStringLiteral("flip"))) {
         // Half a turn about X: Z and Y reversed.
         frame->z.Reverse();
@@ -990,7 +1096,13 @@ Built originsOf(const CommandState& state, const CommandContext& context, const 
                                 .arg(componentName(component, context)),
                             input);
     }
-    def.insert(input, withKeptOverride(originOf(items.first(), *path), state, input));
+    QJsonObject origin = withKeptOverride(originOf(items.first(), *path), state, input);
+    // Joint's direction of an origin on a point (mitcad#3185).
+    const QJsonObject direction = directionOf(state, input);
+    if (!direction.isEmpty()) {
+      origin.insert(QStringLiteral("direction"), direction);
+    }
+    def.insert(input, origin);
   }
   return Built::of(def);
 }
@@ -1158,6 +1270,11 @@ CommandDef jointCommand(const CommandContext& context) {
                 QStringLiteral("a"),
                 QObject::tr("That is on the component of origin A: pick origin B on another component.")),
   };
+  // An origin on a point aimed along an edge or an axis (mitcad#3185).
+  def.inputs += directionInputs(QStringLiteral("a"), QObject::tr("Direction A"),
+                                QObject::tr("An edge or axis of origin A's component that its Z axis points along"));
+  def.inputs += directionInputs(QStringLiteral("b"), QObject::tr("Direction B"),
+                                QObject::tr("An edge or axis of origin B's component that its Z axis points along"));
   def.inputs += kindInputs();
   def.inputs += {
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
@@ -1217,6 +1334,7 @@ CommandDef jointCommand(const CommandContext& context) {
       const SelectionItem item = originItem(origin, prefix, context, true);
       state.setItems(input, {item});
       loadOverride(state, overrideInput(input), origin, item);
+      loadDirection(state, input, origin, item, context);
     }
     loadMotions(feature, state, context);
     loadStart(feature, state, jointsOf(context));

@@ -82,8 +82,15 @@ The existing volume comparison tolerance is retained.
 
 ## Reports and tests
 
-- The cli test on the reported design and the lab cases:
-  [section 2457](opencascade-patch-tests.md#2457) and
+- The port test geometry.port.2457 (mitcad#3044: the enlargement of
+  spindle torus faces, and offsets that keep no shell, on synthetic shapes,
+  each failing without the patch at the port's tip, where patch 2631 closes
+  the reported body without it), the cli test on the reported design and
+  the lab cases: [section 2457](opencascade-patch-tests.md#2457) and
   [section 2459](opencascade-patch-tests.md#2459).
-- Report for OCCT: the reported body (not public) is the reproduction; a
-  synthetic one is still to be found.
+- Report for OCCT: the enlargement past the apex reproduces on a spindle
+  torus face alone (BRepOffset_Tool::EnLargeFace, the DRAW command
+  OCC30391), and the success with a null shape on OCCT's own case
+  offset/shape_type_i/B8 or a plate whose top is moved past its bottom; a
+  synthetic body whose whole offset fails through the enlargement alone is
+  still to be found.

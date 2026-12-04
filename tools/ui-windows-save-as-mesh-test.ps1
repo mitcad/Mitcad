@@ -75,9 +75,13 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path $design)) { Ui-Fail "mitcad-cli: $($
 # Menu-Entries: the entries of the context menu logged last.
 function Menu-Entries { return @("$(Ui-LastMatch '^Context menu: (.*)$')" -split ' \| ') }
 # Expect-Last "entry": the browser row menu's last entry before Collapse
-# All, which ends every row's menu (mitcad#312).
+# All, which ends every row's menu (mitcad#312); a row with children has
+# its own Expand or Collapse just before Collapse All (mitcad#3257).
 function Expect-Last([string]$Entry) {
-  $entries = Menu-Entries
+  $entries = @(Menu-Entries)
+  if ($entries.Count -ge 3 -and ($entries[-2] -eq 'Expand' -or $entries[-2] -eq 'Collapse')) {
+    $entries = @($entries[0..($entries.Count - 3)] + $entries[-1])
+  }
   if ($entries.Count -lt 2 -or $entries[-2] -ne $Entry -or $entries[-1] -ne 'Collapse All') {
     Ui-Fail "'$Entry' is not the context menu's last entry before Collapse All: $($entries -join ' | ')"
   }

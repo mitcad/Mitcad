@@ -100,7 +100,9 @@ bool SketchModel::load(const QJsonObject& sketch) {
   uid = sketch.value(QStringLiteral("uid")).toString();
   name = sketch.value(QStringLiteral("name")).toString(uid);
   solved = flag(sketch, "solved");
-  error = sketch.value(QStringLiteral("error")).toString();
+  // What a person reads of it (mitcad#3159: a conflict's error carries the
+  // agents' words after it).
+  error = userText(sketch.value(QStringLiteral("error")).toString());
   // In plain words (mitcad#1612): `warnings` keeps the agents' texts.
   warnings = shownTexts(sketch, QStringLiteral("warnings"), QStringLiteral("warning_messages"));
   // What each warning is about (mitcad#264), one list per warning.
@@ -495,6 +497,8 @@ bool SketchModel::load(const QJsonObject& sketch) {
     o.left = flag(k, "left");
     o.derived = flag(k, "derived");
     o.round = flag(k, "round");
+    o.pair = k.value(QStringLiteral("pair")).toString();
+    o.symmetric = flag(k, "symmetric");
     offsets.push_back(o);
   }
   // Equation curves' formulas (mitcad#2237).
@@ -587,6 +591,18 @@ const OffsetData* SketchModel::offsetOf(const QString& curve) const {
   return nullptr;
 }
 
+const OffsetData* SketchModel::otherSideOf(const OffsetData& offset) const {
+  if (offset.pair.isEmpty()) {
+    return nullptr;
+  }
+  for (const OffsetData& o : offsets) {
+    if (o.id == offset.pair && o.pair == offset.id) {
+      return &o;
+    }
+  }
+  return nullptr;
+}
+
 bool SketchModel::automaticCurve(const QString& curve) const {
   return std::any_of(projections.cbegin(), projections.cend(), [&curve](const ProjectionData& p) {
     return p.automatic && p.entities.contains(curve);
@@ -630,7 +646,22 @@ std::optional<V2> SketchModel::pointAt(const QString& id) const {
   if (const PointData* p = point(id)) {
     return p->at;
   }
+  if (const CurveData* c = curve(midpointCurve(id))) {
+    return c->curve.middle();
+  }
   return std::nullopt;
+}
+
+QString SketchModel::midpointId(const QString& curve) { return curve + QStringLiteral(":mid"); }
+
+QString SketchModel::midpointCurve(const QString& id) const {
+  static const QString suffix = QStringLiteral(":mid");
+  if (!id.endsWith(suffix)) {
+    return {};
+  }
+  const QString name = id.left(id.size() - suffix.size());
+  const CurveData* c = curve(name);
+  return c != nullptr && (c->isLine() || c->isArc()) ? name : QString();
 }
 
 QStringList SketchModel::curvesAt(const QString& point, bool centers) const {

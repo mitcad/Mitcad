@@ -500,7 +500,12 @@ sketch tools make, each checked against the stored geometry:
 - **Offset** of lines, arcs and circles: each offset curve parallel to its
   source at the distance (a `line_distance`), or concentric with it with a
   radius gap (below), all with one parameter, and an `offsets` record
-  (curves, results, side as `sketch.offset` orders the chain). The file's
+  (curves, results, side as `sketch.offset` orders the chain). The record
+  lists the curves in the order of their chain (from a curve with a free
+  end, else the first, through shared end points), as the model takes
+  them, not in the file's order (mitcad#2899: listed in the file's order,
+  one source of a stepped outline ran the wrong way along the chain and
+  its result was solved 2 mm away on the other side). The file's
   offset dimension, whose parameter is signed by the side, stands for the
   offset: a negative one gets a parameter of its own,
   `<name>_offset = -(<name>)`, which the sketch adopts.

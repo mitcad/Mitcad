@@ -1,0 +1,258 @@
+# SPDX-License-Identifier: MIT
+# Click adds to the selection in the 3D view (mitcad#3242, GitHub
+# mitcad/Mitcad#822; Preferences › General, setting
+# view/clickAddsToSelection, off by default) on view-click-adds.json (a
+# block F1.b0 and Sketch1, F2, with two lines A and B in front of it; the
+# model point 5,-35,0 between the block and A is empty space in the
+# isometric view). A is the block's
+# top face, B one of its side faces the view shows; both are clicked where
+# the idle pick places say ("Pick face F1.b0/<face> at x,y").
+#   1. Off by default: the check box cleared. A plain click on A, then on B,
+#      leaves only B; Ctrl+click (Command on macOS) adds A, Shift+click
+#      removes it again; Esc clears.
+#   2. On: saved. A plain click on A, then on B, selects both; A clicked
+#      again is removed; Esc clears, and the next click starts a new
+#      selection. A and B, then a click on empty space clears. Ctrl+click
+#      still adds and removes.
+#   3. On, a window keeps its rule: an empty window without a key clears
+#      the selection, with Ctrl it keeps it.
+#   4. On, a right click on B with A selected adds B and opens the menu for
+#      both; closing the menu keeps them.
+#   5. On, a command's input keeps its rule: Offset Plane's Plane takes one
+#      face, B clicked after A replaces it there; Esc cancels the command.
+#   6. On, sketch mode keeps its own preference (Click adds to the selection
+#      in sketches, off): a click on line A, then on B, leaves only B;
+#      Ctrl+click adds A; a click on empty space clears.
+#   7. Off again: a plain click on A, then on B, leaves only B.
+# Run by tools/ui-view-click-adds-test.sh (Linux),
+# tools/ui-windows-view-click-adds-test.ps1 (Windows) and
+# tools/ui-macos-view-click-adds-test.sh (macOS), where Preferences is the
+# Settings window: MITCAD_TEST_PREFERENCES_DONE is the key that closes
+# Preferences keeping the changes (Return for OK, ctrl+w for the Settings
+# window).
+expect-ever 'View area'
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+
+# Where a click picks each face; B: a side face the view shows.
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/F1:top at ' 20
+capture B '^Pick face F1[.]b0/(F1:side[0-9]+) at '
+
+# 1. Off by default: a click replaces, Ctrl and Shift add and remove.
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget viewClickAddsToSelection
+expect-widget-property viewClickAddsToSelection checked false
+key Escape
+focus-main
+wait-idle
+expect-no-log '^Preferences: click adds to the selection in the 3D view '
+mark
+idle-pick-places
+click-logged '^Pick face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$'
+expect-selection 1 0
+mark
+click-logged '^Pick face F1[.]b0/${B:re} at '
+wait-log '^Selected: 1 face \[face ${B:re} of F1[.]b0\]$'
+expect-selection 1 0
+mark
+click-logged '^Pick face F1[.]b0/F1:top at ' left ctrl
+wait-log '^Selected: 2 faces '
+expect-selection 2 0
+mark
+click-logged '^Pick face F1[.]b0/F1:top at ' left shift
+wait-log '^Selected: 1 face \[face ${B:re} of F1[.]b0\]$'
+expect-selection 1 0
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+expect-selection 0 0
+wait-idle
+
+# 2. On: a plain click adds or removes; empty space and Esc clear.
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget viewClickAddsToSelection
+key space
+expect-widget-property viewClickAddsToSelection checked true
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: click adds to the selection in the 3D view on$'
+expect-setting view/clickAddsToSelection true
+wait-idle
+mark
+idle-pick-places
+click-logged '^Pick face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$'
+expect-selection 1 0
+mark
+click-logged '^Pick face F1[.]b0/${B:re} at '
+wait-log '^Selected: 2 faces \[face F1:top of F1[.]b0; face ${B:re} of F1[.]b0\]$'
+expect-selection 2 0
+# A clicked again: removed, B stays.
+mark
+click-logged '^Pick face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face ${B:re} of F1[.]b0\]$'
+expect-selection 1 0
+# A again, then Esc clears; the next click starts a new selection.
+mark
+click-logged '^Pick face F1[.]b0/F1:top at '
+wait-log '^Selected: 2 faces '
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+expect-selection 0 0
+mark
+click-logged '^Pick face F1[.]b0/${B:re} at '
+wait-log '^Selected: 1 face \[face ${B:re} of F1[.]b0\]$'
+expect-selection 1 0
+# A added, then a click on empty space clears.
+mark
+click-logged '^Pick face F1[.]b0/F1:top at '
+wait-log '^Selected: 2 faces '
+mark
+click-view-point 5,-35,0
+wait-log '^Selected: nothing$'
+expect-selection 0 0
+# Ctrl+click still adds and removes.
+mark
+click-logged '^Pick face F1[.]b0/F1:top at ' left ctrl
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$'
+mark
+click-logged '^Pick face F1[.]b0/${B:re} at ' left ctrl
+wait-log '^Selected: 2 faces '
+mark
+click-logged '^Pick face F1[.]b0/${B:re} at ' left ctrl
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$'
+expect-selection 1 0
+wait-idle
+
+# 3. A window keeps its rule: an empty one clears without a key, keeps the
+# selection with Ctrl.
+mark
+drag-view-point 5,-35,0 40 20 left ctrl
+wait-idle
+expect-selection 1 0
+mark
+drag-view-point 5,-35,0 40 20
+wait-log '^Selected: nothing$'
+expect-selection 0 0
+wait-idle
+
+# 4. A right click on what is not selected adds it; the menu keeps both.
+mark
+idle-pick-places
+click-logged '^Pick face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$'
+mark
+click-logged '^Pick face F1[.]b0/${B:re} at ' right
+wait-log '^Context menu: ' 20
+expect-log '^Selected: 2 faces '
+expect-selection 2 0
+mark
+key Escape
+wait-idle
+expect-no-log '^Selected: '
+expect-selection 2 0
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+wait-idle
+
+# 5. A command's input keeps its rule: Offset Plane's Plane takes one face.
+mark
+command construct.offset_plane
+wait-log '^Command Offset Plane started' 30
+wait-idle
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Offset Plane Plane: 1 face \[face F1:top of F1[.]b0\]'
+wait-idle
+mark
+click-pick 'face F1[.]b0/${B:re} at '
+wait-log '^Offset Plane Plane: 1 face \[face ${B:re} of F1[.]b0\]'
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Command Offset Plane cancelled' 30
+wait-idle
+mark
+focus-main
+key Escape
+wait-idle
+expect-selection 0 0
+
+# 6. Sketch mode keeps its own preference (off): a click replaces there.
+# The clicks at x = 10, off the sketch's Y axis: with no tool running a
+# click on an axis selects it (mitcad#899), so x = 0 is no empty space.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 \(Sketch1\)' 30
+key F6
+wait-idle
+mark
+sketch-click 10 -50
+wait-log '^Selected: 1 sketch curve \['
+expect-selection 1 0
+mark
+sketch-click 10 -70
+wait-log '^Selected: 1 sketch curve \['
+expect-selection 1 0
+mark
+sketch-click 10 -50 left ctrl
+wait-log '^Selected: 2 sketch curves \['
+expect-selection 2 0
+mark
+sketch-click 10 -60
+wait-log '^Selected: nothing$'
+expect-selection 0 0
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 7. Off again: a click replaces.
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget viewClickAddsToSelection
+expect-widget-property viewClickAddsToSelection checked true
+key space
+expect-widget-property viewClickAddsToSelection checked false
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: click adds to the selection in the 3D view off$'
+expect-setting view/clickAddsToSelection false
+wait-idle
+command view.iso
+command view.fit
+wait-idle
+mark
+idle-pick-places
+click-logged '^Pick face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$'
+mark
+click-logged '^Pick face F1[.]b0/${B:re} at '
+wait-log '^Selected: 1 face \[face ${B:re} of F1[.]b0\]$'
+expect-selection 1 0
+mark
+focus-main
+key Escape
+wait-log '^Selected: nothing$'
+wait-idle
+expect-never 'TestDriver: FAIL|OCCT view event failed'

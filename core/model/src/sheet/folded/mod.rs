@@ -49,6 +49,26 @@ pub(crate) use bead::bead;
 // Sheet Cut to a plane: free ends of flat faces trimmed at right angles to
 // their material (mitcad#2675).
 pub(crate) mod plane_trim;
+// Contour Roll: an open profile turned about an axis into a rolled sheet
+// (mitcad#3126).
+pub(crate) mod roll;
+pub(crate) use roll::contour_roll;
+// Extend: a free edge of a flat panel moved outward in its plane
+// (mitcad#3117).
+pub(crate) mod extend;
+pub(crate) use extend::extend;
+// Punch: library forms placed at points of a panel (mitcad#3121).
+pub(crate) mod punch;
+pub(crate) use punch::punch;
+// A flange's height, angle and width from picked geometry (mitcad#3125).
+mod flange_refs;
+// Contour Flange on an edge: a cross-section's bends and walls added to a
+// sheet (mitcad#3127).
+mod contour_flange;
+pub(crate) use contour_flange::contour_flange;
+// Corner Seam and Rip on an existing sheet (mitcad#3123).
+mod seam;
+pub(crate) use seam::{corner_seam, rip};
 
 use super::*;
 use crate::features::sheet::SheetRulesDef;
@@ -63,9 +83,14 @@ pub(super) fn read<K: Kernel>(
     body: BodyUid,
 ) -> Result<(SheetState, SheetRulesDef<f64>), String> {
     let (state, rules) = read_any(ctx, body)?;
-    // A Lofted Flange's transition (mitcad#2512) is made by its feature;
-    // Sheet Cut, Flange and Hem take it on their own (mitcad#2575).
-    if lofted::lofted_panel(&state).is_some() {
+    refuse_lofted(&state)?;
+    Ok((state, rules))
+}
+
+/// A Lofted Flange's transition (mitcad#2512) is made by its feature;
+/// Sheet Cut, Flange and Hem take it on their own (mitcad#2575).
+fn refuse_lofted(state: &SheetState) -> Result<(), String> {
+    if lofted::lofted_panel(state).is_some() {
         return Err(
             "a lofted flange's sheet takes Sheet Cut, and Flange and Hem on a straight edge of a \
              flat facet; other sheet metal features (bends, folds, unfolds, corners) not yet: \
@@ -73,7 +98,26 @@ pub(super) fn read<K: Kernel>(
                 .into(),
         );
     }
-    Ok((state, rules))
+    Ok(())
+}
+
+/// [`read`] of a sheet of any component, its body read where it is
+/// (mitcad#3176): a cut across the components of an assembly re-derives
+/// the sheets it cuts there, a piece an earlier assembly cut machined among
+/// them. A body of the feature's own component is read as [`read`] reads it.
+pub(super) fn read_owned<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    body: BodyUid,
+) -> Result<(SheetState, SheetRulesDef<f64>), String> {
+    match ctx.env.owners.get(&body).copied() {
+        Some(owner) if owner != ctx.component() => {
+            ctx.body_in(owner, body)?;
+            let (state, rules) = sheet_of(ctx, body)?;
+            refuse_lofted(&state)?;
+            Ok((state, rules))
+        }
+        _ => read(ctx, body),
+    }
 }
 
 /// [`read`] of any valid sheet, a Lofted Flange's among them
@@ -83,9 +127,25 @@ pub(super) fn read_any<K: Kernel>(
     body: BodyUid,
 ) -> Result<(SheetState, SheetRulesDef<f64>), String> {
     ctx.body(body)?;
+    sheet_of(ctx, body)
+}
+
+/// The valid sheet of `body` and its rules, its shape read already.
+fn sheet_of<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    body: BodyUid,
+) -> Result<(SheetState, SheetRulesDef<f64>), String> {
     let state = ctx.require_sheet(body)?;
     // A sheet laid flat by triangulation is not changed (mitcad#2442).
     triangulated::refuse(&state)?;
+    // A Contour Roll's sheet is made by its feature alone (mitcad#3126).
+    if roll::rolled_panel(&state).is_some() {
+        return Err(
+            "a contour roll's sheet is changed by editing the contour roll: other features do \
+             not take it as sheet metal yet"
+                .into(),
+        );
+    }
     let rules = ctx.sheet_rules(state.rules)?;
     if state.algorithm != ALGORITHM_VERSION || state.charts.is_empty() {
         return Err("sheet material charts require recomputation".into());
@@ -1023,9 +1083,18 @@ pub(super) fn mapped_regions(regions: &[MaterialRegion], map: Isometry2) -> Vec<
                                     ..
                                 } => {
                                     let axis = vector([old.cos(), old.sin()]);
+                                    // Its parameters a whole number of turns
+                                    // on, from 0 (mitcad#3088): an arc mirrored
+                                    // to negative ones around the ellipse's
+                                    // vertex was not found again by the
+                                    // kernel's projection there, and the trim
+                                    // refused its history as ambiguous.
+                                    let (first, last) = (sign * range.first, sign * range.last);
+                                    let turns = (first.min(last) / std::f64::consts::TAU).floor()
+                                        * std::f64::consts::TAU;
                                     range = ParamSpan {
-                                        first: sign * range.first,
-                                        last: sign * range.last,
+                                        first: first - turns,
+                                        last: last - turns,
                                     };
                                     SegmentGeometry::Ellipse {
                                         center: map.point(*center),

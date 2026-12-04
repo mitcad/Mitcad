@@ -11,7 +11,9 @@
 #   aside, which are stored bodies in the file too): a design known to
 #   fall back is listed by its id in the lab queue of the MITCAD_F3D_CORPUS
 #   and MITCAD_F3D_BACKUP folders (or of a reported folder beside them)
-#   and skipped (lab-queue.cmake, mitcad#2739);
+#   and skipped (lab-queue.cmake, mitcad#2739); nor do the stored bodies
+#   replace the replay's at its end (`replay_result` "replaced",
+#   mitcad#3318);
 # - no parametric item went through a retry on the file's exact state,
 #   and every modelling input was read, none inferred from the history
 #   (but those of the items a design names as inferred, a third field);
@@ -264,7 +266,18 @@ set(designs
     # and the rounding took 2 mm³ away where the file takes 53, and the
     # item fell back. Nothing falls back; the final body is the stored
     # volume within 1e-6.
-    "bd357d92|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11|||1e-6")
+    "bd357d92|#0,#1,#2,#3,#4,#5,#6,#7,#8,#9,#10,#11|||1e-6"
+    # A sub-assembly kept in its parent's reference folder (17 items,
+    # mitcad#3120): five documents of its own beside it (a terminal block
+    # of eight parts all named alike, a circuit board of 250 parts, three
+    # plates), a ground, captured positions, four joints from the plates
+    # and the board to the block's parts, a sketch on a face of a block
+    # part and a rigid group. Its documents were not found (the folder it
+    # is in was not searched), the block's eight parts came in as one
+    # component, and 201 positions of board parts the board document no
+    # longer has were left out: one item partial, the joints on fixed
+    # frames. All parametric now; the file stores no bodies of its own.
+    "c344e751|#1,#3,#4,#5,#8,#10,#11,#13,#14,#16")
 
 # Seconds as the trace gives them (two decimals) in hundredths.
 function(hundredths seconds out)
@@ -542,6 +555,14 @@ foreach(design IN LISTS designs)
   if(fell)
     string(REPLACE ";" ", " shown "${fell}")
     list(APPEND problems "${id}: items fall back (not in the lab queue): ${shown}")
+  endif()
+  # Nor do the stored bodies replace the replay's at its end where they
+  # differ (mitcad#3318): the final bodies then match the file's because
+  # they are its own, and the design is not replayed.
+  string(JSON replay_result ERROR_VARIABLE replay_missing GET "${report}" designs 0 replay_result)
+  if(NOT replay_missing AND replay_result STREQUAL "replaced" AND NOT fell)
+    string(JSON replay_message GET "${report}" designs 0 replay_message)
+    list(APPEND problems "${id}: the stored bodies replace the replay's (not in the lab queue): ${replay_message}")
   endif()
   # The final bodies against those stored in the file, and the bodies the
   # file hides (mitcad#1175).

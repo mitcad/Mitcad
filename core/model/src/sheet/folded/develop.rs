@@ -150,6 +150,12 @@ pub(crate) fn station(embedding: &SheetEmbedding, u: f64, thickness: f64) -> Sta
                 f: scale(frame.normal(), sign.sign()),
             }
         }
+        // A Contour Roll (mitcad#3126): where the profile starts, turned to
+        // u along the roll; NaN off its profile.
+        SheetEmbedding::Rolled(r) => {
+            let [origin, x, y, f] = r.tangent([u, 0.0]).unwrap_or([[f64::NAN; 3]; 4]);
+            Station { origin, x, y, f }
+        }
     }
 }
 
@@ -171,6 +177,10 @@ pub(crate) fn chart_point(
     // A Lofted Flange's chart (mitcad#2512): between its rulings.
     if let SheetEmbedding::Lofted(l) = embedding {
         return super::lofted::chart_point(l, p, depth);
+    }
+    // A Contour Roll's chart (mitcad#3126): the profile turned.
+    if let SheetEmbedding::Rolled(r) = embedding {
+        return r.point(p, depth);
     }
     // On a cylinder, f is the signed radial direction: depth changes the radius.
     let s = station(embedding, p[0], thickness);
@@ -226,6 +236,8 @@ pub(crate) fn chart_coordinates(
             super::lofted::located(l, point, thickness / 2.0, 2.0 * thickness + 1e-3)
                 .map(|at| (at.chart, at.depth))
         }
+        // On a Contour Roll (mitcad#3126): about its axis, onto its profile.
+        SheetEmbedding::Rolled(r) => r.coordinates(point),
     }
 }
 

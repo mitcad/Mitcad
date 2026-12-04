@@ -431,6 +431,18 @@ struct InputDef {
   // (mitcad#2565: Align Point Cloud's Point Pairs, whose clicks on a cloud
   // are no picks).
   bool activeWhenShown = false;
+  // Selection: takes the next picks when the command starts with the
+  // first shown selection input full of what was selected before the
+  // command, every input that needs picks has them, and this one is shown
+  // and has room (mitcad#3168: Measure's Selection 2 after a face selected
+  // before I). Without it the first input stays active and a click
+  // replaces, removes or is refused. An input filled by the command itself
+  // (a preselect hook's first body) is no selection made before it.
+  bool activeAfterPreselection = false;
+  // Selection: `onPick` also runs for each item a selection made before
+  // the command puts in it, as for a click (mitcad#3168: Length's mode from
+  // the component, Shaft Spline's teeth from the face).
+  bool onPickPreselected = false;
   // The form a pick is kept in (a face stands for the feature that made it).
   std::function<SelectionItem(const SelectionItem&)> convert;
   // The form a pick is kept in that depends on the state and the model,
@@ -442,6 +454,12 @@ struct InputDef {
   std::function<SelectionItem(const SelectionItem&, const CommandState&, const CommandContext&)> convertNow;
   // Called after a pick was taken, with the item as picked (with `at`).
   std::function<void(const SelectionItem&, CommandState&, const CommandContext&)> onPick;
+  // Selection: the Delete key is OK while this input takes the picks and
+  // this says so (mitcad#3366: Remove Region's Triangles, once a triangle
+  // is picked, removes them as Enter does), unless a field is being typed
+  // in. Anywhere else, and while it says no, Delete is what it was; the
+  // shortcut table is not changed.
+  std::function<bool(const CommandState&)> deleteApplies;
   // Occurrences to draw as ghosts for an item of the input (mitcad#147):
   // paths of uids from the root, `O1/O4`, with the occurrences inside them,
   // or ownBodiesGhost(path) for an occurrence's own bodies only
@@ -558,6 +576,22 @@ struct InputDef {
   // Hole's 6 mm Diameter is 0.2362204724 in, framework/LengthUnits.hpp
   // sameLengthText); not with exactDefault.
   bool sameLengthDefault = false;
+  // Value, a length: an independently entered distance (mitcad#3245:
+  // Extrude's, Press Pull's, Chamfer's, Offset Face's and Offset Plane's
+  // Distance). A new feature's panel starts it at Preferences › General ›
+  // Default distance when one is set (framework/DefaultDistance.hpp), ahead
+  // of its remembered value; at its own default when none is set or the
+  // distance is below the field's smallest value (stepMinimum). Not for a
+  // value derived from geometry, one that follows another input, or a size
+  // a standard or the tool's specification sets.
+  bool defaultDistance = false;
+  // The preference the input's value or starting value comes from
+  // (mitcad#3246: a PreferenceLink's id, framework/PreferenceLinks.hpp): a
+  // new feature's panel shows its settings button after the field. Not
+  // needed for a `defaultDistance` input (Default distance) or the
+  // Operation of a command with `autoOperation` (Extrude starts with),
+  // which have theirs (framework/PreferenceLinks.hpp, preferenceLinkOf).
+  QString preferenceLink;
   // A handle in the view that drags the value; none when it returns none.
   std::function<std::optional<Manipulator>(const CommandState&, const CommandContext&)>
       manipulator;
@@ -930,6 +964,14 @@ struct InputDef {
     sameLengthDefault = true;
     return *this;
   }
+  InputDef& withDefaultDistance() {
+    defaultDistance = true;
+    return *this;
+  }
+  InputDef& withPreferenceLink(const QString& id) {
+    preferenceLink = id;
+    return *this;
+  }
   InputDef& withHeading(const QString& text) {
     heading = text;
     return *this;
@@ -1024,6 +1066,18 @@ struct InputDef {
   }
   InputDef& withActiveWhenShown() {
     activeWhenShown = true;
+    return *this;
+  }
+  InputDef& withDeleteApplies(std::function<bool(const CommandState&)> when) {
+    deleteApplies = std::move(when);
+    return *this;
+  }
+  InputDef& withActiveAfterPreselection() {
+    activeAfterPreselection = true;
+    return *this;
+  }
+  InputDef& withOnPickPreselected() {
+    onPickPreselected = true;
     return *this;
   }
   InputDef& withOnPick(

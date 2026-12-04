@@ -28,19 +28,33 @@ core).
   pixels wide around it in window coordinates, extended by half the
   width at each end so that the segments of a polyline join without
   gaps, counter-clockwise. The quad's w is the segment's, and its depth
-  is the line's at every pixel, whatever its width: the window depth of
-  its ends goes on along the segment by the half width (mitcad#3035,
-  GitHub mitcad/Mitcad#1043). With the ends' own depth half the width
-  beyond them, a quad's depth along the segment depended on its width:
-  of two lines over one segment, the narrower one lay behind the wider
-  one along half of the segment, so a sketch curve drawn over its wider
-  halo (MitCad draws the curve after it, passing a less-or-equal depth
-  test at the same depth) lost the test there and looked dashed (the
-  halo between the dashes of its faint copy). Each corner passes on the
-  vertex outputs of its
-  end of the segment; the fragment stage is the line program's (colour,
-  the stipple pattern from gl_FragCoord along the line's major axis,
-  clipping planes). The lit programs take the same stage.
+  is the line's, whatever its width: the window depth of its ends goes
+  on along the segment by the half width (mitcad#3035, GitHub
+  mitcad/Mitcad#1043). With the ends' own depth half the width beyond
+  them, a quad's depth along the segment depended on its width: of two
+  lines over one segment, the narrower one lay behind the wider one
+  along half of the segment, so a sketch curve drawn over its wider halo
+  (MitCad draws the curve after it, passing a less-or-equal depth test
+  at the same depth) lost the test there and looked dashed (the halo
+  between the dashes of its faint copy). Each corner passes on the
+  vertex outputs of its end of the segment, and every corner the
+  segment's ends in window coordinates (flat WideLineStart and
+  WideLineEnd: x, y and the normalized depth).
+- The fragment stage is the line program's (colour, the stipple pattern
+  from gl_FragCoord along the line's major axis, clipping planes), with
+  the fragment's depth (gl_FragDepth, before anything else) set to the
+  line's depth where the pixel centre projects on the segment, computed
+  from the pixel and the segment's ends alone (mitcad#3119). The depth
+  the rasterizer interpolates over a quad's two triangles is the line's
+  only up to rounding, which differs between quads of different widths
+  by a unit of the depth buffer either way: on macOS (OpenGL 4.1 core
+  over Metal) a curve over its halo still lost the depth test in long
+  runs, along segments of some screen directions only (the edges along
+  the model's Y axis in the isometric view, while those along X were
+  solid). Computed from the same inputs by the same expressions, the
+  depth of two lines over one segment is now equal bit for bit, and the
+  later one passes a less-or-equal test along all of it. The lit
+  programs take the same stages.
 - OpenGl_ShaderManager::ToExpandWideLines(width): desktop OpenGL without
   the fixed-function pipeline (core11ffp null, ffpEnable off) and with a
   geometry stage, and the width times LineWidthScale above 1 pixel.
@@ -210,13 +224,15 @@ index 884d2409..a3050b35 100644
  
  #endif // _Graphic3d_ShaderFlags_HeaderFile
 diff --git a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
-index ed87c7f7..5ace2a99 100644
+index ed87c7f7..a45c6924 100644
 --- a/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
 +++ b/src/Visualization/TKService/Graphic3d/Graphic3d_ShaderManager.cxx
-@@ -762,6 +762,100 @@ TCollection_AsciiString Graphic3d_ShaderManager::pointSpriteShadingSrc(
-   return aSrcFragGetColor;
- }
+@@ -760,8 +760,137 @@
+   }
  
+   return aSrcFragGetColor;
++}
++
 +//! Return the number of vertices the geometry shader takes in for the given program bits:
 +//! 2 (a line segment) for wide lines, 3 (a triangle) for mesh edges, 0 without a geometry stage.
 +static int geomInputVerts(int theBits)
@@ -256,14 +272,12 @@ index ed87c7f7..5ace2a99 100644
 +//! for a context whose rasterizer draws lines only 1 pixel wide (an OpenGL core profile).
 +//! The segment, clipped by the near plane, becomes a screen-space quad of that width, extended
 +//! by half the width at each end so that the segments of a polyline join without gaps. The quad
-+//! has the depth of the line itself at every pixel, whatever its width: its corners take the
-+//! segment's w, and its ends' window depth goes on along the line by the half width (window
-+//! depth is affine in window coordinates along a segment, in a perspective projection too),
-+//! so that two lines of different widths over one segment (a line over its wider halo) are at
-+//! one depth and the later one passes a less-or-equal depth test along all of it. The quad
-+//! faces the viewer and passes on the stage outputs of the segment's ends; the fragment stage
-+//! of the line program (colour, stipple pattern from gl_FragCoord, clipping) runs on it
-+//! unchanged.
++//! has the depth of the line itself, whatever its width: its corners take the segment's w, and
++//! its ends' window depth goes on along the line by the half width (window depth is affine in
++//! window coordinates along a segment, in a perspective projection too). The quad faces the
++//! viewer and passes on the stage outputs of the segment's ends, and the segment's ends in
++//! window coordinates (flat WideLineStart, WideLineEnd: x, y and the normalized depth), from
++//! which the fragment stage takes each fragment's depth (wideLineFragSrc).
 +static TCollection_AsciiString prepareWideLineGeomSrc(
 +  Graphic3d_ShaderObject::ShaderVariableList&       theUnifoms,
 +  const Graphic3d_ShaderObject::ShaderVariableList& theStageInOuts)
@@ -274,7 +288,8 @@ index ed87c7f7..5ace2a99 100644
 +    Graphic3d_ShaderObject::ShaderVariable("float occLineWidth", Graphic3d_TOS_GEOMETRY));
 +
 +  TCollection_AsciiString aSrc =
-+    EOL "void main()" EOL "{" EOL "  vec4 aPos0 = gl_in[0].gl_Position;" EOL
++    EOL "flat out vec3 WideLineStart;" EOL "flat out vec3 WideLineEnd;" EOL "void main()" EOL
++        "{" EOL "  vec4 aPos0 = gl_in[0].gl_Position;" EOL
 +        "  vec4 aPos1 = gl_in[1].gl_Position;"
 +    // distances to the near clipping plane (z = -w); a point behind it has no window position
 +    EOL "  float aNear0 = aPos0.z + aPos0.w;" EOL "  float aNear1 = aPos1.z + aPos1.w;" EOL
@@ -294,7 +309,12 @@ index ed87c7f7..5ace2a99 100644
 +        " * (0.5 * occLineWidth) / aLen : 0.0;" EOL
 +        "  aDir = aLen > 0.0 ? aDir / aLen : vec2 (1.0, 0.0);" EOL
 +        "  vec2 anAlong  = aDir * (0.5 * occLineWidth) / aHalfView;" EOL
-+        "  vec2 anAcross = vec2 (-aDir.y, aDir.x) * (0.5 * occLineWidth) / aHalfView;";
++        "  vec2 anAcross = vec2 (-aDir.y, aDir.x) * (0.5 * occLineWidth) / aHalfView;"
++    // the segment's ends in window coordinates, computed alike for every width
++    EOL "  vec3 aStart = vec3 ((aPos0.xy / aPos0.w * 0.5 + 0.5) * occViewport.zw + occViewport.xy,"
++        " aPos0.z / aPos0.w);" EOL
++        "  vec3 anEnd = vec3 ((aPos1.xy / aPos1.w * 0.5 + 0.5) * occViewport.zw + occViewport.xy,"
++        " aPos1.z / aPos1.w);";
 +  // counter-clockwise in window coordinates: the left side of the start first
 +  const char* const aCorners[4] = {
 +    "  gl_Position = aPos0 + vec4 ((anAcross - anAlong) * aPos0.w, -aDepthAlong * aPos0.w, 0.0);",
@@ -305,16 +325,47 @@ index ed87c7f7..5ace2a99 100644
 +  {
 +    const TCollection_AsciiString aVertIndex(aCornerIter / 2);
 +    aSrc += passStageInOutsSrc(theStageInOuts, aVertIndex);
-+    aSrc += TCollection_AsciiString() + EOL + aCorners[aCornerIter] + EOL "  EmitVertex();";
++    aSrc += TCollection_AsciiString() + EOL "  WideLineStart = aStart;" EOL "  WideLineEnd = anEnd;"
++            + EOL + aCorners[aCornerIter] + EOL "  EmitVertex();";
 +  }
 +  aSrc += EOL "  EndPrimitive();" EOL "}";
 +  return aSrc;
+ }
+ 
++//! Prepare GLSL source of the fragment stage of a wide line program
++//! (Graphic3d_ShaderFlags_WideLine) setting each fragment's depth to the depth of the line itself at the fragment's projection on
++//! it, from the segment's ends in window coordinates that the geometry stage passes on: the
++//! declarations (theIsMain false) or the start of main (theIsMain true); empty for other programs.
++//! The depth is computed from the pixel and the segment alone, so two lines of different widths
++//! over one segment (a line over its wider halo) get the same depth bit for bit, and the later one
++//! passes a less-or-equal depth test along all of it. The depth that the rasterizer interpolates
++//! over the quad's two triangles differs between quads of different widths by rounding, by a unit
++//! of the depth buffer either way, and the line drawn later lost the test where its halo's depth
++//! rounded nearer: in long runs, along segments of some directions on the screen only.
++static TCollection_AsciiString wideLineFragSrc(int theBits, bool theIsMain)
++{
++  if ((theBits & Graphic3d_ShaderFlags_WideLine) == 0)
++  {
++    return TCollection_AsciiString();
++  }
++  if (!theIsMain)
++  {
++    return EOL "flat in vec3 WideLineStart;" EOL "flat in vec3 WideLineEnd;";
++  }
++  // before any return: a stage that writes gl_FragDepth must write it on every path
++  return EOL "  vec2 aWideLineDir = WideLineEnd.xy - WideLineStart.xy;" EOL
++             "  float aWideLineLen2 = dot (aWideLineDir, aWideLineDir);" EOL
++             "  float aWideLineT = aWideLineLen2 > 0.0"
++             " ? dot (gl_FragCoord.xy - WideLineStart.xy, aWideLineDir) / aWideLineLen2 : 0.0;" EOL
++             "  float aWideLineZ = mix (WideLineStart.z, WideLineEnd.z, aWideLineT);" EOL
++             "  gl_FragDepth = clamp (0.5 * (gl_DepthRange.diff * aWideLineZ + gl_DepthRange.near"
++             " + gl_DepthRange.far), 0.0, 1.0);";
 +}
 +
  //! Prepare GLSL source for geometry shader according to parameters.
  static TCollection_AsciiString prepareGeomMainSrc(
    Graphic3d_ShaderObject::ShaderVariableList& theUnifoms,
-@@ -772,6 +866,10 @@ static TCollection_AsciiString prepareGeomMainSrc(
+@@ -772,6 +901,10 @@
    {
      return TCollection_AsciiString();
    }
@@ -325,7 +376,7 @@ index ed87c7f7..5ace2a99 100644
  
    TCollection_AsciiString aSrcMainGeom = EOL "void main()" EOL "{";
  
-@@ -820,27 +918,7 @@ static TCollection_AsciiString prepareGeomMainSrc(
+@@ -820,27 +953,7 @@
    {
      const TCollection_AsciiString aVertIndex(aVertIter);
      // pass variables from Vertex shader to Fragment shader through Geometry shader
@@ -354,7 +405,19 @@ index ed87c7f7..5ace2a99 100644
  
      if ((theBits & Graphic3d_ShaderFlags_MeshEdges) != 0)
      {
-@@ -1100,7 +1178,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramUnlit
+@@ -1090,8 +1203,9 @@
+     + ((theBits & Graphic3d_ShaderFlags_MeshEdges) != 0 ? THE_FRAG_WIREFRAME_COLOR
+                                                         : EOL "#define getFinalColor getColor");
+ 
+-  aSrcFrag = aSrcFragGetColor + aSrcGetAlpha
+-             + EOL "void main()" EOL "{" EOL "  if (occFragEarlyReturn()) { return; }"
++  aSrcFrag = aSrcFragGetColor + aSrcGetAlpha + wideLineFragSrc(theBits, false)
++             + EOL "void main()" EOL "{" + wideLineFragSrc(theBits, true)
++             + EOL "  if (occFragEarlyReturn()) { return; }"
+              + aSrcFragExtraMain + aSrcFragMainGetColor + EOL "}";
+ 
+   defaultGlslVersion(aProgramSrc, theIsOutline ? "outline" : "unlit", theBits);
+@@ -1100,7 +1214,7 @@
    aProgramSrc->SetNbShadowMaps(0);
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
@@ -363,7 +426,19 @@ index ed87c7f7..5ace2a99 100644
    aProgramSrc->AttachShader(Graphic3d_ShaderObject::CreateFromSource(aSrcVert,
                                                                       Graphic3d_TOS_VERTEX,
                                                                       aUniforms,
-@@ -1488,7 +1566,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramGoura
+@@ -1476,8 +1590,9 @@
+                                                                        : EOL
+                         "#define getFinalColor getColor";
+ 
+-  aSrcFrag = TCollection_AsciiString() + aSrcFragGetColor
+-             + EOL "void main()" EOL "{" EOL "  if (occFragEarlyReturn()) { return; }"
++  aSrcFrag = TCollection_AsciiString() + aSrcFragGetColor + wideLineFragSrc(theBits, false)
++             + EOL "void main()" EOL "{" + wideLineFragSrc(theBits, true)
++             + EOL "  if (occFragEarlyReturn()) { return; }"
+              + aSrcFragExtraMain + EOL "  occSetFragColor (getFinalColor());" + EOL "}";
+ 
+   const TCollection_AsciiString aProgId =
+@@ -1488,7 +1603,7 @@
    aProgramSrc->SetNbShadowMaps(0);
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
@@ -372,7 +447,19 @@ index ed87c7f7..5ace2a99 100644
    aProgramSrc->AttachShader(Graphic3d_ShaderObject::CreateFromSource(aSrcVert,
                                                                       Graphic3d_TOS_VERTEX,
                                                                       aUniforms,
-@@ -1753,7 +1831,7 @@ occ::handle<Graphic3d_ShaderProgram> Graphic3d_ShaderManager::getStdProgramPhong
+@@ -1739,8 +1854,9 @@
+                                                              toUseTexColor,
+                                                              theNbShadowMaps);
+   aSrcFrag += TCollection_AsciiString() + EOL + aSrcFragGetVertColor + EOL "vec3  Normal;" + aLights
+-              + aSrcFragGetColor
+-              + EOL EOL "void main()" EOL "{" EOL "  if (occFragEarlyReturn()) { return; }"
++              + aSrcFragGetColor + wideLineFragSrc(theBits, false)
++              + EOL EOL "void main()" EOL "{" + wideLineFragSrc(theBits, true)
++              + EOL "  if (occFragEarlyReturn()) { return; }"
+               + aSrcFragExtraMain + EOL "  occSetFragColor (getFinalColor());" + EOL "}";
+ 
+   const TCollection_AsciiString aProgId =
+@@ -1753,7 +1869,7 @@
    aProgramSrc->SetNbClipPlanesMax(aNbClipPlanes);
    aProgramSrc->SetAlphaTest((theBits & Graphic3d_ShaderFlags_AlphaTest) != 0);
  

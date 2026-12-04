@@ -89,6 +89,10 @@ pub enum FileOutcome {
     Cycle,
     /// A part that could not be imported: no component.
     Failed,
+    /// A part replayed with its design history whose stored bodies replace
+    /// the replayed ones that differed (mitcad#3318): not counted as
+    /// replayed.
+    Replaced,
 }
 
 impl FileOutcome {
@@ -98,9 +102,10 @@ impl FileOutcome {
             | FileOutcome::Bodies
             | FileOutcome::CopiedBodies
             | FileOutcome::Assembly => NoticeLevel::Info,
-            FileOutcome::Fallback | FileOutcome::Missing | FileOutcome::Cycle => {
-                NoticeLevel::Warning
-            }
+            FileOutcome::Fallback
+            | FileOutcome::Missing
+            | FileOutcome::Cycle
+            | FileOutcome::Replaced => NoticeLevel::Warning,
             FileOutcome::Failed => NoticeLevel::Error,
         }
     }
@@ -144,6 +149,14 @@ impl FileOutcome {
                     notice::count(n, "part", "parts")
                 )
             }
+            FileOutcome::Replaced if one => {
+                "1 part was replayed, but its stored bodies replace what the replay could not match"
+                    .to_owned()
+            }
+            FileOutcome::Replaced => format!(
+                "{n} parts were replayed, but their stored bodies replace what the replay could \
+                 not match"
+            ),
         }
     }
 
@@ -280,6 +293,24 @@ mod tests {
                 Notice::warning("1 part came in as its stored bodies: its replay failed"),
                 Notice::warning("2 referenced files were not found: their components are empty"),
             ]
+        );
+    }
+
+    #[test]
+    fn a_part_whose_replay_the_stored_bodies_replace_is_a_warning() {
+        // (mitcad#3318) Replayed, but its stored bodies replace what
+        // differed: a warning of its own, not one of the parts replayed.
+        assert_eq!(FileOutcome::Replaced.level(), NoticeLevel::Warning);
+        let notices = FileOutcome::notices(
+            [(FileOutcome::Replayed, 2), (FileOutcome::Replaced, 1)],
+            &[],
+        );
+        assert_eq!(
+            notices,
+            vec![Notice::warning(
+                "1 part was replayed, but its stored bodies replace what the replay could not \
+                 match"
+            )]
         );
     }
 

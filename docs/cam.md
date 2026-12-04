@@ -610,9 +610,10 @@ floor.
   outline keeps its own side (`sides`, mitcad#3018): the outer passes of
   the outlines cut outside grow together, those cut inside shrink each on
   its own. With a ramp down the contour each pass ramps down along its
-  loop; on the wall pass the laps run at the ramp's feed (else the Finish
-  Feedrate), and the level lap at the bottom, with its repeat and its
-  overlap, and the leads at the Finish Feedrate. Left out, the toolpath
+  loop; the laps going down take the depth at the ramp's feed (else the
+  cutting feed) on every pass, the wall pass's too (mitcad#3109), and the
+  wall pass's level lap at the bottom, which cuts the whole wall, with
+  its repeat and its overlap, and its leads at the Finish Feedrate. Left out, the toolpath
   is the one made without them.
 - **Ramp down the contour** (`ContourRamp`, contours, mitcad#3017; the
   model's `contour_ramp`): in place of the passes at set depths and of
@@ -633,7 +634,8 @@ floor.
   outline's own length; its leads and extension are checked against the
   part as without the ramp (the lead in at the top, the lead out at the
   bottom). Z never rises while it cuts. The laps going down run at
-  `feed` (the cutting feed when left out); the level lap and the leads
+  `feed` (the cutting feed when left out, on a wall pass with a Finish
+  Feedrate too, mitcad#3109); the level lap and the leads
   at the cutting feed (the Finish Feedrate on a wall pass that has one,
   mitcad#3020). Refused: holding tabs with it (they need passes
   at set depths), an angle or a stepdown or feed out of range, a
@@ -1225,7 +1227,12 @@ the stored program, Write Anyway… writing it and advancing the record.
   `core/cam/tests/sim/linuxcnc_mill_sim.rs`: tools 1, 1 and 2 by the
   controller's changer; tool 1 changed, its offset applied, tool 2
   selected before the next motion, none after the last change; the same
-  without length offsets, and none with the setting off).
+  without length offsets, and none with the setting off), and a contour
+  with Multiple Finishing Passes (mitcad#3109: three passes 0.5 mm apart
+  round a block, Finish Feedrate 300 mm/min, Repeat Finishing Pass and a
+  Finishing Overlap; every block accepted, each level cut at the bottom
+  on its pass, the outer two at the cutting feed, the wall pass last, at
+  the Finish Feedrate, twice round and on past its start).
 - **The classic Haas control's rules** (mitcad#2960): its code is not
   open, so the Haas pre-NGC post's programs run through a validator
   written from the control's operator's manual

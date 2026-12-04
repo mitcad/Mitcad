@@ -19,7 +19,8 @@ use crate::kernel::Kernel;
 use crate::properties::{
     BOM_SET, BOM_STRUCTURE_KEY, BaseType, COMPUTED_SET, DisplayUnit, LIBRARY_SET, Property,
     PropertyFilter, PropertyOwner, PropertyStore, PropertyType, PropertyValue, Source, check_key,
-    check_set_name, format_value, parse_value, same_name,
+    check_set_name, format_value, format_value_with_decimals, is_physical_quantity, parse_value,
+    same_name,
 };
 
 /// The keys the document works out (in [`COMPUTED_SET`]); `Kind` a
@@ -1195,14 +1196,44 @@ impl<K: Kernel> Document<K> {
     }
 
     /// A mass in kilograms as the design's properties write it (its mass
-    /// unit), for a drawing's title block (mitcad#707 phase 4).
+    /// unit), for a drawing's title block (mitcad#707 phase 4): with the
+    /// design's decimals of physical quantities when it has them
+    /// (mitcad#3189).
     pub fn mass_text(&self, kg: f64) -> String {
-        format_value(
+        format_value_with_decimals(
             BaseType::Mass,
             &PropertyValue::Number(kg),
             self.property_unit(BaseType::Mass.as_str()),
             None,
+            self.physical_decimals(),
         )
+    }
+
+    /// [`Document::component_property_of`] as a drawing's title block
+    /// shows it (mitcad#3189): a mass, area or volume number with the
+    /// design's decimals of physical quantities when it has them; text
+    /// (a weighed note) and other values as they are.
+    pub fn component_property_for_title(
+        &self,
+        component: ComponentUid,
+        key: &str,
+    ) -> Option<String> {
+        let (set, name) = set_and_key(key);
+        let computed = set.is_none_or(|s| same_name(s, COMPUTED_SET))
+            && COMPUTED_KEYS.iter().any(|k| same_name(k, name));
+        self.component_level_text_with(component, None, key, computed, self.physical_decimals())
+    }
+
+    /// [`Document::component_stored_property`] as a drawing's title block
+    /// shows it, as [`Document::component_property_for_title`] does: a
+    /// stored `Mass` number with the design's decimals, a stored text as
+    /// written.
+    pub fn component_stored_property_for_title(
+        &self,
+        component: ComponentUid,
+        key: &str,
+    ) -> Option<String> {
+        self.component_level_text_with(component, None, key, false, self.physical_decimals())
     }
 
     /// The text of a component's property, `Key` or `Set/Key`: stored,
@@ -1235,18 +1266,45 @@ impl<K: Kernel> Document<K> {
         key: &str,
         computed: bool,
     ) -> Option<String> {
+        self.component_level_text_with(component, row, key, computed, None)
+    }
+
+    /// [`Document::component_level_text`] with a mass, area or volume
+    /// number given `decimals` (none: its text as the queries give it).
+    fn component_level_text_with(
+        &self,
+        component: ComponentUid,
+        row: Option<&PartsListRow>,
+        key: &str,
+        computed: bool,
+        decimals: Option<u8>,
+    ) -> Option<String> {
         let (set, name) = set_and_key(key);
         let owner = PropertyOwner::Component(component);
+        let store = &self.state.properties;
         self.level_properties(owner, computed, row)
             .iter()
             .find(|s| {
                 same_name(&s.property.key, name) && set.is_none_or(|set| same_name(set, &s.set))
             })
             .map(|s| {
-                self.property_json(s)["text"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_owned()
+                let p = &s.property;
+                let base = store.base_of(&p.ty).unwrap_or(BaseType::Text);
+                match (&p.value, decimals) {
+                    (PropertyValue::Number(_), Some(_)) if is_physical_quantity(base) => {
+                        format_value_with_decimals(
+                            base,
+                            &p.value,
+                            self.property_unit(&p.ty),
+                            None,
+                            decimals,
+                        )
+                    }
+                    _ => self.property_json(s)["text"]
+                        .as_str()
+                        .unwrap_or("")
+                        .to_owned(),
+                }
             })
     }
 

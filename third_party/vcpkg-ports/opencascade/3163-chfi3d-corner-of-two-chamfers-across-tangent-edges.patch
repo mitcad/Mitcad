@@ -1,0 +1,436 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The corner of two chamfers across tangent edges (mitcad#3163, follow-up of
+mitcad#3140 and of port patch 3038's SetTangentEdges).
+
+The case: a block of 60 by 40 by 25, its top's outer loop rounded 2, then
+the edges between the top and the roundings chamfered 4 across the top and
+2 down the rounding (also a shim of 4 by 3 by 2 rounded 0.15, chamfered 0.3
+and 0.15, and a plate of 1000 by 200 by 1 rounded 0.2, chamfered 0.4 and
+0.2). One edge alone built; any two meeting at a corner of the top failed
+("compute of chamfer failed"). At the corner the two chamfers' contacts on
+the top cross inside the top, and the corner (PerformTwoCornerbyInter)
+turns on the edge between the two roundings: each chamfer's contact on its
+rounding reaches that edge only past the corner's vertex (1.73 past it on
+the block), where its contact on the top has already left the top across
+the other chamfered edge. PerformExtremity flagged the vertex as an end
+where the bevel vanishes (its faces tangent there; across a tangent edge
+they are tangent all along), and the walk stopped at it.
+
+1. ChFi3d_ChBuilder::ExtentTwoCorner takes two chamfer stripes (the
+   builder taking tangent edges) meeting at a vertex, each edge tangent
+   between their common face and its other face, the two other faces
+   meeting at an edge through the vertex: their ends there are not
+   vanishing ends (SetTangencyExtremity(false)), both spines are extended
+   past the vertex as on a common face (ExtentSpineOnCommonFace), and the
+   ends are recorded (myTangentCornerStripes, Ends, Faces).
+2. PerformSetOfSurfOnElSpine walks such a stripe with its common face's
+   surface unbounded (a face of that surface without edges, as
+   WalkedBridgeOverGap walks over a gap), so that past the vertex the
+   other contact runs on to the edge between the other faces, where the
+   walk stops; the pieces hold the common face itself. Where the contact
+   on the common face leaves the face anywhere but past such a corner
+   (ChFi3d_ContactInFaceBetweenEnds: a notch or hole along the edge), or
+   that walk fails, the stripe is walked within the face as before.
+
+Result in the OCCT lab (case 3163-rounded-top-loop-chamfers): the whole
+loop one valid solid taking the exact volume (block 425.242288, shim
+0.166111, plate 56.649036 against 56.649037), two adjacent edges one
+valid solid; one edge alone as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3163.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 21d9127c..e21f834a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -11246,6 +11246,9 @@ void ChFi3d_Builder::Reset()
+   myRollFaces.Clear();
+   myRollTangentStripes.Clear();
+   myRollTangentFaces.Clear();
++  myTangentCornerStripes.Clear();
++  myTangentCornerEnds.Clear();
++  myTangentCornerFaces.Clear();
+   myRollEndEdgeSpines[0].Clear();
+   myRollEndEdgeSpines[1].Clear();
+   myLensConcave.Clear();
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index d024e3f0..981ad34a 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1017,6 +1017,15 @@ protected:
+   bool                                         myRollingInverse      = true;
+   int                                          myRollingInverseWalks = 0;
+   NCollection_List<occ::handle<ChFiDS_Stripe>> myOcctInverseStripes;
++  //! The ends of chamfers across tangent edges (SetTangentEdges) that meet
++  //! another such chamfer at a vertex on their common face, their other
++  //! faces meeting at an edge there (ChFi3d_ChBuilder::ExtentTwoCorner): the
++  //! stripe, its end (1 first, 2 last) and the common face, in parallel
++  //! lists. Each walks on over the common face's surface past the vertex
++  //! (mitcad#3163).
++  NCollection_List<occ::handle<ChFiDS_Stripe>> myTangentCornerStripes;
++  NCollection_List<int>                        myTangentCornerEnds;
++  NCollection_List<TopoDS_Shape>               myTangentCornerFaces;
+ 
+ private:
+   Standard_EXPORT bool FaceTangency(const TopoDS_Edge&   E0,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 61a75543..cd150af4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -5727,6 +5727,65 @@ static bool ChFi3d_ReachedAnalyticPiece(const occ::handle<ChFiDS_SurfData>& theS
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ContactInFaceBetweenEnds
++// purpose  : Whether the contact on side k of the pieces SeqSD, walked
++//            over the whole surface of face theFace, lies within that face
++//            wherever it is not past an end of the spine walked on so (the
++//            first end theP0, the spine's tangent there theT0, if
++//            theFirst; the last one theP1, theT1, if theLast): a chamfer
++//            walked on past the corner of two chamfers across tangent
++//            edges leaves the face only there (mitcad#3163).
++//=======================================================================
++
++static bool ChFi3d_ContactInFaceBetweenEnds(const NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& SeqSD,
++                                            const int                                                 k,
++                                            const TopoDS_Face&                                        theFace,
++                                            const bool                                                theFirst,
++                                            const gp_Pnt&                                             theP0,
++                                            const gp_Vec&                                             theT0,
++                                            const bool                                                theLast,
++                                            const gp_Pnt&                                             theP1,
++                                            const gp_Vec&                                             theT1,
++                                            const double                                              theTol)
++{
++  TopoDS_Face aFace = theFace;
++  aFace.Orientation(TopAbs_FORWARD);
++  const occ::handle<Geom_Surface> aSurf = BRep_Tool::Surface(aFace);
++  if (aSurf.IsNull())
++  {
++    return false;
++  }
++  BRepTopAdaptor_FClass2d aClass(aFace, Precision::PConfusion());
++  const int               aNbSamples = 200;
++  for (int i = 1; i <= SeqSD.Length(); i++)
++  {
++    const ChFiDS_FaceInterference&   aFI = SeqSD.Value(i)->Interference(k);
++    const occ::handle<Geom2d_Curve>& aPC = aFI.PCurveOnFace();
++    if (aPC.IsNull())
++    {
++      return false;
++    }
++    const double f = aFI.FirstParameter(), l = aFI.LastParameter();
++    for (int j = 0; j <= aNbSamples; j++)
++    {
++      const gp_Pnt2d aUV = aPC->Value(f + (l - f) * j / aNbSamples);
++      if (aClass.Perform(aUV) != TopAbs_OUT)
++      {
++        continue;
++      }
++      const gp_Pnt aP    = aSurf->Value(aUV.X(), aUV.Y());
++      const bool   aPast = (theFirst && gp_Vec(theP0, aP).Dot(theT0) < theTol)
++                         || (theLast && gp_Vec(theP1, aP).Dot(theT1) > -theTol);
++      if (!aPast)
++      {
++        return false;
++      }
++    }
++  }
++  return true;
++}
++
+ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>&     HGuide,
+                                                occ::handle<ChFiDS_Stripe>&            Stripe,
+                                                occ::handle<BRepTopAdaptor_TopolTool>& It1,
+@@ -7080,37 +7139,165 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+                      int(RecS2), int(obstacleon1), int(obstacleon2), aQ1.X(), aQ1.Y(), aQ1.Z(), aQ2.X(), aQ2.Y(),
+                      aQ2.Z());
+       }
+-      CallPerformSurf(Stripe,
+-                      Simul,
+-                      SeqSD,
+-                      SD,
+-                      HGuide,
+-                      Spine,
+-                      HS1,
+-                      HS3,
+-                      pp1,
+-                      pp3,
+-                      aTT1,
+-                      HS2,
+-                      HS4,
+-                      pp2,
+-                      pp4,
+-                      aTT2,
+-                      MaxStep,
+-                      locfleche,
+-                      tolesp,
+-                      First,
+-                      Last,
+-                      Inside,
+-                      Inside,
+-                      forward,
+-                      RecS1,
+-                      RecS2,
+-                      Soldep,
+-                      intf,
+-                      intl,
+-                      HS1,
+-                      HS2);
++      // (A chamfer whose end meets another across tangent edges at a
++      // corner, ChFi3d_ChBuilder::ExtentTwoCorner: walked over the common
++      // face's surface, unbounded, so that past the corner's vertex its
++      // contact there runs on outside the face while the other contact
++      // runs on to the edge between the other faces, mitcad#3163. Where
++      // that contact leaves the face anywhere else, a notch or a hole of
++      // the face along the edge, the stripe is walked within the face, as
++      // without such corners.)
++      occ::handle<BRepAdaptor_Surface> aUnbounded;
++      int                              aCommonSide = 0;
++      bool                             aCornerFirst = false, aCornerLast = false;
++      {
++        TopoDS_Shape                                           aCommon;
++        bool                                                   aOne = true;
++        NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itS(myTangentCornerStripes);
++        NCollection_List<int>::Iterator                        itE(myTangentCornerEnds);
++        NCollection_List<TopoDS_Shape>::Iterator               itF(myTangentCornerFaces);
++        for (; itS.More() && itE.More() && itF.More(); itS.Next(), itE.Next(), itF.Next())
++        {
++          if (itS.Value() == Stripe)
++          {
++            aOne    = aOne && (aCommon.IsNull() || aCommon.IsSame(itF.Value()));
++            aCommon = itF.Value();
++            (itE.Value() == 1 ? aCornerFirst : aCornerLast) = true;
++          }
++        }
++        aCommonSide = aCommon.IsNull() || !aOne ? 0
++                      : HS1->Face().IsSame(aCommon) ? 1
++                      : HS2->Face().IsSame(aCommon) ? 2
++                                                    : 0;
++        if (aCommonSide != 0)
++        {
++          const TopoDS_Face&              aFace = (aCommonSide == 1 ? HS1 : HS2)->Face();
++          const occ::handle<Geom_Surface> aSurf = BRep_Tool::Surface(aFace);
++          TopoDS_Face                     aFree;
++          if (!aSurf.IsNull())
++          {
++            aFree = BRepLib_MakeFace(aSurf, Precision::Confusion());
++          }
++          if (!aFree.IsNull())
++          {
++            aFree.Orientation(aFace.Orientation());
++            aUnbounded = new BRepAdaptor_Surface(aFree);
++          }
++        }
++      }
++      const double      aFirst0 = First, aLast0 = Last;
++      const int         aIntf0 = intf, aIntl0 = intl;
++      const math_Vector aSoldep0(Soldep);
++      for (int aTry = aUnbounded.IsNull() ? 1 : 0; aTry < 2; aTry++)
++      {
++        occ::handle<BRepAdaptor_Surface> aWalkHS1 = HS1, aWalkHS2 = HS2;
++        if (aTry == 0)
++        {
++          (aCommonSide == 1 ? aWalkHS1 : aWalkHS2) = aUnbounded;
++        }
++        else if (!aUnbounded.IsNull())
++        {
++          First  = aFirst0;
++          Last   = aLast0;
++          intf   = aIntf0;
++          intl   = aIntl0;
++          Soldep = aSoldep0;
++          SeqSD.Clear();
++          SD = new ChFiDS_SurfData();
++          SeqSD.Append(SD);
++        }
++        occ::handle<BRepAdaptor_Surface> aUsedHS1 = aWalkHS1, aUsedHS2 = aWalkHS2;
++        const auto                       aWalk    = [&]() {
++          CallPerformSurf(Stripe,
++                          Simul,
++                          SeqSD,
++                          SD,
++                          HGuide,
++                          Spine,
++                          aWalkHS1,
++                          HS3,
++                          pp1,
++                          pp3,
++                          aTT1,
++                          aWalkHS2,
++                          HS4,
++                          pp2,
++                          pp4,
++                          aTT2,
++                          MaxStep,
++                          locfleche,
++                          tolesp,
++                          First,
++                          Last,
++                          Inside,
++                          Inside,
++                          forward,
++                          RecS1,
++                          RecS2,
++                          Soldep,
++                          intf,
++                          intl,
++                          aUsedHS1,
++                          aUsedHS2);
++        };
++        if (aTry == 1)
++        {
++          aWalk();
++        }
++        else
++        {
++          try
++          {
++            OCC_CATCH_SIGNALS
++            aWalk();
++          }
++          catch (Standard_Failure const& anException)
++          {
++            // (OCCT reports that this cannot be computed: walked within the face, below.)
++            if (!ChFi3d_IsComputationFailure(anException))
++            {
++              throw;
++            }
++            done = false;
++          }
++        }
++        if (aTry == 0)
++        {
++          bool aKept = done && !SD.IsNull();
++          if (aKept && !Simul)
++          {
++            gp_Pnt aP0, aP1;
++            gp_Vec aT0, aT1;
++            Spine->D1(Spine->FirstParameter(1), aP0, aT0);
++            Spine->D1(Spine->LastParameter(Spine->NbEdges()), aP1, aT1);
++            aKept = aT0.Magnitude() > gp::Resolution() && aT1.Magnitude() > gp::Resolution()
++                    && ChFi3d_ContactInFaceBetweenEnds(SeqSD,
++                                                       aCommonSide,
++                                                       (aCommonSide == 1 ? HS1 : HS2)->Face(),
++                                                       aCornerFirst,
++                                                       aP0,
++                                                       aT0.Normalized(),
++                                                       aCornerLast,
++                                                       aP1,
++                                                       aT1.Normalized(),
++                                                       10. * tolapp3d);
++          }
++          if (!aKept)
++          {
++            continue;
++          }
++        }
++        // (The pieces hold the common face itself.)
++        if (aUsedHS1 != aUnbounded || aUnbounded.IsNull())
++        {
++          HS1 = aUsedHS1;
++        }
++        if (aUsedHS2 != aUnbounded || aUnbounded.IsNull())
++        {
++          HS2 = aUsedHS2;
++        }
++        break;
++      }
+       decroch1 = decroch2 = false;
+     }
+ 
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+index 7e65e873..64bd176c 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_ChBuilder.cxx
+@@ -26,6 +26,7 @@
+ #include <BRepBlend_Line.hxx>
+ #include <BRepBlend_Walking.hxx>
+ #include <BRepTools.hxx>
++#include <BRep_Tool.hxx>
+ #include <ChFi3d.hxx>
+ #include <ChFi3d_Builder_0.hxx>
+ #include <ChFi3d_ChBuilder.hxx>
+@@ -46,6 +47,7 @@
+ #include <Standard_ConstructionError.hxx>
+ #include <Standard_DomainError.hxx>
+ #include <Standard_NotImplemented.hxx>
++#include <TopoDS.hxx>
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+ #include <TopoDS_Shape.hxx>
+@@ -2063,6 +2065,70 @@ void ChFi3d_ChBuilder::ExtentTwoCorner(const TopoDS_Vertex&
+     }
+     i++;
+   }
++
++  // Two chamfers across tangent edges (SetTangentEdges) meeting at V on
++  // their common face, each edge's other face a rounding that meets the
++  // other's at an edge through V (the edges between a block's top and the
++  // roundings of its top's loop, mitcad#3163). Neither bevel vanishes at V,
++  // though its faces are tangent there: they are tangent all along. The two
++  // bevels cross on the common face inside it, but each one's contact on
++  // its rounding reaches the edge between the roundings only past V, where
++  // its contact on the common face has left that face for the other
++  // rounding. Each spine is extended past V and walked on there over the
++  // common face's surface, so that its other contact runs on to the edge
++  // between the roundings, the pivot of the corner (PerformTwoCornerbyInter).
++  if (TangentEdges() && !notfound && Stripe[0] != Stripe[1] && !Spine[0]->IsPeriodic() && !Spine[1]->IsPeriodic())
++  {
++    TopoDS_Face Fc, Fo[2];
++    for (int a = 0; a < 2 && Fc.IsNull(); a++)
++    {
++      for (int b = 2; b < 4 && Fc.IsNull(); b++)
++      {
++        if (F[a].IsSame(F[b]))
++        {
++          Fc    = F[a];
++          Fo[0] = F[1 - a];
++          Fo[1] = F[5 - b];
++        }
++      }
++    }
++    bool aTangentCorner = !Fc.IsNull() && !Fo[0].IsNull() && !Fo[1].IsNull() && !Fo[0].IsSame(Fo[1])
++                          && !Fo[0].IsSame(Fc) && !Fo[1].IsSame(Fc);
++    for (i = 0; i < 2 && aTangentCorner; i++)
++    {
++      aTangentCorner = ChFi3d::IsTangentFaces(Spine[i]->Edges(Iedge[i]), Fc, Fo[i]);
++    }
++    // (The pivot: an edge through V between the two other faces.)
++    bool aPivot = false;
++    if (aTangentCorner && myVEMap.Contains(V))
++    {
++      for (NCollection_List<TopoDS_Shape>::Iterator itE(myVEMap(V)); itE.More() && !aPivot; itE.Next())
++      {
++        const TopoDS_Edge& Ep = TopoDS::Edge(itE.Value());
++        if (BRep_Tool::Degenerated(Ep) || !myEFMap.Contains(Ep))
++        {
++          continue;
++        }
++        TopoDS_Face Fp1, Fp2;
++        ChFi3d_conexfaces(Ep, Fp1, Fp2, myEFMap);
++        aPivot = !Fp2.IsNull()
++                 && ((Fp1.IsSame(Fo[0]) && Fp2.IsSame(Fo[1])) || (Fp1.IsSame(Fo[1]) && Fp2.IsSame(Fo[0])));
++      }
++    }
++    if (aTangentCorner && aPivot)
++    {
++      for (i = 0; i < 2; i++)
++      {
++        Spine[i]->SetTangencyExtremity(false, isfirst[i]);
++        myTangentCornerStripes.Append(Stripe[i]);
++        myTangentCornerEnds.Append(isfirst[i] ? 1 : 2);
++        myTangentCornerFaces.Append(Fc);
++      }
++      ExtentSpineOnCommonFace(Spine[0], Spine[1], V, dis[0], dis[1], isfirst[0], isfirst[1]);
++      return;
++    }
++  }
++
+   // ExtentTwoCorner
+ 
+   ChFiDS_State State[2];

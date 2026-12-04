@@ -1093,9 +1093,12 @@ pub fn lay_out(
         AnnotationType::Weld => "weld-symbol",
         AnnotationType::HoleTable => "hole-table",
         AnnotationType::PartsList => "parts-list",
+        AnnotationType::BendTable => "bend-table",
         _ => "dimension",
     });
     g.id = Some(format!("A{}", annotation.id));
+    // Its own color, the whole of it (mitcad#3188).
+    g.color = annotation.color.filter(|_| annotation.kind.takes_color());
     let words = || value.cloned().unwrap_or_default();
     match annotation.kind {
         AnnotationType::Linear => {
@@ -1208,7 +1211,7 @@ pub fn lay_out(
             let weld = annotation.weld.clone().unwrap_or_default();
             super::weld::weld_symbol(&mut g, tip, knee, &weld, frame.standard, h);
         }
-        AnnotationType::HoleTable | AnnotationType::PartsList => {
+        AnnotationType::HoleTable | AnnotationType::PartsList | AnnotationType::BendTable => {
             return Err("a table is laid out with its rows (tables::lay_out_table)".to_owned());
         }
     }
@@ -2561,21 +2564,53 @@ pub fn keep_tip_along(annotation: &mut ViewAnnotation, seen: &[Seen]) {
     }
 }
 
-/// A drag of a datum label's triangle or a frame's arrow by `delta`
-/// (sheet, mitcad#1295): the tip slides along its pick to the point of it
-/// nearest where the drag takes it, clamped to its ends; the square or the
-/// frame keeps its offset from the tip, so it follows. Kept as `at` and
-/// `tip_along`. Nothing for the other annotations.
+/// Where a note's shoulder or a balloon's circle stands on the sheet: its
+/// arrow's tip and its `text_offset` (mitcad#3186); None for the other
+/// annotations, whose labels follow their tips.
+pub fn kept_label(annotation: &ViewAnnotation, seen: &[Seen], frame: &Frame<'_>) -> Option<P2> {
+    let default = match annotation.kind {
+        AnnotationType::Note => NOTE_SHIFT,
+        AnnotationType::Balloon => BALLOON_SHIFT,
+        _ => return None,
+    };
+    let first = seen.first()?;
+    Some(add2(
+        leader_tip(annotation, first, frame),
+        annotation.text_offset.unwrap_or(default),
+    ))
+}
+
+/// A note's shoulder or a balloon's circle put back at `label` (sheet)
+/// after its arrow's tip moved (mitcad#3186): its `text_offset` from the
+/// new tip.
+pub fn keep_label(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'_>, label: P2) {
+    if let Some(first) = seen.first() {
+        let tip = leader_tip(annotation, first, frame);
+        annotation.text_offset = Some(sub2(label, tip));
+    }
+}
+
+/// A drag of a datum label's triangle, a frame's arrow, or a note's or a
+/// balloon's arrowhead by `delta` (sheet, mitcad#1295, mitcad#3186): the
+/// tip slides along its pick to the point of it nearest where the drag
+/// takes it, clamped to its ends; the square or the frame keeps its offset
+/// from the tip, so it follows, while a note's text and a balloon's circle
+/// stay where they are ([`keep_label`]). Kept as `at` and `tip_along`.
+/// Nothing for the other annotations.
 pub fn slid(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'_>, delta: P2) {
     if !matches!(
         annotation.kind,
-        AnnotationType::Datum | AnnotationType::Frame
+        AnnotationType::Datum
+            | AnnotationType::Frame
+            | AnnotationType::Note
+            | AnnotationType::Balloon
     ) {
         return;
     }
     let Some(first) = seen.first() else {
         return;
     };
+    let label = kept_label(annotation, seen, frame);
     let tip = leader_tip(annotation, first, frame);
     let to = frame.map.view_point(add2(tip, delta));
     // A datum on a straight edge runs on along the edge's line past its
@@ -2593,6 +2628,9 @@ pub fn slid(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'_>, d
     let on = first.nearest(to);
     annotation.at = Some(on);
     annotation.tip_along = first.fraction(on);
+    if let Some(label) = label {
+        keep_label(annotation, seen, frame, label);
+    }
 }
 
 /// A datum label's own extension line (sheet, mitcad#1296) when its tip
@@ -3193,7 +3231,7 @@ pub fn moved(
         AnnotationType::Weld => {
             annotation.text_offset = shift(annotation.text_offset, WELD_SHIFT);
         }
-        AnnotationType::HoleTable | AnnotationType::PartsList => {
+        AnnotationType::HoleTable | AnnotationType::PartsList | AnnotationType::BendTable => {
             if let Some(table) = &mut annotation.table {
                 table.place = add2(table.place, delta);
             }
@@ -3391,7 +3429,7 @@ pub fn placed_at(annotation: &mut ViewAnnotation, seen: &[Seen], frame: &Frame<'
                 annotation.text_offset = Some(sub2(at, tip));
             }
         },
-        AnnotationType::HoleTable | AnnotationType::PartsList => {
+        AnnotationType::HoleTable | AnnotationType::PartsList | AnnotationType::BendTable => {
             if let Some(table) = &mut annotation.table {
                 table.place = at;
             }
@@ -5053,13 +5091,19 @@ mod tests {
         assert_eq!(f.tip_along, Some(0.0));
         let (arrow, _) = leader_line(&f, &[long], &frame, &cells).unwrap();
         assert!(len2(sub2(arrow, [100.0, 100.0])) < 1e-9, "{arrow:?}");
+        // A note keeps no place along its pick until its arrow is dragged
+        // (mitcad#3186, below).
         let mut n = ViewAnnotation::new(3, AnnotationType::Note, Vec::new());
         n.text = Some("DEBURR".to_owned());
         keep_tip_along(&mut n, &[long]);
-        slid(&mut n, &[long], &frame, [5.0, 0.0]);
         assert_eq!((n.tip_along, n.at), (None, None));
         n.tip_along = Some(0.5);
-        assert!(picked(&n).unwrap_err().contains("no place along its edge"));
+        picked(&n).unwrap();
+        n.tip_along = Some(1.5);
+        assert!(picked(&n).unwrap_err().contains("from 0 to 1"));
+        let mut c = ViewAnnotation::new(4, AnnotationType::CenterMark, Vec::new());
+        c.tip_along = Some(0.5);
+        assert!(picked(&c).unwrap_err().contains("no place along its edge"));
         // A datum may sit beyond its edge's ends, a frame's arrow not.
         d.tip_along = Some(1.5);
         picked(&d).unwrap();
@@ -5076,6 +5120,106 @@ mod tests {
                 .unwrap_err()
                 .contains("only a datum label has a terminator")
         );
+    }
+
+    #[test]
+    fn a_notes_and_a_balloons_arrow_slides_along_its_edge_and_its_label_stays() {
+        // mitcad#3186: a note and a balloon clicked over a 40 mm edge of
+        // the view, a quarter along it (the sheet's (100, 100) its start).
+        let map = map();
+        let frame = Frame {
+            map: &map,
+            view_box: view_box(),
+            text: DIMENSION_TEXT,
+            standard: Standard::Iso,
+        };
+        let edge = Seen::Line([0.0, 0.0], [40.0, 0.0]);
+        // The text's places and the circle's centre: what stays.
+        let label = |laid: &Laid| -> Vec<P2> {
+            laid.group
+                .items
+                .iter()
+                .filter_map(|i| match i {
+                    Item::Text { at, .. } => Some(*at),
+                    Item::Arc { center, .. } => Some(*center),
+                    _ => None,
+                })
+                .collect()
+        };
+        let arrow_tip = |laid: &Laid| -> P2 {
+            laid.group
+                .items
+                .iter()
+                .find_map(|i| match i {
+                    Item::Fill { points } => Some(points[0]),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        for (kind, shift) in [
+            (AnnotationType::Note, NOTE_SHIFT),
+            (AnnotationType::Balloon, BALLOON_SHIFT),
+        ] {
+            let mut a = ViewAnnotation::new(1, kind, Vec::new());
+            a.text = (kind == AnnotationType::Note).then(|| "DEBURR".to_owned());
+            a.at = Some([10.0, 3.0]);
+            let before = lay_out(&a, &[edge], &frame, None, &[]).unwrap();
+            assert!(len2(sub2(arrow_tip(&before), [110.0, 100.0])) < 1e-9);
+            let kept = kept_label(&a, &[edge], &frame).unwrap();
+            assert!(len2(sub2(kept, add2([110.0, 100.0], shift))) < 1e-9);
+            // Its arrowhead dragged 5 along the edge and 2 off it: the tip
+            // slides along it, the text or the circle stays.
+            slid(&mut a, &[edge], &frame, [5.0, 2.0]);
+            assert!(
+                (a.tip_along.unwrap() - 0.375).abs() < 1e-12,
+                "{kind:?}: {a:?}"
+            );
+            let offset = a.text_offset.unwrap();
+            assert!(
+                len2(sub2(offset, add2(shift, [-5.0, 0.0]))) < 1e-9,
+                "{kind:?}: {a:?}"
+            );
+            let after = lay_out(&a, &[edge], &frame, None, &[]).unwrap();
+            assert!(
+                len2(sub2(arrow_tip(&after), [115.0, 100.0])) < 1e-9,
+                "{kind:?}"
+            );
+            let (was, now) = (label(&before), label(&after));
+            assert_eq!(was.len(), now.len(), "{kind:?}");
+            for (p, q) in was.iter().zip(&now) {
+                assert!(len2(sub2(*p, *q)) < 1e-9, "{kind:?}: {p:?} {q:?}");
+            }
+            // Past the edge's start: it stops there.
+            slid(&mut a, &[edge], &frame, [-30.0, 0.0]);
+            assert_eq!(a.tip_along, Some(0.0), "{kind:?}");
+            let after = lay_out(&a, &[edge], &frame, None, &[]).unwrap();
+            assert!(
+                len2(sub2(arrow_tip(&after), [100.0, 100.0])) < 1e-9,
+                "{kind:?}"
+            );
+            assert!(len2(sub2(kept_label(&a, &[edge], &frame).unwrap(), kept)) < 1e-9);
+            // The edge made twice as long in the model: the arrow keeps its
+            // place along it, the label its offset from the arrow.
+            slid(&mut a, &[edge], &frame, [20.0, 0.0]);
+            assert!((a.tip_along.unwrap() - 0.5).abs() < 1e-12, "{kind:?}");
+            let long = Seen::Line([0.0, 0.0], [80.0, 0.0]);
+            let longer = lay_out(&a, &[long], &frame, None, &[]).unwrap();
+            assert!(
+                len2(sub2(arrow_tip(&longer), [140.0, 100.0])) < 1e-9,
+                "{kind:?}"
+            );
+            // Its label dragged on its own: the arrow stays.
+            let mut b = a.clone();
+            moved(&mut b, &[edge], &frame, None, [3.0, 4.0]);
+            assert_eq!((b.at, b.tip_along), (a.at, a.tip_along), "{kind:?}");
+            assert!(
+                len2(sub2(
+                    kept_label(&b, &[edge], &frame).unwrap(),
+                    add2(kept, [3.0, 4.0])
+                )) < 1e-9,
+                "{kind:?}"
+            );
+        }
     }
 
     #[test]
@@ -5355,20 +5499,24 @@ mod hole_callout_tests {
         let simple = HoleInput {
             hole: hole(6.6, true, 0.0),
             thread: None,
+            thread_depth: None,
         };
         let mut cbore = HoleInput {
             hole: hole(6.6, false, 20.0),
             thread: None,
+            thread_depth: None,
         };
         cbore.hole.counterbore = Some((11.0, 6.8));
         let mut csink = HoleInput {
             hole: hole(5.0, false, 12.0),
             thread: None,
+            thread_depth: None,
         };
         csink.hole.countersink = Some((10.0, std::f64::consts::FRAC_PI_2));
         let tapped = HoleInput {
             hole: hole(5.0, false, 15.0),
             thread: Some("M6x1 - 6H".to_owned()),
+            thread_depth: None,
         };
         let plain = AnnotationFormat::default();
         assert_eq!(
@@ -5428,6 +5576,7 @@ mod hole_callout_tests {
         let mut cbore = HoleInput {
             hole: hole(6.6, false, 20.0),
             thread: None,
+            thread_depth: None,
         };
         cbore.hole.counterbore = Some((11.0, 6.8));
         let hole_lines = lines(&cbore, 4, None);

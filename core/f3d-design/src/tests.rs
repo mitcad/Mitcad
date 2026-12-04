@@ -691,6 +691,136 @@ fn parameters_of_class_version_10() {
     assert_eq!(dec.parameters[1].gap1[10], 1);
 }
 
+/// A class-version-5 parameter (2022 writers): `00 00 | 00 | str16 comment |
+/// number | holder | expr | 5 flag bytes, the user flag last | role | unit |
+/// name | value | 00 ref list`; the comment is empty without one.
+#[allow(clippy::too_many_arguments)]
+fn parameter_v5(
+    number: u32,
+    holder: Option<u64>,
+    expr: &str,
+    role: &str,
+    comment: &str,
+    unit: &str,
+    name: &str,
+    value: f64,
+) -> Vec<u8> {
+    let user = u8::from(holder.is_none());
+    cat(&[
+        &[0, 0],
+        &[0],
+        &s16(comment),
+        &u32b(number),
+        &holder.map_or(vec![0], r),
+        &s16(expr),
+        &[0, 0, 0, 0, user],
+        &s16(role),
+        &s16(unit),
+        &s16(name),
+        &f64s(&[value]),
+        &[0],
+        &r(32),
+    ])
+}
+
+/// User parameters with comments in a class-version-5 design (mitcad#3357):
+/// the comment comes before the number, so a long one put the number beyond
+/// the gap the decoder searched and the parameter was dropped, with the
+/// dimensions using it then fixed values. Every parameter decodes, with its
+/// comment, the min/max chain and the dimension that uses it intact.
+#[test]
+fn commented_parameters_of_class_version_5() {
+    let mut d = Doc::default();
+    d.class(ROOT, "", 0);
+    d.class(PARAMETER, ROOT, 5);
+    d.class(PARAMETER_LIST, ROOT, 1);
+    d.class(PARAMETER_HOLDER, ROOT, 0);
+    d.obj(30, PARAMETER_HOLDER, vec![0, 0]);
+    d.obj(32, PARAMETER_LIST, vec![0, 0]);
+    let long = "keep above zero, use a tiny value where none is needed";
+    let rows = [
+        (40, 1, None, "80 mm", "User Parameter", "", "Spacing", 8.0),
+        (
+            41,
+            2,
+            None,
+            "min(200 mm; max(50 mm; Spacing))",
+            "User Parameter",
+            "DO NOT EDIT",
+            "Clamped",
+            8.0,
+        ),
+        (
+            42,
+            3,
+            None,
+            "min(200 mm; max(0.001 mm; Spacing))",
+            "User Parameter",
+            long,
+            "Pad",
+            8.0,
+        ),
+        (43, 4, None, "6 mm", "User Parameter", "x", "Width", 0.6),
+        (
+            44,
+            5,
+            Some(30),
+            "Clamped / 2",
+            "Linear Dimension-2",
+            "",
+            "d2",
+            4.0,
+        ),
+    ];
+    for (id, number, holder, expr, role, comment, name, value) in rows {
+        d.obj(
+            id,
+            PARAMETER,
+            parameter_v5(number, holder, expr, role, comment, "mm", name, value),
+        );
+    }
+    let dec = decode::decode(&d.segment());
+    assert_eq!(dec.parameter_failures, 0);
+    let got: Vec<_> = dec
+        .parameters
+        .iter()
+        .map(|p| {
+            (
+                p.number,
+                p.holder,
+                p.expression.as_str(),
+                p.role.as_str(),
+                p.comment.as_deref(),
+                p.unit.as_str(),
+                p.name.as_str(),
+                p.value,
+                p.list,
+            )
+        })
+        .collect();
+    let want: Vec<_> = rows
+        .iter()
+        .map(|&(_, number, holder, expr, role, comment, name, value)| {
+            (
+                number,
+                holder,
+                expr,
+                role,
+                (!comment.is_empty()).then_some(comment),
+                "mm",
+                name,
+                value,
+                Some(32),
+            )
+        })
+        .collect();
+    assert_eq!(got, want);
+    let user: Vec<bool> = dec.parameters.iter().map(|p| p.is_user()).collect();
+    assert_eq!(user, [true, true, true, true, false]);
+    // The flags after the expression stay the 5 bytes of the version.
+    assert!(dec.parameters.iter().all(|p| p.gap1.len() == 5));
+}
+
 /// A hole whose sub-items list the hole itself (`u32 1 | ref self`): the
 /// zeros before that reference, read from 20 bytes later, look like a tail
 /// with an empty base name, the index 256 and no sub-items, whose `u32`

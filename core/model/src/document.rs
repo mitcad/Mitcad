@@ -461,6 +461,10 @@ pub struct DocState {
     /// added: what is bought or cut beside its bodies, their quantities and
     /// lengths expressions of its parameters.
     pub purchased_items: Vec<PurchasedItem>,
+    /// The decimals masses, areas and volumes are shown with in Physical
+    /// Properties and drawings' title blocks (mitcad#3189); none for the
+    /// automatic ones.
+    pub(crate) physical_decimals: Option<u8>,
 }
 
 impl Default for DocState {
@@ -521,6 +525,7 @@ impl Default for DocState {
             drawing_book: DrawingBook::default(),
             construction_sets: Vec::new(),
             purchased_items: Vec::new(),
+            physical_decimals: None,
         }
     }
 }
@@ -787,6 +792,19 @@ impl DocState {
         // until they are edited. An explicit `false` stays.
         if let FeatureDef::SheetRules(rules) = &mut resolved {
             rules.flange_corner_relief.get_or_insert(true);
+        }
+        // A bend table's CSV text or shipped table becomes its rows, and a
+        // table or an unfold equation is checked as it is entered
+        // (mitcad#3122): the rules' and a fold's own.
+        let allowance = match &mut resolved {
+            FeatureDef::SheetRules(rules) => Some(&mut rules.allowance),
+            FeatureDef::SheetFlange(flange) => flange.allowance.as_mut(),
+            FeatureDef::SheetBend(bend) => bend.allowance.as_mut(),
+            FeatureDef::SheetFold(fold) => fold.allowance.as_mut(),
+            _ => None,
+        };
+        if let Some(allowance) = allowance {
+            allowance.settle().map_err(invalid)?;
         }
         // A mirror of features added or edited without a compute option
         // adjusts, rebuilding the tools it reflects where they end on
@@ -1367,6 +1385,37 @@ impl DocState {
                 }),
         );
         users
+    }
+
+    /// Whether anything but one value slot of `feature` uses parameter `id`
+    /// (mitcad#3213, a radius made a diameter): another of its slots,
+    /// another feature, a binding, the form, CAM or the configurations.
+    /// The expressions of other parameters are not counted: the sketch
+    /// edit reads them itself.
+    pub fn parameter_used_besides_slot(&self, id: ParamId, feature: FeatureUid) -> bool {
+        let slots: usize = self
+            .features
+            .iter()
+            .map(|f| {
+                let uses = f.def.params().iter().filter(|p| **p == id).count();
+                if f.uid == feature {
+                    uses.saturating_sub(1)
+                } else {
+                    uses
+                }
+            })
+            .sum();
+        if slots > 0
+            || self.binding_param_ids().contains(&id)
+            || self.form_param_ids().contains(&id)
+        {
+            return true;
+        }
+        let name = self.parameters.name(id);
+        self.cam.parameter_names().contains(&name)
+            || !self.configurations.rules_using(&name).is_empty()
+            || self.configurations.is_option(&name)
+            || self.configurations.parameters.contains(&name)
     }
 
     /// Adds a feature to the active component.
@@ -4449,7 +4498,8 @@ impl<K: Kernel> Document<K> {
 
     /// The cylinder of a tapped hole's wall on a body whose modelled thread
     /// has its crest off it (leaving no piece of it, or only pieces outside
-    /// the thread's part), as the hole measured it before the thread
+    /// the thread's part), or whose thread has an undercut's recess
+    /// (mitcad#3137), as the hole measured it before the thread
     /// (mitcad#436, mitcad#628); none for any other wall.
     pub fn threaded_wall(
         &self,
@@ -5069,10 +5119,18 @@ impl<K: Kernel> Document<K> {
         let source_sketch = groups
             .iter()
             .find_map(|g| g.source.as_ref().and_then(|s| s.sketch()).map(|e| e.sketch));
+        // A sketch on a cylindrical or conical face (mitcad#1768): the
+        // curves' developments, as its evaluation follows linked ones, so
+        // that a projection is made as it then stays (mitcad#3324: a cone's
+        // end circle, whose development is a spline, was a line here and
+        // could not follow).
+        let developed = self
+            .sketch_output(sketch)
+            .and_then(|output| output.developed.clone());
         let projected: Vec<_> = groups
             .iter()
             .map(|group| {
-                let curves: Vec<crate::kernel::Curve3> = match to_sketch {
+                let mut curves: Vec<crate::kernel::Curve3> = match to_sketch {
                     Some(t) => group
                         .curves
                         .iter()
@@ -5080,6 +5138,12 @@ impl<K: Kernel> Document<K> {
                         .collect(),
                     None => group.curves.clone(),
                 };
+                if let Some(development) = &developed {
+                    curves = curves
+                        .iter()
+                        .filter_map(|c| development.flattened(c))
+                        .collect();
+                }
                 crate::sketch::project::distinct(crate::sketch::project::project(&curves, frame))
             })
             .collect();
@@ -6104,7 +6168,7 @@ pub(crate) use follow_paths::Follow;
 // Linked designs read again while the design is open, and which of their
 // files changed (mitcad#1416).
 mod link_updates;
-pub use link_updates::{LinkState, LinksUpdated};
+pub use link_updates::{BoardLayersLeftOut, LinkState, LinksUpdated};
 // The curve of an Intersection Curve projected into a later sketch
 // (mitcad#1405).
 mod intersection_curves;
@@ -6400,3 +6464,24 @@ mod made_from;
 // (mitcad#3087): references stay on their faces when a linked body lists
 // its faces in another order.
 mod linked_faces;
+
+// Bodies a library says are not sectioned in drawings (mitcad#3135).
+mod sectioning;
+
+// Where Used: every use of one parameter in the design, directly or
+// through other parameters' formulas, read-only (mitcad#3112).
+mod parameter_uses;
+pub use parameter_uses::{ParameterUse, ParameterUseKind};
+
+// The design's precision of masses, areas and volumes in Physical
+// Properties and title blocks (mitcad#3189).
+mod physical_decimals;
+pub(crate) use physical_decimals::check_physical_decimals;
+// A Reference Faces' or Reference Edges' link to its sources detached and
+// linked again (mitcad#3200).
+mod reference_links;
+
+// Every parameter's references with their model paths, for Edit
+// Parameters' grouping by model location or by parameter (mitcad#3255).
+mod parameter_locations;
+pub use parameter_locations::{ModelPlace, ModelPlaceKind, ParameterLocation};

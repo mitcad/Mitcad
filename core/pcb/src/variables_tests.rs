@@ -317,8 +317,11 @@ fn the_newest_settings_give_a_value_and_a_file_that_cannot_be_read_is_passed_ove
     let linux9 = vars(r#""A": "/new/a", "B": "/new/b""#);
     let windows9 = vars(r#""A": "C:/a", "C": "C:/c""#);
     let linux8 = vars(r#""A": "/old/a", "D": "/old/d""#);
+    // The settings files are joined with the platform's separator (a
+    // backslash on Windows): compare them with forward slashes.
+    let slashed = |p: &Path| p.to_str().map(|s| s.replace('\\', "/"));
     let read = |p: &Path| -> Option<String> {
-        match p.to_str()? {
+        match slashed(p)?.as_str() {
             "/home/u/.config/kicad/9.0/kicad_common.json" => Some(linux9.clone()),
             "C:/Users/u/AppData/Roaming/kicad/9.0/kicad_common.json" => Some(windows9.clone()),
             "/home/u/.config/kicad/8.0/kicad_common.json" => Some(linux8.clone()),
@@ -334,7 +337,7 @@ fn the_newest_settings_give_a_value_and_a_file_that_cannot_be_read_is_passed_ove
     assert_eq!(got, want);
     // The newest file missing or damaged: the others still give theirs.
     let damaged = |p: &Path| -> Option<String> {
-        match p.to_str()? {
+        match slashed(p)?.as_str() {
             "/home/u/.config/kicad/9.0/kicad_common.json" => Some("{\"environment\"".to_owned()),
             "/home/u/.config/kicad/8.0/kicad_common.json" => Some(linux8.clone()),
             _ => None,

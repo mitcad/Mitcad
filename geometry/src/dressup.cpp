@@ -116,6 +116,7 @@
 #include "mitcad/geometry/user_error.hpp"
 #include "mitred_dressup.hpp"
 #include "node_dressup.hpp"
+#include "protrusion_in_band.hpp"
 #include "remnant_patch.hpp"
 #include "ring_dressup.hpp"
 #include "rolled_past.hpp"
@@ -5846,6 +5847,60 @@ void refuse_wider_than_the_body(const char* role, const char* what, const Shape&
                    {edge_place(input.edge_name(e))}));
 }
 
+// A chamfer of a convex edge whose band on a flat face beside the edge
+// runs into material standing on that face (a boss, a pin rising from it
+// inside its outline; protrusion_in_band.hpp, mitcad#3164): the bevel
+// would take away the foot of that material with the band, and no bevel of
+// that size ends on the face there. Refused in words before the geometry
+// kernel (std::invalid_argument: no smaller retry, no path past narrow
+// faces, which cut the material down to slivers by the bevel's plane), with
+// how far the material stands from the edge and how far the bevel reaches
+// along that face; the edge and the material's face painted. Elsewhere
+// nothing.
+void refuse_protrusion_in_band(const Shape& input, const std::vector<int>& owner,
+                               const detail::SectionReach& reach) {
+  std::optional<detail::ProtrusionInBand> in_band;
+  try {
+    OCC_CATCH_SIGNALS
+    in_band = detail::protrusion_in_band(input, owner, reach);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (...) {
+    return;
+  }
+  if (!in_band) {
+    return;
+  }
+  // (In thousandths of a millimetre.)
+  const auto mm = [](double value) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%.3f", value);
+    return std::string(text);
+  };
+  const std::string clear = mm(in_band->clear);
+  const std::string reaches = mm(in_band->reach);
+  const NameList& wall_names = input.face_names(in_band->wall);
+  const NameList& stood_on = input.face_names(in_band->face);
+  // (The faces' names for the detail, "an unnamed face" for none.)
+  const std::string wall = wall_names.empty() ? std::string() : wall_names.front();
+  const std::string face = stood_on.empty() ? std::string() : stood_on.front();
+  std::vector<ErrorPlace> places{edge_place(input.edge_name(in_band->edge))};
+  if (!wall_names.empty()) {
+    places.push_back(face_place(wall_names.front()));
+  }
+  throw std::invalid_argument(
+      "chamfer failed; " +
+      placed_error("the bevel runs into material standing on the face beside its edge and would cut it away: "
+                   "that material stands " +
+                       clear + " mm from the edge, nearer than the " + reaches +
+                       " mm the bevel reaches along that face",
+                   "the bevel of " + describe_edge(input, in_band->edge) + " reaches " + reaches + " mm along " +
+                       (face.empty() ? std::string("an unnamed face") : "face " + face) + ", where " +
+                       (wall.empty() ? std::string("an unnamed face") : "face " + wall) + " rises from it " + clear +
+                       " mm from the edge; the bevel would cut that material away",
+                   places));
+}
+
 // How far a dressup reaching `contact` along its faces counts as reaching
 // where the geometry kernel fails at its exact size: a face whose far edge
 // lies exactly as far from the edge, or up to the 0.1 % that the smaller
@@ -6221,8 +6276,8 @@ ShapePtr past_narrow_faces(const std::string& feature, const Shape& input, const
   // sheet: where the rounding over such a face cannot be built, it fails
   // in words, never that sheet.
   bool tangent_far_edges = false;
-  if (ShapePtr rolled = over_tangent_far_edges(feature, input, owner, contact, build_or_ended, tangent_far_edges)) {
-    return rolled;
+  if (ShapePtr rolled_far = over_tangent_far_edges(feature, input, owner, contact, build_or_ended, tangent_far_edges)) {
+    return rolled_far;
   }
   // A narrow face beside a convex edge whose far edge across it goes on
   // concavely into a face rising beyond (a ledge before a spike's foot):
@@ -8810,6 +8865,11 @@ ShapePtr chamfer_unexplained(const std::string& feature, const Shape& input, con
           return set == nullptr ? 0.0 : set->spec.distance;
         },
         "distance");
+    // A boss or pin standing on a flat face beside a convex edge, within
+    // the bevel's reach along that face: refused in words before the
+    // kernel, never built with it cut away (refuse_protrusion_in_band,
+    // mitcad#3164).
+    refuse_protrusion_in_band(input, owner, leg_on);
   }
   const ShapePtr result =
       canonical(input, with_own_chains("chamfer", input, sets, owner, [&](const std::vector<int>& selected) {

@@ -149,6 +149,7 @@ impl LinkResolver for Library {
             build: None,
             rows: self.rows.lock().unwrap().clone(),
             non_printable: false,
+            not_sectioned: false,
             parts: Vec::new(),
         })
     }

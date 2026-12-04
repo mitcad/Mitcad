@@ -211,6 +211,10 @@ struct FileOut<'a> {
     // Purchased items (mitcad#2913), when there are any.
     #[serde(skip_serializing_if = "<[crate::document::PurchasedItem]>::is_empty")]
     purchased_items: &'a [crate::document::PurchasedItem],
+    // The decimals of masses, areas and volumes in Physical Properties and
+    // title blocks (mitcad#3189), when not the automatic ones.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    physical_decimals: Option<u8>,
     // The design's statistics (mitcad#1088), when anything of them is
     // known. Read apart from the definition (`file/mod.rs`, `load_parts`,
     // which takes it out before the unknown fields), so not in
@@ -254,6 +258,9 @@ struct FlatPatternIn {
     reference_side: Option<crate::sheet::SheetReferenceSide>,
     #[serde(default)]
     shown: bool,
+    // Its bends' order (mitcad#3124), when set.
+    #[serde(default)]
+    bend_order: Vec<crate::sheet::BendId>,
 }
 
 #[derive(Serialize)]
@@ -283,6 +290,9 @@ struct ComponentOut<'a> {
     // options (mitcad#2941).
     #[serde(skip_serializing_if = "<[crate::document::PurchasedRow]>::is_empty")]
     purchased: &'a [crate::document::PurchasedRow],
+    // The color chosen for it in the Browser (mitcad#3134).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    color: Option<u8>,
 }
 
 #[derive(Serialize)]
@@ -554,6 +564,7 @@ pub(super) fn save_with(
                 listed: c.listed.as_ref(),
                 missing_file: c.missing_file.as_deref(),
                 purchased: &c.purchased,
+                color: c.color,
             })
             .collect(),
         occurrences: assembly
@@ -730,6 +741,7 @@ pub(super) fn save_with(
         drawing_book: &state.drawing_book,
         construction_sets: &state.construction_sets,
         purchased_items: &state.purchased_items,
+        physical_decimals: state.physical_decimals,
         statistics,
         preview,
     };
@@ -1055,6 +1067,8 @@ struct ComponentIn {
     missing_file: Option<String>,
     #[serde(default)]
     purchased: Vec<crate::document::PurchasedRow>,
+    #[serde(default)]
+    color: Option<u8>,
 }
 
 #[derive(Deserialize)]
@@ -1109,7 +1123,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 58] = [
+const TOP_FIELDS: [&str; 59] = [
     "format",
     "version",
     "units",
@@ -1204,6 +1218,8 @@ const TOP_FIELDS: [&str; 58] = [
     "construction_sets",
     // Purchased items (mitcad#2913).
     "purchased_items",
+    // The decimals of masses, areas and volumes (mitcad#3189).
+    "physical_decimals",
 ];
 
 fn schema(message: impl Into<String>) -> FileError {
@@ -1382,6 +1398,14 @@ fn assembly_in(
             )));
         }
         assembly.next_component = assembly.next_component.max(c.uid.0 + 1);
+        if c.color
+            .is_some_and(|color| color >= crate::assembly::COMPONENT_COLORS)
+        {
+            return Err(invalid(format!(
+                "components[{i}]: color must be 0 to {}",
+                crate::assembly::COMPONENT_COLORS - 1
+            )));
+        }
         assembly.components.push(ComponentDef {
             uid: c.uid,
             name: c.name,
@@ -1394,6 +1418,7 @@ fn assembly_in(
             missing_file: c.missing_file,
             in_place: false,
             purchased: c.purchased,
+            color: c.color,
         });
     }
     for (i, o) in array(top, "occurrences", false)?.into_iter().enumerate() {
@@ -2092,6 +2117,27 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
                 .map_err(|e| schema(format!("purchased_items[{i}]: {e}")))
         })
         .collect::<Result<Vec<_>, _>>()?;
+    // The decimals of masses, areas and volumes (mitcad#3189); none: the
+    // automatic texts, as in designs saved before.
+    let physical_decimals = match top.remove("physical_decimals") {
+        None => None,
+        Some(value) => match value
+            .as_u64()
+            .and_then(|d| u8::try_from(d).ok())
+            .filter(|d| crate::document::check_physical_decimals(*d).is_ok())
+        {
+            Some(decimals) => Some(decimals),
+            None => {
+                return Err(damaged(
+                    format!(
+                        "the decimals of masses, areas and volumes are damaged: they are 0 to {}",
+                        crate::properties::MAX_PHYSICAL_DECIMALS
+                    ),
+                    format!("physical_decimals: {value}"),
+                ));
+            }
+        },
+    };
     // Drawings (mitcad#707): definitions only; their views are projected
     // when they are asked for, so one whose subject is gone loads and says
     // why.
@@ -2651,6 +2697,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.drawing_book = drawing_book;
     state.construction_sets = construction_sets;
     state.purchased_items = purchased_items;
+    state.physical_decimals = physical_decimals;
     state.prune_construction_sets();
     for (i, drawing) in drawings.iter().enumerate() {
         if !state.assembly.exists(drawing.component) {
@@ -2753,6 +2800,7 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
                 .reference_side
                 .unwrap_or(crate::sheet::SheetReferenceSide::Front),
             shown: f.shown,
+            bend_order: f.bend_order,
         };
         if state.flat_patterns.insert(f.body, def).is_some() {
             return Err(invalid(format!(

@@ -179,6 +179,9 @@ pub(super) struct ThreadOf {
     taper: f64,
     start: Vec3,
     end: Vec3,
+    /// A tapped hole's thread along part of its wall: its depth from the
+    /// hole's start (mitcad#3310).
+    depth: Option<f64>,
 }
 
 fn vec3(value: &Value) -> Option<Vec3> {
@@ -213,6 +216,7 @@ pub(super) fn threads_of(threads: &Value) -> Vec<ThreadOf> {
                 taper: t.get("taper").and_then(Value::as_f64).unwrap_or(0.0),
                 start: t.get("start").and_then(vec3)?,
                 end: t.get("end").and_then(vec3)?,
+                depth: t.get("depth").and_then(Value::as_f64),
             })
         })
         .collect()
@@ -554,7 +558,12 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     hidden: false,
                 };
                 sheet.views.push(view.clone());
-                let spec = sheet.spec(view.id).map_err(ApiError)?;
+                let mut spec = sheet.spec(view.id).map_err(ApiError)?;
+                // The bodies a library leaves unsectioned, drawn whole
+                // (mitcad#3135).
+                if spec.section.is_some() {
+                    spec.uncut = self.uncut_of(&sheet, &shown);
+                }
                 let projection = self.projected(&shown, &spec).map_err(|e| {
                     ApiError(format!(
                         "the {} view: {e}",
@@ -639,7 +648,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
         // body's threads (mitcad#2280).
         let no_threads: [ThreadOf; 0] = [];
         let threads = if shown.flat { &no_threads[..] } else { threads };
-        let mut fp = mitcad_model::internal::fingerprint::Fingerprint::new("drawing-holes-v1");
+        let mut fp = mitcad_model::internal::fingerprint::Fingerprint::new("drawing-holes-v2");
         fp.str(&shown.body.to_string())
             .u128(self.shown_version(shown))
             .bool(shown.flat);
@@ -656,7 +665,10 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                 .str(&t.designation)
                 .bool(t.internal)
                 .bool(t.modeled)
-                .f64(t.major);
+                .f64(t.major)
+                .option(t.depth, |fp, depth| {
+                    fp.f64(depth);
+                });
             for v in t.start.iter().chain(&t.end) {
                 fp.f64(*v);
             }
@@ -722,8 +734,11 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                 if let Some(i) = found {
                     used[i] = true;
                 }
+                // A thread along part of the wall gives its own depth to
+                // the callout (mitcad#3310).
                 HoleInput {
                     thread: found.map(|i| mine[i].designation.clone()),
+                    thread_depth: found.and_then(|i| mine[i].depth),
                     hole,
                 }
             })
@@ -762,6 +777,8 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     countersink: None,
                 },
                 thread: Some(t.designation.clone()),
+                // The hole is the thread's span: its depth is the thread's.
+                thread_depth: None,
             });
         }
         out

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -271,7 +272,7 @@ int exportStartType(const QString& remembered, bool sketch, bool sketches) {
   return start == dxf && !sketches ? 0 : start;
 }
 
-std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int selectedBodies,
+std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int selectedBodies, int visibleBodies,
                                       const QVector<QPair<QString, QString>>& sketches,
                                       const QString& sketch, bool occurrences, const QString& designUnit,
                                       const ExportPlates& plates, const QVector<QPair<QString, QString>>& frames,
@@ -319,12 +320,40 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     return index >= kTypeCount ? type->itemData(index).toString() : QString();
   };
   form->addRow(QObject::tr("&Type:"), type);
+  // The bodies written: every body, those the design shows (mitcad#3191:
+  // STL and 3MF without plates, so that hidden bodies do not print over the
+  // shown one) or the selected ones (the items' data: all, visible,
+  // selected). A choice made stays while the type offers it; else the type
+  // starts with the selection, else the visible bodies, else all of them.
   auto* bodies = new QComboBox;
-  bodies->addItem(QObject::tr("All bodies"));
-  if (selectedBodies > 0) {
-    bodies->addItem(QObject::tr("Selected bodies (%1)").arg(selectedBodies));
-    bodies->setCurrentIndex(1);
-  }
+  bodies->setObjectName(QStringLiteral("exportBodies"));
+  const auto picked = std::make_shared<QString>();
+  const auto visibleOffered = std::make_shared<int>(-1);
+  const auto fillBodies = [bodies, picked, visibleOffered, selectedBodies, visibleBodies](bool offerVisible) {
+    if (*visibleOffered == static_cast<int>(offerVisible)) {
+      return;
+    }
+    *visibleOffered = static_cast<int>(offerVisible);
+    QString wanted = selectedBodies > 0 ? QStringLiteral("selected")
+                     : offerVisible     ? QStringLiteral("visible")
+                                        : QStringLiteral("all");
+    if (!picked->isEmpty() && (offerVisible || *picked != QLatin1String("visible"))) {
+      wanted = *picked;
+    }
+    const QSignalBlocker blocker(bodies);
+    bodies->clear();
+    bodies->addItem(QObject::tr("All bodies"), QStringLiteral("all"));
+    if (offerVisible) {
+      bodies->addItem(QObject::tr("Visible bodies (%1)").arg(visibleBodies), QStringLiteral("visible"));
+    }
+    if (selectedBodies > 0) {
+      bodies->addItem(QObject::tr("Selected bodies (%1)").arg(selectedBodies), QStringLiteral("selected"));
+    }
+    bodies->setCurrentIndex(std::max(0, bodies->findData(wanted)));
+  };
+  fillBodies(false);
+  QObject::connect(bodies, &QComboBox::activated, &dialog,
+                   [bodies, picked](int index) { *picked = bodies->itemData(index).toString(); });
   form->addRow(QObject::tr("Bodies:"), bodies);
   // Where the bodies go (mitcad#19): as the design shows them, or each in
   // its component's coordinates; or in a coordinate system's frame
@@ -465,6 +494,9 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     const bool platesChosen = threeMf && hasPlates && !plateBox->currentData().toString().isEmpty();
     const bool bed = platesChosen || (threeMf && onBed->isChecked());
     form->setRowVisible(bodies, format != QStringLiteral("dxf") && !page && !platesChosen && !urdf);
+    // Visible bodies for the files that print the bodies directly
+    // (mitcad#3191); the plates keep their own bodies.
+    fillBodies(format == QStringLiteral("stl") || (threeMf && !platesChosen));
     form->setRowVisible(coordinates,
                         chooseCoordinates && format != QStringLiteral("dxf") && !page && !gltf && !bed && !urdf);
     form->setRowVisible(plateBox, threeMf && hasPlates);
@@ -549,9 +581,14 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
                                            : QStringLiteral("none"),
                                  plates.dialect.isEmpty() ? QStringLiteral("none") : plates.dialect);
   // The Bodies row it starts with (mitcad#2298).
+  // Visible bodies (n) for STL and 3MF without plates (mitcad#3191).
+  const QString startBodies = bodies->currentData().toString();
   qDebug().noquote() << QStringLiteral("Export dialog bodies: %1")
-                            .arg(selectedBodies > 0 ? QStringLiteral("Selected bodies (%1)").arg(selectedBodies)
-                                                    : QStringLiteral("All bodies"));
+                            .arg(startBodies == QLatin1String("selected")
+                                     ? QStringLiteral("Selected bodies (%1)").arg(selectedBodies)
+                                 : startBodies == QLatin1String("visible")
+                                     ? QStringLiteral("Visible bodies (%1)").arg(visibleBodies)
+                                     : QStringLiteral("All bodies"));
 
   if (!others.isEmpty()) {
     QStringList offeredOthers;
@@ -582,7 +619,9 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     choice.unit = unit->currentText();
     choice.refinement = kRefinements[refinement->currentIndex()];
     choice.ascii = stlFormat->currentIndex() == 1;
-    choice.selectedOnly = bodies->currentIndex() == 1;
+    choice.selectedOnly = bodies->currentData().toString() == QLatin1String("selected");
+    // Offered for STL and 3MF without plates only (mitcad#3191).
+    choice.visibleOnly = bodies->currentData().toString() == QLatin1String("visible");
     choice.sketch = sketchBox->currentData().toString();
     choice.dxfUnit = dxfUnit->currentText();
     choice.dxfConstruction = construction->isChecked();
@@ -600,6 +639,7 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     if (choice.format == QStringLiteral("urdf")) {
       // The whole design where it places the bodies (mitcad#2100).
       choice.selectedOnly = false;
+      choice.visibleOnly = false;
       choice.coordinates.clear();
     }
     if (choice.format == QStringLiteral("3mf")) {
@@ -617,6 +657,7 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
       choice.drop = dropBox->isChecked();
       if (!choice.plates.isEmpty()) {
         choice.selectedOnly = false;
+        choice.visibleOnly = false;
       }
       if (choice.onBed) {
         // On the bed the bodies are where the design shows them.
@@ -630,6 +671,11 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
     if (choice.coordinates == QStringLiteral("frame") && choice.format == QStringLiteral("usdz")) {
       message->setText(
           QObject::tr("A USDZ file keeps the design's coordinates: choose them, or another type of file."));
+      continue;
+    }
+    // Nothing shown (mitcad#3191): said, not the hidden bodies written.
+    if (choice.visibleOnly && visibleBodies <= 0) {
+      message->setText(QObject::tr("There are no visible bodies to export. Show a body, or choose All bodies."));
       continue;
     }
     if (choice.path.isEmpty()) {
@@ -2385,6 +2431,14 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
                 .arg(importCounts(result))
                 .arg(bodies)
                 .arg(volumeLine.toHtmlEscaped());
+  // What the replay came to (mitcad#3318): matching the stored bodies on
+  // its own, replaced by them where it differed (which bodies, where it
+  // first deviated), differing, or not replayed. A replay the stored bodies
+  // replace matches the file only because they are the file's own.
+  const QString replayMessage = (iptHistory ? replay : design).value(QStringLiteral("replay_message")).toString();
+  if (!replayMessage.isEmpty() && !isIamImport(result)) {
+    summary += QStringLiteral("<br>") + mitcad::modelMessage(replayMessage).toHtmlEscaped();
+  }
   // A FreeCAD document's parameters and expressions (stage 4).
   QStringList kept;
   const QString parameters = isFreeCadImport(result) ? freeCadParameters(design, &kept) : QString();
@@ -2400,6 +2454,12 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
       summary += QObject::tr("<br>Components with their design history: %1 replayed, %2 as their stored bodies.")
                      .arg(parts.value(QStringLiteral("replayed")).toInt())
                      .arg(stored);
+      // Replayed, but not to their stored bodies on their own (mitcad#3318).
+      const int replaced = parts.value(QStringLiteral("replaced")).toInt();
+      if (replaced > 0) {
+        summary += QObject::tr("<br>Components replayed with their stored bodies in place of what differed: %1.")
+                       .arg(replaced);
+      }
       if (copied > 0) {
         summary += QObject::tr("<br>Components imported as transformed body copies: %1.").arg(copied);
       }
@@ -2877,6 +2937,12 @@ void showImportReport(QWidget* parent, const QString& file, const QJsonObject& r
   }
   qDebug().noquote() << QStringLiteral("Import report summary: %1")
                             .arg(QTextDocumentFragment::fromHtml(summary).toPlainText().simplified());
+  if (!replayMessage.isEmpty() && !isIamImport(result)) {
+    qDebug().noquote() << QStringLiteral("Import report replay: %1: %2: %3")
+                              .arg(file,
+                                   (iptHistory ? replay : design).value(QStringLiteral("replay_result")).toString(),
+                                   replayMessage);
+  }
   for (const QString& line : kept) {
     qDebug().noquote() << QStringLiteral("Import report kept: %1").arg(line);
   }

@@ -132,6 +132,12 @@ fn a_symmetry_of_an_arc_s_ends_about_its_centre_s_axis_is_information() {
         "{info:?}"
     );
     assert!(info[0].contains("Symmetry"), "{info:?}");
+    // One whole message for its kind (mitcad#3159), the constraint painted
+    // by the notice's target.
+    assert_eq!(
+        info[0], "the Symmetry partly repeats the others; it still removes one degree of freedom",
+        "{info:?}"
+    );
     assert!(!info[0].contains(k.as_str()), "{info:?}");
     let about: Vec<&Value> = s["notices"]
         .as_array()

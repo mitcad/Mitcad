@@ -3,13 +3,13 @@
 # check-all sources: app/build/BuildLists.cpp app/build/ListTables.cpp app/framework/TestDriver.cpp
 # check-all sources: core/model/src/document/bom_kind.rs core/model/src/document/bom_structure.rs core/model-api/src/cut_sheets.rs core/model-api/src/libraries.rs
 # check-all sources: tools/ui-scripts/bom-kinds.mitcad-ui tools/ui-scripts/bom-kinds.json tools/cli
-# The Bill of Materials' Kind and the Sheet Metal list (mitcad#1980) with
+# The Bill of Materials' Kind and the Sheet Parts tab (mitcad#1980) with
 # the BOM Structure (mitcad#1985) through the real UI, the shared input
 # script tools/ui-scripts/bom-kinds.mitcad-ui (also run by
 # tools/ui-windows-bom-kinds-test.ps1) on a design that mitcad-cli makes
 # (tools/ui-scripts/bom-kinds.json: two sheet-metal components, one placed
 # twice, and a plain solid): Kind and BOM Structure as property columns and
-# as the window's filters, the Sheet Metal tab with its developed blanks,
+# as the window's filters, the Sheet Parts tab with its developed blanks,
 # its CSV and PDF, and its parts' Flat Patterns added to a new cut sheet.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -33,13 +33,13 @@ for _ in $(seq 1 600); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'Bill of Materials kinds driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Build parts list row: Bracket: Sheet metal | Normal' 'Kind and BOM Structure as property columns'
-ui_expect_log 'Build parts list filter: kind Sheet metal, structure all' 'the Kind filter'
+ui_expect_log 'Build parts list row: Bracket: Sheet part | Normal' 'Kind and BOM Structure as property columns'
+ui_expect_log 'Build parts list filter: kind Sheet part, structure all' 'the Kind filter'
 ui_expect_log 'Build parts list filter: kind all, structure Purchased' 'the BOM Structure filter'
-ui_expect_log 'Sheet metal list: 2 row(s)' 'the Sheet Metal tab'
+ui_expect_log 'Sheet metal list: 2 row(s)' 'the Sheet Parts tab'
 ui_expect_log 'Sheet metal parts added to CutSheet1: 3 part(s)' 'the Flat Patterns on a new cut sheet'
 ui_expect_log 'TestDriver: done' 'every step of the Bill of Materials kinds passed'
-[ -s "$work/sheet-metal.pdf" ] || ui_fail 'sheet-metal.pdf was not written'
-head -c 5 "$work/sheet-metal.pdf" | grep -q '%PDF-' || ui_fail 'sheet-metal.pdf is no PDF'
-echo 'ok   sheet-metal.pdf: a PDF'
+[ -s "$work/sheet-parts.pdf" ] || ui_fail 'sheet-parts.pdf was not written'
+head -c 5 "$work/sheet-parts.pdf" | grep -q '%PDF-' || ui_fail 'sheet-parts.pdf is no PDF'
+echo 'ok   sheet-parts.pdf: a PDF'
 ui_finish 'UI Bill of Materials kinds'

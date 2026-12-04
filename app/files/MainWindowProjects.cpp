@@ -98,7 +98,7 @@ void MainWindow::registerProjectCommands() {
   openProject.keywords = {QStringLiteral("project"),    QStringLiteral("folder"), QStringLiteral("git"),
                           QStringLiteral("repository"), QStringLiteral("cloud"),  QStringLiteral("local")};
   m_registry->add(openProject);
-  CommandDef readOnly = def("file.open_read_only", tr("Open Read-Only…"), "project",
+  CommandDef readOnly = def("file.open_read_only", tr("Open Read-Only…"), "open-read-only",
                             tr("Opens a design without its edit lock: to look at it while someone else edits it"),
                             [this] { openReadOnly(); });
   readOnly.keywords = {QStringLiteral("view"), QStringLiteral("lock"), QStringLiteral("read only")};

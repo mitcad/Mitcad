@@ -472,6 +472,7 @@ impl Target {
                 feature: self.part()?,
                 name: name.to_owned(),
             },
+            direction: None,
             frame_override: None,
         })
     }
@@ -3303,6 +3304,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
             b: JointOrigin {
                 occurrence: OccurrencePath(path.to_vec()),
                 geometry: geometry.clone(),
+                direction: None,
                 frame_override: override_frame,
             },
             frame_b,
@@ -3312,6 +3314,7 @@ impl<K: Kernel> PlaceCrateOps<K> for Document<K> {
                 from: JointOrigin {
                     occurrence: OccurrencePath(path.to_vec()),
                     geometry: geometry.clone(),
+                    direction: None,
                     frame_override: None,
                 },
                 shift: [shift[0], shift[1], lift + offset],
@@ -3845,6 +3848,7 @@ pub(crate) fn attach_part(
                     feature: part,
                     name: plan_joint.own.clone(),
                 },
+                direction: None,
                 frame_override: plan_joint.own_override,
             },
             b: plan_joint.b.clone(),
@@ -3891,6 +3895,7 @@ pub(crate) fn attach_part(
                 from: JointOrigin {
                     occurrence: OccurrencePath::default(),
                     geometry: GeomRef::Origin(mitcad_model::datum::OriginDatum::Xy),
+                    direction: None,
                     frame_override: None,
                 },
                 shift: t.translation,
@@ -4938,6 +4943,7 @@ impl<K: Kernel> EditCrateOps<K> for Document<K> {
                 from: JointOrigin {
                     occurrence: OccurrencePath::default(),
                     geometry: GeomRef::Origin(mitcad_model::datum::OriginDatum::Xy),
+                    direction: None,
                     frame_override: None,
                 },
                 shift: t.translation,

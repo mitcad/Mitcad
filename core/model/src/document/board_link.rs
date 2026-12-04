@@ -8,8 +8,10 @@
 //! ([`BoardLink`]): reading the file again (`update_links` when the design
 //! opens, Update Link while it is open) keeps them and the component's
 //! placement, and takes what changed. Its digest covers the file's text,
-//! the options and the size and time of each 3D model file the board uses,
-//! so that a changed model is read again too.
+//! the options, the project file beside it and the size and time of each
+//! 3D model file the board uses with its options (those of the parts left
+//! out of the bill of materials when they come in, mitcad#3193), so that a
+//! changed model or project file is read again too.
 
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -19,7 +21,7 @@ use super::board_design::{
 };
 use super::components::{check_transform, digest, file_label, followed_link, recorded_link_path};
 use super::copy::CopySource;
-use super::link_updates::{LinkRead, LinksUpdated};
+use super::link_updates::{BoardLayersLeftOut, LinkRead, LinksUpdated};
 use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::{BoardLink, ExternalLink};
 use crate::features::{BaseDef, FeatureDef};
@@ -89,7 +91,8 @@ fn environment(name: &str) -> Option<String> {
 }
 
 /// The digest of a linked board: of its text, the options it is read
-/// with and the size and time of each 3D model file it uses.
+/// with, the project file beside it (mitcad#3141) and the size and time
+/// of each 3D model file it uses.
 pub(super) fn board_digest(text: &str, file: &Path, options: &BoardLink) -> String {
     let mut all = String::with_capacity(text.len() + 64);
     all.push_str(text);
@@ -99,6 +102,21 @@ pub(super) fn board_digest(text: &str, file: &Path, options: &BoardLink) -> Stri
         options.copper,
         options.silkscreen
     ));
+    // The stand-ins and the parts left out of the bill of materials
+    // (mitcad#3193) only when not as a board stored before them reads, so
+    // that its digest stays.
+    if !options.stand_ins {
+        all.push_str(" no-stand-ins");
+    }
+    if options.bom_excluded {
+        all.push_str(" bom-excluded");
+    }
+    // The project file beside it, whose text variables its texts take
+    // (mitcad#3141).
+    if let Ok(project) = std::fs::read_to_string(file.with_extension("kicad_pro")) {
+        all.push_str("\nproject ");
+        all.push_str(&project);
+    }
     if let Ok(board) = mitcad_pcb::parse_board(text) {
         let dir = file.parent().unwrap_or(Path::new("."));
         // The models found as the board's design finds them (mitcad#3110).
@@ -108,7 +126,7 @@ pub(super) fn board_digest(text: &str, file: &Path, options: &BoardLink) -> Stri
             mapped: &mapped,
             folders: None,
         };
-        for model in board_models(&board, dir, &reach) {
+        for model in board_models(&board, dir, &reach, options) {
             let meta = std::fs::metadata(&model).ok();
             let size = meta.as_ref().map_or(0, |m| m.len());
             let time = meta
@@ -420,6 +438,7 @@ impl<K: Kernel> Document<K> {
             return Ok(LinksUpdated {
                 updated: Vec::new(),
                 messages: vec![format!("{name} is read with these options already")],
+                layers_left_out: Vec::new(),
             });
         }
         let base = self.link_base(base);
@@ -433,6 +452,14 @@ impl<K: Kernel> Document<K> {
             .messages
             .iter()
             .map(|m| format!("{name}: {m}"))
+            .collect();
+        // The layers that could not be built (mitcad#3161), the lines
+        // above saying why.
+        let left_out: Vec<String> = read
+            .design
+            .layers_left_out
+            .iter()
+            .map(|k| (*k).to_owned())
             .collect();
         let mut trees = Vec::new();
         let mut updates = Vec::new();
@@ -468,9 +495,18 @@ impl<K: Kernel> Document<K> {
             Ok((label, more))
         })?;
         messages.extend(more);
+        let layers_left_out = if left_out.is_empty() {
+            Vec::new()
+        } else {
+            vec![BoardLayersLeftOut {
+                component,
+                layers: left_out,
+            }]
+        };
         Ok(LinksUpdated {
             updated: vec![component],
             messages,
+            layers_left_out,
         })
     }
 }

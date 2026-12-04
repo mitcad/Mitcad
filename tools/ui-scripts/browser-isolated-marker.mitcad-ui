@@ -1,0 +1,194 @@
+# SPDX-License-Identifier: MIT
+# The Browser's isolated component marker (mitcad#3243, GitHub
+# mitcad/Mitcad#826) in the Floating layout, on the design of
+# tools/ui-scripts/browser-isolated-marker.json: Frame:1 with Pin:1 in it,
+# and Bolt:1 and Bolt:2, two occurrences of one component, in the root.
+#   0. Nothing isolated: no row has the marker; the sibling rows' eyes
+#      (Frame:1, Bolt:1, Bolt:2) in one line.
+#   1. Isolate from Bolt:1's row: only Bolt:1 has the marker (not Bolt:2,
+#      of the same component); with the eye in Classic it is left of the
+#      eye, the eye left of the name, and the siblings' eyes still in one
+#      line (every row keeps the marker's slot while anything is isolated). A click on Bolt:1's eye hides it and
+#      the marker stays; another click shows it.
+#   2. Unisolate: the marker goes, the eyes in one line again; Undo brings
+#      it back, Redo takes it away.
+#   3. Frame:1 and Bolt:2 selected together and the Isolate command: both
+#      marked, not Pin:1 (in Frame:1) nor Bolt:1.
+#   4. Isolate from Pin:1's row: only Pin:1 marked, not Frame:1 that holds
+#      it. Frame:1 hidden by its eye: Pin:1 hidden with it keeps the marker.
+#   5. Preferences › Display › Browser Show eye: Right. The marker left of
+#      Pin:1's eye in the column, the name before it; Pin:1's eye lines up
+#      with the other rows' and a click on it hides Pin:1, the marker stays.
+#   6. Unisolate, and the eye back in Classic.
+# Run by tools/ui-browser-isolated-marker-test.sh (Linux) and
+# tools/ui-macos-browser-isolated-marker-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+sleep 300
+
+# 0. Nothing isolated.
+expect-ever '^Browser controls: activate classic, eye classic$'
+expect-ever '^Browser Root/Frame:1/Pin:1 at ' 30
+expect-ever '^Browser Root/Bolt:2 at '
+expect-never '^Browser isolated marker '
+capture frameEye '^Browser eye Root/Frame:1 at ([0-9]+),'
+capture bolt1Eye '^Browser eye Root/Bolt:1 at ([0-9]+),'
+capture bolt2Eye '^Browser eye Root/Bolt:2 at ([0-9]+),'
+expect-near ${bolt1Eye} ${frameEye} 0 0.5
+expect-near ${bolt2Eye} ${frameEye} 0 0.5
+
+# 1. Bolt:1 isolated from its row: only it marked.
+mark
+context-menu-logged '^Browser Root/Bolt:1 at ' 'Isolate'
+wait-log '^Isolated '
+wait-log '^Browser isolated marker Root/Bolt:1: shown$'
+wait-log '^Browser eye Root/Bolt:2: isolated out$'
+wait-idle
+sleep 300
+expect-no-log '^Browser isolated marker Root/Bolt:2: shown$'
+expect-no-log '^Browser isolated marker Root/Frame:1'
+# Left of the eye, the eye left of the name (Classic).
+capture markerRight '^Browser isolated marker Root/Bolt:1 spans [0-9]+-([0-9]+), eye '
+capture eyeLeft '^Browser isolated marker Root/Bolt:1 spans [^,]+, eye ([0-9]+)-'
+capture eyeRight '^Browser isolated marker Root/Bolt:1 spans [^,]+, eye [0-9]+-([0-9]+), name '
+capture nameLeft '^Browser isolated marker Root/Bolt:1 spans [^,]+, eye [^,]+, name ([0-9]+)-'
+expect-less ${markerRight} ${eyeLeft}
+expect-less ${eyeRight} ${nameLeft}
+capture marker '^Browser isolated marker Root/Bolt:1 at ([0-9]+),'
+capture eye '^Browser eye Root/Bolt:1 at ([0-9]+),'
+expect-less ${marker} ${eye}
+# The eyes in one line, marked or not.
+capture frameEye '^Browser eye Root/Frame:1 at ([0-9]+),'
+capture bolt2Eye '^Browser eye Root/Bolt:2 at ([0-9]+),'
+expect-near ${eye} ${frameEye} 0 0.5
+expect-near ${eye} ${bolt2Eye} 0 0.5
+# Its eye still clicks: Bolt:1 hidden by its light bulb keeps the marker.
+mark
+click-logged '^Browser eye Root/Bolt:1 at '
+wait-log '^Visibility Root/Bolt:1: hidden$'
+wait-idle
+sleep 300
+expect-no-log '^Browser isolated marker Root/Bolt:1: hidden$'
+expect-no-log '^Browser isolated marker Root/Bolt:1 out of sight'
+mark
+click-logged '^Browser eye Root/Bolt:1 at '
+wait-log '^Visibility Root/Bolt:1: shown$'
+wait-idle
+expect-no-log '^Browser isolated marker Root/Bolt:1: hidden$'
+
+# 2. Unisolate clears it; Undo and Redo follow the isolation.
+mark
+context-menu-logged '^Browser Root/Bolt:1 at ' 'Unisolate'
+wait-log '^Unisolated$'
+wait-log '^Browser isolated marker Root/Bolt:1: hidden$'
+wait-idle
+sleep 300
+# The slot gone: the eyes in one line again.
+capture frameEye '^Browser eye Root/Frame:1 at ([0-9]+),'
+capture bolt1Eye '^Browser eye Root/Bolt:1 at ([0-9]+),'
+capture bolt2Eye '^Browser eye Root/Bolt:2 at ([0-9]+),'
+expect-near ${bolt1Eye} ${frameEye} 0 0.5
+expect-near ${bolt2Eye} ${frameEye} 0 0.5
+mark
+command edit.undo
+wait-log '^Undo: Unisolate'
+wait-log '^Browser isolated marker Root/Bolt:1: shown$'
+wait-idle
+expect-no-log '^Browser isolated marker Root/Bolt:2: shown$'
+mark
+command edit.redo
+wait-log '^Redo: Unisolate'
+wait-log '^Browser isolated marker Root/Bolt:1: hidden$'
+wait-idle
+
+# 3. A multiple selection isolated: each occurrence of it marked.
+mark
+click-logged '^Browser Root/Frame:1 at '
+click-logged '^Browser Root/Bolt:2 at ' left ctrl
+wait-idle
+command view.isolate
+wait-log '^Isolated '
+wait-log '^Browser isolated marker Root/Frame:1: shown$'
+wait-log '^Browser isolated marker Root/Bolt:2: shown$'
+wait-log '^Browser eye Root/Bolt:1: isolated out$'
+wait-idle
+expect-no-log '^Browser isolated marker Root/Bolt:1: shown$'
+expect-no-log '^Browser isolated marker Root/Frame:1/Pin:1: shown$'
+mark
+command view.unisolate
+wait-log '^Unisolated$'
+wait-log '^Browser isolated marker Root/Frame:1: hidden$'
+wait-log '^Browser isolated marker Root/Bolt:2: hidden$'
+wait-idle
+
+# 4. Pin:1 isolated: not Frame:1 that holds it; hidden with Frame:1, Pin:1
+#    keeps the marker.
+mark
+context-menu-logged '^Browser Root/Frame:1/Pin:1 at ' 'Isolate'
+wait-log '^Isolated '
+wait-log '^Browser isolated marker Root/Frame:1/Pin:1: shown$'
+wait-idle
+sleep 300
+expect-no-log '^Browser isolated marker Root/Frame:1: shown$'
+mark
+click-logged '^Browser eye Root/Frame:1 at '
+wait-log '^Visibility Root/Frame:1: hidden$'
+wait-log '^Browser eye Root/Frame:1/Pin:1: hidden with Frame:1$'
+wait-idle
+sleep 300
+expect-no-log '^Browser isolated marker Root/Frame:1/Pin:1: hidden$'
+mark
+click-logged '^Browser eye Root/Frame:1 at '
+wait-log '^Visibility Root/Frame:1: shown$'
+wait-idle
+
+# 5. The eye on the right: the marker left of it in the column.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property browserEyePlace currentIndex 0
+qt-choice browserEyePlace 'Right'
+key Return
+wait-log '^Preferences: browser show eye right$'
+focus-main
+wait-log '^Browser controls: activate classic, eye right$'
+wait-idle
+sleep 500
+capture markerLeft '^Browser isolated marker Root/Frame:1/Pin:1 spans ([0-9]+)-'
+capture markerRight '^Browser isolated marker Root/Frame:1/Pin:1 spans [0-9]+-([0-9]+), eye '
+capture eyeLeft '^Browser isolated marker Root/Frame:1/Pin:1 spans [^,]+, eye ([0-9]+)-'
+capture nameRight '^Browser isolated marker Root/Frame:1/Pin:1 spans [^,]+, eye [^,]+, name [0-9]+-([0-9]+)$'
+expect-less ${markerRight} ${eyeLeft}
+expect-less ${nameRight} ${markerLeft}
+capture pinEye '^Browser eye Root/Frame:1/Pin:1 at ([0-9]+),'
+capture boltEye '^Browser eye Root/Bolt:1 at ([0-9]+),'
+expect-near ${pinEye} ${boltEye} 0 1
+mark
+click-logged '^Browser eye Root/Frame:1/Pin:1 at '
+wait-log '^Visibility Root/Frame:1/Pin:1: hidden$'
+wait-idle
+sleep 300
+expect-no-log '^Browser isolated marker Root/Frame:1/Pin:1: hidden$'
+mark
+click-logged '^Browser eye Root/Frame:1/Pin:1 at '
+wait-log '^Visibility Root/Frame:1/Pin:1: shown$'
+wait-idle
+
+# 6. Unisolate, and the eye back in Classic.
+mark
+command view.unisolate
+wait-log '^Unisolated$'
+wait-log '^Browser isolated marker Root/Frame:1/Pin:1: hidden$'
+wait-idle
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice browserEyePlace 'Classic'
+key Return
+wait-log '^Preferences: browser show eye classic$'
+focus-main
+wait-log '^Browser controls: activate classic, eye classic$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

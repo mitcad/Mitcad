@@ -182,7 +182,9 @@ DockRestore restoreDockState(QMainWindow& window, const KeptDockState& kept,
     if (floating == kept.floating.cend()) {
       continue;
     }
-    if (!floatingFrameStays(floating->frame, floating->screen, screens)) {
+    // A panel with the system's title bar (mitcad#3259) also where the
+    // system tiled or maximized it and counts its borders past the screen.
+    if (!floatingPlaceStays(floating->frame, floating->geometry, floating->screen, screens)) {
       dock->setFloating(false);
       result.docked << QStringLiteral("%1 docked: screen gone").arg(name);
       continue;

@@ -163,7 +163,16 @@ mitcad-cli import-f3d part.f3d --time-limit 300 --report report.json
   per feature type how items came in (parametric, partial, fallback,
   skipped) and how the final bodies agree with the stored ones. Exits 77
   (skipped) without a corpus. Files are named by position (f01, …), as in
-  `core/f3d/CORPUS_REPORT.md`.
+  `core/f3d/CORPUS_REPORT.md`. Each design's line ends with its replay's
+  result (`replay matching`, `replaced`, `differs`, `not_replayed`), and
+  the totals count the designs by it (`designs replayed: … matching the
+  stored bodies on their own, … replaced by stored bodies where they
+  differed, …`) and the final bodies that are the file's stored ones: a
+  replay the stored bodies replace at its end is not a replayed design,
+  though its bodies then match (mitcad#3318, [docs/f3d-fallbacks.md](docs/f3d-fallbacks.md),
+  *A replay the stored bodies replace is not a replayed one*). The
+  `.ipt` corpus and the single `.f3d` designs (`f3d.corpus_designs`) fail
+  such a file as one that falls back.
 - `--reports DIR` keeps each JSON report; `--hang-limit` defaults to 600 s.
 - `--threads N` imports with N threads (*Definitions evaluated in
   parallel*, *Work beside the replay*; default 1). Keep `--jobs` ×

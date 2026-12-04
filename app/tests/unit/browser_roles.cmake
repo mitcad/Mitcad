@@ -8,7 +8,8 @@
 target_sources(test_app PRIVATE tests/browser_roles.cpp browser/BrowserPanel.cpp browser/BrowserPanel.hpp
                framework/ChromeStyle.cpp framework/ChromeStyle.hpp framework/GlassCard.cpp
                framework/GlassCard.hpp framework/WindowStyle.cpp framework/WindowStyle.hpp
-               framework/TestSync.cpp framework/TestSync.hpp browser/Bindings.cpp browser/Bindings.hpp)
+               framework/TestSync.cpp framework/TestSync.hpp browser/Bindings.cpp browser/Bindings.hpp
+               framework/Dialogs.cpp framework/Dialogs.hpp)
 if(WIN32)
   # WindowStyle's frame and TestSync's sync key, as in the app.
   target_sources(test_app PRIVATE platform/windows/WindowsFrame.cpp platform/windows/WindowsTestSync.cpp)

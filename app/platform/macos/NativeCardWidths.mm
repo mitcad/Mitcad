@@ -118,12 +118,13 @@ QString nativeCardName(NativeCard card) {
   case NativeCard::Projects: return QStringLiteral("projects");
   case NativeCard::Browser: return QStringLiteral("browser");
   case NativeCard::Inspector: return QStringLiteral("inspector");
+  case NativeCard::Chat: return QStringLiteral("chat");
   }
   return QString();
 }
 
 bool nativeCardNamed(const QString& name, NativeCard& card) {
-  for (NativeCard candidate : {NativeCard::Projects, NativeCard::Browser, NativeCard::Inspector}) {
+  for (NativeCard candidate : {NativeCard::Projects, NativeCard::Browser, NativeCard::Inspector, NativeCard::Chat}) {
     if (nativeCardName(candidate) == name) {
       card = candidate;
       return true;
@@ -137,11 +138,20 @@ CGFloat NativeCardWidths::minimum(NativeCard card) {
   case NativeCard::Projects: return 230; // its eight 24-point toolbar buttons
   case NativeCard::Browser: return 180;  // as ProjectsPanel::kMinimumCardWidth
   case NativeCard::Inspector: return 300;
+  case NativeCard::Chat: return 280; // chatCardMinimumWidth: the message field and its buttons
   }
   return 180;
 }
 
-CGFloat NativeCardWidths::standard(NativeCard card) { return card == NativeCard::Inspector ? 300 : 260; }
+CGFloat NativeCardWidths::standard(NativeCard card) {
+  switch (card) {
+  case NativeCard::Inspector: return 300;
+  case NativeCard::Chat: return 340; // chatCardWidth
+  case NativeCard::Projects:
+  case NativeCard::Browser: break;
+  }
+  return 260;
+}
 
 CGFloat NativeCardWidths::width(NativeCard card) const { return m_widths[indexOf(card)]; }
 
@@ -183,6 +193,13 @@ CGFloat NativeCardWidths::drag(NativeCard card, CGFloat width, CGFloat canvasWid
                                bool browserShown, bool inspectorShown) {
   const CGFloat room = std::max<CGFloat>(0, canvasWidth - 2 * margin);
   CGFloat most = std::max(minimum(card), std::floor(room * 2 / 3));
+  if (card == NativeCard::Chat) {
+    // On the right edge of the whole canvas (`canvasWidth`); the other
+    // cards share what it leaves.
+    const CGFloat chosen = std::round(std::clamp(width, minimum(card), most));
+    m_widths[indexOf(card)] = chosen;
+    return chosen;
+  }
   // The other side's cards as they are placed now keep their room.
   const NativeCardPlacement placed = place(canvasWidth, projectsShown, browserShown, inspectorShown);
   if (card == NativeCard::Inspector) {
@@ -198,12 +215,13 @@ CGFloat NativeCardWidths::drag(NativeCard card, CGFloat width, CGFloat canvasWid
 
 NSView* addCardWidthHandle(NSView* card, NativeCard which, std::function<void(CGFloat, bool)> dragged) {
   MitcadCardWidthHandle* handle = [[MitcadCardWidthHandle alloc] initWithFrame:NSZeroRect];
-  handle->leadingEdge = which == NativeCard::Inspector;
+  handle->leadingEdge = which == NativeCard::Inspector || which == NativeCard::Chat;
   handle->dragged = std::move(dragged);
   handle.accessibilityElement = YES;
   handle.accessibilityRole = NSAccessibilitySplitterRole;
   handle.accessibilityLabel = (which == NativeCard::Projects  ? QObject::tr("Projects width")
                                : which == NativeCard::Browser ? QObject::tr("Browser width")
+                               : which == NativeCard::Chat    ? QObject::tr("Chat width")
                                                               : QObject::tr("Command panel width"))
                                   .toNSString();
   handle.accessibilityIdentifier = [card.accessibilityIdentifier stringByAppendingString:@".width"];

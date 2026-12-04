@@ -66,6 +66,31 @@ fn cuts_at(p: &Toolpath, z: f64) -> Vec<(f64, [f64; 3])> {
     out
 }
 
+/// Whether `p` lies on the square of the tool centre `inset` mm inside
+/// the rectangle `min`–`max` (a loop may start part way along a side,
+/// where the tool came from, so a point is told by where it lies on the
+/// outline, not by one coordinate).
+fn on_inset(p: [f64; 3], min: [f64; 2], max: [f64; 2], inset: f64) -> bool {
+    let (lo_x, hi_x, lo_y, hi_y) = (
+        min[0] + inset,
+        max[0] - inset,
+        min[1] + inset,
+        max[1] - inset,
+    );
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
+    let within = |a: f64, lo: f64, hi: f64| a > lo - 1e-6 && a < hi + 1e-6;
+    ((near(p[0], lo_x) || near(p[0], hi_x)) && within(p[1], lo_y, hi_y))
+        || ((near(p[1], lo_y) || near(p[1], hi_y)) && within(p[0], lo_x, hi_x))
+}
+
+/// How far `p` lies outside the rectangle `op` cuts (0..40 × 0..20): the
+/// tool centre's offset from it, round its corners too.
+fn off_rectangle(p: [f64; 3]) -> f64 {
+    let dx = (-p[0]).max(p[0] - 40.0).max(0.0);
+    let dy = (-p[1]).max(p[1] - 20.0).max(0.0);
+    dx.hypot(dy)
+}
+
 fn cut_length_at(p: &Toolpath, z: f64) -> f64 {
     let mut at = [0.0, 0.0, 100.0];
     let mut total = 0.0;
@@ -174,33 +199,35 @@ fn inside_the_passes_start_in_the_middle_and_one_without_room_is_left_out() {
             .contains("does not fit")
     );
     // The big outline and the small hole together: the big one gets its
-    // three passes, the small one only its wall pass.
+    // three passes, the small one only its wall pass. Each cut at the
+    // bottom is told by the outline and the pass it lies on (mitcad#3109).
     let mut both = o.clone();
     both.contours
         .push(Contour::rectangle([50.0, 0.0], [60.0, 10.0]));
     let p = contour(&both, &tool()).unwrap();
-    let mut xs: Vec<f64> = cuts_at(&p, -6.0)
-        .iter()
-        .map(|(_, to)| to[0])
-        .filter(|x| *x < 20.0)
-        .collect();
-    xs.sort_by(f64::total_cmp);
-    xs.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-    assert!((xs[0] - 3.0).abs() < 1e-6, "{xs:?}");
-    assert!(xs.iter().any(|x| (x - 5.0).abs() < 1e-6), "{xs:?}");
-    assert!(xs.iter().any(|x| (x - 7.0).abs() < 1e-6), "{xs:?}");
-    let small_xs: Vec<f64> = cuts_at(&p, -6.0)
-        .iter()
-        .map(|(_, to)| to[0])
-        .filter(|x| *x > 45.0)
-        .collect();
-    assert!(!small_xs.is_empty());
+    let bottom = cuts_at(&p, -6.0);
+    let big = |to: [f64; 3], inset: f64| on_inset(to, [0.0, 0.0], [40.0, 20.0], inset);
+    let small = |to: [f64; 3], inset: f64| on_inset(to, [50.0, 0.0], [60.0, 10.0], inset);
+    // The big outline's passes 3 (the wall), 5 and 7 mm in.
+    let mut big_passes = [0usize; 3];
+    let mut on_small = 0;
+    for (_, to) in &bottom {
+        let on_big: Vec<usize> = (0..3).filter(|&k| big(*to, 3.0 + 2.0 * k as f64)).collect();
+        match on_big[..] {
+            [k] => big_passes[k] += 1,
+            [] => {
+                // Only the small hole's wall pass: no pass further in.
+                assert!(small(*to, 3.0), "{to:?} {bottom:?}");
+                on_small += 1;
+            }
+            _ => panic!("on two passes: {to:?} {bottom:?}"),
+        }
+    }
     assert!(
-        small_xs
-            .iter()
-            .all(|x| (x - 53.0).abs() < 1e-6 || (x - 57.0).abs() < 1e-6),
-        "{small_xs:?}"
+        big_passes.iter().all(|&n| n > 0),
+        "{big_passes:?} {bottom:?}"
     );
+    assert!(on_small > 0, "{bottom:?}");
 }
 
 #[test]
@@ -437,16 +464,7 @@ fn each_outline_keeps_its_own_side_through_the_passes() {
         .map(|(feed, to)| (*to, *feed))
         .collect();
     assert!(!hole.is_empty());
-    // Whether `p` lies on the square of the tool centre `inset` mm inside
-    // the hole (a loop may start part way along a side, where the tool
-    // came from).
-    let on_square = |p: [f64; 3], inset: f64| {
-        let (lo_x, hi_x, lo_y, hi_y) = (15.0 + inset, 25.0 - inset, 5.0 + inset, 15.0 - inset);
-        let near = |a: f64, b: f64| (a - b).abs() < 1e-6;
-        let within = |a: f64, lo: f64, hi: f64| a > lo - 1e-6 && a < hi + 1e-6;
-        ((near(p[0], lo_x) || near(p[0], hi_x)) && within(p[1], lo_y, hi_y))
-            || ((near(p[1], lo_y) || near(p[1], hi_y)) && within(p[0], lo_x, hi_x))
-    };
+    let on_square = |p: [f64; 3], inset: f64| on_inset(p, [15.0, 5.0], [25.0, 15.0], inset);
     for (to, feed) in &hole {
         let wall = on_square(*to, 3.0);
         let next = on_square(*to, 4.0);
@@ -503,4 +521,80 @@ fn with_a_ramp_down_the_contour_each_pass_ramps_and_the_wall_ends_with_its_overl
     cleared.finish_feed = None;
     cleared.finishing_overlap = 0.0;
     assert_eq!(contour(&cleared, &tool()).unwrap(), before);
+}
+
+/// The laps going down along the outline (cutting moves that go down
+/// while they move across): their feed and where they end.
+fn laps_going_down(p: &Toolpath) -> Vec<(f64, [f64; 3])> {
+    let mut at = [0.0, 0.0, 100.0];
+    let mut out = Vec::new();
+    for m in &p.moves {
+        let to = m.to();
+        if let Move::Line { feed, .. } | Move::Arc { feed, .. } = m
+            && to[2] < at[2] - 1e-9
+            && (to[0] - at[0]).hypot(to[1] - at[1]) > 1e-9
+        {
+            out.push((*feed, to));
+        }
+        at = to;
+    }
+    out
+}
+
+#[test]
+fn ramping_down_the_wall_pass_goes_down_at_the_ramp_feed_and_finishes_at_the_bottom() {
+    // Two passes 1 mm apart with a Finish Feedrate, ramped down the
+    // contour without a ramp feed (mitcad#3109): the laps going down take
+    // the depth at the cutting feed on both passes, the wall pass's too;
+    // only its level lap at the bottom, which cuts the whole wall, runs at
+    // the Finish Feedrate.
+    let mut o = op(Side::Outside);
+    o.ramp = Some(ContourRamp {
+        angle: 10.0,
+        max_stepdown: None,
+        feed: None,
+    });
+    o.finishing = Some(FinishingPasses {
+        passes: 2,
+        stepover: 1.0,
+    });
+    o.finish_feed = Some(400.0);
+    let p = contour(&o, &tool()).unwrap();
+    let laps = laps_going_down(&p);
+    // Each lap ends on the outer pass (4 mm out) or the wall's (3 mm out).
+    let mut on = [0usize; 2];
+    for (feed, to) in &laps {
+        let off = off_rectangle(*to);
+        let pass = [3.0, 4.0]
+            .iter()
+            .position(|d| (off - d).abs() < 1e-6)
+            .unwrap_or_else(|| panic!("off both passes: {to:?} {laps:?}"));
+        on[pass] += 1;
+        assert_eq!(*feed, 1000.0, "{to:?} {laps:?}");
+    }
+    assert!(on[0] > 0 && on[1] > 0, "{on:?} {laps:?}");
+    // The wall's level lap at the bottom at the Finish Feedrate, all the
+    // way round.
+    let plain = {
+        let mut plain = op(Side::Outside);
+        plain.ramp = o.ramp;
+        contour(&plain, &tool()).unwrap()
+    };
+    let wall_lap = length_at_feed(&plain, -6.0, 1000.0);
+    assert!(
+        (length_at_feed(&p, -6.0, 400.0) - wall_lap).abs() < 1e-6,
+        "{} {wall_lap}",
+        length_at_feed(&p, -6.0, 400.0)
+    );
+    // With a ramp feed every lap going down runs at it, the wall's level
+    // lap still at the Finish Feedrate.
+    o.ramp = Some(ContourRamp {
+        feed: Some(250.0),
+        ..o.ramp.unwrap()
+    });
+    let p = contour(&o, &tool()).unwrap();
+    let laps = laps_going_down(&p);
+    assert!(!laps.is_empty());
+    assert!(laps.iter().all(|(feed, _)| *feed == 250.0), "{laps:?}");
+    assert!((length_at_feed(&p, -6.0, 400.0) - wall_lap).abs() < 1e-6);
 }

@@ -1,0 +1,80 @@
+# SPDX-License-Identifier: MIT
+# Sketch Offset's Direction (mitcad#3215). The wrapper replaces
+# ENTER_SKETCH with the frontend's ordinary timeline activation on the
+# fixture's Sketch1: two framing points at (-40, -30) and (40, 30) and a
+# line from (-20, 0) to (20, 0), whose right side (Offset Position's side
+# with Flip off) is below it.
+#   1. Offset on the line, Direction Two Sides: the preview shows both
+#      sides, 3 mm below and 5 mm above; Symmetric shows 3 mm on each side;
+#      OK keeps Two Sides in one step.
+#   2. Edit Offset picked by the side above opens the pair from that side
+#      (its 5 mm first, the other side's 3 mm as Offset Position 2) and
+#      changes the other side's distance only.
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+
+# 1. Offset to both sides.
+mark
+sketch-click 0 0
+expect-selection 1 0
+mark
+command sketch.offset
+wait-log '^Command Offset started'
+wait-log '^Preview Offset made: .*\(-20\.000, -5\.000\)'
+wait-idle
+mark
+qt-choice input_direction 'Two Sides'
+wait-log '^Offset: Direction = Two Sides' 20
+wait-log '^Preview Offset made: .*\(-20\.000, -5\.000\).*\(-20\.000, 5\.000\)'
+wait-idle
+mark
+type-in '^Panel Offset input distance at ' '3 mm'
+wait-log '^Preview Offset made: .*\(-20\.000, -3\.000\).*\(-20\.000, 5\.000\)'
+expect-no-log '^Preview Offset: failed'
+wait-idle
+mark
+qt-choice input_direction 'Symmetric'
+wait-log '^Offset: Direction = Symmetric' 20
+wait-log '^Preview Offset made: .*\(-20\.000, -3\.000\).*\(-20\.000, 3\.000\)'
+wait-idle
+mark
+qt-choice input_direction 'Two Sides'
+wait-log '^Offset: Direction = Two Sides' 20
+wait-log '^Preview Offset made: .*\(-20\.000, -3\.000\).*\(-20\.000, 5\.000\)'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-offset-sides.png'
+mark
+button '^OK$'
+wait-log '^Offset 1 curve\(s\) by 3 mm and 5( mm)? on the other side$'
+expect-no-log '^Panel Offset error'
+wait-idle
+
+# 2. Edit Offset from the side above.
+mark
+sketch-click 0 5
+expect-selection 1 0
+mark
+command sketch.edit_offset
+wait-log '^Command Edit Offset started'
+wait-log '^Preview Edit Offset made: .*\(-20\.000, 5\.000\).*\(-20\.000, -3\.000\)'
+expect-choice-text direction '^Two Sides$'
+expect-input-text distance '^5( mm)?$'
+expect-input-text distance2 '^3( mm)?$'
+wait-idle
+mark
+type-in '^Panel Edit Offset input distance2 at ' '4 mm'
+wait-log '^Preview Edit Offset made: .*\(-20\.000, 5\.000\).*\(-20\.000, -4\.000\)'
+expect-no-log '^Preview Edit Offset: failed'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited offset k[0-9]+: 5( mm)?, 4 mm on the other side$'
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

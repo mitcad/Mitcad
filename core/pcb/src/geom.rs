@@ -423,6 +423,51 @@ impl Loop {
         inside
     }
 
+    /// Whether it does not cross itself (mitcad#3193): no two of the
+    /// straight pieces between its points ([`Loop::points`]) that do not
+    /// follow each other cross or touch.
+    pub fn is_simple(&self) -> bool {
+        // A point repeated (a piece of no length) is one point.
+        let mut p = self.points();
+        p.dedup_by(|b, a| dist(*a, *b) < 1e-9);
+        while p.len() > 1 && dist(p[0], p[p.len() - 1]) < 1e-9 {
+            p.pop();
+        }
+        let n = p.len();
+        if n < 4 {
+            // A triangle, or too few points to bound anything.
+            return n == 3;
+        }
+        let side = |a: P2, b: P2, c: P2| cross(sub(b, a), sub(c, a));
+        for i in 0..n {
+            let (a, b) = (p[i], p[(i + 1) % n]);
+            // The pieces after the next one, up to the one before this.
+            for j in i + 2..n {
+                if i == 0 && j == n - 1 {
+                    continue;
+                }
+                let (c, d) = (p[j], p[(j + 1) % n]);
+                let (d1, d2) = (side(a, b, c), side(a, b, d));
+                let (d3, d4) = (side(c, d, a), side(c, d, b));
+                if d1 * d2 <= 0.0 && d3 * d4 <= 0.0 {
+                    // Both pieces on one line (all four sides 0) meet only
+                    // when they overlap.
+                    if d1 == 0.0 && d2 == 0.0 {
+                        let along = sub(b, a);
+                        let t = |q: P2| (q[0] - a[0]) * along[0] + (q[1] - a[1]) * along[1];
+                        let len = along[0] * along[0] + along[1] * along[1];
+                        let (tc, td) = (t(c), t(d));
+                        if tc.max(td) < 0.0 || tc.min(td) > len {
+                            continue;
+                        }
+                    }
+                    return false;
+                }
+            }
+        }
+        true
+    }
+
     /// The loop mapped by `map`.
     pub fn map(&self, map: &Affine) -> Loop {
         Loop {

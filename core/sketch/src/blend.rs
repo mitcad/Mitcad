@@ -115,6 +115,78 @@ pub fn blend_control(a: &BlendEnd, b: &BlendEnd, continuity: Continuity) -> Vec<
     }
 }
 
+/// A curve end in space a blend starts from (mitcad#3116, the Solid tab's
+/// Blend Curve): where it is, the curve's unit direction outward from the
+/// end, and its curvature vector there (towards the centre of curvature,
+/// as long as the curvature; zero on a line), which is the same whichever
+/// way the curve is run.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SpaceEnd {
+    pub at: [f64; 3],
+    pub dir: [f64; 3],
+    pub curvature: [f64; 3],
+}
+
+impl SpaceEnd {
+    /// A sketch curve's [`BlendEnd`] in space: `x` and `y` are the sketch
+    /// plane's axes, `point` maps a sketch point into space.
+    pub fn of_planar(
+        end: &BlendEnd,
+        x: [f64; 3],
+        y: [f64; 3],
+        point: impl Fn(P2) -> [f64; 3],
+    ) -> Self {
+        let along = |v: P2| -> [f64; 3] { std::array::from_fn(|i| v[0] * x[i] + v[1] * y[i]) };
+        Self {
+            at: point(end.at),
+            dir: along(end.dir),
+            // Positive curvature turns left of `dir`: towards perp(dir).
+            curvature: along(scale(perp(end.dir), end.curvature)),
+        }
+    }
+}
+
+/// The control points of a blend in space from `a` to `b` (mitcad#3116),
+/// each end with its own continuity: one Bézier span, of degree 3 when
+/// both ends are Tangent (as [`blend_control`]'s Tangent), else of degree 5
+/// with [`blend_control`]'s legs. It leaves `a` along `a.dir` and arrives
+/// at `b` against `b.dir`. At a Curvature end the second control point
+/// sits `1.25 s² K` off the tangent (`K` the end's curvature vector, `s`
+/// the leg), which gives the blend that curvature vector there; at a
+/// Tangent end of a degree-5 blend it lies on the tangent (the blend
+/// starts straight).
+pub fn blend_control_space(
+    a: &SpaceEnd,
+    a_continuity: Continuity,
+    b: &SpaceEnd,
+    b_continuity: Continuity,
+) -> Vec<[f64; 3]> {
+    use mitcad_vec3::{add, distance, scale as scale3};
+    let length = distance(a.at, b.at);
+    if a_continuity == Continuity::Tangent && b_continuity == Continuity::Tangent {
+        let s = length / 3.0;
+        return vec![
+            a.at,
+            add(a.at, scale3(a.dir, s)),
+            add(b.at, scale3(b.dir, s)),
+            b.at,
+        ];
+    }
+    let s = length / 5.0;
+    let bend = |end: &SpaceEnd, continuity: Continuity| match continuity {
+        Continuity::Tangent => [0.0; 3],
+        Continuity::Curvature => scale3(end.curvature, 1.25 * s * s),
+    };
+    vec![
+        a.at,
+        add(a.at, scale3(a.dir, s)),
+        add(add(a.at, scale3(a.dir, 2.0 * s)), bend(a, a_continuity)),
+        add(add(b.at, scale3(b.dir, 2.0 * s)), bend(b, b_continuity)),
+        add(b.at, scale3(b.dir, s)),
+        b.at,
+    ]
+}
+
 impl SketchEdit<'_> {
     /// Blend Curve (mitcad#2107): a spline from the end of `curve1`
     /// nearest `at1` to the end of `curve2` nearest `at2`, tangent or
@@ -164,7 +236,7 @@ impl SketchEdit<'_> {
                 let at = solved.points.get(end).copied().unwrap_or_default();
                 let own = self.add_point(at);
                 constraints.push(self.add_constraint(ConstraintKind::Coincident {
-                    point: own,
+                    point: Ref::Point(own),
                     entity: Ref::Point(*end),
                 }));
                 *end = own;
@@ -694,5 +766,46 @@ mod tests {
         assert!((-start.curvature - a.curvature).abs() < 1e-9, "{start:?}");
         assert!((end.curvature + b.curvature).abs() < 1e-9, "{end:?}");
         assert!(norm(sub(start.at, a.at)) < 1e-12);
+    }
+
+    #[test]
+    fn the_blend_in_space_is_the_sketch_blend_in_a_plane() {
+        // mitcad#3116: ends in the plane z = 5, taken into space by the
+        // plane's axes, give the planar blend's control points lifted.
+        let a = BlendEnd {
+            at: [0.0, 0.0],
+            dir: [1.0, 0.0],
+            curvature: 0.05,
+        };
+        let b = BlendEnd {
+            at: [30.0, 10.0],
+            dir: [0.0, 1.0],
+            curvature: -0.2,
+        };
+        let lift = |p: P2| [p[0], p[1], 5.0];
+        let (x, y) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
+        let (sa, sb) = (
+            SpaceEnd::of_planar(&a, x, y, lift),
+            SpaceEnd::of_planar(&b, x, y, lift),
+        );
+        assert_eq!(sa.curvature, [0.0, 0.05, 0.0], "turning left of +x");
+        for continuity in [Continuity::Tangent, Continuity::Curvature] {
+            let planar: Vec<[f64; 3]> = blend_control(&a, &b, continuity)
+                .into_iter()
+                .map(lift)
+                .collect();
+            let space = blend_control_space(&sa, continuity, &sb, continuity);
+            assert_eq!(planar.len(), space.len());
+            for (p, q) in planar.iter().zip(&space) {
+                assert!(mitcad_vec3::distance(*p, *q) < 1e-12, "{p:?} {q:?}");
+            }
+        }
+        // Mixed: degree 5, the Tangent end's second leg on its tangent.
+        let mixed = blend_control_space(&sa, Continuity::Tangent, &sb, Continuity::Curvature);
+        assert_eq!(mixed.len(), 6);
+        let s = mitcad_vec3::distance(sa.at, sb.at) / 5.0;
+        assert!(mitcad_vec3::distance(mixed[2], [2.0 * s, 0.0, 5.0]) < 1e-12);
+        let curved = blend_control(&a, &b, Continuity::Curvature);
+        assert!(mitcad_vec3::distance(mixed[3], lift(curved[3])) < 1e-12);
     }
 }

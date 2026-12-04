@@ -38,6 +38,10 @@ pub(super) const COMMANDS: &[&str] = &[
     "edit_cut_sheet_part",
     "delete_cut_sheet_parts",
     "nest_cut_sheet",
+    // Section hatching per body (mitcad#3135).
+    "edit_drawing_hatch",
+    // A sheet's place in its drawing (mitcad#3187).
+    "move_drawing_sheet",
 ];
 
 /// The named sheet sizes (`SheetSize`).
@@ -78,6 +82,8 @@ const ANNOTATIONS: &[&str] = &[
     "edge_extension",
     "hole_callout",
     "weld",
+    // The bends of a Flat Pattern view in their order (mitcad#3124).
+    "bend_table",
 ];
 
 const PEN_WIDTHS: &[&str] = &["thin", "thick", "extra_thick"];
@@ -449,7 +455,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "weld": described("A weld symbol's welds, sizes and tail; a fillet on the arrow side when left out", "Weld symbols on drawing views"),
                 "height": number("Its letters' height, mm"),
                 "series": choice(&["baseline", "chain"], "Linear dimensions made at once: from the first pick to each other one (baseline) or from each to the next (chain)"),
-                "table": described("A hole table's or a parts list's settings (at: its place)", "Tables on drawing views"),
+                "table": described("A hole table's, a parts list's or a bend table's settings (at: its place)", "Tables on drawing views"),
                 "balloons": flag(false, "A parts list's balloons, one on each row's bodies the view shows"),
                 "points": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "A line's two ends, an arc's centre, start and end, sheet mm"},
                 "pen": choice(PEN_NAMES, "A line's or an arc's pen by its older name"),
@@ -484,13 +490,14 @@ fn drawings(name: &str) -> Option<Value> {
                 "line_offset": nullable("Its dimension line's offset, mm", "number"),
                 "text_offset": json!({"type": ["array", "null"], "items": {"type": "number"}, "description": "Its text's offset [x, y], mm; null sets it back"}),
                 "height": nullable("Its letters' height, mm (null: the drawing's)", "number"),
-                "table": described("A hole table's or a parts list's settings", "Tables on drawing views"),
+                "table": described("A hole table's, a parts list's or a bend table's settings", "Tables on drawing views"),
                 "points": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "A line's or an arc's points, as when it was added"},
                 "pen": choice(PEN_NAMES, "A line's or an arc's pen by its older name"),
                 "width": choice(PEN_WIDTHS, "A line's or an arc's width"),
                 "pattern": choice(PEN_PATTERNS, "A line's or an arc's pattern"),
                 "terminator": json!({"type": ["string", "null"], "enum": ["triangle", "dot", null], "description": "A datum label's terminator; null: by its pick"}),
-                "hidden": json!({"type": "boolean", "description": "An annotation on a view hidden on the sheet (kept, not drawn, exported or printed), or shown again"})
+                "hidden": json!({"type": "boolean", "description": "An annotation on a view hidden on the sheet (kept, not drawn, exported or printed), or shown again"}),
+                "color": json!({"type": ["string", "null"], "enum": ["red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "A dimension's, a hole callout's, a center mark's or a centerline's own color on the sheet and in the exported files; null: Auto, the sheet's ink"})
             },
             "required": ["drawing", "annotation"],
             "examples": [
@@ -581,6 +588,36 @@ fn drawings(name: &str) -> Option<Value> {
             },
             "required": ["drawing", "view"],
             "examples": [{"cmd": "edit_drawing_line", "drawing": "D1", "view": 1, "at": [110, 140], "of": "body", "width": "thick"}]
+        }),
+        "edit_drawing_hatch" => json!({
+            "description": "A section's hatching of a body or an occurrence on the sheet of a view (mitcad#3135): its angle, its spacing, or not sectioned (drawn whole, unhatched); the same in every view of the sheet. A field given as null goes back to the sheet's own; reset removes the choice. Not on a cut sheet.",
+            "properties": {
+                "drawing": drawing(),
+                "view": view(),
+                "at": p2("A point on the view: the body whose cut face (else edge) a click there picks"),
+                "of": choice(&["body", "component"], "What of the body picked at at: the body (the default) or its occurrence"),
+                "body": id("Instead of at: the body (F2.b0)"),
+                "occurrence": id("The occurrence path that places the body (O1/O4); alone, every body it places"),
+                "angle": {"type": ["integer", "null"], "enum": [45, 135, null], "description": "The hatch lines' direction, degrees; null: the sheet's own"},
+                "spacing": nullable("Between the hatch lines, paper mm, 0.5 to 20", "number"),
+                "sectioned": nullable("False: not sectioned, drawn whole; true: cut, also where its library says not", "boolean"),
+                "reset": flag(false, "The sheet's own hatching again: the choice removed")
+            },
+            "required": ["drawing", "view"],
+            "examples": [
+                {"cmd": "edit_drawing_hatch", "drawing": "D1", "view": 2, "body": "F6.b0", "sectioned": false},
+                {"cmd": "edit_drawing_hatch", "drawing": "D1", "view": 2, "at": [251.5, 118.0], "angle": 135, "spacing": 4}
+            ]
+        }),
+        "move_drawing_sheet" => json!({
+            "description": "Moves a sheet with its views and annotations to another place in its drawing (mitcad#3187); the other sheets keep their order around it. One undo step; the same place changes nothing. Result: drawing, sheet (its new place).",
+            "properties": {
+                "drawing": drawing(),
+                "sheet": sheet("The sheet moved, from 0"),
+                "to": sheet("Its new place, from 0: the place it has after the move")
+            },
+            "required": ["drawing", "sheet", "to"],
+            "examples": [{"cmd": "move_drawing_sheet", "drawing": "D1", "sheet": 2, "to": 0}]
         }),
         "edit_drawing_title_block" => json!({
             "description": "Sets a sheet's title block as the title block editor leaves it: its size, lines, fields and images, kept in the sheet's copy of its template, and whether the template draws its frame and its title block.",

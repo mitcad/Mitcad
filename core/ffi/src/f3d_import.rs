@@ -3576,6 +3576,13 @@ impl Document {
             // (mitcad#1937).
             upright: options.stack.is_empty(),
             document_name: options.document_name.clone(),
+            // Derives made in a design being imported around this one
+            // (mitcad#2966).
+            context_derives: prepared
+                .dump
+                .as_ref()
+                .map(|d| crate::f3d_references::context_derives(path, &prepared.label, options, d))
+                .unwrap_or_default(),
             learn: options
                 .learn
                 .clone()

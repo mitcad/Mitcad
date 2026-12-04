@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the active component's origin UI test (mitcad#3322; tools/ui-component-origin-test.sh): Root with A:1 (O1, C1), whose occurrence is turned 45 degrees about Z and moved 4 mm up, so that A's origin is at (0, 0, 4) and its XZ plane's normal is (-0.707107, 0.707107, 0) in the design. A is active; the Origin folder's light bulb is on. All geometry is synthetic."},
+  {"cmd": "create_component", "name": "A",
+   "transform": {"translation": [0, 0, 4], "rotation": {"axis": [0, 0, 1], "angle": 0.7853981633974483}}},
+  {"cmd": "set_origin_visible", "visible": true},
+  {"expect": {"query": {"query": "components"}, "result": {"active": "C1",
+    "occurrences": [{"uid": "O1", "path": "A:1"}]}}}
+]

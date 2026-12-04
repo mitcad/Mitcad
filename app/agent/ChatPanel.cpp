@@ -6,9 +6,12 @@
 #include <utility>
 
 #include <QAbstractButton>
+#include <QAction>
 #include <QClipboard>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDateTime>
+#include <QDialog>
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QEvent>
@@ -23,6 +26,9 @@
 #include <QLabel>
 #include <QLayout>
 #include <QLineEdit>
+#include <QListWidget>
+#include <QListWidgetItem>
+#include <QLocale>
 #include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -41,11 +47,13 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Dialogs.hpp"
 #include "../framework/EndFollower.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/Theme.hpp"
 #include "../mcp/ConnectAssistantDialog.hpp"
+#include "../platform/MacDialogs.hpp"
 #include "../platform/NativeDialogs.hpp"
 #include "../report/ReportCenter.hpp"
 #include "AccountCheck.hpp"
@@ -252,6 +260,11 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   auto* menu = new QMenu(m_more);
   menu->addAction(tr("New Conversation"), this, [this] { m_chat.newConversation(); });
   menu->addAction(tr("Clear History of This Design"), this, [this] { m_chat.clearHistory(false); });
+  // A conversation kept for a design that was moved before MitCad could
+  // follow it (mitcad#3206): a saved design, while the agent is idle.
+  QAction* attach = menu->addAction(tr("Attach Conversation…"), this, [this] { attachConversation(); });
+  attach->setObjectName(QStringLiteral("chatAttachConversation"));
+  connect(menu, &QMenu::aboutToShow, attach, [this, attach] { attach->setEnabled(m_chat.canAttach()); });
   menu->addSeparator();
   menu->addAction(tr("Chat Preferences…"), this, [this] { emit preferencesRequested(); });
   m_more->setMenu(menu);
@@ -1378,6 +1391,140 @@ void ChatPanel::updateState() {
     qInfo().noquote() << QStringLiteral("Chat panel: %1").arg(key);
   }
   emit contentChanged();
+}
+
+void ChatPanel::attachConversation() {
+  if (!m_chat.canAttach()) {
+    return;
+  }
+  const QList<ChatController::StoredConversation> stored = m_chat.storedConversations();
+  qInfo().noquote() << QStringLiteral("Chat attach: %1 stored conversations listed").arg(stored.size());
+  const QLocale locale;
+  // A stored time (ISO 8601, UTC) in the user's local time; the file's
+  // last change when the entries have none.
+  const auto when = [&locale](const QString& stamp, const QDateTime& fallback) {
+    QDateTime time = QDateTime::fromString(stamp, Qt::ISODate);
+    if (!time.isValid()) {
+      time = fallback;
+    }
+    return time.isValid() ? locale.toString(time.toLocalTime(), QLocale::ShortFormat) : QString();
+  };
+  const auto placeText = [](const ChatController::StoredConversation& conversation) {
+    const QString former = QDir::toNativeSeparators(conversation.formerPath);
+    if (conversation.place == QStringLiteral("moved")) {
+      return tr("Its design is no longer at %1.").arg(former);
+    }
+    if (conversation.place == QStringLiteral("unreachable")) {
+      return tr("Its design was at %1, a place that cannot be checked now.").arg(former);
+    }
+    if (conversation.place == QStringLiteral("changed")) {
+      return tr("Its design was at %1, where another file is now.").arg(former);
+    }
+    if (conversation.place == QStringLiteral("this")) {
+      return tr("Kept for this design under another path.");
+    }
+    if (conversation.place == QStringLiteral("detached")) {
+      return former.isEmpty() ? tr("Set aside by an earlier attach.")
+                              : tr("Set aside from %1 by an earlier attach.").arg(former);
+    }
+    return tr("Kept by an earlier MitCad, which did not record its design's place.");
+  };
+
+  QDialog dialog(this);
+  dialog.setObjectName(QStringLiteral("chatAttachDialog"));
+  dialog.setWindowTitle(tr("Attach Conversation"));
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* intro = new QLabel(stored.isEmpty()
+                               ? tr("No other conversations are kept on this computer.")
+                               : tr("Conversations kept on this computer whose design is not in its recorded place. "
+                                    "The one you attach becomes the conversation of this design."));
+  intro->setWordWrap(true);
+  layout->addWidget(intro);
+  auto* list = new QListWidget;
+  list->setObjectName(QStringLiteral("chatAttachList"));
+  list->setWordWrap(true);
+  list->setTextElideMode(Qt::ElideMiddle);
+  for (const ChatController::StoredConversation& conversation : stored) {
+    const QString last = when(conversation.last, conversation.written);
+    QString head = tr("%n message(s), last %1", nullptr, conversation.count).arg(last);
+    if (conversation.suggested) {
+      head = tr("May be this design's · %1").arg(head);
+    }
+    auto* item = new QListWidgetItem(head + QLatin1Char('\n') + placeText(conversation), list);
+    item->setData(Qt::UserRole, conversation.key);
+  }
+  list->setVisible(!stored.isEmpty());
+  layout->addWidget(list, 1);
+  auto* preview = new QLabel;
+  preview->setObjectName(QStringLiteral("chatAttachPreview"));
+  preview->setTextFormat(Qt::PlainText);
+  preview->setWordWrap(true);
+  preview->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  preview->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+  preview->setMinimumHeight(fontMetrics().lineSpacing() * 7);
+  preview->setVisible(!stored.isEmpty());
+  layout->addWidget(preview);
+  auto* buttons = new QDialogButtonBox;
+  QPushButton* attach = buttons->addButton(tr("&Attach"), QDialogButtonBox::AcceptRole);
+  attach->setObjectName(QStringLiteral("chatAttach"));
+  buttons->addButton(QDialogButtonBox::Cancel);
+  mac::styleDialogButtons(buttons, attach, true);
+  layout->addWidget(buttons);
+  connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  // The preview: when the conversation ran, and its first messages.
+  const auto showPreview = [&, list, preview, attach] {
+    const int row = list->currentRow();
+    attach->setEnabled(row >= 0 && row < stored.size());
+    if (row < 0 || row >= stored.size()) {
+      preview->clear();
+      return;
+    }
+    const ChatController::StoredConversation& conversation = stored[row];
+    QStringList lines;
+    lines << tr("From %1 to %2").arg(when(conversation.first, conversation.written),
+                                      when(conversation.last, conversation.written));
+    for (const QJsonObject& message : conversation.messages) {
+      const QString text = message.value(QStringLiteral("text")).toString();
+      lines << (message.value(QStringLiteral("role")).toString() == QStringLiteral("user") ? tr("You: %1")
+                                                                                            : tr("Agent: %1"))
+                   .arg(text);
+    }
+    if (conversation.count > conversation.messages.size()) {
+      lines << tr("%n more message(s).", nullptr, conversation.count - int(conversation.messages.size()));
+    }
+    preview->setText(lines.join(QLatin1Char('\n')));
+  };
+  connect(list, &QListWidget::currentRowChanged, &dialog, showPreview);
+  if (!stored.isEmpty()) {
+    list->setCurrentRow(0);
+  }
+  showPreview();
+  dialog.resize(qMax(dialog.sizeHint().width(), 480), qMax(dialog.sizeHint().height(), 420));
+  if (execDialog(&dialog) != QDialog::Accepted) {
+    qInfo().noquote() << QStringLiteral("Chat attach: canceled");
+    return;
+  }
+  const int row = list->currentRow();
+  if (row < 0 || row >= stored.size()) {
+    return;
+  }
+  // Never over the design's own conversation without a word: it is set
+  // aside, and the question says so.
+  if (m_chat.hasConversation() &&
+      sheetQuestion(this, tr("Attach Conversation"),
+                    tr("This design already has a conversation. It is set aside as a detached conversation, which "
+                       "Attach Conversation… lists, and the chosen one is shown instead. Attach it?"),
+                    QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
+    qInfo().noquote() << QStringLiteral("Chat attach: canceled, the design's own conversation kept");
+    return;
+  }
+  if (!m_chat.attachConversation(stored[row].key)) {
+    sheetCritical(this, tr("Attach Conversation"),
+                  tr("Could not attach the conversation: its file in MitCad's chat folder could not be moved."));
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Chat attach: a stored conversation attached (%1)").arg(stored[row].place);
 }
 
 } // namespace mitcad::agent

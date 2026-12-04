@@ -177,6 +177,41 @@ fn items_go_into_the_components_that_own_them() {
     assert!((origin[0] + 50.0).abs() < 1e-9, "{origin:?}");
 }
 
+/// Components of one name are distinct components (mitcad#3120): a
+/// product imported into the file can name all its parts alike. Each
+/// occurrence places the component its object id names, never another of
+/// the same name, and the items go into the one that owns them.
+#[test]
+fn components_of_one_name_stay_apart() {
+    let mut value: Value = serde_json::to_value(owned_dump(11, 11)).unwrap();
+    value["components"] = json!([
+        {"name": "Assembly", "is_root": true, "_f3d": {"object_id": 3}},
+        {"name": "Plate", "_f3d": {"object_id": 10}},
+        {"name": "Plate", "_f3d": {"object_id": 11}}]);
+    value["occurrences"] = json!([
+        {"component": "Plate", "_f3d": {"component_object": 10},
+         "transform": [[1.0, 0.0, 0.0, 5.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0],
+                       [0.0, 0.0, 0.0, 1.0]]},
+        {"component": "Plate", "_f3d": {"component_object": 11}}]);
+    let dump = Dump::from_json(&value.to_string()).unwrap();
+    let mut doc = Document::new(MockKernel::default());
+    let report = import_design(&mut doc, &dump, &mut NoGeometry, &Options::default());
+    let c = &report.components;
+    assert_eq!((c.components, c.occurrences), (2, 2), "{}", report.text());
+    let a = doc.assembly();
+    let (first, second) = (a.occurrences[0].component, a.occurrences[1].component);
+    assert_ne!(first, second);
+    assert!(
+        doc.features().all(|f| f.component == second),
+        "{}",
+        report.text()
+    );
+    assert!(doc.component_bodies(first).is_empty());
+    assert_eq!(report.items[1].outcome, Outcome::Parametric);
+    // The report counts the items by the components' names.
+    assert_eq!(c.items.get("Plate"), Some(&2));
+}
+
 /// [`owned_dump`] with Plate's occurrence stored `stored` cm along X and
 /// a captured position at timeline index `captured` putting it 20 cm
 /// along X; the extrusion is at index 1, or 2 after a captured position

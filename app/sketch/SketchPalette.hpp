@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QHash>
+#include <QPointer>
 #include <QStringList>
 #include <QWidget>
 
@@ -10,6 +11,7 @@ class QCheckBox;
 class QComboBox;
 class QDialogButtonBox;
 class QGridLayout;
+class QHBoxLayout;
 class QLabel;
 class QRadioButton;
 class QToolButton;
@@ -25,9 +27,11 @@ class PaletteWarnings;
 class SketchController;
 
 // The sketch palette, in the command panel's place while sketching:
-// the sketch's degrees of freedom, display and snap options, the user's
-// most used sketch tools (Create, mitcad#1027), the constraints, the
-// drawing tool's auto constraints and Finish Sketch.
+// the sketch's degrees of freedom, display and snap options, the sketch
+// tools grouped as the Sketch toolbar groups them (Create and Modify,
+// mitcad#1027, mitcad#3202), the constraints, the options of the tool
+// families' variants, the drawing tool's auto constraints and Finish
+// Sketch.
 class SketchPalette : public QWidget {
   Q_OBJECT
 
@@ -48,11 +52,15 @@ public:
   // Whether Project Again is offered beside it (mitcad#1303).
   bool projectAgainOffered() const { return m_projectAgainOffered; }
 
-  // The Create section (mitcad#1027): the tools chosen again from the
-  // Sketch tab's pins and the counts of the tools' starts
-  // (PaletteCreateTools), as the palette opens for a sketch; the buttons
-  // stay as they are until it opens again. Logged as "Palette create
-  // tools: line, rectangle, … (counts|defaults)".
+  // The Create and Modify sections (mitcad#1027, mitcad#3202), made again
+  // as the palette opens for a sketch: the Sketch toolbar's Create and
+  // Modify groups' own buttons, a family button (PaletteFamilyButton) for
+  // each submenu with a split button (Lines, Rectangles, Circles, Arcs),
+  // and beside them the tools chosen from the Sketch tab's pins and the
+  // counts of the tools' starts (planPaletteTools); the buttons stay as
+  // they are until it opens again. Logged as "Palette create tools: line,
+  // point, rectangle, … (counts|defaults)", a family by its layout
+  // default.
   void chooseCreateTools(const QStringList& pinned);
   const QStringList& createTools() const { return m_createIds; }
   // Finish Sketch, with Cancel Sketch beside it (mitcad#2225), out of the
@@ -68,6 +76,9 @@ public:
   // The Create section's candidates in the ribbon's order: Create, then
   // Modify, a submenu's commands together where its first one is.
   static QStringList createCandidates(const CommandRegistry& registry);
+  // The command a family button shows and starts ("Lines" ->
+  // "sketch.line_midpoint"), "" without that family's button.
+  QString familyVariant(const QString& family) const;
 
 signals:
   // The Auto constraint section was laid out shown: a scroll area around
@@ -107,6 +118,17 @@ private:
   // A section's command button: the action's icon, tooltip, shortcut and
   // checked state.
   QToolButton* commandButton(const QString& id, const QString& name) const;
+  // A command button's size, look and focus, set up for its section.
+  void setUpButton(QToolButton* button) const;
+  // A tool family's button (mitcad#3202): its variants' menu, the variant
+  // chosen (ToolVariants) or the layout's default.
+  QToolButton* familyButton(const QString& group, const QString& family, const QStringList& variants,
+                            const QString& primary);
+  // The family button shows the variant ToolVariants chose, else the
+  // layout's default; logged "Palette family Lines: line_midpoint".
+  void applyFamilyVariant(const QString& path);
+  // Remember variants and Share variants with toolbar show the options.
+  void refreshVariantOptions();
   // Floating: a command button's flat look with its checked state.
   void styleButton(QToolButton* button) const;
   // Logs the Create and Constraints buttons' places, their rows and
@@ -144,6 +166,8 @@ private:
   QCheckBox* m_comb = nullptr;   // Curvature comb, on Show profiles' row (mitcad#2520)
   QCheckBox* m_profiles = nullptr;
   QCheckBox* m_hideAbove = nullptr;
+  QCheckBox* m_hideBodies = nullptr; // Hide Bodies (mitcad#3236), below Hide Above Sketch
+  bool m_loggedHideBodies = false;   // its state last logged (UI tests)
   QCheckBox* m_spatial = nullptr; // 3D Sketch: converts the sketch (mitcad#1544)
   QComboBox* m_dimensionText = nullptr;
   QLabel* m_dimensionLabel = nullptr; // "Dimension text" before it
@@ -162,10 +186,29 @@ private:
   // (mitcad#1303).
   QAbstractButton* m_projectAgain = nullptr;
   bool m_projectAgainOffered = false;
-  // The Create section (mitcad#1027) and the constraints' buttons.
+  // The Create and Modify sections (mitcad#1027, mitcad#3202) and the
+  // constraints' buttons.
+  QWidget* m_createSection = nullptr;
+  QWidget* m_modifySection = nullptr;
+  QWidget* m_constraintSection = nullptr;
   QGridLayout* m_createGrid = nullptr;
+  QGridLayout* m_modifyGrid = nullptr;
   QStringList m_createIds;
-  QList<QToolButton*> m_createButtons;
+  QList<QToolButton*> m_createButtons; // both sections' buttons
+  QList<QToolButton*> m_modifyButtons; // the Modify section's, also in m_createButtons
+  // The tool families' buttons by their path ("SKETCH/CREATE/Lines"), with
+  // the layout's default and the variants.
+  struct Family {
+    QToolButton* button = nullptr;
+    QString primary;
+    QStringList variants;
+    QString shown;
+  };
+  QHash<QString, Family> m_families;
+  // Below the groups (mitcad#3202): Remember variants and Share variants
+  // with toolbar (ToolVariants).
+  QCheckBox* m_rememberVariants = nullptr;
+  QCheckBox* m_shareVariants = nullptr;
   QList<QToolButton*> m_constraintButtons;
   QToolButton* m_finish = nullptr; // Finish Sketch
   QAbstractButton* m_lookAt = nullptr; // Look At, logged for UI tests (mitcad#1060)
@@ -175,6 +218,20 @@ private:
   // (mitcad#2225, finishButtons).
   QToolButton* m_cancel = nullptr;
   QDialogButtonBox* m_finishButtons = nullptr;
+
+  // The symbol filter on Show constraints' row (mitcad#3239, GitHub
+  // mitcad/Mitcad#1104; PaletteSymbolFilter.cpp): Filter opens the list of
+  // the sketch's constraint symbol types, A to Z, with Select All, Deselect
+  // All and Projected geometry; OK applies the choices. While a filter is
+  // on the button reads Filtered and shows checked, and Remove Filter (×)
+  // beside it turns it off, its choices kept for the next Filter.
+  void addSymbolFilter(QHBoxLayout* row);
+  void openSymbolFilter();
+  void refreshSymbolFilter();
+  QToolButton* m_symbolFilter = nullptr;
+  QToolButton* m_symbolFilterClear = nullptr;
+  QPointer<QWidget> m_symbolFilterPopup;
+  QString m_loggedSymbolFilter; // the button's state last logged
 };
 
 // Finish Sketch and Cancel Sketch for a sketch palette (mitcad#2225), in

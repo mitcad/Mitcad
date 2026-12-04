@@ -46,6 +46,7 @@ struct SettingsRule {
 const SettingsRule kRules[] = {
     // Navigation and 3D mouse: Preferences › Navigation.
     {"view/navigationScheme", "navigation", PathKind::None},
+    {"view/navigationPreset", "navigation", PathKind::None}, // mitcad#3138
     {"view/navigation", "navigation", PathKind::None},
     {"view/navigationBindings", "navigation", PathKind::None},
     {"view/zoomToCursor", "navigation", PathKind::None},
@@ -62,6 +63,7 @@ const SettingsRule kRules[] = {
     {"view/orbitCenter", "navigation", PathKind::None},
     {"view/turnStep", "navigation", PathKind::None},
     {"view/keepZoomOnFaces", "navigation", PathKind::None},
+    {"view/turntableSpeed", "navigation", PathKind::None}, // View › Turntable (mitcad#3249)
 
     // Folders and programs on this machine (off by default).
     {"textures/folders", "folders", PathKind::Folders},
@@ -88,7 +90,10 @@ const SettingsRule kRules[] = {
     {"components/askActivate", "preferences", PathKind::None},
     {"view/showVersion", "preferences", PathKind::None},
     {"browser/consumeSketches", "preferences", PathKind::None},
+    {"browser/sketchButtons", "preferences", PathKind::None},     // mitcad#3199
+    {"browser/sketchButtonClick", "preferences", PathKind::None},
     {"extrude/startOperation", "preferences", PathKind::None},
+    {"panels/defaultDistance", "preferences", PathKind::None}, // mitcad#3245
     // Display.
     {"view/perspective", "preferences", PathKind::None},
     {"view/orthographicFaces", "preferences", PathKind::None}, // mitcad#2473
@@ -108,6 +113,7 @@ const SettingsRule kRules[] = {
     {"view/navigationBar", "preferences", PathKind::None},
     {"view/selectionColor", "preferences", PathKind::None},
     {"view/selectedLineWidth", "preferences", PathKind::None},
+    {"view/hoverColor", "preferences", PathKind::None}, // mitcad#3270
     {"view/menuBar", "preferences", PathKind::None},
     {"view/windowMenuBar", "preferences", PathKind::None},
     {"view/smallCircles", "preferences", PathKind::None},
@@ -125,6 +131,10 @@ const SettingsRule kRules[] = {
     {"browser/rowSpacing", "preferences", PathKind::None},    // mitcad#2513
     {"browser/highlightActiveComponent", "preferences", PathKind::None}, // mitcad#2618
     {"view/compactView", "preferences", PathKind::None},                // mitcad#3093
+    {"view/transparency", "preferences", PathKind::None},               // mitcad#3250
+    {"view/highContrastPointer", "preferences", PathKind::None},        // mitcad#3368
+    {"view/hiddenEdgeStyle", "preferences", PathKind::None},            // mitcad#3313
+    {"view/clickAddsToSelection", "preferences", PathKind::None},       // mitcad#3242
     // The View menu.
     {"view/style", "preferences", PathKind::None},
     {"view/componentColors", "preferences", PathKind::None},
@@ -170,6 +180,15 @@ const SettingsRule kRules[] = {
     {"sketch/showProfilesOnOpen", "preferences", PathKind::None},
     {"sketch/projectFaceOnCreate", "preferences", PathKind::None},
     {"sketch/hideUsedSketches", "preferences", PathKind::None},
+    {"sketch/fitOnEdit", "preferences", PathKind::None},
+    {"sketch/fitZoom", "preferences", PathKind::None},
+    {"sketch/circleDimension", "preferences", PathKind::None},
+    {"sketch/constrainedCustomStyle", "preferences", PathKind::None}, // mitcad#3201
+    {"sketch/constrainedColor", "preferences", PathKind::None},
+    {"sketch/constrainedLineWidth", "preferences", PathKind::None},
+    {"sketch/fadeBodies", "preferences", PathKind::None},
+    {"sketch/showViewportSize", "preferences", PathKind::None},
+    {"sketch/hidePlanesWhileSketching", "preferences", PathKind::None}, // mitcad#3315
     {"suppliers/region", "preferences", PathKind::None},
     {"suppliers/shops", "preferences", PathKind::None},
     {"assembly/jointComponent", "preferences", PathKind::None},
@@ -207,10 +226,16 @@ const SettingsRule kRules[] = {
     {"projects/panel", "layout", PathKind::None},
     {"drawings/panelWidth", "layout", PathKind::None},
     {"configuration/panelCollapsed", "layout", PathKind::None},
+    // The Projects panel shown or hidden in both layouts of Windows and
+    // Linux (mitcad#1990), and the Docked layout's panels: each known
+    // panel's side, place and visibility (mitcad#3258,
+    // DockLayoutTransfer.hpp).
+    {"projects/panelTopBar", "layout", PathKind::None},
+    {"dockLayout/", "layout", PathKind::None},
     // Not here: the window's place (mainWindow/, mitcad#1710) and the Docked
     // layout's kept dock arrangement (dockState/, mitcad#2070). They name
     // this machine's screens, and Qt warns against restoreState with data
-    // of unknown origin.
+    // of unknown origin: dockLayout/ is that arrangement without them.
 
     // Library sources (their folders checked on import).
     {"libraries/sources", "libraries", PathKind::LibrarySources},
@@ -226,12 +251,29 @@ const SettingsRule kRules[] = {
 // slicer's name and arguments stay with this machine's program.
 const char* const kSlicerCompanions[] = {"print/slicerName", "print/slicerArguments", "print/slicerArgumentsAfter"};
 
+// Rules added after files were written without them (mitcad#3258): a file
+// that has no key of such a rule leaves this machine's keys of it as they
+// are, rather than taking them back to their defaults with the rest of the
+// group. The Docked panels' arrangement is one whole: a file with any of it
+// replaces all of it.
+const char* const kKeptWhenAbsent[] = {"projects/panelTopBar", "dockLayout/"};
+
 bool matches(const char* rule, const QString& key) {
   const QLatin1String text(rule);
   if (text.endsWith(QLatin1Char('/')) || text.endsWith(QLatin1Char('.'))) {
     return key.startsWith(text) && key.size() > text.size();
   }
   return key == text;
+}
+
+// The rule of kKeptWhenAbsent `key` falls under; nullptr for none.
+const char* keptWhenAbsentRule(const QString& key) {
+  for (const char* rule : kKeptWhenAbsent) {
+    if (matches(rule, key)) {
+      return rule;
+    }
+  }
+  return nullptr;
 }
 
 const SettingsRule* ruleOf(const QString& key) {
@@ -569,13 +611,36 @@ SettingsImportPlan planSettingsImport(const SettingsFileContents& contents, cons
   for (const QString& key : std::as_const(keep)) {
     plan.write.remove(key);
   }
-  // The replaced groups' other settings here go back to their defaults.
-  for (const QString& key : current.allKeys()) {
-    if (plan.groups.contains(settingsGroupOf(key)) && !plan.write.contains(key) && !keep.contains(key)) {
-      plan.remove << key;
+  // The rules added later that the file has keys of (an older file has
+  // none: this machine's stay).
+  QList<const char*> inFile;
+  for (auto it = contents.values.cbegin(); it != contents.values.cend(); ++it) {
+    const char* rule = keptWhenAbsentRule(it.key());
+    if (rule != nullptr && plan.groups.contains(settingsGroupOf(it.key())) && !inFile.contains(rule)) {
+      inFile << rule;
     }
   }
+  // The replaced groups' other settings here go back to their defaults.
+  for (const QString& key : current.allKeys()) {
+    if (!plan.groups.contains(settingsGroupOf(key)) || plan.write.contains(key) || keep.contains(key)) {
+      continue;
+    }
+    const char* rule = keptWhenAbsentRule(key);
+    if (rule != nullptr && !inFile.contains(rule)) {
+      continue;
+    }
+    plan.remove << key;
+  }
   return plan;
+}
+
+bool settingsImportCarriesDockLayout(const SettingsImportPlan& plan) {
+  for (auto it = plan.write.cbegin(); it != plan.write.cend(); ++it) {
+    if (it.key().startsWith(QLatin1String(kDockLayoutPrefix))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 void applySettingsImport(QSettings& to, const SettingsImportPlan& plan) {
@@ -584,6 +649,11 @@ void applySettingsImport(QSettings& to, const SettingsImportPlan& plan) {
   }
   for (auto it = plan.write.cbegin(); it != plan.write.cend(); ++it) {
     to.setValue(it.key(), it.value());
+  }
+  // The Docked panels' arrangement taken by the next start's first window,
+  // in place of the one kept at quit (DockLayoutTransfer.hpp).
+  if (settingsImportCarriesDockLayout(plan)) {
+    to.setValue(QLatin1String(kDockLayoutImportedKey), true);
   }
   to.sync();
 }

@@ -240,7 +240,10 @@ impl SketchEdit<'_> {
     /// other curve uses; constraints and dimensions on deleted entities go
     /// too. A pattern's copy deleted leaves its instance out of the
     /// pattern, the rest of that instance plain sketch geometry
-    /// ([`SketchEdit::skip_deleted_copies`], mitcad#2007).
+    /// ([`SketchEdit::skip_deleted_copies`], mitcad#2007). A deleted
+    /// projected point that a curve of the sketch's own still uses becomes
+    /// an ordinary point of that curve instead (mitcad#3182,
+    /// [`SketchEdit::projected_points_kept`]).
     pub fn remove(&mut self, items: &[Item]) -> Result<(), String> {
         let mut entities = BTreeSet::new();
         let mut texts = BTreeSet::new();
@@ -283,6 +286,19 @@ impl SketchEdit<'_> {
         }
         // A block instance goes whole (mitcad#2110).
         self.whole_instances(&mut entities);
+        // A deleted projected point that a curve of the sketch's own uses
+        // as its end or centre stays as an ordinary point of that curve
+        // (mitcad#3182): only its projection goes, with the projected
+        // curves on it.
+        let unprojected = self.projected_points_kept(&entities);
+        for p in &unprojected {
+            entities.remove(p);
+            for e in &self.def.entities {
+                if !e.is_point() && self.projected(e.id) && e.kind.points().contains(p) {
+                    entities.insert(e.id);
+                }
+            }
+        }
         // Curves on deleted points, then points only deleted curves used.
         for e in &self.def.entities {
             if e.kind.points().iter().any(|p| entities.contains(p)) {
@@ -323,6 +339,7 @@ impl SketchEdit<'_> {
         // which does not make it again (mitcad#2007).
         self.skip_deleted_copies(&entities);
         self.drop_entities(&entities);
+        self.unproject_points(&unprojected);
         self.def.texts.retain(|t| !texts.contains(&t.id));
         // Their text parameters' links go with them (mitcad#664).
         self.def.text_values.retain(|v| !texts.contains(&v.text));
@@ -646,6 +663,9 @@ impl SketchEdit<'_> {
         let param = resolved.param;
         self.def.dimensions[i].value = Some(param);
         self.def.dimensions[i].reference = None;
+        // A value of its own: no factor of a radius and diameter switch to
+        // take off (mitcad#3213).
+        self.def.dimensions[i].switched = false;
         Ok(())
     }
 
@@ -664,6 +684,7 @@ impl SketchEdit<'_> {
             let own = d.value.filter(|id| self.params.owner(*id) == Some(owner));
             d.reference = own;
             d.value = None;
+            d.switched = false;
             if let Some(id) = own {
                 self.params.set_kind(id, ParamKind::Reference);
                 let comment = self.params.get(id).map(|p| p.comment().to_owned());
@@ -1163,7 +1184,8 @@ impl SketchEdit<'_> {
             .collect();
         let inside = |r: &Ref| match r {
             Ref::Point(p) => moved.contains(p),
-            Ref::Curve(c) => curves.contains(c),
+            // A midpoint moves with its curve (mitcad#3356).
+            Ref::Curve(c) | Ref::Mid(c) => curves.contains(c),
         };
         // Horizontal and vertical lines (true: horizontal) and the other
         // directional constraints, by an angle that is no quarter turn.
@@ -1672,12 +1694,12 @@ impl SketchEdit<'_> {
                     .entity(cut.curve)
                     .is_some_and(|e| e.kind.points().contains(&q));
                 let held = self.def.constraints.iter().any(|c| {
-                    matches!(c.kind, ConstraintKind::Coincident { point, entity: Ref::Curve(on) }
+                    matches!(c.kind, ConstraintKind::Coincident { point: Ref::Point(point), entity: Ref::Curve(on) }
                         if point == q && on == cut.curve)
                 });
                 if !of_crossing && !held && self.computing_offset(cut.curve).is_none() {
                     self.add_constraint(ConstraintKind::Coincident {
-                        point: q,
+                        point: Ref::Point(q),
                         entity: Ref::Curve(cut.curve),
                     });
                 }
@@ -1687,7 +1709,7 @@ impl SketchEdit<'_> {
                 let p = self.add_point(solved.points.get(&q).copied().unwrap_or(at));
                 if self.computing_offset(q).is_none() {
                     self.add_constraint(ConstraintKind::Coincident {
-                        point: p,
+                        point: Ref::Point(p),
                         entity: Ref::Point(q),
                     });
                 }
@@ -1706,7 +1728,7 @@ impl SketchEdit<'_> {
             .constraints
             .iter()
             .filter(|c| {
-                matches!(c.kind, ConstraintKind::Coincident { point, entity: Ref::Curve(curve) }
+                matches!(c.kind, ConstraintKind::Coincident { point: Ref::Point(point), entity: Ref::Curve(curve) }
                     if joined.contains(&point) && curves.contains(&curve))
             })
             .map(|c| c.id)
@@ -1873,7 +1895,7 @@ impl SketchEdit<'_> {
     fn point_on(&mut self, at: P2, on: EntityUid) -> EntityUid {
         let p = self.add_point(at);
         self.add_constraint(ConstraintKind::Coincident {
-            point: p,
+            point: Ref::Point(p),
             entity: Ref::Curve(on),
         });
         p
@@ -1970,15 +1992,15 @@ impl SketchEdit<'_> {
             .filter(|d| {
                 matches!(d.kind, DimensionKind::Length { line } if line == curve && d.active)
                     || matches!(d.kind, DimensionKind::ArcLength { arc } if arc == curve)
+                    || matches!(d.kind, DimensionKind::ArcAngle { arc } if arc == curve)
             })
             .map(|d| d.id)
             .chain(
                 self.def
                     .constraints
                     .iter()
-                    .filter(|c| {
-                        matches!(c.kind, ConstraintKind::Midpoint { curve: m, .. } if m == curve)
-                    })
+                    // Constraints on its midpoint too (mitcad#3356).
+                    .filter(|c| c.kind.holds_middle_of(curve))
                     .map(|c| c.id),
             )
             .collect();
@@ -2179,12 +2201,17 @@ impl SketchEdit<'_> {
                     return Err("not a spline".to_owned());
                 };
                 // A closed spline's piece may run across its seam
-                // (mitcad#783).
+                // (mitcad#783). One empty once its ends snap to the knots
+                // is refused, the sketch left as it was (mitcad#3402).
                 let piece = if t1 < t0 {
                     n.piece_around(t0, t1)
                 } else {
                     n.piece(t0, t1)
-                };
+                }
+                .ok_or_else(|| {
+                    let curve = format!("c{}", id.0);
+                    crate::said("a piece of no length", format!("{curve} has no length"))
+                })?;
                 // A closed spline has no ends: both are given.
                 let old = kind.ends();
                 let last = piece.control.len() - 1;
@@ -2435,7 +2462,7 @@ impl SketchEdit<'_> {
             };
             if let Some(entity) = on {
                 self.add_constraint(ConstraintKind::Coincident {
-                    point: moved,
+                    point: Ref::Point(moved),
                     entity,
                 });
             }
@@ -2454,7 +2481,7 @@ impl SketchEdit<'_> {
                 let p = self.add_point(point);
                 if self.computing_offset(q).is_none() {
                     self.add_constraint(ConstraintKind::Coincident {
-                        point: p,
+                        point: Ref::Point(p),
                         entity: Ref::Point(q),
                     });
                 }
@@ -2540,7 +2567,7 @@ impl SketchEdit<'_> {
         };
         for line in [a, b] {
             self.add_constraint(ConstraintKind::Coincident {
-                point: p,
+                point: Ref::Point(p),
                 entity: Ref::Curve(line),
             });
             let far = match self.def.entity(line).map(|e| &e.kind) {
@@ -2586,8 +2613,9 @@ impl SketchEdit<'_> {
     /// Rounds the corner of two lines with an arc of `radius` tangent to
     /// both (sketch Fillet), dimensioned by its radius. The corner
     /// stays as a point on both lines, as in [`SketchEdit::chamfer`].
-    /// A pair with a circular arc or conic is rounded at the point where
-    /// the curves end together (mitcad#1192, mitcad#2255).
+    /// A pair with a circular arc, conic or elliptical arc is rounded at
+    /// the point where the curves end together (mitcad#1192, mitcad#2255,
+    /// mitcad#3233).
     pub fn fillet(
         &mut self,
         a: EntityUid,
@@ -2735,8 +2763,9 @@ impl SketchEdit<'_> {
             .is_some_and(|e| matches!(e.kind, EntityKind::Conic { .. }))
     }
 
-    /// The ends of a curve whose corners Sketch Fillet rounds: a line or a
-    /// circular arc (mitcad#1192) or a conic (mitcad#2255).
+    /// The ends of a curve whose corners Sketch Fillet rounds: a line, a
+    /// circular arc (mitcad#1192), a conic (mitcad#2255) or an elliptical
+    /// arc (mitcad#3233).
     fn fillet_ends(&self, id: EntityUid) -> Result<(EntityUid, EntityUid), String> {
         match &self.curve(id)?.kind {
             kind if can_fillet(kind) => Ok(kind.ends().expect("open curve")),
@@ -2789,11 +2818,11 @@ impl SketchEdit<'_> {
                 c.active
                     && match c.kind {
                         ConstraintKind::Coincident {
-                            point,
+                            point: Ref::Point(point),
                             entity: Ref::Point(other),
                         } => (point == p && other == q) || (point == q && other == p),
                         ConstraintKind::Coincident {
-                            point,
+                            point: Ref::Point(point),
                             entity: Ref::Curve(on),
                         } => (point == p && on == y) || (point == q && on == x),
                         _ => false,
@@ -2927,6 +2956,34 @@ impl SketchEdit<'_> {
                         end: self.at(end)?,
                         rho,
                     },
+                })
+            }
+            // On its ellipse, as the solve has it (mitcad#3233).
+            EntityKind::EllipticalArc {
+                center,
+                major,
+                minor_radius,
+                start,
+                end,
+            } => {
+                if at != start && at != end {
+                    return Err(not_an_end());
+                }
+                let (c, axis) = (self.at(center)?, sub(self.at(major)?, self.at(center)?));
+                let (a, u) = (norm(axis), unit(axis));
+                let param = |p: P2| {
+                    let d = sub(p, c);
+                    (dot(d, perp(u)) / minor_radius).atan2(dot(d, u) / a)
+                };
+                let t0 = param(self.at(start)?);
+                Ok(Leg::Ellipse {
+                    center: c,
+                    major: a,
+                    minor: minor_radius,
+                    rotation: axis[1].atan2(axis[0]),
+                    start: t0,
+                    end: super::geometry::angle_after(t0, param(self.at(end)?)),
+                    from_start: at == start,
                 })
             }
             ref other => Err(not_filleted(curve, other)),
@@ -3317,6 +3374,8 @@ impl SketchEdit<'_> {
     /// centre and radius (and their constraints and dimensions), and its
     /// arc length dimension and the midpoints on it, which measured the
     /// piece cut off, go. A conic keeps the exact piece beyond the join.
+    /// An elliptical arc keeps its centre, major point and minor radius and
+    /// ends at the join, tangent there (mitcad#3233).
     /// The original corner stays on the underlying lines and circles.
     fn fillet_curves(
         &mut self,
@@ -3362,7 +3421,7 @@ impl SketchEdit<'_> {
                 self.reshape(curve, &piece.curve(), lo, hi, start, finish)?;
                 self.drop_replaced_tangents(curve, old);
                 self.add_constraint(ConstraintKind::Coincident {
-                    point: end,
+                    point: Ref::Point(end),
                     entity: Ref::Point(join),
                 });
                 self.add_constraint(ConstraintKind::Tangent {
@@ -3371,8 +3430,15 @@ impl SketchEdit<'_> {
                     at: Some(join),
                 });
             } else {
+                // An elliptical arc ends at the join, where the solve holds
+                // the arc tangent to it (mitcad#3233); its ellipse stays.
                 self.move_end(curve, old, join);
-                self.add_constraint(ConstraintKind::tangent(curve, arc));
+                let elliptical = matches!(leg, Leg::Ellipse { .. });
+                self.add_constraint(ConstraintKind::Tangent {
+                    a: curve,
+                    b: arc,
+                    at: elliptical.then_some(join),
+                });
                 sharp.push((curve, old, join));
             }
             if !self.is_line(curve) {
@@ -3386,7 +3452,7 @@ impl SketchEdit<'_> {
                 .iter()
                 .filter_map(|c| match c.kind {
                     ConstraintKind::Coincident {
-                        point,
+                        point: Ref::Point(point),
                         entity: Ref::Curve(curve),
                     } if (curve == a || curve == b)
                         && self.is_conic(curve)
@@ -3434,7 +3500,7 @@ impl SketchEdit<'_> {
     fn keep_shared_corner(&mut self, curves: &[(EntityUid, EntityUid, EntityUid)]) {
         for &(curve, p, new_end) in curves {
             self.add_constraint(ConstraintKind::Coincident {
-                point: p,
+                point: Ref::Point(p),
                 entity: Ref::Curve(curve),
             });
             let far = match self.def.entity(curve).map(|e| &e.kind) {
@@ -3584,6 +3650,12 @@ impl SketchEdit<'_> {
     /// at a corner the chain turns away from the offset at, an arc about the
     /// source's corner joins them, its radius the distance, tangent to both
     /// (see [`super::offset::SketchOffset::round`]).
+    ///
+    /// An offset outward around a whole closed loop of the face's outline
+    /// that the sketch got when it was made makes that loop bound profiles
+    /// ([`SketchEdit::set_profile_boundary`], mitcad#3184): the band between
+    /// the loop and its offset is a profile, its inner boundary still
+    /// linked to the face.
     pub fn offset_cornered(
         &mut self,
         curves: &[EntityUid],
@@ -3598,7 +3670,96 @@ impl SketchEdit<'_> {
             ValueInput::Name(text) if d < 0.0 => ValueInput::Name(format!("-({text})")),
             other => other.clone(),
         };
-        self.offset_with(curves, &magnitude, d, round)
+        let band = self.automatic_loop_offset_outward(curves, d);
+        let made = self.offset_with(curves, &magnitude, d, round)?;
+        if let Some(source) = band {
+            self.set_profile_boundary(&source, true)?;
+        }
+        Ok(made)
+    }
+
+    /// [`SketchEdit::offset_cornered`] to both sides of the chain at once
+    /// (mitcad#3215, Offset's Direction): the offset by `distance` (its
+    /// sign picks its side, as there) and one on the other side by
+    /// `distance2` (Two Sides: a distance of its own, above zero) or, with
+    /// None (Symmetric), by the first one's parameter, so that the two keep
+    /// one distance. The two records name each other
+    /// ([`super::offset::SketchOffset::pair`]); otherwise each is made,
+    /// kept and made again as an offset of its own, with the same chain and
+    /// corners. A side that cannot be made fails the whole, its message
+    /// saying which side. The two offsets' ids, and the curves of both.
+    pub fn offset_both_sides(
+        &mut self,
+        curves: &[EntityUid],
+        distance: &ValueInput,
+        distance2: Option<&ValueInput>,
+        round: bool,
+    ) -> Result<([ConstraintUid; 2], Vec<EntityUid>), String> {
+        let first = |e: String| super::offset::on_side(false, e);
+        let second = |e: String| super::offset::on_side(true, e);
+        let (one, mut made) = self
+            .offset_cornered(curves, distance, round)
+            .map_err(first)?;
+        let d = self.value_of(distance, crate::expr::Unit::MM)?;
+        let param = self
+            .def
+            .offsets
+            .iter()
+            .find(|o| o.id == one)
+            .map(|o| o.distance)
+            .ok_or("the offset was not made")?;
+        let (magnitude, d2) = match distance2 {
+            Some(v) => {
+                let d2 = self.value_of(v, crate::expr::Unit::MM).map_err(second)?;
+                if !(d2.is_finite() && d2 > 0.0) {
+                    return Err(second("the offset distance must be above zero".to_owned()));
+                }
+                (v.clone(), d2)
+            }
+            None => (ValueInput::Name(self.params.name(param)), d.abs()),
+        };
+        // The other side: the first one's sign turned.
+        let signed = if d < 0.0 { d2 } else { -d2 };
+        let band = self.automatic_loop_offset_outward(curves, signed);
+        let (two, more) = self
+            .offset_with(curves, &magnitude, signed, round)
+            .map_err(second)?;
+        if let Some(source) = band {
+            self.set_profile_boundary(&source, true)?;
+        }
+        for (i, k) in [(one, two), (two, one)] {
+            if let Some(o) = self.def.offsets.iter_mut().find(|o| o.id == i) {
+                o.pair = Some(k);
+                o.symmetric = distance2.is_none();
+            }
+        }
+        made.extend(more);
+        Ok(([one, two], made))
+    }
+
+    /// The curves of the loop an offset of `curves` by `d` runs outward
+    /// around (mitcad#3184): every curve of the chain a curve of the
+    /// automatic face outline, the chain closed, the offset outside it.
+    /// None otherwise, also when the chain is not found (the offset says
+    /// why).
+    fn automatic_loop_offset_outward(
+        &self,
+        curves: &[EntityUid],
+        d: f64,
+    ) -> Option<Vec<EntityUid>> {
+        if curves.is_empty() || !curves.iter().all(|c| self.automatic_outline_curve(*c)) {
+            return None;
+        }
+        let solved = self.offset_solve().ok()?;
+        let chain = self.chain(curves, &solved).ok()?;
+        if !chain
+            .curves
+            .iter()
+            .all(|(c, _)| self.automatic_outline_curve(*c))
+        {
+            return None;
+        }
+        super::boundary::outward_loop(&chain.curves, chain.closed, &solved, d)
     }
 
     /// An offset by `d` (signed, now) whose parameter `distance` gives (its
@@ -3880,7 +4041,7 @@ impl SketchEdit<'_> {
                     self.push(line);
                     let c = self.center_of(original)?;
                     self.add_constraint(ConstraintKind::Coincident {
-                        point: c,
+                        point: Ref::Point(c),
                         entity: Ref::Curve(across),
                     });
                     self.add_dimension(
@@ -3932,6 +4093,8 @@ impl SketchEdit<'_> {
             derived: false,
             round,
             shifts: Vec::new(),
+            pair: None,
+            symmetric: false,
             point_aliases: self.offset_point_aliases.clone(),
         });
         // The offset's id first in the result, before its own constraints.
@@ -4455,7 +4618,10 @@ type FilletTake = (EntityUid, f64, f64);
 fn can_fillet(kind: &EntityKind) -> bool {
     matches!(
         kind,
-        EntityKind::Line { .. } | EntityKind::Arc { .. } | EntityKind::Conic { .. }
+        EntityKind::Line { .. }
+            | EntityKind::Arc { .. }
+            | EntityKind::Conic { .. }
+            | EntityKind::EllipticalArc { .. }
     )
 }
 
@@ -4469,7 +4635,7 @@ fn conic_fillet_does_not_fit(radius: f64) -> String {
 /// Why Sketch Fillet does not round a corner of a curve.
 fn not_filleted(id: EntityUid, kind: &EntityKind) -> String {
     format!(
-        "c{} is a {}: Sketch Fillet rounds corners of lines, circular arcs and conics",
+        "c{} is a {}: Sketch Fillet rounds corners of lines, circular arcs, elliptical arcs and conics",
         id.0,
         kind.type_name()
     )
@@ -4656,8 +4822,9 @@ pub(super) fn remap(kind: &mut ConstraintKind, copies: &BTreeMap<EntityUid, Enti
             *u = *c;
         }
     };
+    // A midpoint is its curve's copy's (mitcad#3356).
     let mr = |r: &mut Ref| match r {
-        Ref::Point(u) | Ref::Curve(u) => {
+        Ref::Point(u) | Ref::Curve(u) | Ref::Mid(u) => {
             if let Some(c) = copies.get(u) {
                 *u = *c;
             }
@@ -4666,13 +4833,15 @@ pub(super) fn remap(kind: &mut ConstraintKind, copies: &BTreeMap<EntityUid, Enti
     use ConstraintKind as K;
     match kind {
         K::Coincident { point, entity } => {
-            m(point);
+            mr(point);
             mr(entity);
         }
         K::Horizontal { line } | K::Vertical { line } => m(line),
-        K::HorizontalPoints { a, b }
-        | K::VerticalPoints { a, b }
-        | K::Parallel { a, b }
+        K::HorizontalPoints { a, b } | K::VerticalPoints { a, b } => {
+            mr(a);
+            mr(b);
+        }
+        K::Parallel { a, b }
         | K::Perpendicular { a, b }
         | K::Collinear { a, b }
         | K::Equal { a, b }

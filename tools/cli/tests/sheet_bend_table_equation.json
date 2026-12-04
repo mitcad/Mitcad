@@ -1,0 +1,52 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. Bend tables and unfold equations as allowance methods (mitcad#3122): the U-shaped box side of sheet_process_allowances, a contour (0,30)-(0,0)-(60,0)-(60,30) on XY, 40 wide, t=2, r=0.5, two folds of 90 degrees whose straights add up to 118. Each method's flat pattern has the area 40 (118 + 2 A) for the allowance A of one fold. First the K-factor 0.44: A = pi/2 (0.5 + 0.88), area 4893.415914478156."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":0.5,"allowance":{"type":"k_factor","k":0.44},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[0,30],"end":[0,0]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":"p3","end":[60,0]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":"p5","end":[60,30]},
+  {"cmd":"add_feature","def":{"type":"sheet_contour","rules":"F1","sketch":"F2","curves":["c1","c4","c6"],"width":40}},
+  {"expect":{"feature":"F3","status":"ok","bodies":1}},
+  {"cmd":"set_flat_pattern","body":"F3.b0"},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":4893.415914478156}}},
+
+  {"comment":"An unfold equation equal to the K-factor formula (the angle times the neutral radius, an arc) gives the same flat pattern."},
+  {"cmd":"edit_feature","uid":"F1","def":{"type":"sheet_rules","thickness":2,"bend_radius":0.5,"allowance":{"type":"equation","expression":"angle * (radius + 0.44 * thickness)"},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"expect":{"feature":"F1","status":"ok"}},
+  {"expect":{"feature":"F3","status":"ok","bodies":1}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":4893.415914478156}}},
+  {"expect":{"query":{"query":"sheet_bodies"},"result":[{"allowance":"equation"}]}},
+
+  {"comment":"A bend table whose row matches the fold (2 mm, radius 0.5 mm, 90 degrees) gives that row's allowance 2.5 exactly: area 40 (118 + 5) = 4920."},
+  {"cmd":"edit_feature","uid":"F1","def":{"type":"sheet_rules","thickness":2,"bend_radius":0.5,"allowance":{"type":"bend_table","rows":[{"thickness":2,"radius":0.5,"angle_deg":45,"value":1.3},{"thickness":2,"radius":0.5,"angle_deg":90,"value":2.5},{"thickness":2,"radius":0.5,"angle_deg":135,"value":3.6},{"thickness":2,"radius":1,"angle_deg":90,"value":3.1}]},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"expect":{"feature":"F1","status":"ok"}},
+  {"expect":{"feature":"F3","status":"ok","bodies":1}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":4920}}},
+  {"expect":{"query":{"query":"sheet_bodies"},"result":[{"allowance":"bend_table"}]}},
+
+  {"comment":"Between rows, linear: 1 mm gives 2.0 at 90 degrees (1.6 at 60, 2.4 at 120), 3 mm gives 2.8 (2.4, 3.2); 2 mm halfway: 2.4, area 40 (118 + 4.8) = 4912."},
+  {"cmd":"edit_feature","uid":"F1","def":{"type":"sheet_rules","thickness":2,"bend_radius":0.5,"allowance":{"type":"bend_table","rows":[{"thickness":1,"radius":0.5,"angle_deg":60,"value":1.6},{"thickness":1,"radius":0.5,"angle_deg":120,"value":2.4},{"thickness":3,"radius":0.5,"angle_deg":60,"value":2.4},{"thickness":3,"radius":0.5,"angle_deg":120,"value":3.2}]},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"expect":{"feature":"F3","status":"ok","bodies":1}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":4912}}},
+
+  {"comment":"A table of deductions: 1.5 at the fold gives 2 (0.5 + 2) tan 45 - 1.5 = 3.5, area 40 (118 + 7) = 5000, as the measured deduction per 90 degrees does."},
+  {"cmd":"edit_feature","uid":"F1","def":{"type":"sheet_rules","thickness":2,"bend_radius":0.5,"allowance":{"type":"bend_table","values":"deduction","rows":[{"thickness":2,"radius":0.5,"angle_deg":90,"value":1.5},{"thickness":2,"radius":0.5,"angle_deg":120,"value":2.0}]},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"expect":{"feature":"F3","status":"ok","bodies":1}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":5000}}},
+
+  {"comment":"The shipped steel table (preset), its rows copied into the rules: at 2 mm and 0.5 mm, k = 0.65 + 0.5 lg(0.25), A = pi/2 (0.5 + k) = 1.334 to three decimals, area 40 (118 + 2.668) = 4826.72."},
+  {"cmd":"edit_feature","uid":"F1","def":{"type":"sheet_rules","thickness":2,"bend_radius":0.5,"allowance":{"type":"bend_table","preset":"steel"},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"expect":{"feature":"F3","status":"ok","bodies":1}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":4826.72}}},
+  {"expect":{"query":{"query":"sheet_bend_table","rules":"F1"},"result":{"values":"allowance","preset":"steel"}}},
+
+  {"comment":"A fold outside the table (its radii for 2 mm run from 1 to 4 mm) is refused in words on the rules and on the sheet the fold makes."},
+  {"cmd":"edit_feature","uid":"F1","def":{"type":"sheet_rules","thickness":2,"bend_radius":0.5,"allowance":{"type":"bend_table","rows":[{"thickness":2,"radius":1,"angle_deg":90,"value":3.1},{"thickness":2,"radius":4,"angle_deg":90,"value":7.8}]},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"expect":{"feature":"F1","status":"warning","error_contains":"the bend table does not reach a fold of 2 mm sheet with an inside radius of 0.5 mm bent 90°: its inside radii for 2 mm sheet run from 1 to 4 mm"}},
+  {"expect":{"feature":"F3","status":"error","error_contains":"the bend table does not reach a fold of 2 mm sheet with an inside radius of 0.5 mm bent 90°"}},
+
+  {"comment":"Back to the K-factor: the first flat pattern again."},
+  {"cmd":"edit_feature","uid":"F1","def":{"type":"sheet_rules","thickness":2,"bend_radius":0.5,"allowance":{"type":"k_factor","k":0.44},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"expect":{"feature":"F3","status":"ok","bodies":1}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":4893.415914478156}}}
+]

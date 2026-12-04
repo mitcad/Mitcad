@@ -47,6 +47,7 @@
 #include <gp_Vec.hxx>
 
 #include "../OcctViewer.hpp"
+#include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/NoticeLevel.hpp"
@@ -1814,7 +1815,8 @@ void FlexEditController::showMenu(const QString& id, const QPoint& globalPositio
     resetTwist->setEnabled(std::abs(node->twist) > 1e-9);
   }
   log(QStringLiteral("Flex node menu: %1").arg(id));
-  const QAction* chosen = menu.exec(globalPosition);
+  // The shared presenter: it closes with its design (mitcad#3341).
+  const QAction* chosen = execMenu(&menu, globalPosition);
   if (chosen == nullptr || !isActive() || m_item.node(id) == nullptr) {
     return;
   }

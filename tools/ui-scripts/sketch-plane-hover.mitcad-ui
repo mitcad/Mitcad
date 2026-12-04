@@ -1,0 +1,149 @@
+# SPDX-License-Identifier: MIT
+# Create Sketch marks the plane a click would take under the pointer
+# (mitcad#3231, GitHub mitcad/Mitcad#820) on sketch-plane-hover.json:
+# Box1 (F1.b0) from (30, 30, -10) to (50, 50, 10), which XY runs through,
+# and Sphere1 (F2.b0), 16 mm across about (30, 0, 30), which XZ runs
+# through. The mark is logged as "View plane hover cue: plane xy" and
+# "View plane hover cue: none"; what a click would take as "Create Sketch
+# hover: ...".
+#   1. Size Screen and the Corner style (a fresh profile's defaults, as
+#      reported): Create Sketch with nothing selected; the pointer over XY,
+#      YZ and XZ marks each in turn, the mark moving with it; a click where
+#      XZ is marked starts the sketch on XZ, and the mark goes with the
+#      pick.
+#   2. Preferences: Model, 60 mm, so that the planes reach the bodies; the
+#      isometric view. The pointer over each plane marks it in the view's
+#      own frame: a point of the plane is drawn nearer the hover's colour
+#      than while another plane was hovered (points that the other plane's
+#      mark does not cover from the isometric corner).
+#   3. The pointer over a face of the box: the face is what a click takes,
+#      no plane is marked. Over the ball, where XZ runs through it: nothing
+#      is hovered or marked, and a click gives the ball's refusal; the pick
+#      goes on. XY marked again, Esc: the pick and the mark end.
+#   4. Preferences: Screen again, as the next layout's run starts.
+# Run by tools/ui-sketch-plane-hover-test.sh (Linux, Floating and Docked).
+wait-idle
+expect-ever '^Origin planes: screen size, corner style$'
+command view.iso
+command view.fit
+wait-idle
+
+# 1. Size Screen, the Corner style.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+sleep 500
+expect-ever '^Datum xy at '
+expect-ever '^Datum xz at '
+expect-ever '^Datum yz at '
+mark
+hover-logged '^Datum xy at '
+wait-log '^Create Sketch hover: plane xy$' 20
+wait-log '^View plane hover cue: plane xy$' 20
+mark
+hover-logged '^Datum yz at '
+wait-log '^Create Sketch hover: plane yz$' 20
+wait-log '^View plane hover cue: plane yz$' 20
+mark
+hover-logged '^Datum xz at '
+wait-log '^Create Sketch hover: plane xz$' 20
+wait-log '^View plane hover cue: plane xz$' 20
+mark
+click-logged '^Datum xz at '
+wait-log 'Sketch started on xz' 20
+wait-log '^View plane hover cue: none$' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 2. Model size, 60 mm: the planes reach the bodies.
+mark
+command tools.preferences.display
+focus-dialog '^Preferences$'
+qt-choice originSize Model
+focus-widget originSizeMm
+key ctrl+a
+type 60
+key Return
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-log '^Preferences: origin planes model size 60 mm, corner style$'
+wait-log '^Origin planes: model size 60 mm, corner style$'
+command view.iso
+command view.fit
+wait-idle
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-log '^Pick refused face F2\.b0/' 20
+wait-idle
+sleep 500
+expect-ever '^Datum xy at '
+expect-ever '^Datum xz at '
+expect-ever '^Datum yz at '
+mark
+hover-logged '^Datum yz at '
+wait-log '^View plane hover cue: plane yz$' 20
+wait-idle
+capture-view-point-pixel xy_before 15,15,0
+capture-view-point-pixel xz_before 20,0,10
+mark
+hover-logged '^Datum xy at '
+wait-log '^Create Sketch hover: plane xy$' 20
+wait-log '^View plane hover cue: plane xy$' 20
+expect-view-point-pixel 15,15,0 nearer Hover ${xy_before}
+capture-view-point-pixel yz_before 0,15,15
+mark
+hover-logged '^Datum xz at '
+wait-log '^Create Sketch hover: plane xz$' 20
+wait-log '^View plane hover cue: plane xz$' 20
+expect-view-point-pixel 20,0,10 nearer Hover ${xz_before}
+mark
+hover-logged '^Datum yz at '
+wait-log '^Create Sketch hover: plane yz$' 20
+wait-log '^View plane hover cue: plane yz$' 20
+expect-view-point-pixel 0,15,15 nearer Hover ${yz_before}
+
+# 3. A face of the box takes the hover; the ball blocks XZ.
+mark
+hover-logged '^Pick face F1\.b0/'
+wait-log '^Create Sketch hover: face .* of F1\.b0$' 20
+wait-log '^View plane hover cue: none$' 20
+mark
+hover-logged '^Datum xz at '
+wait-log '^View plane hover cue: plane xz$' 20
+mark
+hover-logged '^Pick refused face F2\.b0/'
+wait-log '^Create Sketch hover: nothing$' 20
+wait-log '^View plane hover cue: none$' 20
+wait-idle
+expect-no-log '^Create Sketch hover: plane '
+mark
+click-logged '^Pick refused face F2\.b0/'
+wait-log '^Create Sketch: refused pick face .* of F2\.b0: .*spherical surface' 20
+wait-idle
+expect-no-log 'Sketch started on'
+expect-no-log '^View plane hover cue: plane '
+mark
+hover-logged '^Datum xy at '
+wait-log '^View plane hover cue: plane xy$' 20
+mark
+key Escape
+wait-log '^Create Sketch cancelled' 20
+wait-log '^View plane hover cue: none$' 20
+wait-idle
+
+# 4. Screen size again.
+mark
+command tools.preferences.display
+focus-dialog '^Preferences$'
+qt-choice originSize Screen
+key Return
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-log '^Preferences: origin planes screen size, corner style$'
+wait-idle
+expect-never 'Recompute failed'

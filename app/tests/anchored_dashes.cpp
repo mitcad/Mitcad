@@ -164,10 +164,75 @@ void placementTests() {
   }
 }
 
+// The hidden edge styles (mitcad#3313): at the same zoom, with a period laid
+// anew, Wide Dashes are 15 % longer and Close Dashes 15 % shorter than
+// Normal Dashes, which stay as before; the zoom's steps and their
+// hysteresis are Normal Dashes' own; the dash's share of the period stays;
+// Solid Line has no period (the edges whole).
+void styleTests() {
+  using mitcad::HiddenEdgeStyle;
+  CHECK(nearly(mitcad::hiddenDashPeriodPixels(HiddenEdgeStyle::WideDashes), 18.4));
+  CHECK(mitcad::hiddenDashPeriodPixels(HiddenEdgeStyle::NormalDashes) == mitcad::kHiddenDashPeriodPixels);
+  CHECK(nearly(mitcad::hiddenDashPeriodPixels(HiddenEdgeStyle::CloseDashes), 13.6));
+  CHECK(mitcad::hiddenDashPeriodPixels(HiddenEdgeStyle::SolidLine) == 0.0);
+  // At several zooms, far in to far out.
+  for (const double perPixel : {1e-5, 3e-3, 0.06, 0.1, 0.13, 0.7, 42.0, 9000.0}) {
+    const double normal = mitcad::hiddenDashPeriod(perPixel, 0.0, HiddenEdgeStyle::NormalDashes);
+    CHECK(normal == mitcad::hiddenDashPeriod(perPixel, 0.0)); // as before
+    const double wide = mitcad::hiddenDashPeriod(perPixel, 0.0, HiddenEdgeStyle::WideDashes);
+    const double close = mitcad::hiddenDashPeriod(perPixel, 0.0, HiddenEdgeStyle::CloseDashes);
+    CHECK(nearly(wide, 1.15 * normal));
+    CHECK(nearly(close, 0.85 * normal));
+    CHECK(mitcad::hiddenDashPeriod(perPixel, 0.0, HiddenEdgeStyle::SolidLine) == 0.0);
+  }
+  // Rounded to the steps by their own size, 13.6 pixels would give Normal
+  // Dashes' period at this zoom: the factor is applied after the step.
+  CHECK(mitcad::anchoredDashPeriod(0.1, 13.6, 0.0) == mitcad::hiddenDashPeriod(0.1, 0.0));
+  // 0.1 mm a pixel: Normal Dashes' step is the square root of 2.
+  const double wide = mitcad::hiddenDashPeriod(0.1, 0.0, HiddenEdgeStyle::WideDashes);
+  const double close = mitcad::hiddenDashPeriod(0.1, 0.0, HiddenEdgeStyle::CloseDashes);
+  CHECK(nearly(wide, 1.15 * std::sqrt(2.0)));
+  CHECK(nearly(close, 0.85 * std::sqrt(2.0)));
+  // A zoom of a tenth keeps them, one of a third lays them again, as Normal
+  // Dashes do (periodTests).
+  CHECK(mitcad::hiddenDashPeriod(0.11, wide, HiddenEdgeStyle::WideDashes) == wide);
+  CHECK(mitcad::hiddenDashPeriod(0.075, wide, HiddenEdgeStyle::WideDashes) == wide);
+  CHECK(mitcad::hiddenDashPeriod(0.11, close, HiddenEdgeStyle::CloseDashes) == close);
+  CHECK(mitcad::hiddenDashPeriod(0.075, close, HiddenEdgeStyle::CloseDashes) == close);
+  CHECK(nearly(mitcad::hiddenDashPeriod(0.13, wide, HiddenEdgeStyle::WideDashes), 1.15 * 2.0));
+  CHECK(nearly(mitcad::hiddenDashPeriod(0.06, close, HiddenEdgeStyle::CloseDashes), 0.85 * 1.0));
+  // Normal Dashes' kept period is within Wide Dashes' hysteresis at this
+  // zoom: a new style must lay its period anew (the view drops the kept
+  // one, OcctViewer::setHiddenEdgeStyle), else nothing would change.
+  const double normal = mitcad::hiddenDashPeriod(0.1, 0.0);
+  CHECK(mitcad::hiddenDashPeriod(0.1, normal, HiddenEdgeStyle::WideDashes) == normal);
+  // No view size yet: the period as it was; Solid Line none at all.
+  CHECK(mitcad::hiddenDashPeriod(0.0, wide, HiddenEdgeStyle::WideDashes) == wide);
+  CHECK(mitcad::hiddenDashPeriod(-1.0, 0.0, HiddenEdgeStyle::CloseDashes) == 0.0);
+  CHECK(mitcad::hiddenDashPeriod(0.1, normal, HiddenEdgeStyle::SolidLine) == 0.0);
+  // The dash keeps its share: the first dash on a straight edge is 10/16
+  // of the period, 15 % longer and shorter than Normal Dashes' one.
+  const std::vector<gp_Pnt> line{gp_Pnt(0, 0, 0), gp_Pnt(100, 0, 0)};
+  const std::vector<gp_Pnt> normalDashes = dashes(line, normal, mitcad::kHiddenDashOn);
+  const std::vector<gp_Pnt> wideDashes = dashes(line, wide, mitcad::kHiddenDashOn);
+  const std::vector<gp_Pnt> closeDashes = dashes(line, close, mitcad::kHiddenDashOn);
+  CHECK(normalDashes.size() >= 2 && wideDashes.size() >= 2 && closeDashes.size() >= 2);
+  if (normalDashes.size() >= 2 && wideDashes.size() >= 2 && closeDashes.size() >= 2) {
+    const double normalDash = normalDashes[0].Distance(normalDashes[1]);
+    CHECK(nearly(normalDash, mitcad::kHiddenDashOn * normal));
+    CHECK(nearly(wideDashes[0].Distance(wideDashes[1]), 1.15 * normalDash));
+    CHECK(nearly(closeDashes[0].Distance(closeDashes[1]), 0.85 * normalDash));
+  }
+  // Solid Line: a period of 0 draws the edge whole.
+  const std::vector<gp_Pnt> solid = dashes(line, 0.0, mitcad::kHiddenDashOn);
+  CHECK(solid.size() == 2 && nearly(drawnLength(solid), 100.0));
+}
+
 } // namespace
 
 int anchoredDashesTests() {
   periodTests();
+  styleTests();
   capTests();
   straightTests();
   cornerTests();

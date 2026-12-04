@@ -26,7 +26,8 @@ CommandDef fillCavityCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("seed"), QObject::tr("Seed Face"), SelectKind::Face, 0, 1)
           .withoutMeshes()
           .withTooltip(QObject::tr("A face inside the cavity: only its pockets are filled. "
-                                   "Without one, every pocket the cap closes")),
+                                   "Without one, every pocket the cap closes"))
+          .withActiveAfterPreselection(), // after a body and cap selected before (mitcad#3168)
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Moves the cap along its normal")),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip"))

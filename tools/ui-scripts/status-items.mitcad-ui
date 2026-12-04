@@ -8,9 +8,8 @@
 #      line's `Recomputed …` line) in the message band in full, as a hint.
 #   2. View › Message History with the band showing it in full: the history
 #      opens, the summary its newest row; Esc closes it.
-#   3. Faded to the stub: the history opened by the stub (Floating) or the
-#      status bar's history button (Docked), then by View › Message History:
-#      the same entries, the summary first.
+#   3. Faded: the summary, a hint, leaves no stub (mitcad#3203); View ›
+#      Message History still opens the history, the summary first.
 #   4. Another design opened: the band is cleared (no message, no stub);
 #      View › Message History still opens the session's history with the
 #      summary in it.
@@ -47,19 +46,15 @@ expect-no-log '^Message band stub: '
 key Escape
 wait-log '^Message history: closed$'
 
-# 3. The same history from the stub or the status bar's button, and from
-# the menu.
-wait-log '^Message band stub: hint ${summary:re} \(faded\)$' 15
+# 3. Faded, the summary (a hint) leaves no stub (mitcad#3203); the same
+# history from the menu.
+wait-log '^Message band freed: hint ${summary:re} \(faded\)$' 15
+expect-no-log '^Message band stub: '
 wait-idle
 mark
-click-logged '^(?:Message stub|Message history button) at '
-capture entries '^Message history: (\d+) entries$'
-wait-log '^Message history row 1: hint ${summary:re} at '
-key Escape
-wait-log '^Message history: closed$'
-mark
 menu 'View/Message History'
-wait-log '^Message history: ${entries} entries$'
+wait-log '^Message history opened from the menu$'
+wait-log '^Message history: \d+ entries$'
 wait-log '^Message history row 1: hint ${summary:re} at '
 key Escape
 wait-log '^Message history: closed$'

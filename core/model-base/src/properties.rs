@@ -575,6 +575,50 @@ pub fn format_value(
     }
 }
 
+/// The largest number of decimals a design's precision of physical
+/// quantities takes (mitcad#3189).
+pub const MAX_PHYSICAL_DECIMALS: u8 = 6;
+
+/// Whether a design's precision of physical quantities applies to a type
+/// (mitcad#3189): masses, areas and volumes.
+pub fn is_physical_quantity(base: BaseType) -> bool {
+    matches!(base, BaseType::Mass | BaseType::Area | BaseType::Volume)
+}
+
+/// A number with exactly `decimals` decimals, rounded (`1.2` with 2:
+/// `1.20`); a value that rounds to zero never reads `-0.00`.
+pub fn fixed_decimals(value: f64, decimals: usize) -> String {
+    let text = format!("{value:.decimals$}");
+    match text.strip_prefix('-') {
+        Some(rest) if rest.chars().all(|c| c == '0' || c == '.') => rest.to_owned(),
+        _ => text,
+    }
+}
+
+/// A value as [`format_value`] writes it, except a mass, area or volume
+/// number in its unit with exactly `decimals` decimals when they are given
+/// (a design's precision of physical quantities, mitcad#3189): rounded in
+/// the unit it is shown in. Text (a weighed note), other types and
+/// `decimals` None read as [`format_value`] gives them.
+pub fn format_value_with_decimals(
+    base: BaseType,
+    value: &PropertyValue,
+    unit: Option<DisplayUnit>,
+    label: Option<&str>,
+    decimals: Option<u8>,
+) -> String {
+    match (value, unit, decimals) {
+        (PropertyValue::Number(n), Some(unit), Some(decimals)) if is_physical_quantity(base) => {
+            format!(
+                "{} {}",
+                fixed_decimals(unit.from_canonical(*n), usize::from(decimals)),
+                unit.symbol()
+            )
+        }
+        _ => format_value(base, value, unit, label),
+    }
+}
+
 /// A type the design defines: a name, a standard type under it, optional
 /// allowed values (edited as a choice), unit, default and description.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1090,5 +1134,65 @@ impl PropertyFilter {
             Compare::GreaterOrEqual => order != Less,
             Compare::Exists | Compare::Contains => unreachable!("handled above"),
         }
+    }
+}
+
+#[cfg(test)]
+mod physical_decimals_tests {
+    use super::*;
+
+    #[test]
+    fn a_precision_gives_fixed_decimals_in_the_shown_unit() {
+        let kg = Some(DisplayUnit::Mass("kg", 1.0));
+        let mass = |value: f64, decimals| {
+            format_value_with_decimals(
+                BaseType::Mass,
+                &PropertyValue::Number(value),
+                kg,
+                None,
+                decimals,
+            )
+        };
+        assert_eq!(mass(1.23648, Some(2)), "1.24 kg");
+        assert_eq!(mass(1.2, Some(2)), "1.20 kg");
+        assert_eq!(mass(1.23648, Some(0)), "1 kg");
+        assert_eq!(mass(1.23648, Some(3)), "1.236 kg");
+        assert_eq!(mass(-0.0001, Some(2)), "0.00 kg");
+        // Automatic: as before.
+        assert_eq!(mass(1.23648, None), "1.23648 kg");
+        // Rounded in the unit shown: grams.
+        let grams = format_value_with_decimals(
+            BaseType::Mass,
+            &PropertyValue::Number(1.23648),
+            Some(DisplayUnit::Mass("g", 1e-3)),
+            None,
+            Some(1),
+        );
+        assert_eq!(grams, "1236.5 g");
+    }
+
+    #[test]
+    fn text_and_other_types_keep_their_text() {
+        let weighed = PropertyValue::Text("1.236482 kg (weighed)".to_owned());
+        assert_eq!(
+            format_value_with_decimals(BaseType::Mass, &weighed, None, None, Some(2)),
+            "1.236482 kg (weighed)"
+        );
+        let length = format_value_with_decimals(
+            BaseType::Length,
+            &PropertyValue::Number(12.3456),
+            Some(DisplayUnit::Geometric(Unit::MM)),
+            None,
+            Some(1),
+        );
+        assert_eq!(
+            length,
+            format_value(
+                BaseType::Length,
+                &PropertyValue::Number(12.3456),
+                Some(DisplayUnit::Geometric(Unit::MM)),
+                None
+            )
+        );
     }
 }

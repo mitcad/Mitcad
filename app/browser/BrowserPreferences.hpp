@@ -108,6 +108,31 @@ inline int spacedBrowserRowHeight(BrowserRowSpacing spacing, int standard, int c
 bool browserHighlightActive();
 void setBrowserHighlightActive(bool on);
 
+// Sketch buttons on feature rows (mitcad#3199, GitHub mitcad/Mitcad#676,
+// Preferences > General > "Show sketch buttons on feature rows"; settings
+// "browser/sketchButtons"), off by default: while Show used sketches under
+// their features is on as well, a feature row of the Features folder ends
+// with a button for each sketch listed under it (or one button with the
+// list of them where the row has no room), which opens the sketch and has
+// the sketch row's context menu, also while the feature's row is folded
+// (BrowserPanel::setSketchButtons). Every window's Browser follows a change
+// at once; Restore Defaults turns it off.
+bool browserSketchButtons();
+void setBrowserSketchButtons(bool on);
+// The click that opens a sketch from its button (settings
+// "browser/sketchButtonClick"): Double, the default, a double-click as on
+// the sketch's own row; Single a single click, as the rows' other inline
+// buttons (the eye, the gear) act. Neither selects a row.
+enum class SketchButtonClick { Double, Single };
+// The choice's settings value ("double", "single") and back; an unknown
+// value is Double.
+QString sketchButtonClickId(SketchButtonClick click);
+SketchButtonClick sketchButtonClickFromId(const QString& id);
+SketchButtonClick browserSketchButtonClick();
+// Saves the choice and tells every window's Browser when it changed;
+// Restore Defaults saves Double.
+void setBrowserSketchButtonClick(SketchButtonClick click);
+
 // Tells the windows' Browsers that the preference changed.
 class BrowserPreferencesNotifier : public QObject {
   Q_OBJECT
@@ -129,6 +154,10 @@ signals:
   // The active component's highlight was turned on or off (mitcad#2618),
   // read again with browserHighlightActive().
   void highlightActiveChanged();
+  // The sketch buttons were turned on or off, or their click changed
+  // (mitcad#3199): both read again with browserSketchButtons() and
+  // browserSketchButtonClick().
+  void sketchButtonsChanged();
 };
 
 } // namespace mitcad

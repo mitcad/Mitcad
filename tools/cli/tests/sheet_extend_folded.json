@@ -1,0 +1,23 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. Extend on a panel of a folded sheet (mitcad#3117, GitHub #1057): t=1, r=1, K=0.4. The 40 x 20 panel with a flange at its edge x=40 (position at the edge, tangent length 10: 800 + 15 pi + 200). The flange's wall's far edge (its curve 51) moved out by 5: the wall 15 long, one sheet body (1100 + 15 pi). A second flange on the new edge (the Extend's curve 2), at the edge, tangent length 10: 1300 + 30 pi; the Flat Pattern develops both bends: 800 + 14 pi + 300 + 14 pi + 200. The distance edited to 8: 1360 + 30 pi, flat 1360 + 28 pi. The panel's edge where the first bend starts is refused in words."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":1,"bend_radius":1,"allowance":{"type":"k_factor","k":0.4},"reference_side":"front","bend_relief":{"type":"rectangular","width":1,"depth":1},"corner_relief":{"type":"round","width":2,"depth":2}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[0,0],"width":40,"height":20},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"set_flat_pattern","body":"F3.b0"},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":10},"position":"edge"}},
+  {"expect":{"feature":"F4","status":"ok","body":"F3.b0","volume":1047.1238898038469,"max":[42,20,12]}},
+  {"cmd":"add_feature","def":{"type":"sheet_extend","body":"F3.b0","boundary":{"panel":{"feature":"F4","slot":0},"curve":{"type":"generated","feature":"F4","slot":51}},"distance":5}},
+  {"expect":{"feature":"F5","status":"ok","bodies":1,"body":"F3.b0","volume":1147.1238898038469,"min":[0,0,0],"max":[42,20,17]}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F4","slot":0},"curve":{"type":"generated","feature":"F5","slot":2}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":10},"position":"edge"}},
+  {"expect":{"feature":"F6","status":"ok","bodies":1,"body":"F3.b0","volume":1394.2477796076938}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1387.9645943005142}}},
+  {"cmd":"edit_feature","uid":"F5","def":{"type":"sheet_extend","body":"F3.b0","boundary":{"panel":{"feature":"F4","slot":0},"curve":{"type":"generated","feature":"F4","slot":51}},"distance":8}},
+  {"expect":{"feature":"F6","status":"ok","body":"F3.b0","volume":1454.2477796076938}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":1447.9645943005142}}},
+  {"comment":"The panel's edge x=40 is where the first flange's bend starts: refused in words."},
+  {"cmd":"add_feature","def":{"type":"sheet_extend","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},"distance":5}},
+  {"expect":{"feature":"F7","status":"error","error_contains":"where a bend starts"}}
+]

@@ -15,6 +15,16 @@
 //! - [`blocked`]: an edit refused for a conflict, naming the constraints
 //!   and dimensions that block it ("the Equal between two lines can't hold
 //!   with the fillet"); `SketchEdit` finds them.
+//!
+//! What a person reads of them is one whole message for each case
+//! (mitcad#3159, `docs/translations.md`), so that it is translated as one:
+//! counts of the items ("conflicting constraints: 3 constraints and
+//! dimensions can't all hold with projected geometry"), a message for each
+//! kind of constraint and dimension ([`redundant`], [`partly`]) or of
+//! change ([`Change`]: "the fillet can't hold with other constraints of
+//! the sketch (in conflict: 1)"), never an English phrase put in as a
+//! value; the items themselves are painted. The sentences above, which
+//! name them, are the text's detail for agents and the log.
 //! - [`trailer`] and [`split`]: the blocking items' ids for agents, the log
 //!   and the application, on a last line of an edit's refusal
 //!   (`[conflicts: k5, k7]`, `[conflicts: none]`), which the application
@@ -73,6 +83,435 @@ pub fn split(text: &str) -> (&str, Option<Vec<String>>) {
         listed.split(", ").map(str::to_owned).collect()
     };
     (&text[..at], Some(ids))
+}
+
+/// What a sketch edit does, as a refusal for a conflict names it
+/// (mitcad#1566): its words for agents ([`Change::words`], "the fillet")
+/// and, for a person, one whole message for each change and case
+/// (mitcad#3159, [`blocked`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Change {
+    Fillet,
+    Chamfer,
+    Trim,
+    Extension,
+    Split,
+    Offset,
+    Mirror,
+    Pattern,
+    NewConstraint,
+    NewDimension,
+    /// A dimension's new value.
+    NewValue,
+    /// A driven dimension made driving.
+    DrivingDimension,
+    EqualSpacing,
+    Fix,
+    /// Constraints or dimensions activated.
+    Activated,
+    Move,
+    Scale,
+    BlendCurve,
+    EquationCurve,
+    /// A spline's end tangent.
+    Tangent,
+    AutoConstrain,
+    /// The coordinates of drawn points written as expressions.
+    CoordinateExpressions,
+    /// Any other edit.
+    #[default]
+    Other,
+}
+
+impl Change {
+    /// The change in words, as agents read it: "the fillet", "the new
+    /// dimension".
+    pub fn words(self) -> &'static str {
+        match self {
+            Change::Fillet => "the fillet",
+            Change::Chamfer => "the chamfer",
+            Change::Trim => "the trim",
+            Change::Extension => "the extension",
+            Change::Split => "the split",
+            Change::Offset => "the offset",
+            Change::Mirror => "the mirror",
+            Change::Pattern => "the pattern",
+            Change::NewConstraint => "the new constraint",
+            Change::NewDimension => "the new dimension",
+            Change::NewValue => "the new value",
+            Change::DrivingDimension => "the driving dimension",
+            Change::EqualSpacing => "the equal spacing",
+            Change::Fix => "the fix",
+            Change::Activated => "the activated constraints",
+            Change::Move => "the move",
+            Change::Scale => "the scale",
+            Change::BlendCurve => "the blend curve",
+            Change::EquationCurve => "the equation curve",
+            Change::Tangent => "the tangent",
+            Change::AutoConstrain => "Auto Constrain",
+            Change::CoordinateExpressions => "the coordinates written as expressions",
+            Change::Other => "the change",
+        }
+    }
+
+    /// Blocked by `n` of the sketch's own constraints and dimensions, a
+    /// person's whole message (the count after a colon).
+    fn against_items(self, n: usize) -> String {
+        match self {
+            Change::Fillet => {
+                format!(
+                    "the fillet can't hold with other constraints of the sketch (in conflict: {n})"
+                )
+            }
+            Change::Chamfer => {
+                format!(
+                    "the chamfer can't hold with other constraints of the sketch (in conflict: {n})"
+                )
+            }
+            Change::Trim => {
+                format!(
+                    "the trim can't hold with other constraints of the sketch (in conflict: {n})"
+                )
+            }
+            Change::Extension => format!(
+                "the extension can't hold with other constraints of the sketch (in conflict: {n})"
+            ),
+            Change::Split => {
+                format!(
+                    "the split can't hold with other constraints of the sketch (in conflict: {n})"
+                )
+            }
+            Change::Offset => {
+                format!(
+                    "the offset can't hold with other constraints of the sketch (in conflict: {n})"
+                )
+            }
+            Change::Mirror => {
+                format!(
+                    "the mirror can't hold with other constraints of the sketch (in conflict: {n})"
+                )
+            }
+            Change::Pattern => format!(
+                "the pattern can't hold with other constraints of the sketch (in conflict: {n})"
+            ),
+            Change::NewConstraint => format!(
+                "the new constraint can't hold with other constraints of the sketch (in conflict: \
+                 {n})"
+            ),
+            Change::NewDimension => format!(
+                "the new dimension can't hold with other constraints of the sketch (in conflict: \
+                 {n})"
+            ),
+            Change::NewValue => format!(
+                "the new value can't hold with other constraints of the sketch (in conflict: {n})"
+            ),
+            Change::DrivingDimension => format!(
+                "the driving dimension can't hold with other constraints of the sketch (in \
+                 conflict: {n})"
+            ),
+            Change::EqualSpacing => format!(
+                "the equal spacing can't hold with other constraints of the sketch (in conflict: \
+                 {n})"
+            ),
+            Change::Fix => {
+                format!(
+                    "the fix can't hold with other constraints of the sketch (in conflict: {n})"
+                )
+            }
+            Change::Activated => format!(
+                "the activated constraints can't hold with other constraints of the sketch (in \
+                 conflict: {n})"
+            ),
+            Change::Move => {
+                format!(
+                    "the move can't hold with other constraints of the sketch (in conflict: {n})"
+                )
+            }
+            Change::Scale => {
+                format!(
+                    "the scale can't hold with other constraints of the sketch (in conflict: {n})"
+                )
+            }
+            Change::BlendCurve => format!(
+                "the blend curve can't hold with other constraints of the sketch (in conflict: {n})"
+            ),
+            Change::EquationCurve => format!(
+                "the equation curve can't hold with other constraints of the sketch (in conflict: \
+                 {n})"
+            ),
+            Change::Tangent => format!(
+                "the tangent can't hold with other constraints of the sketch (in conflict: {n})"
+            ),
+            Change::AutoConstrain => format!(
+                "Auto Constrain can't hold with other constraints of the sketch (in conflict: {n})"
+            ),
+            Change::CoordinateExpressions => format!(
+                "the coordinates written as expressions can't hold with other constraints of the \
+                 sketch (in conflict: {n})"
+            ),
+            Change::Other => {
+                format!(
+                    "the change can't hold with other constraints of the sketch (in conflict: {n})"
+                )
+            }
+        }
+    }
+
+    /// Blocked by projected geometry alone, a person's whole message.
+    fn against_projected(self) -> &'static str {
+        match self {
+            Change::Fillet => "the fillet can't hold with projected geometry",
+            Change::Chamfer => "the chamfer can't hold with projected geometry",
+            Change::Trim => "the trim can't hold with projected geometry",
+            Change::Extension => "the extension can't hold with projected geometry",
+            Change::Split => "the split can't hold with projected geometry",
+            Change::Offset => "the offset can't hold with projected geometry",
+            Change::Mirror => "the mirror can't hold with projected geometry",
+            Change::Pattern => "the pattern can't hold with projected geometry",
+            Change::NewConstraint => "the new constraint can't hold with projected geometry",
+            Change::NewDimension => "the new dimension can't hold with projected geometry",
+            Change::NewValue => "the new value can't hold with projected geometry",
+            Change::DrivingDimension => "the driving dimension can't hold with projected geometry",
+            Change::EqualSpacing => "the equal spacing can't hold with projected geometry",
+            Change::Fix => "the fix can't hold with projected geometry",
+            Change::Activated => "the activated constraints can't hold with projected geometry",
+            Change::Move => "the move can't hold with projected geometry",
+            Change::Scale => "the scale can't hold with projected geometry",
+            Change::BlendCurve => "the blend curve can't hold with projected geometry",
+            Change::EquationCurve => "the equation curve can't hold with projected geometry",
+            Change::Tangent => "the tangent can't hold with projected geometry",
+            Change::AutoConstrain => "Auto Constrain can't hold with projected geometry",
+            Change::CoordinateExpressions => {
+                "the coordinates written as expressions can't hold with projected geometry"
+            }
+            Change::Other => "the change can't hold with projected geometry",
+        }
+    }
+
+    /// Blocked by fixed geometry alone (none of it projected), a person's
+    /// whole message.
+    fn against_fixed(self) -> &'static str {
+        match self {
+            Change::Fillet => "the fillet can't hold with fixed geometry",
+            Change::Chamfer => "the chamfer can't hold with fixed geometry",
+            Change::Trim => "the trim can't hold with fixed geometry",
+            Change::Extension => "the extension can't hold with fixed geometry",
+            Change::Split => "the split can't hold with fixed geometry",
+            Change::Offset => "the offset can't hold with fixed geometry",
+            Change::Mirror => "the mirror can't hold with fixed geometry",
+            Change::Pattern => "the pattern can't hold with fixed geometry",
+            Change::NewConstraint => "the new constraint can't hold with fixed geometry",
+            Change::NewDimension => "the new dimension can't hold with fixed geometry",
+            Change::NewValue => "the new value can't hold with fixed geometry",
+            Change::DrivingDimension => "the driving dimension can't hold with fixed geometry",
+            Change::EqualSpacing => "the equal spacing can't hold with fixed geometry",
+            Change::Fix => "the fix can't hold with fixed geometry",
+            Change::Activated => "the activated constraints can't hold with fixed geometry",
+            Change::Move => "the move can't hold with fixed geometry",
+            Change::Scale => "the scale can't hold with fixed geometry",
+            Change::BlendCurve => "the blend curve can't hold with fixed geometry",
+            Change::EquationCurve => "the equation curve can't hold with fixed geometry",
+            Change::Tangent => "the tangent can't hold with fixed geometry",
+            Change::AutoConstrain => "Auto Constrain can't hold with fixed geometry",
+            Change::CoordinateExpressions => {
+                "the coordinates written as expressions can't hold with fixed geometry"
+            }
+            Change::Other => "the change can't hold with fixed geometry",
+        }
+    }
+
+    /// Blocked by nothing but what it adds itself (a fillet's tangents
+    /// against its radius), a person's whole message.
+    fn alone(self) -> &'static str {
+        match self {
+            Change::Fillet => "the fillet can't hold",
+            Change::Chamfer => "the chamfer can't hold",
+            Change::Trim => "the trim can't hold",
+            Change::Extension => "the extension can't hold",
+            Change::Split => "the split can't hold",
+            Change::Offset => "the offset can't hold",
+            Change::Mirror => "the mirror can't hold",
+            Change::Pattern => "the pattern can't hold",
+            Change::NewConstraint => "the new constraint can't hold",
+            Change::NewDimension => "the new dimension can't hold",
+            Change::NewValue => "the new value can't hold",
+            Change::DrivingDimension => "the driving dimension can't hold",
+            Change::EqualSpacing => "the equal spacing can't hold",
+            Change::Fix => "the fix can't hold",
+            Change::Activated => "the activated constraints can't hold",
+            Change::Move => "the move can't hold",
+            Change::Scale => "the scale can't hold",
+            Change::BlendCurve => "the blend curve can't hold",
+            Change::EquationCurve => "the equation curve can't hold",
+            Change::Tangent => "the tangent can't hold",
+            Change::AutoConstrain => "Auto Constrain can't hold",
+            Change::CoordinateExpressions => "the coordinates written as expressions can't hold",
+            Change::Other => "the change can't hold",
+        }
+    }
+
+    /// Implied in full by the others (mitcad#1774, [`implied`]), a
+    /// person's whole message (mitcad#3303).
+    fn implied_in_full(self) -> &'static str {
+        match self {
+            Change::Fillet => {
+                "the fillet would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+            Change::Chamfer => {
+                "the chamfer would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+            Change::Trim => {
+                "the trim would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+            Change::Extension => {
+                "the extension would over-constrain the sketch: it takes no freedom away, the \
+                 others already fix all it constrains"
+            }
+            Change::Split => {
+                "the split would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+            Change::Offset => {
+                "the offset would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+            Change::Mirror => {
+                "the mirror would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+            Change::Pattern => {
+                "the pattern would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+            Change::NewConstraint => {
+                "the new constraint would over-constrain the sketch: it takes no freedom away, the \
+                 others already fix all it constrains"
+            }
+            Change::NewDimension => {
+                "the new dimension would over-constrain the sketch: it takes no freedom away, the \
+                 others already fix all it constrains (it can be added as a driven dimension)"
+            }
+            Change::NewValue => {
+                "the new value would over-constrain the sketch: it takes no freedom away, the \
+                 others already fix all it constrains"
+            }
+            Change::DrivingDimension => {
+                "the driving dimension would over-constrain the sketch: it takes no freedom away, \
+                 the others already fix all it constrains (it can stay a driven dimension)"
+            }
+            Change::EqualSpacing => {
+                "the equal spacing would over-constrain the sketch: it takes no freedom away, the \
+                 others already fix all it constrains"
+            }
+            Change::Fix => {
+                "the fix would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+            Change::Activated => {
+                "the activated constraints would over-constrain the sketch: they take no freedom \
+                 away, the others already fix all they constrain"
+            }
+            Change::Move => {
+                "the move would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+            Change::Scale => {
+                "the scale would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+            Change::BlendCurve => {
+                "the blend curve would over-constrain the sketch: it takes no freedom away, the \
+                 others already fix all it constrains"
+            }
+            Change::EquationCurve => {
+                "the equation curve would over-constrain the sketch: it takes no freedom away, the \
+                 others already fix all it constrains"
+            }
+            Change::Tangent => {
+                "the tangent would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+            Change::AutoConstrain => {
+                "Auto Constrain would over-constrain the sketch: it takes no freedom away, the \
+                 others already fix all it constrains"
+            }
+            Change::CoordinateExpressions => {
+                "the coordinates written as expressions would over-constrain the sketch: they \
+                 take no freedom away, the others already fix all they constrain"
+            }
+            Change::Other => {
+                "the change would over-constrain the sketch: it takes no freedom away, the others \
+                 already fix all it constrains"
+            }
+        }
+    }
+}
+
+/// An edit the others imply in full (mitcad#1774,
+/// `SketchEdit::require_needed`): it raises the redundant count and takes
+/// no freedom away. A person reads one whole message for the change
+/// (mitcad#3303), agents and the log the sentence that names it in words
+/// ("the new constraint would over-constrain the sketch: …").
+pub fn implied(change: Change) -> String {
+    crate::said(
+        change.implied_in_full(),
+        format!(
+            "{} would over-constrain the sketch: it takes no freedom away, the others already \
+             fix all it constrains (a dimension can be added as driven)",
+            change.words()
+        ),
+    )
+}
+
+/// The fixed entities of a conflict (mitcad#1566): projected geometry
+/// when one of them is projected, else fixed geometry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fixed {
+    Projected,
+    Fixed,
+}
+
+impl Fixed {
+    /// In words: "projected geometry", "fixed geometry".
+    pub fn words(self) -> &'static str {
+        match self {
+            Fixed::Projected => "projected geometry",
+            Fixed::Fixed => "fixed geometry",
+        }
+    }
+}
+
+/// The kind of a constraint or dimension, which a person's whole message
+/// names (mitcad#3148, #3159): the constraint's type, the dimension's kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Coincident,
+    Horizontal,
+    Vertical,
+    Parallel,
+    Perpendicular,
+    Collinear,
+    Tangent,
+    Curvature,
+    Equal,
+    Concentric,
+    Midpoint,
+    Symmetry,
+    EqualSpacing,
+    HorizontalDistance,
+    VerticalDistance,
+    Length,
+    Angle,
+    Radius,
+    Diameter,
+    ArcLength,
+    MajorRadius,
+    MinorRadius,
+    Spacing,
+    Distance,
 }
 
 /// The entity's noun, singular and plural: "a projected line", "projected
@@ -244,6 +683,43 @@ impl Context<'_> {
         found.sort();
         found.into_iter().map(|(_, _, words)| words).collect()
     }
+
+    /// The kind of a constraint or dimension of the sketch; None for an
+    /// id it does not have (a pattern's or an offset's own).
+    fn kind(&self, id: ConstraintUid) -> Option<Kind> {
+        use ConstraintKind as K;
+        if let Some(c) = self.constraints.iter().find(|c| c.id == id) {
+            return Some(match &c.kind {
+                K::Coincident { .. } => Kind::Coincident,
+                K::Horizontal { .. } | K::HorizontalPoints { .. } => Kind::Horizontal,
+                K::Vertical { .. } | K::VerticalPoints { .. } => Kind::Vertical,
+                K::Parallel { .. } => Kind::Parallel,
+                K::Perpendicular { .. } => Kind::Perpendicular,
+                K::Collinear { .. } => Kind::Collinear,
+                K::Tangent { .. } => Kind::Tangent,
+                K::Smooth { .. } => Kind::Curvature,
+                K::Equal { .. } => Kind::Equal,
+                K::Concentric { .. } => Kind::Concentric,
+                K::Midpoint { .. } => Kind::Midpoint,
+                K::Symmetric { .. } => Kind::Symmetry,
+                K::EqualSpacing { .. } => Kind::EqualSpacing,
+            });
+        }
+        let d = self.dimensions.iter().find(|d| d.id == id)?;
+        Some(match dimension_word(d) {
+            "horizontal distance" => Kind::HorizontalDistance,
+            "vertical distance" => Kind::VerticalDistance,
+            "length" => Kind::Length,
+            "angle" => Kind::Angle,
+            "radius" => Kind::Radius,
+            "diameter" => Kind::Diameter,
+            "arc length" => Kind::ArcLength,
+            "major radius" => Kind::MajorRadius,
+            "minor radius" => Kind::MinorRadius,
+            "spacing" => Kind::Spacing,
+            _ => Kind::Distance,
+        })
+    }
 }
 
 /// A dimension's kind in a word or two: "distance", "arc length".
@@ -252,7 +728,8 @@ fn dimension_word(d: &DimensionInput<'_>) -> &'static str {
         "horizontal_distance" => "horizontal distance",
         "vertical_distance" => "vertical distance",
         "length" => "length",
-        "angle" => "angle",
+        // An arc's sweep is an angle too (mitcad#3389).
+        "angle" | "arc_angle" => "angle",
         "radius" => "radius",
         "diameter" | "linear_diameter" => "diameter",
         "arc_length" => "arc length",
@@ -290,9 +767,9 @@ pub fn user_items(items: &[SolverItem]) -> Vec<ConstraintUid> {
         .collect()
 }
 
-/// The fixed entities of a conflict in a word: "projected geometry" when
-/// one of them is projected, else "fixed geometry"; None without any.
-pub fn fixed_words(ctx: &Context<'_>, items: &[SolverItem]) -> Option<&'static str> {
+/// The fixed entities of a conflict: [`Fixed::Projected`] when one of them
+/// is projected, else [`Fixed::Fixed`]; None without any.
+pub fn fixed(ctx: &Context<'_>, items: &[SolverItem]) -> Option<Fixed> {
     let fixed: Vec<Option<&Entity>> = items
         .iter()
         .filter_map(|item| match item {
@@ -303,30 +780,77 @@ pub fn fixed_words(ctx: &Context<'_>, items: &[SolverItem]) -> Option<&'static s
     if fixed.is_empty() {
         None
     } else if fixed.iter().any(|e| e.is_some_and(|e| e.reference)) {
-        Some("projected geometry")
+        Some(Fixed::Projected)
     } else {
-        Some("fixed geometry")
+        Some(Fixed::Fixed)
     }
 }
 
-/// A sketch whose constraints contradict each other, in words: every
-/// constraint, dimension, pattern and offset of the conflict (the first
-/// few named, the rest counted) and the fixed geometry they cannot hold
-/// with.
+/// A sketch whose constraints contradict each other (mitcad#1566): for a
+/// person one whole message for the number of its constraints, dimensions,
+/// patterns and offsets and the fixed geometry they cannot hold with
+/// (mitcad#3159: "conflicting constraints: 3 constraints and dimensions
+/// can't all hold with projected geometry"; the solve's `conflicts` paint
+/// them), for agents each of them in words (the first few named, the rest
+/// counted) as the detail.
 pub fn sentence(ctx: &Context<'_>, items: &[SolverItem]) -> String {
     let phrases = ctx.phrases(&user_items(items));
-    let fixed = fixed_words(ctx, items);
+    let fixed = fixed(ctx, items);
     let list = listed(&phrases);
     let verb = if phrases.len() == 1 {
         "can't hold"
     } else {
         "can't all hold"
     };
-    match (phrases.is_empty(), fixed) {
-        (true, Some(fixed)) => format!("conflicting constraints: the {fixed} contradicts itself"),
+    let detail = match (phrases.is_empty(), fixed) {
+        (true, Some(fixed)) => format!(
+            "conflicting constraints: the {} contradicts itself",
+            fixed.words()
+        ),
         (true, None) => "conflicting constraints".to_owned(),
-        (false, Some(fixed)) => format!("conflicting constraints: {list} {verb} with {fixed}"),
+        (false, Some(fixed)) => {
+            format!(
+                "conflicting constraints: {list} {verb} with {}",
+                fixed.words()
+            )
+        }
         (false, None) => format!("conflicting constraints: {list} {verb}"),
+    };
+    crate::said(failed(phrases.len(), fixed), detail)
+}
+
+/// [`sentence`] as a person reads it: one whole message for none, one and
+/// several items (the count a plural template's) and the fixed geometry.
+fn failed(n: usize, fixed: Option<Fixed>) -> String {
+    let plural_count = n;
+    match (n, fixed) {
+        (0, Some(Fixed::Projected)) => {
+            "conflicting constraints: the projected geometry contradicts itself".to_owned()
+        }
+        (0, Some(Fixed::Fixed)) => {
+            "conflicting constraints: the fixed geometry contradicts itself".to_owned()
+        }
+        (0, None) => "conflicting constraints".to_owned(),
+        (1, Some(Fixed::Projected)) => {
+            "conflicting constraints: a constraint or dimension can't hold with projected geometry"
+                .to_owned()
+        }
+        (1, Some(Fixed::Fixed)) => {
+            "conflicting constraints: a constraint or dimension can't hold with fixed geometry"
+                .to_owned()
+        }
+        (1, None) => "conflicting constraints: a constraint or dimension can't hold".to_owned(),
+        (_, Some(Fixed::Projected)) => format!(
+            "conflicting constraints: {plural_count} constraints and dimensions can't all hold \
+             with projected geometry"
+        ),
+        (_, Some(Fixed::Fixed)) => format!(
+            "conflicting constraints: {plural_count} constraints and dimensions can't all hold \
+             with fixed geometry"
+        ),
+        (_, None) => format!(
+            "conflicting constraints: {plural_count} constraints and dimensions can't all hold"
+        ),
     }
 }
 
@@ -344,8 +868,8 @@ pub fn follows(ctx: &Context<'_>, item: ConstraintUid, set: &[SolverItem]) -> Op
             phrases.push(phrase);
         }
     }
-    if let Some(fixed) = fixed_words(ctx, set) {
-        phrases.push(format!("the {fixed}"));
+    if let Some(fixed) = fixed(ctx, set) {
+        phrases.push(format!("the {}", fixed.words()));
     }
     Some(if phrases.is_empty() {
         format!("{what} follows from the others")
@@ -361,81 +885,283 @@ pub fn follows(ctx: &Context<'_>, item: ConstraintUid, set: &[SolverItem]) -> Op
 /// and [`follows`] says from what, for agents. None for an id the sketch
 /// does not have (a pattern's or an offset's own).
 pub fn redundant(ctx: &Context<'_>, item: ConstraintUid) -> Option<&'static str> {
-    use ConstraintKind as K;
-    if let Some(c) = ctx.constraints.iter().find(|c| c.id == item) {
-        return Some(match &c.kind {
-            K::Coincident { .. } => "Redundant: the Coincident follows from the others",
-            K::Horizontal { .. } | K::HorizontalPoints { .. } => {
-                "Redundant: the Horizontal follows from the others"
-            }
-            K::Vertical { .. } | K::VerticalPoints { .. } => {
-                "Redundant: the Vertical follows from the others"
-            }
-            K::Parallel { .. } => "Redundant: the Parallel follows from the others",
-            K::Perpendicular { .. } => "Redundant: the Perpendicular follows from the others",
-            K::Collinear { .. } => "Redundant: the Collinear follows from the others",
-            K::Tangent { .. } => "Redundant: the Tangent follows from the others",
-            K::Smooth { .. } => "Redundant: the Curvature follows from the others",
-            K::Equal { .. } => "Redundant: the Equal follows from the others",
-            K::Concentric { .. } => "Redundant: the Concentric follows from the others",
-            K::Midpoint { .. } => "Redundant: the Midpoint follows from the others",
-            K::Symmetric { .. } => "Redundant: the Symmetry follows from the others",
-            K::EqualSpacing { .. } => "Redundant: the Equal Spacing follows from the others",
-        });
-    }
-    let d = ctx.dimensions.iter().find(|d| d.id == item)?;
-    Some(match dimension_word(d) {
-        "horizontal distance" => "Redundant: the horizontal distance follows from the others",
-        "vertical distance" => "Redundant: the vertical distance follows from the others",
-        "length" => "Redundant: the length follows from the others",
-        "angle" => "Redundant: the angle follows from the others",
-        "radius" => "Redundant: the radius follows from the others",
-        "diameter" => "Redundant: the diameter follows from the others",
-        "arc length" => "Redundant: the arc length follows from the others",
-        "major radius" => "Redundant: the major radius follows from the others",
-        "minor radius" => "Redundant: the minor radius follows from the others",
-        "spacing" => "Redundant: the spacing follows from the others",
-        _ => "Redundant: the distance follows from the others",
+    Some(match ctx.kind(item)? {
+        Kind::Coincident => "Redundant: the Coincident follows from the others",
+        Kind::Horizontal => "Redundant: the Horizontal follows from the others",
+        Kind::Vertical => "Redundant: the Vertical follows from the others",
+        Kind::Parallel => "Redundant: the Parallel follows from the others",
+        Kind::Perpendicular => "Redundant: the Perpendicular follows from the others",
+        Kind::Collinear => "Redundant: the Collinear follows from the others",
+        Kind::Tangent => "Redundant: the Tangent follows from the others",
+        Kind::Curvature => "Redundant: the Curvature follows from the others",
+        Kind::Equal => "Redundant: the Equal follows from the others",
+        Kind::Concentric => "Redundant: the Concentric follows from the others",
+        Kind::Midpoint => "Redundant: the Midpoint follows from the others",
+        Kind::Symmetry => "Redundant: the Symmetry follows from the others",
+        Kind::EqualSpacing => "Redundant: the Equal Spacing follows from the others",
+        Kind::HorizontalDistance => "Redundant: the horizontal distance follows from the others",
+        Kind::VerticalDistance => "Redundant: the vertical distance follows from the others",
+        Kind::Length => "Redundant: the length follows from the others",
+        Kind::Angle => "Redundant: the angle follows from the others",
+        Kind::Radius => "Redundant: the radius follows from the others",
+        Kind::Diameter => "Redundant: the diameter follows from the others",
+        Kind::ArcLength => "Redundant: the arc length follows from the others",
+        Kind::MajorRadius => "Redundant: the major radius follows from the others",
+        Kind::MinorRadius => "Redundant: the minor radius follows from the others",
+        Kind::Spacing => "Redundant: the spacing follows from the others",
+        Kind::Distance => "Redundant: the distance follows from the others",
     })
 }
 
 /// A redundant constraint or dimension that still takes `taken` degrees of
-/// freedom away (mitcad#1992, `SketchDef::freedom_taken`), in words: "the
-/// Symmetry between two points about an axis partly repeats the others; it
-/// still removes one degree of freedom". Information, not a warning: it
-/// changed the sketch. None for an id the sketch does not have.
+/// freedom away (mitcad#1992, `SketchDef::freedom_taken`). Information, not
+/// a warning: it changed the sketch. A person reads one whole message for
+/// its kind and for one or several degrees of freedom (mitcad#3159: "the
+/// Symmetry partly repeats the others; it still removes one degree of
+/// freedom"; the notice's target paints it), agents the detail in words
+/// ("the Symmetry between two points about an axis partly repeats the
+/// others; …"). None for an id the sketch does not have (a pattern's or an
+/// offset's own).
 pub fn partly(ctx: &Context<'_>, item: ConstraintUid, taken: usize) -> Option<String> {
+    let kind = ctx.kind(item)?;
     let (_, what) = ctx.phrase(item)?;
-    Some(if taken == 1 {
+    let detail = if taken == 1 {
         format!("{what} partly repeats the others; it still removes one degree of freedom")
     } else {
         format!("{what} partly repeats the others; it still removes {taken} degrees of freedom")
-    })
+    };
+    let said = if taken == 1 {
+        partly_one(kind).to_owned()
+    } else {
+        partly_several(kind, taken)
+    };
+    Some(crate::said(said, detail))
 }
 
-/// An edit refused for a conflict, in words: the constraints and
-/// dimensions that block `change` (the first few named, the rest counted);
-/// without any, the fixed geometry `change` cannot hold with.
+/// [`partly`] as a person reads it, one degree of freedom taken away.
+fn partly_one(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Coincident => {
+            "the Coincident partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Horizontal => {
+            "the Horizontal partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Vertical => {
+            "the Vertical partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Parallel => {
+            "the Parallel partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Perpendicular => {
+            "the Perpendicular partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Collinear => {
+            "the Collinear partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Tangent => {
+            "the Tangent partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Curvature => {
+            "the Curvature partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Equal => {
+            "the Equal partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Concentric => {
+            "the Concentric partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Midpoint => {
+            "the Midpoint partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Symmetry => {
+            "the Symmetry partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::EqualSpacing => {
+            "the Equal Spacing partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::HorizontalDistance => {
+            "the horizontal distance partly repeats the others; it still removes one degree of \
+             freedom"
+        }
+        Kind::VerticalDistance => {
+            "the vertical distance partly repeats the others; it still removes one degree of \
+             freedom"
+        }
+        Kind::Length => {
+            "the length partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Angle => {
+            "the angle partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Radius => {
+            "the radius partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Diameter => {
+            "the diameter partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::ArcLength => {
+            "the arc length partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::MajorRadius => {
+            "the major radius partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::MinorRadius => {
+            "the minor radius partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Spacing => {
+            "the spacing partly repeats the others; it still removes one degree of freedom"
+        }
+        Kind::Distance => {
+            "the distance partly repeats the others; it still removes one degree of freedom"
+        }
+    }
+}
+
+/// [`partly`] as a person reads it, several degrees of freedom taken away
+/// (the count a plural template's).
+fn partly_several(kind: Kind, taken: usize) -> String {
+    let plural_count = taken;
+    match kind {
+        Kind::Coincident => format!(
+            "the Coincident partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Horizontal => format!(
+            "the Horizontal partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Vertical => format!(
+            "the Vertical partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Parallel => format!(
+            "the Parallel partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Perpendicular => format!(
+            "the Perpendicular partly repeats the others; it still removes {plural_count} degrees \
+             of freedom"
+        ),
+        Kind::Collinear => format!(
+            "the Collinear partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Tangent => format!(
+            "the Tangent partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Curvature => format!(
+            "the Curvature partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Equal => format!(
+            "the Equal partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Concentric => format!(
+            "the Concentric partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Midpoint => format!(
+            "the Midpoint partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Symmetry => format!(
+            "the Symmetry partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::EqualSpacing => format!(
+            "the Equal Spacing partly repeats the others; it still removes {plural_count} degrees \
+             of freedom"
+        ),
+        Kind::HorizontalDistance => format!(
+            "the horizontal distance partly repeats the others; it still removes {plural_count} \
+             degrees of freedom"
+        ),
+        Kind::VerticalDistance => format!(
+            "the vertical distance partly repeats the others; it still removes {plural_count} \
+             degrees of freedom"
+        ),
+        Kind::Length => format!(
+            "the length partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Angle => format!(
+            "the angle partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Radius => format!(
+            "the radius partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Diameter => format!(
+            "the diameter partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::ArcLength => format!(
+            "the arc length partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::MajorRadius => format!(
+            "the major radius partly repeats the others; it still removes {plural_count} degrees \
+             of freedom"
+        ),
+        Kind::MinorRadius => format!(
+            "the minor radius partly repeats the others; it still removes {plural_count} degrees \
+             of freedom"
+        ),
+        Kind::Spacing => format!(
+            "the spacing partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+        Kind::Distance => format!(
+            "the distance partly repeats the others; it still removes {plural_count} degrees of \
+             freedom"
+        ),
+    }
+}
+
+/// An edit refused for a conflict (mitcad#1566). A person reads one whole
+/// message for `change` and the case (mitcad#3159): blocked by the
+/// sketch's own constraints and dimensions, counted after a colon ("the
+/// fillet can't hold with other constraints of the sketch (in conflict:
+/// 1)"; the application paints them), or without any by the fixed geometry
+/// it cannot hold with ("the new dimension can't hold with fixed
+/// geometry"). Agents read in the detail the constraints and dimensions
+/// that block it in words, the first few named and the rest counted ("the
+/// Equal between two lines can't hold with the fillet").
 pub fn blocked(
     ctx: &Context<'_>,
     blockers: &[ConstraintUid],
-    change: &str,
-    fixed: Option<&str>,
+    change: Change,
+    fixed: Option<Fixed>,
 ) -> String {
     let phrases = ctx.phrases(blockers);
     if phrases.is_empty() {
-        return match fixed {
-            Some(fixed) => format!("{change} can't hold with {fixed}"),
-            None => format!("{change} can't hold"),
+        let (said, detail) = match fixed {
+            Some(fixed) => (
+                match fixed {
+                    Fixed::Projected => change.against_projected(),
+                    Fixed::Fixed => change.against_fixed(),
+                },
+                format!("{} can't hold with {}", change.words(), fixed.words()),
+            ),
+            None => (change.alone(), format!("{} can't hold", change.words())),
         };
+        return crate::said(said, detail);
     }
-    format!("{} can't hold with {change}", listed(&phrases))
+    crate::said(
+        change.against_items(phrases.len()),
+        format!("{} can't hold with {}", listed(&phrases), change.words()),
+    )
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ids::EntityUid;
+    use mitcad_model_base::notice::FeatureError;
 
     fn line(id: u32, start: u32, end: u32) -> Entity {
         Entity::new(
@@ -463,8 +1189,14 @@ mod tests {
         )];
         let error = crate::solve::solve(&entities, &constraints, &[])
             .expect_err("a vertical line between two fixed points side by side");
+        // A person reads one whole message (mitcad#3159), agents which one.
+        let said = FeatureError::from_text(&error.message);
         assert_eq!(
-            error.message,
+            said.message,
+            "conflicting constraints: a constraint or dimension can't hold with fixed geometry"
+        );
+        assert_eq!(
+            said.agent_text(),
             "conflicting constraints: the Vertical on a line can't hold with fixed geometry"
         );
         let items: Vec<SolverItem> = error.status.conflicts.concat();
@@ -543,25 +1275,226 @@ mod tests {
             SolverItem::Constraint(ConstraintUid(1)),
             SolverItem::Constraint(ConstraintUid(2)),
         ];
-        let text = sentence(&ctx, &items);
+        let text = FeatureError::from_text(&sentence(&ctx, &items));
         assert_eq!(
-            text,
+            text.agent_text(),
             "conflicting constraints: the Equal between two lines, the Horizontal on a line \
              and the 2.00 mm distance can't all hold with projected geometry"
         );
-        let refused = blocked(
+        // A person's whole message counts them (mitcad#3159).
+        assert_eq!(
+            text.message,
+            "conflicting constraints: 3 constraints and dimensions can't all hold with projected \
+             geometry"
+        );
+        assert_eq!(fixed(&ctx, &items), Some(Fixed::Projected));
+        let refused = FeatureError::from_text(&blocked(
             &ctx,
             &[ConstraintUid(1)],
-            "the fillet",
-            fixed_words(&ctx, &items),
-        );
+            Change::Fillet,
+            fixed(&ctx, &items),
+        ));
         assert_eq!(
-            refused,
+            refused.agent_text(),
             "the Equal between two lines can't hold with the fillet"
         );
         assert_eq!(
-            blocked(&ctx, &[], "the new dimension", Some("projected geometry")),
+            refused.message,
+            "the fillet can't hold with other constraints of the sketch (in conflict: 1)"
+        );
+        // Without the sketch's own: the message alone, no detail.
+        assert_eq!(
+            blocked(&ctx, &[], Change::NewDimension, Some(Fixed::Projected)),
             "the new dimension can't hold with projected geometry"
         );
+        assert_eq!(
+            blocked(&ctx, &[], Change::Fillet, None),
+            "the fillet can't hold"
+        );
+    }
+
+    /// The three messages a person reads take no English word as a value
+    /// (mitcad#3159): a whole message for each kind of change, of
+    /// constraint and dimension, and the counts as numbers; what they are
+    /// about only in the agents' detail.
+    #[test]
+    fn a_person_reads_whole_messages_without_words_put_in() {
+        let entities = vec![
+            Entity::point(EntityUid(1), [0.0, 0.0]),
+            Entity::point(EntityUid(2), [10.0, 0.0]),
+            line(3, 1, 2),
+            Entity::point(EntityUid(4), [0.0, 5.0]),
+            Entity::point(EntityUid(5), [10.0, 5.0]),
+            line(6, 4, 5),
+        ];
+        let constraints = vec![
+            Constraint::new(
+                ConstraintUid(1),
+                ConstraintKind::Symmetric {
+                    a: Ref::Point(EntityUid(1)),
+                    b: Ref::Point(EntityUid(2)),
+                    axis: EntityUid(6),
+                    radii: true,
+                },
+            ),
+            Constraint::new(
+                ConstraintUid(2),
+                ConstraintKind::Horizontal { line: EntityUid(3) },
+            ),
+        ];
+        let kind = super::super::DimensionKind::Radius {
+            curve: EntityUid(6),
+        };
+        let dimensions = [DimensionInput {
+            id: ConstraintUid(3),
+            kind: &kind,
+            value: Some(4.0),
+        }];
+        let ctx = Context {
+            entities: &entities,
+            constraints: &constraints,
+            dimensions: &dimensions,
+            bindings: &[],
+        };
+        // A partly redundant item: one message for its kind, for one and
+        // for several degrees of freedom.
+        let one = FeatureError::from_text(&partly(&ctx, ConstraintUid(1), 1).unwrap());
+        assert_eq!(
+            one.message,
+            "the Symmetry partly repeats the others; it still removes one degree of freedom"
+        );
+        assert_eq!(
+            one.agent_text(),
+            "the Symmetry between two points about a line partly repeats the others; it still \
+             removes one degree of freedom"
+        );
+        let two = FeatureError::from_text(&partly(&ctx, ConstraintUid(3), 2).unwrap());
+        assert_eq!(
+            two.message,
+            "the radius partly repeats the others; it still removes 2 degrees of freedom"
+        );
+        assert!(partly(&ctx, ConstraintUid(9), 1).is_none());
+        // A failed solve of one or several items, or of fixed geometry
+        // alone.
+        let failed = |items: &[SolverItem]| FeatureError::from_text(&sentence(&ctx, items));
+        assert_eq!(
+            failed(&[SolverItem::Constraint(ConstraintUid(2))]).message,
+            "conflicting constraints: a constraint or dimension can't hold"
+        );
+        let both = failed(&[
+            SolverItem::Constraint(ConstraintUid(2)),
+            SolverItem::Constraint(ConstraintUid(3)),
+        ]);
+        assert_eq!(
+            both.message,
+            "conflicting constraints: 2 constraints and dimensions can't all hold"
+        );
+        assert_eq!(
+            both.agent_text(),
+            "conflicting constraints: the Horizontal on a line and the 4.00 mm radius can't all \
+             hold"
+        );
+        assert_eq!(
+            failed(&[SolverItem::Fixed(Ref::Point(EntityUid(1)))]).message,
+            "conflicting constraints: the fixed geometry contradicts itself"
+        );
+        // A blocked edit: the change's own whole message, the count after a
+        // colon.
+        let refused = FeatureError::from_text(&blocked(
+            &ctx,
+            &[ConstraintUid(2), ConstraintUid(3)],
+            Change::Activated,
+            None,
+        ));
+        assert_eq!(
+            refused.message,
+            "the activated constraints can't hold with other constraints of the sketch (in \
+             conflict: 2)"
+        );
+        assert_eq!(
+            refused.agent_text(),
+            "the Horizontal on a line and the 4.00 mm radius can't hold with the activated \
+             constraints"
+        );
+        assert_eq!(
+            blocked(&ctx, &[], Change::AutoConstrain, Some(Fixed::Fixed)),
+            "Auto Constrain can't hold with fixed geometry"
+        );
+        // With its trailer, the application's split: the message, then the
+        // ids.
+        let text = format!(
+            "{}{}",
+            blocked(&ctx, &[ConstraintUid(2)], Change::Move, None),
+            trailer(&[ConstraintUid(2)])
+        );
+        let (message, ids) = split(&text);
+        assert_eq!(
+            FeatureError::from_text(message).message,
+            "the move can't hold with other constraints of the sketch (in conflict: 1)"
+        );
+        assert_eq!(ids, Some(vec!["k2".to_owned()]));
+    }
+
+    /// An edit the others imply in full (mitcad#3303): a person reads one
+    /// whole message for the change, without its words put in as a value;
+    /// agents the sentence that names the change.
+    #[test]
+    fn an_implied_edit_is_one_whole_message_for_its_change() {
+        let refused = FeatureError::from_text(&implied(Change::NewConstraint));
+        assert_eq!(
+            refused.message,
+            "the new constraint would over-constrain the sketch: it takes no freedom away, the \
+             others already fix all it constrains"
+        );
+        assert_eq!(
+            refused.agent_text(),
+            "the new constraint would over-constrain the sketch: it takes no freedom away, the \
+             others already fix all it constrains (a dimension can be added as driven)"
+        );
+        assert_eq!(
+            FeatureError::from_text(&implied(Change::NewDimension)).message,
+            "the new dimension would over-constrain the sketch: it takes no freedom away, the \
+             others already fix all it constrains (it can be added as a driven dimension)"
+        );
+        assert_eq!(
+            FeatureError::from_text(&implied(Change::CoordinateExpressions)).message,
+            "the coordinates written as expressions would over-constrain the sketch: they take \
+             no freedom away, the others already fix all they constrain"
+        );
+        // Each change its own message, none the generic one but the
+        // generic change's.
+        let all = [
+            Change::Fillet,
+            Change::Chamfer,
+            Change::Trim,
+            Change::Extension,
+            Change::Split,
+            Change::Offset,
+            Change::Mirror,
+            Change::Pattern,
+            Change::NewConstraint,
+            Change::NewDimension,
+            Change::NewValue,
+            Change::DrivingDimension,
+            Change::EqualSpacing,
+            Change::Fix,
+            Change::Activated,
+            Change::Move,
+            Change::Scale,
+            Change::BlendCurve,
+            Change::EquationCurve,
+            Change::Tangent,
+            Change::AutoConstrain,
+            Change::CoordinateExpressions,
+            Change::Other,
+        ];
+        let messages: BTreeSet<&str> = all.iter().map(|c| c.implied_in_full()).collect();
+        assert_eq!(messages.len(), all.len());
+        for change in all {
+            assert!(
+                change.implied_in_full().starts_with(change.words()),
+                "{change:?}"
+            );
+        }
     }
 }

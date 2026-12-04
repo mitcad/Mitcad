@@ -122,6 +122,16 @@ std::optional<V2> anchorOf(const SketchModel& model, const QString& id) {
       return c.curve.middle();
     }
   }
+  // A line's or an arc's midpoint, `c4:mid` (mitcad#3356).
+  static const QString midpoint = QStringLiteral(":mid");
+  if (id.endsWith(midpoint)) {
+    const QString curve = id.left(id.size() - midpoint.size());
+    for (const sketch::CurveData& c : model.curves) {
+      if (c.id == curve && (c.isLine() || c.isArc())) {
+        return c.curve.middle();
+      }
+    }
+  }
   return std::nullopt;
 }
 

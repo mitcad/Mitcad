@@ -8,7 +8,8 @@
 //!   within 85 degrees of it), or all of them (`through`);
 //! - a brush: spheres of one radius about the points the brush touched:
 //!   the triangles whose centre lies in one;
-//! - triangles by their numbers in the mesh.
+//! - triangles by their numbers in the mesh (a click's triangle:
+//!   [`triangle_at`]).
 //!
 //! The picked triangles are removed and the vertices no triangle uses any
 //! more with them; the holes they leave stay open, or are filled
@@ -167,4 +168,21 @@ pub fn remove(
         removed.holes_filled = filled;
     }
     Ok((out, removed))
+}
+
+/// The triangle nearest to `point` (where a click hit the mesh) by its
+/// number in the mesh, and how far the point lies from it; none for a mesh
+/// without triangles (mitcad#3366: Remove Region's triangles picked one by
+/// one). Of triangles at the same distance (a point on an edge they share)
+/// the first.
+pub fn triangle_at(mesh: &TriangleMesh, point: Point) -> Option<(u32, f64)> {
+    let mut best: Option<(u32, f64)> = None;
+    for t in 0..mesh.triangles.len() {
+        let p = corners(mesh, t);
+        let distance = norm(sub(point, super::bvh::closest_on_triangle(point, &p)));
+        if best.is_none_or(|(_, nearest)| distance < nearest) {
+            best = Some((t as u32, distance));
+        }
+    }
+    best
 }

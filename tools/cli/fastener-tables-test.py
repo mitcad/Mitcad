@@ -14,15 +14,24 @@ lengths in no table as non-standard), the rows' combinations are unique,
 and the suppliers' articles (fastener_suppliers.py) name a known supplier,
 a date and a part number in the supplier's form.
 
+The inch fasteners (mitcad#3195): hex cap screws, hex nuts and plain
+washers, their sizes the Unified threads of the thread table
+(core/model/data/threads.json), every value an exact expression in
+inches whose millimetres are the table's inches times 25.4 (the 1/4-20
+UNC screw of 2 in: L 50.8 mm), the screws' sizes those of the nuts and
+washers, and the dimensions those of a part.
+
     python3 fastener-tables-test.py --libraries <tools/libraries>
 """
 
 import argparse
 import importlib.util
+import json
 import math
 import os
 import re
 import sys
+from fractions import Fraction
 
 # ISO 261 coarse pitches.
 COARSE_PITCH = {1.6: 0.35, 2: 0.4, 2.5: 0.45, 3: 0.5, 4: 0.7, 5: 0.8, 6: 1, 8: 1.25, 10: 1.5, 12: 1.75, 14: 2,
@@ -41,7 +50,13 @@ EXPECTED = {
     "iso10642": (121, "M3x8", "M20x100", "M5x16"),
     "iso4032": (23, "M1.6", "M24 DIN 934", "M5"),
     "iso7089": (14, "M1.6", "M24", "M5"),
+    # The inch fasteners (mitcad#3195).
+    "inch-hex-cap-screw": (130, "1/4-20 UNC x 1/2 in", "3/4-16 UNF x 6 in", "1/4-20 UNC x 1 in"),
+    "inch-hex-nut": (14, "1/4-20 UNC", "3/4-16 UNF", "1/4-20 UNC"),
+    "inch-plain-washer": (14, "1/4 Narrow", "3/4 Wide", "1/4 Narrow"),
 }
+METRIC = ["iso4762", "iso4017", "iso10642", "iso4032", "iso7089"]
+INCH = ["inch-hex-cap-screw", "inch-hex-nut", "inch-plain-washer"]
 
 # Each component's standards (mitcad#949), in the order of its `standard`.
 STANDARDS = {
@@ -50,7 +65,43 @@ STANDARDS = {
     "iso10642": ["ISO 10642", "DIN 7991"],
     "iso4032": ["ISO 4032", "DIN 934"],
     "iso7089": ["ISO 7089", "DIN 125"],
+    "inch-hex-cap-screw": ["ASME B18.2.1"],
+    "inch-hex-nut": ["ASME B18.2.2"],
+    "inch-plain-washer": ["ASME B18.22.1"],
 }
+
+# The inch components' selectors and designations.
+INCH_FORMS = {
+    "inch-hex-cap-screw": (["Size", "Length"], "{standard} hex cap screw {Size} x {Length}"),
+    "inch-hex-nut": (["Size"], "{standard} hex nut {Size}"),
+    "inch-plain-washer": (["Size", "Series"], "{standard} type A plain washer {Size} {Series}"),
+}
+
+# Inch rows checked one by one: component, row, its option values and its
+# values in millimetres (the standards' inches times 25.4).
+INCH_ROWS = [
+    # The reported screw (GitHub mitcad/Mitcad#933): 1/4-20 UNC, 2 in.
+    ("inch-hex-cap-screw", "1/4-20 UNC x 2 in", {"Size": "1/4-20 UNC", "Length": "2 in"},
+     {"d": 6.35, "P": 1.27, "s": 11.1125, "k": 3.96875, "L": 50.8}),
+    ("inch-hex-cap-screw", "1/4-28 UNF x 2 in", {"Size": "1/4-28 UNF", "Length": "2 in"},
+     {"d": 6.35, "P": 25.4 / 28, "s": 11.1125, "k": 3.96875, "L": 50.8}),
+    ("inch-hex-cap-screw", "3/8-24 UNF x 1 1/4 in", {"Size": "3/8-24 UNF", "Length": "1 1/4 in"},
+     {"d": 9.525, "P": 25.4 / 24, "s": 14.2875, "k": 5.953125, "L": 31.75}),
+    ("inch-hex-cap-screw", "1/2-13 UNC x 1 1/2 in", {"Size": "1/2-13 UNC", "Length": "1 1/2 in"},
+     {"d": 12.7, "P": 25.4 / 13, "s": 19.05, "k": 7.9375, "L": 38.1}),
+    ("inch-hex-cap-screw", "3/4-10 UNC x 6 in", {"Size": "3/4-10 UNC", "Length": "6 in"},
+     {"d": 19.05, "P": 2.54, "s": 28.575, "k": 11.90625, "L": 152.4}),
+    ("inch-hex-nut", "1/4-20 UNC", {"Size": "1/4-20 UNC"}, {"d": 6.35, "P": 1.27, "s": 11.1125, "mn": 5.55625}),
+    ("inch-hex-nut", "7/16-20 UNF", {"Size": "7/16-20 UNF"},
+     {"d": 11.1125, "P": 1.27, "s": 17.4625, "mn": 9.525}),
+    ("inch-hex-nut", "3/4-16 UNF", {"Size": "3/4-16 UNF"}, {"d": 19.05, "P": 1.5875, "s": 28.575, "mn": 16.271875}),
+    ("inch-plain-washer", "1/4 Narrow", {"Size": "1/4", "Series": "Narrow"},
+     {"d1": 7.1374, "d2": 15.875, "h": 1.651}),
+    ("inch-plain-washer", "1/2 Wide", {"Size": "1/2", "Series": "Wide"}, {"d1": 14.2748, "d2": 34.925, "h": 2.7686}),
+]
+
+# An inch value as the rows write it: `0.15625 in`, `1 in / 13`.
+INCH_EXPRESSION = re.compile(r"(\d+(?:\.\d+)?) in(?: / (\d+))?")
 
 # Rows checked one by one: component, row, its option values, standards,
 # own designation (None: the pattern's), and values ({parameter: mm}).
@@ -205,7 +256,12 @@ def check_standards(g, items):
         sid = item["id"]
         names = STANDARDS[sid]
         check(item["standard"] == " / ".join(names), f"{sid}: standard {item['standard']}")
-        pattern = "{standard} {Size}x{Length}" if item["selectors"] == ["Size", "Length"] else "{standard} {Size}"
+        if sid in INCH_FORMS:
+            selectors, pattern = INCH_FORMS[sid]
+            check(item["selectors"] == selectors, f"{sid}: selectors {item['selectors']}")
+        else:
+            pattern = ("{standard} {Size}x{Length}" if item["selectors"] == ["Size", "Length"]
+                       else "{standard} {Size}")
         check(item["designation"] == pattern, f"{sid}: designation {item['designation']}")
         combinations = set()
         for row in item["rows"]:
@@ -239,7 +295,10 @@ def check_articles(g, s, items):
     suppliers = {sup["id"] for sup in g.SUPPLIERS}
     check(suppliers == {"wurth", "etra"} and all(sup["url"].startswith("https://") for sup in g.SUPPLIERS),
           f"suppliers {g.SUPPLIERS}")
-    for item in items.values():
+    for sid in INCH:
+        # The inch fasteners list no articles (mitcad#3195).
+        check(not any(row.get("supplier_parts") for row in items[sid]["rows"]), f"{sid}: suppliers' articles")
+    for item in (items[sid] for sid in METRIC):
         counts = {}
         for row in item["rows"]:
             for part in row.get("supplier_parts", []):
@@ -269,7 +328,9 @@ def check_articles(g, s, items):
 
 
 def check_rows(g):
-    items = {item["id"]: item for item in g.standards(g.SIZES)}
+    items = {item["id"]: item for item in g.standards(g.SIZES + g.INCH_SIZES)}
+    # The metric sizes alone make the metric components only, as before.
+    check([item["id"] for item in g.standards(g.SIZES)] == METRIC, "the metric sizes make other components")
     for sid, (count, first, last, default) in EXPECTED.items():
         item = items.get(sid)
         if item is None:
@@ -285,10 +346,112 @@ def check_rows(g):
         if sid in EARLIER_LENGTHS:
             missing = [f"{size}x{length}" for size, lengths in EARLIER_LENGTHS[sid].items() for length in lengths
                        if f"{size}x{length}" not in names]
-        else:
+        elif sid in METRIC:
             missing = [size for size in EARLIER_SIZES if size not in names]
+        else:
+            missing = []
         check(not missing, f"{sid}: the earlier rows {missing} are gone")
+    check([sid for sid in items] == METRIC + INCH, f"components {list(items)}")
     return items
+
+
+def inch_value(expression, where):
+    """An inch row's value as the exact inches its expression gives."""
+    match = INCH_EXPRESSION.fullmatch(expression)
+    if not match:
+        check(False, f"{where}: {expression!r} is no exact expression in inches")
+        return None
+    return Fraction(match.group(1)) / int(match.group(2) or 1)
+
+
+def check_inch(g, items, libraries):
+    """The inch fasteners (mitcad#3195): sizes of the thread table's
+    Unified threads, exact inches, matching screws, nuts and washers, the
+    dimensions of a part and the rows checked one by one."""
+    path = os.path.join(libraries, "..", "..", "core", "model", "data", "threads.json")
+    with open(path, encoding="utf-8") as f:
+        unified = {s["size"]: s for s in json.load(f)["unified"]["sizes"]}
+    check(g.INCH_SIZES == list(g.UNIFIED_TPI), f"inch sizes {g.INCH_SIZES}, threads {list(g.UNIFIED_TPI)}")
+    for size in g.INCH_SIZES:
+        entry = unified.get(size)
+        check(entry is not None, f"{size}: no Unified thread of the size in the thread table")
+        if entry is None:
+            continue
+        check(Fraction(str(entry["d_in"])) == g.inches(size), f"{size}: {g.inches(size)} in, the table's "
+                                                                f"{entry['d_in']}")
+        for series, tpi in zip(g.UNIFIED_SERIES, g.UNIFIED_TPI[size]):
+            check(entry.get(series) == tpi, f"{size} {series}: {tpi} threads per inch, the table's "
+                                            f"{entry.get(series)}")
+        for table in (g.ASME_B18_2_1, g.ASME_B18_2_2, g.ASME_B18_22_1):
+            check(size in table, f"{size}: not in every inch table")
+    # The exact expressions and their text.
+    for value, expression, text in ((Fraction(5, 32), "0.15625 in", "5/32"), (Fraction(2), "2 in", "2"),
+                                    (Fraction(1, 13), "1 in / 13", "1/13"), (Fraction(5, 4), "1.25 in", "1 1/4"),
+                                    (Fraction(281, 1000), "0.281 in", "281/1000")):
+        check(g.inch_expression(value) == expression, f"{value}: {g.inch_expression(value)}, not {expression}")
+        check(g.inch_text(value) == text, f"{value}: {g.inch_text(value)}, not {text}")
+        check(g.inches(text) == value, f"{text}: {g.inches(text)}")
+    check(abs(g.inch_mm(Fraction(2)) - 50.8) < 1e-12, f"2 in: {g.inch_mm(Fraction(2))} mm")
+    threads = {}
+    for sid in INCH:
+        item = items[sid]
+        for row in item["rows"]:
+            where = f"{sid} {row['name']}"
+            values = {name: inch_value(text, where) for name, text in row["values"].items()}
+            if None in values.values():
+                continue
+            if sid == "inch-hex-cap-screw":
+                d, p, s, k, length = (values[n] for n in ("d", "P", "s", "k", "L"))
+                size, _, series = row["select"]["Size"].partition(" ")
+                nominal, _, tpi = size.partition("-")
+                check(row["name"] == f"{row['select']['Size']} x {row['select']['Length']}", f"{where}: name")
+                check(row["select"]["Length"] == f"{g.inch_text(length)} in", f"{where}: length {length}")
+                check(d == g.inches(nominal) and p == Fraction(1, int(tpi)), f"{where}: d {d}, P {p}")
+                check(series in g.UNIFIED_SERIES and unified.get(nominal, {}).get(series) == int(tpi),
+                      f"{where}: {row['select']['Size']} is not a thread of the thread table")
+                check(s > d and 0 < k < d and length > 2 * k, f"{where}: s {s}, k {k}, L {length}")
+                threads.setdefault(sid, set()).add(row["select"]["Size"])
+            elif sid == "inch-hex-nut":
+                d, p, s, m = (values[n] for n in ("d", "P", "s", "mn"))
+                check(s > d and Fraction(8, 10) * d < m < d, f"{where}: s {s}, H {m}")
+                threads.setdefault(sid, set()).add(row["select"]["Size"])
+            else:
+                d1, d2, h = (values[n] for n in ("d1", "d2", "h"))
+                d = g.inches(row["select"]["Size"])
+                check(d < d1 < d2 and 0 < h < d1 / 2, f"{where}: inside {d1}, outside {d2}, thickness {h}")
+                check(row["select"]["Series"] in g.INCH_WASHER_SERIES, f"{where}: series")
+                threads.setdefault(sid, set()).add(row["select"]["Size"])
+        check(item["expressions"] == next(r for r in item["rows"] if r["name"] == item["default"])["values"],
+              f"{sid}: the design's parameters are not the default row's")
+        check(all(abs(item["first"][n] - float(inch_value(v, sid) * Fraction(254, 10))) < 1e-9
+                  for n, v in item["expressions"].items()), f"{sid}: first {item['first']}")
+    # Each screw's thread has its nut; each screw's size its washers.
+    check(threads.get("inch-hex-cap-screw") == threads.get("inch-hex-nut"),
+          f"screws' threads {sorted(threads.get('inch-hex-cap-screw', []))}, nuts' "
+          f"{sorted(threads.get('inch-hex-nut', []))}")
+    check({t.partition("-")[0] for t in threads.get("inch-hex-cap-screw", [])} == threads.get("inch-plain-washer"),
+          f"washers' sizes {sorted(threads.get('inch-plain-washer', []))}")
+    screw = items["inch-hex-cap-screw"]
+    check(screw["thread"] == {"standard": "unified", "designation": "1/4-20 UNC"}, f"thread {screw['thread']}")
+    check(screw["thread_length"] == "min(L, 2 * d + 0.25 in)", f"thread length {screw['thread_length']}")
+    check(screw["profile"] == "hex" and items["inch-hex-nut"]["profile"] == "nut"
+          and items["inch-plain-washer"]["profile"] == "washer", "the inch fasteners' profiles (mount frames)")
+    for sid in INCH:
+        check(items[sid]["path"] in (f"screws/{sid}.mitcad", f"nuts/{sid}.mitcad", f"washers/{sid}.mitcad"),
+              f"{sid}: path {items[sid]['path']}")
+        check(g.FINISH.get(sid) == "zinc_plated", f"{sid}: finish")
+    for sid, name, select, values in INCH_ROWS:
+        row = next((r for r in items[sid]["rows"] if r["name"] == name), None)
+        if row is None:
+            check(False, f"{sid}: no row {name}")
+            continue
+        check(row["select"] == select, f"{sid} {name}: options {row['select']}, not {select}")
+        check(row["standards"] == STANDARDS[sid], f"{sid} {name}: standards {row['standards']}")
+        for parameter, value in values.items():
+            got = inch_value(row["values"][parameter], f"{sid} {name}")
+            got_mm = float(got * Fraction(254, 10)) if got is not None else None
+            check(got_mm is not None and abs(got_mm - value) < 1e-9,
+                  f"{sid} {name}: {parameter} {row['values'][parameter]} is {got_mm} mm, not {value}")
 
 
 def main():
@@ -301,6 +464,7 @@ def main():
     items = check_rows(g)
     check_standards(g, items)
     check_articles(g, sys.modules["fastener_suppliers"], items)
+    check_inch(g, items, os.path.abspath(args.libraries))
     if FAILURES:
         sys.exit("fastener tables: FAILED:\n" + "\n".join(FAILURES))
     print("fastener tables: ok")

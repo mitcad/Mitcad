@@ -430,6 +430,13 @@ pub enum Constraint {
         b: PointId,
         angle: f64,
     },
+    // Arc sweeps (mitcad#3389).
+    /// An arc's sweep: the angle from its start to its end,
+    /// counter-clockwise, in `(0, 2 pi)`.
+    ArcSweep {
+        arc: EntityId,
+        value: f64,
+    },
 }
 
 // Points on offsets of curves (mitcad#2278).
@@ -471,6 +478,7 @@ impl Constraint {
             | ArcLength { value, .. }
             | MajorRadius { value, .. }
             | MinorRadius { value, .. }
+            | ArcSweep { value, .. }
             | Spacing { value, .. } => Some(value),
             _ => None,
         }
@@ -499,6 +507,7 @@ impl Constraint {
             | ArcLength { value, .. }
             | MajorRadius { value, .. }
             | MinorRadius { value, .. }
+            | ArcSweep { value, .. }
             | Spacing { value, .. } => *value = v,
             _ => {}
         }
@@ -506,7 +515,7 @@ impl Constraint {
 
     /// True for dimensions measured as an angle (radians).
     pub(crate) fn is_angular(&self) -> bool {
-        matches!(self, Constraint::Angle { .. })
+        matches!(self, Constraint::Angle { .. } | Constraint::ArcSweep { .. })
     }
 }
 

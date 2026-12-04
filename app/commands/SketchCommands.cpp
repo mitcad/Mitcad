@@ -31,6 +31,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/LengthUnits.hpp"
 #include "../sketch/FontFiles.hpp"
+#include "../sketch/ProjectionIcons.hpp"
 #include "../sketch/SketchChains.hpp"
 #include "../sketch/SketchController.hpp"
 #include "../sketch/SketchModel.hpp"
@@ -141,6 +142,59 @@ InputDef offsetCornersInput() {
       .withTooltip(QObject::tr("Round: an arc about each outer corner, as far from it as the offset"));
 }
 
+// An offset's Direction (mitcad#3215): to one side, or to both sides of the
+// same source, each by its own distance (Two Sides) or by one distance
+// (Symmetric). Edit Offset changes a two-sided offset between the two.
+const QString kOffsetOneSide = QStringLiteral("one_side");
+const QString kOffsetTwoSides = QStringLiteral("two_sides");
+const QString kOffsetSymmetric = QStringLiteral("symmetric");
+
+InputDef offsetDirectionInput(bool oneSide) {
+  QVector<QPair<QString, QString>> directions;
+  if (oneSide) {
+    directions.append({kOffsetOneSide, QStringLiteral("One Side")});
+  }
+  directions.append({kOffsetTwoSides, QStringLiteral("Two Sides")});
+  directions.append({kOffsetSymmetric, QStringLiteral("Symmetric")});
+  return choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), directions,
+                     oneSide ? kOffsetOneSide : kOffsetTwoSides)
+      .withTooltip(QObject::tr("Two Sides: each side its own distance; Symmetric: one distance on both sides"));
+}
+
+// The second side's distance of a Two Sides offset (mitcad#3215).
+InputDef offsetDistance2Input() {
+  return valueInput(QStringLiteral("distance2"), QObject::tr("Offset Position 2"), ValueKind::Length,
+                    QStringLiteral("5"))
+      .withTooltip(QObject::tr("The distance on the other side"));
+}
+
+// Offset Position 2 of a Two Sides offset, or nothing when it is no number
+// above zero.
+std::optional<Built> offsetDistance2Refused(const CommandState& s) {
+  const double d2 = s.value(QStringLiteral("distance2"));
+  if (!std::isfinite(d2) || d2 <= 0.0) {
+    return Built::failure(QObject::tr("Offset Position 2 must be above zero."), QStringLiteral("distance2"));
+  }
+  return std::nullopt;
+}
+
+QString pointPositions(const sketch::SketchModel& model, const QStringList& entities);
+
+// "Preview Offset made: p9 (-20.000, -3.000), …": the points of the curves a
+// preview of Offset or Edit Offset made, of both sides (mitcad#3215), for
+// the UI tests.
+std::function<void(const QJsonObject&)> offsetPreviewLog(SketchController& c, const QString& commandName) {
+  return [&c, commandName](const QJsonObject& answer) {
+    QStringList made;
+    for (const QJsonValue& id : answer.value(QStringLiteral("made")).toArray()) {
+      made << id.toString();
+    }
+    if (!made.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Preview %1 made: %2").arg(commandName, pointPositions(c.model(), made));
+    }
+  };
+}
+
 void addOffset(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.offset", QObject::tr("Offset"), "offset",
                                  CommandDef::Kind::Feature);
@@ -152,9 +206,16 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
       selectionInput(QStringLiteral("curves"), QObject::tr("Curves"), SelectKind::SketchCurve, 1, 0)
           .withAccepts(ofSketch(c)),
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true),
+      offsetDirectionInput(true),
       valueInput(QStringLiteral("distance"), QObject::tr("Offset Position"), ValueKind::Length,
                  QStringLiteral("5")),
-      flipInput(QStringLiteral("flip"), QObject::tr("Flip")),
+      offsetDistance2Input().withVisible([](const CommandState& s) {
+        return s.choice(QStringLiteral("direction")) == kOffsetTwoSides;
+      }),
+      // Which side Offset Position is on; Symmetric has the same on both.
+      flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible([](const CommandState& s) {
+        return s.choice(QStringLiteral("direction")) != kOffsetSymmetric;
+      }),
       offsetCornersInput(),
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
@@ -165,21 +226,38 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
     if (s.checked(QStringLiteral("chain"))) {
       curves = sketch::chainOf(c.model(), curves);
     }
+    const QString direction = s.choice(QStringLiteral("direction"));
     QString distance = s.expression(QStringLiteral("distance"));
-    if (s.checked(QStringLiteral("flip"))) {
+    if (s.checked(QStringLiteral("flip")) && direction != kOffsetSymmetric) {
       distance = negated(distance);
     }
     QJsonObject cmd = base(c, "sketch.offset");
     cmd.insert(QStringLiteral("curves"), QJsonArray::fromStringList(curves));
     cmd.insert(QStringLiteral("distance"), distance);
     cmd.insert(QStringLiteral("corners"), s.choice(QStringLiteral("corners")));
+    // Both sides in one step (mitcad#3215).
+    if (direction == kOffsetTwoSides) {
+      if (const std::optional<Built> refused = offsetDistance2Refused(s)) {
+        return *refused;
+      }
+      cmd.insert(QStringLiteral("direction"), direction);
+      cmd.insert(QStringLiteral("distance2"), s.expression(QStringLiteral("distance2")));
+    } else if (direction == kOffsetSymmetric) {
+      cmd.insert(QStringLiteral("direction"), direction);
+    }
     return Built::of(cmd);
   };
   def.describe = [](const CommandState& s, const CommandContext&) {
-    return QStringLiteral("Offset %1 curve(s) by %2")
+    const QString direction = s.choice(QStringLiteral("direction"));
+    const QString sides = direction == kOffsetTwoSides
+                              ? QStringLiteral(" and %1 on the other side").arg(s.expression(QStringLiteral("distance2")))
+                          : direction == kOffsetSymmetric ? QStringLiteral(" on both sides")
+                                                          : QString();
+    return QStringLiteral("Offset %1 curve(s) by %2%3")
         .arg(s.items(QStringLiteral("curves")).size())
-        .arg(s.expression(QStringLiteral("distance")));
+        .arg(s.expression(QStringLiteral("distance")), sides);
   };
+  def.sketchPreviewShown = offsetPreviewLog(c, def.name);
   registry.add(def);
 }
 
@@ -618,7 +696,7 @@ QString projectedName(const SelectionItem& item) {
 }
 
 void addProject(CommandRegistry& registry, SketchController& c) {
-  CommandDef def = sketchCommand("sketch.project", QObject::tr("Project"), "project",
+  CommandDef def = sketchCommand("sketch.project", QObject::tr("Project"), projectionicons::kProject,
                                  CommandDef::Kind::Feature);
   def.sketchCommand = true;
   def.shortcut = QKeySequence(Qt::Key_P);
@@ -750,7 +828,8 @@ void addIntersect(CommandRegistry& registry, SketchController& c) {
 // moved to the kept curve. The preview lists what it removes and what
 // changes (the command's warnings); OK keeps it as one undo step.
 void addCleanUpProjections(CommandRegistry& registry, SketchController& c) {
-  CommandDef def = sketchCommand("sketch.clean_up_projections", QObject::tr("Clean Up Projections"), "project", CommandDef::Kind::Feature);
+  CommandDef def = sketchCommand("sketch.clean_up_projections", QObject::tr("Clean Up Projections"),
+                                 projectionicons::kCleanUpProjections, CommandDef::Kind::Feature);
   def.sketchCommand = true;
   def.tooltip = QObject::tr("Removes repeated projected curves and projected lines lying on another");
   def.keywords = {QStringLiteral("duplicate"), QStringLiteral("overlapping"), QStringLiteral("merge")};
@@ -779,7 +858,7 @@ void addCleanUpProjections(CommandRegistry& registry, SketchController& c) {
 // Palette offers it under a warning about such projections.
 void addCleanUpStaleProjections(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.clean_up_stale_projections", QObject::tr("Clean Up Stale Projections"),
-                                 "project", CommandDef::Kind::Feature);
+                                 projectionicons::kCleanUpStaleProjections, CommandDef::Kind::Feature);
   def.sketchCommand = true;
   def.tooltip = QObject::tr("Removes, trims or unlinks projected curves that no longer match their source");
   def.keywords = {QStringLiteral("stale"), QStringLiteral("outdated"), QStringLiteral("unlink")};
@@ -833,7 +912,8 @@ QString successorRow(int index, const QJsonObject& row, const QString& unit) {
 // the edge painted while the pointer is over its row, the first chosen; the
 // chosen one becomes the projection's source (`successor`).
 void addProjectAgain(CommandRegistry& registry, SketchController& c) {
-  CommandDef def = sketchCommand("sketch.project_again", QObject::tr("Project Again"), "project", CommandDef::Kind::Feature);
+  CommandDef def = sketchCommand("sketch.project_again", QObject::tr("Project Again"),
+                                 projectionicons::kProjectAgain, CommandDef::Kind::Feature);
   def.sketchCommand = true;
   def.tooltip = QObject::tr("Projects again what no longer follows, keeping its constraints");
   def.keywords = {QStringLiteral("reproject"), QStringLiteral("repair"), QStringLiteral("stale"),
@@ -939,7 +1019,11 @@ void addProfileBoundary(CommandRegistry& registry, SketchController& c) {
   registry.add(def);
 }
 
-bool filletCurve(const sketch::CurveData& curve) { return curve.isLine() || curve.isArc() || curve.isConic(); }
+// The curves Sketch Fillet rounds: lines, circular arcs, conics and
+// elliptical arcs (mitcad#3233).
+bool filletCurve(const sketch::CurveData& curve) {
+  return curve.isLine() || curve.isArc() || curve.isConic() || curve.type == QStringLiteral("elliptical_arc");
+}
 
 // Whether the end `point` of the curve `own` and an end of another fillet
 // curve of the kind are one corner although they are two points (mitcad#1192,
@@ -1005,8 +1089,9 @@ bool filletCorner(const sketch::SketchModel& model, const QString& point) {
 
 // Sketch Fillet (mitcad#867): two lines, a closed chain of lines (a whole
 // rectangle), lines and corner points, several corners at once with one
-// radius dimension and the arcs Equal; one undo step. Circular arcs and
-// conics can be rounded where they end with another curve.
+// radius dimension and the arcs Equal; one undo step. Circular arcs,
+// conics and elliptical arcs (mitcad#3233) can be rounded where they end
+// with another curve.
 void addFillet(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.fillet", QObject::tr("Sketch Fillet"), "sketch-fillet",
                                  CommandDef::Kind::Feature);
@@ -1021,7 +1106,7 @@ void addFillet(CommandRegistry& registry, SketchController& c) {
               return false;
             }
             if (item.geometry == QStringLiteral("line") || item.geometry == QStringLiteral("arc") ||
-                item.geometry == QStringLiteral("conic")) {
+                item.geometry == QStringLiteral("conic") || item.geometry == QStringLiteral("elliptical_arc")) {
               return true;
             }
             return c.model().pointAt(item.name).has_value() && filletCorner(c.model(), item.name);
@@ -1752,11 +1837,22 @@ void addEditOffset(CommandRegistry& registry, SketchController& c) {
   def.sketchCommand = true;
   def.tooltip = QObject::tr("The distance, side or corners of an offset, picked by one of the curves it made");
   const auto lookup = [](const sketch::SketchModel& m, const QString& id) { return m.offsetOf(id); };
+  // An offset to both sides (mitcad#3215), noted as the panel opens: its
+  // Direction and the other side's distance are shown for it only.
+  const auto paired = [](const CommandState& s) {
+    return s.object(QStringLiteral("stored")).value(QStringLiteral("pair")).toBool();
+  };
   def.inputs = {
       selectionInput(QStringLiteral("curve"), QObject::tr("Offset"), SelectKind::SketchCurve, 1, 1)
           .withAccepts(editable(c, lookup)),
+      offsetDirectionInput(false).withVisible(paired),
       valueInput(QStringLiteral("distance"), QObject::tr("Offset Position"), ValueKind::Length, QStringLiteral("5")),
-      flipInput(QStringLiteral("flip"), QObject::tr("Flip")),
+      offsetDistance2Input().withVisible([paired](const CommandState& s) {
+        return paired(s) && s.choice(QStringLiteral("direction")) == kOffsetTwoSides;
+      }),
+      flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible([paired](const CommandState& s) {
+        return !paired(s) || s.choice(QStringLiteral("direction")) != kOffsetSymmetric;
+      }),
       offsetCornersInput(),
   };
   def.init = [&c](CommandState& s, const CommandContext&) {
@@ -1765,6 +1861,14 @@ void addEditOffset(CommandRegistry& registry, SketchController& c) {
     if (o != nullptr) {
       s.setText(QStringLiteral("distance"), o->expression);
       s.setChoice(QStringLiteral("corners"), o->round ? QStringLiteral("round") : QStringLiteral("sharp"));
+      // The pair opens from either side: the picked side's distance first,
+      // the other side's as Offset Position 2.
+      const sketch::OffsetData* other = c.model().otherSideOf(*o);
+      s.setObject(QStringLiteral("stored"), QJsonObject{{QStringLiteral("pair"), other != nullptr}});
+      if (other != nullptr) {
+        s.setChoice(QStringLiteral("direction"), o->symmetric ? kOffsetSymmetric : kOffsetTwoSides);
+        s.setText(QStringLiteral("distance2"), other->expression);
+      }
     }
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
@@ -1776,19 +1880,40 @@ void addEditOffset(CommandRegistry& registry, SketchController& c) {
     QJsonObject cmd = base(c, "sketch.edit_offset");
     cmd.insert(QStringLiteral("offset"), o->id);
     cmd.insert(QStringLiteral("distance"), s.expression(QStringLiteral("distance")));
-    cmd.insert(QStringLiteral("flip"), s.checked(QStringLiteral("flip")));
     cmd.insert(QStringLiteral("corners"), s.choice(QStringLiteral("corners")));
+    if (c.model().otherSideOf(*o) != nullptr) {
+      // Both sides (mitcad#3215): Symmetric has one distance and no Flip.
+      const QString direction = s.choice(QStringLiteral("direction"));
+      cmd.insert(QStringLiteral("direction"), direction);
+      if (direction == kOffsetTwoSides) {
+        if (const std::optional<Built> refused = offsetDistance2Refused(s)) {
+          return *refused;
+        }
+        cmd.insert(QStringLiteral("distance2"), s.expression(QStringLiteral("distance2")));
+        cmd.insert(QStringLiteral("flip"), s.checked(QStringLiteral("flip")));
+      }
+    } else {
+      cmd.insert(QStringLiteral("flip"), s.checked(QStringLiteral("flip")));
+    }
     return Built::of(cmd);
   };
   def.describe = [&c](const CommandState& s, const CommandContext&) {
     const Selection& picked = s.items(QStringLiteral("curve"));
     const sketch::OffsetData* o = picked.isEmpty() ? nullptr : c.model().offsetOf(picked.first().name);
-    return QStringLiteral("Edited offset %1: %2%3%4")
-        .arg(o != nullptr ? o->id : QString(), s.expression(QStringLiteral("distance")),
-             s.checked(QStringLiteral("flip")) ? QStringLiteral(", flipped") : QString(),
+    const bool both = o != nullptr && c.model().otherSideOf(*o) != nullptr;
+    const QString direction = s.choice(QStringLiteral("direction"));
+    const QString sides = !both ? QString()
+                          : direction == kOffsetTwoSides
+                              ? QStringLiteral(", %1 on the other side").arg(s.expression(QStringLiteral("distance2")))
+                              : QStringLiteral(", symmetric");
+    const bool flipped = s.checked(QStringLiteral("flip")) && !(both && direction == kOffsetSymmetric);
+    return QStringLiteral("Edited offset %1: %2%3%4%5")
+        .arg(o != nullptr ? o->id : QString(), s.expression(QStringLiteral("distance")), sides,
+             flipped ? QStringLiteral(", flipped") : QString(),
              s.choice(QStringLiteral("corners")) == QStringLiteral("round") ? QStringLiteral(", round corners")
                                                                               : QString());
   };
+  def.sketchPreviewShown = offsetPreviewLog(c, def.name);
   registry.add(def);
 }
 
@@ -2814,6 +2939,9 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
       def.tooltip = QObject::tr("Two curves joined smoothly; pick each near the end where it should be tangent");
     } else if (type == QStringLiteral("fix")) {
       def.tooltip = QObject::tr("Fixes geometry in place, or frees it");
+    } else if (type == QStringLiteral("collinear")) {
+      // A visible straight body edge out of the plane too (mitcad#3237).
+      def.tooltip = QObject::tr("Two lines on one line; a line can also go onto a straight body edge");
     }
     registry.add(def);
   }
@@ -2825,9 +2953,38 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   // and points that are not fully constrained selected; also the Sketch
   // Palette's button, the sketch's context menu and a click on the degrees
   // of freedom badge.
-  add({"sketch.show_unconstrained", QObject::tr("Show Unconstrained"), "select", [&c] { c.selectUnconstrained(); },
+  add({"sketch.show_unconstrained", QObject::tr("Show Unconstrained"), "show-unconstrained", [&c] { c.selectUnconstrained(); },
        QKeySequence(), QObject::tr("Selects the curves and points that are not fully constrained")},
       CommandDef::Kind::Action);
+  // Hide/Show Bodies and Fade Bodies (mitcad#3236, GitHub mitcad/Mitcad#970):
+  // the bodies' look while this 2D sketch is edited, whatever is selected,
+  // also while a drawing tool runs and over a sketch command's panel
+  // (duringCommands); the Sketch Palette's Hide Bodies and the sketch's
+  // context menu change the same choice. V in a sketch and over its panels:
+  // the 3D view's V is Hide/Show of the selection (view.toggle_visibility),
+  // and Shift+V is Horizontal/Vertical. Fade Bodies has no key of its own;
+  // Keyboard Shortcuts can give it one.
+  const auto bodyLook = [&registry, &c](const char* id, const QString& name, const char* icon, const QString& tooltip,
+                                        const QKeySequence& key, void (SketchController::*run)()) {
+    CommandDef def = sketchCommand(id, name, icon, CommandDef::Kind::Action);
+    def.tooltip = tooltip;
+    def.shortcut = key;
+    def.duringCommands = true;
+    def.keywords = {QStringLiteral("bodies"),     QStringLiteral("body"),  QStringLiteral("hide"),
+                    QStringLiteral("show"),       QStringLiteral("fade"),  QStringLiteral("transparent"),
+                    QStringLiteral("visibility"), QStringLiteral("other"), QStringLiteral("toggle")};
+    // A 2D sketch edited, also under a panel opened from it.
+    def.enabled = [&c] { return c.isActive(); };
+    def.disabledReason = [] { return QObject::tr("only while a 2D sketch is edited"); };
+    def.run = [&c, run] { (c.*run)(); };
+    registry.add(def);
+  };
+  bodyLook("sketch.toggle_bodies", QObject::tr("Hide/Show Bodies"), "eye-off",
+           QObject::tr("Hides the bodies while you sketch, or shows them again"), QKeySequence(Qt::Key_V),
+           &SketchController::toggleBodiesHidden);
+  bodyLook("sketch.fade_bodies", QObject::tr("Fade Bodies"), "eye-half",
+           QObject::tr("Makes the bodies faint while you sketch, or shows them as usual again"), QKeySequence(),
+           &SketchController::toggleBodiesFaded);
 }
 
 } // namespace mitcad

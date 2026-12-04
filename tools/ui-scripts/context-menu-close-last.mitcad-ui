@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# The last design closed while its 3D View menu is open (mitcad#3341), with
+# Preferences › General › Quit MitCad when the last design is closed on, on
+# part.mitcad (a 20 mm cube, opened by the runner): with the menu's Solid
+# submenu open over it (a nested popup), File › Close, asked for while the
+# menu still runs its own event loop, closes the menu and its submenu with
+# the design and quits MitCad; the runner checks that the session ended
+# cleanly. Run by tools/ui-context-menu-close-test.sh (Linux) and
+# tools/ui-macos-context-menu-close-test.sh (macOS) after
+# context-menu-close.mitcad-ui.
+expect-ever 'View area'
+wait-idle
+expect-document-windows 1
+set-setting documents/quitOnLastClose true
+command view.fit
+wait-idle
+mark
+click 50 50 right
+wait-log '^Context menu: Solid [|] '
+expect-popup-entries '^Solid [|] '
+key Down
+key Right
+expect-popup-entries '^(?!Solid [|] )\S'
+command file.close
+wait-log '^Last design closed: quitting$' 10
+wait-log '^Document windows closed: empty process registry$' 20
+sleep 10000

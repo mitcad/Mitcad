@@ -223,4 +223,18 @@ ShapePtr curved_start_side(const std::string& feature, const SweepFace& face, co
 // keep theirs. Returns how many edges it set.
 int exact_offset_pcurves(const TopoDS_Face& face);
 
+// The outlines of the planar face's loops offset in its plane by
+// `distance` (positive: away from the material, so the face grows and its
+// holes shrink), as a thin wall's along a profile offsets them: sharp
+// corners where the moved curves meet, a corner next to a curve other than
+// a line or a circle made sharp again after a round join (mitcad#2730).
+// Each outline with the index in `loops` (the face's wires, the outer one
+// first) of the loop its first offset edge comes from; a loop the offset
+// closes up has none, one it splits several. `offset_edges` and `origin`
+// map each offset edge to the loop edge it comes from. Throws when the
+// offset cannot be made.
+std::vector<std::pair<int, TopoDS_Wire>> offset_outlines(const TopoDS_Face& face,
+                                                         const std::vector<TopoDS_Wire>& loops, double distance,
+                                                         ShapeMap& offset_edges, std::vector<TopoDS_Shape>& origin);
+
 } // namespace mitcad::geometry::detail

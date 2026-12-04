@@ -15,6 +15,13 @@
 //! resumes (Claude Code's session id, Codex's thread id). A line that cannot be read
 //! is skipped; the file is only appended to.
 //!
+//! A notice with `"event": "new_session"` (mitcad#3206: the history was
+//! copied to a copy of its design) keeps the conversation shown but no
+//! session before it resumes: the copy's agent starts a session of its own.
+//! [`preview`] gives what the panel's Attach Conversation lists of a
+//! history, [`super::history_match`] which stored history a design that
+//! has none at its path continues.
+//!
 //! When the agent cannot resume its session, the session that replaces it
 //! is given the current conversation as history ([`handoff`], mitcad#2927).
 
@@ -94,15 +101,20 @@ pub fn read(content: &str, limit: usize) -> Value {
             skipped += 1;
             continue;
         }
-        if entry.get("event").and_then(Value::as_str) == Some("new_conversation") {
+        if matches!(
+            entry.get("event").and_then(Value::as_str),
+            Some("new_conversation" | "new_session")
+        ) {
             // Only the current conversation's sessions resume (another
-            // agent chosen in the panel starts a new conversation).
+            // agent chosen in the panel starts a new conversation; a copied
+            // history's sessions stay its original's, mitcad#3206).
             sessions.clear();
         }
         if let (Some(agent), Some(session)) = (
             entry.get("agent").and_then(Value::as_str),
             entry.get("session").and_then(Value::as_str),
-        ) && !agent.is_empty()
+        ) && entry.get("event").and_then(Value::as_str) != Some("new_session")
+            && !agent.is_empty()
             && !session.is_empty()
         {
             sessions.insert(agent.to_owned(), json!(session));
@@ -220,4 +232,79 @@ pub fn handoff(content: &str, budget: usize) -> Value {
     text += "</earlier-conversation>\n\n";
     text += HANDOFF_END;
     json!({"text": text, "entries": given, "omitted": omitted})
+}
+
+/// The messages a preview shows at most (mitcad#3206).
+pub const PREVIEW_MESSAGES: usize = 3;
+/// The characters a preview keeps of one message.
+const PREVIEW_CHARS: usize = 200;
+
+/// What the panel's Attach Conversation shows of a stored history so that
+/// the user can tell it apart from the others (mitcad#3206): of its current
+/// conversation, the number of `entries`, the number of messages (the
+/// user's and the agent's, `count`), the first [`PREVIEW_MESSAGES`] of them
+/// as `messages` (`role`, `text` on one line, cut) and the time of its
+/// first and last entry (`first`, `last`, as stored; empty when the entries
+/// have none).
+pub fn preview(content: &str) -> Value {
+    let read = read(content, usize::MAX);
+    let entries = read["entries"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let time = |entry: &Value| {
+        entry
+            .get("time")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let first = entries
+        .iter()
+        .map(time)
+        .find(|time| !time.is_empty())
+        .unwrap_or_default();
+    let last = entries
+        .iter()
+        .rev()
+        .map(time)
+        .find(|time| !time.is_empty())
+        .unwrap_or_default();
+    let said: Vec<&Value> = entries
+        .iter()
+        .filter(|entry| {
+            matches!(
+                entry.get("role").and_then(Value::as_str),
+                Some("user" | "assistant")
+            ) && entry
+                .get("text")
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.trim().is_empty())
+        })
+        .collect();
+    let shown: Vec<Value> = said
+        .iter()
+        .take(PREVIEW_MESSAGES)
+        .map(|entry| {
+            let text = entry
+                .get("text")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            let kept = cut(&line, PREVIEW_CHARS);
+            let text = if kept.len() < line.len() {
+                format!("{kept}…")
+            } else {
+                kept
+            };
+            json!({"role": entry["role"], "text": text})
+        })
+        .collect();
+    json!({
+        "entries": entries.len(),
+        "count": said.len(),
+        "messages": shown,
+        "first": first,
+        "last": last,
+    })
 }

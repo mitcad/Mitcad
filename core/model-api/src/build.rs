@@ -1262,8 +1262,14 @@ impl<K: Kernel> BuildCrateOps<K> for Document<K> {
                         "grade": t.grade, "density": t.material.density.as_ref()
                             .and_then(|d| d.millimetres()),
                     })));
-                    row["nominal"] = json!(t.and_then(|t| t.nominal).map(|n| json!({
-                        "width": n[0], "height": n[1]})));
+                    row["nominal"] = json!(t.and_then(|t| t.nominal.map(|n| {
+                        let mut nominal = json!({"width": n[0], "height": n[1]});
+                        // Its name as sold (`2x4`, mitcad#3210), when it has one.
+                        if let Some(name) = &t.nominal_name {
+                            nominal["name"] = json!(name);
+                        }
+                        nominal
+                    })));
                     row["section"] = json!(t.map(|t| json!({
                         "width": t.section[0], "height": t.section[1]})));
                     row["availability"] = json!(t.and_then(|t| t.availability.clone()));

@@ -68,6 +68,7 @@
 #include "PanelTree.hpp"
 #include "Theme.hpp"
 #include "ValueStep.hpp"
+#include "WhereUsedDialog.hpp"
 #include "WindowStyle.hpp"
 #include "UiSizes.hpp"
 
@@ -1956,6 +1957,14 @@ void ParameterField::showMenu(const QPoint& at) {
   QAction* create = m_options.create && source != nullptr && source->addParameter
                         ? menu->addAction(tr("Add User Parameter…"))
                         : nullptr;
+  // Where Used… (mitcad#3112): the parameters the value refers to and the
+  // field's own, each one's uses in the design, read-only; disabled when
+  // the value has none.
+  const QStringList used = source != nullptr ? whereUsedParameters(*source, expressionPart(m_edit->text()), m_options.own)
+                                             : QStringList();
+  menu->addSeparator();
+  QAction* whereUsed = menu->addAction(tr("Where Used…"));
+  whereUsed->setEnabled(!used.isEmpty());
   const QPointer<ParameterField> alive(this);
   QAction* chosen = execMenu(menu.get(), m_edit->mapToGlobal(at));
   if (!alive || chosen == nullptr) {
@@ -1971,6 +1980,13 @@ void ParameterField::showMenu(const QPoint& at) {
     QTimer::singleShot(0, this, [this] { removeName(); });
   } else if (chosen == create) {
     QTimer::singleShot(0, this, [this] { openCreateEditor(); });
+  } else if (chosen == whereUsed) {
+    // The field keeps its text, caret and selection; it gets the keyboard
+    // back when the window closes.
+    QTimer::singleShot(0, this, [this, used] {
+      close();
+      openWhereUsed(m_edit, used);
+    });
   }
 }
 

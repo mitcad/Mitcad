@@ -4,6 +4,8 @@
 #include <QSettings>
 #include <QString>
 
+#include <algorithm>
+
 #include "mitcad_bridge/lib.h"
 
 namespace mitcad::sketch {
@@ -103,5 +105,159 @@ void saveHideUsedSketches(bool on) {
 }
 
 void applyHideUsedSketches() { ::mitcad::set_hide_used_sketches(hideUsedSketches()); }
+
+// Apply Fit on sketch edit and its zoom (mitcad#3214).
+namespace {
+
+const char* const kFitOnEditSetting = "sketch/fitOnEdit";
+const char* const kFitZoomSetting = "sketch/fitZoom";
+
+} // namespace
+
+bool fitOnEdit() { return QSettings().value(QLatin1String(kFitOnEditSetting), false).toBool(); }
+
+void saveFitOnEdit(bool on) { QSettings().setValue(QLatin1String(kFitOnEditSetting), on); }
+
+int fitZoom() {
+  bool ok = false;
+  const int percent = QSettings().value(QLatin1String(kFitZoomSetting), kDefaultFitZoom).toInt(&ok);
+  return ok ? std::clamp(percent, kMinFitZoom, kMaxFitZoom) : kDefaultFitZoom;
+}
+
+void saveFitZoom(int percent) {
+  QSettings().setValue(QLatin1String(kFitZoomSetting), std::clamp(percent, kMinFitZoom, kMaxFitZoom));
+}
+
+// Circle and arc dimensions (mitcad#3213).
+namespace {
+
+const char* const kCircleDimensionSetting = "sketch/circleDimension";
+
+} // namespace
+
+QString circleDimensionId(CircleDimension choice) {
+  switch (choice) {
+  case CircleDimension::Radius:
+    return QStringLiteral("radius");
+  case CircleDimension::Diameter:
+    return QStringLiteral("diameter");
+  case CircleDimension::Auto:
+    break;
+  }
+  return QStringLiteral("auto");
+}
+
+CircleDimension circleDimensionOf(const QString& id) {
+  if (id == QStringLiteral("radius")) {
+    return CircleDimension::Radius;
+  }
+  if (id == QStringLiteral("diameter")) {
+    return CircleDimension::Diameter;
+  }
+  return CircleDimension::Auto;
+}
+
+CircleDimension circleDimension() {
+  return circleDimensionOf(QSettings().value(QLatin1String(kCircleDimensionSetting)).toString());
+}
+
+void saveCircleDimension(CircleDimension choice) {
+  QSettings().setValue(QLatin1String(kCircleDimensionSetting), circleDimensionId(choice));
+}
+
+bool circleDimensionIsDiameter(CircleDimension choice, bool arc) {
+  switch (choice) {
+  case CircleDimension::Radius:
+    return false;
+  case CircleDimension::Diameter:
+    return true;
+  case CircleDimension::Auto:
+    break;
+  }
+  return !arc;
+}
+
+// Fade bodies (mitcad#3236).
+namespace {
+
+const char* const kFadeBodiesSetting = "sketch/fadeBodies";
+
+} // namespace
+
+int fadeBodiesPercent() {
+  bool ok = false;
+  const int percent = QSettings().value(QLatin1String(kFadeBodiesSetting), kDefaultFadeBodies).toInt(&ok);
+  return ok ? std::clamp(percent, kMinFadeBodies, kMaxFadeBodies) : kDefaultFadeBodies;
+}
+
+void saveFadeBodiesPercent(int percent) {
+  const int clamped = std::clamp(percent, kMinFadeBodies, kMaxFadeBodies);
+  if (clamped == fadeBodiesPercent()) {
+    return;
+  }
+  QSettings().setValue(QLatin1String(kFadeBodiesSetting), clamped);
+  emit SketchFadeNotifier::instance().changed();
+}
+
+SketchFadeNotifier& SketchFadeNotifier::instance() {
+  static SketchFadeNotifier notifier;
+  return notifier;
+}
+
+} // namespace mitcad::sketch
+
+// Show viewport size (mitcad#3234).
+namespace mitcad::sketch {
+
+namespace {
+
+const char* const kShowViewportSizeSetting = "sketch/showViewportSize";
+
+} // namespace
+
+bool showViewportSize() { return QSettings().value(QLatin1String(kShowViewportSizeSetting), false).toBool(); }
+
+void saveShowViewportSize(bool on) {
+  const bool before = showViewportSize();
+  QSettings().setValue(QLatin1String(kShowViewportSizeSetting), on);
+  if (on != before) {
+    emit SketchPreferenceNotifier::instance().viewportSizeChanged(on);
+  }
+}
+
+SketchPreferenceNotifier& SketchPreferenceNotifier::instance() {
+  static SketchPreferenceNotifier notifier;
+  return notifier;
+}
+
+} // namespace mitcad::sketch
+
+// Hide planes while sketching (mitcad#3315).
+namespace mitcad::sketch {
+
+namespace {
+
+const char* const kHidePlanesSetting = "sketch/hidePlanesWhileSketching";
+
+} // namespace
+
+bool hidePlanesWhileSketching() { return QSettings().value(QLatin1String(kHidePlanesSetting), true).toBool(); }
+
+void saveHidePlanesWhileSketching(bool on) {
+  const bool before = hidePlanesWhileSketching();
+  QSettings().setValue(QLatin1String(kHidePlanesSetting), on);
+  if (on != before) {
+    emit SketchPreferenceNotifier::instance().hidePlanesChanged(on);
+  }
+}
+
+void resetHidePlanesWhileSketching() {
+  const bool before = hidePlanesWhileSketching();
+  QSettings().remove(QLatin1String(kHidePlanesSetting));
+  const bool after = hidePlanesWhileSketching();
+  if (after != before) {
+    emit SketchPreferenceNotifier::instance().hidePlanesChanged(after);
+  }
+}
 
 } // namespace mitcad::sketch

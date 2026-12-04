@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Two empty sketches on XY for tools/ui-scripts/sketch-arc-dimensions.mitcad-ui (mitcad#3320): F1 (Sketch1) for Center Point Arcs with a typed Radius and Angle, F2 (Sketch2) for one with an Angle of 180 degrees or more."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.create"}
+]

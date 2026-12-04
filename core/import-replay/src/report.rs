@@ -201,6 +201,29 @@ pub struct ParameterReport {
     pub skipped: Vec<(String, String)>,
     /// Evaluated to another value than the file stores.
     pub mismatched: Vec<String>,
+    /// Parameters of the file the decoder could not read (the dump's
+    /// `parameter_failures`, mitcad#3357): not created, so expressions that
+    /// use them become values. A warning says so.
+    pub undecoded: usize,
+}
+
+impl ParameterReport {
+    /// The warning when parameters of the file could not be read, in plain
+    /// words (mitcad#3357).
+    pub fn undecoded_warning(&self) -> Option<String> {
+        match self.undecoded {
+            0 => None,
+            1 => Some(
+                "a parameter of the file could not be read: the dimensions and parameters that \
+                 use it keep their stored values"
+                    .to_owned(),
+            ),
+            plural_count => Some(format!(
+                "{plural_count} parameters of the file could not be read: the dimensions and \
+                 parameters that use them keep their stored values"
+            )),
+        }
+    }
 }
 
 /// The ASM history (the `.smbh` blobs' rolled-back body states) used to
@@ -255,6 +278,11 @@ pub struct BodyReport {
     pub center_distance: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub box_distance: Option<f64>,
+    /// The file's stored body came in itself at the end of the replay, in
+    /// place of a replayed one that differed (mitcad#3318): it matches
+    /// because it is the file's own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub stored: bool,
     /// The stored body's blob and record (`StoredBody::source`), and the
     /// Mitcad body matched to it: what the appearances join on
     /// (mitcad#228).
@@ -351,6 +379,250 @@ pub struct DesignReport {
     /// (mitcad#1937): absent for a design modelled with Z up.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub upright: Option<crate::upright::UprightReport>,
+    /// What the replay came to against the bodies the file stores
+    /// (mitcad#3318): matching, replaced by stored bodies, differing, or
+    /// not replayed ([`DesignReport::settle_replay`]).
+    pub replay_result: ReplayResult,
+    /// What `replay_result` means for this design, in words a person reads
+    /// (places, no names, ids or coordinates).
+    pub replay_message: String,
+    /// Where the file's stored bodies replaced replayed ones: present when
+    /// `replay_result` is [`ReplayResult::Replaced`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub replaced: Option<ReplacedReport>,
+}
+
+/// What a design's replay came to against the bodies the file stores
+/// (mitcad#3318). Only [`ReplayResult::Matching`] is a full replay: the
+/// final comparison runs after the last fallback, which brings the stored
+/// bodies in where the replayed ones differ, so matching bodies alone do
+/// not tell a full replay from a replaced one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayResult {
+    /// Replayed, and the replay's own bodies match those the file stores.
+    Matching,
+    /// Replayed, but the file's stored bodies replace replayed results that
+    /// differed: at the end of the replay, for items that fell back, or for
+    /// the items after a stop.
+    Replaced,
+    /// Replayed without fallbacks, and the bodies differ from those the
+    /// file stores.
+    Differs,
+    /// Nothing replayed: no item came in as a feature, or the replay made
+    /// no body and the file's bodies came in as they are.
+    #[default]
+    NotReplayed,
+}
+
+impl ReplayResult {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Matching => "matching",
+            Self::Replaced => "replaced",
+            Self::Differs => "differs",
+            Self::NotReplayed => "not_replayed",
+        }
+    }
+
+    /// Whether the design was replayed to the stored bodies on its own,
+    /// without any of them standing in: what counts as "replayed".
+    pub fn is_full(self) -> bool {
+        self == Self::Matching
+    }
+}
+
+/// Where the file's stored bodies replaced replayed results (mitcad#3318),
+/// by places: the bodies by their place in the report's `bodies` (the order
+/// the file stores them in), the items by their timeline index.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct ReplacedReport {
+    /// The places (from 1) of the stored bodies that the last step brought
+    /// in for replayed ones that differed.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bodies: Vec<usize>,
+    /// The replay's bodies (solids and surface bodies) that last step took
+    /// out.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub taken_out: usize,
+    /// The stored surface bodies that last step brought in.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub sheets: usize,
+    /// The replay had made no body at all: the last step brought every
+    /// stored body in (the design counts as not replayed).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub nothing_replayed: bool,
+    /// The timeline indices of the items that came in as stored bodies
+    /// (fallbacks).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub fallbacks: Vec<i64>,
+    /// The timeline index of the first item whose result deviates from the
+    /// file's: it fell back, its bodies did not match the file's history
+    /// state after it, or it took or kept a deviating result. None where
+    /// the file's history does not show it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub first_deviation: Option<i64>,
+    /// The timeline index of the item the import was stopped at, or where
+    /// it ran low on memory: the items from there on took the file's
+    /// bodies.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cut_short_at: Option<i64>,
+}
+
+/// "1", "1 and 2", "1, 2 and 3".
+fn places(list: &[String]) -> String {
+    match list {
+        [] => String::new(),
+        [one] => one.clone(),
+        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
+    }
+}
+
+impl DesignReport {
+    /// Whether an item's result deviates from the file's: it fell back, its
+    /// bodies did not match the history state after it, or it took or kept
+    /// a deviating result.
+    fn deviates(item: &ItemReport) -> bool {
+        Self::fell_back(item)
+            || item.verified == Some(false)
+            || item.deviation.is_some()
+            || item.accepted_deviation.is_some()
+    }
+
+    /// Whether an item came in as stored bodies for want of a replay: a
+    /// fallback, but not one of the file's own base features (bodies the
+    /// file stores as they are, which no replay makes).
+    fn fell_back(item: &ItemReport) -> bool {
+        item.outcome == Outcome::Fallback && item.object_type != "BaseFeature"
+    }
+
+    /// Settles [`DesignReport::replay_result`], its message and
+    /// [`DesignReport::replaced`] from the items, the final comparison and
+    /// what the last step brought in (`replaced`, set by the final
+    /// fallback): at the end of the replay, after the bodies were compared.
+    pub fn settle_replay(&mut self) {
+        let at_end = self.replaced.take().unwrap_or_default();
+        let replayed = self
+            .items
+            .iter()
+            .any(|i| matches!(i.outcome, Outcome::Parametric | Outcome::Partial));
+        let fallbacks: Vec<i64> = self
+            .items
+            .iter()
+            .filter(|i| Self::fell_back(i))
+            .map(|i| i.index)
+            .collect();
+        let cut_short_at = self.stopped.as_ref().and_then(|s| s.item).or_else(|| {
+            self.low_memory
+                .as_ref()
+                .filter(|l| l.items > 0)
+                .and_then(|l| l.item)
+        });
+        let brought_in = !at_end.bodies.is_empty() || at_end.sheets > 0 || at_end.taken_out > 0;
+        self.replay_result = if !replayed || at_end.nothing_replayed {
+            ReplayResult::NotReplayed
+        } else if brought_in || !fallbacks.is_empty() || cut_short_at.is_some() {
+            ReplayResult::Replaced
+        } else if self.body_differences().is_some() {
+            ReplayResult::Differs
+        } else {
+            ReplayResult::Matching
+        };
+        self.replaced = (self.replay_result == ReplayResult::Replaced).then(|| ReplacedReport {
+            fallbacks,
+            first_deviation: self
+                .items
+                .iter()
+                .find(|i| Self::deviates(i))
+                .map(|i| i.index),
+            cut_short_at,
+            ..at_end
+        });
+        self.replay_message = self.replay_text();
+    }
+
+    /// [`DesignReport::replay_message`]: what the replay came to, in words.
+    fn replay_text(&self) -> String {
+        match self.replay_result {
+            ReplayResult::Matching => {
+                "Replayed: the replay's own bodies match those stored in the file.".to_owned()
+            }
+            ReplayResult::Differs => {
+                "Replayed, but its bodies differ from those stored in the file.".to_owned()
+            }
+            ReplayResult::NotReplayed if self.items.is_empty() => {
+                "Not replayed: the file has no history to replay.".to_owned()
+            }
+            ReplayResult::NotReplayed => {
+                "Not replayed: the file's stored bodies came in as they are.".to_owned()
+            }
+            ReplayResult::Replaced => {
+                let r = self.replaced.clone().unwrap_or_default();
+                let mut what: Vec<String> = Vec::new();
+                if !r.bodies.is_empty() {
+                    let list: Vec<String> = r.bodies.iter().map(usize::to_string).collect();
+                    let stored = self.bodies.len();
+                    what.push(match r.bodies.len() {
+                        1 => format!("at the end, stored body {} of {stored} came in", list[0]),
+                        _ => format!(
+                            "at the end, stored bodies {} of {stored} came in",
+                            places(&list)
+                        ),
+                    });
+                } else if r.taken_out > 0 {
+                    what.push(match r.taken_out {
+                        1 => "at the end, 1 replayed body the file does not store was taken out"
+                            .to_owned(),
+                        n => format!(
+                            "at the end, {n} replayed bodies the file does not store were taken out"
+                        ),
+                    });
+                }
+                if r.sheets > 0 {
+                    what.push(match r.sheets {
+                        1 => "at the end, 1 surface body came in as stored".to_owned(),
+                        n => format!("at the end, {n} surface bodies came in as stored"),
+                    });
+                }
+                if !r.fallbacks.is_empty() {
+                    let list: Vec<String> = r.fallbacks.iter().map(i64::to_string).collect();
+                    what.push(match r.fallbacks.len() {
+                        1 => format!("timeline item {} came in as stored bodies", list[0]),
+                        _ => format!("timeline items {} came in as stored bodies", places(&list)),
+                    });
+                }
+                if let Some(at) = r.cut_short_at {
+                    what.push(format!(
+                        "the items from timeline item {at} on took the stored bodies"
+                    ));
+                }
+                let mut text = format!(
+                    "Replayed, but the file's stored bodies replace results that differed: {}.",
+                    what.join("; ")
+                );
+                match r.first_deviation {
+                    Some(at) => text.push_str(&format!(
+                        " The replay first deviates from the file at timeline item {at}."
+                    )),
+                    None => text.push_str(
+                        " Where the replay first deviates is not known: the file's history does \
+                         not show it.",
+                    ),
+                }
+                text
+            }
+        }
+    }
+
+    /// The replay's result in the summary's first line.
+    fn replay_word(&self) -> &'static str {
+        match self.replay_result {
+            ReplayResult::Matching => "replay matches",
+            ReplayResult::Replaced => "replay replaced by stored bodies",
+            ReplayResult::Differs => "replay differs",
+            ReplayResult::NotReplayed => "not replayed",
+        }
+    }
 }
 
 /// A control cage kept with a Form body (mitcad#1757).
@@ -844,16 +1116,22 @@ impl DesignReport {
         let mut out = String::new();
         let counts = self.counts();
         let n = |o: Outcome| counts.get(&o).copied().unwrap_or(0);
+        // The replay's result after the counts (mitcad#3318): the line's
+        // start stays as scripts and tests read it.
         let _ = writeln!(
             out,
-            "{}: {} timeline items: {} parametric, {} partial, {} fallback, {} skipped",
+            "{}: {} timeline items: {} parametric, {} partial, {} fallback, {} skipped; {}",
             self.label,
             self.items.len(),
             n(Outcome::Parametric),
             n(Outcome::Partial),
             n(Outcome::Fallback),
-            n(Outcome::Skipped)
+            n(Outcome::Skipped),
+            self.replay_word()
         );
+        if !self.replay_message.is_empty() {
+            let _ = writeln!(out, "  replay: {}", self.replay_message);
+        }
         let p = &self.parameters;
         let inputs = self.input_counts();
         if !inputs.is_empty() {
@@ -889,6 +1167,10 @@ impl DesignReport {
             p.skipped.len(),
             p.mismatched.len()
         );
+        // Parameters of the file the decoder could not read (mitcad#3357).
+        if p.undecoded > 0 {
+            let _ = writeln!(out, "  parameters not decoded: {}", p.undecoded);
+        }
         if self.history.states > 0 {
             let _ = writeln!(
                 out,
@@ -1290,5 +1572,161 @@ mod notice_tests {
         assert_eq!(json[0]["matching_bodies"], 2);
         assert!(json[1].get("stored_bodies").is_none());
         assert!(json[1].get("matching_bodies").is_none());
+    }
+
+    /// (mitcad#3318) What a replay came to, settled at its end: matching
+    /// on its own; replaced where the last step brought stored bodies in,
+    /// items fell back (the file's own base features aside) or the import
+    /// was cut short, though every body then matches the file's; differing
+    /// without fallbacks; not replayed when nothing came in as a feature.
+    /// The message names places, never names.
+    #[test]
+    fn the_replay_result_tells_a_replaced_replay_from_a_matching_one() {
+        let item =
+            |index: i64, object_type: &str, outcome: Outcome, verified: Option<bool>| ItemReport {
+                index,
+                name: format!("Item{index}"),
+                object_type: object_type.to_owned(),
+                outcome,
+                features: Vec::new(),
+                verified,
+                input_provenance: None,
+                change_difference: None,
+                geometric_check: None,
+                geometric_deviation: None,
+                note: None,
+                component: None,
+                exact_retry: None,
+                deviation: None,
+                accepted_deviation: None,
+            };
+        let body = |file: &str| BodyReport {
+            file: file.to_owned(),
+            file_volume: 1000.0,
+            mitcad: Some(format!("F2.b0 {file}")),
+            mitcad_volume: Some(1000.0),
+            volume_difference: Some(0.0),
+            ..BodyReport::default()
+        };
+        let design = |items: Vec<ItemReport>, replaced: Option<ReplacedReport>| {
+            let mut report = DesignReport {
+                label: "part.f3d".to_owned(),
+                items,
+                bodies: vec![body("Body1"), body("Body2"), body("Body3")],
+                replaced,
+                ..DesignReport::default()
+            };
+            report.settle_replay();
+            report
+        };
+        let replayed = || {
+            vec![
+                item(0, "Sketch", Outcome::Parametric, None),
+                item(1, "ExtrudeFeature", Outcome::Parametric, Some(true)),
+                item(2, "FilletFeature", Outcome::Parametric, Some(false)),
+            ]
+        };
+
+        // Matching on its own.
+        let mut items = replayed();
+        items[2].verified = Some(true);
+        let matching = design(items, None);
+        assert_eq!(matching.replay_result, ReplayResult::Matching);
+        assert!(matching.replay_result.is_full());
+        assert_eq!(matching.replaced, None);
+        assert_eq!(
+            matching.replay_message,
+            "Replayed: the replay's own bodies match those stored in the file."
+        );
+        assert!(
+            matching.text().starts_with(
+                "part.f3d: 3 timeline items: 3 parametric, 0 partial, 0 fallback, 0 skipped; \
+                 replay matches\n"
+            ),
+            "{}",
+            matching.text()
+        );
+
+        // The last step brought stored bodies 2 and 3 in: every body matches
+        // the file's, but the replay is not a full one.
+        let swapped = ReplacedReport {
+            bodies: vec![2, 3],
+            taken_out: 1,
+            ..ReplacedReport::default()
+        };
+        let replaced = design(replayed(), Some(swapped));
+        assert_eq!(replaced.body_differences(), None);
+        assert_eq!(replaced.replay_result, ReplayResult::Replaced);
+        assert!(!replaced.replay_result.is_full());
+        let r = replaced.replaced.as_ref().expect("where it was replaced");
+        assert_eq!(r.bodies, vec![2, 3]);
+        assert_eq!(r.first_deviation, Some(2));
+        assert_eq!(
+            replaced.replay_message,
+            "Replayed, but the file's stored bodies replace results that differed: at the end, \
+             stored bodies 2 and 3 of 3 came in. The replay first deviates from the file at \
+             timeline item 2."
+        );
+        assert!(
+            replaced.text().starts_with(
+                "part.f3d: 3 timeline items: 3 parametric, 0 partial, 0 fallback, 0 skipped; \
+                 replay replaced by stored bodies\n"
+            ),
+            "{}",
+            replaced.text()
+        );
+        let json = serde_json::to_value(&replaced).unwrap();
+        assert_eq!(json["replay_result"], "replaced");
+        assert_eq!(json["replaced"]["bodies"], serde_json::json!([2, 3]));
+        assert_eq!(json["replaced"]["first_deviation"], 2);
+
+        // An item that fell back: replaced, from that item on.
+        let mut items = replayed();
+        items[2].verified = None;
+        items[1].outcome = Outcome::Fallback;
+        let fell = design(items, None);
+        assert_eq!(fell.replay_result, ReplayResult::Replaced);
+        assert_eq!(
+            fell.replay_message,
+            "Replayed, but the file's stored bodies replace results that differed: timeline item \
+             1 came in as stored bodies. The replay first deviates from the file at timeline item \
+             1."
+        );
+
+        // The file's own base feature comes in as stored bodies: not a
+        // fallback of the replay.
+        let mut items = replayed();
+        items[2].verified = Some(true);
+        items.push(item(3, "BaseFeature", Outcome::Fallback, None));
+        assert_eq!(design(items, None).replay_result, ReplayResult::Matching);
+
+        // No fallback asked: the bodies differ.
+        let mut items = replayed();
+        items[2].verified = Some(true);
+        let mut differs = DesignReport {
+            items,
+            bodies: vec![body("Body1")],
+            ..DesignReport::default()
+        };
+        differs.bodies[0].volume_difference = Some(0.01);
+        differs.settle_replay();
+        assert_eq!(differs.replay_result, ReplayResult::Differs);
+
+        // Nothing replayed: the file's bodies came in as they are.
+        let nothing = ReplacedReport {
+            bodies: vec![1, 2, 3],
+            nothing_replayed: true,
+            ..ReplacedReport::default()
+        };
+        let not = design(
+            vec![item(0, "Sketch", Outcome::Parametric, None)],
+            Some(nothing),
+        );
+        assert_eq!(not.replay_result, ReplayResult::NotReplayed);
+        assert_eq!(not.replaced, None);
+        assert_eq!(
+            not.replay_message,
+            "Not replayed: the file's stored bodies came in as they are."
+        );
     }
 }

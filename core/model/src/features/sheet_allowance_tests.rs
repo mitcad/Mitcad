@@ -150,3 +150,146 @@ fn the_rules_check_their_crease_table_and_kerf() {
     kerf.kerf = Some(0.0);
     assert!(kerf.validate().is_ok());
 }
+
+/// mitcad#3122: an unfold equation equal to the K-factor formula develops
+/// every fold as the K-factor does, whatever its angle, sign or radius.
+#[test]
+fn an_equation_of_the_k_factor_formula_develops_as_the_k_factor() {
+    let k = rules(serde_json::json!({"type": "k_factor", "k": 0.44}));
+    let e = rules(serde_json::json!({"type": "equation",
+        "expression": "angle * (radius + 0.44 * thickness)"}));
+    for angle in [0.3, FRAC_PI_2, -FRAC_PI_2, 2.5, 4.0] {
+        for radius in [None, Some(3.0)] {
+            let a = k.fold_allowance(angle, radius).unwrap();
+            let b = e.fold_allowance(angle, radius).unwrap();
+            assert!(
+                (a.k - b.k).abs() < 1e-12,
+                "{angle} {radius:?}: {} {}",
+                a.k,
+                b.k
+            );
+            assert_eq!(a.radius, b.radius);
+        }
+    }
+    assert!(e.validate().is_ok());
+    // An equation that gives no length for a fold is refused in words.
+    let none = rules(serde_json::json!({"type": "equation", "expression": "0"}));
+    let error = none.fold_allowance(FRAC_PI_2, None).unwrap_err();
+    assert!(
+        error.starts_with("the unfold equation gives no bend allowance for a fold of 2 mm"),
+        "{error}"
+    );
+    // A wrong one fails the rules.
+    let wrong = rules(serde_json::json!({"type": "equation", "expression": "radius * radius"}));
+    assert!(wrong.validate().unwrap_err().contains("must give a length"));
+}
+
+/// mitcad#3122: a bend table's row gives the fold its allowance exactly,
+/// at the fold's own angle.
+#[test]
+fn a_bend_table_develops_each_fold_by_its_row() {
+    let t = rules(serde_json::json!({"type": "bend_table", "rows": [
+        {"thickness": 2.0, "radius": 0.5, "angle_deg": 45.0, "value": 1.3},
+        {"thickness": 2.0, "radius": 0.5, "angle_deg": 90.0, "value": 2.5}]}));
+    assert!((developed(&t, FRAC_PI_2) - 2.5).abs() < 1e-12);
+    assert!((developed(&t, -FRAC_PI_2 / 2.0) - 1.3).abs() < 1e-12);
+    // Between the rows, linear in the angle.
+    assert!((developed(&t, 67.5_f64.to_radians()) - 1.9).abs() < 1e-12);
+    // Outside, refused in words; the rules check their own thickness and
+    // radius at 90 degrees (within the rows' angles).
+    assert!(t.fold_allowance(PI_3_4, None).is_err());
+    assert!((t.sample_angle().unwrap() - FRAC_PI_2).abs() < 1e-12);
+    let mut far = t.clone();
+    far.bend_radius = 2.0;
+    assert!(
+        far.fold_allowance(far.sample_angle().unwrap(), None)
+            .unwrap_err()
+            .ends_with("its inside radii for 2 mm sheet run from 0.5 to 0.5 mm")
+    );
+    // An unread CSV text or no rows fail the rules.
+    let empty = rules(serde_json::json!({"type": "bend_table"}));
+    assert!(empty.validate().unwrap_err().contains("no rows"));
+    // The other methods have no sample angle: their rules stay as they were.
+    let k = rules(serde_json::json!({"type": "k_factor", "k": 0.44}));
+    assert_eq!(k.sample_angle(), None);
+}
+
+const PI_3_4: f64 = 3.0 * std::f64::consts::FRAC_PI_4;
+
+/// mitcad#3122: a command's shipped table or CSV text becomes rows; a
+/// shipped table's name stays while its rows are the shipped ones.
+#[test]
+fn settling_reads_a_preset_or_csv_into_rows() {
+    let mut preset: Allowance<f64> =
+        serde_json::from_value(serde_json::json!({"type": "bend_table", "preset": "steel"}))
+            .unwrap();
+    preset.settle().unwrap();
+    let Allowance::BendTable {
+        preset: name,
+        rows,
+        csv,
+        ..
+    } = &preset
+    else {
+        panic!("{preset:?}")
+    };
+    assert_eq!(name.as_deref(), Some("steel"));
+    assert_eq!(
+        rows,
+        &crate::sheet::allowance_table::BendTablePreset::find("steel")
+            .unwrap()
+            .rows()
+    );
+    assert!(csv.is_none());
+    // Settling again keeps it; edited rows drop the name.
+    let mut again = preset.clone();
+    again.settle().unwrap();
+    assert_eq!(again, preset);
+    if let Allowance::BendTable { rows, .. } = &mut again {
+        rows[0].value += 0.1;
+    }
+    again.settle().unwrap();
+    assert!(matches!(&again, Allowance::BendTable { preset: None, .. }));
+    // A CSV text becomes rows and values, and is not kept.
+    let mut csv: Allowance<f64> = serde_json::from_value(serde_json::json!({"type": "bend_table",
+        "csv": "thickness_mm,radius_mm,angle_deg,deduction_mm\n2,0.5,90,1.5\n"}))
+    .unwrap();
+    csv.settle().unwrap();
+    assert_eq!(
+        serde_json::to_value(&csv).unwrap(),
+        serde_json::json!({"type": "bend_table", "values": "deduction",
+            "rows": [{"thickness": 2.0, "radius": 0.5, "angle_deg": 90.0, "value": 1.5}]})
+    );
+    let r = rules(serde_json::to_value(&csv).unwrap());
+    assert!((developed(&r, FRAC_PI_2) - 3.5).abs() < 1e-12);
+    // An unknown table and a wrong equation are refused.
+    let mut unknown: Allowance<f64> =
+        serde_json::from_value(serde_json::json!({"type": "bend_table", "preset": "brass"}))
+            .unwrap();
+    assert!(
+        unknown
+            .settle()
+            .unwrap_err()
+            .contains("ships no bend table")
+    );
+    let mut wrong: Allowance<f64> = serde_json::from_value(
+        serde_json::json!({"type": "equation", "expression": "angle * (radius + k)"}),
+    )
+    .unwrap();
+    assert!(wrong.settle().unwrap_err().contains("“k”"));
+}
+
+/// mitcad#3122, unchanged: the other methods are saved as before and settle
+/// to themselves.
+#[test]
+fn the_other_methods_are_saved_as_before() {
+    for json in [
+        serde_json::json!({"type": "k_factor", "k": 0.44}),
+        serde_json::json!({"type": "bend_allowance", "allowance": 3.5}),
+        serde_json::json!({"type": "bend_deduction", "deduction": 1.5}),
+    ] {
+        let mut a: Allowance<f64> = serde_json::from_value(json.clone()).unwrap();
+        a.settle().unwrap();
+        assert_eq!(serde_json::to_value(&a).unwrap(), json);
+    }
+}

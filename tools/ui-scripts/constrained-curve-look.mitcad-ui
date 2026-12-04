@@ -1,0 +1,148 @@
+# SPDX-License-Identifier: MIT
+# The fully constrained curves' custom style (mitcad#3201, GitHub
+# mitcad/Mitcad#746) on sketch-halo-face.json: Sketch1 (F2) on the block's
+# top face with a free line (c1), two fully constrained circles (a fixed
+# centre and a diameter each: the fully constrained curves, one on the
+# face, one beside the block) and a free centre line. Read from the
+# "Sketch constrained curves: <style>; <n> curves <px> px (<logical> x
+# ratio <r>) in <#rrggbb>, <n> outlined, ..." log (OcctViewer::
+# logConstrainedCurves, the line as OCCT draws it) and "Sketch halos: <n>
+# dark|light" (the free centre line keeps its outline):
+#   1. Default preferences: automatic, 2 logical pixels; over the light
+#      body on the light background no outline, on the dark background the
+#      circles and the centre line outlined (3 halos).
+#   2. Preferences › Sketch: Custom style for fully constrained curves on,
+#      Constrained curve color #d02090 (the color dialog's HTML field),
+#      Constrained line width Thick: the finished sketch's circles 4
+#      logical pixels in #d02090 without outlines, the centre line's
+#      outline only (1 halo) on the dark background; on the light one, over
+#      a black body (which outlines them automatically, mitcad#2034), still
+#      none but the centre line's.
+#   3. The free line fixed (sketch.set_fixed): fully constrained, it takes
+#      the style (3 curves); undone, it gives it back (2 curves).
+#   4. Sketch1 edited: the circles in the style, their faint copies through
+#      the bodies in the same colour and width; the view's own pixels: the
+#      circle on the face wider than the free line (view-line-width).
+#   5. The style off in sketch mode: automatic again, the outlines back,
+#      the colour and the width kept; on again: both restored.
+# Run by tools/ui-constrained-curve-look-test.sh (Linux, at device pixel
+# ratio 1 and 2, which then checks the widths against the ratio and
+# restarts MitCad on another design with the choice kept),
+# tools/ui-windows-constrained-curve-look-test.ps1 (at 1 and 1.25) and
+# tools/ui-macos-constrained-curve-look-test.sh, where Preferences is the
+# Settings window (no OK, a change saved as it is made):
+# MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences keeping
+# the changes (Return for OK, ctrl+w for the Settings window).
+expect-ever 'View area'
+wait-idle
+expect-ever 'Sketches shown: F2'
+command view.home
+command view.fit
+wait-idle
+
+# 1. The automatic look by default, light and dark (the light background's
+# lines may have been logged before this step: no mark).
+command view.environment.light
+wait-log '^Sketch halos: 0 light$'
+wait-log '^Sketch constrained curves: automatic \(color #209a48, line width normal kept\); 2 curves [0-9.]+ px \(2 x ratio [0-9.]+\) in #[0-9a-f]{6}, 0 outlined, '
+mark
+command view.environment.dark
+wait-log '^Sketch halos: 3 dark$'
+wait-log '^Sketch constrained curves: automatic \(color #209a48, line width normal kept\); 2 curves [0-9.]+ px \(2 x ratio [0-9.]+\) in #[0-9a-f]{6}, 2 outlined, '
+
+# 2. The custom style: on, a color, Thick.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+focus-widget constrainedCustomStyle
+key space
+focus-widget constrainedColor
+key space
+focus-dialog '^Constrained Curve Color$'
+key alt+h
+type '#d02090'
+key Return
+focus-dialog '^(Preferences|Settings)$'
+wait-log '^Preferences constrained curve color chosen: #d02090$'
+qt-choice constrainedLineWidth Thick
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: fully constrained curves custom, color #d02090, line width thick$'
+expect-setting sketch/constrainedColor '#d02090'
+expect-setting sketch/constrainedLineWidth thick
+wait-log '^Sketch constrained curves: custom, color #d02090, line width thick; 2 curves [0-9.]+ px \(4 x ratio [0-9.]+\) in #d02090, 0 outlined, '
+wait-log '^Sketch halos: 1 dark$'
+wait-idle
+mark
+command view.environment.light
+wait-log '^Sketch halos: 0 light$'
+mark
+model-command '{"cmd":"set_body_appearance","uid":"F1.b0","appearance":"paint_black"}'
+wait-log '^Sketch halos: 1 light$'
+expect-ever '^Sketch constrained curves: custom, color #d02090, line width thick; 2 curves [0-9.]+ px \(4 x ratio [0-9.]+\) in #d02090, 0 outlined, '
+mark
+command edit.undo
+wait-log '^Sketch halos: 0 light$'
+mark
+command view.environment.dark
+wait-log '^Sketch halos: 1 dark$'
+wait-idle
+
+# 3. A curve that becomes fully constrained takes the style, and gives it
+# back when it no longer is.
+mark
+model-command '{"cmd":"sketch.set_fixed","sketch":"F2","entities":["c1"],"fixed":true}'
+wait-log '^Sketch constrained curves: custom, color #d02090, line width thick; 3 curves [0-9.]+ px \(4 x ratio [0-9.]+\) in #d02090, 0 outlined, '
+mark
+command edit.undo
+wait-log '^Sketch constrained curves: custom, color #d02090, line width thick; 2 curves [0-9.]+ px \(4 x ratio [0-9.]+\) in #d02090, 0 outlined, '
+wait-idle
+
+# 4. In sketch mode, through the bodies too.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 \(Sketch1\)' 30
+command view.look_at
+wait-log '^Look at sketch F2' 30
+command view.fit
+wait-log '^Fit: ' 30
+wait-idle
+expect-ever '^Sketch constrained curves: custom, color #d02090, line width thick; 2 curves [0-9.]+ px \(4 x ratio [0-9.]+\) in #d02090, 0 outlined, 2 through [0-9.]+ px in #d02090$'
+# The lines themselves, the pointer away from them (no hover): the free
+# line at least 2 logical pixels, the custom circle on the face wider.
+sketch-move 0 -30
+wait-idle
+view-line-width free 1.75 sketch:-16,10
+view-line-width constrained 3.5 sketch:18,0 free
+
+# 5. Off in sketch mode: automatic again with the outlines, the color and
+# the width kept; on again, both restored.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+focus-widget constrainedCustomStyle
+key space
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: fully constrained curves automatic \(color #d02090, line width thick kept\)$'
+wait-log '^Sketch constrained curves: automatic \(color #d02090, line width thick kept\); 2 curves [0-9.]+ px \(2 x ratio [0-9.]+\) in #[0-9a-f]{6}, 2 outlined, 2 through '
+wait-log '^Sketch halos: 3 dark$'
+expect-setting sketch/constrainedColor '#d02090'
+expect-setting sketch/constrainedLineWidth thick
+wait-idle
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+focus-widget constrainedCustomStyle
+key space
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: fully constrained curves custom, color #d02090, line width thick$'
+wait-log '^Sketch constrained curves: custom, color #d02090, line width thick; 2 curves [0-9.]+ px \(4 x ratio [0-9.]+\) in #d02090, 0 outlined, 2 through [0-9.]+ px in #d02090$'
+wait-log '^Sketch halos: 1 dark$'
+expect-setting sketch/constrainedCustomStyle true
+wait-idle
+expect-never 'TestDriver: FAIL'

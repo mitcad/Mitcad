@@ -3,6 +3,8 @@
 // named by its path's digest, appends keep what was there, the end of a
 // large file is read from a line's start, the history moves with its design
 // (also onto one that has a history), clearing one design leaves the others;
+// the index of the histories' design paths and file digests and the
+// places' states (mitcad#3206);
 // the approval modes' names, Always allow per agent and its reset, the
 // privacy notice per agent.
 #include "UnitTests.hpp"
@@ -93,6 +95,51 @@ int chatHistoryTests() {
   CHECK(store.clearAll());
   CHECK(store.read(other).isEmpty());
   CHECK(QFileInfo::exists(unrelated.fileName()));
+
+  // The index (mitcad#3206): a history's design path and file digest,
+  // carried by a move, gone with Clear; Clear all removes the index too.
+  QFile designFile(design);
+  CHECK(QDir().mkpath(QFileInfo(design).absolutePath()));
+  CHECK(designFile.open(QIODevice::WriteOnly));
+  designFile.write("{\"format\": \"mitcad\"}");
+  designFile.close();
+  const QString digest = ChatHistoryStore::designDigest(design);
+  CHECK(digest.size() == 64);
+  CHECK(ChatHistoryStore::designDigest(other).isEmpty());
+  CHECK(store.append(design, "{\"v\":1,\"role\":\"user\",\"text\":\"four\"}\n"));
+  CHECK(store.hasHistory(design));
+  CHECK(!store.hasHistory(other));
+  CHECK(store.record(design, digest));
+  CHECK(!store.record(design, QString()));
+  CHECK(QFileInfo::exists(QDir(folder).filePath(QStringLiteral("index.json"))));
+  QList<ChatHistoryStore::Record> records = store.histories();
+  CHECK(records.size() == 1);
+  CHECK(records.value(0).path == QDir::cleanPath(design) && records.value(0).digest == digest);
+  CHECK(!records.value(0).time.isEmpty() && !records.value(0).detached);
+  CHECK(store.move(design, moved));
+  records = store.histories();
+  CHECK(records.size() == 1 && records.value(0).key == ChatHistoryStore::keyFor(moved));
+  CHECK(records.value(0).path == QDir::cleanPath(moved) && records.value(0).digest == digest);
+  CHECK(store.clear(moved));
+  CHECK(store.histories().isEmpty());
+  CHECK(store.append(moved, "{\"v\":1,\"role\":\"user\",\"text\":\"five\"}\n"));
+  CHECK(store.histories().value(0).path.isEmpty()); // its record went with Clear
+  CHECK(store.record(moved, digest));
+  CHECK(store.clearAll());
+  CHECK(!QFileInfo::exists(QDir(folder).filePath(QStringLiteral("index.json"))));
+  CHECK(QFileInfo::exists(unrelated.fileName()));
+  // The places: the design's own file is no other place; one whose
+  // folder is there and holds no file is gone; a folder that is there
+  // proves the absence, an empty folder above a missing one does not.
+  CHECK(ChatHistoryStore::placeState(design, digest, design) == QStringLiteral("alias"));
+  CHECK(ChatHistoryStore::placeState(other, digest, design) == QStringLiteral("gone"));
+  CHECK(ChatHistoryStore::placeState(design, QStringLiteral("0000"), other) == QStringLiteral("changed"));
+  CHECK(ChatHistoryStore::placeState(QString(), digest, design) == QStringLiteral("unreachable"));
+  CHECK(ChatHistoryStore::reachableFolder(QFileInfo(design).absolutePath()));
+  CHECK(ChatHistoryStore::reachableFolder(QDir(directory.path()).filePath(QStringLiteral("designs/gone/deeper"))));
+  CHECK(QDir().mkpath(QDir(directory.path()).filePath(QStringLiteral("empty"))));
+  CHECK(!ChatHistoryStore::reachableFolder(QDir(directory.path()).filePath(QStringLiteral("empty/volume/designs"))));
+  CHECK(!ChatHistoryStore::reachableFolder(QString()));
 
   // Settings in a file of the test's own, the application's restored after.
   using namespace mitcad::agent;

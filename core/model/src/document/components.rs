@@ -11,6 +11,7 @@ use std::str::FromStr;
 
 use super::bodies::faces_named;
 use super::copy::CopySource;
+use super::link_updates::LinksUpdated;
 use super::linked_looks::SourceLook;
 use super::{Added, BodyAttributes, ComponentCopy, DocState, Document, ModelError, invalid};
 use crate::assembly::{ExternalLink, Occurrence, is_rigid};
@@ -909,6 +910,48 @@ impl<K: Kernel> Document<K> {
                 state.body_names.insert(body, name.to_owned());
             }
             Ok((label, body, false))
+        })
+    }
+
+    /// Sets the color chosen for a component (mitcad#3134, the Browser's
+    /// Color ▸): a slot of the application's component palette, 0 to
+    /// [`crate::assembly::COMPONENT_COLORS`] - 1, or None for the automatic
+    /// one again. One undo step; nothing when it is already so. The root
+    /// has the root's color, never a chosen one.
+    pub fn set_component_color(
+        &mut self,
+        uid: ComponentUid,
+        color: Option<u8>,
+    ) -> Result<(), ModelError> {
+        self.state.require_component(uid)?;
+        if uid.is_root() {
+            return Err(invalid("the root component keeps its own color"));
+        }
+        if color.is_some_and(|c| c >= crate::assembly::COMPONENT_COLORS) {
+            return Err(invalid(format!(
+                "a component's color is one of the palette's {}, 0 to {}",
+                crate::assembly::COMPONENT_COLORS,
+                crate::assembly::COMPONENT_COLORS - 1
+            )));
+        }
+        if self
+            .state
+            .assembly
+            .component(uid)
+            .is_some_and(|c| c.color == color)
+        {
+            return Ok(());
+        }
+        self.apply_with(|state| {
+            let name = state.assembly.name(uid).to_owned();
+            if let Some(c) = state.assembly.component_mut(uid) {
+                c.color = color;
+            }
+            let label = match color {
+                Some(_) => format!("Color of {name}"),
+                None => format!("Reset Color of {name}"),
+            };
+            Ok((label, (), false))
         })
     }
 
@@ -2085,7 +2128,16 @@ impl<K: Kernel> Document<K> {
     /// with the project). The linked designs are read as `update_link`
     /// reads them while the design is open (mitcad#1416, `link_updates.rs`).
     pub fn update_links(&mut self, base: Option<&Path>) -> Result<Vec<String>, ModelError> {
+        Ok(self.update_links_done(base)?.messages)
+    }
+
+    /// [`Document::update_links`] with all it did (the `update_links`
+    /// command's answer): the components that took their files again, the
+    /// lines, and the linked boards taken without a copper or silkscreen
+    /// layer that could not be built (mitcad#3161).
+    pub fn update_links_done(&mut self, base: Option<&Path>) -> Result<LinksUpdated, ModelError> {
         let mut messages = Vec::new();
+        let mut layers_left_out = Vec::new();
         // Those kept with their components (mitcad#2209), library parts
         // too (mitcad#2911).
         let mut trees = Vec::new();
@@ -2103,7 +2155,19 @@ impl<K: Kernel> Document<K> {
             &mut messages,
             &mut trees,
             &mut rows,
+            &mut layers_left_out,
         )?);
+        let mut updated: Vec<ComponentUid> = Vec::new();
+        let taken = sources
+            .iter()
+            .map(|s| s.component)
+            .chain(updates.iter().map(|u| u.0))
+            .chain(trees.iter().map(|t| t.component));
+        for c in taken {
+            if !updated.contains(&c) {
+                updated.push(c);
+            }
+        }
         // Purchased items alone change no geometry: nothing is computed
         // for them.
         if !rows.is_empty() {
@@ -2129,7 +2193,11 @@ impl<K: Kernel> Document<K> {
             self.name_new_bodies();
         }
         self.warnings.extend(messages.iter().cloned());
-        Ok(messages)
+        Ok(LinksUpdated {
+            updated,
+            messages,
+            layers_left_out,
+        })
     }
 }
 

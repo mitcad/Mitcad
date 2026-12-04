@@ -106,6 +106,15 @@ pub struct ComponentReport {
     /// derive names (mitcad#324); one body per copy of the document.
     #[serde(skip)]
     pub external_entities: HashMap<String, Vec<mitcad_model::BodyUid>>,
+    /// Bodies of derives made in a design being imported around this one,
+    /// hidden as copies of that design's own parts (mitcad#2966,
+    /// `Importer::hide_context_derives`).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub context_bodies_hidden: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 /// An empty component standing for a component of another document
@@ -130,8 +139,11 @@ pub struct InsertedComponent {
 pub struct Components {
     /// By the component's object id in the file (`_f3d.object_id`).
     by_object: HashMap<u64, ComponentUid>,
-    /// By the component's name.
+    /// By the component's name (the first of that name; for occurrences
+    /// that only name theirs).
     by_name: HashMap<String, ComponentUid>,
+    /// Each component's name in the file (several may share one).
+    names: HashMap<ComponentUid, String>,
     /// Timeline item index → its component.
     items: HashMap<i64, ComponentUid>,
     /// Items whose component the dump or the history gives (not inferred
@@ -326,6 +338,7 @@ pub(crate) fn import_components<K: Kernel>(
                 out.by_object.insert(o, ComponentUid::ROOT);
             }
             if let Some(n) = name {
+                out.names.insert(ComponentUid::ROOT, n.clone());
                 out.by_name.insert(n, ComponentUid::ROOT);
             }
         }
@@ -455,10 +468,15 @@ impl<K: Kernel> Placer<'_, K> {
             return;
         }
         let world = parent_world.after(&local);
-        let known = object
-            .and_then(|o| self.out.by_object.get(&o))
-            .or_else(|| name.as_ref().and_then(|n| self.out.by_name.get(n)))
-            .copied();
+        // By the component's object id where the file gives it: components
+        // of one name are distinct (eight parts of an imported product all
+        // named alike, mitcad#3120); by the name only without it (external
+        // dumps).
+        let known = match object {
+            Some(o) => self.out.by_object.get(&o),
+            None => name.as_ref().and_then(|n| self.out.by_name.get(n)),
+        }
+        .copied();
         let made = match known {
             Some(c) if c.is_root() => return,
             Some(c) => self.doc.add_occurrence(c, parent, local).map(|o| (c, o)),
@@ -481,6 +499,7 @@ impl<K: Kernel> Placer<'_, K> {
             }
             if let Some(n) = &name {
                 self.out.by_name.entry(n.clone()).or_insert(component);
+                self.out.names.insert(component, n.clone());
             }
         }
         self.report.occurrences += 1;
@@ -784,13 +803,12 @@ pub(crate) fn assign_items<S: Clone>(
         components.items.insert(index_of(position), c);
     }
     // The report counts items by the file's component names.
-    let names: HashMap<ComponentUid, String> = components
-        .by_name
-        .iter()
-        .map(|(n, c)| (*c, n.clone()))
-        .collect();
     for c in components.items.values() {
-        let name = names.get(c).cloned().unwrap_or_else(|| c.to_string());
+        let name = components
+            .names
+            .get(c)
+            .cloned()
+            .unwrap_or_else(|| c.to_string());
         *report.items.entry(name).or_default() += 1;
     }
 }

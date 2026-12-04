@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3165 (port patch 3165): a notch centred on the rim of a sphere's flat cap, its near side at the sphere's seam, and the notch's edge on the cap rounded. The rounding's end is cut by the sphere across its seam; the seam's edge runs a period up in its parameters, and the kernel kept the wrong part of it (an invalid solid). (1) A sphere of 50 cut flat at z = 15, a notch of 4.8, 20 deep, its edge rounded 2: the rounding takes 7.8869 from the 58295.3613 of the body (the same as with the notch turned away from the seam, within 1.4e-4 of it). (2) A sphere of 4 cut flat at z = 1.2, a notch of 0.38, 1.6 deep, rounded 0.22, wider than the notch: it takes 0.008169 from 29.850828. The bodies overlap, each built and rounded on its own."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "sphere", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 50.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 15.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-26.0, -26.0], "length": 52.0, "width": 52.0, "height": 25.0, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, -5.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [19.85617151995277, 2.394254073864446], "diameter": 4.8, "height": 20.0, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F3", "status": "ok", "body": "F1.b0", "volume": 58295.3613, "tolerance": 1e-6}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F2:bottom|F3:side0}"], "radius": 2.0}},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F1.b0", "volume": 58287.4744, "tolerance": 1e-6}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "sphere", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 4.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 1.2], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-3.0, -3.0], "length": 6.0, "width": 6.0, "height": 2.0, "operation": "cut", "participants": ["F5.b0"]}},
+  {"cmd": "add_feature", "uid": "F7", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, -0.4], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [1.588729631161595, 0.18957362440261083], "diameter": 0.38, "height": 1.6, "operation": "cut", "participants": ["F5.b0"]}},
+  {"expect": {"feature": "F7", "status": "ok", "body": "F5.b0", "volume": 29.850828, "tolerance": 1e-6}},
+  {"cmd": "add_feature", "uid": "F8", "def": {"type": "fillet", "body": "F5.b0", "edges": ["E{F6:bottom|F7:side0}"], "radius": 0.22}},
+  {"expect": {"feature": "F8", "status": "ok", "body": "F5.b0", "volume": 29.842659, "tolerance": 1e-6}}
+]

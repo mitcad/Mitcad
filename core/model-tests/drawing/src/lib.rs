@@ -47,3 +47,13 @@ mod drawing_book_tests;
 mod parameter_reference_tests;
 // A shaded view's faces in their bodies' colours (mitcad#2660).
 mod shaded_color_tests;
+// Section hatching per body and bodies not sectioned (mitcad#3135).
+mod section_hatch_tests;
+// A drawing sheet moved to another place in its drawing (mitcad#3187).
+mod move_sheet_tests;
+// Drawing annotations in colors of their own, on the sheet and in the
+// exported files (mitcad#3188).
+mod annotation_color_tests;
+// The design's decimals of masses, areas and volumes in Physical
+// Properties and title blocks (mitcad#3189).
+mod physical_decimals_tests;

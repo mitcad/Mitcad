@@ -115,6 +115,20 @@ ReplaceComponentDialog::ReplaceComponentDialog(Run run, LastError lastError, Rep
   where->addStretch();
   grid->addWidget(new QLabel(tr("Replace in:")), 4, 0);
   grid->addLayout(where, 4, 1);
+  // The name the replacement gets (mitcad#3130): in all occurrences a
+  // design file or library part like the replaced component keeps its
+  // name unless the replacement's own is chosen.
+  auto* naming = new QHBoxLayout;
+  m_name = new QLabel;
+  m_name->setObjectName(QStringLiteral("replaceComponentName"));
+  m_useName = new QCheckBox(tr("&Use the replacement's name"));
+  m_useName->setObjectName(QStringLiteral("replaceComponentUseName"));
+  m_useName->setToolTip(tr("Off: the replacement keeps the name %1").arg(m_setup.component));
+  m_useName->setEnabled(false);
+  naming->addWidget(m_name, 1);
+  naming->addWidget(m_useName);
+  grid->addWidget(new QLabel(tr("Name:")), 5, 0);
+  grid->addLayout(naming, 5, 1);
   grid->setColumnStretch(1, 1);
   layout->addLayout(grid);
 
@@ -172,6 +186,7 @@ ReplaceComponentDialog::ReplaceComponentDialog(Run run, LastError lastError, Rep
   connect(m_fromComponent, &QRadioButton::clicked, this, [this] { preview(); });
   connect(m_all, &QRadioButton::clicked, this, [this] { preview(); });
   connect(m_one, &QRadioButton::clicked, this, [this] { preview(); });
+  connect(m_useName, &QCheckBox::toggled, this, [this] { preview(); });
 
   QJsonObject checkpoint;
   if (m_run(cmd("begin_command"), &checkpoint)) {
@@ -193,6 +208,35 @@ ReplaceComponentDialog::~ReplaceComponentDialog() {
 }
 
 QJsonObject ReplaceComponentDialog::command() const {
+  QJsonObject out = choice();
+  // The replacement's own name instead of the replaced component's, as the
+  // model reported it for this choice (mitcad#3130).
+  const QString own = offeredName();
+  if (!out.isEmpty() && m_useName->isChecked() && !own.isEmpty()) {
+    out.insert(QStringLiteral("name"), own);
+  }
+  return out;
+}
+
+QString ReplaceComponentDialog::offeredName() const {
+  return m_namedFor == choice() ? m_insertedName : QString();
+}
+
+void ReplaceComponentDialog::showName(const QString& resulting) {
+  const QString own = offeredName();
+  m_useName->setEnabled(!own.isEmpty());
+  m_useName->setText(own.isEmpty() ? tr("&Use the replacement's name")
+                                   : tr("&Use the replacement's name: %1").arg(own));
+  if (resulting.isEmpty()) {
+    m_name->clear();
+  } else if (!own.isEmpty() && !m_useName->isChecked()) {
+    m_name->setText(tr("%1, kept from the replaced component").arg(resulting));
+  } else {
+    m_name->setText(resulting);
+  }
+}
+
+QJsonObject ReplaceComponentDialog::choice() const {
   QJsonObject out = cmd("replace_component");
   out.insert(QStringLiteral("occurrence"), m_setup.occurrence);
   out.insert(QStringLiteral("all"), m_all->isChecked());
@@ -266,10 +310,12 @@ void ReplaceComponentDialog::preview() {
   m_link->setEnabled(m_fromFile->isChecked());
   const QJsonObject replace = command();
   if (replace.isEmpty()) {
+    showName(QString());
     m_details->setText(tr("Choose the design file, the library part or the component to put in its place."));
     return;
   }
   if (m_token.isEmpty()) {
+    showName(QString());
     m_details->setText(tr("The replacement cannot be previewed now."));
     return;
   }
@@ -278,18 +324,34 @@ void ReplaceComponentDialog::preview() {
   QJsonObject answer;
   if (!m_run(replace, &answer)) {
     const QString reason = m_lastError();
+    showName(QString());
     m_details->setText(reason);
     qDebug().noquote() << QStringLiteral("Replace Component preview refused: %1, %2: %3").arg(label, scope, reason);
     return;
   }
   m_replaced = true;
   m_result = answer;
+  // The replacement's own name where it took the replaced component's
+  // (mitcad#3130); a command with the name chosen keeps the one known.
+  const bool named = replace.contains(QStringLiteral("name"));
+  const QString inserted = answer.value(QStringLiteral("inserted_name")).toString();
+  if (!named) {
+    m_insertedName = inserted;
+    m_namedFor = choice();
+    if (m_useName->isChecked() && !inserted.isEmpty()) {
+      // Chosen before this choice's name was known: show it with its own.
+      qDebug().noquote() << QStringLiteral("Replace Component preview: %1 takes its own name %2").arg(label, inserted);
+      preview();
+      return;
+    }
+  }
+  const QString name = answer.value(QStringLiteral("name")).toString();
+  showName(name);
   const QJsonArray references = answer.value(QStringLiteral("references")).toArray();
   const int occurrences = static_cast<int>(answer.value(QStringLiteral("occurrences")).toArray().size());
   const int unmatched = answer.value(QStringLiteral("unmatched")).toInt();
   QStringList lines;
-  lines << tr("%1 is in its place in %n occurrence(s).", "", occurrences)
-               .arg(answer.value(QStringLiteral("name")).toString());
+  lines << tr("%1 is in its place in %n occurrence(s).", "", occurrences).arg(name);
   if (references.isEmpty()) {
     lines << tr("No joint, constraint or other feature uses the replaced component's geometry.");
   }
@@ -309,6 +371,11 @@ void ReplaceComponentDialog::preview() {
   }
   m_details->setText(lines.join(QLatin1Char('\n')));
   ok->setEnabled(true);
+  const QString own = offeredName();
+  qDebug().noquote() << QStringLiteral("Replace Component preview name: %1, own name %2")
+                            .arg(name, own.isEmpty() ? QStringLiteral("none")
+                                                     : (named ? QStringLiteral("%1 used") : QStringLiteral("%1 offered"))
+                                                           .arg(own));
   qDebug().noquote() << QStringLiteral("Replace Component preview: %1, %2: occurrences %3, references %4, unmatched %5")
                             .arg(label, scope)
                             .arg(occurrences)

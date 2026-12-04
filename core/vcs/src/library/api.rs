@@ -361,6 +361,9 @@ fn component_json(
         // Not for print services (mitcad#2214): the component's, else the
         // library's; the pickers' details say so.
         "non_printable": manifest.non_printable_of(component),
+        // Not sectioned in drawings (mitcad#3135): the component's, else
+        // the library's.
+        "not_sectioned": manifest.not_sectioned_of(component),
         // The parts of a design of several parts (mitcad#2909): Insert
         // from Library makes a component of each, or of the one chosen.
         "parts": component.parts,

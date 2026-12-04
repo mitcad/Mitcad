@@ -30,6 +30,23 @@ pub fn planar_faces<K: Kernel>(doc: &Document<K>) -> Vec<(BodyUid, FaceName, Pla
     out
 }
 
+/// The planar faces of one body at the marker with their planes (kept by
+/// its version, as [`planar_faces`]'s), also of a body the import's scopes
+/// leave out of the body view: a copy of another document's design, whose
+/// faces a sketch of the design can lie on (mitcad#3120). None for a body
+/// another import protects.
+pub fn body_planar_faces<K: Kernel>(doc: &Document<K>, body: BodyUid) -> Planes {
+    let Some(shape) = crate::body_scope::shape(doc, body) else {
+        return Arc::new(Vec::new());
+    };
+    let kernel = doc.kernel();
+    crate::tick();
+    match doc.body_version(body) {
+        Some(version) => planes_of(version, || body_planes(kernel, shape)),
+        None => Arc::new(body_planes(kernel, shape)),
+    }
+}
+
 // Planar faces kept by the body's version (mitcad#103).
 
 /// The planar faces of a body's shape with their planes.

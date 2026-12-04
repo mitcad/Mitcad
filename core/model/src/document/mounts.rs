@@ -569,6 +569,7 @@ pub(crate) fn attach_mount(
         a: JointOrigin {
             occurrence: OccurrencePath(path),
             geometry: GeomRef::Datum(own.feature),
+            direction: None,
             frame_override: None,
         },
         b: plan.target.clone(),
@@ -1060,6 +1061,7 @@ impl<K: Kernel> Document<K> {
         JointOrigin {
             occurrence: OccurrencePath(aim.path.clone()),
             geometry: geometry.clone(),
+            direction: None,
             frame_override: (over != FrameOverride::default()).then_some(over),
         }
     }
@@ -1238,6 +1240,7 @@ impl<K: Kernel> Document<K> {
         let b = JointOrigin {
             occurrence: OccurrencePath(full.clone()),
             geometry: GeomRef::Datum(grid.frame.feature),
+            direction: None,
             frame_override: Some(over),
         };
         let place = GridPlace {

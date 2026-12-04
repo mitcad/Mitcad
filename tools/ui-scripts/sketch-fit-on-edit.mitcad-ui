@@ -1,0 +1,195 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Sketch › Apply Fit on sketch edit and Fit zoom (mitcad#3214,
+# GitHub mitcad/Mitcad#793; settings sketch/fitOnEdit, off by default, and
+# sketch/fitZoom, 100 % by default), in the Floating layout from a fresh
+# profile, on sketch-fit-on-edit.json (Box F1 and Box F2 near the origin,
+# Sketch1 (F3) hidden with a rectangle at (300, 200), outside the view the
+# design opens with):
+#   1. Off: Edit Sketch turns the view to the sketch without a fit; Finish
+#      Sketch puts back the view before the edit.
+#   2. Preferences › Sketch: Fit zoom shows 100 % and is disabled while the
+#      check box is off; Apply Fit on sketch edit turned on enables it, and
+#      is saved.
+#   3. Edit Sketch frames the sketch once as Fit does (what is shown, in
+#      the free area); a Fit then keeps the view (the same height and
+#      centre). Finish Sketch puts back the view before the edit.
+#   4. Box F2 isolated: Edit Sketch frames the isolated body as Fit does,
+#      and a Fit keeps that view. Unisolated after Finish Sketch.
+#   5. Fit zoom 200 %: Edit Sketch shows half the height of the Fit view,
+#      which a Fit then gives back; Finish Sketch puts back the view.
+#   6. Turned off, Fit zoom is disabled and keeps 200 %; turned on again,
+#      it is enabled with 200 %. Left on at 200 %, which the next start
+#      reads (sketch-fit-on-edit-restart.mitcad-ui).
+# Preferences is a dialog on Windows and Linux (applied with OK) and the
+# Settings window on macOS (applied as it changes). Return (OK) is pressed
+# in the empty search field (mitcad#2187, tools/ui-scripts/boost-button.mitcad-ui).
+# Run by tools/ui-sketch-fit-on-edit-test.sh (Linux) and
+# tools/ui-macos-sketch-fit-on-edit-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+
+# 1. Off (the default): no fit on Edit Sketch.
+capture-view-height before
+capture-view-target beforeTarget
+capture-view-orientation beforeTurn
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F3 \(Sketch1\)'
+wait-idle
+expect-no-log '^Fit: '
+expect-no-log '^Sketch edit: view fitted'
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-log '^Sketch left with the view before it'
+wait-idle
+expect-view-zoom ${before} unchanged
+expect-view-pan ${beforeTarget} unchanged
+expect-view-orientation ${beforeTurn} unchanged
+
+# 2. On, in Preferences › Sketch: Fit zoom enabled with it.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+# The check box focused first: the step logs every widget of its name
+# and the window it is in (the Settings window on macOS, the dialog
+# elsewhere), then sets the window the steps below read.
+focus-widget fitOnSketchEdit
+expect-widget-property fitOnSketchEdit checked false
+expect-widget-property sketchFitZoom enabled false
+expect-widget-property sketchFitZoom value 100
+focus-widget fitOnSketchEdit
+key space
+expect-widget-property fitOnSketchEdit checked true
+expect-widget-property sketchFitZoom enabled true
+expect-widget-property sketchFitZoom value 100
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: apply Fit on sketch edit on$'
+expect-setting sketch/fitOnEdit true
+expect-no-log '^Preferences: fit zoom '
+wait-idle
+
+# 3. Edit Sketch frames the sketch as Fit does.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F3 \(Sketch1\)'
+wait-log '^Fit: everything shown$'
+wait-log '^Sketch edit: view fitted \(zoom 100%\)$'
+wait-idle
+expect-view-framed-free
+capture-view-height fitted
+capture-view-target fittedTarget
+mark
+command view.fit
+wait-log '^Fit: everything shown$'
+wait-idle
+expect-view-zoom ${fitted} unchanged
+expect-view-pan ${fittedTarget} unchanged
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-log '^Sketch left with the view before it'
+wait-idle
+expect-view-zoom ${before} unchanged
+expect-view-pan ${beforeTarget} unchanged
+expect-view-orientation ${beforeTurn} unchanged
+
+# 4. Box F2 isolated: the isolated body framed as Fit frames it.
+mark
+model-command '{"cmd":"set_isolation","items":[{"body":"F2.b0"}]}'
+wait-log '^Bodies shown: F2[.]b0$'
+wait-idle
+capture-view-height isolatedBefore
+capture-view-target isolatedBeforeTarget
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F3 \(Sketch1\)'
+wait-log '^Fit: the isolated bodies$'
+wait-log '^Sketch edit: view fitted \(zoom 100%\)$'
+wait-idle
+capture-view-height isolated
+capture-view-target isolatedTarget
+mark
+command view.fit
+wait-log '^Fit: the isolated bodies$'
+wait-idle
+expect-view-zoom ${isolated} unchanged
+expect-view-pan ${isolatedTarget} unchanged
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-view-zoom ${isolatedBefore} unchanged
+expect-view-pan ${isolatedBeforeTarget} unchanged
+mark
+model-command '{"cmd":"set_isolation","items":[]}'
+wait-log '^Bodies shown: F1[.]b0, F2[.]b0$'
+wait-idle
+
+# 5. Fit zoom 200 %: twice as large as the Fit view, about its centre.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+# The check box focused first: the step logs every widget of its name
+# and the window it is in (the Settings window on macOS, the dialog
+# elsewhere), then sets the window the steps below read.
+focus-widget fitOnSketchEdit
+expect-widget-property sketchFitZoom enabled true
+invoke-widget sketchFitZoom stepUp
+invoke-widget sketchFitZoom stepUp
+invoke-widget sketchFitZoom stepUp
+invoke-widget sketchFitZoom stepUp
+expect-widget-property sketchFitZoom value 200
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: fit zoom 200%$'
+expect-setting sketch/fitZoom 200
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F3 \(Sketch1\)'
+wait-log '^Fit: everything shown$'
+wait-log '^Sketch edit: view fitted \(zoom 200%\)$'
+wait-idle
+capture-view-height zoomed
+mark
+command view.fit
+wait-log '^Fit: everything shown$'
+wait-idle
+# The Fit view's height is twice the zoomed one's (within half a percent).
+expect-view-zoom ${zoomed} out 1 2
+expect-view-zoom ${fitted} unchanged
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-view-zoom ${before} unchanged
+expect-view-pan ${beforeTarget} unchanged
+
+# 6. Off: Fit zoom disabled, its value kept; on again: enabled with it.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget fitOnSketchEdit
+key space
+expect-widget-property fitOnSketchEdit checked false
+expect-widget-property sketchFitZoom enabled false
+expect-widget-property sketchFitZoom value 200
+focus-widget fitOnSketchEdit
+key space
+expect-widget-property fitOnSketchEdit checked true
+expect-widget-property sketchFitZoom enabled true
+expect-widget-property sketchFitZoom value 200
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-idle
+expect-setting sketch/fitOnEdit true
+expect-setting sketch/fitZoom 200
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

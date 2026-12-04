@@ -512,6 +512,18 @@ fn miter_of(d: &SheetFlangeDef<f64>, a: usize, b: usize) -> SheetMiter {
         .map_or(d.miter.unwrap_or_default(), |c| c.miter)
 }
 
+/// The shape of the corner between edges `a` and `b` (mitcad#3125).
+fn shape_of(d: &SheetFlangeDef<f64>, a: usize, b: usize) -> SheetCornerShape {
+    d.corner_miters
+        .iter()
+        .find(|c| {
+            let [x, y] = c.edges.map(|e| e as usize);
+            (x, y) == (a, b) || (x, y) == (b, a)
+        })
+        .and_then(|c| c.shape)
+        .unwrap_or(d.corner_shape.unwrap_or_default())
+}
+
 /// Whether two walls lie in one plane (their slabs coincide).
 fn coplanar(a: &EdgeGeometry, b: &EdgeGeometry) -> bool {
     norm(cross(a.wall_normal, b.wall_normal)) < 1e-9
@@ -647,6 +659,39 @@ fn corner_rules(
             rules[j][rj].bend.push(keep_j);
         }
         let miter = miter_of(d, i, j);
+        // A weld gap corner (mitcad#3125): each wall, and its bend, ends
+        // the corner gap short of the other wall's inner surface; the outer
+        // corner stays open for a weld.
+        if shape_of(d, i, j) == SheetCornerShape::WeldGap {
+            if flat {
+                return Err(at_corner(
+                    "Walls of the flange that lie in one plane leave no corner to weld; choose \
+                     another shape for that corner.",
+                    &places,
+                ));
+            }
+            if gap <= TOLERANCE {
+                return Err(at_corner(
+                    "A Weld Gap corner needs a Corner Gap above 0; at 0 the walls would touch \
+                     along a line.",
+                    &places,
+                ));
+            }
+            let beside = || {
+                at_corner(
+                    "These two walls of the flange run side by side at their corner, so they \
+                     leave no gap to weld; choose another shape for that corner.",
+                    &places,
+                )
+            };
+            let short_i = short_of(gj, scale(ui, -1.0), gap).ok_or_else(beside)?;
+            let short_j = short_of(gi, scale(uj, -1.0), gap).ok_or_else(beside)?;
+            rules[i][ri].wall.push(short_i);
+            rules[i][ri].bend.push(short_i);
+            rules[j][rj].wall.push(short_j);
+            rules[j][rj].bend.push(short_j);
+            continue;
+        }
         if miter == SheetMiter::Bisect {
             if flat && gap <= TOLERANCE {
                 return Err(at_corner(
@@ -1568,23 +1613,59 @@ fn mitred<K: Kernel>(
         feature: flange,
         slot: k as u32,
     };
+    // A touching corner of two edges of one panel whose bends leave it on
+    // either side of the corner: one the bends may open.
+    let opens = |c: &Corner| {
+        let [i, j] = c.edges;
+        let (gi, gj) = (&geometry[i], &geometry[j]);
+        let toward = |g: &EdgeGeometry, end: End| scale(g.away(end), -1.0);
+        !c.gap
+            && ends_of[i].panel == ends_of[j].panel
+            && dot(gj.into_bend, toward(gi, c.ends[0])) > 1e-6
+            && dot(gi.into_bend, toward(gj, c.ends[1])) > 1e-6
+    };
+    // Trim to Bend corners (mitcad#3125): opened, with no relief cut.
+    let trimmed: Vec<bool> = found
+        .iter()
+        .map(|c| shape_of(d, c.edges[0], c.edges[1]) == SheetCornerShape::TrimToBend)
+        .collect();
+    for (c, _) in found.iter().zip(&trimmed).filter(|(_, trim)| **trim) {
+        if !opens(c) {
+            let [i, j] = c.edges;
+            return Err(at_corner(
+                "Trim to Bend needs a corner of two edges of one flat face whose bends leave the \
+                 face on either side of the corner; choose another shape for that corner.",
+                &[
+                    edge_place(edges[i]),
+                    edge_place(edges[j]),
+                    NoticePlace::point(corner_point(&ends_of, c)),
+                ],
+            ));
+        }
+    }
     let opened: Vec<bool> = found
         .iter()
-        .map(|c| {
+        .zip(&trimmed)
+        .map(|(c, trim)| {
             let [i, j] = c.edges;
-            let (gi, gj) = (&geometry[i], &geometry[j]);
-            let toward = |g: &EdgeGeometry, end: End| scale(g.away(end), -1.0);
             let (a, b) = (own(i), own(j));
-            relieving
-                && !c.gap
-                && ends_of[i].panel == ends_of[j].panel
-                && dot(gj.into_bend, toward(gi, c.ends[0])) > 1e-6
-                && dot(gi.into_bend, toward(gj, c.ends[1])) > 1e-6
-                && !named.contains(&[a.min(b), a.max(b)])
+            !trim && relieving && opens(c) && !named.contains(&[a.min(b), a.max(b)])
         })
         .collect();
+    let opened_or_trimmed: Vec<bool> = opened
+        .iter()
+        .zip(&trimmed)
+        .map(|(open, trim)| *open || *trim)
+        .collect();
     corner_rules(
-        d, &edges, &geometry, &ends_of, &found, &opened, gap, &mut ends,
+        d,
+        &edges,
+        &geometry,
+        &ends_of,
+        &found,
+        &opened_or_trimmed,
+        gap,
+        &mut ends,
     )?;
     // A free end that meets an existing flange of the sheet across a bend
     // (mitcad#1877).

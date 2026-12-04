@@ -78,7 +78,8 @@ if ($first -ne "Palette create tools: $defaults (defaults)") {
 }
 Write-Host 'ok   the palette opened before any tool started shows the defaults'
 Ui-ExpectNew 'Palette Constraints: 13 buttons in 2 rows of 7' 'the constraints on two rows of seven'
-Ui-ExpectNew 'Palette Create: 14 buttons in 2 rows of 7' "the Create section's two rows of seven"
+Ui-ExpectNew 'Palette Create: 10 buttons in 2 rows of 7' "the Create section's two rows"
+Ui-ExpectNew 'Palette Modify: 4 buttons in 1 rows of 4' "the Modify section's row (mitcad#3202)"
 Ui-ExpectNew 'Palette buttons clipped: none' 'no button is clipped: the palette keeps its width'
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 Start-Sleep -Milliseconds 800

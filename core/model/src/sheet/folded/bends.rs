@@ -854,6 +854,11 @@ fn flange_span(d: &SheetFlangeDef<f64>, edge: f64) -> Result<(f64, f64), String>
             }
             (edge / 2.0 - before, edge / 2.0 - after)
         }
+        // (Read into a width from the middle before the flange is built,
+        // mitcad#3125.)
+        (None, Some(SheetFlangeWidth::Between { .. })) => {
+            return Err("a sheet flange's width between picks is read before it is built".into());
+        }
     };
     if !start.is_finite() || !end.is_finite() || start.max(0.0) + end.max(0.0) >= edge - TOLERANCE {
         return Err(format!(
@@ -1463,12 +1468,44 @@ pub(crate) fn flange<K: Kernel>(
     d: &SheetFlangeDef<f64>,
     ctx: &mut EvalContext<'_, K>,
 ) -> Result<FeatureOutput<K::Shape>, String> {
+    // Sizes from picked geometry (mitcad#3125): the flange with them typed.
+    if let Some(resolved) = super::flange_refs::resolved(d, ctx)? {
+        return flange(&resolved, ctx);
+    }
+    flange_built(d, ctx, None)
+}
+
+/// A flange on one edge whose bends and walls are `steps` rather than its
+/// angle and length's (a Contour Flange's cross-section, mitcad#3127): the
+/// first step's bend at the edge, by `d`'s position, offsets, relief and
+/// rules; each later bend at the far end of the wall before it. Its ends
+/// stay free.
+pub(super) fn flange_section<K: Kernel>(
+    d: &SheetFlangeDef<f64>,
+    ctx: &mut EvalContext<'_, K>,
+    steps: Vec<FlangeStep>,
+) -> Result<FeatureOutput<K::Shape>, String> {
+    flange_built(d, ctx, Some(steps))
+}
+
+fn flange_built<K: Kernel>(
+    d: &SheetFlangeDef<f64>,
+    ctx: &mut EvalContext<'_, K>,
+    given: Option<Vec<FlangeStep>>,
+) -> Result<FeatureOutput<K::Shape>, String> {
     // Several edges, or a corner gap to an existing flange's wall: the
     // mitred walls of mitcad#1872.
     let several = !d.boundaries.is_empty()
         || d.corner_gap.is_some()
         || d.miter.is_some()
         || !d.corner_miters.is_empty();
+    if given.is_some() && (several || d.run || d.profile.is_some() || d.hem.is_some()) {
+        return Err(
+            "a flange whose bends follow a cross-section goes on one edge, without a run, a \
+             profile or a hem"
+                .into(),
+        );
+    }
     // Along a straight run of boundaries (mitcad#2117): one bend over all
     // of it, so the bend needs a setback line to cut back to.
     if d.run && (several || d.profile.is_some() || d.position == SheetPosition::Edge) {
@@ -1506,7 +1543,9 @@ pub(crate) fn flange<K: Kernel>(
     // the tray's end walls; mitcad#2445): the end keeps the corner gap
     // short of it, as an end that meets an existing flange across a bend
     // does.
-    if super::flange_edges::meets_wall_beside(d, ctx, &state, &rules) {
+    // (A cross-section's walls, mitcad#3127, keep their ends free: Flange's
+    // wall beside the edge is a corner gap of one wall.)
+    if given.is_none() && super::flange_edges::meets_wall_beside(d, ctx, &state, &rules) {
         if lofted.is_some() {
             return Err(
                 "the flange would pass into a wall beside its edge: on a lofted flange's sheet a \
@@ -1542,8 +1581,14 @@ pub(crate) fn flange<K: Kernel>(
         .profile
         .map(|sketch| profile_wall(ctx, d, sketch, frame.width))
         .transpose()?;
-    let steps = match &profile {
-        Some(wall) => {
+    let steps = match (given, &profile) {
+        (Some(steps), _) => {
+            if steps.is_empty() {
+                return Err("a flange's cross-section has no bend".into());
+            }
+            steps
+        }
+        (None, Some(wall)) => {
             let metrics = BendMetrics::past_half_turn(d.angle, d.radius, &rules)?;
             vec![FlangeStep {
                 angle: metrics.angle,
@@ -1551,7 +1596,7 @@ pub(crate) fn flange<K: Kernel>(
                 wall: wall.length,
             }]
         }
-        None => flange_steps(d, &rules).map_err(|e| {
+        (None, None) => flange_steps(d, &rules).map_err(|e| {
             if d.hem.is_some() {
                 hem_refusal(d, e.clone(), &e)
             } else {
@@ -2830,6 +2875,19 @@ fn fold_panel<K: Kernel>(
         far_tangent,
         reach,
     )?;
+    // Punched forms likewise (mitcad#3121).
+    super::punch::folded_punches(
+        state,
+        panel,
+        PanelId {
+            feature: ctx.uid,
+            slot: 0,
+        },
+        frame.to_operation,
+        tangent,
+        far_tangent,
+        reach,
+    )?;
     let mut moved = BTreeSet::new();
     for neighbor in moving_neighbors {
         moved.extend(
@@ -3154,6 +3212,101 @@ fn positioned_bend<K: Kernel>(
     )
 }
 
+/// The bend of a Face joined by Bend Edges (mitcad#3128): from the
+/// stationary panel's straight edge `fixed` (`frame` its port frame) to the
+/// face's panel `moving`, which the caller placed where the bend's tangent
+/// construction from that edge puts it ([`construction`] at 0), its edge
+/// `moving_edge` on the bend's far tangent line over the same width. The
+/// moving panel is added to the sheet with the bend.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn add_face_bend<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    state: &mut SheetState,
+    metrics: &BendMetrics,
+    frame: &PortFrame,
+    fixed_patch: &SheetPatch,
+    fixed: &MaterialEdge,
+    moving: SheetPatch,
+    moving_edge: &MaterialEdge,
+) -> Result<(), String> {
+    let constructed = construction(frame, 0.0, 0.0, metrics);
+    let SheetEmbedding::Plane {
+        front_frame: expected,
+        ..
+    } = &constructed.moving
+    else {
+        unreachable!()
+    };
+    let (moving_frame, _) = plane(&moving)?;
+    let stationary = port_side(fixed_patch, fixed, frame.to_operation)?;
+    let moving_axial = Isometry2 {
+        origin: [0.0, dot(sub(moving_frame.origin, expected.origin), frame.e)],
+        x_axis: [0.0, dot(moving_frame.x_axis, frame.e)],
+        y_axis: [0.0, dot(moving_frame.y_axis, frame.e)],
+    };
+    let moving_side = port_side(&moving, moving_edge, moving_axial)?;
+    add_strip(
+        ctx,
+        state,
+        metrics,
+        constructed,
+        moving,
+        vec![stationary],
+        vec![moving_side],
+        frame.width,
+        None,
+    )
+}
+
+/// The join of a Contour Roll to a sheet's edge (mitcad#3216): from the
+/// stationary panel's straight edge `fixed` (`frame` its port frame) to the
+/// roll's chart `moving`, its start (chart x 0, generated curve 53) over
+/// the edge's width, `moving_axial` taking its chart onto the edge's axial
+/// coordinate. With `metrics` a bend from the edge ([`construction`] at 0),
+/// the caller having placed the roll at its far tangent line; without, a
+/// plain seam where the roll runs on tangent from the panel. The roll's
+/// chart is added to the sheet with it.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn add_roll_join<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    state: &mut SheetState,
+    metrics: Option<&BendMetrics>,
+    frame: &PortFrame,
+    fixed_patch: &SheetPatch,
+    fixed: &MaterialEdge,
+    moving: SheetPatch,
+    moving_axial: Isometry2,
+) -> Result<(), String> {
+    let stationary = port_side(fixed_patch, fixed, frame.to_operation)?;
+    let moving_side = side(&moving, &generated(ctx.uid, 53), moving_axial)?;
+    match metrics {
+        Some(metrics) => add_strip(
+            ctx,
+            state,
+            metrics,
+            construction(frame, 0.0, 0.0, metrics),
+            moving,
+            vec![stationary],
+            vec![moving_side],
+            frame.width,
+            None,
+        ),
+        None => {
+            let (a, b) = (coverage(&stationary), coverage(&moving_side));
+            if (a[0] - b[0]).abs() > TOLERANCE || (a[1] - b[1]).abs() > TOLERANCE {
+                return Err(
+                    "the roll's start does not cover the sheet's edge it joins: a joined roll \
+                     starts on all of that edge"
+                        .into(),
+                );
+            }
+            push_port(state, a, stationary, moving_side);
+            state.charts.push(moving);
+            Ok(())
+        }
+    }
+}
+
 /// A sheet of planar panels with its front and back swapped (mitcad#280):
 /// each chart's frame moves to the other surface and its material runs the
 /// other way, so its material coordinates and boundaries stay. A sheet
@@ -3233,12 +3386,16 @@ fn double_bend<K: Kernel>(
     if dot(normal(&state, &d.stationary)?, normal(&moving, &d.moving)?) < 0.0 {
         moving = relabelled(moving, rules.thickness)?;
     }
-    let theta = d.angle.abs();
-    if !theta.is_finite() || theta <= 1e-9 || theta > std::f64::consts::FRAC_PI_2 + 1e-12 {
+    // The double bend's shape (mitcad#3125): the typed angle, or one the
+    // shape gives.
+    let shape = d.shape.unwrap_or_default();
+    let typed = d.angle.abs();
+    if shape == DoubleBendShape::Angle
+        && (!typed.is_finite() || typed <= 1e-9 || typed > std::f64::consts::FRAC_PI_2 + 1e-12)
+    {
         return Err("a double bend's angle must be more than 0 and at most 90 degrees".into());
     }
-    let theta = theta.min(std::f64::consts::FRAC_PI_2);
-    let radius = d.radius.unwrap_or(rules.bend_radius);
+    let mut radius = d.radius.unwrap_or(rules.bend_radius);
     let thickness = rules.thickness;
     // The fixed boundary (the first bend starts on it) and the one whose
     // panel is cut back.
@@ -3293,10 +3450,36 @@ fn double_bend<K: Kernel>(
             f.width
         ));
     }
+    // The bends' angle and the radius they are made with; a shape other
+    // than the typed angle may leave no straight between the bends.
+    let mut bend_radius = d.radius;
+    let theta = match shape {
+        DoubleBendShape::Angle => typed.min(std::f64::consts::FRAC_PI_2),
+        DoubleBendShape::Degrees45 => std::f64::consts::FRAC_PI_4,
+        DoubleBendShape::Degrees90 => std::f64::consts::FRAC_PI_2,
+        DoubleBendShape::FullRadius => {
+            radius = (h.abs() - thickness) / 2.0;
+            if radius <= TOLERANCE {
+                return Err(
+                    "The faces are too close together for a Full Radius double bend: they must \
+                     lie more than the sheet's thickness apart."
+                        .into(),
+                );
+            }
+            bend_radius = Some(radius);
+            std::f64::consts::FRAC_PI_2
+        }
+        DoubleBendShape::FixEdges => {
+            fixed_edges_angle(h.abs(), dot(offset, f.m), radius + thickness / 2.0)?
+        }
+    };
     let middle = radius + thickness / 2.0;
     let rise = 2.0 * middle * (1.0 - theta.cos());
-    let straight = (h.abs() - rise) / theta.sin();
-    if straight <= PLACED {
+    let mut straight = (h.abs() - rise) / theta.sin();
+    let bends_only = shape != DoubleBendShape::Angle && straight.abs() <= PLACED;
+    if bends_only {
+        straight = 0.0;
+    } else if straight <= PLACED {
         return Err(format!(
             "the panels are {:.4} mm apart: two bends of {:.4} degrees with the inside radius \
              {radius:.4} mm rise {rise:.4} mm without a straight between them",
@@ -3338,8 +3521,10 @@ fn double_bend<K: Kernel>(
     };
     // The jog: the first bend from the fixed boundary towards the other
     // panel's plane, the straight, the second bend back.
+    // (Bends alone, mitcad#3125: the second bend starts at the first one's
+    // moving tangent line, as a hem's next bend does.)
     let sign = h.signum();
-    let first = BendMetrics::new(sign * theta, d.radius, &rules)?;
+    let first = BendMetrics::new(sign * theta, bend_radius, &rules)?;
     let built = construction(&f, 0.0, 0.0, &first);
     let SheetEmbedding::Plane {
         front_frame: jog_frame,
@@ -3349,16 +3534,21 @@ fn double_bend<K: Kernel>(
         unreachable!()
     };
     let width = f.width;
-    let jog = SheetPatch {
-        domain: SheetDomainRef::Panel(PanelId {
-            feature: ctx.uid,
-            slot: 0,
-        }),
-        regions: vec![rectangle(ctx.uid, 50, [0.0, 0.0], [straight, width])?],
-        embedding: built.moving,
+    let jog = if bends_only {
+        None
+    } else {
+        let jog = SheetPatch {
+            domain: SheetDomainRef::Panel(PanelId {
+                feature: ctx.uid,
+                slot: 0,
+            }),
+            regions: vec![rectangle(ctx.uid, 50, [0.0, 0.0], [straight, width])?],
+            embedding: built.moving.clone(),
+        };
+        let root = side(&jog, &generated(ctx.uid, 53), Isometry2::IDENTITY)?;
+        let end = side(&jog, &generated(ctx.uid, 51), Isometry2::IDENTITY)?;
+        Some((jog, root, end))
     };
-    let jog_root = side(&jog, &generated(ctx.uid, 53), Isometry2::IDENTITY)?;
-    let jog_end = side(&jog, &generated(ctx.uid, 51), Isometry2::IDENTITY)?;
     let at_end = PortFrame {
         origin: jog_frame.point([straight, 0.0]),
         m: jog_frame.x_axis,
@@ -3371,7 +3561,7 @@ fn double_bend<K: Kernel>(
         },
         width,
     };
-    let second = BendMetrics::new(-sign * theta, d.radius, &rules)?;
+    let second = BendMetrics::new(-sign * theta, bend_radius, &rules)?;
     let back = construction(&at_end, 0.0, 0.0, &second);
     // The second bend must end on the cut panel's new boundary.
     let cut_state = if fixed_moving { &state } else { &moving };
@@ -3411,30 +3601,86 @@ fn double_bend<K: Kernel>(
     state.opened.extend(moving.opened);
     state.lineage.extend(moving.lineage);
     state.charts.extend(moving.charts);
-    add_bend_strip(
-        ctx,
-        &mut state,
-        &first,
-        built.cylinder,
-        vec![fixed_side],
-        vec![jog_root],
-        width,
-        None,
-        0,
-    )?;
-    state.charts.push(jog);
+    let before_second = match jog {
+        Some((jog, jog_root, jog_end)) => {
+            add_bend_strip(
+                ctx,
+                &mut state,
+                &first,
+                built.cylinder,
+                vec![fixed_side],
+                vec![jog_root],
+                width,
+                None,
+                0,
+            )?;
+            state.charts.push(jog);
+            vec![jog_end]
+        }
+        // Bends alone: the first bend's far line is where the second
+        // starts.
+        None => bend_strip(
+            ctx,
+            &mut state,
+            &first,
+            built.cylinder,
+            vec![fixed_side],
+            None,
+            width,
+            None,
+            0,
+        )?,
+    };
     add_bend_strip(
         ctx,
         &mut state,
         &second,
         back.cylinder,
-        vec![jog_end],
+        before_second,
         vec![cut_side],
         width,
         None,
         1,
     )?;
     publish(ctx, state, &rules, Some(moving_body))
+}
+
+/// The angle of a double bend's two bends that keeps both boundaries
+/// where they are (Fix Edges, mitcad#3125): the boundaries `h` apart
+/// across the panels and `g` along them (from the fixed boundary towards
+/// the other), the bends' middle radius `rm`. The straight between the
+/// bends is a common tangent of the two bends' middle circles through the
+/// point halfway between the boundaries: with the first bend's centre `rm`
+/// over the fixed boundary, `(h/2 - rm) cos a - (g/2) sin a = -rm`. The
+/// angle is more than 0 and at most 90 degrees, with a straight of no
+/// negative length.
+pub(super) fn fixed_edges_angle(h: f64, g: f64, rm: f64) -> Result<f64, String> {
+    let refusal = || {
+        "The faces' edges lie where no double bend of at most 90 degrees reaches from one to \
+         the other; move a face, or choose another shape."
+            .to_owned()
+    };
+    let (a, b) = (h / 2.0 - rm, g / 2.0);
+    let reach = a.hypot(b);
+    if !(reach.is_finite() && rm.is_finite()) || reach < rm || g <= PLACED {
+        return Err(refusal());
+    }
+    let delta = b.atan2(a);
+    let turn = (-rm / reach).acos();
+    let half = std::f64::consts::FRAC_PI_2;
+    [turn - delta, -turn - delta]
+        .into_iter()
+        .map(|v| {
+            (v + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
+        })
+        .filter(|v| *v > 1e-9 && *v <= half + 1e-9)
+        .map(|v| v.min(half))
+        .find(|v| {
+            let straight = (h - 2.0 * rm * (1.0 - v.cos())) / v.sin();
+            let run = 2.0 * rm * v.sin() + straight * v.cos();
+            straight >= -PLACED && (run - g).abs() <= PLACED
+        })
+        .ok_or_else(refusal)
 }
 
 #[cfg(test)]

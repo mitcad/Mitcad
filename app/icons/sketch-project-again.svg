@@ -1,0 +1,9 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. -->
+<!-- Project Again (mitcad#3342): Project's plane and projected curve, the body and its rays above replaced by the turning arrow of doing it anew. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M2 20 L6 16 H22 L18 20 Z" fill="#dbe7f7"/>
+  <path d="M9 18 H17" stroke="#8a3cc8" stroke-width="1.8"/>
+  <path d="M18 7.5 A5 5 0 1 1 16.2 3.7" stroke="#e07b1a" stroke-width="1.8"/>
+  <path d="M16.3 0.9 L16.6 3.9 L13.7 4.7" stroke="#e07b1a" stroke-width="1.8"/>
+</svg>

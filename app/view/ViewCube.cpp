@@ -11,6 +11,7 @@
 #include <vector>
 
 #include <QColor>
+#include <QDebug>
 #include <QEnterEvent>
 #include <QImage>
 #include <QLinearGradient>
@@ -18,7 +19,9 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QRectF>
 #include <QString>
+#include <QtGlobal>
 
 #include <Font_FontAspect.hxx>
 #include <Graphic3d_ArrayOfTriangles.hxx>
@@ -527,8 +530,10 @@ private:
         std::string(m_dark ? "dark/" : "light/") + std::to_string(m_labelHeight) + "/" + label.ToCString();
     auto found = m_textures.find(key);
     if (found == m_textures.end()) {
-      const QImage image = faceImage(QString::fromUtf8(label.ToCString()), glassFor(m_dark), m_labelHeight);
+      const QString name = QString::fromUtf8(label.ToCString());
+      const QImage image = faceImage(name, glassFor(m_dark), m_labelHeight);
       found = m_textures.emplace(key, textureOf(image)).first;
+      logFaceTexture(name);
     }
     occ::handle<Graphic3d_AspectFillArea3d> aspect =
         litAspect(Quantity_Color(Quantity_NOC_WHITE), 0.95, 0.72, 0.0);
@@ -536,6 +541,28 @@ private:
     aspect->SetTextureMapOn(true);
     aspect->SetAlphaMode(Graphic3d_AlphaMode_Blend);
     return aspect;
+  }
+
+  // A face texture just made, with MITCAD_LOG_ORIENTATION_CUBE set
+  // (mitcad#3290): its name's letters as the texture draws them, on its
+  // kTexture x kTexture texels, so that a UI test sees the label height
+  // reach the drawn faces (after a restart too) and compares the heights:
+  // "Orientation cube face texture FRONT: label height 150 %, letters
+  // 207.31 x 106.50 centred at 256.00,256.00 of 512".
+  void logFaceTexture(const QString& name) const {
+    if (!qEnvironmentVariableIsSet("MITCAD_LOG_ORIENTATION_CUBE")) {
+      return;
+    }
+    const QRectF letters = viewCubeLabelPath(name, kTexture, m_labelHeight).boundingRect();
+    qDebug().noquote() << QStringLiteral("Orientation cube face texture %1: label height %2 %, letters %3 x %4 "
+                                         "centred at %5,%6 of %7")
+                              .arg(name)
+                              .arg(m_labelHeight)
+                              .arg(letters.width(), 0, 'f', 2)
+                              .arg(letters.height(), 0, 'f', 2)
+                              .arg(letters.center().x(), 0, 'f', 2)
+                              .arg(letters.center().y(), 0, 'f', 2)
+                              .arg(kTexture);
   }
 
   // The axes as AIS_ViewCube draws them (AIS_ViewCube::Compute).

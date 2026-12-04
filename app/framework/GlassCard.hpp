@@ -209,12 +209,18 @@ public:
   // the card's right edge, with the resize cursor; while it is dragged
   // widthDragged gives the width asked for (at least `minimum`), and
   // widthChosen once it is released. The layout sets the width
-  // (FloatingLayout::setCardWidth).
-  void setWidthAdjustable(int minimum);
+  // (FloatingLayout::setCardWidth). With Qt::LeftEdge (a card on the view's
+  // right edge, the Chat card, mitcad#3197) the grip is along its left
+  // edge: dragged left the card widens, dragged right it narrows, and the
+  // layout keeps its right edge in place.
+  void setWidthAdjustable(int minimum, Qt::Edge edge = Qt::RightEdge);
   // The grip taken away again (mitcad#1932: the Browser's card with the
   // Rows background, whose width follows its rows).
   void clearWidthAdjustable();
   bool isWidthAdjustable() const;
+  // setWidthAdjustable's minimum while the grip is there, else 0: the
+  // layout keeps the card at least this wide where the view has room.
+  int adjustableMinimumWidth() const;
   // The grip's middle in the card's coordinates.
   QPoint widthGripCenter() const;
 
@@ -252,7 +258,7 @@ private:
   friend class CardShadow;
   friend class CardWidthGrip;
 
-  // The grip along the right edge, below the header's corner.
+  // The grip along the right (or left) edge, below the header's corner.
   void placeGrip();
 
   // Bare: the mask that leaves the mouse to what is under the card except
@@ -300,6 +306,7 @@ private:
   QGraphicsOpacityEffect* m_effect = nullptr;
   QWidget* m_grip = nullptr; // setWidthAdjustable
   int m_minimumWidth = 0;
+  Qt::Edge m_gripEdge = Qt::RightEdge; // setWidthAdjustable
 };
 
 } // namespace mitcad

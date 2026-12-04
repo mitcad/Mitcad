@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Saved by the UI after Pin:1 was dragged onto the root's row (mitcad#3194) and opened again: Pin:1 is placed in the root (its path O2) and its box is where it was in the design inside the turned Arm:1."},
+  {"expect": {"instances": 2, "world_volume": 1096}},
+  {"expect": {"body": "F1.b0", "occurrence": "O2", "volume": 96, "bbox": {"min": [-6, 43, 10], "max": [-2, 47, 16]}}},
+  {"expect": {"query": {"query": "reparent_occurrence", "occurrence": "O2"},
+    "result": {"path_name": "Root/Pin:1"}}}
+]

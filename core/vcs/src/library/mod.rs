@@ -487,6 +487,9 @@ impl LibraryRepo {
             // Not for print services (mitcad#2214): the component's, else
             // the library's.
             non_printable: manifest.non_printable_of(item),
+            // Not sectioned in drawings (mitcad#3135): the component's,
+            // else the library's.
+            not_sectioned: manifest.not_sectioned_of(item),
             // Its parts (mitcad#2909), each made a component of its own.
             parts: item.parts.clone(),
             text,

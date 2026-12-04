@@ -115,6 +115,57 @@ pub(super) fn problems_in_words(problems: &[String]) -> String {
     words.join(", ")
 }
 
+/// What the geometry kernel's builder could not build, in words, the most
+/// telling first (mitcad#3166): its notes number the faces, edges and
+/// geometry they are about (`face 12: none of its loops could be built`).
+const NOTE_PHRASES: &[&str] = &[
+    "no boundary loop of a face could be built",
+    "a face could not be built",
+    "a face lost edges that could not be built",
+    "an edge could not be built",
+    "the line of an edge could not be built",
+    "the plane of a face could not be built",
+];
+
+/// The phrase of [`NOTE_PHRASES`] that says one of the builder's notes
+/// about a part it left out; None for any other note (a time, what was
+/// kept or healed, the checker's keys, which its own words say better).
+fn note_phrase(note: &str) -> Option<&'static str> {
+    let (kind, rest) = note.split_once(' ')?;
+    let after = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+    if after.len() == rest.len() {
+        return None;
+    }
+    // Its words, so that the builder's texts are matched without being
+    // listed as model messages (`face 12: none of its loops could be
+    // built`, `face 12 has edges that could not be built`).
+    let words: Vec<&str> = after
+        .split(|c: char| !c.is_ascii_alphabetic())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let says = |word: &str| words.contains(&word);
+    let phrase = match kind {
+        "face" if after.starts_with(':') && says("none") && says("loops") => 0,
+        "face" if after.starts_with(' ') && says("has") && says("edges") => 2,
+        "face" => 1,
+        "edge" => 3,
+        "curve" => 4,
+        "surface" => 5,
+        _ => return None,
+    };
+    Some(NOTE_PHRASES[phrase])
+}
+
+/// The builder's notes in words, each phrase once, the most telling
+/// first; no names, numbers or the geometry kernel's own texts.
+pub(super) fn notes_in_words(notes: &[String]) -> Vec<&'static str> {
+    NOTE_PHRASES
+        .iter()
+        .copied()
+        .filter(|phrase| notes.iter().any(|n| note_phrase(n) == Some(*phrase)))
+        .collect()
+}
+
 /// Why the geometry kernel's checker finds `shape` invalid, in words: None
 /// when it finds it valid or cannot tell; an empty text when it finds it
 /// invalid without saying why.

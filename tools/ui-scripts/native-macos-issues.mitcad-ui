@@ -4,8 +4,9 @@
 # levels on the status line, the message band, the selection card, the
 # Browser row and the command panel's box. The message band above the
 # timeline (mitcad#1098): an error stays until it is closed or the next
-# command starts, a hint fades and leaves the stub, the stub opens the
-# history and a feature's message selects the feature.
+# command starts, a hint fades and leaves no stub (mitcad#3203), a closed
+# warning leaves its stub, the stub opens the history and a feature's
+# message selects the feature.
 expect-ever 'Native UI: AppKit shell with embedded OCCT viewport'
 expect-ever 'Feature warnings: Tilted: .*; Turned: '
 expect-ever 'Failed features: Missing edge:'
@@ -45,23 +46,34 @@ mark
 native-click native.messageBand.close
 expect-log 'Message band stub: .*[(]closed[)]$'
 expect-native-visible native.messageBand.stub true
-# A hint fades after 6 s and leaves its stub.
+# A hint fades after 6 s and leaves no stub (mitcad#3203): the band's
+# card hides and the navigation bar takes its row.
 mark
 test-status-message hint 'A hint fades'
 expect-log 'Native message band: full hint A hint fades'
 sleep 3000
 expect-native-text native.messageBand.text '^A hint fades$'
-wait-log 'Message band stub: hint A hint fades [(]faded[)]' 12
-expect-log 'Native message band: stub hint A hint fades'
-expect-native-text native.messageBand.stub '^A hint fades$'
+wait-log 'Message band freed: hint A hint fades [(]faded[)]' 12
+expect-log 'Native message band: none'
+expect-no-log 'Message band stub: '
+expect-native-layout
+# A warning closed leaves its stub.
+mark
+test-status-message warning 'A warning leaves its stub'
+expect-log 'Native message band: full warning A warning leaves its stub'
+native-click native.messageBand.close
+expect-log 'Message band stub: warning A warning leaves its stub [(]closed[)]'
+expect-log 'Native message band: stub warning A warning leaves its stub'
+expect-native-text native.messageBand.stub 'A warning leaves its stub$'
 screenshot '${MITCAD_TEST_WORK}/band-stub-light.png'
-# The stub opens the history, newest first; the error's row selects its
-# feature and closes the history.
+# The stub opens the history, newest first (the faded hint too); the
+# error's row selects its feature and closes the history.
 mark
 native-click native.messageBand.stub
 expect-log 'Message history: [0-9]+ entries'
-expect-log 'Message history row 1: hint A hint fades'
-expect-native-text native.messageHistory.row1 'A hint fades$'
+expect-log 'Message history row 1: warning A warning leaves its stub'
+expect-log 'Message history row 2: hint A hint fades'
+expect-native-text native.messageHistory.row1 'A warning leaves its stub$'
 expect-native-text native.messageHistory.F4 'Failed: Missing edge:'
 expect-native-attached native.messageHistory native.messageBand.stub above
 screenshot-screen '${MITCAD_TEST_WORK}/band-history-light.png'

@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: MIT
+# Undo, Redo and Delete in Edit Parameters (mitcad#3177, GitHub
+# mitcad/Mitcad#1106 and #1107) on parameters-undo-delete.json: the user
+# parameters used = 20 mm (the length of First block, 1000 mm3), spare =
+# 5 mm and other = 7 mm (used by nothing), in this creation order.
+#   1. used's expression changed to 30 in its cell and committed with
+#      Enter: the block grows to 1500 mm3.
+#   2. With the table focused, Ctrl+Z (the main window's Undo key) takes
+#      the change back in one step: used 20 mm, 1000 mm3, the cell 20;
+#      Ctrl+Y redoes it: 30 mm, 1500 mm3, the cell 30.
+#   3. In a cell's editor Ctrl+Z undoes the typing only: no step of the
+#      design is taken back; Escape leaves the parameter as it was.
+#   4. spare deleted from its row's context menu (Shift+F10) › Delete;
+#      Ctrl+Z brings it back in one step.
+#   5. spare deleted with the Delete key; Ctrl+Z brings it back.
+#   6. used, which First block uses: its context menu's Delete is disabled
+#      with the delete button's reason, and the Delete key says that reason
+#      in the message line and deletes nothing.
+# Run by tools/ui-parameters-undo-delete-test.sh (Linux) and
+# tools/ui-windows-parameters-undo-delete-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters order: [[]User Parameters[]] used, spare, other [[]Model Parameters[]]'
+wait-idle
+expect-model-bodies 1 1000
+
+# 1. A committed change of used's expression.
+mark
+click-parameter used 2
+key F2
+wait-log '^Editing parameter used expression$'
+key ctrl+a
+type 30
+key Return
+wait-log '^Parameter used expression: 30 = 30 mm$'
+wait-idle
+expect-model-parameter used 30
+expect-model-bodies 1 1500
+
+# 2. Undo and Redo with the table focused: the design's steps.
+mark
+focus-widget parametersTable
+key ctrl+z
+wait-log '^Parameters window: Undo by its key$'
+wait-log '^Undo: '
+wait-idle
+expect-model-parameter used 20
+expect-model-bodies 1 1000
+expect-parameter-cell used 2 '^20$' visible
+mark
+focus-widget parametersTable
+key ctrl+y
+wait-log '^Parameters window: Redo by its key$'
+wait-log '^Redo: '
+wait-idle
+expect-model-parameter used 30
+expect-model-bodies 1 1500
+expect-parameter-cell used 2 '^30$' visible
+
+# 3. In a cell's editor Undo is the typing's alone.
+mark
+click-parameter used 2
+key F2
+wait-log '^Editing parameter used expression$'
+key ctrl+a
+type 45
+key ctrl+z
+wait-idle
+expect-no-log '^Parameters window: (Undo|Redo) by its key$'
+expect-no-log '^Undo: '
+key Escape
+wait-idle
+expect-no-log '^Parameter used expression: '
+expect-model-parameter used 30
+expect-model-bodies 1 1500
+
+# 4. spare deleted by its row's context menu, and back with Undo.
+mark
+focus-dialog '^Parameters$'
+click-parameter spare 0
+focus-widget parametersTable
+key shift+F10
+wait-log '^Context menu: .*, Delete$'
+popup 'Delete'
+wait-log '^Deleted user parameter spare by the context menu$'
+wait-log '^Parameters order: [[]User Parameters[]] used, other [[]Model Parameters[]]'
+wait-idle
+expect-model-parameter spare absent
+expect-parameter-cell spare 0 '^spare$' absent
+mark
+focus-widget parametersTable
+key ctrl+z
+wait-log '^Parameters window: Undo by its key$'
+wait-log '^Undo: '
+wait-idle
+expect-model-parameter spare 5
+expect-model-parameter used 30
+expect-parameter-cell spare 0 '^spare$' visible
+
+# 5. spare deleted by the Delete key, and back with Undo.
+mark
+click-parameter spare 0
+focus-widget parametersTable
+key Delete
+wait-log '^Deleted user parameter spare by the Delete key$'
+wait-idle
+expect-model-parameter spare absent
+expect-model-parameter other 7
+mark
+focus-widget parametersTable
+key ctrl+z
+wait-log '^Undo: '
+wait-idle
+expect-model-parameter spare 5
+expect-parameter-cell spare 0 '^spare$' visible
+
+# 6. used cannot go: the menu's Delete disabled and the key refused, with
+# the delete button's reason.
+expect-widget-property parameterDelete_used enabled false
+mark
+click-parameter used 0
+focus-widget parametersTable
+key shift+F10
+wait-log '^Parameters Delete disabled for used: .+'
+wait-log '^Context menu: .*, Delete [(]disabled[)]$'
+expect-popup-entries 'Delete [(]disabled[)]$'
+key Escape
+wait-idle
+focus-dialog '^Parameters$'
+mark
+click-parameter used 0
+focus-widget parametersTable
+key Delete
+wait-log '^Parameters Delete key refused for used: .+'
+wait-idle
+expect-widget-property parametersMessage visible true
+expect-no-log '^Deleted user parameter'
+expect-model-parameter used 30
+expect-model-bodies 1 1500
+
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

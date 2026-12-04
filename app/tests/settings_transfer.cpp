@@ -227,6 +227,110 @@ void windowsFileTests(const QString& folder) {
   CHECK(!to.contains(text("chat/always/test-agent")));
 }
 
+// The Docked panels' arrangement and the Projects panel's choice in the
+// layout group (mitcad#3258): carried with the toolbar's customization,
+// never the kept Qt state or window places; a file with them replaces this
+// computer's arrangement as one whole and marks it for the next start; a
+// file of an earlier version, without them, leaves this computer's as
+// they are.
+void dockLayoutTests(const QString& folder) {
+  using namespace mitcad;
+  CHECK(settingsGroupOf(text("projects/panelTopBar")) == text("layout"));
+  CHECK(settingsGroupOf(text("projects/panel")) == text("layout"));
+  CHECK(settingsGroupOf(text("dockLayout/browserDock/area")) == text("layout"));
+  CHECK(settingsGroupOf(text("dockLayout/")).isEmpty());
+  CHECK(settingsGroupOf(text("dockState/state")).isEmpty());
+  CHECK(settingsGroupOf(text("dockState/floating/chatDock/screen")).isEmpty());
+  CHECK(settingsGroupOf(QLatin1String(kDockLayoutImportedKey)).isEmpty());
+
+  // The source computer: a customized toolbar, the Browser at the right,
+  // the Timeline hidden, Projects shown in both layouts; its kept Qt state
+  // and window place beside them.
+  QSettings from(folder + text("/docked-from.ini"), QSettings::IniFormat);
+  from.setValue(text("commandLayout/user"), text("{\"SOLID\":{\"add\":[\"solid.sweep\"]}}"));
+  from.setValue(text("projects/panel"), true);
+  from.setValue(text("projects/panelTopBar"), true);
+  from.setValue(text("commandPanel/dockWidth"), 320);
+  from.setValue(text("dockLayout/browserDock/area"), text("right"));
+  from.setValue(text("dockLayout/browserDock/position"), 0);
+  from.setValue(text("dockLayout/browserDock/shown"), true);
+  from.setValue(text("dockLayout/timelineDock/area"), text("bottom"));
+  from.setValue(text("dockLayout/timelineDock/position"), 0);
+  from.setValue(text("dockLayout/timelineDock/shown"), false);
+  from.setValue(text("dockState/state"), QByteArray("\x00\x00\x00\xff raw", 8));
+  from.setValue(text("dockState/floating/chatDock/screen"), text("DISPLAY2"));
+  from.setValue(text("mainWindow/geometry"), QByteArray("place"));
+  from.sync();
+  const QString path = folder + text("/docked.mitcad-settings");
+  QString error;
+  int count = 0;
+  CHECK(writeSettingsFile(from, defaultSettingsGroups(), path, &error, &count));
+  CHECK(count == 10);
+  const QByteArray bytes = readBytes(path);
+  CHECK(bytes.contains("[dockLayout]"));
+  CHECK(!bytes.contains("dockState") && !bytes.contains("DISPLAY2") && !bytes.contains("mainWindow"));
+  const SettingsFileContents read = readSettingsFile(path);
+  CHECK(read.count(text("layout")) == 9);
+  CHECK(read.values.value(text("dockLayout/browserDock/area")).toString() == text("right"));
+  CHECK(read.values.value(text("projects/panelTopBar")).toBool());
+
+  // The other computer: another arrangement, with a panel the file does not
+  // name, Projects hidden, a toolbar of its own.
+  QSettings to(folder + text("/docked-to.ini"), QSettings::IniFormat);
+  to.setValue(text("commandLayout/user"), text("{}"));
+  to.setValue(text("projects/panelTopBar"), false);
+  to.setValue(text("dockLayout/browserDock/area"), text("left"));
+  to.setValue(text("dockLayout/chatDock/area"), text("left"));
+  to.setValue(text("dockState/state"), QByteArray("here"));
+  const SettingsImportPlan plan = planSettingsImport(read, read.groups, to);
+  CHECK(settingsImportCarriesDockLayout(plan));
+  CHECK(plan.write.value(text("dockLayout/browserDock/area")).toString() == text("right"));
+  // The arrangement is one whole: this computer's other panels' entries go.
+  CHECK(plan.remove.contains(text("dockLayout/chatDock/area")));
+  CHECK(!plan.remove.contains(text("dockState/state")));
+  applySettingsImport(to, plan);
+  CHECK(to.value(text("commandLayout/user")).toString() == text("{\"SOLID\":{\"add\":[\"solid.sweep\"]}}"));
+  CHECK(to.value(text("projects/panelTopBar")).toBool());
+  CHECK(to.value(text("projects/panel")).toBool());
+  CHECK(to.value(text("dockLayout/browserDock/area")).toString() == text("right"));
+  CHECK(!to.value(text("dockLayout/timelineDock/shown")).toBool());
+  CHECK(!to.contains(text("dockLayout/chatDock/area")));
+  // Taken by the next start's first window; the kept state as it was until
+  // then.
+  CHECK(to.value(QLatin1String(kDockLayoutImportedKey)).toBool());
+  CHECK(to.value(text("dockState/state")).toByteArray() == QByteArray("here"));
+
+  // A file of an earlier version: the layout group without the Docked
+  // panels or the top bar's Projects choice.
+  const QString older = folder + text("/older.mitcad-settings");
+  CHECK(writeText(older, "[MitCadSettings]\nversion=1\napplication=0.70.0\nplatform=linux\n"
+                         "groups=pins, layout\n\n[commandLayout]\nuser=\"{\\\"SKETCH\\\":{}}\"\n\n"
+                         "[commandPanel]\ndockWidth=280\n\n[projects]\npanel=false\n"));
+  const SettingsFileContents fromOlder = readSettingsFile(older);
+  CHECK(fromOlder.problem == SettingsFileContents::Problem::None);
+  CHECK(fromOlder.groups == (QStringList{text("pins"), text("layout")}));
+  QSettings kept(folder + text("/docked-kept.ini"), QSettings::IniFormat);
+  kept.setValue(text("commandLayout/user"), text("{}"));
+  kept.setValue(text("projects/panelTopBar"), true);
+  kept.setValue(text("projects/cardWidth"), 300);
+  kept.setValue(text("dockLayout/chatDock/area"), text("left"));
+  kept.setValue(text("dockLayout/chatDock/shown"), true);
+  const SettingsImportPlan olderPlan = planSettingsImport(fromOlder, fromOlder.groups, kept);
+  CHECK(!settingsImportCarriesDockLayout(olderPlan));
+  CHECK(!olderPlan.remove.contains(text("projects/panelTopBar")));
+  CHECK(!olderPlan.remove.contains(text("dockLayout/chatDock/area")));
+  CHECK(!olderPlan.remove.contains(text("dockLayout/chatDock/shown")));
+  // The group's other settings as before: back to their defaults.
+  CHECK(olderPlan.remove.contains(text("projects/cardWidth")));
+  applySettingsImport(kept, olderPlan);
+  CHECK(kept.value(text("commandLayout/user")).toString() == text("{\"SKETCH\":{}}"));
+  CHECK(kept.value(text("commandPanel/dockWidth")).toInt() == 280);
+  CHECK(!kept.value(text("projects/panel")).toBool());
+  CHECK(kept.value(text("projects/panelTopBar")).toBool());
+  CHECK(kept.value(text("dockLayout/chatDock/area")).toString() == text("left"));
+  CHECK(!kept.contains(QLatin1String(kDockLayoutImportedKey)));
+}
+
 void refusalTests(const QString& folder) {
   using namespace mitcad;
   const QString newer = folder + text("/newer.mitcad-settings");
@@ -255,6 +359,7 @@ int settingsTransferTests() {
   groupTests();
   roundTripTests(folder.path());
   windowsFileTests(folder.path());
+  dockLayoutTests(folder.path());
   refusalTests(folder.path());
   return failures;
 }

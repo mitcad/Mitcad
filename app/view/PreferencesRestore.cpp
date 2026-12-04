@@ -28,6 +28,7 @@
 #include "../cloud/LinkScheme.hpp"
 #include "../browser/BrowserPreferences.hpp"
 #include "../framework/ExtrudeStartPreference.hpp"
+#include "../framework/DefaultDistance.hpp"
 #include "../browser/JointHolderQuestion.hpp"
 #include "../drawings/DrawingPreferences.hpp"
 #include "../files/Print3d.hpp"
@@ -56,9 +57,15 @@
 #include "../sketch/SketchPreferences.hpp"
 #include "../update/UpdateSettings.hpp"
 #include "Comments.hpp"
+#include "ComponentColorsPreference.hpp"
 #include "OriginPreference.hpp"
 #include "SelectionLook.hpp"
+#include "ConstrainedCurveLook.hpp"
 #include "SmallCirclesPreference.hpp"
+#include "TransparencyPreference.hpp"
+#include "PointerPreference.hpp"
+#include "HiddenEdgeStylePreference.hpp"
+#include "ClickSelection.hpp"
 #include "VersionWatermark.hpp"
 
 namespace mitcad {
@@ -125,9 +132,14 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
       newDesignUnitsChanged();
     }
     resetAskToActivateComponent();
+    saveViewClickAddsToSelection(false); // mitcad#3242
     setVersionWatermarkShown(true);
     setBrowserConsumeSketches(false);
+    // No sketch buttons on feature rows, a double-click opening (mitcad#3199).
+    setBrowserSketchButtons(false);
+    setBrowserSketchButtonClick(SketchButtonClick::Double);
     saveExtrudeStart(NewFeatureOperation::Automatic);
+    saveDefaultDistance(0.0, QStringLiteral("mm")); // Off (mitcad#3245)
 #ifdef MITCAD_MACOS_NATIVE_UI
     setNativeUiPreference(false);
 #endif
@@ -175,6 +187,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
 
   if (resets("display")) {
     saveSelectionLook(SelectionLook());
+    saveHoverColor(defaultHoverColor()); // mitcad#3270
     if (render::renderDeviceChoice() != QLatin1String("auto")) {
       render::setRenderDeviceChoice(QStringLiteral("auto"));
       if (m_render != nullptr) {
@@ -219,9 +232,22 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     setBrowserRowSpacing(BrowserRowSpacing::Standard);
     // No highlight of the active component's row (mitcad#2618).
     setBrowserHighlightActive(false);
+    // The Default component colors (mitcad#3134); Custom's colours stay for
+    // the next time Custom is chosen.
+    {
+      ComponentColorsChoice colors = savedComponentColors();
+      colors.palette = ComponentPalette::Default;
+      saveComponentColors(colors);
+    }
     drawings::saveCornerDots(drawings::CornerDots());
     saveSmallCircles(SmallCircles::Adaptive);
     saveOriginDisplay(OriginDisplay());
+    // 75 %, every window's transparent bodies drawn with it (mitcad#3250).
+    saveTransparency(kDefaultTransparency);
+    // The system's pointer in every window's view (mitcad#3368).
+    saveHighContrastPointer(false);
+    // Normal Dashes in every window's hidden-edge styles (mitcad#3313).
+    saveHiddenEdgeStyle(HiddenEdgeStyle::NormalDashes);
   }
 
   if (resets("cache")) {
@@ -294,6 +320,13 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     sketch::saveShowProfilesOnOpen(true);
     sketch::resetProjectFaceOnCreate();
     sketch::saveHideUsedSketches(true);
+    sketch::saveFitOnEdit(false); // mitcad#3214
+    sketch::saveFitZoom(sketch::kDefaultFitZoom);
+    sketch::saveCircleDimension(sketch::CircleDimension::Auto); // mitcad#3213
+    saveConstrainedCurveLook(ConstrainedCurveLook());           // automatic (mitcad#3201)
+    sketch::saveFadeBodiesPercent(sketch::kDefaultFadeBodies); // mitcad#3236
+    sketch::saveShowViewportSize(false); // mitcad#3234
+    sketch::resetHidePlanesWhileSketching(); // mitcad#3315
   }
 
   if (resets("suppliers")) {

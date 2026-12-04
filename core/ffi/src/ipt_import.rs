@@ -897,6 +897,15 @@ impl Document {
             // False when a hang outside the items brought the stored
             // bodies in without the timeline (mitcad#507).
             "replayed": !attempt.bodies_only,
+            // What the replay came to (mitcad#3318): only "matching" is a
+            // replay to the stored bodies on its own; "replaced" one whose
+            // differing bodies the stored ones replace (the design's
+            // `replay_message` says which).
+            "replay_result": if attempt.bodies_only {
+                mitcad_import::ReplayResult::NotReplayed.as_str()
+            } else {
+                report.replay_result.as_str()
+            },
             "part_number": info.part_number,
             "material": info.material,
             "mitcad_material": material,

@@ -29,6 +29,9 @@ namespace {
 // A curve this near the press is under it, as the press's own hit test
 // counts it (SketchController::entityAt).
 constexpr double kListCurvePixels = 6.0;
+// A point this near the press is under it (mitcad#3182), as the press's own
+// hit test counts it (SketchController::entityAt).
+constexpr double kListPointPixels = 8.0;
 
 double pointerDistance(const QPointF& a, const QPointF& b) {
   const QPointF d = a - b;
@@ -38,7 +41,18 @@ double pointerDistance(const QPointF& a, const QPointF& b) {
 } // namespace
 
 QString SketchController::pickListWords(const SelectionItem& item) const {
-  if (!isActive() || item.kind != SelectKind::SketchCurve || item.owner != m_uid) {
+  if (!isActive() || item.owner != m_uid) {
+    return {};
+  }
+  // A point by its place: "Line end", "Point (projected)" (mitcad#3182).
+  if (item.kind == SelectKind::SketchPoint) {
+    const PointData* point = m_model.point(item.name);
+    if (point == nullptr || !point->axis.isEmpty()) {
+      return {};
+    }
+    return pointWords(m_model, *point, projectedPoint(m_model, *point));
+  }
+  if (item.kind != SelectKind::SketchCurve) {
     return {};
   }
   const CurveData* curve = m_model.curve(item.name);
@@ -114,10 +128,11 @@ void SketchController::openPickList() {
     return;
   }
   m_pickListArmed = false;
-  // Still the press on a curve with no tool running, not a drag of it nor
-  // of a handle's tip.
+  // Still the press on a curve or a point with no tool running, not a drag
+  // of it nor of a handle's tip.
+  const bool onPoint = m_model.point(m_dragEntity) != nullptr;
   if (!isActive() || m_tool || m_paused || m_editor || !m_pressed || m_dragging || m_dragEntity.isEmpty() ||
-      !m_dragHandlePoint.isEmpty() || m_model.curve(m_dragEntity) == nullptr) {
+      !m_dragHandlePoint.isEmpty() || (m_model.curve(m_dragEntity) == nullptr && !onPoint)) {
     return;
   }
   if (m_host.modelBusy()) {
@@ -127,16 +142,25 @@ void SketchController::openPickList() {
   if (!at) {
     return;
   }
-  // The curves a click could take under the selection filter (mitcad#217),
-  // as the press checks its own.
-  const QStringList curves =
-      curvesUnder(m_model, *at, pixel(), kListCurvePixels, [this](const CurveData& curve) {
-        SelectionItem item;
-        return selectionItemOf(curve.id, item) && m_host.sketchClickable(item, false);
+  // The points and curves a click could take under the selection filter
+  // (mitcad#217), as the press checks its own; the points first, as a
+  // click takes a point before a curve.
+  const auto clickable = [this](const QString& id) {
+    SelectionItem item;
+    return selectionItemOf(id, item) && m_host.sketchClickable(item, false);
+  };
+  const QStringList points =
+      pointsUnder(m_model, *at, pixel(), kListPointPixels, [&clickable](const PointData& point) {
+        return clickable(point.id);
       });
-  if (!pickListOffered(curves)) {
-    return; // one curve: nothing to choose, the press stays a click or a drag
+  const QStringList curves =
+      curvesUnder(m_model, *at, pixel(), kListCurvePixels, [&clickable](const CurveData& curve) {
+        return clickable(curve.id);
+      });
+  if (!pickListOffered(points, curves, onPoint)) {
+    return; // one point or curve: nothing to choose, the press stays a click or a drag
   }
+  const QStringList listed = points + curves;
   // The press is the list's now: its moves drag nothing and its release
   // clicks nothing.
   m_pressed = false;
@@ -144,7 +168,7 @@ void SketchController::openPickList() {
   m_dragSelection.clear();
   m_dragDimension.clear();
   m_pickListHeld = true;
-  m_pickListCurves = curves;
+  m_pickListCurves = listed;
   if (m_pickList == nullptr) {
     m_pickList = new PickList(&m_viewer);
     connect(m_pickList, &PickList::rowHovered, this, &SketchController::hoverPickListRow);
@@ -153,7 +177,7 @@ void SketchController::openPickList() {
   }
   QStringList rows;
   QStringList logged;
-  for (const QString& id : curves) {
+  for (const QString& id : listed) {
     SelectionItem item;
     selectionItemOf(id, item);
     const QString words = pickListWords(item);
@@ -164,9 +188,12 @@ void SketchController::openPickList() {
                    m_viewer.coveredRects());
   m_overlay->update();
   const QPoint pointer = m_viewer.mapTo(m_viewer.window(), m_pickListPosition.toPoint());
-  qDebug().noquote() << QStringLiteral("Sketch pick list at %1,%2: %3 curves: %4")
+  // "n curves" as before when only curves are listed, "n items" with points.
+  qDebug().noquote() << QStringLiteral("Sketch pick list at %1,%2: %3 %4: %5")
                             .arg(QString::number(pointer.x()), QString::number(pointer.y()),
-                                 QString::number(rows.size()), logged.join(QStringLiteral("; ")));
+                                 QString::number(rows.size()),
+                                 points.isEmpty() ? QStringLiteral("curves") : QStringLiteral("items"),
+                                 logged.join(QStringLiteral("; ")));
   // Where a click takes each row, for UI tests.
   for (int row = 0; row < m_pickList->rowCount(); ++row) {
     const QRect place = m_pickList->rowRect(row);

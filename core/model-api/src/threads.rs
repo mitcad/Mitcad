@@ -16,6 +16,7 @@ use mitcad_model::FeatureStatus;
 use mitcad_model::features::hole::hole_face;
 use mitcad_model::features::pattern::repeated;
 use mitcad_model::features::thread::{CustomSize, DEFAULT_CHAMFER_ANGLE, default_chamfer_diameter};
+use mitcad_model::features::thread::{UndercutForm, undercut};
 use mitcad_model::features::thread_table;
 use mitcad_model::features::{
     FeatureDef, FeatureEntry, PatternObjects, ThreadData, ThreadEnd, ThreadSize, ThreadStandard,
@@ -51,6 +52,50 @@ struct ThreadOf<'a> {
     on_input: bool,
     /// A taper pipe thread that tapers (mitcad#733).
     tapers: bool,
+    /// A thread undercut (mitcad#3137): the groove at the thread's end
+    /// shortens it where its part reaches the face's end.
+    undercut: Option<UndercutOf>,
+}
+
+/// What the query reads of a thread's undercut (mitcad#3137): its form,
+/// its width when given (the table's row for the pitch without), and the
+/// ends (low, high) along the axis of the face's cylinder it is at.
+#[derive(Clone, Copy)]
+struct UndercutOf {
+    form: UndercutForm,
+    width: Option<f64>,
+    ends: (bool, bool),
+}
+
+impl UndercutOf {
+    /// The groove's width on a thread of `data`, on an internal or an
+    /// external face; none for a pitch the tables have no row for and no
+    /// width given (the feature fails then).
+    fn width(&self, data: &ThreadData, internal: bool) -> Option<f64> {
+        self.width
+            .or_else(|| undercut::table_size(data, internal, self.form).map(|size| size.width))
+    }
+}
+
+/// A thread's span `from`..`to` along a face `whole` long, as it was
+/// before the thread, less its undercut (mitcad#3137) as the kernel cuts
+/// it: where the part reaches the face's end at an end with an undercut,
+/// the groove takes the face's last `width` there and the thread stops at
+/// the groove; where the part ends inside the face, the groove lies past
+/// it and the thread keeps its end.
+fn undercut_span((from, to): (f64, f64), whole: f64, ends: (bool, bool), width: f64) -> (f64, f64) {
+    const NEAR: f64 = 1e-6;
+    let from = if ends.0 && from <= NEAR {
+        from.max(0.0) + width
+    } else {
+        from
+    };
+    let to = if ends.1 && to >= whole - NEAR {
+        to.min(whole) - width
+    } else {
+        to
+    };
+    (from, to)
 }
 
 /// The document's methods of this module used across the api, as an
@@ -128,6 +173,17 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                         .as_ref()
                         .and_then(|d| Some((value(Some(d.major))?, value(Some(d.minor))?)));
                     let (data, starts) = sized(&def.thread, def.custom.as_ref(), def.starts);
+                    // Its undercut (mitcad#3137), the ends measured from
+                    // `location`, as the feature asks the kernel for them.
+                    let undercut =
+                        def.undercut
+                            .as_ref()
+                            .filter(|_| !def.tapers())
+                            .map(|u| UndercutOf {
+                                form: u.form,
+                                width: value(u.width),
+                                ends: u.ends.low_high(def.location),
+                            });
                     let of = ThreadOf {
                         entry,
                         size: def.thread.clone(),
@@ -139,6 +195,7 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                         profile: (diameters, value(def.radial_clearance).unwrap_or(0.0)),
                         on_input: true,
                         tapers: def.tapers(),
+                        undercut,
                     };
                     for face in &def.faces {
                         threads.extend(self.thread_json(&of, face.body, &face.face, false));
@@ -180,6 +237,18 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                         .map(|length| (length, value(thread.offset).unwrap_or(0.0), false));
                     let size = thread.size();
                     let (data, starts) = sized(&size, thread.custom.as_ref(), thread.starts);
+                    // Its recess (mitcad#3137), the ends measured from the
+                    // hole's start (the wall's low end), so that its `end`
+                    // is the deep one.
+                    let undercut = thread
+                        .undercut
+                        .as_ref()
+                        .filter(|_| !thread.tapers())
+                        .map(|u| UndercutOf {
+                            form: u.form,
+                            width: value(u.width),
+                            ends: u.ends.low_high(ThreadEnd::LowEnd),
+                        });
                     let of = ThreadOf {
                         entry,
                         size,
@@ -191,6 +260,7 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                         profile: (None, value(thread.radial_clearance).unwrap_or(0.0)),
                         on_input: false,
                         tapers: thread.tapers(),
+                        undercut,
                     };
                     let walls: Vec<FaceName> = (0..def.count())
                         .map(|i| hole_face(entry.uid, i, "wall"))
@@ -236,6 +306,7 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                         profile: (None, 0.0),
                         on_input: false,
                         tapers: false,
+                        undercut: None,
                     };
                     let bore = FaceName::new(entry.uid, "bore", None);
                     for body in self.bodies() {
@@ -271,6 +342,7 @@ impl<K: Kernel> ThreadsOps<K> for Document<K> {
                             profile: (None, 0.0),
                             on_input: false,
                             tapers: false,
+                            undercut: None,
                         };
                         for body in self.bodies() {
                             threads.extend(self.thread_json(&of, body.uid, &face, false));
@@ -395,9 +467,14 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             let cylinder = kernel.face_cylinder(shape, &found).ok();
             (found, cylinder)
         });
-        let spans = at_marker.as_ref().is_some_and(|(_, cylinder)| {
-            !of.modeled || cylinder.as_ref().is_some_and(|c| !crest_off(of, &data, c))
-        });
+        // An undercut's groove (mitcad#3137) cuts the face, modelled thread
+        // or cosmetic: what is left of it at the marker ends at the groove
+        // or lies in pieces on both sides of it, so the face is measured as
+        // it was before the thread, and the groove is taken off the span.
+        let spans = of.undercut.is_none()
+            && at_marker.as_ref().is_some_and(|(_, cylinder)| {
+                !of.modeled || cylinder.as_ref().is_some_and(|c| !crest_off(of, &data, c))
+            });
         // The face the thread is on, its cylinder, and whether that face
         // lost the ends the chamfers took (measured on the body at the
         // marker) or not (as it was before the thread). Without the face as
@@ -436,6 +513,12 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         if of.starts > 1 {
             thread["starts"] = json!(of.starts);
             thread["lead"] = json!(data.pitch * f64::from(of.starts));
+        }
+        // A tapped hole's thread along part of its wall: its depth from the
+        // hole's start, as the hole's callout gives it (mitcad#3310: the
+        // drawing sheet's callouts read it here).
+        if let (FeatureDef::Hole(_), Some((length, offset, false))) = (&entry.def, of.part) {
+            thread["depth"] = json!(offset + length);
         }
         if let Some(cylinder) = cylinder {
             // The cones of end chamfers take `low` and `high` off the face's
@@ -492,6 +575,18 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
                 Some((length, offset, true)) => (whole - offset - length, whole - offset),
                 Some((length, offset, false)) => (offset, offset + length),
             };
+            // The thread stops at its undercut's groove (mitcad#3137), on
+            // the face as it was (the face at the marker, a copy's or one
+            // of a result stored before, has lost the groove's span
+            // already).
+            let undercut = of
+                .undercut
+                .filter(|_| !trimmed)
+                .and_then(|u| Some((u.ends, u.width(&data, cylinder.internal)?)));
+            let (from, to) = match undercut {
+                Some((ends, width)) => undercut_span((from, to), whole, ends, width),
+                None => (from, to),
+            };
             let (from, to) = (from.max(low) - base, to.min(whole - high) - base);
             let at = |t: f64| -> [f64; 3] {
                 std::array::from_fn(|i| cylinder.axis.origin[i] + t * cylinder.axis.direction[i])
@@ -519,9 +614,16 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
             // place.
             let before = self.body_before(entry.uid, body)?;
             let found = find_face(kernel, before, face)?;
-            let made = ["thread", "thread_chamfer_low", "thread_chamfer_high"]
-                .into_iter()
-                .any(|role| has_face(kernel, shape, &derived(entry, role, &found)));
+            // (A cosmetic thread's undercut makes the groove's faces,
+            // mitcad#3137.)
+            let made = [
+                "thread",
+                "thread_chamfer_low",
+                "thread_chamfer_high",
+                "thread_undercut",
+            ]
+            .into_iter()
+            .any(|role| has_face(kernel, shape, &derived(entry, role, &found)));
             if !made {
                 return None;
             }
@@ -530,10 +632,14 @@ impl<K: Kernel> ThreadsLocal<K> for Document<K> {
         } else {
             // A tapped hole makes its wall in the same step as the thread,
             // so no body before the hole has it: the hole measured it
-            // before cutting the thread (mitcad#436, mitcad#628). Its
-            // thread faces stand in its place.
+            // before cutting the thread (mitcad#436, mitcad#628), a wall
+            // with a recess too (mitcad#3137). Its thread faces stand in its
+            // place, or the recess's of a cosmetic thread.
             let cylinder = *self.threaded_wall(entry.uid, body, face)?;
-            if !has_face(kernel, shape, &derived(entry, "thread", face)) {
+            let made = ["thread", "thread_undercut"]
+                .into_iter()
+                .any(|role| has_face(kernel, shape, &derived(entry, role, face)));
+            if !made {
                 return None;
             }
             Some((face.clone(), Some(cylinder)))
@@ -773,6 +879,66 @@ pub(super) fn thread_chamfer_json(query: &ThreadChamferQuery) -> Result<Value, A
     Ok(json!({
         "diameter": default_chamfer_diameter(&data, query.internal, None),
         "angle": DEFAULT_CHAMFER_ANGLE.to_degrees(),
+    }))
+}
+
+/// The `thread_undercut` query (mitcad#3137): a size's undercut from the
+/// public tables (`features::thread::undercut`), on a shaft or in a hole
+/// (`internal`), of its `form`, for the Thread and Hole panels' fields.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ThreadUndercutQuery {
+    #[serde(default)]
+    standard: ThreadStandard,
+    #[serde(default)]
+    designation: String,
+    #[serde(default)]
+    internal: bool,
+    #[serde(default)]
+    form: UndercutForm,
+    /// A custom thread's major diameter and pitch (mitcad#893).
+    #[serde(default)]
+    major: Option<f64>,
+    #[serde(default)]
+    pitch: Option<f64>,
+}
+
+/// The `thread_undercut` query: the table row's `width`, `diameter`,
+/// `radius` and `clear_width` (mm) and the transition's `angle` (degrees
+/// to the axis); refused in words for a size the tables have no row for.
+pub(super) fn thread_undercut_json(query: &ThreadUndercutQuery) -> Result<Value, ApiError> {
+    let data = if query.standard == ThreadStandard::Custom {
+        let (Some(major), Some(pitch)) = (query.major, query.pitch) else {
+            return Err(ApiError(
+                "a custom thread's undercut needs its `major` diameter and `pitch`".to_owned(),
+            ));
+        };
+        ThreadData::custom(major, pitch).map_err(ApiError)?
+    } else {
+        thread_table::lookup(query.standard, &query.designation).map_err(ApiError)?
+    };
+    if !matches!(
+        query.standard,
+        ThreadStandard::IsoMetric | ThreadStandard::Custom
+    ) {
+        return Err(ApiError(
+            "the undercut tables are for metric threads".to_owned(),
+        ));
+    }
+    let (Some(size), Some(row)) = (
+        undercut::table_size(&data, query.internal, query.form),
+        undercut::undercut_row(data.pitch, query.internal, query.form),
+    ) else {
+        return Err(ApiError(
+            "the undercut tables have no row for this thread's pitch and form".to_owned(),
+        ));
+    };
+    Ok(json!({
+        "width": size.width,
+        "diameter": size.diameter,
+        "radius": size.radius,
+        "clear_width": row.clear_width,
+        "angle": size.angle.to_degrees(),
     }))
 }
 

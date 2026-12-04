@@ -181,6 +181,7 @@ impl LinkResolver for Library {
             build: None,
             rows: BTreeMap::new(),
             non_printable: false,
+            not_sectioned: false,
             parts,
         })
     }

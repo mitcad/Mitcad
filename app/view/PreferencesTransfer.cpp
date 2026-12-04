@@ -59,9 +59,14 @@
 #include "../render/RenderWorkerChoice.hpp"
 #include "../sketch/FontFiles.hpp"
 #include "../sketch/SketchPreferences.hpp"
+#include "ComponentColorsPreference.hpp"
 #include "OriginPreference.hpp"
 #include "SelectionLook.hpp"
+#include "ConstrainedCurveLook.hpp"
 #include "SmallCirclesPreference.hpp"
+#include "TransparencyPreference.hpp"
+#include "PointerPreference.hpp"
+#include "HiddenEdgeStylePreference.hpp"
 #include "VersionWatermark.hpp"
 
 namespace mitcad {
@@ -235,6 +240,10 @@ void ViewController::exportSettings(QWidget* parent) {
   if (!path.endsWith(suffix, Qt::CaseInsensitive)) {
     path += suffix;
   }
+  // The Docked panels' arrangement as it is now (mitcad#3258).
+  if (groups->contains(QStringLiteral("layout")) && beforeSettingsExport) {
+    beforeSettingsExport();
+  }
   QString error;
   int count = 0;
   if (!writeSettingsFile(QSettings(), *groups, path, &error, &count)) {
@@ -291,6 +300,23 @@ void ViewController::importSettings(QWidget* parent) {
   }
   QString detail = tr("The groups checked replace this computer's settings of the same groups: those not in the "
                       "file go back to their defaults. The others stay as they are.");
+  // What the layout group carries of the Docked layout's panels
+  // (mitcad#3258): their sides and visibility, or nothing (a file of an
+  // earlier version, or written before the Docked layout was used).
+  bool dockLayoutInFile = false;
+  for (auto it = contents.values.cbegin(); it != contents.values.cend(); ++it) {
+    dockLayoutInFile = dockLayoutInFile || it.key().startsWith(QLatin1String(kDockLayoutPrefix));
+  }
+  if (contents.groups.contains(QStringLiteral("layout"))) {
+    detail += QStringLiteral("\n\n");
+    detail += dockLayoutInFile
+                  ? tr("%1 also places the Docked layout's panels at their sides, shown or hidden as in the file, "
+                       "when MitCad starts again. A panel that floated there is docked here.")
+                        .arg(groupName(QStringLiteral("layout")))
+                  : tr("%1: the file has no arrangement of the Docked layout's panels, so this computer's stays as "
+                       "it is.")
+                        .arg(groupName(QStringLiteral("layout")));
+  }
   QStringList skippedLog;
   if (!offered.skipped.isEmpty()) {
     detail += QStringLiteral("\n\n");
@@ -354,6 +380,11 @@ void ViewController::importSettings(QWidget* parent) {
       restart << key;
     }
   }
+  // The Docked panels' arrangement, taken by the next start's first window
+  // (mitcad#3258).
+  if (settingsImportCarriesDockLayout(plan)) {
+    restart << QLatin1String(kDockLayoutPrefix);
+  }
   m_host.showStatus(restart.isEmpty()
                         ? tr("Settings imported from %1.").arg(QFileInfo(path).fileName())
                         : tr("Settings imported from %1. Some take effect when MitCad starts again.")
@@ -371,9 +402,24 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
                   [](const bool& shown) { setVersionWatermarkShown(shown); });
     through<bool>(before, {QStringLiteral("browser/consumeSketches")}, [] { return browserConsumeSketches(); },
                   [](const bool& on) { setBrowserConsumeSketches(on); });
+    // The sketch buttons on feature rows and their click (mitcad#3199).
+    through<bool>(before, {QStringLiteral("browser/sketchButtons")}, [] { return browserSketchButtons(); },
+                  [](const bool& on) { setBrowserSketchButtons(on); });
+    through<SketchButtonClick>(before, {QStringLiteral("browser/sketchButtonClick")},
+                               [] { return browserSketchButtonClick(); },
+                               [](const SketchButtonClick& click) { setBrowserSketchButtonClick(click); });
     through<SelectionLook>(before, {QStringLiteral("view/selectionColor"), QStringLiteral("view/selectedLineWidth")},
                            [] { return SelectionLook::load(QSettings()); },
                            [](const SelectionLook& look) { saveSelectionLook(look); });
+    through<QColor>(before, {QStringLiteral("view/hoverColor")}, [] { return loadHoverColor(QSettings()); },
+                    [](const QColor& color) { saveHoverColor(color); }); // mitcad#3270
+    // The fully constrained curves' custom style (mitcad#3201).
+    through<ConstrainedCurveLook>(before,
+                                  {QStringLiteral("sketch/constrainedCustomStyle"),
+                                   QStringLiteral("sketch/constrainedColor"),
+                                   QStringLiteral("sketch/constrainedLineWidth")},
+                                  [] { return ConstrainedCurveLook::load(QSettings()); },
+                                  [](const ConstrainedCurveLook& look) { saveConstrainedCurveLook(look); });
     through<OriginDisplay>(
         before,
         {QStringLiteral("view/originStyle"), QStringLiteral("view/originSize"), QStringLiteral("view/originSizeMm")},
@@ -384,6 +430,15 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
                         [](const drawings::CornerDots& dots) { drawings::saveCornerDots(dots); });
     through<SmallCircles>(before, {QStringLiteral("view/smallCircles")}, [] { return savedSmallCircles(); },
                           [](const SmallCircles& choice) { saveSmallCircles(choice); });
+    // Default transparency (mitcad#3250): every window's transparent bodies.
+    through<int>(before, {QStringLiteral("view/transparency")}, [] { return savedTransparency(); },
+                 [](const int& percent) { saveTransparency(percent); });
+    // High-contrast pointer (mitcad#3368): every window's view.
+    through<bool>(before, {QStringLiteral("view/highContrastPointer")}, [] { return savedHighContrastPointer(); },
+                  [](const bool& on) { saveHighContrastPointer(on); });
+    // Hidden edge style (mitcad#3313): every window's hidden edges.
+    through<HiddenEdgeStyle>(before, {QStringLiteral("view/hiddenEdgeStyle")}, [] { return savedHiddenEdgeStyle(); },
+                             [](const HiddenEdgeStyle& style) { saveHiddenEdgeStyle(style); });
     through<bool>(before, {MenuBarSettings::settingsKey()}, [] { return MenuBarSettings::loadShown(); },
                   [](const bool& shown) { MenuBarSettings::saveShown(shown); });
     through<bool>(before, {QuickAccessSettings::visibleKey()}, [] { return QuickAccessSettings::loadVisible(); },
@@ -421,6 +476,11 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // The active component's highlight in the Browser (mitcad#2618).
     through<bool>(before, {QStringLiteral("browser/highlightActiveComponent")}, [] { return browserHighlightActive(); },
                   [](const bool& on) { setBrowserHighlightActive(on); });
+    // The component colour palette and Custom's colours (mitcad#3134).
+    through<ComponentColorsChoice>(
+        before, {QStringLiteral("appearance/componentPalette"), QStringLiteral("appearance/componentCustomColors")},
+        [] { return savedComponentColors(); },
+        [](const ComponentColorsChoice& colors) { saveComponentColors(colors); });
     // Compact view (mitcad#3093): every window's Floating layout follows.
     through<bool>(before, {compactViewKey()}, [] { return savedCompactView(); },
                   [](const bool& on) { saveCompactView(on); });
@@ -439,6 +499,12 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // Sketch: whether a sketch hides when a feature uses it (mitcad#2393),
     // which the model reads for the whole process.
     sketch::applyHideUsedSketches();
+    // Show viewport size (mitcad#3234): an open sketch shows or hides it as
+    // imported (one showing it already keeps it).
+    emit sketch::SketchPreferenceNotifier::instance().viewportSizeChanged(sketch::showViewportSize());
+    // Hide planes while sketching (mitcad#3315): an open sketch draws the
+    // planes as imported.
+    emit sketch::SketchPreferenceNotifier::instance().hidePlanesChanged(sketch::hidePlanesWhileSketching());
     if (generalChanged) {
       generalChanged();
     }

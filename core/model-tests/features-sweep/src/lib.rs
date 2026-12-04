@@ -33,3 +33,5 @@ mod rib_normal_tests;
 mod thin_spline_tests;
 // FreeCAD 0.21's construction of growing helices (mitcad#2818).
 mod freecad_0_21_helix_tests;
+// A hollow loft through two sketch profiles of one hole each (mitcad#3207).
+mod loft_hollow_tests;

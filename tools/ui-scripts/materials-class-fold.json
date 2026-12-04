@@ -1,0 +1,12 @@
+[
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-35, -10],
+    "length": 30, "width": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [5, -10],
+    "length": 30, "width": 20, "height": 20, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "shop_pla", "name": "Shop PLA", "density": 1.24, "class": "plastic",
+   "filament": {"filament_type": "PLA", "temperature": 215}},
+  {"cmd": "create_material", "id": "shop_petg", "name": "Shop PETG", "density": 1.27, "class": "plastic",
+   "filament": {"filament_type": "PETG", "temperature": 240}},
+  {"cmd": "create_material", "id": "shop_tpu", "name": "Shop TPU", "density": 1.21, "class": "plastic",
+   "filament": {"filament_type": "TPU", "temperature": 225}}
+]

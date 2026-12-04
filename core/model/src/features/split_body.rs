@@ -99,13 +99,19 @@ pub enum PlaneSide {
 
 /// A piece a split made before it kept some (mitcad#2504), for the panel:
 /// the body it is of, a point inside it (where the panel draws its dot),
-/// what keeps it and whether the split keeps it.
+/// what keeps it and whether the split keeps it. A piece of Keep Pieces
+/// (mitcad#3208, `keep_pieces.rs`) also names a face of it, which a click
+/// on its dot picks, and the picks (indices of its `faces`) that keep it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PieceChoice {
     pub body: BodyUid,
     pub point: Vec3,
     pub keep: KeepPiece,
     pub kept: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<crate::topo::FaceName>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub picks: Vec<usize>,
 }
 
 fn yes() -> bool {
@@ -413,6 +419,8 @@ fn keep_pieces<K: Kernel>(
                 point,
                 keep: entry,
                 kept: *is_kept,
+                face: None,
+                picks: Vec::new(),
             });
         }
         kept.push(body_kept);
@@ -491,7 +499,11 @@ fn found<K: Kernel>(kernel: &K, piece: &K::Shape, plane: Option<([f64; 3], [f64;
 /// a finer one), the one farthest from its faces among the few nearest
 /// the centre (so that only a few distances are measured); None when the
 /// kernel finds none or cannot tell inside from outside.
-fn inside_point<K: Kernel>(kernel: &K, piece: &K::Shape, centre: Option<Vec3>) -> Option<Vec3> {
+pub(super) fn inside_point<K: Kernel>(
+    kernel: &K,
+    piece: &K::Shape,
+    centre: Option<Vec3>,
+) -> Option<Vec3> {
     // The inside points whose distance from the faces is measured.
     const MEASURED: usize = 16;
     if let Some(c) = centre

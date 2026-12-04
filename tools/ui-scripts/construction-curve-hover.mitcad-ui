@@ -15,6 +15,12 @@
 #   5. The helix hidden (its light bulb) does not hover; shown again, it
 #      does.
 #   6. Pipe's Path takes the helix clicked in the view, as its feature.
+#   7. With a closed profile added out of sight (Sweep needs one to be
+#      offered), Sweep's Path (its second input, orange, Chain Selection
+#      on) over the helix (mitcad#3180, GitHub mitcad/Mitcad#1101): the hover is drawn
+#      in Hover darker, at least 3:1 against the helix's orange, not in the
+#      input's orange (about 1:1); off it the hover ends; a click fills
+#      Path with the helix.
 # Run by tools/ui-construction-curve-hover-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -139,5 +145,34 @@ click-logged '^Curve F1 at '
 wait-log '^Pipe Path: 1 feature \[feature F1\]$' 20
 key Escape
 wait-log '^Command Pipe cancelled' 20
+wait-idle
+
+# 7. Sweep's Path: a readable hover on the helix, gone off it, and a click
+#    takes it (mitcad#3180). Sweep is offered with a closed profile in the
+#    design: a small circle (Sketch F6 on XY) far outside the fitted view,
+#    clear of every curve and of the view's middle.
+mark
+model-command '{"cmd":"sketch.create","plane":"xy"}'
+model-command '{"cmd":"sketch.add_circle","sketch":"F6","center":[-300,-300],"diameter":4}'
+wait-idle
+mark
+command solid.sweep
+wait-log '^Command Sweep started'
+click-logged '^Panel Sweep input path at '
+wait-idle
+view-pointer move 50 50 none
+sleep 300
+mark
+hover-logged '^Curve F1 at '
+wait-log '^Command hover: feature F1 in Hover, darker, ([3-9]|1[0-9]|2[01])\.[0-9]:1$' 20
+expect-no-log '^Command hover: feature F1 in the input'
+mark
+view-pointer move 50 50 none
+wait-log '^Command hover: nothing$' 20
+mark
+click-logged '^Curve F1 at '
+wait-log '^Sweep Path: 1 feature \[feature F1\]$' 20
+key Escape
+wait-log '^Command Sweep cancelled' 20
 wait-idle
 expect-never 'Recompute failed'

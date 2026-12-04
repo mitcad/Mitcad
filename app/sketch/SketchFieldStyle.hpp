@@ -17,4 +17,9 @@ namespace mitcad::sketch {
 
 QString valueFieldStyle(bool invalid);
 
+// The R/Ø switch inside a circle's or arc's value field (mitcad#3213): the
+// light text, and the button that is on as selected text is, the accent
+// with `AccentText` on it.
+QString sizeSwitchStyle();
+
 } // namespace mitcad::sketch

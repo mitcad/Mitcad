@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Display › Default transparency (mitcad#3250, GitHub
+# mitcad/Mitcad#898), the start after transparency-level.mitcad-ui (which
+# left it at 5 %), in the Docked layout, on the same design
+# (transparency-level.json, its bodies opaque again: the first start saved
+# no design):
+#   1. Kept across the restart: Preferences › Display shows 5 %.
+#   2. Body1 and the nested Inner:1 made transparent: drawn at 5 %.
+#   3. Restore Defaults › Current Group (Display): 75 % again, saved, and the
+#      two bodies drawn at 75 % at once.
+# Preferences is a dialog on Windows and Linux (applied with OK) and the
+# Settings window on macOS (applied as it changes).
+# Run by tools/ui-transparency-level-test.sh after transparency-level.mitcad-ui,
+# with the same settings.
+expect-ever 'View area'
+wait-idle
+expect-setting view/transparency 5
+
+# 1. Kept across the restart.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget preferencesTransparency
+expect-widget-property preferencesTransparency value 5
+key Escape
+focus-main
+wait-idle
+
+# 2. Transparent bodies at the kept level.
+mark
+model-command '{"cmd":"set_body_transparent","uid":"F1.b0","transparent":true}'
+wait-log '^View transparent faces: 1 body at 5%$'
+wait-idle
+mark
+model-command '{"cmd":"set_occurrence_transparent","occurrence":"Inner:1","transparent":true}'
+wait-log '^View transparent: 2 bodies$'
+wait-log '^View transparent faces: 2 bodies at 5%$'
+wait-idle
+
+# 3. Restore Defaults of the Display group: 75 %.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+button '^Restore Defaults$' preferencesRestoreDefaults
+popup 'Current Group (Display)'
+wait-log '^Preferences restore defaults asked: Restore the defaults of the Display settings[?]'
+focus-dialog '^(Restore Defaults|Restore the defaults of (the Display|all) settings[?])$'
+button '^Restore Defaults$'
+wait-log '^Preferences: restore defaults, current group: display$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property preferencesTransparency value 75
+expect-setting view/transparency 75
+key Escape
+focus-main
+wait-log '^View transparent faces: 2 bodies at 75%$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

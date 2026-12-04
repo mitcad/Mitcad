@@ -1393,6 +1393,11 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             // (mitcad#2905).
             "units": system.id(),
         });
+        // The design's decimals of masses, areas and volumes (mitcad#3189),
+        // when not the automatic ones.
+        if let Some(decimals) = self.physical_decimals() {
+            result["decimals"] = json!(decimals);
+        }
         extent.write(&mut result["total"]);
         // Bodies without a material (mitcad#1817): the total has no mass,
         // and so no center of mass or inertia, but how many they are.
@@ -1707,6 +1712,24 @@ impl<K: Kernel> AnalysisOps<K> for Document<K> {
             && let Some(from) = self.made_from(uid)
         {
             value["made_from"] = json!(from);
+        }
+        // Whose material it shows when not its own, and what it takes once
+        // its own is cleared (mitcad#3158: the Material tool's Default).
+        if takes_material && let Some(holder) = holder {
+            value["material_from"] = json!(holder);
+        }
+        if let Some(from) = self.made_from_material_holder(uid)
+            && let Some(material) = self.body_attributes(from).material
+        {
+            value["default_material"] = json!(material);
+            value["default_material_from"] = json!(from);
+        }
+        // The same of its appearance (the Appearance tool's Default).
+        if let Some(from) = self.made_from_appearance_holder(uid) {
+            if takes_look {
+                value["appearance_from"] = json!(from);
+            }
+            value["default_appearance_from"] = json!(from);
         }
         if let Some(appearance) = self.body_appearance(uid) {
             value["appearance"] = json!(appearance);

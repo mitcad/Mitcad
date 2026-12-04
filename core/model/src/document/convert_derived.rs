@@ -1279,6 +1279,11 @@ impl<K: Kernel> Document<K> {
                 if flat.stationary.feature == part {
                     flat.stationary.feature = new.feature;
                 }
+                for bend in &mut flat.bend_order {
+                    if bend.feature == part {
+                        bend.feature = new.feature;
+                    }
+                }
                 next.flat_patterns.insert(*new, flat);
             }
         }

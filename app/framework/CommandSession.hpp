@@ -248,6 +248,12 @@ public:
   // question (a feature that changes the picked body, mitcad#1634), and do
   // so with CommandSession::runActivation. The default does nothing.
   virtual void pickComing(const CommandDef& /*def*/, const InputDef& /*input*/, const SelectionItem& /*item*/) {}
+  // Why a selection input does not take a picked origin plane, axis or
+  // point, in words for the status bar; empty when it does (mitcad#3322):
+  // another component's origin, picked from that component's Origin folder
+  // in the Browser, which the model would read as the active component's
+  // own. Asked after pickComing, which may have activated that component.
+  virtual QString originRefusal(const SelectionItem& /*item*/) const { return QString(); }
   // The picks of a new feature changed (mitcad#1634): the component the
   // panel offers to activate beside the model's refusal of another
   // component's body, as {"component": uid, "name", "drops": the picks
@@ -671,6 +677,11 @@ private:
   QString pickedState() const;
   QString m_shownPickedState;
   void activateFirstNeeded();
+  // The input that takes the picks after a selection made before the
+  // command (InputDef::activeAfterPreselection, mitcad#3168); empty: none.
+  QString inputAfterPreselection() const;
+  // The selection inputs that what was selected before the command filled.
+  QSet<QString> m_preselectedInputs;
   void advanceIfFull();
   void selectionChanged(const QString& key);
   // Asks the host again what the panel offers to activate and shows its

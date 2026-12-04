@@ -119,8 +119,9 @@ struct SheetAnnotation {
   // line's): where it is logged.
   QPointF handle;
   // A datum label's triangle or a feature control frame's arrow (its
-  // first fill; mitcad#1295): a drag that starts on it slides the tip
-  // along its edge. Empty for the others.
+  // first fill; mitcad#1295), a note's or a balloon's arrowhead
+  // (mitcad#3186): a drag that starts on it slides the tip along its
+  // edge. Empty for the others.
   QPolygonF tip;
   // A hole callout's arrow (its first fill, its point first; mitcad#2212),
   // logged on the sheet. Empty for the others.
@@ -171,6 +172,10 @@ public:
   void clearSelection();
   const QVector<SheetAnnotation>& annotations() const { return m_annotations; }
   const SheetAnnotation* annotation(int id) const;
+  // The colors an annotation takes (mitcad#3188), as the drawing query
+  // lists them (`annotation_colors`: each one's `color` name, its
+  // `rgb` as #rrggbb and its DXF `index`).
+  const QJsonArray& annotationColors() const { return m_annotationColors; }
   // The annotation whose lines or texts are under a sheet point (near
   // them on the screen), the nearest; one without any (a broken one) by
   // its box. 0 for none.
@@ -285,6 +290,19 @@ public:
   // there were none.
   bool cancelPicks();
 
+  // The pick list of an annotation tool's clicks (mitcad#3190, GitHub
+  // mitcad/Mitcad#1099, the 3D view's gesture): a left press held still
+  // for kPickListHoldMs (moved at most kHoldPixels) while the tool takes
+  // picks, also while one pick of the Dimension tool's Auto is placed
+  // (setPicksWhilePlacing), asks `hold` with the view under it (0: none),
+  // the sheet point and the widget point. True: a list opened, and the
+  // press is the list's: its moves ask no hover and its release clicks
+  // nothing. False, or no hold given: the release clicks as before.
+  void setPickHold(std::function<bool(int view, const QPointF& at, const QPoint& pointer)> hold);
+  static constexpr double kHoldPixels = 4.0;
+  // What covers the widget at its sides (setFitMargins).
+  QMargins fitMargins() const { return m_fitMargins; }
+
   // Views whose new scale the model works out (mitcad#1997): their lines
   // as the sheet has them now, each scaled by `factor` about its place,
   // drawn lighter, with a dashed box and "Updating…" over it, until the
@@ -360,8 +378,9 @@ signals:
   void annotationSelected(int id);
   // An annotation dragged with the selection, by this on the sheet.
   void annotationMoved(int id, QPointF delta);
-  // A datum label's triangle or a frame's arrow dragged, by this on the
-  // sheet (mitcad#1295): its tip slides along its edge.
+  // A datum label's triangle, a frame's arrow, or a note's or a balloon's
+  // arrowhead dragged, by this on the sheet (mitcad#1295, mitcad#3186):
+  // its tip slides along its edge.
   void annotationTipMoved(int id, QPointF delta);
   void annotationDeleteRequested(int id);
   // Esc: the picks so far, the tool, the selection or the drawing is done
@@ -494,6 +513,9 @@ private:
   // The pens' widths and dashes by name, as the model's writers draw them
   // (the query's `pens`).
   QJsonObject m_pens;
+  // The colors an annotation takes (the query's `annotation_colors`,
+  // mitcad#3188).
+  QJsonArray m_annotationColors;
   double m_width = 297.0; // mm
   double m_height = 210.0;
   // Pixels per millimetre and where the sheet's lower left corner is.
@@ -543,6 +565,9 @@ private:
   // Whether the sheet shows a frame and a title block, as logged last
   // (mitcad#2325).
   QString m_loggedBorder;
+  // The annotations drawn in a color of their own, as logged last
+  // (mitcad#3188).
+  QString m_loggedColors;
   // A tool's picks so far, and the pointer for the rubber band.
   ToolPicks m_picks;
   QJsonArray m_pickMarks;
@@ -579,6 +604,19 @@ private:
   // Esc, and its context menu (on Windows after the release) is none.
   bool m_rightPressTool = false;
   QPointF m_rightPressAt;
+
+  // A press held still for the pick list (setPickHold, mitcad#3190): the
+  // question, the timer that waits for the hold, where the press is
+  // (widget px), whether it is still waited for, and whether the press
+  // opened a list (its moves and release are the list's).
+  void armHold(const QPointF& position);
+  void disarmHold();
+  void holdStill();
+  std::function<bool(int, const QPointF&, const QPoint&)> m_pickHold;
+  QTimer* m_holdTimer = nullptr;
+  QPointF m_holdAt;
+  bool m_holdArmed = false;
+  bool m_holdTaken = false;
 
   // A 3D mouse's motion (mitcad#3132): its rates (pan and zoom only) and
   // mode, the frames' timer, clock and pacing (view/SpaceMouseTiming.hpp),

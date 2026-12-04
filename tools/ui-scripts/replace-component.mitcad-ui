@@ -13,6 +13,9 @@
 #      takes it back.
 #   2. From Bracket:2's row, This one: Bracket_v2 shows there alone (two
 #      bodies); Cancel takes it back with the history.
+#   3. All occurrences again (mitcad#3130): the Name row shows Bracket kept
+#      and offers Bracket_v2; Use the replacement's name gives both rows
+#      Bracket_v2:1 and Bracket_v2:2; OK, then Undo gives Bracket back.
 expect-ever 'View area' 600
 wait-idle 600
 command view.fit
@@ -61,6 +64,40 @@ expect-model-bodies 2 1300
 focus-dialog '^Replace Component$' 20
 key escape
 wait-log '^Replace Component canceled$' 20
+wait-idle
+expect-model-bodies 1 500
+expect-undo-depth ${baseline} 0
+
+# --- 3. All occurrences with the replacement's own name (mitcad#3130).
+mark
+context-menu-logged '^Browser Root/Bracket:1 at ' 'Replace Component'
+wait-log '^Replace Component dialog opened: Bracket:1, 2 occurrences$' 30
+focus-dialog '^Replace Component$' 20
+type Bracket_v2.mitcad
+key tab
+wait-log '^Replace Component preview name: Bracket, own name Bracket_v2 offered$' 60
+wait-log '^Replace Component preview: Bracket_v2[.]mitcad, all occurrences: occurrences 2, references 1, unmatched 0$' 60
+wait-idle
+focus-dialog '^Replace Component$' 20
+expect-widget-property replaceComponentName text 'Bracket, kept from the replaced component'
+mark
+focus-widget replaceComponentUseName
+key space
+wait-log '^Replace Component preview name: Bracket_v2, own name Bracket_v2 used$' 60
+wait-log '^Replace Component preview: Bracket_v2[.]mitcad, all occurrences: occurrences 2, references 1, unmatched 0$' 60
+wait-idle
+expect-model-bodies 1 800
+focus-dialog '^Replace Component$' 20
+expect-widget-property replaceComponentName text Bracket_v2
+button '^OK$'
+wait-log '^Replace Component: Bracket replaced by Bracket_v2 in 2 occurrences, 0 unmatched$' 30
+wait-log '^Browser Root/Bracket_v2:2 at ' 30
+wait-idle
+expect-undo-depth ${baseline} 1
+mark
+key ctrl+z
+wait-log '^Undo: Replace Bracket with Bracket_v2$' 20
+wait-log '^Browser Root/Bracket:2 at ' 30
 wait-idle
 expect-model-bodies 1 500
 expect-undo-depth ${baseline} 0

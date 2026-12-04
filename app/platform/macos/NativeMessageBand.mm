@@ -268,8 +268,10 @@ NSTrackingArea* hoverTracking(NSView* view) {
   } else {
     for (NSView* view in @[ _icon, _text, _close, _stub ]) view.hidden = YES;
     if (!_logged.isEmpty()) {
-      // Emptied by another design (mitcad#1174); the next message is logged
-      // again even when it is the same.
+      // Emptied by another design (mitcad#1174), or a routine notice went
+      // and left no stub (mitcad#3203: the card hides and the navigation
+      // bar takes the row); the next message is logged again even when it
+      // is the same.
       _logged.clear();
       qDebug().noquote() << QStringLiteral("Native message band: none");
     }

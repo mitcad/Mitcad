@@ -9,7 +9,7 @@ use std::f64::consts::{PI, TAU};
 
 use super::edit::{PointInput, SketchEdit};
 use super::geometry::{P2, add, angle_after, cross, dist, dot, norm, perp, scale, sub, unit};
-use super::{ConstraintKind, Entity, EntityKind, SketchText};
+use super::{ConstraintKind, Entity, EntityKind, Ref, SketchText};
 use crate::ids::EntityUid;
 
 /// Rectangle tools. A corner or centre given as an existing point is that
@@ -429,7 +429,7 @@ impl SketchEdit<'_> {
             if !held.contains(p) {
                 held.push(*p);
                 self.add_constraint(ConstraintKind::Coincident {
-                    point: *p,
+                    point: Ref::Point(*p),
                     entity: super::Ref::Curve(curve),
                 });
             }
@@ -595,7 +595,7 @@ impl SketchEdit<'_> {
                 let (center, kind) = self.leaving_arc(from, e, t, p, pe);
                 let hold = match previous_center {
                     None => ConstraintKind::Coincident {
-                        point: center,
+                        point: Ref::Point(center),
                         entity: super::Ref::Curve(curve),
                     },
                     Some(c) => {
@@ -701,7 +701,7 @@ impl SketchEdit<'_> {
         if inscribed {
             for p in &corners {
                 self.add_constraint(ConstraintKind::Coincident {
-                    point: *p,
+                    point: Ref::Point(*p),
                     entity: super::Ref::Curve(circle),
                 });
             }
@@ -725,7 +725,7 @@ impl SketchEdit<'_> {
             }
             for p in &corners {
                 self.add_constraint(ConstraintKind::Coincident {
-                    point: *p,
+                    point: Ref::Point(*p),
                     entity: super::Ref::Curve(around),
                 });
             }
@@ -735,20 +735,29 @@ impl SketchEdit<'_> {
 
     /// A slot: two end arcs, two sides tangent to them, and a construction
     /// centre line (an arc for an arc slot) with the end arcs' centres at
-    /// its ends. Returns the outline curves.
-    pub fn slot(&mut self, mode: SlotMode, width: f64) -> Result<Vec<EntityUid>, String> {
+    /// its ends. Returns the outline curves, construction curves too when
+    /// `construction` (mitcad#3321); the centre line is construction
+    /// either way.
+    pub fn slot(
+        &mut self,
+        mode: SlotMode,
+        width: f64,
+        construction: bool,
+    ) -> Result<Vec<EntityUid>, String> {
         if !(width.is_finite() && width > 0.0) {
             return Err(format!("the slot width must be positive, got {width}"));
         }
         let r = width / 2.0;
         match mode {
-            SlotMode::CenterToCenter { a, b } => self.straight_slot(a, b, r, None),
+            SlotMode::CenterToCenter { a, b } => self.straight_slot(a, b, r, None, construction),
             SlotMode::CenterPoint { center, end } => {
                 let (pc, pe) = (self.input_position(center)?, self.input_position(end)?);
                 let a = sub(scale(pc, 2.0), pe);
-                self.straight_slot(PointInput::At(a), end, r, Some(center))
+                self.straight_slot(PointInput::At(a), end, r, Some(center), construction)
             }
-            SlotMode::Arc { center, start, end } => self.arc_slot(center, start, end, r),
+            SlotMode::Arc { center, start, end } => {
+                self.arc_slot(center, start, end, r, construction)
+            }
         }
     }
 
@@ -761,6 +770,7 @@ impl SketchEdit<'_> {
         b_input: PointInput,
         r: f64,
         middle: Option<PointInput>,
+        construction: bool,
     ) -> Result<Vec<EntityUid>, String> {
         let (a, b) = (self.input_position(a_input)?, self.input_position(b_input)?);
         finite(&[a, b])?;
@@ -777,24 +787,26 @@ impl SketchEdit<'_> {
         let p2 = self.new_point(add(b, scale(n, r)));
         let p3 = self.new_point(sub(b, scale(n, r)));
         let p4 = self.new_point(sub(a, scale(n, r)));
-        self.push(Entity::new(curves[0], line(p2, p1)));
-        self.push(Entity::new(
+        self.push_outline(curves[0], line(p2, p1), construction);
+        self.push_outline(
             curves[1],
             EntityKind::Arc {
                 center: cb,
                 start: p3,
                 end: p2,
             },
-        ));
-        self.push(Entity::new(curves[2], line(p4, p3)));
-        self.push(Entity::new(
+            construction,
+        );
+        self.push_outline(curves[2], line(p4, p3), construction);
+        self.push_outline(
             curves[3],
             EntityKind::Arc {
                 center: ca,
                 start: p1,
                 end: p4,
             },
-        ));
+            construction,
+        );
         let axis = self.curve_entity(line(ca, cb), true);
         for (l, arc) in [(0, 1), (0, 3), (2, 1), (2, 3)] {
             self.add_constraint(ConstraintKind::tangent(curves[l], curves[arc]));
@@ -813,6 +825,14 @@ impl SketchEdit<'_> {
         Ok(curves)
     }
 
+    /// One curve of a slot's outline, construction when the slot is
+    /// (mitcad#3321).
+    fn push_outline(&mut self, id: EntityUid, kind: EntityKind, construction: bool) {
+        let mut e = Entity::new(id, kind);
+        e.construction = construction;
+        self.push(e);
+    }
+
     /// An arc slot around `center` from `start` (existing points or new
     /// ones: the centre and the start's end arc centre) to the direction of
     /// `end`.
@@ -822,6 +842,7 @@ impl SketchEdit<'_> {
         start_input: PointInput,
         end: [f64; 2],
         r: f64,
+        construction: bool,
     ) -> Result<Vec<EntityUid>, String> {
         let center = self.input_position(center_input)?;
         let start = self.input_position(start_input)?;
@@ -845,10 +866,10 @@ impl SketchEdit<'_> {
         let inner_s = self.new_point(at(big - r, a0));
         let inner_e = self.new_point(at(big - r, a1));
         let arc = |center, start, end| EntityKind::Arc { center, start, end };
-        self.push(Entity::new(curves[0], arc(c, outer_s, outer_e)));
-        self.push(Entity::new(curves[1], arc(ee, outer_e, inner_e)));
-        self.push(Entity::new(curves[2], arc(c, inner_s, inner_e)));
-        self.push(Entity::new(curves[3], arc(es, inner_s, outer_s)));
+        self.push_outline(curves[0], arc(c, outer_s, outer_e), construction);
+        self.push_outline(curves[1], arc(ee, outer_e, inner_e), construction);
+        self.push_outline(curves[2], arc(c, inner_s, inner_e), construction);
+        self.push_outline(curves[3], arc(es, inner_s, outer_s), construction);
         self.curve_entity(arc(c, es, ee), true);
         for (side, cap) in [(0, 1), (0, 3), (2, 1), (2, 3)] {
             self.add_constraint(ConstraintKind::tangent(curves[side], curves[cap]));

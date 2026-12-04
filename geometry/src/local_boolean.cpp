@@ -2,16 +2,22 @@
 #include "local_boolean.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <stdexcept>
 #include <utility>
 #include <vector>
 
 #include <BOPAlgo_Builder.hxx>
+#include <BOPAlgo_PaveFiller.hxx>
 #include <BOPTools_AlgoTools.hxx>
 #include <BOPTools_AlgoTools3D.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
@@ -43,6 +49,68 @@ using EdgeFaces =
 
 // Below this many faces the ordinary boolean is as quick.
 constexpr int kLocalFaces = 200;
+
+// local_cut_faces(): a rod threaded over 125 mm has about 2000 faces.
+std::atomic<int> g_local_cut_faces{2000};
+
+// local_counts().
+std::atomic<std::size_t> g_local{0};
+std::atomic<std::size_t> g_tool_groups_by_point{0};
+std::atomic<std::size_t> g_named{0};
+
+// Whether MITCAD_BOOLEAN_TRACE asks for a line per local boolean on
+// standard error: the body's faces, the near ones and their edges, and the
+// seconds of each phase (mitcad#3081: where a long thread's batches spend
+// their time).
+bool tracing() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_BOOLEAN_TRACE") != 0 || value == nullptr) {
+      return false;
+    }
+    std::free(value);
+    return true;
+#else
+    return std::getenv("MITCAD_BOOLEAN_TRACE") != nullptr;
+#endif
+  }();
+  return on;
+}
+
+// The phases of one local boolean, written when it ends (tracing()).
+class LocalTrace {
+public:
+  LocalTrace() : m_start(std::chrono::steady_clock::now()), m_last(m_start) {}
+  void mark(const char* phase) {
+    if (!tracing()) {
+      return;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    m_line += " " + std::string(phase) + "=" + std::to_string(std::chrono::duration<double>(now - m_last).count());
+    m_last = now;
+  }
+  void note(const std::string& text) {
+    if (tracing()) {
+      m_line += " " + text;
+    }
+  }
+  ~LocalTrace() {
+    if (tracing()) {
+      mark("rest");
+      const double total = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_start).count();
+      std::fprintf(stderr, "local-boolean-trace: total=%f%s\n", total, m_line.c_str());
+    }
+  }
+  LocalTrace(const LocalTrace&) = delete;
+  LocalTrace& operator=(const LocalTrace&) = delete;
+
+private:
+  std::chrono::steady_clock::time_point m_start;
+  std::chrono::steady_clock::time_point m_last;
+  std::string m_line;
+};
 
 std::vector<TopoDS_Shape> sub_shapes(const TopoDS_Shape& shape, TopAbs_ShapeEnum type) {
   std::vector<TopoDS_Shape> found;
@@ -100,14 +168,27 @@ struct Piece {
   // The tool a piece of a tool's face comes from (an index into the
   // tools), or -1 for the body's.
   int tool = -1;
+  // The tool's face it comes from (null for the body's).
+  TopoDS_Shape source;
 };
 
-// A piece the result keeps, with where it comes from (Piece's origin and
-// tool).
+// A piece the result keeps, with where it comes from (Piece's origin, tool
+// and source).
 struct Kept {
   TopoDS_Shape face;
   int origin = -1;
   int tool = -1;
+  TopoDS_Shape source;
+};
+
+// What local() gives besides its result, where asked (local_boolean_named).
+struct LocalExtras {
+  // Number the pieces of split names (FaceNamer::finish).
+  bool finish = false;
+  // The faces of the result that are not the body's as they were.
+  std::vector<TopoDS_Shape> changed;
+  // The pieces of the tools' faces the result keeps.
+  std::size_t tool_pieces = 0;
 };
 
 // Pieces connected through edges that are not section edges have the same
@@ -133,9 +214,11 @@ struct Groups {
 enum class State { Unknown, In, Out };
 
 std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>& tools, LocalOperation operation,
-                                 bool edge_names = true) {
+                                 bool edge_names = true, LocalExtras* extras = nullptr) {
+  LocalTrace trace;
   const std::vector<TopoDS_Shape> solids = sub_shapes(body.occt(), TopAbs_SOLID);
-  if (solids.size() != 1 || sub_shapes(solids.front(), TopAbs_SHELL).size() != 1) {
+  if (solids.size() != 1) {
+    trace.note("whole=body-solids=" + std::to_string(solids.size()));
     return std::nullopt;
   }
   const TopoDS_Solid solid = TopoDS::Solid(solids.front());
@@ -145,6 +228,7 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
   for (const NamedTool& tool : tools) {
     const std::vector<TopoDS_Shape> own = sub_shapes(tool.shape, TopAbs_SOLID);
     if (own.size() != 1) {
+      trace.note("whole=tool-solids=" + std::to_string(own.size()));
       return std::nullopt;
     }
     tool_solids.push_back(own.front());
@@ -152,6 +236,7 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
   ShapeMap body_faces;
   TopExp::MapShapes(body.occt(), TopAbs_FACE, body_faces);
   if (body_faces.Extent() < kLocalFaces) {
+    trace.note("whole=few-faces");
     return std::nullopt;
   }
 
@@ -164,37 +249,69 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
     tool_box.Enlarge(1.0e-3 * std::max(1.0, std::sqrt(tool_box.SquareExtent())));
     for (const Bnd_Box& other : tool_boxes) {
       if (!tool_box.IsOut(other)) {
+        trace.note("whole=tools-meet");
         return std::nullopt;
       }
     }
     tool_boxes.push_back(tool_box);
   }
   // The near faces: those whose boxes reach a tool's.
-  std::vector<TopoDS_Shape> near;
-  std::vector<TopoDS_Shape> far;
+  std::vector<TopoDS_Shape> near_faces;
+  std::vector<TopoDS_Shape> far_faces;
   for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
     Bnd_Box box;
     BRepBndLib::Add(f.Current(), box, false);
     const bool out = std::all_of(tool_boxes.begin(), tool_boxes.end(),
                                  [&](const Bnd_Box& tool_box) { return box.IsOut(tool_box); });
-    (out ? far : near).push_back(f.Current());
+    (out ? far_faces : near_faces).push_back(f.Current());
   }
-  if (near.empty() || 2 * near.size() > static_cast<std::size_t>(body_faces.Extent())) {
+  if (near_faces.empty() || 2 * near_faces.size() > static_cast<std::size_t>(body_faces.Extent())) {
+    trace.note("whole=near=" + std::to_string(near_faces.size()) + "-of-" + std::to_string(body_faces.Extent()));
     return std::nullopt;
   }
-
-  // Split the near faces and the tools' faces by each other.
-  BOPAlgo_Builder fuse;
-  fuse.AddArgument(compound_of(near));
-  for (const NamedTool& tool : tools) {
-    fuse.AddArgument(tool.shape);
+  if (tracing()) {
+    // The near faces' edges, and the most of any one of them.
+    int edges = 0;
+    int most = 0;
+    for (const TopoDS_Shape& face : near_faces) {
+      ShapeMap own;
+      TopExp::MapShapes(face, TopAbs_EDGE, own);
+      edges += own.Extent();
+      most = std::max(most, own.Extent());
+    }
+    trace.note("faces=" + std::to_string(body_faces.Extent()) + " near=" + std::to_string(near_faces.size()) +
+               " near-edges=" + std::to_string(edges) + " most-edges=" + std::to_string(most));
   }
+  trace.mark("boxes");
+
+  // Split the near faces and the tools' faces by each other: their
+  // intersections, then the pieces (the general fuse in its two steps, so
+  // that the trace tells their times apart).
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(compound_of(near_faces));
+  for (const NamedTool& tool : tools) {
+    arguments.Append(tool.shape);
+  }
+  BOPAlgo_PaveFiller filler;
+  filler.SetArguments(arguments);
+  filler.SetNonDestructive(true);
+  filler.SetRunParallel(true);
+  interruptible([&](const Message_ProgressRange& range) { filler.Perform(range); });
+  if (filler.HasErrors()) {
+    trace.note("whole=intersection-failed");
+    return std::nullopt;
+  }
+  trace.mark("intersect");
+  BOPAlgo_Builder fuse;
+  fuse.SetArguments(arguments);
   fuse.SetNonDestructive(true);
   fuse.SetRunParallel(true);
-  interruptible([&](const Message_ProgressRange& range) { fuse.Perform(range); });
+  interruptible([&](const Message_ProgressRange& range) { fuse.PerformWithFiller(filler, range); });
   if (fuse.HasErrors()) {
+    trace.note("whole=fuse-failed");
     return std::nullopt;
   }
+  trace.mark("split");
   const occ::handle<IntTools_Context> context = fuse.Context();
 
   // The pieces, oriented as their faces.
@@ -217,10 +334,10 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
     }
     return found;
   };
-  for (const TopoDS_Shape& face : near) {
+  for (const TopoDS_Shape& face : near_faces) {
     for (const TopoDS_Face& piece : images(face)) {
       body_pieces.Add(piece);
-      pieces.push_back({piece, body_faces.FindIndex(face) - 1, -1, -1, -1});
+      pieces.push_back({piece, body_faces.FindIndex(face) - 1, -1, -1, -1, TopoDS_Shape()});
     }
   }
   const std::size_t first_tool = pieces.size();
@@ -232,7 +349,7 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
           // A face of both: the body's piece stands for it.
           pieces[static_cast<std::size_t>(index - 1)].same = static_cast<int>(pieces.size());
         }
-        pieces.push_back({piece, -1, index > 0 ? index - 1 : -1, -1, static_cast<int>(t)});
+        pieces.push_back({piece, -1, index > 0 ? index - 1 : -1, -1, static_cast<int>(t), f.Current()});
       }
     }
   }
@@ -294,13 +411,15 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
   for (std::size_t i = 0; i < pieces.size(); ++i) {
     pieces[i].group = groups.find(static_cast<int>(i));
   }
+  trace.note("pieces=" + std::to_string(pieces.size()));
+  trace.mark("groups");
 
   // Body pieces joined to a far face through an edge that is not split
   // are outside the tool (the far faces lie away from it).
   std::map<int, State> states;
   {
     ShapeMap far_edges;
-    for (const TopoDS_Shape& face : far) {
+    for (const TopoDS_Shape& face : far_faces) {
       TopExp::MapShapes(face, TopAbs_EDGE, far_edges);
     }
     for (std::size_t i = 0; i < first_tool; ++i) {
@@ -316,13 +435,17 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
     }
   }
 
-  // Each other group by the faces of the other side at one of its section
-  // edges (the method of angles), else by a point inside it.
+  // Each other group by the faces of the other side at a section edge of
+  // any of its pieces (the method of angles), else by a point inside it
+  // (mitcad#3081: a point of a tool's piece is classified in the whole
+  // body, a ray through all its faces; on a long thread's batches that
+  // took a minute a batch, where the group's other pieces had section
+  // edges the angles decide).
   std::vector<TopoDS_Solid> solids_of_tools;
   for (const TopoDS_Shape& s : tool_solids) {
     solids_of_tools.push_back(TopoDS::Solid(s));
   }
-  const auto state_of = [&](std::size_t i) -> State {
+  const auto by_angles = [&](std::size_t i) -> State {
     const Piece& piece = pieces[i];
     const bool tool_side = i >= first_tool;
     EdgeFaces& other = tool_side ? body_edges : tool_edges;
@@ -347,7 +470,14 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
         return in == 1 ? State::In : State::Out;
       }
     }
-    // By a point inside the piece.
+    return State::Unknown;
+  };
+  // By a point inside the piece.
+  int points = 0;
+  const auto by_point = [&](std::size_t i) -> State {
+    const Piece& piece = pieces[i];
+    const bool tool_side = i >= first_tool;
+    ++points;
     gp_Pnt point;
     gp_Pnt2d uv;
     if (BOPTools_AlgoTools3D::PointInFace(piece.face, point, uv, context) != 0) {
@@ -372,16 +502,34 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
     }
     return result;
   };
+  // The pieces of each group still to classify, in their order.
+  std::size_t tool_points = 0;
+  std::map<int, std::vector<std::size_t>> members;
   for (std::size_t i = 0; i < pieces.size(); ++i) {
-    if (pieces[i].same >= 0 || states.count(pieces[i].group) > 0) {
-      continue;
+    if (pieces[i].same < 0 && states.count(pieces[i].group) == 0) {
+      members[pieces[i].group].push_back(i);
     }
-    const State state = state_of(i);
+  }
+  for (const auto& [group, list] : members) {
+    State state = State::Unknown;
+    for (const std::size_t i : list) {
+      state = by_angles(i);
+      if (state != State::Unknown) {
+        break;
+      }
+    }
     if (state == State::Unknown) {
+      tool_points += list.front() >= first_tool ? std::size_t{1} : std::size_t{0};
+      state = by_point(list.front());
+    }
+    if (state == State::Unknown) {
+      trace.note("whole=unclassified");
       return std::nullopt;
     }
-    states[pieces[i].group] = state;
+    states[group] = state;
   }
+  trace.note("groups=" + std::to_string(members.size()) + " points=" + std::to_string(points));
+  trace.mark("classify");
 
   // The pieces the result keeps.
   const bool cut = operation == LocalOperation::Cut;
@@ -400,7 +548,7 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
           piece.face.Orientation() == pieces[static_cast<std::size_t>(piece.same)].face.Orientation();
       if (same_side != cut) {
         kept.push_back(piece.face);
-        kept_origins.push_back({piece.face, piece.origin, -1});
+        kept_origins.push_back({piece.face, piece.origin, -1, TopoDS_Shape()});
       }
       continue;
     }
@@ -408,27 +556,28 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
     if (!tool_side) {
       if (state == State::Out) {
         kept.push_back(piece.face);
-        kept_origins.push_back({piece.face, piece.origin, -1});
+        kept_origins.push_back({piece.face, piece.origin, -1, TopoDS_Shape()});
       }
     } else if ((state == State::In) == cut) {
       kept.push_back(cut ? piece.face.Reversed() : TopoDS_Shape(piece.face));
-      kept_origins.push_back({kept.back(), -1, piece.tool});
+      kept_origins.push_back({kept.back(), -1, piece.tool, piece.source});
     }
   }
 
-  // The shell: the far faces as they are and the kept pieces.
-  BRep_Builder builder;
-  TopoDS_Shell shell;
-  builder.MakeShell(shell);
-  for (const TopoDS_Shape& face : far) {
-    builder.Add(shell, face);
+  // The shells: the far faces as they are and the kept pieces, in as many
+  // shells as the body had (a hollow body's cavities, mitcad#3081), each
+  // with the faces of one shell of the body.
+  std::vector<TopoDS_Shape> faces = far_faces;
+  faces.insert(faces.end(), kept.begin(), kept.end());
+  // Closed and consistently oriented: every edge has one face on each side.
+  // In pieces each holding faces of one shell of the body, a piece for
+  // each: a result that falls apart (a piece of the tools' faces only, or
+  // two of one shell) or joins two shells is not a solid of this kind.
+  Groups connected;
+  connected.parent.resize(faces.size());
+  for (std::size_t i = 0; i < faces.size(); ++i) {
+    connected.parent[i] = static_cast<int>(i);
   }
-  for (const TopoDS_Shape& face : kept) {
-    builder.Add(shell, face);
-  }
-  // Closed, consistently oriented and in one piece: every edge has one
-  // face on each side, and every face is reached from the first one.
-  std::vector<TopoDS_Shape> faces = sub_shapes(shell, TopAbs_FACE);
   {
     EdgeFaces edges;
     for (std::size_t i = 0; i < faces.size(); ++i) {
@@ -438,6 +587,7 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
           continue;
         }
         if (edge.Orientation() != TopAbs_FORWARD && edge.Orientation() != TopAbs_REVERSED) {
+          trace.note("whole=edge-orientation");
           return std::nullopt;
         }
         NCollection_List<TopoDS_Shape> none;
@@ -452,11 +602,6 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
     for (const TopoDS_Shape& face : faces) {
       face_index.Add(face);
     }
-    Groups connected;
-    connected.parent.resize(faces.size());
-    for (std::size_t i = 0; i < faces.size(); ++i) {
-      connected.parent[i] = static_cast<int>(i);
-    }
     for (int k = 1; k <= edges.Extent(); ++k) {
       const NCollection_List<TopoDS_Shape>& around = edges.FindFromIndex(k);
       int forward = 0;
@@ -465,27 +610,94 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
         (use.Orientation() == TopAbs_FORWARD ? forward : reversed) += 1;
       }
       if (forward != 1 || reversed != 1) {
+        trace.note("whole=open-shell");
         return std::nullopt;
       }
       connected.join(face_index.FindIndex(around.First()) - 1, face_index.FindIndex(around.Last()) - 1);
     }
-    const int root = connected.find(0);
-    for (std::size_t i = 0; i < faces.size(); ++i) {
-      if (connected.find(static_cast<int>(i)) != root) {
-        return std::nullopt;
+  }
+  // The body's shell of each piece, by the faces of the body in it (the
+  // far faces and the body's kept pieces, from their faces).
+  const std::vector<TopoDS_Shape> body_shells = sub_shapes(solid, TopAbs_SHELL);
+  std::vector<ShapeMap> shell_faces(body_shells.size());
+  for (std::size_t k = 0; k < body_shells.size(); ++k) {
+    TopExp::MapShapes(body_shells[k], TopAbs_FACE, shell_faces[k]);
+  }
+  const auto shell_of = [&](const TopoDS_Shape& face) {
+    for (std::size_t k = 0; k < body_shells.size(); ++k) {
+      if (shell_faces[k].Contains(face)) {
+        return static_cast<int>(k);
       }
     }
+    return -1;
+  };
+  // A piece may hold faces of several of the body's shells: the tools
+  // opened a cavity to the outside or to another cavity (mitcad#3167: the
+  // last batch of a thread on a hollow body went through the whole body
+  // for that), and the joined shells are one shell of the result. Each of
+  // the body's shells must still lie in one piece: a shell in two pieces is
+  // the solid cut apart.
+  std::map<int, std::set<int>> shells_of_piece;
+  std::map<int, std::set<int>> pieces_of_shell;
+  for (std::size_t i = 0; i < faces.size(); ++i) {
+    const int origin = i < far_faces.size() ? -2 : kept_origins[i - far_faces.size()].origin;
+    if (origin == -1) {
+      continue;
+    }
+    const int of = shell_of(origin == -2 ? far_faces[i] : body_faces(origin + 1));
+    const int piece = connected.find(static_cast<int>(i));
+    if (of < 0) {
+      trace.note("whole=face-of-no-shell");
+      return std::nullopt;
+    }
+    shells_of_piece[piece].insert(of);
+    pieces_of_shell[of].insert(piece);
   }
-  shell.Closed(true);
+  bool apart = pieces_of_shell.size() != body_shells.size();
+  for (const auto& [of, pieces_of] : pieces_of_shell) {
+    apart = apart || pieces_of.size() != 1;
+  }
+  for (std::size_t i = 0; i < faces.size() && !apart; ++i) {
+    apart = shells_of_piece.count(connected.find(static_cast<int>(i))) == 0;
+  }
+  if (apart) {
+    trace.note("whole=apart");
+    return std::nullopt;
+  }
+  if (shells_of_piece.size() < body_shells.size()) {
+    trace.note("shells-joined=" + std::to_string(body_shells.size()) + "-to-" +
+               std::to_string(shells_of_piece.size()));
+  }
+  // The pieces in the order of the body's shells (each by the first shell
+  // it holds: the outer shell's piece stays first).
+  std::vector<int> shell_pieces;
+  for (const auto& [of, pieces_of] : pieces_of_shell) {
+    const int piece = *pieces_of.begin();
+    if (*shells_of_piece.at(piece).begin() == of) {
+      shell_pieces.push_back(piece);
+    }
+  }
+  trace.mark("shell");
+  BRep_Builder builder;
   TopoDS_Solid result_solid;
   builder.MakeSolid(result_solid);
-  builder.Add(result_solid, shell);
+  for (const int piece : shell_pieces) {
+    TopoDS_Shell shell;
+    builder.MakeShell(shell);
+    for (std::size_t i = 0; i < faces.size(); ++i) {
+      if (connected.find(static_cast<int>(i)) == piece) {
+        builder.Add(shell, faces[i]);
+      }
+    }
+    shell.Closed(true);
+    builder.Add(result_solid, shell);
+  }
   const TopoDS_Compound result = compound_of({result_solid});
 
   // Names: the far faces and the body's pieces carry their faces' names,
   // the tools' pieces get their tool's.
   FaceNamer namer(result);
-  for (const TopoDS_Shape& face : far) {
+  for (const TopoDS_Shape& face : far_faces) {
     const int index = body_faces.FindIndex(face) - 1;
     for (const std::string& name : body.face_names(index)) {
       namer.add(face, name);
@@ -493,13 +705,34 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
   }
   for (const Kept& piece : kept_origins) {
     if (piece.origin < 0) {
-      namer.add(piece.face, tools[static_cast<std::size_t>(piece.tool)].name);
+      const NamedTool& tool = tools[static_cast<std::size_t>(piece.tool)];
+      if (tool.names == nullptr) {
+        namer.add(piece.face, tool.name);
+        continue;
+      }
+      for (const std::string& name : tool.names->names_of_face(piece.source)) {
+        namer.add(piece.face, name);
+      }
       continue;
     }
     for (const std::string& name : body.face_names(piece.origin)) {
       namer.add(piece.face, name);
     }
   }
+  if (extras != nullptr) {
+    for (const Kept& piece : kept_origins) {
+      extras->tool_pieces += piece.origin < 0 ? std::size_t{1} : std::size_t{0};
+      if (!body_faces.Contains(piece.face)) {
+        extras->changed.push_back(piece.face);
+      }
+    }
+    if (extras->finish) {
+      namer.finish();
+    }
+  }
+  trace.mark("names");
+  ++g_local;
+  g_tool_groups_by_point += tool_points;
   return LocalResult{edge_names ? namer.shape() : namer.shape_with_face_names(), true};
 }
 
@@ -534,6 +767,58 @@ ShapePtr local_boolean_all(const Shape& body, const std::vector<NamedTool>& tool
     current = local_boolean(current ? *current : body, tool.shape, operation, tool.name).shape;
   }
   return current;
+}
+
+ShapePtr local_boolean_named(const Shape& body, const Shape& tool, LocalOperation operation, const char* what) {
+  std::vector<NamedTool> tools;
+  ShapeMap in_solids;
+  for (const TopoDS_Shape& solid : sub_shapes(tool.occt(), TopAbs_SOLID)) {
+    tools.push_back({solid, std::string(), &tool});
+    TopExp::MapShapes(solid, TopAbs_FACE, in_solids);
+  }
+  ShapeMap tool_faces;
+  TopExp::MapShapes(tool.occt(), TopAbs_FACE, tool_faces);
+  if (tools.empty() || tool_faces.Extent() != in_solids.Extent()) {
+    return nullptr;
+  }
+  LocalExtras extras;
+  extras.finish = true;
+  std::optional<LocalResult> done;
+  // (Where the kernel fails here or the check does not take the result,
+  // the ordinary boolean, with its own retries, makes it.)
+  try {
+    done = local(body, tools, operation, true, &extras);
+  } catch (const Standard_Failure&) {
+    return nullptr;
+  }
+  if (!done || extras.tool_pieces == 0) {
+    return nullptr;
+  }
+  try {
+    require_valid_near(done->shape->occt(), compound_of(extras.changed), what);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const std::runtime_error&) {
+    return nullptr;
+  }
+  // The body's other faces are as the checker found them.
+  if (body.checked_valid().value_or(false)) {
+    done->shape->set_checked_valid(true);
+  }
+  ++g_named;
+  return done->shape;
+}
+
+int local_cut_faces() { return g_local_cut_faces.load(); }
+
+int set_local_cut_faces(int faces) { return g_local_cut_faces.exchange(faces); }
+
+LocalCounts local_counts() {
+  LocalCounts counts;
+  counts.local = g_local.load();
+  counts.tool_groups_by_point = g_tool_groups_by_point.load();
+  counts.named = g_named.load();
+  return counts;
 }
 
 void require_valid_near(const TopoDS_Shape& result, const TopoDS_Shape& changed, const char* operation) {

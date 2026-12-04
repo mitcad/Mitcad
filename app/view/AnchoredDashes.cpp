@@ -14,21 +14,49 @@ gp_Pnt along(const gp_Pnt& a, const gp_Pnt& b, double t) {
 
 } // namespace
 
+double hiddenDashPeriodPixels(HiddenEdgeStyle style) {
+  switch (style) {
+  case HiddenEdgeStyle::WideDashes:
+    return kHiddenDashPeriodPixels * kHiddenDashWideFactor;
+  case HiddenEdgeStyle::NormalDashes:
+    return kHiddenDashPeriodPixels;
+  case HiddenEdgeStyle::CloseDashes:
+    return kHiddenDashPeriodPixels * kHiddenDashCloseFactor;
+  case HiddenEdgeStyle::SolidLine:
+    break;
+  }
+  return 0.0;
+}
+
 double hiddenDashPeriod(double modelPerPixel, double current) {
   return anchoredDashPeriod(modelPerPixel, kHiddenDashPeriodPixels, current);
 }
 
+double hiddenDashPeriod(double modelPerPixel, double current, HiddenEdgeStyle style) {
+  const double pixels = hiddenDashPeriodPixels(style);
+  if (!(pixels > 0.0)) {
+    return 0.0; // Solid Line: the edges drawn whole
+  }
+  return anchoredDashPeriod(modelPerPixel, pixels, current, kHiddenDashPeriodPixels);
+}
+
 double anchoredDashPeriod(double modelPerPixel, double periodPixels, double current) {
+  return anchoredDashPeriod(modelPerPixel, periodPixels, current, periodPixels);
+}
+
+double anchoredDashPeriod(double modelPerPixel, double periodPixels, double current, double stepPixels) {
   if (!(modelPerPixel > 0.0) || !std::isfinite(modelPerPixel) || !(periodPixels > 0.0) ||
-      !std::isfinite(periodPixels)) {
+      !std::isfinite(periodPixels) || !(stepPixels > 0.0) || !std::isfinite(stepPixels)) {
     return current;
   }
   const double ideal = periodPixels * modelPerPixel;
   if (current > 0.0 && std::abs(std::log2(ideal / current)) <= kHiddenDashKeep) {
     return current;
   }
-  // The nearest step, a power of the square root of 2.
-  return std::exp2(std::round(2.0 * std::log2(ideal)) / 2.0);
+  // The nearest step of the step period, a power of the square root of 2,
+  // scaled to this period.
+  const double step = std::exp2(std::round(2.0 * std::log2(stepPixels * modelPerPixel)) / 2.0);
+  return stepPixels == periodPixels ? step : step * (periodPixels / stepPixels);
 }
 
 double cappedDashPeriod(double period, double length, std::size_t maxDashes) {

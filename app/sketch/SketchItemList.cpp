@@ -36,6 +36,7 @@
 #include "../browser/FeatureStatus.hpp"
 #include "../browser/TimelinePresentation.hpp"
 #include "../framework/ChromeStyle.hpp"
+#include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/PlaceWatcher.hpp"
@@ -44,8 +45,10 @@
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../OcctViewer.hpp"
+#include "ProjectionIcons.hpp"
 #include "SketchController.hpp"
 #include "SketchOverlay.hpp"
+#include "SketchPickList.hpp"
 #include "SketchTool.hpp"
 
 namespace mitcad::sketch {
@@ -272,6 +275,20 @@ QString flagsText(bool construction, bool reference) {
 QString curveWords(const CurveData& curve, bool projected) {
   const QString kind = curveKind(curve);
   const QString flags = flagsText(curve.construction, projected);
+  return flags.isEmpty() ? kind : SketchItemList::tr("%1 (%2)").arg(kind, flags);
+}
+
+QString pointWords(const SketchModel& model, const PointData& point, bool projected) {
+  QString kind = SketchItemList::tr("Point");
+  bool center = false;
+  if (point.id == model.originPoint()) {
+    kind = SketchItemList::tr("Origin");
+  } else if (const CurveData* owner = pointOwner(model, point.id, &center)) {
+    //: A sketch point in the pick list: %1 is the curve's kind ("Line", "Arc").
+    kind = center ? SketchItemList::tr("%1 center").arg(curveKind(*owner))
+                  : SketchItemList::tr("%1 end").arg(curveKind(*owner));
+  }
+  const QString flags = flagsText(point.construction, projected);
   return flags.isEmpty() ? kind : SketchItemList::tr("%1 (%2)").arg(kind, flags);
 }
 
@@ -583,8 +600,8 @@ void SketchItemList::describeStep(const QString& kind, Cell& cell) const {
       {"circular_pattern", "circular-pattern", tr("Circular Pattern")},
       {"rectangular_pattern", "rectangular-pattern", tr("Rectangular Pattern")},
       {"edit_pattern", "circular-pattern", tr("Pattern")},
-      {"project", "project", tr("Project")},
-      {"project_again", "project", tr("Project Again")},
+      {"project", projectionicons::kProject, tr("Project")},
+      {"project_again", projectionicons::kProjectAgain, tr("Project Again")},
       {"intersect", "sketch-intersect", tr("Intersect")},
       {"convert_projected", "convert-projected", tr("Convert to Unlinked Sketch Geometry")},
       {"add_dimension", "dimension", tr("Sketch Dimension")},
@@ -592,7 +609,7 @@ void SketchItemList::describeStep(const QString& kind, Cell& cell) const {
       {"edit_equal_spacing", "equal-spacing", tr("Equal Spacing")},
       {"paste", "paste", tr("Paste")},
       {"import_svg", "import", tr("Insert SVG")},
-      {"import_points", "import", tr("Insert Points")},
+      {"import_points", "insert-points", tr("Insert Points")},
       {"import_dxf", "insert-dxf", tr("Insert DXF")},
       {"move", "move", tr("Move/Copy")},
       {"scale", "sketch-scale", tr("Sketch Scale")},
@@ -1274,7 +1291,8 @@ void SketchItemList::contextMenuEvent(QContextMenuEvent* event) {
     QMenu menu(this);
     menu.addAction(edit);
     qDebug().noquote() << QStringLiteral("Sketch step %1 menu: %2").arg(key, edit->text().remove(QLatin1Char('&')));
-    menu.exec(event->globalPos());
+    // The shared presenter: it closes with its design (mitcad#3341).
+    execMenu(&menu, event->globalPos());
     return;
   }
   // A pattern's step only (mitcad#2089): its copy selected as the view's
@@ -1297,7 +1315,7 @@ void SketchItemList::contextMenuEvent(QContextMenuEvent* event) {
   connect(free, &QAction::triggered, &menu, [this, patternId = pattern->id] { m_c.freePattern(patternId); });
   entries << free->text();
   qDebug().noquote() << QStringLiteral("Sketch step %1 menu: %2").arg(key, entries.join(QStringLiteral(" | ")));
-  menu.exec(event->globalPos());
+  execMenu(&menu, event->globalPos());
 }
 
 void SketchItemList::keyPressEvent(QKeyEvent* event) {

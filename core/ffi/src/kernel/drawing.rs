@@ -26,6 +26,9 @@ pub mod ffi {
         quick_deviation: f64,
         /// `ViewSpec::quick_chord_angle` (mitcad#2014).
         quick_chord_angle: f64,
+        /// `ViewSpec::uncut` (mitcad#3135): the shapes a section leaves
+        /// whole.
+        uncut: Vec<usize>,
     }
 
     /// One projected edge. `kind`: 0 sharp, 1 smooth, 2 outline; `shape`:
@@ -50,10 +53,13 @@ pub mod ffi {
         source: i32,
     }
 
-    /// A closed loop of a cut face: x, y pairs.
+    /// A closed loop of a cut face: x, y pairs. `source`: the index of the
+    /// shape the face is of among those projected, -1 when not known
+    /// (mitcad#3135).
     struct DrawingLoop {
         face: usize,
         points: Vec<f64>,
+        source: i32,
     }
 
     struct DrawingProjection {
@@ -122,6 +128,7 @@ pub fn view(spec: &ViewSpec) -> ffi::DrawingView {
         deflection: spec.deflection,
         quick_deviation: spec.quick_deviation().unwrap_or(0.0),
         quick_chord_angle: spec.quick_chord_angle(),
+        uncut: spec.uncut.clone(),
     }
 }
 
@@ -164,15 +171,20 @@ pub fn projection(drawn: &ffi::DrawingProjection) -> ViewProjection {
         })
         .collect();
     let mut cuts: Vec<CutFace> = Vec::new();
+    // Each face's shape (mitcad#3135).
+    let mut cut_sources: Vec<Option<usize>> = Vec::new();
     for lp in &drawn.cuts {
         while cuts.len() <= lp.face {
             cuts.push(Vec::new());
+            cut_sources.push(None);
         }
         cuts[lp.face].push(pairs(&lp.points));
+        cut_sources[lp.face] = usize::try_from(lp.source).ok();
     }
     ViewProjection {
         edges,
         cuts,
+        cut_sources,
         polygonal: drawn.polygonal,
     }
 }

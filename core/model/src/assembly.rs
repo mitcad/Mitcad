@@ -69,7 +69,16 @@ pub struct ComponentDef {
     /// placement, as the design's parameters gave them when it was
     /// inserted or its file last read. Empty for other components.
     pub purchased: Vec<crate::document::PurchasedRow>,
+    /// The color chosen for it in the Browser (mitcad#3134): a slot of the
+    /// application's component palette, 0 to [`COMPONENT_COLORS`] - 1, so
+    /// that it follows the palette the user has chosen; None for the
+    /// automatic one (by its place among the components).
+    pub color: Option<u8>,
 }
+
+/// How many colors the application's component palette has (mitcad#3134):
+/// a component's chosen color is one of them.
+pub const COMPONENT_COLORS: u8 = 8;
 
 /// A component linked from another design file: its bodies are the
 /// file's, read again when the source has changed.
@@ -130,9 +139,12 @@ pub struct ExternalLink {
 }
 
 /// How a linked printed circuit board is read (mitcad#2648): which holes
-/// are drilled, and whether the outer copper and the silkscreen come in as
-/// thin bodies.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+/// are drilled, whether the outer copper and the silkscreen come in as
+/// thin bodies, whether stand-ins come in for footprints without a model
+/// that can be read, and whether parts left out of the bill of materials
+/// come in with their models (mitcad#3193). A board stored before the last
+/// two were asked for reads with stand-ins and without those parts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BoardLink {
     #[serde(default, skip_serializing_if = "BoardHoles::is_all")]
@@ -141,6 +153,36 @@ pub struct BoardLink {
     pub copper: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub silkscreen: bool,
+    /// A footprint of the bill of materials without a 3D model that can
+    /// be read has a stand-in 1 mm high of its outline; off: it does not
+    /// come in.
+    #[serde(default = "stand_ins_default", skip_serializing_if = "is_on")]
+    pub stand_ins: bool,
+    /// The footprints left out of the bill of materials (not those only of
+    /// the board) come in with their 3D models, not counted in its
+    /// quantities; those without a model that can be read stay out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bom_excluded: bool,
+}
+
+impl Default for BoardLink {
+    fn default() -> Self {
+        Self {
+            holes: BoardHoles::All,
+            copper: false,
+            silkscreen: false,
+            stand_ins: true,
+            bom_excluded: false,
+        }
+    }
+}
+
+fn stand_ins_default() -> bool {
+    true
+}
+
+fn is_on(value: &bool) -> bool {
+    *value
 }
 
 /// Which holes of a board are drilled through it.
@@ -769,6 +811,7 @@ impl Assembly {
             missing_file: None,
             in_place: false,
             purchased: Vec::new(),
+            color: None,
         });
         uid
     }

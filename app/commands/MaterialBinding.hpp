@@ -88,4 +88,37 @@ struct TargetState {
 // no targets.
 QString targetsSummary(const QVector<TargetState>& targets);
 
+// The material a row of the `bodies` query names as its own: its
+// `material`, empty when it has none or takes it from the body it was
+// made from (`material_from`, mitcad#3158).
+QString ownMaterialOf(const QJsonObject& body);
+
+// What Default gives the picked bodies when it is not the root's default
+// (mitcad#3158): the material of the body they were made from (the
+// `bodies` query's `default_material`), when every picked body takes the
+// same one and nothing else (a component, a face) is picked.
+struct DefaultTaken {
+  QString material; // its id; empty: the root's default, as before
+  QString from;     // the body it comes from, by name; empty when several
+};
+// `bodies`: the rows of the `bodies` query; `targets`: the picked bodies'
+// uids; `others`: something else is picked too.
+DefaultTaken defaultTaken(const QJsonArray& bodies, const QStringList& targets, bool others);
+// The line of the picker's Default entry: "No material of its own", or
+// where the material it names comes from ("No material of its own:
+// Body1's, which it was made from").
+QString defaultEntryLine(const DefaultTaken& taken);
+
+// The appearance a row of the `bodies` query has as its own: its
+// `appearance`, empty when it has none or takes it from the body it was
+// made from (`appearance_from`, mitcad#3158).
+QString ownAppearanceOf(const QJsonObject& body);
+// The body whose appearance Default gives the picked bodies, by name
+// (`default_appearance_from`): empty unless every picked body takes it
+// from the same body.
+QString defaultAppearanceFrom(const QJsonArray& bodies, const QStringList& targets);
+// The line of the Appearance tool's Default then: "No appearance of its
+// own: Body1's, which it was made from".
+QString defaultAppearanceEntryLine(const QString& from);
+
 } // namespace mitcad

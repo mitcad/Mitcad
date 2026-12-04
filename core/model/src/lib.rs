@@ -382,7 +382,7 @@ pub use document::{REPEATED_PARTS_TOLERANCE, RepeatedPart, RepeatedParts};
 // rows' part numbers (mitcad#950).
 pub mod supplier_shops;
 // Linked designs' files: which changed, and read again (mitcad#1416).
-pub use document::{LinkState, LinksUpdated};
+pub use document::{BoardLayersLeftOut, LinkState, LinksUpdated};
 // Preview images of the design without a GPU or a display, the MCP tool
 // model_render (mitcad#1486).
 pub mod preview;
@@ -574,3 +574,8 @@ pub use document::{
 // MitCad's folders for the variables of boards' 3D model paths, set by the
 // application's preference (mitcad#3110).
 pub use document::{board_model_folders, set_board_model_folders};
+// Where Used: every use of one parameter in the design, read-only
+// (mitcad#3112).
+pub use document::{ParameterUse, ParameterUseKind};
+// Every parameter's references with their model paths (mitcad#3255).
+pub use document::{ModelPlace, ModelPlaceKind, ParameterLocation};

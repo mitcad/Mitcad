@@ -1,0 +1,65 @@
+# SPDX-License-Identifier: MIT
+# The 3D view drawn again in full after each window resize and still
+# answering afterwards (mitcad#2967, GitHub mitcad/Mitcad#980: on Windows
+# with Intel UHD Graphics the newly shown part of a resized or maximized
+# window stayed black and MitCad stopped answering). On the empty design
+# MitCad starts with, in the layout the test starts it in (Floating or
+# Docked; the same steps for both):
+#   1. The window resized four times, larger and smaller: after each, once
+#      its size rests, the view logs the resize ("View resize: <n> size
+#      step(s) ... drawn again at WxH with S sample(s) in T ms, the view's
+#      size", OcctViewer::noteLiveResizeFrame, view/LiveResize.hpp) and its
+#      framebuffer has the view's size (expect-viewport).
+#   2. Maximized and restored: the view's framebuffer has the view's size
+#      after each (Windows' session 0, where the Windows UI tests run, does
+#      not maximize the window: no resize there).
+#   3. The view answers: Top turns the camera.
+# The wrappers check the lines' samples: on Windows a resize draws without
+# multisampling until its size rests, elsewhere with the view's samples.
+# Run by tools/ui-view-resize-redraw-test.sh (Linux),
+# tools/ui-windows-view-resize-redraw-test.ps1 (Windows) and
+# tools/ui-macos-view-resize-redraw-test.sh (macOS), in both layouts.
+expect-ever 'View area' 30
+wait-idle
+expect-viewport
+window-state normal
+expect-window-state normal
+window-resize 1000 700
+wait-idle
+
+# 1. Four resizes, each drawn again in full at the view's size.
+mark
+window-resize 1400 880
+wait-log '^View resize: [0-9]+ size step\(s\) in [0-9]+ ms, [0-9]+ frame\(s\) with [0-9]+ sample\(s\), the slowest [0-9.]+ ms; drawn again at [0-9]+x[0-9]+ with [0-9]+ sample\(s\) in [0-9.]+ ms, the view.s size$' 30
+wait-idle
+expect-viewport
+mark
+window-resize 900 620
+wait-log '^View resize: [0-9]+ size step\(s\) .* drawn again at [0-9]+x[0-9]+ with [0-9]+ sample\(s\) in [0-9.]+ ms, the view.s size$' 30
+wait-idle
+expect-viewport
+mark
+window-resize 1500 940
+wait-log '^View resize: [0-9]+ size step\(s\) .* drawn again at [0-9]+x[0-9]+ with [0-9]+ sample\(s\) in [0-9.]+ ms, the view.s size$' 30
+wait-idle
+expect-viewport
+mark
+window-resize 1100 760
+wait-log '^View resize: [0-9]+ size step\(s\) .* drawn again at [0-9]+x[0-9]+ with [0-9]+ sample\(s\) in [0-9.]+ ms, the view.s size$' 30
+wait-idle
+expect-viewport
+
+# 2. Maximized and restored.
+window-state maximized
+wait-idle
+expect-viewport
+window-state normal
+wait-idle
+expect-viewport
+
+# 3. The view answers after the resizes.
+capture-view-orientation before
+command view.top
+wait-idle
+expect-view-orientation ${before} changed
+expect-never '^View resize: .*not the view.s size|^3D view: drawn at |OCCT view event failed|TestDriver: FAIL'

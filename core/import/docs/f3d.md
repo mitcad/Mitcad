@@ -352,3 +352,43 @@ diagnosis script `tools/cli/f3d-reported-house-test.py` (a reported Y-up
 design in inches under `MITCAD_MITCAD_REPORTED`; no ctest since
 mitcad#2845) reports its unit, the turn, and its occurrences placed as the
 file places them, turned.
+
+## Parameters with comments (mitcad#3357)
+
+**The layout.** A parameter record (class `7A6A3D31`) starts with a gap
+whose layout depends on the class version, then `u32 number | ref holder
+(or 00) | str16 expression | flags | str16 role | … | str16 unit | str16
+name | f64 value`. From class version 8 the gap is `u8 | u32 | u8 | str16
+comment` (version 9 with one more `u32`). Class version 5 (2022 writers)
+keeps the comment there too, as `u8 | str16 comment`, empty without one.
+The decoder found the number by trying the offsets 0 to 23 after the
+record's attributes, so a parameter whose comment was longer than a few
+characters (a user parameter marked "DO NOT EDIT" that clamps a main
+parameter with `min(200 mm; max(50 mm; …))`) did not decode, was counted
+in `_f3d.parameter_failures` and left out. The dimensions and extrude
+distances using it then came in as values (the report's
+`parameters.literal`), so changing the main parameter changed nothing.
+Before version 8 the decoder (`parse_parameter`, `mitcad-f3d-decode`)
+now first tries each printable non-empty `str16` that starts in the
+gap's first 12 bytes as the comment the number follows, then the plain
+offsets; the comment found so is the parameter's comment where the record
+keeps none after the role.
+
+**Said, not silent.** A parameter the decoder still cannot read is never
+dropped silently: the report's `parameters.undecoded` counts them (from
+`_f3d.parameter_failures`), the summary has a line "parameters not
+decoded: N", and a warning says in plain words that parameters of the
+file could not be read and that the dimensions and parameters using them
+keep their stored values.
+
+Tests: `commented_parameters_of_class_version_5` (`mitcad-f3d-design`: a
+synthetic version 5 design with long, short and no comments and a
+dimension using a commented parameter), `replay_tests::
+commented_clamping_parameters_stay_live_and_undecoded_ones_are_said`
+(`mitcad-import`, mock kernel: the min/max chain stays live, an
+undecoded count gives the warning) and the ctest
+`cli.f3d_reported_commented_parameters`
+(`tools/cli/f3d-reported-commented-parameters-test.py`, a reported
+design under `MITCAD_F3D_REPORTED` or the `f3d-reported` folder beside
+`MITCAD_F3D_CORPUS`: every parameter read, the hole distance, width and
+pad height change the bodies within the file's clamps).

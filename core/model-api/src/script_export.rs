@@ -447,6 +447,15 @@ pub fn export_script<K: Kernel>(
             );
         }
     }
+    // The colors chosen for components (mitcad#3134).
+    for c in &assembly.components {
+        if let Some(color) = c.color
+            && placing.made.contains(&c.uid)
+        {
+            script.push(json!({"cmd": "set_component_color",
+                               "component": c.uid.to_string(), "color": color}));
+        }
+    }
     if assembly.active != active {
         script.push(json!({"cmd": "activate_component",
                            "component": assembly.active.to_string()}));

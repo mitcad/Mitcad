@@ -183,7 +183,7 @@ fn copper_and_silkscreen_of_each_side() {
             ("SAMPLE", "F.SilkS")
         ]
     );
-    assert!(board.knockout_texts.is_empty() && board.text_boxes.is_empty());
+    assert!(board.texts.iter().all(|t| !t.knockout) && board.text_boxes.is_empty());
     assert!(board.texts.iter().all(|t| !t.names_variable()));
 }
 
@@ -323,6 +323,7 @@ fn board_text(s: &str, size: P2, halign: HAlign, valign: VAlign) -> BoardText {
         at: [10.0, 20.0],
         angle: 0.0,
         size,
+        thickness: 0.0,
         bold: false,
         italic: false,
         face: None,
@@ -330,54 +331,244 @@ fn board_text(s: &str, size: P2, halign: HAlign, valign: VAlign) -> BoardText {
         valign,
         mirrored: false,
         line_spacing: 1.0,
+        knockout: false,
     }
 }
 
 #[test]
 fn a_text_is_laid_out_by_its_justification_size_mirror_and_turn() {
     let lay = |t: &BoardText| text_areas(t, &box_font(&t.text));
-    // Its capitals 2 mm high, two letters 2.4 mm apart pen to pen: from
-    // the anchor at its left, its baseline there.
+    // In the board program's own font, without a pen: its capitals 2 mm
+    // high, two letters 2.4 mm apart pen to pen. From the anchor at its
+    // left; its block (1.17 heights) ending there, the baseline 0.17
+    // heights above it and the font's own 1/21 of a height below that.
+    let base = 0.34 - 2.0 / 21.0;
     let t = board_text("AB", [2.0, 2.0], HAlign::Left, VAlign::Bottom);
     let areas = lay(&t);
     assert_eq!(areas.len(), 2);
-    assert!(near_bounds(bounds(&areas), [10.0, 20.0], [12.2, 22.0]));
-    assert!(near_bounds(bounds(&areas[..1]), [10.0, 20.0], [11.0, 22.0]));
-    // About the anchor; its middle there.
+    let b = bounds(&areas);
+    assert!(
+        near_bounds(b, [10.0, 20.0 + base], [12.2, 22.0 + base]),
+        "{b:?}"
+    );
+    assert!(near_bounds(
+        bounds(&areas[..1]),
+        [10.0, 20.0 + base],
+        [11.0, 22.0 + base]
+    ));
+    // About the anchor: the block's middle there, the baseline 0.415
+    // heights below it.
     let t = board_text("AB", [2.0, 2.0], HAlign::Center, VAlign::Center);
-    assert!(near_bounds(bounds(&lay(&t)), [8.8, 19.0], [11.0, 21.0]));
-    // Ending at the anchor, the capitals' top there.
+    let low = 20.0 - 0.83 - 2.0 / 21.0;
+    assert!(near_bounds(bounds(&lay(&t)), [8.8, low], [11.0, low + 2.0]));
+    // Ending at the anchor, the block's top there: the baseline a height
+    // below it.
     let t = board_text("AB", [2.0, 2.0], HAlign::Right, VAlign::Top);
-    assert!(near_bounds(bounds(&lay(&t)), [7.6, 18.0], [9.8, 20.0]));
+    let low = 18.0 - 2.0 / 21.0;
+    assert!(near_bounds(bounds(&lay(&t)), [7.6, low], [9.8, low + 2.0]));
     // Mirrored: running to the left of its anchor, its first letter
     // nearest to it.
     let mut t = board_text("AB", [2.0, 2.0], HAlign::Left, VAlign::Bottom);
     t.mirrored = true;
     let areas = lay(&t);
-    assert!(near_bounds(bounds(&areas), [7.8, 20.0], [10.0, 22.0]));
-    assert!(near_bounds(bounds(&areas[..1]), [9.0, 20.0], [10.0, 22.0]));
+    assert!(near_bounds(
+        bounds(&areas),
+        [7.8, 20.0 + base],
+        [10.0, 22.0 + base]
+    ));
+    assert!(near_bounds(
+        bounds(&areas[..1]),
+        [9.0, 20.0 + base],
+        [10.0, 22.0 + base]
+    ));
     // Turned 90 degrees: reading upwards, its letters' feet to the right.
     let mut t = board_text("AB", [2.0, 2.0], HAlign::Left, VAlign::Bottom);
     t.angle = 90.0;
-    assert!(near_bounds(bounds(&lay(&t)), [8.0, 20.0], [10.0, 22.2]));
+    assert!(near_bounds(
+        bounds(&lay(&t)),
+        [8.0 - base, 20.0],
+        [10.0 - base, 22.2]
+    ));
     // A width half its height: the letters half as wide.
     let t = board_text("AB", [2.0, 1.0], HAlign::Left, VAlign::Bottom);
-    assert!(near_bounds(bounds(&lay(&t)), [10.0, 20.0], [11.1, 22.0]));
-    // Two lines, 1.62 heights apart, the first one's top at the anchor.
+    assert!(near_bounds(
+        bounds(&lay(&t)),
+        [10.0, 20.0 + base],
+        [11.1, 22.0 + base]
+    ));
+    // Two lines 1.6099 heights apart, the first one's baseline a height
+    // (and 1/21 of one) below the anchor.
     let t = board_text("A\nB", [1.0, 1.0], HAlign::Left, VAlign::Top);
     let areas = lay(&t);
     assert_eq!(areas.len(), 2);
-    assert!(near_bounds(bounds(&areas[..1]), [10.0, 19.0], [10.5, 20.0]));
+    let first = 20.0 - 1.0 - 1.0 / 21.0;
+    assert!(near_bounds(
+        bounds(&areas[..1]),
+        [10.0, first],
+        [10.5, first + 1.0]
+    ));
+    let second = first - STROKE_LINE_PITCH;
     assert!(near_bounds(
         bounds(&areas[1..]),
-        [10.0, 17.38],
-        [10.5, 18.38]
+        [10.0, second],
+        [10.5, second + 1.0]
+    ));
+    // In a font the file names: its em 1.4 heights, the baseline on the
+    // layout's, the lines 1.68 heights apart.
+    let mut t = board_text("A\nB", [1.0, 1.0], HAlign::Left, VAlign::Top);
+    t.face = Some("Some Face".to_owned());
+    let areas = lay(&t);
+    assert!(near_bounds(bounds(&areas[..1]), [10.0, 19.0], [10.7, 20.4]));
+    assert!(near_bounds(
+        bounds(&areas[1..]),
+        [10.0, 19.0 - LINE_PITCH],
+        [10.7, 20.4 - LINE_PITCH]
     ));
     // A letter's counter is a hole in it.
     let t = board_text("O", [1.0, 1.0], HAlign::Left, VAlign::Bottom);
     let areas = lay(&t);
     assert_eq!(areas.len(), 1);
     assert_eq!(areas[0].holes.len(), 1);
+}
+
+/// The lowest y of each area's outline.
+fn bottoms(areas: &[Area]) -> Vec<f64> {
+    areas.iter().map(|a| a.outer.bounds()[0][1]).collect()
+}
+
+#[test]
+fn the_layout_is_the_board_program_s_drawing() {
+    // Measured in the board program (mitcad#3141): its own drawing of a
+    // capital H of height 1 in texts of one, two and three lines, by
+    // justification, line spacing, pen and font, each line's lowest ink
+    // (mm, y up, from the anchor). In its own font a capital's strokes are
+    // the height high and the pen rounds them, so the box font's capitals
+    // (as high as its capitals' height) stand where its H's ink is.
+    struct Case {
+        text: &'static str,
+        height: f64,
+        pen: f64,
+        face: bool,
+        valign: VAlign,
+        spacing: f64,
+        lows: &'static [f64],
+    }
+    let cases = [
+        Case {
+            text: "H\nH",
+            height: 1.0,
+            pen: 0.0001,
+            face: false,
+            valign: VAlign::Top,
+            spacing: 1.0,
+            lows: &[-1.047659, -2.657603],
+        },
+        Case {
+            text: "H\nH\nH",
+            height: 1.0,
+            pen: 0.0001,
+            face: false,
+            valign: VAlign::Top,
+            spacing: 1.0,
+            lows: &[-1.047659, -2.657603, -4.267547],
+        },
+        Case {
+            text: "H\nH",
+            height: 1.0,
+            pen: 0.0001,
+            face: false,
+            valign: VAlign::Bottom,
+            spacing: 1.0,
+            lows: &[1.732277, 0.122341],
+        },
+        Case {
+            text: "H\nH",
+            height: 1.0,
+            pen: 0.0001,
+            face: false,
+            valign: VAlign::Center,
+            spacing: 1.0,
+            lows: &[0.342305, -1.267631],
+        },
+        Case {
+            text: "H\nH",
+            height: 1.0,
+            pen: 0.0001,
+            face: false,
+            valign: VAlign::Top,
+            spacing: 2.0,
+            lows: &[-1.047659, -4.267547],
+        },
+        Case {
+            text: "H",
+            height: 1.0,
+            pen: 0.0001,
+            face: false,
+            valign: VAlign::Center,
+            spacing: 1.0,
+            lows: &[-0.462659],
+        },
+        Case {
+            text: "H",
+            height: 1.0,
+            pen: 0.2,
+            face: false,
+            valign: VAlign::Top,
+            spacing: 1.0,
+            lows: &[-1.136363],
+        },
+        // A font the file names: its baseline where the layout puts it.
+        Case {
+            text: "H\nH",
+            height: 1.0,
+            pen: 0.15,
+            face: true,
+            valign: VAlign::Top,
+            spacing: 1.0,
+            lows: &[-1.0, -2.68],
+        },
+        Case {
+            text: "H",
+            height: 1.0,
+            pen: 0.15,
+            face: true,
+            valign: VAlign::Bottom,
+            spacing: 1.0,
+            lows: &[0.17],
+        },
+        Case {
+            text: "H",
+            height: 2.0,
+            pen: 0.15,
+            face: true,
+            valign: VAlign::Center,
+            spacing: 1.0,
+            lows: &[-0.83],
+        },
+    ];
+    for c in &cases {
+        let mut t = board_text(c.text, [c.height, c.height], HAlign::Left, c.valign);
+        t.at = [0.0, 0.0];
+        t.thickness = c.pen;
+        t.line_spacing = c.spacing;
+        if c.face {
+            t.face = Some("A Face".to_owned());
+        }
+        let areas = text_areas(&t, &box_font(c.text));
+        let lows = bottoms(&areas);
+        assert_eq!(lows.len(), c.lows.len());
+        for (got, want) in lows.iter().zip(c.lows) {
+            // The board program draws round pen ends in pieces within
+            // 1 µm inside them.
+            assert!((got - want).abs() < 1e-3, "{}: {lows:?}", c.text);
+        }
+    }
+    // The H of the pen 0.2: as high as the height and the pen, 1.2 mm.
+    let mut t = board_text("H", [1.0, 1.0], HAlign::Left, VAlign::Top);
+    t.thickness = 0.2;
+    let [lo, hi] = bounds(&text_areas(&t, &box_font("H")));
+    assert!((hi[1] - lo[1] - 1.2).abs() < 1e-9, "{lo:?} {hi:?}");
+    assert!((hi[1] - 20.0 - 0.061925).abs() < 1e-3, "{hi:?}");
 }
 
 fn conventions() -> Board {
@@ -434,7 +625,7 @@ fn a_bottom_footprint_s_pad_is_where_the_file_puts_it() {
 }
 
 #[test]
-fn texts_keep_upright_take_their_variables_and_count_what_is_not_drawn() {
+fn texts_keep_upright_and_take_their_variables() {
     let board = conventions();
     let text = |s: &str| {
         board
@@ -450,13 +641,14 @@ fn texts_keep_upright_take_their_variables_and_count_what_is_not_drawn() {
         near(own.angle, 30.0) && own.halign == HAlign::Left,
         "{own:?}"
     );
-    // The board's text of two lines, bold, letters half as wide as high,
-    // to the left of and above its anchor.
+    // The board's text of two lines, bold, letters half as wide as high
+    // (the file writes the height first, as the board program reads it),
+    // to the left of and above its anchor, its pen the file's.
     let two = text("A\nB");
-    assert!(two.bold && near2(two.size, [2.0, 1.0]));
+    assert!(two.bold && near2(two.size, [2.0, 1.0]) && near(two.thickness, 0.3));
     assert_eq!((two.halign, two.valign), (HAlign::Right, VAlign::Bottom));
-    // The title block's revision is put in; a project's variable, which
-    // the board file does not hold, stays as written and is counted.
+    // The title block's revision is put in; without its project file a
+    // project's variable stays as written.
     text("REV C ${PROJECT_ONLY}");
     let unknown: Vec<&str> = board
         .texts
@@ -471,11 +663,179 @@ fn texts_keep_upright_take_their_variables_and_count_what_is_not_drawn() {
     let u2 = text("U2");
     assert_eq!(u2.layer, "B.SilkS");
     assert!(u2.mirrored && u2.halign == HAlign::Left);
-    // The knockout text and the text box are counted, not read.
-    assert_eq!(board.knockout_texts, ["F.SilkS"]);
-    assert_eq!(board.text_boxes, ["F.SilkS"]);
-    assert!(board.texts.iter().all(|t| t.text != "KNOCKOUT"));
-    assert_eq!(board.texts.len(), 6);
+    // The knockout text is read as one, the text box as a box.
+    let knocked: Vec<&str> = board
+        .texts
+        .iter()
+        .filter(|t| t.knockout)
+        .map(|t| t.text.as_str())
+        .collect();
+    assert_eq!(knocked, ["KNOCKOUT"]);
+    assert_eq!(board.text_boxes.len(), 1);
+    assert_eq!(board.texts.len(), 7);
+}
+
+#[test]
+fn the_project_file_s_variables_are_put_in_after_the_board_s() {
+    // The project file beside the conventions board gives PROJECT_ONLY and
+    // REVISION; the board program draws `REV C P7`: the title block's
+    // revision before the project's (mitcad#3141).
+    let project = [
+        ("PROJECT_ONLY".to_owned(), "P7".to_owned()),
+        ("REVISION".to_owned(), "Z".to_owned()),
+    ];
+    assert!(CONVENTIONS_PROJECT.contains("\"PROJECT_ONLY\": \"P7\""));
+    let board = parse_board_with(CONVENTIONS_BOARD, &project).unwrap();
+    let rev = board
+        .texts
+        .iter()
+        .find(|t| t.text.starts_with("REV"))
+        .unwrap();
+    assert_eq!(rev.text, "REV C P7");
+    assert!(board.texts.iter().all(|t| !t.names_variable()));
+    // Its outline: the eight characters of the text filled in (the box
+    // font draws a space as a box too), about its anchor (20, -28):
+    // 8 × 0.69 mm along the line, less the last box's 0.115 mm after it.
+    let areas = text_areas(rev, &box_font(&rev.text));
+    assert_eq!(areas.len(), 8);
+    let [lo, hi] = bounds(&areas);
+    assert!(
+        near(lo[0], 20.0 - 2.76) && near(hi[0], 20.0 + 2.76 - 0.115),
+        "{lo:?} {hi:?}"
+    );
+    // As the board program draws it, its ink 1.15 mm high (the height and
+    // the pen), from 0.5298 mm below its anchor.
+    assert!(
+        (lo[1] - (-28.0 - 0.529819)).abs() < 1e-5 && (hi[1] - lo[1] - 1.15).abs() < 1e-9,
+        "{lo:?} {hi:?}"
+    );
+}
+
+#[test]
+fn a_knockout_text_is_a_box_with_its_letters_cut_out() {
+    // The conventions board's knockout text, centred at (5, -25), height 1,
+    // pen 0.15: the box around its letters' ink in its own frame, wider
+    // by the board program's margin, a ninth of the height (more than half
+    // the pen). The board program's box spans y from 24.268708 to
+    // 25.640930 (the file's y down): its letters' ink and the margin.
+    let board = conventions();
+    let t = board.texts.iter().find(|t| t.knockout).unwrap();
+    let font = box_font(&t.text);
+    let k = knockout(t, &font).expect("a knockout text");
+    assert!(k.area.holes.is_empty());
+    assert_eq!(k.area.outer.segs.len(), 4);
+    let [lo, hi] = k.area.outer.bounds();
+    assert!(
+        (lo[1] + 25.640930).abs() < 1e-5 && (hi[1] + 24.268708).abs() < 1e-5,
+        "{lo:?} {hi:?}"
+    );
+    // Its letters are the text's, inside the box by the margin all round.
+    assert_eq!(k.letters, text_areas(t, &font));
+    assert_eq!(k.letters.len(), 8);
+    let [llo, lhi] = bounds(&k.letters);
+    let margin = 1.0 / 9.0;
+    assert!(
+        near2(lo, [llo[0] - margin, llo[1] - margin]),
+        "{lo:?} {llo:?}"
+    );
+    assert!(
+        near2(hi, [lhi[0] + margin, lhi[1] + margin]),
+        "{hi:?} {lhi:?}"
+    );
+    // A text that is not one has none.
+    let plain = board.texts.iter().find(|t| !t.knockout).unwrap();
+    assert!(knockout(plain, &box_font(&plain.text)).is_none());
+    // Turned with its text: a knockout text at 30° has its box at 30°.
+    let mut turned = t.clone();
+    turned.angle = 30.0;
+    let k = knockout(&turned, &font).unwrap();
+    let p = k.area.outer.points();
+    let edge = [p[1][0] - p[0][0], p[1][1] - p[0][1]];
+    assert!(near(edge[1].atan2(edge[0]).to_degrees(), 30.0), "{edge:?}");
+    // For its thin body: the box, its letters to be cut out, a point
+    // inside it off the letters.
+    let parts = knockout_parts(vec![knockout(t, &font).unwrap()], &[]);
+    assert_eq!(parts.len(), 1);
+    assert_eq!(parts[0].knocked_out.len(), 8);
+    let probe = parts[0].probe.expect("a point inside");
+    assert!(parts[0].area.outer.contains(probe));
+    assert!(
+        parts[0]
+            .knocked_out
+            .iter()
+            .all(|l| !l.outer.contains(probe))
+    );
+}
+
+#[test]
+fn a_text_box_wraps_its_text_inside_its_margins_with_its_border() {
+    // The conventions board's text box (30, 2) to (38, 6), margins 0.8,
+    // border 0.1, its text from its top left: the board program anchors
+    // the text at (30.75, 2.75), the margin less half the border in from
+    // the corner, and breaks it into `In a` and `box` (mitcad#3141).
+    let board = conventions();
+    let b = &board.text_boxes[0];
+    assert_eq!(b.text.text, "In a box");
+    assert_eq!(b.text.layer, "F.SilkS");
+    assert!(near2(b.text.at, [30.75, -2.75]), "{:?}", b.text.at);
+    assert_eq!((b.text.halign, b.text.valign), (HAlign::Left, VAlign::Top));
+    assert_eq!(b.border, Some(0.1));
+    assert!(near(b.column, 8.0 - 1.6));
+    assert!(near2(b.corners[0], [30.0, -2.0]) && near2(b.corners[2], [38.0, -6.0]));
+    // In the box font the text fits the column on one line; in a column
+    // of 3 mm (2.85 mm less the pen) it breaks where the board program
+    // breaks it in its own font.
+    let font = box_font(&b.text.text);
+    assert_eq!(wrapped(b, &font).text, "In a box");
+    let mut narrow = b.clone();
+    narrow.column = 3.0;
+    assert_eq!(wrapped(&narrow, &font).text, "In a\nbox");
+    // A word longer than the column stays whole.
+    narrow.column = 1.0;
+    assert_eq!(wrapped(&narrow, &font).text, "In\na\nbox");
+    // Drawn: its letters (seven, the box font drawing the space at the
+    // break as none) and the border's four bands. The second line's
+    // lowest ink where the board program's is, 5.474763 below the file's
+    // origin.
+    narrow.column = 3.0;
+    let areas = text_box_areas(&narrow, &font);
+    assert_eq!(areas.len(), 7 + 4);
+    let letters = &areas[..7];
+    let low = bottoms(letters).into_iter().fold(f64::INFINITY, f64::min);
+    assert!((low + 5.474763).abs() < 1e-5, "{low}");
+    let top = bounds(letters)[1][1];
+    assert!((top + 2.714819).abs() < 1e-5, "{top}");
+    let border = bounds(&areas[7..]);
+    assert!(
+        near_bounds(border, [29.95, -6.05], [38.05, -1.95]),
+        "{border:?}"
+    );
+    // A box without its own margins takes half the border and three
+    // quarters of the height; a turned box anchors its text in the text's
+    // own frame; a hidden one or one on another layer is not read.
+    let text = r#"(kicad_pcb (version 20241229)
+  (gr_text_box "H" (start 60 10) (end 64 16) (layer "F.SilkS")
+    (effects (font (size 1 1) (thickness 0.0001)) (justify left top)))
+  (gr_text_box "H" (pts (xy 70 10) (xy 74 10) (xy 74 16) (xy 70 16))
+    (margins 0.5 0.6 0.7 0.8) (angle 90) (layer "F.SilkS")
+    (effects (font (size 1 1) (thickness 0.0001)) (justify left top))
+    (border yes) (stroke (width 0.2) (type solid)))
+  (gr_text_box "F" (start 0 0) (end 4 4) (layer "F.Fab")
+    (effects (font (size 1 1))))
+  (gr_text_box "G" (start 0 0) (end 4 4) (layer "F.SilkS")
+    (effects (font (size 1 1)) hide)))"#;
+    let board = parse_board(text).unwrap();
+    assert_eq!(board.text_boxes.len(), 2);
+    // The board program's anchors: (60.75, 10.75) and (70.5, 15.6).
+    let plain = &board.text_boxes[0];
+    assert!(near2(plain.text.at, [60.75, -10.75]), "{:?}", plain.text.at);
+    assert_eq!(plain.border, None);
+    let turned = &board.text_boxes[1];
+    assert!(near2(turned.text.at, [70.5, -15.6]), "{:?}", turned.text.at);
+    assert!(near(turned.text.angle, 90.0) && turned.border == Some(0.2));
+    // Its lines along the box's long side, less the top and bottom
+    // margins, as the board program takes them for a turned box.
+    assert!(near(turned.column, 6.0 - 1.4), "{}", turned.column);
 }
 
 #[test]

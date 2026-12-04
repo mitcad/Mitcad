@@ -288,7 +288,7 @@ fn check_path(bead: &SheetBead, section: &Section) -> Result<(), String> {
 }
 
 /// Points along an edge of a chart (arcs within a sag of 1e-4 mm).
-fn edge_points(edge: &MaterialEdge) -> Result<Vec<[f64; 2]>, String> {
+pub(super) fn edge_points(edge: &MaterialEdge) -> Result<Vec<[f64; 2]>, String> {
     let curve = &edge.curve;
     let (t0, t1) = (curve.range.first, curve.range.last);
     let n = match &curve.geometry {
@@ -305,7 +305,7 @@ fn edge_points(edge: &MaterialEdge) -> Result<Vec<[f64; 2]>, String> {
 }
 
 /// A region's loops as polylines (points along each edge).
-fn loops(regions: &[MaterialRegion]) -> Result<Vec<Vec<Vec<[f64; 2]>>>, String> {
+pub(super) fn loops(regions: &[MaterialRegion]) -> Result<Vec<Vec<Vec<[f64; 2]>>>, String> {
     let mut out = Vec::new();
     for region in regions {
         let mut polylines = Vec::new();
@@ -323,7 +323,7 @@ fn loops(regions: &[MaterialRegion]) -> Result<Vec<Vec<Vec<[f64; 2]>>>, String> 
 
 /// Whether a point lies in the material of regions given as polylines
 /// ([`loops`]).
-fn in_material(polygons: &[Vec<Vec<[f64; 2]>>], p: [f64; 2]) -> bool {
+pub(super) fn in_material(polygons: &[Vec<Vec<[f64; 2]>>], p: [f64; 2]) -> bool {
     polygons.iter().any(|region| {
         region
             .iter()
@@ -341,7 +341,7 @@ fn inside(regions: &[MaterialRegion], p: [f64; 2]) -> Result<bool, String> {
 
 /// Whether an edge of a panel is joined to the rest of the sheet (a bend's
 /// seam), rather than free (its outline or a hole).
-fn joined(state: &SheetState, domain: SheetDomainRef, edge: &MaterialEdge) -> bool {
+pub(super) fn joined(state: &SheetState, domain: SheetDomainRef, edge: &MaterialEdge) -> bool {
     state.joins.iter().any(|port| {
         [&port.first, &port.second]
             .iter()
@@ -607,14 +607,18 @@ fn flat_place(
     }
 }
 
-fn unit3(v: [f64; 3]) -> Result<[f64; 3], String> {
+pub(super) fn unit3(v: [f64; 3]) -> Result<[f64; 3], String> {
     mitcad_vec3::unit(v).ok_or_else(|| UNMADE.to_owned())
 }
 
 /// A closed region of section curve pieces and the straight lines through
 /// `closing` back to the first piece's start, its segments keyed from
 /// `base + 1`.
-fn region(pieces: &[Piece], closing: &[[f64; 2]], base: u32) -> Result<ProfileRegion, String> {
+pub(super) fn region(
+    pieces: &[Piece],
+    closing: &[[f64; 2]],
+    base: u32,
+) -> Result<ProfileRegion, String> {
     let mut geometry: Vec<SegmentGeometry> = pieces.iter().map(Piece::geometry).collect();
     let mut at = pieces.last().ok_or(UNMADE)?.end();
     let first = pieces[0].start();
@@ -982,7 +986,7 @@ fn common<K: Kernel>(
 }
 
 /// The one solid a boolean leaves of one target.
-fn single<S>(result: BooleanOutput<S>, failed: &str) -> Result<S, String> {
+pub(super) fn single<S>(result: BooleanOutput<S>, failed: &str) -> Result<S, String> {
     if !result.touched.first().copied().unwrap_or(false) {
         return Err(failed.into());
     }

@@ -48,6 +48,12 @@ pub mod template;
 pub mod weld;
 // Shaded views' faces lit in their bodies' colours (mitcad#2660).
 pub mod shade;
+// Each body's own section hatching (mitcad#3135).
+pub mod hatching;
+// Drawing annotations in colors of their own on the sheet and in the
+// files (mitcad#3188).
+#[cfg(test)]
+mod annotation_color_tests;
 
 use std::sync::Arc;
 

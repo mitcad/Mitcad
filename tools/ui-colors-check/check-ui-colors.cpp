@@ -135,6 +135,8 @@ const Allowed kAllowed[] = {
      "white under the picture of a drawing the view draws itself (mitcad#2296), which OCCT multiplies its texture by"},
     {"view/CamStockOverlay.cpp", 1,
      "white as Simulate's stock material (mitcad#2569), which OCCT multiplies its vertices' role colors by"},
+    {"view/ConstrainedCurveLook.cpp", 1,
+     "the default of the color the user chooses for fully constrained sketch curves (mitcad#3201, a user preference)"},
 };
 
 // The source text without its comments: strings (raw strings too) and

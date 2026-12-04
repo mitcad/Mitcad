@@ -212,6 +212,11 @@
 //! placement), `length` (mm) when it has one, `supplier`, `part_number`,
 //! `supplier_url` when set ([`crate::PurchasedRow`]).
 //!
+//! The decimals masses, areas and volumes are shown with in Physical
+//! Properties and drawings' title blocks (mitcad#3189), 0 to 6, are
+//! `physical_decimals`, left out for the automatic texts (designs saved
+//! before read so).
+//!
 //! Point clouds (mitcad#2240), when there are any: `point_clouds` (`name`,
 //! `"visible": false`, `occurrence`, `placement` (`linear`, `translation`)
 //! unless it is the identity, `origin`, `file_name`, `file_points`,

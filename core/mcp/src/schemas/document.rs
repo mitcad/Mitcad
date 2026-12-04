@@ -70,6 +70,12 @@ pub(super) const COMMANDS: &[&str] = &[
     "delete_selection_set",
     // A body's print orientation (mitcad#2910).
     "set_print_orientation",
+    // The order a sheet's bends are made in (mitcad#3124).
+    "set_bend_order",
+    // A Reference Faces' or Reference Edges' link to its sources
+    // (mitcad#3200).
+    "detach_reference",
+    "link_reference",
 ];
 
 /// A selection set's member (mitcad#2192): a body, a feature, or an
@@ -902,6 +908,38 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "set_print_orientation", "uid": "F2.b0", "down": [0, 0, 1]},
                          {"cmd": "set_print_orientation", "uid": "F2.b0", "face": "F2:end(r{c1})"},
                          {"cmd": "set_print_orientation", "uid": "F2.b0"}]
+        }),
+        "set_bend_order" => json!({
+            "description": "Sets the order a sheet-metal body's bends are made in, kept with its Flat Pattern (made with a new one's settings when the body has none): the bends given take the numbers from first on in the order given, the other bends keep their order around them; automatic gives the bends their automatic order again (from the outside of the blank in, then the shorter bend line first). Only bends with a line on the Flat Pattern are numbered; bends removed later are passed over and bends added later follow with the next numbers. The bend table, the flat_pattern query and the Flat Pattern views of drawings list and label the bends with these numbers. Result: bend_order (number and bend, first first).",
+            "properties": {
+                "body": body("The sheet-metal body"),
+                "bends": {"type": "array", "items": {"type": "object", "properties": {
+                    "feature": {"type": "string", "description": "The sheet feature that made the bend (F5)"},
+                    "slot": {"type": "integer", "minimum": 0, "description": "The bend's number in it"}
+                }, "required": ["feature", "slot"]}, "description": "The bends to number, in their new order (as the flat_pattern query names bends)"},
+                "first": {"type": "integer", "minimum": 1, "default": 1, "description": "The number the first bend given takes"},
+                "automatic": {"type": "boolean", "description": "The automatic order again; no bends or first with it"}
+            },
+            "required": ["body"],
+            "examples": [{"cmd": "set_bend_order", "body": "F3.b0", "bends": [{"feature": "F6", "slot": 0}, {"feature": "F4", "slot": 0}]},
+                         {"cmd": "set_bend_order", "body": "F3.b0", "bends": [{"feature": "F7", "slot": 0}], "first": 2},
+                         {"cmd": "set_bend_order", "body": "F3.b0", "automatic": true}]
+        }),
+        "detach_reference" => json!({
+            "description": "Detach a Reference Geometry (reference_faces) or Reference Edges from its sources (mitcad#3200, mitcad#3360): it keeps the body or curve it has now and no longer follows them; one undo step. Result: feature, linked (false), status.",
+            "properties": {
+                "feature": feature_uid("The reference_faces or reference_edges feature, linked and built at the marker")
+            },
+            "required": ["feature"],
+            "examples": [{"cmd": "detach_reference", "feature": "F5"}]
+        }),
+        "link_reference" => json!({
+            "description": "Link a detached Reference Geometry (reference_faces) or Reference Edges to its sources again (mitcad#3200); refused with what to select again when a source cannot be read, the reference then stays detached; one undo step. Result: feature, linked (true), status.",
+            "properties": {
+                "feature": feature_uid("The detached reference_faces or reference_edges feature")
+            },
+            "required": ["feature"],
+            "examples": [{"cmd": "link_reference", "feature": "F5"}]
         }),
         _ => return None,
     };

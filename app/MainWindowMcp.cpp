@@ -621,8 +621,8 @@ QJsonObject MainWindow::mcpInsertBoard(const QJsonObject& arguments) {
   if (!m_filePath.isEmpty()) {
     command.insert(QStringLiteral("base"), QFileInfo(m_filePath).absolutePath());
   }
-  for (const QString& field :
-       {QStringLiteral("holes"), QStringLiteral("copper"), QStringLiteral("silkscreen"), QStringLiteral("name")}) {
+  for (const QString& field : {QStringLiteral("holes"), QStringLiteral("copper"), QStringLiteral("silkscreen"),
+                               QStringLiteral("stand_ins"), QStringLiteral("bom_excluded"), QStringLiteral("name")}) {
     if (arguments.contains(field)) {
       command.insert(field, arguments.value(field));
     }

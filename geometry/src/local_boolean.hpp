@@ -2,7 +2,8 @@
 #pragma once
 
 // Booleans of a large body with a small tool that work only on the body's
-// faces near the tool (modelled threads). Internal to the geometry library.
+// faces near the tool (modelled threads; a cut of a small tool into a body
+// of thousands of faces, mitcad#3167). Internal to the geometry library.
 //
 // OCCT's booleans rebuild the whole shell of every solid whose faces they
 // split, and its checker goes through every face: on a body of thousands
@@ -11,10 +12,15 @@
 // tool's stay as they are: the general fuse splits only the near faces and
 // the tool's, the pieces are classified by the faces around them, and the
 // result's shell is the far faces with the kept pieces; the checker sees
-// only the faces that changed. When that cannot be done (several solids or
-// shells, a tool of several solids, a result that falls apart, a piece
-// that cannot be classified), the ordinary boolean runs instead.
+// only the faces that changed. A body of one solid with several shells (a
+// hollow body's cavities) keeps them, each a shell of the result with its
+// far faces (mitcad#3081); shells the tools join (a cavity opened to the
+// outside or to another) are one shell of the result (mitcad#3167). When
+// that cannot be done (several solids, a tool of several solids, a result
+// that falls apart, a piece that cannot be classified), the ordinary
+// boolean runs instead.
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -46,6 +52,10 @@ LocalResult local_boolean(const Shape& body, const TopoDS_Shape& tool, LocalOper
 struct NamedTool {
   TopoDS_Shape shape;
   std::string name;
+  // Where given, each piece of a face of `shape` gets that face's names
+  // here instead of `name` (a Shape holding `shape`'s faces: a boolean's
+  // tool, local_boolean_named).
+  const Shape* names = nullptr;
 };
 
 // `body` with each of `tools` cut out of it or fused to it, as
@@ -58,6 +68,40 @@ struct NamedTool {
 // when given, tells whether they went in one.
 ShapePtr local_boolean_all(const Shape& body, const std::vector<NamedTool>& tools, LocalOperation operation,
                            bool* merged = nullptr);
+
+// `body` (one solid) with the solids of `tool` cut out of it or fused to it
+// on the body's faces near them only, for boolean() on a body of many faces
+// (mitcad#3167: a hole cut into a rod threaded over a metre, about 16 000
+// faces, went through the whole body and its face merge, far past the time
+// the thread itself took). Each piece of a face keeps the face's names (the
+// body's or the tool's own), split names are numbered (FaceNamer::finish)
+// and the faces that changed are checked (require_valid_near). Null where
+// it cannot be done so (local_boolean's conditions, the tool's solids'
+// boxes meeting each other, a tool with faces outside its solids, a result
+// the check does not take) or where no piece of the tool's faces is kept
+// (the tool changes nothing of the body here): the caller then runs the
+// ordinary boolean.
+ShapePtr local_boolean_named(const Shape& body, const Shape& tool, LocalOperation operation, const char* what);
+
+// The fewest faces of a body that boolean() cuts by a tool locally
+// (local_boolean_named); below them the ordinary boolean, with its face
+// merge and its retries, takes a few seconds at most. Tests lower it to try
+// a smaller body; set_local_cut_faces gives the value it replaced.
+int local_cut_faces();
+int set_local_cut_faces(int faces);
+
+// Counts over the process so far (tests and traces, mitcad#3081): the
+// local booleans that took only the near faces, and the groups of a tool's
+// pieces among them whose state a point in the whole body gave (a ray
+// through all its faces, a time that grows with the body) because no
+// section edge of any of their pieces told it by the angles.
+struct LocalCounts {
+  std::size_t local = 0;
+  std::size_t tool_groups_by_point = 0;
+  // Those of them made by local_boolean_named (boolean()'s, mitcad#3167).
+  std::size_t named = 0;
+};
+LocalCounts local_counts();
 
 // Whether the faces are valid (OCCT's checker on these faces only) and the
 // shell around them closed and consistently oriented: every edge of the

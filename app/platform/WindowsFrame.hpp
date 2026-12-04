@@ -30,10 +30,19 @@ QString applyWindowFrame(QWidget* window, const QColor& caption, const QColor& t
 // installed: its family name, or empty (the platform's default font stays).
 QString uiFontFamily();
 
+// Whether the system has the top-level window maximized (IsZoomed), for
+// the UI tests' capture-window-state: Qt tells the maximized state asked
+// for at once, but a window station that does not maximize the window
+// (Windows' session 0, where the Windows UI tests run) keeps it normal,
+// and Qt follows the system's state again at the window's next resize.
+// False for a window without its native handle.
+bool windowZoomed(const QWidget* window);
+
 #else
 
 inline QString applyWindowFrame(QWidget*, const QColor&, const QColor&) { return {}; }
 inline QString uiFontFamily() { return {}; }
+inline bool windowZoomed(const QWidget*) { return false; }
 
 #endif
 

@@ -3660,3 +3660,114 @@ fn live_comments_subscribers_hear_of_a_new_image() {
     assert!(text["comments"][0]["attachments"][0].get("data").is_none());
     assert_eq!(text["revision"], 2);
 }
+
+/// MitCad Cloud hidden (mitcad#3221, mitcad#2988): the live tool list
+/// leaves out the tools that exist only for the Cloud, and a call to one
+/// is refused as an unknown tool; with the Cloud available (the default,
+/// mitcad#3094) they are listed and accepted as before.
+#[test]
+fn live_cloud_tools_only_while_mitcad_cloud_is_available() {
+    let names = |session: &mut LiveSession| -> Vec<String> {
+        let response = live_response(
+            session
+                .prepare(request(json!(8), "tools/list", json!({})))
+                .unwrap(),
+        )
+        .unwrap();
+        response["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|tool| tool["name"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    // Every live tool that names MitCad Cloud is one of the Cloud's own.
+    for tool in catalog::live_tools() {
+        let name = tool["name"].as_str().unwrap();
+        if name.contains("cloud")
+            || tool["description"]
+                .as_str()
+                .unwrap()
+                .contains("MitCad Cloud")
+        {
+            assert!(catalog::CLOUD_TOOLS.contains(&name), "{name}");
+        }
+    }
+    assert_eq!(catalog::CLOUD_TOOLS, ["cloud_publish_suggest"]);
+    let arguments = json!({"title": "Garden Bench"});
+
+    // Available by default: listed and accepted.
+    let mut session = ready_live();
+    assert!(
+        names(&mut session)
+            .iter()
+            .any(|name| name == "cloud_publish_suggest")
+    );
+    assert!(matches!(
+        session
+            .prepare(call("cloud_publish_suggest", arguments.clone()))
+            .unwrap(),
+        PreparedMessage::Tool { name, .. } if name == "cloud_publish_suggest"
+    ));
+    session.finish(json!({}), false).unwrap();
+
+    // Hidden: left out, and refused as an unknown tool.
+    session.set_cloud_tools(false);
+    let listed = names(&mut session);
+    assert!(listed.iter().all(|name| name != "cloud_publish_suggest"));
+    assert!(listed.iter().any(|name| name == "feedback_refine"));
+    let response = live_response(
+        session
+            .prepare(call("cloud_publish_suggest", arguments.clone()))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(response["error"]["code"], -32602);
+    assert_eq!(response["error"]["message"], "Unknown tool name");
+    // The input tools stay as the application allows them.
+    session.set_input_tools(true);
+    let listed = names(&mut session);
+    assert!(listed.iter().all(|name| name != "cloud_publish_suggest"));
+    assert!(listed.iter().any(|name| name == "ui_click"));
+
+    // Available again: listed and accepted as before.
+    session.set_cloud_tools(true);
+    assert!(
+        names(&mut session)
+            .iter()
+            .any(|name| name == "cloud_publish_suggest")
+    );
+    assert!(matches!(
+        session
+            .prepare(call("cloud_publish_suggest", arguments.clone()))
+            .unwrap(),
+        PreparedMessage::Tool { name, .. } if name == "cloud_publish_suggest"
+    ));
+    session.finish(json!({}), false).unwrap();
+}
+
+#[test]
+fn an_answer_over_the_frame_says_to_read_the_faces_or_edges_in_pages() {
+    // Every edge of a modelled thread's body with its geometry passes the
+    // 8 MiB frame (mitcad#3167): the compact error says how to read them.
+    let mut session = ready();
+    let edge = json!({"name": "E{F4:thread(t1)|F4:thread(t2)}", "curve": "bspline",
+                      "length": 0.25, "start": [0.5, 0.0, 1.0], "end": [0.5, 0.0, 1.25],
+                      "bbox": {"min": [0.4, -0.1, 1.0], "max": [0.5, 0.1, 1.25]}});
+    let edges = vec![edge; MAX_FRAME_BYTES / 200];
+    session.backend.result = Some(json!({"result": edges}));
+    let response = session
+        .handle(call(
+            "model_query",
+            json!({"document": "doc1",
+                   "query": {"query": "edges", "body": "F1.b0", "geometry": true}}),
+        ))
+        .unwrap();
+    assert!(response.to_string().len() <= MAX_FRAME_BYTES);
+    let result = &response["result"]["structuredContent"];
+    assert_eq!(response["result"]["isError"], true);
+    assert_eq!(result["error_code"], "response_too_large");
+    assert_eq!(result["result_omitted"], true);
+    let error = result["error"].as_str().unwrap();
+    assert!(error.contains("offset and limit"), "{error}");
+}

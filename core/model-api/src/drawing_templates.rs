@@ -16,7 +16,9 @@
 //! `material` (the component's property, else
 //! the materials of the bodies the drawing shows), `mass` (the stored
 //! property `Mass`, else worked out from the bodies the drawing's
-//! component shows, in the design's mass unit),
+//! component shows, in the design's mass unit; a number with the design's
+//! decimals of physical quantities when it has them, mitcad#3189, a stored
+//! text as written),
 //! `author` (the sheet's, else the property `Author`, else the design's
 //! `Summary/Author`), `date` (the sheet's,
 //! else today's), `scale`, `sheet` (`1/2`), `sheet_number`, `sheets`,
@@ -25,7 +27,8 @@
 //! `Name` (mitcad#2483, as the sheet's notes show it:
 //! [`DrawingTemplatesOps::parameter_text`]; the reference itself when the
 //! design has no such parameter); any other name is a property of the
-//! drawing's component (`Key` or `Set/Key`), empty when it has none.
+//! drawing's component (`Key` or `Set/Key`), empty when it has none (a
+//! mass, area or volume number with the design's decimals, mitcad#3189).
 
 use std::path::Path;
 
@@ -573,8 +576,9 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
         let sheet = &c.drawing.sheets[c.si];
         let block = &sheet.title_block;
         let component = c.drawing.component;
+        // A mass, area or volume with the design's decimals (mitcad#3189).
         let property = |key: &str| {
-            self.component_property_of(component, None, key)
+            self.component_property_for_title(component, key)
                 .filter(|v| !v.trim().is_empty())
         };
         // The design's summary (mitcad#1088): the root's set Summary.
@@ -627,9 +631,11 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
                 .map_or_else(|| "-".to_owned(), |r| r.letter.clone()),
             "material" => property("Material").unwrap_or_else(|| self.shown_materials(c.drawing)),
             // A stored `Mass` as a stored `Material` (mitcad#722), else
-            // worked out from the bodies shown.
+            // worked out from the bodies shown; a number either way with
+            // the design's decimals, a stored text as written
+            // (mitcad#3189).
             "mass" => self
-                .component_stored_property(component, "Mass")
+                .component_stored_property_for_title(component, "Mass")
                 .filter(|v| !v.trim().is_empty())
                 .unwrap_or_else(|| self.shown_mass(c.drawing)),
             // A parameter's value (mitcad#2483), its reference as written

@@ -32,7 +32,8 @@ CommandDef midsurfaceCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("pairs"), QObject::tr("Face Pairs"), SelectKind::Face, 0, 0)
           .withTooltip(QObject::tr("Optional: a face, then the face opposite it across the wall; none: "
                                    "the walls are found"))
-          .withoutMeshes(),
+          .withoutMeshes()
+          .withActiveAfterPreselection(), // after a body selected before (mitcad#3168)
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext&) {

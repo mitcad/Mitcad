@@ -456,6 +456,12 @@ struct Coverage {
   int near = 0;        // < 1e-2
   int off = 0;         // larger
   int unmatched = 0;   // no replayed body
+  // The file's stored bodies the last fallback brought in for replayed
+  // ones that differed (mitcad#3318): counted above too, as they match.
+  int stored = 0;
+  // Designs by what their replay came to (mitcad#3318, `replay_result`):
+  // only those matching on their own count as replayed.
+  std::map<std::string, int> replays;
   // Components and occurrences (F6).
   int components = 0;
   int occurrences = 0;
@@ -564,6 +570,10 @@ void import_corpus_design(const std::string& id, const std::string& path, const 
     (a < 1e-6 ? c.exact : a < 1e-3 ? c.close : a < 1e-2 ? c.near : c.off) += 1;
   }
   c.unmatched += static_cast<int>(volumes.size() - std::min(volumes.size(), differences.size()));
+  c.stored += count_of(report, R"("stored": true)");
+  const std::vector<std::string> replay = strings_of(report, "replay_result");
+  const std::string replay_result = replay.empty() ? std::string("not_replayed") : replay.front();
+  ++c.replays[replay_result];
   for (const double n : numbers_of(report, "components")) {
     c.components += static_cast<int>(n);
   }
@@ -590,10 +600,10 @@ void import_corpus_design(const std::string& id, const std::string& path, const 
   const std::string instances(document->query(R"({"query": "instances", "hidden": true})"));
   c.placed += count_of(instances, "\"occurrence\":\"") - count_of(instances, "\"occurrence\":\"\"");
   std::printf("%s%s: %zu items: %d parametric, %d partial, %d fallback, %d skipped; %zu bodies, %zu "
-              "compared; %.1f s\n",
+              "compared; replay %s; %.1f s\n",
               id.c_str(), design.empty() ? "" : (" " + design).c_str(), outcomes.size(), counts["parametric"],
               counts["partial"], counts["fallback"], counts["skipped"], volumes.size(), differences.size(),
-              seconds);
+              replay_result.c_str(), seconds);
 }
 
 // Imports every design of one corpus file (the timeline length decides
@@ -636,6 +646,7 @@ std::map<std::string, double> totals_of(const Coverage& c) {
       {"near", c.near},
       {"off", c.off},
       {"unmatched", c.unmatched},
+      {"stored", c.stored},
       {"components", c.components},
       {"occurrences", c.occurrences},
       {"external", c.external},
@@ -655,6 +666,9 @@ std::map<std::string, double> totals_of(const Coverage& c) {
       t["item/" + type + "/" + outcome] = n;
     }
   }
+  for (const auto& [result, n] : c.replays) {
+    t["replay/" + result] = n;
+  }
   return t;
 }
 
@@ -672,6 +686,7 @@ void add_totals(const std::map<std::string, double>& t, Coverage& c) {
   c.near += get("near");
   c.off += get("off");
   c.unmatched += get("unmatched");
+  c.stored += get("stored");
   c.components += get("components");
   c.occurrences += get("occurrences");
   c.external += get("external");
@@ -687,6 +702,9 @@ void add_totals(const std::map<std::string, double>& t, Coverage& c) {
   const auto seconds = t.find("seconds");
   c.seconds += seconds == t.end() ? 0.0 : seconds->second;
   for (const auto& [key, n] : t) {
+    if (key.rfind("replay/", 0) == 0) {
+      c.replays[key.substr(7)] += static_cast<int>(n);
+    }
     if (key.rfind("item/", 0) == 0) {
       const std::size_t slash = key.rfind('/');
       c.items[key.substr(5, slash - 5)][key.substr(slash + 1)] += static_cast<int>(n);
@@ -778,6 +796,15 @@ int corpus(const fs::path& dir, const CorpusOptions& o) {
               total["skipped"]);
   std::printf("final bodies: %d exact (|dV| < 1e-6), %d within 0.1 %%, %d within 1 %%, %d off, %d not replayed\n",
               c.exact, c.close, c.near, c.off, c.unmatched);
+  // A replay the stored bodies replace is not a replayed design
+  // (mitcad#3318): its bodies match only because they are the file's.
+  const auto replays = [&c](const char* result) {
+    const auto at = c.replays.find(result);
+    return at == c.replays.end() ? 0 : at->second;
+  };
+  std::printf("designs replayed: %d matching the stored bodies on their own, %d replaced by stored bodies where "
+              "they differed, %d differing, %d not replayed; %d final bodies are the file's stored ones\n",
+              replays("matching"), replays("replaced"), replays("differs"), replays("not_replayed"), c.stored);
   std::printf("components: %d made, %d occurrences placed, %d of other documents placed empty; %d bodies placed by "
               "occurrences\n",
               c.components, c.occurrences, c.external, c.placed);

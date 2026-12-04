@@ -924,11 +924,20 @@ fn route_b_patterns_and_holes_fall_back() {
 #[test]
 fn a_pattern_gets_the_extrusion_profiles_it_copies() {
     for learning in [false, true] {
-        check_pattern_reselects_decoded_profiles(learning);
+        check_pattern_reselects_decoded_profiles(learning, false);
     }
+    // A feature between the extrusion and the pattern: the other
+    // definition is checked first with the features after the extrusion
+    // rolled back, then edited in (mitcad#2966); the outcome is the same.
+    check_pattern_reselects_decoded_profiles(false, true);
 }
 
-fn check_pattern_reselects_decoded_profiles(learning: bool) {
+/// The items of [`check_pattern_reselects_decoded_profiles`]'s design.
+fn items_len(between: bool) -> usize {
+    if between { 4 } else { 3 }
+}
+
+fn check_pattern_reselects_decoded_profiles(learning: bool, between: bool) {
     // Both rectangles extruded give the same body as far as the history
     // tells (the test kernel measures every body alike), but only the
     // file's region gives the pattern's copies: the extrusion takes the
@@ -946,8 +955,12 @@ fn check_pattern_reselects_decoded_profiles(learning: bool) {
         curve["id"] = json!(format!("c{k}"));
         curve["primary"] = json!(k);
     }
+    let pattern = if between { 3 } else { 2 };
+    if between {
+        items.push(two_rectangles(2));
+    }
     items.push(
-        json!({"index": 2, "name": "C-Pattern1", "objectType": "CircularPatternFeature",
+        json!({"index": pattern, "name": "C-Pattern1", "objectType": "CircularPatternFeature",
                       "detail": {"quantity": param("d6", "2", 2.0, "")}}),
     );
     let file = reference(vec![
@@ -959,7 +972,7 @@ fn check_pattern_reselects_decoded_profiles(learning: bool) {
     let extruded = file.bodies()[..1].iter().map(|b| b.shape.clone()).collect();
     let mut geometry = TestGeometry {
         states: vec![Vec::new(), extruded, shapes(&file)],
-        items: HashMap::from([(1, 1), (2, 2)]),
+        items: HashMap::from([(1, 1), (pattern, 2)]),
         ..TestGeometry::default()
     };
     let mut doc = Document::new(TestKernel {
@@ -984,17 +997,12 @@ fn check_pattern_reselects_decoded_profiles(learning: bool) {
         settled
     });
     let outcomes: Vec<_> = report.items.iter().map(|i| i.outcome).collect();
-    assert_eq!(
-        outcomes,
-        [
-            Outcome::Parametric,
-            Outcome::Parametric,
-            Outcome::Parametric
-        ],
+    assert!(
+        outcomes.iter().all(|o| *o == Outcome::Parametric) && outcomes.len() == items_len(between),
         "{}",
         report.text()
     );
-    assert_eq!(report.items[2].verified, Some(true));
+    assert_eq!(report.items[pattern as usize].verified, Some(true));
     assert_eq!(
         report.items[1].input_provenance,
         Some(InputProvenance::Inferred)

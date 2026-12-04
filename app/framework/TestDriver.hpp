@@ -408,6 +408,9 @@
 //                           item (probed as click-pick-offset, profiles too)
 //                           until the view logs "Pick list at" (at most 3 s),
 //                           then let go there (mitcad#1703)
+//   hold-logged <regex>     the same press held at the place the last line
+//                           matching <regex> logs ("... at x,y": a datum's
+//                           "Datum xy at"; mitcad#3340)
 //   click-edge-release <index> modifier-first|button-first|key-up-moved|f4-elsewhere
 //                           Cmd/Ctrl-click a fresh visible edge, releasing the
 //                           modifier before or after the button, or before a
@@ -420,8 +423,9 @@
 //   click-visible-item <kind>   the same for another kind the view picks
 //                           outside commands ("profile", "edge", "vertex":
 //                           SelectionItem::kindName; mitcad#1704)
-//   drag-logged <from regex> <to regex> [dx]    left drag between two logged
-//                           places; dx pixels right of the end
+//   drag-logged <from regex> <to regex> [dx] [dy]   left drag between two
+//                           logged places; dx pixels right of the end, dy
+//                           below it
 //   drag-from <regex> <dx> <dy>         left drag from a logged place by
 //                           dx, dy pixels (a manipulator's handle)
 //   dialog-drag-logged <regex> <dx1> <dy1> <dx2> <dy2>   left drag in the
@@ -455,7 +459,8 @@
 //   type-in <regex> <text>  reveal/focus the identified panel field, select
 //                           all and type through its actual frontend editor
 //   qt-choice <id> <label> open a Qt combo (or a wrapper's child combo),
-//                           then click its displayed enabled popup row
+//                           scrolled into its panel's view first, then
+//                           click its displayed enabled popup row
 //   expect-input-text <id> <regex> check the actual Qt or AppKit field text
 //   expect-choice-text <id> <regex> check the option a Qt panel choice shows
 //   expect-model-parameter <name> <value|absent> [user|model|reference]
@@ -660,9 +665,19 @@
 //   window-resize <w> <h>   resize this test's Qt or native main window
 //   window-move <x> <y>     move only this test's Qt/native document relative
 //                           to its screen's visible origin
+//   window-close            close this test's Qt document window as its
+//                           title bar's close button does (its close event;
+//                           a document frame's closes all its designs),
+//                           also while a menu's own event loop runs
+//                           (mitcad#3341)
 //   window-state normal|minimized|maximized|fullscreen change the document state
 //   expect-window-state normal|minimized|maximized|fullscreen await its actual
 //                           state (maximized: Qt windows only, mitcad#1710)
+//   capture-window-state <var>  the document's state as the system has it,
+//                           in the same words, into ${var}: on Windows
+//                           maximized only when the system zoomed the
+//                           window (Windows' session 0 does not, while Qt
+//                           tells the state asked for); elsewhere Qt's
 //   system-full-screen      macOS: the system's own full screen of the Qt
 //                           main window toggled as Control+Command+F and the
 //                           green button toggle it (NSWindow toggleFullScreen:,
@@ -1176,7 +1191,7 @@ private:
   // coordinates), the press's widget getting every move and the release.
   void queueDialogDrag(const QPoint& from, const QPoint& to);
   void queueDrag(const QPoint& from, const QPoint& to, Qt::MouseButton button, Qt::KeyboardModifiers modifiers);
-  // hold-pick (mitcad#1703): the press held at `at` until the view logs its
+  // hold-pick (mitcad#1703) and hold-logged: the press held at `at` until the view logs its
   // pick list after log line `since`, at most `limitMs`, then let go there.
   void queueHoldRelease(const QPoint& at, int since, qint64 limitMs, std::shared_ptr<QElapsedTimer> held);
   void testManipulatorFeedback();
@@ -1203,6 +1218,7 @@ private:
   void testDragZoom();
   void testDeviceScroll();
   void testPointerMoveNavigation();
+  void testMiddleRightNavigation(const QString& afterTap); // mitcad#3138
   void setViewNavigation(const QString& scheme);
   void testNavigationControls(const QString& mode);
   void testAssistantSetup(const QString& mode);
@@ -1320,6 +1336,7 @@ private:
   QPointer<QWidget> m_grab;   // the widget a pressed mouse button belongs to
   std::optional<QPoint> m_pointerHeld; // pointer-logged's held press
   QPointer<QWidget> m_pointerTarget; // the last ungrabbed pointer receiver
+  QPointer<QWidget> m_lastPressed;   // the widget the last mouse press went to (typed text's note)
   // The submenu a popup stage opened ("Sub/Item"), taken by the stage
   // that chooses in it; set only while that stage is queued.
   QPointer<QWidget> m_submenu;

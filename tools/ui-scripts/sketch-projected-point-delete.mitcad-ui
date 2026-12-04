@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: MIT
+# Deleting a projected point a line was drawn from, and the pick list of
+# coincident points (mitcad#3182, GitHub mitcad/Mitcad#1103), on
+# sketch-projected-point-delete.json's Sketch2 (F2): the end point of
+# Sketch1's line projected at (20, -10); two free points frame the fit.
+#   1. A line drawn from the projected point up to (20, 15): its start is a
+#      point of its own, held on the projected point by a Coincident.
+#   2. A press held still there lists both points in words, the projected
+#      one first, then the line; its release selects and drags nothing.
+#   3. The second row selects the line's own start alone.
+#   4. Held again, the first row selects the projected point alone; Delete
+#      deletes only it.
+#   5. The line stays: a click on it selects it, a click at its start its
+#      own point, with no list (one point there now).
+# The wrapper replaces ENTER_SKETCH with the timeline's double-click. Run by
+# tools/ui-sketch-projected-point-delete-test.sh (Linux).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F2 \(Sketch2\)'
+key F6
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/projected-point-start.png'
+
+# 1. A line from the projected point: its own start held on it.
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-idle
+sketch-click 20 -10
+sketch-click 20 15
+wait-log '^Added line c[0-9]+ from '
+capture line '^Added line (c[0-9]+) from '
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Line'
+expect-log '^Held p[0-9]+ coincident with p[0-9]+, the projected point$'
+capture start '^Held (p[0-9]+) coincident with p[0-9]+, the projected point$'
+capture projected '^Held p[0-9]+ coincident with (p[0-9]+), the projected point$'
+expect-no-log ' not added: '
+wait-idle
+
+# 2. Held still on the two points: both, the projected one first (equally
+#    near, the sketch's order), then the line.
+mark
+sketch-pointer press 20 -10
+wait-log '^Sketch pick list at [0-9]+,[0-9]+: 3 items: ${projected} \[Point \(projected\)\]; ${start} \[Line end\]; ${line} \[Line\]$'
+sketch-pointer release 20 -10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/projected-point-list.png'
+expect-no-log '^Selected: '
+expect-no-log '^Dragged '
+
+# 3. The second row: the line's own start alone.
+mark
+click-logged '^Sketch pick list row 2 '
+wait-log '^Sketch pick list chose ${start} \[Line end\]$'
+wait-log '^Sketch pick list closed: chosen$'
+wait-log '^Selected: 1 sketch point \[sketch point ${start} of F2\]'
+wait-idle
+
+# 4. Held again, the first row: the projected point alone; Delete takes
+#    only it.
+mark
+sketch-pointer press 20 -10
+wait-log '^Sketch pick list at '
+sketch-pointer release 20 -10
+click-logged '^Sketch pick list row 1 '
+wait-log '^Sketch pick list chose ${projected} \[Point \(projected\)\]$'
+wait-log '^Selected: 1 sketch point \[sketch point ${projected} of F2\]'
+wait-idle
+mark
+key Delete
+wait-log '^Deleted ${projected}$'
+wait-idle
+expect-no-log 'Could not delete'
+
+# 5. The line stays, with its own start.
+mark
+sketch-click 20 2
+wait-log '^Selected: 1 sketch curve \[sketch curve ${line} of F2\]'
+wait-idle
+mark
+sketch-click 20 -10
+wait-log '^Selected: 1 sketch point \[sketch point ${start} of F2\]'
+wait-idle
+expect-no-log '^Sketch pick list at '
+screenshot '${MITCAD_TEST_WORK}/projected-point-deleted.png'
+expect-never 'OCCT view event failed|Recompute failed'

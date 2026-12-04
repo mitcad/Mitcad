@@ -49,6 +49,12 @@ pub struct FlatPatternDef {
     /// (mitcad#210): a display choice, not part of the evaluation.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub shown: bool,
+    /// The order the bends are made in (mitcad#3124, Bend Order), first
+    /// first; empty while it is the automatic order. Bends gone from the
+    /// sheet are passed over and new ones follow
+    /// ([`super::bend_order::numbered`]). Not part of the evaluation.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bend_order: Vec<BendId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -88,6 +94,24 @@ pub struct FlatBead {
     pub centerlines: Vec<SegmentGeometry>,
 }
 
+/// A punch's forms on the Flat Pattern (mitcad#3121): the blank stays
+/// flat, and each form is drawn as the punch's `flat` says (formed, its
+/// footprint, or a mark at its point), in flat coordinates.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FlatForm {
+    pub feature: crate::ids::FeatureUid,
+    /// The library form: `louver`, `dimple`, `knockout`, `lance`,
+    /// `flanged_hole`.
+    pub form: super::punch::PunchForm,
+    /// `formed`, `footprint` or `mark`.
+    pub flat: super::punch::PunchFlat,
+    /// `up` when the forms stand out of the viewed side.
+    pub direction: &'static str,
+    /// The forms' points.
+    pub points: Vec<[f64; 2]>,
+    pub curves: Vec<SegmentGeometry>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FlatDomain {
     pub domain: SheetDomainRef,
@@ -115,6 +139,8 @@ pub struct FlatPattern<S> {
     pub facet_lines: Vec<FlatLine>,
     /// The sheet's beads (mitcad#2645), drawn on their own layer.
     pub beads: Vec<FlatBead>,
+    /// The sheet's punched forms (mitcad#3121), drawn on their own layer.
+    pub forms: Vec<FlatForm>,
     pub domains: Vec<FlatDomain>,
     /// The developed configuration the outline came from.
     pub developed: SheetState,
@@ -201,9 +227,11 @@ pub(crate) fn fingerprint<S>(
     def: &FlatPatternDef,
     name: &dyn Fn(FeatureUid) -> String,
 ) -> u128 {
-    // Showing the pattern changes nothing it is made of.
+    // Showing the pattern or its bend order changes nothing it is made
+    // of.
     let def = &FlatPatternDef {
         shown: false,
+        bend_order: Vec::new(),
         ..def.clone()
     };
     let mut fp = crate::fingerprint::Fingerprint::new("sheet-flat-v1");
@@ -376,6 +404,9 @@ pub(crate) fn evaluate<K: Kernel>(
         None => {
             let all: BTreeMap<BendId, bool> = state.bends.iter().map(|b| (b.id, true)).collect();
             reconfigure(&mut developed, thickness, def.stationary, &all).map_err(invalid)?;
+            // A contour roll joined to the sheet (mitcad#3216): its blank in
+            // the plane where it starts.
+            super::folded::roll::develop_joined(&mut developed).map_err(invalid)?;
             fixed_embedding
         }
     };
@@ -596,6 +627,54 @@ pub(crate) fn evaluate<K: Kernel>(
             slot += 1;
         }
     }
+    // A Contour Roll's arcs are bends across its blank, from the roll's
+    // start to its end (mitcad#3126): each at the K-factor from its inside.
+    for patch in &state.charts {
+        let SheetEmbedding::Rolled(rolled) = &patch.embedding else {
+            continue;
+        };
+        let SheetDomainRef::Panel(panel) = patch.domain else {
+            continue;
+        };
+        let map = view(front_maps[&patch.domain]);
+        let length = rolled.length();
+        let across = |y: f64| FlatLine {
+            start: map.point([0.0, y]),
+            end: map.point([length, y]),
+        };
+        let mut slot = 0;
+        for piece in &rolled.pieces {
+            let Some(rho) = piece.radius() else {
+                continue;
+            };
+            // The material towards the arc's centre: its inside is the back.
+            let inside_front = rolled.material_left != (piece.sweep > 0.0);
+            let radius = if inside_front { rho } else { rho - thickness };
+            bends.push(FlatBend {
+                bend: BendId {
+                    feature: panel.feature,
+                    slot,
+                },
+                angle: if inside_front {
+                    -piece.sweep.abs()
+                } else {
+                    piece.sweep.abs()
+                },
+                radius,
+                k_factor: rolled.k_factor,
+                allowance: piece.to - piece.from,
+                direction: if inside_front == (def.reference_side == SheetReferenceSide::Front) {
+                    "up"
+                } else {
+                    "down"
+                },
+                centerlines: vec![across((piece.from + piece.to) / 2.0)],
+                tangents: vec![across(piece.from), across(piece.to)],
+                slits: Vec::new(),
+            });
+            slot += 1;
+        }
+    }
     // Beads as forms on the flat blank (mitcad#2645).
     let mut beads = Vec::new();
     for overlay in &state.overlays {
@@ -659,6 +738,35 @@ pub(crate) fn evaluate<K: Kernel>(
                 .map(|g| super::bead::mapped_geometry(g, map))
                 .collect(),
             centerlines: centre_lines
+                .iter()
+                .map(|g| super::bead::mapped_geometry(g, map))
+                .collect(),
+        });
+    }
+    // A punch's forms as the punch says, on the flat blank (mitcad#3121).
+    let mut forms = Vec::new();
+    for overlay in &state.overlays {
+        let SheetOverlayKind::Punch(punch) = &overlay.kind else {
+            continue;
+        };
+        let domain = SheetDomainRef::Panel(punch.panel);
+        let map = view(
+            *front_maps
+                .get(&domain)
+                .ok_or_else(|| invalid("the face of a punch is not developed".into()))?,
+        );
+        let drawn = punch.drawn().map_err(invalid)?;
+        forms.push(FlatForm {
+            feature: overlay.feature,
+            form: punch.shape.form(),
+            flat: punch.flat,
+            direction: if punch.side == def.reference_side {
+                "up"
+            } else {
+                "down"
+            },
+            points: punch.points.iter().map(|p| map.point(*p)).collect(),
+            curves: drawn
                 .iter()
                 .map(|g| super::bead::mapped_geometry(g, map))
                 .collect(),
@@ -745,6 +853,7 @@ pub(crate) fn evaluate<K: Kernel>(
         bends,
         facet_lines,
         beads,
+        forms,
         domains: domains
             .into_iter()
             .map(|d| FlatDomain {
@@ -791,6 +900,7 @@ impl<S> FlatPattern<S> {
             "bends": self.bends,
             "facet_lines": self.facet_lines,
             "beads": self.beads,
+            "forms": self.forms,
             "domains": self.domains,
             "diagnostics": [],
         });

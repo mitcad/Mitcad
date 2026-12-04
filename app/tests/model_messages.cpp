@@ -660,8 +660,9 @@ int modelMessageTests() {
       for (int k = 9; k >= 1; --k) {
         message.replace(QStringLiteral("%%1").arg(k), QStringLiteral("Name%1").arg(k));
       }
-      const mitcad::ModelMessageMatch found = withPlurals.match(message);
-      const bool own = found.found() && std::strcmp(withPlurals.source(found.index), source) == 0 && found.count == 7;
+      const mitcad::ModelMessageMatch plural = withPlurals.match(message);
+      const bool own =
+          plural.found() && std::strcmp(withPlurals.source(plural.index), source) == 0 && plural.count == 7;
       if (!own) {
         std::fprintf(stderr, "model_messages.cpp: \"%s\" is not matched by its plural template \"%s\"\n",
                      message.toUtf8().constData(), source);

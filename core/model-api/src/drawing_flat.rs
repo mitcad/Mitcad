@@ -10,8 +10,9 @@
 //! picture the cut sheet and the DXF draw. Its bend lines are added as thin
 //! lines (up bends long dash dotted, down bends long dash double dotted,
 //! [`mitcad_model_drawing::compose::edge_pen`]), each with its note (the
-//! bend's direction, angle and inside radius, the bend table's values) unless
-//! the view turns them off. A kerf bend, whose slits stand in for its line,
+//! bend's number in the bend order, mitcad#3124, then its direction, angle
+//! and inside radius, the bend table's values) unless the view turns them
+//! off. A kerf bend, whose slits stand in for its line,
 //! has none. Picks, holes, centre marks and line styles of the view are of
 //! the developed solid ([`Shown::flat`]); its bend lines are picked as
 //! lines of their own (`ViewPick::bend`).
@@ -46,7 +47,8 @@ pub(super) type Pattern<S> = Arc<Result<FlatPattern<S>, FlatFailure>>;
 
 /// A bend line of a Flat Pattern view (mitcad#2280): its bend and piece,
 /// its direction, its ends in the drawing's coordinates, the bend's angle
-/// (degrees, without its sign) and inside radius.
+/// (degrees, without its sign) and inside radius, and the bend's number in
+/// the bend order (mitcad#3124, from 1).
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct BendLine {
     pub(super) bend: BendId,
@@ -56,6 +58,7 @@ pub(super) struct BendLine {
     pub(super) end: Vec3,
     pub(super) angle: f64,
     pub(super) radius: f64,
+    pub(super) number: usize,
 }
 
 impl BendLine {
@@ -63,6 +66,30 @@ impl BendLine {
     pub(super) fn middle(&self) -> Vec3 {
         std::array::from_fn(|i| (self.start[i] + self.end[i]) / 2.0)
     }
+
+    /// Its note: the bend's number, direction, angle and inside radius
+    /// (`1: UP 90° R3`).
+    pub(super) fn note(&self, units: Units) -> String {
+        format!(
+            "{}: {}",
+            self.number,
+            compose::bend_note_text(self.up, self.angle, self.radius, units)
+        )
+    }
+}
+
+/// The order in force of a body's bends on its Flat Pattern (mitcad#3124):
+/// its item's set order, or the automatic one.
+pub(super) fn bend_numbers<K: Kernel>(
+    doc: &Document<K>,
+    body: BodyUid,
+    pattern: &FlatPattern<K::Shape>,
+) -> Vec<BendId> {
+    let set = doc
+        .flat_pattern_defs()
+        .get(&body)
+        .map_or(&[][..], |def| def.bend_order.as_slice());
+    mitcad_model::sheet::bend_order::of_pattern(pattern, set)
 }
 
 pub(super) trait DrawingFlatOps<K: Kernel> {
@@ -196,6 +223,9 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
                             }
                         }
                     }
+                    // The bends' numbers its notes and bend tables show
+                    // (mitcad#3124).
+                    fp.str(&json!(bend_numbers(self, s.body, pattern)).to_string());
                 }
             }
             Err(e) => {
@@ -272,10 +302,15 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
             });
             s.transform.apply_point(local)
         };
+        let order = bend_numbers(self, s.body, pattern);
         let mut out = Vec::new();
         // A kerf bend's slits are cuts in place of its line (mitcad#1939),
         // as the cut sheet draws it.
         for bend in pattern.bends.iter().filter(|b| b.slits.is_empty()) {
+            let number = order
+                .iter()
+                .position(|b| *b == bend.bend)
+                .map_or(0, |i| i + 1);
             for (piece, line) in bend.centerlines.iter().enumerate() {
                 out.push(BendLine {
                     bend: bend.bend,
@@ -285,6 +320,7 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
                     end: at(line.end),
                     angle: bend.angle.to_degrees().abs(),
                     radius: bend.radius,
+                    number,
                 });
             }
         }
@@ -312,7 +348,7 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
                 written.push(ViewNote {
                     at: [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0],
                     angle: (b[1] - a[1]).atan2(b[0] - a[0]),
-                    text: compose::bend_note_text(line.up, line.angle, line.radius, units),
+                    text: line.note(units),
                 });
             }
         }
@@ -359,7 +395,9 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
         notes: bool,
         units: Units,
     ) -> Value {
-        let lines = self.bend_lines(s).unwrap_or_default();
+        let mut lines = self.bend_lines(s).unwrap_or_default();
+        // In the bends' order (mitcad#3124), each bend's pieces in theirs.
+        lines.sort_by_key(|line| (line.number, line.piece));
         let entries: Vec<Value> = lines
             .iter()
             .map(|line| {
@@ -372,9 +410,8 @@ impl<K: Kernel> DrawingFlatOps<K> for Document<K> {
                     "angle": line.angle,
                     "radius": line.radius,
                     "line": [map.at(spec.project(line.start)), map.at(spec.project(line.end))],
-                    "note": notes.then(|| {
-                        compose::bend_note_text(line.up, line.angle, line.radius, units)
-                    }),
+                    "number": line.number,
+                    "note": notes.then(|| line.note(units)),
                 })
             })
             .collect();

@@ -35,8 +35,10 @@ export MITCAD_LOG_ORIENTATION_CUBE=1
 export MITCAD_RENDER_SAMPLES=16
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '[render]\ndevice=cpu\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
-# The hover colour outside commands (MainWindow::updateIdleView).
-HOVER="47 155 255"
+# The hover colour outside commands (MainWindow::updateIdleView): the
+# default of Preferences › Display › Hover color, the hover role's magenta
+# #e040e0 (mitcad#3270).
+HOVER="224 64 224"
 # The selection's colour (MainWindow's kSelectionColor).
 SELECTION="31 122 255"
 FRONT='face F1.b0/F1:side0'
@@ -165,7 +167,9 @@ select_face() {
 
 # hover_edge "pick text" description: hovers the edge (along the view's x
 # axis) where a click picks it; left of the pointer the edge's pixels
-# changed to the hover's blue, over the faces on both sides of it.
+# changed to the hover's magenta (red and blue well over green; the light
+# faces beside it have about as much of each), over the faces on both
+# sides of it.
 hover_edge() {
   local px py count color
   read -r px py <<< "$(ui_pick_at "$1")"
@@ -175,7 +179,7 @@ hover_edge() {
   color=$(mean hover $((px - 24)) $((py - 1)) 16 3)
   echo "     $2: $count of 48 pixels changed, now $color"
   [ -n "$count" ] && [ "$count" -ge 20 ] || ui_fail "$2: the edge is not highlighted"
-  python3 -c 'import sys; r, g, b = map(float, sys.argv[1].split()); sys.exit(0 if b > r + 60 else 1)' \
+  python3 -c 'import sys; r, g, b = map(float, sys.argv[1].split()); sys.exit(0 if min(r, b) > g + 35 else 1)' \
     "$color" || ui_fail "$2: the edge is not in the hover colour"
   echo "ok   $2"
 }

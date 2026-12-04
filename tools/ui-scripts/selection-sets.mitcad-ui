@@ -14,17 +14,30 @@
 #   4. Remove from Set on Block's member row, and Undo; the Delete key on
 #      Block's member row removes the link the same way and leaves Block
 #      (mitcad#2219), and Undo. A member row's menu has no Delete.
-#   5. Delete Selection Set on the set's row deletes the set alone, and
-#      Undo; also with the set's row selected, when the click selected its
-#      members' own rows too, and the Delete key on it (mitcad#3030): the
-#      items stay, one undo step brings the set back.
-#   5d. Find All in Browser (mitcad#3102) after Collapse All opens to the
-#      members' own rows and selects them, folding nothing.
+#   5. Remove Set (mitcad#3268) on the set's row asks first, as the set
+#      has items: Cancel keeps the set and its members, Remove Set removes
+#      the set alone, and Undo; also with the set's row selected, when the
+#      click selected its members' own rows too, and the Delete key on it
+#      (mitcad#3030): the items stay, one undo step brings the set back.
+#   5d. On the collapsed set's row Remove Set asks too, Cancel; Find All
+#      in Browser (mitcad#3102) after Collapse All opens to the members'
+#      own rows and selects them, folding nothing.
 #   5e. Clear Selection Set empties the set and keeps it, one undo step;
 #      on the empty set Find All in Browser and Clear Selection Set are
-#      disabled with their reason; Undo. The menu's Add Selection and
-#      Replace with Selection have their tooltips (step 5).
+#      disabled with their reason, Remove Set is not, and removes it with
+#      no question (mitcad#3268); Undo of both. The menu's Add Selection
+#      and Replace with Selection have their tooltips (step 5).
 #   5f. Rename Selection Set starts the rename in place; Escape.
+#   5g. With a non-member selected, the set's row is highlighted while its
+#      menu is open and the selection stays (mitcad#3262); Add Selection
+#      and Replace with Selection take that selection; Undo of each.
+#   5h. The set's eye (mitcad#3263): off while Block is hidden, a click
+#      shows the members, another hides them, each one undo step, the
+#      selection as it was; Undo of each.
+#   5i. Rows dragged onto the set's row (mitcad#3261): Body1 joins the set,
+#      one undo step, and stays where it is; with Block (a member) selected
+#      too only Body1 is added; Undo of each. Sketch1 (a member) is refused
+#      with its reason, and the Selection Sets folder takes nothing.
 #   6. Undo of the rename and of the creation, Redo of both; saved (the
 #      wrapper checks the file with selection-sets-check.json).
 # Run by tools/ui-selection-sets-test.sh (Linux),
@@ -130,18 +143,37 @@ wait-log '^Browser Selection Sets: Favourites \[Block, Sketch1, Extrude1\]$'
 expect-model-bodies 2 7000
 expect-undo-depth ${start} 2
 
-# 5. Delete Selection Set on the set's row, not selected: the set alone
-# goes, its items stay; Undo.
+# 5. Remove Set on the set's row, not selected (mitcad#3268): the set has
+# items, so it asks first. Cancel keeps the set, its members and the undo
+# depth; Remove Set removes the set alone, its items stay; Undo.
 mark
 click-logged '^Browser Root/Bodies/Body1 at '
 wait-log '^Timeline selected: F2$'
 wait-idle
 mark
-context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Delete Selection Set'
-expect-log '^Context menu: Select \| Find All in Browser \| Add Selection \| Replace with Selection \| Clear Selection Set \| Rename Selection Set \| Delete Selection Set \| Collapse All$'
+context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Remove Set'
+# The set's row has its members under it: its own Collapse or Expand
+# before Collapse All (mitcad#3257).
+expect-log '^Context menu: Select \| Find All in Browser \| Add Selection \| Replace with Selection \| Clear Selection Set \| Rename Selection Set \| Remove Set \| (Collapse|Expand) \| Collapse All$'
 expect-log '^Add Selection tooltip: Adds the rows selected in the Browser to the set$'
 expect-log '^Replace with Selection tooltip: Puts the rows selected in the Browser in place of the set.s items$'
 expect-no-log '^Context menu disabled: '
+wait-log '^Remove Set Favourites: 3 items stay\?$'
+# The question, not the title: macOS message boxes have no title.
+focus-dialog '^Remove the selection set Favourites\?$'
+screenshot '${MITCAD_TEST_WORK}/remove-set-question.png'
+key Escape
+wait-log '^Remove Set Favourites cancelled$'
+focus-main
+wait-idle
+expect-no-log '^Deleted selection set'
+expect-undo-depth ${start} 2
+mark
+context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Remove Set'
+wait-log '^Remove Set Favourites: 3 items stay\?$'
+focus-dialog '^Remove the selection set Favourites\?$'
+key Return
+focus-main
 wait-log '^Deleted selection set Favourites$'
 wait-log '^Browser Selection Sets: none$'
 wait-log '^Browser Root/Selection Sets out of sight$'
@@ -165,7 +197,11 @@ wait-log '^Timeline selected: F1, F2, F3$'
 wait-log '^Browser selected: (?=.*Root/Selection Sets/Favourites(,|$))(?=.*Root/Bodies/Block(,|$))(?=.*Root/Sketches/Sketch1(,|$))'
 wait-idle
 mark
-context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Delete Selection Set'
+context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Remove Set'
+wait-log '^Remove Set Favourites: 3 items stay\?$'
+focus-dialog '^Remove the selection set Favourites\?$'
+key Return
+focus-main
 wait-log '^Deleted selection set Favourites$'
 wait-log '^Browser Selection Sets: none$'
 wait-idle
@@ -218,6 +254,18 @@ mark
 click-logged '^Browser arrow Root/Selection Sets at '
 wait-log '^Browser Root/Selection Sets/Favourites at ' 30
 wait-idle
+# The set's row collapsed (mitcad#3268): Remove Set asks all the same;
+# Cancel.
+mark
+context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Remove Set'
+wait-log '^Remove Set Favourites: 3 items stay\?$'
+focus-dialog '^Remove the selection set Favourites\?$'
+key Escape
+wait-log '^Remove Set Favourites cancelled$'
+focus-main
+wait-idle
+expect-no-log '^Deleted selection set'
+expect-undo-depth ${start} 2
 mark
 context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Find All in Browser'
 wait-log '^Found the 3 members of Favourites in the browser$'
@@ -230,7 +278,8 @@ expect-undo-depth ${start} 2
 
 # 5e. Clear Selection Set (mitcad#3102): the set emptied and kept, one undo
 # step; on the empty set Find All in Browser and Clear Selection Set are
-# disabled with their reason; Undo brings the members back.
+# disabled with their reason, Remove Set is not and removes the empty set
+# with no question (mitcad#3268); Undo of both brings the members back.
 mark
 context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Clear Selection Set'
 wait-log '^Cleared selection set Favourites$'
@@ -240,10 +289,23 @@ expect-model-bodies 2 7000
 expect-undo-depth ${start} 3
 mark
 context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'cancel'
-wait-log '^Context menu: Select \| Find All in Browser \| Add Selection \| Replace with Selection \| Clear Selection Set \| Rename Selection Set \| Delete Selection Set \| Collapse All$'
+wait-log '^Context menu: Select \| Find All in Browser \| Add Selection \| Replace with Selection \| Clear Selection Set \| Rename Selection Set \| Remove Set \| Collapse All$'
 expect-log '^Context menu disabled: Find All in Browser \| Clear Selection Set$'
 expect-log '^Clear Selection Set disabled: The set is empty$'
 wait-idle
+mark
+context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Remove Set'
+wait-log '^Deleted selection set Favourites$'
+wait-log '^Browser Selection Sets: none$'
+wait-idle
+expect-no-log '^Remove Set Favourites'
+expect-model-bodies 2 7000
+expect-undo-depth ${start} 4
+mark
+command edit.undo
+wait-log '^Undo: Delete [Ss]election [Ss]et Favourites$'
+wait-log '^Browser Selection Sets: Favourites \[\]$'
+expect-undo-depth ${start} 3
 mark
 command edit.undo
 wait-log '^Undo: Change Selection Set Favourites$'
@@ -259,6 +321,172 @@ wait-idle
 key Escape
 wait-idle
 expect-no-log '^Renamed '
+expect-undo-depth ${start} 2
+
+# 5g. The set's row while its menu is open (mitcad#3262): with Body1
+# selected (not a member), the menu's row is highlighted for the menu's
+# life and Body1 stays selected, dismissed or not; Add Selection adds Body1
+# to the set, Replace with Selection leaves Body1 alone in it; Undo of
+# each.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Timeline selected: F2$'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'cancel'
+wait-log '^Browser menu row: Root/Selection Sets/Favourites$'
+wait-log '^Browser menu row: none$'
+wait-idle
+expect-no-log '^Browser selected: |^Timeline selected: '
+mark
+context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Add Selection'
+wait-log '^Browser menu row: Root/Selection Sets/Favourites$'
+wait-log '^Browser menu row: none$'
+wait-log '^Selection set Favourites: 4 members$'
+wait-log '^Browser Selection Sets: Favourites \[Block, Sketch1, Extrude1, Body1\]$'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+command edit.undo
+wait-log '^Undo: Change Selection Set Favourites$'
+wait-log '^Browser Selection Sets: Favourites \[Block, Sketch1, Extrude1\]$'
+wait-idle
+expect-undo-depth ${start} 2
+# Body1 selected again (Block first: a second click on the selected row
+# would start a rename).
+mark
+click-logged '^Browser Root/Bodies/Block at '
+wait-log '^Timeline selected: F3$'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Timeline selected: F2$'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Selection Sets/Favourites at ' 'Replace with Selection'
+wait-log '^Browser menu row: none$'
+wait-log '^Selection set Favourites: 1 members$'
+wait-log '^Browser Selection Sets: Favourites \[Body1\]$'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+command edit.undo
+wait-log '^Undo: Change Selection Set Favourites$'
+wait-log '^Browser Selection Sets: Favourites \[Block, Sketch1, Extrude1\]$'
+wait-idle
+expect-undo-depth ${start} 2
+
+# 5h. The set's eye (mitcad#3263): Block and Sketch1 have light bulbs,
+# Extrude1 (a feature) has none. Body1 selected (no member; Block first:
+# a second click on the selected row would start a rename). Block hidden
+# by its own eye: the set's eye is off (mixed); a click on it shows every
+# member, one undo step, the selection as it was; another hides Block and
+# Sketch1, one undo step Hide Favourites; Undo of each brings the eye's
+# state back.
+mark
+click-logged '^Browser Root/Bodies/Block at '
+wait-log '^Timeline selected: F3$'
+wait-idle
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Timeline selected: F2$'
+wait-idle
+mark
+click-logged '^Browser eye Root/Bodies/Block at '
+wait-log '^Visibility Root/Bodies/Block: hidden$'
+wait-log '^Browser set eyes: Favourites off [01]/2$'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+click-logged '^Browser eye Root/Selection Sets/Favourites at '
+wait-log '^Eye click Root/Selection Sets/Favourites [(]press[)]$'
+wait-log '^Visibility Root/Selection Sets/Favourites: shown Block(, Sketch1)?$'
+wait-log '^Browser set eyes: Favourites on 2/2$'
+wait-idle
+expect-no-log '^Browser selected: |^Timeline selected: '
+expect-undo-depth ${start} 4
+mark
+click-logged '^Browser eye Root/Selection Sets/Favourites at '
+wait-log '^Visibility Root/Selection Sets/Favourites: hidden Block, Sketch1$'
+wait-log '^Browser set eyes: Favourites off 0/2$'
+wait-idle
+expect-no-log '^Browser selected: |^Timeline selected: '
+expect-model-bodies 2 7000
+expect-undo-depth ${start} 5
+mark
+command edit.undo
+wait-log '^Undo: Hide Favourites$'
+wait-log '^Browser set eyes: Favourites on 2/2$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Browser set eyes: Favourites off [01]/2$'
+wait-idle
+mark
+command edit.undo
+wait-log '^Browser set eyes: Favourites (on 2/2|off 1/2)$'
+wait-idle
+expect-undo-depth ${start} 2
+
+# 5i. Rows dragged onto the set's row (mitcad#3261, GitHub
+# mitcad/Mitcad#1003). Body1 (selected since 5h) dropped on Favourites: the
+# set's name in the drop's colour, Body1 linked after the members, one undo
+# step, Body1 stays where it is; Undo. Body1 and Block (a member already)
+# selected and dragged by Body1: Body1 alone is added; Undo. Sketch1 (a
+# member) dragged alone: refused with its reason, nothing changes. Body1
+# dragged onto the Selection Sets folder: refused.
+mark
+drag-logged '^Browser Root/Bodies/Body1 at ' '^Browser Root/Selection Sets/Favourites at '
+wait-log '^Browser drop aim onto Root/Selection Sets/Favourites: allowed$'
+wait-log '^Browser drop name Root/Selection Sets/Favourites: DropAllowed #'
+wait-log '^Browser drop: Body1 onto Root/Selection Sets/Favourites$'
+wait-log '^Dropped on selection set Favourites: body F2\.b0$'
+wait-log '^Selection set Favourites: 4 members$'
+wait-log '^Browser Selection Sets: Favourites \[Block, Sketch1, Extrude1, Body1\]$'
+wait-idle
+expect-no-log '^Moved |^Took '
+expect-model-bodies 2 7000
+expect-undo-depth ${start} 3
+mark
+command edit.undo
+wait-log '^Undo: Change Selection Set Favourites$'
+wait-log '^Browser Selection Sets: Favourites \[Block, Sketch1, Extrude1\]$'
+wait-idle
+expect-undo-depth ${start} 2
+# Body1 and Block: Body1 is selected; Ctrl adds Block.
+mark
+click-logged '^Browser Root/Bodies/Block at ' left ctrl
+wait-idle
+mark
+drag-logged '^Browser Root/Bodies/Body1 at ' '^Browser Root/Selection Sets/Favourites at '
+wait-log '^Browser drop: (Body1, Block|Block, Body1) onto Root/Selection Sets/Favourites$'
+wait-log '^Dropped on selection set Favourites: body F2\.b0$'
+wait-log '^Selection set Favourites: 4 members$'
+wait-log '^Browser Selection Sets: Favourites \[Block, Sketch1, Extrude1, Body1\]$'
+wait-idle
+expect-undo-depth ${start} 3
+mark
+command edit.undo
+wait-log '^Undo: Change Selection Set Favourites$'
+wait-log '^Browser Selection Sets: Favourites \[Block, Sketch1, Extrude1\]$'
+wait-idle
+expect-undo-depth ${start} 2
+# Sketch1, in the set already: refused, saying why.
+mark
+drag-logged '^Browser Root/Sketches/Sketch1 at ' '^Browser Root/Selection Sets/Favourites at '
+wait-log '^Browser drop aim onto Root/Selection Sets/Favourites: refused$'
+wait-log '^Browser drop name Root/Selection Sets/Favourites: DropRefused #'
+wait-log '^Browser drop note: The set has these items already$'
+wait-log '^Browser drop refused: Sketch1 onto Root/Selection Sets/Favourites$'
+wait-idle
+expect-no-log '^Dropped on selection set |^Selection set Favourites: '
+expect-undo-depth ${start} 2
+# Onto the Selection Sets folder: no set, refused.
+mark
+drag-logged '^Browser Root/Bodies/Body1 at ' '^Browser Root/Selection Sets at '
+wait-log '^Browser drop refused: Body1 onto Root/Selection Sets$'
+wait-idle
+expect-no-log '^Dropped on selection set |^Selection set Favourites: '
 expect-undo-depth ${start} 2
 
 # 6. The rename and the creation undone and redone; saved.

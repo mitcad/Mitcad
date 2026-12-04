@@ -798,6 +798,66 @@ pub(crate) fn external_files(
     out
 }
 
+/// The derives of the design `label` of `path` (timeline indices) made in a
+/// design being imported around it (mitcad#2966): one on the import's
+/// stack other than the design itself, found as its references are found.
+/// Their bodies are copies of that design's own parts, which it places
+/// itself (`mitcad_import::Options::context_derives`). None for the design
+/// opened.
+pub(crate) fn context_derives(
+    path: &str,
+    label: &str,
+    options: &TimelineOptions,
+    dump: &Dump,
+) -> Vec<i64> {
+    if options.stack.is_empty() {
+        return Vec::new();
+    }
+    let sources = mitcad_import::derive::item_sources(dump);
+    if sources.is_empty() {
+        return Vec::new();
+    }
+    let canonical = |file: &Path| {
+        std::fs::canonicalize(file)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| file.to_string_lossy().into_owned())
+    };
+    // A design is known by its file and, in a package, its label, as on
+    // the stack (where the references are planned).
+    let key = |file: &str, label: Option<&str>| format!("{file}!{}", label.unwrap_or(""));
+    let is_package = Path::new(path)
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("f3z"));
+    let own = key(&canonical(Path::new(path)), is_package.then_some(label));
+    let around: Vec<&String> = options.stack.iter().filter(|k| **k != own).collect();
+    if around.is_empty() {
+        return Vec::new();
+    }
+    let mut resolver = Resolver::new(
+        Path::new(path),
+        &options.references,
+        &options.reference_files,
+    );
+    let mut out = Vec::new();
+    for (index, source) in sources {
+        let found = resolver.resolve(&source.urn, source.guid.as_deref());
+        let Some(file) = found.file else {
+            continue;
+        };
+        let this = key(&canonical(&file), found.design.as_deref());
+        if around.contains(&&this) {
+            if mitcad_import::tracing() {
+                eprintln!(
+                    "import: item {index}: a derive made in {this}, which is being imported \
+                     around it"
+                );
+            }
+            out.push(index);
+        }
+    }
+    out
+}
+
 /// The labels of the designs of the package `path` that are being imported
 /// (`label` and those on the import's `stack`): not taken for a document
 /// by the GUIDs their manifests list (mitcad#229).

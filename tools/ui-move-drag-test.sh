@@ -258,9 +258,10 @@ only_placed() {
 # Pegs: one body with many curved faces, in the component Pegs: a plate
 # (Sketch F5, extruded 4 mm: F6.b0) with 8 x 8 pegs 8 mm across, 12 mm
 # apart (Sketch F7, extruded 30 mm and joined to the plate: F8). One body
-# keeps the browser short enough to stay unfolded, so the rows the test
-# clicks stay where they were logged. A circle takes two ids (its centre
-# point too), so the k-th circle's region is r{c(2k-1)}.
+# keeps the browser short; the rows the test clicks are made the same
+# however it opens by Collapse All and the Bodies folder opened (below). A
+# circle takes two ids (its centre point too), so the k-th circle's region
+# is r{c(2k-1)}.
 PEG_CIRCLES="" PEG_PROFILES=""
 for ((i = 0; i < 8; i++)); do
   for ((j = 0; j < 8; j++)); do
@@ -300,6 +301,19 @@ ui_start_app --open "$FILE"
 ui_step "fit (F6)"                       ui_key F6
 ui_expect_log "Browser Root/Bodies/Body1 at" "the browser lists Body1"
 ui_expect_log "Browser Root/Component1:1 at" "and Component1:1"
+# The Browser opens folded or expanded as its height takes the rows: each
+# component's own Origin folder (mitcad#3322) made this design's rows too
+# many for the test screen. So the same rows either way: folded by
+# Collapse All, then the root's Bodies folder opened for Body1's row.
+ui_expect_log "Browser opened " "the Browser laid out the design's rows"
+ui_mark
+ui_step "right-click the root's row"     ui_click_logged "Browser Root" 3
+ui_step "choose Collapse All"            ui_menu_choose "Collapse All"
+ui_expect_new "Browser collapsed all" "the Browser folded"
+ui_mark
+ui_step "open the root's Bodies"         ui_click_logged "Browser arrow Root/Bodies"
+ui_expect_new "Browser Root/Bodies/Body1 at" "Body1's row in sight"
+ui_wait_idle
 
 echo "=== Body1's X arrow"
 ui_mark

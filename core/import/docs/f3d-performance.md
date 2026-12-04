@@ -1056,3 +1056,86 @@ Not run side by side: the deeper levels (a document's documents), and
 the import's memory guard measures the whole process, so documents
 imported together leave less memory to each (an item that would run low
 takes the file's bodies, as before, and says so).
+
+## The reported package's slowest steps (mitcad#2966)
+
+The same package imported in the import lab with the import's own trace
+(`MITCAD_IMPORT_TRACE`, each item's time and `item document:` line, the
+report's `references[].seconds`), one thread (`--threads 1`, so that each
+time is the step's own): 535 s, every document's items parametric or
+items without geometry, no fallback. The documents: the shell 170 s (its
+base 123 s), the sensor plate 58 s, the motor 44 s, the blade assembly
+44 s, the electronics stack 16 s, the lower blade 14 s. No profiler was
+needed: the trace names each step's parts.
+
+| | document / item | time (wall, CPU) | why |
+|---|---|---|---|
+| 1 | base / Mirror2 | 38.7 s, 31.3 s | tried first from the state before the 32 operations it made; its mirrors of features fail (a joined mirror of features is refused, the other builds an invalid shape: 2.9 and 3.0 s); then 8 other definitions of two earlier cuts it mirrors are tried, each by editing the cut, which evaluates every feature after it again (2.3 to 4.3 s each, 26.7 s together), and all 8 change the bodies. From the state right before it, the mirror of the body matches in 2 s |
+| 2 | base / PathPattern1 | 25.1 s, 13.6 s | the read definition copies every element of the inner pattern along the path (7.9 s; the file copies its second element only, mitcad#2710), then the guess of that element alone matches (5.4 s); both are OCCT cuts of each copy in a body of 819 faces |
+| 3 | base / Extrude22 | 11.4 s, 5.4 s, skipped | an extrusion that repeats an earlier cut and changes nothing in the file (mitcad#2711): its translation builds 16 history states' bodies (4.6 s) for the faces its extent may end at, then about 20 definitions fail at 0.2 to 0.5 s each (each cuts nothing) |
+| 4 | base / Fillet5 | 9.8 s, 8.5 s | OCCT's rounding of its edges on a body of about 800 faces: the edges at once (3.4 s) and set by set (2.9 s) give corner faces 0.37 mm off the file's; the third definition, the same edges in another order, agrees |
+| 5 | sensor plate / PCBHole3 | 7.6 s, skipped | one of 12 holes of the board (3.0 to 3.9 s each, 47 s together) that the file's history shows changing nothing beyond 6.5e-5 mm (the board's body already has the hole): the hole evaluated on the board of 2 626 faces (1.2 s, it cuts nothing), the file's state built (0.9 s), the material the next state removes searched (0.5 s, none), the states compared (0.2 s); this one also again on the file's exact state |
+
+Fixed (1 and 5), and what a fix of the others needs (none of them is a
+change of the import's outcome):
+
+1. **Fixed.** An extrusion's other definition, tried for a later mirror
+   or pattern of it (`Importer::with_other_profiles`), is first evaluated
+   with the timeline marker just after the extrusion
+   (`Importer::changes_own_bodies`): only the extrusion is evaluated again,
+   the features before it come from the cached results, and its solids
+   there are compared with those of its current definition. One that
+   changes them is not edited in (the features after it are not
+   evaluated); the document is left as it was by undoing the two steps,
+   the features after it again from the cache. On the package the 8
+   alternatives took 2.7 s instead of 26.7 s (each 0.25 to 0.45 s), all 8
+   still changing the extrusions' bodies; Mirror2 17.8 s of the wall clock
+   (14.3 s CPU) instead of 38.7 s (31.3 s), on another run 10.4 s. Test:
+   `core.import` (`a_pattern_gets_the_extrusion_profiles_it_copies`, a
+   variant with a feature between the extrusion and the pattern).
+2. The record of which element of the inner pattern a pattern along a
+   path copies (not decoded): with it the definition that matches is the
+   read one and comes first. With four threads the two definitions are
+   evaluated side by side (11 to 13 s of the wall clock).
+3. The file's flag of an operation that failed (not decoded): an item the
+   history shows unchanged can still be parametric when a definition
+   changes the bodies within the geometric tolerance (mitcad#343), so the
+   history alone cannot skip its definitions.
+4. The order OCCT blends the corners in is the edges' order; the order
+   that gives the file's corners is not decoded, so the definitions are
+   tried as ranked.
+5. **Fixed for the holes in the board's openings.** Before its
+   definitions, a simple hole of a decoded depth is checked against the
+   bodies of its start face's component (`empty_holes.rs`): points along
+   its axis, both ways from where it starts as far as its depth and tip
+   reach, each outside the body and no face nearer than the radius whose
+   ball covers the hole's slice about the point, less a micrometre at the
+   wall (`ALLOWANCE`; the points are as close as that needs). The balls
+   then hold the hole but that skin, so it meets no material; where the
+   file's history also shows no change by it beyond the geometric
+   tolerance (`change_within_tolerance`), it is skipped with the note it
+   had after its definitions failed, none of them evaluated and no
+   material searched for. The board's openings there are the holes' own
+   size, their walls a tenth of a micrometre from the holes' (0.3249 of
+   0.325 mm) and not cylindrical faces, so a test of round bores did not
+   find them. The distances come from the kernel's index of the board's
+   faces, made once and kept with its shape. On the package 8 of the 12
+   holes took 10.1 s instead of 24.4 s (0.45 to 1.44 s each instead of
+   3.0 to 3.4 s), the sensor plate's document 50.2 s instead of 58.0 s;
+   the other 4 have the board's material on their axis on one side (the
+   check goes both ways, as the direction a flipped hole is drilled in is
+   not settled) and take their definitions as before. Tests:
+   `core.import-replay` (`empty_holes::tests`: the points and the radius
+   they need, the empty balls, the holes decoded).
+
+The derived copies of the assembly's parts are hidden after the replay
+([f3d-components.md](f3d-components.md), *Derives made in the design
+around a document*), which costs no measurable time.
+
+With both fixes, one thread: 527 s (535 s before; the nodes' load
+changes such totals by tens of seconds: with the first fix alone, 495 s);
+the base document 93.4 s instead of 123.2 s, the shell 126.7 s instead of
+170.0 s. Four threads: 388 s beside a one-thread run on the nodes, 283 s
+with the first fix alone (307 s before). The outcome is the same in each:
+94 items of the top design, 44 parametric, 50 without geometry, no
+fallback in any document.

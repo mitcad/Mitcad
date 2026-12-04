@@ -15,7 +15,9 @@
 #   4b. Units Imperial: the same values in imperial units, the rows kept;
 #      the design's units (metric) again.
 #   5. One body selected: its groups, More collapsed; opened, it stays open
-#      the next time; Units Imperial shows its values in imperial units.
+#      the next time; Units Imperial shows its values in imperial units;
+#      Decimals 2 shows its mass, volume and area with two decimals, and
+#      the design keeps it for the next time (mitcad#3189).
 wait-idle
 window-resize 1280 860
 focus-main
@@ -32,6 +34,7 @@ mark
 command inspect.properties
 wait-log '^Properties summary: Bodies 4, Mass 0[.]193 kg, Bodies without material 1, Volume 47 cm3, Center of Mass [(][-0-9.]+, [-0-9.]+, [-0-9.]+[)] mm, Bounding Box 100 x 80 x 30 mm$' 30
 expect-log '^Properties units: Design [(]Metric[)]$'
+expect-log '^Properties decimals: Automatic$'
 expect-log '^Properties row 1: 1 [|] Body1 [|] Aluminum [|] 0[.]06[78] kg [|] 25 cm3 [|] 100 x 50 x 5 mm$'
 expect-log '^Properties row 2: 2 [|] Body2, Body3 [|] Steel [|] 0[.]063 kg [|] 8 cm3 [|] 20 . 20 . 20 mm?$'
 expect-log '^Properties row 3: 1 [|] Body4 [|] No material [|]  [|] 6 cm3 [|] 10 x 20 x 30 mm$'
@@ -111,6 +114,25 @@ screenshot '${MITCAD_TEST_WORK}/properties-window-one.png'
 mark
 invoke-widget propertiesUnits setCurrentText 'Imperial'
 wait-log '^Properties body: Body1: Physical: Material Aluminum, Density 0[.]09[0-9]+ lb/in3, .*Mass 0[.]1[45][0-9] lb, Volume 1[.]526 in3, Area 17[.]825 in2; Place and size: Center of Mass [(]1[.]9685, 0[.]9843, 0[.]0984[)] in, Bounding Box 3[.]937 x 1[.]9685 x 0[.]1969 in; More [(]open[)]: Principal Moments [0-9.]+, [0-9.]+, [0-9.]+ lb in2, Faces / Edges / Vertices 6 / 12 / 8$' 30
+# Decimals (mitcad#3189): the design's, Automatic at first; 2 shows the
+# mass, volume and area with exactly two in the unit shown (density,
+# place and moments keep theirs), and the design keeps it: the window
+# opens with it again, in the design's units.
+mark
+invoke-widget propertiesDecimals setCurrentText '2'
+wait-log '^Properties decimals: 2$' 30
+wait-log '^Properties body: Body1: Physical: Material Aluminum, Density 0[.]09[0-9]+ lb/in3, .*Mass 0[.]15 lb, Volume 1[.]53 in3, Area 17[.]83 in2; Place and size: Center of Mass [(]1[.]9685, 0[.]9843, 0[.]0984[)] in, ' 30
+key Escape
+expect-dialog-gone '^Properties$'
+focus-main
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+expect-selection 1 0
+mark
+command inspect.properties
+wait-log '^Properties decimals: 2$' 30
+wait-log '^Properties body: Body1: Physical: Material Aluminum, Density 2[.]7 g/cm3, .*Mass 0[.]07 kg, Volume 25[.]00 cm3, Area 115[.]00 cm2; Place and size: Center of Mass [(]50, 25, 2[.]5[)] mm, ' 30
+focus-dialog '^Properties$'
 key Escape
 expect-dialog-gone '^Properties$'
 focus-main

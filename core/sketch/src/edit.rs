@@ -203,8 +203,9 @@ pub struct SketchEdit<'a> {
     /// finishing takes it instead of solving that definition again.
     pub(crate) dragged: Option<Box<(SketchDef, Parameters, Solved)>>,
     /// What the edit does, as a refusal for a conflict names it ("the
-    /// fillet", mitcad#1566); "the change" unless the command says.
-    pub change: String,
+    /// fillet", mitcad#1566; a whole message for each, mitcad#3159);
+    /// [`conflict::Change::Other`] unless the command says.
+    pub change: conflict::Change,
     /// The constraints and dimensions there before that the edit changes
     /// (a new value, activated): a refusal counts them as the change, not
     /// as what blocks it (mitcad#1566).
@@ -233,7 +234,7 @@ impl<'a> SketchEdit<'a> {
             report: EditReport::default(),
             solve: true,
             dragged: None,
-            change: "the change".to_owned(),
+            change: conflict::Change::Other,
             changing: Vec::new(),
         }
     }
@@ -324,7 +325,7 @@ impl<'a> SketchEdit<'a> {
         };
         let own = self.add_point(at);
         self.add_constraint(ConstraintKind::Coincident {
-            point: own,
+            point: Ref::Point(own),
             entity: Ref::Point(id),
         });
         own
@@ -473,10 +474,10 @@ impl<'a> SketchEdit<'a> {
             dimensions: &inputs,
             bindings: &[],
         };
-        let fixed = conflict::fixed_words(&words, &items);
+        let fixed = conflict::fixed(&words, &items);
         format!(
             "{}{}",
-            conflict::blocked(&words, &blockers, &self.change, fixed),
+            conflict::blocked(&words, &blockers, self.change, fixed),
             conflict::trailer(&blockers)
         )
     }
@@ -643,11 +644,7 @@ impl<'a> SketchEdit<'a> {
             Err(error) => return Err(self.refusal(&error, true)),
         };
         if now.implied_in_full(before) {
-            return Err(format!(
-                "{} would over-constrain the sketch: it takes no freedom away, the others \
-                 already fix all it constrains (a dimension can be added as driven)",
-                self.change
-            ));
+            return Err(conflict::implied(self.change));
         }
         Ok(())
     }
@@ -845,6 +842,9 @@ impl<'a> SketchEdit<'a> {
         }
         // Block instances keep their shape (mitcad#2110).
         self.check_blocks()?;
+        // An offset whose other side went is an offset to one side
+        // (mitcad#3215).
+        self.unpair_gone();
         // Equation curves where their formulas put them with the values
         // now, those that are no longer fit point splines without their
         // formulas (mitcad#2237); what the evaluation warns of it tells.

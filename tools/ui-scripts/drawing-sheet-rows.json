@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-sheet-rows.mitcad-ui (mitcad#3129): a 40 x 30 x 20 block, Drawing1 (D1, A3) with two sheets, and Drawing2 (D2, A3, the ISO template) with three sheets, the third holding a top view (view 1). Drawing1 is listed first, its sheets folded while Drawing2 is open, so that every sheet row the script uses is in sight in the Docked layout's Drawings dock."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}], "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_sheet", "drawing": "D1"},
+  {"cmd": "add_drawing", "size": "A3", "template": "iso"},
+  {"cmd": "add_drawing_sheet", "drawing": "D2"},
+  {"cmd": "add_drawing_sheet", "drawing": "D2"},
+  {"cmd": "add_drawing_view", "drawing": "D2", "sheet": 2, "type": "base", "direction": "top", "at": [150, 150], "scale": "1:1"}
+]

@@ -3,6 +3,7 @@
 #include "MainWindow.hpp"
 #include "framework/AppSettings.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/Dialogs.hpp"
 #include "framework/DockState.hpp"
 #include "framework/InterfaceSize.hpp"
 #include "framework/ShutdownSteps.hpp"
@@ -349,6 +350,10 @@ void WindowManager::windowClosed(MainWindow* window) {
     else ++it;
   }
   if (!found) return;
+  // Its open menu (the 3D View's, a sketch tool's) closes with it, and the
+  // window, whose destruction may run in that menu's own event loop, no
+  // longer owns it (mitcad#3341).
+  releaseMenusOf(window, QStringLiteral("its design closed"), true);
   const bool wasActive = m_active == window;
   if (wasActive) m_active.clear();
   // The window that closes has the last place (mitcad#1710); Quit kept the

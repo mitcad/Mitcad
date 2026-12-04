@@ -153,12 +153,21 @@ const MessageEntry* MessageLog::shownError(const QString& prefix) const {
   return shownEntry;
 }
 
+bool MessageLog::leavesStub(const MessageEntry& entry) {
+  // A routine notice frees the band's row when it goes (mitcad#3203); a
+  // problem, or a message that came with a button, leaves its stub.
+  return isProblem(entry.level) || !entry.action.isEmpty();
+}
+
 MessageLog::Shown MessageLog::shown() const {
   if (m_full) {
     return Shown::Full;
   }
-  // A stub of an error put right is no stub (mitcad#2181).
-  return m_entries.empty() || m_cleared || m_entries.front().resolved ? Shown::None : Shown::Stub;
+  // A stub of an error put right is no stub (mitcad#2181), nor one of a
+  // routine notice (mitcad#3203).
+  return m_entries.empty() || m_cleared || m_entries.front().resolved || !leavesStub(m_entries.front())
+             ? Shown::None
+             : Shown::Stub;
 }
 
 } // namespace mitcad

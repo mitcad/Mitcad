@@ -1,0 +1,220 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Bodies whose feature, taken away with BRepAlgoAPI_Defeaturing, had crossed
+the seam of a cylinder or cone: the merge of the rim's pieces keeps the
+rim's circle, and the draft places a vertex that splits the seam at its
+height (mitcad#3115).
+
+1. ShapeUpgrade_UnifySameDomain::MergeSubSeq merges a chain of edges on one
+circle. Where the chain closes and its first edge does not start at the
+circle's parameter 0, it built the merged edge's circle with GC_MakeCircle
+through the first edge's start, middle and end. Where that edge is short,
+the three points lie almost on a line and the circle through them is far
+from the edges' own: a first edge of 1e-5 on a circle of radius 20 gave a
+merged edge whose p-curves needed a tolerance of 0.23 (and its vertex the
+same). Now, where that circle leaves an edge of the chain (its ends or
+middle) by more than the edge's tolerance, the merged edge lies on the
+edges' own circle instead, turned about its axis so that it starts at the
+first edge's start and runs the way the chain runs (the axis reversed for
+a reversed first edge). Where the three points' circle holds every edge
+within its tolerance, it is kept as before (putting every closed chain on
+the exact circle moved an Offset Face result on a reported design by 4e-6
+of its volume).
+
+The case: a cylinder of radius 20 by 60 joined with a 4.8 mm square pad,
+4.8 high, on its top, turned 45 degrees, whose corner is 1e-5 past the top
+rim at the cylinder's seam; the pad's faces taken away with
+BRepAlgoAPI_Defeaturing. Its last step (SimplifyResult, this merge) joins
+the rim's pieces (the long arc and the two arcs of 1e-5 either side of the
+seam vertex, where the pad's corner was) into one closed edge starting at
+the seam: the body's tolerance went from 1e-7 to 0.229, and cutting the
+plain cylinder out of the pad's body then gave the whole body instead of
+the pad. With the patch the plain body keeps 1e-7 and the cut gives the
+pad (110.592 mm3); the same for a cone frustum with a 0.12 pad 1e-6 past
+its rim and three holes in its top.
+
+2. Draft_Modification::Perform places a vertex for which no edge of
+another face gives a curve to cut (Choose fails: a vertex that only joins
+two pieces of one edge) at the nearest point of the edge's new curve. On
+an edge the draft tilts, that point lies along the curve from the
+vertex's height: a cone frustum (1000 to 400 by 2000) whose blind hole of
+96 broke out 1e-5 past its top rim at the seam, the hole taken away
+(Defeaturing keeps the input's vertex where the hole's wall met the seam,
+3.3e-5 below the rim) and the side drafted 3 degrees about the bottom:
+that vertex went 26 mm past the rim's own vertex on the tilted seam, the
+piece between them ran backwards, and the draft failed ("Impossible edge
+recomputation"). The draft keeps each point's height along the pull
+direction: where every face was added with one pull direction and the
+edge's new curve crosses the plane through the vertex square to it at a
+point, the vertex goes there; else to the nearest point as before. With
+the patch the cone drafts valid, of the drafted frustum's volume.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+index 75b31086..10cbd5c2 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.cxx
+@@ -129,7 +129,8 @@ void Draft_Modification::Clear()
+   myVMap.Clear();
+   myEFMap.Clear();
+   badShape.Nullify();
+-  errStat = Draft_NoError;
++  errStat     = Draft_NoError;
++  myPullState = 0;
+ }
+ 
+ //=================================================================================================
+@@ -158,6 +159,15 @@ bool Draft_Modification::Add(const TopoDS_Face& F,
+   {
+     Clear();
+   }
++  if (myPullState == 0)
++  {
++    myPull      = Direction;
++    myPullState = 1;
++  }
++  else if (myPullState == 1 && !myPull.IsEqual(Direction, Precision::Angular()))
++  {
++    myPullState = 2;
++  }
+   curFace = F;
+   return InternalAdd(F, Direction, Angle, NeutralPlane, Flag);
+ }
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.hxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.hxx
+index 87bfbf27..cef277fa 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.hxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification.hxx
+@@ -34,7 +34,7 @@
+ #include <BRepTools_Modification.hxx>
+ #include <GeomAbs_Shape.hxx>
+ #include <TopAbs_Orientation.hxx>
+-class gp_Dir;
++#include <gp_Dir.hxx>
+ class gp_Pln;
+ class Geom_Surface;
+ class TopLoc_Location;
+@@ -213,6 +213,10 @@ private:
+   NCollection_List<TopoDS_Shape>                                                       conneF;
+   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+     myEFMap;
++  // mitcad#3115: the pull direction the faces were added with, where they
++  // were all added with one (myPullState 1; 0: none added yet, 2: several).
++  gp_Dir myPull;
++  int    myPullState = 0;
+ };
+ 
+ #endif // _Draft_Modification_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+index c2e76772..494046ff 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+@@ -49,6 +49,7 @@
+ #include <Geom_SurfaceOfLinearExtrusion.hxx>
+ #include <Geom_TrimmedCurve.hxx>
+ #include <GeomAdaptor_Surface.hxx>
++#include <GeomAPI_IntCS.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
+ #include <GeomConvert_CompCurveToBSplineCurve.hxx>
+@@ -1648,6 +1649,35 @@ void Draft_Modification::Perform()
+           GeomAPI_ProjectPointOnCurve Projector(vtori, Einf1.Geometry()); // patch
+           pvt = Projector.NearestPoint();
+ 
++          // mitcad#3115: the draft keeps each point's height along the pull
++          // direction. A vertex that only joins two pieces of one edge (a
++          // seam split where a feature taken away had crossed it) goes where
++          // the edge's new curve crosses the plane through it square to the
++          // pull direction. The curve's nearest point lies along the tilted
++          // curve from there: on a seam 3e-5 below the top rim of a cone
++          // drafted 3 degrees, 26 mm past the rim's own vertex, and the
++          // short piece between them ran backwards.
++          bool isLevel = false;
++          if (myPullState == 1)
++          {
++            occ::handle<Geom_Plane> aLevel = new Geom_Plane(vtori, myPull);
++            GeomAPI_IntCS           anInter(Einf1.Geometry(), aLevel);
++            if (anInter.IsDone() && anInter.NbSegments() == 0)
++            {
++              double aBest = RealLast();
++              for (int k = 1; k <= anInter.NbPoints(); ++k)
++              {
++                const double aDist = anInter.Point(k).SquareDistance(vtori);
++                if (aDist < aBest)
++                {
++                  aBest   = aDist;
++                  pvt     = anInter.Point(k);
++                  isLevel = true;
++                }
++              }
++            }
++          }
++
+ #ifdef OCCT_DEBUG
+           static int VertexRecomp = 1;
+           if (VertexRecomp != 0)
+@@ -1677,7 +1707,7 @@ void Draft_Modification::Perform()
+             }
+ #endif
+ 
+-            if (opvt.SquareDistance(vtori) < dion)
++            if (!isLevel && opvt.SquareDistance(vtori) < dion)
+             {
+               pvt = opvt;
+             }
+diff --git a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+index c4e4a8e9..131639b9 100644
+--- a/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
++++ b/src/ModelingAlgorithms/TKShHealing/ShapeUpgrade/ShapeUpgrade_UnifySameDomain.cxx
+@@ -2790,13 +2790,48 @@ bool ShapeUpgrade_UnifySameDomain::MergeSubSeq(
+       else
+       {
+         GC_MakeCircle MC1(adef.Value(FP), adef.Value((FP + LP) * 0.5), adef.Value(LP));
+-        if (MC1.IsDone())
++        if (!MC1.IsDone())
+         {
+-          Cir1 = MC1.Value();
++          return false;
+         }
+-        else
++        Cir1 = MC1.Value();
++        // mitcad#3115: the circle through three points of the first edge
++        // alone is far from the chain where that edge is short (a 1e-5 arc
++        // on a radius of 20 at a seam gave a circle 0.23 off the others).
++        // Where it leaves an edge of the chain by more than that edge's
++        // tolerance, the chain's circle is the edges' own, turned about its
++        // axis to start at the first edge's start and run the way the chain
++        // runs (the axis reversed for a reversed first edge).
++        const gp_Circ aThrough = Cir1->Circ();
++        bool          isOff    = false;
++        for (int k = 1; k <= theChain.Length() && !isOff; ++k)
+         {
+-          return false;
++          const TopoDS_Edge&      anEdge = TopoDS::Edge(theChain.Value(k));
++          const BRepAdaptor_Curve aCurve(anEdge);
++          const double aTol = std::max(BRep_Tool::Tolerance(anEdge), Precision::Confusion());
++          for (const double t : {0.0, 0.5, 1.0})
++          {
++            const double aPar =
++              aCurve.FirstParameter() + t * (aCurve.LastParameter() - aCurve.FirstParameter());
++            if (aThrough.Distance(aCurve.Value(aPar)) > aTol)
++            {
++              isOff = true;
++              break;
++            }
++          }
++        }
++        if (isOff)
++        {
++          const gp_Circ aCirc  = Cir->Circ();
++          const gp_Dir  anAxis = aCirc.Axis().Direction();
++          gp_Vec        aRadial(aCirc.Location(), adef.Value(FP));
++          aRadial -= gp_Vec(anAxis) * aRadial.Dot(gp_Vec(anAxis));
++          if (aRadial.Magnitude() <= gp::Resolution())
++          {
++            return false;
++          }
++          const gp_Dir aMain = FE.Orientation() == TopAbs_REVERSED ? anAxis.Reversed() : anAxis;
++          Cir1 = new Geom_Circle(gp_Ax2(aCirc.Location(), aMain, gp_Dir(aRadial)), aCirc.Radius());
+         }
+         B.MakeEdge(E, Cir1, Precision::Confusion());
+         B.Add(E, V[0]);

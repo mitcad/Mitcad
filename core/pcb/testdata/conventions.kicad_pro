@@ -1,0 +1,10 @@
+{
+  "meta": {
+    "filename": "conventions.kicad_pro",
+    "version": 3
+  },
+  "text_variables": {
+    "PROJECT_ONLY": "P7",
+    "REVISION": "Z"
+  }
+}

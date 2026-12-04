@@ -3033,6 +3033,131 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         Ok(vec![copy_in_place(&bodies)])
     }
 
+    /// The stored bodies (`blob#record`) of the bodies a cut and paste
+    /// cuts in the component the item is in (mitcad#3318): Some only for a
+    /// cut (`Cut…`) whose bodies are all found there, each with its body
+    /// record.
+    fn in_place_cut_records(&self, item: &TimelineItem) -> Option<Vec<String>> {
+        if item.object_type() != Some("CopyPasteBodies")
+            || !item
+                .f3d
+                .as_ref()
+                .and_then(|f| f.base_name.as_deref())
+                .is_some_and(|n| n.starts_with("Cut"))
+        {
+            return None;
+        }
+        let sources = references(detail_map(item).get("sourceBody"));
+        if sources.is_empty() {
+            return None;
+        }
+        sources
+            .iter()
+            .map(|r| {
+                let body = self.body_of(r)?;
+                if self.doc.body_component(body) != Some(self.component) {
+                    return None;
+                }
+                match r {
+                    Reference::Body(fp) => self.record_source(fp),
+                    _ => None,
+                }
+            })
+            .collect()
+    }
+
+    /// A cut pasted into the component it was cut from whose cut bodies
+    /// the file's design no longer holds (mitcad#3318): the history keeps
+    /// each body and adds its copy in the item's state, but the stored
+    /// design (or the body's record, taken out) holds only the copy. Each
+    /// cut body's stored body leaves the states from the item's on
+    /// ([`crate::history::Oracle::retire`]), as a removal's does, so that
+    /// the item (the copy with the bodies cut taken out,
+    /// [`Importer::cut_paste_command`]) and the items after it are checked
+    /// without it. Nothing where any of it does not hold: the item's state
+    /// holds each cut body by its record and a body more than the replay
+    /// for each (its copy), and the stored design does not keep it.
+    pub(crate) fn retire_cut_source(&mut self, index: i64, item: &TimelineItem) {
+        if !self.oracle.enabled {
+            return;
+        }
+        let Some(records) = self.in_place_cut_records(item) else {
+            return;
+        };
+        let Some(state) = self.oracle.item_state(index) else {
+            return;
+        };
+        let kernel = self.doc.kernel();
+        let Ok(stored) = self.oracle.state(kernel, state).map(<[_]>::to_vec) else {
+            return;
+        };
+        let mut ids = Vec::new();
+        for record in &records {
+            let Some(id) = stored
+                .iter()
+                .find(|(b, _)| crate::stored_record(&b.source) == record)
+                .and_then(|(b, _)| b.id)
+            else {
+                return;
+            };
+            ids.push(id);
+        }
+        // The body and its copy: the state holds a body more than the
+        // replay for each body cut (the copy's own measures are checked
+        // against the state with the item).
+        if stored.len() != self.current_bodies().len() + ids.len() {
+            return;
+        }
+        let Ok(finals) = self.oracle.final_bodies() else {
+            return;
+        };
+        let kept = |record: &str| {
+            self.kept_in_design(record)
+                && finals
+                    .iter()
+                    .any(|b| crate::stored_record(&b.source) == record)
+        };
+        if records.iter().any(|r| kept(r)) {
+            return;
+        }
+        if crate::tracing() {
+            eprintln!(
+                "import: {}: the bodies cut leave the design; left out from state {state}",
+                crate::item_name(item)
+            );
+        }
+        self.oracle.retire(state, &ids);
+    }
+
+    /// Whether the stored bodies of `records` are in the state the replay
+    /// stands for and left the state of item `index`
+    /// ([`Importer::retire_cut_source`]).
+    fn cut_source_retired(&mut self, index: i64, records: &[String]) -> bool {
+        let (Some(state), Some(cursor)) = (self.oracle.item_state(index), self.oracle.cursor)
+        else {
+            return false;
+        };
+        if cursor >= state {
+            return false;
+        }
+        let kernel = self.doc.kernel();
+        let mut sources = |q: usize| -> Option<Vec<String>> {
+            let bodies = self.oracle.state(kernel, q).ok()?;
+            Some(
+                bodies
+                    .iter()
+                    .map(|(b, _)| crate::stored_record(&b.source).to_owned())
+                    .collect(),
+            )
+        };
+        let (Some(before), Some(after)) = (sources(cursor), sources(state)) else {
+            return false;
+        };
+        records
+            .iter()
+            .all(|r| before.contains(r) && !after.contains(r))
+    }
+
     /// The Move to Component commands of a cut and paste: the bodies cut
     /// (all of one component) go into the component the item is in, an
     /// existing one placed once like the source. Where the features cannot
@@ -3074,6 +3199,22 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         // the bodies as they are, the copy, which the usual route checks
         // against it.
         if source == destination {
+            // The file's design no longer holds the bodies cut, though its
+            // history keeps them (mitcad#3318): their stored bodies left
+            // the states from the item's on ([`Importer::retire_cut_source`]),
+            // and the item is the copy with the bodies cut taken out.
+            if let Some(index) = item.index
+                && let Some(records) = self.in_place_cut_records(item)
+                && self.cut_source_retired(index, &records)
+            {
+                let mut cut = copy_in_place(&bodies).with_note(
+                    "pasted into the component it was cut from: the copy stays and the body cut \
+                     leaves the design, as the file's design has it (its history keeps the body)",
+                );
+                cut.defs.push(json!({"type": "remove_body",
+                    "bodies": bodies.iter().map(ToString::to_string).collect::<Vec<_>>()}));
+                return Ok(vec![cut]);
+            }
             if item.index.is_some_and(|i| !self.state_is_current(i)) {
                 let copy = copy_in_place(&bodies).with_note(
                     "pasted into the component it was cut from: the file's history keeps the \

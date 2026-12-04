@@ -32,7 +32,10 @@ QStringList idsOf(const QVariant& value) {
 
 QString NavigationBarPins::settingsKey() { return QStringLiteral("navigationBarPins"); }
 
-QStringList NavigationBarPins::defaults() { return {QStringLiteral("solid.parameters")}; }
+// Edit Parameters (mitcad#1582) and View › Turntable after it (mitcad#3249).
+QStringList NavigationBarPins::defaults() {
+  return {QStringLiteral("solid.parameters"), QStringLiteral("view.turntable")};
+}
 
 NavigationBarPins NavigationBarPins::load(const Resolve& resolve) {
   NavigationBarPins pins;

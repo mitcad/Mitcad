@@ -2143,10 +2143,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     ) -> Option<(Value, Value, SketchFrame, String)> {
         let target = self.sketch_target()?;
         let into = inverse(&self.doc.path_transform(&target));
-        let mut planes: HashMap<BodyUid, Vec<(FaceName, mitcad_model::Plane)>> = HashMap::new();
-        for (body, face, plane) in refs::planar_faces(self.doc) {
-            planes.entry(body).or_default().push((face, plane));
-        }
+        // Each body's planar faces, those of the copies of other documents
+        // too: the body view leaves those out while the design is replayed,
+        // and a sketch on a face of one came in on a fixed plane
+        // (mitcad#3120).
+        let mut planes: HashMap<BodyUid, mitcad_import_base::planes::Planes> = HashMap::new();
         let mut candidates = Vec::new();
         let sources = self.derive_sources();
         for instance in self.doc.instances() {
@@ -2155,11 +2156,14 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             {
                 continue;
             }
-            let Some(faces) = planes.get(&instance.body) else {
-                continue;
-            };
+            let faces = planes
+                .entry(instance.body)
+                .or_insert_with(|| {
+                    mitcad_import_base::planes::body_planar_faces(self.doc, instance.body)
+                })
+                .clone();
             let t = into.after(&instance.transform);
-            for (face, plane) in faces {
+            for (face, plane) in faces.iter() {
                 let (origin, normal) = (t.apply_point(plane.origin), t.apply_vector(plane.normal));
                 if geom::coplanar(frame, origin, normal, IN_PLANE) {
                     candidates.push(FaceCandidate {

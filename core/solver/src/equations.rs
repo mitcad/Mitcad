@@ -212,6 +212,18 @@ pub(crate) enum EqKind {
         l1: P,
         l2: P,
     },
+    /// `unit(E'(t)) . unit(l2 - l1) * scale` for the ellipse as in
+    /// [`EqKind::DirEllipse`]: a circular arc's radius from its centre `l1`
+    /// to the join `l2` across the elliptical arc's tangent there, the arc
+    /// tangent to it (mitcad#3233).
+    DirEllipsePerp {
+        c: P,
+        a: P,
+        b: usize,
+        t: usize,
+        l1: P,
+        l2: P,
+    },
     /// `|a2 - a1| - |b2 - b1|`
     EqualLength { a1: P, a2: P, b1: P, b2: P },
     /// `r_a - r_b`
@@ -234,6 +246,9 @@ pub(crate) enum EqKind {
     ArcMid { m: P, c: P, s: P, e: P, axis: usize },
     /// Arc length minus `value`.
     ArcLen { c: P, s: P, e: P },
+    /// The arc's sweep (counter-clockwise from `s` to `e`) minus `value`,
+    /// wrapped, times `scale` (mitcad#3389).
+    ArcSweep { c: P, s: P, e: P },
     /// Midpoint of `p q` on the line `a b`.
     SymMid { p: P, q: P, a: P, b: P },
     /// `p q` perpendicular to the line `a b`.
@@ -263,6 +278,31 @@ pub(crate) enum EqKind {
     },
     /// Centres collinear with the contact point `e`.
     TanCirclesAt { e: P, c1: P, c2: P },
+    /// An ellipse (centre `c`, major axis end `a`, minor radius `b`)
+    /// touching the circle about `centre` with radius `r` at the ellipse's
+    /// parameter `t` (mitcad#3235): `|E(t) - centre| - r`, the contact on
+    /// the circle, or with `tangent` `unit(E'(t)) . (E(t) - centre)`, the
+    /// circle's radius there square to the ellipse.
+    TanEllipseCircle {
+        c: P,
+        a: P,
+        b: usize,
+        t: usize,
+        centre: P,
+        r: Rad,
+        tangent: bool,
+    },
+    /// The ellipse's normal at the contact point `e` (on both curves)
+    /// through the circle's centre `centre` (mitcad#3235):
+    /// `unit(n) x (e - centre)`, `n` the gradient of the ellipse's implicit
+    /// equation at `e`.
+    TanEllipseAt {
+        e: P,
+        c: P,
+        a: P,
+        b: usize,
+        centre: P,
+    },
     /// `(p - E(t))[axis]` for the ellipse with centre `c`, major axis end
     /// `a` and minor radius `b`.
     Ellipse {
@@ -550,6 +590,11 @@ impl EqKind {
                 let v = pt(x, *l2).sub(pt(x, *l1)).unit();
                 u.cross(v).mulf(scale)
             }
+            DirEllipsePerp { c, a, b, t, l1, l2 } => {
+                let u = ellipse_d1(x, *c, *a, *b, *t).unit();
+                let v = pt(x, *l2).sub(pt(x, *l1)).unit();
+                u.dot(v).mulf(scale)
+            }
             EqualLength { a1, a2, b1, b2 } => {
                 pt(x, *a2).sub(pt(x, *a1)).norm() - pt(x, *b2).sub(pt(x, *b1)).norm()
             }
@@ -615,6 +660,16 @@ impl EqKind {
                 };
                 vs.norm() * sweep - T::cst(value)
             }
+            // As an angle between lines: the turn from the start's
+            // direction to the end's, wrapped about the value. A sweep is
+            // in (0, 2 pi), so the end's direction alone decides it.
+            ArcSweep { c, s, e } => {
+                let cv = pt(x, *c);
+                let (vs, ve) = (pt(x, *s).sub(cv), pt(x, *e).sub(cv));
+                let theta = vs.cross(ve).atan2(vs.dot(ve));
+                let target = wrap_angle(theta.val() - value);
+                shifted(theta, target).mulf(scale)
+            }
             SymMid { p, q, a, b } => {
                 let mid = pt(x, *p).add(pt(x, *q)).mulf(0.5);
                 sdist(mid, pt(x, *a), pt(x, *b))
@@ -653,6 +708,44 @@ impl EqKind {
             TanCirclesAt { e, c1, c2 } => {
                 let ev = pt(x, *e);
                 ev.sub(pt(x, *c1)).unit().cross(ev.sub(pt(x, *c2)))
+            }
+            TanEllipseCircle {
+                c,
+                a,
+                b,
+                t,
+                centre,
+                r,
+                tangent,
+            } => {
+                let cv = pt(x, *c);
+                let av = pt(x, *a).sub(cv);
+                let bv = av.perp().mul(x[*b] / av.norm());
+                let tv = x[*t];
+                let radial = cv
+                    .add(av.mul(tv.cos()))
+                    .add(bv.mul(tv.sin()))
+                    .sub(pt(x, *centre));
+                if *tangent {
+                    ellipse_d1(x, *c, *a, *b, *t).unit().dot(radial)
+                } else {
+                    radial.norm() - rad(x, r)
+                }
+            }
+            TanEllipseAt { e, c, a, b, centre } => {
+                // With `A` the major semi-axis and `A'` its left
+                // perpendicular, the ellipse is
+                // `(d.A)^2 / |A|^4 + (d.A')^2 / (|A|^2 b^2) = 1` for
+                // `d = p - c`; its gradient scaled by `|A|^4 b^2 / 2`:
+                // `b^2 (d.A) A + |A|^2 (d.A') A'`.
+                let ev = pt(x, *e);
+                let av = pt(x, *a).sub(pt(x, *c));
+                let ap = av.perp();
+                let d = ev.sub(pt(x, *c));
+                let n = av
+                    .mul(x[*b] * x[*b] * d.dot(av))
+                    .add(ap.mul(av.dot(av) * d.dot(ap)));
+                n.unit().cross(ev.sub(pt(x, *centre)))
             }
             Curvature { a, b } => (a.eval(x) + b.eval(x)).mulf(scale * scale),
             Ellipse {
@@ -924,6 +1017,14 @@ mod tests {
                 l1: [0, 1],
                 l2: [6, 7],
             },
+            EqKind::DirEllipsePerp {
+                c: [2, 3],
+                a: [4, 5],
+                b: 8,
+                t: 9,
+                l1: [0, 1],
+                l2: [6, 7],
+            },
             EqKind::Curvature {
                 a: CurvTerm::Ellipse {
                     c: [2, 3],
@@ -1029,6 +1130,11 @@ mod tests {
                 s: [2, 3],
                 e: [4, 5],
             },
+            EqKind::ArcSweep {
+                c: [0, 1],
+                s: [2, 3],
+                e: [4, 5],
+            },
             EqKind::SymMid {
                 p: [0, 1],
                 q: [2, 3],
@@ -1073,6 +1179,31 @@ mod tests {
                 e: [0, 1],
                 c1: [2, 3],
                 c2: [4, 5],
+            },
+            EqKind::TanEllipseCircle {
+                c: [2, 3],
+                a: [4, 5],
+                b: 8,
+                t: 9,
+                centre: [0, 1],
+                r: Rad::Param(12),
+                tangent: false,
+            },
+            EqKind::TanEllipseCircle {
+                c: [2, 3],
+                a: [4, 5],
+                b: 8,
+                t: 9,
+                centre: [0, 1],
+                r: Rad::Dist([0, 1], [6, 7]),
+                tangent: true,
+            },
+            EqKind::TanEllipseAt {
+                e: [10, 11],
+                c: [2, 3],
+                a: [4, 5],
+                b: 8,
+                centre: [0, 1],
             },
             EqKind::Ellipse {
                 p: [0, 1],

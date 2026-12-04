@@ -19,6 +19,9 @@ namespace mitcad {
 //   kQuietMilliseconds after the last step or camera change.
 // - An animated camera move (the orientation cube, a named view, Home)
 //   navigates while it runs.
+// - View › Turntable (mitcad#3249) navigates while the view turns: the
+//   rendered view shows what it shows during a navigation and renders
+//   again once the turn stops.
 // Plain logic over times in milliseconds (the view's clock); the view
 // evaluates it with update() whenever it draws a frame and when the quiet
 // time ends (quietLeft()).
@@ -36,6 +39,9 @@ public:
   void setScrollDrag(bool on) { m_scrollDrag = on; }
   // A pointer move gesture is on, or ended (mitcad#2784).
   void setPointerMove(bool on) { m_pointerMove = on; }
+  // View › Turntable turns the view, or stopped (mitcad#3249).
+  void setTurning(bool on) { m_turning = on; }
+  bool turning() const { return m_turning; }
   // A step of input without a release, at `now`.
   void stepped(std::int64_t now) { m_quietUntil = now + kQuietMilliseconds; }
   // The camera moved at `now`: within a step's navigation, the quiet time
@@ -48,7 +54,7 @@ public:
   // Evaluates the state at `now`, with whether a camera animation runs;
   // says whether the navigation started or ended since the last update.
   Change update(std::int64_t now, bool animating) {
-    const bool active = m_buttons || m_scrollDrag || m_pointerMove || animating || now < m_quietUntil;
+    const bool active = m_buttons || m_scrollDrag || m_pointerMove || m_turning || animating || now < m_quietUntil;
     if (active == m_active) {
       return Change::None;
     }
@@ -66,6 +72,7 @@ private:
   bool m_buttons = false;
   bool m_scrollDrag = false;
   bool m_pointerMove = false;
+  bool m_turning = false;
   bool m_active = false;
   std::int64_t m_quietUntil = 0;
 };

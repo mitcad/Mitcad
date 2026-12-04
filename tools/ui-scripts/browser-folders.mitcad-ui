@@ -22,6 +22,20 @@ command view.fit
 wait-idle
 expect-ever '^Browser Root/Rail:1 at '
 expect-ever '^Browser Root/Panel:1 at '
+# The Browser opens folded or expanded as its height takes the rows: each
+# component's own Origin folder (mitcad#3322) made the design's rows one
+# too many for the Linux test screen, and a taller one takes them all. So
+# the same rows everywhere: folded by Collapse All, then the root's Bodies
+# folder opened for Pane and Sash (step 5).
+expect-ever '^Browser opened (folded|expanded): ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Sash at ' 30
+wait-idle
 capture-undo-depth start
 
 # 1. Rail:1 and Panel:1 into a New Folder, renamed Frame in place.

@@ -159,6 +159,12 @@ int navigationPreferencesTests() {
   CHECK(turnStep && turnStep->value() == 15 && turnStep->minimum() == 1 && turnStep->maximum() == 90);
   if (turnStep) turnStep->setValue(30);
   CHECK(form.chosen().turnStep == 30.0);
+  // View › Turntable's speed (mitcad#3249): 30 degrees a second by
+  // default, 1 to 360.
+  auto* turntable = form.findChild<QSpinBox*>(QStringLiteral("navigationTurntableSpeed"));
+  CHECK(turntable && turntable->value() == 30 && turntable->minimum() == 1 && turntable->maximum() == 360);
+  if (turntable) turntable->setValue(90);
+  CHECK(form.chosen().turntableSpeed == 90.0);
   // The orbit's center (mitcad#1791): Model by default, then Cursor.
   auto* orbitCenter = form.findChild<QComboBox*>(QStringLiteral("navigationOrbitCenter"));
   CHECK(orbitCenter && orbitCenter->count() == 2 && orbitCenter->currentData().toInt() == int(OrbitCenter::Model));
@@ -277,6 +283,8 @@ int navigationPreferencesTests() {
     CHECK(reopened.chosen().turnStep == 30.0);
     auto* reopenedStep = reopened.findChild<QSpinBox*>(QStringLiteral("navigationTurnStep"));
     CHECK(reopenedStep && reopenedStep->value() == 30);
+    auto* reopenedTurntable = reopened.findChild<QSpinBox*>(QStringLiteral("navigationTurntableSpeed"));
+    CHECK(reopened.chosen().turntableSpeed == 90.0 && reopenedTurntable && reopenedTurntable->value() == 90);
     CHECK(reopened.chosen().orbitCenter == OrbitCenter::Cursor);
     auto* reopenedCenter = reopened.findChild<QComboBox*>(QStringLiteral("navigationOrbitCenter"));
     CHECK(reopenedCenter && reopenedCenter->currentData().toInt() == int(OrbitCenter::Cursor));
@@ -470,6 +478,80 @@ int navigationPreferencesTests() {
               NavigationAction::Zoom);
       }
     }
+  }
+
+  // The named presets (mitcad#3138): listed after the schemes and before
+  // Custom by their abbreviations, each with a tooltip and in Start from
+  // too; one chosen applies its scheme, the table and the guide show its
+  // rows (CA's middle and right button's); the scheme chosen before comes
+  // back by its name; editing a preset's row makes Custom without a preset;
+  // a preset survives a restart and a scheme chosen by its name forgets it.
+  {
+    NavigationSettings start;
+    start.scheme = NavigationScheme::MiddlePan;
+    NavigationPreferences page(start, schemes);
+    auto* list = page.findChild<QComboBox*>(QStringLiteral("navigationScheme"));
+    auto* from = page.findChild<QComboBox*>(QStringLiteral("navigationStartFrom"));
+    auto* rowsTable = page.findChild<QTableWidget*>(QStringLiteral("navigationBindings"));
+    auto* presetGuide = page.findChild<QWidget*>(QStringLiteral("navigationVisualGuide"));
+    CHECK(list && from && rowsTable && presetGuide);
+    if (list && from && rowsTable && presetGuide) {
+      int last = -1;
+      for (const NavigationPresetSpec& spec : kNavigationPresets) {
+        const QString label = QLatin1String(spec.label);
+        const int index = list->findText(label);
+        CHECK(index > last); // in their order
+        CHECK(index < list->findText(QStringLiteral("Custom")));
+        CHECK(!list->itemData(index, Qt::ToolTipRole).toString().isEmpty());
+        CHECK(navigationPresetTip(spec.preset).size() <= 100);
+        CHECK(from->findText(label) >= 0);
+        last = index;
+        list->setCurrentIndex(index);
+        const NavigationSettings chosen = page.chosen();
+        CHECK(chosen.scheme == spec.scheme && chosen.preset == spec.preset);
+        CHECK(rowsTable->rowCount() == navigationBindings(spec.scheme).size());
+        // No preset binds a left drag without a key.
+        CHECK(navigationAction(chosen, NavigationInput::LeftButton, Qt::NoModifier) == NavigationAction::None);
+      }
+      // SW and I are earlier schemes; the others have their own.
+      CHECK(navigationPresetSpec(NavigationPreset::Sw)->scheme == NavigationScheme::MiddleOrbit);
+      CHECK(navigationPresetSpec(NavigationPreset::I)->scheme == NavigationScheme::MiddlePanF4);
+      list->setCurrentIndex(list->findText(QStringLiteral("CA")));
+      CHECK(presetGuide->accessibleDescription().contains(QStringLiteral("Middle + right drag: Orbit")));
+      CHECK(presetGuide->accessibleDescription().contains(QStringLiteral("Middle drag after a right tap: Zoom")));
+      list->setCurrentIndex(list->findText(QStringLiteral("Middle pan")));
+      CHECK(page.chosen().scheme == NavigationScheme::MiddlePan && page.chosen().preset == NavigationPreset::None);
+      CHECK(rowsTable->rowCount() == navigationBindings(NavigationScheme::MiddlePan).size());
+      // A preset's row edited: Custom, its other rows kept.
+      list->setCurrentIndex(list->findText(QStringLiteral("BL")));
+      const auto blRows = navigationBindings(NavigationScheme::MiddleOrbitShiftPan);
+      for (int row = 0; row < blRows.size(); ++row) {
+        if (blRows[row].input == NavigationInput::RightButton && blRows[row].modifiers == Qt::NoModifier) {
+          auto* editor = qobject_cast<QComboBox*>(rowsTable->cellWidget(row, 1));
+          CHECK(editor != nullptr);
+          if (editor) editor->setCurrentIndex(editor->findData(int(NavigationAction::Pan)));
+        }
+      }
+      const NavigationSettings edited = page.chosen();
+      CHECK(edited.scheme == NavigationScheme::Custom && edited.preset == NavigationPreset::None);
+      CHECK(navigationAction(edited, NavigationInput::RightButton, Qt::NoModifier) == NavigationAction::Pan);
+      CHECK(navigationAction(edited, NavigationInput::MiddleButton, Qt::ShiftModifier) == NavigationAction::Pan);
+      CHECK(navigationAction(edited, NavigationInput::MiddleButton, Qt::NoModifier) == NavigationAction::Orbit);
+    }
+    // A page opened with a preset shows it; its Start from too.
+    NavigationSettings withPreset;
+    withPreset.scheme = NavigationScheme::MiddleOrbit;
+    withPreset.preset = NavigationPreset::Sw;
+    NavigationPreferences reopened(withPreset, schemes);
+    auto* reopenedList = reopened.findChild<QComboBox*>(QStringLiteral("navigationScheme"));
+    auto* reopenedFrom = reopened.findChild<QComboBox*>(QStringLiteral("navigationStartFrom"));
+    CHECK(reopenedList && reopenedList->currentText() == QStringLiteral("SW"));
+    CHECK(reopenedFrom && reopenedFrom->currentText() == QStringLiteral("SW"));
+    // The same scheme by its own name.
+    withPreset.preset = NavigationPreset::None;
+    NavigationPreferences byName(withPreset, schemes);
+    auto* byNameList = byName.findChild<QComboBox*>(QStringLiteral("navigationScheme"));
+    CHECK(byNameList && byNameList->currentText() == QStringLiteral("Middle orbit"));
   }
   return failures;
 }

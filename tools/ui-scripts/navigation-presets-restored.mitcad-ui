@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+# The named navigation presets (mitcad#3138) after the restart, the second
+# run of tools/ui-navigation-presets-test.sh, on a new design: Preferences
+# show CA chosen as the first run left it, the view navigates as CA does,
+# and in a sketch on the XY plane the middle and the right button orbit and
+# a right tap with the middle held zooms as in the 3D view.
+wait-idle
+expect-viewport
+mark
+command tools.preferences.navigation
+focus-dialog '^(Preferences|Settings)$'
+expect-navigation-controls preset-restored
+key Escape
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+expect-setting view/navigationPreset ca
+expect-middle-right-navigation zoom
+
+# In a sketch.
+command sketch.create
+click-logged 'Datum xy'
+wait-log '^Ribbon tab shown: SKETCH' 20
+wait-idle
+expect-middle-right-navigation zoom
+command sketch.finish
+wait-idle
+expect-never '^(TestDriver: FAIL|OCCT view event failed)'

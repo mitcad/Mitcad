@@ -1,0 +1,158 @@
+# SPDX-License-Identifier: MIT
+# A sheet's row in the Drawings card (mitcad#3129, GitHub #1097) on
+# drawing-sheet-rows.json: Drawing1 with Sheet1 and Sheet2, Drawing2 with
+# Sheet1, Sheet2 and Sheet3 (the top view 1; ISO template). Drawing2 is
+# opened: Drawing1's sheets stay folded above it, so that the sheet rows
+# used here are in sight in the Docked layout's Drawings dock (1280 x 800).
+# Run in the Docked layout (the Drawings dock) and in the Floating one (the
+# Drawings card). A sheet row has the sheet tab's menu and Add Sheet, for
+# that sheet alone; the drawing's actions stay on the drawing's row.
+#   1. Rename… on Sheet2's row renames that sheet (Middle), not the drawing.
+#   2. Sheet3 shown, Delete Sheet on Sheet1's row: only Sheet1 goes, Sheet3
+#      stays shown at its new place.
+#   3. Delete Sheet on the row of Sheet3, shown and last: it goes with its
+#      view, the one before (Middle) shows; Delete Sheet is disabled on the
+#      only sheet left.
+#   4. Undo brings Sheet3 back with its view.
+#   5. Delete Sheet on Drawing1's Sheet1 row: Drawing2 stays open with its
+#      sheet shown; Drawing1's only sheet left has Delete Sheet disabled.
+#   6. Add Sheet on Middle's row: a sheet after it (Sheet1), shown.
+#   7. Delete Sheet on that sheet's row, shown and not last: the next one
+#      (Sheet3) shows.
+#   8. Delete on Drawing1's row deletes the whole drawing.
+#   9. Edit Title Block on Sheet3's row, then Delete Sheet on the row of a
+#      sheet before it: the editor stays on the sheet edited (mitcad#1841).
+# Run by tools/ui-drawing-sheet-rows-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing2 at '
+wait-log '^Drawing opened: D2 Drawing2, sheet 1 of 3'
+wait-log '^Drawings card: Drawing1 [|] Drawing2 [(]open, sheet 1 of 3[)]$'
+wait-log '^Drawings card Drawing1/Sheet2 at '
+wait-log '^Drawings card Drawing2/Sheet3 at '
+wait-idle
+
+# 1. Rename… on a sheet row renames that sheet alone.
+mark
+context-menu-logged '^Drawings card Drawing2/Sheet2 at ' 'Rename…'
+wait-log '^Drawings card sheet menu: Drawing2/Sheet2$'
+wait-log '^Drawing sheet row menu: D2 sheet 2: Rename… [|] Delete Sheet [|] Edit Title Block [|] Save as Template… [|] Add Sheet$'
+focus-dialog '^Rename Sheet$'
+key ctrl+a
+type Middle
+key Return
+focus-main
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_sheet")(?=.*"drawing":"D2")(?=.*"sheet":1[,}])(?=.*"name":"Middle")'
+wait-log '^Drawings card Drawing2/Middle at '
+wait-idle
+expect-no-log '^Renamed Drawing2'
+expect-no-log '^Drawings card rename '
+expect-no-log '^Drawing command refused'
+
+# 2. Another sheet of the drawing open deleted: the sheet shown stays.
+mark
+click-logged '^Drawings card Drawing2/Sheet3 at '
+wait-log '^Drawing sheet 3 shown$'
+wait-log '^Drawings card sheet 3: Frame [|] Title Block [|] Base View 1$'
+wait-idle
+mark
+context-menu-logged '^Drawings card Drawing2/Sheet1 at ' 'Delete Sheet'
+wait-log '^Drawing sheet row menu: D2 sheet 1: '
+wait-log '^Drawing command: (?=.*"cmd":"delete_drawing_sheet")(?=.*"drawing":"D2")(?=.*"sheet":0[,}])'
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawings card: Drawing1 [|] Drawing2 [(]open, sheet 2 of 2[)]$'
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 1$'
+wait-log '^Drawings card Drawing2/Sheet3 at '
+wait-idle
+expect-no-log '^Deleted drawing '
+expect-no-log '^Drawing command: .*"cmd":"delete_drawing"'
+expect-no-log '^Drawing command refused'
+
+# 3. The sheet shown, the last, deleted with its view: the one before
+#    shows; the only sheet left cannot be deleted.
+mark
+context-menu-logged '^Drawings card Drawing2/Sheet3 at ' 'Delete Sheet'
+wait-log '^Drawing command: (?=.*"cmd":"delete_drawing_sheet")(?=.*"drawing":"D2")(?=.*"sheet":1[,}])'
+wait-log '^Drawing sheet 1 shown$'
+wait-log '^Drawings card: Drawing1 [|] Drawing2 [(]open, sheet 1 of 1[)]$'
+wait-log '^Drawings card sheet 1: Frame [|] Title Block$'
+wait-idle
+expect-no-log '^Drawing command refused'
+mark
+context-menu-logged '^Drawings card Drawing2/Middle at ' cancel
+wait-log '^Drawing sheet row menu: D2 sheet 1: Rename… [|] Delete Sheet [(]disabled[)] [|] Edit Title Block [|] '
+wait-idle
+
+# 4. Undo brings the sheet back with its view.
+mark
+key ctrl+z
+wait-log '^Drawings card: Drawing1 [|] Drawing2 [(]open, sheet 1 of 2[)]$'
+wait-log '^Drawings card Drawing2/Sheet3 at '
+wait-log '^Drawings card Drawing2/Sheet3 › Base View 1 at '
+wait-idle
+
+# 5. Another drawing's sheet deleted: the drawing open and its sheet shown
+#    stay; that drawing's only sheet left cannot be deleted.
+mark
+context-menu-logged '^Drawings card Drawing1/Sheet1 at ' 'Delete Sheet'
+wait-log '^Drawings card sheet menu: Drawing1/Sheet1$'
+wait-log '^Drawing sheet row menu: D1 sheet 1: Rename… [|] Delete Sheet [|] '
+wait-log '^Drawing command: (?=.*"cmd":"delete_drawing_sheet")(?=.*"drawing":"D1")(?=.*"sheet":0[,}])'
+wait-log '^Drawings card Drawing1/Sheet2 at '
+wait-idle
+expect-no-log '^Drawing opened: '
+expect-no-log '^Drawing sheet [0-9]+ shown$'
+expect-no-log '^Drawings card: '
+expect-no-log '^Drawing command refused'
+mark
+context-menu-logged '^Drawings card Drawing1/Sheet2 at ' cancel
+wait-log '^Drawing sheet row menu: D1 sheet 1: Rename… [|] Delete Sheet [(]disabled[)] [|] Edit Title Block [|] '
+wait-idle
+expect-no-log '^Drawing opened: '
+
+# 6. Add Sheet on a sheet row: a sheet after it (the free name Sheet1),
+#    shown.
+mark
+context-menu-logged '^Drawings card Drawing2/Middle at ' 'Add Sheet'
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_sheet")(?=.*"drawing":"D2")(?=.*"sheet":1[,}])'
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawings card: Drawing1 [|] Drawing2 [(]open, sheet 2 of 3[)]$'
+wait-log '^Drawings card Drawing2/Sheet1 at '
+wait-idle
+expect-no-log '^Drawing command refused'
+
+# 7. The sheet shown, not the last, deleted: the next one shows.
+mark
+context-menu-logged '^Drawings card Drawing2/Sheet1 at ' 'Delete Sheet'
+wait-log '^Drawing command: (?=.*"cmd":"delete_drawing_sheet")(?=.*"drawing":"D2")(?=.*"sheet":1[,}])'
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawings card: Drawing1 [|] Drawing2 [(]open, sheet 2 of 2[)]$'
+wait-log '^Drawings card sheet 2: Frame [|] Title Block [|] Base View 1$'
+wait-idle
+expect-no-log '^Drawing command refused'
+
+# 8. Delete on the drawing's row still deletes the whole drawing.
+mark
+context-menu-logged '^Drawings card Drawing1 at ' 'Delete'
+wait-log '^Deleted drawing Drawing1'
+wait-log '^Drawings card: Drawing2 [(]open, sheet 2 of 2[)]$'
+wait-log '^Drawings card Drawing2/Middle at '
+wait-log '^Drawings card Drawing2/Sheet3 at '
+wait-idle
+
+# 9. The title block edited from a sheet row; another sheet before it
+#    deleted from its row: the editor stays on the sheet edited.
+mark
+context-menu-logged '^Drawings card Drawing2/Sheet3 at ' 'Edit Title Block'
+wait-log '^Title block editor: on, sheet 2: '
+wait-idle
+mark
+context-menu-logged '^Drawings card Drawing2/Middle at ' 'Delete Sheet'
+wait-log '^Drawing command: (?=.*"cmd":"delete_drawing_sheet")(?=.*"drawing":"D2")(?=.*"sheet":0[,}])'
+wait-log '^Drawing sheet 1 shown$'
+wait-log '^Drawings card: Drawing2 [(]open, sheet 1 of 1[)]$'
+wait-idle
+expect-no-log '^Title block editor: cancelled'
+expect-no-log '^Drawing command refused'
+key Escape
+expect-never 'TestDriver: FAIL'

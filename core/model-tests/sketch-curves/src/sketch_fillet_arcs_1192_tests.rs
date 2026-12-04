@@ -550,7 +550,7 @@ fn arc_fillets_that_do_not_fit_or_have_no_corner_are_refused() {
     );
     assert!(
         error.contains(
-            "is a circle: Sketch Fillet rounds corners of lines, circular arcs and conics"
+            "is a circle: Sketch Fillet rounds corners of lines, circular arcs, elliptical arcs and conics"
         ),
         "{error}"
     );

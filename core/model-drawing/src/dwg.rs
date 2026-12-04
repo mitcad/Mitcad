@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! A sheet as a `.dwg` drawing (mitcad#728): the DXF export's drawing
 //! ([`super::dxf::drawing`]: a layer per pen, texts on `TEXT`, in
-//! millimetres of paper) written by Mitcad's own R2000 writer
+//! millimetres of paper; a colored annotation's layers in its color,
+//! mitcad#3188) written by Mitcad's own R2000 writer
 //! (`mitcad_dwg::write`), with the sheet as the layout's paper.
 
 use super::sheet::Sheet;

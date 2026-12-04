@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. sheet_contour_roll_join.json saved and opened again (mitcad#3216): the roll joined to the plate's edge recomputes as one sheet body with its bend, 8000 + 1320 pi, and its Flat Pattern is one blank 100 + 16.5 pi long; the roll of the same profile as a new body beside it."},
+  {"expect": {"feature": "F6", "status": "ok", "body": "F3.b0", "volume": 12146.902302738527}},
+  {"expect": {"body": "F3.b0", "min": [0, 0, 0], "max": [105, 40, 35], "tolerance": 1e-4}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "area": 6073.451151369263,
+    "bounds": {"min": [0, 0], "max": [151.8362787842316, 40]},
+    "bends": [{"bend": {"feature": "F6", "slot": 0}, "radius": 3, "allowance": 6.283185307179586}]}, "tolerance": 1e-6}},
+  {"expect": {"feature": "F7", "status": "ok", "bodies": 2, "body": "F7.b0", "volume": 3644.24747816416}}
+]

@@ -393,6 +393,11 @@ struct ItemPositions {
     /// end ([`GROUNDED_AT_END`]): told, not left out (mitcad#3057).
     grounded_in_place: usize,
     grounded_at_end: usize,
+    /// How many of its positions name, at some level, an occurrence that
+    /// none of the other document's occurrences goes by ([`NOT_IN_DOCUMENT`]):
+    /// the file's own position places nothing either, so they are told, not
+    /// left out (mitcad#3120).
+    gone: usize,
 }
 
 /// Two paths to one occurrence of a copy that the same captured position
@@ -473,6 +478,8 @@ fn plan_inside<K: Kernel>(
         };
         let mut path = p.outer.clone();
         let mut component = start;
+        // A level no occurrence of the other document goes by at all.
+        let mut gone = false;
         for g in &p.inner {
             match inside_occurrence(a, guids, g, component) {
                 Some(o) => {
@@ -480,8 +487,9 @@ fn plan_inside<K: Kernel>(
                     component = o.component;
                 }
                 None => {
+                    let known = guids.get(&g.to_lowercase()).map(Vec::len);
+                    gone = known.is_none();
                     if crate::tracing() {
-                        let known = guids.get(&g.to_lowercase()).map(Vec::len);
                         eprintln!(
                             "import: a position inside {}: {g} is not an occurrence placed in {} ({} known with that GUID); at level {} of {:?}",
                             a.name(start),
@@ -497,7 +505,15 @@ fn plan_inside<K: Kernel>(
             }
         }
         if path.len() <= p.outer.len() {
-            skip("a position of an occurrence the other document does not have");
+            if gone {
+                // No occurrence of the other document's file goes by that
+                // GUID (a position captured of an earlier content of the
+                // document): the file's own position places nothing either
+                // (mitcad#3120).
+                item.gone += 1;
+            } else {
+                skip("a position of an occurrence the other document does not have");
+            }
             continue;
         }
         let (&last, parents) = path.split_last().expect("a path");
@@ -747,6 +763,7 @@ fn add_inside<K: Kernel>(
                     (positions.replaced, REPLACED),
                     (positions.grounded_in_place, GROUNDED_IN_PLACE),
                     (positions.grounded_at_end, GROUNDED_AT_END),
+                    (positions.gone, NOT_IN_DOCUMENT),
                 ],
             );
         }
@@ -1209,6 +1226,13 @@ pub(crate) const GROUNDED_IN_PLACE: &str =
 /// out (mitcad#3057).
 pub(crate) const GROUNDED_AT_END: &str = "a position of a grounded occurrence where the design's \
      paths place it (it is moved there after the timeline)";
+
+/// The note of a captured position's positions inside components of other
+/// documents that name an occurrence none of the document's occurrences goes
+/// by ([`ItemPositions::gone`]; the reported assembly's board document has
+/// other parts than its captured position names): told, not left out
+/// (mitcad#3120).
+pub(crate) const NOT_IN_DOCUMENT: &str = "a position of an occurrence the other document no longer has (it places nothing in the file either)";
 
 /// The placements the design stores for paths that go on inside
 /// occurrences of components of other documents (`_f3d.inside_placements`,

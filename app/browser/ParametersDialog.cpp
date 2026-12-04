@@ -24,12 +24,14 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QFocusEvent>
+#include <QFontMetrics>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
 #include <QJsonArray>
 #include <QKeyEvent>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
@@ -72,6 +74,7 @@
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../framework/UserText.hpp"
+#include "../framework/WhereUsedDialog.hpp"
 #include "../framework/WindowStyle.hpp"
 #include "../platform/MacParameters.hpp"
 #include "../platform/NativeDialogs.hpp"
@@ -119,6 +122,22 @@ constexpr int kSectionRole = Qt::UserRole + 72;
 // refused expression is what the cell shows. After NewParameterRowRole
 // (MacParameters.hpp).
 constexpr int kSavedExpressionRole = Qt::UserRole + 74;
+// Why a user parameter's row cannot be deleted now, in its delete cell
+// (mitcad#3177): its delete button's tooltip while the button is disabled,
+// empty while it is enabled; the context menu's Delete and the Delete key
+// read it.
+constexpr int kDeleteRefusalRole = Qt::UserRole + 75;
+// A heading row of the grouped views (mitcad#3255): its key (a model
+// path's, a formula's, another use's, Not Used's), in its Name cell; a
+// parameter's row that heads its uses has none.
+constexpr int kHeadingRole = Qt::UserRole + 76;
+
+// The heading rows the user closed in the grouped views, by design
+// (DocumentHost::designId), for the session (mitcad#3255).
+QHash<QString, QSet<QString>>& collapsedHeadings() {
+  static QHash<QString, QSet<QString>> headings;
+  return headings;
+}
 
 // A group path as the model writes it (mitcad#2180): each name trimmed,
 // joined with /.
@@ -523,6 +542,33 @@ public:
   // Called after a drop with the group's path, empty for User Parameters.
   void setDropped(std::function<void(const QString&)> dropped) { m_dropped = std::move(dropped); }
 
+  // The window's own keys on the table (mitcad#3177: Undo, Redo, Delete)
+  // while no cell is edited: `takes` says whether the window takes a key,
+  // `press` runs it. A key taken is no shortcut's.
+  void setOwnKeys(std::function<bool(const QKeyEvent*)> takes, std::function<void(const QKeyEvent*)> press) {
+    m_takesKey = std::move(takes);
+    m_pressKey = std::move(press);
+  }
+
+  // Which of `spans` (a heading row's names in its Name text, mitcad#3255)
+  // the viewport's point `pos` is on; -1 for none. The text starts where
+  // the style puts a cell's text after its icon.
+  int spanAt(QTreeWidgetItem* item, const QPoint& pos, const QVector<QPair<int, int>>& spans) const {
+    for (int i = 0; i < spans.size(); ++i) {
+      const QPair<int, int> place = spanPlace(item, spans.at(i));
+      if (pos.x() >= place.first && pos.x() < place.second) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
+  // Where a span's name is in the viewport (for the log): its center.
+  QPoint spanCenter(QTreeWidgetItem* item, const QPair<int, int>& span) const {
+    const QPair<int, int> place = spanPlace(item, span);
+    return QPoint((place.first + place.second) / 2, visualItemRect(item).center().y());
+  }
+
   // The group a drop at `pos` (in the viewport) puts parameters in; none
   // outside User Parameters.
   std::optional<QString> dropGroup(const QPoint& pos) const {
@@ -552,6 +598,11 @@ protected:
       event->accept();
       return true;
     }
+    // Nor are the window's own keys (mitcad#3177).
+    if (event->type() == QEvent::ShortcutOverride && ownKey(static_cast<QKeyEvent*>(event))) {
+      event->accept();
+      return true;
+    }
     return QTreeWidget::event(event);
   }
 
@@ -563,6 +614,11 @@ protected:
     }
     if (menuKey(event) && currentItem() != nullptr && state() != QAbstractItemView::EditingState) {
       emit customContextMenuRequested(visualItemRect(currentItem()).center());
+      return;
+    }
+    if (ownKey(event)) {
+      event->accept();
+      m_pressKey(event);
       return;
     }
     QTreeWidget::keyPressEvent(event);
@@ -604,13 +660,40 @@ protected:
   }
 
 private:
+  // A span of a row's Name text, from its first character for its length:
+  // its left and right in the viewport, where the style puts the cell's
+  // text after its icon.
+  QPair<int, int> spanPlace(QTreeWidgetItem* item, const QPair<int, int>& span) const {
+    QStyleOptionViewItem option;
+    initViewItemOption(&option);
+    option.rect = visualRect(indexFromItem(item, 0));
+    option.text = item->text(0);
+    option.font = item->font(0);
+    option.icon = item->icon(0);
+    option.features |= QStyleOptionViewItem::HasDisplay;
+    if (!option.icon.isNull()) {
+      option.features |= QStyleOptionViewItem::HasDecoration;
+    }
+    const QFontMetrics metrics(option.font);
+    const QRect text = style()->subElementRect(QStyle::SE_ItemViewItemText, &option, this);
+    const int left = text.left() + style()->pixelMetric(QStyle::PM_FocusFrameHMargin, nullptr, this) + 1;
+    return {left + metrics.horizontalAdvance(option.text.left(span.first)),
+            left + metrics.horizontalAdvance(option.text.left(span.first + span.second))};
+  }
+
   static bool menuKey(const QKeyEvent* event) {
     return event->key() == Qt::Key_Menu || (event->key() == Qt::Key_F10 && event->modifiers() == Qt::ShiftModifier);
+  }
+
+  bool ownKey(const QKeyEvent* event) const {
+    return m_takesKey && m_pressKey && state() != QAbstractItemView::EditingState && m_takesKey(event);
   }
 
   std::function<void(QTreeWidgetItem*, int)> m_edit;
   std::function<void(const QString&)> m_dropped;
   Closed m_closed;
+  std::function<bool(const QKeyEvent*)> m_takesKey;
+  std::function<void(const QKeyEvent*)> m_pressKey;
 };
 
 // The Name cells (mitcad#2202): the empty row's shows "New parameter" in
@@ -827,9 +910,14 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   layout->setContentsMargins(0, 6, 0, 0);
 
   // A user parameter is added in the empty row at the end of User
-  // Parameters and deleted by its row's button (mitcad#2202): no buttons
-  // of their own above the table; New Group… stays there (mitcad#2180).
+  // Parameters and deleted by its row's button (mitcad#2202); Add User
+  // Parameter above the table takes the keyboard to that row however long
+  // the list is (mitcad#3269); New Group… beside it (mitcad#2180).
   auto* top = new QHBoxLayout;
+  m_addParameter = new QPushButton(themeIcon(QStringLiteral("add")), tr("Add User Parameter"));
+  m_addParameter->setObjectName(QStringLiteral("parametersAddParameter"));
+  m_addParameter->setAutoDefault(false);
+  updateAddParameterTip(false);
   // Groups of user parameters (mitcad#2180).
   m_newGroup = new QPushButton(themeIcon(QStringLiteral("folder")), tr("New Group…"));
   m_newGroup->setToolTip(tr("Make a group of user parameters (in the selected group)"));
@@ -849,7 +937,24 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
   m_filter->setAccessibleName(tr("Search parameters"));
   m_filter->setPlaceholderText(tr("Search"));
   m_filter->setClearButtonEnabled(true);
+  top->addWidget(m_addParameter);
   top->addWidget(m_newGroup);
+  // Grouping by model location or by parameter name, and its scope
+  // (mitcad#3255); the choice is the design's (followDesign).
+  m_groupBy = new QComboBox;
+  m_groupBy->setObjectName(QStringLiteral("parametersGrouping"));
+  m_groupBy->setAccessibleName(tr("Grouping"));
+  m_groupBy->addItem(tr("No grouping"));
+  m_groupBy->addItem(tr("Group by model location"));
+  m_groupBy->addItem(tr("Group by parameter name"));
+  m_groupBy->setToolTip(tr("Group the parameters by the places that use them, or list each one's uses"));
+  m_groupScope = new QComboBox;
+  m_groupScope->setObjectName(QStringLiteral("parametersGroupScope"));
+  m_groupScope->setAccessibleName(tr("Parameters grouped"));
+  m_groupScope->addItem(tr("User parameters"));
+  m_groupScope->addItem(tr("All parameters"));
+  top->addWidget(m_groupBy);
+  top->addWidget(m_groupScope);
   top->addStretch(1);
   // Only the parameters a limit changed (mitcad#665).
   m_limitedOnly = new QCheckBox(tr("Only limited"));
@@ -1113,12 +1218,29 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
                                    names.join(QStringLiteral(", ")));
     afterEventWhenIdle(m_host, this, [this, names, group] { moveToGroup(names, group); });
   });
+  // Undo, Redo and Delete on the table (mitcad#3177).
+  static_cast<ParameterTable*>(m_table)->setOwnKeys(
+      [this](const QKeyEvent* key) { return tableKey(key) != TableKey::None; },
+      [this](const QKeyEvent* key) { pressTableKey(tableKey(key)); });
   // A user parameter's row: Add Comment… for an AI agent (mitcad#1119) and
   // Move to Group ▸; a group's row: New Group…, Rename, Delete
   // (mitcad#2180).
   m_table->setContextMenuPolicy(Qt::CustomContextMenu);
   connect(m_table, &QTreeWidget::customContextMenuRequested, this, &ParametersDialog::showContextMenu);
   connect(m_newGroup, &QPushButton::clicked, this, &ParametersDialog::newGroup);
+  connect(m_addParameter, &QPushButton::clicked, this, &ParametersDialog::addUserParameter);
+  // Grouping (mitcad#3255): a choice in either list regroups the table.
+  connect(m_groupBy, qOverload<int>(&QComboBox::activated), this, [this](int index) {
+    ParameterGroupingChoice choice = m_grouping;
+    choice.grouping = index == 1 ? ParameterGrouping::Location : index == 2 ? ParameterGrouping::Name
+                                                                            : ParameterGrouping::None;
+    chooseGrouping(choice, QStringLiteral("the grouping list"));
+  });
+  connect(m_groupScope, qOverload<int>(&QComboBox::activated), this, [this](int index) {
+    ParameterGroupingChoice choice = m_grouping;
+    choice.scope = index == 1 ? ParameterGroupScope::All : ParameterGroupScope::User;
+    chooseGrouping(choice, QStringLiteral("the scope list"));
+  });
   refresh();
 }
 
@@ -1286,9 +1408,11 @@ void ParametersDialog::addDeleteButton(QTreeWidgetItem* row, const QJsonObject& 
   } else if (m_scope.holds(parameter)) {
     tip = m_scope.holdReason(name);
   }
-  button->setEnabled(users.isEmpty() && !m_scope.holds(parameter));
+  const bool deletable = users.isEmpty() && !m_scope.holds(parameter);
+  button->setEnabled(deletable);
   button->setToolTip(tip);
   row->setToolTip(kDelete, tip);
+  row->setData(kDelete, kDeleteRefusalRole, deletable ? QString() : tip);
   row->setData(kDelete, NativeControlIdentifierRole, QStringLiteral("parameter.%1.delete").arg(name));
   m_table->setItemWidget(row, kDelete, button);
   connect(button, &QToolButton::clicked, this, [this, name] { deleteParameter(name); });
@@ -1398,23 +1522,45 @@ void ParametersDialog::refresh() {
   } catch (const std::exception& e) {
     setMessage(mitcad::modelMessage(e.what()));
   }
+  // Grouped by model location or by parameter name (mitcad#3255): the
+  // design's choice, and where the model has the parameters used.
+  followDesign();
+  const bool grouped = m_grouping.grouping != ParameterGrouping::None;
+  const bool groupAll = grouped && m_grouping.scope == ParameterGroupScope::All;
+  QHash<QString, QVector<ParameterReference>> locations;
+  if (grouped) {
+    try {
+      locations = readParameterLocations(
+          m_host.model().queryObject({{QStringLiteral("query"), QStringLiteral("parameter_locations")}}));
+    } catch (const std::exception& e) {
+      setMessage(mitcad::modelMessage(e.what()));
+    }
+  }
   // The published parameters first (P9, mitcad#2691: the favorites
   // before); they stay in their own groups too.
   auto* favorites = new QTreeWidgetItem(m_table, {tr("Published")});
-  auto* users = new QTreeWidgetItem(m_table, {tr("User Parameters")});
-  auto* models = new QTreeWidgetItem(m_table, {tr("Model Parameters")});
+  // Grouped, the user parameters' section holds the grouped rows; with
+  // all parameters it is the only section (mitcad#3255).
+  auto* users = new QTreeWidgetItem(m_table, {groupAll ? tr("Parameters") : tr("User Parameters")});
+  auto* models = groupAll ? nullptr : new QTreeWidgetItem(m_table, {tr("Model Parameters")});
   // Section rows' stable identifiers (native tests, mitcad#814).
   favorites->setData(kName, NativeControlIdentifierRole, QStringLiteral("parameters.group.favorites"));
   users->setData(kName, NativeControlIdentifierRole, QStringLiteral("parameters.group.users"));
-  models->setData(kName, NativeControlIdentifierRole, QStringLiteral("parameters.group.models"));
   favorites->setData(kName, kSectionRole, QStringLiteral("favorites"));
-  users->setData(kName, kSectionRole, QStringLiteral("users"));
-  models->setData(kName, kSectionRole, QStringLiteral("models"));
+  // A grouped section takes no drop: its headings are no groups.
+  users->setData(kName, kSectionRole, grouped ? QStringLiteral("grouped") : QStringLiteral("users"));
+  if (models != nullptr) {
+    models->setData(kName, NativeControlIdentifierRole, QStringLiteral("parameters.group.models"));
+    models->setData(kName, kSectionRole, QStringLiteral("models"));
+  }
   // Only User Parameters takes dropped parameters (mitcad#2180); no
   // section is dragged.
   for (QTreeWidgetItem* section : {favorites, users, models}) {
+    if (section == nullptr) {
+      continue;
+    }
     section->setFlags(section->flags() & ~Qt::ItemIsDragEnabled);
-    if (section != users) {
+    if (section != users || grouped) {
       section->setFlags(section->flags() & ~Qt::ItemIsDropEnabled);
     }
   }
@@ -1450,6 +1596,11 @@ void ParametersDialog::refresh() {
     });
   }
   const QSet<QString> collapsed = collapsedGroups().value(m_host.designId());
+  // Grouped (mitcad#3255): the headings instead of the user's groups,
+  // which stay as they are for No grouping.
+  if (grouped) {
+    groupOrder.clear();
+  }
   for (const QString& path : std::as_const(groupOrder)) {
     QTreeWidgetItem* parent = groupRows.value(parentGroup(path), users);
     auto* row = new QTreeWidgetItem(parent, {groupLeaf(path)});
@@ -1495,7 +1646,7 @@ void ParametersDialog::refresh() {
                 .arg(names.last(), parameter.value(QStringLiteral("expression")).toString(),
                      parameter.value(QStringLiteral("text")).toString(),
                      limited.isEmpty() ? QString() : QString(QLatin1Char(' ') + limitMark(limited)));
-    if (parameter.value(QStringLiteral("kind")).toString() != QStringLiteral("user")) {
+    if (models != nullptr && parameter.value(QStringLiteral("kind")).toString() != QStringLiteral("user")) {
       const QString owner = parameter.value(QStringLiteral("owner")).toString();
       if (!owners.contains(owner)) {
         auto* group = new QTreeWidgetItem(models, {featureNames.value(owner, owner)});
@@ -1515,7 +1666,8 @@ void ParametersDialog::refresh() {
     const QString name = parameter.value(QStringLiteral("name")).toString();
     // A user parameter in its group's row (mitcad#2180).
     QTreeWidgetItem* parent = groupRows.value(parameter.value(QStringLiteral("group")).toString(), users);
-    if (parameter.value(QStringLiteral("kind")).toString() != QStringLiteral("user")) {
+    const bool user = parameter.value(QStringLiteral("kind")).toString() == QStringLiteral("user");
+    if (!user) {
       parent = owners.value(parameter.value(QStringLiteral("owner")).toString(), models);
     } else {
       lastUser = name;
@@ -1523,6 +1675,10 @@ void ParametersDialog::refresh() {
       if (!usedBy.isEmpty()) {
         inUse << QStringLiteral("%1 (%2)").arg(name, usedBy.join(QStringLiteral(", ")));
       }
+    }
+    // Grouped (mitcad#3255): the grouped rows come after this loop.
+    if (grouped && (user || groupAll)) {
+      continue;
     }
     QTreeWidgetItem* row = addRow(parent, parameter);
     if (name == current) {
@@ -1536,7 +1692,16 @@ void ParametersDialog::refresh() {
                                       row->toolTip(kValue).replace(QLatin1Char('\n'), QStringLiteral("; "))));
     }
   }
-  // The empty row for a new parameter, last whatever the sort (mitcad#2202).
+  if (grouped) {
+    if (QTreeWidgetItem* row = addGroupedRows(users, parameters, order, groupAll, locations, current)) {
+      m_table->setCurrentItem(row);
+      selected = row;
+    }
+  } else {
+    m_paths.clear();
+  }
+  // The empty row for a new parameter, last whatever the sort (mitcad#2202);
+  // grouped, after the headings (mitcad#3255).
   addNewRow(users, lastUser);
   for (const QString& name : std::as_const(names)) {
     const auto limited = limitedOf.constFind(name);
@@ -1549,7 +1714,9 @@ void ParametersDialog::refresh() {
     it = names.contains(it.key().section(QLatin1Char('|'), 0, 0)) ? std::next(it) : m_refused.erase(it);
   }
   users->setExpanded(true);
-  models->setExpanded(true);
+  if (models != nullptr) {
+    models->setExpanded(true);
+  }
   for (QTreeWidgetItem* group : {favorites, users, models}) {
     if (group == nullptr) {
       continue;
@@ -2102,26 +2269,217 @@ void ParametersDialog::createFromNewRow(bool asked) {
   });
 }
 
+// Add User Parameter (mitcad#3269, GitHub mitcad/Mitcad#1053): the empty
+// row's Name edited, the row brought into view first. The search and Only
+// limited hide the row: they are cleared, and the message line says so
+// (taken away again when the row is typed in, as a refusal's). User
+// Parameters closed by hand is opened. What was typed in the row stays.
+void ParametersDialog::addUserParameter() {
+  QStringList done; // for the log
+  const bool searched = !m_filter->text().isEmpty();
+  const bool limited = m_limitedOnly->isChecked();
+  if (searched) {
+    m_filter->clear(); // shows the row (applyFilter)
+    done << QStringLiteral("the search cleared");
+  }
+  if (limited) {
+    m_limitedOnly->setChecked(false);
+    done << QStringLiteral("Only limited off");
+  }
+  QTreeWidgetItem* row = newRow();
+  if (row == nullptr) {
+    return; // none while the table is built
+  }
+  if (QTreeWidgetItem* users = row->parent(); users != nullptr && !users->isExpanded()) {
+    users->setExpanded(true);
+    done << QStringLiteral("User Parameters opened");
+  }
+  // What was cleared, said before the row is scrolled to: showing the
+  // message line lays the window out at once and makes the table lower,
+  // which took a row just scrolled to the bottom out of view again. A
+  // refusal of the row stays in the line.
+  if ((searched || limited) && m_new.refusal.isEmpty()) {
+    QString cleared = tr("Only limited was turned off to show the row for the new parameter.");
+    if (searched) {
+      cleared = limited ? tr("The search and Only limited were cleared to show the row for the new parameter.")
+                        : tr("The search was cleared to show the row for the new parameter.");
+    }
+    setNewRowMessage(cleared);
+    if (QLayout* page = m_parametersPage->layout()) {
+      page->activate(); // the table at its height with the line shown
+    }
+  }
+  // The rows the cleared filters showed laid out now, with the scroll
+  // range they need: the view does both only later, and scrolling to the
+  // row before it stopped at the filtered list's end (mitcad#3269).
+  m_table->doItemsLayout();
+  // In view: the row's whole height inside the viewport (its width may
+  // reach past it, over columns scrolled away).
+  const auto inView = [this, row] {
+    const QRect rect = m_table->visualItemRect(row);
+    return !rect.isEmpty() && rect.top() >= 0 && rect.bottom() < m_table->viewport()->height();
+  };
+  if (!inView()) {
+    done << QStringLiteral("the row scrolled into view");
+  }
+  m_table->scrollToItem(row);
+  m_table->setFocus();
+  edit(row, kName);
+  const QRect rect = m_table->visualItemRect(row);
+  qDebug().noquote() << QStringLiteral("Parameters add user parameter row from %1 to %2 of %3")
+                            .arg(rect.top())
+                            .arg(rect.bottom())
+                            .arg(m_table->viewport()->height());
+  qDebug().noquote() << QStringLiteral("Parameters add user parameter: %1; the new row %2, typed %3 = %4")
+                            .arg(done.isEmpty() ? QStringLiteral("nothing to clear") : done.join(QStringLiteral(", ")),
+                                 inView() ? QStringLiteral("in view") : QStringLiteral("out of view"), m_new.name,
+                                 m_new.expression);
+}
+
+// What Add User Parameter does: the row typed in, or the filters that hide
+// it cleared first.
+void ParametersDialog::updateAddParameterTip(bool rowHidden) {
+  if (m_addParameter == nullptr) {
+    return;
+  }
+  m_addParameter->setToolTip(rowHidden ? tr("Clear the search and Only limited, and type a new user parameter")
+                                       : tr("Type a new user parameter in the empty row of User Parameters"));
+}
+
 // A row's delete button (mitcad#2202): `delete_parameter`, one undo step,
 // no question. The model refuses a parameter something uses (the button
 // is disabled then, but the design may have changed meanwhile).
 void ParametersDialog::deleteParameter(const QString& name) {
+  deleteParameters({name}, QStringLiteral("its row button"));
+}
+
+// The row buttons' delete for several rows too (mitcad#3177: the context
+// menu's Delete, the Delete key): one undo step, several parameters as one
+// step through runModelCommands as Form Properties' commands go.
+void ParametersDialog::deleteParameters(const QStringList& names, const QString& by) {
+  if (names.isEmpty()) {
+    return;
+  }
   // The button goes with the rows the command refreshes: after its click.
-  afterEventWhenIdle(m_host, this, [this, name] {
-    if (m_host.runParameterCommand({{QStringLiteral("cmd"), QStringLiteral("delete_parameter")},
-                                    {QStringLiteral("name"), name}})) {
+  afterEventWhenIdle(m_host, this, [this, names, by] {
+    const QString subject = names.join(QStringLiteral(", "));
+    const QString plural = names.size() == 1 ? QStringLiteral("parameter") : QStringLiteral("parameters");
+    bool done = false;
+    if (names.size() == 1) {
+      done = m_host.runParameterCommand(
+          {{QStringLiteral("cmd"), QStringLiteral("delete_parameter")}, {QStringLiteral("name"), names.first()}});
+    } else {
+      QJsonArray commands;
+      for (const QString& name : names) {
+        commands.append(
+            QJsonObject{{QStringLiteral("cmd"), QStringLiteral("delete_parameter")}, {QStringLiteral("name"), name}});
+      }
+      done = m_host.runModelCommands(commands, tr("Delete Parameters"));
+    }
+    if (done) {
       setMessage(QString());
-      qDebug().noquote() << QStringLiteral("Deleted user parameter %1 by its row button").arg(name);
+      qDebug().noquote() << QStringLiteral("Deleted user %1 %2 by %3").arg(plural, subject, by);
     } else if (m_host.lastCancelled()) {
-      setMessage(tr("%1: the change was canceled.").arg(name));
-      qDebug().noquote() << QStringLiteral("Delete user parameter %1 cancelled").arg(name);
+      setMessage(tr("%1: the change was canceled.").arg(subject));
+      qDebug().noquote() << QStringLiteral("Delete user %1 %2 cancelled").arg(plural, subject);
     } else {
       const QString problem = mitcad::modelMessage(m_host.lastError());
-      setMessage(refusalLine(name, problem));
-      qDebug().noquote() << QStringLiteral("Delete user parameter %1 refused: %2").arg(name, problem);
+      setMessage(names.size() == 1 ? refusalLine(names.first(), problem) : problem);
+      qDebug().noquote() << QStringLiteral("Delete user %1 %2 refused: %3").arg(plural, subject, problem);
     }
     refresh();
   });
+}
+
+QString ParametersDialog::deleteRefusal(const QStringList& names) const {
+  for (QTreeWidgetItemIterator it(m_table); *it != nullptr; ++it) {
+    if ((*it)->data(kName, kKindRole).toString() == QStringLiteral("user") &&
+        names.contains((*it)->data(kName, kNameRole).toString())) {
+      const QString refusal = (*it)->data(kDelete, kDeleteRefusalRole).toString();
+      if (!refusal.isEmpty()) {
+        return refusal;
+      }
+    }
+  }
+  return QString();
+}
+
+// The window's own keys on the table (mitcad#3177): the main window's Undo
+// and Redo keys as configured now, and Delete (Backspace too on macOS,
+// whose keyboards call it Delete) without modifiers.
+ParametersDialog::TableKey ParametersDialog::tableKey(const QKeyEvent* key) const {
+  if (key->key() == Qt::Key_unknown || key->key() == 0 || key->key() == Qt::Key_Shift ||
+      key->key() == Qt::Key_Control || key->key() == Qt::Key_Alt || key->key() == Qt::Key_Meta) {
+    return TableKey::None;
+  }
+  Qt::KeyboardModifiers modifiers = key->modifiers();
+  modifiers.setFlag(Qt::KeypadModifier, false);
+  bool remove = key->key() == Qt::Key_Delete;
+#ifdef Q_OS_MACOS
+  remove = remove || key->key() == Qt::Key_Backspace;
+#endif
+  if (remove && modifiers == Qt::NoModifier) {
+    return TableKey::Delete;
+  }
+  const QKeySequence pressed(QKeyCombination(modifiers, static_cast<Qt::Key>(key->key())));
+  const auto among = [&pressed](const QList<QKeySequence>& keys) {
+    return std::any_of(keys.begin(), keys.end(), [&pressed](const QKeySequence& one) { return one == pressed; });
+  };
+  if (among(m_host.commandKeys(QStringLiteral("edit.undo")))) {
+    return TableKey::Undo;
+  }
+  if (among(m_host.commandKeys(QStringLiteral("edit.redo")))) {
+    return TableKey::Redo;
+  }
+  return TableKey::None;
+}
+
+void ParametersDialog::pressTableKey(TableKey key) {
+  switch (key) {
+  case TableKey::Undo:
+  case TableKey::Redo: {
+    // As the main window's key: an open panel's own steps first, refused
+    // while the window is read-only, after a computation that runs. The
+    // rows follow when the design is shown again.
+    const bool undo = key == TableKey::Undo;
+    qDebug().noquote() << QStringLiteral("Parameters window: %1 by its key")
+                              .arg(undo ? QStringLiteral("Undo") : QStringLiteral("Redo"));
+    afterEventWhenIdle(m_host, this, [this, undo] {
+      setMessage(QString());
+      m_host.runCommandByKey(undo ? QStringLiteral("edit.undo") : QStringLiteral("edit.redo"));
+    });
+    return;
+  }
+  case TableKey::Delete:
+    deleteSelectedRows();
+    return;
+  case TableKey::None:
+    return;
+  }
+}
+
+// The Delete key (mitcad#3177): the selected user parameters as their
+// delete buttons, or a group's row as its menu's Delete; refused with the
+// buttons' reason in the message line.
+void ParametersDialog::deleteSelectedRows() {
+  const QStringList names = selectedUserParameters();
+  if (names.isEmpty()) {
+    const QTreeWidgetItem* item = m_table->currentItem();
+    const QString group = item != nullptr && item->isSelected() ? item->data(kName, kGroupRole).toString() : QString();
+    if (!group.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Parameters Delete key on group %1").arg(group);
+      deleteGroup(group);
+    }
+    return;
+  }
+  const QString refusal = deleteRefusal(names);
+  if (!refusal.isEmpty()) {
+    setMessage(refusal);
+    qDebug().noquote() << QStringLiteral("Parameters Delete key refused for %1: %2")
+                              .arg(names.join(QStringLiteral(", ")), refusal);
+    return;
+  }
+  deleteParameters(names, QStringLiteral("the Delete key"));
 }
 
 void ParametersDialog::setMessage(const QString& text) {
@@ -2344,11 +2702,26 @@ void ParametersDialog::applyFilter() {
   const QString filter = m_filter->text().trimmed();
   const bool limitedOnly = m_limitedOnly != nullptr && m_limitedOnly->isChecked();
   // A parameter group whose name (or a parent group's) matches shows all
-  // its parameters (mitcad#2180).
-  const auto groupMatches = [&filter](const QTreeWidgetItem* item) {
+  // its parameters (mitcad#2180), and so does a heading of the grouped
+  // views by model location (mitcad#3255).
+  const auto isGroup = [](const QTreeWidgetItem* item) {
+    return !item->data(kName, kGroupRole).toString().isEmpty() ||
+           !item->data(kName, kHeadingRole).toString().isEmpty();
+  };
+  const auto groupMatches = [&filter, &isGroup](const QTreeWidgetItem* item) {
     for (; item != nullptr; item = item->parent()) {
-      if (!item->data(kName, kGroupRole).toString().isEmpty() &&
-          item->text(kName).contains(filter, Qt::CaseInsensitive)) {
+      if (isGroup(item) && item->text(kName).contains(filter, Qt::CaseInsensitive)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  // By parameter name, a parameter whose use's label matches shows.
+  const auto useMatches = [&filter](const QTreeWidgetItem* item) {
+    for (int i = 0; i < item->childCount(); ++i) {
+      const QTreeWidgetItem* use = item->child(i);
+      if (!use->data(kName, kHeadingRole).toString().isEmpty() &&
+          use->text(kName).contains(filter, Qt::CaseInsensitive)) {
         return true;
       }
     }
@@ -2361,6 +2734,7 @@ void ParametersDialog::applyFilter() {
       // limited finds: hidden while either filters the rows.
       const bool hidden = !filter.isEmpty() || limitedOnly;
       item->setHidden(hidden);
+      updateAddParameterTip(hidden); // Add User Parameter clears them (mitcad#3269)
       if (static_cast<int>(hidden) != m_loggedNewHidden && isVisible()) {
         m_loggedNewHidden = static_cast<int>(hidden);
         qDebug().noquote() << (hidden ? QStringLiteral("Parameters new row hidden by the filter")
@@ -2371,19 +2745,22 @@ void ParametersDialog::applyFilter() {
     if (item->data(kName, kNameRole).toString().isEmpty()) {
       continue; // a section or a group
     }
+    const QString section = sectionOf(item);
     const bool shown = (filter.isEmpty() || item->text(kName).contains(filter, Qt::CaseInsensitive) ||
                         item->text(kComment).contains(filter, Qt::CaseInsensitive) ||
-                        (sectionOf(item) == QStringLiteral("users") && groupMatches(item->parent()))) &&
+                        ((section == QStringLiteral("users") || section == QStringLiteral("grouped")) &&
+                         (groupMatches(item->parent()) || useMatches(item)))) &&
                        (!limitedOnly || !item->data(kName, kLimitedRole).toString().isEmpty());
     item->setHidden(!shown);
   }
   // A group's row shows while nothing is filtered, and else when it holds
-  // a shown parameter or its name matches.
+  // a shown parameter or its name matches; a heading's by model location
+  // too (mitcad#3255).
   const std::function<bool(QTreeWidgetItem*)> showsRows = [&](QTreeWidgetItem* item) {
     bool any = false;
     for (int i = 0; i < item->childCount(); ++i) {
       QTreeWidgetItem* child = item->child(i);
-      if (!child->data(kName, kGroupRole).toString().isEmpty()) {
+      if (isGroup(child)) {
         const bool holds = showsRows(child); // its subgroups first
         const bool shown = (filter.isEmpty() && !limitedOnly) || holds ||
                            (!filter.isEmpty() && !limitedOnly && groupMatches(child));
@@ -2411,12 +2788,16 @@ void ParametersDialog::logLayout() {
     return QStringLiteral("%1,%2").arg(global.x()).arg(global.y());
   };
   QStringList lines;
+  // A parameter's first row only: grouped by model location it may be
+  // under several headings (mitcad#3255).
+  QSet<QString> placed;
   for (QTreeWidgetItemIterator it(m_table); *it != nullptr; ++it) {
     QTreeWidgetItem* item = *it;
     const QString name = item->data(kName, kNameRole).toString();
-    if (name.isEmpty() || item->isHidden()) {
+    if (name.isEmpty() || item->isHidden() || placed.contains(name)) {
       continue;
     }
+    placed.insert(name);
     for (const int column : {kName, kUnit, kExpression, kComment, kFavorite, kMin, kMax, kStep, kStrict}) {
       const QRect rect = m_table->visualItemRect(item);
       const QRect cell(m_table->header()->sectionViewportPosition(column), rect.top(),
@@ -2500,6 +2881,29 @@ void ParametersDialog::logLayout() {
                        rect.center().y());
     lines << QStringLiteral("Parameters group %1 at %2").arg(group, at(m_table->viewport(), point));
   }
+  // The grouped views' heading and use rows (mitcad#3255): each row in its
+  // Name column, and each name of a model path where a right-click finds
+  // it; none inside a closed row.
+  for (QTreeWidgetItemIterator it(m_table); *it != nullptr; ++it) {
+    const QString key = (*it)->data(kName, kHeadingRole).toString();
+    const QRect rect = m_table->visualItemRect(*it);
+    if (key.isEmpty() || (*it)->isHidden() || rect.isEmpty()) {
+      continue;
+    }
+    const QString label = (*it)->text(kName);
+    const QPoint point(m_table->header()->sectionViewportPosition(kName) + m_table->header()->sectionSize(kName) / 2,
+                       rect.center().y());
+    lines << QStringLiteral("Parameters heading %1 at %2").arg(label, at(m_table->viewport(), point));
+    const ModelPath path = m_paths.value(key);
+    const QVector<QPair<int, int>> spans = modelPathSpans(path);
+    for (int i = 0; i < spans.size(); ++i) {
+      const QPoint name = static_cast<ParameterTable*>(m_table)->spanCenter(*it, spans.at(i));
+      lines << QStringLiteral("Parameters heading %1 name %2 at %3")
+                   .arg(label, path.at(i).name, at(m_table->viewport(), name));
+    }
+  }
+  lines << QStringLiteral("Parameters grouping at %1").arg(at(m_groupBy, m_groupBy->rect().center()));
+  lines << QStringLiteral("Parameters group scope at %1").arg(at(m_groupScope, m_groupScope->rect().center()));
   // The columns' headers, which sort the rows (mitcad#1866).
   QHeaderView* header = m_table->header();
   for (int column = kName; column <= kSlider; ++column) {
@@ -2513,6 +2917,7 @@ void ParametersDialog::logLayout() {
   lines << QStringLiteral("Parameters only limited at %1")
                .arg(at(m_limitedOnly, QPoint(10, m_limitedOnly->rect().center().y())));
   lines << QStringLiteral("Parameters new group at %1").arg(at(m_newGroup, m_newGroup->rect().center()));
+  lines << QStringLiteral("Parameters add parameter at %1").arg(at(m_addParameter, m_addParameter->rect().center()));
   lines << QStringLiteral("Parameters OK at %1").arg(at(m_ok, m_ok->rect().center()));
   lines << QStringLiteral("Parameters import at %1").arg(at(m_import, m_import->rect().center()));
   lines << QStringLiteral("Parameters export at %1").arg(at(m_export, m_export->rect().center()));
@@ -3012,6 +3417,12 @@ void ParametersDialog::showContextMenu(const QPoint& at) {
   if (item == nullptr) {
     return;
   }
+  // A heading's or a use's row of the grouped views (mitcad#3255): Find in
+  // Browser and Find in Timeline of its model path's names.
+  if (!item->data(kName, kHeadingRole).toString().isEmpty()) {
+    showPathMenu(item, at);
+    return;
+  }
   std::function<void()> chosen; // run once the menu is closed
   QMenu menu(this);
   QStringList entries; // logged as the other context menus log theirs
@@ -3055,6 +3466,9 @@ void ParametersDialog::showContextMenu(const QPoint& at) {
       // How the parameter shows on the design's form (mitcad#2691).
       add(&menu, tr("Form Properties…"), true, [this, name] { openFormProperties(name); });
       entries << tr("Add Comment…") << tr("Form Properties…");
+      // Every use of it in the design, read-only (mitcad#3112).
+      add(&menu, tr("Where Used…"), true, [this, name] { openWhereUsed(m_table->viewport(), {name}); });
+      entries << tr("Where Used…");
     }
     // Move to Group ▸: User Parameters (no group), each group, New Group….
     QSet<QString> now;
@@ -3091,6 +3505,29 @@ void ParametersDialog::showContextMenu(const QPoint& at) {
       refresh();
     });
     entries << tr("Move to Group");
+    // Delete, as the rows' delete buttons (mitcad#3177): disabled with
+    // their reason while one of them is in use or held by the open panel.
+    menu.addSeparator();
+    const QString refusal = deleteRefusal(names);
+    QAction* remove = add(&menu, tr("Delete"), refusal.isEmpty(), [this, names] {
+      deleteParameters(names, QStringLiteral("the context menu"));
+    });
+    remove->setIcon(themeIcon(QStringLiteral("delete")));
+    if (refusal.isEmpty()) {
+      entries << tr("Delete");
+    } else {
+      remove->setToolTip(refusal);
+      menu.setToolTipsVisible(true);
+      entries << QStringLiteral("%1 (disabled)").arg(tr("Delete"));
+      qDebug().noquote() << QStringLiteral("Parameters Delete disabled for %1: %2")
+                                .arg(names.join(QStringLiteral(", ")), refusal);
+    }
+  } else if (const QString name = item->data(kName, kNameRole).toString(); !name.isEmpty()) {
+    // A model parameter's row, automatic or named, or a driven dimension's
+    // measured value: its uses in the design, read-only (mitcad#3112).
+    m_table->setCurrentItem(item);
+    add(&menu, tr("Where Used…"), true, [this, name] { openWhereUsed(m_table->viewport(), {name}); });
+    entries << tr("Where Used…");
   } else {
     return;
   }
@@ -3104,6 +3541,29 @@ void ParametersDialog::showContextMenu(const QPoint& at) {
 
 // A group's row opened or closed: kept for the design for the session.
 void ParametersDialog::groupExpansionChanged(QTreeWidgetItem* item, bool expanded) {
+  // A heading row of the grouped views, or a parameter's row heading its
+  // uses (mitcad#3255): kept per design for the session.
+  if (!m_building && item != nullptr && item->parent() != nullptr &&
+      sectionOf(item) == QStringLiteral("grouped")) {
+    QString heading = item->data(kName, kHeadingRole).toString();
+    if (heading.isEmpty() && !item->data(kName, kNameRole).toString().isEmpty()) {
+      heading = QStringLiteral("parameter ") + item->data(kName, kNameRole).toString();
+    }
+    if (!heading.isEmpty()) {
+      QSet<QString>& closed = collapsedHeadings()[m_host.designId()];
+      if (expanded) {
+        closed.remove(heading);
+      } else {
+        closed.insert(heading);
+      }
+      qDebug().noquote() << QStringLiteral("Parameters heading %1 %2")
+                                .arg(item->text(kName), expanded ? QStringLiteral("expanded")
+                                                                 : QStringLiteral("collapsed"));
+      logOrder();
+      QTimer::singleShot(0, this, &ParametersDialog::logLayout);
+      return;
+    }
+  }
   if (!m_building && item != nullptr && item->parent() == nullptr &&
       item->data(kName, kSectionRole).toString() == QStringLiteral("favorites")) {
     if (expanded) {
@@ -3113,6 +3573,15 @@ void ParametersDialog::groupExpansionChanged(QTreeWidgetItem* item, bool expande
     }
     qDebug().noquote() << QStringLiteral("Parameters section Published %1")
                               .arg(expanded ? QStringLiteral("expanded") : QStringLiteral("collapsed"));
+    return;
+  }
+  // User Parameters closed and opened by hand (for the tests of Add User
+  // Parameter, which opens it, mitcad#3269); each refresh opens it.
+  if (!m_building && item != nullptr && item->parent() == nullptr &&
+      item->data(kName, kSectionRole).toString() == QStringLiteral("users")) {
+    qDebug().noquote() << QStringLiteral("Parameters section User Parameters %1")
+                              .arg(expanded ? QStringLiteral("expanded") : QStringLiteral("collapsed"));
+    QTimer::singleShot(0, this, &ParametersDialog::logLayout);
     return;
   }
   const QString group = item != nullptr ? item->data(kName, kGroupRole).toString() : QString();
@@ -3313,6 +3782,260 @@ void ParametersDialog::showFormMenu(const QString& name, const QString& group, c
   if (chosen) {
     chosen();
   }
+}
+
+// Grouping by model location or by parameter name (mitcad#3255).
+
+// The choice of the design shown: read when another design is shown (or
+// the first time), and kept under the design's file once it has one.
+void ParametersDialog::followDesign() {
+  const QString design = m_host.designId();
+  const QString file = m_host.designFile();
+  if (!m_groupingRead || design != m_groupingDesign) {
+    m_groupingRead = true;
+    m_groupingDesign = design;
+    m_groupingFile = file;
+    m_grouping = ParameterGroupingChoice::load(file, design);
+    updateGroupingControls();
+    qDebug().noquote() << QStringLiteral("Parameters grouping of the design: %1").arg(m_grouping.text());
+    return;
+  }
+  if (file != m_groupingFile) {
+    // Saved under a file now (or another one): the choice goes with it.
+    m_groupingFile = file;
+    m_grouping.save(file, design);
+  }
+}
+
+void ParametersDialog::chooseGrouping(const ParameterGroupingChoice& choice, const QString& by) {
+  if (choice == m_grouping) {
+    updateGroupingControls();
+    return;
+  }
+  m_grouping = choice;
+  m_groupingFile = m_host.designFile();
+  m_grouping.save(m_groupingFile, m_host.designId());
+  qDebug().noquote() << QStringLiteral("Parameters grouping: %1 (from %2)").arg(choice.text(), by);
+  updateGroupingControls();
+  refresh();
+}
+
+void ParametersDialog::updateGroupingControls() {
+  const bool grouped = m_grouping.grouping != ParameterGrouping::None;
+  {
+    const QSignalBlocker byBlocker(m_groupBy);
+    const QSignalBlocker scopeBlocker(m_groupScope);
+    m_groupBy->setCurrentIndex(m_grouping.grouping == ParameterGrouping::Location ? 1
+                               : m_grouping.grouping == ParameterGrouping::Name   ? 2
+                                                                                  : 0);
+    m_groupScope->setCurrentIndex(m_grouping.scope == ParameterGroupScope::All ? 1 : 0);
+  }
+  m_groupScope->setEnabled(grouped);
+  m_groupScope->setToolTip(grouped ? tr("Group the user parameters alone, or all parameters")
+                                   : tr("Choose a grouping to group the user parameters or all parameters"));
+  // The user's own groups are made and shown without grouping.
+  m_newGroup->setEnabled(!grouped);
+  m_newGroup->setToolTip(grouped ? tr("Choose No grouping to make and see groups of user parameters")
+                                 : tr("Make a group of user parameters (in the selected group)"));
+}
+
+// The grouped rows in `section`: the parameters of the scope in the
+// table's order (`order` of `parameters`), under their places or with
+// their uses under them. Returns the first row of `current`, if any.
+QTreeWidgetItem* ParametersDialog::addGroupedRows(QTreeWidgetItem* section, const QJsonArray& parameters,
+                                                  const std::vector<int>& order, bool all,
+                                                  const QHash<QString, QVector<ParameterReference>>& locations,
+                                                  const QString& current) {
+  QStringList names;
+  QHash<QString, QJsonObject> byName;
+  for (const int index : order) {
+    const QJsonObject parameter = parameters.at(index).toObject();
+    if (!all && parameter.value(QStringLiteral("kind")).toString() != QStringLiteral("user")) {
+      continue;
+    }
+    const QString name = parameter.value(QStringLiteral("name")).toString();
+    names << name;
+    byName.insert(name, parameter);
+  }
+  m_paths.clear();
+  QTreeWidgetItem* selected = nullptr;
+  const auto addParameter = [&](QTreeWidgetItem* parent, const QString& name) {
+    QTreeWidgetItem* row = addRow(parent, byName.value(name));
+    if (selected == nullptr && !current.isEmpty() && name == current) {
+      selected = row;
+    }
+    return row;
+  };
+  // The headings' labels and the uses' in the sort's direction (by label
+  // ascending in the creation order).
+  const Qt::SortOrder labels = m_sortColumn < 0 ? Qt::AscendingOrder : m_sortOrder;
+  const QSet<QString> collapsed = collapsedHeadings().value(m_host.designId());
+  QStringList logged;
+  if (m_grouping.grouping == ParameterGrouping::Location) {
+    for (const ParameterHeading& heading : locationHeadings(names, locations, labels)) {
+      QTreeWidgetItem* row = addHeadingRow(section, heading.kind, heading.key, heading.label, heading.path, QString());
+      for (const QString& name : heading.parameters) {
+        addParameter(row, name);
+      }
+      row->setExpanded(!collapsed.contains(heading.key));
+      logged << QStringLiteral("[%1] %2").arg(heading.label, heading.parameters.join(QStringLiteral(", ")));
+    }
+  } else {
+    for (const ParameterHeading& heading : nameHeadings(names, locations, labels)) {
+      QTreeWidgetItem* row = addParameter(section, heading.label);
+      QStringList uses;
+      for (const ParameterHeading::Use& use : heading.uses) {
+        addHeadingRow(row, use.kind, use.key, use.label, use.path, use.detail);
+        uses << use.label;
+      }
+      if (heading.uses.isEmpty()) {
+        // Unused: said in its only row, which leads nowhere.
+        QTreeWidgetItem* none = addHeadingRow(row, ParameterHeading::Kind::NotUsed,
+                                              QStringLiteral("no uses ") + heading.label, noUsesLabel(), ModelPath(),
+                                              QString());
+        none->setForeground(kName, m_table->palette().color(QPalette::Disabled, QPalette::Text));
+        none->setToolTip(kName, tr("Nothing in the design uses %1").arg(heading.label));
+        uses << QStringLiteral("no uses");
+      }
+      row->setExpanded(!collapsed.contains(heading.key));
+      logged << QStringLiteral("%1: %2").arg(heading.label, uses.join(QStringLiteral(" | ")));
+    }
+  }
+  const QString shown =
+      QStringLiteral("Parameters grouped by %1 (%2): %3")
+          .arg(m_grouping.grouping == ParameterGrouping::Location ? QStringLiteral("model location")
+                                                                  : QStringLiteral("parameter name"),
+               all ? QStringLiteral("all parameters") : QStringLiteral("user parameters"),
+               logged.isEmpty() ? QStringLiteral("none") : logged.join(QStringLiteral("; ")));
+  if (shown != m_loggedGrouped && isVisible()) {
+    m_loggedGrouped = shown;
+    qDebug().noquote() << shown;
+  }
+  return selected;
+}
+
+// A heading's row (by model location) or a use's row (under a parameter by
+// name): its label across the row, no cell to edit, the icon of its kind
+// (a path's first place's), and in its tooltip what it is and, for a model
+// path, the uses' words and the right-click's offer.
+QTreeWidgetItem* ParametersDialog::addHeadingRow(QTreeWidgetItem* parent, ParameterHeading::Kind kind,
+                                                 const QString& key, const QString& label, const ModelPath& path,
+                                                 const QString& detail) {
+  auto* row = new QTreeWidgetItem(parent, {label});
+  row->setData(kName, kHeadingRole, key);
+  row->setData(kName, NativeControlIdentifierRole, QStringLiteral("parameters.heading.%1").arg(key));
+  row->setFlags((row->flags() | Qt::ItemIsEnabled | Qt::ItemIsSelectable) &
+                ~(Qt::ItemIsEditable | Qt::ItemIsDragEnabled | Qt::ItemIsDropEnabled | Qt::ItemIsUserCheckable));
+  row->setFirstColumnSpanned(true);
+  QString icon;
+  QStringList tip;
+  switch (kind) {
+  case ParameterHeading::Kind::Path:
+    if (!path.isEmpty()) {
+      switch (path.first().kind) {
+      case ModelPlace::Kind::Sketch:
+        icon = QStringLiteral("sketch");
+        break;
+      case ModelPlace::Kind::Body:
+        icon = QStringLiteral("body");
+        break;
+      case ModelPlace::Kind::Component:
+        icon = QStringLiteral("component");
+        break;
+      case ModelPlace::Kind::Feature:
+        icon = QStringLiteral("feature");
+        break;
+      }
+    }
+    tip << label;
+    if (!detail.isEmpty()) {
+      tip << detail;
+    }
+    tip << tr("Right-click a name to find it in the browser or the timeline");
+    m_paths.insert(key, path);
+    break;
+  case ParameterHeading::Kind::Formula:
+    icon = QStringLiteral("parameters");
+    tip << tr("Used in another parameter's formula");
+    break;
+  case ParameterHeading::Kind::Other:
+    icon = QStringLiteral("link");
+    tip << tr("Used outside the model's sketches and features");
+    break;
+  case ParameterHeading::Kind::NotUsed:
+  case ParameterHeading::Kind::Parameter:
+    tip << tr("Nothing in the design uses these parameters");
+    break;
+  }
+  if (!icon.isEmpty()) {
+    row->setIcon(kName, themeIcon(icon));
+  }
+  row->setToolTip(kName, tip.join(QLatin1Char('\n')));
+  return row;
+}
+
+// Find in Browser and Find in Timeline on a heading's or a use's row: the
+// name under the pointer's, else each name's in a submenu of its own;
+// none for a row without a model place, or a name without a destination.
+bool ParametersDialog::showPathMenu(QTreeWidgetItem* item, const QPoint& at) {
+  const ModelPath path = m_paths.value(item->data(kName, kHeadingRole).toString());
+  m_table->setCurrentItem(item);
+  const int on = static_cast<ParameterTable*>(m_table)->spanAt(item, at, modelPathSpans(path));
+  struct Offer {
+    int index = 0;
+    bool browser = false;
+    bool timeline = false;
+  };
+  QVector<Offer> offers;
+  for (int i = 0; i < path.size(); ++i) {
+    if (on >= 0 && i != on) {
+      continue;
+    }
+    Offer offer;
+    offer.index = i;
+    offer.browser = m_navigation.inBrowser && m_navigation.findInBrowser && m_navigation.inBrowser(path.at(i));
+    offer.timeline = m_navigation.inTimeline && m_navigation.findInTimeline && m_navigation.inTimeline(path.at(i));
+    if (offer.browser || offer.timeline) {
+      offers.append(offer);
+    }
+  }
+  const QString where = on >= 0 ? path.at(on).name : item->text(kName);
+  if (offers.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Context menu on %1: none").arg(where);
+    return false;
+  }
+  std::function<void()> chosen; // run once the menu is closed
+  QMenu menu(this);
+  QStringList entries;
+  const auto addOffer = [&](QMenu* into, const Offer& offer, const QString& prefix) {
+    const ModelPlace place = path.at(offer.index);
+    if (offer.browser) {
+      QAction* action = into->addAction(themeIcon(QStringLiteral("browser")), tr("Find in Browser"));
+      connect(action, &QAction::triggered, this,
+              [&chosen, this, place] { chosen = [this, place] { m_navigation.findInBrowser(place); }; });
+      entries << prefix + tr("Find in Browser");
+    }
+    if (offer.timeline) {
+      QAction* action = into->addAction(themeIcon(QStringLiteral("timeline")), tr("Find in Timeline"));
+      connect(action, &QAction::triggered, this,
+              [&chosen, this, place] { chosen = [this, place] { m_navigation.findInTimeline(place); }; });
+      entries << prefix + tr("Find in Timeline");
+    }
+  };
+  if (on >= 0) {
+    addOffer(&menu, offers.first(), QString());
+  } else {
+    for (const Offer& offer : std::as_const(offers)) {
+      QMenu* sub = menu.addMenu(QString(path.at(offer.index).name).replace(QLatin1Char('&'), QStringLiteral("&&")));
+      addOffer(sub, offer, path.at(offer.index).name + QStringLiteral(" ▸ "));
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Context menu on %1: %2").arg(where, entries.join(QStringLiteral(", ")));
+  execMenu(&menu, m_table->viewport()->mapToGlobal(at));
+  if (chosen) {
+    chosen();
+  }
+  return true;
 }
 
 } // namespace mitcad

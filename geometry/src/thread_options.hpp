@@ -66,6 +66,9 @@ struct ThreadCounts {
   std::size_t merged_tools = 0;
   // Batches of grooves of many turns cut after the first one (mitcad#2973).
   std::size_t batched_cuts = 0;
+  // Those of them whose cut took only the body's faces near the batch
+  // (mitcad#3081).
+  std::size_t local_batched_cuts = 0;
 };
 ThreadCounts thread_counts();
 

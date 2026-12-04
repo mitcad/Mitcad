@@ -37,6 +37,7 @@ fn slot_sketch(params: &mut Parameters) -> (SketchDef, Vec<EntityUid>) {
                 b: PointInput::At([20.0, 0.0]),
             },
             6.0,
+            false,
         )
         .unwrap();
     let (def, _) = edit.finish().unwrap();
@@ -171,7 +172,7 @@ fn instances_are_placed_and_turned_by_constraints_and_follow_an_edited_block() {
         .unwrap();
     let instance = edit.def.blocks.iter().find(|b| b.id == id).unwrap().clone();
     edit.add_constraint(ConstraintKind::Coincident {
-        point: instance.base,
+        point: Ref::Point(instance.base),
         entity: Ref::Point(corner),
     });
     edit.add_dimension(
@@ -235,7 +236,7 @@ fn a_constraint_on_geometry_the_edit_removed_is_lost_and_the_sketch_solves() {
     let on = instance.entities[&line.as_ref()].uid();
     let free = edit.add_point([3.0, 43.0]);
     edit.add_constraint(ConstraintKind::Coincident {
-        point: free,
+        point: Ref::Point(free),
         entity: Ref::Curve(on),
     });
     let (def, _) = edit.finish().unwrap();
@@ -496,7 +497,7 @@ fn a_coincident_between_two_instances_base_points_stays_a_constraint() {
     let base =
         |edit: &SketchEdit<'_>, id| edit.def.blocks.iter().find(|i| i.id == id).unwrap().base;
     let kind = ConstraintKind::Coincident {
-        point: base(&edit, b),
+        point: Ref::Point(base(&edit, b)),
         entity: Ref::Point(base(&edit, a)),
     };
     assert_eq!(edit.coincident_merge(&kind), None);

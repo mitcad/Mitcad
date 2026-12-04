@@ -47,5 +47,7 @@ UI_RUNNER=""
 ui_expect_log 'Replace Component: Bracket replaced by Bracket in 2 occurrences, 0 unmatched' \
   'all occurrences replaced, the joint kept, the name kept'
 ui_expect_log 'Replace Component canceled' 'This one previewed and canceled'
+ui_expect_log 'Replace Component: Bracket replaced by Bracket_v2 in 2 occurrences, 0 unmatched' \
+  "all occurrences replaced with the replacement's own name"
 ui_expect_log 'TestDriver: done' 'replacing a component'
 ui_finish 'UI replace component'

@@ -53,6 +53,8 @@ mod sketch_paste;
 mod purchased_items;
 // Casework: a cabinet, a box or a drawer of panels (mitcad#2604).
 mod casework;
+// The design's decimals of masses, areas and volumes (mitcad#3189).
+mod physical_decimals;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -79,6 +81,7 @@ const FAMILIES: &[Family] = &[
     (sketch_paste::COMMANDS, sketch_paste::spec),
     (purchased_items::COMMANDS, purchased_items::spec),
     (casework::COMMANDS, casework::spec),
+    (physical_decimals::COMMANDS, physical_decimals::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.

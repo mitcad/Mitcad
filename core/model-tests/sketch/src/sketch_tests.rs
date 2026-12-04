@@ -140,8 +140,16 @@ fn lines_with_shared_points_constraints_and_dimensions() {
                "constraint": {"type": "vertical", "line": "c1"}}),
     );
     let (words, blocking) = mitcad_model::sketch::conflict::split(&error);
+    let said = mitcad_model::notice::FeatureError::from_text(words);
     assert!(
-        words.contains("can't hold with the new constraint") && !words.contains("k1"),
+        said.agent_text()
+            .contains("can't hold with the new constraint")
+            && !said.agent_text().contains("k1"),
+        "{error}"
+    );
+    assert!(
+        said.message
+            .starts_with("the new constraint can't hold with other constraints of the sketch"),
         "{error}"
     );
     assert!(blocking.is_some_and(|ids| !ids.is_empty()), "{error}");
@@ -1502,6 +1510,21 @@ fn a_constraint_the_others_imply_in_full_is_still_refused() {
                "constraint": {"type": "parallel", "a": bottom, "b": top}}),
     );
     assert!(error.contains("would over-constrain"), "{error}");
+    // A person reads one whole message for the change (mitcad#3303), agents
+    // the sentence with the change in words.
+    let said = mitcad_model::notice::FeatureError::from_text(&error);
+    assert!(
+        said.message.contains(
+            "the new constraint would over-constrain the sketch: it takes no freedom away, the \
+             others already fix all it constrains"
+        ) && !said.message.contains("a dimension can be added as driven"),
+        "{error}"
+    );
+    assert!(
+        said.agent_text()
+            .contains("(a dimension can be added as driven)"),
+        "{error}"
+    );
     assert_eq!(
         sketch(&d, "F1")["constraints"],
         before["constraints"],

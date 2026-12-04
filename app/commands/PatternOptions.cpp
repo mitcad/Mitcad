@@ -26,7 +26,22 @@ QString distanceTypeOf(const QJsonObject& def) {
   return type == QStringLiteral("extent") ? type : QStringLiteral("spacing");
 }
 
+// A rectangular pattern direction's length in words: "spacing 20 mm",
+// "extent 40 mm", or for To Object (mitcad#3316) "to object" with its
+// offset when it has one.
+QString directionLengthWords(const QJsonObject& def, const QJsonObject& direction) {
+  if (def.value(QStringLiteral("distance_type")).toString() == toObjectDistance()) {
+    const QJsonValue offset = direction.value(QStringLiteral("offset"));
+    return offset.isUndefined() || offset.isNull()
+               ? QStringLiteral("to object")
+               : QStringLiteral("to object, offset %1").arg(valueText(offset));
+  }
+  return QStringLiteral("%1 %2").arg(distanceTypeOf(def), valueText(direction.value(QStringLiteral("distance"))));
+}
+
 } // namespace
+
+QString toObjectDistance() { return QStringLiteral("to_object"); }
 
 QString oneDirection() { return QStringLiteral("one"); }
 
@@ -61,10 +76,14 @@ QString patternOptionsText(const QJsonObject& def) {
       if (direction.isEmpty()) {
         continue;
       }
-      directions << QStringLiteral("direction %1 %2, quantity %3, %4 %5")
+      directions << QStringLiteral("direction %1 %2, quantity %3, %4")
                         .arg(suffix, directionWords(direction),
-                             valueText(direction.value(QStringLiteral("quantity"))), distanceTypeOf(def),
-                             valueText(direction.value(QStringLiteral("distance"))));
+                             valueText(direction.value(QStringLiteral("quantity"))),
+                             directionLengthWords(def, direction));
+    }
+    // Two runs from the original (mitcad#3209).
+    if (layoutOf(def) == twoSidedLayout()) {
+      directions << QStringLiteral("two sides");
     }
     return directions.join(QStringLiteral("; "));
   }
@@ -122,6 +141,26 @@ void setCellNames(QJsonObject& def, const QString& objectType, const CommandStat
   } else {
     def.remove(QStringLiteral("cell_names"));
   }
+}
+
+QString gridLayout() { return QStringLiteral("grid"); }
+
+QString twoSidedLayout() { return QStringLiteral("two_sided"); }
+
+QString layoutOf(const QJsonObject& def) {
+  return def.value(QStringLiteral("layout")).toString() == twoSidedLayout() ? twoSidedLayout() : gridLayout();
+}
+
+void setLayout(QJsonObject& def, const QString& layout) {
+  if (layout == twoSidedLayout()) {
+    def.insert(QStringLiteral("layout"), twoSidedLayout());
+  } else {
+    def.remove(QStringLiteral("layout"));
+  }
+}
+
+QString directionTypeIn(const QString& layout, const QString& directionType) {
+  return layout == twoSidedLayout() ? oneDirection() : directionType;
 }
 
 } // namespace mitcad::cmd

@@ -46,7 +46,11 @@ struct MessageEntry {
 //   after 10 s (expire); an error stays until the user closes it (close)
 //   or starts the next command (commandStarted).
 // - Faded or closed, the band shows the latest message as a one-line stub,
-//   which opens the history.
+//   which opens the history, when that message is a problem (a warning or
+//   an error) or came with a button (leavesStub). A routine notice (a
+//   hint, progress, information or a success without a button) leaves no
+//   stub: the band shows nothing and its row is free for the other cards
+//   (mitcad#3203); View › Message History still lists it.
 // - An error of a source (a sketch's value editor or tool, the sketch, a
 //   command panel; mitcad#1621) also goes when its source closes
 //   (sourceClosed), as when it is closed.
@@ -63,9 +67,15 @@ class MessageLog {
 public:
   static constexpr int kMaxEntries = 500;
 
-  // What the band shows: nothing (no message yet), a message in full, or
-  // the stub of the latest message.
+  // What the band shows: nothing (no message yet, or the latest one is a
+  // routine notice that went), a message in full, or the stub of the
+  // latest message.
   enum class Shown { None, Full, Stub };
+
+  // Whether the message leaves its stub when it fades, is closed or
+  // otherwise goes (mitcad#3203): a warning, an error, or a message with a
+  // button; not a hint, progress, information or a success without one.
+  static bool leavesStub(const MessageEntry& entry);
 
   // How long a message of the level is shown in full, in milliseconds; 0
   // for an error, which stays until it is closed or the next command
@@ -83,11 +93,12 @@ public:
            const QString& action = QString(), const QString& source = QString(),
            const QString& subject = QString());
 
-  // The message shown in full timed out: the stub. Not for an error.
+  // The message shown in full timed out: the stub, or nothing after a
+  // routine notice (leavesStub). Not for an error.
   // Returns whether the band changed.
   bool expire();
-  // The user closed the message shown in full: the stub. Returns whether
-  // the band changed.
+  // The user closed the message shown in full: the stub, or nothing after
+  // a routine notice (leavesStub). Returns whether the band changed.
   bool close();
   // The next command started: an error shown in full becomes the stub.
   // Returns whether the band changed.

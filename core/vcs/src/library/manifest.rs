@@ -214,6 +214,15 @@ pub struct ManifestComponent {
         skip_serializing_if = "Option::is_none"
     )]
     pub non_printable: Option<bool>,
+    /// Not sectioned in drawings (mitcad#3135, ISO 128-44: balls, rollers,
+    /// pins, keys, fasteners): `true` or `false`, over the library's
+    /// `not_sectioned`; left out: the library's.
+    #[serde(
+        default,
+        deserialize_with = "section_flag",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub not_sectioned: Option<bool>,
     /// The parts of a design of several parts (mitcad#2909,
     /// `docs/libraries.md`, *Parts*): named groups of its bodies, each
     /// inserted as a component of its own with the same options; checked
@@ -230,6 +239,18 @@ fn print_flag<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<bool>, D:
         serde_json::Value::Bool(flag) => Ok(Some(flag)),
         other => Err(D::Error::custom(format!(
             "non_printable is true or false, not {other}"
+        ))),
+    }
+}
+
+/// A manifest's `not_sectioned` (mitcad#3135): `true` or `false`; any
+/// other value refuses the manifest with the reason.
+fn section_flag<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+    use serde::de::Error;
+    match serde_json::Value::deserialize(d)? {
+        serde_json::Value::Bool(flag) => Ok(Some(flag)),
+        other => Err(D::Error::custom(format!(
+            "not_sectioned is true or false, not {other}"
         ))),
     }
 }
@@ -399,6 +420,15 @@ pub struct Manifest {
         skip_serializing_if = "Option::is_none"
     )]
     pub non_printable: Option<bool>,
+    /// Not sectioned in drawings (mitcad#3135, ISO 128-44): every
+    /// component's bodies are drawn whole in a section view, unless a
+    /// component says `false`.
+    #[serde(
+        default,
+        deserialize_with = "section_flag",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub not_sectioned: Option<bool>,
 }
 
 /// A material or print profile a manifest lists (mitcad#640): its id and
@@ -553,6 +583,15 @@ impl Manifest {
         component
             .non_printable
             .or(self.non_printable)
+            .unwrap_or(false)
+    }
+
+    /// Whether a component is not sectioned in drawings (mitcad#3135): its
+    /// own `not_sectioned`, else the library's; sectioned by default.
+    pub fn not_sectioned_of(&self, component: &ManifestComponent) -> bool {
+        component
+            .not_sectioned
+            .or(self.not_sectioned)
             .unwrap_or(false)
     }
 

@@ -15,4 +15,12 @@ QString valueFieldStyle(bool invalid) {
            light(ColorRole::Action), light(ColorRole::AccentText));
 }
 
+QString sizeSwitchStyle() {
+  const auto light = [](ColorRole role) { return themeColor(role, false).name(); };
+  return QStringLiteral("QToolButton { background: transparent; color: %1; border: none; border-radius: 2px;"
+                        " padding: 0px 3px; }"
+                        " QToolButton:checked { background: %2; color: %3; }")
+      .arg(light(ColorRole::Text), light(ColorRole::Action), light(ColorRole::AccentText));
+}
+
 } // namespace mitcad::sketch

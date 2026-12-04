@@ -17,6 +17,9 @@ const char* inputName(NavigationInput input) {
   case NavigationInput::RightButton: return "right";
   case NavigationInput::TrackpadScroll: return "scroll";
   case NavigationInput::PointerMove: return "move"; // every button up (mitcad#2784)
+  // The middle and the right button together (mitcad#3138).
+  case NavigationInput::MiddleRightButtons: return "middle+right";
+  case NavigationInput::MiddleRightTap: return "middle+right-tap";
   }
   return "left";
 }

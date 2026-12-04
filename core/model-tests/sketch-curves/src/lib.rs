@@ -36,3 +36,9 @@ mod sketch_spline_point_remove_2326_tests;
 // Tangent handles of planar fit point splines: own tangents set while
 // placing points and by dragging handles (mitcad#2627).
 mod sketch_spline_tangents_2627_tests;
+// A closed fit point spline crossed just past its seam: its profiles and a
+// fit point dragged along a line there (mitcad#3402).
+mod sketch_spline_seam_3402_tests;
+// Sketch Fillet at corners of a line and an elliptical arc, a trimmed
+// ellipse's chord (mitcad#3233).
+mod sketch_fillet_elliptical_arc_3233_tests;

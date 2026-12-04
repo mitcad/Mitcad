@@ -100,6 +100,49 @@ void TestDriver::testNavigationControls(const QString& mode) {
                              .arg(spaceMouseLockRotationCommand(), button->currentText());
     return;
   }
+  // The named presets (mitcad#3138): each listed by its abbreviation with a
+  // tooltip, chosen applies its scheme at once to the page and the view;
+  // the entry chosen before comes back by its own name with its scheme; CA
+  // stays chosen for the restart (`presets`), and after it the list shows
+  // CA again (`preset-restored`).
+  if (mode == QStringLiteral("presets") || mode == QStringLiteral("preset-restored")) {
+    const auto shows = [controls, scheme, window](const NavigationPresetSpec& spec) {
+      const NavigationSettings chosen = controls->chosen();
+      const NavigationSettings& live = window->viewer().navigation();
+      return scheme->currentText() == QLatin1String(spec.label) && chosen.scheme == spec.scheme &&
+             chosen.preset == spec.preset && live.scheme == spec.scheme && live.preset == spec.preset;
+    };
+    const NavigationPresetSpec* ca = navigationPresetSpec(NavigationPreset::Ca);
+    if (mode == QStringLiteral("preset-restored")) {
+      if (!check(ca != nullptr && shows(*ca), QStringLiteral("the CA preset was not chosen after the restart"))) return;
+      qInfo().noquote() << QStringLiteral("Navigation controls: preset CA restored");
+      return;
+    }
+    const int previous = scheme->currentIndex();
+    const QString previousName = scheme->currentText();
+    const NavigationScheme previousScheme = controls->chosen().scheme;
+    for (const NavigationPresetSpec& spec : kNavigationPresets) {
+      const QString label = QLatin1String(spec.label);
+      const int index = scheme->findText(label);
+      if (!check(index >= 0 && !scheme->itemData(index, Qt::ToolTipRole).toString().isEmpty(),
+                 QStringLiteral("the preset %1 is not listed with a tooltip").arg(label))) return;
+      scheme->setCurrentIndex(index);
+      if (!check(shows(spec) && table->rowCount() == navigationBindings(spec.scheme).size(),
+                 QStringLiteral("the preset %1 did not apply its scheme").arg(label))) return;
+    }
+    scheme->setCurrentIndex(previous);
+    const NavigationSettings back = controls->chosen();
+    if (!check(scheme->currentText() == previousName && back.scheme == previousScheme &&
+                   back.preset == NavigationPreset::None && window->viewer().navigation().scheme == previousScheme &&
+                   window->viewer().navigation().preset == NavigationPreset::None,
+               QStringLiteral("choosing '%1' again did not restore its scheme").arg(previousName))) return;
+    scheme->setCurrentIndex(scheme->findText(QStringLiteral("CA")));
+    if (!check(ca != nullptr && shows(*ca), QStringLiteral("the CA preset was not chosen"))) return;
+    qInfo().noquote() << QStringLiteral("Navigation controls: presets SW, I, F, FC, BL, CA applied with tooltips, "
+                                        "'%1' restored, CA chosen")
+                             .arg(previousName);
+    return;
+  }
   if (mode == QStringLiteral("configure")) {
     scheme->setCurrentIndex(scheme->findData(int(NavigationScheme::MiddlePan)));
     auto* editor = qobject_cast<QComboBox*>(table->cellWidget(middle, 1));
@@ -454,17 +497,21 @@ void TestDriver::setViewNavigation(const QString& scheme) {
   const auto found = std::find_if(schemes.cbegin(), schemes.cend(), [&scheme](const auto& entry) {
     return scheme == QLatin1String(entry.first);
   });
-  if (!window || found == schemes.cend()) {
+  // A named preset by its settings id (mitcad#3138): sw, i, f, fc, bl, ca.
+  const NavigationPresetSpec* preset = navigationPresetSpec(navigationPresetFromId(scheme));
+  if (!window || (found == schemes.cend() && preset == nullptr)) {
     fail(m_line, QStringLiteral("view-navigation middle-pan|alt-buttons|middle-pan-f4|middle-orbit|right-orbit|"
-                                "trackpad|trackpad-shift|pointer-move requires a document window"));
+                                "trackpad|trackpad-shift|pointer-move|sw|i|f|fc|bl|ca requires a document window"));
     return;
   }
   const QPointer<MainWindow> target = window;
-  const NavigationScheme value = found->second;
-  queue([target, value, scheme] {
+  const NavigationScheme value = preset != nullptr ? preset->scheme : found->second;
+  const NavigationPreset named = preset != nullptr ? preset->preset : NavigationPreset::None;
+  queue([target, value, named, scheme] {
     if (!target) return;
     NavigationSettings settings = target->viewer().navigation();
     settings.scheme = value;
+    settings.preset = named;
     settings.animate = false;
     target->viewer().setNavigation(settings);
     qInfo().noquote() << QStringLiteral("View navigation: %1").arg(scheme);
@@ -813,7 +860,7 @@ void TestDriver::testDragZoom() {
   const auto bindings = original.scheme == NavigationScheme::Custom ? original.customBindings
                                                                     : navigationBindings(original.scheme);
   const auto zoom = std::find_if(bindings.cbegin(), bindings.cend(), [](const NavigationBinding& binding) {
-    return binding.action == NavigationAction::Zoom && !binding.f4 &&
+    return binding.action == NavigationAction::Zoom && !binding.f4 && !navigationInputIsChord(binding.input) &&
            binding.input != NavigationInput::TrackpadScroll && binding.input != NavigationInput::PointerMove &&
            navigationBindingAllowed(binding);
   });
@@ -1512,6 +1559,152 @@ void TestDriver::testPointerMoveNavigation() {
   });
 }
 
+// expect-middle-right-navigation zoom|pan: the middle and the right button
+// together (mitcad#3138) in the view's navigation, which the script set to
+// a named preset that binds them (view-navigation ca or fc): a middle drag
+// pans; both held and dragged orbit; with the middle held, a still right
+// tap and then a drag up comes closer and down goes away (`zoom`, ca) or
+// pans as any middle drag (`pan`, fc); a right button pressed while the
+// middle one was held opens no context menu as it goes up, also when the
+// middle one went up first. Application events, a frame after each move;
+// the camera is put back at the end.
+void TestDriver::testMiddleRightNavigation(const QString& afterTap) {
+  auto* window = qobject_cast<MainWindow*>(m_main.data());
+  if (!window || window->modelBusy() ||
+      (afterTap != QLatin1String("zoom") && afterTap != QLatin1String("pan"))) {
+    fail(m_line, QStringLiteral("expect-middle-right-navigation zoom|pan requires an idle document"));
+    return;
+  }
+  struct State {
+    QPointer<OcctViewer> view;
+    CameraState camera; // as the step began
+    CameraState before; // as the gesture checked began
+    QPointF at;
+    int menus = 0; // context menus the view asked for
+    QMetaObject::Connection menu;
+  };
+  auto state = std::make_shared<State>();
+  state->view = &window->viewer();
+  state->view->settleCamera();
+  state->camera = state->view->camera();
+  const std::weak_ptr<State> weak = state;
+  // MainWindow opens the menu later (a queued connection); the count is
+  // taken as the view asks.
+  state->menu = QObject::connect(state->view.data(), &OcctViewer::contextMenuRequested, state->view.data(),
+                                 [weak](const QPoint&, const SelectionItem&) {
+                                   if (const auto alive = weak.lock()) ++alive->menus;
+                                 });
+  const auto check = [this](bool value, const QString& why) {
+    if (!value) fail(m_line, why);
+    return value;
+  };
+  const auto mouse = [state](QEvent::Type type, Qt::MouseButton button, Qt::MouseButtons buttons, QPointF offset) {
+    if (!state->view) return;
+    const QPointF point = state->at + offset;
+    QMouseEvent event(type, point, QPointF(state->view->mapToGlobal(point.toPoint())), button, buttons,
+                      Qt::NoModifier);
+    QCoreApplication::sendEvent(state->view, &event);
+    state->view->grabFramebuffer(); // a frame: OCCT applies what the move asked for
+  };
+  const auto both = Qt::MouseButtons(Qt::MiddleButton | Qt::RightButton);
+  const auto direction = [](const CameraState& camera) { return gp_Vec(camera.eye, camera.target); };
+  const auto start = [state] {
+    if (!state->view) return false;
+    state->view->setCamera(state->camera);
+    state->view->settleCamera();
+    state->at = QPointF(state->view->width() * 0.5, state->view->height() * 0.5);
+    state->before = state->view->camera();
+    state->menus = 0;
+    return true;
+  };
+  // A menu that opened anyway is closed, so that the step goes on to fail.
+  const auto noMenu = [state, check](const QString& after) {
+    for (int i = 0; i < 8 && QApplication::activePopupWidget() != nullptr; ++i) {
+      QApplication::activePopupWidget()->close();
+    }
+    return check(state->menus == 0, QStringLiteral("%1 opened the context menu").arg(after));
+  };
+  // A middle drag pans: the target moves, the direction stays.
+  queue([state, start, mouse, check, direction] {
+    if (!start()) return;
+    mouse(QEvent::MouseButtonPress, Qt::MiddleButton, Qt::MiddleButton, {});
+    mouse(QEvent::MouseMove, Qt::NoButton, Qt::MiddleButton, {20, 0});
+    mouse(QEvent::MouseMove, Qt::NoButton, Qt::MiddleButton, {40, 10});
+    mouse(QEvent::MouseButtonRelease, Qt::MiddleButton, Qt::NoButton, {40, 10});
+    state->view->settleCamera();
+    const CameraState after = state->view->camera();
+    check(after.target.Distance(state->before.target) > 1e-6 &&
+              direction(after).Angle(direction(state->before)) < 1e-6,
+          QStringLiteral("a middle drag did not pan"));
+  });
+  // Both held and dragged orbit; the right release opens no menu.
+  queue([state, start, mouse, check, direction, both] {
+    if (!start()) return;
+    mouse(QEvent::MouseButtonPress, Qt::MiddleButton, Qt::MiddleButton, {});
+    mouse(QEvent::MouseButtonPress, Qt::RightButton, both, {});
+    mouse(QEvent::MouseMove, Qt::NoButton, both, {20, 0});
+    mouse(QEvent::MouseMove, Qt::NoButton, both, {40, 0});
+    mouse(QEvent::MouseButtonRelease, Qt::RightButton, Qt::MiddleButton, {40, 0});
+    mouse(QEvent::MouseButtonRelease, Qt::MiddleButton, Qt::NoButton, {40, 0});
+    state->view->settleCamera();
+    check(direction(state->view->camera()).Angle(direction(state->before)) > 1e-3,
+          QStringLiteral("a drag with the middle and the right button did not orbit"));
+  });
+  queue([noMenu] { noMenu(QStringLiteral("the right release of a middle + right orbit")); });
+  // With the middle held, a still right tap, then drags up and down.
+  for (const int dy : {-8, 8}) {
+    queue([state, start, mouse, check, direction, both, afterTap, dy] {
+      if (!start()) return;
+      mouse(QEvent::MouseButtonPress, Qt::MiddleButton, Qt::MiddleButton, {});
+      mouse(QEvent::MouseButtonPress, Qt::RightButton, both, {});
+      mouse(QEvent::MouseButtonRelease, Qt::RightButton, Qt::MiddleButton, {});
+      double last = state->view->camera().height;
+      for (int step = 1; step <= 5; ++step) {
+        mouse(QEvent::MouseMove, Qt::NoButton, Qt::MiddleButton, {0, double(dy * step)});
+        const CameraState now = state->view->camera();
+        const double change = std::log(now.height / last); // negative: closer
+        const bool ok = afterTap == QLatin1String("zoom")
+                            ? (dy < 0 ? change < -1e-9 : change > 1e-9)
+                            : std::abs(change) <= 1e-9 && now.target.Distance(state->before.target) > 1e-6;
+        if (!check(std::isfinite(change) && ok,
+                   QStringLiteral("a middle drag %1 after a right tap, step %2: the height went from %3 to %4")
+                       .arg(dy < 0 ? QStringLiteral("up") : QStringLiteral("down"))
+                       .arg(step)
+                       .arg(last)
+                       .arg(now.height))) {
+          break;
+        }
+        last = now.height;
+      }
+      mouse(QEvent::MouseButtonRelease, Qt::MiddleButton, Qt::NoButton, {0, double(dy * 5)});
+      state->view->settleCamera();
+      check(direction(state->view->camera()).Angle(direction(state->before)) < 1e-6,
+            QStringLiteral("a middle drag after a right tap turned the view"));
+    });
+    queue([noMenu] { noMenu(QStringLiteral("a right tap with the middle button held")); });
+  }
+  // The middle button up first, then the right one: no menu either.
+  queue([start, mouse, both] {
+    if (!start()) return;
+    mouse(QEvent::MouseButtonPress, Qt::MiddleButton, Qt::MiddleButton, {});
+    mouse(QEvent::MouseButtonPress, Qt::RightButton, both, {});
+    mouse(QEvent::MouseButtonRelease, Qt::MiddleButton, Qt::RightButton, {});
+    mouse(QEvent::MouseButtonRelease, Qt::RightButton, Qt::NoButton, {});
+  });
+  queue([noMenu] { noMenu(QStringLiteral("a right release after the middle one")); });
+  queue([state, afterTap] {
+    QObject::disconnect(state->menu);
+    if (!state->view) return;
+    state->view->setCamera(state->camera);
+    state->view->settleCamera();
+    qInfo().noquote() << QStringLiteral("Middle and right navigation: a middle drag panned, middle + right orbited, "
+                                        "a drag after a right tap %1, no context menu")
+                             .arg(afterTap == QLatin1String("zoom")
+                                      ? QStringLiteral("came closer going up and went away going down")
+                                      : QStringLiteral("panned"));
+  });
+}
+
 // This file's steps (mitcad#2173): their specs and their chain.
 namespace {
 
@@ -1526,6 +1719,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-navigation-controls", 1, 1, TestDriver::kIdle},
     // The visible Navigation page's tab by its title (mitcad#2678).
     {"navigation-tab", 1, 1, TestDriver::kPlain},
+    // The middle and the right button together (mitcad#3138).
+    {"expect-middle-right-navigation", 1, 1, TestDriver::kIdle},
 };
 
 } // namespace
@@ -1548,6 +1743,8 @@ void TestDriver::runNavigationStep(const QString& name, const QStringList& a, in
     testPointerMoveNavigation();
   } else if (name == QLatin1String("view-navigation")) {
     setViewNavigation(a.at(0));
+  } else if (name == QLatin1String("expect-middle-right-navigation")) {
+    testMiddleRightNavigation(a.at(0));
   } else if (name == QLatin1String("expect-navigation-controls")) {
     testNavigationControls(a.at(0));
   } else if (name == QLatin1String("navigation-tab")) {

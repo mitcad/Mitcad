@@ -42,7 +42,7 @@
             "-",
             {
               "submenu": "Curves",
-              "entries": ["solid.helix", "solid.intersection_curve", "solid.helix_curve", "solid.isoparametric_curve"]
+              "entries": ["solid.helix", "solid.intersection_curve", "solid.helix_curve", "solid.isoparametric_curve", "solid.blend_curve"]
             },
             "-",
             "solid.plastic",
@@ -171,6 +171,7 @@
             "inspect.isocurve_analysis",
             "inspect.environment_map",
             "inspect.curvature_comb",
+            "inspect.check_geometry",
             "inspect.properties",
             "inspect.center_of_mass",
             "comment.add"
@@ -223,7 +224,10 @@
             "surface.blend",
             "-",
             "surface.offset",
-            "surface.midsurface"
+            "surface.midsurface",
+            "-",
+            "surface.reference_faces",
+            "surface.reference_edges"
           ]
         },
         {
@@ -298,9 +302,11 @@
             "-",
             {"command": "sheet.face", "button": true},
             {"command": "sheet.flange", "button": true},
+            "sheet.contour_flange",
             "sheet.hem",
             "sheet.convert",
             "sheet.lofted_flange",
+            "sheet.contour_roll",
             "-",
             {"command": "sheet.bend", "button": true},
             "sheet.fold"
@@ -312,15 +318,20 @@
             "sheet.cut",
             "sheet.perforate",
             "sheet.bead",
+            "sheet.extend",
+            "sheet.punch",
             "-",
             "sheet.corner_relief",
             "sheet.corner_round",
             "sheet.corner_chamfer",
+            "sheet.corner_seam",
+            "sheet.rip",
             "-",
             {"command": "sheet.unfold", "button": true},
             "sheet.refold",
             {"command": "sheet.flat_pattern", "button": true},
             "sheet.show_flat",
+            "sheet.bend_order",
             "-",
             {"command": "sheet.export_dxf", "repeat": true},
             "sheet.flat_pattern_drawing",
@@ -719,6 +730,14 @@
           ]
         },
         {
+          "group": "OUTPUT",
+          "entries": [
+            {"command": "build.parts_list", "button": true, "repeat": true},
+            {"command": "build.cut_list", "repeat": true},
+            {"command": "build.welds", "repeat": true}
+          ]
+        },
+        {
           "group": "RULES",
           "entries": [
             {"command": "sheet.rules", "button": true},
@@ -963,6 +982,7 @@
           "entries": [
             "drawing.hole_table",
             {"command": "drawing.parts_list", "button": true},
+            "drawing.bend_table",
             "drawing.balloon"
           ]
         },
@@ -1112,6 +1132,7 @@
           "entries": ["view.home", "view.front", "view.back", "view.left", "view.right", "view.top", "view.bottom", "view.iso"]
         },
         "view.look_at",
+        "view.turntable",
         {"submenu": "CAMERA", "icon": "perspective", "entries": ["view.orthographic", "view.perspective", "view.perspective_orthographic_faces"]},
         "view.anaglyph",
         {
@@ -1259,6 +1280,7 @@
     "cloud.pull",
     "cloud.rights",
     "sketch.create_3d",
+    "sketch.create_at_face_center",
     "sketch.next_plane",
     "sketch.previous_plane",
     "sketch.placement_normal",
@@ -1325,7 +1347,9 @@
     "insert.filter_point_cloud",
     "insert.reconstruct_point_cloud",
     "assemble.edit_options",
-    "file.new_design"
+    "file.new_design",
+    "sketch.toggle_bodies",
+    "sketch.fade_bodies"
   ],
   "optional": [
     "file.render_image",

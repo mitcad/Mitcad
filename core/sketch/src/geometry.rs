@@ -720,53 +720,68 @@ impl Nurbs {
         Some((removal, residual))
     }
 
-    /// The piece between `t0` and `t1` as a clamped B-spline.
-    pub fn piece(&self, t0: f64, t1: f64) -> Nurbs {
+    /// The piece between `t0` and `t1` as a clamped B-spline. The ends are
+    /// clamped to the domain and snap to a knot within `1e-12` of the
+    /// domain length (as [`Nurbs::insert`] does); after that the piece
+    /// needs `t0 < t1`. None for an empty interval (mitcad#3402: an end
+    /// a fraction of a picometre past a closed spline's seam snapped to
+    /// its first knot, the other end there too, and the knots were sliced
+    /// from 4 to 0), for ends the wrong way round (a closed spline's piece
+    /// across its seam is [`Nurbs::piece_around`]), for ends that are not
+    /// numbers and for a spline whose knots do not fit its control points.
+    pub fn piece(&self, t0: f64, t1: f64) -> Option<Nurbs> {
         let p = self.degree;
+        let count = self.control.len();
+        if count <= p || self.knots.len() != count + p + 1 || !t0.is_finite() || !t1.is_finite() {
+            return None;
+        }
         let (lo, hi) = self.domain();
+        if lo.is_nan() || hi.is_nan() || hi <= lo {
+            return None;
+        }
         let mut refined = self.clone();
         let t0 = refined.insert(t0.clamp(lo, hi));
         let t1 = refined.insert(t1.clamp(lo, hi));
-        // The last copy of t0 and the first of t1.
-        let last0 = refined
-            .knots
-            .iter()
-            .rposition(|k| *k == t0)
-            .expect("t0 is a knot");
-        let first1 = refined
-            .knots
-            .iter()
-            .position(|k| *k == t1)
-            .expect("t1 is a knot");
-        let start = last0 - p;
-        let end = first1 - 1;
+        // The interval as clamped and snapped, before any index is taken
+        // from it.
+        if t0 >= t1 {
+            return None;
+        }
+        // The last copy of t0 and the first of t1: with `t0 < t1` both
+        // `degree` times knots now, `degree <= last0 < first1`.
+        let last0 = refined.knots.iter().rposition(|k| *k == t0)?;
+        let first1 = refined.knots.iter().position(|k| *k == t1)?;
+        let start = last0.checked_sub(p)?;
+        let end = first1.checked_sub(1)?;
+        if first1 <= last0 || end >= refined.control.len() {
+            return None;
+        }
         let mut knots = vec![t0; p + 1];
         knots.extend_from_slice(&refined.knots[last0 + 1..first1]);
         knots.extend(std::iter::repeat_n(t1, p + 1));
-        Nurbs {
+        Some(Nurbs {
             degree: p,
             control: refined.control[start..=end].to_vec(),
             weights: if refined.weights.is_empty() {
                 Vec::new()
             } else {
-                refined.weights[start..=end].to_vec()
+                (start..=end).map(|i| refined.weight(i)).collect()
             },
             knots,
-        }
+        })
     }
 
     /// The piece of a closed curve from `t0` on to its end and on from its
     /// start to `t1` (mitcad#783): the piece across its seam, as one clamped
-    /// B-spline.
-    pub fn piece_around(&self, t0: f64, t1: f64) -> Nurbs {
+    /// B-spline. A part on one side of the seam that is empty as
+    /// [`Nurbs::piece`] snaps it (an end at the seam or a fraction of a
+    /// picometre from it, mitcad#3402) leaves the other part alone; None
+    /// when both are.
+    pub fn piece_around(&self, t0: f64, t1: f64) -> Option<Nurbs> {
         let (lo, hi) = self.domain();
-        let tiny = 1e-12 * (hi - lo);
-        if t0 >= hi - tiny {
-            self.piece(lo, t1)
-        } else if t1 <= lo + tiny {
-            self.piece(t0, hi)
-        } else {
-            join(&self.piece(t0, hi), &self.piece(lo, t1))
+        match (self.piece(t0, hi), self.piece(lo, t1)) {
+            (Some(before), Some(after)) => Some(join(&before, &after)),
+            (before, after) => before.or(after),
         }
     }
 
@@ -854,6 +869,18 @@ impl Curve2 {
             Self::Circle { .. } | Self::Ellipse { .. } => (0.0, TAU),
             Self::Arc { start, end, .. } | Self::EllipticalArc { start, end, .. } => (*start, *end),
             Self::Nurbs(n) => n.domain(),
+        }
+    }
+
+    /// The midpoint of a line or an arc (mitcad#3356); None for another
+    /// curve.
+    pub fn middle(&self) -> Option<P2> {
+        match self {
+            Self::Line { .. } | Self::Arc { .. } => {
+                let (t0, t1) = self.domain();
+                Some(self.point((t0 + t1) / 2.0))
+            }
+            _ => None,
         }
     }
 
@@ -1149,9 +1176,14 @@ impl Curve2 {
     }
 
     /// The piece between parameters `t0 < t1` (for closed curves `t1` may
-    /// pass the end of the domain and wrap) as profile geometry.
-    pub fn piece(&self, t0: f64, t1: f64) -> SegmentGeometry {
-        match self {
+    /// pass the end of the domain and wrap) as profile geometry. None for
+    /// a spline's piece that is empty once its ends are clamped and
+    /// snapped to its knots ([`Nurbs::piece`], mitcad#3402); a piece across
+    /// a closed spline's seam whose part on one side is empty that way is
+    /// the other part. A line's, circle's or ellipse's piece is always
+    /// some.
+    pub fn piece(&self, t0: f64, t1: f64) -> Option<SegmentGeometry> {
+        Some(match self {
             Self::Line { .. } => SegmentGeometry::Line {
                 start: self.point(t0),
                 end: self.point(t1),
@@ -1187,17 +1219,16 @@ impl Curve2 {
             Self::Nurbs(n) => {
                 let (lo, hi) = n.domain();
                 let piece = if t1 > hi + 1e-15 {
-                    // A closed spline's piece across its seam: join the
-                    // two parts' poles (they meet at the seam point).
-                    let a = n.piece(t0, hi);
-                    let b = n.piece(lo, lo + (t1 - hi));
-                    join(&a, &b)
+                    // A closed spline's piece across its seam: the two
+                    // parts' poles joined (they meet at the seam point),
+                    // or the one part when the other is empty.
+                    n.piece_around(t0, lo + (t1 - hi))?
                 } else {
-                    n.piece(t0.max(lo), t1.min(hi))
+                    n.piece(t0.max(lo), t1.min(hi))?
                 };
                 nurbs_geometry(&piece)
             }
-        }
+        })
     }
 
     /// The whole curve as profile geometry.
@@ -1223,9 +1254,17 @@ impl Curve2 {
                 minor_radius: *minor,
                 rotation: *rotation,
             },
+            // A spline of no extent has no piece (mitcad#3402): as it is,
+            // for the caller's own checks of its geometry.
+            Self::Nurbs(n) => {
+                let (lo, hi) = n.domain();
+                n.piece(lo, hi)
+                    .map_or_else(|| nurbs_geometry(n), |whole| nurbs_geometry(&whole))
+            }
             _ => {
                 let (lo, hi) = self.domain();
                 self.piece(lo, hi)
+                    .expect("a line's, an arc's or an elliptical arc's piece is some")
             }
         }
     }
@@ -1430,7 +1469,7 @@ mod tests {
     #[test]
     fn pieces_follow_the_curve() {
         let arc = quarter_circle();
-        let piece = arc.piece(0.25, 0.7);
+        let piece = arc.piece(0.25, 0.7).unwrap();
         assert_eq!(piece.domain(), (0.25, 0.7));
         for i in 0..=10 {
             let t = 0.25 + 0.45 * i as f64 / 10.0;
@@ -1444,7 +1483,7 @@ mod tests {
             knots: clamped_uniform_knots(5, 3),
         };
         for (t0, t1) in [(0.0, 0.5), (0.5, 1.0), (0.1, 0.9), (0.3, 0.35)] {
-            let piece = cubic.piece(t0, t1);
+            let piece = cubic.piece(t0, t1).unwrap();
             assert_eq!(piece.knots.len(), piece.control.len() + 4);
             for i in 0..=8 {
                 let t = t0 + (t1 - t0) * i as f64 / 8.0;
@@ -1454,9 +1493,179 @@ mod tests {
                 );
             }
         }
-        let (knots, mults) = cubic.piece(0.1, 0.9).distinct_knots();
+        let (knots, mults) = cubic.piece(0.1, 0.9).unwrap().distinct_knots();
         assert_eq!(knots, vec![0.1, 0.5, 0.9]);
         assert_eq!(mults, vec![4, 1, 4]);
+    }
+
+    /// A clamped closed cubic on [0, 1]: its first control point is its
+    /// last, its interior knots 1/3 and 2/3; rational when `rational`.
+    fn closed_clamped(rational: bool) -> Nurbs {
+        Nurbs {
+            degree: 3,
+            control: vec![
+                [0.0, 0.0],
+                [30.0, -5.0],
+                [40.0, 20.0],
+                [5.0, 18.0],
+                [-10.0, 8.0],
+                [0.0, 0.0],
+            ],
+            weights: if rational {
+                vec![1.0, 2.0, 0.5, 1.5, 0.8, 1.0]
+            } else {
+                Vec::new()
+            },
+            knots: clamped_uniform_knots(6, 3),
+        }
+    }
+
+    /// The piece agrees with the curve at its own parameters, which run on
+    /// past the end of a closed curve from its start.
+    fn follows(piece: &Nurbs, curve: &Nurbs) {
+        let (lo, hi) = curve.domain();
+        let (a, b) = piece.domain();
+        for i in 0..=40 {
+            let t = a + (b - a) * i as f64 / 40.0;
+            let on = if t > hi { lo + (t - hi) } else { t };
+            let (p, q) = (piece.eval(t)[0], curve.eval(on)[0]);
+            assert!(dist(p, q) < 1e-9, "at {t}: {p:?} {q:?}");
+        }
+    }
+
+    #[test]
+    fn empty_pieces_are_none() {
+        // mitcad#3402: a piece whose upper end snaps to the first clamped
+        // knot panicked slicing the knots from 4 to 0.
+        for rational in [false, true] {
+            let ring = closed_clamped(rational);
+            assert_eq!(ring.domain(), (0.0, 1.0));
+            for (t0, t1) in [
+                // The upper end at the first clamped knot.
+                (0.0, 0.0),
+                (0.0, 5e-13),
+                (-1.0, 0.0),
+                (-1.0, 1e-13),
+                // At the last one.
+                (1.0, 1.0),
+                (1.0 - 5e-13, 1.0),
+                (1.0, 2.0),
+                // Collapsed by snapping: between knots (0.3 is inserted
+                // first, then 0.3 + 1e-14 snaps to it) and at a knot.
+                (0.3, 0.3 + 1e-14),
+                (1.0 / 3.0 - 1e-13, 1.0 / 3.0),
+                // The wrong way round, also after clamping.
+                (0.7, 0.2),
+                (2.0, -1.0),
+                // Not numbers.
+                (f64::NAN, 0.5),
+                (0.2, f64::INFINITY),
+                (f64::NEG_INFINITY, 0.5),
+            ] {
+                assert!(ring.piece(t0, t1).is_none(), "{rational}: {t0}..{t1}");
+            }
+            // Just over the snap: a piece, a short one.
+            let short = ring.piece(0.3, 0.3 + 1e-9).expect("not empty");
+            assert_eq!(short.knots.len(), short.control.len() + 4);
+            follows(&short, &ring);
+        }
+        // A rational quadratic: at a point, none; either side of it, a
+        // piece.
+        let arc = quarter_circle();
+        assert!(arc.piece(0.5, 0.5).is_none());
+        assert!(arc.piece(0.5, 0.5 + 1e-15).is_none());
+        follows(&arc.piece(0.25, 0.5).unwrap(), &arc);
+        follows(&arc.piece(0.5, 0.75).unwrap(), &arc);
+        // A spline of no extent, and one whose knots do not fit its control
+        // points: no piece, and the whole curve as it is.
+        let point = Nurbs {
+            degree: 3,
+            control: vec![[1.0, 2.0]; 4],
+            weights: Vec::new(),
+            knots: vec![0.0; 8],
+        };
+        assert!(point.piece(0.0, 0.0).is_none());
+        assert!(Curve2::Nurbs(point.clone()).piece(0.0, 1.0).is_none());
+        assert!(matches!(
+            Curve2::Nurbs(point).whole(),
+            SegmentGeometry::BSpline { .. }
+        ));
+        let mut short_knots = closed_clamped(false);
+        short_knots.knots.pop();
+        assert!(short_knots.piece(0.2, 0.4).is_none());
+        // A line's piece is as given.
+        let line = Curve2::Line {
+            a: [0.0, 0.0],
+            b: [1.0, 0.0],
+        };
+        assert!(line.piece(0.5, 0.5).is_some());
+    }
+
+    #[test]
+    fn pieces_across_a_closed_spline_seam() {
+        for rational in [false, true] {
+            let ring = closed_clamped(rational);
+            let curve = Curve2::Nurbs(ring.clone());
+            // Across the seam: both parts joined, the same curve.
+            let around = ring.piece_around(0.625, 0.25).unwrap();
+            assert_eq!(around.domain(), (0.625, 1.25));
+            assert_eq!(around.knots.len(), around.control.len() + 4);
+            follows(&around, &ring);
+            assert_eq!(
+                curve.piece(0.625, 1.25),
+                Some(nurbs_geometry(&around)),
+                "{rational}"
+            );
+            // mitcad#3402: an upper end a fraction of a picometre past the
+            // seam (a crossing found just after it) is the part before it
+            // alone; it panicked cutting the part after it.
+            let before = ring.piece(0.625, 1.0).unwrap();
+            for past in [2e-15, 5e-13, 9e-13] {
+                assert_eq!(
+                    curve.piece(0.625, 1.0 + past),
+                    Some(nurbs_geometry(&before)),
+                    "{rational}: {past}"
+                );
+            }
+            // A lower end just short of the seam: the part after it alone.
+            let after = ring.piece(0.0, 0.25).unwrap();
+            assert_eq!(ring.piece_around(1.0 - 5e-13, 0.25), Some(after.clone()));
+            assert_eq!(curve.piece(1.0 - 5e-13, 1.25), Some(nurbs_geometry(&after)));
+            // Both parts empty: nothing.
+            assert!(ring.piece_around(1.0, 0.0).is_none());
+            assert!(curve.piece(1.0 - 5e-13, 1.0 + 5e-13).is_none());
+            // The whole ring, from its seam round to it.
+            assert_eq!(curve.whole(), nurbs_geometry(&ring));
+        }
+        // An unclamped (periodic) cubic on [3, 8]: across its seam and a
+        // fraction past it.
+        let shape = [
+            [0.0, -20.0],
+            [20.0, -15.0],
+            [25.0, 5.0],
+            [5.0, 22.0],
+            [-18.0, 10.0],
+        ];
+        let mut control = shape.to_vec();
+        control.extend_from_slice(&shape[..3]);
+        let periodic = Nurbs {
+            degree: 3,
+            control,
+            weights: Vec::new(),
+            knots: (0..12).map(f64::from).collect(),
+        };
+        let around = periodic.piece_around(6.5, 4.25).unwrap();
+        assert_eq!(around.domain(), (6.5, 9.25));
+        follows(&around, &periodic);
+        let curve = Curve2::Nurbs(periodic.clone());
+        assert_eq!(
+            curve.piece(6.5, 8.0 + 4e-13),
+            Some(nurbs_geometry(&periodic.piece(6.5, 8.0).unwrap()))
+        );
+        assert_eq!(
+            curve.piece(8.0 - 4e-13, 9.0),
+            Some(nurbs_geometry(&periodic.piece(3.0, 4.0).unwrap()))
+        );
     }
 
     /// The refined spline is the same curve at every parameter (within

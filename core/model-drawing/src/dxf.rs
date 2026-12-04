@@ -14,6 +14,11 @@
 //! dashes, else `CONTINUOUS`) and its line weight (the pen's width in
 //! hundredths of a millimetre) since mitcad#1546, so that another program
 //! draws the lines as the sheet does.
+//! An annotation of a color of its own (mitcad#3188) has its lines, arrow
+//! outlines and texts on layers of their own in that color's index,
+//! `<category>_<color>_<pen's layer>` and `<category>_<color>_TEXT`
+//! (`DIMENSION_RED_THIN`, `HOLE_CALLOUT_BLUE_TEXT`); one in Auto stays on
+//! the pens' layers and `TEXT`.
 //! `export_drawing` writes it in the file's length unit
 //! (`mitcad_model::exchange::dxf_in_unit`, mitcad#1408): the sheet in
 //! inches of paper for an inch design, its texts and dashes scaled with it.
@@ -21,9 +26,10 @@
 use mitcad_dxf::{Drawing, Geometry, Layer, Linetype, Point2, Text, Units};
 
 use super::P2;
-use super::sheet::{Anchor, Item, Pen, Sheet, text_width};
+use super::sheet::{Anchor, Group, Item, Pen, Sheet, text_width};
 use super::svg_image::{self, Shape};
 use super::template::ImageKind;
+use mitcad_model::drawing::annotate_def::AnnotationColor;
 
 /// The standard line weights, hundredths of a millimetre.
 const LINE_WEIGHTS: [i16; 24] = [
@@ -159,6 +165,49 @@ fn colour(pen: Pen) -> i16 {
     }
 }
 
+/// The layer of a group's lines of a pen, or of its texts (`pen` None):
+/// the pen's own layer and `TEXT`, or a colored annotation's layer
+/// ([`annotation_layer`], mitcad#3188).
+fn layer_for(out: &mut Drawing, group: &Group, pen: Option<Pen>) -> String {
+    match group.color {
+        Some(color) => annotation_layer(out, group.class, color, pen),
+        None => pen.map_or("TEXT", Pen::layer).to_owned(),
+    }
+}
+
+/// The layer of a colored annotation's lines of a pen, or of its texts
+/// (`pen` None), added when it is new (mitcad#3188):
+/// `<category>_<color>_<pen's layer>` and `<category>_<color>_TEXT`, the
+/// category its group's class (`DIMENSION`, `HOLE_CALLOUT`, `CENTER_MARK`
+/// for center marks, centerlines and center patterns), so
+/// `DIMENSION_RED_THIN`, `CENTER_MARK_BLUE_SECTION_LINE`,
+/// `HOLE_CALLOUT_GREEN_TEXT`. Its color index is the color's, its line
+/// type and line weight the pen's, so that its entities (by layer) draw in
+/// the color with the pen's line.
+fn annotation_layer(
+    out: &mut Drawing,
+    class: &str,
+    color: AnnotationColor,
+    pen: Option<Pen>,
+) -> String {
+    let category = class.to_ascii_uppercase().replace('-', "_");
+    let name = format!(
+        "{category}_{}_{}",
+        color.key().to_ascii_uppercase(),
+        pen.map_or("TEXT", Pen::layer)
+    );
+    if out.layer(&name).is_none() {
+        let mut layer = Layer::new(name.clone());
+        layer.color = color.index();
+        if let Some(pen) = pen {
+            layer.linetype = pen.line_type().to_owned();
+            layer.lineweight = Some((pen.width() * 100.0).round() as i16);
+        }
+        out.layers.push(layer);
+    }
+    name
+}
+
 /// What a line type of a pen's pattern is called in words.
 fn line_type_description(name: &str) -> &'static str {
     match name {
@@ -193,13 +242,16 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
     for group in &sheet.groups {
         for item in &group.items {
             match item {
-                Item::Line { pen, a, b } => out.push(
-                    pen.layer(),
-                    Geometry::Line {
-                        start: p(*a),
-                        end: p(*b),
-                    },
-                ),
+                Item::Line { pen, a, b } => {
+                    let layer = layer_for(&mut out, group, Some(*pen));
+                    out.push(
+                        layer,
+                        Geometry::Line {
+                            start: p(*a),
+                            end: p(*b),
+                        },
+                    );
+                }
                 Item::Arc {
                     pen,
                     center,
@@ -215,7 +267,8 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
                     } else {
                         Geometry::arc(p(*center), *radius, *start, *end)
                     };
-                    out.push(pen.layer(), geometry);
+                    let layer = layer_for(&mut out, group, Some(*pen));
+                    out.push(layer, geometry);
                 }
                 Item::Polyline {
                     pen,
@@ -228,9 +281,10 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
                     } else {
                         count.saturating_sub(1)
                     };
+                    let layer = layer_for(&mut out, group, Some(*pen));
                     for i in 0..segments {
                         out.push(
-                            pen.layer(),
+                            &layer,
                             Geometry::Line {
                                 start: p(points[i]),
                                 end: p(points[(i + 1) % count]),
@@ -239,9 +293,12 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
                     }
                 }
                 Item::Fill { points } => {
+                    // An arrowhead's outline: narrow, in its annotation's
+                    // color (mitcad#3188).
+                    let layer = layer_for(&mut out, group, Some(Pen::Thin));
                     for i in 0..points.len() {
                         out.push(
-                            Pen::Thin.layer(),
+                            &layer,
                             Geometry::Line {
                                 start: p(points[i]),
                                 end: p(points[(i + 1) % points.len()]),
@@ -296,8 +353,9 @@ pub fn drawing(sheet: &Sheet) -> Drawing {
                         Anchor::End => text_width(text, *height),
                     };
                     let position = [at[0] - shift * angle.cos(), at[1] - shift * angle.sin()];
+                    let layer = layer_for(&mut out, group, None);
                     out.push(
-                        "TEXT",
+                        layer,
                         Geometry::Text(Text {
                             position: p(position),
                             height: *height,

@@ -691,18 +691,145 @@ fn a_datums_tip_keeps_its_place_along_its_edge_and_slides_along_it() {
     let tip = datum_tip(&doc, id);
     assert!(near(tip[0], 65.0) && near(tip[1], 120.0), "{tip:?}");
 
-    // A note has no tip to slide.
-    let note = command(
+    // A dimension has no tip to slide (a note's arrow slides, mitcad#3186).
+    let linear = command(
         &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "note",
-               "picks": [[65, 125]], "text": "DEBURR"}),
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear",
+               "picks": [pick(&names[0]), pick(&names[1])]}),
     );
     let error = refused(
         &mut doc,
         json!({"cmd": "edit_drawing_annotation", "drawing": "D1",
-               "annotation": note["annotation"], "slide": [0, 2]}),
+               "annotation": linear["annotation"], "slide": [0, 2]}),
     );
     assert!(error.contains("no tip to slide"), "{error}");
+}
+
+/// Where a note's or a balloon's arrow points on the sheet: the tip of
+/// its group's (`A<id>`) first fill, its arrowhead.
+fn arrow_tip(doc: &Document<MockKernel>, id: u64) -> [f64; 2] {
+    let fill = items_of(doc, id, "fill")
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("annotation {id} has no arrowhead"));
+    fill[0]
+}
+
+/// Where a drawn annotation's (`A<id>`) texts stand on the sheet.
+fn text_places(doc: &Document<MockKernel>, id: u64) -> Vec<[f64; 2]> {
+    let groups = sheet(doc)["groups"].clone();
+    let group = groups
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|g| g["id"] == format!("A{id}").as_str())
+        .unwrap_or_else(|| panic!("no group of annotation {id}"))
+        .clone();
+    group["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i.get("text").is_some())
+        .map(|i| point(&i["at"]))
+        .collect()
+}
+
+#[test]
+fn a_notes_arrow_slides_along_its_edge_and_its_text_stays() {
+    // mitcad#3186: a note on the front's left side (x 65, from y 110 at
+    // its start to 130), its arrow a quarter of the way along it, its
+    // text where a note's goes by default (10 right of the arrow, 8 up).
+    let (mut doc, names) = annotated();
+    let added = command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "note",
+               "picks": [[65, 115]], "text": "DEBURR"}),
+    );
+    let id = added["annotation"].as_u64().unwrap();
+    let note = annotation(&doc, id);
+    assert_eq!(note["picks"][0]["edge"], names[0].as_str(), "{note}");
+    let tip = arrow_tip(&doc, id);
+    assert!(near(tip[0], 65.0) && near(tip[1], 115.0), "{tip:?}");
+    let texts_before = text_places(&doc, id);
+    assert!(!texts_before.is_empty());
+
+    // Its arrowhead dragged 3 mm up the edge and 2 off it: the arrow
+    // slides along the edge, the text stays; one undo step.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
+               "slide": [2, 3]}),
+    );
+    assert_eq!(undo_label(&doc), format!("Move note {id} of Drawing1"));
+    let slid = annotation(&doc, id);
+    assert!(near(slid["tip_along"].as_f64().unwrap(), 0.4), "{slid}");
+    let offset = point(&slid["text_offset"]);
+    assert!(near(offset[0], 10.0) && near(offset[1], 5.0), "{slid}");
+    assert_eq!(slid["picks"], note["picks"], "{slid}");
+    let tip = arrow_tip(&doc, id);
+    assert!(near(tip[0], 65.0) && near(tip[1], 118.0), "{tip:?}");
+    let texts_after = text_places(&doc, id);
+    assert_eq!(texts_after.len(), texts_before.len());
+    for (a, b) in texts_before.iter().zip(&texts_after) {
+        assert!(near(a[0], b[0]) && near(a[1], b[1]), "{a:?} {b:?}");
+    }
+    // Past the edge's end: it stops there.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
+               "slide": [0, 30]}),
+    );
+    let tip = arrow_tip(&doc, id);
+    assert!(near(tip[0], 65.0) && near(tip[1], 130.0), "{tip:?}");
+    assert!(near(
+        annotation(&doc, id)["tip_along"].as_f64().unwrap(),
+        1.0
+    ));
+
+    // Its text dragged on its own: the arrow stays.
+    command(
+        &mut doc,
+        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": id,
+               "move": [4, 0]}),
+    );
+    let tip = arrow_tip(&doc, id);
+    assert!(near(tip[0], 65.0) && near(tip[1], 130.0), "{tip:?}");
+    let moved = text_places(&doc, id);
+    assert!(near(moved[0][0], texts_before[0][0] + 4.0), "{moved:?}");
+    assert!(near(moved[0][1], texts_before[0][1]), "{moved:?}");
+
+    // Undone twice: the arrow back 3 mm up the edge, the text where it was.
+    command(&mut doc, json!({"cmd": "undo"}));
+    command(&mut doc, json!({"cmd": "undo"}));
+    let tip = arrow_tip(&doc, id);
+    assert!(near(tip[0], 65.0) && near(tip[1], 118.0), "{tip:?}");
+    assert!(near(text_places(&doc, id)[0][1], texts_before[0][1]));
+
+    // Saved and read again: the place along the edge is kept.
+    let saved = doc.to_json();
+    let file: Value = serde_json::from_str(&saved).unwrap();
+    let kept = &file["drawings"][0]["sheets"][0]["views"][0]["annotations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["id"] == id)
+        .cloned()
+        .unwrap();
+    assert!(near(kept["tip_along"].as_f64().unwrap(), 0.4), "{kept}");
+    let loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
+    assert_eq!(loaded.to_json(), saved);
+
+    // The model changes: the edge twice as long, 40 mm up from its start.
+    // The arrow keeps four tenths of the way along it.
+    doc.kernel().edge_curves.borrow_mut().insert(
+        names[0].clone(),
+        CurveGeometry::Line {
+            start: [0.0, 0.0, 0.0],
+            end: [0.0, 0.0, 40.0],
+        },
+    );
+    let tip = arrow_tip(&doc, id);
+    assert!(near(tip[0], 65.0) && near(tip[1], 126.0), "{tip:?}");
 }
 
 /// A drawn annotation's group items (`A<id>`) of one kind: its `fill`s or

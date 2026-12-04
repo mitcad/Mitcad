@@ -17,7 +17,12 @@ npm, Node or adapter, no configuration file to edit, no terminal).
 Open the panel with **View › Chat**, its button beside the assistant
 indicator (the Docked layout's toolbar), or Ctrl+Shift+L (⌘⇧L on macOS).
 In the Floating layout it is a panel on the right edge of the window; in
-the Docked layout a dock on the right.
+the Docked layout a dock on the right. Drag the Floating panel's left
+edge to make it wider or narrower (its right edge stays put, the
+orientation cube moves with it); it stays wide enough for the message
+field and its buttons and at most two thirds of the view, and keeps the
+width the next time. The dock is resized by its divider as other docks
+are.
 
 ## Setup
 
@@ -419,6 +424,46 @@ messages.
 An untitled design's conversation stays in memory until you save the
 design (it is then kept with the design's path) or close it. A design
 saved under another name (**Save As**) takes its conversation along.
+
+### A design moved, renamed or copied outside MitCad
+
+Beside the conversations, the `chat` folder keeps an index (`index.json`,
+only yours) of each conversation's design: where its file was and a
+digest of the file as MitCad last opened or saved it. The design file
+itself is not changed, and the conversations stay on this computer
+(mitcad#3206). When a design opens and no conversation is kept under its
+path, MitCad looks for one recorded with the same file digest:
+
+- **Moved or renamed**: when the recorded file is no longer there, and
+  its folder (or, for a moved project folder, the nearest folder above it
+  that is there) can be read, the conversation follows the design. The
+  panel says so once, and the agent goes on with its session.
+- **Copied**: when the recorded file is still there, the design is a copy
+  of it. The copy gets a copy of the conversation and a notice in it, and
+  the agent starts a new session for the copy, so the two designs never
+  share a session or what is written later. Opening the same file twice
+  (two windows) is no copy.
+- **Uncertain**: when the recorded place cannot be checked (its drive or
+  network share is not connected, or the folder above it is a folder of
+  removable or network volumes, a root or empty), or when more than one
+  conversation fits, nothing is moved. The panel says that an earlier
+  conversation may belong to the design, and you decide with **Attach
+  Conversation…**.
+
+A design changed outside MitCad after it was last saved here (its digest
+differs) is not matched, and designs saved before this index existed
+are found at their own path as before; both can be attached by hand.
+
+**Attach Conversation…** (the panel's **…** menu, for a saved design
+while the agent is idle) lists the conversations kept on this computer
+whose design is not in its recorded place: moved away, at a place that
+cannot be checked now, with another file there, kept by an earlier MitCad
+that did not record the place, or set aside by an earlier attach. Those
+that may be this design's come first. Each shows how many messages it
+has and when it ran, and the preview its first messages. The chosen one
+becomes the design's conversation; when the design already has one, a
+question first says that it is set aside as a detached conversation,
+which the list then shows, so no conversation is overwritten.
 
 - **Clear History of This Design**: the panel's **…** menu.
 - **Clear all history…**: **Preferences › AI Assistants › Chat**.

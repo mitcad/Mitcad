@@ -70,10 +70,11 @@ A library holds data only:
 | `library_version` | The library's own version. It is the same as its tag (`v1.0.0`) |
 | `license` | An SPDX licence expression for every component without a licence of its own |
 | `non_printable` | Optional, `true` or `false`: the components are not for print services ([Not for print services](#not-for-print-services)). Printable when left out |
+| `not_sectioned` | Optional, `true` or `false`: the components are drawn whole in drawing sections ([Not sectioned in drawings](#not-sectioned-in-drawings)). Cut when left out |
 | `authors`, `homepage`, `sources` | For the attribution and the data's origin |
 | `units` | `mm` |
 | `categories` | `id` and `name` of the groups that components belong to. Optional: `parent` ([Groups](#groups)) |
-| `components` | Required: `id`, `path` (a `.mitcad` file) and `name`. Optional: `category` (one id or a list, [Groups](#groups)), `categories`, `standard`, `description`, `keywords` (or `tags`), `preview` (a PNG), `row_previews`, `license` (instead of the library's), `non_printable` (instead of the library's), `designation`, `supplier`, `part_number`, `supplier_url`, `rows` (the rows' standards and suppliers' articles, [Standards and suppliers of rows](#standards-and-suppliers-of-rows)), `build` and `mounts` ([Mount frames](#mount-frames)), `parts` ([Parts](#parts)) |
+| `components` | Required: `id`, `path` (a `.mitcad` file) and `name`. Optional: `category` (one id or a list, [Groups](#groups)), `categories`, `standard`, `description`, `keywords` (or `tags`), `preview` (a PNG), `row_previews`, `license` (instead of the library's), `non_printable` and `not_sectioned` (instead of the library's), `designation`, `supplier`, `part_number`, `supplier_url`, `rows` (the rows' standards and suppliers' articles, [Standards and suppliers of rows](#standards-and-suppliers-of-rows)), `build` and `mounts` ([Mount frames](#mount-frames)), `parts` ([Parts](#parts)) |
 | `suppliers` | Optional: the suppliers the rows' articles name, each `id`, `name` and `url` ([Standards and suppliers of rows](#standards-and-suppliers-of-rows)) |
 | `replaces` | Optional: the ids the library had before (`["mitcad-fasteners"]`). An index's library of such an id is not listed beside this one ([A community index](#a-community-index)) |
 | `materials`, `printers`, `processes` | Optional: the library's materials and print profiles, each `id` and `path` ([Materials and print profiles](#materials-and-print-profiles)) |
@@ -161,6 +162,28 @@ show "Not for print services" for such a part. The `print_service_check`
 query tells which bodies a print service may take
 ([commands.md](../core/model-api/src/commands.md#print-service-check-mitcad2214),
 [print-service.md](print-service.md)).
+
+### Not sectioned in drawings
+
+By ISO 128-44, some parts are not cut when a section's plane runs along
+them: balls, rollers, pins, keys, shafts and fasteners. A drawing draws
+them whole in their outline, without hatching, while the parts beside
+them are cut. `not_sectioned` says so of a library's components
+(mitcad#3135). It works like `non_printable`:
+
+- On the library, `"not_sectioned": true` covers every component.
+- On a component, it is used instead of the library's, both ways.
+- Left out: the library's value. Without either, the component is cut.
+- Any value other than `true` or `false` refuses the manifest with the
+  reason (`not_sectioned is true or false, not "yes"`).
+
+Each inserted part's library record keeps the flag, and so does a Build
+source's record, so it holds without the library. Every body of such a
+component and of its occurrences is drawn whole, also in a subassembly.
+A drawing sheet can still cut such a part (**Edit Hatching…** on a
+section view, `edit_drawing_hatch` with `"sectioned": true`). The
+library that comes with MitCad marks its screws, nuts, washers and other
+fasteners, and its shafts, as not sectioned.
 
 ### Standards and suppliers of rows
 
@@ -522,13 +545,13 @@ component in at the origin
 component's mount frames are then its joint origins, ready for Joint.
 
 **The fasteners of mitcad-parts** have a mount frame (mitcad#1197), at
-the origin of each design (an ISO part's z is -Z, a wood fastener's +Z):
+the origin of each design (an ISO or inch part's z is -Z, a wood fastener's +Z):
 
 | Part | Frame | Where |
 |---|---|---|
-| The screws ISO 4762, ISO 4017 | `seat`, `shaft`, `rigid` | On the axis under the head, z along the shank to the tip |
+| The screws ISO 4762, ISO 4017, the inch hex cap screw | `seat`, `shaft`, `rigid` | On the axis under the head, z along the shank to the tip |
 | The countersunk screw ISO 10642 | `seat`, `shaft`, `rigid` | On the axis at the head's top, where its cone meets the face |
-| The nut ISO 4032, the washer ISO 7089 | `seat`, `hole`, `rigid` | On the axis on the bearing face, z out of it |
+| The nut ISO 4032, the washer ISO 7089, the inch nut and washer | `seat`, `hole`, `rigid` | On the axis on the bearing face, z out of it |
 | The wood fasteners (Build parts) | `axis`, `shaft`, `rigid` | Their Build frame `axis`: a countersunk head's top, else the head's underside, z to the tip |
 
 So a hole's rim or round face, selected or clicked, seats a screw with
@@ -1007,7 +1030,11 @@ profile ([Build components](#build-components)):
   X. Its thickness T goes along Y. The extrusion by `L` goes along +Z.
 - `section` `{width, height}` is the actual size (W, T). `nominal` is
   the nominal size, at 20 % moisture. A re-sawn size is 2 mm narrower
-  than its nominal width.
+  than its nominal width. Lumber sold by a nominal size in inches
+  (mitcad#3210) adds the `name` it is sold by to its `nominal`:
+  `{"width": "101.6 mm", "height": "50.8 mm", "name": "2x4"}` for a 2x4,
+  whose `section` is the dressed 88.9 x 38.1 mm. The cut list shows that
+  name as the nominal section.
 - `material`: `species` (`spruce`, `pine` and others), `finish` (`sawn`,
   `planed`, `dimensioned`), `grade` (`""` by default, `C24` and others),
   `density` and `moisture`.
@@ -1411,6 +1438,32 @@ that MitCad offers. It is kept in a repository of its own
   The fasteners are simplified for assemblies: cosmetic threads, the heads' top
   edges rounded or chamfered, and no other chamfers or fillets
   ([Previews](#previews)). Each names CC0-1.0 as its own licence.
+- The inch fasteners (mitcad#3195), one component per kind beside the
+  metric ones, in the sizes 1/4 to 3/4 in (1/4, 5/16, 3/8, 7/16, 1/2,
+  5/8, 3/4):
+  - Hex cap screw, inch, ASME B18.2.1 (`inch-hex-cap-screw`): the finished
+    hex bolt, in the UNC and UNF thread of each size, options Size (the
+    thread as the thread table names it, `1/4-20 UNC`) and Length (`2 in`;
+    common stock lengths from 1/2 to 6 in). Row `1/4-20 UNC x 2 in`,
+    designation `ASME B18.2.1 hex cap screw 1/4-20 UNC x 2 in`. The
+    cosmetic thread is 2 D + 1/4 in long from the tip (the whole shank
+    when it is shorter), as the standard has it.
+  - Hex nut, inch, ASME B18.2.2 (`inch-hex-nut`): one row per thread of
+    the screws (`1/4-20 UNC`, `1/4-28 UNF`).
+  - Plain washer, inch, ASME B18.22.1 type A (`inch-plain-washer`):
+    options Size (`1/4`) and Series (`Narrow`, `Wide`), the standard's
+    preferred sizes; row `1/4 Narrow`.
+
+  The values are the standards' basic dimensions in inches, written in
+  the design and its rows as exact expressions in inches (`0.15625 in`,
+  a pitch `1 in / 13`), so that the model has them exactly at 25.4 mm per
+  inch (L of `1/4-20 UNC x 2 in` is 50.8 mm). The designs are made as the
+  metric ones (the hex cap screw as ISO 4017's, its head's top edges
+  chamfered; the nut and the washer as ISO 4032's and ISO 7089's), with
+  the same mount frame `seat` and the same zinc-plated finish. Each row
+  names its standard; the rows list no suppliers' articles. The thread
+  feature's designation is the default row's (`1/4-20 UNC`), as with the
+  metric screws; the tip's chamfer follows each row's size and pitch.
 - The Build tab's slot profiles, connectors, nuts, caps, panels and
   linear parts. They are made parametric from the supplier's CAD files.
   Every component names its `supplier` and, when it has one, its
@@ -1427,6 +1480,11 @@ that MitCad offers. It is kept in a repository of its own
   own, in industry-standard sizes, and name no supplier:
   - Sawn, planed and dimensioned timber. Each is one component, with its
     sizes as rows. The less common sizes are marked.
+  - US dimensional lumber, surfaced dry, in nominal inch sizes 1x2 to
+    6x6 (`lumber-dimensional`, category `dimensional-lumber`,
+    mitcad#3210). Its rows are named by the nominal size (`2x4`) and
+    made at the dressed size of the American Softwood Lumber Standard
+    PS 20 (a 2x4 is 1-1/2 x 3-1/2 in, 38.1 x 88.9 mm).
   - Wood screws, connector screws, ring shank nails and structural
     screws
   - Angle brackets, joist hangers and post bases
@@ -1490,7 +1548,7 @@ Its categories are those of both kinds of component, in seven main groups
 - **Steel**: the steel tubes (`steel-tubes`, `Steel/Tubes`)
 - **Motion**: the linear parts (rails, carriages, shafts, lead screws
   and threaded rods, belts, gears), ball bearings and motors
-- **General fasteners**: the ISO screws, nuts and washers (`screws`,
+- **General fasteners**: the ISO and inch screws, nuts and washers (`screws`,
   `nuts`, `washers`)
 - **Hardware**: handles and knobs, feet and base plates, castors and
   wheels
@@ -1521,7 +1579,7 @@ Three generators make the library with `mitcad-cli`:
 tools/libraries/make-parts-library.py --cli <mitcad-cli> --source <folder of the supplier's files>
     --out <clone of the parts repository> [--groups <folder>] [--version 2.13.0] [--work <folder>]
     [--render-worker <mitcad-render>] [--no-render] [--rerender] [--designs <folder>]... [--commit]
-tools/libraries/make-fastener-library.py --cli <mitcad-cli> --out <folder> [--sizes M3,M5]
+tools/libraries/make-fastener-library.py --cli <mitcad-cli> --out <folder> [--sizes M3,M5,1/4]
     [--standards iso4762,iso4032] [--version 1.0.0] [--render-worker <mitcad-render>] [--no-render]
     [--rerender] [--merge] [--commit]
 tools/libraries/make-profile-library.py --cli <mitcad-cli> --source <folder of the supplier's files>
@@ -1543,7 +1601,9 @@ tools/libraries/<folder>/designs.json the designs kept as command scripts, and t
   `--out` is a clone of the components repository, so that its versions
   stay. `--commit` records the result on top of them and tags it. The
   default tag is `v2.13.0`, the next version to publish. 2.13.0 adds the
-  Gridfinity designs (mitcad#2691). 2.12.0 gave every
+  Gridfinity designs (mitcad#2691), the inch hex cap screws, hex nuts
+  and plain washers (mitcad#3195) and the US dimensional lumber in
+  nominal inch sizes (mitcad#3210). 2.12.0 gave every
   part cut to length a length option with its stock lengths (mitcad#1950).
   2.11.0 added the
   square and rectangular steel tubes to ASTM A500 (HSS) in inch sizes and
@@ -1757,7 +1817,7 @@ magnets in a bill of materials. The ticket mitcad#2691 tracks them.
 
 This section tells how the library's pictures are made.
 
-**Fasteners.** The fasteners are the ISO screws, nuts and washers, and
+**Fasteners.** The fasteners are the ISO and inch screws, nuts and washers, and
 the Build components whose `build.role` is `fastener` or whose category is
 one of nuts, screws, washers, bolts, nails or fasteners (such as
 `nuts`, `screws` and `wood-fasteners`). The generators render them
@@ -2090,6 +2150,19 @@ or a tube) makes the rows from a compact table:
   block: section, nominal, availability, material and tolerance. The
   tolerance is the first rule whose `up_to` is the size or more, or
   null.
+- A board's sizes in nominal inches (mitcad#3210: lumber):
+  `{"unit": "in", "dressed": {"2": "1-1/2", "4": "3-1/2", …}, "species", "species_default", "rows": [{"thickness": "2", "widths": ["4", "6"], "species", "availability"}]}`.
+  The rows give nominal sizes as text. `dressed` gives the dressed
+  (actual) size of each nominal size in inches, written as the tube
+  tables write inches (`3/4`, `1-1/2`). A row `<thickness>x<width>`
+  (`2x4`) is made for each width. The selector is Size, whose value is
+  the row's name. The values W and T are the dressed sizes in mm. The
+  row's block has the dressed `section`, the `nominal` in mm with its
+  `name` (the row's name), the availability and the material. The
+  tolerance rules' lengths are inches. The rows go by the nominal
+  thickness, then the width. A nominal size that `dressed` lacks, a
+  dressed size not under its nominal size, a re-sawn row and a profiled
+  board are refused.
 - A profiled board's rows also take `profile` and `covers`. `profile`
   holds its profile's parameters, in `sizes` for every row and in a row
   for its widths. `covers` has one entry for each width: a tongue and

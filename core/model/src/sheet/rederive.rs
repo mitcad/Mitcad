@@ -16,16 +16,39 @@
 //!   removes regions, in one trim per plane whose seams are the registered
 //!   ports, so the curves it keeps keep their identities and the new ones
 //!   are generated curves of the feature (`F<feature>/g<k>`);
+//! - the material it added in a chart's plane (on the chart's front
+//!   surface, through the thickness, walls normal to it: an Extrude Join of
+//!   a sketch on a face of the sheet by the sheet's thickness into it, a
+//!   joined copy of a face) is united with the panel it touches, and with
+//!   other panels of that plane it then meets (mitcad#242, mitcad#2117); the
+//!   curves of an Extrude's added material that lie on its profile's sketch
+//!   curves keep those curves' identities, as a joined Face's do, so a
+//!   Flange on its edge names a sketch curve (mitcad#3117);
 //! - the re-derived sheet is rebuilt and must be the result: the same
 //!   volume, area and centre of mass. Bends are not re-derived: a change
-//!   of a bend, added material, a change of thickness or walls that are
-//!   not normal to the material make the rebuild differ, and the sheet
-//!   meaning is lost with that reason.
+//!   of a bend, material added outside a panel's plane or thickness or
+//!   touching no panel, a change of thickness or walls that are not normal
+//!   to the material make the rebuild differ, and the sheet meaning is lost
+//!   with that reason. An Extrude Join that loses it says so as a remark in
+//!   words, which its preview shows before the user accepts it: the added
+//!   material outside the thickness, thinner or thicker than the sheet,
+//!   slanted, in no flat face's plane or touching none there
+//!   (`rederive_words.rs`, mitcad#3117).
+//!
+//! An Extrude cut chooses the walls it leaves (mitcad#3088, its
+//! `sheet_walls`): `square` (the panel's default for a new cut) removes
+//! what the cutter took on either surface of a chart through the whole
+//! thickness, square to the material, and the body becomes the rebuilt
+//! sheet; a cut that does not go through the material is refused, since
+//! squaring it would cut through the sheet. `cutter` keeps the cut's own
+//! walls, and where they are not square to the material the sheet meaning
+//! is lost with a reason that says so (the Flat Pattern shows it).
 
 use mitcad_vec3::sub;
 
-use super::folded::{cut::developed_cut, develop::planar_map, mapped_regions, read};
+use super::folded::{cut::developed_cut, develop::planar_map, mapped_regions, read, read_owned};
 use super::*;
+use crate::features::extrude::SheetWalls;
 use crate::features::{BodyChange, EvalContext, FeatureOutput};
 use crate::kernel::{Curve3, Kernel, KernelError};
 use crate::profile::SegmentGeometry;
@@ -40,10 +63,66 @@ const RECOGNITION: f64 = 1.0e-6;
 pub(super) const NOT_DERIVED: &str = "ordinary modeling replaced this body and the sheet-domain adapter \
                            could not re-derive its material";
 
-/// Re-derives the sheet of every valid sheet body the feature replaced
-/// without a sheet change of its own (see the module documentation).
-pub(crate) fn adapt<K: Kernel>(ctx: &mut EvalContext<'_, K>, output: &mut FeatureOutput<K::Shape>) {
-    let bodies: Vec<BodyUid> = output
+/// The adapter's reason for added material in a panel's plane that touches
+/// no panel there.
+const TOUCHES_NO_PANEL: &str = "it added material that touches no panel in its plane";
+
+/// The start of the adapter's reason when the re-derived sheet is not the
+/// feature's result (`derive`).
+const REBUILT_DIFFERS: &str = "the result is not the sheet's material changed through its \
+                               thickness (the re-derived sheet";
+
+// Why an Extrude's added material keeps a sheet from staying one, in words
+// (mitcad#3117).
+#[path = "rederive_words.rs"]
+mod words;
+
+/// The walls a feature's cut leaves in a folded sheet (mitcad#3088): an
+/// Extrude's `sheet_walls`, a Combine's (mitcad#3176); None for every other
+/// feature and for designs saved before it.
+fn sheet_walls(def: &crate::features::FeatureDef) -> Option<SheetWalls> {
+    match def {
+        crate::features::FeatureDef::Extrude(d) => d.sheet_walls,
+        crate::features::FeatureDef::Combine(d) => d.sheet_walls,
+        _ => None,
+    }
+}
+
+/// A target of a cut across components with square walls (mitcad#3176)
+/// whose sheet an earlier change took away: the feature's warning.
+pub(crate) const NOT_SHEET_ANY_MORE: &str = "a target the cut reaches is no longer sheet metal: an \
+     earlier change, such as fusing its parts into one body, took away the sheet regions and \
+     thickness its walls are made square to, so the tool's own walls are cut there";
+/// The same on its row of the Affected components.
+pub(crate) const NOT_SHEET_ANY_MORE_ROW: &str = "No longer sheet metal, so its walls cannot be \
+     made square to the sheet: the tool's own walls are cut.";
+/// A target that is no sheet metal (a solid part, a weld's bead, an
+/// imported body without sheet regions), on its row.
+pub(crate) const NO_SHEET_ROW: &str = "Not sheet metal: the tool's own walls are cut.";
+/// A sheet target whose cut cannot be rebuilt square, on its row; the
+/// warning says why.
+pub(crate) const NOT_SQUARED_ROW: &str =
+    "Its walls cannot be made square to the sheet: the tool's own walls are cut.";
+
+/// Re-derives the sheet of every valid sheet body the feature `def`
+/// replaced without a sheet change of its own (see the module
+/// documentation). A cut across the components of an assembly
+/// (mitcad#3176) re-derives the sheets it cuts in other components, each in
+/// its own coordinates, and those of the pieces it machines at an
+/// occurrence from the body it cut there; with square walls, the rows of
+/// its Affected components say where the tool's own walls are cut instead.
+pub(crate) fn adapt<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    def: &crate::features::FeatureDef,
+    output: &mut FeatureOutput<K::Shape>,
+) {
+    let walls = sheet_walls(def);
+    let scoped_square = def.active_cut_scope().is_some() && walls == Some(SheetWalls::Square);
+    if scoped_square {
+        unsheeted_targets(ctx);
+    }
+    // Each body the feature set and the body whose sheet it continues.
+    let bodies: Vec<(BodyUid, BodyUid)> = output
         .changes
         .iter()
         .filter_map(|c| match c {
@@ -51,14 +130,9 @@ pub(crate) fn adapt<K: Kernel>(ctx: &mut EvalContext<'_, K>, output: &mut Featur
             BodyChange::Remove(_) => None,
         })
         .filter(|body| !output.sheets.contains_key(body))
-        .filter(|body| {
-            ctx.env
-                .sheets
-                .get(body)
-                .is_some_and(|s| s.value.status() == "valid")
-        })
+        .filter_map(|body| sheet_source(ctx, output, body).map(|source| (body, source)))
         .collect();
-    for body in bodies {
+    for (body, source) in bodies {
         let Some(shape) = output.changes.iter().find_map(|c| match c {
             BodyChange::Set(b, shape) if *b == body => Some(shape.clone()),
             _ => None,
@@ -66,7 +140,7 @@ pub(crate) fn adapt<K: Kernel>(ctx: &mut EvalContext<'_, K>, output: &mut Featur
             continue;
         };
         let warnings = ctx.warnings.len();
-        let result = adapted(ctx, body, &shape);
+        let result = adapted(ctx, source, &shape, walls);
         ctx.warnings.truncate(warnings);
         match result {
             Ok(derived) => {
@@ -90,13 +164,188 @@ pub(crate) fn adapt<K: Kernel>(ctx: &mut EvalContext<'_, K>, output: &mut Featur
             // ordinary solid, as before.
             Err(Failure::Unsupported) => {}
             Err(Failure::Reason(reason)) => {
-                let change = match dressup_overlay(ctx, body, &shape) {
-                    Ok(Some(state)) => SheetChange::Set(state),
-                    _ => SheetChange::Invalidate(format!("{NOT_DERIVED}: {reason}")),
+                // A cut that chose its walls (mitcad#3088) says in its
+                // preview why the body is no longer sheet metal.
+                match walls {
+                    Some(SheetWalls::Square) => ctx.warn(format!(
+                        "its walls cannot be made square to the sheet, so the body is no longer \
+                         sheet metal: {reason}"
+                    )),
+                    Some(SheetWalls::Cutter) => ctx.warn(format!(
+                        "the body is no longer sheet metal and has no Flat Pattern: {reason}"
+                    )),
+                    None => {}
+                }
+                if scoped_square {
+                    note_walls(ctx, source, NOT_SQUARED_ROW);
+                }
+                let change = if body != source {
+                    // A machined piece (mitcad#3176) is no sheet, with the
+                    // reason, as a copy is.
+                    match ctx.env.sheets.get(&source) {
+                        Some(state) => SheetChange::Set(super::invalid_copy(
+                            &state.value,
+                            body,
+                            ctx.uid,
+                            &format!("{NOT_DERIVED}: {reason}"),
+                        )),
+                        None => SheetChange::Invalidate(format!("{NOT_DERIVED}: {reason}")),
+                    }
+                } else {
+                    match dressup_overlay(ctx, body, &shape) {
+                        Ok(Some(state)) => SheetChange::Set(state),
+                        _ => {
+                            let reason = if joins_material(ctx) {
+                                said_why(ctx, body, &shape, reason)
+                            } else {
+                                reason
+                            };
+                            SheetChange::Invalidate(format!("{NOT_DERIVED}: {reason}"))
+                        }
+                    }
                 };
                 output.sheets.insert(body, change);
             }
         }
+    }
+}
+
+/// Whether `body`'s sheet is valid at the feature's point of the timeline.
+fn valid_sheet<K: Kernel>(ctx: &EvalContext<'_, K>, body: BodyUid) -> bool {
+    ctx.env
+        .sheets
+        .get(&body)
+        .is_some_and(|s| s.value.status() == "valid")
+}
+
+/// The body whose valid sheet the body `body` the feature set continues:
+/// `body` itself, or for a piece an assembly cut machined at an occurrence
+/// (mitcad#2131) the body it cut there (mitcad#3176), the definition's or
+/// the one earlier piece it cut again. None: no valid sheet to continue (a
+/// split's further piece, several earlier pieces cut at once).
+fn sheet_source<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    output: &FeatureOutput<K::Shape>,
+    body: BodyUid,
+) -> Option<BodyUid> {
+    if ctx.env.sheets.contains_key(&body) {
+        return valid_sheet(ctx, body).then_some(body);
+    }
+    let change = output.machined.iter().find(|m| m.pieces.contains(&body))?;
+    let earlier = ctx
+        .env
+        .machined
+        .at(&change.occurrence.0)
+        .and_then(|o| o.replaced.get(&change.replaces));
+    let source = match earlier {
+        None => change.replaces,
+        Some(pieces) => {
+            let cut: Vec<BodyUid> = pieces
+                .iter()
+                .copied()
+                .filter(|piece| {
+                    output
+                        .changes
+                        .iter()
+                        .any(|c| matches!(c, BodyChange::Remove(gone) if gone == piece))
+                })
+                .collect();
+            match cut.as_slice() {
+                [one] => *one,
+                _ => return None,
+            }
+        }
+    };
+    valid_sheet(ctx, source).then_some(source)
+}
+
+/// A cut across components with square walls (mitcad#3176): the rows of
+/// its Affected components whose bodies it cuts with the tool's own walls
+/// say so before it is made, for a body that is no sheet metal (a solid, a
+/// weld's bead, an imported body without sheet regions) and one whose sheet
+/// an earlier change took away (a fused weldment), which the feature's
+/// warning explains too.
+fn unsheeted_targets<K: Kernel>(ctx: &mut EvalContext<'_, K>) {
+    let Some(report) = ctx.cut_targets.as_mut() else {
+        return;
+    };
+    let mut lost = false;
+    for row in &mut report.rows {
+        let mut note = None;
+        for cut in row.bodies.iter().filter(|b| b.checked) {
+            match ctx.env.sheets.get(&cut.body) {
+                Some(state) if state.value.status() == "valid" => {}
+                Some(_) => {
+                    lost = true;
+                    note = Some(NOT_SHEET_ANY_MORE_ROW);
+                }
+                None => {
+                    note.get_or_insert(NO_SHEET_ROW);
+                }
+            }
+        }
+        if let Some(note) = note {
+            row.walls = Some(note.to_owned());
+        }
+    }
+    if lost {
+        ctx.warn(NOT_SHEET_ANY_MORE);
+    }
+}
+
+/// Says on the Affected components row that cut `body` (mitcad#3176) that
+/// its walls are the tool's own, unless a row says why already.
+fn note_walls<K: Kernel>(ctx: &mut EvalContext<'_, K>, body: BodyUid, note: &str) {
+    let Some(report) = ctx.cut_targets.as_mut() else {
+        return;
+    };
+    for row in &mut report.rows {
+        if row.walls.is_none() && row.bodies.iter().any(|b| b.checked && b.body == body) {
+            row.walls = Some(note.to_owned());
+        }
+    }
+}
+
+/// Whether the feature is an Extrude that joins material to bodies
+/// (mitcad#3117).
+fn joins_material<K: Kernel>(ctx: &EvalContext<'_, K>) -> bool {
+    ctx.feature_entry(ctx.uid).is_ok_and(|entry| {
+        matches!(
+            &entry.def,
+            crate::features::FeatureDef::Extrude(e)
+                if e.operation == crate::features::Operation::Join
+        )
+    })
+}
+
+/// An Extrude Join the adapter could not take into the sheet `body`
+/// (mitcad#3117): its remark says in words that the body stops being sheet
+/// metal, why, and what keeps material sheet (Face, Extend, a Join through
+/// the thickness), which its preview shows before the user accepts it. The
+/// reason the sheet keeps: the added material's misfit where it is known
+/// and the adapter's own reason is that the rebuilt sheet differs or that
+/// the material touches no panel, else the adapter's `reason` (a cut
+/// across a bend's, mitcad#1628).
+fn said_why<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    body: BodyUid,
+    shape: &K::Shape,
+    reason: String,
+) -> String {
+    let misfit = match (read(ctx, body), ctx.body(body)) {
+        (Ok((state, rules)), Ok(before)) => {
+            words::added_material(ctx, &state, rules.thickness, &before, shape, &reason)
+        }
+        _ => None,
+    };
+    ctx.remark(
+        misfit.map_or(words::UNREAD, words::Misfit::remark),
+        Vec::new(),
+    );
+    let generic = reason.starts_with(REBUILT_DIFFERS) || reason == TOUCHES_NO_PANEL;
+    match misfit {
+        Some(misfit) if generic => misfit.reason().to_owned(),
+        _ => reason,
     }
 }
 
@@ -228,13 +477,27 @@ pub(super) struct Derived<S> {
     warning: Option<String>,
 }
 
+/// The shape of `body` before the feature, read where it is: in the
+/// feature's own component, or in another one for a cut across the
+/// components of an assembly (mitcad#3176), a piece an earlier assembly cut
+/// machined among them.
+fn before_of<K: Kernel>(ctx: &mut EvalContext<'_, K>, body: BodyUid) -> Result<K::Shape, String> {
+    match ctx.env.owners.get(&body).copied() {
+        Some(owner) if owner != ctx.component() => ctx.body_in(owner, body),
+        _ => ctx.body(body),
+    }
+}
+
 /// The sheet of `body` re-derived from the feature's result `shape`: a cut
 /// across bends as Sheet Cut makes it (mitcad#1628), otherwise a change of
-/// planar charts.
+/// planar charts. `body` may be of another component than the feature's
+/// (a cut across the components of an assembly, mitcad#3176): its sheet and
+/// `shape` are in that component's coordinates.
 fn adapted<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     body: BodyUid,
     shape: &K::Shape,
+    walls: Option<SheetWalls>,
 ) -> Result<Derived<K::Shape>, Failure> {
     // A Lofted Flange's sheet follows holes and cuts through its thickness
     // (mitcad#2560); sheet features refuse it, so it is read here.
@@ -243,7 +506,7 @@ fn adapted<K: Kernel>(
     {
         use super::folded::lofted::Refused;
         let thickness = ctx.sheet_rules(state.rules)?.value.thickness;
-        let before = ctx.body(body)?;
+        let before = before_of(ctx, body)?;
         let state = super::folded::lofted::rederived(ctx, state, thickness, &before, shape)
             .map_err(|r| match r {
                 Refused::Unsupported => Failure::Unsupported,
@@ -255,15 +518,16 @@ fn adapted<K: Kernel>(
             warning: None,
         });
     }
-    let (state, rules) = read(ctx, body)?;
-    let before = ctx.body(body)?;
+    let (state, rules) = read_owned(ctx, body)?;
+    let before = before_of(ctx, body)?;
     curved_refusal(&state)?;
-    if let Some(derived) = bends::across_bends(ctx, state.clone(), &rules, &before, shape)? {
+    if let Some(derived) = bends::across_bends(ctx, state.clone(), &rules, &before, shape, walls)? {
         return Ok(derived);
     }
+    let (state, rebuilt) = derive_walls(ctx, state, &rules, &before, shape, walls)?;
     Ok(Derived {
-        state: derive(ctx, state, &rules, &before, shape)?,
-        shape: None,
+        state,
+        shape: rebuilt,
         warning: None,
     })
 }
@@ -299,12 +563,157 @@ pub(crate) fn rederive_from<K: Kernel>(
 
 fn derive<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
-    mut state: SheetState,
+    state: SheetState,
     rules: &crate::features::sheet::SheetRulesDef<f64>,
     before: &K::Shape,
     shape: &K::Shape,
 ) -> Result<SheetState, Failure> {
+    derive_walls(ctx, state, rules, before, shape, None).map(|(state, _)| state)
+}
+
+/// The front of `front` moved a thickness along `f` (the direction from the
+/// front surface to the back): the plane of a chart's back surface, in the
+/// same chart coordinates.
+fn back_frame(
+    front: &crate::profile::SketchFrame,
+    f: V3,
+    thickness: f64,
+) -> crate::profile::SketchFrame {
+    crate::profile::SketchFrame {
+        origin: mitcad_vec3::add(front.origin, mitcad_vec3::scale(f, thickness)),
+        ..*front
+    }
+}
+
+/// A cut rebuilt square to the material (mitcad#3088) must go through it:
+/// each region one surface of `domain` lost must overlap a region the
+/// other surface lost (a pocket or a cut into one surface only is no
+/// through-cut, and squaring it would cut through the sheet).
+fn through_both<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    domain: SheetDomainRef,
+    front: &[MaterialRegion],
+    back: &[MaterialRegion],
+    slot: &mut u32,
+) -> Result<(), Failure> {
+    for (lost, other) in [(front, back), (back, front)] {
+        for region in lost {
+            if super::folded::develop::region_area(region)? <= SQUARE_MINIMUM_AREA {
+                continue;
+            }
+            let common = kernel(ctx.kernel.sheet_trim_domain(&SheetTrimSpec {
+                operation: SheetTrimOperation::Intersection,
+                domains: &[TrimDomain {
+                    domain,
+                    regions: vec![region.clone()],
+                    to_operation: Isometry2::IDENTITY,
+                }],
+                tools: other,
+                seams: &[],
+                tolerance: TOLERANCE,
+            }))?;
+            let mut area = 0.0;
+            for domain in &common.domains {
+                for r in settled_regions(ctx.uid, slot, &domain.regions)? {
+                    area += super::folded::develop::region_area(&r)?;
+                }
+            }
+            if area <= SQUARE_MINIMUM_AREA {
+                return Err(super::folded::name_walls(
+                    ctx,
+                    &format!(
+                        "it does not cut through the material in {}, so its walls cannot be made \
+                         square to the sheet",
+                        super::folded::develop::domain_label(domain)
+                    ),
+                )
+                .into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// What a cut made square (mitcad#3088) takes from one chart: what its
+/// front or its back surface lost. Where one surface's loss holds the
+/// other's (a through-cut whose walls only lean, the usual case), that loss
+/// alone, so that each opening is one region: the other's edges lying on
+/// its sides would split the chart's new walls into pieces of two tools,
+/// whose history the Flat Pattern's outline cannot tell apart. Otherwise
+/// both, overlapping.
+fn square_loss<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    domain: SheetDomainRef,
+    front: Vec<MaterialRegion>,
+    back: Vec<MaterialRegion>,
+    slot: &mut u32,
+) -> Result<Vec<MaterialRegion>, Failure> {
+    // The area of `a` outside `b`.
+    let outside =
+        |a: &[MaterialRegion], b: &[MaterialRegion], slot: &mut u32| -> Result<f64, Failure> {
+            let mut area = 0.0;
+            if b.is_empty() {
+                for r in a {
+                    area += super::folded::develop::region_area(r)?;
+                }
+                return Ok(area);
+            }
+            if a.is_empty() {
+                return Ok(0.0);
+            }
+            let rest = kernel(ctx.kernel.sheet_trim_domain(&SheetTrimSpec {
+                operation: SheetTrimOperation::Difference,
+                domains: &[TrimDomain {
+                    domain,
+                    regions: a.to_vec(),
+                    to_operation: Isometry2::IDENTITY,
+                }],
+                tools: b,
+                seams: &[],
+                tolerance: TOLERANCE,
+            }))?;
+            for d in &rest.domains {
+                for r in settled_regions(ctx.uid, slot, &d.regions)? {
+                    area += super::folded::develop::region_area(&r)?;
+                }
+            }
+            Ok(area)
+        };
+    if outside(&back, &front, slot)? <= SQUARE_MINIMUM_AREA {
+        return Ok(front);
+    }
+    if outside(&front, &back, slot)? <= SQUARE_MINIMUM_AREA {
+        return Ok(back);
+    }
+    let mut both = front;
+    both.extend(back);
+    Ok(both)
+}
+
+/// Lost material smaller than this (mm2, a square of the 0.01 mm geometric
+/// tolerance) is rounding of the cutter's edges, not a cut of its own.
+const SQUARE_MINIMUM_AREA: f64 = 1e-4;
+
+/// The refusal of a cut that keeps its cutter's walls (mitcad#3088,
+/// [`SheetWalls::Cutter`]) where they are not square to the material.
+const CUTTER_WALLS: &str = "the cut keeps the cutter's walls, which are not square to the \
+                            material, so the sheet cannot be flattened; choose the Sheet Walls \
+                            Square to Sheet to keep it sheet metal";
+
+/// [`derive`] with the walls a cut leaves (mitcad#3088): `Square` removes
+/// what either surface of a planar chart lost through the whole thickness
+/// and returns the rebuilt solid where it differs from `shape`; `Cutter`
+/// and None keep `shape`, refusing a rebuild that differs from it.
+fn derive_walls<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    mut state: SheetState,
+    rules: &crate::features::sheet::SheetRulesDef<f64>,
+    before: &K::Shape,
+    shape: &K::Shape,
+    walls: Option<SheetWalls>,
+) -> Result<(SheetState, Option<K::Shape>), Failure> {
     curved_refusal(&state)?;
+    let square = walls == Some(SheetWalls::Square);
     let thickness = rules.thickness;
     let faces = kernel(ctx.kernel.face_geometries(shape))?;
     // Planar charts grouped by plane and material direction: one trim each.
@@ -368,23 +777,46 @@ fn derive<K: Kernel>(
                 removed.extend(settled_regions(ctx.uid, &mut slot, &domain.regions)?);
             }
         }
+        // Walls square to the material (mitcad#3088): what the back surface
+        // lost goes too, so nothing of the sheet stays inside the cutter.
+        let back_outline = if square && state.overlays.is_empty() {
+            let back = back_frame(&front_frame, f, thickness);
+            Some(front_outline(ctx, &faces, shape, &back, f, &mut slot)?)
+        } else {
+            None
+        };
         for &i in group.iter().filter(|_| state.overlays.is_empty()) {
             let patch = &state.charts[i];
             let map = planar_map(&patch.embedding, &stationary.embedding)?;
-            let result = kernel(ctx.kernel.sheet_trim_domain(&SheetTrimSpec {
-                operation: SheetTrimOperation::Difference,
-                domains: &[TrimDomain {
-                    domain: patch.domain,
-                    regions: patch.regions.clone(),
-                    to_operation: map,
-                }],
-                tools: &outline,
-                seams: &[],
-                tolerance: TOLERANCE,
-            }))?;
-            for domain in result.domains {
-                let lost = settled_regions(ctx.uid, &mut slot, &domain.regions)?;
-                removed.extend(mapped_regions(&lost, map));
+            let lost_on = |tools: &[MaterialRegion],
+                           slot: &mut u32|
+             -> Result<Vec<MaterialRegion>, Failure> {
+                let result = kernel(ctx.kernel.sheet_trim_domain(&SheetTrimSpec {
+                    operation: SheetTrimOperation::Difference,
+                    domains: &[TrimDomain {
+                        domain: patch.domain,
+                        regions: patch.regions.clone(),
+                        to_operation: map,
+                    }],
+                    tools,
+                    seams: &[],
+                    tolerance: TOLERANCE,
+                }))?;
+                let mut lost = Vec::new();
+                for domain in result.domains {
+                    lost.extend(settled_regions(ctx.uid, slot, &domain.regions)?);
+                }
+                Ok(lost)
+            };
+            let lost = lost_on(&outline, &mut slot)?;
+            match &back_outline {
+                Some(back_outline) => {
+                    let lost_back = lost_on(back_outline, &mut slot)?;
+                    through_both(ctx, patch.domain, &lost, &lost_back, &mut slot)?;
+                    let taken = square_loss(ctx, patch.domain, lost, lost_back, &mut slot)?;
+                    removed.extend(mapped_regions(&taken, map));
+                }
+                None => removed.extend(mapped_regions(&lost, map)),
             }
         }
         if !removed.is_empty() {
@@ -400,28 +832,38 @@ fn derive<K: Kernel>(
             state = outcome.state;
         }
         // The material it added in the plane: united with the chart it
-        // touches (a joined face, the copy of one, mitcad#242).
-        let mut existing = Vec::new();
-        for patch in state.charts.iter() {
-            if let Ok(map) = planar_map(&patch.embedding, &stationary.embedding) {
-                existing.extend(mapped_regions(&patch.regions, map));
+        // touches (a joined face, the copy of one, mitcad#242). A cut made
+        // square (mitcad#3088) adds nothing: only a cut chooses its walls,
+        // and the front outline past what the back lost is taken away on
+        // purpose, not material to unite again.
+        let mut added = Vec::new();
+        if !square {
+            let mut existing = Vec::new();
+            for patch in state.charts.iter() {
+                if let Ok(map) = planar_map(&patch.embedding, &stationary.embedding) {
+                    existing.extend(mapped_regions(&patch.regions, map));
+                }
+            }
+            let result = kernel(ctx.kernel.sheet_trim_domain(&SheetTrimSpec {
+                operation: SheetTrimOperation::Difference,
+                domains: &[TrimDomain {
+                    domain: stationary.domain,
+                    regions: outline.clone(),
+                    to_operation: Isometry2::IDENTITY,
+                }],
+                tools: &existing,
+                seams: &[],
+                tolerance: TOLERANCE,
+            }))?;
+            for domain in result.domains {
+                added.extend(added_regions(ctx.uid, &mut slot, &domain.regions)?);
             }
         }
-        let result = kernel(ctx.kernel.sheet_trim_domain(&SheetTrimSpec {
-            operation: SheetTrimOperation::Difference,
-            domains: &[TrimDomain {
-                domain: stationary.domain,
-                regions: outline.clone(),
-                to_operation: Isometry2::IDENTITY,
-            }],
-            tools: &existing,
-            seams: &[],
-            tolerance: TOLERANCE,
-        }))?;
-        let mut added = Vec::new();
-        for domain in result.domains {
-            added.extend(added_regions(ctx.uid, &mut slot, &domain.regions)?);
-        }
+        let renamed = if added.is_empty() {
+            Vec::new()
+        } else {
+            sketch_identities(ctx, &state, &front_frame, &mut added)
+        };
         for region in added {
             let mut joined = None;
             for patch in &state.charts {
@@ -456,12 +898,12 @@ fn derive<K: Kernel>(
                     break;
                 }
             }
-            let (trial, primary) =
-                joined.ok_or("it added material that touches no panel in its plane")?;
+            let (trial, primary) = joined.ok_or(TOUCHES_NO_PANEL)?;
             // Other panels of the plane it now meets (material bridging the
             // walls of flanges side by side, mitcad#2117): one material.
             state = merge_coplanar(ctx, trial, primary)?;
         }
+        keep_old_names(&mut state, &renamed);
     }
     // The re-derived sheet must be the result.
     let geometry = kernel(ctx.kernel.sheet_shape(
@@ -480,8 +922,8 @@ fn derive<K: Kernel>(
         )
         .into());
     };
-    let rebuilt = super::folded::cut::with_overlays(ctx, &state, solid.shape.clone())?;
-    let rebuilt = kernel(ctx.kernel.mass_properties(&rebuilt))?;
+    let rebuilt_shape = super::folded::cut::with_overlays(ctx, &state, solid.shape.clone())?;
+    let rebuilt = kernel(ctx.kernel.mass_properties(&rebuilt_shape))?;
     let actual = kernel(ctx.kernel.mass_properties(shape))?;
     let size = actual.volume.abs().cbrt().max(1.0);
     let off = |a: f64, b: f64, scale: f64| (a - b).abs() > 1e-6 * scale.max(1.0);
@@ -489,6 +931,15 @@ fn derive<K: Kernel>(
         || off(rebuilt.area, actual.area, actual.area.abs())
         || (0..3).any(|i| off(rebuilt.center[i], actual.center[i], size))
     {
+        match walls {
+            // The cut made square to the material: the rebuilt sheet is the
+            // body (only a cut chooses its walls, so nothing was added).
+            Some(SheetWalls::Square) => {
+                return Ok((finished(state, rules)?, Some(rebuilt_shape)));
+            }
+            Some(SheetWalls::Cutter) => return Err(CUTTER_WALLS.into()),
+            None => {}
+        }
         return Err(format!(
             "the result is not the sheet's material changed through its thickness (the \
              re-derived sheet has volume {:.6} and area {:.6}, the result {:.6} and {:.6}): \
@@ -497,7 +948,7 @@ fn derive<K: Kernel>(
         )
         .into());
     }
-    finished(state, rules)
+    Ok((finished(state, rules)?, None))
 }
 
 /// The re-derived `state` with its panels projected again from its charts,
@@ -663,13 +1114,16 @@ pub(crate) fn planar_curve(
                     rotation,
                 }
             } else {
+                // From parameters a whole number of turns on, from 0
+                // (mitcad#3088, as `mapped_regions` keeps them).
+                let turns = (a / std::f64::consts::TAU).floor() * std::f64::consts::TAU;
                 SegmentGeometry::EllipseArc {
                     center: c,
                     major_radius: *major,
                     minor_radius: *minor,
                     rotation,
-                    start_angle: a,
-                    end_angle: b,
+                    start_angle: a - turns,
+                    end_angle: b - turns,
                 }
             }
         }
@@ -1002,6 +1456,205 @@ fn merge_coplanar<K: Kernel>(
         rebind_merged(&state, &mut trial, gone, primary, map)?;
         state = trial;
     }
+}
+
+/// [`merge_coplanar`] for a sheet feature that adds material to `primary`
+/// in its plane (Extend, mitcad#3117).
+pub(super) fn merge_coplanar_panels<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    state: SheetState,
+    primary: SheetDomainRef,
+) -> Result<SheetState, String> {
+    merge_coplanar(ctx, state, primary).map_err(|f| match f {
+        Failure::Unsupported => "the geometry kernel cannot unite the sheet's faces".into(),
+        Failure::Reason(reason) => reason,
+    })
+}
+
+/// The edges of material an Extrude joined in a chart's plane (`added`,
+/// chart coordinates of `frame`) that lie on a curve of its profiles take
+/// that sketch curve's identity, as the curves of a Face joined in the
+/// plane do (mitcad#3117): a Flange on the added material's edge names the
+/// sketch curve, which a recompute or an edit of the sketch keeps, not a
+/// curve numbered by the order of the result's faces. A sketch curve
+/// already on the sheet gets pieces after its own. Other features' added
+/// material, and edges on no profile curve, keep their generated
+/// identities. Returns each new identity with the generated one it
+/// replaced ([`keep_old_names`]).
+fn sketch_identities<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    state: &SheetState,
+    frame: &crate::profile::SketchFrame,
+    added: &mut [MaterialRegion],
+) -> Vec<(CurvePieceRef, CurvePieceRef)> {
+    let mut renamed = Vec::new();
+    let Ok(entry) = ctx.feature_entry(ctx.uid) else {
+        return renamed;
+    };
+    let crate::features::FeatureDef::Extrude(extrude) = &entry.def else {
+        return renamed;
+    };
+    if extrude.profiles.is_empty() {
+        return renamed;
+    }
+    let warnings = ctx.warnings.len();
+    let found = crate::features::sheet::sheet_profile_regions(
+        ctx,
+        &extrude.profiles,
+        crate::features::sheet::SplitProfile::Pieces,
+    );
+    ctx.warnings.truncate(warnings);
+    let Ok((sketch, found)) = found else {
+        return renamed;
+    };
+    let s = sketch.frame;
+    if dot(s.normal(), frame.normal()).abs() < 1.0 - 1e-9 {
+        return renamed;
+    }
+    let sketch_uid = extrude.profiles[0].sketch;
+    let o = sub(s.origin, frame.origin);
+    let to_chart = Isometry2 {
+        origin: [dot(o, frame.x_axis), dot(o, frame.y_axis)],
+        x_axis: [dot(s.x_axis, frame.x_axis), dot(s.x_axis, frame.y_axis)],
+        y_axis: [dot(s.y_axis, frame.x_axis), dot(s.y_axis, frame.y_axis)],
+    };
+    // The profiles' lines, arcs and circles in the chart.
+    enum Mapped {
+        Line([f64; 2], [f64; 2]),
+        Round([f64; 2], f64),
+    }
+    let mut curves = Vec::new();
+    for (_, region) in &found {
+        for segment in region.loops.iter().flat_map(|l| &l.segments) {
+            let mapped = match segment.geometry {
+                SegmentGeometry::Line { start, end } => {
+                    Mapped::Line(to_chart.point(start), to_chart.point(end))
+                }
+                SegmentGeometry::Arc { center, radius, .. }
+                | SegmentGeometry::Circle { center, radius, .. } => {
+                    Mapped::Round(to_chart.point(center), radius)
+                }
+                _ => continue,
+            };
+            curves.push((segment.key.clone(), mapped));
+        }
+    }
+    const NEAR: f64 = 1e-6;
+    let on = |edge: &MaterialEdge, curve: &Mapped| -> bool {
+        use crate::sketch::geometry as g2;
+        match (&edge.curve.geometry, curve) {
+            (SegmentGeometry::Line { .. }, Mapped::Line(a, b)) => {
+                let length = g2::dist(*a, *b);
+                if length <= NEAR {
+                    return false;
+                }
+                let along = g2::unit(g2::sub(*b, *a));
+                edge.curve.ends().is_ok_and(|(p, q)| {
+                    [p, q].iter().all(|x| {
+                        let d = g2::sub(*x, *a);
+                        let t = g2::dot(d, along);
+                        g2::cross(along, d).abs() <= NEAR && (-NEAR..=length + NEAR).contains(&t)
+                    })
+                })
+            }
+            (
+                SegmentGeometry::Arc { center, radius, .. }
+                | SegmentGeometry::Circle { center, radius, .. },
+                Mapped::Round(c, r),
+            ) => g2::dist(*center, *c) <= NEAR && (radius - r).abs() <= NEAR,
+            _ => false,
+        }
+    };
+    // The next free piece of each sketch curve on the sheet.
+    let mut next: Vec<(SheetCurveId, u32)> = Vec::new();
+    let mut take = |curve: &SheetCurveId, at_least: u32| -> u32 {
+        match next.iter_mut().find(|(c, _)| c == curve) {
+            Some((_, n)) => {
+                *n = (*n).max(at_least);
+                *n
+            }
+            None => {
+                next.push((curve.clone(), at_least));
+                at_least
+            }
+        }
+    };
+    for edge in state
+        .charts
+        .iter()
+        .flat_map(|p| &p.regions)
+        .flat_map(|r| &r.loops)
+        .flat_map(|l| &l.edges)
+    {
+        if let SheetCurveId::Sketch { sketch, .. } = &edge.piece.curve
+            && *sketch == sketch_uid
+        {
+            take(&edge.piece.curve, edge.piece.piece + 1);
+        }
+    }
+    for edge in added
+        .iter_mut()
+        .flat_map(|r| &mut r.loops)
+        .flat_map(|l| &mut l.edges)
+    {
+        // Only the outline's own curves: those along a chart become
+        // interior to the union.
+        let SheetCurveId::Generated { feature, slot } = edge.piece.curve else {
+            continue;
+        };
+        if feature != ctx.uid || slot >= 1_000_000 {
+            continue;
+        }
+        let found: &MaterialEdge = edge;
+        let Some(key) = curves
+            .iter()
+            .find(|(_, curve)| on(found, curve))
+            .map(|(key, _)| key.clone())
+        else {
+            continue;
+        };
+        let curve = SheetCurveId::Sketch {
+            sketch: sketch_uid,
+            segment: key,
+        };
+        let piece = take(&curve, 0);
+        take(&curve, piece + 1);
+        let new = CurvePieceRef { curve, piece };
+        renamed.push((new.clone(), std::mem::replace(&mut edge.piece, new)));
+    }
+    renamed
+}
+
+/// The generated identities [`sketch_identities`] replaced stay aliases of
+/// the edges that now carry the sketch curves' (`renamed`: new, old), so a
+/// reference a design saved with the generated identity (a Flange on
+/// material an Extrude joined, before mitcad#3117) still finds its edge.
+fn keep_old_names(state: &mut SheetState, renamed: &[(CurvePieceRef, CurvePieceRef)]) {
+    if renamed.is_empty() {
+        return;
+    }
+    let mut records = Vec::new();
+    for patch in &state.charts {
+        for edge in patch
+            .regions
+            .iter()
+            .flat_map(|r| &r.loops)
+            .flat_map(|l| &l.edges)
+        {
+            for (new, old) in renamed.iter().filter(|(new, _)| *new == edge.piece) {
+                records.push(CurveLineage {
+                    boundary: BoundaryPieceRef {
+                        domain: patch.domain,
+                        piece: new.clone(),
+                    },
+                    curve_generation: CurveLineage::generation(&edge.curve),
+                    aliases: vec![new.clone(), old.clone()],
+                    sources: Vec::new(),
+                });
+            }
+        }
+    }
+    state.lineage.extend(records);
 }
 
 /// The references to the panel `gone`, united into `primary` (`map`: from

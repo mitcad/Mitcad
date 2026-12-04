@@ -11,9 +11,9 @@
 # by tools/ui-windows-status-items-test.ps1 and
 # tools/ui-macos-status-items-test.sh) on two boxes that mitcad-cli makes:
 # Recompute All's summary in the message band and the history (no feature
-# evaluated too), View › Message History with the band full, faded, cleared
-# by another design, the same entries as the stub or the status bar's
-# button, and Help › Diagnostics with the renderer the 3D view logged.
+# evaluated too), View › Message History with the band full, faded (the
+# summary, a hint, leaves no stub: mitcad#3203), cleared by another design,
+# and Help › Diagnostics with the renderer the 3D view logged.
 # Docked: the status bar's history button is still there.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

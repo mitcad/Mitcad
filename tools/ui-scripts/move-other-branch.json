@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-scripts/move-other-branch.mitcad-ui (mitcad#3196): two branches of the root, written by mitcad-cli. The root places Base:1 (C1, O1) 60 mm along -Y, which places Cradle:1 (C2, O2); Cradle's body F1.b0 is a 40 x 20 x 10 box, in the design (0, -60, 0) to (40, -40, 10). The root places Holder (C3) twice: Holder:1 (O3) 100 mm along X and Holder:2 (O5) turned a quarter about Z and 100 mm along Y. Holder places Pin:1 (C4, O4) 10 mm along X; Pin's body F2.b0 is an 8 x 12 x 6 box, at Holder:1 (110, 0, 0) to (118, 12, 6), at Holder:2 (-12, 110, 0) to (0, 118, 6). Cradle is the active component."},
+  {"cmd": "create_component", "name": "Base", "transform": {"translation": [0, -60, 0]}},
+  {"cmd": "create_component", "name": "Cradle"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Holder", "transform": {"translation": [100, 0, 0]}},
+  {"cmd": "create_component", "name": "Pin", "transform": {"translation": [10, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 8, "width": 12, "height": 6, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "copy_occurrence", "occurrence": "O3",
+   "transform": {"translation": [0, 100, 0], "rotation": {"axis": [0, 0, 1], "angle": 1.5707963267948966}}},
+  {"cmd": "activate_component", "component": "Cradle"}
+]

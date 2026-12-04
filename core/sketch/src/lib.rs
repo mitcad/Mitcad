@@ -262,6 +262,27 @@ mod curve_part_2921_tests;
 // Trim of a circle's cap cut off by a chord held on it (mitcad#2788).
 #[cfg(test)]
 mod trim_cap_2788_tests;
+// Deleting a projected point keeps the lines drawn from it (mitcad#3182).
+#[cfg(test)]
+mod delete_projected_3182_tests;
+// An offset outward around a whole loop of the automatic face outline makes
+// the loop bound profiles, so the band is one (mitcad#3184).
+#[cfg(test)]
+mod offset_band_3184_tests;
+// An arc's sweep as a dimension, also 180 degrees and more (mitcad#3389).
+#[cfg(test)]
+mod arc_angle_3389_tests;
+// A placed radius made a diameter and back (mitcad#3213, GitHub
+// mitcad/Mitcad#792): its value scaled, the uses of its parameter kept.
+pub mod size_switch;
+// A sketch's origin chosen on its plane: a face's centre, a vertex, an
+// edge's centre or a construction point (mitcad#3204, GitHub
+// mitcad/Mitcad#775).
+pub mod origin;
+// A line's or an arc's midpoint as a constraint's point, `c4:mid`
+// (mitcad#3356, GitHub mitcad/Mitcad#1049).
+#[cfg(test)]
+mod midpoint_refs_3356_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -297,30 +318,80 @@ impl std::str::FromStr for ConstraintUid {
 
 mitcad_model_base::internal::ids::string_serde!(ConstraintUid, "a constraint id like \"k3\"");
 
-/// A reference to a point (`p<n>`) or a curve (`c<n>`).
+/// A reference to a point (`p<n>`) or a curve (`c<n>`); in the point
+/// slots of Coincident, Horizontal and Vertical of two points and Symmetry
+/// also the midpoint of a line or an arc (`c<n>:mid`, mitcad#3356): a
+/// position the curve gives, no entity of its own, which follows the curve
+/// and goes with it. Elsewhere (and in [`std::str::FromStr`]) only points
+/// and curves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Ref {
     Point(EntityUid),
     Curve(EntityUid),
+    /// The midpoint of a line or an arc (mitcad#3356): its uid is the
+    /// curve's.
+    Mid(EntityUid),
 }
 
 impl Ref {
+    /// The entity it names: a midpoint's curve.
     pub fn uid(self) -> EntityUid {
         match self {
-            Self::Point(uid) | Self::Curve(uid) => uid,
+            Self::Point(uid) | Self::Curve(uid) | Self::Mid(uid) => uid,
         }
     }
 
+    /// A point entity (not a midpoint).
     pub fn is_point(self) -> bool {
         matches!(self, Self::Point(_))
     }
+
+    /// The midpoint of a curve (mitcad#3356).
+    pub fn is_mid(self) -> bool {
+        matches!(self, Self::Mid(_))
+    }
+
+    /// A position: a point or a curve's midpoint (mitcad#3356).
+    pub fn is_position(self) -> bool {
+        !matches!(self, Self::Curve(_))
+    }
+
+    /// The same kind of reference to `uid` (a copy's, a renamed one's).
+    pub fn with_uid(self, uid: EntityUid) -> Self {
+        match self {
+            Self::Point(_) => Self::Point(uid),
+            Self::Curve(_) => Self::Curve(uid),
+            Self::Mid(_) => Self::Mid(uid),
+        }
+    }
+
+    /// The point entity it names, if it names one (not a midpoint).
+    pub fn point(self) -> Option<EntityUid> {
+        match self {
+            Self::Point(uid) => Some(uid),
+            _ => None,
+        }
+    }
+
+    /// A reference that may also be a midpoint (`c4:mid`, mitcad#3356).
+    pub fn parse_with_mid(text: &str) -> Result<Self, IdError> {
+        match text.strip_suffix(MID_SUFFIX).map(EntityUid::parse_curve) {
+            Some(Ok(curve)) => Ok(Self::Mid(curve)),
+            Some(Err(_)) => Err(IdError::new("entity", text, "c<number>:mid")),
+            None => text.parse(),
+        }
+    }
 }
+
+/// What a midpoint's id adds to its curve's: `c4:mid` (mitcad#3356).
+const MID_SUFFIX: &str = ":mid";
 
 impl fmt::Display for Ref {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Point(uid) => write!(f, "p{}", uid.0),
             Self::Curve(uid) => write!(f, "c{}", uid.0),
+            Self::Mid(uid) => write!(f, "c{}{MID_SUFFIX}", uid.0),
         }
     }
 }
@@ -340,6 +411,46 @@ impl std::str::FromStr for Ref {
 }
 
 mitcad_model_base::internal::ids::string_serde!(Ref, "an entity like \"p3\" or \"c4\"");
+
+/// A constraint's point slot (mitcad#3356): a point `"p3"` or the
+/// midpoint of a line or an arc `"c4:mid"`.
+#[doc(hidden)]
+pub mod point_ref_serde {
+    use super::Ref;
+    use crate::ids::IdError;
+
+    pub fn serialize<S: serde::Serializer>(r: &Ref, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(r)
+    }
+
+    pub fn parse(text: &str) -> Result<Ref, IdError> {
+        match Ref::parse_with_mid(text) {
+            Ok(r) if r.is_position() => Ok(r),
+            _ => Err(IdError::new("point", text, "p<number> or c<number>:mid")),
+        }
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Ref, D::Error> {
+        let text: String = serde::Deserialize::deserialize(d)?;
+        parse(&text).map_err(serde::de::Error::custom)
+    }
+}
+
+/// A constraint's slot for a point or a curve that also takes the midpoint
+/// of a line or an arc (mitcad#3356): `"p3"`, `"c4"` or `"c4:mid"`.
+#[doc(hidden)]
+pub mod entity_ref_serde {
+    use super::Ref;
+
+    pub fn serialize<S: serde::Serializer>(r: &Ref, s: S) -> Result<S::Ok, S::Error> {
+        s.collect_str(r)
+    }
+
+    pub fn deserialize<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Ref, D::Error> {
+        let text: String = serde::Deserialize::deserialize(d)?;
+        Ref::parse_with_mid(&text).map_err(serde::de::Error::custom)
+    }
+}
 
 /// Point ids in files and commands: `"p3"`.
 #[doc(hidden)]
@@ -812,10 +923,12 @@ impl<'de> Deserialize<'de> for Entity {
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ConstraintKind {
     /// A point at another point, or on a curve (the infinite line, the full
-    /// circle or ellipse of an arc, or the spline).
+    /// circle or ellipse of an arc, or the spline). Either point may be the
+    /// midpoint of a line or an arc (`c4:mid`, mitcad#3356).
     Coincident {
-        #[serde(with = "point_serde")]
-        point: EntityUid,
+        #[serde(with = "point_ref_serde")]
+        point: Ref,
+        #[serde(with = "entity_ref_serde")]
         entity: Ref,
     },
     Horizontal {
@@ -826,17 +939,20 @@ pub enum ConstraintKind {
         #[serde(with = "curve_serde")]
         line: EntityUid,
     },
+    /// Two points level; either may be the midpoint of a line or an arc
+    /// (mitcad#3356).
     HorizontalPoints {
-        #[serde(with = "point_serde")]
-        a: EntityUid,
-        #[serde(with = "point_serde")]
-        b: EntityUid,
+        #[serde(with = "point_ref_serde")]
+        a: Ref,
+        #[serde(with = "point_ref_serde")]
+        b: Ref,
     },
+    /// Two points plumb; either may be a midpoint (mitcad#3356).
     VerticalPoints {
-        #[serde(with = "point_serde")]
-        a: EntityUid,
-        #[serde(with = "point_serde")]
-        b: EntityUid,
+        #[serde(with = "point_ref_serde")]
+        a: Ref,
+        #[serde(with = "point_ref_serde")]
+        b: Ref,
     },
     Parallel {
         #[serde(with = "curve_serde")]
@@ -912,9 +1028,12 @@ pub enum ConstraintKind {
     /// equal too. False when other constraints or dimensions already fix
     /// both radii (mitcad#865): `sketch.add_constraint` then mirrors only
     /// the positions (the centres, an arc's end directions), so that it
-    /// does not over-constrain the sketch.
+    /// does not over-constrain the sketch. A point may be the midpoint of a
+    /// line or an arc (mitcad#3356).
     Symmetric {
+        #[serde(with = "entity_ref_serde")]
         a: Ref,
+        #[serde(with = "entity_ref_serde")]
         b: Ref,
         #[serde(with = "curve_serde")]
         axis: EntityUid,
@@ -1016,15 +1135,54 @@ impl ConstraintKind {
         Self::Tangent { a, b, at: None }
     }
 
+    /// A point at another point or on a curve.
+    pub fn coincident(point: EntityUid, entity: Ref) -> Self {
+        Self::Coincident {
+            point: Ref::Point(point),
+            entity,
+        }
+    }
+
+    /// Two points level.
+    pub fn horizontal_points(a: EntityUid, b: EntityUid) -> Self {
+        Self::HorizontalPoints {
+            a: Ref::Point(a),
+            b: Ref::Point(b),
+        }
+    }
+
+    /// Two points plumb.
+    pub fn vertical_points(a: EntityUid, b: EntityUid) -> Self {
+        Self::VerticalPoints {
+            a: Ref::Point(a),
+            b: Ref::Point(b),
+        }
+    }
+
+    /// Whether it names the midpoint of a curve (mitcad#3356).
+    pub fn names_mid(&self) -> bool {
+        self.refs().iter().any(|r| r.is_mid())
+    }
+
+    /// Whether it holds something at the middle of `curve`: a Midpoint
+    /// constraint on it, or a constraint that names its midpoint
+    /// (mitcad#3356). A change of the curve's extent moves that middle.
+    pub fn holds_middle_of(&self, curve: EntityUid) -> bool {
+        match self {
+            Self::Midpoint { curve: m, .. } => *m == curve,
+            _ => self.refs().contains(&Ref::Mid(curve)),
+        }
+    }
+
     /// The entities it refers to.
     pub fn refs(&self) -> Vec<Ref> {
         use ConstraintKind::*;
         let p = Ref::Point;
         let c = Ref::Curve;
         match self {
-            Coincident { point, entity } => vec![p(*point), *entity],
+            Coincident { point, entity } => vec![*point, *entity],
             Horizontal { line } | Vertical { line } => vec![c(*line)],
-            HorizontalPoints { a, b } | VerticalPoints { a, b } => vec![p(*a), p(*b)],
+            HorizontalPoints { a, b } | VerticalPoints { a, b } => vec![*a, *b],
             Parallel { a, b }
             | Perpendicular { a, b }
             | Collinear { a, b }
@@ -1301,6 +1459,14 @@ pub enum DimensionKind {
         #[serde(default, skip_serializing_if = "TangentSide::is_outside")]
         side: TangentSide,
     },
+    /// An arc's sweep (mitcad#3389): the angle from its start to its end,
+    /// counter-clockwise as the arc runs, more than 0 and less than 360
+    /// degrees; unlike a [`DimensionKind::Angle`] between lines, also 180
+    /// degrees and more.
+    ArcAngle {
+        #[serde(with = "curve_serde")]
+        arc: EntityUid,
+    },
 }
 
 /// Which gap a tangent dimension measures (mitcad#1540): between things
@@ -1355,6 +1521,8 @@ pub enum ValueRange {
     NotNegative,
     Angle,
     Signed,
+    /// An arc's sweep: more than 0 and less than 360 degrees (mitcad#3389).
+    Sweep,
 }
 
 impl DimensionKind {
@@ -1373,7 +1541,7 @@ impl DimensionKind {
             TangentDistance { circle, line, .. } => vec![c(*circle), c(*line)],
             Length { line } => vec![c(*line)],
             Radius { curve } | Diameter { curve } => vec![c(*curve)],
-            ArcLength { arc } => vec![c(*arc)],
+            ArcLength { arc } | ArcAngle { arc } => vec![c(*arc)],
             MajorRadius { ellipse } | MinorRadius { ellipse } => vec![c(*ellipse)],
             LinearDiameter { axis, entity } => vec![c(*axis), *entity],
             // Its entities are its constraint's.
@@ -1406,7 +1574,14 @@ impl DimensionKind {
             Spacing { .. } => "spacing",
             TangentCircleDistance { .. } => "tangent_circle_distance",
             TangentPointDistance { .. } => "tangent_point_distance",
+            ArcAngle { .. } => "arc_angle",
         }
+    }
+
+    /// Whether its value is an angle (an angle between lines, an arc's
+    /// sweep), which scaling the sketch leaves as it is.
+    pub fn is_angular(&self) -> bool {
+        matches!(self, Self::Angle { .. } | Self::ArcAngle { .. })
     }
 
     /// An angle dimension's side (mitcad#296): whether it measures from
@@ -1441,6 +1616,7 @@ impl DimensionKind {
             | TangentCircleDistance { .. }
             | TangentPointDistance { .. } => ValueRange::NotNegative,
             Angle { .. } => ValueRange::Angle,
+            ArcAngle { .. } => ValueRange::Sweep,
             _ => ValueRange::Positive,
         }
     }
@@ -1465,6 +1641,12 @@ pub struct Dimension<P> {
     pub active: bool,
     /// Why it is inactive, when something says; None for an active one.
     pub inactive_reason: Option<String>,
+    /// A radius made a diameter or a diameter a radius (mitcad#3213,
+    /// [`crate::edit::SketchEdit::set_diameter`]) whose driving expression
+    /// the switch wrapped in `2 * (…)` or `0.5 * (…)`: switching back takes
+    /// that factor off again instead of adding another. A new value set
+    /// for the dimension clears it.
+    pub switched: bool,
 }
 
 impl<P> Dimension<P> {
@@ -1478,6 +1660,7 @@ impl<P> Dimension<P> {
             text: None,
             active: true,
             inactive_reason: None,
+            switched: false,
         }
     }
 
@@ -1508,6 +1691,7 @@ impl<P> Dimension<P> {
             text: self.text,
             active: self.active,
             inactive_reason: self.inactive_reason.clone(),
+            switched: self.switched,
         })
     }
 }
@@ -1529,6 +1713,8 @@ struct DimensionOut<'a, P> {
     active: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     inactive_reason: Option<&'a str>,
+    #[serde(skip_serializing_if = "is_false")]
+    switched: bool,
 }
 
 impl<P: Serialize> Serialize for Dimension<P> {
@@ -1542,6 +1728,7 @@ impl<P: Serialize> Serialize for Dimension<P> {
             text: self.text,
             active: self.active,
             inactive_reason: inactive_reason(self.active, &self.inactive_reason),
+            switched: self.switched && self.value.is_some(),
         }
         .serialize(serializer)
     }
@@ -1562,6 +1749,7 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for Dimension<P> {
             .map(|v| serde_json::from_value::<[f64; 2]>(v).map_err(D::Error::custom))
             .transpose()?;
         let (active, inactive_reason) = take_active(&mut map)?;
+        let switched = take_flag(&mut map, "switched")?;
         let kind = serde_json::from_value(Value::Object(map)).map_err(D::Error::custom)?;
         match (driven, &value) {
             (true, Some(_)) => Err(D::Error::custom(format!(
@@ -1581,6 +1769,7 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for Dimension<P> {
                 text,
                 active,
                 inactive_reason,
+                switched: switched && !driven,
             }),
         }
     }

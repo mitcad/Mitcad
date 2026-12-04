@@ -22,7 +22,9 @@
 #include "browser/ConfigurationBar.hpp"
 #include "framework/ChromeStyle.hpp"
 #include "framework/CommandRegistry.hpp"
+#include "framework/DockLayoutTransfer.hpp"
 #include "framework/DockState.hpp"
+#include "framework/SettingsTransfer.hpp"
 #include "framework/TestSync.hpp"
 #include "render/RenderWorkspace.hpp"
 
@@ -59,10 +61,7 @@ void MainWindow::captureDefaultDocks() {
   m_defaultDockState = saveState(kDockStateVersion);
 }
 
-void MainWindow::saveDockArrangement() {
-  if (!keepsDockArrangement()) {
-    return;
-  }
+QStringList MainWindow::docksShownOutside() const {
   // The docks the Start page, the Render workspace or a drawing hid are
   // kept as the user had them outside those pages.
   QStringList shownOutside = m_startHiddenDocks;
@@ -73,9 +72,26 @@ void MainWindow::saveDockArrangement() {
       }
     }
   }
-  const KeptDockState kept = dockStateOf(*this, dockArrangementLeftOut(), shownOutside);
+  return shownOutside;
+}
+
+void MainWindow::saveDockArrangement() {
+  if (!keepsDockArrangement()) {
+    return;
+  }
   QSettings settings;
+  // An imported arrangement waits for the next start (mitcad#3258): this
+  // window's is not kept over it.
+  if (settings.value(QLatin1String(kDockLayoutImportedKey)).toBool()) {
+    qInfo().noquote() << QStringLiteral("Dock state not saved: the imported arrangement waits for the next start");
+    return;
+  }
+  const QStringList shownOutside = docksShownOutside();
+  const KeptDockState kept = dockStateOf(*this, dockArrangementLeftOut(), shownOutside);
   saveDockState(settings, kept);
+  // Beside it, as Export Settings carries it.
+  savePortableDockLayout(settings,
+                         portableDockLayoutOf(*this, dockArrangementLeftOut(), shownOutside, m_defaultDockAreas));
   QString detail = dockArrangementDescription(*this, kept.docks);
   if (!kept.shown.isEmpty()) {
     detail += QStringLiteral("; shown at the next start: %1").arg(kept.shown.join(QStringLiteral(", ")));
@@ -94,6 +110,44 @@ void MainWindow::restoreDockArrangement(bool first, MainWindow* from) {
   // The default arrangement for Restore Default Layout, as the window made
   // its docks.
   captureDefaultDocks();
+  // The Projects panel as its own setting has it (View › Projects,
+  // mitcad#2082), whatever the kept or imported arrangement shows: the
+  // dock's show and hide while the arrangement is applied tick View ›
+  // Projects, which applyFollowedDockVisibility reads.
+  QAction* projects = m_registry->action(QStringLiteral("view.projects"));
+  const bool projectsShown = projects != nullptr && projects->isChecked();
+  const auto keepProjectsChoice = [projects, projectsShown] {
+    if (projects != nullptr && projects->isChecked() != projectsShown) {
+      const QSignalBlocker blocker(projects);
+      projects->setChecked(projectsShown);
+    }
+  };
+  // Preferences › Import Settings brought the Docked panels' arrangement
+  // (mitcad#3258, framework/DockLayoutTransfer.hpp): the first window of
+  // the next start takes it in place of the one kept at quit, which was
+  // this computer's arrangement before the import. Each known panel at its
+  // side, in its place, shown or hidden; the panels it does not name, or
+  // this window has not, as the window made them. Nothing floats.
+  if (first) {
+    QSettings settings;
+    if (settings.value(QLatin1String(kDockLayoutImportedKey)).toBool()) {
+      forgetDockState(settings); // the imported mark with it
+      const PortableDockLayout imported = savedPortableDockLayout(settings);
+      if (!imported.valid()) {
+        qInfo().noquote() << QStringLiteral("Dock state imported: no panels named, the default arrangement");
+        return;
+      }
+      const PortableDockRestore placed = applyPortableDockLayout(*this, imported, dockArrangementLeftOut());
+      keepProjectsChoice();
+      applyFollowedDockVisibility();
+      QString detail = placed.placed.join(QStringLiteral(", "));
+      if (!placed.absent.isEmpty()) {
+        detail += QStringLiteral("; not in this window: %1").arg(placed.absent.join(QStringLiteral(", ")));
+      }
+      qInfo().noquote() << QStringLiteral("Dock state imported: %1").arg(detail);
+      return;
+    }
+  }
   // Another window takes the arrangement of the window it opens from, as it
   // is now; the first window the one kept at the last quit.
   const bool fromWindow = !first && from != nullptr && from != this && from->keepsDockArrangement();
@@ -109,17 +163,8 @@ void MainWindow::restoreDockArrangement(bool first, MainWindow* from) {
     qInfo().noquote() << QStringLiteral("Dock state: none saved, the default arrangement");
     return;
   }
-  // The Projects panel as its own setting has it (View › Projects,
-  // mitcad#2082), whatever the kept arrangement shows: the dock's show and
-  // hide while the state is applied tick View › Projects, which
-  // applyFollowedDockVisibility reads.
-  QAction* projects = m_registry->action(QStringLiteral("view.projects"));
-  const bool projectsShown = projects != nullptr && projects->isChecked();
   const DockRestore result = restoreDockState(*this, kept, m_defaultDockAreas, dockArrangementLeftOut(), first);
-  if (projects != nullptr && projects->isChecked() != projectsShown) {
-    const QSignalBlocker blocker(projects);
-    projects->setChecked(projectsShown);
-  }
+  keepProjectsChoice();
   if (!result.restored) {
     qInfo().noquote() << QStringLiteral("Dock state ignored: %1; the default arrangement").arg(result.ignored);
     return;
@@ -143,6 +188,20 @@ void MainWindow::restoreDockArrangement(bool first, MainWindow* from) {
     detail += QStringLiteral(", ") + docked;
   }
   qInfo().noquote() << QStringLiteral("Dock state restored: %1").arg(detail);
+}
+
+void MainWindow::keepDockLayoutForExport() {
+  if (!keepsDockArrangement()) {
+    return;
+  }
+  QSettings settings;
+  if (settings.value(QLatin1String(kDockLayoutImportedKey)).toBool()) {
+    return;
+  }
+  const PortableDockLayout layout =
+      portableDockLayoutOf(*this, dockArrangementLeftOut(), docksShownOutside(), m_defaultDockAreas);
+  savePortableDockLayout(settings, layout);
+  qInfo().noquote() << QStringLiteral("Dock layout kept for the export: %1").arg(portableDockLayoutDescription(layout));
 }
 
 void MainWindow::applyFollowedDockVisibility() {

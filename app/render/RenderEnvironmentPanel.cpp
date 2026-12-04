@@ -955,8 +955,10 @@ void RenderEnvironmentPanel::stopAiming() {
   m_aiming = false;
   m_aim->setChecked(false);
   // The view can be gone already when the main window closes (mitcad#226).
+  // The view's own cursor again: the high-contrast arrow with that
+  // preference (mitcad#3368).
   if (m_aimFilter.active()) {
-    m_viewer.unsetCursor();
+    m_viewer.restoreCursor();
   }
   m_aimFilter.remove();
   m_message->clear();

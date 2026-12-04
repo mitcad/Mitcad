@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: MIT
+# A line's and an arc's midpoint picked in the constraint tools
+# (mitcad#3356, GitHub mitcad/Mitcad#1049), on sketch-midpoint-picks.json's
+# Sketch1: the line c3 (midpoint (0, 10)), the arc c7 (midpoint
+# (4.142, -10.858)), the line c12 (midpoint (-30, 23)), the free points
+# p8, p9 and p13, no point at any curve's middle, and the free slanted line
+# c18 (middle (25, -28)).
+#   1. Coincident: a click at the line's midpoint picks it (c3:mid), then
+#      p8: the coincident holds p8 at the line's midpoint.
+#   2. Coincident: the arc's midpoint (c7:mid), then p9.
+#   3. A click on the line away from its middle still picks the line, and
+#      one at its end the end point (each picked twice: refused, named).
+#   4. Horizontal/Vertical (mitcad#3403): a click at c18's middle picks the
+#      line, which alone completes the constraint: c18 horizontal at once.
+#      Then p13 and a click at c12's middle, where the line does not fit
+#      but its midpoint does: p13 level with c12's midpoint.
+#   5. Undo takes the second Horizontal back; c18's stays.
+# The model's sketch has the constraints with the midpoint ids and no new
+# point.
+# Run by tools/ui-sketch-midpoint-picks-test.sh (Linux) and
+# app.ui-macos-sketch-midpoint-picks.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+
+# 1. The line's midpoint and a point.
+mark
+command sketch.constraint.coincident
+wait-log '^Sketch tool Coincident$' 10
+sketch-click 0 10
+sketch-click 25 20
+wait-log '^Added constraint coincident k[0-9]+ on c3:mid, p8$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.entity=c3:mid.point '^p8$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.entity=c3:mid.type '^coincident$'
+screenshot '${MITCAD_TEST_WORK}/sketch-midpoint-picks.png'
+
+# 2. The arc's midpoint and a point.
+mark
+sketch-click 4.1421 -10.8579
+sketch-click 25 -10
+wait-log '^Added constraint coincident k[0-9]+ on c7:mid, p9$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.entity=c7:mid.point '^p9$'
+# No point was made at either middle.
+expect-model-text '{"query": "sketch", "uid": "F1"}' entities.id=p19.id '^null$'
+
+# 3. Away from the middle the line, at its end the end point.
+mark
+sketch-click 12 10
+sketch-click 12 10
+wait-log '^Coincident pick c3 refused: it is picked already$' 10
+key Escape
+mark
+sketch-click -20 10
+sketch-click -20 10
+wait-log '^Coincident pick p1 refused: it is picked already$' 10
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Coincident$' 10
+
+# 4. Horizontal/Vertical: a line picked at its middle is the line
+# (mitcad#3403); a point and a midpoint, level.
+mark
+command sketch.constraint.horizontal_vertical
+wait-log '^Sketch tool Horizontal/Vertical$' 10
+sketch-click 25 -28
+wait-log '^Added constraint horizontal k[0-9]+ on c18' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=horizontal.line '^c18$'
+expect-no-log 'Horizontal/Vertical: .*[(]1 picked[)]'
+mark
+sketch-click -10 25
+sketch-click -30 23
+wait-log '^Added constraint horizontal_points k[0-9]+ on p13, c12:mid$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=horizontal_points.b '^c12:mid$'
+key Escape
+wait-log '^Sketch tool ended: Horizontal/Vertical$' 10
+
+# 5. Undo takes the second one back; c18's Horizontal and the coincidents
+# stay.
+mark
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=horizontal_points.b '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.type=horizontal.line '^c18$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.entity=c7:mid.point '^p9$'
+expect-never 'TestDriver: FAIL'

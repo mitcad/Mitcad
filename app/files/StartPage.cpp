@@ -1339,7 +1339,7 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   }
   resourceTile(QStringLiteral("keyboard"), tr("Keyboard Shortcuts"), tr("Every key and the mouse"),
               QStringLiteral("help.shortcuts"));
-  resourceTile(QStringLiteral("assistant-chat"), tr("Connect AI Assistant"), tr("Set up your preferred agent"),
+  resourceTile(QStringLiteral("assistant-other"), tr("Connect AI Assistant"), tr("Set up your preferred agent"),
               QStringLiteral("help.connect_assistant"));
   resourceColumn->addStretch(1);
   m_resources = resources;

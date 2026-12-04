@@ -5,8 +5,8 @@
 # mitcad/Mitcad#224) in the build VM (tools/ui-windows-lib.ps1 says how the
 # input is posted), in the Floating and then the Docked layout, each round
 # with the default pins:
-#   1. The bar has Edit Parameters pinned by default; the preference
-#      (navigationBarPins) is not written yet.
+#   1. The bar has Edit Parameters and Turntable after it pinned by default
+#      (mitcad#3249); the preference (navigationBarPins) is not written yet.
 #   2. Measure, the first row of the SOLID > INSPECT menu, is pinned from
 #      its row's menu by the keys (the Menu key; Pin to Toolbar is
 #      unavailable, Measure has its button, so Pin to Navigation Bar is
@@ -18,7 +18,9 @@
 #   6. Measure's right-click on the bar: Unpin from Navigation Bar and
 #      Change Keyboard Shortcut (chosen by the keys: session 0 posts its
 #      clicks to the main window, not to a menu's own window); Unpin from
-#      Navigation Bar leaves Edit Parameters.
+#      Navigation Bar leaves Edit Parameters and Turntable.
+#   7. Turntable unpinned from its right-click the same way: Edit
+#      Parameters alone, saved, and still so after a restart.
 # The Linux counterpart, tools/ui-nav-bar-pins-test.sh, also opens Keyboard
 # Shortcuts from the bar and unpins and pins Edit Parameters from its row.
 #
@@ -54,11 +56,17 @@ function Round([string]$Layout, [string]$Chrome, [string]$Place) {
   # The default pins again: the preference out of the settings.
   Set-Content -Encoding ascii $ini @(Get-Content $ini | Where-Object { -not $_.StartsWith('navigationBarPins=') })
 
-  # 1. Edit Parameters pinned by default.
+  # 1. Edit Parameters and Turntable (mitcad#3249) pinned by default.
   Ui-StartApp "nav-bar-pins-$Chrome" @("--chrome=$Chrome")
   Ui-ExpectLog "Navigation bar shown ($Place) at " "${Layout}: the navigation bar is shown ($Place)"
-  Ui-ExpectLog 'Navigation bar pinned: solid.parameters' "${Layout}: Edit Parameters pinned by default"
+  Ui-ExpectLog 'Navigation bar pinned: solid.parameters, view.turntable' "${Layout}: Edit Parameters and Turntable pinned by default"
   Ui-ExpectLog 'Navigation bar Edit Parameters at ' "${Layout}: Edit Parameters on the bar"
+  Ui-ExpectLog 'Navigation bar Turntable at ' "${Layout}: Turntable on the bar"
+  Ui-Sync
+  if ((X-Of 'Navigation bar Edit Parameters') -ge (X-Of 'Navigation bar Turntable')) {
+    Ui-Fail "${Layout}: Turntable not right of Edit Parameters"
+  }
+  Write-Host "ok   ${Layout}: Turntable after Edit Parameters"
   Pins-Saved '<none>' "${Layout}: the default is not written"
 
   # 2. Measure pinned from its row in SOLID > INSPECT, by the keys.
@@ -70,13 +78,13 @@ function Round([string]$Layout, [string]$Chrome, [string]$Place) {
   Ui-ExpectNew 'Toolbar menu SOLID/INSPECT inspect.measure: Pin to Toolbar | Pin to Navigation Bar | Change Keyboard Shortcut' "${Layout}: Measure's row menu"
   Ui-Step 'Pin to Navigation Bar (Enter)'  { Ui-Key 'Return' }
   Ui-ExpectNew 'Pinned to navigation bar: Measure' "${Layout}: Measure pinned"
-  Ui-ExpectNew 'Navigation bar pinned: solid.parameters, inspect.measure' "${Layout}: Measure after Edit Parameters"
+  Ui-ExpectNew 'Navigation bar pinned: solid.parameters, view.turntable, inspect.measure' "${Layout}: Measure after Edit Parameters and Turntable"
   Ui-Sync
   Ui-ExpectNew 'Navigation bar Measure at ' "${Layout}: Measure's button on the bar"
   if ((X-Of 'Navigation bar Edit Parameters') -ge (X-Of 'Navigation bar Measure')) {
     Ui-Fail "${Layout}: Measure not right of Edit Parameters"
   }
-  Pins-Saved 'solid.parameters,inspect.measure' "${Layout}: saved"
+  Pins-Saved 'solid.parameters,view.turntable,inspect.measure' "${Layout}: saved"
 
   # 3. Measure from the bar in the BUILD workspace.
   Ui-Mark
@@ -94,16 +102,16 @@ function Round([string]$Layout, [string]$Chrome, [string]$Place) {
   $from = Ui-LoggedAt 'Navigation bar Measure'
   $to = Ui-LoggedAt 'Navigation bar Edit Parameters'
   Ui-Step 'drag Measure before Edit Parameters' { Ui-Drag $from[0] $from[1] ($to[0] - 12) $to[1] }
-  Ui-ExpectNew 'Navigation bar pinned order: Measure, Edit Parameters' "${Layout}: Measure dragged first"
-  Ui-ExpectNew 'Navigation bar pinned: inspect.measure, solid.parameters' "${Layout}: the bar in the new order"
-  Pins-Saved 'inspect.measure,solid.parameters' "${Layout}: the new order saved"
+  Ui-ExpectNew 'Navigation bar pinned order: Measure, Edit Parameters, Turntable' "${Layout}: Measure dragged first"
+  Ui-ExpectNew 'Navigation bar pinned: inspect.measure, solid.parameters, view.turntable' "${Layout}: the bar in the new order"
+  Pins-Saved 'inspect.measure,solid.parameters,view.turntable' "${Layout}: the new order saved"
   if (Ui-NewLines | Where-Object { $_.Contains('Command Measure started') }) { Ui-Fail "${Layout}: the drag started Measure" }
   Write-Host "ok   ${Layout}: the drag started no command"
   Ui-StopApp
 
   # 5. Restarted with the same settings.
   Ui-StartApp "nav-bar-pins-$Chrome-again" @("--chrome=$Chrome")
-  Ui-ExpectLog 'Navigation bar pinned: inspect.measure, solid.parameters' "${Layout}: the pins read back after a restart"
+  Ui-ExpectLog 'Navigation bar pinned: inspect.measure, solid.parameters, view.turntable' "${Layout}: the pins read back after a restart"
   Ui-ExpectLog 'Navigation bar Measure at ' "${Layout}: Measure on the bar after a restart"
   Ui-Sync
   if ((X-Of 'Navigation bar Measure') -ge (X-Of 'Navigation bar Edit Parameters')) {
@@ -118,8 +126,31 @@ function Round([string]$Layout, [string]$Chrome, [string]$Place) {
   Ui-ExpectNew 'Navigation bar menu inspect.measure: Unpin from Navigation Bar | Change Keyboard Shortcut' "${Layout}: the pinned button's menu"
   Ui-Step 'Unpin from Navigation Bar (Down, Enter)' { Ui-Key 'Down', 'Return' }
   Ui-ExpectNew 'Unpinned from navigation bar: Measure' "${Layout}: Measure unpinned"
-  Ui-ExpectNew 'Navigation bar pinned: solid.parameters' "${Layout}: Edit Parameters left"
-  Pins-Saved 'solid.parameters' "${Layout}: Measure no longer saved"
+  Ui-ExpectNew 'Navigation bar pinned: solid.parameters, view.turntable' "${Layout}: Edit Parameters and Turntable left"
+  Pins-Saved 'solid.parameters,view.turntable' "${Layout}: Measure no longer saved"
+
+  # 7. Turntable's right-click (mitcad#3249): Unpin from Navigation Bar by
+  # the keys; remembered after a restart.
+  Ui-Sync
+  Ui-Mark
+  Ui-Step 'right-click Turntable (bar)'    { Ui-ClickLogged 'Navigation bar Turntable' 3 }
+  Ui-ExpectNew 'Navigation bar menu view.turntable: Unpin from Navigation Bar | Change Keyboard Shortcut' "${Layout}: Turntable's pinned button menu"
+  Ui-Step 'Unpin from Navigation Bar (Down, Enter)' { Ui-Key 'Down', 'Return' }
+  Ui-ExpectNew 'Unpinned from navigation bar: Turntable' "${Layout}: Turntable unpinned"
+  Ui-ExpectNew 'Navigation bar pinned: solid.parameters' "${Layout}: Edit Parameters left alone"
+  Pins-Saved 'solid.parameters' "${Layout}: Turntable no longer saved"
+  Ui-StopApp
+  Ui-StartApp "nav-bar-pins-$Chrome-unpinned" @("--chrome=$Chrome")
+  Ui-ExpectLog 'Navigation bar Edit Parameters at ' "${Layout}: Edit Parameters on the bar after a restart"
+  Ui-Sync
+  if ("$(Ui-LogText)".Contains('Navigation bar pinned: solid.parameters, view.turntable')) {
+    Ui-Fail "${Layout}: Turntable pinned again after a restart"
+  }
+  if ("$(Ui-LogText)".Contains('Navigation bar Turntable at ')) {
+    Ui-Fail "${Layout}: Turntable back on the bar after a restart"
+  }
+  Write-Host "ok   ${Layout}: Turntable stays unpinned after a restart"
+  Pins-Saved 'solid.parameters' "${Layout}: still saved without Turntable"
   Ui-StopApp
 }
 

@@ -26,6 +26,8 @@ pub mod template_def;
 pub mod cut_sheet_def;
 // Parameters in a drawing's texts, `{param:Length}` (mitcad#2483).
 pub mod parameter_text;
+// Section hatching chosen per body or occurrence (mitcad#3135).
+pub mod hatch_def;
 
 use serde::{Deserialize, Serialize};
 

@@ -4220,6 +4220,15 @@ impl SpatialModel {
                         .map_err(|e| e.to_string())?;
                     plane.curves.insert(u, id);
                 }
+                // A 3D sketch names no midpoints (mitcad#3356): none takes
+                // in-plane relations.
+                Ref::Mid(u) => {
+                    return Err(crate::said(
+                        "in-plane relations take lines, and arcs, circles and full ellipses \
+                         in their plane (splines in the sketch plane)",
+                        format!("c{} takes no in-plane relations", u.0),
+                    ));
+                }
             }
         }
         Ok(())
@@ -4254,6 +4263,7 @@ impl SpatialModel {
                     _ => return Err(not_spaced()),
                 }
             }
+            Ref::Mid(_) => return Err(not_spaced()),
         };
         plane.anchors.insert(r, anchor);
         Ok(())
@@ -4581,7 +4591,9 @@ impl SpatialModel {
                 self.shadow_refs(plane, &[*entity]).map_err(failed)?;
                 let row = match *entity {
                     Ref::Point(p) => PlanarRow::FixPoint(plane.point_id(p).map_err(failed)?),
-                    Ref::Curve(e) => PlanarRow::FixEntity(plane.curve_id(e).map_err(failed)?),
+                    Ref::Curve(e) | Ref::Mid(e) => {
+                        PlanarRow::FixEntity(plane.curve_id(e).map_err(failed)?)
+                    }
                 };
                 return self.add_in_plane(row, owner).map_err(failed);
             }
@@ -5790,6 +5802,7 @@ impl SpatialSketchOutput {
         match entity {
             Ref::Point(id) => self.point(id).map(Curve3::Point),
             Ref::Curve(id) => self.curve(id),
+            Ref::Mid(_) => None,
         }
     }
 

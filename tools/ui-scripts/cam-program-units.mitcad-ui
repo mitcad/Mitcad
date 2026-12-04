@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# New Setup's Program Units from the design's length unit (mitcad#3314,
+# GitHub mitcad/Mitcad#894) on tools/ui-scripts/cam-default-machine.json
+# (Setup 1 on the router, stored without post.units):
+#   1. The design in inches: New Setup starts at Inches; kept, the new
+#      setup's edit loads Inches, its own.
+#   2. The design in feet: Inches; in millimetres and in centimetres:
+#      Millimeters.
+#   3. An edit loads the setup's own units, not the design's: Setup 1
+#      (none stored: millimetres) in the inch design shows Millimeters;
+#      Setup 2 changed to Millimeters keeps them in the next edit.
+# Run by tools/ui-cam-program-units-test.sh (Linux) and
+# tools/ui-macos-cam-program-units-test.sh (macOS).
+wait-idle
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. In inches: Inches, kept with the new setup.
+mark
+model-command '{"cmd": "set_units", "length": "in"}'
+wait-idle
+mark
+command make.cam_setup
+wait-log '^Command New Setup started'
+wait-log '^CAM setup panel: program units inches [(]the design in in[)]$'
+screenshot '${MITCAD_TEST_WORK}/cam-program-units-inch.png'
+key Return
+wait-log '^CAM setup added: Setup 2$'
+wait-idle
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2 at '
+wait-log '^Editing CAM setup Setup 2 with New Setup'
+wait-log '^CAM setup panel: program units inches [(]the setup.s[)]$'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# 2. In feet: Inches; in millimetres and centimetres: Millimeters.
+mark
+model-command '{"cmd": "set_units", "length": "ft"}'
+wait-idle
+mark
+command make.cam_setup
+wait-log '^CAM setup panel: program units inches [(]the design in ft[)]$'
+key Escape
+wait-log '^Command New Setup cancelled'
+mark
+model-command '{"cmd": "set_units", "length": "mm"}'
+wait-idle
+mark
+command make.cam_setup
+wait-log '^CAM setup panel: program units millimetres [(]the design in mm[)]$'
+key Escape
+wait-log '^Command New Setup cancelled'
+mark
+model-command '{"cmd": "set_units", "length": "cm"}'
+wait-idle
+mark
+command make.cam_setup
+wait-log '^CAM setup panel: program units millimetres [(]the design in cm[)]$'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+# 3. An edit loads the setup's own units: Setup 1 (none stored) shows
+# Millimeters in the inch design; Setup 2 changed to Millimeters keeps
+# them.
+mark
+model-command '{"cmd": "set_units", "length": "in"}'
+wait-idle
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1 at '
+wait-log '^Editing CAM setup Setup 1 with New Setup'
+wait-log '^CAM setup panel: program units millimetres [(]the setup.s[)]$'
+key Escape
+wait-log '^Command New Setup cancelled'
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2 at '
+wait-log '^CAM setup panel: program units inches [(]the setup.s[)]$'
+qt-choice input_units 'Millimeters'
+wait-idle
+key Return
+wait-log '^CAM setup edited: Setup 2$'
+wait-idle
+mark
+dblclick-logged '^Browser Root/CAM/Setup 2 at '
+wait-log '^CAM setup panel: program units millimetres [(]the setup.s[)]$'
+key Escape
+wait-log '^Command New Setup cancelled'
+
+expect-never 'TestDriver: FAIL|CAM setup refused'

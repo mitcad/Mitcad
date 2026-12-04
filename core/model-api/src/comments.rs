@@ -681,6 +681,8 @@ fn sketch_place<K: Kernel>(
     for found in refs {
         match found {
             Ref::Point(uid) => points.extend(solved.points.get(uid).copied()),
+            // A line's or an arc's midpoint (mitcad#3356).
+            Ref::Mid(uid) => points.extend(solved.curves.get(uid).and_then(|c| c.middle())),
             Ref::Curve(uid) => {
                 let entity = def.entities.iter().find(|e| e.id == *uid)?;
                 points.extend(

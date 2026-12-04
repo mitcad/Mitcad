@@ -216,7 +216,7 @@ impl Piece {
 
     /// The piece moved `t` to the side `side` of its run (+1 left, -1
     /// right): a line parallel, an arc concentric.
-    fn offset(&self, t: f64, side: f64) -> Piece {
+    pub(crate) fn offset(&self, t: f64, side: f64) -> Piece {
         match *self {
             Piece::Line { a, b } => {
                 let n = scale2(left2(unit2(sub2(b, a))), side * t);
@@ -285,7 +285,7 @@ type Corner = (f64, Option<Piece>, [f64; 2], [f64; 2]);
 /// starts to where the round of its last one ends (the first and last
 /// vertices only give directions). `radius(corner, turn)` is the radius of
 /// a corner (its index in `vertices`) turning left (+1) or right (-1).
-fn rounded(
+pub(crate) fn rounded(
     vertices: &[[f64; 2]],
     radius: &dyn Fn(usize, f64) -> f64,
 ) -> Result<Vec<Piece>, String> {
@@ -385,7 +385,7 @@ impl Section {
 
 /// The right half of a symmetric curve from lip to lip: from where it
 /// crosses `s = 0` to its end.
-fn right_half(pieces: &[Piece]) -> Result<Vec<Piece>, String> {
+pub(crate) fn right_half(pieces: &[Piece]) -> Result<Vec<Piece>, String> {
     const ON_AXIS: f64 = 1e-9;
     for (i, piece) in pieces.iter().enumerate() {
         let (a, b) = (piece.start(), piece.end());

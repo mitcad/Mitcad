@@ -31,9 +31,14 @@ use super::hole_sizes::ClearanceFit;
 use super::place_at::PlaceAt;
 use super::reference::{Across, ExtentObject, normalized};
 use super::thread::{
-    CustomSize, ThreadEnds, ThreadSize, check_clearance, check_custom, check_starts,
-    clearance_value, fitted_clearance, flank_from_fit, size_of, starts_value, thread_clearance,
-    thread_part, thread_starts,
+    CustomSize, ThreadEnd, ThreadEnds, ThreadFade, ThreadSize, check_clearance, check_custom,
+    check_fade_length, check_fade_room, check_starts, clearance_value, fitted_clearance,
+    flank_from_fit, part_span, size_of, starts_value, thread_clearance, thread_part, thread_starts,
+};
+// Thread undercuts (mitcad#3137).
+use super::thread::check_undercut_values;
+use super::thread::undercut::{
+    ThreadUndercut, check_undercut_room, check_undercut_thread, ends_meet,
 };
 use super::thread_table::{ThreadData, ThreadStandard};
 use super::{
@@ -43,7 +48,7 @@ use super::{
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::{
     Axis, Bound, BridgeMode, Cylinder, HoleBridging, HoleEnd, HolePrintShape, HoleShape, HoleSpec,
-    Kernel, ThreadSpec, ThreadTaper,
+    Kernel, ThreadFadeOut, ThreadSpec, ThreadTaper, UndercutSpec,
 };
 use crate::parameters::ParamId;
 use crate::sketch::geometry::Curve2;
@@ -58,9 +63,11 @@ pub const DEFAULT_TIP_ANGLE: f64 = 118.0 * std::f64::consts::PI / 180.0;
 /// A wall of a tapped hole whose modelled thread has its crest off the wall
 /// (a radial clearance), as the wall was before the thread was cut into it
 /// (mitcad#436). Such a thread leaves no piece of the wall, or only pieces
-/// outside its part (mitcad#628). The hole makes the wall and threads it in
-/// one step, so no body before the hole has it; the threads query measures
-/// the thread on this.
+/// outside its part (mitcad#628). Also a wall with a thread undercut's
+/// recess, modelled or cosmetic (mitcad#3137), which takes the wall's end or
+/// splits it. The hole makes the wall and threads it in one step, so no
+/// body before the hole has it; the threads query measures the thread on
+/// this.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ThreadedWall {
     pub body: BodyUid,
@@ -269,6 +276,26 @@ pub struct HoleThread<P = ParamId> {
     /// cosmetic thread.
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub ends: Option<ThreadEnds>,
+    /// A modelled straight thread's fade (mitcad#3136), as the thread
+    /// feature's ([`ThreadFade`]), its ends measured from the hole's start:
+    /// `end` (the default) past the thread's deep end, `start` past its
+    /// start when an `offset` puts that below the wall's start. The grooves
+    /// taper out to the wall over the fade's length along the axis (2.5
+    /// pitches without). The thread needs a `length`, and the wall must go
+    /// on at least the fade's length past such an end. None without (holes
+    /// saved before).
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub fade: Option<ThreadFade<P>>,
+    /// A thread undercut (mitcad#3137), as the thread feature's
+    /// ([`ThreadUndercut`]): a recess of IS 1369-3's form C (`normal`) or D
+    /// (`short`), its ends measured from the hole's start: `end` (the
+    /// default) at the thread's deep end, past it where the thread has a
+    /// depth inside the wall (the wall must go on at least the recess's
+    /// width), over the wall's last width where the thread runs along the
+    /// whole wall. Modelled or cosmetic: the recess is cut into the
+    /// geometry. None without (holes saved before).
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub undercut: Option<ThreadUndercut<P>>,
 }
 
 /// A clearance hole's screw size and fit (mitcad#903): `{"size": "M6",
@@ -795,6 +822,16 @@ impl<P> HoleDef<P> {
                     .transpose()?,
                 starts: map_option("thread.starts", &thread.starts, f)?,
                 ends: thread.ends,
+                fade: thread
+                    .fade
+                    .as_ref()
+                    .map(|fade| fade.map_params("thread.fade.", &mut *f))
+                    .transpose()?,
+                undercut: thread
+                    .undercut
+                    .as_ref()
+                    .map(|undercut| undercut.map_params("thread.undercut.", &mut *f))
+                    .transpose()?,
             }),
         };
         let taper = map_option("taper", &self.taper, f)?;
@@ -1012,6 +1049,32 @@ impl FeatureInfo for HoleDef {
         if let Some(thread) = &self.thread {
             if thread.offset.is_some() && thread.length.is_none() {
                 return Err("a thread over the whole wall has no offset".to_owned());
+            }
+            // A fade (mitcad#3136): a modelled straight thread's, past the
+            // deep end of its length.
+            if thread.fade.is_some() {
+                if !thread.modeled {
+                    return Err("only a modeled thread fades out at its end".to_owned());
+                }
+                if thread.tapers() {
+                    return Err("a tapered taper pipe thread does not fade out".to_owned());
+                }
+                if thread.length.is_none() {
+                    return Err(
+                        "a thread over the whole wall has no room to fade out: give it a depth"
+                            .to_owned(),
+                    );
+                }
+            }
+            // An undercut (mitcad#3137): a straight metric thread's, not at
+            // an end that fades.
+            if let Some(undercut) = &thread.undercut {
+                check_undercut_thread(thread.standard, thread.tapers())?;
+                if let Some(fade) = &thread.fade
+                    && ends_meet(fade.ends, undercut.ends)
+                {
+                    return Err("an end of a thread has a fade or an undercut, not both".to_owned());
+                }
             }
             if thread.taper && !thread.standard.is_tapered() {
                 return Err(
@@ -1298,6 +1361,12 @@ impl FeatureInfo for HoleDef {
                 if let Ok(data) = thread.size().data() {
                     check_starts(starts, &data)?;
                 }
+            }
+            if let Some(length) = thread.fade.as_ref().and_then(|fade| fade.length) {
+                check_fade_length(value(length))?;
+            }
+            if let Some(undercut) = &thread.undercut {
+                check_undercut_values(undercut, value)?;
             }
         }
         if let (Some(fit), Some(diameter)) = (&self.press_fit, diameter) {
@@ -1945,8 +2014,11 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
             return Ok(output);
         }
         let mut output = apply_operation(ctx, Operation::Cut, participants, tool, "hole")?;
-        // A modelled thread, or a cosmetic taper pipe thread's taper.
-        let Some((thread, data)) = thread.filter(|(t, _)| t.modeled || t.tapers()) else {
+        // A modelled thread, a cosmetic taper pipe thread's taper, or an
+        // undercut (mitcad#3137).
+        let Some((thread, data)) =
+            thread.filter(|(t, _)| t.modeled || t.tapers() || t.undercut.is_some())
+        else {
             return Ok(output);
         };
         // A taper pipe thread's diameters where it starts, at the hole's
@@ -1966,6 +2038,22 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
             .map(|i| hole_face(ctx.uid, i, "wall"))
             .collect();
         let mut part = thread_part(ctx, thread.length, thread.offset, false)?;
+        // A modelled straight thread's fade at its deep end (mitcad#3136).
+        let fade = match &thread.fade {
+            Some(fade) if thread.modeled && !thread.tapers() => {
+                Some((fade.length_of(ctx, data.pitch)?, fade.ends))
+            }
+            _ => None,
+        };
+        // An undercut at the thread's ends measured from the hole's start
+        // (mitcad#3137: its end is the deep one), the table's for the
+        // internal thread where its values are left out.
+        let undercut = match &thread.undercut {
+            Some(undercut) if !thread.tapers() => {
+                Some((undercut.size_of(ctx, &data, true)?, undercut.ends))
+            }
+            _ => None,
+        };
         let clearance = thread_clearance(ctx, thread.radial_clearance, thread.flank_clearance)?;
         // The printed-fit flank clearance capped where the pitch is too
         // fine for it (mitcad#691).
@@ -2006,7 +2094,7 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
             };
             // The hole's start: the high end of the walls' axes where they
             // point out of the material.
-            let start_high = if part.is_some() || thread.tapers() {
+            let start_high = if part.is_some() || thread.tapers() || undercut.is_some() {
                 let cylinder = ctx
                     .kernel
                     .face_cylinder(shape, first)
@@ -2018,6 +2106,62 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
             if let Some((_, _, high)) = &mut part {
                 *high = start_high;
             }
+            // The fade past the thread's ends, measured from the hole's
+            // start (mitcad#3136: its end is the deep one), with room for
+            // it on each wall.
+            let fade_out = match fade {
+                Some((length, fade_ends)) => {
+                    let ends_at = fade_ends.low_high(if start_high {
+                        ThreadEnd::HighEnd
+                    } else {
+                        ThreadEnd::LowEnd
+                    });
+                    let mut ends = Vec::new();
+                    for wall in &faces {
+                        let cylinder = ctx
+                            .kernel
+                            .face_cylinder(shape, wall)
+                            .map_err(|e| e.to_string())?;
+                        let (from, to) = part_span(part, cylinder.length);
+                        check_fade_room(ends_at.0, from, length, true)?;
+                        check_fade_room(ends_at.1, cylinder.length - to, length, true)?;
+                        ends.push(ends_at);
+                    }
+                    Some(ThreadFadeOut { length, ends })
+                }
+                None => None,
+            };
+            // The undercut, with room for it on each wall (mitcad#3137).
+            let undercut_cut = match undercut {
+                Some((size, undercut_ends)) => {
+                    let ends_at = undercut_ends.low_high(if start_high {
+                        ThreadEnd::HighEnd
+                    } else {
+                        ThreadEnd::LowEnd
+                    });
+                    for wall in &faces {
+                        let cylinder = ctx
+                            .kernel
+                            .face_cylinder(shape, wall)
+                            .map_err(|e| e.to_string())?;
+                        check_undercut_room(
+                            ends_at,
+                            part_span(part, cylinder.length),
+                            cylinder.length,
+                            size.width,
+                            true,
+                        )?;
+                    }
+                    Some(UndercutSpec {
+                        width: size.width,
+                        diameter: size.diameter,
+                        radius: size.radius,
+                        angle: size.angle,
+                        ends: vec![ends_at; faces.len()],
+                    })
+                }
+                None => None,
+            };
             let spec = ThreadSpec {
                 feature: ctx.uid,
                 faces: &faces,
@@ -2040,21 +2184,29 @@ impl<K: Kernel> Evaluate<K> for HoleDef {
                 starts,
                 flank_angle,
                 flat_ends: thread.flat_ends(),
+                fade: fade_out,
+                undercut: undercut_cut,
             };
+            let recessed = spec.undercut.is_some();
             let cut = ctx
                 .kernel
                 .modeled_thread(shape, &spec)
                 .map_err(|e| e.to_string())?;
             // The walls the thread left no piece of, or only pieces outside
             // its part (the crest off the wall: what is left does not show
-            // where the thread runs, mitcad#628), as they were.
-            for wall in faces.iter().filter(|_| thread.modeled) {
+            // where the thread runs, mitcad#628), as they were; and every
+            // wall with a recess, modelled thread or cosmetic (mitcad#3137:
+            // the recess takes the wall's end, or splits it, and the threads
+            // query measures the thread on the wall as it was).
+            for wall in faces.iter().filter(|_| thread.modeled || recessed) {
                 let Ok(cylinder) = ctx.kernel.face_cylinder(shape, wall) else {
                     continue;
                 };
-                let crest_off = (data.minor / 2.0 + radial_clearance - cylinder.radius).abs()
-                    > super::thread::CREST_ON_FACE;
-                if crest_off || ctx.kernel.count_faces(&cut, wall).is_ok_and(|n| n == 0) {
+                let crest_off = thread.modeled
+                    && (data.minor / 2.0 + radial_clearance - cylinder.radius).abs()
+                        > super::thread::CREST_ON_FACE;
+                if recessed || crest_off || ctx.kernel.count_faces(&cut, wall).is_ok_and(|n| n == 0)
+                {
                     threaded.push(ThreadedWall {
                         body: *body,
                         wall: wall.clone(),

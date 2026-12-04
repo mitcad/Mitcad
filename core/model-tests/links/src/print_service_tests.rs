@@ -83,6 +83,7 @@ impl LinkResolver for Shop {
             build: None,
             rows: Default::default(),
             non_printable: self.flagged.lock().unwrap().contains(&request.component),
+            not_sectioned: false,
             parts: Vec::new(),
         })
     }

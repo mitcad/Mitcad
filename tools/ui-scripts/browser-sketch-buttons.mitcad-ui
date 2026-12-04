@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: MIT
+# Sketch buttons on the Browser's feature rows (mitcad#3199, GitHub
+# mitcad/Mitcad#676), Preferences › General, off by default, on
+# browser-sketch-buttons.json (Sketch1 used by Extrude1 and Extrude2;
+# Sketch2 and Sketch3 by Sweep1 and by a sweep with a long name; Fillet1
+# uses no sketch):
+#   0. Off: no buttons.
+#   1. Show sketch buttons on feature rows waits for Show used sketches
+#      under their features; both turned on in Preferences: at once a button
+#      on Extrude1 and Extrude2 (Sketch1), two on Sweep1, the list's button
+#      on the long-named sweep's row, none on Fillet1; the feature rows stay
+#      folded.
+#   2. A click on a button opens nothing; a double-click on Extrude2's
+#      opens Sketch1.
+#   3. A right click on Sweep1's Sketch2 button: the sketch row's menu, its
+#      Edit Sketch opens Sketch2.
+#   4. The list's button: the list of the two sketches; Sketch3 chosen opens
+#      it. A right click on it: Sketch2 chosen shows Sketch2's menu.
+#   5. Alt+Down on Sweep1's row: the list, chosen with the keys.
+#   6. Open with a single click (Preferences): a click on Extrude1's button
+#      opens Sketch1.
+#   7. Off again: no buttons.
+# Run by tools/ui-browser-sketch-buttons-test.sh (Linux) and
+# tools/ui-windows-browser-sketch-buttons-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+
+# 0. Off (the default).
+expect-never '^Browser sketch button'
+
+# 1. On, from Preferences › General: the buttons' checkbox and click wait
+# for Show used sketches under their features.
+mark
+command tools.preferences.general
+focus-dialog '^Preferences$'
+expect-widget-property browserSketchButtons checked false
+expect-widget-property browserSketchButtons enabled false
+expect-widget-property browserSketchButtonClick enabled false
+focus-widget browserConsumeSketches
+key Space
+expect-widget-property browserSketchButtons enabled true
+expect-widget-property browserSketchButtonClick enabled false
+focus-widget browserSketchButtons
+key Space
+expect-widget-property browserSketchButtons checked true
+expect-widget-property browserSketchButtonClick enabled true
+key Return
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-log '^Preferences: show used sketches under their features on$'
+wait-log '^Preferences: sketch buttons on feature rows on$'
+expect-setting browser/sketchButtons true
+wait-log '^Browser sketch buttons on, open with a double-click$'
+wait-log '^Browser sketch button Root/Features/Extrude1/Sketch1 at '
+wait-log '^Browser sketch button Root/Features/Extrude2/Sketch1 at '
+wait-log '^Browser sketch button Root/Features/Sweep1/Sketch2 at '
+wait-log '^Browser sketch button Root/Features/Sweep1/Sketch3 at '
+wait-log '^Browser sketch buttons Root/Features/Sweep1: Sketch[23], Sketch[23]$'
+wait-log '^Browser sketch list button Root/Features/Sweep of the round rail.* at '
+wait-log '^Browser sketch buttons Root/Features/Sweep of the round rail.*: Sketch[23], Sketch[23] as a list$'
+wait-log '^Browser Root/Features/Fillet1 at '
+wait-idle
+expect-no-log '^Browser sketch buttons Root/Features/Fillet1'
+# The feature rows folded: their sketch rows out of sight.
+expect-no-log '^Browser Root/Features/Extrude1/Sketch1 at '
+
+# 2. A click opens nothing; a double-click opens the sketch, the feature's
+# row still folded.
+mark
+click-logged '^Browser sketch button Root/Features/Extrude1/Sketch1 at '
+wait-idle
+expect-no-log '^Browser sketch button open '
+expect-no-log '^Editing sketch '
+mark
+dblclick-logged '^Browser sketch button Root/Features/Extrude2/Sketch1 at '
+wait-log '^Browser sketch button open Root/Features/Extrude2/Sketch1$'
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+expect-no-log '^Browser Root/Features/Extrude2/Sketch1 at '
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 3. A button's right click: the sketch row's own menu.
+mark
+context-menu-logged '^Browser sketch button Root/Features/Sweep1/Sketch2 at ' 'Edit Sketch'
+expect-log '^Browser sketch button menu Root/Features/Sweep1/Sketch2$'
+expect-log '^Context menu: Edit Sketch \| '
+wait-log '^Editing sketch F4 \(Sketch2\)'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 4. The list's button: its sketches by name; one chosen opens it; a right
+# click lists them for their menus.
+mark
+click-logged '^Browser sketch list button Root/Features/Sweep of the round rail.* at '
+wait-log '^Browser sketch list Root/Features/Sweep of the round rail.*: Sketch[23] \| Sketch[23]$'
+popup 'Sketch3'
+wait-log '^Browser sketch button open Root/Features/Sweep of the round rail.*/Sketch3$'
+wait-log '^Editing sketch F5 \(Sketch3\)'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+mark
+context-menu-logged '^Browser sketch list button Root/Features/Sweep of the round rail.* at ' 'Sketch2'
+expect-log '^Browser sketch list Root/Features/Sweep of the round rail.* \(menus\): '
+wait-log '^Browser sketch button menu Root/Features/Sweep of the round rail.*/Sketch2$'
+popup 'Edit Sketch'
+wait-log '^Editing sketch F4 \(Sketch2\)'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 5. The keys: Alt+Down on Sweep1's row shows its list; Down and Return
+# open the first sketch.
+mark
+click-logged '^Browser Root/Features/Sweep1 at '
+wait-log '^Browser selected: Root/Features/Sweep1$'
+wait-idle
+# The keys go to the Browser's tree, as in the other Browser key tests.
+focus-main
+focus-widget modelBrowserTree
+mark
+key Alt+Down
+wait-log '^Browser sketch list Root/Features/Sweep1: Sketch[23] \| Sketch[23]$'
+key Down
+key Return
+wait-log '^Browser sketch button open Root/Features/Sweep1/Sketch[23]$'
+wait-log '^Editing sketch F[45] '
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 6. Open with a single click.
+mark
+command tools.preferences.general
+focus-dialog '^Preferences$'
+expect-widget-property browserSketchButtonClick enabled true
+qt-choice browserSketchButtonClick 'Single click'
+key Return
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-log '^Preferences: sketch buttons open with single$'
+expect-setting browser/sketchButtonClick single
+wait-log '^Browser sketch buttons on, open with a single click$'
+wait-idle
+mark
+click-logged '^Browser sketch button Root/Features/Extrude1/Sketch1 at '
+wait-log '^Browser sketch button open Root/Features/Extrude1/Sketch1$'
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 7. Off again: no buttons.
+mark
+command tools.preferences.general
+focus-dialog '^Preferences$'
+focus-widget browserSketchButtons
+key Space
+expect-widget-property browserSketchButtonClick enabled false
+key Return
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-log '^Preferences: sketch buttons on feature rows off$'
+expect-setting browser/sketchButtons false
+wait-log '^Browser sketch buttons off, open with a single click$'
+wait-log '^Browser sketch button Root/Features/Extrude1/Sketch1 out of sight$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

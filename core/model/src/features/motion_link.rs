@@ -362,7 +362,10 @@ impl FeatureInfo for MotionLinkDef {
         }
         for (slot, size) in self.coupling.sizes() {
             if let LinkSize::Round(origin) = size {
-                origin.check(ctx).map_err(|e| format!("{slot}: {e}"))?;
+                origin
+                    .check_undirected()
+                    .and_then(|()| origin.check(ctx))
+                    .map_err(|e| format!("{slot}: {e}"))?;
             }
         }
         if let Coupling::Cam { profile, tip, .. } = &self.coupling {
@@ -376,7 +379,9 @@ impl FeatureInfo for MotionLinkDef {
             }
             .map_err(|e| format!("profile: {e}"))?;
             if let Some(tip) = tip {
-                tip.check(ctx).map_err(|e| format!("tip: {e}"))?;
+                tip.check_undirected()
+                    .and_then(|()| tip.check(ctx))
+                    .map_err(|e| format!("tip: {e}"))?;
             }
         }
         Ok(())

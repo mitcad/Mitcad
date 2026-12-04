@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: MIT
+# The Sketch Palette's filter of constraint symbols and projected geometry
+# (mitcad#3239, GitHub mitcad/Mitcad#1104), on sketch-symbol-filter.json's
+# Sketch2: Horizontal k11, Parallel k12, Equal k13, Perpendicular k14 and
+# Coincident k15 symbols, two fixed points' Fix symbols, a length dimension
+# and a projected line from (-30, -10) to (30, -10) with its end points.
+#   1. The sketch opens with every symbol and the projected line drawn; a
+#      click on the projected line selects it.
+#   2. Filter lists the six types A to Z, Fix among them, all chosen;
+#      Deselect All and Select All change them all at once, and single
+#      choices change before anything is applied.
+#   3. OK with Fix, Parallel and Projected geometry off: only the Fix and
+#      Parallel symbols are drawn, the button reads Filtered and Remove
+#      Filter shows; the hidden Horizontal symbol's place and the hidden
+#      projected line select nothing of the sketch; the Parallel symbol
+#      still selects its constraint.
+#   4. Remove Filter: every symbol and the projected line again; Filter
+#      offers the last applied choices; Deselect All and OK hide every
+#      symbol.
+#   5. Show constraints still hides and shows the symbols.
+#   6. The next edit of the sketch starts without the filter.
+# The clicks stay within x -40..40 mm, y -30..30 mm, the view's fit. Run by
+# tools/ui-sketch-symbol-filter-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch2 at '
+
+# 1. The usual display.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)' 30
+key F6
+wait-idle
+wait-log '^Constraint k11 glyph at [0-9]+,[0-9]+ \(horizontal by c5\)$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(parallel by c5\)$' 10
+expect-ever '^Sketch symbols drawn: coincident [0-9]+, equal [0-9]+, fix 2, horizontal [0-9]+, parallel 2, perpendicular [0-9]+$'
+expect-ever '^Palette symbol filter button: off$'
+expect-widget-property paletteSymbolFilter text Filter
+expect-widget-property paletteSymbolFilterClear visible false
+mark
+sketch-click -25 -10
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ c[0-9]+ of F2\]$' 10
+mark
+sketch-click -35 22
+wait-log '^Selected: nothing' 10
+wait-idle
+
+# 2. The list, A to Z, everything chosen.
+mark
+button '^Filter$' paletteSymbolFilter
+wait-log '^Palette symbol filter opened: Coincident \(x\), Equal \(x\), Fix \(x\), Horizontal \(x\), Parallel \(x\), Perpendicular \(x\); Projected geometry \(x\)$' 10
+mark
+button '^Deselect All$' paletteSymbolFilterDeselectAll
+wait-log '^Palette symbol filter choices: Coincident \( \), Equal \( \), Fix \( \), Horizontal \( \), Parallel \( \), Perpendicular \( \); Projected geometry \(x\)$' 10
+mark
+button '^Select All$' paletteSymbolFilterSelectAll
+wait-log '^Palette symbol filter choices: Coincident \(x\), Equal \(x\), Fix \(x\), Horizontal \(x\), Parallel \(x\), Perpendicular \(x\); Projected geometry \(x\)$' 10
+mark
+button '^Deselect All$' paletteSymbolFilterDeselectAll
+button '^Fix$' paletteSymbolFilter_fix
+button '^Parallel$' paletteSymbolFilter_parallel
+button '^Projected geometry$' paletteSymbolFilterProjected
+wait-log '^Palette symbol filter choices: Coincident \( \), Equal \( \), Fix \(x\), Horizontal \( \), Parallel \(x\), Perpendicular \( \); Projected geometry \( \)$' 10
+# Nothing applied yet.
+expect-no-log '^Sketch symbol filter: '
+
+# 3. Applied: Fix and Parallel only, the projected geometry hidden.
+mark
+button '^OK$' paletteSymbolFilterOk
+wait-log '^Sketch symbol filter: on; hidden: coincident, equal, horizontal, perpendicular; projected geometry hidden \([0-9]+ curves and points\)$' 10
+wait-log '^Sketch symbols drawn: fix 2, parallel 2$' 10
+wait-log '^Palette symbol filter button: on$' 10
+wait-log '^Constraint k12 glyph at [0-9]+,[0-9]+ \(parallel by c5\)$' 10
+wait-idle
+expect-no-log '^Constraint k11 glyph at '
+expect-widget-property paletteSymbolFilter text Filtered
+expect-widget-property paletteSymbolFilter checked true
+expect-widget-property paletteSymbolFilterClear visible true
+screenshot '${MITCAD_TEST_WORK}/sketch-symbol-filter-on.png'
+# The hidden Horizontal symbol's place (logged before the filter).
+mark
+click-logged '^Constraint k11 glyph at [0-9]+,[0-9]+ \(horizontal by c5\)$'
+wait-idle
+expect-no-log '^Selected: .*k11 of F2'
+# The hidden projected line: nothing of Sketch2 under it (Sketch1's line
+# below it may be picked).
+mark
+sketch-click -25 -10
+wait-idle
+expect-no-log '^Selected: .* of F2\]$'
+# A symbol still shown is picked as before.
+mark
+click-logged '^Constraint k12 glyph at [0-9]+,[0-9]+ \(parallel by c5\)$'
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k12 of F2\]$' 10
+mark
+sketch-click -35 22
+wait-log '^Selected: nothing' 10
+wait-idle
+
+# 4. Remove Filter, the last choices offered again, then none chosen.
+mark
+button '^Remove Filter$' paletteSymbolFilterClear
+wait-log '^Sketch symbol filter: off$' 10
+wait-log '^Sketch symbols drawn: coincident [0-9]+, equal [0-9]+, fix 2, horizontal [0-9]+, parallel 2, perpendicular [0-9]+$' 10
+wait-log '^Palette symbol filter button: off$' 10
+wait-idle
+expect-widget-property paletteSymbolFilterClear visible false
+mark
+sketch-click -25 -10
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ c[0-9]+ of F2\]$' 10
+mark
+sketch-click -35 22
+wait-log '^Selected: nothing' 10
+mark
+button '^Filter$' paletteSymbolFilter
+wait-log '^Palette symbol filter opened: Coincident \( \), Equal \( \), Fix \(x\), Horizontal \( \), Parallel \(x\), Perpendicular \( \); Projected geometry \( \)$' 10
+button '^Deselect All$' paletteSymbolFilterDeselectAll
+button '^Projected geometry$' paletteSymbolFilterProjected
+mark
+button '^OK$' paletteSymbolFilterOk
+wait-log '^Sketch symbol filter: on; hidden: coincident, equal, fix, horizontal, parallel, perpendicular; projected geometry shown$' 10
+wait-log '^Sketch symbols drawn: none$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-symbol-filter-none.png'
+mark
+button '^Remove Filter$' paletteSymbolFilterClear
+wait-log '^Sketch symbol filter: off$' 10
+wait-log '^Sketch symbols drawn: coincident [0-9]+, equal [0-9]+, fix 2, horizontal [0-9]+, parallel 2, perpendicular [0-9]+$' 10
+wait-idle
+
+# 5. Show constraints hides and shows every symbol, as before.
+mark
+button '^Show constraints$' paletteConstraints
+wait-log '^Sketch symbols drawn: none$' 10
+mark
+button '^Show constraints$' paletteConstraints
+wait-log '^Sketch symbols drawn: coincident [0-9]+, equal [0-9]+, fix 2, horizontal [0-9]+, parallel 2, perpendicular [0-9]+$' 10
+wait-idle
+
+# 6. The next edit starts with the usual display and no choices.
+mark
+button '^Filter$' paletteSymbolFilter
+wait-log '^Palette symbol filter opened: ' 10
+button '^Deselect All$' paletteSymbolFilterDeselectAll
+button '^OK$' paletteSymbolFilterOk
+wait-log '^Sketch symbol filter: on; ' 10
+mark
+command sketch.finish
+wait-log '^Sketch finished$' 30
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F2 \(Sketch2\)' 30
+wait-idle
+expect-widget-property paletteSymbolFilter text Filter
+expect-widget-property paletteSymbolFilter checked false
+expect-widget-property paletteSymbolFilterClear visible false
+mark
+button '^Filter$' paletteSymbolFilter
+wait-log '^Palette symbol filter opened: Coincident \(x\), Equal \(x\), Fix \(x\), Horizontal \(x\), Parallel \(x\), Perpendicular \(x\); Projected geometry \(x\)$' 10
+button '^Cancel$' paletteSymbolFilterCancel
+wait-log '^Palette symbol filter cancelled$' 10
+mark
+command sketch.finish
+wait-log '^Sketch finished$' 30
+wait-idle

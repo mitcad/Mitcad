@@ -887,7 +887,9 @@ impl Translator<'_> {
                         knots: flat.knots.clone(),
                     };
                     let (lo, hi) = nurbs.domain();
-                    let clamped = nurbs.piece(lo, hi);
+                    let clamped = nurbs
+                        .piece(lo, hi)
+                        .ok_or("its knots do not fit its poles")?;
                     let (s, e) = (self.at(g, Start)?, self.at(g, End)?);
                     let last = clamped.control.len() - 1;
                     let mut control = Vec::new();

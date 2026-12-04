@@ -637,8 +637,9 @@ fn derivative(curve: &Curve3, t: f64) -> Vec3 {
 }
 
 /// A point of a B-spline in homogeneous coordinates (de Boor), as
-/// [`bspline_point`] finds it; `knots` the full knot vector.
-fn de_boor(degree: usize, points: &[[f64; 4]], knots: &[f64], t: f64) -> [f64; 4] {
+/// [`bspline_point`] finds it; `knots` the full knot vector. A Blend
+/// Curve's end derivatives use it too (mitcad#3116).
+pub(crate) fn de_boor(degree: usize, points: &[[f64; 4]], knots: &[f64], t: f64) -> [f64; 4] {
     let n = points.len();
     let p = degree;
     let mut k = p;

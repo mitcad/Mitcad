@@ -28,6 +28,7 @@ void check(bool condition, const char* expression, int line) {
 #define CHECK(expr) check((expr), #expr, __LINE__)
 
 using mitcad::floatingFrameStays;
+using mitcad::floatingPlaceStays;
 using mitcad::ScreenArea;
 
 // Three monitors side by side: the primary with a task bar at the bottom,
@@ -92,12 +93,51 @@ void oneOfThreeGoneTests() {
   CHECK(!floatingFrameStays(panels[2].frame, panels[2].screen, moved));
 }
 
+// A panel with the system's title bar and borders (mitcad#3259,
+// floatingPlaceStays): tiled to the second screen's right half or
+// maximized on it, with borders that the system counts 7 or 8 px past the
+// screen's edge, it keeps its place; its own area off the screen, its
+// screen gone or its title bar above the screen's top does not.
+void systemFramedTests() {
+  const QList<ScreenArea> all{kPrimary, kSecond, kThird};
+  // The right half of the second screen: its own area below a 31 px title
+  // bar, the side and bottom borders 7 px past the screen's edges.
+  const QRect tiledArea(2560, 47, 640, 977);
+  const QRect tiledFrame(2553, 16, 654, 1015);
+  CHECK(!floatingFrameStays(tiledFrame, QStringLiteral("DISPLAY2"), all));
+  CHECK(floatingPlaceStays(tiledFrame, tiledArea, QStringLiteral("DISPLAY2"), all));
+  CHECK(floatingPlaceStays(tiledFrame, tiledArea, QString(), all));
+  // Maximized there: the frame 8 px past every edge, the title bar's top
+  // border too.
+  const QRect maximizedArea(1920, 39, 1280, 985);
+  const QRect maximizedFrame(1912, 8, 1296, 1024);
+  CHECK(floatingPlaceStays(maximizedFrame, maximizedArea, QStringLiteral("DISPLAY2"), all));
+  // Its screen gone, or kept on another screen: docked.
+  CHECK(!floatingPlaceStays(tiledFrame, tiledArea, QStringLiteral("DISPLAY2"), {kPrimary, kThird}));
+  CHECK(!floatingPlaceStays(tiledFrame, tiledArea, QStringLiteral("DISPLAY1"), all));
+  // Its own area half off the screen: docked.
+  CHECK(!floatingPlaceStays(QRect(2993, 69, 414, 338), QRect(3000, 100, 400, 300), QStringLiteral("DISPLAY2"), all));
+  // Its title bar above the screen's top, farther than the borders are
+  // wide: docked.
+  CHECK(!floatingPlaceStays(QRect(1913, -15, 654, 538), QRect(1920, 16, 640, 500), QStringLiteral("DISPLAY2"), all));
+  // Wholly on the screen: kept as floatingFrameStays keeps it.
+  CHECK(floatingPlaceStays(QRect(2000, 100, 414, 338), QRect(2007, 131, 400, 300), QStringLiteral("DISPLAY2"), all));
+  // A panel without the system's borders (its frame its own area): as
+  // floatingFrameStays.
+  CHECK(!floatingPlaceStays(QRect(-200, 100, 400, 300), QRect(-200, 100, 400, 300), QStringLiteral("DISPLAY1"), all));
+  CHECK(floatingPlaceStays(QRect(100, 600, 400, 200), QRect(100, 600, 400, 200), QStringLiteral("DISPLAY1"), all));
+  // No frame or no area: docked.
+  CHECK(!floatingPlaceStays(QRect(), tiledArea, QStringLiteral("DISPLAY2"), all));
+  CHECK(!floatingPlaceStays(tiledFrame, QRect(), QStringLiteral("DISPLAY2"), all));
+}
+
 } // namespace
 
 int floatingPanelScreensTests() {
   keptTests();
   dockedTests();
   oneOfThreeGoneTests();
+  systemFramedTests();
   return failures;
 }
 MITCAD_UNIT_TEST(floatingPanelScreensTests);

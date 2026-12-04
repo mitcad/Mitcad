@@ -131,6 +131,14 @@ pub mod surface_quality;
 pub mod midsurface;
 // Solid offsets: a Combine cut's clearance grows its tools (mitcad#2928).
 pub mod solid_offset;
+// Check Geometry: what is wrong with a body's B-rep (mitcad#3113).
+pub mod geometry_check;
+// Separate pieces of a body: Split Body's Separate Pieces (mitcad#3208).
+pub mod connected_pieces;
+// Profile offsets of a solid Extrude or Revolve (mitcad#3211).
+pub mod profile_offset;
+// Copies of edges as free curves for Reference Geometry (mitcad#3360).
+pub mod edge_copies;
 
 use std::sync::Arc;
 
@@ -3907,6 +3915,178 @@ impl Kernel for OcctKernel {
     // invalid solid, mitcad#3085).
     fn validity_problems(&self, shape: &Self::Shape) -> Result<Vec<String>, KernelError> {
         exchange::ffi::shape_validity_problems(occt(shape)?).map_err(failed)
+    }
+
+    // Check Geometry: what is wrong with a body's B-rep (mitcad#3113;
+    // geometry_check.rs).
+    fn check_geometry(
+        &self,
+        shape: &Self::Shape,
+        spec: &mitcad_model::kernel::GeometryCheckSpec,
+    ) -> Result<mitcad_model::kernel::GeometryCheckReport, KernelError> {
+        use mitcad_model::kernel::{
+            FreeEdgeName, GeometryCheckReport, GeometryFinding, OpeningName,
+        };
+        let params = geometry_check::ffi::GeometryCheckParams {
+            gap: spec.gap,
+            small: spec.small,
+            intersections: spec.intersections,
+        };
+        let found = geometry_check::ffi::check_geometry(occt(shape)?, &params).map_err(failed)?;
+        Ok(GeometryCheckReport {
+            solid: found.solid,
+            valid: found.valid,
+            intersections_failed: found.intersections_failed,
+            faces: found.faces as usize,
+            edges: found.edges as usize,
+            vertices: found.vertices as usize,
+            counts: found
+                .kinds
+                .into_iter()
+                .zip(found.counts)
+                .map(|(kind, count)| (kind, count as usize))
+                .collect(),
+            findings: found
+                .findings
+                .into_iter()
+                .map(|f| GeometryFinding {
+                    kind: f.kind,
+                    severity: f.severity,
+                    part: f.part,
+                    faces: f.faces,
+                    edges: f.edges,
+                    vertices: f.vertices,
+                    opening: usize::try_from(f.opening).ok(),
+                    free_edges: f
+                        .free_edges
+                        .into_iter()
+                        .map(|e| FreeEdgeName {
+                            opening: e.opening as usize,
+                            at: e.at,
+                        })
+                        .collect(),
+                    unnamed: f.unnamed as usize,
+                    value: f.value,
+                    largest: f.largest,
+                    closed: f.closed,
+                    at: f.at,
+                    from: f.from,
+                    to: f.to,
+                    min: [f.bounds[0], f.bounds[1], f.bounds[2]],
+                    max: [f.bounds[3], f.bounds[4], f.bounds[5]],
+                    detail: f.detail,
+                })
+                .collect(),
+            openings: found
+                .openings
+                .into_iter()
+                .map(|o| OpeningName {
+                    faces: o.faces,
+                    index: o.index as usize,
+                })
+                .collect(),
+        })
+    }
+
+    // Check Geometry: gaps between bodies (mitcad#3307; geometry_check.rs).
+    fn check_gaps_between(
+        &self,
+        bodies: &[(&Self::Shape, &Transform)],
+        spec: &mitcad_model::kernel::GeometryCheckSpec,
+    ) -> Result<mitcad_model::kernel::BodyGapsReport, KernelError> {
+        use mitcad_model::kernel::{BodyGap, BodyGapsReport, FreeEdgeName, GapSide, OpeningName};
+        let refs: Vec<&Self::Shape> = bodies.iter().map(|(shape, _)| *shape).collect();
+        let list = shape_list(&refs)?;
+        let places: Vec<geometry_check::ffi::GapPlacement> = bodies
+            .iter()
+            .map(|(_, map)| geometry_check::ffi::GapPlacement {
+                linear: std::array::from_fn(|i| map.linear[i / 3][i % 3]),
+                translation: map.translation,
+            })
+            .collect();
+        let params = geometry_check::ffi::GeometryCheckParams {
+            gap: spec.gap,
+            small: spec.small,
+            intersections: spec.intersections,
+        };
+        let found =
+            geometry_check::ffi::check_gaps_between(&list, &places, &params).map_err(failed)?;
+        let side = |s: geometry_check::ffi::GapSideInfo| GapSide {
+            body: s.body as usize,
+            edges: s.edges,
+            free_edges: s
+                .free_edges
+                .into_iter()
+                .map(|e| FreeEdgeName {
+                    opening: e.opening as usize,
+                    at: e.at,
+                })
+                .collect(),
+            unnamed: s.unnamed as usize,
+        };
+        Ok(BodyGapsReport {
+            found: found.found as usize,
+            gaps: found
+                .gaps
+                .into_iter()
+                .map(|g| BodyGap {
+                    sides: [side(g.first), side(g.second)],
+                    value: g.value,
+                    largest: g.largest,
+                    from: g.from,
+                    to: g.to,
+                    from_in_first: g.from_in_first,
+                    to_in_first: g.to_in_first,
+                    min: [g.bounds[0], g.bounds[1], g.bounds[2]],
+                    max: [g.bounds[3], g.bounds[4], g.bounds[5]],
+                })
+                .collect(),
+            openings: found
+                .openings
+                .into_iter()
+                .map(|body| {
+                    body.openings
+                        .into_iter()
+                        .map(|o| OpeningName {
+                            faces: o.faces,
+                            index: o.index as usize,
+                        })
+                        .collect()
+                })
+                .collect(),
+        })
+    }
+
+    // Separate pieces of a body: Split Body's Separate Pieces
+    // (mitcad#3208; connected_pieces.rs).
+    fn connected_pieces(&self, shape: &Self::Shape) -> Result<Vec<Self::Shape>, KernelError> {
+        let list = connected_pieces::ffi::connected_pieces(occt(shape)?).map_err(failed)?;
+        Ok(shapes(&list))
+    }
+
+    // Profile offsets of a solid Extrude or Revolve (mitcad#3211;
+    // profile_offset.rs).
+    fn offset_regions(
+        &self,
+        frame: &SketchFrame,
+        regions: &[ProfileRegion],
+        distance: f64,
+    ) -> Result<Vec<ProfileRegion>, KernelError> {
+        profile_offset::offset_regions(frame, regions, distance)
+    }
+
+    // Reference collections: copies of edges as free curves (mitcad#3360;
+    // edge_copies.rs).
+    fn edge_copies(
+        &self,
+        shape: &Self::Shape,
+        edges: &[EdgeName],
+    ) -> Result<Self::Shape, KernelError> {
+        edge_copies::ffi::edge_copies(occt(shape)?, &names(edges)).map_err(failed)
+    }
+
+    fn free_curve_count(&self, shape: &Self::Shape) -> Result<usize, KernelError> {
+        Ok(edge_copies::ffi::free_curve_count(occt(shape)?))
     }
 }
 

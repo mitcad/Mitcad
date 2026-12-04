@@ -176,7 +176,8 @@ fn values_are_shown_in_the_designs_units() {
             "poissons_ratio",
             "yield_strength",
             "max_service_temperature",
-            "thermal_expansion"
+            "thermal_expansion",
+            "thermal_conductivity"
         ]
     );
     assert_eq!(metric["properties"][3]["group"], "thermal");
@@ -471,7 +472,8 @@ fn materials_round_trip_through_json_and_csv() {
         &mut doc,
         json!({"cmd": "create_material", "name": "Shop steel", "density": 7.85, "class": "metal",
                "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235,
-                              "max_service_temperature": 400, "thermal_expansion": 12},
+                              "max_service_temperature": 400, "thermal_expansion": 12,
+                              "thermal_conductivity": 50},
                "reference": {"source": "Mill sheet", "material": "S235JR", "grade": "JR"}}),
     );
     command(
@@ -510,6 +512,7 @@ fn materials_round_trip_through_json_and_csv() {
             "yield_strength",
             "max_service_temperature",
             "thermal_expansion",
+            "thermal_conductivity",
         ] {
             assert!(
                 close(

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 #include "SketchConflict.hpp"
 
+#include <QObject>
+
 #include "framework/UserText.hpp"
 
 namespace mitcad::sketch {
@@ -9,8 +11,6 @@ namespace {
 
 // The start of the ids line (core/sketch/src/conflict.rs, TRAILER).
 const QString kTrailer = QStringLiteral("\n[conflicts: ");
-// Between the blocking items' words and the change's (conflict.rs, blocked).
-const QString kHoldsNot = QStringLiteral(" can't hold with ");
 
 } // namespace
 
@@ -29,14 +29,46 @@ ConflictText splitConflict(const QString& error) {
   text.conflict = true;
   if (listed != QStringLiteral("none")) {
     text.items = listed.split(QStringLiteral(", "), Qt::SkipEmptyParts);
-    // "<the blocking items> can't hold with <the change>"
-    // (core/sketch/src/conflict.rs, blocked).
-    const qsizetype words = text.message.indexOf(kHoldsNot);
-    if (words > 0) {
-      text.words = text.message.left(words);
-    }
   }
   return text;
+}
+
+QString drivenNotice(BlockerKind blocker) {
+  switch (blocker) {
+  case BlockerKind::Constraint:
+    return QObject::tr("The dimension would over-constrain the sketch: added as a driven dimension; it can't hold "
+                       "with a constraint of the sketch.");
+  case BlockerKind::Dimension:
+    return QObject::tr("The dimension would over-constrain the sketch: added as a driven dimension; it can't hold "
+                       "with another dimension of the sketch.");
+  case BlockerKind::Unknown:
+    break;
+  }
+  return QObject::tr("The dimension would over-constrain the sketch: added as a driven dimension.");
+}
+
+QString replacedNotice(BlockerKind blocker) {
+  switch (blocker) {
+  case BlockerKind::Constraint:
+    return QObject::tr("Dimension added; it replaced a constraint that blocked it.");
+  case BlockerKind::Dimension:
+    return QObject::tr("Dimension added; it replaced a dimension that blocked it.");
+  case BlockerKind::Unknown:
+    break;
+  }
+  return QObject::tr("Dimension added; it replaced what blocked it.");
+}
+
+QString replacedNotice(const QString& added, BlockerKind blocker) {
+  switch (blocker) {
+  case BlockerKind::Constraint:
+    return QObject::tr("%1 added; it replaced a constraint that blocked it.").arg(added);
+  case BlockerKind::Dimension:
+    return QObject::tr("%1 added; it replaced a dimension that blocked it.").arg(added);
+  case BlockerKind::Unknown:
+    break;
+  }
+  return QObject::tr("%1 added; it replaced what blocked it.").arg(added);
 }
 
 QString replaceable(const ConflictText& text) {

@@ -261,6 +261,20 @@ shown_bodies "F2.b0 in O1"
 ui_mark
 ui_step "show Plate:2 (light bulb)"        ui_click_logged "Browser eye Root/Plate:2"
 shown_bodies "F2.b0 in O1, F2.b0 in O2"
+# The Browser opens folded or expanded as its height takes the rows: each
+# component's own Origin folder (mitcad#3322) made this design's rows too
+# many for the Browser of the Windows test window. So the same rows
+# either way: folded by Collapse All, then the Drawings folder opened for
+# Drawing1.
+ui_expect_log "Browser opened " "the Browser laid out the design's rows"
+ui_mark
+ui_step "right-click the root's row"       ui_click_logged "Browser Root" 3
+ui_step "choose Collapse All"              ui_menu_choose "Collapse All"
+ui_expect_new "Browser collapsed all" "the Browser folded"
+ui_mark
+ui_step "open the Drawings folder"         ui_click_logged "Browser arrow Root/Drawings"
+ui_expect_new "Browser Root/Drawings/Drawing1 at" "Drawing1 in sight"
+ui_wait_idle
 open_drawing
 view_draws 1 1 "what the file showed: Plate:1 alone"
 

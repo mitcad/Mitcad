@@ -752,6 +752,18 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Jusqu&apos;à l&apos;objet</translation>
     </message>
     <message>
+        <source>Square to Sheet</source>
+        <translation>D&apos;équerre à la tôle</translation>
+    </message>
+    <message>
+        <source>Cutter&apos;s Walls</source>
+        <translation>Parois de l&apos;outil de coupe</translation>
+    </message>
+    <message>
+        <source>Square in Bends Only</source>
+        <translation>D&apos;équerre dans les plis seulement</translation>
+    </message>
+    <message>
         <source>All</source>
         <translation>Tout</translation>
     </message>
@@ -1748,6 +1760,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Du minimum au maximum</translation>
     </message>
     <message>
+        <source>One Body</source>
+        <translation>Un corps</translation>
+    </message>
+    <message>
         <source>Components</source>
         <translation>Composants</translation>
     </message>
@@ -2460,6 +2476,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Tous les morceaux</translation>
     </message>
     <message>
+        <source>From Pitch</source>
+        <translation>Selon le pas</translation>
+    </message>
+    <message>
+        <source>Short</source>
+        <translation>Courte</translation>
+    </message>
+    <message>
         <source>Selected</source>
         <translation>Sélection</translation>
     </message>
@@ -2976,6 +3000,58 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Tolérance de corde</translation>
     </message>
     <message>
+        <source>Fix Edges</source>
+        <translation>Arêtes fixes</translation>
+    </message>
+    <message>
+        <source>45 Degrees</source>
+        <translation>45 degrés</translation>
+    </message>
+    <message>
+        <source>Full Radius</source>
+        <translation>Rayon complet</translation>
+    </message>
+    <message>
+        <source>90 Degrees</source>
+        <translation>90 degrés</translation>
+    </message>
+    <message>
+        <source>Between</source>
+        <translation>Entre</translation>
+    </message>
+    <message>
+        <source>Edge</source>
+        <translation>Arête</translation>
+    </message>
+    <message>
+        <source>Flipped</source>
+        <translation>Inversé</translation>
+    </message>
+    <message>
+        <source>Trim to Bend</source>
+        <translation>Ajuster au pli</translation>
+    </message>
+    <message>
+        <source>Weld Gap</source>
+        <translation>Jeu de soudure</translation>
+    </message>
+    <message>
+        <source>Bend Table</source>
+        <translation>Table des plis</translation>
+    </message>
+    <message>
+        <source>Equation</source>
+        <translation>Équation</translation>
+    </message>
+    <message>
+        <source>Rows of These Rules</source>
+        <translation>Lignes de ces règles</translation>
+    </message>
+    <message>
+        <source>CSV File…</source>
+        <translation>Fichier CSV…</translation>
+    </message>
+    <message>
         <source>Exact</source>
         <translation>Exact</translation>
     </message>
@@ -3014,6 +3090,70 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Run-Out</source>
         <translation>Sortie</translation>
+    </message>
+    <message>
+        <source>Developed Length</source>
+        <translation>Longueur développée</translation>
+    </message>
+    <message>
+        <source>Neutral Radius</source>
+        <translation>Rayon neutre</translation>
+    </message>
+    <message>
+        <source>Louver</source>
+        <translation>Persienne</translation>
+    </message>
+    <message>
+        <source>Dimple</source>
+        <translation>Embouti</translation>
+    </message>
+    <message>
+        <source>Knockout</source>
+        <translation>Défonçable</translation>
+    </message>
+    <message>
+        <source>Lance</source>
+        <translation>Crevé</translation>
+    </message>
+    <message>
+        <source>Flanged Hole</source>
+        <translation>Trou à collerette</translation>
+    </message>
+    <message>
+        <source>Formed</source>
+        <translation>Formé</translation>
+    </message>
+    <message>
+        <source>Footprint</source>
+        <translation>Empreinte</translation>
+    </message>
+    <message>
+        <source>Center Mark</source>
+        <translation>Marque de centre</translation>
+    </message>
+    <message>
+        <source>Symmetric Gap</source>
+        <translation>Jeu symétrique</translation>
+    </message>
+    <message>
+        <source>Overlap</source>
+        <translation>Recouvrement</translation>
+    </message>
+    <message>
+        <source>Reverse Overlap</source>
+        <translation>Recouvrement inversé</translation>
+    </message>
+    <message>
+        <source>45° Miter</source>
+        <translation>Onglet à 45°</translation>
+    </message>
+    <message>
+        <source>Face Extents</source>
+        <translation>Face entière</translation>
+    </message>
+    <message>
+        <source>Single Point</source>
+        <translation>Point unique</translation>
     </message>
     <message>
         <source>U Direction</source>
@@ -3218,6 +3358,22 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Glue Gap</source>
         <translation>Jeu de colle</translation>
+    </message>
+    <message>
+        <source>Splitting Tool</source>
+        <translation>Outil de scission</translation>
+    </message>
+    <message>
+        <source>Separate Pieces</source>
+        <translation>Morceaux séparés</translation>
+    </message>
+    <message>
+        <source>Grid</source>
+        <translation>Grille</translation>
+    </message>
+    <message>
+        <source>Triangles</source>
+        <translation>Triangles</translation>
     </message>
 </context>
 <context>
@@ -4204,6 +4360,18 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Cliquez à l&apos;endroit où placer la liste</translation>
     </message>
     <message>
+        <source>Bend Table</source>
+        <translation>Table des plis</translation>
+    </message>
+    <message>
+        <source>Lists the bends of a Flat Pattern view in their order</source>
+        <translation>Liste les plis d&apos;une vue du déplié dans leur ordre</translation>
+    </message>
+    <message>
+        <source>Click the Flat Pattern view whose bends the table lists</source>
+        <translation>Cliquez sur la vue du déplié dont la table liste les plis</translation>
+    </message>
+    <message>
         <source>Balloon</source>
         <translation>Repère</translation>
     </message>
@@ -4909,6 +5077,38 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
 <context>
     <name>DrawingWorkspace</name>
     <message>
+        <source>Red</source>
+        <translation>Rouge</translation>
+    </message>
+    <message>
+        <source>Yellow</source>
+        <translation>Jaune</translation>
+    </message>
+    <message>
+        <source>Green</source>
+        <translation>Vert</translation>
+    </message>
+    <message>
+        <source>Cyan</source>
+        <translation>Cyan</translation>
+    </message>
+    <message>
+        <source>Blue</source>
+        <translation>Bleu</translation>
+    </message>
+    <message>
+        <source>Magenta</source>
+        <translation>Magenta</translation>
+    </message>
+    <message>
+        <source>Gray</source>
+        <translation>Gris</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
         <source>An isometric view shows no hidden edges</source>
         <translation>Une vue isométrique n&apos;affiche pas d&apos;arêtes cachées</translation>
     </message>
@@ -5517,6 +5717,22 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>%1 components: %2</source>
         <translation>%1 composants&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>No material of its own</source>
+        <translation>Aucun matériau propre</translation>
+    </message>
+    <message>
+        <source>No material of its own: %1&apos;s, which it was made from</source>
+        <translation>Pas de matériau propre : celui de %1, dont il a été fait</translation>
+    </message>
+    <message>
+        <source>No material of its own: that of the bodies they were made from</source>
+        <translation>Pas de matériau propre : celui des corps dont ils ont été faits</translation>
+    </message>
+    <message>
+        <source>No appearance of its own: %1&apos;s, which it was made from</source>
+        <translation>Pas d’apparence propre : celle de %1, dont il a été fait</translation>
     </message>
 </context>
 <context>
@@ -7259,6 +7475,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Finition</translation>
     </message>
     <message>
+        <source>Nominal</source>
+        <translation>Nominal</translation>
+    </message>
+    <message>
         <source>Nominal (mm)</source>
         <translation>Nominal (mm)</translation>
     </message>
@@ -7411,10 +7631,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Réf.</translation>
     </message>
     <message>
-        <source>Sheet Metal</source>
-        <translation>Tôlerie</translation>
-    </message>
-    <message>
         <source>Welds</source>
         <translation>Soudures</translation>
     </message>
@@ -7477,6 +7693,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Thickness (mm)</source>
         <translation>Épaisseur (mm)</translation>
+    </message>
+    <message>
+        <source>Sheet Parts</source>
+        <translation>Pièces en feuille</translation>
     </message>
     <message>
         <source>Flat Width (mm)</source>
@@ -10711,8 +10931,183 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Entraxe %1</translation>
     </message>
     <message>
+        <source>Invalid geometry</source>
+        <translation>Géométrie non valide</translation>
+    </message>
+    <message>
+        <source>Warnings</source>
+        <translation>Avertissements</translation>
+    </message>
+    <message>
+        <source>%1, %2</source>
+        <translation>%1, %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n invalid</source>
+        <translation>
+            <numerusform>%n invalide</numerusform>
+            <numerusform>%n invalides</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n opening(s)</source>
+        <translation>
+            <numerusform>%n ouverture</numerusform>
+            <numerusform>%n ouvertures</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n warning(s)</source>
+        <translation>
+            <numerusform>%n avertissement</numerusform>
+            <numerusform>%n avertissements</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Solid: no findings</source>
+        <translation>Corps solide&#xa0;: aucune anomalie</translation>
+    </message>
+    <message>
+        <source>Surface body: no findings</source>
+        <translation>Corps surfacique&#xa0;: aucune anomalie</translation>
+    </message>
+    <message>
+        <source>Solid: %1</source>
+        <translation>Corps solide&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Surface body: %1</source>
+        <translation>Corps surfacique&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>%1; the check for crossing faces could not finish</source>
+        <translation>%1&#xa0;; la recherche de faces sécantes n&apos;a pas pu aboutir</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unnamed item(s)</source>
+        <translation>
+            <numerusform>%n élément sans nom</numerusform>
+            <numerusform>%n éléments sans nom</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Hole in the solid</source>
+        <translation>Trou dans le solide</translation>
+    </message>
+    <message>
+        <source>Open boundary</source>
+        <translation>Bord ouvert</translation>
+    </message>
+    <message>
+        <source>Gap between bodies</source>
+        <translation>Jeu entre corps</translation>
+    </message>
+    <message>
+        <source>Gap between free edges</source>
+        <translation>Écart entre arêtes libres</translation>
+    </message>
+    <message>
+        <source>Edge of three or more faces</source>
+        <translation>Arête de trois faces ou plus</translation>
+    </message>
+    <message>
+        <source>Faces meeting at a point</source>
+        <translation>Faces se touchant en un point</translation>
+    </message>
+    <message>
+        <source>Collapsed edge</source>
+        <translation>Arête dégénérée</translation>
+    </message>
+    <message>
+        <source>Small edge</source>
+        <translation>Petite arête</translation>
+    </message>
+    <message>
+        <source>Collapsed face</source>
+        <translation>Face dégénérée</translation>
+    </message>
+    <message>
+        <source>Sliver face</source>
+        <translation>Face effilée</translation>
+    </message>
+    <message>
+        <source>Face crossing itself</source>
+        <translation>Face auto-sécante</translation>
+    </message>
+    <message>
+        <source>Faces crossing each other</source>
+        <translation>Faces sécantes entre elles</translation>
+    </message>
+    <message>
+        <source>Face turned against its neighbors</source>
+        <translation>Face retournée par rapport à ses voisines</translation>
+    </message>
+    <message>
+        <source>Faces turned against each other</source>
+        <translation>Faces retournées l&apos;une par rapport à l&apos;autre</translation>
+    </message>
+    <message>
+        <source>Solid inside out</source>
+        <translation>Solide retourné</translation>
+    </message>
+    <message>
+        <source>Vertex off its edges or faces</source>
+        <translation>Sommet hors de ses arêtes ou faces</translation>
+    </message>
+    <message>
+        <source>Edge off its faces</source>
+        <translation>Arête hors de ses faces</translation>
+    </message>
+    <message>
+        <source>Face boundary not valid</source>
+        <translation>Contour de face non valide</translation>
+    </message>
+    <message>
+        <source>Faces not forming a valid shell</source>
+        <translation>Faces ne formant pas une coque valide</translation>
+    </message>
+    <message>
+        <source>%1 round</source>
+        <translation>%1 de tour</translation>
+    </message>
+    <message>
+        <source>%1 long, not closed</source>
+        <translation>%1 de long, non fermé</translation>
+    </message>
+    <message>
+        <source>%1 to %2</source>
+        <translation>%1 à %2</translation>
+    </message>
+    <message>
+        <source>%1 long</source>
+        <translation>%1 de long</translation>
+    </message>
+    <message>
+        <source>Not listed</source>
+        <translation>Hors liste</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n finding(s)</source>
+        <translation>
+            <numerusform>%n anomalie</numerusform>
+            <numerusform>%n anomalies</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Click to show it in the view</source>
+        <translation>Cliquez pour l&apos;afficher dans la vue</translation>
+    </message>
+    <message>
+        <source>%1; click to show it in the view</source>
+        <translation>%1&#xa0;; cliquez pour l&apos;afficher dans la vue</translation>
+    </message>
+    <message>
         <source>More</source>
         <translation>Plus</translation>
+    </message>
+    <message>
+        <source>Gaps up to %1, small geometry under %2.</source>
+        <translation>Écarts jusqu&apos;à %1, petite géométrie en dessous de %2.</translation>
     </message>
     <message>
         <source>First Offset</source>
@@ -11104,6 +11499,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Distance %1</translation>
     </message>
     <message>
+        <source>Offset %1</source>
+        <translation>Décalage %1</translation>
+    </message>
+    <message>
         <source>Beyond the object (negative: short of it)</source>
         <translation>Au-delà de l&apos;objet (négatif&#xa0;: en deçà)</translation>
     </message>
@@ -11130,10 +11529,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>A solid of the profiles, or walls along their curves</source>
         <translation>Un solide des profils, ou des parois le long de leurs courbes</translation>
-    </message>
-    <message>
-        <source>Profiles or one planar face; for a thin extrusion, sketch curves instead</source>
-        <translation>Des profils ou une face plane&#xa0;; pour une extrusion mince, des courbes d&apos;esquisse à la place</translation>
     </message>
     <message>
         <source>Extrude takes the areas that closed curves bound: click inside one. Thin Extrude follows the curves themselves, open ones too: set Type to Thin Extrude to select them.</source>
@@ -11200,6 +11595,42 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Composants affectés</translation>
     </message>
     <message>
+        <source>Profile Offset</source>
+        <translation>Décalage du profil</translation>
+    </message>
+    <message>
+        <source>Moves the profiles&apos; boundaries in their sketch plane first; the sketch keeps its curves</source>
+        <translation>Déplace d&apos;abord les contours des profils dans leur plan d&apos;esquisse ; l&apos;esquisse garde ses courbes</translation>
+    </message>
+    <message>
+        <source>Offset Direction</source>
+        <translation>Direction du décalage</translation>
+    </message>
+    <message>
+        <source>Outward grows the profiles and shrinks their holes; Inward does the opposite</source>
+        <translation>Vers l&apos;extérieur agrandit les profils et réduit leurs trous ; Vers l&apos;intérieur fait l&apos;inverse</translation>
+    </message>
+    <message>
+        <source>Type a profile offset, or 0 mm for none.</source>
+        <translation>Saisissez un décalage du profil, ou 0 mm pour aucun.</translation>
+    </message>
+    <message>
+        <source>The profile offset must not be negative: choose Inward under Offset Direction to shrink the profiles.</source>
+        <translation>Le décalage du profil ne doit pas être négatif : choisissez Vers l&apos;intérieur dans Direction du décalage pour réduire les profils.</translation>
+    </message>
+    <message>
+        <source>Profiles or one planar face, or curves of several sketches; for a thin extrusion, sketch curves</source>
+        <translation>Des profils, une face plane ou des courbes de plusieurs esquisses ; pour une extrusion mince, des courbes d&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>Sheet Walls</source>
+        <translation>Parois de tôle</translation>
+    </message>
+    <message>
+        <source>Walls square to the sheet&apos;s faces, keeping its Flat Pattern, or the cutter&apos;s own walls</source>
+        <translation>Parois d&apos;équerre aux faces de la tôle, qui conservent son déplié, ou les parois propres de l&apos;outil de coupe</translation>
+    </message>
+    <message>
         <source>Select one planar face, or profiles of one sketch, not both.</source>
         <translation>Sélectionnez une face plane, ou des profils d&apos;une même esquisse, pas les deux.</translation>
     </message>
@@ -11214,6 +11645,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Thin Extrude follows sketch profiles or curves, not a face.</source>
         <translation>Extrusion mince suit des profils ou des courbes d&apos;esquisse, pas une face.</translation>
+    </message>
+    <message>
+        <source>Thin Extrude follows the curves of one sketch; curves of several sketches make a profile for Extrude.</source>
+        <translation>Une extrusion mince suit les courbes d&apos;une même esquisse ; des courbes de plusieurs esquisses forment un profil pour Extrusion.</translation>
     </message>
     <message>
         <source>Only a thin extrusion follows sketch curves.</source>
@@ -11524,6 +11959,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Les morceaux à conserver, par numéro (1, 3)&#xa0;: cliquez sur leurs points dans la vue</translation>
     </message>
     <message>
+        <source>Kept Pieces</source>
+        <translation>Morceaux conservés</translation>
+    </message>
+    <message>
+        <source>The pieces kept, by number (1, 3): click their dots in the view to keep or remove them</source>
+        <translation>Les morceaux conservés, par numéro (1, 3)&#xa0;: cliquez sur leurs points dans la vue pour les conserver ou les retirer</translation>
+    </message>
+    <message>
         <source>Split Body</source>
         <translation>Scinder le corps</translation>
     </message>
@@ -11532,12 +11975,28 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Coupe des corps en morceaux avec un plan, une face, un corps ou des courbes d&apos;esquisse</translation>
     </message>
     <message>
+        <source>Cut bodies with a tool, or keep some of the solids and sheets a body already holds apart</source>
+        <translation>Coupe des corps avec un outil, ou conserve certains des solides et des surfaces qu&apos;un corps contient déjà séparément</translation>
+    </message>
+    <message>
         <source>Bodies to Split</source>
         <translation>Corps à scinder</translation>
     </message>
     <message>
         <source>Every piece, or only the pieces whose dots are clicked in the view</source>
         <translation>Tous les morceaux, ou seulement ceux dont les points sont cliqués dans la vue</translation>
+    </message>
+    <message>
+        <source>Pieces to Keep</source>
+        <translation>Morceaux à conserver</translation>
+    </message>
+    <message>
+        <source>A face of each solid or sheet to keep: the whole piece it is on stays</source>
+        <translation>Une face de chaque solide ou surface à conserver&#xa0;: tout le morceau sur lequel elle se trouve est conservé</translation>
+    </message>
+    <message>
+        <source>Pick a face of each solid or sheet to keep.</source>
+        <translation>Désignez une face de chaque solide ou surface à conserver.</translation>
     </message>
     <message>
         <source>Click the dots of the pieces to keep in the view.</source>
@@ -12210,6 +12669,134 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>The cone&apos;s diameter at the end of the face</source>
         <translation>Le diamètre du cône à l&apos;extrémité de la face</translation>
+    </message>
+    <message>
+        <source>Fade Out</source>
+        <translation>Évanouissement</translation>
+    </message>
+    <message>
+        <source>Thread fade</source>
+        <translation>Évanouissement du filetage</translation>
+    </message>
+    <message>
+        <source>Let the grooves taper out to the face past an end of the thread</source>
+        <translation>Faire s&apos;effacer les sillons jusqu&apos;à la face au-delà d&apos;une extrémité du filetage</translation>
+    </message>
+    <message>
+        <source>Let the grooves taper out to the wall past the thread&apos;s depth</source>
+        <translation>Faire s&apos;effacer les sillons jusqu&apos;à la paroi au-delà de la profondeur du filetage</translation>
+    </message>
+    <message>
+        <source>Fade Ends</source>
+        <translation>Extrémités évanouies</translation>
+    </message>
+    <message>
+        <source>Which ends fade out; the start is where the thread location measures from</source>
+        <translation>Les extrémités qui s&apos;effacent&#xa0;; le début est l&apos;origine de la position du filetage</translation>
+    </message>
+    <message>
+        <source>Fade Size</source>
+        <translation>Taille de l&apos;évanouissement</translation>
+    </message>
+    <message>
+        <source>2.5 pitches of the thread size, following it, or a length of your own</source>
+        <translation>2,5&#xa0;pas de la taille de filetage, en la suivant, ou une longueur choisie</translation>
+    </message>
+    <message>
+        <source>Fade Length</source>
+        <translation>Longueur d&apos;évanouissement</translation>
+    </message>
+    <message>
+        <source>How far along the axis the grooves take to taper out</source>
+        <translation>Sur quelle distance le long de l&apos;axe les sillons s&apos;effacent</translation>
+    </message>
+    <message>
+        <source>Undercut</source>
+        <translation>Gorge</translation>
+    </message>
+    <message>
+        <source>Thread undercut</source>
+        <translation>Gorge de dégagement</translation>
+    </message>
+    <message>
+        <source>A recess past the thread&apos;s depth, from the standard tables</source>
+        <translation>Un dégagement au-delà de la profondeur du filetage, selon les tables normalisées</translation>
+    </message>
+    <message>
+        <source>A groove at an end of the thread, from the standard tables; Short is for holes</source>
+        <translation>Une gorge à une extrémité du filetage, selon les tables normalisées&#xa0;; Courte est pour les trous</translation>
+    </message>
+    <message>
+        <source>Undercut Ends</source>
+        <translation>Extrémités à gorge</translation>
+    </message>
+    <message>
+        <source>Which ends get the groove; the start is where the thread location measures from</source>
+        <translation>Les extrémités qui reçoivent la gorge&#xa0;; le début est l&apos;origine de la position du filetage</translation>
+    </message>
+    <message>
+        <source>Undercut Size</source>
+        <translation>Taille de la gorge</translation>
+    </message>
+    <message>
+        <source>The thread size&apos;s row of the table, following it, or values of your own</source>
+        <translation>La ligne de la table pour la taille de filetage, en la suivant, ou des valeurs choisies</translation>
+    </message>
+    <message>
+        <source>Undercut Width</source>
+        <translation>Largeur de la gorge</translation>
+    </message>
+    <message>
+        <source>The groove&apos;s whole width along the axis, its transition included</source>
+        <translation>La largeur totale de la gorge le long de l&apos;axe, transition comprise</translation>
+    </message>
+    <message>
+        <source>Undercut Diameter</source>
+        <translation>Diamètre de la gorge</translation>
+    </message>
+    <message>
+        <source>The diameter of the groove&apos;s bottom</source>
+        <translation>Le diamètre du fond de la gorge</translation>
+    </message>
+    <message>
+        <source>Undercut Radius</source>
+        <translation>Rayon de la gorge</translation>
+    </message>
+    <message>
+        <source>The rounding of the bottom&apos;s corner at the groove&apos;s far end</source>
+        <translation>L&apos;arrondi de l&apos;angle du fond à l&apos;extrémité éloignée de la gorge</translation>
+    </message>
+    <message>
+        <source>Undercut Angle</source>
+        <translation>Angle de la gorge</translation>
+    </message>
+    <message>
+        <source>The transition&apos;s angle to the axis on the thread&apos;s side</source>
+        <translation>L&apos;angle de la transition par rapport à l&apos;axe, côté filetage</translation>
+    </message>
+    <message>
+        <source>Full Wall</source>
+        <translation>Paroi entière</translation>
+    </message>
+    <message>
+        <source>Thread the whole wall of the bore, or only to a thread depth of its own</source>
+        <translation>Tarauder toute la paroi de l&apos;alésage, ou seulement sur une profondeur de filetage propre</translation>
+    </message>
+    <message>
+        <source>Thread Depth</source>
+        <translation>Profondeur du filetage</translation>
+    </message>
+    <message>
+        <source>From where the bore&apos;s wall starts, below any counterbore or countersink</source>
+        <translation>Depuis le début de la paroi de l&apos;alésage, sous un lamage ou une fraisure</translation>
+    </message>
+    <message>
+        <source>Thread Offset</source>
+        <translation>Décalage du filetage</translation>
+    </message>
+    <message>
+        <source>How far below where the bore&apos;s wall starts the thread begins</source>
+        <translation>La distance sous le début de la paroi de l&apos;alésage à laquelle le filetage commence</translation>
     </message>
     <message>
         <source>The roof points away from the print bed face, or up (+Z) if none is set; see Set as Print Bed Face</source>
@@ -13475,6 +14062,58 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Entre quoi vont les couleurs&#xa0;: les parois trouvées, ou les limites</translation>
     </message>
     <message>
+        <source>Checking the bodies&apos; geometry</source>
+        <translation>Vérification de la géométrie des corps</translation>
+    </message>
+    <message>
+        <source>Check Geometry</source>
+        <translation>Vérifier la géométrie</translation>
+    </message>
+    <message>
+        <source>Finds openings, gaps, small, collapsed, crossing and turned faces and edges</source>
+        <translation>Trouve ouvertures, écarts, faces et arêtes petites, dégénérées, sécantes ou retournées</translation>
+    </message>
+    <message>
+        <source>The solid and surface bodies to check: a click on a body adds or removes it</source>
+        <translation>Les corps solides et surfaciques à vérifier&#xa0;: un clic sur un corps l&apos;ajoute ou le retire</translation>
+    </message>
+    <message>
+        <source>Gap Search</source>
+        <translation>Recherche d&apos;écarts</translation>
+    </message>
+    <message>
+        <source>Free edges at most this far apart are listed as a gap</source>
+        <translation>Les arêtes libres distantes d&apos;au plus cette valeur sont listées comme écart</translation>
+    </message>
+    <message>
+        <source>Small Geometry</source>
+        <translation>Petite géométrie</translation>
+    </message>
+    <message>
+        <source>Edges shorter and faces narrower than this are listed as small</source>
+        <translation>Les arêtes plus courtes et les faces plus étroites que cette valeur sont listées comme petites</translation>
+    </message>
+    <message>
+        <source>Crossing Faces</source>
+        <translation>Faces sécantes</translation>
+    </message>
+    <message>
+        <source>Also looks for faces that cross each other, the slowest part of the check</source>
+        <translation>Cherche aussi les faces sécantes, la partie la plus lente de la vérification</translation>
+    </message>
+    <message>
+        <source>Select the solid or surface bodies to check.</source>
+        <translation>Sélectionnez les corps solides ou surfaciques à vérifier.</translation>
+    </message>
+    <message>
+        <source>Gap Search: 0 mm or more.</source>
+        <translation>Recherche d&apos;écarts&#xa0;: 0 mm ou plus.</translation>
+    </message>
+    <message>
+        <source>Small Geometry: 0 mm or more.</source>
+        <translation>Petite géométrie&#xa0;: 0 mm ou plus.</translation>
+    </message>
+    <message>
         <source>Mass, volume, size and counts of the selected bodies or components</source>
         <translation>La masse, le volume, la taille et les nombres d&apos;éléments des corps ou composants sélectionnés</translation>
     </message>
@@ -13509,6 +14148,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Units</source>
         <translation>Unités</translation>
+    </message>
+    <message>
+        <source>Decimals of masses, volumes and areas, saved with the design for its title blocks too</source>
+        <translation>Décimales des masses, volumes et aires, enregistrées avec la conception, aussi pour ses cartouches</translation>
+    </message>
+    <message>
+        <source>Decimals</source>
+        <translation>Décimales</translation>
     </message>
     <message>
         <source>Copy the values as tab-separated text</source>
@@ -13967,12 +14614,36 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>C&apos;est sur le composant de la géométrie 1&#xa0;: choisissez une géométrie sur un autre composant.</translation>
     </message>
     <message>
+        <source>Pick an edge or an axis of the component the origin is on.</source>
+        <translation>Choisissez une arête ou un axe du composant sur lequel se trouve l&apos;origine.</translation>
+    </message>
+    <message>
+        <source>Points the Z axis the other way along the direction</source>
+        <translation>Oriente l&apos;axe Z dans l&apos;autre sens le long de la direction</translation>
+    </message>
+    <message>
         <source>After a drag, the motion springs back to its rest value</source>
         <translation>Après un glissement, le mouvement revient à sa valeur de repos</translation>
     </message>
     <message>
         <source>That is on the component of origin B: pick origin A on another component.</source>
         <translation>C&apos;est sur le composant de l&apos;origine B : choisissez l&apos;origine A sur un autre composant.</translation>
+    </message>
+    <message>
+        <source>Direction A</source>
+        <translation>Direction A</translation>
+    </message>
+    <message>
+        <source>An edge or axis of origin A&apos;s component that its Z axis points along</source>
+        <translation>Une arête ou un axe du composant de l&apos;origine A le long duquel pointe son axe Z</translation>
+    </message>
+    <message>
+        <source>Direction B</source>
+        <translation>Direction B</translation>
+    </message>
+    <message>
+        <source>An edge or axis of origin B&apos;s component that its Z axis points along</source>
+        <translation>Une arête ou un axe du composant de l&apos;origine B le long duquel pointe son axe Z</translation>
     </message>
     <message>
         <source>That is component B: pick another component as component A.</source>
@@ -14719,6 +15390,30 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>L&apos;écart maximal entre la nouvelle surface et le maillage</translation>
     </message>
     <message>
+        <source>Removes mesh triangles inside a lasso, under a brush or picked one by one</source>
+        <translation>Supprime des triangles du maillage dans un lasso, sous un pinceau ou désignés un à un</translation>
+    </message>
+    <message>
+        <source>Lasso: click round triangles. Brush: click where triangles go. Triangles: click each one</source>
+        <translation>Lasso&#xa0;: cliquez autour des triangles. Pinceau&#xa0;: cliquez où ils partent. Triangles&#xa0;: cliquez sur chacun</translation>
+    </message>
+    <message>
+        <source>Click each triangle to remove; Backspace drops the last one, Delete removes the picked triangles</source>
+        <translation>Cliquez sur chaque triangle à supprimer&#xa0;; Backspace retire le dernier, Suppr supprime les triangles désignés</translation>
+    </message>
+    <message>
+        <source>1 triangle</source>
+        <translation>1 triangle</translation>
+    </message>
+    <message>
+        <source>%1 triangles</source>
+        <translation>%1 triangles</translation>
+    </message>
+    <message>
+        <source>This region was picked by several lassos, or by more than one of a lasso, a brush and triangles, which the panel cannot show; change it through its definition.</source>
+        <translation>Cette région a été désignée par plusieurs lassos, ou par plus d&apos;un moyen parmi lasso, pinceau et triangles, que le panneau ne peut pas afficher&#xa0;; modifiez-la par sa définition.</translation>
+    </message>
+    <message>
         <source>Sharp Edge Angle</source>
         <translation>Angle d&apos;arête vive</translation>
     </message>
@@ -14739,10 +15434,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Supprimer une région</translation>
     </message>
     <message>
-        <source>Removes the triangles of a mesh body inside a lasso or under a brush</source>
-        <translation>Supprime les triangles d&apos;un corps maillé à l&apos;intérieur d&apos;un lasso ou sous un pinceau</translation>
-    </message>
-    <message>
         <source>Splits a mesh body into planes, cylinders and free-form regions</source>
         <translation>Divise un corps maillé en plans, cylindres et régions de forme libre</translation>
     </message>
@@ -14757,10 +15448,6 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Select With</source>
         <translation>Sélection par</translation>
-    </message>
-    <message>
-        <source>Lasso: click round the triangles in the view. Brush: click on the mesh where triangles go</source>
-        <translation>Lasso&#xa0;: cliquez autour des triangles dans la vue. Pinceau&#xa0;: cliquez sur le maillage là où les triangles sont retirés</translation>
     </message>
     <message>
         <source>Brush</source>
@@ -14799,12 +15486,12 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Cliquez autour des triangles à supprimer dans la vue, en trois points ou plus.</translation>
     </message>
     <message>
-        <source>Click on the mesh where triangles are to go.</source>
-        <translation>Cliquez sur le maillage là où les triangles doivent être retirés.</translation>
+        <source>Click the triangles to remove on the mesh.</source>
+        <translation>Cliquez sur les triangles à supprimer sur le maillage.</translation>
     </message>
     <message>
-        <source>This region was picked by several lassos or by triangle numbers, which the panel cannot show; change it through its definition.</source>
-        <translation>Cette région a été désignée par plusieurs lassos ou par des numéros de triangles, que le panneau ne peut pas afficher&#xa0;; modifiez-la par sa définition.</translation>
+        <source>Click on the mesh where triangles are to go.</source>
+        <translation>Cliquez sur le maillage là où les triangles doivent être retirés.</translation>
     </message>
     <message>
         <source>Segment Mesh</source>
@@ -15298,8 +15985,20 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Sélectionnez l&apos;objet jusqu&apos;auquel les faces se déplacent.</translation>
     </message>
     <message>
+        <source>Targets</source>
+        <translation>Cibles</translation>
+    </message>
+    <message>
+        <source>One body, or the components of the assembly the tools reach, each cut where it is</source>
+        <translation>Un corps, ou les composants de l&apos;assemblage que les outils atteignent, chacun coupé à sa place</translation>
+    </message>
+    <message>
         <source>The gap the cut leaves around the tool bodies on every side</source>
         <translation>L&apos;écart que la coupe laisse autour des corps outils de tous côtés</translation>
+    </message>
+    <message>
+        <source>Walls square to the sheet&apos;s faces, keeping its Flat Pattern, or the tools&apos; own walls</source>
+        <translation>Parois d&apos;équerre aux faces de la tôle, qui gardent son déplié, ou les parois propres des outils</translation>
     </message>
     <message>
         <source>Align</source>
@@ -15398,6 +16097,26 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Espacement&#xa0;: d&apos;une copie à la suivante&#xa0;; Étendue&#xa0;: de la première copie à la dernière</translation>
     </message>
     <message>
+        <source>Spacing: copy to copy; Extent: first copy to last; To Object: the last copy reaches an object</source>
+        <translation>Espacement&#xa0;: de copie à copie&#xa0;; Étendue&#xa0;: de la première copie à la dernière&#xa0;; Jusqu&apos;à l&apos;objet&#xa0;: la dernière copie atteint un objet</translation>
+    </message>
+    <message>
+        <source>A face, edge or point of the original the distance is measured from</source>
+        <translation>Une face, une arête ou un point de l&apos;original depuis lequel la distance est mesurée</translation>
+    </message>
+    <message>
+        <source>To Object</source>
+        <translation>Jusqu&apos;à l&apos;objet</translation>
+    </message>
+    <message>
+        <source>The face, plane, edge or point the last copy reaches</source>
+        <translation>La face, le plan, l&apos;arête ou le point qu&apos;atteint la dernière copie</translation>
+    </message>
+    <message>
+        <source>How far before the object the last copy stops</source>
+        <translation>À quelle distance avant l&apos;objet s&apos;arrête la dernière copie</translation>
+    </message>
+    <message>
         <source>Pattern Type</source>
         <translation>Type de réseau</translation>
     </message>
@@ -15446,6 +16165,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Une deuxième direction&#xa0;; aucune&#xa0;: une seule rangée</translation>
     </message>
     <message>
+        <source>Layout</source>
+        <translation>Disposition</translation>
+    </message>
+    <message>
+        <source>Grid: copies in rows and columns; Two Sides: Direction 2 as a second run from the original</source>
+        <translation>Grille&#xa0;: copies en rangées et colonnes&#xa0;; Deux côtés&#xa0;: Direction 2 comme seconde série depuis l&apos;original</translation>
+    </message>
+    <message>
         <source>Direction Type 2</source>
         <translation>Type de direction 2</translation>
     </message>
@@ -15484,6 +16211,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Copies against the third direction</source>
         <translation>Copies dans le sens opposé à la troisième direction</translation>
+    </message>
+    <message>
+        <source>Select the face, edge or point to measure from.</source>
+        <translation>Sélectionnez la face, l&apos;arête ou le point depuis lequel mesurer.</translation>
+    </message>
+    <message>
+        <source>Select the object the last copy reaches.</source>
+        <translation>Sélectionnez l&apos;objet qu&apos;atteint la dernière copie.</translation>
     </message>
     <message>
         <source>Circular Pattern</source>
@@ -16461,6 +17196,46 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Désignez un angle où se rencontrent deux arêtes de la bride.</translation>
     </message>
     <message>
+        <source>From %1</source>
+        <translation>D&apos;après %1</translation>
+    </message>
+    <message>
+        <source>Bend Table</source>
+        <translation>Table des plis</translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv *.txt);;All files (*)</source>
+        <translation>Fichiers CSV (*.csv *.txt);;Tous les fichiers (*)</translation>
+    </message>
+    <message>
+        <source>%1 could not be read.</source>
+        <translation>%1 n&apos;a pas pu être lu.</translation>
+    </message>
+    <message>
+        <source>Values between rows are interpolated; a fold outside the table is refused.</source>
+        <translation>Les valeurs entre les lignes sont interpolées&#xa0;; un pliage hors de la table est refusé.</translation>
+    </message>
+    <message>
+        <source>Export CSV…</source>
+        <translation>Exporter en CSV…</translation>
+    </message>
+    <message>
+        <source>Export Bend Table</source>
+        <translation>Exporter la table des plis</translation>
+    </message>
+    <message>
+        <source>The bend table cannot be exported: %1</source>
+        <translation>La table des plis ne peut pas être exportée&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>CSV files (*.csv)</source>
+        <translation>Fichiers CSV (*.csv)</translation>
+    </message>
+    <message>
+        <source>The bend table could not be written to %1.</source>
+        <translation>La table des plis n&apos;a pas pu être écrite dans %1.</translation>
+    </message>
+    <message>
         <source>Allowance</source>
         <translation>Calcul du développé</translation>
     </message>
@@ -16513,6 +17288,18 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Ligne %1</translation>
     </message>
     <message>
+        <source>Bend allowances by thickness, radius and angle: shipped, own rows or a CSV file</source>
+        <translation>Tolérances de pliage selon l&apos;épaisseur, le rayon et l&apos;angle&#xa0;: fournies, lignes propres ou fichier CSV</translation>
+    </message>
+    <message>
+        <source>Equation</source>
+        <translation>Équation</translation>
+    </message>
+    <message>
+        <source>The flat length of a fold in terms of thickness, radius and angle</source>
+        <translation>La longueur développée d&apos;un pliage en fonction de l&apos;épaisseur, du rayon et de l&apos;angle</translation>
+    </message>
+    <message>
         <source>Slit Length</source>
         <translation>Longueur des fentes</translation>
     </message>
@@ -16549,6 +17336,38 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Procédé, épaisseur, rayon de pli, calcul du développé et dégagements utilisés par les faces de tôle</translation>
     </message>
     <message>
+        <source>New Body: a sheet of its own; Join: added to the sheet picked as the target</source>
+        <translation>Nouveau corps&#xa0;: une tôle à part&#xa0;; Joindre&#xa0;: ajoutée à la tôle désignée comme cible</translation>
+    </message>
+    <message>
+        <source>Target Sheet</source>
+        <translation>Tôle cible</translation>
+    </message>
+    <message>
+        <source>The sheet-metal body the face joins: the body or one of its faces</source>
+        <translation>Le corps de tôlerie que la face rejoint&#xa0;: le corps ou l&apos;une de ses faces</translation>
+    </message>
+    <message>
+        <source>Where the material lies: on the rules&apos; side of the sketch plane, the other side, or both</source>
+        <translation>Où se trouve la matière&#xa0;: du côté du plan d&apos;esquisse fixé par les règles, de l&apos;autre côté, ou des deux</translation>
+    </message>
+    <message>
+        <source>Joins a face drawn on an edge of the target sheet to that edge by a bend of the rules&apos; radius</source>
+        <translation>Joint une face tracée sur une arête de la tôle cible à cette arête par un pli du rayon des règles</translation>
+    </message>
+    <message>
+        <source>Select the sheet the face joins.</source>
+        <translation>Sélectionnez la tôle que la face rejoint.</translation>
+    </message>
+    <message>
+        <source>This body is no longer sheet metal that a face can join: select a sheet whose sheet metal is intact.</source>
+        <translation>Ce corps n&apos;est plus un corps de tôlerie qu&apos;une face peut rejoindre&#xa0;: sélectionnez une tôle dont la tôlerie est intacte.</translation>
+    </message>
+    <message>
+        <source>A face joins a sheet-metal body: select a sheet as the target.</source>
+        <translation>Une face rejoint un corps de tôlerie&#xa0;: sélectionnez une tôle comme cible.</translation>
+    </message>
+    <message>
         <source>An edge or a vertex of the sheet where two of the flange&apos;s edges meet</source>
         <translation>Une arête ou un sommet de la tôle où se rencontrent deux arêtes de la bride</translation>
     </message>
@@ -16557,8 +17376,44 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Arêtes %1 et %2</translation>
     </message>
     <message>
+        <source>Angle From</source>
+        <translation>Angle depuis</translation>
+    </message>
+    <message>
+        <source>A face or plane along the edge the angle is measured from; empty: the sheet&apos;s face</source>
+        <translation>Une face ou un plan le long de l&apos;arête, depuis lequel l&apos;angle est mesuré&#xa0;; vide&#xa0;: la face de la tôle</translation>
+    </message>
+    <message>
+        <source>A typed length, or To a vertex, edge or plane the wall&apos;s end reaches</source>
+        <translation>Une longueur saisie, ou Jusqu&apos;à un sommet, une arête ou un plan qu&apos;atteint l&apos;extrémité de la paroi</translation>
+    </message>
+    <message>
+        <source>Length To</source>
+        <translation>Longueur jusqu&apos;à</translation>
+    </message>
+    <message>
+        <source>The vertex, edge or plane the wall&apos;s outer surface ends on (inner surface for Inner Length)</source>
+        <translation>Le sommet, l&apos;arête ou le plan où se termine la surface extérieure de la paroi (la surface intérieure pour Longueur intérieure)</translation>
+    </message>
+    <message>
+        <source>A vertex, an edge across the edge or a plane where the wall starts</source>
+        <translation>Un sommet, une arête en travers de l&apos;arête ou un plan où commence la paroi</translation>
+    </message>
+    <message>
+        <source>A vertex, an edge across the edge or a plane where the wall ends</source>
+        <translation>Un sommet, une arête en travers de l&apos;arête ou un plan où se termine la paroi</translation>
+    </message>
+    <message>
         <source>Where two walls meet: cut on the corner&apos;s bisecting plane, or one wall runs past</source>
         <translation>Là où deux parois se rencontrent&#xa0;: coupe sur le plan bissecteur de l&apos;angle, ou une paroi dépasse</translation>
+    </message>
+    <message>
+        <source>Corner Shape</source>
+        <translation>Forme d&apos;angle</translation>
+    </message>
+    <message>
+        <source>Trim to Bend opens the bends&apos; corner square; Weld Gap ends each wall short of the other</source>
+        <translation>Ajuster au pli ouvre l&apos;angle des plis à l&apos;équerre&#xa0;; Jeu de soudure arrête chaque paroi avant l&apos;autre</translation>
     </message>
     <message>
         <source>Own Corner Gap</source>
@@ -16595,6 +17450,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Select edges of one sheet for one flange.</source>
         <translation>Sélectionnez des arêtes d&apos;une même tôle pour une bride.</translation>
+    </message>
+    <message>
+        <source>Pick the vertex, edge or plane the flange&apos;s length runs to.</source>
+        <translation>Désignez le sommet, l&apos;arête ou le plan jusqu&apos;auquel s&apos;étend la longueur de la bride.</translation>
+    </message>
+    <message>
+        <source>Pick where the flange&apos;s width starts and where it ends along the edge.</source>
+        <translation>Désignez où commence et où se termine la largeur de la bride le long de l&apos;arête.</translation>
     </message>
     <message>
         <source>Folds a sheet edge back on itself: flat, open, teardrop, rolled, rope or double</source>
@@ -16689,6 +17552,18 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Sélectionnez la face qui reste en place.</translation>
     </message>
     <message>
+        <source>Fix Edges keeps both faces whole; Full Radius joins them by two bends alone</source>
+        <translation>Arêtes fixes garde les deux faces entières&#xa0;; Rayon complet les relie par deux plis seulement</translation>
+    </message>
+    <message>
+        <source>Two distances along the corner&apos;s edges, or one and the bevel&apos;s angle</source>
+        <translation>Deux distances le long des arêtes de l&apos;angle, ou une distance et l&apos;angle du chanfrein</translation>
+    </message>
+    <message>
+        <source>The bevel&apos;s angle from the contour&apos;s edge coming into the corner</source>
+        <translation>L&apos;angle du chanfrein par rapport à l&apos;arête du contour qui arrive à l&apos;angle</translation>
+    </message>
+    <message>
         <source>Select the profiles to cut.</source>
         <translation>Sélectionnez les profils à découper.</translation>
     </message>
@@ -16713,16 +17588,464 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Le plan sur lequel les faces sont ajustées</translation>
     </message>
     <message>
+        <source>A sketch&apos;s profile or curve is not a plane: pick a construction plane, an origin plane or a flat face. To cut along a profile, choose the Type Profiles or Straight.</source>
+        <translation>Un profil ou une courbe d&apos;esquisse n&apos;est pas un plan&#xa0;: désignez un plan de construction, un plan d&apos;origine ou une face plane. Pour couper le long d&apos;un profil, choisissez le Type Profils ou Droit.</translation>
+    </message>
+    <message>
+        <source>The face is not flat: pick a construction plane, an origin plane or a flat face.</source>
+        <translation>La face n&apos;est pas plane&#xa0;: désignez un plan de construction, un plan d&apos;origine ou une face plane.</translation>
+    </message>
+    <message>
         <source>Flat faces whose free ends are trimmed, such as flange walls</source>
         <translation>Des faces planes dont les extrémités libres sont ajustées, comme les parois de bride</translation>
     </message>
     <message>
-        <source>Off: removes what lies on the side the plane&apos;s normal points to</source>
-        <translation>Désactivé&#xa0;: retire ce qui se trouve du côté vers lequel pointe la normale du plan</translation>
+        <source>%1, bend %2</source>
+        <translation>%1, pli %2</translation>
+    </message>
+    <message>
+        <source>Pick the bends in the order they are made.</source>
+        <translation>Désignez les plis dans l&apos;ordre où ils sont réalisés.</translation>
+    </message>
+    <message>
+        <source>The bends cannot be numbered while the sheet&apos;s Flat Pattern cannot be made.</source>
+        <translation>Les plis ne peuvent pas être numérotés tant que le déplié de la tôle ne peut pas être créé.</translation>
+    </message>
+    <message>
+        <source>The sheet has no bend lines on its Flat Pattern.</source>
+        <translation>La tôle n&apos;a aucune ligne de pli sur son déplié.</translation>
+    </message>
+    <message>
+        <source>Now: %1</source>
+        <translation>Actuellement&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Now, automatic: %1</source>
+        <translation>Actuellement, automatique&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Bend Order</source>
+        <translation>Ordre de pliage</translation>
+    </message>
+    <message>
+        <source>Numbers the bends in the order a press brake makes them</source>
+        <translation>Numérote les plis dans l&apos;ordre où une presse plieuse les réalise</translation>
+    </message>
+    <message>
+        <source>Faces of the bends in the order they are made; the other bends keep their order</source>
+        <translation>Les faces des plis dans l&apos;ordre où ils sont réalisés&#xa0;; les autres plis gardent leur ordre</translation>
+    </message>
+    <message>
+        <source>First Number</source>
+        <translation>Premier numéro</translation>
+    </message>
+    <message>
+        <source>The number the first picked bend takes; one bend with a number moves it there</source>
+        <translation>Le numéro que prend le premier pli désigné&#xa0;; un seul pli désigné est déplacé à ce numéro</translation>
+    </message>
+    <message>
+        <source>Automatic Order</source>
+        <translation>Ordre automatique</translation>
+    </message>
+    <message>
+        <source>Numbers the picked sheet&apos;s bends from the outside in again, as before any change</source>
+        <translation>Renumérote les plis de la tôle désignée de l&apos;extérieur vers l&apos;intérieur, comme avant toute modification</translation>
+    </message>
+    <message>
+        <source>Order</source>
+        <translation>Ordre</translation>
+    </message>
+    <message>
+        <source>Pick each bend once.</source>
+        <translation>Désignez chaque pli une seule fois.</translation>
+    </message>
+    <message>
+        <source>The first number is a whole number from 1 on.</source>
+        <translation>Le premier numéro est un nombre entier à partir de 1.</translation>
     </message>
     <message>
         <source>Chord Tolerance</source>
         <translation>Tolérance de corde</translation>
+    </message>
+    <message>
+        <source>Contour Roll</source>
+        <translation>Roulage de profil</translation>
+    </message>
+    <message>
+        <source>A rolled sheet: an open profile of lines and arcs turned about an axis</source>
+        <translation>Une tôle roulée&#xa0;: un profil ouvert de lignes et d&apos;arcs tourné autour d&apos;un axe</translation>
+    </message>
+    <message>
+        <source>Lines and arcs of one sketch, joined end to end</source>
+        <translation>Lignes et arcs d&apos;une même esquisse, reliés bout à bout</translation>
+    </message>
+    <message>
+        <source>New Body: a sheet of its own; Join: added to the sheet at the profile&apos;s edge</source>
+        <translation>Nouveau corps&#xa0;: une tôle à part&#xa0;; Joindre&#xa0;: ajouté à la tôle à l&apos;arête du profil</translation>
+    </message>
+    <message>
+        <source>The sheet-metal body the roll joins: the body or one of its faces</source>
+        <translation>Le corps de tôlerie que le roulage rejoint&#xa0;: le corps ou l&apos;une de ses faces</translation>
+    </message>
+    <message>
+        <source>A line of the profile&apos;s sketch the profile turns about</source>
+        <translation>Une ligne de l&apos;esquisse du profil autour de laquelle le profil tourne</translation>
+    </message>
+    <message>
+        <source>Rolled Angle</source>
+        <translation>Angle de roulage</translation>
+    </message>
+    <message>
+        <source>How far the profile turns, up to a full turn of 360 degrees</source>
+        <translation>De combien le profil tourne, jusqu&apos;à un tour complet de 360 degrés</translation>
+    </message>
+    <message>
+        <source>Flip Side</source>
+        <translation>Inverser le côté</translation>
+    </message>
+    <message>
+        <source>The material on the other side of the profile</source>
+        <translation>La matière de l&apos;autre côté du profil</translation>
+    </message>
+    <message>
+        <source>The roll turns towards the back of the sketch, not its front</source>
+        <translation>Le roulage tourne vers l&apos;arrière de l&apos;esquisse, pas vers l&apos;avant</translation>
+    </message>
+    <message>
+        <source>Unroll Method</source>
+        <translation>Méthode de déroulage</translation>
+    </message>
+    <message>
+        <source>How the length along the roll is laid flat</source>
+        <translation>Comment la longueur le long du roulage est mise à plat</translation>
+    </message>
+    <message>
+        <source>Developed Length</source>
+        <translation>Longueur développée</translation>
+    </message>
+    <message>
+        <source>The flat blank&apos;s length along the roll</source>
+        <translation>La longueur du flan à plat le long du roulage</translation>
+    </message>
+    <message>
+        <source>Neutral Radius</source>
+        <translation>Rayon neutre</translation>
+    </message>
+    <message>
+        <source>The radius whose length along the roll is the blank&apos;s</source>
+        <translation>Le rayon dont la longueur le long du roulage est celle du flan</translation>
+    </message>
+    <message>
+        <source>Off: corners between two lines bend with the rules&apos; bend radius</source>
+        <translation>Désactivé&#xa0;: les angles entre deux lignes se plient avec le rayon de pli des règles</translation>
+    </message>
+    <message>
+        <source>The inside radius of the bends at corners between two lines</source>
+        <translation>Le rayon intérieur des plis aux angles entre deux lignes</translation>
+    </message>
+    <message>
+        <source>Off: a full turn&apos;s seam opens by the sheet&apos;s thickness</source>
+        <translation>Désactivé&#xa0;: la jointure d&apos;un tour complet s&apos;ouvre de l&apos;épaisseur de la tôle</translation>
+    </message>
+    <message>
+        <source>The gap at a full turn&apos;s seam, at the neutral radius</source>
+        <translation>Le jeu à la jointure d&apos;un tour complet, au rayon neutre</translation>
+    </message>
+    <message>
+        <source>Select a line of the profile&apos;s sketch as the axis.</source>
+        <translation>Sélectionnez une ligne de l&apos;esquisse du profil comme axe.</translation>
+    </message>
+    <message>
+        <source>Select the sheet the roll joins.</source>
+        <translation>Sélectionnez la tôle que le roulage rejoint.</translation>
+    </message>
+    <message>
+        <source>A roll joins a sheet-metal body whose sheet metal is intact: select such a sheet as the target.</source>
+        <translation>Un roulage rejoint un corps de tôlerie dont la tôle est intacte&#xa0;: sélectionnez une telle tôle comme cible.</translation>
+    </message>
+    <message>
+        <source>Moves a straight edge of a flat sheet face outward, adding sheet</source>
+        <translation>Déplace vers l&apos;extérieur une arête droite d&apos;une face plane de la tôle, en ajoutant de la tôle</translation>
+    </message>
+    <message>
+        <source>A straight free edge, or its side face, of a flat face of the sheet</source>
+        <translation>Une arête libre droite, ou sa face latérale, d&apos;une face plane de la tôle</translation>
+    </message>
+    <message>
+        <source>How far the edge moves outward, square to it in the face&apos;s plane</source>
+        <translation>La distance dont l&apos;arête se déplace vers l&apos;extérieur, perpendiculairement à elle dans le plan de la face</translation>
+    </message>
+    <message>
+        <source>Pick an edge of a flat face of the sheet, not of a bend.</source>
+        <translation>Désignez une arête d&apos;une face plane de la tôle, pas d&apos;un pli.</translation>
+    </message>
+    <message>
+        <source>Only a straight edge can be extended.</source>
+        <translation>Seule une arête droite peut être prolongée.</translation>
+    </message>
+    <message>
+        <source>Punch</source>
+        <translation>Poinçonnage</translation>
+    </message>
+    <message>
+        <source>Places louvers, dimples, knockouts and other forms at sketch points on a face</source>
+        <translation>Place des persiennes, des emboutis, des défonçables et d&apos;autres formes aux points d&apos;esquisse d&apos;une face</translation>
+    </message>
+    <message>
+        <source>Sketch points on a flat face, or circles and arcs (their centers)</source>
+        <translation>Des points d&apos;esquisse sur une face plane, ou des cercles et des arcs (leurs centres)</translation>
+    </message>
+    <message>
+        <source>The form placed at every point</source>
+        <translation>La forme placée à chaque point</translation>
+    </message>
+    <message>
+        <source>Along the form, at its angle</source>
+        <translation>Le long de la forme, selon son angle</translation>
+    </message>
+    <message>
+        <source>Across the form, on the face</source>
+        <translation>En travers de la forme, sur la face</translation>
+    </message>
+    <message>
+        <source>A dimple on the face, a knockout&apos;s disc or a flanged hole&apos;s hole</source>
+        <translation>Un embouti sur la face, le disque d&apos;un défonçable ou le trou d&apos;un trou à collerette</translation>
+    </message>
+    <message>
+        <source>How far the form stands out of the face</source>
+        <translation>La saillie de la forme hors de la face</translation>
+    </message>
+    <message>
+        <source>How far the dimple stands out of the face</source>
+        <translation>La saillie de l&apos;embouti hors de la face</translation>
+    </message>
+    <message>
+        <source>The dimple&apos;s wall slanted from square to the face</source>
+        <translation>L&apos;inclinaison de la paroi de l&apos;embouti par rapport à la perpendiculaire à la face</translation>
+    </message>
+    <message>
+        <source>Collar Draft</source>
+        <translation>Dépouille de la collerette</translation>
+    </message>
+    <message>
+        <source>The collar slanted out from square to the face: a countersunk form</source>
+        <translation>L&apos;inclinaison de la collerette vers l&apos;extérieur par rapport à la perpendiculaire à la face&#xa0;: une forme fraisée</translation>
+    </message>
+    <message>
+        <source>The tabs that hold the knockout&apos;s disc, 1 to 12</source>
+        <translation>Les attaches qui retiennent le disque du défonçable, de 1 à 12</translation>
+    </message>
+    <message>
+        <source>Tab Width</source>
+        <translation>Largeur d&apos;attache</translation>
+    </message>
+    <message>
+        <source>Each tab&apos;s width on the disc&apos;s rim</source>
+        <translation>La largeur de chaque attache sur le bord du disque</translation>
+    </message>
+    <message>
+        <source>Twice the thickness</source>
+        <translation>Deux fois l&apos;épaisseur</translation>
+    </message>
+    <message>
+        <source>Slot</source>
+        <translation>Rainure</translation>
+    </message>
+    <message>
+        <source>The width of the slots around the disc</source>
+        <translation>La largeur des rainures autour du disque</translation>
+    </message>
+    <message>
+        <source>Same as thickness</source>
+        <translation>Identique à l&apos;épaisseur</translation>
+    </message>
+    <message>
+        <source>Open Side</source>
+        <translation>Côté ouvert</translation>
+    </message>
+    <message>
+        <source>The louver&apos;s open side, seen from the side it stands out of</source>
+        <translation>Le côté ouvert de la persienne, vu du côté d&apos;où elle ressort</translation>
+    </message>
+    <message>
+        <source>The form stands out of the sketch&apos;s face, or out of the other side</source>
+        <translation>La forme ressort de la face de l&apos;esquisse, ou de l&apos;autre côté</translation>
+    </message>
+    <message>
+        <source>The form&apos;s length turned from the sketch&apos;s x axis</source>
+        <translation>La longueur de la forme, tournée depuis l&apos;axe x de l&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>Off: the dimple&apos;s bends have the rules&apos; bend radius</source>
+        <translation>Désactivé&#xa0;: les plis de l&apos;embouti ont le rayon de pli des règles</translation>
+    </message>
+    <message>
+        <source>The inside radius of the dimple&apos;s bends</source>
+        <translation>Le rayon intérieur des plis de l&apos;embouti</translation>
+    </message>
+    <message>
+        <source>How far every form keeps clear of the face&apos;s bends</source>
+        <translation>La distance que chaque forme garde par rapport aux plis de la face</translation>
+    </message>
+    <message>
+        <source>Twice the thickness and the bend radius</source>
+        <translation>Deux fois l&apos;épaisseur plus le rayon de pli</translation>
+    </message>
+    <message>
+        <source>How the Flat Pattern and its DXF file draw the forms</source>
+        <translation>La façon dont le déplié et son fichier DXF dessinent les formes</translation>
+    </message>
+    <message>
+        <source>Contour Flange</source>
+        <translation>Bride de contour</translation>
+    </message>
+    <message>
+        <source>Walls and bends along a sketched section, on a sheet&apos;s edge or as a new sheet</source>
+        <translation>Des parois et des plis le long d&apos;une section esquissée, sur une arête de tôle ou comme nouvelle tôle</translation>
+    </message>
+    <message>
+        <source>Lines of one sketch joined end to end, picked in the order they run</source>
+        <translation>Des lignes d&apos;une même esquisse reliées bout à bout, désignées dans l&apos;ordre de leur parcours</translation>
+    </message>
+    <message>
+        <source>Straight edges of a sheet; the section starts on the first, at right angles to it</source>
+        <translation>Des arêtes droites d&apos;une tôle&#xa0;; la section commence sur la première, perpendiculaire à celle-ci</translation>
+    </message>
+    <message>
+        <source>How much of the edge the section runs along</source>
+        <translation>La part de l&apos;arête le long de laquelle s&apos;étend la section</translation>
+    </message>
+    <message>
+        <source>How far along the edge from the point</source>
+        <translation>La distance le long de l&apos;arête depuis le point</translation>
+    </message>
+    <message>
+        <source>A point, or a plane across the edge; for a Width, none: the section&apos;s plane</source>
+        <translation>Un point, ou un plan en travers de l&apos;arête&#xa0;; pour une Largeur, aucun&#xa0;: le plan de la section</translation>
+    </message>
+    <message>
+        <source>The other point, or a plane across the edge</source>
+        <translation>L&apos;autre point, ou un plan en travers de l&apos;arête</translation>
+    </message>
+    <message>
+        <source>Off: the width runs towards the edge&apos;s farther end from the point</source>
+        <translation>Désactivé&#xa0;: la largeur s&apos;étend vers l&apos;extrémité de l&apos;arête la plus éloignée du point</translation>
+    </message>
+    <message>
+        <source>How far the sheet runs along the sketch&apos;s normal</source>
+        <translation>La distance sur laquelle la tôle s&apos;étend selon la normale de l&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>Off: the material lies right of the lines as they run, seen from the sketch&apos;s front</source>
+        <translation>Désactivé&#xa0;: la matière se trouve à droite des lignes dans leur sens de parcours, vue depuis l&apos;avant de l&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>Select lines of one sketch for the section.</source>
+        <translation>Sélectionnez des lignes d&apos;une même esquisse pour la section.</translation>
+    </message>
+    <message>
+        <source>This contour flange is a sheet of its own; add a new one to put a section on an edge.</source>
+        <translation>Cette bride de contour est une tôle à part entière&#xa0;; ajoutez-en une nouvelle pour placer une section sur une arête.</translation>
+    </message>
+    <message>
+        <source>This contour flange stays on an edge; add a new one for a sheet of its own.</source>
+        <translation>Cette bride de contour reste sur une arête&#xa0;; ajoutez-en une nouvelle pour une tôle à part entière.</translation>
+    </message>
+    <message>
+        <source>Select edges of one sheet for one contour flange.</source>
+        <translation>Sélectionnez des arêtes d&apos;une même tôle pour une bride de contour.</translation>
+    </message>
+    <message>
+        <source>Select the two points or planes the section runs between.</source>
+        <translation>Sélectionnez les deux points ou plans entre lesquels s&apos;étend la section.</translation>
+    </message>
+    <message>
+        <source>Corner Seam</source>
+        <translation>Joint d&apos;angle</translation>
+    </message>
+    <message>
+        <source>Joins two walls of a sheet at a corner with a gap, an overlap or a miter</source>
+        <translation>Joint deux parois d&apos;une tôle à un angle avec un jeu, un recouvrement ou un onglet</translation>
+    </message>
+    <message>
+        <source>Wall Ends</source>
+        <translation>Extrémités des parois</translation>
+    </message>
+    <message>
+        <source>The ends of the two walls that meet at the corner, the first wall first</source>
+        <translation>Les extrémités des deux parois qui se rencontrent à l&apos;angle, la première paroi d&apos;abord</translation>
+    </message>
+    <message>
+        <source>How the walls meet: neither over the other, one over the other, or mitered</source>
+        <translation>Comment les parois se rencontrent&#xa0;: aucune sur l&apos;autre, l&apos;une sur l&apos;autre, ou en onglet</translation>
+    </message>
+    <message>
+        <source>Between the two walls</source>
+        <translation>Entre les deux parois</translation>
+    </message>
+    <message>
+        <source>The thickness</source>
+        <translation>L&apos;épaisseur</translation>
+    </message>
+    <message>
+        <source>Extend Corner</source>
+        <translation>Prolonger l&apos;angle</translation>
+    </message>
+    <message>
+        <source>Runs walls that end short of the corner on to the seam</source>
+        <translation>Prolonge jusqu&apos;au joint les parois qui s&apos;arrêtent avant l&apos;angle</translation>
+    </message>
+    <message>
+        <source>Select the straight ends of two walls.</source>
+        <translation>Sélectionnez les extrémités droites de deux parois.</translation>
+    </message>
+    <message>
+        <source>Select the ends of two different walls.</source>
+        <translation>Sélectionnez les extrémités de deux parois différentes.</translation>
+    </message>
+    <message>
+        <source>Rip</source>
+        <translation>Déchirure</translation>
+    </message>
+    <message>
+        <source>Rips a flat face of a sheet open along a line, so that it unfolds there</source>
+        <translation>Déchire une face plane d&apos;une tôle le long d&apos;une ligne, pour qu&apos;elle se déplie à cet endroit</translation>
+    </message>
+    <message>
+        <source>The flat face of the sheet to rip</source>
+        <translation>La face plane de la tôle à déchirer</translation>
+    </message>
+    <message>
+        <source>Across the whole face, between two points, or from a point on an edge</source>
+        <translation>Sur toute la face, entre deux points, ou depuis un point sur une arête</translation>
+    </message>
+    <message>
+        <source>Rip Line</source>
+        <translation>Ligne de déchirure</translation>
+    </message>
+    <message>
+        <source>A straight edge of the face the rip starts from, square to it</source>
+        <translation>Une arête droite de la face d&apos;où part la déchirure, perpendiculairement à elle</translation>
+    </message>
+    <message>
+        <source>Along the edge from its middle</source>
+        <translation>Le long de l&apos;arête depuis son milieu</translation>
+    </message>
+    <message>
+        <source>The width of the rip</source>
+        <translation>La largeur de la déchirure</translation>
+    </message>
+    <message>
+        <source>Select a straight edge of the face.</source>
+        <translation>Sélectionnez une arête droite de la face.</translation>
+    </message>
+    <message>
+        <source>Select an edge of the face being ripped.</source>
+        <translation>Sélectionnez une arête de la face déchirée.</translation>
+    </message>
+    <message>
+        <source>Select a sketch line on the face.</source>
+        <translation>Sélectionnez une ligne d&apos;esquisse sur la face.</translation>
     </message>
     <message>
         <source>Select a profile, or curves of a sketch.</source>
@@ -17093,6 +18416,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Activé&#xa0;: découpe à l&apos;opposé de la normale de l&apos;esquisse</translation>
     </message>
     <message>
+        <source>Off: removes what lies past the plane, where its normal or a face&apos;s outside points; on: keeps it</source>
+        <translation>Désactivé&#xa0;: retire ce qui se trouve au-delà du plan, là où pointe sa normale ou l&apos;extérieur d&apos;une face&#xa0;; activé&#xa0;: le conserve</translation>
+    </message>
+    <message>
         <source>Perforate</source>
         <translation>Perforation</translation>
     </message>
@@ -17323,6 +18650,22 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Sketch y axis</source>
         <translation>Axe y de l&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>Two Sides: each side its own distance; Symmetric: one distance on both sides</source>
+        <translation>Deux côtés : chaque côté a sa propre distance ; Symétrique : une seule distance des deux côtés</translation>
+    </message>
+    <message>
+        <source>Offset Position 2</source>
+        <translation>Position du décalage 2</translation>
+    </message>
+    <message>
+        <source>The distance on the other side</source>
+        <translation>La distance de l&apos;autre côté</translation>
+    </message>
+    <message>
+        <source>Offset Position 2 must be above zero.</source>
+        <translation>La valeur Position du décalage 2 doit être supérieure à zéro.</translation>
     </message>
     <message>
         <source>Copies turned the other way round</source>
@@ -17591,6 +18934,30 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>As Stored</source>
         <translation>Tel qu&apos;enregistré</translation>
+    </message>
+    <message>
+        <source>Two lines on one line; a line can also go onto a straight body edge</source>
+        <translation>Deux lignes sur une même droite&#xa0;; une ligne peut aussi aller sur une arête droite de corps</translation>
+    </message>
+    <message>
+        <source>only while a 2D sketch is edited</source>
+        <translation>seulement pendant l&apos;édition d&apos;une esquisse 2D</translation>
+    </message>
+    <message>
+        <source>Hide/Show Bodies</source>
+        <translation>Masquer/afficher les corps</translation>
+    </message>
+    <message>
+        <source>Hides the bodies while you sketch, or shows them again</source>
+        <translation>Masque les corps pendant que vous esquissez, ou les affiche de nouveau</translation>
+    </message>
+    <message>
+        <source>Fade Bodies</source>
+        <translation>Estomper les corps</translation>
+    </message>
+    <message>
+        <source>Makes the bodies faint while you sketch, or shows them as usual again</source>
+        <translation>Estompe les corps pendant que vous esquissez, ou les affiche de nouveau normalement</translation>
     </message>
     <message>
         <source>Pattern</source>
@@ -18389,12 +19756,28 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Même plan</translation>
     </message>
     <message>
+        <source>A vertex, an edge&apos;s center or a construction point; empty, the plane&apos;s own origin</source>
+        <translation>Un sommet, le centre d&apos;une arête ou un point de construction&#xa0;; vide, l&apos;origine propre du plan</translation>
+    </message>
+    <message>
+        <source>Plane Origin</source>
+        <translation>Origine du plan</translation>
+    </message>
+    <message>
         <source>Sketch</source>
         <translation>Esquisse</translation>
     </message>
     <message>
         <source>The sketch to move, in the browser or the timeline</source>
         <translation>L&apos;esquisse à déplacer, dans le Navigateur ou la chronologie</translation>
+    </message>
+    <message>
+        <source>Face Center</source>
+        <translation>Centre de la face</translation>
+    </message>
+    <message>
+        <source>Puts the sketch&apos;s origin at the center of the planar face</source>
+        <translation>Place l&apos;origine de l&apos;esquisse au centre de la face plane</translation>
     </message>
     <message>
         <source>Along the plane&apos;s normal</source>
@@ -18601,6 +19984,18 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Arêtes libres de</translation>
     </message>
     <message>
+        <source>Reference Geometry</source>
+        <translation>Géométrie de référence</translation>
+    </message>
+    <message>
+        <source>Bodies, faces and edges, also of other components, as one body that follows them</source>
+        <translation>Corps, faces et arêtes, y compris d&apos;autres composants, en un seul corps qui les suit</translation>
+    </message>
+    <message>
+        <source>Whole bodies, faces and edges of one or more bodies, in any component</source>
+        <translation>Corps entiers, faces et arêtes d&apos;un ou plusieurs corps, dans n&apos;importe quel composant</translation>
+    </message>
+    <message>
         <source>Sketch curves round the loop, of one sketch or several, 3D sketches too</source>
         <translation>Courbes d&apos;esquisse autour de la boucle, d&apos;une ou plusieurs esquisses, esquisses 3D comprises</translation>
     </message>
@@ -18793,6 +20188,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Faces d&apos;un corps surfacique&#xa0;: leurs arêtes libres sont prises</translation>
     </message>
     <message>
+        <source>Profiles&apos; boundaries and sketch curves, open or closed; curves alone may be of several sketches</source>
+        <translation>Contours de profils et courbes d&apos;esquisse, ouvertes ou fermées ; des courbes seules peuvent venir de plusieurs esquisses</translation>
+    </message>
+    <message>
         <source>A surface through sections in order: curves, profiles, faces or points</source>
         <translation>Une surface passant par des sections dans l&apos;ordre&#xa0;: courbes, profils, faces ou points</translation>
     </message>
@@ -18819,6 +20218,18 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Edges of one body, open edges of a surface body too</source>
         <translation>Arêtes d&apos;un même corps, arêtes libres d&apos;un corps surfacique comprises</translation>
+    </message>
+    <message>
+        <source>Reference Edges</source>
+        <translation>Arêtes de référence</translation>
+    </message>
+    <message>
+        <source>A chain of edges, also of other components, as a curve that follows them</source>
+        <translation>Une chaîne d&apos;arêtes, y compris d&apos;autres composants, en une courbe qui les suit</translation>
+    </message>
+    <message>
+        <source>Edges that meet end to end, in any component</source>
+        <translation>Arêtes reliées bout à bout, dans n&apos;importe quel composant</translation>
     </message>
     <message>
         <source>%1 Face Beside</source>
@@ -18889,6 +20300,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>Courbes d&apos;esquisse dans la boucle par lesquelles passe la surface, sans la délimiter ni la scinder</translation>
     </message>
     <message>
+        <source>Portions to Keep</source>
+        <translation>Portions à conserver</translation>
+    </message>
+    <message>
+        <source>Where the loop could close more than one way, click each cut boundary curve on the portion to keep</source>
+        <translation>Là où la boucle peut se fermer de plusieurs façons, cliquez chaque courbe frontière coupée sur la portion à conserver</translation>
+    </message>
+    <message>
         <source>Edges of one body round the loop, open edges of a surface body too</source>
         <translation>Arêtes d&apos;un même corps autour de la boucle, arêtes libres d&apos;un corps surfacique comprises</translation>
     </message>
@@ -18923,6 +20342,14 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Select two crossing curves or more, or none.</source>
         <translation>Sélectionnez au moins deux courbes transversales, ou aucune.</translation>
+    </message>
+    <message>
+        <source>Click each cut curve on the portion to keep.</source>
+        <translation>Cliquez chaque courbe coupée sur la portion à conserver.</translation>
+    </message>
+    <message>
+        <source>Click the portions to keep on the boundary curves.</source>
+        <translation>Cliquez les portions à conserver sur les courbes frontières.</translation>
     </message>
     <message>
         <source>Select the curves or open edges round the loop.</source>
@@ -19299,6 +20726,38 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>Click the face where the curve goes, or choose At Position.</source>
         <translation>Cliquez sur la face à l&apos;endroit où passe la courbe, ou choisissez À la position.</translation>
+    </message>
+    <message>
+        <source>A 3D curve that joins the ends of two curves or edges smoothly</source>
+        <translation>Une courbe 3D qui relie en douceur les extrémités de deux courbes ou arêtes</translation>
+    </message>
+    <message>
+        <source>A sketch curve or a model edge, picked near the end to join</source>
+        <translation>Une courbe d&apos;esquisse ou une arête du modèle, désignée près de l&apos;extrémité à relier</translation>
+    </message>
+    <message>
+        <source>Pick the first curve or edge near the end to join.</source>
+        <translation>Désignez la première courbe ou arête près de l&apos;extrémité à relier.</translation>
+    </message>
+    <message>
+        <source>Pick the second curve or edge near the end to join.</source>
+        <translation>Désignez la deuxième courbe ou arête près de l&apos;extrémité à relier.</translation>
+    </message>
+    <message>
+        <source>Continuity 1</source>
+        <translation>Continuité 1</translation>
+    </message>
+    <message>
+        <source>At the first end: Tangent keeps the curve&apos;s direction, Curvature its curvature too</source>
+        <translation>À la première extrémité&#xa0;: Tangent conserve la direction de la courbe, Courbure aussi sa courbure</translation>
+    </message>
+    <message>
+        <source>Continuity 2</source>
+        <translation>Continuité 2</translation>
+    </message>
+    <message>
+        <source>At the second end: Tangent keeps the curve&apos;s direction, Curvature its curvature too</source>
+        <translation>À la seconde extrémité&#xa0;: Tangent conserve la direction de la courbe, Courbure aussi sa courbure</translation>
     </message>
     <message>
         <source>Rails</source>
@@ -20624,8 +22083,16 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
         <translation>La conception et son historique deviennent un composant de cette conception</translation>
     </message>
     <message>
+        <source>Visible bodies (%1)</source>
+        <translation>Corps visibles (%1)</translation>
+    </message>
+    <message>
         <source>The next window asks where the file goes.</source>
         <translation>La fenêtre suivante demande où enregistrer le fichier.</translation>
+    </message>
+    <message>
+        <source>There are no visible bodies to export. Show a body, or choose All bodies.</source>
+        <translation>Il n&apos;y a aucun corps visible à exporter. Affichez un corps, ou choisissez Tous les corps.</translation>
     </message>
     <message>
         <source>The preset the design is linked in</source>
@@ -20869,6 +22336,10 @@ Vérifiez la connexion Internet et ouvrez de nouveau le tutoriel.</translation>
     <message>
         <source>&lt;br&gt;Components with their design history: %1 replayed, %2 as their stored bodies.</source>
         <translation>&lt;br&gt;Composants avec leur historique de conception&#xa0;: %1 rejoués, %2 sous forme de leurs corps enregistrés.</translation>
+    </message>
+    <message>
+        <source>&lt;br&gt;Components replayed with their stored bodies in place of what differed: %1.</source>
+        <translation>&lt;br&gt;Composants rejoués avec leurs corps enregistrés à la place de ce qui différait&#xa0;: %1.</translation>
     </message>
     <message>
         <source>&lt;br&gt;Components imported as transformed body copies: %1.</source>
@@ -23204,6 +24675,18 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>l&apos;élément est déjà désigné</translation>
     </message>
     <message>
+        <source>it does not take a midpoint: pick a point or a curve</source>
+        <translation>elle ne prend pas de milieu&#xa0;: désignez un point ou une courbe</translation>
+    </message>
+    <message>
+        <source>the midpoint of a curve picked already is on it</source>
+        <translation>le milieu d&apos;une courbe déjà désignée est sur celle-ci</translation>
+    </message>
+    <message>
+        <source>the midpoint picked already is on this curve</source>
+        <translation>le milieu déjà désigné est sur cette courbe</translation>
+    </message>
+    <message>
         <source>a constraint takes only one of the sketch&apos;s origin and axes</source>
         <translation>une contrainte ne prend qu&apos;un seul élément parmi l&apos;origine et les axes de l&apos;esquisse</translation>
     </message>
@@ -23238,6 +24721,26 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>pick a curve</source>
         <translation>désignez une courbe</translation>
+    </message>
+    <message>
+        <source>the body edge is perpendicular to the sketch plane: it projects to a point, not a line</source>
+        <translation>l&apos;arête du corps est perpendiculaire au plan d&apos;esquisse&#xa0;: elle se projette en un point, pas en une ligne</translation>
+    </message>
+    <message>
+        <source>it takes body edges only of a visible body before the sketch</source>
+        <translation>seules sont acceptées les arêtes d&apos;un corps visible avant l&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>%1 added; the selection is kept for the next command.</source>
+        <translation>%1 ajouté&#xa0;; la sélection est conservée pour la commande suivante.</translation>
+    </message>
+    <message>
+        <source>a point or midpoint and a point, midpoint or curve; two curve ends become one point</source>
+        <translation>un point ou un milieu et un point, un milieu ou une courbe&#xa0;; deux extrémités de courbes deviennent un seul point</translation>
+    </message>
+    <message>
+        <source>a line, or two points or midpoints</source>
+        <translation>une ligne, ou deux points ou milieux</translation>
     </message>
     <message>
         <source>pick a line, a circle or an arc</source>
@@ -23280,16 +24783,32 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Cote d&apos;esquisse&#xa0;: cliquez à l&apos;endroit où va la valeur (ou désignez une deuxième entité). Clic droit&#xa0;: pilotée.</translation>
     </message>
     <message>
-        <source>The dimension would over-constrain the sketch: added as a driven dimension; it can&apos;t hold with %1.</source>
-        <translation>La cote surcontraindrait l&apos;esquisse&#xa0;: ajoutée comme cote pilotée&#xa0;; elle est incompatible avec %1.</translation>
+        <source>The dimension would over-constrain the sketch: added as a driven dimension; it can&apos;t hold with a constraint of the sketch.</source>
+        <translation>La cote surcontraindrait l&apos;esquisse&#xa0;: ajoutée comme cote pilotée&#xa0;; elle est incompatible avec une contrainte de l&apos;esquisse.</translation>
+    </message>
+    <message>
+        <source>The dimension would over-constrain the sketch: added as a driven dimension; it can&apos;t hold with another dimension of the sketch.</source>
+        <translation>La cote surcontraindrait l&apos;esquisse&#xa0;: ajoutée comme cote pilotée&#xa0;; elle est incompatible avec une autre cote de l&apos;esquisse.</translation>
+    </message>
+    <message>
+        <source>Dimension added; it replaced a constraint that blocked it.</source>
+        <translation>Cote ajoutée&#xa0;; elle a remplacé une contrainte qui la bloquait.</translation>
+    </message>
+    <message>
+        <source>Dimension added; it replaced a dimension that blocked it.</source>
+        <translation>Cote ajoutée&#xa0;; elle a remplacé une cote qui la bloquait.</translation>
     </message>
     <message>
         <source>Dimension added; it replaced what blocked it.</source>
         <translation>Cote ajoutée&#xa0;; elle a remplacé ce qui la bloquait.</translation>
     </message>
     <message>
-        <source>Dimension added; it replaced %1.</source>
-        <translation>Cote ajoutée&#xa0;; elle a remplacé %1.</translation>
+        <source>%1 added; it replaced a constraint that blocked it.</source>
+        <translation>Contrainte %1 ajoutée&#xa0;; elle a remplacé une contrainte qui la bloquait.</translation>
+    </message>
+    <message>
+        <source>%1 added; it replaced a dimension that blocked it.</source>
+        <translation>Contrainte %1 ajoutée&#xa0;; elle a remplacé une cote qui la bloquait.</translation>
     </message>
     <message>
         <source>pick a second line</source>
@@ -23332,10 +24851,6 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Contrainte %1 ajoutée&#xa0;; elle a remplacé ce qui la bloquait.</translation>
     </message>
     <message>
-        <source>%1 added; it replaced %2.</source>
-        <translation>Contrainte %1 ajoutée&#xa0;; elle a remplacé %2.</translation>
-    </message>
-    <message>
         <source>%1: %2 of %3 added; the others were refused: %4</source>
         <translation>%1&#xa0;: %2 sur %3 ajoutées&#xa0;; les autres ont été refusées&#xa0;: %4</translation>
     </message>
@@ -23354,14 +24869,6 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>%1 does not take the selection: %2</source>
         <translation>%1 n&apos;accepte pas la sélection&#xa0;: %2</translation>
-    </message>
-    <message>
-        <source>a point and a point or curve; two curve ends become one point</source>
-        <translation>un point et un point ou une courbe&#xa0;; deux extrémités de courbe deviennent un seul point</translation>
-    </message>
-    <message>
-        <source>a line or two points</source>
-        <translation>une ligne ou deux points</translation>
     </message>
     <message>
         <source>a point and a line or arc</source>
@@ -23390,6 +24897,10 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>two curves; pick each near the end where it should be tangent</source>
         <translation>deux courbes&#xa0;; désignez chacune près de l&apos;extrémité où elle doit être tangente</translation>
+    </message>
+    <message>
+        <source>two lines, or a line and a straight body edge</source>
+        <translation>deux lignes, ou une ligne et une arête droite de corps</translation>
     </message>
     <message>
         <source>two lines</source>
@@ -24035,6 +25546,38 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Déplacement du pointeur</translation>
     </message>
     <message>
+        <source>Middle + right drag</source>
+        <translation>Glisser milieu + droit</translation>
+    </message>
+    <message>
+        <source>Middle drag after a right tap</source>
+        <translation>Glisser milieu après un appui bref droit</translation>
+    </message>
+    <message>
+        <source>Middle orbits, Ctrl + middle pans, Shift + middle zooms; a middle click sets the orbit center</source>
+        <translation>Milieu pour l&apos;orbite, Ctrl + milieu pour le panoramique, Shift + milieu pour le zoom&#xa0;; un clic milieu définit le centre d&apos;orbite</translation>
+    </message>
+    <message>
+        <source>Middle pans, Shift + middle or F4 + left orbits; F2 and F3 + left are left out</source>
+        <translation>Milieu pour le panoramique, Shift + milieu ou F4 + gauche pour l&apos;orbite&#xa0;; F2 et F3 + gauche sont omis</translation>
+    </message>
+    <message>
+        <source>Middle pans, Shift + middle orbits, Ctrl + Shift + middle zooms; middle double-click fits</source>
+        <translation>Milieu pour le panoramique, Shift + milieu pour l&apos;orbite, Ctrl + Shift + milieu pour le zoom&#xa0;; un double-clic milieu ajuste la vue</translation>
+    </message>
+    <message>
+        <source>Middle pans; middle + right (not left) orbits; the wheel zooms; middle click centers the view</source>
+        <translation>Milieu pour le panoramique&#xa0;; milieu + droit (pas gauche) pour l&apos;orbite&#xa0;; la molette pour le zoom&#xa0;; un clic milieu centre la vue</translation>
+    </message>
+    <message>
+        <source>Middle orbits, Shift + middle pans, Ctrl + middle zooms</source>
+        <translation>Milieu pour l&apos;orbite, Shift + milieu pour le panoramique, Ctrl + milieu pour le zoom</translation>
+    </message>
+    <message>
+        <source>Middle pans; middle + right (not left) orbits; a right tap, then drag, zooms; middle click centers</source>
+        <translation>Milieu pour le panoramique&#xa0;; milieu + droit (pas gauche) pour l&apos;orbite&#xa0;; un appui bref droit puis glisser pour le zoom&#xa0;; un clic milieu centre la vue</translation>
+    </message>
+    <message>
         <source>Pinch: Zoom</source>
         <translation>Pincement&#xa0;: zoom</translation>
     </message>
@@ -24183,8 +25726,36 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Shift + glisser milieu</translation>
     </message>
     <message>
+        <source>Middle click on the model</source>
+        <translation>Clic milieu sur le modèle</translation>
+    </message>
+    <message>
+        <source>Orbit about that point</source>
+        <translation>Orbite autour de ce point</translation>
+    </message>
+    <message>
         <source>Middle drag, Shift + right drag</source>
         <translation>Glisser milieu, Shift + glisser droit</translation>
+    </message>
+    <message>
+        <source>Middle held, right tap, then drag up or down</source>
+        <translation>Milieu maintenu, appui bref droit, puis glisser vers le haut ou le bas</translation>
+    </message>
+    <message>
+        <source>Middle click</source>
+        <translation>Clic milieu</translation>
+    </message>
+    <message>
+        <source>Center the view there</source>
+        <translation>Centrer la vue à cet endroit</translation>
+    </message>
+    <message>
+        <source>%1 + Shift + middle drag</source>
+        <translation>%1 + Shift + glisser milieu</translation>
+    </message>
+    <message>
+        <source>Middle double-click</source>
+        <translation>Double-clic milieu</translation>
     </message>
     <message>
         <source>the texture image %1 cannot be read (%2); it is left out</source>
@@ -26256,8 +27827,24 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Les pastilles, pistes, vias, zones remplies et textes des couches externes sur les faces de la carte</translation>
     </message>
     <message>
-        <source>The silkscreen&apos;s lines, shapes and texts on the board&apos;s faces</source>
-        <translation>Les lignes, formes et textes de la sérigraphie sur les faces de la carte</translation>
+        <source>The silkscreen&apos;s lines, shapes and texts and the solder mask&apos;s artwork on the board&apos;s faces</source>
+        <translation>Les lignes, formes et textes de la sérigraphie et les motifs du vernis épargne sur les faces de la carte</translation>
+    </message>
+    <message>
+        <source>S&amp;tand-ins for parts without a 3D model</source>
+        <translation>Corps de su&amp;bstitution pour les pièces sans modèle 3D</translation>
+    </message>
+    <message>
+        <source>A 1 mm high body of its outline for each part whose 3D model cannot be read</source>
+        <translation>Un corps de 1 mm de haut de son contour pour chaque pièce dont le modèle 3D ne peut pas être lu</translation>
+    </message>
+    <message>
+        <source>&amp;Parts left out of the BOM</source>
+        <translation>&amp;Pièces exclues de la nomenclature</translation>
+    </message>
+    <message>
+        <source>Parts left out of the bill of materials come in with their 3D models, not counted</source>
+        <translation>Les pièces exclues de la nomenclature arrivent avec leurs modèles 3D, sans être comptées</translation>
     </message>
     <message>
         <source>&amp;Insert</source>
@@ -26286,6 +27873,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>the bottom silkscreen</source>
         <translation>la sérigraphie du dessous</translation>
+    </message>
+    <message>
+        <source>the artwork on the top solder mask</source>
+        <translation>les motifs du vernis épargne du dessus</translation>
+    </message>
+    <message>
+        <source>the artwork on the bottom solder mask</source>
+        <translation>les motifs du vernis épargne du dessous</translation>
     </message>
     <message numerus="yes">
         <source>Inserted %1 with %n component(s).</source>
@@ -26709,6 +28304,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Column %1 sets one parameter only.</source>
         <translation>La colonne %1 ne définit qu&apos;un seul paramètre.</translation>
+    </message>
+    <message>
+        <source>That origin is no longer in the design.</source>
+        <translation>Cette origine n&apos;est plus dans la conception.</translation>
+    </message>
+    <message>
+        <source>The origin of %1 is that component&apos;s own: activate %1 to use it, or pick the active component&apos;s origin.</source>
+        <translation>L&apos;origine de %1 est propre à ce composant&#xa0;: activez %1 pour l&apos;utiliser, ou désignez l&apos;origine du composant actif.</translation>
     </message>
 </context>
 <context>
@@ -29257,7 +30860,7 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     </message>
     <message>
         <source>%1 changed</source>
-        <translation>%1 a changé</translation>
+        <translation>%1 modifié</translation>
     </message>
     <message>
         <source>%1 added</source>
@@ -29423,6 +31026,22 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Déplacer sans clic&#xa0;: Shift pour le panoramique, Alt pour l&apos;orbite, Ctrl + Shift pour le zoom</translation>
     </message>
     <message>
+        <source>Middle orbits, Shift + middle pans, Ctrl + middle zooms</source>
+        <translation>Milieu pour l&apos;orbite, Shift + milieu pour le panoramique, Ctrl + milieu pour le zoom</translation>
+    </message>
+    <message>
+        <source>Middle pans, middle + right orbits</source>
+        <translation>Milieu pour le panoramique, milieu + droit pour l&apos;orbite</translation>
+    </message>
+    <message>
+        <source>Middle pans, middle + right orbits, middle + a right tap zooms</source>
+        <translation>Milieu pour le panoramique, milieu + droit pour l&apos;orbite, milieu + appui bref droit pour le zoom</translation>
+    </message>
+    <message>
+        <source>Middle pans, Shift + middle orbits, Ctrl + Shift + middle zooms</source>
+        <translation>Milieu pour le panoramique, Shift + milieu pour l&apos;orbite, Ctrl + Shift + milieu pour le zoom</translation>
+    </message>
+    <message>
         <source>Custom</source>
         <translation>Personnalisé</translation>
     </message>
@@ -29517,6 +31136,836 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>BOTTOM</source>
         <translation>BAS</translation>
+    </message>
+</context>
+<context>
+    <name>WhereUsedDimension</name>
+    <message>
+        <source>Angle</source>
+        <translation>Angle</translation>
+    </message>
+    <message>
+        <source>Arc angle</source>
+        <translation>Angle d&apos;arc</translation>
+    </message>
+    <message>
+        <source>Arc length</source>
+        <translation>Longueur d&apos;arc</translation>
+    </message>
+    <message>
+        <source>Concentric distance</source>
+        <translation>Distance concentrique</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Diamètre</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>Distance</translation>
+    </message>
+    <message>
+        <source>Horizontal distance</source>
+        <translation>Distance horizontale</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Longueur</translation>
+    </message>
+    <message>
+        <source>Line distance</source>
+        <translation>Distance entre lignes</translation>
+    </message>
+    <message>
+        <source>Linear diameter</source>
+        <translation>Diamètre linéaire</translation>
+    </message>
+    <message>
+        <source>Major radius</source>
+        <translation>Grand rayon</translation>
+    </message>
+    <message>
+        <source>Minor radius</source>
+        <translation>Petit rayon</translation>
+    </message>
+    <message>
+        <source>Offset</source>
+        <translation>Décalage</translation>
+    </message>
+    <message>
+        <source>Offset along</source>
+        <translation>Décalage longitudinal</translation>
+    </message>
+    <message>
+        <source>Point to line distance</source>
+        <translation>Distance point-ligne</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>Rayon</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Espacement</translation>
+    </message>
+    <message>
+        <source>Spline length</source>
+        <translation>Longueur de la spline</translation>
+    </message>
+    <message>
+        <source>Tangent circle distance</source>
+        <translation>Distance tangente entre cercles</translation>
+    </message>
+    <message>
+        <source>Tangent distance</source>
+        <translation>Distance tangente</translation>
+    </message>
+    <message>
+        <source>Tangent magnitude</source>
+        <translation>Amplitude de tangence</translation>
+    </message>
+    <message>
+        <source>Tangent point distance</source>
+        <translation>Distance au point de tangence</translation>
+    </message>
+    <message>
+        <source>Vertical distance</source>
+        <translation>Distance verticale</translation>
+    </message>
+</context>
+<context>
+    <name>WhereUsedField</name>
+    <message>
+        <source>Across Flats</source>
+        <translation>Surplat</translation>
+    </message>
+    <message>
+        <source>Added Length</source>
+        <translation>Longueur ajoutée</translation>
+    </message>
+    <message>
+        <source>After</source>
+        <translation>Après</translation>
+    </message>
+    <message>
+        <source>Bend Allowance</source>
+        <translation>Tolérance de pliage</translation>
+    </message>
+    <message>
+        <source>Along Axis</source>
+        <translation>Le long de l&apos;axe</translation>
+    </message>
+    <message>
+        <source>Amount</source>
+        <translation>Intensité</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Angle</translation>
+    </message>
+    <message>
+        <source>Angle 1</source>
+        <translation>Angle 1</translation>
+    </message>
+    <message>
+        <source>Angle 2</source>
+        <translation>Angle 2</translation>
+    </message>
+    <message>
+        <source>Around Angle</source>
+        <translation>Angle sur le pourtour</translation>
+    </message>
+    <message>
+        <source>Bed X</source>
+        <translation>Plateau X</translation>
+    </message>
+    <message>
+        <source>Bed Y</source>
+        <translation>Plateau Y</translation>
+    </message>
+    <message>
+        <source>Bed Z</source>
+        <translation>Plateau Z</translation>
+    </message>
+    <message>
+        <source>Before</source>
+        <translation>Avant</translation>
+    </message>
+    <message>
+        <source>Belt Width</source>
+        <translation>Largeur de courroie</translation>
+    </message>
+    <message>
+        <source>Bend Radius</source>
+        <translation>Rayon de pli</translation>
+    </message>
+    <message>
+        <source>Bend Radius on Edge</source>
+        <translation>Rayon de pliage sur chant</translation>
+    </message>
+    <message>
+        <source>Body Depth</source>
+        <translation>Profondeur du corps</translation>
+    </message>
+    <message>
+        <source>Catch Depth</source>
+        <translation>Profondeur du crochet</translation>
+    </message>
+    <message>
+        <source>Catch Length</source>
+        <translation>Longueur du crochet</translation>
+    </message>
+    <message>
+        <source>Center Distance</source>
+        <translation>Entraxe</translation>
+    </message>
+    <message>
+        <source>Chamfer</source>
+        <translation>Chanfrein</translation>
+    </message>
+    <message>
+        <source>Chamfer Angle</source>
+        <translation>Angle du chanfrein</translation>
+    </message>
+    <message>
+        <source>Chamfer Diameter</source>
+        <translation>Diamètre du chanfrein</translation>
+    </message>
+    <message>
+        <source>Chord Length</source>
+        <translation>Longueur de corde</translation>
+    </message>
+    <message>
+        <source>Chord Tolerance</source>
+        <translation>Tolérance de corde</translation>
+    </message>
+    <message>
+        <source>Clearance</source>
+        <translation>Trou de passage</translation>
+    </message>
+    <message>
+        <source>Copies</source>
+        <translation>Exemplaires</translation>
+    </message>
+    <message>
+        <source>Corner Gap</source>
+        <translation>Jeu d&apos;angle</translation>
+    </message>
+    <message>
+        <source>Count</source>
+        <translation>Nombre</translation>
+    </message>
+    <message>
+        <source>Bend Deduction</source>
+        <translation>Déduction de pliage</translation>
+    </message>
+    <message>
+        <source>Depth</source>
+        <translation>Profondeur</translation>
+    </message>
+    <message>
+        <source>Detail</source>
+        <translation>Détail</translation>
+    </message>
+    <message>
+        <source>Developed Length</source>
+        <translation>Longueur développée</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Diamètre</translation>
+    </message>
+    <message>
+        <source>Distance</source>
+        <translation>Distance</translation>
+    </message>
+    <message>
+        <source>Distance 1</source>
+        <translation>Distance 1</translation>
+    </message>
+    <message>
+        <source>Distance 2</source>
+        <translation>Distance 2</translation>
+    </message>
+    <message>
+        <source>Draft</source>
+        <translation>Brouillon</translation>
+    </message>
+    <message>
+        <source>Draft Angle</source>
+        <translation>Angle de dépouille</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Fin</translation>
+    </message>
+    <message>
+        <source>End Angle</source>
+        <translation>Angle de fin</translation>
+    </message>
+    <message>
+        <source>End Margin</source>
+        <translation>Marge d&apos;extrémité</translation>
+    </message>
+    <message>
+        <source>End Offset</source>
+        <translation>Décalage de fin</translation>
+    </message>
+    <message>
+        <source>End Radius</source>
+        <translation>Rayon de fin</translation>
+    </message>
+    <message>
+        <source>End Scale</source>
+        <translation>Échelle de fin</translation>
+    </message>
+    <message>
+        <source>Extra</source>
+        <translation>Supplément</translation>
+    </message>
+    <message>
+        <source>Face Width</source>
+        <translation>Largeur de denture</translation>
+    </message>
+    <message>
+        <source>Facets</source>
+        <translation>Facettes</translation>
+    </message>
+    <message>
+        <source>Factor</source>
+        <translation>Facteur</translation>
+    </message>
+    <message>
+        <source>Fillet</source>
+        <translation>Congé</translation>
+    </message>
+    <message>
+        <source>Finger Width</source>
+        <translation>Largeur des créneaux</translation>
+    </message>
+    <message>
+        <source>First</source>
+        <translation>Premier</translation>
+    </message>
+    <message>
+        <source>Fixed Length</source>
+        <translation>Longueur fixe</translation>
+    </message>
+    <message>
+        <source>Flank Clearance</source>
+        <translation>Jeu sur les flancs</translation>
+    </message>
+    <message>
+        <source>Flat Angle</source>
+        <translation>Angle sans montée</translation>
+    </message>
+    <message>
+        <source>Flute Length</source>
+        <translation>Longueur de coupe</translation>
+    </message>
+    <message>
+        <source>Fraction</source>
+        <translation>Fraction</translation>
+    </message>
+    <message>
+        <source>Fraction 2</source>
+        <translation>Fraction 2</translation>
+    </message>
+    <message>
+        <source>Gap</source>
+        <translation>Jeu</translation>
+    </message>
+    <message>
+        <source>Glue Gap</source>
+        <translation>Jeu de colle</translation>
+    </message>
+    <message>
+        <source>Groups</source>
+        <translation>Groupes</translation>
+    </message>
+    <message>
+        <source>Growth</source>
+        <translation>Croissance</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Hauteur</translation>
+    </message>
+    <message>
+        <source>Hole Depth</source>
+        <translation>Profondeur du trou</translation>
+    </message>
+    <message>
+        <source>Hole Diameter</source>
+        <translation>Diamètre du trou</translation>
+    </message>
+    <message>
+        <source>Hole Draft Angle</source>
+        <translation>Angle de dépouille du trou</translation>
+    </message>
+    <message>
+        <source>Included Angle</source>
+        <translation>Angle de pointe</translation>
+    </message>
+    <message>
+        <source>Inset</source>
+        <translation>Retrait</translation>
+    </message>
+    <message>
+        <source>Inside</source>
+        <translation>Intérieur</translation>
+    </message>
+    <message>
+        <source>Interference</source>
+        <translation>Interférence</translation>
+    </message>
+    <message>
+        <source>K-Factor</source>
+        <translation>Facteur K</translation>
+    </message>
+    <message>
+        <source>Kerf</source>
+        <translation>Saignée</translation>
+    </message>
+    <message>
+        <source>Kerf Width</source>
+        <translation>Largeur de saignée</translation>
+    </message>
+    <message>
+        <source>Knife Edge</source>
+        <translation>Pointe</translation>
+    </message>
+    <message>
+        <source>Length</source>
+        <translation>Longueur</translation>
+    </message>
+    <message>
+        <source>Lift</source>
+        <translation>Élévation</translation>
+    </message>
+    <message>
+        <source>Major Diameter</source>
+        <translation>Diamètre nominal</translation>
+    </message>
+    <message>
+        <source>Margin</source>
+        <translation>Marge</translation>
+    </message>
+    <message>
+        <source>Maximum</source>
+        <translation>Maximum</translation>
+    </message>
+    <message>
+        <source>Maximum Angle</source>
+        <translation>Angle maximal</translation>
+    </message>
+    <message>
+        <source>Maximum Hole</source>
+        <translation>Trou maximal</translation>
+    </message>
+    <message>
+        <source>Maximum Thickness</source>
+        <translation>Épaisseur maximale</translation>
+    </message>
+    <message>
+        <source>Minimum</source>
+        <translation>Minimum</translation>
+    </message>
+    <message>
+        <source>Minimum Angle</source>
+        <translation>Angle minimal</translation>
+    </message>
+    <message>
+        <source>Minimum Draft Angle</source>
+        <translation>Angle de dépouille minimal</translation>
+    </message>
+    <message>
+        <source>Minimum Thickness</source>
+        <translation>Épaisseur minimale</translation>
+    </message>
+    <message>
+        <source>Minor Diameter</source>
+        <translation>Diamètre mineur</translation>
+    </message>
+    <message>
+        <source>Module</source>
+        <translation>Module</translation>
+    </message>
+    <message>
+        <source>Neutral Radius</source>
+        <translation>Rayon neutre</translation>
+    </message>
+    <message>
+        <source>Nominal Radius</source>
+        <translation>Rayon nominal</translation>
+    </message>
+    <message>
+        <source>Nut Distance</source>
+        <translation>Distance de l&apos;écrou</translation>
+    </message>
+    <message>
+        <source>Nut Thickness</source>
+        <translation>Épaisseur de l&apos;écrou</translation>
+    </message>
+    <message>
+        <source>Nut Width</source>
+        <translation>Largeur de l&apos;écrou</translation>
+    </message>
+    <message>
+        <source>Offset</source>
+        <translation>Décalage</translation>
+    </message>
+    <message>
+        <source>Offset 1</source>
+        <translation>Décalage 1</translation>
+    </message>
+    <message>
+        <source>Offset 2</source>
+        <translation>Décalage 2</translation>
+    </message>
+    <message>
+        <source>Offset Thickness</source>
+        <translation>Épaisseur de décalage</translation>
+    </message>
+    <message>
+        <source>Offset Width</source>
+        <translation>Largeur de décalage</translation>
+    </message>
+    <message>
+        <source>Outside</source>
+        <translation>Extérieur</translation>
+    </message>
+    <message>
+        <source>Face Inside</source>
+        <translation>Intérieur de la face</translation>
+    </message>
+    <message>
+        <source>Face Outside</source>
+        <translation>Extérieur de la face</translation>
+    </message>
+    <message>
+        <source>Passes</source>
+        <translation>Passes</translation>
+    </message>
+    <message>
+        <source>Pilot Diameter</source>
+        <translation>Diamètre de l&apos;avant-trou</translation>
+    </message>
+    <message>
+        <source>Pitch</source>
+        <translation>Pas</translation>
+    </message>
+    <message>
+        <source>Position</source>
+        <translation>Position</translation>
+    </message>
+    <message>
+        <source>Pressure Angle</source>
+        <translation>Angle de pression</translation>
+    </message>
+    <message>
+        <source>Quantity</source>
+        <translation>Quantité</translation>
+    </message>
+    <message>
+        <source>Radial Clearance</source>
+        <translation>Jeu radial</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>Rayon</translation>
+    </message>
+    <message>
+        <source>Ratio</source>
+        <translation>Rapport</translation>
+    </message>
+    <message>
+        <source>Reference Diameter</source>
+        <translation>Diamètre de référence</translation>
+    </message>
+    <message>
+        <source>Relief</source>
+        <translation>Dégagement</translation>
+    </message>
+    <message>
+        <source>Rest Position</source>
+        <translation>Position de repos</translation>
+    </message>
+    <message>
+        <source>Rest Angle</source>
+        <translation>Angle de repos</translation>
+    </message>
+    <message>
+        <source>Reveal Height</source>
+        <translation>Hauteur du décroché</translation>
+    </message>
+    <message>
+        <source>Revolutions</source>
+        <translation>Révolutions</translation>
+    </message>
+    <message>
+        <source>Rib Angle</source>
+        <translation>Angle des nervures</translation>
+    </message>
+    <message>
+        <source>Rib Draft Angle</source>
+        <translation>Angle de dépouille des nervures</translation>
+    </message>
+    <message>
+        <source>Rib Height</source>
+        <translation>Hauteur de nervure</translation>
+    </message>
+    <message>
+        <source>Rib Length</source>
+        <translation>Longueur des nervures</translation>
+    </message>
+    <message>
+        <source>Rib Offset</source>
+        <translation>Décalage des nervures</translation>
+    </message>
+    <message>
+        <source>Rib Thickness</source>
+        <translation>Épaisseur des nervures</translation>
+    </message>
+    <message>
+        <source>Ribs</source>
+        <translation>Nervures</translation>
+    </message>
+    <message>
+        <source>Roof Sag</source>
+        <translation>Affaissement du toit</translation>
+    </message>
+    <message>
+        <source>Root</source>
+        <translation>Fond de dent</translation>
+    </message>
+    <message>
+        <source>Root Gap</source>
+        <translation>Écartement à la racine</translation>
+    </message>
+    <message>
+        <source>Rotation Angle</source>
+        <translation>Angle de rotation</translation>
+    </message>
+    <message>
+        <source>Runout</source>
+        <translation>Sortie de filet</translation>
+    </message>
+    <message>
+        <source>Scale</source>
+        <translation>Échelle</translation>
+    </message>
+    <message>
+        <source>Scale Copies</source>
+        <translation>Mettre les copies à l&apos;échelle</translation>
+    </message>
+    <message>
+        <source>Scale Groups</source>
+        <translation>Mettre les groupes à l&apos;échelle</translation>
+    </message>
+    <message>
+        <source>Screw Diameter</source>
+        <translation>Diamètre de la vis</translation>
+    </message>
+    <message>
+        <source>Seam</source>
+        <translation>À la molette</translation>
+    </message>
+    <message>
+        <source>Second</source>
+        <translation>Second</translation>
+    </message>
+    <message>
+        <source>Section Diameter</source>
+        <translation>Diamètre de section</translation>
+    </message>
+    <message>
+        <source>Section Size</source>
+        <translation>Taille de la section</translation>
+    </message>
+    <message>
+        <source>Setback</source>
+        <translation>Recul</translation>
+    </message>
+    <message>
+        <source>Sharp Angle</source>
+        <translation>Angle vif</translation>
+    </message>
+    <message>
+        <source>Short Side</source>
+        <translation>Petit côté</translation>
+    </message>
+    <message>
+        <source>Sides</source>
+        <translation>Côtés</translation>
+    </message>
+    <message>
+        <source>Size</source>
+        <translation>Taille</translation>
+    </message>
+    <message>
+        <source>Slit Length</source>
+        <translation>Longueur des fentes</translation>
+    </message>
+    <message>
+        <source>Slit Width</source>
+        <translation>Largeur des fentes</translation>
+    </message>
+    <message>
+        <source>Slot</source>
+        <translation>Rainure</translation>
+    </message>
+    <message>
+        <source>Slot Length</source>
+        <translation>Longueur de l&apos;encoche</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Début</translation>
+    </message>
+    <message>
+        <source>Start Angle</source>
+        <translation>Angle de départ</translation>
+    </message>
+    <message>
+        <source>Start Offset</source>
+        <translation>Décalage de début</translation>
+    </message>
+    <message>
+        <source>Start Radius</source>
+        <translation>Rayon de début</translation>
+    </message>
+    <message>
+        <source>Starts</source>
+        <translation>Filets</translation>
+    </message>
+    <message>
+        <source>Tab Width</source>
+        <translation>Largeur d&apos;attache</translation>
+    </message>
+    <message>
+        <source>Tabs</source>
+        <translation>Languettes</translation>
+    </message>
+    <message>
+        <source>Tangency Weight</source>
+        <translation>Poids de tangence</translation>
+    </message>
+    <message>
+        <source>Taper Angle</source>
+        <translation>Angle de dépouille</translation>
+    </message>
+    <message>
+        <source>Teeth</source>
+        <translation>Dents</translation>
+    </message>
+    <message>
+        <source>Thickness</source>
+        <translation>Épaisseur</translation>
+    </message>
+    <message>
+        <source>Thickness 2</source>
+        <translation>Épaisseur 2</translation>
+    </message>
+    <message>
+        <source>Thickness Variation</source>
+        <translation>Variation d&apos;épaisseur</translation>
+    </message>
+    <message>
+        <source>Tip</source>
+        <translation>Pointe</translation>
+    </message>
+    <message>
+        <source>Tip Angle</source>
+        <translation>Angle de pointe</translation>
+    </message>
+    <message>
+        <source>Tolerance</source>
+        <translation>Tolérance</translation>
+    </message>
+    <message>
+        <source>Tool Diameter</source>
+        <translation>Diamètre de l&apos;outil</translation>
+    </message>
+    <message>
+        <source>Top Radius</source>
+        <translation>Rayon supérieur</translation>
+    </message>
+    <message>
+        <source>Transition Angle</source>
+        <translation>Angle de transition</translation>
+    </message>
+    <message>
+        <source>Triangles</source>
+        <translation>Triangles</translation>
+    </message>
+    <message>
+        <source>Twist Angle</source>
+        <translation>Angle de torsion</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valeur</translation>
+    </message>
+    <message>
+        <source>Web</source>
+        <translation>Paroi</translation>
+    </message>
+    <message>
+        <source>Weight</source>
+        <translation>Poids</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Largeur</translation>
+    </message>
+    <message>
+        <source>X</source>
+        <translation>X</translation>
+    </message>
+    <message>
+        <source>Y</source>
+        <translation>Y</translation>
+    </message>
+    <message>
+        <source>Z</source>
+        <translation>Z</translation>
+    </message>
+    <message>
+        <source>Conic Rho</source>
+        <translation>Rho de la conique</translation>
+    </message>
+    <message>
+        <source>Offset Distance</source>
+        <translation>Distance de décalage</translation>
+    </message>
+    <message>
+        <source>Pattern Angle</source>
+        <translation>Angle du réseau</translation>
+    </message>
+    <message>
+        <source>Pattern Radial Spacing</source>
+        <translation>Espacement radial du réseau</translation>
+    </message>
+    <message>
+        <source>Pattern Spacing</source>
+        <translation>Espacement du réseau</translation>
+    </message>
+    <message>
+        <source>Pattern Spacing 1</source>
+        <translation>Espacement du réseau 1</translation>
+    </message>
+    <message>
+        <source>Pattern Spacing 2</source>
+        <translation>Espacement du réseau 2</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Texte</translation>
+    </message>
+    <message>
+        <source>%1 of Side 2</source>
+        <translation>%1 (côté 2)</translation>
     </message>
 </context>
 <context>
@@ -31218,8 +33667,55 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Déplacer %1</translation>
     </message>
     <message>
+        <source>Remove Set</source>
+        <translation>Retirer le jeu</translation>
+    </message>
+    <message>
+        <source>Remove the selection set %1?</source>
+        <translation>Retirer le jeu de sélection %1&#xa0;?</translation>
+    </message>
+    <message numerus="yes">
+        <source>Its %n item(s) will stay in the design.</source>
+        <translation>
+            <numerusform>Son %n élément reste dans la conception.</numerusform>
+            <numerusform>Ses %n éléments restent dans la conception.</numerusform>
+        </translation>
+    </message>
+    <message>
         <source>The items of this set have nothing in the browser.</source>
         <translation>Les éléments de ce jeu n&apos;ont rien dans le Navigateur.</translation>
+    </message>
+    <message>
+        <source>This parent is unavailable.</source>
+        <translation>Ce parent n&apos;est pas disponible.</translation>
+    </message>
+    <message>
+        <source>Cannot move there: %1</source>
+        <translation>Impossible de déplacer ici&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Move to Component</source>
+        <translation>Déplacer vers un composant</translation>
+    </message>
+    <message>
+        <source>What is dragged is in a rigid group with other components.</source>
+        <translation>Ce qui est glissé fait partie d&apos;un groupe rigide avec d&apos;autres composants.</translation>
+    </message>
+    <message>
+        <source>Move the rest of the rigid group with it (%1), or move only what is dragged.</source>
+        <translation>Déplacer aussi le reste du groupe rigide (%1), ou déplacer seulement ce qui est glissé.</translation>
+    </message>
+    <message>
+        <source>Move Together</source>
+        <translation>Déplacer ensemble</translation>
+    </message>
+    <message>
+        <source>Move Alone</source>
+        <translation>Déplacer seul</translation>
+    </message>
+    <message>
+        <source>Set All to Transparent</source>
+        <translation>Tout rendre transparent</translation>
     </message>
     <message>
         <source>%1 has nothing in the browser.</source>
@@ -31434,16 +33930,28 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Renommer le jeu de sélection</translation>
     </message>
     <message>
-        <source>Delete Selection Set</source>
-        <translation>Supprimer le jeu de sélection</translation>
-    </message>
-    <message>
         <source>Deactivate</source>
         <translation>Rendre inactif</translation>
     </message>
     <message>
         <source>Activate</source>
         <translation>Activer</translation>
+    </message>
+    <message>
+        <source>Collapse</source>
+        <translation>Réduire</translation>
+    </message>
+    <message>
+        <source>Expand</source>
+        <translation>Développer</translation>
+    </message>
+    <message>
+        <source>Detach from Source</source>
+        <translation>Détacher de la source</translation>
+    </message>
+    <message>
+        <source>Link to Source</source>
+        <translation>Lier à la source</translation>
     </message>
     <message>
         <source>Expand Group</source>
@@ -31640,6 +34148,26 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <source>Show Warning Again</source>
         <translation>Afficher de nouveau l&apos;avertissement</translation>
     </message>
+    <message>
+        <source>Color</source>
+        <translation>Couleur</translation>
+    </message>
+    <message>
+        <source>Color %1 (automatic)</source>
+        <translation>Couleur %1 (automatique)</translation>
+    </message>
+    <message>
+        <source>Color %1</source>
+        <translation>Couleur %1</translation>
+    </message>
+    <message>
+        <source>Reset</source>
+        <translation>Réinitialiser</translation>
+    </message>
+    <message>
+        <source>Back to the color the component has automatically</source>
+        <translation>Revenir à la couleur automatique du composant</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::BrowserPanel</name>
@@ -31789,8 +34317,16 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
         <translation>Masqué avec %1&#xa0;: cliquez pour l&apos;afficher</translation>
     </message>
     <message>
+        <source>Isolated component</source>
+        <translation>Composant isolé</translation>
+    </message>
+    <message>
         <source>Edit Options</source>
         <translation>Modifier les options</translation>
+    </message>
+    <message>
+        <source>Sketches: %1</source>
+        <translation>Esquisses&#xa0;: %1</translation>
     </message>
     <message>
         <source>%1 of %2, construction: click to pick it</source>
@@ -31864,6 +34400,14 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>bend deduction</source>
         <translation>déduction de pliage</translation>
+    </message>
+    <message>
+        <source>bend table</source>
+        <translation>table des plis</translation>
+    </message>
+    <message>
+        <source>unfold equation</source>
+        <translation>équation de dépliage</translation>
     </message>
     <message>
         <source>bend allowance</source>
@@ -31977,6 +34521,26 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Origin</source>
         <translation>Origine</translation>
+    </message>
+    <message>
+        <source>A selection set takes bodies, components, sketches, construction geometry, joints and features</source>
+        <translation>Un jeu de sélection accepte des corps, des composants, des esquisses, de la géométrie de construction, des liaisons et des fonctions</translation>
+    </message>
+    <message>
+        <source>The set has these items already</source>
+        <translation>Le jeu contient déjà ces éléments</translation>
+    </message>
+    <message>
+        <source>The origin of %1</source>
+        <translation>Origine de %1</translation>
+    </message>
+    <message>
+        <source>%1 of %2&apos;s origin</source>
+        <translation>%1 de l&apos;origine de %2</translation>
+    </message>
+    <message>
+        <source>%1 of the root&apos;s origin: activate %2 to pick it</source>
+        <translation>%1 de l&apos;origine du composant racine&#xa0;: activez %2 pour le désigner</translation>
     </message>
     <message>
         <source>Center of Mass</source>
@@ -32200,6 +34764,18 @@ Si elles restent ensemble, les composants reçoivent&#xa0;: %2</translation>
     <message>
         <source>Section Analysis</source>
         <translation>Analyse en coupe</translation>
+    </message>
+    <message>
+        <source>Hide the set&apos;s items</source>
+        <translation>Masquer les éléments du jeu</translation>
+    </message>
+    <message>
+        <source>Show the set&apos;s items</source>
+        <translation>Afficher les éléments du jeu</translation>
+    </message>
+    <message>
+        <source>Some of the set&apos;s items are hidden: click to show them</source>
+        <translation>Certains éléments du jeu sont masqués&#xa0;: cliquez pour les afficher</translation>
     </message>
 </context>
 <context>
@@ -44206,6 +46782,14 @@ Insère la conception enregistrée.</translation>
         <translation>&amp;Fenêtre</translation>
     </message>
     <message>
+        <source>Create Sketch at Face Center</source>
+        <translation>Créer une esquisse au centre de la face</translation>
+    </message>
+    <message>
+        <source>Starts a sketch on a selected planar face, its origin at the face&apos;s center</source>
+        <translation>Commence une esquisse sur une face plane sélectionnée, son origine au centre de la face</translation>
+    </message>
+    <message>
         <source>Cancel Sketch</source>
         <translation>Annuler l&apos;esquisse</translation>
     </message>
@@ -44500,6 +47084,14 @@ Insère la conception enregistrée.</translation>
         <translation>Rendre la distance non signée</translation>
     </message>
     <message>
+        <source>Make Diameter</source>
+        <translation>Convertir en diamètre</translation>
+    </message>
+    <message>
+        <source>Make Radius</source>
+        <translation>Convertir en rayon</translation>
+    </message>
+    <message>
         <source>Make Driven</source>
         <translation>Rendre pilotée</translation>
     </message>
@@ -44510,6 +47102,10 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Move %1 to User Parameters</source>
         <translation>Déplacer %1 vers les paramètres utilisateur</translation>
+    </message>
+    <message>
+        <source>Where Used…</source>
+        <translation>Cas d&apos;emploi…</translation>
     </message>
     <message>
         <source>Insert Point</source>
@@ -44570,6 +47166,10 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>&amp;Enable</source>
         <translation>&amp;Activer</translation>
+    </message>
+    <message>
+        <source>Create Sketch at Face Center: select one planar face first.</source>
+        <translation>Créer une esquisse au centre de la face&#xa0;: sélectionnez d&apos;abord une face plane.</translation>
     </message>
     <message>
         <source>Sketch: %1, %2, %3, %4; %5.</source>
@@ -45664,6 +48264,14 @@ Insère la conception enregistrée.</translation>
     <message>
         <source>Show All Origins</source>
         <translation>Afficher toutes les origines</translation>
+    </message>
+    <message>
+        <source>Show Bodies</source>
+        <translation>Afficher les corps</translation>
+    </message>
+    <message>
+        <source>Hide Bodies</source>
+        <translation>Masquer les corps</translation>
     </message>
     <message>
         <source>Print…</source>
@@ -47692,6 +50300,33 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
         <source>Shows the window over the whole screen without its frame, or back as it was</source>
         <translation>Affiche la fenêtre sur tout l&apos;écran sans son cadre, ou de nouveau comme elle était</translation>
     </message>
+    <message>
+        <source>Show Surrounding Bodies</source>
+        <translation>Afficher les corps environnants</translation>
+    </message>
+    <message>
+        <source>The hidden bodies around this body are hidden again.</source>
+        <translation>Les corps masqués autour de ce corps sont de nouveau masqués.</translation>
+    </message>
+    <message>
+        <source>Could not show the surrounding bodies: the body is no longer in the design.</source>
+        <translation>Impossible d&apos;afficher les corps environnants&#xa0;: le corps n&apos;est plus dans la conception.</translation>
+    </message>
+    <message>
+        <source>Could not show the surrounding bodies: the distances to the bodies near this one could not be measured.</source>
+        <translation>Impossible d&apos;afficher les corps environnants&#xa0;: les distances aux corps proches de celui-ci n&apos;ont pas pu être mesurées.</translation>
+    </message>
+    <message>
+        <source>No hidden bodies lie within 1 mm of this body.</source>
+        <translation>Aucun corps masqué ne se trouve à moins de 1 mm de ce corps.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Showing %n hidden body(ies) within 1 mm of this body.</source>
+        <translation>
+            <numerusform>Affichage de %n corps masqué à moins de 1 mm de ce corps.</numerusform>
+            <numerusform>Affichage de %n corps masqués à moins de 1 mm de ce corps.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -48146,6 +50781,10 @@ Supprimer malgré tout&#xa0;? Ces modifications seront perdues.</translation>
     <message>
         <source>Coefficient of thermal expansion</source>
         <translation>Coefficient de dilatation thermique</translation>
+    </message>
+    <message>
+        <source>Thermal conductivity</source>
+        <translation>Conductivité thermique</translation>
     </message>
     <message>
         <source>Extruder temperature</source>
@@ -48811,6 +51450,18 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>Orbit center:</source>
         <translation>Centre d&apos;orbite&#xa0;:</translation>
+    </message>
+    <message>
+        <source>°/s</source>
+        <translation>°/s</translation>
+    </message>
+    <message>
+        <source>How fast View › Turntable turns the 3D view, in degrees a second</source>
+        <translation>Vitesse à laquelle Affichage › Vue tournante fait tourner la vue 3D, en degrés par seconde</translation>
+    </message>
+    <message>
+        <source>Turntable speed:</source>
+        <translation>Vitesse de la vue tournante&#xa0;:</translation>
     </message>
     <message>
         <source>Arrow key step:</source>
@@ -49625,6 +52276,10 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Nommer cette valeur (nom = valeur)</translation>
     </message>
     <message>
+        <source>Where Used…</source>
+        <translation>Cas d&apos;emploi…</translation>
+    </message>
+    <message>
         <source>Edit Formula (fx). Type part of a name to see the parameters.</source>
         <translation>Modifier la formule (fx). Saisissez une partie d&apos;un nom pour voir les paramètres.</translation>
     </message>
@@ -49818,6 +52473,10 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Nombre pour un nombre sans unité&#xa0;; Texte pour un texte</translation>
     </message>
     <message>
+        <source>Where Used…</source>
+        <translation>Cas d&apos;emploi…</translation>
+    </message>
+    <message>
         <source>Edit Parameter Group %1</source>
         <translation>Modifier le groupe de paramètres %1</translation>
     </message>
@@ -49929,6 +52588,42 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Nouveau paramètre</translation>
     </message>
     <message>
+        <source>Add User Parameter</source>
+        <translation>Ajouter un paramètre utilisateur</translation>
+    </message>
+    <message>
+        <source>Grouping</source>
+        <translation>Regroupement</translation>
+    </message>
+    <message>
+        <source>No grouping</source>
+        <translation>Aucun regroupement</translation>
+    </message>
+    <message>
+        <source>Group by model location</source>
+        <translation>Regrouper par emplacement dans le modèle</translation>
+    </message>
+    <message>
+        <source>Group by parameter name</source>
+        <translation>Regrouper par nom de paramètre</translation>
+    </message>
+    <message>
+        <source>Group the parameters by the places that use them, or list each one&apos;s uses</source>
+        <translation>Regrouper les paramètres par les endroits qui les utilisent, ou lister les utilisations de chacun</translation>
+    </message>
+    <message>
+        <source>Parameters grouped</source>
+        <translation>Paramètres regroupés</translation>
+    </message>
+    <message>
+        <source>User parameters</source>
+        <translation>Paramètres utilisateur</translation>
+    </message>
+    <message>
+        <source>All parameters</source>
+        <translation>Tous les paramètres</translation>
+    </message>
+    <message>
         <source>Delete a user parameter (when nothing uses it)</source>
         <translation>Supprimer un paramètre utilisateur (lorsque rien ne l&apos;utilise)</translation>
     </message>
@@ -50017,6 +52712,30 @@ Cliquez pour voir les messages de cette session.</translation>
         <translation>Nouveau paramètre %1&#xa0;: %2</translation>
     </message>
     <message>
+        <source>Only limited was turned off to show the row for the new parameter.</source>
+        <translation>Limités uniquement a été désactivé pour afficher la ligne du nouveau paramètre.</translation>
+    </message>
+    <message>
+        <source>The search and Only limited were cleared to show the row for the new parameter.</source>
+        <translation>La recherche et Limités uniquement ont été effacés pour afficher la ligne du nouveau paramètre.</translation>
+    </message>
+    <message>
+        <source>The search was cleared to show the row for the new parameter.</source>
+        <translation>La recherche a été effacée pour afficher la ligne du nouveau paramètre.</translation>
+    </message>
+    <message>
+        <source>Clear the search and Only limited, and type a new user parameter</source>
+        <translation>Effacer la recherche et Limités uniquement, et saisir un nouveau paramètre utilisateur</translation>
+    </message>
+    <message>
+        <source>Type a new user parameter in the empty row of User Parameters</source>
+        <translation>Saisir un nouveau paramètre utilisateur dans la ligne vide des paramètres utilisateur</translation>
+    </message>
+    <message>
+        <source>Delete Parameters</source>
+        <translation>Supprimer les paramètres</translation>
+    </message>
+    <message>
         <source>Export Parameters to CSV</source>
         <translation>Exporter les paramètres vers un CSV</translation>
     </message>
@@ -50070,6 +52789,54 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>%1: will be refused: %2</source>
         <translation>%1&#xa0;: la valeur sera refusée&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Group the user parameters alone, or all parameters</source>
+        <translation>Regrouper les seuls paramètres utilisateur, ou tous les paramètres</translation>
+    </message>
+    <message>
+        <source>Choose a grouping to group the user parameters or all parameters</source>
+        <translation>Choisissez un regroupement pour regrouper les paramètres utilisateur ou tous les paramètres</translation>
+    </message>
+    <message>
+        <source>Choose No grouping to make and see groups of user parameters</source>
+        <translation>Choisissez Aucun regroupement pour créer et voir des groupes de paramètres utilisateur</translation>
+    </message>
+    <message>
+        <source>Nothing in the design uses %1</source>
+        <translation>Rien dans la conception n&apos;utilise %1</translation>
+    </message>
+    <message>
+        <source>Right-click a name to find it in the browser or the timeline</source>
+        <translation>Un clic droit sur un nom le recherche dans le Navigateur ou la chronologie</translation>
+    </message>
+    <message>
+        <source>Used in another parameter&apos;s formula</source>
+        <translation>Utilisé dans la formule d&apos;un autre paramètre</translation>
+    </message>
+    <message>
+        <source>Used outside the model&apos;s sketches and features</source>
+        <translation>Utilisé hors des esquisses et des fonctions du modèle</translation>
+    </message>
+    <message>
+        <source>Nothing in the design uses these parameters</source>
+        <translation>Rien dans la conception n&apos;utilise ces paramètres</translation>
+    </message>
+    <message>
+        <source>Find in Browser</source>
+        <translation>Rechercher dans le Navigateur</translation>
+    </message>
+    <message>
+        <source>Find in Timeline</source>
+        <translation>Rechercher dans la chronologie</translation>
+    </message>
+    <message>
+        <source>Not Used</source>
+        <translation>Non utilisés</translation>
+    </message>
+    <message>
+        <source>No uses</source>
+        <translation>Aucune utilisation</translation>
     </message>
 </context>
 <context>
@@ -50465,6 +53232,46 @@ Cliquez pour voir les messages de cette session.</translation>
     <message>
         <source>The %1 image from Poly Haven is damaged (its checksum differs).</source>
         <translation>L&apos;image de type %1 de Poly Haven est endommagée (sa somme de contrôle diffère).</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PreferenceLinks</name>
+    <message>
+        <source>A new extrusion starts with it; an edit keeps its own.</source>
+        <translation>Une nouvelle extrusion commence avec cette valeur&#xa0;; une modification garde la sienne.</translation>
+    </message>
+    <message>
+        <source>A new feature&apos;s distance starts with it unless it is Off; an edit keeps its own.</source>
+        <translation>La distance d&apos;une nouvelle fonction commence avec cette valeur sauf si elle est Désactivé&#xa0;; une modification garde la sienne.</translation>
+    </message>
+    <message>
+        <source>Each sketch opens with it; the box here changes the open sketch only.</source>
+        <translation>Chaque esquisse s&apos;ouvre avec cette valeur&#xa0;; la case ici ne change que l&apos;esquisse ouverte.</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Paramètres</translation>
+    </message>
+    <message>
+        <source>Preferences</source>
+        <translation>Préférences</translation>
+    </message>
+    <message>
+        <source>%1 › %2 › %3</source>
+        <extracomment>A setting&apos;s place: the window, its page and the setting (&quot;Preferences › General › Extrude starts with&quot;).</extracomment>
+        <translation>%1 › %2 › %3</translation>
+    </message>
+    <message>
+        <source>Starting value: %1</source>
+        <translation>Valeur de départ&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Current and starting value: %1</source>
+        <translation>Valeur actuelle et de départ&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Opens the setting.</source>
+        <translation>Ouvre le réglage.</translation>
     </message>
 </context>
 <context>
@@ -53520,8 +56327,28 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Remplacer dans&#xa0;:</translation>
     </message>
     <message>
+        <source>&amp;Use the replacement&apos;s name</source>
+        <translation>&amp;Utiliser le nom du remplaçant</translation>
+    </message>
+    <message>
+        <source>Off: the replacement keeps the name %1</source>
+        <translation>Désactivé&#xa0;: le remplaçant garde le nom %1</translation>
+    </message>
+    <message>
+        <source>Name:</source>
+        <translation>Nom :</translation>
+    </message>
+    <message>
         <source>Choose the design file, the library part or the component to put in its place.</source>
         <translation>Choisissez le fichier de conception, le composant de bibliothèque ou le composant à mettre à sa place.</translation>
+    </message>
+    <message>
+        <source>&amp;Use the replacement&apos;s name: %1</source>
+        <translation>&amp;Utiliser le nom du remplaçant&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>%1, kept from the replaced component</source>
+        <translation>%1, repris du composant remplacé</translation>
     </message>
     <message>
         <source>The replacement cannot be previewed now.</source>
@@ -53969,6 +56796,10 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
     <message>
         <source>Show %1 group</source>
         <translation>Afficher le groupe %1</translation>
+    </message>
+    <message>
+        <source>Show %1 button</source>
+        <translation>Afficher le bouton %1</translation>
     </message>
     <message>
         <source>%1; its arrow opens %2</source>
@@ -57824,6 +60655,18 @@ Ce qui n&apos;est pas envoyé dans un délai de %n secondes le sera à la procha
         <translation>Taille&#xa0;:</translation>
     </message>
     <message>
+        <source>Makes the names on the orientation cube&apos;s faces taller, not wider; Size sets the cube&apos;s size</source>
+        <translation>Rend les noms des faces du cube d&apos;orientation plus hauts, pas plus larges&#xa0;; Taille règle la taille du cube</translation>
+    </message>
+    <message>
+        <source>Moves Command Search left and the orientation cube up beside the tabs when the tab row has room</source>
+        <translation>Déplace la Recherche de commandes à gauche et le cube d&apos;orientation en haut à côté des onglets quand la rangée d&apos;onglets a la place</translation>
+    </message>
+    <message>
+        <source>Only the Floating layout moves Command Search and the orientation cube; this layout keeps them</source>
+        <translation>Seule la disposition Flottante déplace la Recherche de commandes et le cube d&apos;orientation&#xa0;; cette disposition les garde en place</translation>
+    </message>
+    <message>
         <source>C&amp;amera:</source>
         <translation>C&amp;améra&#xa0;:</translation>
     </message>
@@ -58195,12 +61038,148 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>L&apos;e&amp;xtrusion commence par&#xa0;:</translation>
     </message>
     <message>
+        <source>Off</source>
+        <translation>Désactivé</translation>
+    </message>
+    <message>
+        <source>The distance new extrusions, chamfers and offsets start with; Off keeps each command&apos;s own</source>
+        <translation>La distance initiale des nouvelles extrusions, chanfreins et décalages&#xa0;; Désactivé&#xa0;: celle de chaque commande</translation>
+    </message>
+    <message>
+        <source>Default &amp;distance:</source>
+        <translation>&amp;Distance par défaut&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Off (0): each command starts with its own distance. Editing a feature and Repeat keep their values.</source>
+        <translation>Désactivé (0)&#xa0;: chaque commande commence avec sa propre distance. La modification d&apos;une fonction et Répéter conservent leurs valeurs.</translation>
+    </message>
+    <message>
+        <source>&amp;Click adds to the selection in the 3D view</source>
+        <translation>Un &amp;clic ajoute à la sélection dans la vue 3D</translation>
+    </message>
+    <message>
+        <source>Outside sketches, a click adds to the selection or removes from it; Esc or empty space clears it</source>
+        <translation>Hors des esquisses, un clic ajoute à la sélection ou en retire&#xa0;; Esc ou un clic dans le vide l&apos;efface</translation>
+    </message>
+    <message>
+        <source>Show sketch &amp;buttons on feature rows</source>
+        <translation>Afficher les &amp;boutons d&apos;esquisse sur les lignes des fonctions</translation>
+    </message>
+    <message>
+        <source>A button for each sketch a feature uses, on the feature&apos;s row, opens the sketch</source>
+        <translation>Un bouton pour chaque esquisse qu&apos;une fonction utilise, sur la ligne de la fonction, ouvre l&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>Double-click</source>
+        <translation>Double-clic</translation>
+    </message>
+    <message>
+        <source>Single click</source>
+        <translation>Simple clic</translation>
+    </message>
+    <message>
+        <source>The click on a sketch button that opens its sketch</source>
+        <translation>Le clic sur un bouton d&apos;esquisse qui ouvre son esquisse</translation>
+    </message>
+    <message>
+        <source>&amp;Open a sketch from its button with:</source>
+        <translation>&amp;Ouvrir une esquisse depuis son bouton par&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Hide pla&amp;nes while sketching</source>
+        <translation>Masquer les &amp;plans pendant l&apos;esquisse</translation>
+    </message>
+    <message>
+        <source>A sketch being edited hides the origin and construction planes; axes and points stay</source>
+        <translation>Une esquisse en cours de modification masque les plans de l&apos;origine et de construction&#xa0;; les axes et les points restent</translation>
+    </message>
+    <message>
         <source>&amp;Hide a sketch when a feature uses it</source>
         <translation>&amp;Masquer une esquisse lorsqu&apos;une fonction l&apos;utilise</translation>
     </message>
     <message>
         <source>A shown sketch hides when a feature such as Extrude first uses it</source>
         <translation>Une esquisse affichée est masquée lorsqu&apos;une fonction telle qu&apos;Extrusion l&apos;utilise pour la première fois</translation>
+    </message>
+    <message>
+        <source>Apply &amp;Fit on sketch edit</source>
+        <translation>&amp;Ajuster lors de la modification d&apos;une esquisse</translation>
+    </message>
+    <message>
+        <source>Edit Sketch frames the sketch as Fit does, zoomed by Fit zoom</source>
+        <translation>Modifier l&apos;esquisse cadre l&apos;esquisse comme Ajuster, avec le zoom d&apos;Ajuster</translation>
+    </message>
+    <message>
+        <source>100 % is Fit&apos;s view; less shows more around the sketch, more zooms in</source>
+        <translation>100&#xa0;% est la vue d&apos;Ajuster&#xa0;; moins montre davantage autour de l&apos;esquisse, plus agrandit</translation>
+    </message>
+    <message>
+        <source>Fit &amp;zoom:</source>
+        <translation>&amp;Zoom d&apos;Ajuster&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Auto: diameter for circles, radius for arcs</source>
+        <translation>Auto&#xa0;: diamètre pour les cercles, rayon pour les arcs</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>Rayon</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Diamètre</translation>
+    </message>
+    <message>
+        <source>What a new dimension of a circle or arc picked by itself measures; one placement can differ</source>
+        <translation>Ce que mesure une nouvelle cote d&apos;un cercle ou d&apos;un arc sélectionné seul&#xa0;; un placement peut différer</translation>
+    </message>
+    <message>
+        <source>Circle and arc &amp;dimensions:</source>
+        <translation>&amp;Cotes des cercles et des arcs&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Custom style for fully &amp;constrained curves</source>
+        <translation>Style personnalisé pour les courbes entièrement &amp;contraintes</translation>
+    </message>
+    <message>
+        <source>Fully constrained curves take the color and line width below instead of the automatic look</source>
+        <translation>Les courbes entièrement contraintes prennent la couleur et la largeur de ligne ci-dessous au lieu de l&apos;aspect automatique</translation>
+    </message>
+    <message>
+        <source>The color of fully constrained sketch curves in the view</source>
+        <translation>La couleur des courbes d&apos;esquisse entièrement contraintes dans la vue</translation>
+    </message>
+    <message>
+        <source>How wide fully constrained curves are drawn; Thin is as wide as other curves</source>
+        <translation>Largeur des courbes entièrement contraintes, Fin étant aussi large que les autres courbes</translation>
+    </message>
+    <message>
+        <source>Constrained curve c&amp;olor:</source>
+        <translation>C&amp;ouleur des courbes contraintes&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Constrained line &amp;width:</source>
+        <translation>&amp;Largeur des lignes contraintes&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Constrained Curve Color</source>
+        <translation>Couleur des courbes contraintes</translation>
+    </message>
+    <message>
+        <source>How see-through Fade Bodies makes the bodies while you sketch</source>
+        <translation>À quel point Estomper les corps rend les corps transparents pendant que vous esquissez</translation>
+    </message>
+    <message>
+        <source>Fade &amp;bodies:</source>
+        <translation>Estomper les &amp;corps&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Show &amp;viewport size</source>
+        <translation>Afficher la taille de la &amp;vue</translation>
+    </message>
+    <message>
+        <source>The 2D sketch editor shows the width and height that the view spans</source>
+        <translation>L&apos;éditeur d&apos;esquisse 2D affiche la largeur et la hauteur couvertes par la vue</translation>
     </message>
     <message>
         <source>Folders searched for missing files</source>
@@ -58231,24 +61210,68 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>La taille du cube d&apos;orientation, avec ses flèches et son bouton Accueil</translation>
     </message>
     <message>
-        <source>The height of the names on the orientation cube&apos;s faces; their width stays</source>
-        <translation>La hauteur des noms sur les faces du cube d&apos;orientation ; leur largeur reste la même</translation>
-    </message>
-    <message>
         <source>Label height:</source>
-        <translation>Hauteur des noms :</translation>
+        <translation>Hauteur des noms&#xa0;:</translation>
     </message>
     <message>
         <source>Compact view</source>
         <translation>Vue compacte</translation>
     </message>
     <message>
-        <source>Moves the command search left and the orientation cube up beside the tabs</source>
-        <translation>Déplace la recherche de commandes à gauche et le cube d&apos;orientation vers le haut, à côté des onglets</translation>
-    </message>
-    <message>
         <source>Conv&amp;ergence</source>
         <translation>Co&amp;nvergence</translation>
+    </message>
+    <message>
+        <source>The color of the faces, edges and sketch curves under the pointer in the view</source>
+        <translation>La couleur des faces, arêtes et courbes d&apos;esquisse sous le pointeur dans la vue</translation>
+    </message>
+    <message>
+        <source>Hover Color</source>
+        <translation>Couleur sous le pointeur</translation>
+    </message>
+    <message>
+        <source>Hover color:</source>
+        <translation>Couleur sous le pointeur&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Wide Dashes</source>
+        <translation>Tirets espacés</translation>
+    </message>
+    <message>
+        <source>Normal Dashes</source>
+        <translation>Tirets normaux</translation>
+    </message>
+    <message>
+        <source>Close Dashes</source>
+        <translation>Tirets serrés</translation>
+    </message>
+    <message>
+        <source>Solid Line</source>
+        <translation>Trait continu</translation>
+    </message>
+    <message>
+        <source>Dashes and gaps 15% longer than Normal Dashes</source>
+        <translation>Tirets et espaces 15 % plus longs que les tirets normaux</translation>
+    </message>
+    <message>
+        <source>The usual dashes</source>
+        <translation>Les tirets habituels</translation>
+    </message>
+    <message>
+        <source>Dashes and gaps 15% shorter than Normal Dashes</source>
+        <translation>Tirets et espaces 15 % plus courts que les tirets normaux</translation>
+    </message>
+    <message>
+        <source>A continuous line in a color of its own</source>
+        <translation>Une ligne continue d&apos;une couleur propre</translation>
+    </message>
+    <message>
+        <source>How the hidden-edge display styles draw the edges behind faces</source>
+        <translation>Comment les styles d&apos;affichage à arêtes cachées dessinent les arêtes derrière les faces</translation>
+    </message>
+    <message>
+        <source>Hidden edge style:</source>
+        <translation>Style des arêtes cachées&#xa0;:</translation>
     </message>
     <message>
         <source>Strip</source>
@@ -58359,12 +61382,92 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Teinte la ligne du composant actif dans le Navigateur avec sa couleur de composant</translation>
     </message>
     <message>
+        <source>Default</source>
+        <translation>Par défaut</translation>
+    </message>
+    <message>
+        <source>Deuteranopia</source>
+        <translation>Deutéranopie</translation>
+    </message>
+    <message>
+        <source>Protanopia</source>
+        <translation>Protanopie</translation>
+    </message>
+    <message>
+        <source>Tritanopia</source>
+        <translation>Tritanopie</translation>
+    </message>
+    <message>
+        <source>Monochrome</source>
+        <translation>Monochrome</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Personnalisée</translation>
+    </message>
+    <message>
+        <source>The colors components have always had</source>
+        <translation>Les couleurs qu&apos;ont toujours eues les composants</translation>
+    </message>
+    <message>
+        <source>Told apart with little or no green sensitivity, the most common</source>
+        <translation>Distinguées avec une sensibilité au vert faible ou nulle, le cas le plus fréquent</translation>
+    </message>
+    <message>
+        <source>Told apart with little or no red sensitivity</source>
+        <translation>Distinguées avec une sensibilité au rouge faible ou nulle</translation>
+    </message>
+    <message>
+        <source>Told apart with little or no blue sensitivity</source>
+        <translation>Distinguées avec une sensibilité au bleu faible ou nulle</translation>
+    </message>
+    <message>
+        <source>Told apart by lightness alone</source>
+        <translation>Distinguées par la seule luminosité</translation>
+    </message>
+    <message>
+        <source>Eight colors of your own: click a swatch to change it</source>
+        <translation>Huit couleurs de votre choix&#xa0;: cliquez sur un échantillon pour le modifier</translation>
+    </message>
+    <message>
+        <source>The colors of the components in the Browser, the timeline and the view</source>
+        <translation>Les couleurs des composants dans le Navigateur, la chronologie et la vue</translation>
+    </message>
+    <message>
+        <source>Component colors:</source>
+        <translation>Couleurs des composants&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Component color %1: click to choose another (the palette becomes Custom)</source>
+        <translation>Couleur de composant %1&#xa0;: cliquez pour en choisir une autre (la palette devient Personnalisée)</translation>
+    </message>
+    <message>
+        <source>How see-through the bodies and components marked Transparent are drawn</source>
+        <translation>Degré de transparence avec lequel les corps et composants marqués Transparent sont dessinés</translation>
+    </message>
+    <message>
+        <source>Default transparency:</source>
+        <translation>Transparence par défaut&#xa0;:</translation>
+    </message>
+    <message>
+        <source>Component Color %1</source>
+        <translation>Couleur de composant %1</translation>
+    </message>
+    <message>
         <source>Show the na&amp;vigation bar</source>
         <translation>Afficher la barre de na&amp;vigation</translation>
     </message>
     <message>
         <source>Look At, Fit, Visual Style, Layout Grid and Snap to Grid at the bottom of the view</source>
         <translation>Regarder, Ajuster, Style visuel, Grille de disposition et Accrocher à la grille en bas de la vue</translation>
+    </message>
+    <message>
+        <source>High-contrast pointer</source>
+        <translation>Pointeur à contraste élevé</translation>
+    </message>
+    <message>
+        <source>Draws the 3D view&apos;s pointer with a dark outline, a white edge and a blue fill</source>
+        <translation>Dessine le pointeur de la vue 3D avec un contour sombre, un bord blanc et un remplissage bleu</translation>
     </message>
     <message>
         <source>Al&amp;ways show corners in drawings</source>
@@ -58545,6 +61648,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The %1 layout takes effect when MitCad starts again. Restart now?</source>
         <translation>La disposition %1 prend effet au prochain démarrage de MitCad. Redémarrer maintenant&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Turns the view about the design&apos;s Z axis until you click again or move the view</source>
+        <translation>Fait tourner la vue autour de l&apos;axe Z de la conception jusqu&apos;à un nouveau clic ou un déplacement de la vue</translation>
     </message>
     <message>
         <source>&amp;Rows at most:</source>
@@ -58883,6 +61990,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Les groupes cochés remplacent les réglages des mêmes groupes sur cet ordinateur&#xa0;: ceux absents du fichier reviennent à leurs valeurs par défaut. Les autres restent tels quels.</translation>
     </message>
     <message>
+        <source>%1 also places the Docked layout&apos;s panels at their sides, shown or hidden as in the file, when MitCad starts again. A panel that floated there is docked here.</source>
+        <translation>%1 place aussi les panneaux de la disposition Ancrée sur leurs côtés, affichés ou masqués comme dans le fichier, au prochain démarrage de MitCad. Un panneau flottant là-bas est ancré ici.</translation>
+    </message>
+    <message>
+        <source>%1: the file has no arrangement of the Docked layout&apos;s panels, so this computer&apos;s stays as it is.</source>
+        <translation>%1&#xa0;: le fichier ne contient aucun agencement des panneaux de la disposition Ancrée, celui de cet ordinateur reste donc tel quel.</translation>
+    </message>
+    <message>
         <source>Not on this computer, so skipped and not written:</source>
         <translation>Absents de cet ordinateur, donc ignorés et non écrits&#xa0;:</translation>
     </message>
@@ -58913,6 +62028,105 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Could not export the turntable: the selection has no axis.</source>
         <translation>Impossible d&apos;exporter la vue tournante&#xa0;: la sélection n&apos;a pas d&apos;axe.</translation>
+    </message>
+    <message>
+        <source>The view cannot turn until it is shown.</source>
+        <translation>La vue ne peut pas tourner tant qu&apos;elle n&apos;est pas affichée.</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::WhereUsedDialog</name>
+    <message>
+        <source>User Parameters</source>
+        <translation>Paramètres utilisateur</translation>
+    </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 dans %2</translation>
+    </message>
+    <message>
+        <source>%1 (suppressed)</source>
+        <translation>%1 (désactivé)</translation>
+    </message>
+    <message>
+        <source>%1 dimension %2</source>
+        <translation>Cote %1 %2</translation>
+    </message>
+    <message>
+        <source>%1 dimension</source>
+        <translation>Cote %1</translation>
+    </message>
+    <message>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
+    </message>
+    <message>
+        <source>Formula of %1</source>
+        <translation>Formule de %1</translation>
+    </message>
+    <message>
+        <source>Directly</source>
+        <translation>Directement</translation>
+    </message>
+    <message>
+        <source>Through %1</source>
+        <translation>Via %1</translation>
+    </message>
+    <message>
+        <source>Where Used</source>
+        <translation>Cas d&apos;emploi</translation>
+    </message>
+    <message>
+        <source>Parameter</source>
+        <translation>Paramètre</translation>
+    </message>
+    <message>
+        <source>The parameter whose uses are listed</source>
+        <translation>Le paramètre dont les utilisations sont listées</translation>
+    </message>
+    <message>
+        <source>Uses</source>
+        <translation>Utilisations</translation>
+    </message>
+    <message>
+        <source>Owner</source>
+        <translation>Propriétaire</translation>
+    </message>
+    <message>
+        <source>Use</source>
+        <translation>Utilisation</translation>
+    </message>
+    <message>
+        <source>Value</source>
+        <translation>Valeur</translation>
+    </message>
+    <message>
+        <source>Reached</source>
+        <translation>Lien</translation>
+    </message>
+    <message>
+        <source>Could not list the uses while the design is computing. Try again when it is done.</source>
+        <translation>Impossible de lister les utilisations pendant le calcul de la conception. Réessayez lorsqu&apos;il est terminé.</translation>
+    </message>
+    <message>
+        <source>Could not list the uses of %1: %2</source>
+        <translation>Impossible de lister les utilisations de %1&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>User parameter %1 = %2</source>
+        <translation>Paramètre utilisateur %1 = %2</translation>
+    </message>
+    <message>
+        <source>Measured value %1 of a driven dimension</source>
+        <translation>Valeur mesurée %1 d&apos;une cote pilotée</translation>
+    </message>
+    <message>
+        <source>Model parameter %1 = %2</source>
+        <translation>Paramètre du modèle %1 = %2</translation>
+    </message>
+    <message>
+        <source>Nothing in this design uses %1.</source>
+        <translation>Rien dans cette conception n&apos;utilise %1.</translation>
     </message>
 </context>
 <context>
@@ -59244,6 +62458,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>%1 n&apos;a pas pu poursuivre la conversation précédente&#xa0;; une nouvelle a commencé avec les messages précédents comme contexte.</translation>
     </message>
     <message>
+        <source>This design is a copy of another one. Its conversation was copied, and the agent starts a new session for this copy.</source>
+        <translation>Cette conception est une copie d&apos;une autre. Sa conversation a été copiée, et l&apos;agent démarre une nouvelle session pour cette copie.</translation>
+    </message>
+    <message>
+        <source>This design was moved or renamed outside MitCad. Its conversation came with it.</source>
+        <translation>Cette conception a été déplacée ou renommée en dehors de MitCad. Sa conversation l&apos;a suivie.</translation>
+    </message>
+    <message>
+        <source>An earlier conversation may belong to this design, but its former place cannot be checked or more than one conversation fits. Nothing was moved. To see them and attach one, choose Attach Conversation… in the … menu.</source>
+        <translation>Une conversation précédente appartient peut-être à cette conception, mais son ancien emplacement ne peut pas être vérifié ou plusieurs conversations correspondent. Rien n&apos;a été déplacé. Pour les voir et en rattacher une, choisissez Rattacher une conversation… dans le menu «&#xa0;…&#xa0;».</translation>
+    </message>
+    <message>
         <source>%1 is off: check it under Outgoing connections in the assistant menu.</source>
         <translation>%1 est désactivé&#xa0;: cochez-le sous Connexions sortantes dans le menu de l&apos;assistant.</translation>
     </message>
@@ -59317,6 +62543,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Clear History of This Design</source>
         <translation>Effacer l&apos;historique de cette conception</translation>
+    </message>
+    <message>
+        <source>Attach Conversation…</source>
+        <translation>Rattacher une conversation…</translation>
     </message>
     <message>
         <source>Chat Preferences…</source>
@@ -59493,6 +62723,88 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>%1 cannot use this account: %2</source>
         <translation>%1 ne peut pas utiliser ce compte&#xa0;: %2</translation>
+    </message>
+    <message>
+        <source>Its design is no longer at %1.</source>
+        <translation>Sa conception ne se trouve plus à l&apos;emplacement %1.</translation>
+    </message>
+    <message>
+        <source>Its design was at %1, a place that cannot be checked now.</source>
+        <translation>Sa conception se trouvait à l&apos;emplacement %1, qui ne peut pas être vérifié pour l&apos;instant.</translation>
+    </message>
+    <message>
+        <source>Its design was at %1, where another file is now.</source>
+        <translation>Sa conception se trouvait à l&apos;emplacement %1, où se trouve maintenant un autre fichier.</translation>
+    </message>
+    <message>
+        <source>Kept for this design under another path.</source>
+        <translation>Conservée pour cette conception sous un autre chemin.</translation>
+    </message>
+    <message>
+        <source>Set aside by an earlier attach.</source>
+        <translation>Mise de côté par un rattachement précédent.</translation>
+    </message>
+    <message>
+        <source>Set aside from %1 by an earlier attach.</source>
+        <translation>Mise de côté depuis %1 par un rattachement précédent.</translation>
+    </message>
+    <message>
+        <source>Kept by an earlier MitCad, which did not record its design&apos;s place.</source>
+        <translation>Conservée par une version antérieure de MitCad, qui n&apos;enregistrait pas l&apos;emplacement de sa conception.</translation>
+    </message>
+    <message>
+        <source>Attach Conversation</source>
+        <translation>Rattacher une conversation</translation>
+    </message>
+    <message>
+        <source>No other conversations are kept on this computer.</source>
+        <translation>Aucune autre conversation n&apos;est conservée sur cet ordinateur.</translation>
+    </message>
+    <message>
+        <source>Conversations kept on this computer whose design is not in its recorded place. The one you attach becomes the conversation of this design.</source>
+        <translation>Conversations conservées sur cet ordinateur dont la conception n&apos;est pas à l&apos;emplacement enregistré. Celle que vous rattachez devient la conversation de cette conception.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n message(s), last %1</source>
+        <translation>
+            <numerusform>%n message, dernier le %1</numerusform>
+            <numerusform>%n messages, dernier le %1</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>May be this design&apos;s · %1</source>
+        <translation>Peut-être celle de cette conception · %1</translation>
+    </message>
+    <message>
+        <source>&amp;Attach</source>
+        <translation>&amp;Rattacher</translation>
+    </message>
+    <message>
+        <source>From %1 to %2</source>
+        <translation>De %1 à %2</translation>
+    </message>
+    <message>
+        <source>You: %1</source>
+        <translation>Vous&#xa0;: %1</translation>
+    </message>
+    <message>
+        <source>Agent: %1</source>
+        <translation>Agent&#xa0;: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more message(s).</source>
+        <translation>
+            <numerusform>%n autre message.</numerusform>
+            <numerusform>%n autres messages.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>This design already has a conversation. It is set aside as a detached conversation, which Attach Conversation… lists, and the chosen one is shown instead. Attach it?</source>
+        <translation>Cette conception a déjà une conversation. Elle est mise de côté comme conversation détachée, que Rattacher une conversation… liste, et celle choisie s&apos;affiche à la place. Rattacher la conversation choisie&#xa0;?</translation>
+    </message>
+    <message>
+        <source>Could not attach the conversation: its file in MitCad&apos;s chat folder could not be moved.</source>
+        <translation>Impossible de rattacher la conversation&#xa0;: son fichier dans le dossier des conversations de MitCad n&apos;a pas pu être déplacé.</translation>
     </message>
     <message>
         <source>How to fix</source>
@@ -59873,10 +63185,6 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Liste de débit</translation>
     </message>
     <message>
-        <source>Sheet Metal</source>
-        <translation>Tôlerie</translation>
-    </message>
-    <message>
         <source>Welds</source>
         <translation>Soudures</translation>
     </message>
@@ -59953,20 +63261,16 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>&amp;Vue&#xa0;:</translation>
     </message>
     <message>
-        <source>Lists only the components of the kind chosen, such as sheet metal or library parts</source>
-        <translation>Liste uniquement les composants du type choisi, comme la tôlerie ou les composants de bibliothèque</translation>
-    </message>
-    <message>
         <source>All kinds</source>
         <translation>Tous les types</translation>
     </message>
     <message>
-        <source>Sheet metal</source>
-        <translation>Tôlerie</translation>
-    </message>
-    <message>
         <source>Build profile</source>
         <translation>Profilé de construction</translation>
+    </message>
+    <message>
+        <source>Sheet part</source>
+        <translation>Pièce en feuille</translation>
     </message>
     <message>
         <source>Library part</source>
@@ -60102,6 +63406,10 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>liste de débit</translation>
     </message>
     <message>
+        <source>sheet parts</source>
+        <translation>pièces en feuille</translation>
+    </message>
+    <message>
         <source>welds</source>
         <translation>soudures</translation>
     </message>
@@ -60110,16 +63418,12 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>nomenclature</translation>
     </message>
     <message>
-        <source>sheet metal list</source>
-        <translation>liste de tôlerie</translation>
+        <source>Save Sheet Parts as PDF</source>
+        <translation>Enregistrer les pièces en feuille en PDF</translation>
     </message>
     <message>
         <source>Save Cut List as PDF</source>
         <translation>Enregistrer la liste de débit en PDF</translation>
-    </message>
-    <message>
-        <source>Save Sheet Metal List as PDF</source>
-        <translation>Enregistrer la liste de tôlerie en PDF</translation>
     </message>
     <message>
         <source>Save Welds as PDF</source>
@@ -60140,6 +63444,14 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
     <message>
         <source>Copy as &amp;Text</source>
         <translation>Copier en te&amp;xte</translation>
+    </message>
+    <message>
+        <source>Sheet Parts</source>
+        <translation>Pièces en feuille</translation>
+    </message>
+    <message>
+        <source>Lists only the components of the kind chosen, such as sheet parts or library parts</source>
+        <translation>Liste uniquement les composants du type choisi, comme les pièces en feuille ou les composants de bibliothèque</translation>
     </message>
     <message>
         <source>All structures</source>
@@ -61040,6 +64352,10 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Celle de la mise en plan</translation>
     </message>
     <message>
+        <source>Color</source>
+        <translation>Couleur</translation>
+    </message>
+    <message>
         <source>Delete</source>
         <translation>Supprimer</translation>
     </message>
@@ -61124,6 +64440,10 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>NOMENCLATURE</translation>
     </message>
     <message>
+        <source>BENDS</source>
+        <translation>PLIS</translation>
+    </message>
+    <message>
         <source>Title</source>
         <translation>Titre</translation>
     </message>
@@ -61134,6 +64454,10 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
     <message>
         <source>Annotation</source>
         <translation>Annotation</translation>
+    </message>
+    <message>
+        <source>Set the color of the selected annotations of %1</source>
+        <translation>Définir la couleur des annotations sélectionnées de %1</translation>
     </message>
     <message>
         <source>Delete %1 items of %2</source>
@@ -61156,8 +64480,56 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Masquer</translation>
     </message>
     <message>
+        <source>Edit Hatching…</source>
+        <translation>Modifier les hachures…</translation>
+    </message>
+    <message>
         <source>Reset Label Position</source>
         <translation>Réinitialiser la position de l&apos;étiquette</translation>
+    </message>
+    <message>
+        <source>Edit Hatching</source>
+        <translation>Modifier les hachures</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Coupé</translation>
+    </message>
+    <message>
+        <source>Not Sectioned</source>
+        <translation>Non coupé</translation>
+    </message>
+    <message>
+        <source>Not Sectioned draws the body whole, without hatching</source>
+        <translation>Non coupé dessine le corps entier, sans hachures</translation>
+    </message>
+    <message>
+        <source>Section</source>
+        <translation>Coupe</translation>
+    </message>
+    <message>
+        <source>45°</source>
+        <translation>45°</translation>
+    </message>
+    <message>
+        <source>135°</source>
+        <translation>135°</translation>
+    </message>
+    <message>
+        <source>Angle</source>
+        <translation>Angle</translation>
+    </message>
+    <message>
+        <source>Spacing</source>
+        <translation>Espacement</translation>
+    </message>
+    <message>
+        <source>Reset to Sheet Hatching</source>
+        <translation>Rétablir les hachures de la feuille</translation>
+    </message>
+    <message>
+        <source>Hatches this body as the sheet does by itself again</source>
+        <translation>Hachure de nouveau ce corps comme la feuille le fait d&apos;elle-même</translation>
     </message>
     <message>
         <source>Show on Sheet</source>
@@ -61789,6 +65161,10 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
     <message>
         <source>%1 × %2 mm</source>
         <translation>%1 × %2 mm</translation>
+    </message>
+    <message>
+        <source>Item of the view</source>
+        <translation>Élément de la vue</translation>
     </message>
 </context>
 <context>
@@ -63207,8 +66583,8 @@ La déconnexion déconnecte aussi les autres programmes Codex de cet ordinateur 
         <translation>Connectez-vous à MitCad Cloud dans votre navigateur</translation>
     </message>
     <message>
-        <source>Once you are signed in, open Send Feedback again to send through MitCad Cloud.</source>
-        <translation>Une fois connecté, ouvrez de nouveau Envoyer des commentaires pour envoyer via MitCad Cloud.</translation>
+        <source>Sign in to MitCad Cloud in your browser; what you wrote stays in this form.</source>
+        <translation>Connectez-vous à MitCad Cloud dans votre navigateur; ce que vous avez écrit reste dans ce formulaire.</translation>
     </message>
     <message>
         <source>Send Without an &amp;Account</source>
@@ -64799,6 +68175,26 @@ Accepter conserve l&apos;élément %1 sans elles&#xa0;; Annuler le retire.</tran
         <translation>La tangente n&apos;a pas changé&#xa0;: une poignée a besoin d&apos;une longueur, et là où une tangence fixe la direction, elle reste du côté vers lequel va la courbe.</translation>
     </message>
     <message>
+        <source>Radius or diameter</source>
+        <translation>Rayon ou diamètre</translation>
+    </message>
+    <message>
+        <source>Diameter</source>
+        <translation>Diamètre</translation>
+    </message>
+    <message>
+        <source>Radius</source>
+        <translation>Rayon</translation>
+    </message>
+    <message>
+        <source>Measure the diameter (%1 switches)</source>
+        <translation>Mesurer le diamètre (%1 bascule)</translation>
+    </message>
+    <message>
+        <source>Measure the radius (%1 switches)</source>
+        <translation>Mesurer le rayon (%1 bascule)</translation>
+    </message>
+    <message>
         <source>The model is still computing: the change is made once it is done.</source>
         <translation>Le modèle est encore en calcul&#xa0;: la modification sera faite une fois le calcul terminé.</translation>
     </message>
@@ -65004,6 +68400,15 @@ Accepter conserve l&apos;élément %1 sans elles&#xa0;; Annuler le retire.</tran
     <message>
         <source>construction</source>
         <translation>construction</translation>
+    </message>
+    <message>
+        <source>%1 center</source>
+        <extracomment>A sketch point in the pick list: %1 is the curve&apos;s kind (&quot;Line&quot;, &quot;Arc&quot;).</extracomment>
+        <translation>%1, centre</translation>
+    </message>
+    <message>
+        <source>%1 end</source>
+        <translation>%1, extrémité</translation>
     </message>
     <message>
         <source>Sketch steps</source>
@@ -65267,6 +68672,14 @@ Accepter conserve l&apos;élément %1 sans elles&#xa0;; Annuler le retire.</tran
         <translation>%1&#xa0;: contraintes en conflit</translation>
     </message>
     <message>
+        <source>view %1 × %2 %3 at the target depth</source>
+        <translation>vue %1 × %2 %3 à la profondeur de la cible</translation>
+    </message>
+    <message>
+        <source>view %1 × %2 %3</source>
+        <translation>vue %1 × %2 %3</translation>
+    </message>
+    <message>
         <source>Sketch origin at %1, %2, %3 %4</source>
         <translation>Origine de l&apos;esquisse en %1, %2, %3 %4</translation>
     </message>
@@ -65410,6 +68823,14 @@ Accepter conserve l&apos;élément %1 sans elles&#xa0;; Annuler le retire.</tran
         <translation>Couper les corps au plan d&apos;esquisse et masquer ce qui se trouve devant, comme le fait Analyse en coupe</translation>
     </message>
     <message>
+        <source>Hide Bodies</source>
+        <translation>Masquer les corps</translation>
+    </message>
+    <message>
+        <source>Hide the bodies while you sketch, as Hide/Show Bodies does</source>
+        <translation>Masque les corps pendant que vous esquissez, comme Masquer/afficher les corps</translation>
+    </message>
+    <message>
         <source>3D Sketch</source>
         <translation>Esquisse 3D</translation>
     </message>
@@ -65426,8 +68847,28 @@ Accepter conserve l&apos;élément %1 sans elles&#xa0;; Annuler le retire.</tran
         <translation>Créer</translation>
     </message>
     <message>
+        <source>Modify</source>
+        <translation>Modifier</translation>
+    </message>
+    <message>
         <source>Constraints</source>
         <translation>Contraintes</translation>
+    </message>
+    <message>
+        <source>Remember variants</source>
+        <translation>Mémoriser les variantes</translation>
+    </message>
+    <message>
+        <source>Keep the chosen variants for later sessions and designs</source>
+        <translation>Conserver les variantes choisies pour les sessions et conceptions suivantes</translation>
+    </message>
+    <message>
+        <source>Share variants with toolbar</source>
+        <translation>Partager les variantes avec la barre d&apos;outils</translation>
+    </message>
+    <message>
+        <source>Show and choose the same variants here and on the toolbar</source>
+        <translation>Afficher et choisir les mêmes variantes ici et dans la barre d&apos;outils</translation>
     </message>
     <message>
         <source>Auto constraint</source>
@@ -65452,6 +68893,10 @@ Accepter conserve l&apos;élément %1 sans elles&#xa0;; Annuler le retire.</tran
     <message>
         <source>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Esc ends the tool; Enter accepts typed values.</source>
         <translation>&lt;b&gt;%1&lt;/b&gt;&lt;br&gt;Esc termine l&apos;outil&#xa0;; Enter accepte les valeurs saisies.</translation>
+    </message>
+    <message>
+        <source>%1; its corner opens %2</source>
+        <translation>%1&#xa0;; son coin ouvre %2</translation>
     </message>
     <message>
         <source>&lt;b&gt;Sketch Palette&lt;/b&gt; &lt;span style=&apos;color:%2&apos;&gt;%1&lt;/span&gt;</source>
@@ -65487,6 +68932,58 @@ Accepter conserve l&apos;élément %1 sans elles&#xa0;; Annuler le retire.</tran
     <message>
         <source>Turns this sketch into a 3D sketch in place, keeping all its geometry</source>
         <translation>Convertit cette esquisse en esquisse 3D sur place, en conservant toute sa géométrie</translation>
+    </message>
+    <message>
+        <source>Fix</source>
+        <translation>Fixer</translation>
+    </message>
+    <message>
+        <source>Remove Filter</source>
+        <translation>Retirer le filtre</translation>
+    </message>
+    <message>
+        <source>Remove Filter: show every constraint symbol and the projected geometry again</source>
+        <translation>Retirer le filtre&#xa0;: afficher de nouveau tous les symboles de contrainte et la géométrie projetée</translation>
+    </message>
+    <message>
+        <source>Filtered</source>
+        <translation>Filtré</translation>
+    </message>
+    <message>
+        <source>Filter</source>
+        <translation>Filtrer</translation>
+    </message>
+    <message>
+        <source>Some constraint symbols or the projected geometry are hidden: click to change what is shown</source>
+        <translation>Certains symboles de contrainte ou la géométrie projetée sont masqués&#xa0;: cliquez pour changer ce qui est affiché</translation>
+    </message>
+    <message>
+        <source>Choose the constraint symbols and whether the projected geometry is shown</source>
+        <translation>Choisir les symboles de contrainte et si la géométrie projetée est affichée</translation>
+    </message>
+    <message>
+        <source>Constraint symbol filter</source>
+        <translation>Filtre des symboles de contrainte</translation>
+    </message>
+    <message>
+        <source>This sketch has no constraint symbols.</source>
+        <translation>Cette esquisse n&apos;a aucun symbole de contrainte.</translation>
+    </message>
+    <message>
+        <source>Select All</source>
+        <translation>Tout sélectionner</translation>
+    </message>
+    <message>
+        <source>Deselect All</source>
+        <translation>Tout désélectionner</translation>
+    </message>
+    <message>
+        <source>Projected geometry</source>
+        <translation>Géométrie projetée</translation>
+    </message>
+    <message>
+        <source>Draw the projected points and curves of this sketch</source>
+        <translation>Dessiner les points et courbes projetés de cette esquisse</translation>
     </message>
 </context>
 <context>

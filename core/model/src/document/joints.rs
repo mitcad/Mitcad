@@ -19,8 +19,10 @@ use crate::kernel::Kernel;
 use crate::constraints::{
     Geo, RowCheck, RowReference, constraint_fits, fitting_types, measures, resolve_geo,
 };
-use crate::features::{ConstraintType, FrameOverride, GeomRef, JointOrigin, OccurrencePath};
-use crate::joints::{OriginFrame, apply_override, origin_frame};
+use crate::features::{
+    ConstraintType, FrameOverride, GeomRef, JointOrigin, OccurrencePath, OriginDirection,
+};
+use crate::joints::{OriginFrame, joint_origin_frame};
 
 /// The largest step (mm) of the grabbed point between two samples of a
 /// drag checked against the contact sets, and the most samples.
@@ -1040,9 +1042,45 @@ impl<K: Kernel> Document<K> {
         geometry: &GeomRef,
         frame_override: Option<&FrameOverride>,
     ) -> Result<OriginFrame, String> {
+        self.joint_frame_directed(from, occurrence, geometry, None, frame_override)
+    }
+
+    /// [`Document::joint_frame`] of an origin on a point with its
+    /// `direction` (mitcad#3185): the frame aimed along it, as the joint
+    /// resolves it. The direction must be geometry of the same component.
+    pub fn joint_frame_directed(
+        &self,
+        from: ComponentUid,
+        occurrence: &str,
+        geometry: &GeomRef,
+        direction: Option<&OriginDirection>,
+        frame_override: Option<&FrameOverride>,
+    ) -> Result<OriginFrame, String> {
         let a = self.assembly();
         let path = self.occurrence_path_from(from, occurrence)?;
         let at = path_component(a, from, &path)?;
+        self.geometry_in(at, geometry)?;
+        if let Some(d) = direction {
+            self.geometry_in(at, &d.geometry)?;
+        }
+        let origin = JointOrigin {
+            occurrence: OccurrencePath(path.clone()),
+            geometry: geometry.clone(),
+            direction: direction.cloned(),
+            frame_override: frame_override.copied(),
+        };
+        let local = joint_origin_frame(&mut self.resolver(), &origin)?;
+        Ok(OriginFrame {
+            component: at,
+            frame: self.path_transform(&path).after(&local),
+            local,
+        })
+    }
+
+    /// Fails unless `geometry` is the component `at`'s (or fixed
+    /// geometry, which is any component's).
+    fn geometry_in(&self, at: ComponentUid, geometry: &GeomRef) -> Result<(), String> {
+        let a = self.assembly();
         let owner = match geometry {
             GeomRef::Face { body, .. }
             | GeomRef::Edge { body, .. }
@@ -1071,15 +1109,7 @@ impl<K: Kernel> Document<K> {
                 a.name(at)
             ));
         }
-        let mut local = origin_frame(&mut self.resolver(), geometry)?;
-        if let Some(o) = frame_override {
-            local = apply_override(&local, o)?;
-        }
-        Ok(OriginFrame {
-            component: at,
-            frame: self.path_transform(&path).after(&local),
-            local,
-        })
+        Ok(())
     }
 
     /// A reference of a constraint row at the marker, its frame placed by
@@ -1093,6 +1123,7 @@ impl<K: Kernel> Document<K> {
         let origin = JointOrigin {
             occurrence: OccurrencePath(path.clone()),
             geometry: reference.geometry.clone(),
+            direction: None,
             frame_override: reference.frame_override,
         };
         let mut geo = resolve_geo(&mut self.resolver(), &origin)?;

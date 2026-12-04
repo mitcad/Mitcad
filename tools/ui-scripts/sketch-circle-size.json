@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-circle-size.mitcad-ui (mitcad#3213): Sketch1 on XY holds a circle of radius 10 about the origin whose radius k1 is d1 = base + 2 mm (base = 8 mm), its value at (14, 9), which the user parameter dep = d1 + 5 mm uses, and a half circle arc of radius 10 about (45, 0) from (55, 0) through (45, 10) to (35, 0)."},
+  {"cmd": "add_parameter", "name": "base", "value": "8 mm"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [0, 0], "radius": 10},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "radius", "curve": "c1"}, "value": "base + 2 mm", "text": [14, 9]},
+  {"cmd": "add_parameter", "name": "dep", "value": "d1 + 5 mm"},
+  {"cmd": "sketch.arc", "sketch": "F1", "mode": "three_point", "start": [55, 0], "through": [45, 10], "end": [35, 0]}
+]

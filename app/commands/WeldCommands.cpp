@@ -73,7 +73,8 @@ CommandDef weldCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("The part it is welded to"))
           .withoutMeshes(),
       selectionInput(QStringLiteral("edges"), QObject::tr("Joint Edges"), SelectKind::Edge, 0, 0)
-          .withTooltip(QObject::tr("The part's edges on the other part; none: every edge of the joint")),
+          .withTooltip(QObject::tr("The part's edges on the other part; none: every edge of the joint"))
+          .withActiveAfterPreselection(), // after both parts selected before (mitcad#3168)
       valueInput(QStringLiteral("size"), QObject::tr("Size"), ValueKind::Length, QStringLiteral("5 mm"))
           .withStepMinimum(0.0, true)
           .withLabel([](const CommandState& s) {

@@ -67,6 +67,11 @@ named_enum! {
             /// nothing.
             #[serde(default)]
             project_face: bool,
+            /// The origin chosen on the plane (mitcad#3204): a planar
+            /// face's `"face_center"`, a vertex, an edge's centre or a
+            /// construction point; left out, the plane's own origin.
+            #[serde(default)]
+            origin: Option<mitcad_model::sketch::origin::SketchOrigin>,
         },
         "sketch.add_rectangle" => AddRectangle {
             sketch: FeatureUid,
@@ -194,6 +199,9 @@ named_enum! {
             start: Option<Value>,
             #[serde(default)]
             end: Option<Value>,
+            /// The outline as construction geometry too (mitcad#3321).
+            #[serde(default)]
+            construction: bool,
         },
         "sketch.ellipse" => Ellipse {
             sketch: FeatureUid,
@@ -370,6 +378,14 @@ named_enum! {
             #[serde(default = "yes")]
             signed: bool,
         },
+        /// A radius made a diameter, or with `diameter` false a diameter a
+        /// radius, in place (mitcad#3213).
+        "sketch.set_diameter" => SetDiameter {
+            sketch: FeatureUid,
+            dimension: ConstraintUid,
+            #[serde(default = "yes")]
+            diameter: bool,
+        },
         "sketch.remove" => Remove {
             sketch: FeatureUid,
             items: Vec<String>,
@@ -482,6 +498,13 @@ named_enum! {
             /// corner at each outer corner between lines (mitcad#1774).
             #[serde(default)]
             corners: OffsetCorners,
+            /// `"one_side"` (default), `"two_sides"` (a second offset on
+            /// the other side by `distance2`) or `"symmetric"` (by the same
+            /// distance), mitcad#3215.
+            #[serde(default)]
+            direction: OffsetDirection,
+            #[serde(default)]
+            distance2: Option<ValueInput>,
         },
         "sketch.mirror" => Mirror {
             sketch: FeatureUid,
@@ -561,6 +584,13 @@ named_enum! {
             /// Sharp or round corners (mitcad#1774); left out, as they are.
             #[serde(default)]
             corners: Option<OffsetCorners>,
+            /// Of an offset made to both sides (mitcad#3215): the other
+            /// side's distance (Two Sides), and `"two_sides"` or
+            /// `"symmetric"` to change the direction; left out, as they are.
+            #[serde(default)]
+            distance2: Option<ValueInput>,
+            #[serde(default)]
+            direction: Option<OffsetDirection>,
         },
         "sketch.project" => Project {
             sketch: FeatureUid,
@@ -1332,6 +1362,18 @@ impl OffsetCorners {
     }
 }
 
+/// Where an offset runs from its source (mitcad#3215): to the side its
+/// distance's sign picks (One Side), and to the other side as well, by a
+/// distance of its own (Two Sides) or by the same one (Symmetric).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum OffsetDirection {
+    #[default]
+    OneSide,
+    TwoSides,
+    Symmetric,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Rotation {
@@ -1604,34 +1646,35 @@ fn equation_made_json(made: &EquationMade) -> Value {
 }
 
 /// The change a sketch edit makes, as its refusal for conflicting
-/// constraints names it ("the Equal between two lines can't hold with the
-/// fillet", mitcad#1566).
-fn refused_change(command: &SketchCommand) -> &'static str {
+/// constraints names it ("the fillet can't hold with other constraints of
+/// the sketch (in conflict: 1)", mitcad#1566, #3159).
+fn refused_change(command: &SketchCommand) -> mitcad_model::sketch::conflict::Change {
     use SketchCommand as C;
+    use mitcad_model::sketch::conflict::Change as Ch;
     match command {
-        C::Fillet { .. } => "the fillet",
-        C::Chamfer { .. } => "the chamfer",
-        C::Trim { .. } => "the trim",
-        C::Extend { .. } | C::ExtendToMeet { .. } => "the extension",
-        C::Break { .. } => "the split",
-        C::Offset { .. } | C::EditOffset { .. } => "the offset",
-        C::Mirror { .. } => "the mirror",
+        C::Fillet { .. } => Ch::Fillet,
+        C::Chamfer { .. } => Ch::Chamfer,
+        C::Trim { .. } => Ch::Trim,
+        C::Extend { .. } | C::ExtendToMeet { .. } => Ch::Extension,
+        C::Break { .. } => Ch::Split,
+        C::Offset { .. } | C::EditOffset { .. } => Ch::Offset,
+        C::Mirror { .. } => Ch::Mirror,
         C::CircularPattern { .. } | C::RectangularPattern { .. } | C::EditPattern { .. } => {
-            "the pattern"
+            Ch::Pattern
         }
-        C::AddConstraint { .. } => "the new constraint",
-        C::AddDimension { .. } => "the new dimension",
-        C::SetDimension { .. } => "the new value",
-        C::SetDriven { .. } => "the driving dimension",
-        C::AddEqualSpacing { .. } | C::EditEqualSpacing { .. } => "the equal spacing",
-        C::SetFixed { .. } => "the fix",
-        C::SetActive { .. } => "the activated constraints",
-        C::Move { .. } => "the move",
-        C::Scale { .. } => "the scale",
-        C::BlendCurve { .. } => "the blend curve",
-        C::EquationCurve { .. } | C::EditEquationCurve { .. } => "the equation curve",
-        C::SetSplineTangent { .. } => "the tangent",
-        _ => "the change",
+        C::AddConstraint { .. } => Ch::NewConstraint,
+        C::AddDimension { .. } => Ch::NewDimension,
+        C::SetDimension { .. } => Ch::NewValue,
+        C::SetDriven { .. } => Ch::DrivingDimension,
+        C::AddEqualSpacing { .. } | C::EditEqualSpacing { .. } => Ch::EqualSpacing,
+        C::SetFixed { .. } => Ch::Fix,
+        C::SetActive { .. } => Ch::Activated,
+        C::Move { .. } => Ch::Move,
+        C::Scale { .. } => Ch::Scale,
+        C::BlendCurve { .. } => Ch::BlendCurve,
+        C::EquationCurve { .. } | C::EditEquationCurve { .. } => Ch::EquationCurve,
+        C::SetSplineTangent { .. } => Ch::Tangent,
+        _ => Ch::Other,
     }
 }
 
@@ -1934,6 +1977,7 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 context,
                 upright,
                 project_face,
+                origin,
             } => {
                 let plane_link = match &occurrence {
                     Some(path) => mitcad_model::internal::links::link_for(
@@ -1951,6 +1995,7 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 let def = SketchDef {
                     plane_link,
                     frame: frame.map(Box::new),
+                    origin: origin.map(Box::new),
                     ..SketchDef::new(plane)
                 };
                 let depth = self.undo_depth();
@@ -3216,9 +3261,12 @@ fn partly_redundant(
     def.freedom_taken(solved, &own, value, name)
 }
 
-/// [`partly_redundant`]'s constraints in words ([`conflict::partly`]:
-/// "the Symmetry between two points about an axis partly repeats the
-/// others; it still removes one degree of freedom"), each with its id.
+/// [`partly_redundant`]'s constraints in words ([`conflict::partly`]),
+/// each with its id: a person reads one whole message for its kind ("the
+/// Symmetry partly repeats the others; it still removes one degree of
+/// freedom", mitcad#3159; the notice's target paints it), agents the
+/// detail ("the Symmetry between two points about an axis partly repeats
+/// the others; …").
 ///
 /// [`conflict::partly`]: mitcad_model::sketch::conflict::partly
 fn partly_in_words(
@@ -3595,6 +3643,17 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                 },
             ),
             C::SetSigned { sketch, .. } => (*sketch, "Change Dimension in {sketch}"),
+            // Named by the switch (mitcad#3213), as Make Driven is.
+            C::SetDiameter {
+                sketch, diameter, ..
+            } => (
+                *sketch,
+                if *diameter {
+                    "Make Diameter in {sketch}"
+                } else {
+                    "Make Radius in {sketch}"
+                },
+            ),
             C::Remove { sketch, .. } => (*sketch, "Delete in {sketch}"),
             C::SetConstruction { sketch, .. } => (*sketch, "Construction in {sketch}"),
             C::SetCenterline { sketch, .. } => (*sketch, "Centerline in {sketch}"),
@@ -3687,7 +3746,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
         {
             let mut joined = None;
             self.check_sketch_edit(sketch, label, |edit| {
-                edit.change = change.to_owned();
+                edit.change = change;
                 add_constraint_edit(edit, constraint, auto, &mut joined)
             })?;
             let mut value = json!({"check": true});
@@ -3704,8 +3763,25 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
         let drawn = &drawn;
         let mut inputs = InputPoints::default();
         let inputs_ref = &mut inputs;
+        // Whether anything but the dimension uses the parameter of a radius
+        // or diameter switched (mitcad#3213): it then keeps its value.
+        let size_used = match &command {
+            C::SetDiameter { dimension, .. } => {
+                let state = self.state();
+                let param = match state.entry(sketch).map(|e| &e.def) {
+                    Some(FeatureDef::Sketch(def)) => def
+                        .dimensions
+                        .iter()
+                        .find(|d| d.id == *dimension)
+                        .and_then(|d| d.value.or(d.reference)),
+                    _ => None,
+                };
+                param.is_some_and(|p| state.parameter_used_besides_slot(p, sketch))
+            }
+            _ => false,
+        };
         let ((), report) = self.edit_sketch(sketch, label, |edit| {
-            edit.change = change.to_owned();
+            edit.change = change;
             match command {
                 C::AddPoint { at, fixed, .. } => {
                     let PointInput::At(at) = drawn.read(edit, "at", &at)? else {
@@ -3914,6 +3990,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     center,
                     start,
                     end,
+                    construction,
                     ..
                 } => {
                     let m = mode.as_str();
@@ -3939,7 +4016,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                             ));
                         }
                     };
-                    *made_ref = curve_list(edit.slot(mode, width)?);
+                    *made_ref = curve_list(edit.slot(mode, width, construction)?);
                 }
                 C::Ellipse {
                     center,
@@ -4232,6 +4309,11 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                 C::SetSigned {
                     dimension, signed, ..
                 } => edit.set_signed(dimension, signed)?,
+                C::SetDiameter {
+                    dimension,
+                    diameter,
+                    ..
+                } => edit.set_diameter(dimension, diameter, size_used)?,
                 C::Remove { items, .. } => {
                     let items = items
                         .iter()
@@ -4383,13 +4465,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                         };
                         for r in &entities {
                             if let Some(c) = copies.get(&r.uid()) {
-                                made_ref.push(
-                                    match r {
-                                        Ref::Point(_) => Ref::Point(*c),
-                                        Ref::Curve(_) => Ref::Curve(*c),
-                                    }
-                                    .to_string(),
-                                );
+                                made_ref.push(r.with_uid(*c).to_string());
                             }
                         }
                         for t in edit.copy_texts(&texts, &map, &copies)? {
@@ -4486,9 +4562,33 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     curves,
                     distance,
                     corners,
+                    direction,
+                    distance2,
                     ..
                 } => {
-                    let (_, made) = edit.offset_cornered(&curves, &distance, corners.round())?;
+                    // Both sides at once (mitcad#3215).
+                    let made = match (direction, &distance2) {
+                        (OffsetDirection::OneSide, None) => {
+                            edit.offset_cornered(&curves, &distance, corners.round())?.1
+                        }
+                        (OffsetDirection::TwoSides, Some(d2)) => {
+                            edit.offset_both_sides(&curves, &distance, Some(d2), corners.round())?
+                                .1
+                        }
+                        (OffsetDirection::Symmetric, None) => {
+                            edit.offset_both_sides(&curves, &distance, None, corners.round())?
+                                .1
+                        }
+                        (OffsetDirection::TwoSides, None) => {
+                            return Err(
+                                "two_sides needs distance2, the other side's distance".to_owned()
+                            );
+                        }
+                        (_, Some(_)) => {
+                            return Err("distance2 is the other side's distance of two_sides only"
+                                .to_owned());
+                        }
+                    };
                     *made_ref = curve_list(made);
                 }
                 C::Mirror { entities, axis, .. } => {
@@ -4591,15 +4691,39 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     distance,
                     flip,
                     corners,
+                    distance2,
+                    direction,
                     ..
                 } => {
-                    edit.edit_offset(offset, distance.as_ref(), flip)?;
+                    // Both sides of a Two Sides or Symmetric offset
+                    // (mitcad#3215).
+                    let symmetric = match direction {
+                        None => None,
+                        Some(OffsetDirection::TwoSides) => Some(false),
+                        Some(OffsetDirection::Symmetric) => Some(true),
+                        Some(OffsetDirection::OneSide) => {
+                            return Err("an offset's direction changes between two_sides and \
+                                        symmetric only"
+                                .to_owned());
+                        }
+                    };
+                    edit.edit_offset_sides(
+                        offset,
+                        distance.as_ref(),
+                        distance2.as_ref(),
+                        symmetric,
+                        flip,
+                    )?;
                     if let Some(corners) = corners {
                         edit.set_offset_corners(offset, corners.round())?;
                     }
-                    if let Some(o) = edit.def.offsets.iter().find(|o| o.id == offset) {
-                        *made_ref = curve_list(o.made());
+                    let mut made = Vec::new();
+                    for k in std::iter::once(offset).chain(edit.other_side(offset)) {
+                        if let Some(o) = edit.def.offsets.iter().find(|o| o.id == k) {
+                            made.extend(o.made());
+                        }
                     }
+                    *made_ref = curve_list(made);
                 }
                 C::SetDimensionText {
                     dimension, text, ..
@@ -5749,11 +5873,14 @@ mod notice_tests {
         };
         let redundant = redundant_groups(&status, None);
         // A redundant constraint that still takes freedom away
-        // (mitcad#1992): information about it.
+        // (mitcad#1992): information about it, a person reading the whole
+        // message for its kind (mitcad#3159).
         let partly = vec![(
-            "the Symmetry between two points about an axis partly repeats the others; it \
-             still removes one degree of freedom"
-                .to_owned(),
+            notice::said(
+                "the Symmetry partly repeats the others; it still removes one degree of freedom",
+                "the Symmetry between two points about an axis partly repeats the others; it \
+                 still removes one degree of freedom",
+            ),
             ConstraintUid(9),
         )];
         let notices = solve_notices(
@@ -5772,7 +5899,11 @@ mod notice_tests {
                 notice::NoticeLevel::Info
             ]
         );
-        assert_eq!(notices[2].message, partly[0].0, "{notices:?}");
+        assert_eq!(
+            notices[2].message,
+            "the Symmetry partly repeats the others; it still removes one degree of freedom",
+            "{notices:?}"
+        );
         assert_eq!(notices[2].target.as_deref(), Some("k9"), "{notices:?}");
         assert_eq!(
             notices[1].message, "Redundant: 1 constraint follows from the others",
@@ -5838,6 +5969,8 @@ mod notice_tests {
             derived: false,
             round: false,
             shifts: Vec::new(),
+            pair: None,
+            symmetric: false,
             point_aliases: Default::default(),
         });
         def.constraints.push(Constraint::new(

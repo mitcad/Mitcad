@@ -53,6 +53,19 @@ pub struct LinkState {
 pub struct LinksUpdated {
     pub updated: Vec<ComponentUid>,
     pub messages: Vec<String>,
+    /// The linked boards that took their file again without a copper or
+    /// silkscreen layer that could not be built (mitcad#3161), as Insert
+    /// Board reports them (mitcad#3009); the lines in `messages` say why.
+    pub layers_left_out: Vec<BoardLayersLeftOut>,
+}
+
+/// A linked board read again with layers left out (mitcad#3161): the
+/// board's component and the layers' keys (`copper_top`, `copper_bottom`,
+/// `silkscreen_top`, `silkscreen_bottom`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BoardLayersLeftOut {
+    pub component: ComponentUid,
+    pub layers: Vec<String>,
 }
 
 impl<K: Kernel> Document<K> {
@@ -139,8 +152,15 @@ impl<K: Kernel> Document<K> {
         let sources = self.options_file_updates(base.as_deref(), &only, &mut messages)?;
         let mut trees = Vec::new();
         let mut rows = Vec::new();
-        let updates =
-            self.file_link_updates(base.as_deref(), &only, &mut messages, &mut trees, &mut rows)?;
+        let mut layers_left_out = Vec::new();
+        let updates = self.file_link_updates(
+            base.as_deref(),
+            &only,
+            &mut messages,
+            &mut trees,
+            &mut rows,
+            &mut layers_left_out,
+        )?;
         let mut updated: Vec<ComponentUid> = sources
             .iter()
             .map(|s| s.component)
@@ -178,7 +198,11 @@ impl<K: Kernel> Document<K> {
                     None => "Every linked design is up to date".to_owned(),
                 });
             }
-            return Ok(LinksUpdated { updated, messages });
+            return Ok(LinksUpdated {
+                updated,
+                messages,
+                layers_left_out,
+            });
         }
         let label = match component {
             Some(uid) => format!("Update Link {}", self.state.assembly.name(uid)),
@@ -201,7 +225,11 @@ impl<K: Kernel> Document<K> {
             Ok((label, more))
         })?;
         messages.extend(more);
-        Ok(LinksUpdated { updated, messages })
+        Ok(LinksUpdated {
+            updated,
+            messages,
+            layers_left_out,
+        })
     }
 
     /// The bodies of a linked component's base feature now, each with its
@@ -231,6 +259,9 @@ impl<K: Kernel> Document<K> {
     /// A design linked with its components (mitcad#2209) is read with
     /// them, into `trees`. The purchased items an unchanged file gives
     /// components that do not keep them yet go into `rows` (mitcad#2950).
+    /// A linked board taken without a copper or silkscreen layer that could
+    /// not be built goes into `layers_left_out` with those layers, its
+    /// lines saying why (mitcad#3161).
     pub(super) fn file_link_updates(
         &self,
         base: Option<&Path>,
@@ -238,6 +269,7 @@ impl<K: Kernel> Document<K> {
         messages: &mut Vec<String>,
         trees: &mut Vec<TreeUpdate>,
         rows: &mut Vec<StaleRows>,
+        layers_left_out: &mut Vec<BoardLayersLeftOut>,
     ) -> Result<Vec<LinkUpdate>, ModelError> {
         let links: Vec<(ComponentUid, ExternalLink)> = self
             .state
@@ -295,13 +327,21 @@ impl<K: Kernel> Document<K> {
                 }
                 continue;
             }
+            // The board's layers that could not be built (mitcad#3161).
+            let mut left_out = Vec::new();
             let source = match &link.board {
                 // A board's design built from its file, with a line for
-                // each footprint that did not come in as the file has it.
+                // each footprint that did not come in as the file has it
+                // and for each layer left out (mitcad#3009).
                 Some(options) => self
                     .board_from_text(&text, &resolved, options)
                     .map(|design| {
                         messages.extend(design.messages.iter().map(|m| format!("{name}: {m}")));
+                        left_out = design
+                            .layers_left_out
+                            .iter()
+                            .map(|k| (*k).to_owned())
+                            .collect();
                         design.state
                     }),
                 None => crate::file::load_state_at(&text, &resolved)
@@ -315,7 +355,16 @@ impl<K: Kernel> Document<K> {
                 digest: new_digest,
                 once,
             };
+            let taken = (trees.len(), updates.len());
             self.read_linked_design(link, read, messages, trees, &mut updates)?;
+            // Reported only for a board that took its file: one that could
+            // not be taken keeps its bodies, layers and all.
+            if !left_out.is_empty() && taken != (trees.len(), updates.len()) {
+                layers_left_out.push(BoardLayersLeftOut {
+                    component,
+                    layers: left_out,
+                });
+            }
         }
         Ok(updates)
     }

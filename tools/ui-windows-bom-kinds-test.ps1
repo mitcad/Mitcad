@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/build/BuildLists.cpp app/build/ListTables.cpp app/framework/TestDriver.cpp tools/cli
-# The Bill of Materials' Kind and the Sheet Metal list (mitcad#1980) with
+# The Bill of Materials' Kind and the Sheet Parts tab (mitcad#1980) with
 # the BOM Structure (mitcad#1985) in the build VM, as
 # tools/ui-bom-kinds-test.sh on Linux: the shared steps
 # tools/ui-scripts/bom-kinds.mitcad-ui on the design that mitcad-cli makes
 # (tools/ui-scripts/bom-kinds.json: two sheet-metal components, one placed
 # twice, and a plain solid): Kind and BOM Structure as property columns
-# and as the window's filters, the Sheet Metal tab with
+# and as the window's filters, the Sheet Parts tab with
 # its developed blanks, its CSV and PDF, and its parts' Flat Patterns added
 # to a new cut sheet.
 #
@@ -21,7 +21,7 @@ Ui-Init $App $Out $QtBin @{}
 $work = Join-Path $script:UiOut 'files'
 New-Item -ItemType Directory -Force $work | Out-Null
 # The file of an earlier run: the save dialog would ask to replace it.
-$pdf = Join-Path $work 'sheet-metal.pdf'
+$pdf = Join-Path $work 'sheet-parts.pdf'
 Remove-Item -Force $pdf -ErrorAction SilentlyContinue
 $design = Join-Path $work 'bom-kinds.mitcad'
 & $Cli run (Join-Path $PSScriptRoot 'ui-scripts/bom-kinds.json') --save $design
@@ -36,15 +36,15 @@ $exitCode = $script:UiProcess.ExitCode
 if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
   Ui-Fail "Bill of Materials kinds driver failed (exit code $exitCode)"
 }
-Ui-ExpectLog 'Build parts list row: Bracket: Sheet metal | Normal' 'Kind and BOM Structure as property columns'
-Ui-ExpectLog 'Build parts list filter: kind Sheet metal, structure all' 'the Kind filter'
+Ui-ExpectLog 'Build parts list row: Bracket: Sheet part | Normal' 'Kind and BOM Structure as property columns'
+Ui-ExpectLog 'Build parts list filter: kind Sheet part, structure all' 'the Kind filter'
 Ui-ExpectLog 'Build parts list filter: kind all, structure Purchased' 'the BOM Structure filter'
-Ui-ExpectLog 'Sheet metal list: 2 row(s)' 'the Sheet Metal tab'
+Ui-ExpectLog 'Sheet metal list: 2 row(s)' 'the Sheet Parts tab'
 Ui-ExpectLog 'Sheet metal parts added to CutSheet1: 3 part(s)' 'the Flat Patterns on a new cut sheet'
 Ui-ExpectLog 'TestDriver: done' 'every step of the Bill of Materials kinds passed'
 Ui-StopApp
-if (-not (Test-Path $pdf)) { Ui-Fail 'sheet-metal.pdf was not written' }
+if (-not (Test-Path $pdf)) { Ui-Fail 'sheet-parts.pdf was not written' }
 $head = [System.Text.Encoding]::ASCII.GetString([System.IO.File]::ReadAllBytes($pdf), 0, 5)
-if ($head -ne '%PDF-') { Ui-Fail 'sheet-metal.pdf is no PDF' }
-Write-Host 'ok   sheet-metal.pdf: a PDF'
+if ($head -ne '%PDF-') { Ui-Fail 'sheet-parts.pdf is no PDF' }
+Write-Host 'ok   sheet-parts.pdf: a PDF'
 Write-Host 'PASS: Bill of Materials kinds'

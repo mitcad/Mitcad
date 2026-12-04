@@ -1,0 +1,144 @@
+# SPDX-License-Identifier: MIT
+# Circle and arc dimensions: radius or diameter (mitcad#3213, GitHub
+# mitcad/Mitcad#792), on sketch-circle-size.json (Sketch1: a circle of
+# radius 10 about the origin whose radius k1 is d1 = base + 2 mm, base =
+# 8 mm, its value at (14, 9), used by dep = d1 + 5 mm; a half circle arc of
+# radius 10 about (45, 0)):
+#   1. k1's context menu offers Make Diameter: k1 becomes the diameter
+#      d2 = 2 * (base + 2 mm), 20; d1 stays 10 as half of it and dep 15;
+#      one undo step takes it back and d2 goes.
+#   2. Edit Dimension on k1 has the R/Ø switch on R; Ctrl+D shows
+#      2 * (base + 2 mm); Esc changes nothing. Again with Enter: the same
+#      switch as Make Diameter, one undo step.
+#   3. Sketch Dimension on the arc: the right-click menu has Radius (current)
+#      and Diameter; Diameter and Driven add a driven diameter measuring 20.
+#   4. The next placement on the arc starts from the preference again: its
+#      value editor's switch is on R; Ctrl+D shows 20.00; 24 typed adds a
+#      driving diameter of 24.
+#   5. Preferences › Sketch › Circle and arc dimensions set to Radius: a
+#      circle picked by itself then offers Radius (current).
+# Run by tools/ui-sketch-circle-size-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+wheel 50 50 -3
+wait-idle
+wait-log '^Dimension k1 text at '
+
+# 1. Make Diameter from k1's context menu.
+mark
+sketch-click 14 9 right
+wait-log '^Context menu: '
+expect-log '^Context menu: .*Make Diameter'
+expect-no-log '^Context menu: .*Make Radius'
+popup 'Make Diameter'
+wait-log '^Dimension k1 made diameter: .*20[.]00 [(]2 [*] [(]base [+] 2 mm[)], d2[)]$'
+wait-idle
+expect-model-parameter d1 10 model
+expect-model-parameter dep 15
+mark
+command edit.undo
+wait-log '^Undo: Make Diameter in Sketch1$'
+wait-idle
+expect-model-parameter d2 absent
+expect-model-parameter dep 15
+
+# 2. Edit Dimension's R/Ø switch: Esc keeps it, Enter switches it.
+mark
+dblclick-logged '^Dimension k1 text at '
+wait-log '^Editing dimension k1 [(]base [+] 2 mm[)]$'
+wait-log '^Sketch value editor size switch: radius$'
+key ctrl+d
+wait-log '^Sketch value editor: diameter, now 2 [*] [(]base [+] 2 mm[)]$'
+key Escape
+wait-log '^Sketch value editor closed$'
+wait-idle
+expect-model-parameter d2 absent
+mark
+dblclick-logged '^Dimension k1 text at '
+wait-log '^Sketch value editor size switch: radius$'
+key ctrl+d
+wait-log '^Sketch value editor: diameter, now 2 [*] [(]base [+] 2 mm[)]$'
+key Return
+wait-log '^Dimension k1 made diameter: .*20[.]00 [(]2 [*] [(]base [+] 2 mm[)], d2[)]$'
+wait-idle
+expect-model-parameter d1 10 model
+expect-model-parameter dep 15
+mark
+command edit.undo
+wait-log '^Undo: Make Diameter in Sketch1$'
+wait-idle
+
+# 3. A driven diameter of the arc from the tool's menu.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 45 10
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-click 45 25 right
+wait-log '^Context menu: Center \(current\) [|] Tangent Near [|] Tangent Far [|] Radius \(current\) [|] Diameter [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Diameter'
+wait-log '^Sketch Dimension: diameter$'
+wait-log '^Sketch Dimension preview: diameter 20[.]00$'
+mark
+sketch-click 45 25 right
+wait-log '^Context menu: .*Radius [|] Diameter \(current\) [|] Driving \(current\) [|] Driven [|] Cancel$'
+popup 'Driven'
+wait-log '^Sketch Dimension preview: diameter [(]20[.]00[)]$'
+sketch-click 45 25
+wait-log '^Added driven dimension k[0-9]+ diameter = 20[.]00$'
+
+# 4. The next one starts from the preference: R, switched in its editor.
+mark
+sketch-click 52.07 7.07
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-click 45 -12
+wait-log '^Sketch value editor at .* with 10[.]00'
+wait-log '^Sketch value editor size switch: radius$'
+key ctrl+d
+wait-log '^Sketch value editor: diameter, now 20[.]00$'
+key ctrl+a
+type 24
+key Return
+wait-log '^Added dimension k[0-9]+ diameter d[0-9]+ = 24 mm$'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+
+# 5. The preference: Radius for circles too.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property sketchCircleDimension currentIndex 0
+focus-widget sketchCircleDimension
+key Down
+expect-widget-property sketchCircleDimension currentIndex 1
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: circle and arc dimensions radius$'
+expect-setting sketch/circleDimension radius
+wait-idle
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 0 -10
+wait-log '^Sketch Dimension prompt: click where the value goes'
+mark
+sketch-click -20 -20 right
+wait-log '^Context menu: .*[|] Radius \(current\) [|] Diameter [|] Driving'
+popup 'Cancel'
+key Escape
+wait-idle
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'TestDriver: FAIL'
+expect-never 'not made (diameter|radius)'

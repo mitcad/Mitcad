@@ -1837,6 +1837,11 @@ target_sources(mitcad PRIVATE
   view/TurntableDialog.cpp
   view/TurntableDialog.hpp
   view/TurntableExport.cpp
+  # View › Turntable (mitcad#3249): the live view turned on and on by the
+  # same camera, at each frame the view draws.
+  view/LiveTurntable.hpp
+  view/LiveTurntableView.cpp
+  view/ViewTurntable.cpp
   # Annotations (mitcad#702): their window, editor and dialogs, and the
   # view's clicks and drags on them.
   MainWindowAnnotations.cpp
@@ -2796,6 +2801,18 @@ if(BUILD_TESTING)
   foreach(mitcad_unit_test_file IN LISTS mitcad_unit_test_files)
     include("${mitcad_unit_test_file}")
   endforeach()
+  # A new tests/unit/*.cmake adds headers that AUTOMOC must read
+  # (mitcad#3325). The autogen step reruns when a file of its depfile
+  # changes, CMake's list files among them, but a new file is in none of
+  # them: test_app linked without the new headers' moc output. The list of
+  # the test files is written to a list file of its own, rewritten only
+  # when the list changes (file(CONFIGURE)), and included, so that it is in
+  # the depfile and a new or removed test file reruns the step.
+  # (AUTOGEN_TARGET_DEPENDS only orders the step with Ninja's depfiles.)
+  list(JOIN mitcad_unit_test_files "\n#   " mitcad_unit_test_lines)
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/mitcad-unit-test-files.cmake"
+       CONTENT "# The app.unit test files (mitcad#3325), written by app/CMakeLists.txt:\n#   ${mitcad_unit_test_lines}\n" @ONLY)
+  include("${CMAKE_CURRENT_BINARY_DIR}/mitcad-unit-test-files.cmake")
 endif()
 
 # The app's tests that link parts of the application without Qt Widgets, in
@@ -3555,3 +3572,155 @@ target_sources(mitcad PRIVATE MainWindowFullScreen.cpp)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND OpenCASCADE_WITH_EGL)
   target_sources(mitcad PRIVATE framework/ViewRendererChoice.cpp framework/ViewRendererChoice.hpp)
 endif()
+
+# Component color palettes and a color per component (mitcad#3134, GitHub
+# mitcad/Mitcad#1072 and #263, app/COMMANDS.md "Component color palettes"):
+# Preferences › Display › Component colors saved and put in effect, every
+# window told; the Browser's Color ▸ menu of a component; read by the unit
+# test component_palettes.
+target_sources(mitcad PRIVATE view/ComponentColorsPreference.cpp view/ComponentColorsPreference.hpp
+                              browser/BrowserColorMenu.cpp)
+
+# Inspect › Check Geometry (mitcad#3113, app/COMMANDS.md "Check Geometry"): the
+# check_geometry query of the picked bodies and its findings as rows that
+# paint and frame what they are about; read by the unit test check_geometry.
+target_sources(mitcad PRIVATE commands/CheckGeometry.cpp commands/CheckGeometry.hpp)
+
+# Show Surrounding Bodies in the 3D view's context menu (mitcad#3114, GitHub
+# mitcad/Mitcad#989, app/COMMANDS.md "Show Surrounding Bodies"): each clicked
+# body occurrence's toggle of the hidden bodies within 1 mm of it, the
+# design's visibility as it is; the toggles read by the unit test
+# surrounding_reveals.
+target_sources(mitcad PRIVATE
+  MainWindowSurrounding.cpp
+  framework/SurroundingReveals.cpp
+  framework/SurroundingReveals.hpp)
+
+# Where Used… of a parameter (mitcad#3112, GitHub mitcad/Mitcad#955,
+# app/COMMANDS.md "Where Used of a parameter"): the read-only window that
+# Edit Parameters' rows, every value field and a sketch dimension open;
+# read by the unit test where_used.
+target_sources(mitcad PRIVATE framework/WhereUsedDialog.cpp framework/WhereUsedDialog.hpp)
+
+# New Setup's Program Units from the design's length unit (mitcad#3314,
+# GitHub mitcad/Mitcad#894): read by the unit test cam_program_units.
+target_sources(mitcad PRIVATE cam/CamProgramUnits.hpp)
+
+# Preferences › General › Default distance (mitcad#3245, GitHub
+# mitcad/Mitcad#854, app/COMMANDS.md "Default distance"): the length the
+# independent distance fields of new command panels start with
+# (InputDef::withDefaultDistance, CommandSession::setDefaults); read by the
+# unit test default_distance.
+target_sources(mitcad PRIVATE framework/DefaultDistance.cpp framework/DefaultDistance.hpp)
+
+# The Sketch Palette's filter of constraint symbols and projected geometry
+# (mitcad#3239, GitHub mitcad/Mitcad#1104, app/COMMANDS.md "The Sketch
+# Palette's symbol filter"): Filter and Remove Filter beside Show
+# constraints, the list of the sketch's symbol types; its state read by the
+# unit test symbol_filter.
+target_sources(mitcad PRIVATE sketch/SymbolFilter.cpp sketch/SymbolFilter.hpp sketch/PaletteSymbolFilter.cpp)
+
+# Preferences › Display › Default transparency (mitcad#3250, GitHub
+# mitcad/Mitcad#898, app/COMMANDS.md "Transparent bodies and components"):
+# how see-through the bodies and components marked Transparent are drawn,
+# saved and every window told; read by the unit test transparency_level.
+target_sources(mitcad PRIVATE view/TransparencyPreference.cpp view/TransparencyPreference.hpp)
+
+# The pick list of a drawing's annotation tools (mitcad#3190, GitHub
+# mitcad/Mitcad#1099, app/COMMANDS.md "The Dimension tool's pick list"): a
+# press held still on a view lists the edges and corners within reach, so
+# that one lying on another body's can be chosen; the list is the 3D
+# view's (view/PickList).
+target_sources(mitcad PRIVATE drawings/DrawingPickList.cpp)
+
+# The active component's origin (mitcad#3322, app/COMMANDS.md "The active
+# component's origin"): drawn and picked where its first occurrence places
+# it, the root's pale, an Origin folder under every component's occurrence
+# in the Browser; read by the unit test component_origin.
+target_sources(mitcad PRIVATE browser/ComponentOrigin.cpp browser/ComponentOrigin.hpp)
+
+# A sketch's origin chosen on its plane (mitcad#3204, GitHub mitcad/Mitcad#775,
+# app/COMMANDS.md "A sketch's origin on its plane"): the `origin` Create
+# Sketch and Redefine Sketch Plane send for a picked vertex, edge or
+# construction point or a planar face's center; read by the unit test
+# sketch_origin.
+target_sources(mitcad PRIVATE sketch/SketchOrigin.cpp sketch/SketchOrigin.hpp)
+
+# Preferences › Sketch › Custom style for fully constrained curves
+# (mitcad#3201, GitHub mitcad/Mitcad#746, app/COMMANDS.md "Fully constrained
+# curves' style"): their colour and line width of the user's own, without
+# the outline, in every view; read by the unit test constrained_curve_look.
+target_sources(mitcad PRIVATE view/ConstrainedCurveLook.cpp view/ConstrainedCurveLook.hpp)
+
+# The tool families' variants (mitcad#3202, GitHub mitcad/Mitcad#750,
+# app/COMMANDS.md "The Sketch Palette's tool families"): the Sketch
+# Palette's Create and Modify sections grouped as the Sketch toolbar's, a
+# family button with its variants' menu for Lines, Rectangles, Circles and
+# Arcs, and the chosen variants remembered and shared with the toolbar's
+# split buttons as two options below the groups; the store read by the unit
+# test tool_variants.
+target_sources(mitcad PRIVATE framework/ToolVariants.cpp framework/ToolVariants.hpp sketch/PaletteFamilyButton.cpp
+               sketch/PaletteFamilyButton.hpp)
+
+# Preferences › Display › High-contrast pointer (mitcad#3368,
+# app/COMMANDS.md "The high-contrast pointer"): the 3D view's arrow and the
+# sketch tools' precision cross easier to see, saved and every window told;
+# read by the unit test high_contrast_pointer.
+target_sources(mitcad PRIVATE view/PointerPreference.cpp view/PointerPreference.hpp)
+
+# A field's preference link (mitcad#3246, GitHub mitcad/Mitcad#857,
+# app/COMMANDS.md "A field's preference link"): the settings button after a
+# command panel field or a Sketch Palette option that a saved preference
+# gives its value or starting value, and the one mapping from fields to
+# settings; read by the unit test preference_links.
+target_sources(mitcad PRIVATE framework/PreferenceLinks.cpp framework/PreferenceLinks.hpp)
+
+# Set All to Transparent in the Browser's context menus (mitcad#3286, GitHub
+# mitcad/Mitcad#901, app/COMMANDS.md "Set All to Transparent"): a row's group
+# drawn see-through for the view alone, the design's Transparent settings
+# and Undo as they are; the groups read by the unit test group_see_through.
+target_sources(mitcad PRIVATE
+  MainWindowGroupSeeThrough.cpp
+  framework/GroupSeeThrough.cpp
+  framework/GroupSeeThrough.hpp)
+
+# The Docked panels' arrangement in Export Settings and Import Settings
+# (mitcad#3258, GitHub mitcad/Mitcad#971, app/COMMANDS.md "Exporting and
+# importing settings"): each known panel's side, place and visibility, no
+# Qt state or screens; kept at quit and for the export, taken by the next
+# start's first window after an import; read by the unit test
+# dock_layout_transfer.
+target_sources(mitcad PRIVATE framework/DockLayoutTransfer.cpp framework/DockLayoutTransfer.hpp)
+
+# A cut list's timber sections as its Nominal column shows them, the
+# header naming no unit when US lumber is listed by its name (mitcad#3372,
+# follow-up of mitcad#3210); read by the unit test timber_sections.
+target_sources(mitcad PRIVATE build/TimberSections.cpp build/TimberSections.hpp)
+
+# Preferences › Display › Hidden edge style (mitcad#3313, GitHub
+# mitcad/Mitcad#825, app/COMMANDS.md "The hidden edge style"): Wide, Normal
+# or Close Dashes or a Solid Line for the edges behind faces in the
+# hidden-edge styles, saved and every window told; read by the unit test
+# hidden_edge_style.
+target_sources(mitcad PRIVATE view/HiddenEdgeStylePreference.cpp view/HiddenEdgeStylePreference.hpp)
+
+# Edit Parameters grouped by model location or by parameter name
+# (mitcad#3255, GitHub mitcad/Mitcad#957, app/COMMANDS.md "Parameters
+# grouped by model location or by name"): the model's parameter_locations
+# answer read, the headings and uses of both views, their labels and order,
+# and the choice kept per design; read by the unit test parameter_locations.
+target_sources(mitcad PRIVATE browser/ParameterLocations.cpp browser/ParameterLocations.hpp)
+
+# Preferences › General › Click adds to the selection in the 3D view
+# (mitcad#3242, GitHub mitcad/Mitcad#822, app/COMMANDS.md "Click adds to the
+# selection in the 3D view"): the setting and the rule of what a click does
+# with the selection, which MainWindow::onPicked follows; read by the unit
+# test click_selection.
+target_sources(mitcad PRIVATE view/ClickSelection.cpp view/ClickSelection.hpp)
+
+# The Docked layout's floating Browser and Command panels as windows the
+# system can tile and resize (mitcad#3259, GitHub mitcad/Mitcad#999,
+# app/COMMANDS.md "Floating panels the system tiles"): the system's title
+# bar and borders once a panel floats, the main window's shortcuts lent while
+# its window is active; read by the unit test floating_panel_window.
+target_sources(mitcad PRIVATE framework/FloatingPanelWindow.cpp framework/FloatingPanelWindow.hpp)

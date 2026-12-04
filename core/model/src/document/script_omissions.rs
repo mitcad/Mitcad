@@ -71,6 +71,10 @@ impl DocState {
             self.annotation_text_height.is_some(),
         );
         kind(
+            "the decimals of masses, areas and volumes",
+            self.physical_decimals.is_some(),
+        );
+        kind(
             "the import's tolerance for joins",
             self.join_tolerance.is_some(),
         );

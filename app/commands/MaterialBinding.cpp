@@ -246,4 +246,89 @@ QString targetsSummary(const QVector<TargetState>& targets) {
   return parts.join(QStringLiteral(", "));
 }
 
+namespace {
+
+QJsonObject bodyRowOf(const QJsonArray& bodies, const QString& uid) {
+  for (const QJsonValue& value : bodies) {
+    if (value.toObject().value(QStringLiteral("uid")).toString() == uid) {
+      return value.toObject();
+    }
+  }
+  return {};
+}
+
+} // namespace
+
+QString ownMaterialOf(const QJsonObject& body) {
+  if (body.contains(QStringLiteral("material_from"))) {
+    return QString();
+  }
+  return body.value(QStringLiteral("material")).toString();
+}
+
+DefaultTaken defaultTaken(const QJsonArray& bodies, const QStringList& targets, bool others) {
+  if (targets.isEmpty() || others) {
+    return {};
+  }
+  DefaultTaken taken;
+  QStringList sources;
+  for (const QString& uid : targets) {
+    const QJsonObject row = bodyRowOf(bodies, uid);
+    const QString material = row.value(QStringLiteral("default_material")).toString();
+    // A body without one takes its component's default: Default differs.
+    if (material.isEmpty() || (!taken.material.isEmpty() && material != taken.material)) {
+      return {};
+    }
+    taken.material = material;
+    const QString source = row.value(QStringLiteral("default_material_from")).toString();
+    if (!sources.contains(source)) {
+      sources << source;
+    }
+  }
+  if (sources.size() == 1) {
+    const QString name = bodyRowOf(bodies, sources.first()).value(QStringLiteral("name")).toString();
+    taken.from = name.isEmpty() ? sources.first() : name;
+  }
+  return taken;
+}
+
+QString defaultEntryLine(const DefaultTaken& taken) {
+  if (taken.material.isEmpty()) {
+    return QCoreApplication::translate("MaterialTool", "No material of its own");
+  }
+  if (!taken.from.isEmpty()) {
+    return QCoreApplication::translate("MaterialTool", "No material of its own: %1's, which it was made from")
+        .arg(taken.from);
+  }
+  return QCoreApplication::translate("MaterialTool", "No material of its own: that of the bodies they were made from");
+}
+
+QString ownAppearanceOf(const QJsonObject& body) {
+  if (body.contains(QStringLiteral("appearance_from"))) {
+    return QString();
+  }
+  return body.value(QStringLiteral("appearance")).toString();
+}
+
+QString defaultAppearanceFrom(const QJsonArray& bodies, const QStringList& targets) {
+  QString source;
+  for (const QString& uid : targets) {
+    const QString from = bodyRowOf(bodies, uid).value(QStringLiteral("default_appearance_from")).toString();
+    if (from.isEmpty() || (!source.isEmpty() && from != source)) {
+      return QString();
+    }
+    source = from;
+  }
+  if (source.isEmpty()) {
+    return QString();
+  }
+  const QString name = bodyRowOf(bodies, source).value(QStringLiteral("name")).toString();
+  return name.isEmpty() ? source : name;
+}
+
+QString defaultAppearanceEntryLine(const QString& from) {
+  return QCoreApplication::translate("MaterialTool", "No appearance of its own: %1's, which it was made from")
+      .arg(from);
+}
+
 } // namespace mitcad

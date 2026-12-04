@@ -123,6 +123,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-pick-offset", 4, 4, TestDriver::kInputOfMain},
     {"click-pick-offset", 4, 4, TestDriver::kInputOfMain},
     {"hold-pick", 1, 1, TestDriver::kInputOfMain},
+    {"hold-logged", 1, 1, TestDriver::kInputOfMain}, // mitcad#3340
     {"click-visible-face", 0, 0, TestDriver::kInputOfMain},
     {"click-visible-item", 1, 1, TestDriver::kInputOfMain}, // mitcad#1704
     {"click-edge-release", 2, 2, TestDriver::kInputOfMain},
@@ -415,6 +416,24 @@ void TestDriver::runPickStep(const QString& name, const QStringList& a, int line
       m_waitDetail = QStringLiteral("no fresh point for %1").arg(target.pattern());
       return false;
     }, 6, QStringLiteral("no pick place for '%1'").arg(a.at(0)),
+    [this, at] {
+      sendMouse(QEvent::MouseMove, *at, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+      const int since = lineCount();
+      const auto held = std::make_shared<QElapsedTimer>();
+      queue([this, at, held] {
+        held->start();
+        sendMouse(QEvent::MouseButtonPress, *at, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+      });
+      queueHoldRelease(*at, since, 3000, held);
+    }, mainWindow);
+  } else if (name == QLatin1String("hold-logged")) {
+    // The same press held at a logged place (mitcad#3340: a datum plane's
+    // "Datum xy at x,y", behind a face that a click there picks).
+    QRegularExpression target;
+    if (!regex(a.at(0), target)) { return; }
+    const auto at = std::make_shared<QPoint>();
+    whenReady([this, target, at] { return loggedPoint(target, 0, *at); }, 6,
+              QStringLiteral("no place logged for '%1'").arg(a.at(0)),
     [this, at] {
       sendMouse(QEvent::MouseMove, *at, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
       const int since = lineCount();

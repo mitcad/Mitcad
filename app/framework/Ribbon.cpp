@@ -63,6 +63,7 @@
 #include "RibbonLabels.hpp"
 #include "TestSync.hpp"
 #include "Theme.hpp"
+#include "ToolVariants.hpp"
 #include "WindowStyle.hpp"
 #include "platform/MacChrome.hpp"
 #include "UiSizes.hpp"
@@ -2286,6 +2287,18 @@ Ribbon::Ribbon(CommandRegistry& registry, Presentation presentation, QWidget* pa
     : QWidget(parent), m_registry(registry), m_presentation(presentation),
       m_labels(savedRibbonLabels() == RibbonLabels::UnderIcons) {
   setObjectName(QStringLiteral("ribbon"));
+  // The split buttons of tool families follow the variants chosen while
+  // they are shared with the toolbar (mitcad#3202).
+  connect(&ToolVariants::instance(), &ToolVariants::chosenChanged, this, [this](const QString& family) {
+    if (m_splitFamilies.contains(family)) {
+      applySplitVariant(family);
+    }
+  });
+  connect(&ToolVariants::instance(), &ToolVariants::toolbarChanged, this, [this] {
+    for (const QString& path : m_splitFamilies.keys()) {
+      applySplitVariant(path);
+    }
+  });
   auto* layout = new QVBoxLayout(this);
   layout->setSpacing(0);
   m_pages = new QStackedWidget;
@@ -2523,6 +2536,7 @@ void Ribbon::rebuild() {
   m_pageOfTab.clear();
   m_groupButtons.clear();
   m_splitButtons.clear();
+  m_splitFamilies.clear();
   m_loggedCollapsed.clear();
   m_overflowButtons.clear();
   m_loggedOverflow.clear();
@@ -2955,6 +2969,8 @@ void Ribbon::addToolbarEntries(QMenu* menu, const QString& tab) {
   const bool changed = layer.pins.contains(tab) ||
                        std::any_of(layer.hiddenGroups.cbegin(), layer.hiddenGroups.cend(),
                                    [&prefix](const QString& place) { return place.startsWith(prefix); }) ||
+                       std::any_of(layer.submenuButtons.keyBegin(), layer.submenuButtons.keyEnd(),
+                                   [&prefix](const QString& place) { return place.startsWith(prefix); }) ||
                        std::any_of(layer.changes.begin(), layer.changes.end(), [&prefix, &tab](const LayoutChange& change) {
                          return change.place.startsWith(prefix) ||
                                 (change.op == LayoutChange::Op::Group && change.place == tab);
@@ -3032,9 +3048,21 @@ void Ribbon::customizeToolbar(const QString& tab) {
     bool shown;
     QCheckBox* box;
   };
+  // A submenu of several commands (mitcad#3198): whether the toolbar shows
+  // its button (a split button or a menu button) at all.
+  struct SubmenuRow {
+    QString place;        // "SKETCH/CREATE/Lines"
+    bool shown;           // the toolbar shows its button now
+    bool defaultButton;   // the default gives one of its commands a button
+    LayoutUserLayer::SubmenuButton choice; // the user's choice now
+    QCheckBox* box;
+  };
   auto rows = std::make_shared<std::vector<Row>>();
   auto groupRows = std::make_shared<std::vector<GroupRow>>();
-  const QStringList hiddenGroups = CommandLayoutStore::instance().userLayer().hiddenGroups;
+  auto submenuRows = std::make_shared<std::vector<SubmenuRow>>();
+  const LayoutUserLayer& userLayer = CommandLayoutStore::instance().userLayer();
+  const CommandLayout& layoutDefaults = CommandLayoutStore::instance().defaults();
+  const QStringList hiddenGroups = userLayer.hiddenGroups;
   QStringList seen;
   auto* dialog = new QDialog(window());
   dialog->setAttribute(Qt::WA_DeleteOnClose);
@@ -3104,6 +3132,33 @@ void Ribbon::customizeToolbar(const QString& tab) {
           commands << child.id;
         }
       }
+      const QString path = place + QLatin1Char('/') + entry.id;
+      // Several commands: first a tick for the submenu's button on the
+      // toolbar (mitcad#3198), shown as a split button (the ticked command
+      // its default) or, with none ticked, as a menu button; cleared, the
+      // submenu is in the group's menu only. The commands' ticks keep the
+      // choice of the split button meanwhile.
+      QCheckBox* submenuBox = nullptr;
+      if (commands.size() > 1) {
+        bool split = false;
+        bool removed = false;
+        bool defaultButton = false;
+        for (const LayoutEntry& child : entry.entries) {
+          if (child.kind == LayoutEntry::Kind::Command && commands.contains(child.id)) {
+            split = split || child.button;
+            removed = removed || userLayer.buttonRemoved(layoutDefaults, path, child.id);
+            defaultButton = defaultButton || layoutDefaults.hasButton(path, child.id);
+          }
+        }
+        const LayoutUserLayer::SubmenuButton choice = userLayer.submenuButton(path);
+        const bool shown = choice != LayoutUserLayer::SubmenuButton::Hidden &&
+                           (split || removed || choice == LayoutUserLayer::SubmenuButton::Menu);
+        submenuBox = new QCheckBox(tr("Show %1 button").arg(subgroupTitle(entry.id)));
+        submenuBox->setObjectName(QStringLiteral("customizeSubmenu_") + path);
+        submenuBox->setChecked(shown);
+        rowsLayout->addWidget(submenuBox);
+        submenuRows->push_back({path, shown, defaultButton, choice, submenuBox});
+      }
       bool primary = false;
       for (const LayoutEntry& child : entry.entries) {
         if (child.kind != LayoutEntry::Kind::Command || !commands.contains(child.id)) {
@@ -3113,8 +3168,17 @@ void Ribbon::customizeToolbar(const QString& tab) {
         primary = primary || child.button;
         QStringList siblings = commands;
         siblings.removeAll(child.id);
-        addRow(place + QLatin1Char('/') + entry.id, child.id,
-               commands.size() > 1 ? subgroupTitle(entry.id) : QString(), own, siblings);
+        const std::size_t before = rows->size();
+        addRow(path, child.id, commands.size() > 1 ? subgroupTitle(entry.id) : QString(), own, siblings);
+        // A command ticked as the split button's default shows the
+        // submenu's button too (a pin is a button of its own).
+        if (submenuBox != nullptr && rows->size() > before && !rows->back().pinned) {
+          connect(rows->back().box, &QCheckBox::toggled, submenuBox, [submenuBox](bool on) {
+            if (on) {
+              submenuBox->setChecked(true);
+            }
+          });
+        }
       }
     }
   }
@@ -3132,7 +3196,7 @@ void Ribbon::customizeToolbar(const QString& tab) {
     dialog->reject();
     resetToolbar(tab);
   });
-  connect(dialog, &QDialog::accepted, this, [tab, rows, groupRows] {
+  connect(dialog, &QDialog::accepted, this, [tab, rows, groupRows, submenuRows] {
     const CommandLayout& defaults = CommandLayoutStore::instance().defaults();
     LayoutUserLayer layer = CommandLayoutStore::instance().userLayer();
     // A change only where it differs from the default.
@@ -3180,10 +3244,34 @@ void Ribbon::customizeToolbar(const QString& tab) {
         setButton(row.place, row.id, false);
       }
     }
+    // The submenus' buttons (mitcad#3198), after their commands' ticks: a
+    // ticked command (not a pin) is the split button's default; else the
+    // default's command whose button went leaves a menu button.
+    bool choiceChanged = false;
+    for (const SubmenuRow& submenu : *submenuRows) {
+      const bool on = submenu.box->isChecked();
+      const bool split = std::any_of(rows->begin(), rows->end(), [&submenu](const Row& row) {
+        return row.place == submenu.place && row.box->isChecked() && (row.own || !row.pinned);
+      });
+      const bool something = split || submenu.defaultButton;
+      LayoutUserLayer::SubmenuButton choice = LayoutUserLayer::SubmenuButton::Default;
+      if (!on && something) {
+        choice = LayoutUserLayer::SubmenuButton::Hidden;
+      } else if (on && !something) {
+        choice = LayoutUserLayer::SubmenuButton::Menu;
+      }
+      if (choice != submenu.choice) {
+        layer.setSubmenuButton(submenu.place, choice);
+        choiceChanged = true;
+      }
+      if (on != submenu.shown) {
+        changes << QStringLiteral("submenu %1 %2").arg(submenu.place, on ? QStringLiteral("on") : QStringLiteral("off"));
+      }
+    }
     qDebug().noquote() << QStringLiteral("Customize Toolbar %1: %2")
                               .arg(tab, changes.isEmpty() ? QStringLiteral("no change")
                                                           : changes.join(QStringLiteral(", ")));
-    if (!changes.isEmpty()) {
+    if (!changes.isEmpty() || choiceChanged) {
       CommandLayoutStore::instance().setUserLayer(layer);
     }
   });
@@ -3461,6 +3549,15 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
     if (mac) {
       mac::showMenuImages(submenu); // also when the split button's arrow opens it alone
     }
+    // The user's choice of the submenu's button (mitcad#3198): hidden, no
+    // button at all (its commands stay in the group's menu above); a menu
+    // button where its commands give it none.
+    const LayoutUserLayer& layer = CommandLayoutStore::instance().userLayer();
+    const LayoutUserLayer::SubmenuButton choice = layer.submenuButton(path);
+    if (choice == LayoutUserLayer::SubmenuButton::Hidden) {
+      qDebug().noquote() << QStringLiteral("Ribbon submenu button hidden %1").arg(path);
+      continue;
+    }
     if (primary != nullptr) {
       QToolButton* button = ownButton(primary->id, path);
       button->setMenu(submenu);
@@ -3469,16 +3566,46 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
       button->setAccessibleDescription(
           tr("%1; its arrow opens %2").arg(m_registry.action(primary->id)->text(), subgroupTitle(entry.id)));
       m_splitButtons.insert(path, button);
+      // A family of variants (mitcad#3202): the button shows the variant
+      // chosen while the Sketch Palette's choices are shared with the
+      // toolbar (ToolVariants), else the layout's default. A variant chosen
+      // from this submenu is the family's choice then: only while the
+      // submenu is open, as its triggered signal also comes for its actions
+      // run elsewhere (a shortcut, another menu).
+      SplitFamily family;
+      family.subgroup = entry.id;
+      family.primary = primary->id;
+      family.shown = primary->id;
+      for (const LayoutEntry* command : commands) {
+        family.variants << command->id;
+      }
+      m_splitFamilies.insert(path, family);
+      static const char* const kOpen = "mitcadSubmenuOpen";
+      connect(submenu, &QMenu::aboutToShow, submenu, [submenu] { submenu->setProperty(kOpen, true); });
+      connect(submenu, &QMenu::aboutToHide, submenu, [submenu] {
+        // After the chosen entry's trigger, which follows the hide.
+        QTimer::singleShot(0, submenu, [submenu] { submenu->setProperty(kOpen, false); });
+      });
+      connect(submenu, &QMenu::triggered, this, [this, submenu, path](QAction* action) {
+        const QString id = commandOfRow(action);
+        if (!submenu->property(kOpen).toBool() || !m_splitFamilies.value(path).variants.contains(id)) {
+          return;
+        }
+        if (ToolVariants::instance().chooseFromToolbar(path, id)) {
+          qDebug().noquote() << QStringLiteral("Ribbon variant chosen %1: %2").arg(path, id);
+        }
+      });
+      applySplitVariant(path);
       continue;
     }
-    // A submenu whose split button the user removed (mitcad#1991) is a plain
-    // menu button: its icon, a click opens the submenu.
-    const LayoutUserLayer& layer = CommandLayoutStore::instance().userLayer();
+    // A submenu whose split button the user removed (mitcad#1991), or whose
+    // menu button they chose (mitcad#3198), is a plain menu button: its
+    // icon, a click opens the submenu.
     const CommandLayout& defaults = CommandLayoutStore::instance().defaults();
     const bool removed = std::any_of(commands.begin(), commands.end(), [&](const LayoutEntry* command) {
       return layer.buttonRemoved(defaults, path, command->id);
     });
-    if (removed) {
+    if (removed || choice == LayoutUserLayer::SubmenuButton::Menu) {
       // Its own action for the icon and the name (the submenu's menu action
       // stays the group menu's row).
       auto* action = new QAction(submenu->icon(), subgroupTitle(entry.id), row);
@@ -3674,10 +3801,26 @@ QMenu* Ribbon::showRowMenu(QWidget* over, const QString& tab, const QString& pla
   const QString buttonPlace = m_layout.commandPlace(place, id);
   QAction* removeButtonAction = nullptr;
   QAction* showButtonAction = nullptr;
-  if (!buttonPlace.isEmpty() && isOwnButton(buttonPlace, id)) {
+  // A submenu of several commands whose button the user hid (mitcad#3198):
+  // its split command's row shows it again.
+  const auto submenuHidden = [this, &buttonPlace] {
+    const std::vector<LayoutEntry>* entries = m_layout.entries(buttonPlace);
+    if (buttonPlace.count(QLatin1Char('/')) < 2 || entries == nullptr ||
+        CommandLayoutStore::instance().userLayer().submenuButton(buttonPlace) !=
+            LayoutUserLayer::SubmenuButton::Hidden) {
+      return false;
+    }
+    return std::count_if(entries->begin(), entries->end(), [this](const LayoutEntry& entry) {
+             return entry.kind == LayoutEntry::Kind::Command && m_registry.action(entry.id) != nullptr;
+           }) > 1;
+  };
+  const bool hiddenSubmenu = !buttonPlace.isEmpty() && submenuHidden();
+  const bool ownButton = !buttonPlace.isEmpty() && isOwnButton(buttonPlace, id);
+  const bool buttonRemoved = !buttonPlace.isEmpty() && CommandLayoutStore::instance().userLayer().buttonRemoved(
+                                                           CommandLayoutStore::instance().defaults(), buttonPlace, id);
+  if (ownButton && !hiddenSubmenu) {
     removeButtonAction = menu->addAction(tr("Remove from Toolbar"));
-  } else if (!buttonPlace.isEmpty() && CommandLayoutStore::instance().userLayer().buttonRemoved(
-                                           CommandLayoutStore::instance().defaults(), buttonPlace, id)) {
+  } else if (ownButton || buttonRemoved) {
     showButtonAction = menu->addAction(tr("Show on Toolbar"));
   }
   const auto switchButton = [this, buttonPlace, id](bool on) {
@@ -3686,6 +3829,10 @@ QMenu* Ribbon::showRowMenu(QWidget* over, const QString& tab, const QString& pla
       CommandLayoutStore& store = CommandLayoutStore::instance();
       LayoutUserLayer layer = store.userLayer();
       layer.setButtonShown(store.defaults(), buttonPlace, id, on);
+      if (on) {
+        // A split button again, also where its submenu's was hidden.
+        layer.setSubmenuButton(buttonPlace, LayoutUserLayer::SubmenuButton::Default);
+      }
       qDebug().noquote() << (on ? QStringLiteral("Layout: showed the button of %1 in %2 again")
                                 : QStringLiteral("Layout: removed the button of %1 from %2"))
                                     .arg(id, buttonPlace);
@@ -3942,6 +4089,8 @@ void Ribbon::showCaptionMenu(const QString& tab, const QString& group, const QPo
         CommandLayoutStore& layoutStore = CommandLayoutStore::instance();
         LayoutUserLayer layer = layoutStore.userLayer();
         layer.setButtonShown(layoutStore.defaults(), removed.place, removed.id, true);
+        // Shown also where the user hid its submenu's button (mitcad#3198).
+        layer.setSubmenuButton(removed.place, LayoutUserLayer::SubmenuButton::Default);
         qDebug().noquote() << QStringLiteral("Layout: showed the button of %1 in %2 again")
                                   .arg(removed.id, removed.place);
         layoutStore.setUserLayer(layer);
@@ -6194,6 +6343,57 @@ QRect Ribbon::tabGlobalRect(const QString& tab) const {
   }
   const QRect place = m_tabs->tabRect(index);
   return QRect(m_tabs->mapToGlobal(place.topLeft()), place.size());
+}
+
+QString subgroupDisplayName(const QString& subgroup) { return subgroupTitle(subgroup); }
+
+QString Ribbon::splitVariant(const QString& path) const {
+  return m_splitButtons.contains(path) ? m_splitFamilies.value(path).shown : QString();
+}
+
+void Ribbon::noteToolbarVariant(const QString& id) {
+  for (auto it = m_splitFamilies.cbegin(); it != m_splitFamilies.cend(); ++it) {
+    if (it.value().variants.contains(id)) {
+      if (ToolVariants::instance().chooseFromToolbar(it.key(), id)) {
+        qDebug().noquote() << QStringLiteral("Ribbon variant chosen %1: %2").arg(it.key(), id);
+      }
+      return;
+    }
+  }
+}
+
+void Ribbon::applySplitVariant(const QString& path) {
+  const auto family = m_splitFamilies.find(path);
+  QToolButton* button = m_splitButtons.value(path);
+  if (family == m_splitFamilies.end() || button == nullptr) {
+    return;
+  }
+  QString wanted = ToolVariants::instance().toolbarVariant(path);
+  if (!family->variants.contains(wanted) || m_registry.action(wanted) == nullptr) {
+    wanted = family->primary; // the layout's configured default
+  }
+  if (wanted == family->shown) {
+    return;
+  }
+  QAction* action = m_registry.action(wanted);
+  // setDefaultAction adds the action and keeps the earlier one: taken off
+  // first, so that the button runs and shows the variant alone (its icon,
+  // tooltip, enabled and checked states); the arrow keeps the submenu.
+  if (QAction* earlier = button->defaultAction(); earlier != nullptr && earlier != action) {
+    button->removeAction(earlier);
+  }
+  button->setDefaultAction(action);
+  button->setObjectName(QStringLiteral("ribbon_") + wanted);
+  button->setProperty(kShortLabelProperty, shortLabelOf(m_registry.find(wanted), wanted));
+  button->setAccessibleDescription(tr("%1; its arrow opens %2").arg(action->text(), subgroupTitle(family->subgroup)));
+  button->updateGeometry();
+  button->update();
+  family->shown = wanted;
+  // "Ribbon split SKETCH/CREATE/Lines shows sketch.line_midpoint", for UI
+  // tests.
+  qDebug().noquote() << QStringLiteral("Ribbon split %1 shows %2").arg(path, wanted);
+  QTimer::singleShot(0, this, [this] { fitGroups(); });
+  emit splitVariantChanged(path);
 }
 
 } // namespace mitcad

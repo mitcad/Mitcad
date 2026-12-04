@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The Browser's isolated component marker (mitcad#3243), tools/ui-browser-isolated-marker-test.sh: Frame placed in the root (Frame:1, O1) with a 10 x 10 x 10 box and Pin placed in it (Frame:1/Pin:1, O2) with a 4 x 4 x 20 box; Bolt placed in the root twice (Bolt:1, O3, and Bolt:2, O4, one definition) with a 6 x 6 x 6 box; the root active."},
+  {"cmd": "create_component", "name": "Frame", "transform": {"translation": [60, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "create_component", "name": "Pin", "transform": {"translation": [0, 20, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 4, "width": 4, "height": 20, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Bolt", "transform": {"translation": [0, 40, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 6, "width": 6, "height": 6, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "copy_occurrence", "occurrence": "O3", "transform": [[1, 0, 0, 20], [0, 1, 0, 40], [0, 0, 1, 0]]},
+  {"cmd": "activate_component", "component": "Root"},
+  {"expect": {"bodies": 3}}
+]

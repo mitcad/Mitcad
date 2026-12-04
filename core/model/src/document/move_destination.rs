@@ -526,6 +526,12 @@ fn relocate_links(
                     follow(link, &BTreeSet::from([body.feature]), own);
                 }
             }
+            // A Blend Curve from another component's edge (mitcad#3118).
+            FeatureDef::BlendCurve(blend) => {
+                for (body, link) in &mut blend.links {
+                    follow(link, &BTreeSet::from([body.feature]), own);
+                }
+            }
             FeatureDef::SplitBody(split) => {
                 for (body, link) in &mut split.tool_links {
                     follow(link, &BTreeSet::from([body.feature]), own);

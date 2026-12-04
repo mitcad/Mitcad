@@ -18,7 +18,11 @@
 // model's), beside which the panel offers to activate one of them, keeping
 // only its picks. A part placed by a pick (Gear, Pulley, ...; mitcad#1752)
 // activates the same way by its Place On, except on another component's
-// shaft, which it takes linked, the panel saying so.
+// shaft, which it takes linked, the panel saying so. Another component's
+// origin plane, axis or point, picked from its Origin folder in the
+// Browser (mitcad#3322), asks as its other planes do; kept in the active
+// component, an input does not take it (originRefusal), as the model
+// would read the active component's own.
 #include "MainWindow.hpp"
 
 #include <exception>
@@ -30,6 +34,7 @@
 
 #include "browser/ActivateOnPick.hpp"
 #include "browser/ActivateQuestion.hpp"
+#include "browser/ComponentOrigin.hpp"
 #include "framework/CommandLayout.hpp"
 
 namespace mitcad {
@@ -142,6 +147,10 @@ void MainWindow::pickComing(const CommandDef& def, const InputDef& input, const 
     return;
   }
   askToActivatePicked(item, QString(), madeBy(def.featureType));
+}
+
+QString MainWindow::originRefusal(const SelectionItem& item) const {
+  return component_origin::foreignOriginRefusal(m_snapshot, item);
 }
 
 bool MainWindow::activateForPick(const CommandDef& def, const InputDef& input, const SelectionItem& item) {

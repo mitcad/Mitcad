@@ -71,7 +71,7 @@ fn a_line_started_at_a_derived_offset_end_gets_a_point_held_there() {
     assert_ne!(own, corner, "the computed point is not shared");
     assert!(edit.def.constraints.iter().any(|c| c.kind
         == ConstraintKind::Coincident {
-            point: own,
+            point: Ref::Point(own),
             entity: Ref::Point(corner),
         }));
     let solved = edit.solved().unwrap();
@@ -101,7 +101,7 @@ fn points_on_a_line_piece_and_at_a_spline_end_of_a_mixed_offset() {
     // On the line's offset.
     let on = edit.add_point([5.0, -1.4]);
     edit.add_constraint(ConstraintKind::Coincident {
-        point: on,
+        point: Ref::Point(on),
         entity: Ref::Curve(results[0]),
     });
     // At the spline's offset's end, the outer end of the chain.
@@ -112,7 +112,7 @@ fn points_on_a_line_piece_and_at_a_spline_end_of_a_mixed_offset() {
     };
     let tip = edit.add_point([31.0, -3.0]);
     edit.add_constraint(ConstraintKind::Coincident {
-        point: tip,
+        point: Ref::Point(tip),
         entity: Ref::Point(*control.last().unwrap()),
     });
     let solved = edit.solved().unwrap();

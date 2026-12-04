@@ -80,10 +80,14 @@ pub enum AnnotationType {
     /// symbols with their sizes, and a tail ([`WeldSymbol`]), drawn by the
     /// drawing's standard (ISO 2553 or AWS A2.4).
     Weld,
+    /// The bends of the Flat Pattern a view shows, listed in the order
+    /// they are made in with their numbers, directions, angles and radii
+    /// (mitcad#3124).
+    BendTable,
 }
 
 impl AnnotationType {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Linear,
         Self::Angle,
         Self::Radius,
@@ -102,6 +106,7 @@ impl AnnotationType {
         Self::EdgeExtension,
         Self::HoleCallout,
         Self::Weld,
+        Self::BendTable,
     ];
 
     /// Its name in commands and files.
@@ -125,6 +130,7 @@ impl AnnotationType {
             Self::EdgeExtension => "edge_extension",
             Self::HoleCallout => "hole_callout",
             Self::Weld => "weld",
+            Self::BendTable => "bend_table",
         }
     }
 
@@ -136,7 +142,7 @@ impl AnnotationType {
             Self::Centerline | Self::EdgeExtension => (1, 2),
             Self::CenterPattern => (1, MAX_PATTERN),
             Self::HoleTable => (0, 1),
-            Self::PartsList => (0, 0),
+            Self::PartsList | Self::BendTable => (0, 0),
             _ => (1, 1),
         }
     }
@@ -144,7 +150,7 @@ impl AnnotationType {
     /// Whether it is a table ([`super::tables_def`]): placed on the sheet, its
     /// rows worked out from the model.
     pub fn is_table(self) -> bool {
-        matches!(self, Self::HoleTable | Self::PartsList)
+        matches!(self, Self::HoleTable | Self::PartsList | Self::BendTable)
     }
 
     /// Whether it shows a measured value.
@@ -153,6 +159,16 @@ impl AnnotationType {
             self,
             Self::Linear | Self::Angle | Self::Radius | Self::Diameter | Self::Ordinate
         )
+    }
+
+    /// Whether it takes a color of its own (mitcad#3188): a dimension, a
+    /// hole callout, a center mark, a centerline or a center pattern.
+    pub fn takes_color(self) -> bool {
+        self.is_dimension()
+            || matches!(
+                self,
+                Self::HoleCallout | Self::CenterMark | Self::Centerline | Self::CenterPattern
+            )
     }
 
     /// The kind of #702's dimensions whose words it takes: its prefix (Ø,
@@ -195,6 +211,7 @@ impl AnnotationType {
                 | Self::Balloon
                 | Self::HoleCallout
                 | Self::Weld
+                | Self::BendTable
         )
     }
 }
@@ -1007,7 +1024,8 @@ pub struct ViewAnnotation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turn: Option<f64>,
     /// Where a datum label's triangle or a frame's arrow sits along its
-    /// pick (mitcad#1295): the fraction of the way from the pick's start,
+    /// pick (mitcad#1295), or a note's or a balloon's arrow once its tip
+    /// was dragged (mitcad#3186): the fraction of the way from the pick's start,
     /// by its own direction (an edge from its start to its end, an arc
     /// from its first end to its second, a round face along its axis), 0
     /// to 1; so it keeps its place on the edge when the model or the view
@@ -1042,10 +1060,99 @@ pub struct ViewAnnotation {
     /// An annotation of a hidden view is not drawn either, whatever this.
     #[serde(default, skip_serializing_if = "is_false")]
     pub hidden: bool,
+    /// Its own color on the sheet and in the exported files (mitcad#3188):
+    /// a dimension's, a hole callout's, a center mark's, a centerline's or
+    /// a center pattern's ([`AnnotationType::takes_color`]) strokes, arrows
+    /// and texts. None (Auto, older files, the model's annotations brought
+    /// in): the sheet's own ink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<AnnotationColor>,
 }
 
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+/// A drawing annotation's own color (mitcad#3188): one of the indexed
+/// drafting colors, the same on the screen, in the print, the PDF and the
+/// SVG ([`AnnotationColor::rgb`]) and as the color index of its layer in
+/// the DXF and the DWG ([`AnnotationColor::index`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnnotationColor {
+    Red,
+    Yellow,
+    Green,
+    Cyan,
+    Blue,
+    Magenta,
+    Gray,
+}
+
+impl AnnotationColor {
+    /// Every color, in the order the panel lists them.
+    pub const ALL: [Self; 7] = [
+        Self::Red,
+        Self::Yellow,
+        Self::Green,
+        Self::Cyan,
+        Self::Blue,
+        Self::Magenta,
+        Self::Gray,
+    ];
+
+    /// Its name in commands and files.
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Red => "red",
+            Self::Yellow => "yellow",
+            Self::Green => "green",
+            Self::Cyan => "cyan",
+            Self::Blue => "blue",
+            Self::Magenta => "magenta",
+            Self::Gray => "gray",
+        }
+    }
+
+    /// Its color index in a DXF or DWG file: the standard indices 1 to 6
+    /// and 8.
+    pub fn index(self) -> i16 {
+        match self {
+            Self::Red => 1,
+            Self::Yellow => 2,
+            Self::Green => 3,
+            Self::Cyan => 4,
+            Self::Blue => 5,
+            Self::Magenta => 6,
+            Self::Gray => 8,
+        }
+    }
+
+    /// Its sRGB color (0 to 1 each): the true color of its index.
+    pub fn rgb(self) -> [f64; 3] {
+        match self {
+            Self::Red => [1.0, 0.0, 0.0],
+            Self::Yellow => [1.0, 1.0, 0.0],
+            Self::Green => [0.0, 1.0, 0.0],
+            Self::Cyan => [0.0, 1.0, 1.0],
+            Self::Blue => [0.0, 0.0, 1.0],
+            Self::Magenta => [1.0, 0.0, 1.0],
+            Self::Gray => [128.0 / 255.0, 128.0 / 255.0, 128.0 / 255.0],
+        }
+    }
+
+    /// Its sRGB color as `#rrggbb`.
+    pub fn hex(self) -> &'static str {
+        match self {
+            Self::Red => "#ff0000",
+            Self::Yellow => "#ffff00",
+            Self::Green => "#00ff00",
+            Self::Cyan => "#00ffff",
+            Self::Blue => "#0000ff",
+            Self::Magenta => "#ff00ff",
+            Self::Gray => "#808080",
+        }
+    }
 }
 
 /// A text note on the sheet, without a leader.
@@ -1108,6 +1215,7 @@ impl ViewAnnotation {
             kept_from: None,
             text_from_center: false,
             hidden: false,
+            color: None,
         }
     }
 
@@ -1135,6 +1243,14 @@ impl ViewAnnotation {
         // which); one for one pick and for several, the count a plural
         // template's (mitcad#3005).
         let kind = self.kind;
+        // A color of its own (mitcad#3188).
+        if self.color.is_some() && !kind.takes_color() {
+            return Err(
+                "only a dimension, a hole callout, a center mark or a centerline has a color \
+                 of its own"
+                    .to_owned(),
+            );
+        }
         let (least, most) = kind.picks();
         if !(least..=most).contains(&self.picks.len()) {
             let plural_count = least;
@@ -1187,10 +1303,14 @@ impl ViewAnnotation {
                     return Err("a place along an edge is a number".to_owned());
                 }
                 AnnotationType::Datum => {}
-                AnnotationType::Frame if !(0.0..=1.0).contains(&t) => {
+                // A note's and a balloon's arrow slid along its pick
+                // (mitcad#3186) stays on it, as a frame's.
+                AnnotationType::Frame | AnnotationType::Note | AnnotationType::Balloon
+                    if !(0.0..=1.0).contains(&t) =>
+                {
                     return Err("a place along an edge is a fraction from 0 to 1".to_owned());
                 }
-                AnnotationType::Frame => {}
+                AnnotationType::Frame | AnnotationType::Note | AnnotationType::Balloon => {}
                 _ => return Err("this kind of annotation has no place along its edge".to_owned()),
             }
         }
@@ -1270,13 +1390,15 @@ impl ViewAnnotation {
             (None, _) => {}
         }
         match (&self.table, kind.is_table()) {
+            (Some(table), true) if kind == AnnotationType::BendTable => table.check_bends()?,
             (Some(table), true) => table.check(kind == AnnotationType::HoleTable)?,
             (None, true) => {
-                return Err(if kind == AnnotationType::HoleTable {
-                    "a hole table needs its place on the sheet".to_owned()
-                } else {
-                    "a parts list needs its place on the sheet".to_owned()
-                });
+                return Err(match kind {
+                    AnnotationType::HoleTable => "a hole table needs its place on the sheet",
+                    AnnotationType::BendTable => "a bend table needs its place on the sheet",
+                    _ => "a parts list needs its place on the sheet",
+                }
+                .to_owned());
             }
             (Some(_), false) => return Err("this kind of annotation is no table".to_owned()),
             (None, false) => {}

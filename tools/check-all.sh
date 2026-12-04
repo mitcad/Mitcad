@@ -215,8 +215,9 @@
 #                   runner holds it, --built-beside-phase, and predicts it
 #                   light, --built-beside; mitcad#3025); a failure there is
 #                   reported by the ctest step's row, which builds again. Its
-#                   own row "cargo-tests build: peak …, working set …" gives
-#                   the build's time and, in its scope, its memory
+#                   own row "cargo-tests build: peak …, working set …; built
+#                   … of … own units, … of … dependencies" gives the build's
+#                   time, in its scope its memory, and what it compiled
 #                   (tools/scope-memory.sh, mitcad#3010). With
 #                   cluster nodes that take work and UI tests to run, the
 #                   UI tests run beside the ctest step (group ctest-corpus:
@@ -1767,7 +1768,7 @@ cargo_phase_word() {
 # the time (-).
 cargo_early() {
   local start builds=() jobs per cap regex status scope=() cgroup=none
-  local memory=$LOGS/cargo-tests-memory.txt summary seconds
+  local memory=$LOGS/cargo-tests-memory.txt summary seconds units
   per=$(step_order_early_job_mib "${MITCAD_CARGO_JOB_MIB:-}")
   start=$(now_us)
   echo "planning $BASHPID" > "$CARGO_PHASE"
@@ -1838,6 +1839,15 @@ cargo_early() {
     summary="memory not measured (no scope of its own: the check runs without its slice)"
   else
     summary="memory not measured (its scope has no cgroup v2 memory files)"
+  fi
+  # What it compiled (mitcad#3010), from cargo's messages: so the table
+  # tells a full rebuild (every own unit built) and a cold one (the
+  # dependencies too) from a partial one, whose time and memory compare
+  # with neither.
+  units=$(scope_memory_cargo_units "$CARGO_MESSAGES/debug.json" "$CARGO_MESSAGES/release.json")
+  if [ -n "$units" ]; then
+    echo "   units: $units (the rest fresh; check-logs/cargo-messages)"
+    summary="$summary; $units"
   fi
   record "  cargo-tests build: $summary" "${seconds:--}" -
   pipeline_mark rust-done

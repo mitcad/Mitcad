@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <new>
 #include <optional>
@@ -13,6 +14,7 @@
 #include <type_traits>
 #include <vector>
 
+#include <BRepCheck_Status.hxx>
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressRange.hxx>
 #include <Standard_ErrorHandler.hxx>
@@ -301,6 +303,49 @@ struct WhereChanged {
 bool is_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, WhereChanged* report = nullptr);
 void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, const char* operation,
                                  WhereChanged* report = nullptr);
+
+// What OCCT's checker found first in a shape it refuses (mitcad#3157), for
+// an operation that says in words why its result is invalid: the
+// sub-shape and its status (`kind` "vertex", "edge", "wire", "face",
+// "shell" or "solid"), the shape it was found in where that is another one
+// (a wire's status in its face: `context`, `context_kind`), and for a face
+// the checker calls unorientable the first problem of its edges or wires
+// in it (`cause`). `text` is what the detail gives of it,
+// " (face: BRepCheck_…)".
+struct CheckFinding {
+  TopoDS_Shape shape;
+  BRepCheck_Status status = BRepCheck_NoError;
+  const char* kind = "";
+  TopoDS_Shape context;
+  const char* context_kind = "";
+  TopoDS_Shape cause_shape;
+  BRepCheck_Status cause = BRepCheck_NoError;
+  const char* cause_kind = "";
+  std::string text;
+  // The face the finding is about: the sub-shape or its context where that
+  // is a face; null otherwise.
+  TopoDS_Shape face() const;
+};
+// The words an operation adds to "<operation> produced an invalid shape"
+// after ": " (empty where it cannot tell), what agents read besides the
+// checker's finding, and the places to paint.
+struct InvalidCause {
+  std::string words;
+  std::string detail;
+  std::vector<ErrorPlace> places;
+};
+using ExplainInvalid = std::function<InvalidCause(const CheckFinding&)>;
+// The first finding of OCCT's checker on `shape`; none where it finds the
+// shape valid (Cancelled and failed allocations as require_valid).
+std::optional<CheckFinding> check_finding(const TopoDS_Shape& shape);
+// The text require_valid throws for `finding`: "<operation> produced an
+// invalid shape", with ": " and `explain`'s words where it gives any, as
+// placed_error() gives it (the checker's finding and the cause's detail in
+// the detail). An `explain` that fails (an OCCT exception) adds nothing.
+std::string invalid_error(const char* operation, const CheckFinding& finding, const ExplainInvalid& explain);
+// require_valid_where_changed, whose refusal says why in `explain`'s words.
+void require_valid_where_changed(const TopoDS_Shape& result, const ShapeMap& kept, const char* operation,
+                                 WhereChanged* report, const ExplainInvalid& explain);
 // How many checks so far (in the process) saw only the faces that changed,
 // and how many faces they gave the checker (for tests and traces).
 struct ChecksWhereChanged {

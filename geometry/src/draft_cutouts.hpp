@@ -82,4 +82,17 @@ struct DraftRefused : std::runtime_error {
 std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector<int>& faces,
                                             const std::vector<int>& drafted, double reach, const DraftOf& draft);
 
+// The draft of `faces` of `body` (made by `draft`) where the body holds a
+// closed hollow (a solid of more than one shell, as a shell with no face
+// removed leaves it; mitcad#3115). The draft tilts the outer faces only, so
+// an inward draft steeper than the wall allows drives a drafted face
+// through the wall into the hollow: the kernel's draft then fails, gives an
+// invalid shape, or gives faces of the outer shell that cut through the
+// inner one (which the validity check does not see, as it checks shells
+// one by one). Refused in words (std::invalid_argument) where a hollow
+// reaches out of the outer shell drafted (the body's own result, or where
+// that failed, the body without its hollows drafted alike); else the
+// draft's own result or failure.
+ShapePtr draft_keeping_hollows(const Shape& body, const std::vector<int>& faces, const DraftOf& draft);
+
 } // namespace mitcad::geometry::detail

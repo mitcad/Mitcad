@@ -263,7 +263,9 @@ pub(crate) fn writes(
         | D::HelixCurve(_)
         | D::IsoparametricCurve(_)
         | D::SpatialSketch(_)
-        | D::CoordinateSystem(_) => Writes::Nothing,
+        | D::CoordinateSystem(_)
+        | D::BlendCurve(_)
+        | D::ReferenceEdges(_) => Writes::Nothing,
         _ if entry.def.active_cut_scope().is_some() => Writes::All,
         D::Extrude(e) => by_operation(e.operation, &e.participants),
         D::Revolve(r) => by_operation(r.operation, &r.participants),
@@ -279,9 +281,11 @@ pub(crate) fn writes(
         D::OffsetFace(o) => Writes::bodies([o.body]),
         D::PressPull(p) => Writes::bodies([p.body]),
         D::Thread(t) => Writes::bodies(t.faces.iter().map(|face| face.body)),
-        D::Combine(c) => {
-            Writes::bodies(std::iter::once(c.target).chain(c.tools.iter().map(|tool| tool.body)))
-        }
+        D::Combine(c) => Writes::bodies(
+            c.target
+                .into_iter()
+                .chain(c.tools.iter().map(|tool| tool.body)),
+        ),
         D::Move(m) => Writes::bodies(m.bodies.iter().copied()),
         D::ComponentFromBodies(c) => Writes::bodies(c.bodies.iter().copied()),
         D::BodyTransfer(t) => Writes::bodies(t.bodies.iter().copied()),

@@ -13,8 +13,9 @@
 # makes (tools/ui-scripts/sketch-conflict.json): two Equal lines between two
 # arcs whose centres are fixed, the upper one 2 mm from the centre line;
 # Sketch Fillet R 2 at the corner of the upper line and the left arc fails,
-# the panel says in words, without ids, that the Equal can't hold with the
-# fillet, and the Equal's symbol and lines are painted in the view, in the
+# the panel says in one whole message, without ids, that the fillet can't
+# hold with another constraint of the sketch (the log names the Equal), and
+# the Equal's symbol and lines are painted in the view, in the
 # hover's colour while the pointer is over the message; Esc clears them.
 # The screenshot (sketch-conflict.png) shows the painting.
 # Then Replace (mitcad#2090), the shared input script
@@ -48,7 +49,7 @@ for _ in $(seq 1 1200); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'sketch conflict driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'Panel Sketch Fillet error: the Equal between two lines can' "the panel says what can't hold, without ids"
+ui_expect_log 'Panel Sketch Fillet error: the fillet can' "the panel says what can't hold, one whole message without ids"
 ui_expect_log 'Sketch conflict painted: k14 on c6, c9 (hovered)' 'the Equal is painted, in the hover colour over the message'
 ui_expect_log 'TestDriver: done' 'the refused fillet names and paints the Equal'
 

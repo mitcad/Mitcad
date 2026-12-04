@@ -1,0 +1,12 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Deleting a projected point a line was drawn from, and the pick list of coincident points (mitcad#3182, GitHub mitcad/Mitcad#1103). Sketch1 (F1) on XY with a line from (-20, -10) to (20, -10). Sketch2 (F2) on XY: that line's end point (20, -10) projected into it (linked) and two free points that frame the view's fit at (-40, -30) and (40, 30). All geometry is synthetic."},
+  {"cmd":"add_feature","def":{"type":"sketch","plane":"xy","entities":[
+    {"id":"p1","type":"point","at":[-20,-10]},
+    {"id":"p2","type":"point","at":[20,-10]},
+    {"id":"c3","type":"line","start":"p1","end":"p2"}]}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.project","sketch":"F2","source":{"sketch":"F1","point":"p2"},"linked":true},
+  {"cmd":"sketch.add_point","sketch":"F2","at":[-40,-30]},
+  {"cmd":"sketch.add_point","sketch":"F2","at":[40,30]}
+]

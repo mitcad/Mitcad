@@ -1034,6 +1034,46 @@ void alignedLineSnapTests() {
 
 } // namespace
 
+// A projected point (mitcad#3182, GitHub mitcad/Mitcad#1103): the snap
+// onto it says so, so a curve drawn from it gets a point of its own held
+// by a Coincident instead of sharing it; the sketch's own points are
+// shared as before. p1 a projected point (reference), p2 one a linked
+// projection lists without the flag, p3 an ordinary point, p4 the centre
+// of a projected circle.
+void projectedPointSnapTests() {
+  SketchModel model;
+  addPoint(model, "p1", V2{20.0, 0.0});
+  model.points.back().reference = true;
+  model.points.back().fixed = true;
+  addPoint(model, "p2", V2{40.0, 0.0});
+  addPoint(model, "p3", V2{0.0, 30.0});
+  addPoint(model, "p4", V2{60.0, 60.0});
+  addCurve(model, "c5", "circle", Curve2::circle(V2{60.0, 60.0}, 5.0), "", "", "p4");
+  model.curves.back().reference = true;
+  model.points.back().reference = true;
+  ProjectionData unflagged;
+  unflagged.source = QStringLiteral("E{F1:import(5)|F1:import(7)}");
+  unflagged.entities = {QStringLiteral("p2")};
+  model.projections.push_back(unflagged);
+  SnapSettings settings;
+  settings.model = &model;
+  settings.toScreen = screenOf;
+  settings.grid = false;
+
+  Snap s = snapAt(settings, V2{20.1, 0.1});
+  CHECK(s.kind == Snap::Kind::Point && s.point == QStringLiteral("p1"));
+  CHECK(s.projected && s.atPoint() && !s.sharesPoint());
+  s = snapAt(settings, V2{40.1, 0.1});
+  CHECK(s.kind == Snap::Kind::Point && s.point == QStringLiteral("p2"));
+  CHECK(s.projected && !s.sharesPoint());
+  s = snapAt(settings, V2{0.1, 30.1});
+  CHECK(s.kind == Snap::Kind::Point && s.point == QStringLiteral("p3"));
+  CHECK(!s.projected && s.sharesPoint());
+  s = snapAt(settings, V2{60.1, 60.1});
+  CHECK(s.kind == Snap::Kind::Center && s.point == QStringLiteral("p4"));
+  CHECK(s.projected && !s.sharesPoint());
+}
+
 int sketchSnapTests() {
   failures = 0;
   bodyTargetTests();
@@ -1044,6 +1084,7 @@ int sketchSnapTests() {
   sectionSnapTests();
   snapPlaceTests();
   alignedLineSnapTests();
+  projectedPointSnapTests();
   return failures;
 }
 MITCAD_UNIT_TEST(sketchSnapTests);

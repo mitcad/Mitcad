@@ -211,11 +211,13 @@ impl BoundLengthDef {
             JointOrigin {
                 occurrence: self.from.occurrence.clone(),
                 geometry: self.from.geometry.clone(),
+                direction: None,
                 frame_override: None,
             },
             JointOrigin {
                 occurrence: self.to.occurrence.clone(),
                 geometry: self.to.geometry.clone(),
+                direction: None,
                 frame_override: None,
             },
         ]

@@ -16,7 +16,7 @@
 #      geometry, no button.
 #   5. Esc takes the button away.
 #   6. A 30 mm dimension on c21, blocked by its 20 mm one: added as driven,
-#      the warning names the 20 mm distance, which is painted; Replace
+#      the warning says another dimension blocks it, painted; Replace
 #      removes it and makes the new one driving, one undo step.
 #   7. A 25 mm dimension on c24 accepted with Shift+Enter: its 20 mm one
 #      replaced at once, with the notice in words.
@@ -78,7 +78,7 @@ sketch-click -17 15
 sketch-pointer press -17 5 shift
 sketch-pointer release -17 5 shift
 wait-log '^Sketch conflict replaced \(Shift\): k28 by k[0-9]+$' 20
-wait-log '^Sketch notice: Perpendicular added; it replaced the .*\.$' 10
+wait-log '^Sketch notice: Perpendicular added; it replaced a constraint that blocked it\.$' 10
 expect-no-log '^Sketch conflict replace offered: '
 wait-idle
 expect-undo-depth ${before} 1
@@ -130,7 +130,7 @@ expect-undo-depth ${before} 0
 key Escape
 wait-idle
 
-# 6. A 30 mm dimension on c21: driven, the 20 mm one named and painted;
+# 6. A 30 mm dimension on c21: driven, the 20 mm one painted (its kind said);
 #    Replace makes it driving in place of the 20 mm one.
 #    The value goes half way between c21 and the x axis: at session 0's
 #    5 px/mm on Windows a click 1 mm from the axis picked the axis.
@@ -145,7 +145,7 @@ type 30
 key Return
 wait-log '^Added driven dimension k[0-9]+ ' 20
 wait-log '^Sketch conflict replace offered: k32$' 10
-wait-log '^Status warning: The dimension would over-constrain the sketch: added as a driven dimension; it can.t hold with the .*\.$' 10
+wait-log '^Status warning: The dimension would over-constrain the sketch: added as a driven dimension; it can.t hold with another dimension of the sketch\.$' 10
 expect-no-log '^Status warning: The dimension would .*\b[kpc][0-9]'
 wait-log '^Sketch conflict painted: k32 ' 10
 wait-log '^Message band action Replace at ' 10
@@ -169,7 +169,7 @@ type 25
 key shift+Return
 wait-log '^Sketch value editor accepted with Shift$' 10
 wait-log '^Sketch conflict replaced \(Shift\): k33 by k[0-9]+$' 20
-wait-log '^Sketch notice: Dimension added; it replaced the .*\.$' 10
+wait-log '^Sketch notice: Dimension added; it replaced a dimension that blocked it\.$' 10
 expect-no-log '^Added driven dimension '
 wait-idle
 expect-undo-depth ${driven} 2

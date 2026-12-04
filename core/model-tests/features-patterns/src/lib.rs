@@ -36,3 +36,7 @@ mod table_pattern_rows_tests;
 mod mirrored_draft_tests;
 // Where a pattern's elements are, for its panel's dots (mitcad#3050).
 mod element_points_3050_tests;
+// Two-sided rectangular patterns: two runs from the original (mitcad#3209).
+mod two_sided_pattern_3209_tests;
+// Rectangular patterns to an object: the extent measured (mitcad#3316).
+mod pattern_to_object_3316_tests;

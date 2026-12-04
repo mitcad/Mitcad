@@ -74,6 +74,7 @@ const char* const kUsage = R"(usage:
       says why and the design is used as it was loaded.
   mitcad-cli run <script.json> [--open <file.mitcad>] [--save <out.mitcad>] [--json]
                  [--properties [--density G_PER_CM3]] [--timings]
+                 [--preview <command.json> <answer.json>]
       Runs a script of JSON commands and expectations on a new document, or
       on an opened one, then prints the same report. A script is a JSON
       array of commands ({"cmd": ...}), expectations ({"expect": {...}}) and
@@ -82,6 +83,11 @@ const char* const kUsage = R"(usage:
       another plate, such as Plates: Body1 moved from one to two (count 2),
       written to stderr with --json.
       --save writes the resulting design.
+      --preview evaluates the add_feature or edit_feature command in
+      <command.json> after the script as a command panel previews it,
+      nothing committed, and writes its answer (status, bodies, a
+      pattern's elements and element_points, ...) to <answer.json>; the
+      preview is cleared before --save and the report.
       --timings prints how long each step of the script took first,
       "Timing steps[i] <command>: <ms> ms", and adds the last recompute's
       times to the report.
@@ -729,6 +735,10 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
   std::string open;
   std::string save;
   std::string density;
+  // run --preview (mitcad#3152): a panel's preview after the script, its
+  // answer written to a file.
+  std::string preview_command;
+  std::string preview_answer;
   bool json = false;
   bool properties = false;
   bool timings = false;
@@ -757,6 +767,9 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
       open = args[++i];
     } else if (args[i] == "--save" && i + 1 < args.size() && mode == "run") {
       save = args[++i];
+    } else if (args[i] == "--preview" && i + 2 < args.size() && mode == "run") {
+      preview_command = args[++i];
+      preview_answer = args[++i];
     } else if (input.empty() && !args[i].empty() && args[i][0] != '-') {
       input = args[i];
     } else {
@@ -796,6 +809,23 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
     // (mitcad#1595), before the report; to stderr with --json.
     const std::string notes(timings ? document->run_script_timings(script) : document->run_script(script));
     (json ? std::cerr : std::cout) << notes;
+    if (!preview_command.empty()) {
+      // A command panel's preview of the command (mitcad#3152: a
+      // pattern's element_points, where its panel puts the dots), nothing
+      // committed; its answer goes to the file, the report stays as it is.
+      std::string command;
+      if (!read_file(preview_command, command)) {
+        return fail("cannot read " + preview_command);
+      }
+      const std::string answer(document->preview(command));
+      document->clear_preview();
+      std::ofstream out(preview_answer, std::ios::binary);
+      out << answer << "\n";
+      out.close();
+      if (!out) {
+        return fail("cannot write " + preview_answer);
+      }
+    }
   }
   if (!save.empty()) {
     save_document(*document, save);

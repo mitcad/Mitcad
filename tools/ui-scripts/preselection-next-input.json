@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Two separate bodies for a selection made before a command (mitcad#3168, tools/ui-preselection-next-input-test.sh): Body1 (F1.b0) a cylinder of diameter 20 and height 10 at the origin, Body2 (F2.b0) one of diameter 20 and height 30 about (50, 0). Their tops are parallel planes 20 mm apart whose projections do not overlap."},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [50, 0], "diameter": 20, "height": 30, "operation": "new_body"}},
+  {"expect": {"bodies": 2, "body": "Body1", "has_face": "F1:top"}},
+  {"expect": {"body": "Body2", "has_face": "F2:top"}},
+  {"expect": {"query": {"query": "measure", "a": {"body": "F1.b0", "face": "F1:top"}, "b": {"body": "F2.b0", "face": "F2:top"}},
+    "result": {"between": {"main": "offset", "offset": 20}}}}
+]

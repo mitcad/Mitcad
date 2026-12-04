@@ -3,7 +3,8 @@
 Printed circuit boards from `.kicad_pcb` files (mitcad#2648), for the
 linked board import (`insert_board`, `core/model-api/src/commands.md`,
 "Circuit boards from .kicad_pcb files"). No geometry kernel and no other
-crate of MitCad's (only `serde_json`, for the board editor's settings): the
+crate of MitCad's (only `serde_json`, for the board editor's settings, and
+`ruzstd`, for the fonts a board embeds): the
 model builds the board's design from what this reads
 (`core/model/src/document/board_design.rs`).
 
@@ -11,7 +12,8 @@ model builds the board's design from what this reads
 |---|---|
 | `sexpr` | The S-expressions the file is written in: lists, bare words, quoted texts with their escapes; nesting is capped. |
 | `geom` | Plane geometry in millimetres, y up: lines, arcs (from three points or the older centre and angle), circles and Bézier curves; closed loops; areas with holes; the outlines of pads, tracks, slots and drawn lines; curves joined into loops and loops nested into areas. |
-| `board` | The board read: its version, thickness, outline curves, footprints, vias, tracks, zone fills and drawn copper and silkscreen items; which holes a choice drills; each side's copper and silkscreen. |
+| `board` | The board read: its version, thickness, outline curves, footprints, vias, tracks, zone fills and drawn copper, silkscreen and solder mask items; which holes a choice drills; each side's copper, silkscreen and solder mask artwork. |
+| `embedded` | The fonts the board file embeds (`embedded_files`): their bytes decoded from Base64 and Zstandard (mitcad#3192). |
 | `models` | Where a footprint's 3D model is: its path's variables put in, relative to the board's folder, a STEP file beside a VRML one taken instead of it. |
 | `editor_settings` | The path variables the board editor keeps in its common settings (`kicad_common.json`), of every version on the computer, the newest first (mitcad#3110). |
 
@@ -56,9 +58,24 @@ then z, as the file means them (`core/model`'s `model_transform`).
 - **Footprints:** the library id, the reference and value (as `fp_text`
   before version 8, as properties since), the other properties with a
   value (not the schematic's sheet names or `ki_` keys), the attributes,
-  the 3D models (hidden ones too, marked), the courtyard's curves and the
-  pads' extent. A footprint is a part of the bill of materials unless it
-  is a board-only one or left out of the list (`is_part`).
+  the 3D models (hidden ones too, marked), the courtyard's curves, the
+  fabrication and silkscreen outlines' curves (filled shapes left out),
+  the pads' centres and their extent: each pad's shape and hole as its
+  size and rotation make them (mitcad#3193). A footprint is a part of the
+  bill of materials unless it is a board-only one or left out of the list
+  (`is_part`); one left out of the list that is not board-only is
+  `is_bom_excluded`. One that draws on the layers read (`artwork`: the
+  outline, the outer copper, silkscreen or solder mask, its shown texts
+  too) and has no pads, no 3D model and no courtyard is only artwork
+  (`is_artwork`, mitcad#3192: a logo on the solder mask); the model makes
+  a component of a part that is not only artwork (`is_component`), and
+  never of a footprint that is only artwork.
+- **Stand-in outlines** (mitcad#3193): `Footprint::stand_in_outlines`
+  gives, in the order the model tries them, the courtyard, the
+  fabrication outline and the silkscreen outline, each when its curves
+  close into loops that do not cross themselves (`Loop::is_simple`; of
+  them the loops inside no other that hold the footprint's origin or a
+  pad's centre), and the rectangle of the pads' extent.
 - **Copper** (each outer side): the pads on it (`*.Cu` too), the vias
   that reach it, its tracks (lines and arcs as bands with round ends),
   its drawn items (lines as bands, filled shapes) and its zone fills.
@@ -70,46 +87,101 @@ then z, as the file means them (`core/model`'s `model_transform`).
   way out does not have, is matched piece by piece: the outline's lines
   are first cut at the outline's corners that lie on them (within 2 nm).
 - **Silkscreen** (each side): its drawn items.
+- **Solder mask artwork** (`mask`, each side; mitcad#3192): the items
+  drawn on `F.Mask` or `B.Mask`, the board's and its footprints', and zone
+  fills there: openings in the mask drawn as artwork (a logo). The pads'
+  own openings (a pad's layers naming the mask) are not in it.
 - **Strokes** of drawn items: a line's, an arc's and a circle's band
   with round ends; a cubic Bézier curve's (`gr_curve`, `fp_curve`), and
   an arc's wider than twice its radius, as the board program strokes
   them: bands with round ends along the curve's points, the straight
   pieces between them within `STROKE_TOLERANCE` (5 µm) of it
   (mitcad#2847).
-- **Texts** (`texts`, mitcad#2847) of the outer copper and silkscreen
-  layers: the board's (`gr_text`) and the footprints' (`fp_text`, a
+- **Texts** (`texts`, mitcad#2847) of the outer copper, silkscreen and
+  solder mask (mitcad#3192) layers: the board's (`gr_text`) and the footprints' (`fp_text`, a
   property shown on the layer), not hidden ones, each a `BoardText`:
-  its characters, layer, anchor, angle, size (the capitals' height and
-  the letters' width), bold, italic, font (`face`; none for the board
-  program's own font), justification, mirror and line spacing. The
-  variables are put in: a footprint's `${REFERENCE}`, `${VALUE}`,
-  `${FOOTPRINT_NAME}`, `${FOOTPRINT_LIBRARY}` and its properties by
-  name; the board's title block (`${TITLE}`, `${ISSUE_DATE}`,
-  `${REVISION}`, `${COMPANY}`, `${COMMENT1}` …) and its own properties.
-  A variable the file does not give (the project's) stays as written
-  (`BoardText::names_variable`). Knockout texts and text boxes are
-  noted by their layers (`knockout_texts`, `text_boxes`), not read.
+  its characters, layer, anchor, angle, size (height and width, the
+  file writing the height first), pen (`thickness`; else an eighth of
+  the width, a fifth when bold), bold, italic, font (`face`; none for
+  the board program's own font), justification, mirror, line spacing
+  and whether it is a knockout text (`knockout` after its layer;
+  mitcad#3141). The variables are put in: a footprint's `${REFERENCE}`,
+  `${VALUE}`, `${FOOTPRINT_NAME}`, `${FOOTPRINT_LIBRARY}` and its
+  properties by name; then the board's own properties, its title block
+  (`${TITLE}`, `${ISSUE_DATE}`, `${REVISION}`, `${COMPANY}`,
+  `${COMMENT1}` …) and the project file's text variables
+  (`parse_board_with`; the caller reads `text_variables` of the
+  `<board>.kicad_pro` beside it, mitcad#3141), in that order, as the
+  board program tries them (its title block's revision before the
+  project's of the same name). A variable none of them gives stays as
+  written (`BoardText::names_variable`).
+- **Text boxes** (`text_boxes`, mitcad#3141; `gr_text_box`,
+  `fp_text_box`) of those layers, each a `TextBox`: its corners
+  (`start` and `end`, or the four `pts` of a turned box, whose `angle`
+  its text has), its text (a `BoardText` anchored inside it by its
+  justification, its margins (`margins` left, top, right, bottom; when
+  the file has none half the border's width and three quarters of the
+  height) in from the box's sides less half the border's width, all in
+  the text's own frame, the anchor's side swapped when it is mirrored),
+  its border's width when it shows one (`border yes` and a stroke wider
+  than 0) and its column (the box's width along the text less the side
+  margins of a level text, the top and bottom ones of a turned text, as
+  the board program takes them).
+
+- **Embedded fonts** (`embedded_fonts`, mitcad#3192): the `font` files
+  of the board's `embedded_files` and of its footprints', each its name and
+  its bytes (`EmbeddedFont`). The board program writes a file's bytes
+  compressed with Zstandard and in Base64, in lines between two bars
+  (`(data |KLUv/…|)`); `data` is None when they do not decode (not
+  Base64, no Zstandard frame, empty or larger than `MAX_EMBEDDED_FONT`,
+  64 MiB). Whether the bytes are a font is the model's to find (its font
+  reader); the file's checksum is not checked.
 
 ## Texts
 
 `text_areas` lays a text's letters out from a font's outlines
-(`TextGlyphs`: one outline per character, in units of the font's size,
+(`TextGlyphs`: one outline per character, in units of the font's em,
 and its capitals' height), which the caller gets from a font (the model
-from the kernel's `font_glyphs`), so the crate needs no font of its own:
+from the kernel's `font_glyphs`), so the crate needs no font of its own.
+The layout is the board program's own, measured in its drawing of texts
+of one, two and three lines by justification, line spacing, pen and
+font (mitcad#3141; the tests `the_layout_is_the_board_program_s_drawing`
+and the knockout and text box tests hold its numbers):
 
-- the capitals are the text's height high (the board program's size is
-  its capitals' height), stretched along the line by its width against
-  its height;
-- lines break at `\n`, `LINE_PITCH` (1.62) heights times the text's line
-  spacing apart;
-- horizontally each line begins at the anchor (`left`), ends there
-  (`right`) or has its middle there; vertically the first line's
-  capitals' top is at the anchor (`top`), the last line's baseline
-  (`bottom`) or the block's middle;
+- in the board program's own font (no `face`; MitCad draws it in the
+  kernel's default font) a capital's strokes are the height high and the
+  pen rounds them, so the capitals are drawn as high as the height and
+  the pen together, from half the pen below the font's baseline, which
+  lies 1/21 of the height below the layout's (and 0.052 pens above
+  it); in a font the file names its em is `OUTLINE_EM` (1.4) heights
+  high, its baseline the layout's; the letters are stretched along the
+  line by the width against the height;
+- lines break at `\n`, `STROKE_LINE_PITCH` (1.68 × 0.9583 = 1.6099)
+  heights apart in the board program's own font, `LINE_PITCH` (1.68) in
+  a named one, times the text's line spacing;
+- the block of `n` lines is `FIRST_LINE_HEIGHT` (1.17) heights plus
+  `n - 1` pitches high, its top a height above the first baseline:
+  vertically its top is at the anchor (`top`), its bottom (`bottom`; the
+  last baseline 0.17 heights above the anchor) or its middle;
+  horizontally each line begins at the anchor (`left`), ends there
+  (`right`) or has its middle there; in its own font the board program
+  begins a left line 1/1.52 pens after the anchor and ends a right one
+  as far before it;
 - a mirrored text runs the other way along its line about its anchor (a
   text read from the board's other side); then it turns by its angle
   about the anchor;
 - each letter is an area with its counters as holes.
+
+`knockout` makes a knockout text's box: the box around its letters' ink
+in the text's own frame, wider on each side by half the pen or a ninth of
+the height, whichever is more, turned with the text, its letters to be
+cut out of it (`Knockout`; `knockout_parts` gives its part for the thin
+body, `LayerPart::knocked_out`). `text_box_areas` draws a text box: its
+text with its lines broken to fit its column (`wrapped`: at spaces, a
+word going to the next line when the line with it would run past the
+column less the pen, a longer word kept whole, as the board program
+breaks them; its own font being wider, its lines may break elsewhere),
+and its border as bands with round ends along the box's sides.
 
 The file's angle of a footprint's text is its angle on the board (the
 footprint's included, as a pad's), and the board program keeps a
@@ -154,8 +226,9 @@ relative path is relative to the board's folder. A STEP or IGES file is
 read; for a VRML file
 (`.wrl`, which has no solids) a STEP file of the same name beside it is
 taken instead, as the 3D library ships both; another kind, a missing file
-and a variable that is not set are said in words by the model, and a box
-of the footprint's courtyard stands for the model.
+and a variable that is not set are said in words by the model, and a
+stand-in of the footprint's outline stands for the model (unless the
+stand-ins are off; mitcad#3193).
 
 ### Values of variables besides the environment's (mitcad#3110)
 
@@ -215,10 +288,20 @@ it too.
 ## The conventions board
 
 `testdata/conventions.kicad_pcb` (`CONVENTIONS_BOARD`, mitcad#2847) was
-written for the tests in the form the board editor writes (version 8),
-no third-party design, each placement convention of the file visible in
-it, with a test of its own (`src/tests.rs`, and the model's
-`board_design.rs` for the components and models):
+written for the tests, no third-party design, each placement convention
+of the file visible in it, with a test of its own (`src/tests.rs`, and the
+model's `board_design.rs` for the components and models). It is the file
+as the board program (the Linux package of its version 9.0) saved it
+unchanged (mitcad#3141): its reader loaded the hand-written version 8
+board and its writer saved it, in its version 9 form (`20241229`, a
+rotated courtyard rectangle as a polygon, each item with its uuid). Its
+project file `testdata/conventions.kicad_pro` (`CONVENTIONS_PROJECT`)
+gives the variable a text of the board names (`PROJECT_ONLY`) and a
+`REVISION` that the title block's comes before; the board also holds a
+knockout text and a text box, each with a test of its outline
+(`the_project_file_s_variables_are_put_in_after_the_board_s`,
+`a_knockout_text_is_a_box_with_its_letters_cut_out`,
+`a_text_box_wraps_its_text_inside_its_margins_with_its_border`):
 
 | Convention | On the board | Test |
 |---|---|---|
@@ -226,10 +309,11 @@ it, with a test of its own (`src/tests.rs`, and the model's
 | A bottom footprint is written turned over; its component turns over 180° about x | a footprint on the bottom turned 30°, its pad off its centre | `a_bottom_footprint_s_pad_is_where_the_file_puts_it`, `a_bottom_component_s_own_coordinates_land_on_its_pads` |
 | A 3D model turns by the negatives of its rotations, x first, then y, then z, after its offset | the bottom footprint's model, offset (1, 2, 3), rotated (90, 0, 90) | `a_model_turns_by_the_negatives_of_its_rotations_x_first` |
 | The older (version 5) arc's angle runs clockwise as the board is seen | a version 5 board's quarter disc | `an_older_arc_s_angle_runs_clockwise_as_the_board_is_seen` |
-| A footprint's text angle is on the board and kept upright | a footprint text at 210° drawn at 30° | `texts_keep_upright_take_their_variables_and_count_what_is_not_drawn` |
+| A footprint's text angle is on the board and kept upright | a footprint text at 210° drawn at 30° | `texts_keep_upright_and_take_their_variables` |
 
-The conventions were checked against the file format as the board editor
-writes it and its 3D viewer places models; no third-party board is read.
+The conventions were checked against the file format as the board program
+writes it and its 3D viewer places models, and the texts' layout against
+its own drawing of them (mitcad#3141); no third-party board is read.
 
 `testdata/arc_joint.kicad_pcb` (`ARC_JOINT_BOARD`): a synthetic board
 written for MitCad (MIT, mitcad#3143) of three 0.2 mm tracks on the top
@@ -240,9 +324,80 @@ its points give them, the bands' corners at the two joints lie some
 (mitcad#3006); the ctest `core.board_layers.arc_joint` builds its copper
 with the real kernel (1.4990 mm², all three tracks).
 
+## The markings board
+
+`testdata/markings.kicad_pcb` (`MARKINGS_BOARD`, mitcad#3192) was written
+by hand for the tests, no third-party design, in the version 9 form: a
+40 × 20 mm board with a text on each side's silkscreen (`MARK` on the
+top, `BACK` mirrored on the bottom), a filled square and a text (`OPEN`)
+on the top's solder mask, two footprints that are only artwork on the
+bottom's mask, made as the board program's logo footprints are (a part of
+the bill of materials, no pads, model or courtyard, their references
+hidden): a ring with a mirrored `C` in it, and a filled square; and a
+resistor with pads, a courtyard, its reference shown, its value hidden
+on the silkscreen and a 3D model that is not there. Tests: this crate's
+`src/markings_tests.rs` (the mask's artwork without the pads' openings,
+the texts shown and hidden, the footprints that are only artwork), the
+model's `board_design.rs` and the link tests
+(`core/model-tests/links/src/board_link_tests.rs`: the mask's bodies and
+looks, no logo components, the resistor's box, on Update Link and
+reopening).
+
+## The fonts board
+
+`testdata/fonts.kicad_pcb` (`FONTS_BOARD`, mitcad#3192) was written by
+`testdata/make_fonts_board.py` (Python 3.14, for `compression.zstd`), no
+third-party design: three texts on the top's silkscreen, `BEAM` in a font
+the file embeds, `HEM` in `Mock Sans` (the test kernel's installed font)
+and `MAB` in a font no computer has. The embedded font is made by the
+script, written for MitCad's tests (MIT, no third-party outlines): `MitCad
+Embedded Test`, a TrueType font of 1000 units to the em with straight
+edged capitals A, B, E, H and M 650 units high and 600 wide, and a space;
+the file embeds it as the board program does (Zstandard level 15, Base64
+in lines of 76 characters between two bars). Tests: this crate's
+`an_embedded_font_is_read_back_from_its_data` (its 1232 bytes, a damaged
+copy, a footprint's) and the model's
+`a_text_s_font_embedded_in_the_board_comes_before_the_computer_s` (the
+embedded font's letters laid out, the installed and the missing font,
+the lines said).
+
+## The stand-ins board
+
+`testdata/stand_ins.kicad_pcb` (`STAND_INS_BOARD`, mitcad#3193) was
+written for the tests, no third-party design: footprints without a model
+whose stand-ins come from each outline (U1 an L-shaped courtyard, U2 only
+a fabrication outline, U3 only a silkscreen rectangle beside an open
+circle and a filled triangle as pin marks, U4 a courtyard that crosses
+itself and a fabrication outline), a 4 × 1.5 mm slot turned with its
+footprint by 30° (H1) and one turned 90° on its own (H2), a part with a
+model (R1), a capacitor on the bottom left out of the bill of materials
+with a model (C1), one left out without a model that can be read (C2)
+and a board-only logo with a model (G1). Read by `src/stand_in_tests.rs`,
+the model's `board_design.rs` tests and
+`core/model-tests/links/src/board_stand_ins_3193_tests.rs`.
+
 All test boards here are written for MitCad; no file in this folder
 carries a third-party board's content. A board a report came with stays
 out of the repository.
+
+The reporter's larger board of mitcad#3006 (a demo board without its zone
+fills, CC BY-NC-SA) is in the private test files only: the ctest
+`core.board_layers.reported_board` (mitcad#3142,
+`core/tests/board-layers-reported-board-test.cmake`) unpacks it from
+`MITCAD_MITCAD_REPORTED` and inserts it with all holes, the copper and
+the silkscreen with the real kernel: no layer message, the top copper
+190.557 mm² and the bottom 138.700 mm² (its outlines united, about
+197.04 and 145.18 mm², less its 87 via holes through both sides,
+6.480 mm²; it has no text on copper), a point in the middle of each
+of its 273 pads with copper and four towards its corners in the copper
+body of its side, and white silkscreen; it prints the insert's time.
+Skipped without the private test files. Each of its 180 arc tracks meets
+straight tracks at both ends, whose corners `snap_corners` makes one
+point; it has no joint between two arc tracks. Since mitcad#3192 the same
+ctest checks its markings: its four logo footprints (only artwork on the
+bottom's solder mask) make no components, each side's mask artwork is one
+gold body (a point on the first logo's ring in the bottom's), and its
+title's letters lie in the bottom's silkscreen body.
 
 Tests: `cargo test -p mitcad-pcb` (ctest `core.pcb`); the values of
 variables of mitcad#3110 in `src/variables_tests.rs`.

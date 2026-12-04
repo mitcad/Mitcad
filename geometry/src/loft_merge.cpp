@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <stdexcept>
 
@@ -626,6 +627,112 @@ bool merge_tangent_edges(std::vector<MergeSection>& sections) {
     sections[i].smooth = true;
   }
   return all_smooth;
+}
+
+namespace {
+
+// The point at the fraction `f` along the edge as its wire runs it.
+gp_Pnt along_edge(const TopoDS_Edge& edge, double f) {
+  const BRepAdaptor_Curve curve(edge);
+  const double a = curve.FirstParameter();
+  const double b = curve.LastParameter();
+  return curve.Value(reversed(edge) ? b - (b - a) * f : a + (b - a) * f);
+}
+
+// Two sections' planes are at an angle when the sine of the angle between
+// their normals is more than this.
+constexpr double kAngledPlanes = 1.0e-6;
+
+// A closed section to align: its edges as the wire runs them, its centre
+// and its plane's normal (the same way as its neighbours').
+struct Ring {
+  std::vector<TopoDS_Edge> edges;
+  gp_Pnt centre;
+  gp_Dir normal;
+};
+
+} // namespace
+
+bool align_closed_sections(std::vector<TopoDS_Wire>& wires) {
+  if (wires.size() < 2) {
+    return false;
+  }
+  std::vector<Ring> rings;
+  std::size_t edges = 0;
+  for (const TopoDS_Wire& wire : wires) {
+    if (!BRep_Tool::IsClosed(wire)) {
+      return false;
+    }
+    Ring ring;
+    for (BRepTools_WireExplorer it(wire); it.More(); it.Next()) {
+      ring.edges.push_back(it.Current());
+    }
+    if (ring.edges.empty() || (edges != 0 && ring.edges.size() != edges)) {
+      return false;
+    }
+    edges = ring.edges.size();
+    const Placement placed = placement_of(wire, ring.edges);
+    if (!placed.normal) {
+      return false;
+    }
+    ring.centre = placed.centre;
+    ring.normal = *placed.normal;
+    rings.push_back(std::move(ring));
+  }
+  // Sections side by side stay OCCT's to match, as before.
+  bool angled = false;
+  for (std::size_t i = 1; i < rings.size(); ++i) {
+    angled = angled || gp_Vec(rings[i - 1].normal).Crossed(gp_Vec(rings[i].normal)).Magnitude() > kAngledPlanes;
+  }
+  if (!angled) {
+    return false;
+  }
+  // Each section after the one before: its normal the same way along the
+  // way between them (`opposed`), running the same way round it, and
+  // starting at the vertex that, with the section turned into the plane
+  // before and its centre on that one's, puts its vertices and its edges'
+  // points nearest to those of the section before.
+  const double turn = sense(rings.front().edges, rings.front().centre, rings.front().normal);
+  for (std::size_t i = 1; i < rings.size(); ++i) {
+    const Ring& before = rings[i - 1];
+    Ring& ring = rings[i];
+    if (opposed(before.normal, ring.normal, before.centre, ring.centre)) {
+      ring.normal = ring.normal.Reversed();
+    }
+    if (sense(ring.edges, ring.centre, ring.normal) != turn) {
+      ring.edges = turned(ring.edges);
+    }
+    const auto in_before = [&](const gp_Pnt& p) {
+      return before.centre.Translated(carried(gp_Vec(ring.centre, p), ring.normal, before.normal));
+    };
+    std::size_t best = 0;
+    double least = std::numeric_limits<double>::infinity();
+    for (std::size_t j = 0; j < edges; ++j) {
+      double sum = 0.0;
+      for (std::size_t k = 0; k < edges; ++k) {
+        for (int s = 0; s < 4; ++s) {
+          const double f = s / 4.0;
+          sum += along_edge(before.edges[k], f).Distance(in_before(along_edge(ring.edges[(j + k) % edges], f)));
+        }
+      }
+      if (sum < least) {
+        least = sum;
+        best = j;
+      }
+    }
+    std::rotate(ring.edges.begin(), ring.edges.begin() + static_cast<std::ptrdiff_t>(best), ring.edges.end());
+  }
+  for (std::size_t i = 1; i < rings.size(); ++i) {
+    BRep_Builder builder;
+    TopoDS_Wire wire;
+    builder.MakeWire(wire);
+    for (const TopoDS_Edge& edge : rings[i].edges) {
+      builder.Add(wire, edge);
+    }
+    wire.Closed(true);
+    wires[i] = wire;
+  }
+  return true;
 }
 
 } // namespace mitcad::geometry::detail

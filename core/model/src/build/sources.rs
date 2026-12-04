@@ -223,6 +223,8 @@ impl LibrarySourceDef {
                 // Not for print services (mitcad#2214): every part made of
                 // the source records it.
                 non_printable: source.non_printable,
+                // Not sectioned in drawings (mitcad#3135), the same way.
+                not_sectioned: source.not_sectioned,
                 // Each component made of the source records its own part
                 // (mitcad#2909).
                 part: None,

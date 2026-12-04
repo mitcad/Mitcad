@@ -1,0 +1,375 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: the end of a walk on a seam re-projected onto the
+guide keeps the parameter the walk found. Thick solids: a face that meets
+the removed face along several edges gets the offset's section beside
+each (mitcad#3172).
+
+The case: a plate 1 mm thick of a closed spline outline about 2104 mm
+long (a clamped cubic B-spline closing at (500, 0), the prism's side one
+face with its seam there), a notch (a cylinder of 0.24, 0.5 deep from the
+top) centred on the outline at (0, -110).
+
+1. The top loop rounded with 0.28 (or 0.2 to 0.4, the rim alone too) and
+   chamfered 0.4 across the top and 0.2 down failed. The rim's two edges
+   (from the notch's vertex round to the closing point and on to the
+   other vertex) are one contour whose guide runs on over the notch round
+   the rim again, a run of 2104.65. The walk reached the side's seam at
+   522.40 along the guide; BRepBlend_Walking::CorrectExtremityOnOneRst
+   (OCC25701's correction at a spine vertex) projected the seam's end onto
+   the whole guide and took the nearest point: 522.40 at 3e-13 and the
+   copy a run on, 2627.05, at 1e-14. The line's last point got 2627.05,
+   its approximation failed ("Geom_BSplineSurface: Weights values too
+   small") and so did the stripe. Now of projections equally near (within
+   the 3d tolerance) the one nearest the parameter found is taken. The
+   rounding runs on over the notch as patch 2970 builds it (wider than
+   the notch is deep): near the notch the plate's rounding less the
+   notch, at the seam the plate's rounding (no volume between them either
+   way). The chamfer builds; at the seam it is the plate's chamfer.
+
+2. A thick solid (walls inward, the top removed, sharp joins) of a box
+   whose top has a square or round notch at its front edge failed, and so
+   did the plate's. The front face meets the top along two edges, one each
+   side of the notch, and the top's section with the front face's offset
+   is in two pieces. BRepOffset_Inter3d::ContextIntByInt intersects each
+   pair of faces once and keeps the pieces nearest the edge met first
+   (CheckIntersFF): the other piece was never made, the top got no inner
+   loop, the walls' top edges stayed free and the unwinding dropped them
+   (BRepOffset_UnknownError). Now another edge of the top to the same face
+   gets the pieces nearest to it, of those found before or else of its own
+   section, unless those are pieces already stored (a circle split in two
+   keeps its image as before); where the first section's pieces lie
+   beside several edges, each edge gets its own.
+
+Result in the OCCT lab (case 3172-notched-plate-rim-and-hollow): the
+plate's rounding and chamfer each one valid solid, equal to the plate's
+own about the seam and (the rounding) to the plate's rounding less the
+notch about the notch; the boxes hollowed into one valid solid each of
+the volume worked out by hand (1251162.2400, 1251120.8201 and, a plate 1
+thick with the notch of 0.24, 1251.120820). DRAW's mitcadblend also prints
+each faulty contour's status. Of the lab's shared set (113 cases) only that
+case differs; OCCT's blend, chamfer and offset groups (2760 cases): none
+fixed or broken, offset/shape_type_a/A1 (one of three volumes from run to
+run in earlier lab runs) and offset/compshape/A3 (random) differ.
+
+Not solved (traced, docs/notched-plate-rim-and-cap-3172.md): the notch
+0.00002 or 0.0001 from the closing point (the walk ends on the seam
+0.00003 or 0.0002 before the spine's end and the piece past it, shorter
+than a step, makes one point; alike with patches 3304 and 3305), and the
+plate's hollow, whose two pieces meet at the side's seam and whose loops
+are still not built.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3172.
+
+diff --git a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+index b62db937..c88bcb6a 100644
+--- a/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
++++ b/src/Draw/TKTopTest/BRepTest/BRepTest_FilletCommands.cxx
+@@ -282,7 +282,14 @@ static int mitcadblend(Draw_Interpretor& di, int narg, const char** a)
+          << static_cast<int>(aMaker.FailedCorner(1)) << ", message '"
+          << aMaker.FailedCornerMessage(1).ToCString() << "'";
+     }
+-    di << "; " << aMaker.NbFaultyContours() << " faulty contours\n";
++    di << "; " << aMaker.NbFaultyContours() << " faulty contours";
++    // (Each faulty contour and its status, mitcad#3172.)
++    for (int i = 1; i <= aMaker.NbFaultyContours(); i++)
++    {
++      const int ic = aMaker.FaultyContour(i);
++      di << " (contour " << ic << ", status " << static_cast<int>(aMaker.StripeStatus(ic)) << ")";
++    }
++    di << "\n";
+     return 1;
+   }
+   DBRep::Set(a[1], aMaker.Shape());
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+index 316595c6..86c2b7ee 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepBlend/BRepBlend_Walking.cxx
+@@ -3260,6 +3260,25 @@ bool BRepBlend_Walking::CorrectExtremityOnOneRst(const int     IndexOfRst,
+   // runs on into a tube between the two vertices of a nozzle's foot), and the
+   // one nearer the guide in the order of the ends was taken, half a turn away.
+   const double aNearEnd = 2. * thePntOnRst.Distance(hguide->Value(theParam)) + 10. * tolpoint3d;
++  // Of projections equally near (within the 3d tolerance), the one nearest
++  // the parameter found (mitcad#3172): the guide of a rim that a notch
++  // breaks runs on over the notch round the rim again, so a point of the
++  // rim lies on it once per run (a spine vertex 522 mm along a rim of
++  // 2104 mm at 522.4 and 2627.05, their distances 3e-13 and 1e-14), and the
++  // copy a run on was taken by rounding.
++  const auto aNearer = [&](const double theSqDist, const double theW, const double theBestSqDist,
++                           const double theBestW) {
++    if (Precision::IsInfinite(theBestSqDist))
++    {
++      return true;
++    }
++    const double aD = std::sqrt(theSqDist), aBest = std::sqrt(theBestSqDist);
++    if (std::abs(aD - aBest) > tolpoint3d)
++    {
++      return aD < aBest;
++    }
++    return std::abs(theW - theParam) < std::abs(theBestW - theParam);
++  };
+   for (int k = 0; k < 2; k++)
+   {
+     gp_Pnt2d      P2dOnEnd = BRepBlend_HCurve2dTool::Value(DomainOfRst->Value(), Ends[k]);
+@@ -3278,13 +3297,16 @@ bool BRepBlend_Walking::CorrectExtremityOnOneRst(const int     IndexOfRst,
+     for (int ind = 1; ind <= projoncurv.NbExt(); ind++)
+     {
+       double aSqDist = projoncurv.SquareDistance(ind);
+-      if (aSqDist < MinSqDist)
++      if (aNearer(aSqDist,
++                  projoncurv.Point(ind).Parameter(),
++                  MinSqDist,
++                  imin > 0 ? projoncurv.Point(imin).Parameter() : 0.))
+       {
+         MinSqDist = aSqDist;
+         imin      = ind;
+       }
+     }
+-    if (MinSqDist < GlobalMinSqDist)
++    if (imin > 0 && aNearer(MinSqDist, projoncurv.Point(imin).Parameter(), GlobalMinSqDist, ParamOnGuide))
+     {
+       GlobalMinSqDist = MinSqDist;
+       ParamOnGuide    = projoncurv.Point(imin).Parameter();
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 7ad9f7b5..6a393630 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -61,6 +61,8 @@
+ #include <Geom_Surface.hxx>
+ #include <Precision.hxx>
+ 
++#include <algorithm>
++
+ //=======================================================================
+ // function : AcrossToCap
+ // purpose  : The kept face across faces whose offset vanishes from the edge
+@@ -2151,6 +2153,116 @@ void BRepOffset_Inter3d::ConnexIntByArcAcrossVanished(const NCollection_List<Top
+   }
+ }
+ 
++//=================================================================================================
++// function : sectionStoredOn
++// purpose  : Whether every edge of theSection lies on an edge already stored
++//            on the cap theCap (its middle within the edges' tolerances, ten
++//            times): the same piece of a section computed again (mitcad#3172).
++//=================================================================================================
++
++static bool sectionStoredOn(const occ::handle<BRepAlgo_AsDes>& theAsDes,
++                            const TopoDS_Shape&                theCap,
++                            const NCollection_List<TopoDS_Shape>& theSection)
++{
++  if (!theAsDes->HasDescendant(theCap))
++  {
++    return false;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator itS(theSection); itS.More(); itS.Next())
++  {
++    const TopoDS_Edge& aNew = TopoDS::Edge(itS.Value());
++    BRepAdaptor_Curve  aCurve(aNew);
++    const gp_Pnt       aMid = aCurve.Value(0.5 * (aCurve.FirstParameter() + aCurve.LastParameter()));
++    const TopoDS_Vertex aV  = BRepLib_MakeVertex(aMid);
++    bool                aOn = false;
++    for (NCollection_List<TopoDS_Shape>::Iterator itD(theAsDes->Descendant(theCap)); itD.More() && !aOn;
++         itD.Next())
++    {
++      if (itD.Value().ShapeType() != TopAbs_EDGE)
++      {
++        continue;
++      }
++      const TopoDS_Edge&         aOld = TopoDS::Edge(itD.Value());
++      BRepExtrema_DistShapeShape aDist(aV, aOld);
++      aOn = aDist.IsDone() && aDist.NbSolution() > 0
++            && aDist.Value()
++                 <= 10. * std::max({BRep_Tool::Tolerance(aNew), BRep_Tool::Tolerance(aOld), Precision::Confusion()});
++    }
++    if (!aOn)
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
++//=================================================================================================
++// function : ownPieces
++// purpose  : Of the pieces of the cap theCap's section with the offset of
++//            theFace, those nearer to theEdge than to the face's other edges
++//            on the cap (by each piece's middle), less theUsed; none where the
++//            face meets the cap along theEdge alone (mitcad#3172).
++//=================================================================================================
++
++static NCollection_List<TopoDS_Shape> ownPieces(
++  const TopoDS_Face&                                            theCap,
++  const TopoDS_Face&                                            theFace,
++  const TopoDS_Edge&                                            theEdge,
++  const NCollection_List<TopoDS_Shape>&                         thePieces,
++  const BRepOffset_Analyse&                                     theAnalyse,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theUsed)
++{
++  NCollection_List<TopoDS_Shape> aOwn;
++  // The face's edges on the cap.
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aShared;
++  for (TopExp_Explorer exE(theCap, TopAbs_EDGE); exE.More(); exE.Next())
++  {
++    if (!theAnalyse.HasAncestor(exE.Current()))
++    {
++      continue;
++    }
++    for (NCollection_List<TopoDS_Shape>::Iterator itA(theAnalyse.Ancestors(exE.Current())); itA.More();
++         itA.Next())
++    {
++      if (itA.Value().IsSame(theFace))
++      {
++        aShared.Add(exE.Current());
++        break;
++      }
++    }
++  }
++  if (aShared.Extent() < 2 || !aShared.Contains(theEdge))
++  {
++    return aOwn;
++  }
++  for (NCollection_List<TopoDS_Shape>::Iterator itP(thePieces); itP.More(); itP.Next())
++  {
++    if (itP.Value().ShapeType() != TopAbs_EDGE || theUsed.Contains(itP.Value()))
++    {
++      continue;
++    }
++    BRepAdaptor_Curve   aCurve(TopoDS::Edge(itP.Value()));
++    const TopoDS_Vertex aMid =
++      BRepLib_MakeVertex(aCurve.Value(0.5 * (aCurve.FirstParameter() + aCurve.LastParameter())));
++    double      aBest = RealLast();
++    TopoDS_Shape aNearest;
++    for (int iS = 1; iS <= aShared.Extent(); iS++)
++    {
++      BRepExtrema_DistShapeShape aDist(aMid, aShared(iS));
++      if (aDist.IsDone() && aDist.NbSolution() > 0 && aDist.Value() < aBest)
++      {
++        aBest    = aDist.Value();
++        aNearest = aShared(iS);
++      }
++    }
++    if (aNearest.IsSame(theEdge))
++    {
++      aOwn.Append(itP.Value());
++    }
++  }
++  return aOwn;
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_Inter3d::ContextIntByInt(
+@@ -2201,6 +2313,10 @@ void BRepOffset_Inter3d::ContextIntByInt(
+     }
+     const TopoDS_Face& CF = TopoDS::Face(ContextFaces(i));
+     aSectionAcross.Clear(); // (per cap)
++    // The pieces of the cap's section with each offset face (mitcad#3172).
++    NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> aPiecesOf;
++    // (The pieces already an edge's image.)
++    NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aUsedPieces;
+     // The cap's section with the offset of each vanishing face beside it
+     // where the kept face's offset lies on the cap (mitcad#2698).
+     NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher> aSectionOnCap;
+@@ -2419,7 +2535,37 @@ void BRepOffset_Inter3d::ContextIntByInt(
+             LInt1.Clear();
+             LInt2.Clear();
+           }
+-          if (!LInt1.IsEmpty())
++          NCollection_List<TopoDS_Shape> aOwn;
++          if (!LInt1.IsEmpty() && EAcross.IsNull() && bEdge)
++          {
++            aPiecesOf.Bind(NF, LInt1);
++            aOwn = ownPieces(CF, F, E, LInt1, Analyse, aUsedPieces);
++          }
++          // (Every piece bound below is an edge's image.)
++          for (it.Initialize(aOwn.IsEmpty() ? LInt1 : aOwn); it.More(); it.Next())
++          {
++            aUsedPieces.Add(it.Value());
++          }
++          if (!aOwn.IsEmpty() && !Build.IsBound(aS))
++          {
++            // (mitcad#3172) The face meets the cap along several edges and
++            // the section's pieces lie one or more beside each: this edge's.
++            Store(CF, NF, LInt1, LInt2);
++            if (aOwn.Extent() == 1)
++            {
++              Build.Bind(aS, aOwn.First());
++            }
++            else
++            {
++              B.MakeCompound(C);
++              for (it.Initialize(aOwn); it.More(); it.Next())
++              {
++                B.Add(C, it.Value());
++              }
++              Build.Bind(aS, C);
++            }
++          }
++          else if (!LInt1.IsEmpty())
+           {
+             Store(CF, NF, LInt1, LInt2);
+             if ((LInt1.Extent() == 1) && !Build.IsBound(aS))
+@@ -2487,6 +2633,58 @@ void BRepOffset_Inter3d::ContextIntByInt(
+           // whose sides are chains of edges): its image is the same section.
+           Build.Bind(EAcross, aSectionAcross(NF));
+         }
++        else if (bEdge && EAcross.IsNull() && !Build.IsBound(aS))
++        {
++          // (mitcad#3172) Another edge of the cap to the same face: a notch
++          // in the cap's edge splits that face's edge on the cap in two (the
++          // side of a plate whose top, removed, has a notch at its edge).
++          // The section of the cap with that face's offset is then in two
++          // pieces, one beside each edge, and Inter3D kept only the piece
++          // nearest the edge met first (or both, where they meet at the
++          // face's seam): this edge's pieces, those found before nearest to
++          // it, or else its own section nearest to it unless that is a piece
++          // already stored (the edges of one closed section, as a circle
++          // split in two, keep their image as before).
++          NCollection_List<TopoDS_Shape> aOwn;
++          if (aPiecesOf.IsBound(NF))
++          {
++            aOwn = ownPieces(CF, F, E, aPiecesOf(NF), Analyse, aUsedPieces);
++          }
++          if (aOwn.IsEmpty())
++          {
++            NCollection_List<TopoDS_Shape> LInt1, LInt2;
++            BRepOffset_Tool::Inter3D(WCF, NF, LInt1, LInt2, Side, E, CF, F);
++            if (!LInt1.IsEmpty() && !sectionStoredOn(myAsDes, CF, LInt1))
++            {
++              Store(CF, NF, LInt1, LInt2);
++              aOwn = LInt1;
++              if (aPiecesOf.IsBound(NF))
++              {
++                for (it.Initialize(LInt1); it.More(); it.Next())
++                {
++                  aPiecesOf(NF).Append(it.Value());
++                }
++              }
++            }
++          }
++          for (it.Initialize(aOwn); it.More(); it.Next())
++          {
++            aUsedPieces.Add(it.Value());
++          }
++          if (aOwn.Extent() == 1)
++          {
++            Build.Bind(aS, aOwn.First());
++          }
++          else if (!aOwn.IsEmpty())
++          {
++            B.MakeCompound(C);
++            for (it.Initialize(aOwn); it.More(); it.Next())
++            {
++              B.Add(C, it.Value());
++            }
++            Build.Bind(aS, C);
++          }
++        }
+       }
+     }
+   }

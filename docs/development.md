@@ -1915,7 +1915,9 @@ diagnostics do not dismiss popups, change visibility or bypass the existing
 visible/enabled checks.
 
 `qt-choice` sends real pointer move, press and release events to a populated
-combo popup. Each phase resolves the persistent item's current visual
+combo popup. A combo below its panel's fold is first scrolled into the
+panel's view, as little as it takes, as a person scrolls to it: its popup
+opens at the combo, and from one out of sight it can lie off the screen. Each phase resolves the persistent item's current visual
 rectangle and screen point again: selecting a motion type can resize its
 floating command card during the press. Before opening and before each
 phase it waits, within six seconds, until the popup is visible and the
@@ -2231,6 +2233,13 @@ in the distro only:
   a three-fillet corner (`fillet-corner.mitcad` Fillet3, 0.057 mm on R3)
   and a rim rounding built as a ring (`fillet-corner-ring.mitcad` Fillet4),
   mitcad#1327; skipped without them.
+- `MITCAD_OCCT_TEST_DATA` (folders separated by `:`): OCCT's published
+  test data (its `data/` folders: `step/`, `brep/`, …), never committed.
+  `geometry/tests/test_geometry_check_imported.cpp` (ctest
+  `geometry.geometry_check_imported`) reads a single-face surface model
+  from `step/` of one of them and checks Check Geometry's findings on it
+  and the gap between two placements of it (mitcad#3307); skipped with a
+  message without it.
 - `MITCAD_STEP_REPORTED` (a folder): STEP files of parts from issue
   reports, never committed, named after their report
   (`github-<issue>-…`). `geometry/tests/test_fillet_step_corner.cpp`
@@ -2512,7 +2521,8 @@ in the distro only:
   `core.board_layers.reported`) finds the archive in `github-940/` by its
   content id, unpacks it into its work folder and inserts the circuit
   board in it, found by its own id, with all holes and the copper
-  (`test_core_bridge board_layers reported`): the board's 93 components
+  (`test_core_bridge board_layers reported`): the board's 89 components
+  (its four logos, only artwork on the solder mask, make none: mitcad#3192)
   and 88 holes come in, no layer is left out, and both copper bodies hold
   their ground pours (zone fills whose holes are joined to their outlines
   by cuts of no width) with the clearances in them (mitcad#3009); skipped
@@ -3056,7 +3066,17 @@ though they need nothing it builds.
   the files it wrote and read included (the kernel reclaims that cache
   under the scope's limit); the working set is `memory.current` less the
   page cache, its largest value sampled each second, as the test runner
-  measures a test. Without the check's slice there is no scope of its own,
+  measures a test. A peak within 1 % of the scope's limit (its
+  `memory.max`, the compile gate's budget on the check slots) reads
+  `peak 24.0G (its limit)`: the page cache filled the scope, and the
+  working set is then the figure to compare. The row ends with what the
+  build compiled, counted from cargo's JSON messages
+  (`check-logs/cargo-messages/`): `built 96 of 168 own units, 0 of 310
+  dependencies`, own units being the workspace's packages and the rest
+  fresh. Every own unit built is a full rebuild, the dependencies too a
+  cold one; only such rows compare with each other, as a partial rebuild's
+  time and memory depend on what the checked tree changed.
+  Without the check's slice there is no scope of its own,
   and the row says that the memory was not measured. The ctest step's
   `ctest:core.cargo_build` row is only the rest it finds after the group's
   end (its peak in the test runner's report is the ctest's, not the
@@ -3279,7 +3299,15 @@ well: the test runner's fingerprints of the C++ tests include
   libraries (`MITCAD_OCCT_RELEASE_IN_DEBUG`, default on; not on Windows,
   where debug and release runtimes don't mix). Set it `OFF` to step into
   OCCT. Cargo's dev profile optimises dependencies at `opt-level = 2` and
-  MitCad crates at 1 (`core/Cargo.toml`).
+  MitCad crates at 1 (`core/Cargo.toml`), with `lto = "off"` (mitcad#3010):
+  without it rustc runs ThinLTO between the codegen units of each optimised
+  crate, and an incremental build reuses a unit's post-LTO object while its
+  imports look unchanged. On the check slots such reused objects named
+  symbols that the crate's rebuilt units no longer defined, and test
+  binaries and the static Rust library failed to link with undefined
+  symbols (`anon.….llvm.…`, drop glue, generic functions of the crate's own
+  types), with mold and with GNU ld alike. The release profile keeps its
+  settings.
 - C++ and macOS Objective-C++ go through ccache when installed (`MITCAD_COMPILER_CACHE`, default
   on). Paths are hashed relative to the checkout, so side-by-side
   checkouts share the cache. MSVC uses `/Z7` (CMP0141) because ccache
@@ -3446,9 +3474,13 @@ packages were restored from the binary cache both times, as before.
   `guide` fails until the table matches.
 - Dialogs, message boxes and menus go through `app/framework/Dialogs.hpp`
   (`execDialog`, `openDialog`, `sheetWarning`, `execMenu`, ...), never Qt's
-  own `exec()`, `open()` or static dialog functions. (With the AppKit
-  frontend paused, `repo.native-coverage` and `native-coverage.txt` are not
-  checked; they return with it, [coverage](native-macos-ui.md#coverage).)
+  own `exec()`, `open()` or static dialog functions. A design can close
+  while its menu is open (mitcad#3341): `execMenu` then returns nullptr
+  and `menuReleased` is true for it, the closing window no longer owns the
+  menu, and code after `execMenu` leaves its owner alone (a `QPointer`
+  check), which may be gone. (With the AppKit frontend paused,
+  `repo.native-coverage` and `native-coverage.txt` are not checked; they
+  return with it, [coverage](native-macos-ui.md#coverage).)
 - Metric defaults everywhere ([architecture](architecture.md#units)).
 - A dialog that holds its form in a scroll area uses `FittingScrollArea`
   and sizes itself with `fitWindowToContents`

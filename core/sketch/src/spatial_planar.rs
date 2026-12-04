@@ -1086,7 +1086,7 @@ fn flatten<P: Clone>(
         }
         let kind = match &c.kind {
             SpatialConstraintKind::Coincident { a, b } => ConstraintKind::Coincident {
-                point: *a,
+                point: Ref::Point(*a),
                 entity: Ref::Point(*b),
             },
             SpatialConstraintKind::Fix { point, .. } => {
@@ -1180,7 +1180,7 @@ fn flatten<P: Clone>(
                                 }
                             }
                             (_, Some(ends)) => ConstraintKind::Coincident {
-                                point: *point,
+                                point: Ref::Point(*point),
                                 entity: Ref::Point(attached_end(
                                     &made,
                                     ends,
@@ -1221,7 +1221,7 @@ fn flatten<P: Clone>(
                         flat.def.constraints.push(Constraint::new(
                             c.id,
                             ConstraintKind::Coincident {
-                                point: *point,
+                                point: Ref::Point(*point),
                                 entity: Ref::Point(made),
                             },
                         ));
@@ -1243,7 +1243,7 @@ fn flatten<P: Clone>(
                 }
             },
             SpatialConstraintKind::PointOn { point, curve } => ConstraintKind::Coincident {
-                point: *point,
+                point: Ref::Point(*point),
                 entity: Ref::Curve(*curve),
             },
             SpatialConstraintKind::Midpoint { point, curve } => ConstraintKind::Midpoint {

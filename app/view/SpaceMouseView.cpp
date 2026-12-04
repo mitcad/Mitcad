@@ -35,6 +35,7 @@ void OcctViewer::setSpaceMouseRates(const SpaceMouseRates& rates) {
     return;
   }
   if (!wasMoving) {
+    stopTurntable(QStringLiteral("the 3D mouse")); // the user navigates (mitcad#3249)
     m_spaceMouseClock.invalidate();
     m_spaceMousePivot.reset();
     m_spaceMousePacer.reset();

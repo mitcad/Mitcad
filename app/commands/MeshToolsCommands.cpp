@@ -8,9 +8,14 @@
 // - Repair Mesh, Decimate Mesh, Remove Region, Segment Mesh and Fit
 //   Surface: features that make new bodies of a mesh body, the mesh body
 //   hidden. Remove Region picks triangles with a lasso clicked round them
-//   on a plane facing the view, or a brush clicked on the mesh.
+//   on a plane facing the view, a brush clicked on the mesh, or one by one
+//   (Triangles, mitcad#3366: Delete removes them as OK does).
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <exception>
+#include <optional>
+#include <vector>
 
 #include <QDebug>
 #include <QJsonArray>
@@ -22,6 +27,7 @@
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "MeshToolsSupport.hpp"
+#include "SketchNormal.hpp"
 
 namespace mitcad::cmd {
 // Shared with MeshShapeCommands.cpp (mitcad#2515, MeshToolsSupport.hpp).
@@ -313,13 +319,119 @@ CommandDef meshDecimateCommand(const CommandContext& context) {
 
 namespace {
 
+// Remove Region's Triangles (mitcad#3366), for the catalogues: the panel
+// looks the label up in the context Choice (mitcad#2737).
+[[maybe_unused]] const char* const kRemoveToolChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Triangles"),
+};
+
 const Choices kRemoveTools = {
     {QStringLiteral("lasso"), QStringLiteral("Lasso")},
     {QStringLiteral("brush"), QStringLiteral("Brush")},
+    {QStringLiteral("triangles"), QStringLiteral("Triangles")},
 };
 
+bool brushTool(const CommandState& state) {
+  return state.choice(QStringLiteral("tool")) == QStringLiteral("brush");
+}
+
+// Triangles picked one by one (mitcad#3366).
+bool trianglesTool(const CommandState& state) {
+  return state.choice(QStringLiteral("tool")) == QStringLiteral("triangles");
+}
+
 bool lassoTool(const CommandState& state) {
-  return state.choice(QStringLiteral("tool")) != QStringLiteral("brush");
+  return !brushTool(state) && !trianglesTool(state);
+}
+
+// How far a click may lie from the triangle the mesh_triangles query finds
+// nearest to it (mm), at least: a click on the mesh lies on its triangle,
+// one on another body does not.
+constexpr double kTriangleClickTolerance = 0.01;
+
+// The triangles picked: {"body": uid, "numbers": [n, ...], "corners":
+// [[[x, y, z] × 3] or [], ...]}, the corners in the body's coordinates in
+// the order of the numbers (none where not known). Picks of another body
+// than the one in Mesh Body are none.
+QJsonObject pickedTriangles(const CommandState& state) {
+  const QJsonObject picked = state.object(QStringLiteral("picked_triangles"));
+  const QString body = meshBody(state);
+  return !body.isEmpty() && picked.value(QStringLiteral("body")).toString() == body ? picked : QJsonObject();
+}
+
+QJsonArray triangleNumbers(const CommandState& state) {
+  return pickedTriangles(state).value(QStringLiteral("numbers")).toArray();
+}
+
+void setPickedTriangles(CommandState& state, const QString& body, const QJsonArray& numbers,
+                        const QJsonArray& corners) {
+  state.setObject(QStringLiteral("picked_triangles"), QJsonObject{{QStringLiteral("body"), body},
+                                                                  {QStringLiteral("numbers"), numbers},
+                                                                  {QStringLiteral("corners"), corners}});
+}
+
+// The mesh_triangles query's triangles; empty when it refused.
+QJsonArray meshTriangles(const QString& body, const QString& key, const QJsonValue& value,
+                         const CommandContext& context) {
+  try {
+    return context
+        .queryObject({{QStringLiteral("query"), QStringLiteral("mesh_triangles")},
+                      {QStringLiteral("body"), body},
+                      {key, value}})
+        .value(QStringLiteral("triangles"))
+        .toArray();
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("Remove Region triangles: the mesh's triangles are not known: %1")
+                              .arg(QString::fromUtf8(e.what()));
+    return QJsonArray();
+  }
+}
+
+// A click on the mesh takes the triangle under it, or a picked one out
+// again.
+void toggleTriangleAt(const SelectionItem& item, CommandState& state, const CommandContext& context) {
+  const QString body = meshBody(state);
+  if (!item.at || body.isEmpty()) {
+    return;
+  }
+  const QJsonObject hit =
+      meshTriangles(body, QStringLiteral("point"), QJsonArray{(*item.at)[0], (*item.at)[1], (*item.at)[2]}, context)
+          .at(0)
+          .toObject();
+  // A click beside an edge hits within the view's pick tolerance of it,
+  // a few pixels.
+  const double pixel = context.pixelSize(gp_Pnt((*item.at)[0], (*item.at)[1], (*item.at)[2]));
+  const double tolerance =
+      std::isfinite(pixel) && pixel > 0.0 ? std::max(kTriangleClickTolerance, 3.0 * pixel) : kTriangleClickTolerance;
+  if (hit.isEmpty() || hit.value(QStringLiteral("distance")).toDouble() > tolerance) {
+    qDebug().noquote() << QStringLiteral("Remove Region triangles: the click is not on the mesh body");
+    return;
+  }
+  const int number = hit.value(QStringLiteral("triangle")).toInt();
+  const QJsonObject picked = pickedTriangles(state);
+  QJsonArray numbers = picked.value(QStringLiteral("numbers")).toArray();
+  QJsonArray corners = picked.value(QStringLiteral("corners")).toArray();
+  qsizetype found = -1;
+  for (qsizetype i = 0; i < numbers.size(); ++i) {
+    if (numbers.at(i).toInt() == number) {
+      found = i;
+      break;
+    }
+  }
+  if (found >= 0) {
+    numbers.removeAt(found);
+    if (found < corners.size()) {
+      corners.removeAt(found);
+    }
+  } else {
+    numbers.append(number);
+    while (corners.size() < numbers.size() - 1) {
+      corners.append(QJsonArray());
+    }
+    corners.append(hit.value(QStringLiteral("corners")));
+  }
+  setPickedTriangles(state, body, numbers, corners);
+  qDebug().noquote() << QStringLiteral("Remove Region triangles: %1 picked").arg(numbers.size());
 }
 
 // The lasso's state: {"normal": [x, y, z], "points": [[x, y, z], ...]}.
@@ -338,7 +450,7 @@ CommandDef meshRemoveCommand(const CommandContext& context) {
   def.id = QStringLiteral("solid.mesh_remove");
   def.name = QObject::tr("Remove Region");
   def.icon = QStringLiteral("mesh-remove");
-  def.tooltip = QObject::tr("Removes the triangles of a mesh body inside a lasso or under a brush");
+  def.tooltip = QObject::tr("Removes mesh triangles inside a lasso, under a brush or picked one by one");
   def.keywords = {QStringLiteral("mesh"), QStringLiteral("remove"), QStringLiteral("delete"),
                   QStringLiteral("lasso"), QStringLiteral("brush"), QStringLiteral("triangles"),
                   QStringLiteral("clean")};
@@ -346,12 +458,29 @@ CommandDef meshRemoveCommand(const CommandContext& context) {
   def.inputs = {
       meshBodyInput(QObject::tr("Remove Region")),
       choiceInput(QStringLiteral("tool"), QObject::tr("Select With"), kRemoveTools, QStringLiteral("lasso"))
-          .withTooltip(QObject::tr("Lasso: click round the triangles in the view. Brush: click on the mesh where "
-                                   "triangles go")),
+          .withTooltip(QObject::tr("Lasso: click round triangles. Brush: click where triangles go. Triangles: "
+                                   "click each one")),
+      // Triangles picked one by one (mitcad#3366): a click takes the
+      // triangle under it, a click on a picked one takes it out again
+      // (seen with the preview hidden, Ctrl held), Backspace the last one;
+      // Delete removes the picked ones as OK does.
+      selectionInput(QStringLiteral("triangles"), QObject::tr("Triangles"), SelectKind::Face, 0, 1)
+          .withTooltip(QObject::tr("Click each triangle to remove; Backspace drops the last one, Delete removes "
+                                   "the picked triangles"))
+          .withAccepts(isMeshPick)
+          .withVisible(trianglesTool)
+          .withActiveWhenShown()
+          .withOnPick(toggleTriangleAt)
+          .withDeleteApplies(
+              [](const CommandState& state) { return trianglesTool(state) && !triangleNumbers(state).isEmpty(); })
+          .withItemsText([](const Selection&, const CommandState& state, const CommandContext&) {
+            const qsizetype count = triangleNumbers(state).size();
+            return count == 1 ? QObject::tr("1 triangle") : QObject::tr("%1 triangles").arg(count);
+          }),
       selectionInput(QStringLiteral("brush"), QObject::tr("Brush"), SelectKind::Face, 0, 1)
           .withTooltip(QObject::tr("Click on the mesh: the triangles within the radius go; click again for more"))
           .withAccepts(isMeshPick)
-          .withVisible([](const CommandState& state) { return !lassoTool(state); })
+          .withVisible(brushTool)
           .withOnPick([](const SelectionItem& item, CommandState& state, const CommandContext&) {
             if (!item.at) {
               return;
@@ -363,7 +492,7 @@ CommandDef meshRemoveCommand(const CommandContext& context) {
           }),
       valueInput(QStringLiteral("radius"), QObject::tr("Brush Radius"), ValueKind::Length, QStringLiteral("2 mm"))
           .withTooltip(QObject::tr("The triangles within this of a brush click go"))
-          .withVisible([](const CommandState& state) { return !lassoTool(state); }),
+          .withVisible(brushTool),
       checkInput(QStringLiteral("through"), QObject::tr("Through"), false)
           .withTooltip(QObject::tr("Also the triangles inside the lasso that face away from the view"))
           .withVisible(lassoTool),
@@ -429,6 +558,22 @@ CommandDef meshRemoveCommand(const CommandContext& context) {
       state.setObject(QStringLiteral("lasso"), lasso);
       return true;
     }
+    if (trianglesTool(state)) {
+      // The last triangle picked (mitcad#3366).
+      const QJsonObject picked = pickedTriangles(state);
+      QJsonArray numbers = picked.value(QStringLiteral("numbers")).toArray();
+      if (numbers.isEmpty()) {
+        return false;
+      }
+      QJsonArray corners = picked.value(QStringLiteral("corners")).toArray();
+      if (corners.size() >= numbers.size()) {
+        corners.removeAt(numbers.size() - 1);
+      }
+      numbers.removeLast();
+      setPickedTriangles(state, meshBody(state), numbers, corners);
+      qDebug().noquote() << QStringLiteral("Remove Region triangles: %1 picked").arg(numbers.size());
+      return true;
+    }
     QJsonArray points = brushPoints(state);
     if (points.isEmpty()) {
       return false;
@@ -436,6 +581,52 @@ CommandDef meshRemoveCommand(const CommandContext& context) {
     points.removeLast();
     state.setObject(QStringLiteral("brush_points"), QJsonObject{{QStringLiteral("points"), points}});
     return true;
+  };
+  // The picked triangles' edges drawn over the view (mitcad#3366): the
+  // preview shows the mesh without them, the outlines where they were.
+  def.viewLines = [](const CommandState& state, const CommandContext& context) {
+    std::vector<std::vector<gp_Pnt>> lines;
+    if (!trianglesTool(state)) {
+      return lines;
+    }
+    // The corners are in the body's component's coordinates; the lines
+    // are drawn in the design's, through the occurrence the body was
+    // picked in.
+    const Selection& bodies = state.items(QStringLiteral("body"));
+    const QString occurrence = bodies.isEmpty() ? QString() : bodies.first().occurrence;
+    QJsonArray occurrences;
+    if (!occurrence.isEmpty()) {
+      try {
+        occurrences = componentsOf(context).value(QStringLiteral("occurrences")).toArray();
+      } catch (const std::exception&) {
+        return lines;
+      }
+    }
+    const auto placed = [&occurrence, &occurrences](const QJsonValue& corner) -> std::optional<gp_Pnt> {
+      const QJsonArray xyz = corner.toArray();
+      if (xyz.size() != 3) {
+        return std::nullopt;
+      }
+      const std::array<double, 3> at{xyz.at(0).toDouble(), xyz.at(1).toDouble(), xyz.at(2).toDouble()};
+      if (occurrence.isEmpty()) {
+        return gp_Pnt(at[0], at[1], at[2]);
+      }
+      return clickInDesign(at, occurrences, occurrence);
+    };
+    for (const QJsonValue& triangle : pickedTriangles(state).value(QStringLiteral("corners")).toArray()) {
+      const QJsonArray corners = triangle.toArray();
+      std::vector<gp_Pnt> outline;
+      for (const QJsonValue& corner : corners) {
+        if (const std::optional<gp_Pnt> p = placed(corner)) {
+          outline.push_back(*p);
+        }
+      }
+      if (outline.size() == 3) {
+        outline.push_back(outline.front());
+        lines.push_back(outline);
+      }
+    }
+    return lines;
   };
   def.build = [](const CommandState& state, const CommandContext&) {
     Built result;
@@ -453,6 +644,13 @@ CommandDef meshRemoveCommand(const CommandContext& context) {
       if (state.checked(QStringLiteral("through"))) {
         result.def.insert(QStringLiteral("through"), true);
       }
+    } else if (trianglesTool(state)) {
+      // The picked triangles by their numbers (mitcad#3366).
+      const QJsonArray numbers = triangleNumbers(state);
+      if (numbers.isEmpty()) {
+        return Built::asking(QObject::tr("Click the triangles to remove on the mesh."), QStringLiteral("triangles"));
+      }
+      result.def.insert(QStringLiteral("triangles"), numbers);
     } else {
       const QJsonArray points = brushPoints(state);
       if (points.isEmpty()) {
@@ -469,9 +667,28 @@ CommandDef meshRemoveCommand(const CommandContext& context) {
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadMeshBody(feature, state);
     const QJsonArray lassos = feature.value(QStringLiteral("lassos")).toArray();
+    const QJsonArray triangles = feature.value(QStringLiteral("triangles")).toArray();
     if (!lassos.isEmpty()) {
       state.setChoice(QStringLiteral("tool"), QStringLiteral("lasso"));
       state.setObject(QStringLiteral("lasso"), lassos.first().toObject());
+    } else if (!triangles.isEmpty()) {
+      // Picked triangles (mitcad#3366), their corners asked again for the
+      // outlines; none where the mesh does not have the number.
+      state.setChoice(QStringLiteral("tool"), QStringLiteral("triangles"));
+      const QString body = str(feature, "body");
+      QJsonArray corners;
+      const QJsonArray found = meshTriangles(body, QStringLiteral("triangles"), triangles, context);
+      for (const QJsonValue& number : triangles) {
+        QJsonValue cornersOf = QJsonArray();
+        for (const QJsonValue& entry : found) {
+          if (entry.toObject().value(QStringLiteral("triangle")).toInt() == number.toInt()) {
+            cornersOf = entry.toObject().value(QStringLiteral("corners"));
+            break;
+          }
+        }
+        corners.append(cornersOf);
+      }
+      setPickedTriangles(state, body, triangles, corners);
     } else {
       state.setChoice(QStringLiteral("tool"), QStringLiteral("brush"));
       state.setObject(QStringLiteral("brush_points"),
@@ -481,26 +698,35 @@ CommandDef meshRemoveCommand(const CommandContext& context) {
     state.setChecked(QStringLiteral("through"), feature.value(QStringLiteral("through")).toBool());
     state.setChecked(QStringLiteral("fill"), feature.value(QStringLiteral("fill")).toBool());
   };
-  // The panel holds one lasso or one brush's clicks, not picked triangles.
+  // The panel holds one lasso, one brush's clicks or picked triangles
+  // (mitcad#3366), one of them.
   def.canEdit = [](const QJsonObject& feature) {
-    return feature.value(QStringLiteral("lassos")).toArray().size() <= 1 &&
-           feature.value(QStringLiteral("triangles")).toArray().isEmpty() &&
-           (feature.value(QStringLiteral("lassos")).toArray().isEmpty() ||
-            feature.value(QStringLiteral("brush")).toArray().isEmpty());
+    const QJsonArray lassos = feature.value(QStringLiteral("lassos")).toArray();
+    const int picks = (lassos.isEmpty() ? 0 : 1) +
+                      (feature.value(QStringLiteral("brush")).toArray().isEmpty() ? 0 : 1) +
+                      (feature.value(QStringLiteral("triangles")).toArray().isEmpty() ? 0 : 1);
+    return lassos.size() <= 1 && picks <= 1;
   };
   def.editRefusal = [](const QJsonObject&) {
-    return QObject::tr("This region was picked by several lassos or by triangle numbers, which the panel cannot "
-                       "show; change it through its definition.");
+    return QObject::tr("This region was picked by several lassos, or by more than one of a lasso, a brush and "
+                       "triangles, which the panel cannot show; change it through its definition.");
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
+    const QString filled = state.checked(QStringLiteral("fill")) ? QStringLiteral(", filled") : QString();
+    if (trianglesTool(state)) {
+      return QStringLiteral("Added mesh remove of %1 by %2 picked triangles%3")
+          .arg(meshBody(state))
+          .arg(triangleNumbers(state).size())
+          .arg(filled);
+    }
     return lassoTool(state) ? QStringLiteral("Added mesh remove of %1 by a lasso of %2 points%3")
                                   .arg(meshBody(state))
                                   .arg(lassoPoints(state).size())
-                                  .arg(state.checked(QStringLiteral("fill")) ? QStringLiteral(", filled") : QString())
+                                  .arg(filled)
                             : QStringLiteral("Added mesh remove of %1 by %2 brush clicks%3")
                                   .arg(meshBody(state))
                                   .arg(brushPoints(state).size())
-                                  .arg(state.checked(QStringLiteral("fill")) ? QStringLiteral(", filled") : QString());
+                                  .arg(filled);
   };
   return def;
 }

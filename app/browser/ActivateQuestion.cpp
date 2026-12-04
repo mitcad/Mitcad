@@ -28,7 +28,8 @@ const char* const kSetting = "components/askActivate";
 const char* const kOldSettings[] = {"general/askActivateComponent", "General/askActivateComponent"};
 const QString kRootComponent = QStringLiteral("C0");
 
-// The origin's planes, axes and point: the active component's own.
+// The origin's planes, axes and point: the active component's own, or
+// with an occurrence its component's (mitcad#3322).
 bool isOriginDatum(const QString& uid) {
   static const QStringList origin = {QStringLiteral("xy"), QStringLiteral("xz"), QStringLiteral("yz"),
                                      QStringLiteral("x"),  QStringLiteral("y"),  QStringLiteral("z"),
@@ -53,6 +54,13 @@ QString componentOf(const DocumentSnapshot& snapshot, const SelectionItem& item)
   case SelectKind::Plane:
   case SelectKind::Axis:
   case SelectKind::Point:
+    // An origin's plane, axis or point picked at an occurrence (a
+    // component's Origin folder in the Browser, mitcad#3322): that
+    // occurrence's component's own.
+    if (isOriginDatum(item.owner)) {
+      return item.occurrence.isEmpty() ? QString() : snapshot.occurrenceComponent(item.occurrence);
+    }
+    [[fallthrough]];
   case SelectKind::SketchCurve:
   case SelectKind::SketchPoint:
   case SelectKind::Profile:
@@ -207,9 +215,11 @@ ActivateQuestion activateQuestion(const DocumentSnapshot& snapshot, const Select
   if (!enabled || !refused.isEmpty()) {
     return question;
   }
-  // The origin's planes, axes and point are the active component's own.
+  // The origin's planes, axes and point without an occurrence are the
+  // active component's own; with one, its component's (mitcad#3322), the
+  // active component's at any of its occurrences.
   if ((item.kind == SelectKind::Plane || item.kind == SelectKind::Axis || item.kind == SelectKind::Point) &&
-      isOriginDatum(item.owner)) {
+      isOriginDatum(item.owner) && item.occurrence.isEmpty()) {
     return question;
   }
   const QString component = componentOf(snapshot, item);

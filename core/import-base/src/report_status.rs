@@ -26,8 +26,14 @@
 //! - **Warning**: partial; a fallback body; a parametric item whose result
 //!   differs from the file's; a body that differs from the file's past the
 //!   tolerances or in its number of faces; a body whose validity could not
-//!   be checked; an assembly's part that came in as its stored bodies
-//!   because its replay failed.
+//!   be checked; a body of the file that came in as stored at the end of
+//!   the replay for a replayed one that differed (`stored`, mitcad#3318);
+//!   an assembly's part that came in as its stored bodies because its
+//!   replay failed, or whose replay the stored bodies replace where it
+//!   differed.
+//!
+//! A design whose replay the stored bodies replace (`replay_result`
+//! "replaced") has a verdict that says so first.
 //! - **Error**: an item skipped for another reason, a body not built or
 //!   not valid, a body of the file the import has none for, a file not
 //!   found or not imported, a product or feature that could not be built.
@@ -157,6 +163,11 @@ pub fn body_status(body: &Value) -> Status {
     if body["mitcad"].as_str().is_none() {
         return Status::error("the file's body is not in the import");
     }
+    // The file's own body, brought in at the end of the replay for a
+    // replayed one that differed (mitcad#3318): not a match of the replay.
+    if body["stored"] == true {
+        return Status::warning("came in as the file's stored body: the replayed body differed");
+    }
     let Some(difference) = body["volume_difference"].as_f64() else {
         return Status::ok("came in; not compared with the file's body");
     };
@@ -243,6 +254,12 @@ pub fn file_status(file: &Value) -> Status {
     let count = |key: &str| counts[key].as_u64().unwrap_or(0);
     if count("partial") + count("fallback") + count("skipped") > 0 {
         return Status::warning("found; some of its features came in partly or as fixed bodies");
+    }
+    // (mitcad#3318) Replayed, but not to its stored bodies on its own.
+    if part["outcome"] == "replayed" && part["replay_result"] == "replaced" {
+        return Status::warning(
+            "found and replayed, but its stored bodies replace what the replay could not match",
+        );
     }
     if part["outcome"] == "replayed" {
         Status::ok("found and replayed with its history")
@@ -332,11 +349,15 @@ pub struct Tally {
     pub others: Counts,
     /// The report's warnings (its Warnings section).
     pub warnings: usize,
+    /// Designs whose replay the file's stored bodies replace where it
+    /// differed (`replay_result` "replaced", mitcad#3318).
+    pub replaced: usize,
 }
 
 impl Tally {
     fn plus(&self, other: &Tally) -> Tally {
         Tally {
+            replaced: self.replaced + other.replaced,
             features: self.features.plus(&other.features),
             parametric: self.parametric + other.parametric,
             bodies: self.bodies.plus(&other.bodies),
@@ -369,8 +390,25 @@ impl Tally {
         }
     }
 
-    /// The verdict's one line.
+    /// The verdict's one line: a replay the stored bodies replace says so
+    /// first (mitcad#3318), never that everything was replayed.
     pub fn message(&self) -> String {
+        let message = self.rows_message();
+        match self.replaced {
+            0 => message,
+            1 => format!(
+                "The replay differed from the file: its stored bodies replace what differed. \
+                 {message}"
+            ),
+            n => format!(
+                "{n} replays differed from the file: their stored bodies replace what differed. \
+                 {message}"
+            ),
+        }
+    }
+
+    /// The verdict's line of the rows and warnings.
+    fn rows_message(&self) -> String {
         let rows = self.rows();
         let warnings = rows.warning + self.warnings;
         if rows.error > 0 {
@@ -662,6 +700,11 @@ fn annotate_design(design: &mut Value, solidcraft: bool) -> Tally {
         status.write(component);
     }
     tally.warnings += design["warnings"].as_array().map_or(0, Vec::len);
+    // A replay the stored bodies replace (mitcad#3318): the design's own,
+    // or an .ipt part's nested one.
+    if design["replay_result"] == "replaced" || design["design"]["replay_result"] == "replaced" {
+        tally.replaced += 1;
+    }
     design["verdict"] = tally.verdict();
     tally
 }
@@ -1009,6 +1052,59 @@ mod tests {
             "1 body is missing or not valid; 1 warning."
         );
         assert_eq!(result["verdict"]["status"], "error");
+    }
+
+    /// (mitcad#3318) A replay whose differing body the file's stored body
+    /// replaced at the end is not "everything came in": the stored body's
+    /// row is a warning though it matches (it is the file's own), and the
+    /// verdict says first that the stored bodies replace what differed. A
+    /// replay that matches on its own keeps its verdict.
+    #[test]
+    fn a_replay_the_stored_bodies_replace_is_not_reported_as_replayed() {
+        let design = |replay: &str, stored: bool| {
+            json!({
+                "items": [{"index": 0, "name": "Extrude1", "outcome": "parametric"}],
+                "bodies": [{"file": "Body1", "file_volume": 1.0, "mitcad": "F2.b0 Body1",
+                            "volume_difference": 0.0, "stored": stored}],
+                "warnings": [],
+                "replay_result": replay,
+            })
+        };
+        let mut matching = json!({"report": {"designs": [design("matching", false)]}});
+        annotate(&mut matching);
+        assert_eq!(matching["verdict"]["status"], "ok");
+        assert_eq!(
+            matching["verdict"]["message"],
+            "Everything came in: the feature parametric, the body matches the file."
+        );
+
+        let mut replaced = json!({"report": {"designs": [design("replaced", true)]}});
+        annotate(&mut replaced);
+        let row = &replaced["report"]["designs"][0]["bodies"][0];
+        assert_eq!(row["row_status"], "warning");
+        assert_eq!(
+            row["row_status_message"],
+            "came in as the file's stored body: the replayed body differed"
+        );
+        assert_eq!(replaced["verdict"]["status"], "warning");
+        assert_eq!(
+            replaced["verdict"]["message"],
+            "The replay differed from the file: its stored bodies replace what differed. \
+             Came in with 1 warning."
+        );
+
+        let mut two = json!({"report": {"designs": [
+            design("replaced", true), design("replaced", true), design("matching", false),
+        ]}});
+        annotate(&mut two);
+        assert!(
+            two["verdict"]["message"]
+                .as_str()
+                .unwrap()
+                .starts_with("2 replays differed from the file: their stored bodies replace"),
+            "{}",
+            two["verdict"]["message"]
+        );
     }
 
     #[test]

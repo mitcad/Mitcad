@@ -147,3 +147,11 @@ mod rule_warnings_tests;
 // The parameters table's Expression and Value cells without the unit the
 // Unit column says (mitcad#2672).
 mod parameter_shown_units_2672_tests;
+// A user parameter's unit changed to another kind keeps the number the
+// table shows (mitcad#3183).
+mod parameter_unit_change_3183_tests;
+// Where Used of a parameter: the parameter_uses query (mitcad#3112).
+mod parameter_uses_3112_tests;
+// Every parameter's references with their model paths: the
+// parameter_locations query (mitcad#3255).
+mod parameter_locations_3255_tests;

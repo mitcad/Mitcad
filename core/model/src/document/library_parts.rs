@@ -1063,6 +1063,8 @@ fn library_ref(
         // Not for print services (mitcad#2214): copied at insert and
         // update, so that the design keeps it without the library.
         non_printable: source.non_printable,
+        // Not sectioned in drawings (mitcad#3135), kept the same way.
+        not_sectioned: source.not_sectioned,
         part: None,
     }
 }

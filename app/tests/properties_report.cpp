@@ -67,7 +67,7 @@ QJsonObject box(const QString& uid, const QString& name, const QString& material
 bool nearly(double a, double b) { return std::abs(a - b) <= 1e-9; }
 
 // A metric design in mm, as the window shows it by default.
-const PropertiesUnits kMm{QStringLiteral("mm"), PropertiesSystem::Metric};
+const PropertiesUnits kMm{QStringLiteral("mm"), PropertiesSystem::Metric, std::nullopt};
 
 const QHash<QString, QString> kNames{{QStringLiteral("steel"), QStringLiteral("Steel")},
                                      {QStringLiteral("aluminum"), QStringLiteral("Aluminum")}};
@@ -364,6 +364,81 @@ void overrideTests() {
   CHECK(lines.value(10) == QStringLiteral("1\tBody4\tNo material\t\t0.366 in³\t0.3937 × 0.7874 × 1.1811 in"));
 }
 
+// The design's decimals of masses, areas and volumes (mitcad#3189): with
+// 2, 1.23648 kg reads 1.24 kg and 1.2 kg 1.20 kg in the summary, the rows,
+// a row's details and Copy alike; without them, the automatic texts.
+void decimalsTests() {
+  using System = PropertiesSystem;
+  CHECK(propertiesMassText(1.23648, System::Metric, 2) == QStringLiteral("1.24 kg"));
+  CHECK(propertiesMassText(1.2, System::Metric, 2) == QStringLiteral("1.20 kg"));
+  CHECK(propertiesMassText(1.23648, System::Metric, 0) == QStringLiteral("1 kg"));
+  CHECK(propertiesMassText(1.23648, System::Metric, 1) == QStringLiteral("1.2 kg"));
+  CHECK(propertiesMassText(1.23648, System::Metric, 3) == QStringLiteral("1.236 kg"));
+  CHECK(propertiesMassText(-0.0001, System::Metric, 2) == QStringLiteral("0.00 kg"));
+  // Rounded in the unit shown: 1.23648 kg is 2.72597 lb.
+  CHECK(propertiesMassText(1.23648, System::Imperial, 2) == QStringLiteral("2.73 lb"));
+  CHECK(propertiesVolumeText(8000, System::Metric, 2) == QStringLiteral("8.00 cm³"));
+  CHECK(propertiesVolumeText(5400000, System::Metric, 0) == QStringLiteral("5 dm³"));
+  CHECK(propertiesAreaText(2720400, System::Metric, 1) == QStringLiteral("2.7 m²"));
+  // None: the automatic texts, as before.
+  CHECK(propertiesMassText(1.23648) == QStringLiteral("1.236 kg"));
+  CHECK(propertiesVolumeText(8000) == QStringLiteral("8 cm³"));
+
+  // Two boxes of 200 cm³: 1.23648 kg and 1.2 kg.
+  QJsonArray bodies;
+  bodies.append(box(QStringLiteral("F1.b0"), QStringLiteral("Body1"), QStringLiteral("aluminum"), 6.1824, {0, 0, 0},
+                    {100, 100, 20}));
+  bodies.append(box(QStringLiteral("F2.b0"), QStringLiteral("Body2"), QStringLiteral("steel"), 6.0, {0, 0, 20},
+                    {100, 100, 40}));
+  const QJsonObject answer{{QStringLiteral("bodies"), bodies},
+                           {QStringLiteral("units"), QStringLiteral("metric")},
+                           {QStringLiteral("decimals"), 2}};
+  const PropertiesReport report = propertiesReport(answer, kNames);
+  CHECK(report.decimals == std::optional<int>(2));
+  PropertiesUnits units = propertiesUnits(PropertiesUnitChoice::Design, QStringLiteral("mm"), report.designSystem);
+  units.decimals = report.decimals;
+  CHECK(report.rows.size() == 2);
+  const QStringList first = propertiesRowCells(report, 0, units);
+  const QStringList second = propertiesRowCells(report, 1, units);
+  CHECK(first.value(3) == QStringLiteral("1.24 kg") && first.value(4) == QStringLiteral("200.00 cm³"));
+  CHECK(second.value(3) == QStringLiteral("1.20 kg") && second.value(4) == QStringLiteral("200.00 cm³"));
+  const QVector<QPair<QString, QString>> summary = propertiesSummaryValues(report.summary, units);
+  CHECK(summary.size() == 5 && summary[1].second == QStringLiteral("2.44 kg") &&
+        summary[2].second == QStringLiteral("400.00 cm³"));
+  // A row's details agree with its row.
+  const PropertiesGroups details = propertiesGroups(report.bodies.front(), units);
+  CHECK(details.physical ==
+        (QVector<QPair<QString, QString>>{
+            {QStringLiteral("Material"), QStringLiteral("Aluminum")},
+            {QStringLiteral("Density"), QStringLiteral("6.1824 g/cm³")},
+            {QStringLiteral("Mass"), QStringLiteral("1.24 kg")},
+            {QStringLiteral("Volume"), QStringLiteral("200.00 cm³")},
+            {QStringLiteral("Area"), QStringLiteral("280.00 cm²")},
+        }));
+  const QStringList lines = propertiesCopyText(report, units).split(QLatin1Char('\n'));
+  CHECK(lines.value(1) == QStringLiteral("Mass\t2.44 kg"));
+  CHECK(lines.contains(QStringLiteral("1\tBody2\tSteel\t1.20 kg\t200.00 cm³\t100 × 100 × 20 mm")));
+
+  // One body: its summary-less window shows the same text as a row would.
+  const QJsonObject one{{QStringLiteral("bodies"), QJsonArray{bodies.at(1)}},
+                        {QStringLiteral("units"), QStringLiteral("metric")},
+                        {QStringLiteral("decimals"), 2}};
+  const PropertiesReport single = propertiesReport(one, kNames);
+  PropertiesUnits singleUnits = units;
+  singleUnits.decimals = single.decimals;
+  CHECK(propertiesGroups(single.bodies.front(), singleUnits).physical.value(2).second == QStringLiteral("1.20 kg"));
+  CHECK(propertiesSummaryValues(single.summary, singleUnits).value(1).second == QStringLiteral("1.20 kg"));
+
+  // An older design's answer has no decimals: the automatic texts.
+  const QJsonObject older{{QStringLiteral("bodies"), bodies}, {QStringLiteral("units"), QStringLiteral("metric")}};
+  const PropertiesReport automatic = propertiesReport(older, kNames);
+  CHECK(!automatic.decimals.has_value());
+  const PropertiesUnits plain =
+      propertiesUnits(PropertiesUnitChoice::Design, QStringLiteral("mm"), automatic.designSystem);
+  CHECK(propertiesRowCells(automatic, 0, plain).value(3) == QStringLiteral("1.236 kg"));
+  CHECK(propertiesRowCells(automatic, 0, plain).value(4) == QStringLiteral("200 cm³"));
+}
+
 } // namespace
 
 int propertiesReportTests() {
@@ -373,6 +448,7 @@ int propertiesReportTests() {
   oneBodyTests();
   inchCubeTests();
   overrideTests();
+  decimalsTests();
   return failures;
 }
 MITCAD_UNIT_TEST(propertiesReportTests);

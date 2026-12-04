@@ -184,6 +184,14 @@ public:
   // Every shown symbol's bounds, including repeated constraints and fixed
   // entities, as used by painting and picking.
   std::vector<QRectF> constraintGlyphBounds() const;
+  // The symbol filter's types (symbolFilterType) of every symbol the
+  // sketch has, whatever the Sketch Palette shows: the types its filter
+  // lists (mitcad#3239), "fix" among them when a fixed point or curve has
+  // its symbol. In the order the symbols are laid out.
+  QStringList symbolTypes() const;
+  // How many symbols of each of those types are drawn (none with Show
+  // constraints off), for the log.
+  std::map<QString, int> shownSymbols() const;
   // Logs "Sketch inactive drawn: k5 constraint, k7 dimension" when what is
   // drawn inactive changes, for the UI tests (mitcad#721).
   void logInactive();
@@ -252,16 +260,30 @@ private:
     QRectF textRect;
   };
   // The status badge and the pointer's place above it, as the overlay
-  // draws them (view pixels).
+  // draws them (view pixels); with Show viewport size (mitcad#3234) the
+  // view's size between them.
   struct BadgeLayout {
     QString status;
     QColor color;
     QString pointer; // empty: no place drawn
     QRectF badge;
     QRectF place;
+    QString size; // empty: Show viewport size is off, no row for it
+    QRectF sizePlace;
     int room = 0; // the view's badge width (OcctViewer::setBadgeWidth)
   };
   BadgeLayout badgeLayout() const;
+  // The viewport size's text (mitcad#3234), "view 120.00 × 80.00 mm", with
+  // "at the target depth" in perspective; `width` and `height` as shown.
+  QString viewportSizeText(const QString& width, const QString& height) const;
+  // Logs "Sketch viewport size '<text>' at x,y WxH, extent W x H mm
+  // orthographic|perspective, per pixel a x b, sketch pixel c" (window
+  // coordinates; the extent in mm whatever the design's unit, per pixel
+  // the extent over the view's width and height in pixels, the sketch's
+  // own pixel() beside it), or "Sketch viewport size hidden", when it
+  // changes, for the UI tests (mitcad#3234). Not while the view is
+  // navigated: once it rests.
+  void logViewportSize(const BadgeLayout& layout);
 
   // The sketch's origin and its x and y axes as paintAxes draws them, in
   // view pixels: each axis a line across the view from its negative to its
@@ -275,7 +297,11 @@ private:
 
   Projection projection() const;
   AxesShape axesShape() const;
+  // The symbols laid out in view pixels, those the Sketch Palette's symbol
+  // filter shows (mitcad#3239); glyphEntries: every symbol, not yet laid
+  // out.
   std::vector<Glyph> glyphs() const;
+  std::vector<Glyph> glyphEntries() const;
   // A sketch point's place, or a curve as a polyline, in view pixels.
   std::vector<QPointF> entityOutline(const QString& entity) const;
   std::vector<DimensionLayout> dimensions() const;
@@ -369,14 +395,23 @@ private:
   QString m_loggedAxes;
   // The last "Sketch overlay:" line logged (mitcad#946).
   QString m_loggedHighlights;
+  QString m_loggedHover; // "Sketch overlay hover:" (mitcad#3270)
   // The last "Sketch overlay lines:" line logged (mitcad#1619).
   QString m_loggedHighlightLines;
   QString m_loggedLaidDashes; // "Sketch overlay laid dashes:" (mitcad#3076)
   // The last "Sketch overlay highlight look:" line logged (mitcad#1803).
   QString m_loggedHighlightLook;
+  // The last "Sketch overlay hover color:" line logged (mitcad#3270).
+  QString m_loggedHoverColor;
   // The last "Sketch badge" line logged (mitcad#1756); cleared when the
   // overlay hides.
   QString m_loggedBadge;
+  // Preferences › Sketch › Show viewport size (mitcad#3234): read when a
+  // sketch opens, changed by SketchPreferenceNotifier while it is open.
+  bool m_showViewportSize = false;
+  // The last "Sketch viewport size" line logged; cleared when the overlay
+  // hides.
+  QString m_loggedViewportSize;
 };
 
 } // namespace mitcad::sketch

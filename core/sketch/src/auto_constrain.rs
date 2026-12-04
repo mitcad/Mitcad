@@ -729,7 +729,7 @@ impl SketchEdit<'_> {
                 self.try_constraint(
                     run,
                     ConstraintKind::Coincident {
-                        point: b.id,
+                        point: Ref::Point(b.id),
                         entity: Ref::Point(a.id),
                     },
                 )?;
@@ -776,7 +776,7 @@ impl SketchEdit<'_> {
                 self.try_constraint(
                     run,
                     ConstraintKind::Coincident {
-                        point: spot.id,
+                        point: Ref::Point(spot.id),
                         entity: Ref::Curve(curve.id),
                     },
                 )?;
@@ -893,7 +893,7 @@ impl SketchEdit<'_> {
                     held |= self.try_constraint(
                         run,
                         ConstraintKind::Coincident {
-                            point: end,
+                            point: Ref::Point(end),
                             entity: Ref::Curve(a.id),
                         },
                     )?;
@@ -1079,7 +1079,7 @@ impl SketchEdit<'_> {
                 self.try_constraint(
                     run,
                     ConstraintKind::Coincident {
-                        point: spot.id,
+                        point: Ref::Point(spot.id),
                         entity: Ref::Point(origin),
                     },
                 )?;
@@ -1093,7 +1093,7 @@ impl SketchEdit<'_> {
                 self.try_constraint(
                     run,
                     ConstraintKind::Coincident {
-                        point: spot.id,
+                        point: Ref::Point(spot.id),
                         entity: Ref::Curve(line),
                     },
                 )?;
@@ -1237,7 +1237,7 @@ impl SketchEdit<'_> {
                 .into_iter()
                 .filter_map(|r| match r {
                     Ref::Point(p) => Some(p),
-                    Ref::Curve(c) => self
+                    Ref::Curve(c) | Ref::Mid(c) => self
                         .def
                         .entity(c)
                         .and_then(|e| e.kind.points().first().copied()),

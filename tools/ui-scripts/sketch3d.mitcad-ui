@@ -465,6 +465,10 @@ wait-log 'Undo: Convert Sketch1 to 3D Sketch'
 wait-log '^Sketch editor follows the history: Sketch1 is a 2D sketch'
 wait-log '^Palette palette3dSketch at '
 wait-idle
+# Scrolled into sight in the Command card below the orientation cube
+# (mitcad#2872), its place logged again.
+reveal-widget palette3dSketch
+wait-idle
 mark
 click-logged '^Palette palette3dSketch at '
 wait-log '^Palette: 3D Sketch checked for F3$'
@@ -623,6 +627,15 @@ mark
 click-logged '^3D sketch frame at '
 wait-log '^3D sketch Center Diameter Circle: pending point 1 at [(]0[.]000, 0[.]000, 0[.]000[)]'
 wait-log '^3D sketch field radius at '
+wait-idle
+# The Command card starts below the orientation cube and scrolls
+# (mitcad#2872). While the pointer is over the view the card also shows
+# the snap and its problem under the fields, and is scrolled to show the
+# Radius field; the pointer leaving the view takes those rows away, the
+# card no longer scrolls and the field moves down. The pointer goes to the
+# card first, and the field is clicked where the palette logs it again
+# after the card's scroll (mitcad#3169).
+hover-logged '^3D sketch field radius at '
 wait-idle
 click-logged '^3D sketch field radius at '
 type 8

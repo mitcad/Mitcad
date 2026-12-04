@@ -353,7 +353,7 @@ a mirror's `isCombine`):
 | One or two directions | one or two direction inputs, a null byte instead of the second. A one-direction pattern keeps the second direction's quantity and distance (defaults), as the API reports them |
 | Axis kind | the direction input names the entity: an origin axis, an edge, or a sketch line (whose entity input has no target object: decoded from the sketch curve's tags, new in this change) |
 | Flip | no flag, and the stored vector does not change: the sign of the distance parameter (`-20 mm` in the API's and in the UI's pattern) |
-| Suppressed elements | `u32 s \| s` `u32` at the object's end. A circular pattern's numbers count the original as 1: the API's id 3 is stored as 4 (one variant). A rectangular pattern's element numbers follow no order the variants explain, so only an empty list is read |
+| Suppressed elements | `u32 s \| s` `u32` at the object's end. A circular pattern's numbers count the original as 1: the API's id 3 is stored as 4 (one variant). A rectangular pattern's element numbers follow no order the variants explain, so only an empty list is read. A reported design (mitcad#2899) suppresses 95 elements of a symmetric 12 × 11 grid with numbers from 14 to 222: beyond the grid's 132 cells, so they are no cell numbers, row by row or column by column; its pattern falls back |
 | Objects (features, bodies, faces, with fillets or chamfers) and mirror planes | already decoded; the variants confirm the object type, the plane kind (origin, construction, face) and the object list |
 
 The first four rows hold in the corpora too: the layout parses in all 259

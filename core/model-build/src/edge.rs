@@ -447,6 +447,7 @@ pub(crate) fn make_along(
         from: JointOrigin {
             occurrence: OccurrencePath::default(),
             geometry: mount(START),
+            direction: None,
             frame_override: None,
         },
         shift: [0.0; 3],
@@ -486,11 +487,13 @@ pub(crate) fn make_along(
                 feature: part,
                 name: "end_a".to_owned(),
             },
+            direction: None,
             frame_override: None,
         },
         b: JointOrigin {
             occurrence: OccurrencePath::default(),
             geometry: mount(START),
+            direction: None,
             frame_override: Some(FrameOverride {
                 shift: Some(shift),
                 ..FrameOverride::default()

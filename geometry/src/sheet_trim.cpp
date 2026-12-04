@@ -3,9 +3,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <map>
 #include <memory>
 #include <stdexcept>
+#include <string>
 #include <utility>
 
 #include <BRepAlgoAPI_Common.hxx>
@@ -47,6 +50,29 @@ struct SourceEdge {
   TopoDS_Edge edge;
   detail::Curve2 curve; // in the common operation chart
 };
+
+// Whether MITCAD_TRACE_SHEET_TRIM is set (not empty, not 0): an output
+// edge whose source span is not one then says on the standard error what
+// it and the source are (mitcad#3088), as lines starting `sheet trim:`;
+// nothing else changes.
+bool tracing_trim() {
+  static const bool on = [] {
+#ifdef _MSC_VER
+    char* value = nullptr;
+    std::size_t length = 0;
+    if (_dupenv_s(&value, &length, "MITCAD_TRACE_SHEET_TRIM") != 0 || value == nullptr) {
+      return false;
+    }
+    const bool set = value[0] != '\0' && std::string(value) != "0";
+    std::free(value);
+    return set;
+#else
+    const char* value = std::getenv("MITCAD_TRACE_SHEET_TRIM");
+    return value != nullptr && value[0] != '\0' && std::string(value) != "0";
+#endif
+  }();
+  return on;
+}
 
 struct Context {
   const SheetTrimSpec& spec;
@@ -160,6 +186,28 @@ SourceSpan source_span(const SourceEdge& source, const detail::Curve2& output, d
     }
   }
   if (matches.size() != 1) {
+    if (tracing_trim()) {
+      const auto at = [&](double u) { return output.curve->Value(u); };
+      const gp_Pnt2d a = at(output.native_range.first);
+      const gp_Pnt2d b = at(output.native_range.last);
+      std::fprintf(stderr,
+                   "sheet trim: %zu matching spans; output %s [%.12g, %.12g] from (%.9g %.9g) to (%.9g %.9g); "
+                   "source %s piece %s native [%.12g, %.12g]; %zu starts, %zu ends, %zu middles\n",
+                   matches.size(), output.curve->DynamicType()->Name(), output.native_range.first,
+                   output.native_range.last, a.X(), a.Y(), b.X(), b.Y(),
+                   source.curve.curve->DynamicType()->Name(), source.source.piece.curve.c_str(),
+                   source.curve.native_range.first, source.curve.native_range.last, starts.size(), ends.size(),
+                   middles.size());
+      for (double s : starts) {
+        std::fprintf(stderr, "sheet trim:   start %.12g\n", s);
+      }
+      for (double e : ends) {
+        std::fprintf(stderr, "sheet trim:   end %.12g\n", e);
+      }
+      for (double m : middles) {
+        std::fprintf(stderr, "sheet trim:   middle %.12g\n", m);
+      }
+    }
     throw std::runtime_error("sheet boundary history has ambiguous bounded-curve correspondence");
   }
   return {source.source, {source.curve.public_parameter(matches.front().first),

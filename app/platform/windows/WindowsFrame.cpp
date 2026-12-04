@@ -86,4 +86,9 @@ QString uiFontFamily() {
   return {};
 }
 
+bool windowZoomed(const QWidget* window) {
+  const WId id = window != nullptr ? window->internalWinId() : 0;
+  return id != 0 && IsZoomed(reinterpret_cast<HWND>(id)) != FALSE;
+}
+
 } // namespace mitcad::win

@@ -1,0 +1,66 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Bend Order (mitcad#3124) through OCCT: a bracket with four bends, the rules of drawing_flat_pattern_view.json (t = 2, r = 3, K = 0.3), a 100 x 60 Face F3 with an Inside flange of tangent length 15 and 90 degrees on each side, 15 in from the corners so that no two walls or reliefs meet: bottom F4, right F5 (radius 5), top F6, left F7 (radius 5); every bend a down bend seen from the front, as that script's. The blank's middle is the base's (50, 30) and the right and left bend lines lie farther from it than the bottom and top ones, so the automatic order is F5, F7 (as far out and as long: by id), F4, F6. Picking F6 and F4 from 1 orders them F6, F4, F5, F7; F7 with the number 2 then F6, F7, F4, F5. The bend_table query (the export's rows), the flat_pattern query and a drawing's Flat Pattern view (its bend lines' numbers and notes, and a bend table) list them so. Deleting F4 numbers the others on (F6, F7, F5); the same flange added again (F8) takes the next number."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.3}, "reference_side": "back", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [0, 0], "width": 100, "height": 60},
+  {"cmd": "add_feature", "def": {"type": "sheet_face", "rules": "F1", "profiles": [{"sketch": "F2", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c1[c4,c2]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 15, "end": 15}}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c2[c1,c3]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 15, "end": 15}, "radius": 5}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c3[c2,c4]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 15, "end": 15}}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c4[c3,c1]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 15, "end": 15}, "radius": 5}},
+  {"expect": {"feature": "F7", "status": "ok", "bodies": 1}},
+  {"expect": {"query": {"query": "sheet_state", "body": "F3.b0"}, "result": {"status": "valid"}}},
+  {"comment": "No Flat Pattern item yet: the bend table (a new item's settings) in the automatic order, a row per bend, each with its number."},
+  {"expect": {"query": {"query": "bend_table", "body": "F3.b0"}, "result": {"bends": 4, "rows": [
+    {"bend": {"feature": "F5", "slot": 0}, "order": 1, "radius_mm": 5, "direction": "down"},
+    {"bend": {"feature": "F7", "slot": 0}, "order": 2, "radius_mm": 5, "direction": "down"},
+    {"bend": {"feature": "F4", "slot": 0}, "order": 3, "radius_mm": 3, "direction": "down"},
+    {"bend": {"feature": "F6", "slot": 0}, "order": 4, "radius_mm": 3, "direction": "down"}]}}},
+  {"cmd": "set_flat_pattern", "body": "F3.b0"},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "bend_order": {"set": false, "bends": [
+    {"number": 1, "bend": {"feature": "F5", "slot": 0}}, {"number": 2, "bend": {"feature": "F7", "slot": 0}},
+    {"number": 3, "bend": {"feature": "F4", "slot": 0}}, {"number": 4, "bend": {"feature": "F6", "slot": 0}}]}}}},
+  {"comment": "The bends picked in turn from 1: F6 and F4 first, the others after them in their order."},
+  {"cmd": "set_bend_order", "body": "F3.b0", "bends": [{"feature": "F6", "slot": 0}, {"feature": "F4", "slot": 0}]},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"bend_order": {"set": true, "bends": [
+    {"number": 1, "bend": {"feature": "F6", "slot": 0}}, {"number": 2, "bend": {"feature": "F4", "slot": 0}},
+    {"number": 3, "bend": {"feature": "F5", "slot": 0}}, {"number": 4, "bend": {"feature": "F7", "slot": 0}}]},
+    "settings": {"bend_order": [{"feature": "F6", "slot": 0}, {"feature": "F4", "slot": 0}, {"feature": "F5", "slot": 0}, {"feature": "F7", "slot": 0}]}}}},
+  {"comment": "One bend and its new number: F7 becomes 2."},
+  {"cmd": "set_bend_order", "body": "F3.b0", "bends": [{"feature": "F7", "slot": 0}], "first": 2},
+  {"expect": {"query": {"query": "bend_table", "body": "F3.b0"}, "result": {"bends": 4, "rows": [
+    {"bend": {"feature": "F6", "slot": 0}, "order": 1, "radius_mm": 3},
+    {"bend": {"feature": "F7", "slot": 0}, "order": 2, "radius_mm": 5},
+    {"bend": {"feature": "F4", "slot": 0}, "order": 3, "radius_mm": 3},
+    {"bend": {"feature": "F5", "slot": 0}, "order": 4, "radius_mm": 5}]}}},
+  {"comment": "A drawing of the Flat Pattern: its bend lines in that order, each note with its bend's number; a bend table on the view lists the bends so."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "subject": {"type": "flat_pattern", "body": "F3.b0"}, "at": [150, 150], "scale": "1:1"},
+  {"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "bend_table", "at": [300, 280]},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
+    "views": [{"id": 1, "flat_pattern": {"bends": 4, "up": 0, "down": 4, "bend_lines": [
+      {"bend": {"feature": "F6", "slot": 0}, "number": 1, "radius": 3, "note": "1: DOWN 90° R3"},
+      {"bend": {"feature": "F7", "slot": 0}, "number": 2, "radius": 5, "note": "2: DOWN 90° R5"},
+      {"bend": {"feature": "F4", "slot": 0}, "number": 3, "radius": 3, "note": "3: DOWN 90° R3"},
+      {"bend": {"feature": "F5", "slot": 0}, "number": 4, "radius": 5, "note": "4: DOWN 90° R5"}]}}],
+    "annotations": [{"id": 1, "type": "bend_table", "broken": false, "columns": ["order", "direction", "angle", "radius"], "sort": "order", "rows": 4,
+      "cells": [["1", "DOWN", "90°", "3"], ["2", "DOWN", "90°", "5"], ["3", "DOWN", "90°", "3"], ["4", "DOWN", "90°", "5"]]}]}]}}},
+  {"comment": "Deleting F4: the other bends keep their order, numbered on."},
+  {"cmd": "delete_feature", "uid": "F4"},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "bend_order": {"set": true, "bends": [
+    {"number": 1, "bend": {"feature": "F6", "slot": 0}}, {"number": 2, "bend": {"feature": "F7", "slot": 0}},
+    {"number": 3, "bend": {"feature": "F5", "slot": 0}}]}}}},
+  {"comment": "The same flange added again, F8: the next number, 4."},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c1[c4,c2]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 15, "end": 15}}},
+  {"expect": {"feature": "F8", "status": "ok", "bodies": 1}},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "bend_order": {"set": true, "bends": [
+    {"number": 1, "bend": {"feature": "F6", "slot": 0}}, {"number": 2, "bend": {"feature": "F7", "slot": 0}},
+    {"number": 3, "bend": {"feature": "F5", "slot": 0}}, {"number": 4, "bend": {"feature": "F8", "slot": 0}}]}}}},
+  {"expect": {"query": {"query": "drawing", "drawing": "D1", "geometry": false}, "result": {"sheets": [{
+    "annotations": [{"id": 1, "rows": 4, "cells": [["1", "DOWN", "90°", "3"], ["2", "DOWN", "90°", "5"], ["3", "DOWN", "90°", "5"], ["4", "DOWN", "90°", "3"]]}]}]}}},
+  {"comment": "The automatic order again."},
+  {"cmd": "set_bend_order", "body": "F3.b0", "automatic": true},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"bend_order": {"set": false, "bends": [
+    {"number": 1, "bend": {"feature": "F5", "slot": 0}}, {"number": 2, "bend": {"feature": "F7", "slot": 0}},
+    {"number": 3, "bend": {"feature": "F6", "slot": 0}}, {"number": 4, "bend": {"feature": "F8", "slot": 0}}]}}}}
+]

@@ -19,6 +19,7 @@ use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
 use crate::profile::SketchFrame;
 use crate::recompute::{FeatureStatus, Recomputed};
+use crate::sketch::origin::SketchOrigin;
 use crate::sketch::placement::SketchPlacement;
 
 /// A change of a sketch's plane and of its place on it.
@@ -42,6 +43,11 @@ pub struct SketchPlaneChange {
     pub angle: Option<ValueInput>,
     /// The sketch turned over; None keeps it.
     pub flip: Option<bool>,
+    /// The origin chosen on the plane (mitcad#3204): `Some(Some(..))`
+    /// chooses one, `Some(None)` takes it away (the plane's own origin),
+    /// None keeps it on the same plane and drops it on another one, whose
+    /// origin is chosen anew.
+    pub origin: Option<Option<SketchOrigin>>,
 }
 
 /// What a redefine did.
@@ -142,8 +148,10 @@ impl<K: Kernel> Document<K> {
                 }
                 def.plane = plane.clone();
                 def.plane_link = link;
-                // The own frame belonged to the old plane.
+                // The own frame belonged to the old plane, and so did the
+                // origin chosen on it (mitcad#3204): chosen anew below.
                 def.frame = None;
+                def.origin = None;
                 // A curved face's sketch lies in its developed coordinates
                 // (mitcad#1768): the old plane's placement goes too.
                 if plane.is_developed() {
@@ -151,6 +159,18 @@ impl<K: Kernel> Document<K> {
                 }
             }
         }
+        // The origin chosen on the plane (mitcad#3204), made before the
+        // sketch.
+        let origin_changed = match &change.origin {
+            Some(origin) if origin.as_ref() != def.origin.as_deref() => {
+                if let Some(origin) = origin {
+                    self.check_origin_order(position, &name, origin)?;
+                }
+                def.origin = origin.clone().map(Box::new);
+                true
+            }
+            _ => false,
+        };
         let mut placement: SketchPlacement<ValueInput> =
             def.placement.take().map(|p| *p).unwrap_or_default();
         let given = [&change.offset, &change.x, &change.y, &change.angle];
@@ -174,6 +194,12 @@ impl<K: Kernel> Document<K> {
                 "{name} lies on a curved face: it takes no offset, move, rotation or flip"
             )));
         }
+        if def.plane.is_developed() && def.origin.is_some() {
+            return Err(invalid(format!(
+                "{name} lies on a curved face: the face sets its origin"
+            )));
+        }
+        let def_has_origin = def.origin.is_some();
         let label = format!("Redefine Plane of {name}");
         let feature = FeatureDef::Sketch(def);
         let step = label.clone();
@@ -186,6 +212,15 @@ impl<K: Kernel> Document<K> {
             },
             // A sketch that does not find its new plane is no change.
             |_, result| match result.result(uid).map(|r| &r.status) {
+                // An origin chosen with it (mitcad#3204) that is not found
+                // says so.
+                Some(FeatureStatus::Failed(error))
+                    if !failed_before && origin_changed && def_has_origin =>
+                {
+                    Err(invalid(format!(
+                        "{name} cannot use this plane and origin: {error}"
+                    )))
+                }
                 Some(FeatureStatus::Failed(error)) if !failed_before => Err(invalid(format!(
                     "{name} cannot use this plane or face: {error}"
                 ))),
@@ -218,6 +253,31 @@ impl<K: Kernel> Document<K> {
                 return Err(invalid(format!(
                     "{sketch} cannot lie on a plane or face of {later}: {later} comes after \
                      {sketch} in the timeline, and a sketch's plane must be made before it"
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses an origin (mitcad#3204) found from a feature at `position`
+    /// (the sketch's) or after it, as [`Self::check_plane_order`] a plane.
+    fn check_origin_order(
+        &self,
+        position: usize,
+        sketch: &str,
+        origin: &SketchOrigin,
+    ) -> Result<(), ModelError> {
+        for feature in origin.features() {
+            let Some(at) = self.state.position(feature) else {
+                return Err(invalid(format!(
+                    "{sketch} cannot use this origin: feature {feature} does not exist"
+                )));
+            };
+            if at >= position {
+                let later = &self.state.features[at].name;
+                return Err(invalid(format!(
+                    "{sketch} cannot take its origin from {later}: {later} comes after \
+                     {sketch} in the timeline, and a sketch's origin must be made before it"
                 )));
             }
         }

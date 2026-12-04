@@ -59,3 +59,8 @@ import (`core/model/src/material_exchange.rs`), converting its units.
   class Metal, the printing materials FDM Plastic.
 - The ultimate strength and the elongation are left out: Mitcad's materials
   have no such properties.
+- The dataset gives no thermal conductivity. The model adds MitCad's own
+  values to its entries when it reads them (mitcad#3333,
+  `core/model/data/thermal_conductivity.json`, MIT, each from a public
+  source: [material-files.md](../../docs/material-files.md), "Thermal
+  conductivities"); this file is not changed.

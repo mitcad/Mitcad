@@ -10,6 +10,7 @@ use super::P2;
 use super::shade::Gradient;
 use super::template::ImageKind;
 use mitcad_model::appearance::ImageData;
+use mitcad_model::drawing::annotate_def::AnnotationColor;
 
 /// The kinds of line (ISO 128-2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,6 +221,10 @@ pub struct Group {
     pub class: &'static str,
     pub id: Option<String>,
     pub items: Vec<Item>,
+    /// An annotation's own color (mitcad#3188): its lines, arrows and texts
+    /// in it on the sheet, in the PDF and the SVG, on layers of their own in
+    /// the DXF and the DWG ([`super::dxf`]). None: the sheet's ink.
+    pub color: Option<AnnotationColor>,
 }
 
 impl Group {
@@ -228,6 +233,7 @@ impl Group {
             class,
             id: None,
             items: Vec::new(),
+            color: None,
         }
     }
 

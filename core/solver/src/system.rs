@@ -896,6 +896,7 @@ fn check_value(c: &Constraint) -> Result<(), Error> {
         | HorizontalDistance { value, .. }
         | VerticalDistance { value, .. } => value == 0.0 || positive(value),
         Angle { value, .. } => (0.0..=PI).contains(&value),
+        ArcSweep { value, .. } => value > 0.0 && value < 2.0 * PI,
         Spacing { value, .. } => positive(value),
         _ => true,
     };
@@ -904,6 +905,7 @@ fn check_value(c: &Constraint) -> Result<(), Error> {
     } else {
         Err(Error::InvalidValue(match c {
             Angle { .. } => "the angle must be between 0 and pi",
+            ArcSweep { .. } => "the sweep must be more than 0 and less than 2 pi",
             HorizontalDistance { signed: true, .. } | VerticalDistance { signed: true, .. } => {
                 "the signed distance must be a finite number"
             }
@@ -934,6 +936,7 @@ pub(crate) fn constraint_entities(c: &Constraint) -> Vec<EntityId> {
         | Radius { entity: e, .. }
         | Diameter { entity: e, .. }
         | ArcLength { arc: e, .. }
+        | ArcSweep { arc: e, .. }
         | MajorRadius { ellipse: e, .. }
         | MinorRadius { ellipse: e, .. }
         | SymmetricPoints { axis: e, .. }
@@ -1017,6 +1020,34 @@ pub(crate) fn constraint_points(c: &Constraint) -> Vec<PointId> {
         TurnedVector { a0, a, b0, b, .. } => vec![a0, a, b0, b],
         _ => Vec::new(),
     }
+}
+
+/// Golden-section search for the least `f` in `(a, b)` around the sample
+/// `best` (value, parameter), down to an interval of `tol`: the parameter
+/// found, or the sample's when that is lower.
+fn golden_min(f: &impl Fn(f64) -> f64, best: (f64, f64), (a, b): (f64, f64), tol: f64) -> f64 {
+    const G: f64 = 0.618_033_988_749_894_9;
+    let (mut a, mut b) = (a, b);
+    let (mut x1, mut x2) = (b - G * (b - a), a + G * (b - a));
+    let (mut f1, mut f2) = (f(x1), f(x2));
+    for _ in 0..100 {
+        if b - a <= tol {
+            break;
+        }
+        if f1 < f2 {
+            b = x2;
+            (x2, f2) = (x1, f1);
+            x1 = b - G * (b - a);
+            f1 = f(x1);
+        } else {
+            a = x1;
+            (x1, f1) = (x2, f2);
+            x2 = a + G * (b - a);
+            f2 = f(x2);
+        }
+    }
+    let t = 0.5 * (a + b);
+    if f(t) < best.0 { t } else { best.1 }
 }
 
 fn sign(v: f64) -> f64 {
@@ -1287,7 +1318,7 @@ impl System {
             Radius { entity, .. } | Diameter { entity, .. } => {
                 self.round(entity)?;
             }
-            ArcLength { arc, .. } => {
+            ArcLength { arc, .. } | ArcSweep { arc, .. } => {
                 if !matches!(self.ent(arc)?, EntityData::Arc { .. }) {
                     return Err(Error::WrongEntityKind {
                         entity: arc,
@@ -1489,15 +1520,38 @@ impl System {
             return self.setup_self_join(a);
         }
         let (da, db) = (self.ent(a)?.clone(), self.ent(b)?.clone());
-        // An elliptical arc and a spline joined at their ends (mitcad#2107).
+        // An ellipse or elliptical arc and a circle or arc (mitcad#3235),
+        // in either order; a circular arc sharing an end with an elliptical
+        // arc is then held there as a Sketch Fillet's join (mitcad#3233,
+        // tangent_plan).
+        let oval = |d: &EntityData| {
+            matches!(
+                d,
+                EntityData::Ellipse { .. } | EntityData::EllipticalArc { .. }
+            )
+        };
+        let round =
+            |d: &EntityData| matches!(d, EntityData::Circle { .. } | EntityData::Arc { .. });
+        if oval(&da) && round(&db) {
+            return self.setup_ellipse_round(rec, &da, b);
+        }
+        if round(&da) && oval(&db) {
+            return self.setup_ellipse_round(rec, &db, a);
+        }
+        // An elliptical arc and a spline joined at their ends (mitcad#2107),
+        // or a line or circular arc at an end of the elliptical arc
+        // (mitcad#3233, Sketch Fillet).
         let elliptical = |d: &EntityData| matches!(d, EntityData::EllipticalArc { .. });
         if elliptical(&da) || elliptical(&db) {
-            let (arc, spline) = if elliptical(&da) {
+            let (arc, other) = if elliptical(&da) {
                 (&da, &db)
             } else {
                 (&db, &da)
             };
-            return self.setup_ellipse_join(arc, spline);
+            if matches!(other, EntityData::Line { .. } | EntityData::Arc { .. }) {
+                return self.setup_ellipse_end_join(arc, other);
+            }
+            return self.setup_ellipse_join(arc, other);
         }
         let kind = |d: &EntityData| match d {
             EntityData::Line { .. } => 0,
@@ -1506,9 +1560,14 @@ impl System {
             _ => 3,
         };
         let (ka, kb) = (kind(&da), kind(&db));
-        if ka == 3 || kb == 3 || (ka == 0 && kb == 0) {
+        if ka == 3 || kb == 3 {
             return Err(Error::Unsupported(
-                "tangency between lines, circles, arcs and splines only (not ellipses)",
+                "an ellipse is tangent only to a circle or an arc",
+            ));
+        }
+        if ka == 0 && kb == 0 {
+            return Err(Error::Unsupported(
+                "two lines are not tangent to each other: collinear puts them on one line",
             ));
         }
         // Order: line < round < spline.
@@ -1591,7 +1650,7 @@ impl System {
     fn setup_ellipse_join(&self, arc: &EntityData, spline: &EntityData) -> Result<(), Error> {
         let Some((basis, _)) = spline.spline() else {
             return Err(Error::Unsupported(
-                "an elliptical arc is tangent only to a spline that ends at one of its ends",
+                "an elliptical arc is tangent only to a circle, an arc, or a line or spline that ends at one of its ends",
             ));
         };
         let classes = self.point_classes();
@@ -1604,12 +1663,33 @@ impl System {
             .any(|x| es.iter().any(|y| classes[*x] == classes[*y]))
         {
             return Err(Error::Unsupported(
-                "an elliptical arc is tangent only to a spline that ends at one of its ends",
+                "an elliptical arc is tangent only to a circle, an arc, or a line or spline that ends at one of its ends",
             ));
         }
         if !basis.is_clamped() {
             return Err(Error::Unsupported(
                 "spline end tangency needs clamped knots",
+            ));
+        }
+        Ok(())
+    }
+
+    /// A tangent between an elliptical arc and a line or a circular arc
+    /// (mitcad#3233): only where an end of the line or arc is an end of the
+    /// elliptical arc, the other curve then along the elliptical arc's
+    /// tangent there (a Sketch Fillet's join).
+    fn setup_ellipse_end_join(&self, arc: &EntityData, other: &EntityData) -> Result<(), Error> {
+        let classes = self.point_classes();
+        let (ea, eo) = (
+            arc.ends().expect("arc ends"),
+            other.ends().expect("open curve ends"),
+        );
+        if !ea
+            .iter()
+            .any(|x| eo.iter().any(|y| classes[*x] == classes[*y]))
+        {
+            return Err(Error::Unsupported(
+                "an elliptical arc is tangent only to a circle, an arc, or a line or spline that ends at one of its ends",
             ));
         }
         Ok(())
@@ -1722,29 +1802,67 @@ impl System {
         // point, and a point already on the curve slides along it (1.3 µm
         // on a spline of 105 control points, mitcad#396). A golden-section
         // search between the neighbouring samples finds the minimum.
-        const G: f64 = 0.618_033_988_749_894_9;
         let step = (hi - lo) / n as f64;
-        let (mut a, mut b) = ((best.1 - step).max(lo), (best.1 + step).min(hi));
-        let (mut x1, mut x2) = (b - G * (b - a), a + G * (b - a));
-        let (mut f1, mut f2) = (f(x1), f(x2));
-        for _ in 0..100 {
-            if b - a <= 4.0 * f64::EPSILON * (hi - lo).abs().max(1.0) {
-                break;
-            }
-            if f1 < f2 {
-                b = x2;
-                (x2, f2) = (x1, f1);
-                x1 = b - G * (b - a);
-                f1 = f(x1);
-            } else {
-                a = x1;
-                (x1, f1) = (x2, f2);
-                x2 = a + G * (b - a);
-                f2 = f(x2);
+        golden_min(
+            &f,
+            best,
+            ((best.1 - step).max(lo), (best.1 + step).min(hi)),
+            4.0 * f64::EPSILON * (hi - lo).abs().max(1.0),
+        )
+    }
+
+    /// A tangent between an ellipse (or elliptical arc) and a circle or arc
+    /// (mitcad#3235): the contact parameter on the ellipse, started where
+    /// the two curves come nearest to touching. Where a point on both curves
+    /// gives the contact (a shared end, a point on curve), the tangent holds
+    /// there instead and leaves the parameter unused (prepare.rs).
+    fn setup_ellipse_round(
+        &mut self,
+        rec: &mut ConstraintRec,
+        oval: &EntityData,
+        round: EntityId,
+    ) -> Result<(), Error> {
+        let (EntityData::Ellipse { c, a, b } | EntityData::EllipticalArc { c, a, b, .. }) = *oval
+        else {
+            unreachable!("an ellipse or an elliptical arc");
+        };
+        let (centre, r) = self.round(round)?;
+        let t = self.ellipse_contact(c, a, b, self.xy(centre), r);
+        let w = self.ellipse_param_weight(c, a);
+        rec.params.push(self.new_param(t, ParamKind::Angle, w));
+        Ok(())
+    }
+
+    /// The parameter where the ellipse (centre `c`, major axis end `a`,
+    /// minor radius `b`) comes nearest to touching the circle about
+    /// `centre` with radius `r`: least `(|E - centre| - r)^2 + (r cos)^2`,
+    /// `cos` that of the angle between the radius to `E` and the ellipse's
+    /// tangent there; sampled, then refined between the neighbouring
+    /// samples.
+    fn ellipse_contact(&self, c: usize, a: usize, b: usize, centre: V2<f64>, r: f64) -> f64 {
+        let cv = self.xy(c);
+        let av = self.xy(a).sub(cv);
+        let bv = av.perp().mulf(self.params[b] / av.norm());
+        let f = |t: f64| {
+            let p = cv.add(av.mulf(t.cos())).add(bv.mulf(t.sin()));
+            let d1 = av.mulf(-t.sin()).add(bv.mulf(t.cos()));
+            let radial = p.sub(centre);
+            let dist = radial.norm() - r;
+            let s = radial.unit().dot(d1.unit()) * r;
+            dist * dist + s * s
+        };
+        const N: usize = 720;
+        let step = 2.0 * PI / N as f64;
+        let mut best = (f64::INFINITY, 0.0);
+        for i in 0..N {
+            let t = -PI + step * i as f64;
+            let v = f(t);
+            if v < best.0 {
+                best = (v, t);
             }
         }
-        let t = 0.5 * (a + b);
-        if f(t) < best.0 { t } else { best.1 }
+        let t = golden_min(&f, best, (best.1 - step, best.1 + step), 1e-12);
+        wrap_angle(t)
     }
 
     pub(crate) fn measure_rec(&self, rec: &ConstraintRec) -> Option<f64> {
@@ -1838,6 +1956,18 @@ impl System {
                         sweep += 2.0 * PI;
                     }
                     vs.norm() * sweep
+                }
+                _ => return None,
+            },
+            ArcSweep { arc, .. } => match *self.ent(arc).ok()? {
+                EntityData::Arc { c, s, e } => {
+                    let (vs, ve) = (self.xy(s).sub(self.xy(c)), self.xy(e).sub(self.xy(c)));
+                    let sweep = vs.cross(ve).atan2(vs.dot(ve));
+                    if sweep <= 0.0 {
+                        sweep + 2.0 * PI
+                    } else {
+                        sweep
+                    }
                 }
                 _ => return None,
             },

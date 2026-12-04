@@ -188,7 +188,8 @@ CommandDef tNutSlotCommand(const CommandContext& context) {
           .withoutMeshes(),
       selectionInput(QStringLiteral("mating_body"), QObject::tr("Mating Plate"), SelectKind::Body, 0, 1)
           .withTooltip(QObject::tr("The plate that gets the screw's hole (optional)"))
-          .withoutMeshes(),
+          .withoutMeshes()
+          .withActiveAfterPreselection(), // after an end face selected before (mitcad#3168)
       valueInput(QStringLiteral("screw_diameter"), QObject::tr("Screw Diameter"), ValueKind::Length, QStringLiteral("3 mm"))
           .withStepMinimum(0.0, true),
       valueInput(QStringLiteral("slot_length"), QObject::tr("Slot Length"), ValueKind::Length, QStringLiteral("12 mm"))

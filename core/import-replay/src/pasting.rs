@@ -17,7 +17,13 @@
 //! file's history holds a state of its own for it that is not the bodies
 //! as they are (it keeps the body and adds a copy of it), its translation
 //! is that copy (mitcad#1175), which the usual route checks against the
-//! state.
+//! state. Where the file's design no longer holds the bodies cut (their
+//! stored bodies are not in the stored design, or their records took them
+//! out), the history still keeping them, those stored bodies leave the
+//! states from the item's on and the item is the copy with the bodies cut
+//! taken out (mitcad#3318, `Importer::retire_cut_source` in `ops.rs`), so
+//! that the replay ends with the design's bodies by itself rather than by
+//! the stored bodies' last fallback.
 
 use mitcad_dump::TimelineItem;
 use mitcad_model::BodyUid;

@@ -209,6 +209,7 @@ fn origin_of(path: &[OccurrenceUid], part: FeatureUid, name: &str) -> JointOrigi
             feature: part,
             name: name.to_owned(),
         },
+        direction: None,
         frame_override: None,
     }
 }
@@ -307,6 +308,7 @@ pub(crate) fn make_piece(
             a: JointOrigin {
                 occurrence: OccurrencePath(vec![occurrence]),
                 geometry: own,
+                direction: None,
                 frame_override: piece.own_override,
             },
             b: piece.b.clone(),
@@ -622,6 +624,7 @@ fn fastener_pieces<K: Kernel>(
                         feature: mitcad_model::ids::FeatureUid(0),
                         name: fastener.frame.clone(),
                     },
+                    direction: None,
                     frame_override: None,
                 },
                 flip,
@@ -1615,6 +1618,7 @@ impl<K: Kernel> ConnectBuild<K> for Document<K> {
                 feature: target.part()?,
                 name: slot.clone(),
             },
+            direction: None,
             frame_override: Some(FrameOverride {
                 origin: Some(lo),
                 z_axis: Some(lz),

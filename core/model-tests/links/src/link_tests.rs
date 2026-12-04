@@ -567,7 +567,7 @@ fn copied_links(
         *link.source.0.last().unwrap(),
         *link.target.0.last().unwrap(),
         sketch.0,
-        combine.target,
+        combine.target.expect("a one-body combine"),
     )
 }
 

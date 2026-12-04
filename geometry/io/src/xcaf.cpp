@@ -269,6 +269,10 @@ bool several_pieces(const Body& body) {
   return items_of(body.shape).size() > 1;
 }
 
+// Whether a body has an edge outside its faces: a free curve, as a
+// Reference Geometry collection holds (mitcad#3360).
+bool free_curves(const Body& body) { return TopExp_Explorer(body.shape, TopAbs_EDGE, TopAbs_FACE).More(); }
+
 // A name without the spaces around it, as the STEP writer writes an
 // item's name.
 std::string trimmed(const std::string& name) {
@@ -388,6 +392,14 @@ struct TreeWriter {
   static bool is_part(const StepTree::Definition& definition) {
     if (definition.bodies.empty() || !definition.instances.empty() ||
         !std::all_of(definition.bodies.begin(), definition.bodies.end(), unplaced)) {
+      return false;
+    }
+    // A named body with free curves (a Reference Geometry collection,
+    // mitcad#3360) alone in a component keeps a product of its own with
+    // its name, placed in the component's, rather than taking the
+    // component's name.
+    if (definition.bodies.size() == 1 && free_curves(definition.bodies.front()) &&
+        !trimmed(definition.bodies.front().name).empty()) {
       return false;
     }
     return definition.bodies.size() == 1 ||

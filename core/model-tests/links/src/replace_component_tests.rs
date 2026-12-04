@@ -757,6 +757,7 @@ impl LinkResolver for Boards {
             build: None,
             rows: Default::default(),
             non_printable: false,
+            not_sectioned: false,
             parts: Vec::new(),
         })
     }
@@ -1097,4 +1098,135 @@ fn a_derive_of_a_body_the_replacement_does_not_have_says_so_in_words() {
     // The design reads back.
     let again = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
     assert!(again.features().any(|f| f.uid == uid));
+}
+
+// The replacement's own name in All occurrences (mitcad#3130).
+
+/// Bracket inserted twice (Bracket:1 and Bracket:2): the design and both
+/// occurrences.
+fn two_brackets(dir: &Path) -> (Document<MockKernel>, ComponentUid, [OccurrenceUid; 2]) {
+    let mut doc = Document::new(MockKernel::default());
+    let (old, first) = insert(&mut doc, dir);
+    let copied = run(
+        &mut doc,
+        json!({"cmd": "copy_occurrence", "occurrence": first.to_string(),
+               "transform": {"translation": [0.0, 50.0, 0.0]}}),
+    );
+    let second = copied["occurrence"].as_str().unwrap().parse().unwrap();
+    (doc, old, [first, second])
+}
+
+fn names(doc: &Document<MockKernel>, occurrences: [OccurrenceUid; 2]) -> [String; 2] {
+    occurrences.map(|o| doc.assembly().occurrence_name(o))
+}
+
+#[test]
+fn all_occurrences_keep_the_name_or_take_the_replacements_when_it_is_given() {
+    let dir = saved("3130-names", &bracket(8.0, true));
+    let (doc, old, occurrences) = two_brackets(&dir);
+    assert_eq!(names(&doc, occurrences), ["Bracket:1", "Bracket:2"]);
+    let replace = |name: Option<&str>| {
+        let mut cmd = json!({"cmd": "replace_component", "occurrence": occurrences[1].to_string(),
+                             "path": "Bracket_v2.mitcad", "base": base(&dir)});
+        if let Some(name) = name {
+            cmd["name"] = json!(name);
+        }
+        cmd
+    };
+
+    // Left out: the linked replacement keeps the old name and says which
+    // name it was inserted with.
+    let mut kept = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    let reply = run(&mut kept, replace(None));
+    assert_eq!(reply["name"], "Bracket");
+    assert_eq!(reply["inserted_name"], "Bracket_v2", "{reply}");
+    assert_eq!(names(&kept, occurrences), ["Bracket:1", "Bracket:2"]);
+
+    // Given that name: every occurrence shows the replacement's name and
+    // its own number, now and once saved and opened again.
+    let mut named = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    let depth = named.undo_depth();
+    let reply = run(&mut named, replace(Some("Bracket_v2")));
+    let new = component_of(&reply);
+    assert_eq!(reply["name"], "Bracket_v2");
+    assert_eq!(reply["inserted_name"], Value::Null, "{reply}");
+    assert_eq!(reply["removed"], true);
+    assert_eq!(names(&named, occurrences), ["Bracket_v2:1", "Bracket_v2:2"]);
+    let reopened = Document::from_json(&named.to_json(), MockKernel::default()).unwrap();
+    assert_eq!(
+        names(&reopened, occurrences),
+        ["Bracket_v2:1", "Bracket_v2:2"]
+    );
+
+    // One undo step gives back the old component and its names.
+    assert_eq!(named.undo_depth(), depth + 1);
+    assert_eq!(named.undo_label(), Some("Replace Bracket with Bracket_v2"));
+    run(&mut named, json!({"cmd": "undo"}));
+    assert!(named.assembly().exists(old));
+    assert!(!named.assembly().exists(new));
+    assert_eq!(names(&named, occurrences), ["Bracket:1", "Bracket:2"]);
+
+    // The name is checked as an inserted component's: one in use is
+    // refused, nothing changed.
+    let mut taken = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    let error = command(&mut taken, replace(Some("Bracket"))).unwrap_err();
+    assert!(error.contains("already named"), "{error}");
+    assert!(taken.assembly().exists(old));
+    assert_eq!(names(&taken, occurrences), ["Bracket:1", "Bracket:2"]);
+    assert_eq!(
+        taken.assembly().components.len(),
+        doc.assembly().components.len()
+    );
+
+    // This one: the replacement has its own name, nothing to choose.
+    let mut one = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    let mut cmd = replace(None);
+    cmd["all"] = json!(false);
+    let reply = run(&mut one, cmd);
+    assert_eq!(reply["name"], "Bracket_v2");
+    assert_eq!(reply["inserted_name"], Value::Null, "{reply}");
+    assert_eq!(names(&one, occurrences), ["Bracket:1", "Bracket_v2:1"]);
+}
+
+#[test]
+fn a_library_part_offers_its_rows_name_and_none_named_as_the_old_one() {
+    // A library part is named with its row: Board Short. In another row it
+    // keeps that name and offers its own, Board Long.
+    let (mut doc, occurrence) = with_board();
+    assert_eq!(doc.assembly().occurrence_name(occurrence), "Board Short:1");
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
+               "library": board_part(Some("Long"))}),
+    );
+    assert_eq!(reply["name"], "Board Short");
+    assert_eq!(reply["inserted_name"], "Board Long", "{reply}");
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
+               "library": board_part(Some("Long")), "name": "Board Long"}),
+    );
+    assert_eq!(reply["name"], "Board Long");
+    assert_eq!(doc.assembly().occurrence_name(occurrence), "Board Long:1");
+
+    // In the same row it is inserted as Board Short (1) beside Board
+    // Short: its own name is the old one, nothing to offer.
+    let (mut doc, occurrence) = with_board();
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
+               "library": board_part(None)}),
+    );
+    assert_eq!(reply["name"], "Board Short");
+    assert_eq!(reply["inserted_name"], Value::Null, "{reply}");
+
+    // Another component of the design keeps its name.
+    let (mut doc, occurrence, _) = two_components(true);
+    let reply = run(
+        &mut doc,
+        json!({"cmd": "replace_component", "occurrence": occurrence.to_string(),
+               "with": "New"}),
+    );
+    assert_eq!(reply["name"], "New");
+    assert_eq!(reply["inserted_name"], Value::Null, "{reply}");
 }

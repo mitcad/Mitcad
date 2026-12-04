@@ -240,11 +240,12 @@ impl<K: Kernel> HoleCalloutsLocal<K> for Document<K> {
             thread: sized
                 .as_ref()
                 .map(|(t, data, starts)| thread_words(&t.size(), data, *starts)),
+            thread_depth,
         };
         Ok(hole_callout(
             &input,
             def.count(),
-            thread_depth,
+            input.thread_depth,
             units,
             CalloutStyle::Symbols,
         ))

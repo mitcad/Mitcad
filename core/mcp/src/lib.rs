@@ -221,6 +221,11 @@ struct Session<B> {
     /// ui_dialog, which the application allows only in a run started with
     /// --mcp-folder; never in the headless server.
     input_tools: bool,
+    /// Whether MitCad Cloud is available in the application (mitcad#3221):
+    /// off, the tools that exist only for it ([`catalog::CLOUD_TOOLS`])
+    /// are neither listed nor accepted. On by default, as the Cloud is
+    /// (mitcad#3094); the headless server never has them.
+    cloud_tools: bool,
     /// The resources the client subscribed to (live profile).
     subscriptions: BTreeSet<String>,
     /// The `comments` query's answer as the application last gave it
@@ -243,6 +248,7 @@ impl<B: Backend> Session<B> {
             may_resolve_comments: false,
             may_use_print_libraries: false,
             input_tools: false,
+            cloud_tools: true,
             subscriptions: BTreeSet::new(),
             comments: None,
             guide_step: None,
@@ -286,12 +292,20 @@ impl<B: Backend> Session<B> {
     fn tools(&self) -> Vec<Value> {
         match self.profile {
             Profile::Headless => catalog::tools(),
-            Profile::Live if self.input_tools => {
+            Profile::Live => {
                 let mut tools = catalog::live_tools();
-                tools.extend(catalog::input_tools());
+                if !self.cloud_tools {
+                    tools.retain(|tool| {
+                        !tool["name"]
+                            .as_str()
+                            .is_some_and(|name| catalog::CLOUD_TOOLS.contains(&name))
+                    });
+                }
+                if self.input_tools {
+                    tools.extend(catalog::input_tools());
+                }
                 tools
             }
-            Profile::Live => catalog::live_tools(),
         }
     }
 
@@ -773,6 +787,13 @@ impl LiveSession {
         self.session.input_tools = allowed;
     }
 
+    /// Whether MitCad Cloud is available in the application (mitcad#3221):
+    /// off, the tools that exist only for it (cloud_publish_suggest) are
+    /// left out of the tool list and refused as unknown tools.
+    pub fn set_cloud_tools(&mut self, available: bool) {
+        self.session.cloud_tools = available;
+    }
+
     /// Wrap the application's result and release the pending request ID.
     /// `is_error` is the application's refusal; an applied model command
     /// is an error only by [`command_outcome`].
@@ -1166,7 +1187,7 @@ fn bounded_response(response: Value) -> Value {
         let message = if applied == Some(true) {
             "The operation was applied, but its result exceeds the 8 MiB response limit. Do not retry it; query smaller parts of the document."
         } else {
-            "The result exceeds the 8 MiB response limit. Request a smaller result."
+            "The result exceeds the 8 MiB response limit. Request a smaller result: read the faces or edges of a large body in pages with offset and limit, or narrow the query with its filters."
         };
         let mut compact = json!({
             "error": message,

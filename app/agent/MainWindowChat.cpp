@@ -26,6 +26,7 @@
 #include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSettings>
 #include <QSize>
 #include <QStringList>
 #include <QTabBar>
@@ -38,8 +39,10 @@
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/FloatingLayout.hpp"
 #include "../framework/GlassCard.hpp"
+#include "../framework/PlaceWatcher.hpp"
 #include "../framework/Ribbon.hpp"
 #include "../framework/TitleBar.hpp"
+#include "../files/Autosave.hpp"
 #include "../files/StartPage.hpp"
 #include "../mcp/AgentIndicator.hpp"
 #include "../report/FeedbackRefine.hpp"
@@ -55,6 +58,14 @@
 
 namespace mitcad {
 namespace {
+
+// The Floating Chat card's width (mitcad#3197): 340 px until its left edge
+// is dragged, then as dragged and remembered (chat/cardWidth, as the AppKit
+// card's), never narrower than the panel's message field and buttons need
+// (ChatPanel's 260 px and the card's margins; the AppKit card's least).
+constexpr int kChatCardWidth = 340;
+constexpr int kChatCardMinimumWidth = 280;
+const QString kChatCardWidthKey = QStringLiteral("chat/cardWidth");
 
 // The chat panel in the Floating card (mitcad#1590). The card is as high as
 // the right column, which a short window makes lower than the panel's
@@ -385,7 +396,35 @@ void MainWindow::createChat() {
     // In a scroll area of its own: a short window scrolls the panel instead
     // of squeezing it (mitcad#1590).
     card->setContent(new ChatPanelScroll(m_chatPanel), QMargins(8, 4, 8, 8));
-    m_floating->addCard(card, FloatingLayout::Anchor::Right, {340, {}, 1.0, false});
+    // Its width dragged by its left edge, the edge toward the view, and
+    // remembered (mitcad#3197, GitHub mitcad/Mitcad#947): the right edge
+    // stays, the cube and the upper right cards move with the left one.
+    card->setWidthAdjustable(kChatCardMinimumWidth, Qt::LeftEdge);
+    const int remembered = QSettings().value(kChatCardWidthKey).toInt();
+    if (remembered > 0) {
+      qInfo().noquote() << QStringLiteral("Chat card width %1 (remembered)").arg(remembered);
+    }
+    connect(card, &GlassCard::widthChosen, this, [card] {
+      // As the layout placed it (within the view).
+      const int width = std::max(card->slot().width(), kChatCardMinimumWidth);
+      QSettings().setValue(kChatCardWidthKey, width);
+      qInfo().noquote() << QStringLiteral("Chat card width %1 remembered").arg(width);
+    });
+    // Where its width grip is, for UI tests: "Chat card edge at x,y" (main
+    // window coordinates) when it moved.
+    new PlaceWatcher(card, [card, logged = QString()]() mutable {
+      if (!card->isVisible() || !card->isWidthAdjustable()) {
+        return;
+      }
+      const QPoint at = GlassCard::mapToHost(card, card->widthGripCenter());
+      const QString line = QStringLiteral("Chat card edge at %1,%2").arg(at.x()).arg(at.y());
+      if (line != logged) {
+        logged = line;
+        qDebug().noquote() << line;
+      }
+    });
+    m_floating->addCard(card, FloatingLayout::Anchor::Right,
+                        {remembered > 0 ? std::max(remembered, kChatCardMinimumWidth) : kChatCardWidth, {}, 1.0, false});
     m_chatContainer = card;
   } else {
     auto* dock = new QDockWidget(tr("Chat"), this);
@@ -503,7 +542,10 @@ void MainWindow::createNativeChat() {
 
 void MainWindow::noteChatDocument() {
   if (m_chat != nullptr) {
-    m_chat->documentChanged(m_mcpDocumentId, m_filePath);
+    // The file's digest as opened or saved: a save at the same path tells
+    // the chat to record the file as it is now (mitcad#3206).
+    m_chat->documentChanged(m_mcpDocumentId, m_filePath,
+                            m_autosave != nullptr ? m_autosave->baseDigest() : QString());
   }
 }
 

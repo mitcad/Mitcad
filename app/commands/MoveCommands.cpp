@@ -25,6 +25,14 @@
 #include "MoveFaceText.hpp"
 #include "MoveTarget.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737). Combine's Targets
+// (mitcad#3176); its Sheet Walls are an Extrude cut's (ExtrudeCommands.cpp).
+[[maybe_unused]] static const char* const kMoveCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "One Body"),
+    QT_TRANSLATE_NOOP("Choice", "Components"),
+};
+
 namespace mitcad::cmd {
 namespace {
 
@@ -327,9 +335,10 @@ void moveAddOptions(QJsonObject& command, const CommandState& state) {
 // the active one (a BUILD part, any occurrence's body): on the item's
 // occurrence path ("O1/O4"), the occurrence placed in the active component
 // (a BUILD part's own in its host); the item's own occurrence when the
-// path does not pass through the active component (the model then says
-// why it cannot move it); empty for the active component's own geometry,
-// which moves as bodies.
+// path does not pass through the active component (a part in another
+// branch of the assembly, which then moves in its own parent,
+// mitcad#3196); empty for the active component's own geometry, which moves
+// as bodies.
 QString movedOccurrence(const QString& path, const QString& active, const CommandContext& context) {
   if (path.isEmpty()) {
     return QString();
@@ -514,14 +523,69 @@ QHash<QString, QString> occurrenceNames(const CommandContext& context) {
   return names;
 }
 
+// A Combine cut across the components of an assembly (mitcad#3176): its
+// Targets are One Body (the Target Body, as before) or Components (the
+// Affected components list of an Extrude cut, the model's `cut_scope`),
+// offered where the active component has components placed in it; and the
+// walls a cut leaves in sheet metal (the model's `sheet_walls`, as an
+// Extrude cut's, mitcad#3088), offered where the design has sheet metal.
+const Choices kCombineTargets = {{QStringLiteral("body"), QStringLiteral("One Body")},
+                                 {QStringLiteral("components"), QStringLiteral("Components")}};
+const QString kCombineWallsBends = QStringLiteral("bends");
+const Choices kCombineSheetWalls = {{QStringLiteral("square"), QStringLiteral("Square to Sheet")},
+                                    {QStringLiteral("cutter"), QStringLiteral("Cutter's Walls")},
+                                    {kCombineWallsBends, QStringLiteral("Square in Bends Only")}};
+
+bool combineCuts(const CommandState& state) {
+  return state.choice(QStringLiteral("operation")) == QStringLiteral("cut");
+}
+
+// Whether the cut takes its targets across the components of the assembly.
+bool combineScoped(const CommandState& state) {
+  return combineCuts(state) && state.checked(QStringLiteral("combine_assembly")) &&
+         state.choice(QStringLiteral("targets")) == QStringLiteral("components") &&
+         !state.object(QStringLiteral("cut_scope")).isEmpty();
+}
+
+// Where the combine sees its tools: the target's occurrence, or a cut's
+// across components the occurrence of its own component.
+QString combineHere(const CommandState& state) {
+  if (combineScoped(state)) {
+    return state.object(QStringLiteral("cut_scope"))
+        .value(QStringLiteral("context"))
+        .toObject()
+        .value(QStringLiteral("occurrence"))
+        .toString();
+  }
+  const Selection& targets = state.items(QStringLiteral("target"));
+  return targets.isEmpty() ? QString() : targets.first().occurrence;
+}
+
+// Whether the active component has components placed in it, and whether
+// the design has sheet metal bodies, for the rows these choices are on.
+void combineContext(CommandState& state, const CommandContext& model) {
+  try {
+    const QJsonObject components = model.queryObject({{QStringLiteral("query"), QStringLiteral("components")}});
+    const QJsonValue active = components.value(QStringLiteral("active"));
+    state.setChecked(QStringLiteral("combine_assembly"),
+                     assemblyComponents(components).contains(active.isString() ? active : QJsonValue(QStringLiteral("C0"))));
+  } catch (const std::exception&) {
+    state.setChecked(QStringLiteral("combine_assembly"), false);
+  }
+  try {
+    state.setChecked(QStringLiteral("design_has_sheets"), !model.queryArray(QStringLiteral("sheet_bodies")).isEmpty());
+  } catch (const std::exception&) {
+    state.setChecked(QStringLiteral("design_has_sheets"), false);
+  }
+}
+
 // Combine's tools by name once one is picked in another occurrence than the
 // target: each such tool by its occurrence (two screws of one part,
 // "Screw:1, Screw:2"; with its body when the occurrence gives two tools),
 // the others by their bodies (mitcad#544). Empty otherwise: the panel
 // counts them.
 QString combineToolsText(const Selection& tools, const CommandState& state, const CommandContext& context) {
-  const Selection& targets = state.items(QStringLiteral("target"));
-  const QString here = targets.isEmpty() ? QString() : targets.first().occurrence;
+  const QString here = combineHere(state);
   const auto elsewhere = [&here](const SelectionItem& tool) {
     return !tool.occurrence.isEmpty() && tool.occurrence != here;
   };
@@ -560,8 +624,7 @@ QString combineNote(const CommandState& state, const CommandContext& context) {
   if (state.checked(QStringLiteral("keep_tools"))) {
     return QString();
   }
-  const Selection& targets = state.items(QStringLiteral("target"));
-  const QString here = targets.isEmpty() ? QString() : targets.first().occurrence;
+  const QString here = combineHere(state);
   const Selection& tools = state.items(QStringLiteral("tools"));
   const auto elsewhere = [&here](const SelectionItem& tool) {
     return !tool.occurrence.isEmpty() && tool.occurrence != here;
@@ -1590,6 +1653,68 @@ CommandDef scaleCommand(const CommandContext& context) {
 // ---------------------------------------------------------------------------
 // Combine
 
+namespace {
+
+// The walls a cut leaves in sheet metal (mitcad#3176) into the definition: a
+// cut in a design with sheet metal writes its choice, one saved before the
+// choice keeps leaving it out until another is chosen.
+void combineSheetWalls(const CommandState& state, QJsonObject& def) {
+  const QString walls = state.choice(QStringLiteral("sheet_walls"));
+  if (combineCuts(state) && state.checked(QStringLiteral("design_has_sheets")) && !walls.isEmpty() &&
+      walls != kCombineWallsBends) {
+    def.insert(QStringLiteral("sheet_walls"), walls);
+  }
+}
+
+// A cut across the components of an assembly (mitcad#3176): no target body,
+// the scope of the Affected components in the combine's component, seen at
+// its first occurrence; a tool picked in another occurrence read there, as
+// a tool of a one-body combine is.
+Built combineScopedBuild(const CommandState& state, const CommandContext& model) {
+  Built result;
+  QJsonObject scope = state.object(QStringLiteral("cut_scope"));
+  QJsonObject context = scope.value(QStringLiteral("context")).toObject();
+  const QString component = context.value(QStringLiteral("component")).toString(QStringLiteral("C0"));
+  if (state.checked(QStringLiteral("cut_context_from_profile")) && component != QStringLiteral("C0") &&
+      context.value(QStringLiteral("occurrence")).toString().isEmpty()) {
+    try {
+      context.insert(QStringLiteral("occurrence"),
+                     firstOccurrencePath(model.queryObject({{QStringLiteral("query"), QStringLiteral("components")}}),
+                                         component));
+    } catch (const std::exception&) {
+    }
+    scope.insert(QStringLiteral("context"), context);
+  }
+  scope.remove(QStringLiteral("initialize_on_cut"));
+  const QString here = context.value(QStringLiteral("occurrence")).toString();
+  QJsonArray tools;
+  for (const SelectionItem& tool : state.items(QStringLiteral("tools"))) {
+    if (tool.occurrence != here) {
+      QJsonObject entry{{QStringLiteral("body"), tool.owner}, {QStringLiteral("occurrence"), tool.occurrence}};
+      if (!here.isEmpty()) {
+        entry.insert(QStringLiteral("context"), here);
+      }
+      tools.append(entry);
+    } else {
+      tools.append(tool.owner);
+    }
+  }
+  result.def = {{QStringLiteral("type"), QStringLiteral("combine")},
+                {QStringLiteral("tools"), tools},
+                {QStringLiteral("operation"), QStringLiteral("cut")},
+                {QStringLiteral("cut_scope"), scope}};
+  if (state.checked(QStringLiteral("keep_tools"))) {
+    result.def.insert(QStringLiteral("keep_tools"), true);
+  }
+  if (nonZero(state, QStringLiteral("clearance"))) {
+    result.def.insert(QStringLiteral("clearance"), state.expression(QStringLiteral("clearance")));
+  }
+  combineSheetWalls(state, result.def);
+  return result;
+}
+
+} // namespace
+
 CommandDef combineCommand(const CommandContext& context) {
   CommandDef def;
   def.id = QStringLiteral("solid.combine");
@@ -1609,14 +1734,24 @@ CommandDef combineCommand(const CommandContext& context) {
   // (mitcad#561).
   toolsInput.withToolOverlays();
   def.inputs = {
-      selectionInput(QStringLiteral("target"), QObject::tr("Target Body"), SelectKind::Body, 1, 1).withoutMeshes(),
+      selectionInput(QStringLiteral("target"), QObject::tr("Target Body"), SelectKind::Body, 1, 1)
+          .withoutMeshes()
+          .withVisible([](const CommandState& state) { return !combineScoped(state); }),
       toolsInput,
       choiceInput(QStringLiteral("operation"), QObject::tr("Operation"),
                   {{QStringLiteral("join"), QStringLiteral("Join")},
                    {QStringLiteral("cut"), QStringLiteral("Cut")},
                    {QStringLiteral("intersect"), QStringLiteral("Intersect")}},
                   QStringLiteral("join")),
-      checkInput(QStringLiteral("new_component"), QObject::tr("New Component"), false),
+      // A cut across the components of an assembly (mitcad#3176).
+      choiceInput(QStringLiteral("targets"), QObject::tr("Targets"), kCombineTargets, QStringLiteral("body"))
+          .withTooltip(QObject::tr("One body, or the components of the assembly the tools reach, each cut where "
+                                   "it is"))
+          .withVisible([](const CommandState& state) {
+            return combineCuts(state) && state.checked(QStringLiteral("combine_assembly"));
+          }),
+      checkInput(QStringLiteral("new_component"), QObject::tr("New Component"), false)
+          .withVisible([](const CommandState& state) { return !combineScoped(state); }),
       checkInput(QStringLiteral("keep_tools"), QObject::tr("Keep Tools"), false),
       // A cut's gap around the tools (mitcad#2928): grown copies of them
       // cut, the tools stay as they are; 0 cuts with the tools as they are.
@@ -1626,10 +1761,39 @@ CommandDef combineCommand(const CommandContext& context) {
           .withVisible([](const CommandState& state) {
             return state.choice(QStringLiteral("operation")) == QStringLiteral("cut");
           }),
+      // The walls a cut leaves in sheet metal (mitcad#3176, as an Extrude
+      // cut's): square to each sheet's faces (a new cut's default), or the
+      // tools' own; a cut saved before the choice keeps leaving it out.
+      choiceInput(QStringLiteral("sheet_walls"), QObject::tr("Sheet Walls"), kCombineSheetWalls,
+                  QStringLiteral("square"))
+          .withTooltip(QObject::tr("Walls square to the sheet's faces, keeping its Flat Pattern, or the tools' own "
+                                   "walls"))
+          .withChoiceOffered([](const CommandState& state, const QString& walls) {
+            return walls != kCombineWallsBends || state.checked(QStringLiteral("sheet_walls_saved_before"));
+          })
+          .withVisible([](const CommandState& state) {
+            return combineCuts(state) && state.checked(QStringLiteral("design_has_sheets"));
+          }),
   };
+  // Across components: the Affected components list of an Extrude cut.
+  def.inputs.append(cutTargetsInput(combineScoped));
   def.enabled = [&context] { return context.queryArray(QStringLiteral("bodies")).size() > 1; };
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.init = [](CommandState& state, const CommandContext& model) {
+    combineContext(state, model);
+    // A new cut's automatic scope in the active component, and what the
+    // view hides now (mitcad#475): hidden targets start unchecked.
+    if (state.checked(QStringLiteral("combine_assembly"))) {
+      initializeCutScope(state, model);
+    }
+  };
+  def.previewReported = [](QJsonObject& report, CommandState& state) {
+    return cutTargetsReported(report, state, combineScoped(state), QStringLiteral("Combine"));
+  };
+  def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
+    if (combineScoped(state)) {
+      return combineScopedBuild(state, model);
+    }
     const SelectionItem& targetItem = state.items(QStringLiteral("target")).first();
     const QString target = targetItem.owner;
     // A tool picked in another occurrence than the target (a body of
@@ -1666,6 +1830,7 @@ CommandDef combineCommand(const CommandContext& context) {
         nonZero(state, QStringLiteral("clearance"))) {
       result.def.insert(QStringLiteral("clearance"), state.expression(QStringLiteral("clearance")));
     }
+    combineSheetWalls(state, result.def);
     return result;
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
@@ -1673,7 +1838,11 @@ CommandDef combineCommand(const CommandContext& context) {
     // see it; a plain id linked by tool_links as earlier versions wrote it
     // (mitcad#544).
     const QJsonObject links = feature.value(QStringLiteral("tool_links")).toObject();
-    Selection target = bodiesOf({feature.value(QStringLiteral("target"))});
+    // A cut across components (mitcad#3176) has no target body.
+    Selection target;
+    if (feature.contains(QStringLiteral("target"))) {
+      target = bodiesOf({feature.value(QStringLiteral("target"))});
+    }
     Selection tools;
     for (const QJsonValue& value : feature.value(QStringLiteral("tools")).toArray()) {
       SelectionItem tool{SelectKind::Body, value.toString(), QString(), QString()};
@@ -1691,7 +1860,9 @@ CommandDef combineCommand(const CommandContext& context) {
       }
       if (linked) {
         tool.occurrence = str(link, "source");
-        target.first().occurrence = str(link, "target");
+        if (!target.isEmpty()) {
+          target.first().occurrence = str(link, "target");
+        }
       }
       tools.append(tool);
     }
@@ -1703,6 +1874,25 @@ CommandDef combineCommand(const CommandContext& context) {
     if (feature.contains(QStringLiteral("clearance"))) {
       loadValue(state, QStringLiteral("clearance"), feature.value(QStringLiteral("clearance")), feature, context);
     }
+    // Its targets across components (mitcad#3176), kept as stored; and the
+    // walls it chose in sheet metal, a cut saved before the choice as it
+    // was (square in the bends only, the field left out).
+    combineContext(state, context);
+    const bool scoped = feature.contains(QStringLiteral("cut_scope"));
+    if (scoped) {
+      loadCutScope(feature, state, context, true);
+      state.setChecked(QStringLiteral("combine_assembly"), true);
+    } else if (state.checked(QStringLiteral("combine_assembly"))) {
+      initializeCutScope(state, context);
+    }
+    state.setChoice(QStringLiteral("targets"), scoped ? QStringLiteral("components") : QStringLiteral("body"));
+    const bool stored = feature.contains(QStringLiteral("sheet_walls"));
+    const bool savedBefore = !stored && str(feature, "operation") == QStringLiteral("cut");
+    state.setChecked(QStringLiteral("design_has_sheets"), state.checked(QStringLiteral("design_has_sheets")) || stored);
+    state.setChecked(QStringLiteral("sheet_walls_saved_before"), savedBefore);
+    state.setChoice(QStringLiteral("sheet_walls"), stored        ? str(feature, "sheet_walls")
+                                                   : savedBefore ? kCombineWallsBends
+                                                                 : QStringLiteral("square"));
   };
   def.note = combineNote;
   def.describe = [](const CommandState& state, const CommandContext&) {

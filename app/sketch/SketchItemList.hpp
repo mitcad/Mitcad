@@ -29,6 +29,7 @@ struct ConstraintData;
 struct CurveData;
 struct DimensionData;
 struct PointData;
+class SketchModel;
 
 // Sketch mode's list in the timeline's place: the edited sketch's work
 // steps (mitcad#1750, the `sketch` query's `steps`), one cell per use of
@@ -206,5 +207,10 @@ private:
 // whether it reads as projected (the pick list of sketch editing,
 // mitcad#2957, passes projectedCurve()). No ids or coordinates.
 QString curveWords(const CurveData& curve, bool projected);
+
+// A point's place and flags in words for the pick list of sketch editing
+// (mitcad#3182): "Line end", "Circle center", "Point (projected)",
+// "Origin"; `projected` as projectedPoint() says. No ids or coordinates.
+QString pointWords(const SketchModel& model, const PointData& point, bool projected);
 
 } // namespace mitcad::sketch

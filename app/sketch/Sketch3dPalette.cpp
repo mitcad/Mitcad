@@ -738,6 +738,7 @@ void Sketch3dPalette::revealToolFields() {
   for (QWidget* up = parentWidget(); up != nullptr && scroll == nullptr; up = up->parentWidget()) {
     scroll = qobject_cast<QScrollArea*>(up);
   }
+  watchCardScroll(scroll);
   if (scroll == nullptr || scroll->widget() == nullptr) {
     return;
   }
@@ -1583,6 +1584,37 @@ void Sketch3dPalette::scheduleEditLayout() {
   });
 }
 
+void Sketch3dPalette::watchCardScroll(QScrollArea* scroll) {
+  // Scrolling the card (the wheel, its bar) moves every row: the places
+  // are logged again where they are then, a tool's or the edit's. A scroll
+  // that is not the palette's own (the user's, a focus moving to a row)
+  // ends the held reveal of the selection (mitcad#2189). The card also
+  // scrolls by itself when its rows change: the snap and problem lines
+  // under a tool's fields, which come and go with the pointer over the
+  // view, made a card below the orientation cube (mitcad#2872) scroll and
+  // then fit again, which moved the fields above them (mitcad#3169).
+  if (scroll == nullptr || m_scrollWatched) {
+    return;
+  }
+  m_scrollWatched = true;
+  connect(scroll->verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
+    if (!m_scrollingCard) {
+      m_revealSelection = false;
+    }
+    if (m_c.toolActive()) {
+      if (!m_toolLayoutPending) {
+        m_toolLayoutPending = true;
+        TestSync::singleShot(200, this, [this] {
+          m_toolLayoutPending = false;
+          logToolLayout();
+        });
+      }
+    } else {
+      scheduleEditLayout();
+    }
+  });
+}
+
 void Sketch3dPalette::logEditLayout() {
   if (!m_c.isActive() || m_c.toolActive() || !m_editBox->isVisible()) {
     return;
@@ -1592,19 +1624,7 @@ void Sketch3dPalette::logEditLayout() {
   for (QWidget* up = parentWidget(); up != nullptr && scroll == nullptr; up = up->parentWidget()) {
     scroll = qobject_cast<QScrollArea*>(up);
   }
-  // Scrolling the card (the wheel, its bar) moves every row: the places
-  // are logged again where they are then. A scroll that is not the
-  // palette's own (the user's, a focus moving to a row) ends the held
-  // reveal of the selection (mitcad#2189).
-  if (scroll != nullptr && !m_scrollWatched) {
-    m_scrollWatched = true;
-    connect(scroll->verticalScrollBar(), &QScrollBar::valueChanged, this, [this] {
-      if (!m_scrollingCard) {
-        m_revealSelection = false;
-      }
-      scheduleEditLayout();
-    });
-  }
+  watchCardScroll(scroll);
   // The palette's own scroll of the card.
   const auto scrollCard = [this](QScrollBar* bar, int value) {
     m_scrollingCard = true;

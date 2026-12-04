@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! A sheet as an SVG drawing in millimetres: one `<g class="…">` per group
-//! (`view` with the view's `id`, `dimension`, `hole-row`, …), black lines
-//! of ISO 128's widths, texts in Helvetica (or the viewer's sans serif),
+//! (`view` with the view's `id`, `dimension`, `hole-row`, …), black lines (an
+//! annotation of its own color, mitcad#3188, in that color) of ISO 128's
+//! widths, texts in Helvetica (or the viewer's sans serif),
 //! a title block's images (mitcad#1625) as `<image>`s with their files as
 //! data URLs.
 
@@ -41,9 +42,11 @@ fn escape(text: &str) -> String {
     out
 }
 
-fn stroke(pen: Pen) -> String {
+/// A line's paint: its pen's width and dashes in the group's ink (black,
+/// or an annotation's own color, mitcad#3188).
+fn stroke(pen: Pen, ink: &str) -> String {
     let mut s = format!(
-        r#" fill="none" stroke="black" stroke-width="{}" stroke-linecap="round" stroke-linejoin="round""#,
+        r#" fill="none" stroke="{ink}" stroke-width="{}" stroke-linecap="round" stroke-linejoin="round""#,
         n(pen.width())
     );
     if !pen.dashes().is_empty() {
@@ -84,6 +87,13 @@ pub fn write(sheet: &Sheet) -> String {
                 let _ = writeln!(out, r#"<g class="{}">"#, group.class);
             }
         }
+        // An annotation's own color (mitcad#3188): its lines, arrows and
+        // texts; the sheet's black otherwise, written as before.
+        let ink = group.color.map_or("black", |c| c.hex());
+        let text_fill = group
+            .color
+            .map(|c| format!(r#" fill="{}""#, c.hex()))
+            .unwrap_or_default();
         for item in &group.items {
             match item {
                 Item::Line { pen, a, b } => {
@@ -94,7 +104,7 @@ pub fn write(sheet: &Sheet) -> String {
                         n(h - a[1]),
                         n(b[0]),
                         n(h - b[1]),
-                        stroke(*pen)
+                        stroke(*pen, ink)
                     );
                 }
                 Item::Arc {
@@ -118,7 +128,7 @@ pub fn write(sheet: &Sheet) -> String {
                             at(*start),
                             at(start + PI),
                             at(*start),
-                            stroke(*pen),
+                            stroke(*pen, ink),
                             r = n(*radius)
                         );
                     } else if end - start >= TAU - 1e-9 {
@@ -128,7 +138,7 @@ pub fn write(sheet: &Sheet) -> String {
                             n(center[0]),
                             n(h - center[1]),
                             n(*radius),
-                            stroke(*pen)
+                            stroke(*pen, ink)
                         );
                     } else {
                         let at =
@@ -141,7 +151,7 @@ pub fn write(sheet: &Sheet) -> String {
                             r#"<path d="M {} A {r} {r} 0 {large} 0 {}"{}/>"#,
                             at(*start),
                             at(*end),
-                            stroke(*pen),
+                            stroke(*pen, ink),
                             r = n(*radius)
                         );
                     }
@@ -160,7 +170,7 @@ pub fn write(sheet: &Sheet) -> String {
                         out,
                         r#"<{tag} points="{}"{}/>"#,
                         list.join(" "),
-                        stroke(*pen)
+                        stroke(*pen, ink)
                     );
                 }
                 Item::Fill { points } => {
@@ -170,7 +180,7 @@ pub fn write(sheet: &Sheet) -> String {
                         .collect();
                     let _ = writeln!(
                         out,
-                        r#"<polygon points="{}" fill="black" stroke="none"/>"#,
+                        r#"<polygon points="{}" fill="{ink}" stroke="none"/>"#,
                         list.join(" ")
                     );
                 }
@@ -245,7 +255,7 @@ pub fn write(sheet: &Sheet) -> String {
                     };
                     let _ = writeln!(
                         out,
-                        r#"<text x="{x}" y="{y}" font-family="Helvetica, Arial, sans-serif" font-size="{}" text-anchor="{anchor}"{turn}>{}</text>"#,
+                        r#"<text x="{x}" y="{y}" font-family="Helvetica, Arial, sans-serif" font-size="{}" text-anchor="{anchor}"{turn}{text_fill}>{}</text>"#,
                         n(font_size(*height)),
                         escape(text)
                     );

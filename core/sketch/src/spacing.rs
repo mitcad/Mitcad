@@ -170,6 +170,8 @@ pub fn anchor_at(solved: &Solved, anchor: Ref) -> Option<P2> {
             Curve2::Circle { center, .. } | Curve2::Arc { center, .. } => Some(*center),
             _ => None,
         },
+        // No anchor of an equal spacing (mitcad#3356), but where it is.
+        Ref::Mid(c) => solved.curves.get(&c)?.middle(),
     }
 }
 

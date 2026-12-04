@@ -8,9 +8,10 @@
 # file's (none missing, none extra), and a file whose B-rep records hold
 # bodies, or whose result lists bodies, must not come in without any
 # (mitcad#1913). The line per file gives the features'
-# outcomes; no feature may fall back (come in as the file's stored bodies):
-# a file that does is listed in the corpus folder's lab queue and skipped
-# (lab-queue.cmake, mitcad#2739). A file with a STEP file of the same part next to
+# outcomes; no feature may fall back (come in as the file's stored bodies),
+# nor may the stored bodies replace the replay's at its end (its replay
+# result "replaced", mitcad#3318): a file that does is listed in the corpus
+# folder's lab queue and skipped (lab-queue.cmake, mitcad#2739). A file with a STEP file of the same part next to
 # it (<name>.stp or <name>.step) is compared with it: the same number of
 # solids, each one's volume and area within a relative limit, 1e-6 unless
 # the folder's references.tsv gives the file another one
@@ -109,6 +110,14 @@ function(check_file file label)
       string(REPLACE ";" "" fell "${fell}")
       set(fell "\n  falls back (not in the lab queue):${fell}")
     endif()
+  endif()
+  # Nor do the stored bodies replace the replay's at its end where they
+  # differ (mitcad#3318): such a replay is not a replayed part, though its
+  # final bodies then match the file's (they are its own).
+  if(items MATCHES "[0-9]+ skipped; replay replaced by stored bodies")
+    set(status 1)
+    string(REGEX MATCH "\n +replay: [^\n]*" replaced "${out}")
+    set(fell "${fell}\n  the stored bodies replace the replay's (not in the lab queue):${replaced}")
   endif()
   # The parameters: every expression translated agrees with the file, and
   # with Mitcad's evaluation.

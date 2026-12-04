@@ -442,6 +442,23 @@ translates what it shows the user, as it shows it (mitcad#1284).
   words are the application's texts (the context `VersionComparison`),
   every other part a model message (a sketch's counts are whole messages:
   `sketch entities added: 3`), names, numbers and values as they are.
+  The sketch's other conflict texts likewise (mitcad#3159,
+  `core/sketch/src/conflict.rs`): a sketch that does not solve counts its
+  items (`conflicting constraints: 3 constraints and dimensions can't all
+  hold with projected geometry`, a plural template), an edit refused for a
+  conflict is one whole message for each kind of change (`the fillet
+  can't hold with other constraints of the sketch (in conflict: 1)`, `the
+  new dimension can't hold with fixed geometry`; no change's words put in
+  as a value), and a partly redundant item one for its kind (`the
+  Symmetry partly repeats the others; it still removes one degree of
+  freedom`); the items named in words only in the detail. So is an edit
+  the others imply in full (mitcad#3303, `conflict::implied`: `the new
+  constraint would over-constrain the sketch: it takes no freedom away,
+  the others already fix all it constrains`), and the application's
+  Replace notices say the blocking item's kind in a whole message of their
+  own (`… it can't hold with another dimension of the sketch.`, `Dimension
+  added; it replaced a constraint that blocked it.`,
+  `app/sketch/SketchConflict.cpp`), not the model's words for it.
 - **Tests.** `test_app`'s model message tests check the matching, the
   values, plural templates (each matched by its message for several and
   given its forms in every catalogue, mitcad#3077) and English fallback

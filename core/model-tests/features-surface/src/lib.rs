@@ -26,3 +26,9 @@ mod split_body_keep_tests;
 mod boundary_guides_tests;
 // Midsurface: the mid-surface of a thin-walled solid (mitcad#2643).
 mod midsurface_tests;
+// Portions of sketch curves and profiles assembled across sketches
+// (mitcad#3212).
+mod curve_portions_3212_tests;
+// Split Body's Separate Pieces: the picked solids and sheets of a body kept
+// without a splitting tool (mitcad#3208).
+mod keep_pieces_tests;

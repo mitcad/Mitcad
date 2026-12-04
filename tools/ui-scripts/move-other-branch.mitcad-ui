@@ -1,0 +1,166 @@
+# SPDX-License-Identifier: MIT
+# Move/Copy with Move Object set to Components on a part in another branch
+# of the assembly than the active component (mitcad#3196): the input script
+# of tools/ui-move-other-branch-test.sh, on the design
+# tools/ui-scripts/move-other-branch.json makes: Cradle:1 (O1/O2, under
+# Base:1) is active; Holder is placed twice in the root, Holder:1 (O3) and
+# Holder:2 (O5, turned a quarter about Z), each with Pin:1 (O4).
+#   1. Pin:1's row under the turned Holder:2 picked while Cradle stays
+#      active: the move goes into Holder, the component Pin:1 is placed in
+#      (before mitcad#3196 the model refused it as placed in Holder, not in
+#      Cradle); 40 mm along X runs along the turned Holder:2's X, so the Pin
+#      there moves 40 mm along the design's Y, and the Pin of Holder:1 (the
+#      same placement in Holder) 40 mm along X; the preview and OK agree,
+#      Cradle stays active and does not move, one undo step, which undo
+#      puts back.
+#   2. Pin:1 (placed in Holder) and Cradle:1 (placed in Base) picked
+#      together: one move cannot move components of two components; the
+#      panel says so and OK does nothing; Esc changes nothing.
+#   3. The move of 1. made again: the timeline, filtered to the active
+#      Cradle, does not list it; filtered to Holder it lists it once. Edited
+#      from there: the edit
+#      opens in Holder with its 40 mm; 25 mm instead moves the Pins to
+#      25 mm from where they were, one more undo step.
+wait-idle
+key F6
+wait-idle
+# The Browser opens with the root's rows folded (the rows inside them are
+# logged out of sight): unfold Holder:2, then Base:1, so that Pin:1 under
+# Holder:2 and Cradle:1 have rows to click.
+expect-ever '^Browser Root/Holder:2/Origin out of sight' 60
+expect-ever '^Browser arrow Root/Holder:2 at ' 60
+wait-idle
+mark
+click-logged '^Browser arrow Root/Holder:2 at '
+wait-log '^Browser Root/Holder:2/Pin:1 at ' 30
+wait-idle
+mark
+click-logged '^Browser arrow Root/Base:1 at '
+wait-log '^Browser Root/Base:1/Cradle:1 at ' 30
+wait-log '^Browser Root/Holder:2/Pin:1 at ' 30
+wait-idle
+expect-model-text '{"query":"components"}' 'active' '^C2$'
+expect-shown-body F1.b0 O1/O2 8000 0 -60 0 40 -40 10
+expect-shown-body F2.b0 O3/O4 576 110 0 0 118 12 6
+expect-shown-body F2.b0 O5/O4 576 -12 110 0 0 118 6
+capture-undo-depth baseline
+
+# --- 1. Move/Copy, Move Object: Components, Pin:1's Browser row under the
+# turned Holder:2, with Cradle active.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Holder:2/Pin:1 at '
+wait-log '^Move/Copy Objects: 1 component \[component C[0-9]+ in O5/O4\]$'
+wait-log '^Move/Copy: moving in C3 \(at O5\), the parent of O5/O4 \(active component C2\)$'
+wait-idle
+type-in '^Panel Move/Copy input tx at ' '40 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+# Not the model's refusal ("… is placed in Holder, not in Cradle, …"); the
+# panel's note says Holder is used twice, so both Pins move.
+expect-no-log 'is placed in .*, not in '
+expect-log '^Panel Move/Copy note: .*The component it is placed in is used more than once'
+# The preview: the Pins where OK puts them.
+expect-shown-body F2.b0 O5/O4 576 -12 150 0 0 158 6
+expect-shown-body F2.b0 O3/O4 576 150 0 0 158 12 6
+mark
+key Return
+wait-log '^Moved 1 components \('
+wait-idle
+expect-undo-depth ${baseline} 1
+expect-shown-body F2.b0 O5/O4 576 -12 150 0 0 158 6
+expect-shown-body F2.b0 O3/O4 576 150 0 0 158 12 6
+expect-shown-body F1.b0 O1/O2 8000 0 -60 0 40 -40 10
+expect-model-text '{"query":"components"}' 'active' '^C2$'
+expect-model-text '{"query":"timeline"}' 'features.type=move_occurrence.component' '^C3$'
+expect-no-log 'is placed in .*, not in '
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-shown-body F2.b0 O5/O4 576 -12 110 0 0 118 6
+expect-shown-body F2.b0 O3/O4 576 110 0 0 118 12 6
+
+# --- 2. Pin:1 (in Holder) and Cradle:1 (in Base): refused in words.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Holder:2/Pin:1 at '
+wait-log '^Move/Copy Objects: 1 component '
+wait-idle
+click-logged '^Browser Root/Base:1/Cradle:1 at '
+wait-log '^Move/Copy Objects: 2 components '
+wait-log '^Preview Move/Copy: not built: These components are placed in different components'
+wait-idle
+key Escape
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-shown-body F2.b0 O5/O4 576 -12 110 0 0 118 6
+expect-shown-body F1.b0 O1/O2 8000 0 -60 0 40 -40 10
+
+# --- 3. The move made again and edited from the timeline: the edit opens
+# in Holder, the move's own component, with its 40 mm; 25 mm instead.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Holder:2/Pin:1 at '
+wait-log '^Move/Copy: moving in C3 \(at O5\), the parent of O5/O4 \(active component C2\)$'
+wait-idle
+type-in '^Panel Move/Copy input tx at ' '40 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+key Return
+wait-log '^Moved 1 components \('
+wait-idle
+expect-undo-depth ${baseline} 1
+expect-shown-body F2.b0 O5/O4 576 -12 150 0 0 158 6
+# The timeline shows the active Cradle's features, which the move is not
+# one of: shown for Holder, the move's component, it is there once, beside
+# Pin's box.
+expect-log '^Timeline filter: Active Component [(]Cradle[)] with Subcomponents: 1 of 3 features$'
+mark
+click-logged '^Timeline button filter at '
+wait-log '^Context menu: All Components [|] Active Component [|] '
+popup 'Holder'
+wait-log '^Timeline filter: Holder with Subcomponents: 2 of 3 features$'
+wait-log '^Timeline Move1 at '
+wait-idle
+mark
+dblclick-logged '^Timeline Move[0-9]* at '
+wait-log '^Editing F[0-9]+ with Move/Copy$'
+expect-input-text tx '^40 mm$'
+wait-idle
+mark
+type-in '^Panel Move/Copy input tx at ' '25 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+expect-no-log 'is placed in .*, not in '
+mark
+key Return
+wait-log '^Edited F[0-9]+$'
+wait-idle
+expect-undo-depth ${baseline} 2
+expect-shown-body F2.b0 O5/O4 576 -12 135 0 0 143 6
+expect-shown-body F2.b0 O3/O4 576 135 0 0 143 12 6
+expect-shown-body F1.b0 O1/O2 8000 0 -60 0 40 -40 10
+expect-model-text '{"query":"components"}' 'active' '^C2$'
+expect-no-log 'is placed in .*, not in '
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -19,7 +19,11 @@
 // design opens and shown; the agent goes on with the session it names
 // (--resume) when the next message is sent. An untitled design's
 // conversation stays in memory until it is saved (then it is written to
-// its path) or closed.
+// its path) or closed. A design with no history at its path (moved,
+// renamed or copied outside MitCad, mitcad#3206) is matched by its file's
+// digest (ChatHistoryStore::find): a moved design's history follows it, a
+// copy gets a copy with a new session, and anything uncertain is offered
+// for Attach Conversation instead.
 
 #include <functional>
 #include <memory>
@@ -27,6 +31,7 @@
 #include <vector>
 
 #include <QByteArray>
+#include <QDateTime>
 #include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -189,8 +194,38 @@ public:
   // The user's answer to a card.
   void answer(const QString& card, Answer choice);
   // The window's document: another design (its id changed) or the same one
-  // saved under a path.
-  void documentChanged(const QString& documentId, const QString& path);
+  // saved under a path. `fileState`: the window's digest of the design's
+  // file as opened or saved; a change at the same path is a save, and the
+  // history's index records the file as it is now (mitcad#3206).
+  void documentChanged(const QString& documentId, const QString& path, const QString& fileState = QString());
+
+  // Attach Conversation (mitcad#3206): a stored conversation that no design
+  // holds at its recorded place, for the panel's list and preview.
+  struct StoredConversation {
+    QString key;
+    QString formerPath; // its design's path when recorded; empty: not known (an older history)
+    // "moved" (no file there now), "unreachable" (its place cannot be
+    // checked), "changed" (another file there now), "this" (the open
+    // design under another spelling), "unknown" (no place recorded),
+    // "detached" (set aside by an earlier attach).
+    QString place;
+    bool suggested = false; // recorded with this design's file, or offered when it opened
+    QDateTime written;      // its file's last change
+    QString first;          // its current conversation's first and last time, as stored
+    QString last;
+    int count = 0;          // its messages
+    QList<QJsonObject> messages; // the first ones: role, text
+  };
+  QList<StoredConversation> storedConversations() const;
+  // A conversation can be attached now: a saved design, the history on,
+  // the agent idle.
+  bool canAttach() const;
+  // The open design has a stored conversation.
+  bool hasConversation() const;
+  // The stored conversation `key` becomes the open design's; the design's
+  // own, when it has one, is set aside as a detached one (listed by
+  // storedConversations). False when nothing changed.
+  bool attachConversation(const QString& key);
 
   // The conversation as shown: {"role": user|assistant|tool|notice|card,
   // "text", ...}; tools have "id", "name", "summary", "state" (running,
@@ -249,6 +284,15 @@ private:
   // until an untitled design has a path).
   void record(QJsonObject entry);
   void loadHistory();
+  // A design opened with no history at its path (mitcad#3206): the history
+  // it continues found by its file's digest (moved, copied) or offered
+  // (m_suggested); the notice that says so, empty when nothing was found.
+  QString findHistory();
+  // The design file's digest read again (opened, saved), and recorded.
+  void refreshDigest();
+  // The index records the design's path and file digest for its history,
+  // when it has one and they changed.
+  void noteIdentity();
   // The earlier conversation for a session that replaces one the agent
   // could not resume (mitcad#2927): the newest entries of the stored
   // current conversation that fit (history_handoff); empty when the
@@ -312,6 +356,11 @@ private:
   QString m_documentId;
   QString m_path;
   QByteArray m_unsaved; // an untitled design's history lines
+  QString m_fileState;     // the window's digest of the file, as last told (mitcad#3206)
+  QString m_digest;        // the design file's SHA-256 (ChatHistoryStore::designDigest)
+  QString m_indexedPath;   // what the index was last told of this design
+  QString m_indexedDigest;
+  QStringList m_suggested; // stored histories that may be this design's, offered when it opened
 
   QString m_session;       // the agent's session of this conversation
   bool m_resumable = false; // the agent knows it (resume, not a new one)

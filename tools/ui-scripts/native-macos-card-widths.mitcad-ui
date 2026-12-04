@@ -75,6 +75,32 @@ expect-setting projects/cardWidth 700
 native-click commandCancel
 expect-log 'Command Box cancelled' 30
 
+# The Chat card's left edge (mitcad#3197): dragged left it widens, its right
+# edge stays; a drag stops at its minimum (the message field and buttons)
+# and at two thirds of the canvas (1280 - 2 x 12 = 1256: 837 points); the
+# width is remembered as the Floating Qt card's.
+mark
+native-action view.chat
+wait-log 'Native chat card shown: [0-9]+ x [0-9]+'
+expect-native-visible native.chatCard true
+expect-native-card-width native.chatCard 340
+native-card-width native.chatCard 480
+expect-native-card-width native.chatCard 480
+expect-log 'Native chat card: width 480 remembered'
+expect-setting chat/cardWidth 480
+expect-native-layout
+native-card-width native.chatCard 40
+expect-native-card-width native.chatCard 280
+native-card-width native.chatCard 5000
+expect-native-card-width native.chatCard 837
+native-card-width native.chatCard 480
+expect-native-card-width native.chatCard 480
+expect-native-layout
+mark
+native-action view.chat
+wait-log 'Native chat card hidden'
+expect-native-visible native.chatCard false
+
 native-appearance dark
 sleep 250
 expect-native-layout

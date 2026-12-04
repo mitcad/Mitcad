@@ -33,5 +33,20 @@ mod sheet_corner_flag_tests;
 mod cut_sheet_cutting_tests;
 // Beads pressed into a sheet along sketch lines (mitcad#2645).
 mod sheet_bead_tests;
+// Library forms punched at points of a panel (mitcad#3121).
+mod sheet_punch_tests;
 // Sheet Cut to a plane (mitcad#2675).
 mod sheet_cut_plane_tests;
+// Bend tables and unfold equations as allowance methods (mitcad#3122).
+mod sheet_bend_allowance_tests;
+// Sheet Parts options: picked flange sizes, corner shapes, double bend
+// shapes and Corner Chamfer by distance and angle (mitcad#3125).
+mod sheet_options_tests;
+// Contour Flange on an edge of a sheet (mitcad#3127).
+mod sheet_contour_flange_tests;
+// The order the bends are made in: Bend Order (mitcad#3124).
+mod sheet_bend_order_tests;
+// The walls an Extrude cut leaves in sheet metal (mitcad#3088).
+mod sheet_walls_tests;
+// Corner Seam and Rip on an existing sheet (mitcad#3123).
+mod sheet_seam_tests;

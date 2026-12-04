@@ -196,6 +196,8 @@ private:
 // The grip of a card whose width the user drags (mitcad#529): a strip along
 // its right edge with the resize cursor, painted by nothing (the card's
 // border is the edge). It takes the mouse there, above the card's content.
+// Along the left edge (the Chat card on the right, mitcad#3197) a drag to
+// the left widens the card and one to the right narrows it.
 class CardWidthGrip : public QWidget {
 public:
   static constexpr int kWidth = 6;
@@ -225,8 +227,9 @@ protected:
       event->ignore();
       return;
     }
-    const int width = std::max(m_card->m_minimumWidth,
-                               m_startWidth + static_cast<int>(std::lround(event->globalPosition().x() - m_startX)));
+    const int moved = static_cast<int>(std::lround(event->globalPosition().x() - m_startX));
+    const int width =
+        std::max(m_card->m_minimumWidth, m_startWidth + (m_card->m_gripEdge == Qt::LeftEdge ? -moved : moved));
     if (width != m_width) {
       m_width = width;
       emit m_card->widthDragged(width);
@@ -609,8 +612,9 @@ void GlassCard::setOpacityLevel(qreal opacity) {
   }
 }
 
-void GlassCard::setWidthAdjustable(int minimum) {
+void GlassCard::setWidthAdjustable(int minimum, Qt::Edge edge) {
   m_minimumWidth = std::max(0, minimum);
+  m_gripEdge = edge == Qt::LeftEdge ? Qt::LeftEdge : Qt::RightEdge;
   if (m_grip == nullptr) {
     m_grip = new CardWidthGrip(this);
   }
@@ -625,6 +629,8 @@ void GlassCard::clearWidthAdjustable() {
 }
 
 bool GlassCard::isWidthAdjustable() const { return m_grip != nullptr && !m_grip->isHidden(); }
+
+int GlassCard::adjustableMinimumWidth() const { return isWidthAdjustable() ? m_minimumWidth : 0; }
 
 QRect GlassCard::coveredRect() const {
   const QRect whole = slot();
@@ -641,7 +647,8 @@ void GlassCard::placeGrip() {
   // Below the header's corner, above the bottom corner: the content's side.
   const int top = std::min(height(), std::max(headerHeight(), kRadius));
   const int bottom = std::max(top, height() - kRadius);
-  m_grip->setGeometry(width() - CardWidthGrip::kWidth, top, CardWidthGrip::kWidth, bottom - top);
+  const int left = m_gripEdge == Qt::LeftEdge ? 0 : width() - CardWidthGrip::kWidth;
+  m_grip->setGeometry(left, top, CardWidthGrip::kWidth, bottom - top);
   m_grip->raise();
 }
 

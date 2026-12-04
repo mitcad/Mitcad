@@ -451,7 +451,11 @@ with an embedded XPC service and leased IOSurfaces instead; see
   at once. A 3D mouse (mitcad#951, `view/SpaceMouseView.cpp`) is input
   without a release: each frame of its motion is a step, and the
   navigation ends once the cap has been let go and the camera has kept
-  still for the quiet time. The view never draws a rendered
+  still for the quiet time. View › Turntable (mitcad#3249,
+  `view/LiveTurntableView.cpp`) navigates while the view turns
+  (`ViewNavigation::setTurning`): the rendered view does not follow the
+  turn and renders the view the turn stopped at; a rendered video of a
+  turn is Export Turntable's Style Rendered. The view never draws a rendered
   image over a camera or size other than the one it was made for: once
   the camera or the size changes, or an animation starts, the frame that
   shows it draws the bodies shaded (`OcctViewer::setRenderedImage`, the

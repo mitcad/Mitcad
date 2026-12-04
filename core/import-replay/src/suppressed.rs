@@ -360,7 +360,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// An item whose definition `c` was taken without the file's history
     /// to check it (suppressed or rolled back in the file): its features
     /// `uids`, the report entry `at` with `note`.
-    fn accept_unchecked(
+    pub(crate) fn accept_unchecked(
         &mut self,
         at: usize,
         index: i64,

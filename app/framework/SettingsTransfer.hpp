@@ -79,6 +79,17 @@ bool writeSettingsFile(const QSettings& from, const QStringList& groups, const Q
 // Reads a settings file; `problem` says why nothing can be imported.
 SettingsFileContents readSettingsFile(const QString& path);
 
+// The Docked layout's panels as another computer can take them
+// (mitcad#3258, DockLayoutTransfer.hpp): the keys under this prefix, in
+// the "layout" group.
+inline constexpr const char* kDockLayoutPrefix = "dockLayout/";
+// Set by an import that wrote them: the first window of the next start
+// takes that arrangement rather than the one kept at quit, and the
+// windows do not keep theirs over it until then. Beside the kept
+// arrangement (dockState/), so that Restore Default Layout forgets it too;
+// never carried in a file.
+inline constexpr const char* kDockLayoutImportedKey = "dockState/imported";
+
 // A path in the file that is not on this machine: skipped, not written.
 struct SkippedSettingsPath {
   QString group;
@@ -88,7 +99,10 @@ struct SkippedSettingsPath {
 
 // What an import of `groups` (those of the file only) does to `current`:
 // each group is replaced, so its settings in the file are written and its
-// other settings here removed (back to their defaults). A folder, program
+// other settings here removed (back to their defaults), but for settings
+// added after older files were written (the Projects panel's choice in the
+// top bar's layouts, the Docked panels' arrangement as one whole): a file
+// without them leaves this machine's as they are. A folder, program
 // or library folder of the file that `exists` does not find is skipped
 // and listed; a list of folders keeps those that exist, and a program that
 // is missing keeps this machine's own (its name and arguments with it).
@@ -101,7 +115,10 @@ struct SettingsImportPlan {
 using PathExists = std::function<bool(const QString& path)>;
 SettingsImportPlan planSettingsImport(const SettingsFileContents& contents, const QStringList& groups,
                                       const QSettings& current, const PathExists& exists = {});
-// Writes and removes as planned.
+// Whether the import writes the Docked panels' arrangement.
+bool settingsImportCarriesDockLayout(const SettingsImportPlan& plan);
+// Writes and removes as planned; marks an imported Docked panels'
+// arrangement (kDockLayoutImportedKey) for the next start.
 void applySettingsImport(QSettings& to, const SettingsImportPlan& plan);
 
 // The platform's name in the file ("linux", "windows", "macos") and in

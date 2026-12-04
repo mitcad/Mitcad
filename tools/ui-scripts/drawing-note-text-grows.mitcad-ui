@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# The Note dialog's Text field grows with the dialog (mitcad#3364, GitHub
+# #1130) on drawing-note-text-grows.json: Drawing1 with a text of eight
+# lines (annotation 1).
+#   1. A double-click on the text opens the Note dialog compact, its Text
+#      field about four lines high, as before.
+#   2. The dialog made taller: the field shows all eight lines and more;
+#      made wider, the field is wider too.
+#   3. Made small again: fewer lines, never under three (it scrolls); Cancel
+#      leaves the text as it was.
+# Run by tools/ui-drawing-note-text-grows-test.sh (Linux) and
+# tools/ui-macos-drawing-note-text-grows-test.sh (macOS).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing annotation 1 at '
+wait-idle
+
+# 1. Compact when it opens.
+mark
+dblclick-logged '^Drawing annotation 1 at '
+wait-log '^Note dialog opened: '
+focus-dialog '^Note$'
+wait-log '^Note dialog text field: [3-5] lines, '
+screenshot-dialog '${MITCAD_TEST_WORK}/note-compact.png'
+
+# 2. Taller and wider: more lines, wider.
+mark
+dialog-resize 900 700
+wait-log '^Note dialog text field: ([89]|[1-9][0-9]) lines, ([5-9][0-9][0-9]) px wide$'
+screenshot-dialog '${MITCAD_TEST_WORK}/note-tall.png'
+
+# 3. Small again: fewer lines, never under three (the rest scrolls);
+# Cancel keeps the text.
+mark
+dialog-resize 320 200
+wait-log '^Note dialog text field: [3-9] lines, '
+key Escape
+focus-main
+wait-idle
+expect-no-log '^Note dialog: '
+expect-never 'TestDriver: FAIL'

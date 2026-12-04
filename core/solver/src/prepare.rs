@@ -152,6 +152,26 @@ enum TanPlan {
         spline: usize,
         other: usize,
     },
+    /// An ellipse or elliptical arc (`oval`) and a circle or arc touching
+    /// at a point on both (mitcad#3235).
+    EllipseRoundAt {
+        round: usize,
+        oval: usize,
+        x: usize,
+    },
+    /// An ellipse or elliptical arc and a circle or arc touching at the
+    /// ellipse's contact parameter (mitcad#3235).
+    EllipseRound {
+        round: usize,
+        oval: usize,
+    },
+    /// A line or circular arc joined at the end `end` of the elliptical
+    /// arc `arc` (mitcad#3233, a Sketch Fillet's join).
+    EllipseEnd {
+        arc: usize,
+        end: usize,
+        other: usize,
+    },
 }
 
 struct Builder<'a> {
@@ -219,6 +239,17 @@ impl Ctx<'_> {
 
     fn centre(&self, e: usize) -> usize {
         self.ent(e).centre().expect("validated as round")
+    }
+
+    /// Centre, major axis end and minor radius parameter of an ellipse or
+    /// an elliptical arc.
+    fn oval(&self, e: usize) -> (usize, usize, usize) {
+        match *self.ent(e) {
+            EntityData::Ellipse { c, a, b } | EntityData::EllipticalArc { c, a, b, .. } => {
+                (c, a, b)
+            }
+            _ => unreachable!("validated as an ellipse"),
+        }
     }
 
     /// An equal spacing's anchor: its two points (a point twice).
@@ -586,8 +617,9 @@ fn tangent_plan(
     if a == b {
         return self_join(a.index());
     }
-    // Splines last: a spline is `hi` whenever one takes part. An elliptical
-    // arc (kind 2) joins a spline at their ends only (setup_tangent).
+    // Splines last: a spline is `hi` whenever one takes part. An ellipse or
+    // elliptical arc (kind 2) touches a circle or arc (mitcad#3235), and an
+    // elliptical arc joins a spline at their ends (setup_tangent).
     let kind = |e: usize| match sys.entities[e].as_ref().expect("live").data {
         EntityData::Line { .. } => 0,
         EntityData::Circle { .. } | EntityData::Arc { .. } => 1,
@@ -631,6 +663,66 @@ fn tangent_plan(
             Some(x) => TanPlan::RoundsAt { a: lo, b: hi, x },
             None => TanPlan::Rounds { a: lo, b: hi },
         },
+        // At a point on both curves (an end of the arc held on the ellipse,
+        // a shared end, a point on both), else where the contact parameter
+        // puts it. A circular arc and an elliptical arc that share an end
+        // there are held as a Sketch Fillet's join (mitcad#3233).
+        (1, 2) => {
+            let x = common(&on[lo], &on[hi]);
+            let shared_end = x.and_then(|x| {
+                let arc = sys.entities[hi].as_ref().expect("live");
+                if !matches!(arc.data, EntityData::EllipticalArc { .. }) {
+                    return None;
+                }
+                let other = sys.entities[lo].as_ref().and_then(|r| r.data.ends())?;
+                let end = arc
+                    .data
+                    .ends()?
+                    .iter()
+                    .position(|&p| classes[p] == classes[x])?;
+                other
+                    .iter()
+                    .any(|&q| classes[q] == classes[x])
+                    .then_some(end)
+            });
+            match (x, shared_end) {
+                (_, Some(end)) => TanPlan::EllipseEnd {
+                    arc: hi,
+                    end,
+                    other: lo,
+                },
+                (Some(x), None) => TanPlan::EllipseRoundAt {
+                    round: lo,
+                    oval: hi,
+                    x,
+                },
+                (None, None) => TanPlan::EllipseRound {
+                    round: lo,
+                    oval: hi,
+                },
+            }
+        }
+        // A line at an end of an elliptical arc (mitcad#3233): the chosen
+        // end, else the one the line ends at (setup_tangent allows only a
+        // shared end).
+        (0, 2) => {
+            let ends = spline_ends(hi);
+            let end = match at {
+                Some(at) => end_at(sys, classes, ends, at),
+                None => {
+                    let other = sys.entities[lo].as_ref().and_then(|r| r.data.ends());
+                    let joined = |p: usize| {
+                        other.is_some_and(|o| o.iter().any(|&q| classes[q] == classes[p]))
+                    };
+                    usize::from(!joined(ends[0]) && joined(ends[1]))
+                }
+            };
+            TanPlan::EllipseEnd {
+                arc: hi,
+                end,
+                other: lo,
+            }
+        }
         (k, _) => {
             let ends = spline_ends(hi);
             // Two splines, or a spline and an elliptical arc: end to end.
@@ -888,6 +980,42 @@ fn tangent_equations(b: &mut Builder, rec: &ConstraintRec, plan: &TanPlan) {
                 }
             }
         }),
+        TanPlan::EllipseEnd { arc, end, other } => b.push(z, |v, x| {
+            let EntityData::EllipticalArc {
+                c,
+                a,
+                b: minor,
+                s,
+                e,
+                ts,
+                te,
+            } = *x.ent(arc)
+            else {
+                unreachable!("the plan's arc is an elliptical arc")
+            };
+            let (join, t) = if end == 0 { (s, ts) } else { (e, te) };
+            let (c, a, minor, t) = (x.p(v, c), x.p(v, a), v.v(minor), v.v(t));
+            match x.ent(other) {
+                // The line along the elliptical arc's tangent at the join.
+                EntityData::Line { p1, p2 } => EqKind::DirEllipse {
+                    c,
+                    a,
+                    b: minor,
+                    t,
+                    l1: x.p(v, *p1),
+                    l2: x.p(v, *p2),
+                },
+                // The circular arc's radius to the join across it.
+                _ => EqKind::DirEllipsePerp {
+                    c,
+                    a,
+                    b: minor,
+                    t,
+                    l1: x.p(v, x.centre(other)),
+                    l2: x.p(v, join),
+                },
+            }
+        }),
         TanPlan::SplineInterior { spline, other } => {
             let t = rec.params[0];
             for tangent in [false, true] {
@@ -921,6 +1049,37 @@ fn tangent_equations(b: &mut Builder, rec: &ConstraintRec, plan: &TanPlan) {
                         ctrl: ctrl_l,
                         t: TParam::Var(v.v(t)),
                         what,
+                    }
+                });
+            }
+        }
+        TanPlan::EllipseRoundAt {
+            round,
+            oval,
+            x: contact,
+        } => b.push(z, |v, x| {
+            let (c, a, minor) = x.oval(oval);
+            EqKind::TanEllipseAt {
+                e: x.p(v, contact),
+                c: x.p(v, c),
+                a: x.p(v, a),
+                b: v.v(minor),
+                centre: x.p(v, x.centre(round)),
+            }
+        }),
+        TanPlan::EllipseRound { round, oval } => {
+            let t = rec.params[0];
+            for tangent in [false, true] {
+                b.push(z, |v, x| {
+                    let (c, a, minor) = x.oval(oval);
+                    EqKind::TanEllipseCircle {
+                        c: x.p(v, c),
+                        a: x.p(v, a),
+                        b: v.v(minor),
+                        t: v.v(t),
+                        centre: x.p(v, x.centre(round)),
+                        r: x.rad(v, round),
+                        tangent,
                     }
                 });
             }
@@ -1447,6 +1606,17 @@ fn constraint_equations(
                 return;
             };
             b.push(dim, |v, x| EqKind::ArcLen {
+                c: x.p(v, c),
+                s: x.p(v, s),
+                e: x.p(v, e),
+            });
+        }
+        // An arc's sweep (mitcad#3389).
+        ArcSweep { arc, .. } => {
+            let EntityData::Arc { c, s, e } = *ent(arc) else {
+                return;
+            };
+            b.push(dim, |v, x| EqKind::ArcSweep {
                 c: x.p(v, c),
                 s: x.p(v, s),
                 e: x.p(v, e),

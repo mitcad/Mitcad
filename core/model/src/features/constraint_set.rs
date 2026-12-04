@@ -284,7 +284,8 @@ impl FeatureInfo for ConstraintSetDef {
             row.check_fields().map_err(|e| format!("{label}: {e}"))?;
             for (key, origin) in row.origins() {
                 origin
-                    .check(ctx)
+                    .check_undirected()
+                    .and_then(|()| origin.check(ctx))
                     .map_err(|e| format!("{label}: {key}: {e}"))?;
             }
             if row.a.occurrence.is_empty() && row.b.occurrence.is_empty() {

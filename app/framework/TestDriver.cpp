@@ -28,6 +28,7 @@
 #include <QAction>
 #include <QAbstractScrollArea>
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QColor>
 #include <QComboBox>
@@ -59,13 +60,17 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPointingDevice>
+#include <QRadioButton>
 #include <QRegion>
 #include <QRegularExpression>
 #include <QScreen>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QShortcut>
+#include <QStyle>
 #include <QStyleHints>
+#include <QStyleOptionButton>
 #include <QThread>
 #include <QTimer>
 #include <QToolBar>
@@ -164,7 +169,7 @@ const TestDriver::StepSpec kSpecs[] = {
     // A drag in a dialog (mitcad#2011): the logged place and two offsets.
     {"dialog-drag-logged", 5, 5, TestDriver::kInputOfTarget},
     {"click-pick", 1, 2, TestDriver::kInputOfMain},
-    {"drag-logged", 2, 3, TestDriver::kInputOfMain},
+    {"drag-logged", 2, 4, TestDriver::kInputOfMain},
     {"drag-from", 3, 3, TestDriver::kInputOfMain},
     {"type-in", 2, 2, TestDriver::kInputOfMain},
     {"command", 1, 1, TestDriver::kInputOfMain},
@@ -546,6 +551,116 @@ QWidget* namedWidget(QWidget* scope, const QString& name, bool forInput) {
   return matches.size() == 1 ? matches.first() : nullptr;
 }
 
+// A Sketch Palette's check box or button by its logged place ("Palette
+// <objectName> at x,y"), scrolled into the palette's view first: since the
+// Floating Command card starts below the orientation cube (mitcad#2872,
+// mitcad#3093), the palette scrolls in a shorter window, and its rows, the
+// 3D Sketch box among them, were logged where the view no longer shows
+// them (0.80.0's macOS gate: the click missed the box). Its point now, in
+// `top`'s coordinates: a check box's or radio button's indicator, which
+// toggles it whatever the width of its label, as the palette logs it;
+// false when the line names no such widget or it is in view, and the
+// logged place stands.
+static bool revealedPalettePlace(QWidget* main, QWidget* top, const QString& logged, QPoint& at) {
+  static const QRegularExpression line(QStringLiteral("^Palette (\\S+) at -?\\d+,-?\\d+$"));
+  const QRegularExpressionMatch match = line.match(logged);
+  if (!match.hasMatch() || main == nullptr || top == nullptr) {
+    return false;
+  }
+  auto* button = qobject_cast<QAbstractButton*>(namedWidget(main, match.captured(1)));
+  if (button == nullptr || !button->isVisible()) {
+    return false;
+  }
+  const auto point = [button] {
+    QStyle::SubElement element = QStyle::SE_CustomBase;
+    if (qobject_cast<const QCheckBox*>(button) != nullptr) {
+      element = QStyle::SE_CheckBoxIndicator;
+    } else if (qobject_cast<const QRadioButton*>(button) != nullptr) {
+      element = QStyle::SE_RadioButtonIndicator;
+    }
+    if (element == QStyle::SE_CustomBase) {
+      return button->rect().center();
+    }
+    QStyleOptionButton option;
+    option.initFrom(button);
+    option.text = button->text();
+    return button->style()->subElementRect(element, &option, button).center();
+  };
+  // In view already: the logged place stands.
+  if (button->visibleRegion().contains(point())) {
+    return false;
+  }
+  // Vertically only, as little as it takes, as the palettes reveal their
+  // own rows (Sketch3dPalette): ensureWidgetVisible could also scroll the
+  // card sideways.
+  for (QWidget* parent = button->parentWidget(); parent; parent = parent->parentWidget()) {
+    auto* scroll = qobject_cast<QScrollArea*>(parent);
+    if (scroll == nullptr || scroll->widget() == nullptr || !scroll->widget()->isAncestorOf(button)) {
+      continue;
+    }
+    QScrollBar* bar = scroll->verticalScrollBar();
+    const int height = scroll->viewport()->height();
+    const int rowTop = button->mapTo(scroll->widget(), QPoint(0, 0)).y();
+    if (rowTop < bar->value()) {
+      bar->setValue(rowTop);
+    } else if (rowTop + button->height() > bar->value() + height) {
+      bar->setValue(rowTop + button->height() - height);
+    }
+  }
+  at = top->mapFromGlobal(button->mapToGlobal(point()));
+  return true;
+}
+
+// A 3D Sketch Palette tool's typed field or control by its logged place
+// ("3D sketch field radius at x,y", "3D sketch control Plane YZ at x,y"),
+// at the place it has now: the palette logs its tool's places once, 200 ms
+// after its rows change, but the Floating Command card it scrolls in
+// (mitcad#2872, mitcad#3093) can still be sized or scrolled after that, and
+// on macOS, where the card is a window of its own, a click on the logged
+// place of Center Diameter Circle's Radius missed the field and the typed
+// value never reached it (0.80.0's macOS gate, sketch3d line 629). The
+// widget is scrolled into the card's view first, vertically and as little
+// as it takes; its middle then, in `top`'s coordinates. False when the line
+// names no such visible widget (Keep Axis and the other boxes logged by
+// their text), and the logged place stands. A place that moved is noted in
+// the log.
+static bool revealedSketch3dPlace(QWidget* main, QWidget* top, const QString& logged, QPoint& at) {
+  static const QRegularExpression line(QStringLiteral("^3D sketch (field|control) (.+) at (-?\\d+),(-?\\d+)$"));
+  const QRegularExpressionMatch match = line.match(logged);
+  if (!match.hasMatch() || main == nullptr || top == nullptr) {
+    return false;
+  }
+  const QString prefix = match.captured(1) == QStringLiteral("field") ? QStringLiteral("sketch3dField ")
+                                                                      : QStringLiteral("sketch3dControl ");
+  QWidget* target = namedWidget(main, prefix + match.captured(2), true);
+  if (target == nullptr || !target->isVisible()) {
+    return false;
+  }
+  for (QWidget* parent = target->parentWidget(); parent; parent = parent->parentWidget()) {
+    auto* scroll = qobject_cast<QScrollArea*>(parent);
+    if (scroll == nullptr || scroll->widget() == nullptr || !scroll->widget()->isAncestorOf(target)) {
+      continue;
+    }
+    QScrollBar* bar = scroll->verticalScrollBar();
+    const int height = scroll->viewport()->height();
+    const int rowTop = target->mapTo(scroll->widget(), QPoint(0, 0)).y();
+    if (rowTop < bar->value()) {
+      bar->setValue(rowTop);
+    } else if (rowTop + target->height() > bar->value() + height) {
+      bar->setValue(rowTop + target->height() - height);
+    }
+  }
+  at = top->mapFromGlobal(target->mapToGlobal(target->rect().center()));
+  const QPoint was(match.captured(3).toInt(), match.captured(4).toInt());
+  if (at != was) {
+    qInfo().noquote() << QStringLiteral("TestDriver: note: '%1' is at %2,%3 now")
+                             .arg(logged)
+                             .arg(at.x())
+                             .arg(at.y());
+  }
+  return true;
+}
+
 // A command panel's row or note button by its logged place ("Panel <name>
 // input <key> at x,y", "Panel <name> action <key>.<index> at x,y"),
 // scrolled into the panel's view first (mitcad#1643: Send to Slicer's rows
@@ -560,6 +675,9 @@ QWidget* namedWidget(QWidget* scope, const QString& name, bool forInput) {
 bool revealedPanelPlace(QWidget* main, QWidget* top, const QString& logged, QPoint& at) {
   static const QRegularExpression line(QStringLiteral("^Panel .* (input|action|add) (\\S+?)(?:[.](\\d+))? at "));
   static const QRegularExpression message(QStringLiteral("^Panel .* message at "));
+  if (revealedPalettePlace(main, top, logged, at) || revealedSketch3dPlace(main, top, logged, at)) {
+    return true;
+  }
   const QRegularExpressionMatch match = line.match(logged);
   const bool isMessage = !match.hasMatch() && message.match(logged).hasMatch();
   if ((!match.hasMatch() && !isMessage) || main == nullptr || top == nullptr) {
@@ -1477,7 +1595,34 @@ void TestDriver::dropSequence(const QString& why) {
 void TestDriver::sendText(const QString& text) {
   // Typed text is text, not the rest of a started sequence (mitcad#2096).
   dropSequence(QStringLiteral("typed text"));
-  if (mac::test::sendText(text)) return;
+  // Evidence for a run that cannot be watched (0.80.0's macOS gate, sketch3d
+  // line 629: a value typed after a click on a 3D Sketch Palette field never
+  // reached it): text typed after a click on a line edit that goes to
+  // another widget is noted, with Qt's key receiver and the window Qt
+  // has active, and whether the macOS path inserted it into the first
+  // responder of its own target window. Nothing is changed.
+  QString note;
+  if (auto* pressed = qobject_cast<QLineEdit*>(m_lastPressed.data()); pressed != nullptr && pressed->isVisible()) {
+    // Read only: keyReceiver() would activate a window, which changes the run.
+    QWidget* receiver = QApplication::activePopupWidget();
+    if (receiver == nullptr) receiver = QApplication::focusWidget();
+    if (receiver != pressed) {
+      const QWidget* active = QApplication::activeWindow();
+      note = QStringLiteral("TestDriver: note: '%1' typed after a click on '%2' while Qt's keys go to %3 '%4'; "
+                            "the field has the focus: %5; active window: %6 '%7'; sent natively: ")
+                 .arg(text, pressed->objectName(),
+                      receiver != nullptr ? QString::fromLatin1(receiver->metaObject()->className())
+                                          : QStringLiteral("nothing"),
+                      receiver != nullptr ? receiver->objectName() : QString(),
+                      pressed->hasFocus() ? QStringLiteral("yes") : QStringLiteral("no"),
+                      active != nullptr ? QString::fromLatin1(active->metaObject()->className())
+                                        : QStringLiteral("none"),
+                      active != nullptr ? active->objectName() : QString());
+    }
+  }
+  const bool native = mac::test::sendText(text);
+  if (!note.isEmpty()) qInfo().noquote() << note + (native ? QStringLiteral("yes") : QStringLiteral("no"));
+  if (native) return;
   for (const QChar c : text) {
     KeyPress press;
     press.text = QString(c);
@@ -1550,6 +1695,7 @@ void TestDriver::sendMouse(QEvent::Type kind, const QPoint& windowPos, Qt::Mouse
   }
   if (pressing) {
     m_grab = target;
+    m_lastPressed = target;
     QWidget* active = QApplication::activeWindow();
     if (active != window && (qobject_cast<GlassCard*>(window) != nullptr || qobject_cast<GlassCard*>(active) != nullptr)) {
       QT_WARNING_PUSH
@@ -1909,6 +2055,20 @@ void TestDriver::run(const Step& step) {
         !index.flags().testFlag(Qt::ItemIsEnabled) || !index.flags().testFlag(Qt::ItemIsSelectable)) {
       fail(line, QStringLiteral("qt-choice needs an enabled Qt combo and an enabled item '%1' in '%2'")
                      .arg(a.at(1), a.at(0))); return;
+    }
+    // A combo below its panel's fold is scrolled into the panel's view
+    // first, as a person scrolls to it before opening it: its popup opens
+    // at the combo, and from one out of sight it lay off the screen (0.81.0
+    // on Windows: the Hole panel's Undercut Size under the OK row in the
+    // 1024 x 768 screen, its popup's rows below the screen's bottom). A
+    // combo in view stays where it is; one out of it moves as little as it
+    // takes (no margins).
+    if (!QRegion(combo->rect()).subtracted(combo->visibleRegion()).isEmpty()) {
+      for (QWidget* parent = combo->parentWidget(); parent; parent = parent->parentWidget()) {
+        if (auto* scroll = qobject_cast<QScrollArea*>(parent)) {
+          scroll->ensureWidgetVisible(combo, 0, 0);
+        }
+      }
     }
     const QPointer<QAbstractItemView> list(combo->view());
     const QString identifier = a.at(0);
@@ -2390,6 +2550,11 @@ void TestDriver::run(const Step& step) {
         fail(line, QStringLiteral("'%1' is not a number of pixels").arg(a.at(2)));
         return;
       }
+      // And dy pixels below it (mitcad#3194: a row's edge, not its middle).
+      if (a.size() > 3 && !toNumber(a.at(3), dy)) {
+        fail(line, QStringLiteral("'%1' is not a number of pixels").arg(a.at(3)));
+        return;
+      }
     }
     const auto from = std::make_shared<QPoint>();
     const auto to = std::make_shared<QPoint>();
@@ -2405,7 +2570,7 @@ void TestDriver::run(const Step& step) {
           if (!loggedPoint(second, 0, *to)) {
             return false;
           }
-          *to += QPoint(qRound(dx), 0);
+          *to += QPoint(qRound(dx), qRound(dy));
           return true;
         },
         6, QStringLiteral("no place logged for '%1'").arg(a.at(0)),

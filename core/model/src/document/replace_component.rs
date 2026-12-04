@@ -107,7 +107,9 @@ pub struct ReplaceOptions {
     pub base: Option<PathBuf>,
     /// The replacement's name when it is inserted; left out: the file's
     /// or the part's, and in all occurrences the old component's name
-    /// when the replacement is of the same kind.
+    /// when the replacement is of the same kind (the name it was inserted
+    /// with is then [`ReplacedComponent::inserted_name`], which given here
+    /// keeps it: mitcad#3130). Checked as `insert_component`'s name.
     pub name: Option<String>,
     /// A file or library part inserted with options (mitcad#2677, as
     /// `insert_component`'s `parameters`: an open table's options, values
@@ -169,6 +171,13 @@ pub struct ReplacedComponent {
     /// The references to the replaced component's geometry, in timeline
     /// order.
     pub references: Vec<ReplacedReference>,
+    /// The replacement took the replaced component's name (All
+    /// occurrences, a file or library part of the replaced one's kind, no
+    /// `name` given): the name it was inserted with, which `name` gives it
+    /// instead (mitcad#3130). None when it was not renamed, or when its own
+    /// name is the replaced one's (it was only numbered because the
+    /// replaced component still had that name).
+    pub inserted_name: Option<String>,
 }
 
 impl ReplacedComponent {
@@ -196,6 +205,19 @@ fn kind_of(assembly: &Assembly, component: ComponentUid) -> Kind {
         Some(c) if c.link.is_some() => Kind::LinkedFile,
         _ => Kind::Own,
     }
+}
+
+/// The name a replacement inserted as `inserted` would choose over `kept`,
+/// the replaced component's name it took (mitcad#3130): None when the
+/// insert named it after `kept` and only numbered it (`Bracket (1)`)
+/// because the replaced component still had that name.
+fn own_name(inserted: String, kept: &str) -> Option<String> {
+    let numbered = inserted
+        .strip_prefix(kept)
+        .and_then(|rest| rest.strip_prefix(" ("))
+        .and_then(|rest| rest.strip_suffix(')'))
+        .is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()));
+    (inserted != kept && !numbered).then_some(inserted)
 }
 
 impl<K: Kernel> Document<K> {
@@ -1034,6 +1056,7 @@ impl<K: Kernel> Document<K> {
                 state.features[position] = Arc::new(entry);
             }
             let mut removed = false;
+            let mut inserted_name = None;
             if all {
                 follow_renamed(state, &plan.renames)?;
                 // Its drawings are the replacement's now.
@@ -1044,7 +1067,8 @@ impl<K: Kernel> Document<K> {
                     && state.check_component_name(name, new).is_ok()
                     && let Some(c) = state.assembly.component_mut(new)
                 {
-                    c.name = name.to_owned();
+                    let own = std::mem::replace(&mut c.name, name.to_owned());
+                    inserted_name = own_name(own, name);
                 }
             }
             // What was re-pointed still checks: a replacement already in
@@ -1093,6 +1117,7 @@ impl<K: Kernel> Document<K> {
                 removed,
                 occurrences: targets.to_vec(),
                 references,
+                inserted_name,
             };
             Ok((label, done))
         })
@@ -2100,6 +2125,27 @@ mod tests {
             axis: [0.0, 0.0, 1.0],
             radius,
         })
+    }
+
+    #[test]
+    fn a_replacement_only_numbered_after_the_kept_name_has_no_name_of_its_own() {
+        // mitcad#3130: Bracket_v2 is a name of its own to offer; Bracket
+        // (1) was only numbered because the replaced Bracket was there.
+        assert_eq!(
+            own_name("Bracket_v2".into(), "Bracket"),
+            Some("Bracket_v2".into())
+        );
+        assert_eq!(own_name("Bracket (1)".into(), "Bracket"), None);
+        assert_eq!(own_name("Bracket (12)".into(), "Bracket"), None);
+        assert_eq!(own_name("Bracket".into(), "Bracket"), None);
+        assert_eq!(
+            own_name("Bracket (v2)".into(), "Bracket"),
+            Some("Bracket (v2)".into())
+        );
+        assert_eq!(
+            own_name("Bracket ()".into(), "Bracket"),
+            Some("Bracket ()".into())
+        );
     }
 
     #[test]

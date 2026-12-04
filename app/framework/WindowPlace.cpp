@@ -9,6 +9,7 @@
 #include <QDebug>
 #include <QEvent>
 #include <QGuiApplication>
+#include <QMargins>
 #include <QObject>
 #include <QPointer>
 #include <QScreen>
@@ -141,6 +142,26 @@ bool floatingFrameStays(const QRect& frame, const QString& screen, const QList<S
   }
   for (const ScreenArea& area : screens) {
     if ((screen.isEmpty() || area.name == screen) && area.available.contains(frame)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool floatingPlaceStays(const QRect& frame, const QRect& geometry, const QString& screen,
+                        const QList<ScreenArea>& screens) {
+  if (floatingFrameStays(frame, screen, screens)) {
+    return true;
+  }
+  if (!frame.isValid() || !geometry.isValid() || !frame.contains(geometry)) {
+    return false;
+  }
+  // The widest side border: how far the frame may reach past the screen.
+  const int border = std::max(geometry.left() - frame.left(), frame.right() - geometry.right());
+  const QMargins reach(border, border, border, border);
+  for (const ScreenArea& area : screens) {
+    if ((screen.isEmpty() || area.name == screen) && area.available.contains(geometry) &&
+        area.available.marginsAdded(reach).contains(frame)) {
       return true;
     }
   }

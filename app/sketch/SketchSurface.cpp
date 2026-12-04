@@ -189,6 +189,43 @@ gp_Dir SketchSurface::outward(const V2& p) const {
 
 double SketchSurface::step() const { return std::max(0.05, 0.05 * m_radius); }
 
+std::vector<V2> SketchSurface::turns(const V2& p) const {
+  // The wrap's coordinates of a carrier point, across the axis and along
+  // it, are affine in the sketch point (point() above): turned there, then
+  // solved back.
+  const gp_XYZ a = m_axis.XYZ();
+  const auto flat = [this, &a](const V2& q) {
+    const gp_XYZ d = m_frame.point(gp_Pnt2d(q.x, q.y)).XYZ() - m_centre.XYZ();
+    return V2{d.Dot(m_y.XYZ()), d.Dot(a)};
+  };
+  const V2 o = flat(V2{});
+  const V2 dx = flat(V2{1.0, 0.0}) - o;
+  const V2 dy = flat(V2{0.0, 1.0}) - o;
+  const double det = cross(dx, dy);
+  if (std::abs(det) < 1e-12) {
+    return {};
+  }
+  const auto back = [&](const V2& f) {
+    const V2 r = f - o;
+    return V2{cross(r, dy) / det, cross(dx, r) / det};
+  };
+  const V2 here = flat(p);
+  std::vector<V2> result;
+  for (const double sign : {-1.0, 1.0}) {
+    if (m_kind == Kind::Cylinder) {
+      result.push_back(back(V2{here.x + sign * 2.0 * kSurfacePi * m_radius, here.y}));
+      continue;
+    }
+    // A cone's development is a fan about the apex at (0, -rho0) in these
+    // coordinates; a turn about the axis turns it by 2 pi sin(half angle).
+    const double angle = sign * 2.0 * kSurfacePi * std::sin(m_halfAngle);
+    const V2 r{here.x, here.y + m_rho0};
+    const V2 turned{r.x * std::cos(angle) + r.y * std::sin(angle), -r.x * std::sin(angle) + r.y * std::cos(angle)};
+    result.push_back(back(V2{turned.x, turned.y - m_rho0}));
+  }
+  return result;
+}
+
 QString SketchSurface::describe() const {
   QString text = QStringLiteral("%1, radius %2 mm")
                      .arg(m_kind == Kind::Cylinder ? QStringLiteral("cylinder") : QStringLiteral("cone"))

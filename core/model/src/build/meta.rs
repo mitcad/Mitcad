@@ -79,6 +79,20 @@ impl BuildMeta {
         section_values(self.nominal.as_ref()?)
     }
 
+    /// A member's nominal section's name as it is sold (`2x4`, mitcad#3210:
+    /// lumber of nominal inch sizes); None when the nominal is a size in
+    /// millimetres only.
+    pub fn nominal_name(&self) -> Option<String> {
+        self.nominal
+            .as_ref()?
+            .name
+            .as_ref()?
+            .as_str()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map(str::to_owned)
+    }
+
     /// The material's density, kg/m3.
     pub fn density(&self) -> Option<f64> {
         self.material
@@ -475,6 +489,9 @@ pub struct Pitch {
 pub struct Section {
     pub width: Option<MetaValue>,
     pub height: Option<MetaValue>,
+    /// A nominal section's name as it is sold (`2x4`, mitcad#3210), when
+    /// it is no size in millimetres; any other value is left out.
+    pub name: Option<Value>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]

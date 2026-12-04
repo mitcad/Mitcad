@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -17,13 +18,17 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QMainWindow>
+#include <QPoint>
 #include <QPointF>
 #include <QPointer>
 #include <QRect>
+#include <QSize>
 #include <QString>
 #include <QStringList>
 
 #include <Bnd_Box.hxx>
+#include <gp.hxx>
+#include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
 
 #include "OcctViewer.hpp"
@@ -39,8 +44,10 @@
 #include "framework/CommandSession.hpp"
 #include "framework/DialogFolders.hpp"
 #include "framework/DocumentSession.hpp"
+#include "framework/GroupSeeThrough.hpp"
 #include "framework/ModelWorker.hpp"
 #include "framework/NoticePlaces.hpp"
+#include "framework/SurroundingReveals.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad_bridge/lib.h"
 #include "projects/ProjectPicker.hpp"
@@ -244,8 +251,10 @@ public:
   // mitcad/Mitcad#451, framework/DockState.hpp, MainWindowDocks.cpp);
   // nothing in the Floating layout or the AppKit frontend. Saved at quit
   // and when the last window closes (WindowManager), with the docks the
-  // Start page or the Render workspace hid kept as shown; logs "Dock state
-  // saved: ...".
+  // Start page or the Render workspace hid kept as shown, and beside it the
+  // same arrangement as Export Settings carries it (dockLayout/,
+  // mitcad#3258); logs "Dock state saved: ...". Not while an imported
+  // arrangement waits for the next start ("Dock state not saved: ...").
   void saveDockArrangement();
   // Once the window's docks exist, before it shows: the first window of a
   // start (`first`) takes the arrangement kept at the last quit, its
@@ -253,10 +262,18 @@ public:
   // connected screens; another window the arrangement of the window it
   // opens from (`from`), its floating docks docked. Logs "Dock state
   // restored: ..." (", <dock> docked: screen gone"), "Dock state ignored:
-  // ..." or "Dock state: none saved, ...".
+  // ..." or "Dock state: none saved, ...". After Import Settings brought
+  // the Docked panels' arrangement (mitcad#3258), the first window takes
+  // that one instead, once: "Dock state imported: ...".
   void restoreDockArrangement(bool first, MainWindow* from);
   // Restore Default Layout: the docks as the window made them, at once.
   void restoreDefaultDocks();
+  // Export Settings (mitcad#3258, framework/DockLayoutTransfer.hpp): the
+  // Docked panels' arrangement of this window as it is now kept for the
+  // file (dockLayout/). Nothing in the Floating layout (the file then
+  // carries the one kept at the last quit in the Docked layout) or while an
+  // imported one waits for the next start.
+  void keepDockLayoutForExport();
   // Settle the camera and refresh the active input's diagnostic pick places.
   // False only while the places cannot be read yet; true when they were
   // logged again or the ones logged last stand (no active pick input, or
@@ -503,6 +520,7 @@ public:
   // geometry's component (mitcad#960), and a feature that changes the
   // picked body activating its component (mitcad#1634; MainWindowActivate.cpp).
   void pickComing(const CommandDef& def, const InputDef& input, const SelectionItem& item) override;
+  QString originRefusal(const SelectionItem& item) const override; // mitcad#3322
   // The panel's Activate button for picks of several components
   // (mitcad#1634, browser/ActivateOnPick.hpp).
   QJsonObject activationOffer(const CommandSession& session) const override;
@@ -547,6 +565,8 @@ public:
   QString readOnlyReason() const override;
   // The live MCP document id, new with every design (mitcad#452).
   QString designId() const override { return m_mcpDocumentId; }
+  // Its file, for Edit Parameters' grouping per design (mitcad#3255).
+  QString designFile() const override { return m_filePath; }
   void showStatus(const QString& message, NoticeLevel level) override;
   // A message about a feature (mitcad#1042): its history row selects it.
   void showFeatureStatus(const QString& message, NoticeLevel level, const QString& feature) override;
@@ -992,6 +1012,11 @@ private:
   // dimension's value editor.
   void editShownDimension(const QString& sketch, const QString& dimension);
   void showDatums();
+  // Whether showDatums leaves out the planes' squares (mitcad#3315): a 2D
+  // sketch is edited and Preferences › Sketch's Hide planes while sketching
+  // is on. The origin planes and construction planes only; axes, points,
+  // coordinate systems and the light bulbs stay as they are.
+  bool sketchHidesPlanes() const;
   // The datums' pick places for UI tests (showDatums; again when the camera
   // comes to rest, when they changed).
   void logDatumPlaces();
@@ -1002,6 +1027,15 @@ private:
   QString m_loggedOriginState;
   // The last "Construction shown: …" line (showDatums, mitcad#1287).
   QString m_loggedConstruction;
+  // The last "Origin drawn: …" line (showDatums, mitcad#3322).
+  QString m_loggedOriginPlace;
+  // The occurrence the view draws and picks the origin's planes, axes and
+  // point at (mitcad#3322, browser/ComponentOrigin): the active component's
+  // first occurrence, where its sketches are shown; empty while the root
+  // is active. originPlace(): where it places the component's origin, the
+  // design's origin for none.
+  QString originOccurrence() const;
+  gp_Pnt originPlace() const;
   // Where the shown bodies are in the window, for UI tests (when changed).
   void logBodyPlaces();
   // Whether an instance of a body is shown while something is isolated.
@@ -1161,7 +1195,13 @@ private:
   // MainWindowActivate.cpp): another component's asks first whether to
   // activate that component (askToActivatePicked), then the sketch is made
   // on the same pick (createSketch).
-  void createSketchOnPick(SelectionItem item); // a copy: activating rebuilds the selection
+  // With `origin`, the sketch's origin chosen on its plane (mitcad#3204,
+  // sketch/SketchOrigin.hpp): a point's reference or "face_center". The
+  // item is a copy: activating rebuilds the selection.
+  void createSketchOnPick(SelectionItem item, const QJsonValue& origin = QJsonValue());
+  // Create Sketch at Face Center (mitcad#3204): a sketch on the selected
+  // planar face, its origin at the face's center.
+  void startSketchAtFaceCenter();
   // The question for a pick of Create Sketch or a Construct command: asked
   // when the item is geometry of a component other than the active one and
   // the preference asks (browser/ActivateQuestion.hpp), not while an
@@ -3244,6 +3284,12 @@ private:
   QHash<const void*, gp_Pnt> m_localCenters;
   QString m_loggedBodies;
   QString m_loggedBodyPlaces;
+  // What the places logged last were worked out for (mitcad#2997): the
+  // middles' change (counted), the camera's (OcctViewer::cameraChanges),
+  // the view's place in the window and its size. A frame that moved none
+  // of them (a sketch tool's preview) works out no places.
+  quint64 m_bodyCentersChanges = 0;
+  std::optional<std::tuple<quint64, quint64, QPoint, QSize>> m_bodyPlacesFor;
 
   // A component being dragged (mitcad#55).
   struct OccurrenceDragState {
@@ -3799,6 +3845,14 @@ private:
   Selection shownForInversion(SelectFilter kinds, bool asPicked) const;
   void toggleViewShow(const QString& kind);
   void syncViewShowChecks();
+  // The bodies' look while a 2D sketch is edited changed (mitcad#3236,
+  // SketchController::bodyLookChanged, Preferences › Sketch's Fade bodies):
+  // the bodies and their section caps shown again, a sketch command's
+  // panel told what is shown now, the actions' texts and checks kept.
+  void sketchBodyLookChanged();
+  // Hide/Show Bodies' text ("Hide Bodies" or "Show Bodies") and Fade
+  // Bodies' check as the sketch's choice is now.
+  void syncSketchBodyActions();
   // Whether the design's origin is drawn outside Create Sketch's plane
   // pick: View › Show › Origins and the Origin folder's light bulb both on
   // (mitcad#1642), as showDatums draws it.
@@ -4112,8 +4166,9 @@ private:
   // The side of the origin planes' squares in their shapes' units: device
   // pixels with Size Screen, millimetres with Size Model.
   double originDrawnSize() const;
-  // The same in millimetres of the model as the view shows it now.
-  double originModelSize() const;
+  // The same in millimetres of the model as the view shows it now, at the
+  // origin drawn at `at` (the active component's, mitcad#3322).
+  double originModelSize(const gp_Pnt& at = gp::Origin()) const;
   // The box the origin planes take as the view draws them now, in
   // millimetres: in the positive octant with Style Corner, about the
   // origin with Style Centered.
@@ -4200,6 +4255,9 @@ private:
   QStringList dockArrangementLeftOut() const;
   void captureDefaultDocks();
   void applyFollowedDockVisibility();
+  // The docks hidden only by the Start page, the Render workspace or a
+  // drawing: kept as shown (mitcad#3258 shares it with the export).
+  QStringList docksShownOutside() const;
   QByteArray m_defaultDockState;
   QHash<QString, Qt::DockWidgetArea> m_defaultDockAreas;
   // A kept arrangement was restored: the start-up widths of the Command and
@@ -4396,6 +4454,34 @@ private:
   // The Docked readout's text (`OpenGL: <renderer>`), empty before the 3D
   // view started; what Diagnostics shows.
   QString graphicsReadout() const;
+
+  // Show Surrounding Bodies in the 3D view's context menu (mitcad#3114,
+  // GitHub mitcad/Mitcad#989; MainWindowSurrounding.cpp, app/COMMANDS.md
+  // "Show Surrounding Bodies"): the toggle of the right-clicked body
+  // occurrence. On, it shows the bodies the design hides within 1 mm of it
+  // (the surrounding_bodies query); off, it hides again those no other
+  // toggle shows. The design's visibility is never changed: displayBodies
+  // draws a body a toggle shows. Logged "Surrounding bodies of F1.b0 in
+  // O1: shown 2" and "...: hidden again 2".
+  void addSurroundingToggle(QMenu& menu, QStringList& entries, const SelectionItem& picked);
+  void toggleSurroundingBodies(const PlacedBody& anchor);
+  SurroundingReveals m_surrounding;
+
+  // Undo and Redo from Edit Parameters (mitcad#3177, DocumentHost): the
+  // command's keys now, and the command run as its key runs it (trigger).
+  QList<QKeySequence> commandKeys(const QString& id) const override;
+  void runCommandByKey(const QString& id) override;
+
+  // Set All to Transparent in the Browser's context menus (mitcad#3286,
+  // GitHub mitcad/Mitcad#901; MainWindowGroupSeeThrough.cpp, app/COMMANDS.md
+  // "Set All to Transparent"): the groups drawn see-through for a while.
+  // The design's Transparent settings, appearances and visibility are never
+  // changed and nothing goes into Undo: displayBodies draws a body a group
+  // covers see-through. Logged "Set All to Transparent on: O1" and "...
+  // off: O1"; cleared with the document.
+  bool isGroupSeeThrough(const SeeThroughGroup& group) const override;
+  void setGroupSeeThrough(const SeeThroughGroup& group, bool on) override;
+  GroupSeeThrough m_seeThrough;
 };
 
 } // namespace mitcad

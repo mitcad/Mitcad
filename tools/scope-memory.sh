@@ -18,6 +18,9 @@
 #                       less the page cache (memory.stat's active_file and
 #                       inactive_file), sampled each second, as the test
 #                       runner measures a test (tools/testrun, sys/unix.rs)
+#         limit=        the cgroup's memory.max, bytes (absent when it has
+#                       none): a peak at it is the page cache filling the
+#                       scope, not what the work needed
 #       The cgroup is this process's own (/proc/self/cgroup), so run it as
 #       the command of `systemd-run --user --scope … --`: in the caller's
 #       own cgroup it would measure everything else there too.
@@ -31,7 +34,17 @@
 #   scope_memory_size BYTES       a size as the check prints it: 14.2G, 850M
 #   scope_memory_value OUT KEY    a value of OUT (empty when not there)
 #   scope_memory_summary OUT      "peak 14.2G, working set 9.8G" (what OUT
-#                                 has of the two; empty without either)
+#                                 has of the two; empty without either);
+#                                 "peak 24.0G (its limit), …" when the peak
+#                                 is within 1 % of the scope's limit
+#   scope_memory_cargo_units FILE...
+#                                 what a cargo build compiled, from its JSON
+#                                 messages (compiler-artifact): "built 96 of
+#                                 168 own units, 0 of 310 dependencies" (own:
+#                                 the workspace's path packages; the rest
+#                                 were fresh); empty without such messages.
+#                                 All built is a full rebuild, dependencies
+#                                 too a cold one.
 
 # A file that may be missing is read with `2> /dev/null < FILE`: redirections
 # apply from left to right, so with `< FILE 2> /dev/null` the shell reports
@@ -92,14 +105,42 @@ scope_memory_value() {
 }
 
 scope_memory_summary() {
-  local peak working parts=()
-  peak=$(scope_memory_size "$(scope_memory_value "$1" peak)")
+  local peak working limit bytes parts=()
+  bytes=$(scope_memory_value "$1" peak)
+  limit=$(scope_memory_value "$1" limit)
+  peak=$(scope_memory_size "$bytes")
   working=$(scope_memory_size "$(scope_memory_value "$1" working_set)")
+  # A peak at the limit (24.0G of a 24576M scope in most of the check's rows
+  # on 2.–3.12.2026) is the page cache the kernel let fill it.
+  if [ -n "$peak" ] && [[ $limit =~ ^[0-9]+$ ]] && [ "$limit" -gt 0 ] &&
+    [ "$((bytes / 1048576 * 100))" -ge "$((limit / 1048576 * 99))" ]; then
+    peak="$peak (its limit)"
+  fi
   [ -z "$peak" ] || parts+=("peak $peak")
   [ -z "$working" ] || parts+=("working set $working")
   local IFS=,
   local text="${parts[*]}"
   echo "${text//,/, }"
+}
+
+# scope_memory_cargo_units file...: what the cargo build whose JSON messages
+# the files hold compiled, own units and dependencies (missing files are
+# skipped). Each compiler-artifact message is one line; "fresh":true marks a
+# unit cargo found up to date, and the workspace's packages have path+file
+# package ids.
+scope_memory_cargo_units() {
+  local file artefacts="" total own fresh own_fresh
+  for file in "$@"; do
+    [ -s "$file" ] || continue
+    artefacts+=$(grep -h '"reason":"compiler-artifact"' "$file" 2> /dev/null)$'\n'
+  done
+  total=$(printf '%s' "$artefacts" | grep -c '"reason":"compiler-artifact"')
+  [ "${total:-0}" -gt 0 ] || return 0
+  own=$(printf '%s' "$artefacts" | grep -c '"package_id":"path+file:')
+  fresh=$(printf '%s' "$artefacts" | grep -c '"fresh":true')
+  own_fresh=$(printf '%s' "$artefacts" | grep '"package_id":"path+file:' | grep -c '"fresh":true')
+  echo "built $((own - own_fresh)) of $own own units," \
+    "$((total - own - fresh + own_fresh)) of $((total - own)) dependencies"
 }
 
 # scope_memory_now_us: the time in microseconds (whole seconds where the
@@ -114,7 +155,7 @@ scope_memory_now_us() {
 
 # scope_memory_run out command...: runs the command, writes OUT.
 scope_memory_run() {
-  local out=$1 dir start status tenths now peak="" working="" sampler=""
+  local out=$1 dir start status tenths now peak="" working="" limit="" sampler=""
   shift
   dir=$(scope_memory_cgroup)
   start=$(scope_memory_now_us)
@@ -148,12 +189,16 @@ scope_memory_run() {
     [ -n "$working" ] && [ "$working" -ge "$now" ] || working=$now
     read -r peak 2> /dev/null < "$dir/memory.peak" || peak=""
     [[ $peak =~ ^[0-9]+$ ]] || peak=""
+    # "max" (no limit) is no number and is left out.
+    read -r limit 2> /dev/null < "$dir/memory.max" || limit=""
+    [[ $limit =~ ^[0-9]+$ ]] || limit=""
   fi
   {
     echo "status=$status"
     echo "seconds=$((tenths / 10)).$((tenths % 10))"
     [ -z "$peak" ] || echo "peak=$peak"
     [ -z "$working" ] || echo "working_set=$working"
+    [ -z "$limit" ] || echo "limit=$limit"
   } > "$out"
   return "$status"
 }
@@ -180,6 +225,9 @@ scope_memory_self_test() {
   printf '%s\n' "anon 2000000000" "file 1073741824" "active_file 536870912" "inactive_file 536870912" \
     "shmem 0" > "$cg/memory.stat"
   echo 5368709120 > "$cg/memory.peak"
+  # No limit, as an unlimited cgroup says it (an earlier run's limit is
+  # overwritten here).
+  echo max > "$cg/memory.max"
   got=$(scope_memory_working_set "$cg")
   [ "$got" = 2147483648 ] || fail "working set: $got, not 2147483648"
   echo 100 > "$cg/memory.current"
@@ -198,6 +246,45 @@ scope_memory_self_test() {
     fail "seconds: $(scope_memory_value "$out" seconds)"
   got=$(scope_memory_summary "$out")
   [ "$got" = "peak 5.0G, working set 2.0G" ] || fail "summary: \"$got\""
+  [ -z "$(scope_memory_value "$out" limit)" ] || fail "limit of an unlimited cgroup: $(scope_memory_value "$out" limit)"
+
+  # A limit: written, and a peak at it (within 1 %) marked as the limit; one
+  # well below it is not.
+  echo 5368709120 > "$cg/memory.max"
+  SCOPE_MEMORY_CGROUP=$cg scope_memory_run "$out" true
+  [ "$(scope_memory_value "$out" limit)" = 5368709120 ] || fail "limit: $(scope_memory_value "$out" limit)"
+  got=$(scope_memory_summary "$out")
+  [ "$got" = "peak 5.0G (its limit), working set 2.0G" ] || fail "summary at the limit: \"$got\""
+  echo 5400000000 > "$cg/memory.max"
+  SCOPE_MEMORY_CGROUP=$cg scope_memory_run "$out" true
+  got=$(scope_memory_summary "$out")
+  [ "$got" = "peak 5.0G (its limit), working set 2.0G" ] || fail "summary within 1 % of the limit: \"$got\""
+  echo 10737418240 > "$cg/memory.max"
+  SCOPE_MEMORY_CGROUP=$cg scope_memory_run "$out" true
+  got=$(scope_memory_summary "$out")
+  [ "$got" = "peak 5.0G, working set 2.0G" ] || fail "summary below the limit: \"$got\""
+  echo max > "$cg/memory.max"
+
+  # What a cargo build compiled, from its JSON messages: own units (path
+  # packages) and dependencies, built or fresh; other messages, empty and
+  # missing files do not count.
+  local own='"package_id":"path+file:///w/core/model#mitcad-model@0.48.0"'
+  local dep='"package_id":"registry+https://github.com/rust-lang/crates.io-index#memchr@2.8.3"'
+  printf '%s\n' \
+    "{\"reason\":\"compiler-artifact\",$own,\"target\":{\"name\":\"mitcad_model\"},\"fresh\":false}" \
+    "{\"reason\":\"compiler-artifact\",$own,\"target\":{\"name\":\"mitcad_model\"},\"fresh\":true}" \
+    "{\"reason\":\"compiler-artifact\",$own,\"target\":{\"name\":\"api\"},\"fresh\":false}" \
+    "{\"reason\":\"compiler-artifact\",$dep,\"target\":{\"name\":\"memchr\"},\"fresh\":true}" \
+    "{\"reason\":\"build-script-executed\",$dep}" \
+    "{\"reason\":\"build-finished\",\"success\":true}" > "$dir/debug.json"
+  printf '%s\n' "{\"reason\":\"compiler-artifact\",$dep,\"target\":{\"name\":\"memchr\"},\"fresh\":false}" \
+    > "$dir/release.json"
+  : > "$dir/empty.json"
+  got=$(scope_memory_cargo_units "$dir/debug.json" "$dir/release.json" "$dir/empty.json" "$dir/missing.json")
+  [ "$got" = "built 2 of 3 own units, 1 of 2 dependencies" ] || fail "cargo units: \"$got\""
+  got=$(scope_memory_cargo_units "$dir/empty.json" "$dir/missing.json")
+  [ -z "$got" ] || fail "cargo units without messages: \"$got\""
+
   SCOPE_MEMORY_CGROUP=$cg scope_memory_run "$out" bash -c 'exit 3'
   got=$?
   [ "$got" = 3 ] || fail "the command's status not passed on: $got"
@@ -232,7 +319,8 @@ scope_memory_self_test() {
   check="$(dirname "${BASH_SOURCE[0]}")/check-all.sh"
   for want in 'source "\$(PIPE|ROOT)/tools/scope-memory\.sh"' \
     'bash "\$(PIPE|ROOT)/tools/scope-memory\.sh" "\$memory"' \
-    'scope_memory_summary "\$memory"' 'record "  cargo-tests build: '; do
+    'scope_memory_summary "\$memory"' 'scope_memory_cargo_units "\$CARGO_MESSAGES/debug\.json"' \
+    'record "  cargo-tests build: '; do
     grep -qE -e "$want" "$check" || fail "check-all.sh does not use $want"
   done
 

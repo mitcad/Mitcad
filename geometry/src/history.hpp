@@ -141,6 +141,14 @@ public:
   void set_valid(bool valid) { m_valid = valid; }
   // The whole result with its names.
   ShapePtr shape() const;
+  // The same with the edge and vertex names `derived` (Shape::derived_names
+  // of a shape of the same structure and the same face names, which then
+  // need not be worked out again); worked out where they do not fit.
+  ShapePtr shape(Shape::DerivedNames derived) const;
+  // Whether the result's faces hold the names of `input`'s faces, face by
+  // face in their order: for a result of the same structure (a body moved
+  // by a location).
+  bool same_face_names(const Shape& input) const;
   // The same with its faces' names only: no names worked out for its edges
   // and vertices, which measures each of them where faces share names. For
   // a result that only goes on into another operation reading its faces'

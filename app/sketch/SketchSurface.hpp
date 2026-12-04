@@ -78,6 +78,12 @@ public:
   // The longest piece of a sketch line the view draws straight: what turns
   // about a twentieth of a radian on the face (at least 0.05 mm).
   double step() const;
+  // The sketch points one turn about the axis before and after `p` that
+  // go to the same point of the face (a cylinder's 2 pi r along x, a
+  // cone's development turned about its apex): where a curve that goes
+  // once around the face, such as the development of an end circle,
+  // lies under the pointer past the turn it was laid on (mitcad#3324).
+  std::vector<V2> turns(const V2& p) const;
   // "cylinder, radius 20.000 mm" or "cone, radius 12.000 mm, half angle
   // 30.000 deg" (", inside" for a bore's wall), for logs and UI tests.
   QString describe() const;

@@ -538,10 +538,20 @@ int ReadableFieldBox::formSpacing() const {
   return m_form != nullptr ? std::max(0, m_form->horizontalSpacing()) : 0;
 }
 
+void ReadableFieldBox::setBeside(QWidget* widget, int spacing) {
+  m_beside = widget;
+  m_besideSpacing = std::max(0, spacing);
+  updateGeometry();
+}
+
 QSize ReadableFieldBox::minimumSizeHint() const {
   QSize size = QWidget::minimumSizeHint();
   if (const int readable = readableWidth(); readable > 0) {
-    size.setWidth(std::max(size.width(), readable + formSpacing()));
+    int beside = 0;
+    if (m_beside != nullptr && !m_beside->isHidden()) {
+      beside = std::max(m_beside->minimumSize().width(), m_beside->sizeHint().width()) + m_besideSpacing;
+    }
+    size.setWidth(std::max(size.width(), readable + beside + formSpacing()));
   }
   return size;
 }

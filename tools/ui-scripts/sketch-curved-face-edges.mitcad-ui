@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: MIT
+# The face's own edges in sketches on curved faces (mitcad#3324) on
+# sketch-curved-face-edges.json: three quarters of a cylinder of radius 20
+# (F2.b0) and of a cone's frustum (F4.b0), each with a sketch on its side
+# (Sketch3 F5, Sketch4 F6) holding free points:
+#   1. Sketch3: its point p1 and the cylinder's top arc selected, then
+#      Coincident: the arc projected (linked) and the point held on it, in
+#      one undo step (undo and redo).
+#   2. Coincident first, then picks in the tool: p2 and the straight edge
+#      along the face at 0 degrees: projected, the point on it.
+#   3. p3 and the top arc again: its projection is used, nothing projected
+#      again.
+#   4. Sketch4 on the cone: p1 and the top arc selected, then Coincident;
+#      then in the tool p2 and the straight edge along the cone.
+#   5. Saved: the wrapper checks the saved design with mitcad-cli
+#      (sketch-curved-face-edges-check.json: the points stay on the edges
+#      when the radius and the length change).
+# Run by tools/ui-sketch-curved-face-edges-test.sh (Linux) and
+# tools/ui-macos-sketch-curved-face-edges-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Sketch3 on the cylinder's side: preselection.
+mark
+dblclick-logged '^Timeline Sketch3 at '
+wait-log '^Editing sketch F5 \(Sketch3\)' 30
+wait-log '^Sketch Sketch3 lies on its face in its developed coordinates [(]cylinder, radius 20[.]000 mm[)]$'
+wait-log '^Sketch view '
+wait-idle
+expect-log '^Sketch Sketch3: 0 linked projection[(]s[)]'
+mark
+sketch-click -2 34
+wait-log '^Selected: 1 sketch point [[]sketch point p1 of F5[]]$'
+mark
+sketch-click 3 40 left ctrl
+wait-log '^Selected: .*sketch point p1 of F5; edge E[{]F2:side[(]c2[[]c1,c3[]][)][|]F2:side[(]c3[[]c2,c4[]][)][}] of F2[.]b0[]]$'
+mark
+key shift+c
+wait-log '^Projected the body edge E[{]F2:side[(]c2[[]c1,c3[]][)][|]F2:side[(]c3[[]c2,c4[]][)][}] of F2[.]b0: c'
+wait-log '^Added constraint coincident k'
+wait-log '^Sketch Sketch3: 1 linked projection[(]s[)]'
+expect-no-log 'does not take the selection'
+expect-no-log 'not added'
+wait-idle
+mark
+command edit.undo
+wait-log '^Undo: Add Constraint to Sketch3'
+wait-log '^Sketch Sketch3: 0 linked projection[(]s[)]'
+wait-idle
+mark
+command edit.redo
+wait-log '^Redo: Add Constraint to Sketch3'
+wait-log '^Sketch Sketch3: 1 linked projection[(]s[)]'
+wait-idle
+
+# 2. Coincident first: p2 and the straight edge along the face.
+mark
+key shift+c
+wait-log '^Sketch tool Coincident'
+sketch-click -3 20
+sketch-click -6.98 14
+wait-log '^Coincident picked the body edge E[{]F2:side[(]c2[[]c1,c3[]][)][|]F2:start[(][^ ]* of F2[.]b0 [(]body:'
+wait-log '^Projected the body edge E[{]F2:side[(]c2[[]c1,c3[]][)][|]F2:start[(]'
+wait-log '^Added constraint coincident k'
+wait-log '^Sketch Sketch3: 2 linked projection[(]s[)]'
+expect-no-log 'not added'
+wait-idle
+
+# 3. p3 and the top arc again: its projection.
+mark
+sketch-click 6 33
+sketch-click 10 40
+wait-log '^Added constraint coincident k'
+wait-idle
+expect-no-log '^Projected the body'
+expect-no-log '^Sketch Sketch3: 3 linked projection'
+key Escape
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. Sketch4 on the cone's side.
+mark
+dblclick-logged '^Timeline Sketch4 at '
+wait-log '^Editing sketch F6 \(Sketch4\)' 30
+wait-log '^Sketch Sketch4 lies on its face in its developed coordinates [(]cone, radius 20[.]000 mm, half angle 18[.]435 deg[)]$'
+wait-log '^Sketch view '
+wait-idle
+mark
+sketch-click -2 26
+wait-log '^Selected: 1 sketch point [[]sketch point p1 of F6[]]$'
+mark
+sketch-click 2 31.69 left ctrl
+wait-log '^Selected: .*sketch point p1 of F6; edge E[{]F4:side[(]c4[[]c1,c7[]][)][|]F4:side[(]c7[[]c4,c10[]][)][}] of F4[.]b0[]]$'
+mark
+key shift+c
+wait-log '^Projected the body edge E[{]F4:side[(]c4[[]c1,c7[]][)][|]F4:side[(]c7[[]c4,c10[]][)][}] of F4[.]b0: c'
+wait-log '^Added constraint coincident k'
+wait-log '^Sketch Sketch4: 1 linked projection[(]s[)]'
+expect-no-log 'does not take the selection'
+wait-idle
+mark
+key shift+c
+wait-log '^Sketch tool Coincident'
+sketch-click -3 12
+sketch-click -5.68 12
+wait-log '^Coincident picked the body edge E[{]F4:side[(]c4[[]c1,c7[]][)][|]F4:start[(][^ ]* of F4[.]b0 [(]body:'
+wait-log '^Added constraint coincident k'
+wait-log '^Sketch Sketch4: 2 linked projection[(]s[)]'
+expect-no-log 'not added'
+key Escape
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 5. Saved for the check.
+mark
+command file.save
+wait-log '^Saved '
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

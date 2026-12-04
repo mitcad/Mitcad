@@ -23,3 +23,6 @@ mod sketch_curved_face_1768_tests;
 mod sketch_move_text_1911_tests;
 // Explode Text and texts in a sketch's DXF export (mitcad#2163).
 mod sketch_explode_text_2163_tests;
+// The face's own edges and vertices in a sketch on a cylindrical or conical
+// face, as its plane geometry (mitcad#3324).
+mod sketch_curved_face_edges_3324_tests;

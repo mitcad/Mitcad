@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# A sheet moved by dragging its tab (mitcad#3187, GitHub #1112) on
+# drawing-sheet-move.json: Drawing1 with Sheet1 (view 1), Sheet2 (view 2)
+# and Sheet3 (view 3). Run in the Docked layout and in the Floating one.
+#   1. The last tab dragged onto the first: Sheet3 moves first with its
+#      view, stays shown at its new place; its tab, the canvas and the
+#      Drawings card's sheet shown agree.
+#   2. A click on another tab still shows that tab's sheet.
+#   3. That tab dragged onto the last: its sheet moves later.
+#   4. Undo puts each move back, one step each; Redo moves it again.
+# Run by tools/ui-drawing-sheet-move-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 3'
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2 [|] Sheet3; current 1 Sheet1; canvas Sheet1, views 1$'
+wait-log '^Drawing Sheet tab 3 at '
+wait-log '^Drawings card: Drawing1 [(]open, sheet 1 of 3[)]$'
+wait-idle
+
+# 1. The last sheet's tab dragged in front of the others.
+mark
+drag-logged '^Drawing Sheet tab 3 at ' '^Drawing Sheet tab 1 at '
+wait-log '^Drawing sheet tab pressed: 3$'
+wait-log '^Drawing command: (?=.*"cmd":"move_drawing_sheet")(?=.*"drawing":"D1")(?=.*"sheet":2[,}])(?=.*"to":0[,}])'
+wait-log '^Drawing sheet 3 moved to 1, sheet 1 shown$'
+wait-log '^Drawing sheet tabs: Sheet3 [|] Sheet1 [|] Sheet2; current 1 Sheet3; canvas Sheet3, views 3$'
+wait-log '^Drawings card: Drawing1 [(]open, sheet 1 of 3[)]$'
+wait-log '^Drawings card sheet 1: .*Base View 3$'
+wait-idle
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing sheet tabs: .*canvas Sheet[12],'
+
+# 2. A plain click on a tab shows its sheet, nothing moves.
+mark
+click-logged '^Drawing Sheet tab 2 at '
+wait-log '^Drawing sheet 2 shown$'
+wait-log '^Drawing sheet tabs: Sheet3 [|] Sheet1 [|] Sheet2; current 2 Sheet1; canvas Sheet1, views 1$'
+wait-log '^Drawings card sheet 2: .*Base View 1$'
+wait-idle
+expect-no-log '^Drawing command: .*"cmd":"move_drawing_sheet"'
+
+# 3. That sheet's tab dragged after the last one.
+mark
+drag-logged '^Drawing Sheet tab 2 at ' '^Drawing Sheet tab 3 at '
+wait-log '^Drawing command: (?=.*"cmd":"move_drawing_sheet")(?=.*"sheet":1[,}])(?=.*"to":2[,}])'
+wait-log '^Drawing sheet 2 moved to 3, sheet 3 shown$'
+wait-log '^Drawing sheet tabs: Sheet3 [|] Sheet2 [|] Sheet1; current 3 Sheet1; canvas Sheet1, views 1$'
+wait-log '^Drawings card: Drawing1 [(]open, sheet 3 of 3[)]$'
+wait-log '^Drawings card sheet 3: .*Base View 1$'
+wait-idle
+expect-no-log '^Drawing command refused'
+
+# 4. Undo, one move at a time; Redo moves it again.
+mark
+key ctrl+z
+wait-log '^Drawing sheet tabs: Sheet3 [|] Sheet1 [|] Sheet2; current 3 Sheet2; canvas Sheet2, views 2$'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawing sheet tabs: Sheet1 [|] Sheet2 [|] Sheet3; current 3 Sheet3; canvas Sheet3, views 3$'
+wait-idle
+mark
+key ctrl+y
+wait-log '^Drawing sheet tabs: Sheet3 [|] Sheet1 [|] Sheet2; current 3 Sheet2; canvas Sheet2, views 2$'
+wait-idle
+key Escape
+expect-never 'TestDriver: FAIL'

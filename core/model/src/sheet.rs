@@ -24,6 +24,8 @@ pub(crate) mod body_copy;
 // The derived whole-body Flat Pattern (mitcad#208).
 pub mod bend_table;
 pub mod flat;
+// The order a press brake makes the bends in (mitcad#3124).
+pub mod bend_order;
 // Its DXF drawing and picks resolved to semantic references (mitcad#210).
 pub mod flat_dxf;
 pub mod pick;
@@ -34,6 +36,10 @@ pub mod process;
 pub use mitcad_model_base::sheet_charts::*;
 // Beads: ribs pressed into a panel along sketch lines (mitcad#2645).
 pub mod bead;
+// Punch: library forms placed at points of a panel (mitcad#3121).
+pub mod punch;
+// Bend tables and unfold equations as allowance methods (mitcad#3122).
+pub mod allowance_table;
 
 pub const TOLERANCE: f64 = 1.0e-7;
 pub const ALGORITHM_VERSION: u32 = 2;
@@ -121,13 +127,18 @@ pub enum SheetOverlayKind {
     /// less the volume it added when it was made; a rebuild that changes
     /// another volume (a later cut or material in its way) is refused.
     Bead(bead::SheetBead),
+    /// A punch (mitcad#3121): library forms at points of one flat panel,
+    /// in the panel's chart, made again wherever the panel lies. The sheet
+    /// keeps its developed form: the Flat Pattern draws the forms on their
+    /// own layer. `removed` as a bead's.
+    Punch(punch::SheetPunch),
 }
 
 impl SheetOverlayKind {
-    /// Whether the sheet keeps its developed form with it: a bead lies in
-    /// its panel's chart and is drawn on the Flat Pattern.
+    /// Whether the sheet keeps its developed form with it: a bead or a
+    /// punch lies in its panel's chart and is drawn on the Flat Pattern.
     pub fn develops(&self) -> bool {
-        matches!(self, SheetOverlayKind::Bead(_))
+        matches!(self, SheetOverlayKind::Bead(_) | SheetOverlayKind::Punch(_))
     }
 }
 
@@ -273,7 +284,7 @@ impl SheetState {
                     *placement = transform.after(placement);
                 }
                 // In its panel's chart, which moves with the charts.
-                SheetOverlayKind::Bead(_) => {}
+                SheetOverlayKind::Bead(_) | SheetOverlayKind::Punch(_) => {}
             }
         }
         next
@@ -324,9 +335,9 @@ impl SheetState {
                  sheet's faces, which cannot be flattened; only corners through the thickness \
                  unfold"
             ),
-            // A bead is never found above.
+            // A bead or a punch is never found above.
             (SheetOverlayKind::Change { .. }, EdgeChange::Other)
-            | (SheetOverlayKind::Bead(_), _) => format!(
+            | (SheetOverlayKind::Bead(_) | SheetOverlayKind::Punch(_), _) => format!(
                 "{what} needs the sheet's developed form, but {feature} repeats a fillet or \
                  chamfer on edges of the sheet's faces, which cannot be flattened; only corners \
                  through the thickness unfold"
@@ -340,7 +351,9 @@ impl SheetState {
                 "{what} needs the sheet's developed form, which {} does not have (a straight cut through a bend or an inclined panel)",
                 o.feature
             ),
-            SheetOverlayKind::Change { .. } | SheetOverlayKind::Bead(_) => {
+            SheetOverlayKind::Change { .. }
+            | SheetOverlayKind::Bead(_)
+            | SheetOverlayKind::Punch(_) => {
                 format!("{shown} (the overlay of {})", o.feature)
             }
         };
@@ -733,22 +746,40 @@ pub(crate) fn complete_changes<K: crate::kernel::Kernel>(
             && !output.sheets.contains_key(body)
             && let Some(source) = source
         {
-            let mut state = source.value.clone();
-            state.body = *body;
-            state.panels.clear();
-            state.charts.clear();
-            state.bends.clear();
-            state.joins.clear();
-            state.opened.clear();
-            state.lineage.clear();
-            state.overlays.clear();
-            state.invalidated = Some(SheetDiagnostic {
-                feature: ctx.uid,
-                message: "a generic copy or split has no sheet-domain adapter".into(),
-            });
+            let state = invalid_copy(
+                &source.value,
+                *body,
+                ctx.uid,
+                "a generic copy or split has no sheet-domain adapter",
+            );
             output.sheets.insert(*body, SheetChange::Set(state));
         }
     }
+}
+
+/// The sheet of `source` as the no longer valid sheet of the new body
+/// `body` the feature `feature` made of it, with the reason `message`: its
+/// rules kept, its material gone.
+pub(crate) fn invalid_copy(
+    source: &SheetState,
+    body: BodyUid,
+    feature: FeatureUid,
+    message: &str,
+) -> SheetState {
+    let mut state = source.clone();
+    state.body = body;
+    state.panels.clear();
+    state.charts.clear();
+    state.bends.clear();
+    state.joins.clear();
+    state.opened.clear();
+    state.lineage.clear();
+    state.overlays.clear();
+    state.invalidated = Some(SheetDiagnostic {
+        feature,
+        message: message.into(),
+    });
+    state
 }
 
 /// Declares intended mutation targets before resolving parameters or calling
@@ -885,8 +916,9 @@ pub(crate) fn footprint<K: crate::kernel::Kernel>(
             bodies.extend(&d.bodies);
             None
         }
-        F::Combine(d) => {
-            bodies.push(d.target);
+        // A cut across components (mitcad#3176) by its scope, below.
+        F::Combine(d) if d.active_cut_scope().is_none() => {
+            bodies.extend(d.target);
             None
         }
         F::Thread(d) if d.modeled => {
@@ -1013,6 +1045,35 @@ pub(crate) fn footprint<K: crate::kernel::Kernel>(
         // A bead pressed into a sheet (mitcad#2645).
         F::SheetBead(d) => {
             bodies.push(d.body);
+            None
+        }
+        // An edge of a sheet extended (mitcad#3117).
+        F::SheetExtend(d) => {
+            bodies.push(d.body);
+            None
+        }
+        // Library forms punched into a sheet (mitcad#3121).
+        F::SheetPunch(d) => {
+            bodies.push(d.body);
+            None
+        }
+        // A contour flange on an edge of a sheet (mitcad#3127).
+        F::SheetContourFlange(d) => {
+            bodies.push(d.body);
+            None
+        }
+        // Corner Seam and Rip (mitcad#3123).
+        F::SheetCornerSeam(d) => {
+            bodies.push(d.body);
+            None
+        }
+        F::SheetRip(d) => {
+            bodies.push(d.body);
+            None
+        }
+        // A contour roll joined to a sheet (mitcad#3216).
+        F::SheetContourRoll(d) => {
+            bodies.extend(d.body);
             None
         }
         _ => None,

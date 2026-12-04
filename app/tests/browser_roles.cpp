@@ -304,6 +304,13 @@ void isolationEyeTests() {
   CHECK(DocumentSnapshot::isolationReaches(snapshot.isolation, QStringLiteral("O1")));
   CHECK(!DocumentSnapshot::isolationReaches(snapshot.isolation, QStringLiteral("O2")));
   CHECK(DocumentSnapshot::isolationShows(Selection(), QStringLiteral("F1.b0"), QString()));
+  // The isolated marker (mitcad#3243): the occurrence isolated itself only,
+  // by its path; not one inside it, beside it or the root.
+  CHECK(DocumentSnapshot::isolationTargets(snapshot.isolation, QStringLiteral("O1")));
+  CHECK(!DocumentSnapshot::isolationTargets(snapshot.isolation, QStringLiteral("O1/O2")));
+  CHECK(!DocumentSnapshot::isolationTargets(snapshot.isolation, QStringLiteral("O10")));
+  CHECK(!DocumentSnapshot::isolationTargets(snapshot.isolation, QString()));
+  CHECK(!DocumentSnapshot::isolationTargets(Selection(), QStringLiteral("O1")));
 
   {
     BrowserPanel panel;
@@ -327,6 +334,9 @@ void isolationEyeTests() {
         CHECK(row.node.isolatedOut);
         CHECK(row.node.visible);
         CHECK(!row.eyeOn);
+        CHECK(!row.node.isolatedTarget);
+      } else if (row.node.name == QStringLiteral("Bracket:1")) {
+        CHECK(row.node.isolatedTarget); // mitcad#3243
       } else if (row.node.name == QStringLiteral("Block")) {
         CHECK(!row.node.isolatedOut);
         CHECK(row.eyeOn);
@@ -363,6 +373,12 @@ void isolationEyeTests() {
       CHECK(look(tree, rowNamed(tree, QStringLiteral("Bracket:1"))).bulb == QStringLiteral("eye"));
       CHECK(look(tree, rowNamed(tree, QStringLiteral("Block"))).bulb == QStringLiteral("eye"));
       CHECK(look(tree, rowNamed(tree, QStringLiteral("Glass"))).bulb == QStringLiteral("eye-isolated"));
+    }
+    // Shown through the body isolated in it: no marker (mitcad#3243).
+    for (const BrowserPanel::PresentationRow& row : panel.presentationRows()) {
+      if (row.node.name == QStringLiteral("Bracket:1")) {
+        CHECK(!row.node.isolatedTarget);
+      }
     }
   }
 }

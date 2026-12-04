@@ -152,7 +152,7 @@ void OcctViewer::showOrbitMarker(const std::optional<gp_Pnt>& at) {
     const TopoDS_Vertex vertex = BRepBuilderAPI_MakeVertex(*at).Vertex();
     m_orbitMarker = new AIS_Shape(vertex);
     // A small ball in the handles' orange (ColorRole::Handle), apart from
-    // the selection's and the hover's blues, the same size on the screen
+    // the selection's blue and the hover's color, the same size on the screen
     // at any zoom.
     const QColor handle = viewColor(ColorRole::Handle, m_backgroundDark);
     const Quantity_Color orange(handle.redF(), handle.greenF(), handle.blueF(), Quantity_TOC_sRGB);

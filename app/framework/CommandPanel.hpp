@@ -39,7 +39,14 @@ class CutTargetsPanel;
 class ListLineLayout;
 class NoteRow;
 class PickHoverWatch;
+class PreferenceLinkButton;
 class ResultRows;
+
+// A window action's property (mitcad#3236): its keys run it also while a
+// value field the panel gave the keyboard by itself has it, until the field
+// is typed into, clicked or left (Hide/Show Bodies' V over a sketch
+// command's panel). Other fields take the keys as letters.
+inline constexpr char kPassesUntouchedFields[] = "mitcadPassesUntouchedFields";
 
 // The panel of a feature command, generated from its inputs: a title, one
 // row per input, a message line and OK and Cancel. It shows the state;
@@ -207,6 +214,9 @@ private:
     // A choice shown as icon buttons (InputDef::choiceIcons), by option.
     QHash<QString, QToolButton*> choiceButtons;
     QAbstractButton* check = nullptr;
+    // The settings button after the field (mitcad#3246,
+    // framework/PreferenceLinks.hpp preferenceLinkOf).
+    PreferenceLinkButton* preference = nullptr;
     CutTargetsPanel* targets = nullptr;
     // A list: its rows' frames and the button that adds one.
     QVBoxLayout* rowsLayout = nullptr;

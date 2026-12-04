@@ -44,7 +44,6 @@
 #include "framework/TestSync.hpp"
 #include "framework/Theme.hpp"
 #include "framework/UiSizes.hpp"
-#include "report/ReportCenter.hpp"
 
 #include "../platform/MacDialogs.hpp"
 
@@ -558,7 +557,6 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
       m_cloud(std::move(cloud)) {
   const bool region = start == FeedbackStart::Region;
   setObjectName(QStringLiteral("feedbackDialog"));
-  setWindowTitle(tr("Send Feedback"));
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(20, 16, 20, 16);
   layout->setSpacing(16);
@@ -575,7 +573,9 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
   title->setObjectName(QStringLiteral("feedbackTitle"));
   setFontOf(title, 1.15, true);
   titles->addWidget(title);
-  m_subtitle = dimLabel(tr("You see everything the report holds before anything is sent."), 0.92, this);
+  // Its text, the window's title and the other texts that follow the route
+  // are showAudience's.
+  m_subtitle = dimLabel(QString(), 0.92, this);
   m_subtitle->setObjectName(QStringLiteral("feedbackSubtitle"));
   titles->addWidget(m_subtitle);
   header->addLayout(titles, 1);
@@ -678,8 +678,6 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
   auto* contactLabel = new QLabel(tr("C&ontact:"), this);
   m_contact = new QLineEdit(this);
   m_contact->setObjectName(QStringLiteral("feedbackContact"));
-  m_contact->setPlaceholderText(tr("Optional; the report is public"));
-  m_contact->setToolTip(tr("An e-mail address or name for questions about the report; the report is public"));
   contactLabel->setBuddy(m_contact);
   contactRow->addWidget(contactLabel);
   contactRow->addWidget(m_contact, 1);
@@ -701,33 +699,28 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
   tiles->setHorizontalSpacing(8);
   tiles->setVerticalSpacing(8);
   m_diagnostics = new ChoiceTile(ChoiceTile::Kind::Toggle, QStringLiteral("attach-diagnostics"), tr("&Diagnostics"),
-                                 tr("Version, system, graphics"), this);
+                                 QString(), this);
   m_diagnostics->setObjectName(QStringLiteral("feedbackDiagnostics"));
   m_diagnostics->setToolTip(tr("MitCad's version, the system and the graphics"));
   m_diagnostics->setChecked(true);
-  m_screenshot = new ChoiceTile(ChoiceTile::Kind::Toggle, QStringLiteral("attach-screenshot"), tr("S&creenshot"),
-                                region ? tr("The region; drag on it to crop") : tr("Drag on it to crop"), this);
+  m_screenshot =
+      new ChoiceTile(ChoiceTile::Kind::Toggle, QStringLiteral("attach-screenshot"), tr("S&creenshot"), QString(), this);
   m_screenshot->setObjectName(QStringLiteral("feedbackScreenshot"));
   m_screenshot->setToolTip(region ? tr("A screenshot of the region you dragged over; drag over the part to keep")
                                   : tr("A screenshot of the window; drag over the part to keep"));
   m_screenshot->setEnabled(!screenshot.isNull());
   // Include the design (mitcad#1795): off, offered while a design is open.
-  m_design = new ChoiceTile(ChoiceTile::Kind::Toggle, QStringLiteral("attach-design"), tr("The desi&gn"),
-                            tr("A zip with its linked files"), this);
+  m_design =
+      new ChoiceTile(ChoiceTile::Kind::Toggle, QStringLiteral("attach-design"), tr("The desi&gn"), QString(), this);
   m_design->setObjectName(QStringLiteral("feedbackDesign"));
   m_design->setEnabled(designOpen);
-  m_design->setToolTip(designOpen ? tr("A zip of the design, the files it refers to, the report and the "
-                                       "screenshot, to attach or e-mail")
-                                  : tr("Open a design to include it"));
   connect(m_design, &QAbstractButton::toggled, this, [](bool on) {
     qInfo().noquote() << QStringLiteral("Feedback design %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
   });
   // Include the logs (mitcad#1896): off; this session's log and the
   // previous session's, files on this computer until the user attaches them.
-  m_logs = new ChoiceTile(ChoiceTile::Kind::Toggle, QStringLiteral("attach-logs"), tr("&Logs"),
-                          tr("This session and the last"), this);
+  m_logs = new ChoiceTile(ChoiceTile::Kind::Toggle, QStringLiteral("attach-logs"), tr("&Logs"), QString(), this);
   m_logs->setObjectName(QStringLiteral("feedbackLogs"));
-  m_logs->setToolTip(tr("MitCad's log files, to attach to the issue; they may contain file and design names"));
   connect(m_logs, &QAbstractButton::toggled, this, [](bool on) {
     qInfo().noquote() << QStringLiteral("Feedback logs %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
   });
@@ -766,7 +759,7 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
   addFiles->setIconSize(uiIconSize(16, 16));
   addFiles->setAutoDefault(false);
   addFiles->setToolTip(tr("Attach other files that show the problem: an exported model, a picture"));
-  connect(addFiles, &QPushButton::clicked, this, &FeedbackDialog::addFiles);
+  connect(addFiles, &QPushButton::clicked, this, &FeedbackDialog::pickFiles);
   filesLayout->addWidget(addFiles, 0, Qt::AlignTop);
   m_filesBox = new QWidget(m_filesRow);
   m_filesBox->setObjectName(QStringLiteral("feedbackFiles"));
@@ -804,6 +797,7 @@ FeedbackDialog::FeedbackDialog(const QImage& screenshot, bool designOpen,
   // files; signed out (or the cloud off, mitcad#2322), Sign In… and Send
   // Without an Account (mitcad-cloud#36) in the strip beside the tracker's
   // path.
+  showAudience();
   if (!m_cloud.account.isEmpty()) {
     setUpCloud(m_cloud.account);
     qInfo().noquote() << QStringLiteral("Feedback: to MitCad Cloud as %1").arg(m_cloud.account);
@@ -959,38 +953,30 @@ QJsonObject FeedbackDialog::refine(const QJsonObject& arguments, QString* error)
 }
 
 void FeedbackDialog::setUpCloud(const QString& account) {
+  // Another identity than the form's (mitcad#3295): what was asked for the
+  // one before (the kinds open to it, the similar reports) is asked again.
+  const bool another = !m_toCloud || account != m_whom;
   m_toCloud = true;
   m_whom = account;
-  setWindowTitle(tr("Send Feedback to MitCad Cloud"));
-  m_subtitle->setText(tr("You choose who sees each part, and see everything before it is sent."));
-  m_contact->setPlaceholderText(tr("Optional; only MitCad's team sees it"));
-  m_contact->setToolTip(tr("An e-mail address or name for questions about the report; only MitCad's team sees it"));
-  m_design->setLine(tr("Private: only MitCad's team"));
-  m_design->setToolTip(m_designOpen ? tr("A zip of the design and the files it refers to, private unless you "
-                                         "choose otherwise")
-                                    : tr("Open a design to include it"));
-  m_logs->setToolTip(tr("MitCad's log files; they may name files and designs, so they are private unless you "
-                        "choose otherwise"));
-  // More to show: the kinds in one row each, the toggles without their
-  // lines but the design's, which says who sees it. A kind's line becomes
-  // its tooltip.
-  for (ChoiceTile* tile : std::as_const(m_kindTiles)) {
-    tile->setToolTip(tile->line());
-    tile->setCompact(true);
+  if (account.isEmpty() || account != m_kindsAccount) {
+    // Every kind open until the service says otherwise for this account.
+    for (ChoiceTile* tile : std::as_const(m_kindTiles)) {
+      tile->setEnabled(true);
+    }
   }
-  // The kinds open to the user now (mitcad#2725): asked once, with an
-  // account only (without one nothing is asked before the first Send).
-  if (m_cloud.reportKinds && !account.isEmpty() && !m_kindsAsked) {
-    m_kindsAsked = true;
+  showAudience();
+  // The kinds open to the user now (mitcad#2725): asked once per account,
+  // with an account only (without one nothing is asked before the first
+  // Send).
+  if (m_cloud.reportKinds && !account.isEmpty() && account != m_kindsAccount) {
+    m_kindsAccount = account;
     QPointer<FeedbackDialog> self(this);
-    m_cloud.reportKinds([self](const QJsonObject& open) {
-      if (!self.isNull()) {
+    m_cloud.reportKinds([self, account](const QJsonObject& open) {
+      // Only the answer for the account the form still sends as.
+      if (!self.isNull() && self->m_whom == account) {
         self->showKinds(open);
       }
     });
-  }
-  for (ChoiceTile* tile : {m_diagnostics, m_screenshot, m_logs}) {
-    tile->setLine(QString());
   }
   m_filesRow->setVisible(true);
   showFiles();
@@ -1003,8 +989,117 @@ void FeedbackDialog::setUpCloud(const QString& account) {
     connect(m_similarTimer, &QTimer::timeout, this, &FeedbackDialog::findSimilar);
     connect(m_summary, &QLineEdit::textChanged, m_similarTimer, qOverload<>(&QTimer::start));
   }
+  if (another && m_similarTimer != nullptr) {
+    // The summary typed before: its similar reports as this identity sees
+    // them.
+    if (!m_similar->isHidden()) {
+      showSimilar(QJsonArray());
+    }
+    m_similarAsked.clear();
+    if (!m_summary->text().trimmed().isEmpty()) {
+      m_similarTimer->start();
+    }
+  }
   showRoute();
   fitHeight(this);
+}
+
+void FeedbackDialog::setUpTracker() {
+  m_toCloud = false;
+  m_whom.clear();
+  m_kindsAccount.clear();
+  showAudience();
+  // The files added stay in the draft, hidden, and go with it only to
+  // MitCad Cloud (feedback()).
+  m_filesRow->setVisible(false);
+  if (m_similarTimer != nullptr) {
+    m_similarTimer->stop();
+  }
+  if (!m_similar->isHidden()) {
+    showSimilar(QJsonArray());
+  }
+  m_similarAsked.clear();
+  showRoute();
+  fitHeight(this);
+}
+
+void FeedbackDialog::showAudience() {
+  if (m_toCloud) {
+    setWindowTitle(tr("Send Feedback to MitCad Cloud"));
+    m_subtitle->setText(tr("You choose who sees each part, and see everything before it is sent."));
+    m_contact->setPlaceholderText(tr("Optional; only MitCad's team sees it"));
+    m_contact->setToolTip(
+        tr("An e-mail address or name for questions about the report; only MitCad's team sees it"));
+    m_design->setLine(tr("Private: only MitCad's team"));
+    m_design->setToolTip(m_designOpen ? tr("A zip of the design and the files it refers to, private unless you "
+                                           "choose otherwise")
+                                      : tr("Open a design to include it"));
+    m_logs->setToolTip(tr("MitCad's log files; they may name files and designs, so they are private unless you "
+                          "choose otherwise"));
+  } else {
+    setWindowTitle(tr("Send Feedback"));
+    m_subtitle->setText(tr("You see everything the report holds before anything is sent."));
+    m_contact->setPlaceholderText(tr("Optional; the report is public"));
+    m_contact->setToolTip(tr("An e-mail address or name for questions about the report; the report is public"));
+    m_design->setLine(tr("A zip with its linked files"));
+    m_design->setToolTip(m_designOpen ? tr("A zip of the design, the files it refers to, the report and the "
+                                           "screenshot, to attach or e-mail")
+                                      : tr("Open a design to include it"));
+    m_logs->setToolTip(tr("MitCad's log files, to attach to the issue; they may contain file and design names"));
+  }
+  // With MitCad Cloud more to show: the kinds in one row each, the toggles
+  // without their lines but the design's, which says who sees it. A kind's
+  // line becomes its tooltip (a kind closed to the account keeps
+  // showKinds' reason); to the issue list every kind is open.
+  for (ChoiceTile* tile : std::as_const(m_kindTiles)) {
+    tile->setCompact(m_toCloud);
+    if (!m_toCloud) {
+      tile->setEnabled(true);
+      tile->setToolTip(QString());
+    } else if (tile->isEnabled()) {
+      tile->setToolTip(tile->line());
+    }
+  }
+  const bool region = m_start == FeedbackStart::Region;
+  m_diagnostics->setLine(m_toCloud ? QString() : tr("Version, system, graphics"));
+  m_screenshot->setLine(m_toCloud ? QString()
+                        : region  ? tr("The region; drag on it to crop")
+                                  : tr("Drag on it to crop"));
+  m_logs->setLine(m_toCloud ? QString() : tr("This session and the last"));
+}
+
+void FeedbackDialog::setCloud(FeedbackCloud cloud) {
+  const QString before = routeWords();
+  m_cloud = std::move(cloud);
+  if (!m_cloud.account.isEmpty()) {
+    setUpCloud(m_cloud.account);
+  } else if (m_cloud.withoutAccountChosen) {
+    // Signed out after Send Without an Account was chosen: without one again.
+    setUpCloud(QString());
+  } else if (m_toCloud) {
+    setUpTracker();
+  } else {
+    // The same route: the strip again with what MitCad Cloud offers now
+    // (Sign In… again after a sign-in that did not finish).
+    showRoute();
+    fitHeight(this);
+  }
+  const QString now = routeWords();
+  if (now == before) {
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Feedback: the form keeps its draft: %1 -> %2").arg(before, now);
+  if (!m_whom.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Feedback: to MitCad Cloud as %1").arg(m_whom);
+  }
+}
+
+QString FeedbackDialog::routeWords() const {
+  if (!m_toCloud) {
+    return QStringLiteral("the public issue list");
+  }
+  return m_whom.isEmpty() ? QStringLiteral("MitCad Cloud without an account")
+                          : QStringLiteral("MitCad Cloud as %1").arg(m_whom);
 }
 
 void FeedbackDialog::showRoute() {
@@ -1062,9 +1157,11 @@ void FeedbackDialog::showRoute() {
     termsLabel->setTextFormat(Qt::RichText);
     termsLabel->setOpenExternalLinks(false);
     termsLabel->setTextInteractionFlags(Qt::LinksAccessibleByMouse | Qt::LinksAccessibleByKeyboard);
-    connect(termsLabel, &QLabel::linkActivated, this, [](const QString& link) {
+    connect(termsLabel, &QLabel::linkActivated, this, [this](const QString& link) {
       qInfo().noquote() << QStringLiteral("Feedback: the Terms of Service");
-      openExternalUrl(QUrl(link));
+      if (m_cloud.openLink) {
+        m_cloud.openLink(QUrl(link));
+      }
     });
     column->addWidget(termsLabel);
   }
@@ -1080,9 +1177,24 @@ void FeedbackDialog::showRoute() {
     choices->addWidget(signIn);
     connect(signIn, &QPushButton::clicked, this, [this, text, signIn] {
       qInfo().noquote() << QStringLiteral("Feedback: Sign In");
-      text->setText(tr("Once you are signed in, open Send Feedback again to send through MitCad Cloud."));
+      // The form stays open with its draft (mitcad#3295): once signed in it
+      // goes to MitCad Cloud as the account (setCloud), with nothing sent
+      // before Preview and Send.
+      text->setText(tr("Sign in to MitCad Cloud in your browser; what you wrote stays in this form."));
       signIn->setEnabled(false);
-      m_cloud.signIn();
+      // A copy: the sign-in's end gives the form its new route (setCloud),
+      // which replaces m_cloud and this strip.
+      const std::function<void()> signInNow = m_cloud.signIn;
+      QPointer<FeedbackDialog> self(this);
+      signInNow();
+      if (self.isNull() || m_toCloud) {
+        return;
+      }
+      // Not signed in (cancelled, or it failed): the strip as it was, Sign
+      // In… again.
+      qInfo().noquote() << QStringLiteral("Feedback: the sign-in did not finish; the form keeps its draft");
+      showRoute();
+      fitHeight(this);
     });
   }
   QPushButton* without = nullptr;
@@ -1125,14 +1237,17 @@ Feedback FeedbackDialog::feedback() const {
   }
   feedback.includeDesign = m_design->isEnabled() && m_design->isChecked();
   feedback.includeLogs = m_logs->isChecked();
-  feedback.files = m_files;
+  // The files added go only to MitCad Cloud (the issue list takes none);
+  // to the issue list they stay in the draft for a later sign-in.
+  feedback.files = m_toCloud ? m_files : QStringList();
   feedback.aiRefined = m_aiRefined;
   feedback.screenshotPrivate = m_start == FeedbackStart::Region;
   return feedback;
 }
 
-void FeedbackDialog::addFiles() {
-  const QStringList picked = QFileDialog::getOpenFileNames(this, tr("Add Files to the Report"));
+void FeedbackDialog::pickFiles() { addFiles(QFileDialog::getOpenFileNames(this, tr("Add Files to the Report"))); }
+
+void FeedbackDialog::addFiles(const QStringList& picked) {
   for (const QString& file : picked) {
     if (!m_files.contains(file)) {
       m_files << file;

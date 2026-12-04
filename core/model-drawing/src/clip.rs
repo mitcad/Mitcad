@@ -241,20 +241,24 @@ pub fn inside_circle(projection: &ViewProjection, center: P2, radius: f64) -> Vi
             [center[0] + radius * a.cos(), center[1] + radius * a.sin()]
         })
         .collect();
-    let cuts = projection
-        .cuts
-        .iter()
-        .map(|face| {
-            face.iter()
-                .map(|lp| clip_convex(lp, &boundary))
-                .filter(|lp| lp.len() > 2)
-                .collect::<Vec<_>>()
-        })
-        .filter(|face: &CutFace| !face.is_empty())
-        .collect();
+    // Each face kept with its shape (mitcad#3135).
+    let mut cuts: Vec<CutFace> = Vec::new();
+    let mut cut_sources = Vec::new();
+    for (i, face) in projection.cuts.iter().enumerate() {
+        let loops: CutFace = face
+            .iter()
+            .map(|lp| clip_convex(lp, &boundary))
+            .filter(|lp| lp.len() > 2)
+            .collect();
+        if !loops.is_empty() {
+            cuts.push(loops);
+            cut_sources.push(projection.cut_source(i));
+        }
+    }
     ViewProjection {
         edges,
         cuts,
+        cut_sources,
         polygonal: projection.polygonal,
     }
 }
@@ -499,7 +503,9 @@ pub fn without_bands(projection: &ViewProjection, breaks: &[Band]) -> ViewProjec
         }
     }
     let mut cuts: Vec<CutFace> = Vec::new();
-    for face in &projection.cuts {
+    // Each piece with its face's shape (mitcad#3135).
+    let mut cut_sources = Vec::new();
+    for (i, face) in projection.cuts.iter().enumerate() {
         for cell in &cells {
             let loops: Vec<Vec<P2>> = face
                 .iter()
@@ -508,12 +514,14 @@ pub fn without_bands(projection: &ViewProjection, breaks: &[Band]) -> ViewProjec
                 .collect();
             if !loops.is_empty() {
                 cuts.push(loops);
+                cut_sources.push(projection.cut_source(i));
             }
         }
     }
     ViewProjection {
         edges,
         cuts,
+        cut_sources,
         polygonal: projection.polygonal,
     }
 }
@@ -580,9 +588,12 @@ mod tests {
                 [10.0, 10.0],
                 [-10.0, 10.0],
             ]]],
+            cut_sources: vec![Some(3)],
             polygonal: false,
         };
         let detail = inside_circle(&projection, [0.0, 0.0], 5.0);
+        // The face keeps its body (mitcad#3135).
+        assert_eq!(detail.cut_sources, vec![Some(3)]);
         assert_eq!(detail.edges.len(), 2);
         match &detail.edges[0].curve {
             ViewCurve::Line(a, b) => {
@@ -629,6 +640,7 @@ mod tests {
                 [100.0, 5.0],
                 [0.0, 5.0],
             ]]],
+            cut_sources: vec![Some(1)],
             polygonal: false,
         };
         let broken = without_bands(
@@ -664,5 +676,7 @@ mod tests {
                 .any(|e| matches!(e.curve, ViewCurve::Arc { center, .. } if center == [90.0, 0.0]))
         );
         assert_eq!(broken.cuts.len(), 2);
+        // Both pieces keep their body (mitcad#3135).
+        assert_eq!(broken.cut_sources, vec![Some(1), Some(1)]);
     }
 }

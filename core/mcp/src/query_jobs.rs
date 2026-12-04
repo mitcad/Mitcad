@@ -34,6 +34,8 @@ pub const JOB_QUERIES: &[&str] = &[
     "accessibility_analysis",
     // Thickness Analysis: every wall's ray (mitcad#2639).
     "thickness_analysis",
+    // Check Geometry: the checker and every pair of faces (mitcad#3113).
+    "check_geometry",
 ];
 
 /// The name of a query that runs as a model job, None for one read inline

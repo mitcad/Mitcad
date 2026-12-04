@@ -22,6 +22,14 @@
 //! Anything else (material added, a cut in a bend that does not go through
 //! the material, a panel's walls not normal to it) is refused with a reason,
 //! and the sheet meaning is lost as before.
+//!
+//! An Extrude cut that chooses its walls (mitcad#3088, `sheet_walls`):
+//! `square` also removes what each flat face lost on its back surface (in a
+//! bend the front's loss, as above; each surface's loss must meet the
+//! other's: a through-cut), and the rebuilt sheet is the body wherever it
+//! differs from the feature's result, flat faces included, without a
+//! warning; `cutter` keeps the feature's result and refuses any rebuild
+//! that differs from it.
 
 use std::collections::BTreeMap;
 
@@ -39,11 +47,17 @@ pub(super) fn across_bends<K: Kernel>(
     rules: &crate::features::sheet::SheetRulesDef<f64>,
     before: &K::Shape,
     shape: &K::Shape,
+    walls: Option<SheetWalls>,
 ) -> Result<Option<Derived<K::Shape>>, Failure> {
     let thickness = rules.thickness;
     let mut slot = 2_000_000;
-    // The material each folded bend lost on its front surface.
+    // Walls square to the material (mitcad#3088): what each chart lost on
+    // its back surface is removed too.
+    let square = walls == Some(SheetWalls::Square);
+    // The material each folded bend lost on its front surface (and, square,
+    // on its back).
     let mut lost: Vec<(SheetDomainRef, Vec<MaterialRegion>)> = Vec::new();
+    let mut lost_back: Vec<(SheetDomainRef, Vec<MaterialRegion>)> = Vec::new();
     for patch in &state.charts {
         let SheetEmbedding::Cylinder(c) = &patch.embedding else {
             continue;
@@ -62,8 +76,20 @@ pub(super) fn across_bends<K: Kernel>(
         if !regions.is_empty() {
             lost.push((patch.domain, regions));
         }
+        if square {
+            let footprint = cylinder_footprint(ctx, shape, c, thickness, true, &mut slot)?;
+            let base = if state.overlays.is_empty() {
+                patch.regions.clone()
+            } else {
+                cylinder_footprint(ctx, before, c, thickness, true, &mut slot)?
+            };
+            let back = difference(ctx, patch.domain, base, &footprint, &mut slot)?;
+            if !back.is_empty() {
+                lost_back.push((patch.domain, back));
+            }
+        }
     }
-    if lost.is_empty() {
+    if lost.is_empty() && lost_back.is_empty() {
         return Ok(None);
     }
     let name = ctx.feature_name(ctx.uid);
@@ -80,14 +106,36 @@ pub(super) fn across_bends<K: Kernel>(
     }
     // In a bend it cuts through the material: what it removed on the front
     // surface it also removed on the back.
-    let touched: Vec<BendId> = lost
-        .iter()
-        .filter_map(|(d, _)| match d {
-            SheetDomainRef::Bend(b) => Some(*b),
-            SheetDomainRef::Panel(_) => None,
-        })
-        .collect();
-    for (domain, front) in &lost {
+    let mut touched: Vec<BendId> = Vec::new();
+    for (d, _) in lost.iter().chain(&lost_back) {
+        if let SheetDomainRef::Bend(b) = d
+            && !touched.contains(b)
+        {
+            touched.push(*b);
+        }
+    }
+    if square {
+        // Square (mitcad#3088): each surface's loss meets the other's (a
+        // through-cut). In a bend the cut is made from its front surface's
+        // loss, as for every cut across a bend (mitcad#1628).
+        let mut squared = Vec::new();
+        for bend in &touched {
+            let domain = SheetDomainRef::Bend(*bend);
+            let of = |list: &[(SheetDomainRef, Vec<MaterialRegion>)]| -> Vec<MaterialRegion> {
+                list.iter()
+                    .filter(|(d, _)| *d == domain)
+                    .flat_map(|(_, r)| r.iter().cloned())
+                    .collect()
+            };
+            let (front, back) = (of(lost.as_slice()), of(lost_back.as_slice()));
+            super::through_both(ctx, domain, &front, &back, &mut slot)?;
+            squared.push((domain, front));
+        }
+        // Only bends are in the lists so far.
+        lost = squared;
+        lost_back.clear();
+    }
+    for (domain, front) in lost.iter().filter(|_| !square) {
         let patch = state
             .charts
             .iter()
@@ -153,7 +201,21 @@ pub(super) fn across_bends<K: Kernel>(
         } else {
             front_outline(ctx, &before_faces, before, front_frame, f, &mut slot)?
         };
-        let regions = difference(ctx, patch.domain, base, &footprint, &mut slot)?;
+        let mut regions = difference(ctx, patch.domain, base, &footprint, &mut slot)?;
+        if square && state.overlays.is_empty() {
+            // Square (mitcad#3088): what the back surface lost goes too.
+            let back = super::back_frame(front_frame, f, thickness);
+            let back_footprint = front_outline(ctx, &faces, shape, &back, f, &mut slot)?;
+            let back_regions = difference(
+                ctx,
+                patch.domain,
+                patch.regions.clone(),
+                &back_footprint,
+                &mut slot,
+            )?;
+            super::through_both(ctx, patch.domain, &regions, &back_regions, &mut slot)?;
+            regions = super::square_loss(ctx, patch.domain, regions, back_regions, &mut slot)?;
+        }
         if !regions.is_empty() {
             lost.push((patch.domain, regions));
         }
@@ -249,6 +311,19 @@ pub(super) fn across_bends<K: Kernel>(
     };
     if same {
         return Ok(Some(derived));
+    }
+    match walls {
+        // Square to the material everywhere (mitcad#3088): the rebuilt
+        // sheet is the body, as the person chose (no warning); it only
+        // removes material (checked above).
+        Some(SheetWalls::Square) => {
+            derived.shape = Some(rebuilt);
+            return Ok(Some(derived));
+        }
+        // The cutter's own walls: kept, and no sheet where they are not
+        // square to the material.
+        Some(SheetWalls::Cutter) => return Err(super::CUTTER_WALLS.into()),
+        None => {}
     }
     // Where they differ: only inside the bends it cut.
     for (from, less) in [(shape, &rebuilt), (&rebuilt, shape)] {
@@ -369,7 +444,7 @@ fn difference<K: Kernel>(
 /// The lost regions of several charts as one set of tools: regions that
 /// meet at a seam become one region crossing it, as a Sheet Cut profile
 /// does.
-fn merged<K: Kernel>(
+pub(super) fn merged<K: Kernel>(
     ctx: &EvalContext<'_, K>,
     domain: SheetDomainRef,
     tools: Vec<MaterialRegion>,

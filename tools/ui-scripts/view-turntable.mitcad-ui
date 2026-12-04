@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: MIT
+# View › Turntable (mitcad#3249, GitHub mitcad/Mitcad#897; app/COMMANDS.md
+# "Turntable") on turntable.json (Export Turntable's block 80 x 40 x 20,
+# its middle at 0, 0, 10), with fresh settings, in the layout the runner
+# chose (Floating, Docked). MITCAD_TEST_PREFERENCES_DONE is the key that
+# closes Preferences keeping its changes.
+#   1. The navigation bar has Turntable pinned after Edit Parameters, off.
+#   2. A click on it turns the view on: about the design's Z axis through
+#      the block's middle at 30 degrees a second, the button and the View
+#      menu's entry on; the design's revision logged as it starts.
+#   3. Preferences › Navigation: Turntable speed 30°/s by default; 360
+#      typed applies at once (the turn logged at 360 deg/s while the
+#      dialog is open), OK saves it, and the view goes on through
+#      successive full turns.
+#   4. A second click stops it: at least two full turns made; the camera
+#      turned about the axis by the angle turned (off by less than 0.01
+#      degrees), its tilt to the axis, its target's distance from the axis
+#      and its zoom as at the start; the button and the entry off; the
+#      navigation ended (the rendered view would render again); the view
+#      stays where it stopped; the design's revision as before and the
+#      design unmodified.
+#   5. Started from the View menu's command, the user's navigation stops
+#      it: the wheel over the view, an arrow key in the view, and Fit.
+# Run by tools/ui-view-turntable-test.sh (Linux) and
+# tools/ui-windows-view-turntable-test.ps1 (Windows).
+expect-ever 'View area' 30
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Pinned after Edit Parameters, off.
+expect-ever '^Navigation bar pinned: solid[.]parameters, view[.]turntable$'
+expect-ever '^Navigation bar Edit Parameters at '
+expect-ever '^Navigation bar Turntable at '
+expect-ever '^Navigation bar tooltips: .*[|] Edit Parameters: .*[|] Turntable: Turns the view about the design.s Z axis'
+expect-ever '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+
+# 2. On from the bar.
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^Navigation bar: Turntable$'
+wait-log '^View turntable on: about the design.s Z axis through [(]-?0[.]0[0-9]{2}, -?0[.]0[0-9]{2}, (9[.]9[0-9]{2}|10[.]0[0-9]{2})[)] at 30[.]0 deg/s, camera direction '
+wait-log '^Navigation bar states: .*, Turntable on [(]View menu on[)]$'
+wait-log '^View turntable: design revision [0-9]+, unmodified, as the turn starts$'
+capture before '^View turntable: design revision ([0-9]+), unmodified, as the turn starts$'
+capture startTilt '^View turntable on: .*, tilt ([0-9.]+) deg, '
+expect-no-log '^View turntable off '
+
+# 3. The speed: 30°/s by default; 360 applies at once and is saved.
+mark
+command tools.preferences.navigation
+focus-dialog '^(Settings|Preferences)$'
+expect-widget-property navigationTurntableSpeed value 30
+focus-widget navigationTurntableSpeed
+key ctrl+a
+type 360
+wait-log '^View turntable: [0-9]+ full turn[(]s[)] at 360[.]0 deg/s$' 15
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Settings|Preferences)$'
+focus-main
+expect-setting view/turntableSpeed 360
+mark
+wait-log '^View turntable: [0-9]+ full turn[(]s[)] at 360[.]0 deg/s$' 15
+mark
+wait-log '^View turntable: [0-9]+ full turn[(]s[)] at 360[.]0 deg/s$' 15
+expect-no-log '^View turntable off '
+
+# 4. A second click stops it where it is.
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^Navigation bar: Turntable$'
+wait-log '^View turntable off [(]a second click[)]: [0-9.]+ deg in [0-9.]+ s, ([2-9]|[1-9][0-9]+) full turn[(]s[)]; '
+capture turned '^View turntable off [(]a second click[)]: .* the camera turned (-?[0-9.]+) deg about the axis'
+capture expected '^View turntable off [(]a second click[)]: .* deg about the axis, (-?[0-9.]+) deg expected'
+capture off '^View turntable off [(]a second click[)]: .* off by ([0-9.]+) deg'
+capture tilt '^View turntable off [(]a second click[)]: .*; tilt ([0-9.]+) deg'
+capture tiltThen '^View turntable off [(]a second click[)]: .*; tilt [0-9.]+ deg [(]([0-9.]+) at the start[)]'
+capture target '^View turntable off [(]a second click[)]: .*, target ([0-9.]+) mm from the axis'
+capture targetThen '^View turntable off [(]a second click[)]: .* mm from the axis [(]([0-9.]+) at the start[)]'
+capture zoom '^View turntable off [(]a second click[)]: .*, zoom ([0-9.]+) of the start.s$'
+expect-near ${off} 0 0 0.01
+expect-near ${tilt} ${tiltThen} 0 0.01
+expect-near ${tilt} ${startTilt} 0 0.01
+expect-near ${target} ${targetThen} 0 0.01
+expect-near ${zoom} 1 0 0.0001
+wait-log '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+wait-log '^View navigation: [0-9]+ frame[(]s[)]'
+wait-log '^View turntable: design revision [0-9]+, unmodified, after the turn$'
+capture after '^View turntable: design revision ([0-9]+), unmodified, after the turn$'
+expect-near ${after} ${before} 0 0
+# It stays stopped.
+mark
+sleep 1000
+expect-no-log '^View turntable: [0-9]+ full turn'
+expect-no-log '^View turntable on: '
+
+# 5. From the View menu's command; the user's navigation stops it.
+# The wheel over the view.
+mark
+command view.turntable
+wait-log '^View turntable on: about the design.s Z axis through .* at 360[.]0 deg/s, '
+wait-log '^View turntable: 1 full turn[(]s[)] at 360[.]0 deg/s$' 15
+wheel-view-point 0,0,20 2
+wait-log '^View turntable off [(]the wheel[)]: '
+wait-log '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+wait-idle
+# An arrow key in the view.
+mark
+command view.turntable
+wait-log '^View turntable on: '
+wait-log '^Navigation bar states: .*, Turntable on [(]View menu on[)]$'
+focus-widget modelView
+key Right
+wait-log '^View turntable off [(]an arrow key[)]: '
+wait-log '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+wait-idle
+# Fit.
+mark
+command view.turntable
+wait-log '^View turntable on: '
+command view.fit
+wait-log '^View turntable off [(]Fit[)]: '
+wait-log '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+wait-log '^View turntable: design revision [0-9]+, unmodified, after the turn$'
+capture last '^View turntable: design revision ([0-9]+), unmodified, after the turn$'
+expect-near ${last} ${before} 0 0
+expect-no-log '^View turntable off [(]the camera moved[)]'
+wait-idle

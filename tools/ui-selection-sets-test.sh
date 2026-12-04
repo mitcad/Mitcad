@@ -16,8 +16,10 @@
 #     the sketch's reveal the originals; Remove from Set; the Delete key on
 #     a member row removes the link and leaves the body (mitcad#2219);
 #     Delete the set; Find All in Browser from a collapsed Browser, Clear
-#     Selection Set and Rename Selection Set (mitcad#3102); Undo of each
-#     step.
+#     Selection Set and Rename Selection Set (mitcad#3102); the set's row
+#     highlighted while its menu is open, the selection kept for Add
+#     Selection and Replace with Selection (mitcad#3262); the set's eye on
+#     a mixed set and on a shown one (mitcad#3263); Undo of each step.
 #   - Saved: the design keeps the set (selection-sets-check.json).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

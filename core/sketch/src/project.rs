@@ -925,8 +925,9 @@ pub fn join_curves(curves: &[Curve3]) -> Option<Curve3> {
 /// or above 1), along the same line, circle or ellipse, a conic's by at
 /// most one turn in all (an outline's corner where the replay's edge ends
 /// a fraction of a micrometre short of its neighbour, mitcad#2921). None
-/// for a point, for fractions not in order, and for a helix's or a
-/// B-spline's outside 0 to 1.
+/// for a point, for fractions not in order, for a helix's or a
+/// B-spline's outside 0 to 1, and for a B-spline's piece empty once its
+/// ends snap to its knots (mitcad#3402).
 pub fn curve_part(curve: &Curve3, part: [f64; 2]) -> Option<Curve3> {
     let [a, b] = part;
     if !a.is_finite() || !b.is_finite() || a >= b {
@@ -1013,8 +1014,10 @@ pub fn curve_part(curve: &Curve3, part: [f64; 2]) -> Option<Curve3> {
                 weights: weights.clone(),
                 knots: knots.clone(),
             };
-            let xy = plane(&|q| [q[0], q[1]]).piece(t0, t1);
-            let z = plane(&|q| [q[2], 0.0]).piece(t0, t1);
+            // None for a piece empty once its ends snap to the knots
+            // (mitcad#3402).
+            let xy = plane(&|q| [q[0], q[1]]).piece(t0, t1)?;
+            let z = plane(&|q| [q[2], 0.0]).piece(t0, t1)?;
             if xy.control.len() != z.control.len() {
                 return None;
             }

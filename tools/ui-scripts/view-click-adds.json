@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Click adds to the selection in the 3D view (mitcad#3242): a 60 x 40 x 30 mm block (F1.b0, its top face F1:top at z = 30) and in front of it Sketch1 (F2) on the XY plane with two lines, A at y = -50 and B at y = -70, from x = -20 to 20; (10, -60) lies between them, off the sketch's Y axis, and (5, -35, 0) between the block and A, both empty."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-30, -20],
+    "length": 60, "width": 40, "height": 30, "operation": "new_body"}},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [-20, -50], "end": [20, -50]},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [-20, -70], "end": [20, -70]}
+]

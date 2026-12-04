@@ -71,6 +71,12 @@ pub struct ViewSpec {
     /// ([`Self::quick_deviation`], mitcad#1671). Without it they follow the
     /// size of the bodies.
     pub scale: Option<f64>,
+    /// With `section`: the shapes, by their index among those projected,
+    /// that the plane leaves whole (mitcad#3135, ISO 128-44: a ball, a pin
+    /// or a screw cut along its axis is drawn in its outline). They are
+    /// not cut and give no cut faces; their edges hide and are hidden as
+    /// any other shape's. Empty: every shape is cut.
+    pub uncut: Vec<usize>,
 }
 
 /// How far a line the quick path draws may lie from the edge it stands for
@@ -209,8 +215,19 @@ pub type CutFace = Vec<Vec<P2>>;
 pub struct ViewProjection {
     pub edges: Vec<ViewEdge>,
     pub cuts: Vec<CutFace>,
+    /// The shape each of `cuts` is of: its index among those
+    /// [`crate::Kernel::project_view`] was given (mitcad#3135: each body
+    /// hatched in its own pattern); None, or past the end, when not known.
+    pub cut_sources: Vec<Option<usize>>,
     /// Made from a triangulation (asked for, or the exact edges failed).
     pub polygonal: bool,
+}
+
+impl ViewProjection {
+    /// The shape cut face `i` is of, when known (mitcad#3135).
+    pub fn cut_source(&self, i: usize) -> Option<usize> {
+        self.cut_sources.get(i).copied().flatten()
+    }
 }
 
 /// A round hole of a body ([`crate::Kernel::round_holes`]): coaxial
@@ -251,6 +268,7 @@ mod tests {
             section: None,
             deflection: 0.01,
             scale,
+            uncut: Vec::new(),
         }
         .quick_chord_angle()
     }

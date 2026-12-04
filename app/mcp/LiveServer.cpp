@@ -28,6 +28,7 @@
 #include <QUuid>
 
 #include "MainWindow.hpp"
+#include "cloud/CloudConsent.hpp"
 #include "WindowManager.hpp"
 #include "framework/TitleBar.hpp"
 #include "tutorials/TutorialGuide.hpp"
@@ -540,6 +541,9 @@ struct LiveServer::State {
     // Clicks, keys and dialogs for viewing (mitcad#1735): only in a run
     // started with --mcp-folder, and never for the chat's own connection.
     client.session->set_mcp_input_tools(runAgentFoldersGiven() && client.chat.isEmpty());
+    // MitCad Cloud hidden (mitcad#3221, mitcad#2988): its tools
+    // (cloud_publish_suggest) are neither listed nor accepted.
+    client.session->set_mcp_cloud_tools(cloudAvailable());
     // (Not for a request refused busy while another call runs, mitcad#2540:
     // nothing else is read then.)
     if (!refusingBusy) {

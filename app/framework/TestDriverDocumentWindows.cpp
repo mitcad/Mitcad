@@ -87,6 +87,7 @@
 #include "../platform/MacChrome.hpp"
 #include "../platform/MacTestApplication.hpp"
 #include "../platform/NativeTestInput.hpp"
+#include "../platform/WindowsFrame.hpp"
 #include "../OcctViewer.hpp"
 #include "../DocumentFrame.hpp"
 #include "../MainWindow.hpp"
@@ -160,10 +161,13 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"window-resize", 2, 2, TestDriver::kInputOfMain},
     {"window-state", 1, 1, TestDriver::kIdle},
     {"expect-window-state", 1, 1, TestDriver::kIdle},
+    {"capture-window-state", 1, 1, TestDriver::kIdle},
     {"window-move", 2, 2, TestDriver::kIdle},
     // macOS: the system's own full screen toggled as Control+Command+F and
     // the green button toggle it (mitcad#3150).
     {"system-full-screen", 0, 0, TestDriver::kInputOfMain},
+    // The close button of this test's Qt document window (mitcad#3341).
+    {"window-close", 0, 0, TestDriver::kInputOfMain},
 };
 
 } // namespace
@@ -287,6 +291,30 @@ void TestDriver::runDocumentWindowStep(const QString& name, const QStringList& a
                          m_main->window()->isMaximized() ? QStringLiteral("maximized") : QStringLiteral("normal")) == state;
       }, 10, QStringLiteral("the document did not become %1").arg(state));
     }
+  } else if (name == QLatin1String("capture-window-state")) {
+    // The window's state as the system has it, into ${var} in
+    // expect-window-state's words: Qt tells the maximized state asked for
+    // at once, but on Windows only a window the system zoomed is maximized
+    // (Windows' session 0 of the UI tests does not maximize the app's
+    // window, and Qt reports it normal again after its next resize).
+    if (mac::test::active()) {
+      m_vars.insert(a.at(0), mac::test::documentState());
+    } else if (m_main) {
+      const QWidget* top = m_main->window();
+      bool maximized = top->isMaximized();
+#ifdef Q_OS_WIN
+      maximized = maximized && win::windowZoomed(top);
+#endif
+      const QString state = top->isMinimized()    ? QStringLiteral("minimized")
+                            : top->isFullScreen() ? QStringLiteral("fullscreen")
+                            : maximized           ? QStringLiteral("maximized")
+                                                  : QStringLiteral("normal");
+      m_vars.insert(a.at(0), state);
+      qDebug().noquote() << QStringLiteral("TestDriver: window state %1: %2 (Qt: %3maximized)")
+                                .arg(a.at(0), state, top->isMaximized() ? QString() : QStringLiteral("not "));
+    } else {
+      fail(line, QStringLiteral("capture-window-state requires a main window"));
+    }
   } else if (name == QLatin1String("window-move")) {
     double x = 0, y = 0;
     if (!toNumber(a.at(0), x) || !toNumber(a.at(1), y) || std::abs(x) > 10000 || std::abs(y) > 10000) {
@@ -328,6 +356,18 @@ void TestDriver::runDocumentWindowStep(const QString& name, const QStringList& a
       if (!m_main || !mac::toggleSystemFullScreen(m_main.data(), error)) {
         fail(line, error.isEmpty() ? QStringLiteral("system-full-screen requires a main window") : error);
       }
+    });
+  } else if (name == QLatin1String("window-close")) {
+    // What the title bar's close button does to the Qt window: its close
+    // event (a document frame's closes the designs it holds). Queued as
+    // input, so that it also reaches a window while a menu's own event
+    // loop runs (mitcad#3341).
+    if (mac::test::active()) { fail(line, QStringLiteral("window-close requires the Qt UI")); return; }
+    queue([this, line] {
+      if (!m_main) { fail(line, QStringLiteral("window-close requires a main window")); return; }
+      QWidget* top = m_main->window();
+      qDebug().noquote() << QStringLiteral("TestDriver: closing the window %1").arg(QString::fromLatin1(top->metaObject()->className()));
+      top->close();
     });
   }
 }

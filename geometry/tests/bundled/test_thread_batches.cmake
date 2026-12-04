@@ -3,9 +3,11 @@
 # (mitcad#2973): small batches give the faces and names of the grooves in
 # one piece and their volume within the sweeps' accuracy (right- and
 # left-hand, two starts, planned and face by face); and the reported case's
-# thread, M1x0.25 over the whole side of a 1 mm rod, on a rod 250 mm long
-# (1000 turns in 8 batches), built within 4 GiB with as many faces a turn
-# as a short rod and the exact profile's volume.
+# thread, M1x0.25 over the whole side of a 1 mm rod a metre long (4000
+# turns in 32 batches), built within 4 GiB with as many faces a turn as a
+# short rod and the exact profile's volume, every later batch cut locally
+# and classified without a point in the whole body, also on a hollow rod
+# whose cavity stays a shell of its own (mitcad#3081).
 target_sources(test_geometry_booleans PRIVATE tests/test_thread_batches.cpp)
 add_test(NAME geometry.thread_batches COMMAND test_geometry_booleans thread_batches)
 set_tests_properties(geometry.thread_batches PROPERTIES TIMEOUT 600)

@@ -59,6 +59,10 @@ pub struct TimberColumns {
     /// The part's own grade, else its row's.
     pub grade: String,
     pub nominal: Option<[f64; 2]>,
+    /// The nominal section's name as it is sold (`2x4`, mitcad#3210), when
+    /// the part's nominal has one.
+    #[serde(default)]
+    pub nominal_name: Option<String>,
     pub section: [f64; 2],
     pub availability: Option<String>,
     /// Over the row's quantity.
@@ -409,6 +413,7 @@ impl<K: Kernel> CutListBuild<K> for Document<K> {
                     material: info.meta.material.clone().unwrap_or_default(),
                     grade: grade.clone(),
                     nominal: info.meta.nominal_size(),
+                    nominal_name: info.meta.nominal_name(),
                     section: section.unwrap_or([0.0; 2]),
                     availability: info.meta.availability.clone(),
                     running_metres: 0.0,

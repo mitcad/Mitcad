@@ -18,6 +18,7 @@
 #include "CommandLayout.hpp"
 #include "CommandRegistry.hpp"
 #include "CommandSearchRank.hpp"
+#include "Dialogs.hpp"
 #include "Language.hpp"
 #include "PanelTree.hpp"
 #include "QuickAccess.hpp"
@@ -98,7 +99,8 @@ void CommandSearch::openRowMenu(const QPoint& at) {
   menu.setObjectName(QStringLiteral("commandSearchRowMenu"));
   QAction* quick = menu.addAction(chosen ? tr("Remove from Quick Access") : tr("Add to Quick Access"));
   qDebug().noquote() << QStringLiteral("Command search menu %1: %2").arg(id, quick->text());
-  if (menu.exec(m_list->viewport()->mapToGlobal(at)) == quick) {
+  // The shared presenter: it closes with its design (mitcad#3341).
+  if (execMenu(&menu, m_list->viewport()->mapToGlobal(at)) == quick) {
     QuickAccessSettings::choose(id, !chosen);
   }
 }

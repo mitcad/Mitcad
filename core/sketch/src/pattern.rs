@@ -715,7 +715,7 @@ impl SketchPattern<ParamId> {
                         // On two curves: their intersection fixes it.
                         Some(_) => {}
                     },
-                    Ref::Curve(_) => {
+                    Ref::Curve(_) | Ref::Mid(_) => {
                         if let Some(e) = index.get(a)
                             && matches!(
                                 e.kind,
@@ -830,7 +830,7 @@ impl SketchPattern<ParamId> {
                         Some(_) => {}
                     }
                 }
-                Ref::Curve(_) => {
+                Ref::Curve(_) | Ref::Mid(_) => {
                     if let Some(e) = index.get(a)
                         && matches!(
                             e.kind,
@@ -853,7 +853,9 @@ impl SketchPattern<ParamId> {
         for r in &self.entities {
             let own = match r {
                 Ref::Point(u) => vec![*u],
-                Ref::Curve(u) => index.get(*u).map(|e| e.kind.points()).unwrap_or_default(),
+                Ref::Curve(u) | Ref::Mid(u) => {
+                    index.get(*u).map(|e| e.kind.points()).unwrap_or_default()
+                }
             };
             for p in own {
                 if !points.contains(&p) {

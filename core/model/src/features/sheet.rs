@@ -63,6 +63,30 @@ pub enum Allowance<P> {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         slit_width: Option<P>,
     },
+    /// A bend table (mitcad#3122): the allowance or deduction of a fold by
+    /// the sheet's thickness, the inside radius and the bend angle, linear
+    /// between the rows ([`allowance_table`]). Its rows are plain numbers,
+    /// not parameters. A command may give `preset` (a shipped table) or
+    /// `csv` (a table's CSV text) in place of the rows: the command
+    /// settles them into rows ([`Allowance::settle`]); `preset` stays as
+    /// the table's name while its rows are the shipped ones.
+    BendTable {
+        #[serde(
+            default,
+            skip_serializing_if = "allowance_table::BendTableValues::is_allowance"
+        )]
+        values: allowance_table::BendTableValues,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        preset: Option<String>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        rows: Vec<allowance_table::BendTableRow>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        csv: Option<String>,
+    },
+    /// A custom unfold equation (mitcad#3122): the fold's flat length as an
+    /// expression of `thickness`, `radius` and `angle`
+    /// ([`allowance_table::equation_allowance`]).
+    Equation { expression: String },
 }
 
 /// Which way a crease runs to the board's flutes (or grain).
@@ -192,6 +216,20 @@ impl<P> Allowance<P> {
                     .map(|v| f(&slot("slit_width"), v))
                     .transpose()?,
             },
+            Allowance::BendTable {
+                values,
+                preset,
+                rows,
+                csv,
+            } => Allowance::BendTable {
+                values: *values,
+                preset: preset.clone(),
+                rows: rows.clone(),
+                csv: csv.clone(),
+            },
+            Allowance::Equation { expression } => Allowance::Equation {
+                expression: expression.clone(),
+            },
         })
     }
 
@@ -203,6 +241,53 @@ impl<P> Allowance<P> {
             Allowance::BendDeduction { .. } => "bend_deduction",
             Allowance::CreaseTable { .. } => "crease_table",
             Allowance::KerfBend { .. } => "kerf_bend",
+            Allowance::BendTable { .. } => "bend_table",
+            Allowance::Equation { .. } => "equation",
+        }
+    }
+
+    /// Settles what a command gave (mitcad#3122): a bend table's `csv`
+    /// text is read into its rows (and its values, as the header names
+    /// them), a `preset` without rows takes the shipped table's rows, and
+    /// rows given with a preset that are not the shipped ones drop its
+    /// name; the table's rows and an unfold equation are checked, so that
+    /// a wrong table or expression is refused when it is entered.
+    pub fn settle(&mut self) -> Result<(), String> {
+        match self {
+            Allowance::BendTable {
+                values,
+                preset,
+                rows,
+                csv,
+            } => {
+                if let Some(text) = csv.take() {
+                    let (read_values, read_rows) = allowance_table::read_csv(&text)?;
+                    *values = read_values;
+                    *rows = read_rows;
+                    *preset = None;
+                }
+                if let Some(id) = preset.clone() {
+                    let shipped = allowance_table::BendTablePreset::find(&id).ok_or_else(|| {
+                        format!(
+                            "MitCad ships no bend table “{id}”; the tables are {}",
+                            allowance_table::BEND_TABLE_PRESETS
+                                .iter()
+                                .map(|p| p.id)
+                                .collect::<Vec<_>>()
+                                .join(", ")
+                        )
+                    })?;
+                    if rows.is_empty() {
+                        *rows = shipped.rows();
+                        *values = allowance_table::BendTableValues::Allowance;
+                    } else if *rows != shipped.rows() || !values.is_allowance() {
+                        *preset = None;
+                    }
+                }
+                allowance_table::check_rows(*values, rows)
+            }
+            Allowance::Equation { expression } => allowance_table::check_equation(expression),
+            _ => Ok(()),
         }
     }
 }
@@ -388,8 +473,80 @@ impl SheetRulesDef<f64> {
                     lattice: Some(lattice),
                 })
             }
+            // A bend table's or an equation's flat length of this fold
+            // (mitcad#3122), at its own angle: its neutral radius
+            // `allowance / |angle|` gives the K-factor.
+            Allowance::BendTable { values, rows, .. } => Ok(FoldAllowance {
+                k: k_of_developed(
+                    allowance_table::table_allowance(*values, rows, t, given, angle)?,
+                    angle,
+                    given,
+                    t,
+                    "the bend table",
+                )?,
+                radius: given,
+                lattice: None,
+            }),
+            Allowance::Equation { expression } => Ok(FoldAllowance {
+                k: k_of_developed(
+                    allowance_table::equation_allowance(expression, t, given, angle)?,
+                    angle,
+                    given,
+                    t,
+                    "the unfold equation",
+                )?,
+                radius: given,
+                lattice: None,
+            }),
         }
     }
+}
+
+impl SheetRulesDef<f64> {
+    /// The fold angle (radians) at which the rules check a bend table or
+    /// an unfold equation against their own thickness and radius
+    /// (mitcad#3122): 90 degrees, within the angles of a table's rows;
+    /// none for the other methods.
+    pub fn sample_angle(&self) -> Option<f64> {
+        match &self.allowance {
+            Allowance::BendTable { rows, .. } if !rows.is_empty() => {
+                let low = rows
+                    .iter()
+                    .map(|r| r.angle_deg)
+                    .fold(f64::INFINITY, f64::min);
+                let high = rows
+                    .iter()
+                    .map(|r| r.angle_deg)
+                    .fold(f64::NEG_INFINITY, f64::max);
+                Some(90.0_f64.clamp(low, high).to_radians())
+            }
+            Allowance::Equation { .. } => Some(std::f64::consts::FRAC_PI_2),
+            _ => None,
+        }
+    }
+}
+
+/// The effective K-factor of a fold of `angle` (radians, either sign) whose
+/// flat length is `developed`, refused in words where no neutral surface
+/// results (mitcad#3122).
+fn k_of_developed(
+    developed: f64,
+    angle: f64,
+    radius: f64,
+    thickness: f64,
+    method: &str,
+) -> Result<f64, String> {
+    let neutral = developed / angle.abs();
+    if !developed.is_finite() || !neutral.is_finite() || neutral <= TOLERANCE {
+        return Err(format!(
+            "{method} gives no bend allowance for a fold of {} mm sheet with an inside radius \
+             of {} mm bent {}°: it must develop to more than 0 mm",
+            short(thickness),
+            short(radius),
+            short(angle.abs().to_degrees())
+        ));
+    }
+    Ok((neutral - radius) / thickness)
 }
 
 /// The row of a crease table for a fold: among the rows whose flute,
@@ -465,6 +622,7 @@ impl<P> super::FeatureDef<P> {
             Self::SheetFlange(flange) => flange.relief.as_ref(),
             Self::SheetBend(bend) => bend.relief.as_ref(),
             Self::SheetFold(fold) => fold.relief.as_ref(),
+            Self::SheetContourFlange(contour) => contour.relief.as_ref(),
             _ => None,
         };
         relief.is_some_and(|relief| relief.kind == ReliefKind::Tear)
@@ -564,6 +722,24 @@ impl SheetRulesDef<f64> {
                 Err(format!("invalid sheet rule {slot}: {value}"))
             }
         })?;
+        // A bend table and an unfold equation (mitcad#3122), checked again
+        // as a saved file gives them.
+        match &self.allowance {
+            Allowance::BendTable {
+                values, rows, csv, ..
+            } => {
+                if csv.is_some() {
+                    return Err(
+                        "the bend table's CSV text has not been read into rows: enter the table \
+                         again"
+                            .into(),
+                    );
+                }
+                allowance_table::check_rows(*values, rows)?;
+            }
+            Allowance::Equation { expression } => allowance_table::check_equation(expression)?,
+            _ => {}
+        }
         if let Allowance::CreaseTable { rows, .. } = &self.allowance {
             if rows.is_empty() {
                 return Err("the rules' crease table has no rows".into());
@@ -599,6 +775,14 @@ impl<K: Kernel> Evaluate<K> for SheetRulesDef {
         let rules = self.map_params(&mut |_, id| ctx.param(*id))?;
         rules.validate()?;
         warn_legacy_bend_relief(Some(&rules.bend_relief), ctx);
+        // A bend table that does not reach the rules' own thickness and
+        // radius, or an equation that gives them no allowance, says so on
+        // the rules too (mitcad#3122); the folds it fails fail with it.
+        if let Some(angle) = rules.sample_angle()
+            && let Err(message) = rules.fold_allowance(angle, None)
+        {
+            ctx.warn(message);
+        }
         Ok(FeatureOutput {
             sheet_rules: Some(rules),
             ..FeatureOutput::default()
@@ -630,6 +814,92 @@ pub struct SheetFaceDef<P = ParamId> {
     pub panel_slots: Vec<PanelSlot>,
     #[serde(skip)]
     pub marker: PhantomData<P>,
+    /// Which side of the sketch plane the material lies on (mitcad#3128):
+    /// the rules' reference side, the other side, or half the thickness on
+    /// each side.
+    #[serde(default, skip_serializing_if = "FaceThicknessSide::is_default")]
+    pub thickness_side: FaceThicknessSide,
+    /// With `body`, a face whose sketch is not in a panel's plane is joined
+    /// to the sheet by a bend of the rules' radius at the sheet's edge it
+    /// lies on or near (mitcad#3128, Bend Edges).
+    #[serde(default, skip_serializing_if = "super::is_false")]
+    pub bend_edges: bool,
+}
+
+/// The side of its sketch plane a Face's material lies on (mitcad#3128).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FaceThicknessSide {
+    /// The rules' reference side: the sketch on the front (material along
+    /// the sketch normal) or on the back.
+    #[default]
+    Default,
+    /// The other side of the sketch plane than the rules' reference side.
+    Flipped,
+    /// Half the thickness on each side of the sketch plane.
+    Symmetric,
+}
+
+impl FaceThicknessSide {
+    pub fn is_default(&self) -> bool {
+        *self == Self::Default
+    }
+
+    /// The material's offsets from the sketch plane along its normal, the
+    /// lower one first.
+    pub(crate) fn offsets(self, thickness: f64, reference: SheetReferenceSide) -> (f64, f64) {
+        let front = reference == SheetReferenceSide::Front;
+        match self {
+            Self::Symmetric => (-thickness / 2.0, thickness / 2.0),
+            Self::Default if front => (0.0, thickness),
+            Self::Flipped if !front => (0.0, thickness),
+            _ => (-thickness, 0.0),
+        }
+    }
+
+    /// The chart of a new face's panel: its material on the side of the
+    /// sketch plane this side says. With the default the rules' reference
+    /// side ([`SheetPatchExt::from_legacy`]); flipped, the same front
+    /// surface with the material on the other side of the sketch plane, so
+    /// that the panel's reference surface stays the sketch plane; symmetric,
+    /// the front surface half the thickness below the sketch plane.
+    pub(crate) fn chart(
+        self,
+        panel: &SheetPlanarPatch,
+        thickness: f64,
+        reference: SheetReferenceSide,
+    ) -> Result<SheetPatch, String> {
+        let mut patch = SheetPatch::from_legacy(panel, thickness, reference)?;
+        let sketch = panel.frame;
+        let normal = sketch.normal();
+        let SheetEmbedding::Plane {
+            front_frame,
+            front_to_back_sign,
+        } = &mut patch.embedding
+        else {
+            return Err("a new sheet face is planar".into());
+        };
+        match self {
+            Self::Default => {}
+            Self::Flipped => {
+                // The front surface mirrored about the sketch plane, the
+                // material running the other way from it.
+                let offset =
+                    mitcad_vec3::dot(mitcad_vec3::sub(front_frame.origin, sketch.origin), normal);
+                for (i, n) in normal.iter().enumerate() {
+                    front_frame.origin[i] -= 2.0 * offset * n;
+                }
+                *front_to_back_sign = MaterialParity::Negative;
+            }
+            Self::Symmetric => {
+                for (i, n) in normal.iter().enumerate() {
+                    front_frame.origin[i] = sketch.origin[i] - thickness / 2.0 * n;
+                }
+                *front_to_back_sign = MaterialParity::Positive;
+            }
+        }
+        Ok(patch)
+    }
 }
 
 impl<P> SheetFaceDef<P> {
@@ -642,6 +912,8 @@ impl<P> SheetFaceDef<P> {
             body: copy,
             panel_slots: clone,
             marker: phantom,
+            thickness_side: copy,
+            bend_edges: copy,
         }
     }
 
@@ -685,6 +957,61 @@ impl<P> SheetFaceDef<P> {
             });
             next = next.saturating_add(1);
         }
+    }
+}
+
+impl SheetFaceDef {
+    /// The panels of a Face that makes new material domains (a new body, or
+    /// a face joined by Bend Edges, mitcad#3128): one per region its
+    /// profiles find, in the sketch's plane, each with the panel slot
+    /// settled for its reference, in the order of their identities.
+    pub(crate) fn panels<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+    ) -> Result<Vec<SheetPlanarPatch>, String> {
+        let (sketch, found) = sheet_profile_regions(ctx, &self.profiles, SplitProfile::Refuse)?;
+        let sketch_uid = sketch_uid_of(&self.profiles)?;
+        let mut settled = self.clone();
+        settled.settle(None);
+        let mut panels = Vec::new();
+        for (profile, region) in &found {
+            // A region found under another key keeps the panel slot of its
+            // reference, so that the panel's identity and names stay.
+            let slot = settled
+                .panel_slots
+                .iter()
+                .find(|s| s.profile == **profile)
+                .expect("settled")
+                .slot;
+            panels.push(SheetPlanarPatch {
+                id: SheetDomainId {
+                    feature: ctx.uid,
+                    slot,
+                },
+                frame: sketch.frame,
+                region: SheetRegion {
+                    loops: region
+                        .loops
+                        .iter()
+                        .map(|l| SheetLoop {
+                            segments: l
+                                .segments
+                                .iter()
+                                .map(|s| SheetSegment {
+                                    id: SheetCurveId::Sketch {
+                                        sketch: sketch_uid,
+                                        segment: s.key.clone(),
+                                    },
+                                    geometry: s.geometry.clone(),
+                                })
+                                .collect(),
+                        })
+                        .collect(),
+                },
+            });
+        }
+        panels.sort_by_key(|p| p.id);
+        Ok(panels)
     }
 }
 
@@ -843,52 +1170,19 @@ impl<K: Kernel> Evaluate<K> for SheetFaceDef {
         if let Some(body) = self.body {
             return crate::sheet::folded::join_face(self, body, ctx);
         }
-        let rules = ctx.sheet_rules(self.rules)?;
-        let (sketch, found) = sheet_profile_regions(ctx, &self.profiles, SplitProfile::Refuse)?;
-        let sketch_uid = sketch_uid_of(&self.profiles)?;
-        let mut settled = self.clone();
-        settled.settle(None);
-        let mut panels = Vec::new();
-        for (profile, region) in &found {
-            // A region found under another key keeps the panel slot of its
-            // reference, so that the panel's identity and names stay.
-            let slot = settled
-                .panel_slots
-                .iter()
-                .find(|s| s.profile == **profile)
-                .expect("settled")
-                .slot;
-            panels.push(SheetPlanarPatch {
-                id: SheetDomainId {
-                    feature: ctx.uid,
-                    slot,
-                },
-                frame: sketch.frame,
-                region: SheetRegion {
-                    loops: region
-                        .loops
-                        .iter()
-                        .map(|l| SheetLoop {
-                            segments: l
-                                .segments
-                                .iter()
-                                .map(|s| SheetSegment {
-                                    id: SheetCurveId::Sketch {
-                                        sketch: sketch_uid,
-                                        segment: s.key.clone(),
-                                    },
-                                    geometry: s.geometry.clone(),
-                                })
-                                .collect(),
-                        })
-                        .collect(),
-                },
-            });
+        if self.bend_edges {
+            return Err(
+                "Bend Edges join a face to a sheet: choose the sheet the face joins".into(),
+            );
         }
-        panels.sort_by_key(|p| p.id);
+        let rules = ctx.sheet_rules(self.rules)?;
+        let panels = self.panels(ctx)?;
         let charts: Vec<_> = panels
             .iter()
-            .map(|p| SheetPatch::from_legacy(p, rules.value.thickness, rules.value.reference_side))
+            .map(|p| {
+                self.thickness_side
+                    .chart(p, rules.value.thickness, rules.value.reference_side)
+            })
             .collect::<Result<_, _>>()?;
         let joins = crate::sheet::planar_joins(&charts)?;
         let spec = SheetShapeSpec {

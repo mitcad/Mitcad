@@ -24,7 +24,10 @@ expect-model-bodies 2 7904000
 # The member converted from its row's menu, the question answered.
 mark
 context-menu-logged '^Browser Root/Member:1 at ' 'Convert to Features'
-expect-log '^Context menu: .*Convert to Features'
+# Convert to Features before Export… and Save as Mesh…, the last entries
+# before the row's Collapse and Collapse All on every component row
+# (mitcad#3373).
+expect-log '^Context menu: .*Convert to Features [|] (.* [|] )?Save as Mesh… [|] ((Collapse|Expand) [|] )?Collapse All$'
 wait-log '^Convert to Features Member:1[?] [(]features[)]$' 30
 focus-dialog '^Convert to Features$|^Convert Member:1 to features[?]$'
 key Return

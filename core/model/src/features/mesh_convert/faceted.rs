@@ -4,7 +4,16 @@
 //! not only a straight-extruded profile.
 //!
 //! 1. Vertices within the tolerance of each other are welded into one (the
-//!    first of them stays where it is).
+//!    first of them stays where it is); vertices at the same point always
+//!    weld alike. Where that would open a mesh that is closed as it is
+//!    (every edge on two triangles before welding) or make it non-manifold,
+//!    as close corners that no edge joins do in a fine tessellation, the
+//!    mesh keeps its topology instead (mitcad#3339): only edges no longer
+//!    than the tolerance collapse, shortest first, each while it leaves
+//!    every edge on two triangles (its two corners have no neighbour in
+//!    common but the third corners of the triangles on it), turns no
+//!    triangle over and leaves every vertex within the tolerance of the
+//!    one it welded into. The tolerance is then the most a vertex moves.
 //! 2. Triangles that welding made degenerate (two corners the same) are
 //!    left out. Of triangles on the same three vertices one stays, either
 //!    way round (a triangle written twice, mitcad#3085); where such a
@@ -37,7 +46,8 @@
 //! that the kernel builds as a solid of each shell that is no cavity,
 //! bounded by its cavities too.
 
-use std::collections::{HashMap, HashSet};
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use crate::boundary::{BoundaryBody, BoundaryCurve, BoundaryEdge, BoundaryFace, BoundarySurface};
 use crate::exchange::TriangleMesh;
@@ -160,6 +170,245 @@ fn weld(points: &[Point], tolerance: f64) -> (Vec<Point>, Vec<u32>) {
         map.push(index);
     }
     (kept, map)
+}
+
+/// Each vertex's first vertex at the same point, and those points in the
+/// order the mesh has them: welding them instead of the mesh's vertices
+/// welds every vertex at one point alike (mitcad#3339).
+fn same_points(points: &[Point]) -> (Vec<Point>, Vec<u32>) {
+    let mut index: HashMap<[u64; 3], u32> = HashMap::with_capacity(points.len());
+    let mut kept: Vec<Point> = Vec::new();
+    let mut map = Vec::with_capacity(points.len());
+    for p in points {
+        // -0.0 and 0.0 are one point.
+        let key = p.map(|c| (c + 0.0).to_bits());
+        let next = kept.len() as u32;
+        let k = *index.entry(key).or_insert(next);
+        if k == next {
+            kept.push(*p);
+        }
+        map.push(k);
+    }
+    (kept, map)
+}
+
+/// The triangles on the welded vertices (`map`), those that welding made
+/// degenerate (two corners the same) left out.
+fn welded_triangles(triangles: &[[u32; 3]], map: &[u32]) -> Vec<[u32; 3]> {
+    triangles
+        .iter()
+        .map(|tri| tri.map(|v| map[v as usize]))
+        .filter(|t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0])
+        .collect()
+}
+
+/// Whether every edge is on exactly two of at least four triangles.
+fn is_closed(triangles: &[[u32; 3]]) -> bool {
+    triangles.len() >= 4 && edge_uses(triangles).values().all(|u| u.len() == 2)
+}
+
+/// A mesh welded (steps 1 and 2 of the module docs): its points, the
+/// triangles left and how many were left out.
+struct Welded {
+    points: Vec<Point>,
+    triangles: Vec<[u32; 3]>,
+    /// Triangles left out as degenerate after welding.
+    degenerate: usize,
+    duplicates: usize,
+    walls: usize,
+}
+
+/// The mesh welded within `tolerance`, degenerate triangles, duplicates and
+/// walls of no thickness out (steps 1 and 2 of the module docs): vertices
+/// within the tolerance of one kept before them are that one, unless that
+/// leaves an edge on other than two triangles in a mesh whose every edge
+/// is on two as it is; such a mesh keeps its topology, only its short
+/// edges collapsed ([`collapse_short_edges`], mitcad#3339).
+fn weld_mesh(mesh: &TriangleMesh, tolerance: f64) -> Welded {
+    let count = mesh.triangles.len();
+    let (same, same_map) = same_points(&mesh.vertices);
+    let (points, map) = weld(&same, tolerance);
+    let map: Vec<u32> = same_map.iter().map(|&s| map[s as usize]).collect();
+    let welded = welded_triangles(&mesh.triangles, &map);
+    let degenerate = count - welded.len();
+    let (triangles, duplicates, walls) = remove_duplicates(&welded);
+    let nearest = Welded {
+        points,
+        triangles,
+        degenerate,
+        duplicates,
+        walls,
+    };
+    if is_closed(&nearest.triangles) {
+        return nearest;
+    }
+    // The weld opened the mesh or made it non-manifold: one closed as it
+    // is keeps its topology; any other is refused with the weld's counts.
+    let exact = welded_triangles(&mesh.triangles, &same_map);
+    let (exact_unique, duplicates, walls) = remove_duplicates(&exact);
+    if !is_closed(&exact_unique) {
+        return nearest;
+    }
+    let (points, triangles, collapsed) = collapse_short_edges(&same, &exact_unique, tolerance);
+    Welded {
+        points,
+        triangles,
+        degenerate: count - exact.len() + 2 * collapsed,
+        duplicates,
+        walls,
+    }
+}
+
+/// Short edges collapsed (step 1 of the module docs, mitcad#3339) in a mesh
+/// whose every edge is on two triangles, shortest first: an edge no longer
+/// than `tolerance` becomes one vertex, the first of its two staying where
+/// it is (the other if the first may not), while
+/// - its two corners have no neighbour in common but the third corners of
+///   the two triangles on it, and those two corners do not make a triangle
+///   with each of them (the link condition: otherwise the collapse would
+///   make an edge of more than two triangles, or pinch the surface);
+/// - no triangle that moves turns over or loses its area;
+/// - every vertex welded into the staying one lies within `tolerance` of
+///   it.
+///
+/// The two triangles on the edge leave; every other edge stays on two
+/// triangles. The points left (in the order of `points`), the triangles on
+/// them and how many edges collapsed.
+fn collapse_short_edges(
+    points: &[Point],
+    triangles: &[[u32; 3]],
+    tolerance: f64,
+) -> (Vec<Point>, Vec<[u32; 3]>, usize) {
+    let mut tris = triangles.to_vec();
+    let mut alive = vec![true; tris.len()];
+    let mut around: Vec<Vec<u32>> = vec![Vec::new(); points.len()];
+    for (t, tri) in tris.iter().enumerate() {
+        for &v in tri {
+            around[v as usize].push(t as u32);
+        }
+    }
+    let mut merged = vec![false; points.len()];
+    // How far the vertices welded into each vertex lie from it, at most.
+    let mut reach = vec![0.0_f64; points.len()];
+    let normal = |tri: [u32; 3]| {
+        let [a, b, c] = tri.map(|v| points[v as usize]);
+        cross(sub(b, a), sub(c, a))
+    };
+    // An edge to collapse, keyed by its length (whose bits order as the
+    // length does) and its corners, the lower first.
+    let short = |a: u32, b: u32| -> Option<Reverse<(u64, u32, u32)>> {
+        let d = length(sub(points[a as usize], points[b as usize]));
+        let (lo, hi) = if a < b { (a, b) } else { (b, a) };
+        (d <= tolerance).then_some(Reverse((d.to_bits(), lo, hi)))
+    };
+    let mut queue: BinaryHeap<Reverse<(u64, u32, u32)>> = tris
+        .iter()
+        .flat_map(|tri| (0..3).filter_map(move |k| short(tri[k], tri[(k + 1) % 3])))
+        .collect();
+    let mut collapsed = 0;
+    while let Some(Reverse((bits, a, b))) = queue.pop() {
+        if merged[a as usize] || merged[b as usize] {
+            continue;
+        }
+        for v in [a, b] {
+            around[v as usize].retain(|&t| alive[t as usize]);
+        }
+        let on: Vec<u32> = around[a as usize]
+            .iter()
+            .copied()
+            .filter(|&t| tris[t as usize].contains(&b))
+            .collect();
+        let [first, second] = on[..] else {
+            continue;
+        };
+        let third = |t: u32| tris[t as usize].into_iter().find(|&v| v != a && v != b);
+        let (Some(c), Some(e)) = (third(first), third(second)) else {
+            continue;
+        };
+        if c == e {
+            continue;
+        }
+        let ring = |v: u32| -> HashSet<u32> {
+            around[v as usize]
+                .iter()
+                .flat_map(|&t| tris[t as usize])
+                .filter(|&w| w != v)
+                .collect()
+        };
+        let ring_b = ring(b);
+        if ring(a)
+            .iter()
+            .any(|w| *w != c && *w != e && ring_b.contains(w))
+        {
+            continue;
+        }
+        let with_c_and_e = |v: u32| {
+            around[v as usize].iter().any(|&t| {
+                let tri = tris[t as usize];
+                tri.contains(&c) && tri.contains(&e)
+            })
+        };
+        if with_c_and_e(a) && with_c_and_e(b) {
+            continue;
+        }
+        let d = f64::from_bits(bits);
+        let Some((stay, gone, moved)) = [(a, b), (b, a)].into_iter().find_map(|(stay, gone)| {
+            if d + reach[gone as usize] > tolerance {
+                return None;
+            }
+            let moved: Vec<u32> = around[gone as usize]
+                .iter()
+                .copied()
+                .filter(|&t| !tris[t as usize].contains(&stay))
+                .collect();
+            let turns = moved.iter().any(|&t| {
+                let old = tris[t as usize];
+                let new = old.map(|v| if v == gone { stay } else { v });
+                dot(normal(old), normal(new)) <= 0.0
+            });
+            (!turns).then_some((stay, gone, moved))
+        }) else {
+            continue;
+        };
+        alive[first as usize] = false;
+        alive[second as usize] = false;
+        for &t in &moved {
+            for v in &mut tris[t as usize] {
+                if *v == gone {
+                    *v = stay;
+                }
+            }
+        }
+        around[gone as usize].clear();
+        around[stay as usize].extend(moved);
+        around[stay as usize].retain(|&t| alive[t as usize]);
+        merged[gone as usize] = true;
+        reach[stay as usize] = reach[stay as usize].max(d + reach[gone as usize]);
+        collapsed += 1;
+        // The staying vertex's edges again: its neighbours changed.
+        for &t in &around[stay as usize] {
+            for v in tris[t as usize] {
+                if v != stay {
+                    queue.extend(short(stay, v));
+                }
+            }
+        }
+    }
+    let mut index = vec![u32::MAX; points.len()];
+    let mut kept = Vec::with_capacity(points.len() - collapsed);
+    for (v, p) in points.iter().enumerate() {
+        if !merged[v] {
+            index[v] = kept.len() as u32;
+            kept.push(*p);
+        }
+    }
+    let triangles = tris
+        .iter()
+        .zip(&alive)
+        .filter(|(_, alive)| **alive)
+        .map(|(tri, _)| tri.map(|v| index[v as usize]))
+        .collect();
+    (kept, triangles, collapsed)
 }
 
 /// The triangles on each undirected edge (one, two, or more).
@@ -420,21 +669,16 @@ pub fn faceted_solid(mesh: &TriangleMesh, tolerance: f64, angle: f64) -> Result<
         return Err("a vertex of the mesh is not a finite point".to_owned());
     }
 
-    // 1. Weld.
-    let (points, map) = weld(&mesh.vertices, tolerance);
+    // 1. Weld; 2. degenerate triangles and duplicates out, every edge on
+    // two triangles.
+    let Welded {
+        points,
+        mut triangles,
+        degenerate,
+        duplicates,
+        walls,
+    } = weld_mesh(mesh, tolerance);
     let welded = mesh.vertices.len() - points.len();
-
-    // 2. Degenerate triangles and duplicates out; every edge on two
-    // triangles.
-    let mut welded_triangles: Vec<[u32; 3]> = Vec::with_capacity(count);
-    for tri in &mesh.triangles {
-        let t = tri.map(|v| map[v as usize]);
-        if t[0] != t[1] && t[1] != t[2] && t[2] != t[0] {
-            welded_triangles.push(t);
-        }
-    }
-    let degenerate = count - welded_triangles.len();
-    let (mut triangles, duplicates, walls) = remove_duplicates(&welded_triangles);
     if triangles.len() < 4 {
         return Err(
             "the mesh encloses no volume: after welding fewer than 4 of its triangles are \

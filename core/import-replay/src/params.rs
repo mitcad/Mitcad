@@ -150,6 +150,13 @@ pub fn import_parameters<K: Kernel>(
     report: &mut ParameterReport,
 ) -> ParamMap {
     let mut map = ParamMap::default();
+    // The parameters the decoder could not read are said, never dropped
+    // silently (mitcad#3357).
+    report.undecoded = dump
+        .f3d
+        .as_ref()
+        .and_then(|f| f.parameter_failures)
+        .map_or(0, |n| n as usize);
     let params: Vec<&Parameter> = dump.all_parameters().collect();
     let mut taken: BTreeSet<String> = doc
         .parameters()

@@ -246,7 +246,9 @@ void shippedDefaultTests() {
       if (entry.kind == LayoutEntry::Kind::Command) {
         const bool small = entry.id == QStringLiteral("sheet.edit_rules") ||
                            entry.id == QStringLiteral("file.web_viewer") ||
-                           entry.id == QStringLiteral("file.update_web_viewer");
+                           entry.id == QStringLiteral("file.update_web_viewer") ||
+                           entry.id == QStringLiteral("build.cut_list") ||
+                           entry.id == QStringLiteral("build.welds");
         CHECK(entry.button == !small);
       }
     }
@@ -291,6 +293,25 @@ void shippedDefaultTests() {
     }
     CHECK(groups.indexOf(QStringLiteral("SHARE")) == groups.indexOf(QStringLiteral("LIBRARIES")) + 1);
   }
+  // Manage › Output after Share (mitcad#3336): BUILD's Output group
+  // repeated, Bill of Materials its button and Cut List and Welds rows of
+  // its menu (the tab keeps fitting a 1024 px window); the homes stay on
+  // BUILD.
+  {
+    QStringList groups;
+    for (const mitcad::LayoutGroup& group : layout.tab(QStringLiteral("MANAGE"))->groups) {
+      groups << group.key;
+    }
+    CHECK(groups.indexOf(QStringLiteral("OUTPUT")) == groups.indexOf(QStringLiteral("SHARE")) + 1);
+  }
+  CHECK(idsOf(layout.entries(QStringLiteral("MANAGE/OUTPUT"))) ==
+        (QStringList{QStringLiteral("build.parts_list"), QStringLiteral("build.cut_list"),
+                     QStringLiteral("build.welds")}));
+  CHECK(layout.hasButton(QStringLiteral("MANAGE/OUTPUT"), QStringLiteral("build.parts_list")));
+  for (const char* id : {"build.parts_list", "build.cut_list", "build.welds"}) {
+    CHECK(home(id) == QStringLiteral("BUILD/OUTPUT"));
+    CHECK(layout.placesOf(QString::fromLatin1(id)).contains(QStringLiteral("MANAGE/OUTPUT")));
+  }
   CHECK(idsOf(layout.entries(QStringLiteral("MANAGE/SHARE"))) ==
         (QStringList{QStringLiteral("cloud.publish_design"), QStringLiteral("file.web_viewer"),
                      QStringLiteral("file.update_web_viewer")}));
@@ -333,6 +354,8 @@ void shippedDefaultTests() {
   CHECK(home("inspect.curvature_comb") == QStringLiteral("SOLID/INSPECT"));
   // Accessibility Analysis after Minimum Distance (mitcad#2638).
   CHECK(home("inspect.accessibility_analysis") == QStringLiteral("SOLID/INSPECT"));
+  // Check Geometry after Curvature Comb (mitcad#3113).
+  CHECK(home("inspect.check_geometry") == QStringLiteral("SOLID/INSPECT"));
   // The Make workspace's tabs (the owner, 18.11.2026): each method's
   // commands at home on its own tab, every command of 3D Print's own groups
   // and of Laser's Export a button of its own; Materials, Annotate and

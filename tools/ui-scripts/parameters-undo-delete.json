@@ -1,0 +1,8 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/parameters-undo-delete.mitcad-ui (mitcad#3177): the user parameters used = 20 mm (the length of First block, a box 20 x 10 x 5 mm = 1000 mm3, so it cannot be deleted), spare = 5 mm and other = 7 mm (used by nothing), in this creation order."},
+  {"cmd": "add_parameter", "name": "used", "unit": "mm", "expression": "20 mm"},
+  {"cmd": "add_parameter", "name": "spare", "unit": "mm", "expression": "5 mm"},
+  {"cmd": "add_parameter", "name": "other", "unit": "mm", "expression": "7 mm"},
+  {"cmd": "add_feature", "name": "First block", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": "used", "width": "10 mm", "height": "5 mm", "operation": "new_body"}}
+]

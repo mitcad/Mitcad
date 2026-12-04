@@ -8,10 +8,11 @@
 // shown or hidden) and each floating dock's own frame and screen; restored
 // in the first window of the next start, where a floating dock whose kept
 // frame is not wholly on its connected screen goes back into its dock
-// (floatingFrameStays, WindowPlace.hpp). A new window takes the arrangement
+// (floatingPlaceStays, WindowPlace.hpp). A new window takes the arrangement
 // with its floating docks docked. Nothing of it in the Floating layout or
 // the AppKit frontend, and not in Export Settings (it names this machine's
-// screens).
+// screens: Export Settings carries the arrangement without them,
+// DockLayoutTransfer.hpp, mitcad#3258).
 //
 // Kept in the application's settings, group "dockState":
 //   version   kDockStateVersion when it was saved
@@ -81,7 +82,7 @@ struct DockRestore {
 // visibility; one that is not at its area in `defaultAreas` afterwards is
 // listed in `misplaced`, for placeDocksAtTheirAreas() once the window has
 // shown. With `keepFloating` (the first window of a start) a floating dock
-// stays at its kept frame when floatingFrameStays() says so; otherwise
+// stays at its kept frame when floatingPlaceStays() says so; otherwise
 // (another window, or its screen gone) it goes back into its dock.
 DockRestore restoreDockState(QMainWindow& window, const KeptDockState& kept,
                              const QHash<QString, Qt::DockWidgetArea>& defaultAreas, const QStringList& leftOut,

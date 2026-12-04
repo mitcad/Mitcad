@@ -7,20 +7,27 @@
 
 #include <optional>
 
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QString>
+#include <QStringList>
 
 class QWidget;
 
 namespace mitcad {
 
-// Which holes are drilled (all, mounting, none) and whether the outer
-// copper and the silkscreen come in as thin bodies; remembered as
-// import/boardHoles, import/boardCopper and import/boardSilkscreen.
+// Which holes are drilled (all, mounting, none), whether the outer copper
+// and the silkscreen come in as thin bodies, whether stand-ins come in for
+// footprints without a 3D model that can be read and whether the parts
+// left out of the bill of materials come in with their models
+// (mitcad#3193); remembered as import/boardHoles, import/boardCopper,
+// import/boardSilkscreen, import/boardStandIns and import/boardBomExcluded.
 struct BoardChoice {
   QString holes = QStringLiteral("all");
   bool copper = false;
   bool silkscreen = false;
+  bool standIns = true;
+  bool bomExcluded = false;
 };
 
 // Whether a path names a board file (.kicad_pcb).
@@ -29,8 +36,9 @@ bool isBoardFile(const QString& path);
 // The choices made last (the defaults the first time).
 BoardChoice savedBoardChoice();
 
-// The Insert Board dialog for `file`: Holes, Copper, Silkscreen and
-// Insert; the choices made, remembered, or none when cancelled.
+// The Insert Board dialog for `file`: Holes, Copper, Silkscreen, Stand-ins,
+// Parts left out of the BOM and Insert; the choices made, remembered, or
+// none when cancelled.
 std::optional<BoardChoice> askBoardInsert(QWidget* parent, const QString& file);
 
 // The insert_board command of `file` (an absolute path) with `choice`;
@@ -39,9 +47,9 @@ QJsonObject boardCommand(const QString& file, const BoardChoice& choice, const Q
 
 // Board Options (mitcad#2847): the dialog of the linked board `name`,
 // read from `file` (its name), starting from its options `current`
-// (object name `boardOptions`: Holes, Copper, Silkscreen, OK); the
-// choices made, or none when canceled. Not remembered: Insert Board's
-// choices stay.
+// (object name `boardOptions`: Holes, Copper, Silkscreen, Stand-ins, Parts
+// left out of the BOM, OK); the choices made, or none when canceled. Not
+// remembered: Insert Board's choices stay.
 std::optional<BoardChoice> askBoardOptions(QWidget* parent, const QString& name, const QString& file,
                                            const BoardChoice& current);
 
@@ -65,5 +73,16 @@ QString boardInsertedHint(const QString& file, const QJsonObject& result);
 // Its log: the line above, each of its messages, and a warning for each
 // layer left out.
 void logBoardInserted(const QString& file, const QJsonObject& result);
+
+// The words of the layers left out (`layers_left_out` keys): "2 layers
+// could not be built and are left out: the top copper, the bottom
+// silkscreen (the log says why)."; empty when there are none.
+QString boardLayersLeftOutText(const QJsonArray& keys);
+
+// The log's warnings about the layers a linked board read again left out
+// (mitcad#3161), one per layer: of `update_link`'s or `update_links`'s
+// answer (each board with its name and keys) or of `set_board_options`'s
+// (the keys of the one board, named `board`).
+QStringList linkedBoardLayersLeftOutLines(const QJsonObject& result, const QString& board = QString());
 
 } // namespace mitcad

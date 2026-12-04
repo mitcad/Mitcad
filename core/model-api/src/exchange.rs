@@ -157,6 +157,10 @@ pub(super) struct ExportCommand {
     /// URDF: return existing package outputs before writing.
     #[serde(default)]
     check_existing: bool,
+    /// With no `bodies` (mitcad#3191): only the bodies the design shows,
+    /// as File › Export's Visible bodies writes them.
+    #[serde(default)]
+    visible: bool,
 }
 
 /// `export`'s `animation` (mitcad#1597; commands.md, *Animated USDZ*).
@@ -947,6 +951,7 @@ impl<K: Kernel> ExchangeOps<K> for Document<K> {
             animation,
             print_colors: command.print_colors,
             print_materials,
+            visible: command.visible,
         };
         let mut exported =
             self.export_bodies(&command.path, &bodies, &options, &colors, &placement)?;

@@ -653,3 +653,79 @@ Tests on synthetic dumps with the mock kernel (`core/import`,
 `deviation_tests.rs`): a rounding after one within the tolerance whose
 difference is 1.5e-3 of its result stays parametric and keeps the body to
 the end; one whose own change is not the file's still falls back.
+
+## A replay the stored bodies replace is not a replayed one (mitcad#3318)
+
+The final comparison runs after the last fallback (`compare_final`): where
+the replay's bodies differ from those stored in the file, the stored
+bodies replace them first (the base feature *Stored bodies*), and the
+bodies compared then match because they are the file's own. Matching
+final bodies therefore do not tell a full replay from a replaced one, and
+counts that read only them (an import that has no item falling back and
+matching bodies is "replayed") counted such replays as full ones.
+
+Each design's report now settles what its replay came to at its end
+(`DesignReport::settle_replay`, called by `replay_design`):
+
+- `replay_result`: `matching` (replayed, and the replay's own bodies match
+  the stored ones), `replaced` (replayed, but the file's stored bodies
+  replace results that differed: brought in by the last step, for items
+  that fell back, or for the items after a stop or while the memory was
+  low), `differs` (replayed without fallbacks, its bodies differ from the
+  stored ones) or `not_replayed` (no item came in as a feature, or the
+  replay made no body and the last step brought every stored body in).
+  The file's own base features (stored bodies in the file too) are not
+  fallbacks of the replay. `ReplayResult::is_full` is true for `matching`
+  only.
+- `replaced` (present when the result is `replaced`): `bodies`, the places (from 1, in the
+  report's `bodies` order, the order the file stores them in) of the
+  stored bodies the last step brought in; `taken_out`, the replay's bodies
+  it took out; `sheets`, the stored surface bodies it brought in;
+  `fallbacks`, the timeline indices of the items that came in as stored
+  bodies; `first_deviation`, the timeline index of the first item whose
+  result deviates from the file's (it fell back, its bodies did not match
+  the history state after it, or it took or kept a deviating result;
+  absent where the file's history does not show it); `cut_short_at`, where
+  a stop or low memory made the rest take the stored bodies.
+- `replay_message`: the same in words, by places, with no names, ids or
+  coordinates: *Replayed, but the file's stored bodies replace results
+  that differed: at the end, stored bodies 2 and 3 of 3 came in. The
+  replay first deviates from the file at timeline item 7.*
+- Each row of `bodies` the last step brought in has `stored: true`: its
+  status is a warning (*came in as the file's stored body: the replayed
+  body differed*), not a match.
+
+`replace_bodies_with` is `replace_bodies_as` with what it brought in and
+took out. The summary's first line ends with the result, its start kept
+as scripts and tests read it: `part.f3d: 12 timeline items: 10
+parametric, 0 partial, 0 fallback, 2 skipped; replay replaced by stored
+bodies` (`replay matches`, `replay differs`, `not replayed`), and the
+next line gives the message (`  replay: …`).
+
+Tests: `core.import-replay`
+(`the_replay_result_tells_a_replaced_replay_from_a_matching_one`: the
+results, the places, the file's own base features, the message),
+`core.import` (`retry_tests.rs`:
+`a_replay_that_matches_the_stored_bodies_is_reported_as_matching`, an
+extrusion replayed exactly to the file's one body;
+`a_replay_whose_body_the_stored_one_replaces_is_not_reported_as_replayed`,
+the same against a stored design with a second body no item makes, which
+the last step brings in: every body then matches, the replay is
+`replaced` with stored body 2), `core.import-base` (the verdict and the
+rows) and `outcomes.rs` (an assembly's part).
+
+A cut pasted into the component it was cut from showed what the last step
+had hidden: the history keeps the body cut and adds its copy in the
+item's state (mitcad#1175, the item is that copy), but where the file's
+design no longer holds the body cut (its stored body is not in the stored
+design, or its record took it out), the replay kept it to the end and
+only the last step took it out. Now its stored body leaves the history's
+states from the item's on (`Importer::retire_cut_source`, as a removal's
+does), where the item's state holds it by its record and a body more than
+the replay for each body cut, and the item is the copy with the bodies
+cut taken out (`remove_body`), checked against that state: the replay
+ends with the design's bodies itself. Test: `core.import`
+(`body_tests.rs`,
+`a_cut_whose_body_the_design_no_longer_holds_takes_the_body_out`); a cut
+without body records, or one the design keeps, is the copy as before
+(`component_tests.rs`).

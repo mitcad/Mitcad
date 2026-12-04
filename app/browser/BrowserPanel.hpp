@@ -18,6 +18,7 @@
 #include <QWidget>
 
 #include "../framework/Selection.hpp"
+#include "BrowserOrder.hpp"
 #include "BrowserPreferences.hpp"
 #include "DocumentSnapshot.hpp"
 #include "SketchCurveRows.hpp"
@@ -32,8 +33,9 @@ class BrowserTree;
 
 // Where rows dragged in the Browser go on a row (mitcad#2103): onto it
 // (into a folder, out of one onto its parent's row), or before or after it
-// among its siblings.
-enum class BrowserDrop { Onto, Before, After };
+// among its siblings; component rows into a component's row or the root's
+// as their new parent (mitcad#3194), where the model decides.
+enum class BrowserDrop { Onto, Before, After, Into };
 
 // A row of the browser.
 struct BrowserNode {
@@ -43,7 +45,7 @@ struct BrowserNode {
     Units,      // the document's length unit
     NamedViews, // Named Views
     NamedView,  // uid: home, top, front, right; the document's: named:<name>
-    Origin,     // the root's Origin folder
+    Origin,     // an Origin folder: the root's, a component's under its occurrence (mitcad#3322)
     OriginDatum, // uid: xy, xz, yz, x, y, z, origin
     Component,  // the root (occurrence empty) or an occurrence; uid: the component
     Bodies,     // folders of a component (in an occurrence)
@@ -188,6 +190,10 @@ struct BrowserNode {
   // (mitcad#1700): its eye is off whatever `visible` says (dimmed when only
   // the isolation hides it), and a click adds it to the isolation.
   bool isolatedOut = false;
+  // A component's row whose occurrence is itself isolated (mitcad#3243):
+  // the isolated marker left of its eye, whatever its eye shows. Not a row
+  // that Isolate shows only through a parent, a child or a body.
+  bool isolatedTarget = false;
   // A row under a hidden occurrence (mitcad#1995): the nearest one's name
   // (`Fairlead:1`) and the paths of every hidden occurrence above it, the
   // outermost first; empty when none. Its light bulb on, its eye is the
@@ -288,19 +294,35 @@ public:
   // jointHovered and bodiesHovered as the pointer over these rows.
   void hoverNode(const mitcad::BrowserNode& node);
 
-  // Where body or component rows dragged onto `target` go (mitcad#2103):
+  // Where body or component rows dragged onto `target` go (mitcad#2103),
+  // the pointer at `where` of the row's height (0 its top, 1 its bottom):
   // onto a folder of their parent's (a component's occurrences, a Bodies
   // folder's) into it; onto their parent's row or their Bodies folder out of
-  // their folders. Component rows onto a sibling's row go before it, or
-  // after it with `lowerHalf` (the pointer below the row's middle), in its
-  // group (mitcad#2104). False when they cannot go there (another
-  // component's row or folder, rows of different kinds or parents, every
+  // their folders. Component rows onto a sibling's row go before it in its
+  // upper edge (`where` below kDropEdge), after it in its lower edge, in its
+  // group (mitcad#2104), and into it as their new parent (Into) in its
+  // middle (mitcad#3194); onto another component's row or the root's, but
+  // their parent's while they are in a folder, anywhere, into it. Into is
+  // the model's to decide (setParentCheck): true then means only that the
+  // Browser has nothing against it. False when they cannot go there
+  // (another component's folder, rows of different kinds or parents, every
   // row already there, onto one of themselves). A lathe setup's block of
   // manual G-code (mitcad#2532), alone, within its own setup: on the
   // setup's row after it (the program's start), on an operation's or another
-  // block's row before it, or after it with `lowerHalf`.
-  static bool dropFor(const QVector<BrowserNode>& sources, const BrowserNode& target, bool lowerHalf,
+  // block's row before it, or after it below the row's middle.
+  static bool dropFor(const QVector<BrowserNode>& sources, const BrowserNode& target, double where,
                       BrowserDrop* place);
+  // The share of a sibling's row at its top and at its bottom where dragged
+  // component rows go before or after it (mitcad#3194): the middle between
+  // is a parent change.
+  static constexpr double kDropEdge = 0.3;
+  // What the model says of each parent the dragged component rows could go
+  // into (mitcad#3194: the occurrences' paths, in the tree's order); asked
+  // once per drag, the first time the rows are over a component's row they
+  // would go into. Without it every parent change is refused.
+  void setParentCheck(std::function<browser_order::ParentVerdicts(const QStringList&)> check) {
+    m_parentCheck = std::move(check);
+  }
 
   // Rebuilds the rows, keeping what was expanded, selected and scrolled to.
   void rebuild(const DocumentSnapshot& snapshot, bool originShown);
@@ -364,6 +386,18 @@ public:
   // (sorted), "Browser owner marks: none"; a scroll as showSelection's,
   // "Browser scrolled to <path>".
   void setOwnerMarks(const Selection& owners, bool scroll = true);
+  // The row whose Browser menu is open (mitcad#3262): painted as a
+  // selected row is (the band, or the box with the Rows background, and
+  // the name in semibold) in either layout, without being selected, so the
+  // selection stays what the menu's entries act on (a selection set's Add
+  // Selection and Replace with Selection). An invalid node, or a node
+  // without a row, takes the highlight away. Logged when it changes:
+  // "Browser menu row: Root/Selection Sets/Favourites", "Browser menu row:
+  // none".
+  void setMenuRow(const BrowserNode& node);
+  // Whether the row at `path` is painted as selected now (for tests): it is
+  // selected, or it is the menu's row (setMenuRow).
+  bool rowShownSelected(const QString& path) const;
   QVector<BrowserNode> selectedNodes() const;
   QStringList selectedPresentationKeys() const;
   void setPresentationSelection(const QStringList& keys);
@@ -373,6 +407,15 @@ public:
   // A selection set's member rows (mitcad#2192), in the set's order; none
   // when the set has no row.
   QVector<BrowserNode> setMemberNodes(const QString& set) const;
+  // The rows a selection set's eye acts on (mitcad#3263): for each member
+  // that is a body, an occurrence, a sketch or construction geometry, the
+  // item's own row when it has an eye (the first of several), each once,
+  // in the set's order. A feature, a joint or a member whose item has no
+  // row is left out; none: the set's row has no eye.
+  QVector<BrowserNode> setEyeRows(const QString& set) const;
+  // Whether a row's eye shows its item as shown: its light bulb on, not
+  // left out by Isolate, not hidden with an occurrence above it.
+  static bool eyeShown(const BrowserNode& node);
   // The selected rows Delete acts on when asked on `asked` (mitcad#2219):
   // those of its selection set, when it is a set's member row (their links
   // go, as Remove from Set), else those of no set (the items go, and with
@@ -392,6 +435,13 @@ public:
   // mitcad#3102): the own rows of its items, never the set's links, each
   // row's folded parents opened (none folded); false when none has a row.
   bool revealSetMembers(const QString& set);
+  // A feature's rows as reveal finds them, in one placement (mitcad#3255:
+  // Find in Browser on a name of a model path in Edit Parameters): those
+  // placed by the occurrence path `occurrence` ("O1/O4", empty in the
+  // root), else every row of the feature; hasFeatureRows only says whether
+  // there is one.
+  bool revealFeatureAt(const QString& feature, const QString& occurrence);
+  bool hasFeatureRows(const QString& feature, const QString& occurrence) const;
   // The item's own row as revealItem finds it (not a selection set's link
   // to it), the first of several; an invalid node when it has none
   // (Hide/Show of one item, mitcad#2356).
@@ -403,6 +453,14 @@ public:
   // its children in sight and folded (mitcad#426); its own arrow still folds
   // it. Only the presentation changes.
   void collapseAll();
+  // A row's own branch (mitcad#3257: its context menu's Expand or
+  // Collapse): None for a row without children (a leaf: no fold control)
+  // or no row, else whether it is open now. setBranchOpen opens or folds
+  // that row alone, as its fold control does; nothing for a leaf row. The
+  // row is found by its key, as startRename finds it.
+  enum class Branch { None, Folded, Open };
+  Branch branchOf(const BrowserNode& node) const;
+  void setBranchOpen(const BrowserNode& node, bool open);
   // A design was opened (mitcad#426): the next rebuild gives the rows their
   // default states (what the design before left open is forgotten). Once the
   // panel shows with its size, a tree with more rows in sight than
@@ -490,7 +548,42 @@ public:
   // every activation and the rows of each rebuild. Off, the default, the
   // rows look as before. Logged ("Browser active highlight on").
   void setHighlightActive(bool on);
+  // The components' bars taken again from the palette in effect and the
+  // rows' palette (mitcad#3134: Preferences › Display › Component colors
+  // changed, or the theme), without a rebuild: the rows, their tint and the
+  // log line follow at once.
+  void refreshComponentColors();
   bool highlightActive() const { return m_highlightActive; }
+  // Sketch buttons on feature rows (mitcad#3199, GitHub mitcad/Mitcad#676,
+  // Preferences > General; off by default): while on, a feature row of the
+  // Features folder (setConsumeSketches) with sketch rows under it ends
+  // with a button for each of those sketches, its icon as its row has it,
+  // a wider gap after the row's other parts; open or folded, so that a
+  // folded feature's sketches are a click away. The pointer on a button
+  // shows its sketch's name (and its row's tooltip); `click` opens the
+  // sketch, as a double-click on its row does (Edit Sketch: a double-click
+  // by default, a single click with SketchButtonClick::Single); a right
+  // click shows the sketch row's own context menu. Neither selects a row,
+  // as the rows' other inline buttons (the eye, the gear): a click
+  // anywhere else on the row selects the feature. Where the row has no
+  // room for a button each beside its whole name, it has one button with
+  // their list instead (the first sketch's icon and how many; a single
+  // sketch keeps its own button), which shows their names; choosing one
+  // opens it, a right click or the Menu key on one shows its menu, and a
+  // right click on the list's button lists them for their menus. Alt+Down
+  // on a feature row with buttons shows the list too, for the keys. Rows
+  // without sketches under them have no button; the Timeline does not
+  // change. Applied at once; logged ("Browser sketch buttons on, open with
+  // a double-click"), with the rows' places ("Browser sketch button
+  // Root/Features/Extrude1/Sketch1 at x,y", "Browser sketch list button
+  // Root/Features/Extrude1 at x,y", "Browser sketch buttons
+  // Root/Features/Extrude1: Sketch1, Sketch2 as a list"), the list
+  // ("Browser sketch list Root/Features/Extrude1: Sketch1 | Sketch2") and
+  // what a button did ("Browser sketch button open <sketch row's path>",
+  // "Browser sketch button menu <path>").
+  void setSketchButtons(bool on, SketchButtonClick click);
+  bool sketchButtons() const { return m_sketchButtons; }
+  SketchButtonClick sketchButtonClick() const { return m_sketchButtonClick; }
   // The tint behind the row at `path` now (for tests): its component's
   // colour, translucent; invalid for a row without one (not an active
   // header, selected, the highlight off, or no such row).
@@ -499,11 +592,16 @@ public:
   // light bulb and radio button (empty without one), whether the name is
   // cut short; all empty for a row not laid out or no row at `path`
   // (BrowserNode::path, "Root/Bodies/Body1").
+  // A feature row's sketch buttons (mitcad#3199): one per sketch in the
+  // order of its sketch rows, or with `sketchList` the one button with the
+  // list of them; empty without them.
   struct RowPlaces {
     QRect name;
     QRect eye;
     QRect radio;
     bool elided = false;
+    QVector<QRect> sketches;
+    bool sketchList = false;
   };
   RowPlaces rowPlaces(const QString& path) const;
   // With the Rows background, where the panel takes the mouse, in its own
@@ -610,6 +708,11 @@ signals:
   // manual G-code is dragged alone (mitcad#2532).
   void rowsDropped(const QVector<mitcad::BrowserNode>& sources, const mitcad::BrowserNode& target,
                    mitcad::BrowserDrop place);
+  // Rows let go on a selection set's row (mitcad#3261) while the set lacks
+  // one of their items (setDropMembers): `sources` the rows a set takes of
+  // the selected rows dragged (of any kind, not a set's links; else the
+  // pressed row alone), in the tree's order; `set` the set's name.
+  void rowsDroppedOnSet(const QVector<mitcad::BrowserNode>& sources, const QString& set);
   // The rows' looks changed in place, without a rebuild (mitcad#1352): the
   // Make markers (setMakeMarkers) or an analysis row's note
   // (setAnalysisNotes). Another presentation reads presentationRows again.
@@ -709,6 +812,12 @@ private:
   // default orange for the root's rows; Design Settings and Named Views have
   // none. By component uid, as the last rebuild took them from its snapshot.
   QHash<QString, QColor> m_componentColors;
+  // The components they were taken from and whether for a dark palette
+  // (mitcad#3134: a pre-made accessible palette has lighter values for dark
+  // surfaces), so that a theme or a palette change takes them again.
+  QVector<DocumentSnapshot::Component> m_colorComponents;
+  bool m_componentColorsDark = false;
+  void takeComponentColors();
   // Logs the component, occurrence and body rows' bars in the tree's order
   // after a rebuild, when the line changed: "Browser colors: Root #f29e1a,
   // Root/Bodies/Body1 #f29e1a, Root/Bolt:1 #e0892a, Root/Bolt:1/Bodies/Body2
@@ -720,6 +829,8 @@ private:
   // (revealItem), never a selection set's links.
   QSet<QString> featureRowKeys(const QString& feature) const;
   QSet<QString> itemRowKeys(const SelectionItem& item) const;
+  // A feature's row keys in one placement, else all of them (mitcad#3255).
+  QSet<QString> featureRowKeysAt(const QString& feature, const QString& occurrence) const;
   void selectionChanged();
   void itemEdited(QTreeWidgetItem* item, int column);
   void logSelection();
@@ -742,6 +853,12 @@ private:
   QString m_loggedSketchBlocks;
   // The Selection Sets folder's rows as last logged (mitcad#2192).
   QString m_loggedSelectionSets;
+  // The selection sets' eyes (mitcad#3263), set after the rebuild built
+  // every row: on while every row of setEyeRows is shown, off while one of
+  // them is hidden; none for a set without such rows. Logged when the line
+  // changes: "Browser set eyes: Favourites on 3/3; Parts off 1/2" ("none").
+  void applySetEyes();
+  QString m_loggedSetEyes;
   // The owners' marks of setOwnerMarks (mitcad#1704) on the rows there are:
   // the row to scroll to (null: none marked).
   QTreeWidgetItem* applyOwnerMarks();
@@ -749,6 +866,8 @@ private:
   QString m_loggedOwnerMarks = QStringLiteral("none"); // the marked rows' paths, as last logged
   // The rows logged last as left out by Isolate, by path (mitcad#1700).
   QSet<QString> m_loggedIsolatedOut;
+  // The rows logged last with the isolated marker, by path (mitcad#3243).
+  QSet<QString> m_loggedIsolatedTargets;
   // The rows logged last as hidden with a parent, by path (mitcad#1995),
   // and the hidden occurrences above the rows being added now (their
   // nearest one's name, their paths).
@@ -781,11 +900,15 @@ private:
   bool m_consumeSketches = false;    // setConsumeSketches (mitcad#1699)
   bool m_originShown = false;        // the Origin folder's light bulb, as last rebuilt
   bool m_originsKindShown = true;    // View › Show's Origins (mitcad#1287), as last rebuilt
+  // A component other than the root active (mitcad#3322): the root's
+  // origin rows greyed and not selectable, as last rebuilt.
+  bool m_rootOriginAside = false;
   // The origin's rows greyed by its light bulb or View › Show.
   void styleOriginRows(QTreeWidgetItem* folder);
   QString m_logged;
   QSet<QString> m_loggedPlaces; // what logLayout logged a place for, and has not logged out of sight
   QString m_loggedSelection;
+  QString m_loggedMenuRow; // setMenuRow (mitcad#3262): the path logged, empty for none
   bool m_rows = false; // the Rows background (mitcad#419)
   bool m_rowsQueued = false;
   // setControlPlaces (mitcad#2223).
@@ -793,6 +916,21 @@ private:
   BrowserControlPlace m_eyePlace = BrowserControlPlace::Classic;
   BrowserRowSpacing m_rowSpacing = BrowserRowSpacing::Standard; // setRowSpacing (mitcad#2513)
   bool m_highlightActive = false;                               // setHighlightActive (mitcad#2618)
+  // setSketchButtons (mitcad#3199): on, and the click that opens a sketch.
+  bool m_sketchButtons = false;
+  SketchButtonClick m_sketchButtonClick = SketchButtonClick::Double;
+  // The sketch row a feature row's sketch button `button` stands for, an
+  // invalid node for none.
+  BrowserNode sketchButtonNode(QTreeWidgetItem* feature, int button) const;
+  // A sketch button's sketch opened (doubleClicked with its sketch row) and
+  // its sketch row's menu shown (contextMenuRequested), each logged.
+  void openSketchButton(QTreeWidgetItem* feature, int button);
+  void sketchButtonMenu(QTreeWidgetItem* feature, int button, const QPoint& globalPosition);
+  // The list of a feature row's sketches under `anchor` (global), once the
+  // event that asks for it is done with; `menus`: an entry chosen shows its
+  // sketch row's menu rather than opening it.
+  void queueSketchList(QTreeWidgetItem* feature, const QRect& anchor, bool menus);
+  void showSketchList(const QString& featureKey, const QRect& anchor, bool menus);
   // setScrollBarOnLeft (mitcad#425): the bar at the left, and its place.
   void placeLeftScrollBar();
   bool m_scrollBarLeft = false;
@@ -829,6 +967,8 @@ private:
   void bindingsRested();
   QString m_bindingsHover;
   QTimer* m_bindingsTimer = nullptr;
+  // setParentCheck (mitcad#3194).
+  std::function<browser_order::ParentVerdicts(const QStringList&)> m_parentCheck;
 };
 
 } // namespace mitcad

@@ -9,7 +9,10 @@
 // point of another component's body or datum, also of an occurrence placed
 // in the active component; never for the active component's own geometry
 // (any occurrence of it) or its origin planes, axes and point, nor for a
-// pick the design policy refuses. A preference turns it off.
+// pick the design policy refuses. Another component's origin plane, axis
+// or point, picked at its occurrence from that component's Origin folder
+// in the Browser (mitcad#3322), asks as its other planes do. A preference
+// turns it off.
 
 #include <optional>
 

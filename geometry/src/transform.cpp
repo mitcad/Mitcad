@@ -115,6 +115,18 @@ bool has_mesh_faces(const TopoDS_Shape& shape) {
   return false;
 }
 
+// True when `map` only translates (its linear part is exactly the identity).
+bool is_translation(const Affine& map) {
+  for (std::size_t r = 0; r < 3; ++r) {
+    for (std::size_t c = 0; c < 3; ++c) {
+      if (map.linear[r][c] != (r == c ? 1.0 : 0.0)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 bool is_identity(const Affine& map) {
   for (std::size_t r = 0; r < 3; ++r) {
     for (std::size_t c = 0; c < 3; ++c) {
@@ -757,6 +769,8 @@ ShapePtr mapped(const Shape& shape, const Affine& map, const std::string& rename
     std::unique_ptr<BRepBuilderAPI_ModifyShape> operation;
     // The copy GTransform runs on (gtransform_input), when it does.
     std::optional<detail::InputCopy> copy;
+    // Moved as a location on the input's own sub-shapes (below).
+    bool located = false;
     if (similarity) {
       gp_Trsf trsf;
       trsf.SetValues(m[0][0], m[0][1], m[0][2], t[0], m[1][0], m[1][1], m[1][2], t[1], m[2][0],
@@ -766,7 +780,7 @@ ShapePtr mapped(const Shape& shape, const Affine& map, const std::string& rename
       // so a face keeps its surface and the triangulation it has, and the
       // view draws the moved body from the meshes it has. Nothing of the
       // input is written. Otherwise a moved copy.
-      const bool located = by_location && !mesh && is_rigid(map);
+      located = by_location && !mesh && is_rigid(map);
       operation = std::make_unique<BRepBuilderAPI_Transform>(shape.occt(), trsf, !located, mesh);
     } else if (const occ::handle<ExactImage> exact = new ExactImage(AffineImage(map));
                !mesh && exact->prepare(shape.occt())) {
@@ -804,6 +818,18 @@ ShapePtr mapped(const Shape& shape, const Affine& map, const std::string& rename
       require_valid_brep(namer.result());
     } else if (const std::optional<bool> valid = shape.checked_valid()) {
       namer.set_valid(*valid);
+    }
+    // (mitcad#3167) A body translated as a location keeps its edges' and
+    // vertices' names: its sub-shapes are the input's in the same order,
+    // its faces hold the same names, and the geometric order that numbers
+    // the edges between the same two faces is the same order moved along
+    // (where rounding could swap two edges tied in place, keeping their
+    // names is the steadier choice). Working them out again measured the
+    // edges of a rod threaded over a metre (about 16 000 faces) once more
+    // for a Move. A rotation can change that order, so its names are
+    // worked out as before.
+    if (located && rename.empty() && is_translation(map) && namer.same_face_names(shape)) {
+      return namer.shape(shape.derived_names());
     }
     return namer.shape();
   });

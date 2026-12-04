@@ -13,6 +13,7 @@
 #include <exception>
 #include <limits>
 #include <optional>
+#include <utility>
 
 #include <QDebug>
 #include <QHash>
@@ -798,6 +799,290 @@ void loadChamfer(const QJsonObject& feature, CommandState& state, const CommandC
   loadValue(state, kChamferDiameter, feature.value(kChamferDiameter), feature, context);
 }
 
+// A modelled straight thread's fade (mitcad#3136): the check, the ends
+// (Thread only; a tapped hole's fades at its deep end) and the length, 2.5
+// pitches of the size (the model's default, which follows the size) or
+// given.
+const QString kFade = QStringLiteral("fade");
+const QString kFadeEnds = QStringLiteral("fade_ends");
+const QString kFadeSize = QStringLiteral("fade_size");
+const QString kFadeLength = QStringLiteral("fade_length");
+
+// Whether the fade is offered: on a modelled thread that does not taper,
+// while `shown` holds.
+std::function<bool(const CommandState&)> fadeOffered(const std::function<bool(const CommandState&)>& shown) {
+  return [shown](const CommandState& s) {
+    return (!shown || shown(s)) && s.checked(QStringLiteral("modeled")) && !tapers(s);
+  };
+}
+
+QVector<InputDef> fadeInputs(const std::function<bool(const CommandState&)>& shown, bool withEnds) {
+  const auto offered = fadeOffered(shown);
+  const auto fading = [offered](const CommandState& s) { return offered(s) && s.checked(kFade); };
+  const auto given = [fading](const CommandState& s) {
+    return fading(s) && s.choice(kFadeSize) == QStringLiteral("custom");
+  };
+  QVector<InputDef> inputs{
+      checkInput(kFade, QObject::tr("Fade Out"), false)
+          .withHeading(QObject::tr("Thread fade"))
+          .withTooltip(withEnds ? QObject::tr("Let the grooves taper out to the face past an end of the thread")
+                                : QObject::tr("Let the grooves taper out to the wall past the thread's depth"))
+          .withVisible(offered),
+  };
+  if (withEnds) {
+    inputs.append(choiceInput(kFadeEnds, QObject::tr("Fade Ends"),
+                              {{QStringLiteral("end"), QStringLiteral("End")},
+                               {QStringLiteral("start"), QStringLiteral("Start")},
+                               {QStringLiteral("both"), QStringLiteral("Both")}},
+                              QStringLiteral("end"))
+                      .withTooltip(QObject::tr("Which ends fade out; the start is where the thread location measures "
+                                               "from"))
+                      .withVisible(fading));
+  }
+  inputs += {
+      choiceInput(kFadeSize, QObject::tr("Fade Size"),
+                  {{QStringLiteral("pitch"), QStringLiteral("From Pitch")},
+                   {QStringLiteral("custom"), QStringLiteral("Custom")}},
+                  QStringLiteral("pitch"))
+          .withTooltip(QObject::tr("2.5 pitches of the thread size, following it, or a length of your own"))
+          .withVisible(fading),
+      valueInput(kFadeLength, QObject::tr("Fade Length"), ValueKind::Length, QStringLiteral("2.5 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("How far along the axis the grooves take to taper out"))
+          .withVisible(given),
+  };
+  return inputs;
+}
+
+// Puts the fade into a thread's definition (`def`: the thread feature's,
+// or a tapped hole's `thread`), when offered and asked for.
+void insertFade(const CommandState& state, QJsonObject& def, bool withEnds) {
+  if (!state.checked(kFade) || !state.checked(QStringLiteral("modeled")) || tapers(state)) {
+    return;
+  }
+  QJsonObject fade;
+  if (state.choice(kFadeSize) == QStringLiteral("custom")) {
+    fade.insert(QStringLiteral("length"), state.expression(kFadeLength));
+  }
+  if (withEnds && state.choice(kFadeEnds) != QStringLiteral("end")) {
+    fade.insert(QStringLiteral("ends"), state.choice(kFadeEnds));
+  }
+  def.insert(kFade, fade);
+}
+
+// Fills the fade's inputs from a thread's definition (`def`, in `feature`).
+void loadFade(const QJsonObject& def, const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+  const QJsonValue value = def.value(kFade);
+  state.setChecked(kFade, value.isObject());
+  const QJsonObject fade = value.toObject();
+  state.setChoice(kFadeEnds, fade.value(QStringLiteral("ends")).toString(QStringLiteral("end")));
+  state.setChoice(kFadeSize, fade.contains(QStringLiteral("length")) ? QStringLiteral("custom") : QStringLiteral("pitch"));
+  loadValue(state, kFadeLength, fade.value(QStringLiteral("length")), feature, context);
+}
+
+// The fade in a description: ` (fade 2.5 pitches)`, ` (fade 3 mm)`.
+QString fadeText(const CommandState& state) {
+  if (!state.checked(kFade) || !state.checked(QStringLiteral("modeled")) || tapers(state)) {
+    return QString();
+  }
+  return state.choice(kFadeSize) == QStringLiteral("custom")
+             ? QStringLiteral(" (fade %1)").arg(number(state.value(kFadeLength)))
+             : QStringLiteral(" (fade 2.5 pitches)");
+}
+
+// A thread undercut (mitcad#3137): its form (None, or the tables' Normal
+// and, in a hole, Short: IS 1369-3's forms C and D; ISO 4755 has one form
+// for external threads), its ends (Thread only; a tapped hole's recess is
+// at its deep end) and its dimensions from the thread size (the model's
+// tables, which follow the size) or given, starting at the size's (the
+// `thread_undercut` query). Modelled or cosmetic: the groove is geometry.
+const QString kUndercut = QStringLiteral("undercut");
+const QString kUndercutEnds = QStringLiteral("undercut_ends");
+const QString kUndercutSize = QStringLiteral("undercut_size");
+const QString kUndercutWidth = QStringLiteral("undercut_width");
+const QString kUndercutDiameter = QStringLiteral("undercut_diameter");
+const QString kUndercutRadius = QStringLiteral("undercut_radius");
+const QString kUndercutAngle = QStringLiteral("undercut_angle");
+
+bool undercutAsked(const CommandState& state) {
+  return state.choice(kUndercut) != QStringLiteral("none") && !tapers(state);
+}
+
+// `hole`: a tapped hole's (an internal thread, its deep end); otherwise
+// the Thread panel's, internal by the class or a custom thread's side.
+QVector<InputDef> undercutInputs(const CommandContext& context, const std::function<bool(const CommandState&)>& shown,
+                                 bool hole) {
+  const auto offered = [shown](const CommandState& s) { return (!shown || shown(s)) && !tapers(s); };
+  const auto asked = [offered](const CommandState& s) { return offered(s) && undercutAsked(s); };
+  const auto given = [asked](const CommandState& s) {
+    return asked(s) && s.choice(kUndercutSize) == QStringLiteral("custom");
+  };
+  // Given values start at the size's row of the table.
+  const auto startValues = [&context, hole](CommandState& state, const CommandContext& model) {
+    if (!undercutAsked(state) || state.choice(kUndercutSize) != QStringLiteral("custom")) {
+      return;
+    }
+    const QString standardId = state.choice(QStringLiteral("standard"));
+    const ThreadStandard* standard = standardOf(context, standardId);
+    const bool internal =
+        hole || (customThread(state) ? state.choice(kSide) == kInternal
+                                     : standard != nullptr &&
+                                           standard->internal.contains(state.choice(QStringLiteral("class"))));
+    QJsonObject request{{QStringLiteral("query"), QStringLiteral("thread_undercut")},
+                        {QStringLiteral("standard"), standardId},
+                        {QStringLiteral("internal"), internal},
+                        {QStringLiteral("form"), state.choice(kUndercut)}};
+    if (customThread(state)) {
+      request.insert(QStringLiteral("major"), state.value(kThreadMajor));
+      request.insert(QStringLiteral("pitch"), state.value(kThreadPitch));
+    } else {
+      request.insert(QStringLiteral("designation"), state.choice(QStringLiteral("designation")));
+    }
+    QJsonObject answer;
+    try {
+      answer = model.queryObject(request);
+    } catch (const std::exception&) {
+      return;
+    }
+    const std::pair<QString, QString> fields[] = {{QStringLiteral("width"), kUndercutWidth},
+                                                  {QStringLiteral("diameter"), kUndercutDiameter},
+                                                  {QStringLiteral("radius"), kUndercutRadius}};
+    for (const auto& [key, field] : fields) {
+      if (answer.contains(key)) {
+        state.setText(field, lengthText(std::round(answer.value(key).toDouble() * 1000.0) / 1000.0, model));
+        state.setValue(field, std::numeric_limits<double>::quiet_NaN());
+      }
+    }
+    state.setText(kUndercutAngle, number(answer.value(QStringLiteral("angle")).toDouble(30.0)) + QChar(0x00B0));
+    state.setValue(kUndercutAngle, std::numeric_limits<double>::quiet_NaN());
+  };
+  QVector<InputDef> inputs{
+      choiceInput(kUndercut, QObject::tr("Undercut"),
+                  {{QStringLiteral("none"), QStringLiteral("None")},
+                   {QStringLiteral("normal"), QStringLiteral("Normal")},
+                   {QStringLiteral("short"), QStringLiteral("Short")}},
+                  QStringLiteral("none"))
+          .withHeading(QObject::tr("Thread undercut"))
+          .withTooltip(hole ? QObject::tr("A recess past the thread's depth, from the standard tables")
+                            : QObject::tr("A groove at an end of the thread, from the standard tables; Short is for holes"))
+          .withVisible(offered)
+          .withOnChange(startValues),
+  };
+  if (!hole) {
+    inputs.append(choiceInput(kUndercutEnds, QObject::tr("Undercut Ends"),
+                              {{QStringLiteral("end"), QStringLiteral("End")},
+                               {QStringLiteral("start"), QStringLiteral("Start")},
+                               {QStringLiteral("both"), QStringLiteral("Both")}},
+                              QStringLiteral("end"))
+                      .withTooltip(QObject::tr("Which ends get the groove; the start is where the thread location "
+                                               "measures from"))
+                      .withVisible(asked));
+  }
+  inputs += {
+      choiceInput(kUndercutSize, QObject::tr("Undercut Size"),
+                  {{QStringLiteral("default"), QStringLiteral("From Thread Size")},
+                   {QStringLiteral("custom"), QStringLiteral("Custom")}},
+                  QStringLiteral("default"))
+          .withTooltip(QObject::tr("The thread size's row of the table, following it, or values of your own"))
+          .withVisible(asked)
+          .withOnChange(startValues),
+      valueInput(kUndercutWidth, QObject::tr("Undercut Width"), ValueKind::Length, QStringLiteral("3 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The groove's whole width along the axis, its transition included"))
+          .withVisible(given),
+      valueInput(kUndercutDiameter, QObject::tr("Undercut Diameter"), ValueKind::Length, QStringLiteral("4.4 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("The diameter of the groove's bottom"))
+          .withVisible(given),
+      valueInput(kUndercutRadius, QObject::tr("Undercut Radius"), ValueKind::Length, QStringLiteral("0.6 mm"))
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("The rounding of the bottom's corner at the groove's far end"))
+          .withVisible(given),
+      valueInput(kUndercutAngle, QObject::tr("Undercut Angle"), ValueKind::Angle, QStringLiteral("30") + QChar(0x00B0))
+          .withTooltip(QObject::tr("The transition's angle to the axis on the thread's side"))
+          .withVisible(given),
+  };
+  return inputs;
+}
+
+// Puts the undercut into a thread's definition (`def`: the thread
+// feature's, or a tapped hole's `thread`), when asked for.
+void insertUndercut(const CommandState& state, QJsonObject& def, bool hole) {
+  if (!undercutAsked(state)) {
+    return;
+  }
+  QJsonObject undercut;
+  if (state.choice(kUndercut) == QStringLiteral("short")) {
+    undercut.insert(QStringLiteral("form"), QStringLiteral("short"));
+  }
+  if (state.choice(kUndercutSize) == QStringLiteral("custom")) {
+    undercut.insert(QStringLiteral("width"), state.expression(kUndercutWidth));
+    undercut.insert(QStringLiteral("diameter"), state.expression(kUndercutDiameter));
+    undercut.insert(QStringLiteral("radius"), state.expression(kUndercutRadius));
+    undercut.insert(QStringLiteral("angle"), state.expression(kUndercutAngle));
+  }
+  if (!hole && state.choice(kUndercutEnds) != QStringLiteral("end")) {
+    undercut.insert(QStringLiteral("ends"), state.choice(kUndercutEnds));
+  }
+  def.insert(kUndercut, undercut);
+}
+
+// Fills the undercut's inputs from a thread's definition (`def`, in
+// `feature`).
+void loadUndercut(const QJsonObject& def, const QJsonObject& feature, CommandState& state,
+                  const CommandContext& context) {
+  const QJsonValue value = def.value(kUndercut);
+  const QJsonObject undercut = value.toObject();
+  state.setChoice(kUndercut, !value.isObject() ? QStringLiteral("none")
+                             : undercut.value(QStringLiteral("form")).toString() == QStringLiteral("short")
+                                 ? QStringLiteral("short")
+                                 : QStringLiteral("normal"));
+  state.setChoice(kUndercutEnds, undercut.value(QStringLiteral("ends")).toString(QStringLiteral("end")));
+  const bool custom = undercut.contains(QStringLiteral("width")) || undercut.contains(QStringLiteral("diameter")) ||
+                      undercut.contains(QStringLiteral("radius")) || undercut.contains(QStringLiteral("angle"));
+  state.setChoice(kUndercutSize, custom ? QStringLiteral("custom") : QStringLiteral("default"));
+  loadValue(state, kUndercutWidth, undercut.value(QStringLiteral("width")), feature, context);
+  loadValue(state, kUndercutDiameter, undercut.value(QStringLiteral("diameter")), feature, context);
+  loadValue(state, kUndercutRadius, undercut.value(QStringLiteral("radius")), feature, context);
+  loadValue(state, kUndercutAngle, undercut.value(QStringLiteral("angle")), feature, context);
+}
+
+// The undercut in a description: ` (undercut)`, ` (short undercut)`.
+QString undercutText(const CommandState& state) {
+  if (!undercutAsked(state)) {
+    return QString();
+  }
+  return state.choice(kUndercut) == QStringLiteral("short") ? QStringLiteral(" (short undercut)")
+                                                             : QStringLiteral(" (undercut)");
+}
+
+// A tapped hole's thread depth (mitcad#3136): over the whole wall, or a
+// length of its own, measured from where the bore's wall starts (the
+// hole's start, or below its counterbore, countersink or counterdrill); the
+// hole's Depth stays the drill's. A stored offset (an import's) is kept
+// and shown while the thread has a depth.
+const QString kThreadFullWall = QStringLiteral("thread_full_wall");
+const QString kThreadLength = QStringLiteral("thread_length");
+const QString kThreadOffset = QStringLiteral("thread_offset");
+const QString kThreadOffsetKept = QStringLiteral("thread_offset_kept");
+
+QVector<InputDef> threadDepthInputs(const std::function<bool(const CommandState&)>& tapped) {
+  const auto partial = [tapped](const CommandState& s) { return tapped(s) && !s.checked(kThreadFullWall); };
+  return {
+      checkInput(kThreadFullWall, QObject::tr("Full Wall"), true)
+          .withTooltip(QObject::tr("Thread the whole wall of the bore, or only to a thread depth of its own"))
+          .withVisible(tapped),
+      valueInput(kThreadLength, QObject::tr("Thread Depth"), ValueKind::Length, QStringLiteral("10 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("From where the bore's wall starts, below any counterbore or countersink"))
+          .withVisible(partial),
+      valueInput(kThreadOffset, QObject::tr("Thread Offset"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withStepMinimum(0.0)
+          .withTooltip(QObject::tr("How far below where the bore's wall starts the thread begins"))
+          .withVisible([partial](const CommandState& s) { return partial(s) && s.checked(kThreadOffsetKept); }),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Clearance holes and recesses by screw size (mitcad#903, mitcad#980):
 // HoleSizes.hpp.
@@ -1332,6 +1617,11 @@ CommandDef holeCommand(const CommandContext& context) {
   def.inputs.append(startsInput(tapped));
   def.inputs += clearanceInputs(
       [tapped](const CommandState& s) { return tapped(s) && s.checked(QStringLiteral("modeled")); });
+  // The thread's depth and its fade at the deep end (mitcad#3136).
+  def.inputs += threadDepthInputs(tapped);
+  def.inputs += fadeInputs(tapped, false);
+  // A recess past the thread (mitcad#3137).
+  def.inputs += undercutInputs(context, tapped, true);
   // A teardrop or flat roof for holes printed lying (mitcad#1515).
   def.inputs += printShapeInputs();
   def.inputs += {
@@ -1468,6 +1758,16 @@ CommandDef holeCommand(const CommandContext& context) {
       if (tapers(state)) {
         thread.insert(QStringLiteral("taper"), true);
       }
+      // Its depth, with a stored offset kept, and its fade (mitcad#3136).
+      if (!state.checked(kThreadFullWall)) {
+        thread.insert(QStringLiteral("length"), state.expression(kThreadLength));
+        if (state.checked(kThreadOffsetKept)) {
+          thread.insert(QStringLiteral("offset"), state.expression(kThreadOffset));
+        }
+      }
+      insertFade(state, thread, false);
+      // Its recess (mitcad#3137).
+      insertUndercut(state, thread, true);
       result.def.insert(QStringLiteral("thread"), thread);
     }
     // A clearance hole names its screw size and fit (mitcad#903); a size
@@ -1612,6 +1912,13 @@ CommandDef holeCommand(const CommandContext& context) {
       loadClearance(thread, feature, state, context);
       // A hole saved before mitcad#733 keeps its straight thread.
       state.setChecked(kTaperThread, thread.value(QStringLiteral("taper")).toBool());
+      // Its depth, a stored offset (an import's) and its fade (mitcad#3136).
+      state.setChecked(kThreadFullWall, !thread.contains(QStringLiteral("length")));
+      loadValue(state, kThreadLength, thread.value(QStringLiteral("length")), feature, context);
+      state.setChecked(kThreadOffsetKept, thread.contains(QStringLiteral("offset")));
+      loadValue(state, kThreadOffset, thread.value(QStringLiteral("offset")), feature, context);
+      loadFade(thread, feature, state, context);
+      loadUndercut(thread, feature, state, context);
     }
     // A clearance hole's size and fit (mitcad#903); its values that the
     // size does not give stay as they are when the size changes.
@@ -1641,8 +1948,9 @@ CommandDef holeCommand(const CommandContext& context) {
     keepAssemblies(state, context);
   };
 
-  // Holes at sketch coordinates or partial threads have no inputs (a
-  // left-handed thread has its Direction since mitcad#893).
+  // Holes at sketch coordinates have no inputs (a left-handed thread has
+  // its Direction since mitcad#893, a partial thread its Thread Depth and
+  // a stored offset its Thread Offset since mitcad#3136).
   def.canEdit = [&context](const QJsonObject& feature) {
     const QJsonObject placement = feature.value(QStringLiteral("placement")).toObject();
     const QString type = str(placement, "type");
@@ -1658,9 +1966,6 @@ CommandDef holeCommand(const CommandContext& context) {
       }
     }
     const QJsonObject thread = feature.value(QStringLiteral("thread")).toObject();
-    if (thread.contains(QStringLiteral("length")) || thread.contains(QStringLiteral("offset"))) {
-      return false;
-    }
     // Starts are offered for a custom thread only (mitcad#893).
     if (thread.contains(kStarts) && str(thread, "standard") != kCustom) {
       return false;
@@ -1685,6 +1990,15 @@ CommandDef holeCommand(const CommandContext& context) {
     QString tap = !tapped ? QStringLiteral("diameter %1").arg(number(state.value(QStringLiteral("diameter"))))
                   : customThread(state) ? sizeText(state)
                                         : state.choice(QStringLiteral("designation"));
+    // (A thread depth and a fade, mitcad#3136.)
+    if (tapped && !state.checked(kThreadFullWall)) {
+      tap += QStringLiteral(" (thread depth %1)").arg(number(state.value(kThreadLength)));
+    }
+    if (tapped) {
+      tap += fadeText(state);
+      // (A recess, mitcad#3137.)
+      tap += undercutText(state);
+    }
     // (A clearance hole's screw size and fit, mitcad#903.)
     if (state.choice(QStringLiteral("tap")) == kClearance) {
       tap += QStringLiteral(" (clearance %1 %2)").arg(state.choice(kScrewSize), state.choice(kFit));
@@ -1831,6 +2145,10 @@ CommandDef threadCommand(const CommandContext& context) {
           .withVisible([partial](const CommandState& s) { return partial(s) || tapers(s); }),
   };
   def.inputs += chamferInputs(context);
+  // A modelled thread's fade past ends of its part (mitcad#3136).
+  def.inputs += fadeInputs(nullptr, true);
+  // An undercut at ends of the thread (mitcad#3137).
+  def.inputs += undercutInputs(context, nullptr, false);
   // A face that does not fit the thread (mitcad#1632): the note's button
   // fits it (the hole's or the shaft's value or dimension set to the
   // thread's diameter), the preview shows what moves with it, and OK adds
@@ -1900,6 +2218,8 @@ CommandDef threadCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("taper"), true);
     }
     insertChamfer(state, result.def);
+    insertFade(state, result.def, true);
+    insertUndercut(state, result.def, false);
     return result;
   };
 
@@ -1924,6 +2244,8 @@ CommandDef threadCommand(const CommandContext& context) {
     // A thread saved before mitcad#733 stays straight.
     state.setChecked(kTaperThread, feature.value(QStringLiteral("taper")).toBool());
     loadChamfer(feature, state, context);
+    loadFade(feature, feature, state, context);
+    loadUndercut(feature, feature, state, context);
     // An edited thread is fitted by Auto Fix, not by the panel (mitcad#1632).
     state.setChecked(kFitEditing, true);
     // Its size stays when its faces are picked again (mitcad#1781).
@@ -1946,10 +2268,11 @@ CommandDef threadCommand(const CommandContext& context) {
   };
 
   def.describe = [](const CommandState& state, const CommandContext&) {
-    return QStringLiteral("Added %1 thread %2 on %3 face(s)")
+    return QStringLiteral("Added %1 thread %2 on %3 face(s)%4")
         .arg(state.checked(QStringLiteral("modeled")) ? QStringLiteral("modeled") : QStringLiteral("cosmetic"),
              sizeText(state))
-        .arg(state.items(QStringLiteral("faces")).size());
+        .arg(state.items(QStringLiteral("faces")).size())
+        .arg(fadeText(state) + undercutText(state));
   };
   return def;
 }

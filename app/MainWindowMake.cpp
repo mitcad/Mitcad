@@ -310,7 +310,7 @@ void MainWindow::registerAnnotateCommands() {
   };
   m_registry->add(material);
 
-  CommandDef process = annotate("make.process_note", tr("Process Note"), "settings",
+  CommandDef process = annotate("make.process_note", tr("Process Note"), "print-process",
                                 tr("Adds a note of the body's printer, process and own print settings"),
                                 {QStringLiteral("process"), QStringLiteral("print settings"), QStringLiteral("printer"),
                                  QStringLiteral("note"), QStringLiteral("3d print")});

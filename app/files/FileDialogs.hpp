@@ -24,6 +24,9 @@ struct ExportChoice {
   QString refinement; // STL, OBJ, 3MF, USDZ, web page: low, medium, high
   bool ascii = false; // STL
   bool selectedOnly = false;
+  // STL and 3MF without plates (mitcad#3191): only the bodies the design
+  // shows (the model's `visible`), not the hidden ones.
+  bool visibleOnly = false;
   QString sketch;  // DXF: the sketch's uid
   QString dxfUnit; // DXF: the file's length unit, the design's unless chosen (mitcad#1408)
   // DXF: also the sketch's construction curves and center lines, on the
@@ -76,7 +79,7 @@ QStringList exportDialects();
 // one plate (Cura).
 QString exportStartPlates(bool hasPlates, const QString& dialect);
 
-// Export: the file type, the bodies (all or the selected ones),
+// Export: the file type, the bodies (all, the visible or the selected ones),
 // the unit of a STEP or IGES file (millimetres unless chosen otherwise,
 // P11), the mesh refinement or the sketch, and the file. `stem`: the file
 // proposed, without its extension (the folder and the name); the type's
@@ -99,7 +102,11 @@ QString exportStartPlates(bool hasPlates, const QString& dialect);
 // timeline as a script, the open drawing's formats); chosen, the dialog
 // ends with ExportChoice::other and the command asks the rest. `startOther`:
 // the one to start with (the open drawing's PDF), else the usual type.
-std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int selectedBodies,
+// `visibleBodies` (mitcad#3191): how many bodies the design shows; an STL
+// file and a 3MF file without plates offer Visible bodies (n) beside All
+// bodies, and start with it when nothing selected supplies bodies; with
+// none shown the dialog says so instead of exporting the hidden ones.
+std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int selectedBodies, int visibleBodies,
                                       const QVector<QPair<QString, QString>>& sketches,
                                       const QString& sketch, bool occurrences, const QString& designUnit,
                                       const ExportPlates& plates = {},

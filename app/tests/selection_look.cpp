@@ -3,7 +3,8 @@
 // (mitcad#1803): the selection role's blue and Normal by default; kept in
 // the settings (view/selectionColor, view/selectedLineWidth) and read back,
 // unknown values the defaults; the widths in logical pixels, every one
-// wider than a plain edge, Thin under Normal under Thick.
+// wider than a plain edge, Thin under Normal under Thick. Hover color
+// (mitcad#3270) under view/hoverColor, apart from them.
 #include "UnitTests.hpp"
 #include "view/SelectionLook.hpp"
 
@@ -78,6 +79,30 @@ int selectionLookTests() {
   }
   CHECK(mitcad::selectedEdgeWidth(SelectedLineWidth::Normal) == 4.0);
   CHECK(mitcad::selectedBoundaryWidth(SelectedLineWidth::Normal) == 3.0);
+
+  // Hover color (mitcad#3270): the hover role's by default, not the
+  // selection's; kept under its own key and read back opaque; a value that
+  // is not a colour is the default; the selection's settings stay as they
+  // were, and the hover's when the selection's change.
+  QSettings hoverSettings(directory.filePath(QStringLiteral("hover.ini")), QSettings::IniFormat);
+  CHECK(mitcad::defaultHoverColor() == mitcad::viewColor(mitcad::ColorRole::Hover, false));
+  CHECK(mitcad::defaultHoverColor().rgb() != mitcad::defaultSelectionColor().rgb());
+  CHECK(mitcad::loadHoverColor(hoverSettings) == mitcad::defaultHoverColor());
+  SelectionLook selectionBefore;
+  selectionBefore.color = QColor(QStringLiteral("#d02090"));
+  selectionBefore.save(hoverSettings);
+  mitcad::storeHoverColor(hoverSettings, QColor(0x20, 0xc0, 0x40, 0x80));
+  hoverSettings.sync();
+  CHECK(hoverSettings.value(QStringLiteral("view/hoverColor")).toString() == QStringLiteral("#20c040"));
+  CHECK(mitcad::loadHoverColor(hoverSettings) == QColor(QStringLiteral("#20c040")));
+  CHECK(mitcad::loadHoverColor(hoverSettings).alpha() == 255);
+  CHECK(SelectionLook::load(hoverSettings) == selectionBefore);
+  SelectionLook selectionAfter = selectionBefore;
+  selectionAfter.color = QColor(QStringLiteral("#3050a0"));
+  selectionAfter.save(hoverSettings);
+  CHECK(mitcad::loadHoverColor(hoverSettings) == QColor(QStringLiteral("#20c040")));
+  hoverSettings.setValue(QStringLiteral("view/hoverColor"), QStringLiteral("not a color"));
+  CHECK(mitcad::loadHoverColor(hoverSettings) == mitcad::defaultHoverColor());
   return failures;
 }
 MITCAD_UNIT_TEST(selectionLookTests);

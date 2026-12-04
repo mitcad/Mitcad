@@ -120,6 +120,13 @@ public:
   // As logLayout, only when the places changed since they were logged
   // (the ribbon or its tab bar shown, moved, resized).
   void logLayoutIfChanged() const;
+  // The tool families' split buttons (mitcad#3202, ToolVariants): the
+  // command a split button shows and runs ("SKETCH/CREATE/Lines" ->
+  // "sketch.line_midpoint"), "" for no such button; and a command chosen
+  // from a toolbar menu outside Qt (the native macOS toolbar's), taken as
+  // its family's variant while the palette's choices are shared.
+  QString splitVariant(const QString& path) const;
+  void noteToolbarVariant(const QString& id);
 
   // A tab's groups in the application's layout, in order.
   static QStringList groups(const QString& tab);
@@ -444,6 +451,8 @@ signals:
   // open a drawing, RENDER to turn the rendered view on (setRenderMode),
   // DESIGN or MAKE to close the drawing open or end the rendered view.
   void workspaceRequested(const QString& workspace);
+  // A split button shows another variant of its family (mitcad#3202).
+  void splitVariantChanged(const QString& path);
 
 protected:
   // The SKETCH tab's colour follows the palette.
@@ -693,6 +702,17 @@ private:
   QHash<QString, QWidget*> m_groupButtons; // by "tab/group", for logLayout
   // The subgroups' split buttons (mitcad#222), by "tab/group/subgroup".
   QHash<QString, QToolButton*> m_splitButtons;
+  // Their families (mitcad#3202): the layout's default, the submenu's
+  // commands and the one shown, by the same path; applySplitVariant sets
+  // the button to the variant ToolVariants gives the toolbar.
+  struct SplitFamily {
+    QString subgroup; // "Lines"
+    QString primary;
+    QStringList variants;
+    QString shown;
+  };
+  QHash<QString, SplitFamily> m_splitFamilies;
+  void applySplitVariant(const QString& path);
   QHash<QWidget*, QList<GroupInfo>> m_groupsOfPage;
   QHash<QWidget*, QWidget*> m_classicPages;
   bool m_groupCards = false; // setGroupCards
@@ -814,5 +834,8 @@ QString displayName(const QString& key);
 // "Machine Elements") has a caption to translate (mitcad#1951: the layout
 // file holds keys only).
 bool hasRibbonCaption(const QString& key);
+// A submenu's name as the menus show it ("Lines"), for the Sketch
+// Palette's family buttons (mitcad#3202).
+QString subgroupDisplayName(const QString& subgroup);
 
 } // namespace mitcad

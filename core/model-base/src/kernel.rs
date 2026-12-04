@@ -2645,6 +2645,104 @@ pub trait Kernel: Send {
     fn validity_problems(&self, _shape: &Self::Shape) -> Result<Vec<String>, KernelError> {
         Err(KernelError::Unsupported("validity problems"))
     }
+
+    // Check Geometry: what is wrong with a body's B-rep (mitcad#3113;
+    // `GeometryCheckSpec`, `GeometryCheckReport`).
+
+    /// What is wrong with the shape's B-rep within the spec's limits
+    /// ([`GeometryCheckReport`]): its free edges as openings (expected of a
+    /// surface body, invalid in a solid), gaps between free edges, edges of
+    /// three or more faces and faces meeting at a vertex only, collapsed
+    /// and small edges and faces, faces whose boundary crosses itself,
+    /// faces crossing each other (when `intersections`), faces turned
+    /// against their neighbours, solids inside out, and what else the
+    /// kernel's checker finds; each finding with the faces, edges and
+    /// vertices it is about by name and where it is, in the shape's
+    /// coordinates. A mesh body is an error. The shape is left as it is.
+    fn check_geometry(
+        &self,
+        _shape: &Self::Shape,
+        _spec: &GeometryCheckSpec,
+    ) -> Result<GeometryCheckReport, KernelError> {
+        Err(KernelError::Unsupported("the check of a body's geometry"))
+    }
+
+    // Check Geometry: gaps between bodies (mitcad#3307; `BodyGapsReport`).
+
+    /// The gaps between free edges of different bodies, each body placed
+    /// by its transform: pairs of free edges within `spec.gap` of each
+    /// other that run alongside each other, as [`Kernel::check_geometry`]
+    /// finds them within one body (the gaps before a Stitch of several
+    /// surface bodies). Each edge by name or by its opening in its body;
+    /// the points and bounds where the bodies are placed. A mesh body is
+    /// an error. The shapes are left as they are.
+    fn check_gaps_between(
+        &self,
+        _bodies: &[(&Self::Shape, &Transform)],
+        _spec: &GeometryCheckSpec,
+    ) -> Result<BodyGapsReport, KernelError> {
+        Err(KernelError::Unsupported("gaps between bodies"))
+    }
+
+    // Separate pieces of a body: Split Body's Separate Pieces keeps some
+    // of them (mitcad#3208; `features::keep_pieces`).
+
+    /// The pieces the shape is already made of, each a shape of its own
+    /// with its faces' names, where it is in the shape, in a deterministic
+    /// geometric order: each solid (also each solid of a compound solid),
+    /// and each group of faces outside solids that are joined through
+    /// shared edges (a sheet; several shells or faces of one group in one
+    /// compound). Edges and vertices outside faces are no piece. A shape
+    /// of one solid is one piece. The shape is left as it is.
+    fn connected_pieces(&self, _shape: &Self::Shape) -> Result<Vec<Self::Shape>, KernelError> {
+        Err(KernelError::Unsupported("the separate pieces of a body"))
+    }
+
+    // Profile offsets: a solid Extrude's or Revolve's profiles offset in
+    // their sketch plane before the solid is built (mitcad#3211;
+    // `features::profile_offset`).
+
+    /// Each region offset in the frame's plane by `distance` mm: positive
+    /// grows its area (the outer loop moves out, the holes shrink),
+    /// negative shrinks it (the outer loop moves in, the holes grow).
+    /// Corners stay sharp where the moved curves meet; curves the offset
+    /// closes up are left out, and so is a hole an outward offset closes.
+    /// Each region keeps its key; each segment the key of the source
+    /// segment it comes from (a further piece of one with the next free
+    /// `occurrence`), so the faces built of it are named as without the
+    /// offset. Lines, arcs and circles stay exact; other curves become
+    /// B-splines within 1e-6 mm. An inward offset that leaves nothing of a
+    /// region or splits one into pieces is an error that says so in words.
+    /// The regions are left as they are.
+    fn offset_regions(
+        &self,
+        _frame: &SketchFrame,
+        _regions: &[ProfileRegion],
+        _distance: f64,
+    ) -> Result<Vec<ProfileRegion>, KernelError> {
+        Err(KernelError::Unsupported("profile offsets"))
+    }
+
+    // Reference collections: whole bodies, faces and curves of bodies
+    // gathered as one body (mitcad#3360; `features::reference_geometry`).
+
+    /// Copies of the edges `edges` names (each name one edge of the shape)
+    /// as free curves of one new shape, in the order named: each edge's
+    /// exact curve between its ends, without faces, apart from the others
+    /// (edges that meet keep their own ends). The shape is left as it is.
+    fn edge_copies(
+        &self,
+        _shape: &Self::Shape,
+        _edges: &[EdgeName],
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported("copies of edges"))
+    }
+
+    /// How many edges of the shape bound no face: free curves, such as
+    /// [`Kernel::edge_copies`] makes. 0 when every edge bounds a face.
+    fn free_curve_count(&self, _shape: &Self::Shape) -> Result<usize, KernelError> {
+        Err(KernelError::Unsupported("free curves"))
+    }
 }
 
 /// What [`Kernel::midsurface`] made (mitcad#2643): the surface body, its
@@ -3700,6 +3798,54 @@ pub struct ThreadSpec<'a> {
     /// end chamfer or a neck), into that face as far as they reach it; with
     /// it they run out only through free ends and stop flat at the others.
     pub flat_ends: bool,
+    /// A modelled straight thread's fade (mitcad#3136, [`ThreadFadeOut`]);
+    /// none without.
+    pub fade: Option<ThreadFadeOut>,
+    /// A thread undercut (mitcad#3137, [`UndercutSpec`]), on a modelled
+    /// or a cosmetic straight thread; none without.
+    pub undercut: Option<UndercutSpec>,
+}
+
+/// A thread undercut (mitcad#3137: ISO 4755 on an external thread, a
+/// blind tapped hole's recess of IS 1369-3), a groove turned about the
+/// axis at ends of each face's thread part, cut after the thread. `ends`
+/// holds per face (in the order of the faces) whether its part's low and
+/// its high end along the axis of the face's cylinder get one. Where the
+/// part ends inside the face the groove lies past that end, `width` long
+/// (the face must have that room); where the part reaches the face's end
+/// it takes the last `width` of the face there (the thread must be
+/// longer). From the face (or a modelled thread's crest, where that lies
+/// further into the material) at the groove's thread side, a transition at
+/// `angle` (radians, to the axis) to `diameter` (an external thread's
+/// groove narrower than the face, a hole's recess wider), the bottom at
+/// that diameter to the far end, its corner there rounded by `radius` (0:
+/// none), and a wall back to the face. Its faces are named
+/// `<feature>:thread_undercut(<face>)`. The kernel refuses one that does
+/// not fit (`geometry/include/mitcad/geometry/thread.hpp`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct UndercutSpec {
+    pub width: f64,
+    pub diameter: f64,
+    pub radius: f64,
+    pub angle: f64,
+    pub ends: Vec<(bool, bool)>,
+}
+
+/// A modelled straight thread's fade at ends of its part (mitcad#3136):
+/// past such an end, inside the face, the grooves go on inside a cone that
+/// runs from the root at the end to the face (or the crest, where that
+/// lies further into the material) `length` further along the axis, so
+/// that they taper out to the wall over that span. `ends` holds per face
+/// (in the order of the faces) whether it fades past its part's low and
+/// its high end along the axis of the face's cylinder. An end that fades
+/// must lie inside the face with at least `length` of the face past it;
+/// the kernel refuses a fade that would run past the face's end. A fade
+/// takes the place of a chamfer's run-out at its end (`ThreadChamfer`'s
+/// `runouts`) and is cut with `flat_ends` too.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ThreadFadeOut {
+    pub length: f64,
+    pub ends: Vec<(bool, bool)>,
 }
 
 /// The taper of a taper pipe thread (see [`ThreadSpec`], mitcad#733).
@@ -4463,4 +4609,149 @@ pub struct EdgeContinuity {
     pub angle_at: [f64; 3],
     pub curvature_at: [f64; 3],
     pub points: Vec<[f64; 3]>,
+}
+
+/// What [`Kernel::check_geometry`] checks with (mitcad#3113): free edges at
+/// most `gap` mm apart are a candidate gap, edges shorter and faces
+/// narrower than `small` mm are small, and with `intersections` faces are
+/// checked for crossing each other.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GeometryCheckSpec {
+    pub gap: f64,
+    pub small: f64,
+    pub intersections: bool,
+}
+
+/// What [`Kernel::check_geometry`] found in a body (mitcad#3113).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GeometryCheckReport {
+    /// The body has a solid; else it is a surface body.
+    pub solid: bool,
+    /// The kernel's checker finds the body valid.
+    pub valid: bool,
+    /// The check for crossing faces could not finish.
+    pub intersections_failed: bool,
+    pub faces: usize,
+    pub edges: usize,
+    pub vertices: usize,
+    /// Every finding found per kind (its word), also those not listed, in
+    /// the check's order of the kinds.
+    pub counts: Vec<(String, usize)>,
+    /// The findings listed (at most 200 of a kind): by kind, the openings
+    /// in the order of the body's open boundaries.
+    pub findings: Vec<GeometryFinding>,
+    /// The body's openings as a definition names them, in the order of its
+    /// open boundaries ([`GeometryFinding::opening`], [`FreeEdgeName`]).
+    pub openings: Vec<OpeningName>,
+}
+
+/// An opening as a definition names it (Patch's `opening`, mitcad#1927):
+/// the primary names of the faces its edges bound, sorted, and its place
+/// among the openings along the same faces.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct OpeningName {
+    pub faces: Vec<String>,
+    pub index: usize,
+}
+
+/// A free edge, which has no name of its own, as the view names a single
+/// free edge (mitcad#1955): the opening it lies on (an index of
+/// [`GeometryCheckReport::openings`]) and its middle.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct FreeEdgeName {
+    pub opening: usize,
+    pub at: [f64; 3],
+}
+
+/// One finding of [`Kernel::check_geometry`] (mitcad#3113), in the shape's
+/// coordinates.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GeometryFinding {
+    /// `opening`, `gap`, `non_manifold_edge`, `non_manifold_vertex`,
+    /// `collapsed_edge`, `small_edge`, `collapsed_face`, `small_face`,
+    /// `self_intersecting_face`, `intersecting_faces`, `orientation`,
+    /// `inside_out` or `invalid`.
+    pub kind: String,
+    /// `invalid`, `opening` (expected of a surface body) or `warning` (by a
+    /// limit).
+    pub severity: String,
+    /// Invalid geometry's part: `vertex`, `edge`, `face` or `shell`; empty
+    /// for the other kinds.
+    pub part: String,
+    /// What it is about, by name: what is shown and framed. Free edges are
+    /// not among the edges: an opening names its loop (`opening`), the
+    /// other findings their free edges (`free_edges`).
+    pub faces: Vec<String>,
+    pub edges: Vec<String>,
+    pub vertices: Vec<String>,
+    /// An opening's loop: an index of [`GeometryCheckReport::openings`].
+    pub opening: Option<usize>,
+    /// Its free edges, by their openings.
+    pub free_edges: Vec<FreeEdgeName>,
+    /// The faces, edges and vertices it is about that have no name and
+    /// are not named by their opening.
+    pub unnamed: usize,
+    /// Its measure, mm: an opening's length, a gap's smallest distance, an
+    /// edge's length, a face's width (twice its area over its perimeter).
+    pub value: f64,
+    /// A gap's largest distance along the shorter of its edges, mm.
+    pub largest: f64,
+    /// An opening whose edges close up.
+    pub closed: bool,
+    /// A point of it.
+    pub at: [f64; 3],
+    /// A gap's closest points.
+    pub from: [f64; 3],
+    pub to: [f64; 3],
+    /// The bounds of what it is about.
+    pub min: [f64; 3],
+    pub max: [f64; 3],
+    /// The kernel's status names (invalid geometry, intersecting faces);
+    /// `the surface folds over itself` for a face whose surface folds
+    /// inside its boundary (mitcad#3307).
+    pub detail: String,
+}
+
+/// One edge of a gap between bodies (mitcad#3307): its body (an index of
+/// the bodies given to [`Kernel::check_gaps_between`]) and the edge by
+/// name (`edges`), or by its opening in that body (`free_edges`, an index
+/// of [`BodyGapsReport::openings`] of the body, its middle in the body's
+/// coordinates), or counted in `unnamed`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GapSide {
+    pub body: usize,
+    pub edges: Vec<String>,
+    pub free_edges: Vec<FreeEdgeName>,
+    pub unnamed: usize,
+}
+
+/// A gap between free edges of two bodies (mitcad#3307), the lower body
+/// index first.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct BodyGap {
+    pub sides: [GapSide; 2],
+    /// The smallest distance and the largest along the shorter edge, mm.
+    pub value: f64,
+    pub largest: f64,
+    /// The closest points where the bodies are placed, `from` on the first
+    /// side's edge; the same points in the first body's coordinates.
+    pub from: [f64; 3],
+    pub to: [f64; 3],
+    pub from_in_first: [f64; 3],
+    pub to_in_first: [f64; 3],
+    /// The bounds of the two edges where the bodies are placed.
+    pub min: [f64; 3],
+    pub max: [f64; 3],
+}
+
+/// What [`Kernel::check_gaps_between`] found (mitcad#3307).
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct BodyGapsReport {
+    /// Every gap found, also those not listed.
+    pub found: usize,
+    /// The gaps listed (at most 200), by their bodies, then their edges.
+    pub gaps: Vec<BodyGap>,
+    /// Each body's openings as a definition names them, in the order of
+    /// the bodies.
+    pub openings: Vec<Vec<OpeningName>>,
 }

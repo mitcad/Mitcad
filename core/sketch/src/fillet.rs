@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! The geometry of a sketch fillet at a corner of a line, circular arc or
-//! conic (mitcad#1192, mitcad#2255): which circle of a radius tangent to both
+//! The geometry of a sketch fillet at a corner of a line, circular arc,
+//! conic (mitcad#1192, mitcad#2255) or elliptical arc (mitcad#3233): which
+//! circle of a radius tangent to both
 //! curves rounds the corner, and where it touches them. The sketch
 //! edit ([`crate::modify`]) makes the entities and constraints.
 
 use super::conic::ConicPiece;
-use super::geometry::{Curve2, P2, add, cross, dist, dot, perp, scale, sub, unit};
+use super::geometry::{Curve2, P2, add, cross, dist, dot, norm, perp, scale, sub, unit};
 
 /// The sine of the angle between two curves' directions at a corner at or
 /// below which they are taken as tangent there (or as leaving it the same
@@ -27,6 +28,19 @@ pub(crate) enum Leg {
     },
     /// A rational conic leaving the corner from its start or its end.
     Conic { piece: ConicPiece, from_start: bool },
+    /// An elliptical arc (mitcad#3233) about `center` with the semi-axes
+    /// `major` (at `rotation`) and `minor`, counter-clockwise in the
+    /// ellipse parameter from `start` to `end`, leaving the corner from its
+    /// start or its end.
+    Ellipse {
+        center: P2,
+        major: f64,
+        minor: f64,
+        rotation: f64,
+        start: f64,
+        end: f64,
+        from_start: bool,
+    },
 }
 
 /// The circle that rounds a corner.
@@ -61,6 +75,20 @@ impl Leg {
                 let end = if from_start { piece.start } else { piece.end };
                 unit(sub(piece.apex, end))
             }
+            Leg::Ellipse {
+                start,
+                end,
+                from_start,
+                ..
+            } => {
+                let (curve, _) = self.curve(corner);
+                let along = unit(curve.eval(if from_start { start } else { end })[1]);
+                if from_start {
+                    along
+                } else {
+                    scale(along, -1.0)
+                }
+            }
         }
     }
 
@@ -70,7 +98,85 @@ impl Leg {
             Leg::Line { len, .. } => len,
             Leg::Arc { radius, sweep, .. } => radius * sweep,
             Leg::Conic { .. } => 1.0,
+            Leg::Ellipse { start, end, .. } => self.ellipse_length(start, end),
         }
+    }
+
+    /// How far along the curve from the corner the point at the fraction
+    /// `u` of its parameter span is (as [`Leg::length`] measures it).
+    fn along(&self, u: f64) -> f64 {
+        match *self {
+            Leg::Ellipse {
+                start,
+                end,
+                from_start,
+                ..
+            } => {
+                let span = u * (end - start);
+                if from_start {
+                    self.ellipse_length(start, start + span)
+                } else {
+                    self.ellipse_length(end - span, end)
+                }
+            }
+            _ => u * self.length(),
+        }
+    }
+
+    /// The length of an elliptical arc leg's ellipse from the parameter
+    /// `t0` to `t1` (composite Simpson's rule on its speed, smooth over the
+    /// whole ellipse).
+    fn ellipse_length(&self, t0: f64, t1: f64) -> f64 {
+        let Leg::Ellipse { major, minor, .. } = *self else {
+            return 0.0;
+        };
+        let speed = |t: f64| (major * t.sin()).hypot(minor * t.cos());
+        let steps = 256;
+        let h = (t1 - t0) / f64::from(steps);
+        let sum: f64 = (0..=steps)
+            .map(|i| {
+                let weight = if i == 0 || i == steps {
+                    1.0
+                } else if i % 2 == 1 {
+                    4.0
+                } else {
+                    2.0
+                };
+                weight * speed(t0 + h * f64::from(i))
+            })
+            .sum();
+        sum * h / 3.0
+    }
+
+    /// Whether a circle of `r` about `center` touching the elliptical arc
+    /// leg at the fraction `u` of its parameter span lies on its concave
+    /// side with more than its radius of curvature there: it would bulge
+    /// out past the ellipse instead of rounding the corner.
+    fn too_round(&self, corner: P2, u: f64, center: P2, r: f64) -> bool {
+        let Leg::Ellipse {
+            start,
+            end,
+            from_start,
+            ..
+        } = *self
+        else {
+            return false;
+        };
+        let t = if from_start {
+            start + u * (end - start)
+        } else {
+            end - u * (end - start)
+        };
+        let (curve, _) = self.curve(corner);
+        let [point, d1, d2] = curve.eval(t);
+        let speed = norm(d1);
+        let bend = cross(d1, d2);
+        if bend.abs() <= f64::EPSILON * speed * speed {
+            return false;
+        }
+        // The counter-clockwise ellipse bends to its left (bend > 0).
+        let concave = dot(sub(sub(center, corner), point), perp(d1)) * bend.signum() > 0.0;
+        concave && r >= speed * speed * speed / bend.abs()
     }
 
     /// Where a circle about `x` tangent to the curve touches it, and how
@@ -93,8 +199,8 @@ impl Leg {
                 let turn = if ccw { turn } else { -turn };
                 (at, turn * radius)
             }
-            Leg::Conic { .. } => {
-                unreachable!("conic offsets are intersected with their parameters")
+            Leg::Conic { .. } | Leg::Ellipse { .. } => {
+                unreachable!("conic and ellipse offsets are intersected with their parameters")
             }
         }
     }
@@ -114,7 +220,7 @@ impl Leg {
                 let radius = if inside { radius - r } else { radius + r };
                 (radius > 0.0).then_some(CenterPath::Circle { center, radius })
             }
-            Leg::Conic { .. } => None,
+            Leg::Conic { .. } | Leg::Ellipse { .. } => None,
         }
     }
 
@@ -161,6 +267,25 @@ impl Leg {
                 };
                 (relative.curve(), from_start)
             }
+            Leg::Ellipse {
+                center,
+                major,
+                minor,
+                rotation,
+                start,
+                end,
+                from_start,
+            } => (
+                Curve2::EllipticalArc {
+                    center: sub(center, corner),
+                    major,
+                    minor,
+                    rotation,
+                    start,
+                    end,
+                },
+                from_start,
+            ),
         }
     }
 }
@@ -184,13 +309,20 @@ pub(crate) fn fillet_at(corner: P2, a: &Leg, b: &Leg, r: f64) -> Option<Fillet> 
     if turn.abs() <= TANGENT {
         return None;
     }
-    if matches!(a, Leg::Conic { .. }) || matches!(b, Leg::Conic { .. }) {
+    let exact = |leg: &Leg| matches!(leg, Leg::Conic { .. } | Leg::Ellipse { .. });
+    if exact(a) || exact(b) {
         let (center, touch, [u, v]) =
             super::offset::fillet_crossing(a.curve(corner), b.curve(corner), turn, r)?;
+        let center = add(center, corner);
+        // An elliptical arc rounded on its concave side by more than its
+        // radius of curvature where the circle touches it (mitcad#3233).
+        if a.too_round(corner, u, center, r) || b.too_round(corner, v, center, r) {
+            return None;
+        }
         return Some(Fillet {
-            center: add(center, corner),
+            center,
             touch: touch.map(|point| add(point, corner)),
-            along: [u * a.length(), v * b.length()],
+            along: [a.along(u), b.along(v)],
         });
     }
     // The normals of the two curves into the corner's side.
@@ -396,6 +528,98 @@ mod tests {
                 assert!(dot(unit(derivative), radial).abs() < 1e-9, "{f:?}");
             }
         }
+    }
+
+    /// The cap of the ellipse about the origin with the semi-axes 20 and 10
+    /// above the chord y = 5 (mitcad#3233): the chord along -x from its
+    /// right end (sqrt(300), 5), the elliptical arc counter-clockwise from
+    /// there (parameter 30 degrees) to (-sqrt(300), 5) (150 degrees).
+    fn cap_corner() -> (P2, Leg, Leg) {
+        let x = 300f64.sqrt();
+        let corner = [x, 5.0];
+        let line = Leg::Line {
+            dir: [-1.0, 0.0],
+            len: 2.0 * x,
+        };
+        let arc = Leg::Ellipse {
+            center: [0.0, 0.0],
+            major: 20.0,
+            minor: 10.0,
+            rotation: 0.0,
+            start: 30f64.to_radians(),
+            end: 150f64.to_radians(),
+            from_start: true,
+        };
+        (corner, line, arc)
+    }
+
+    #[test]
+    fn line_and_elliptical_arc_meet_on_the_ellipses_exact_offset() {
+        let (corner, line, arc) = cap_corner();
+        assert!(is_corner(corner, &line, &arc));
+        for (a, b, ellipse) in [(line, arc, 1), (arc, line, 0)] {
+            let f = fillet_at(corner, &a, &b, 2.0).expect("a fillet");
+            // 2 above the chord, inside the cap.
+            assert!((f.center[1] - 7.0).abs() < 1e-9, "{f:?}");
+            assert!(f.center[0] > 0.0 && f.center[0] < corner[0], "{f:?}");
+            let line_touch = f.touch[1 - ellipse];
+            assert!(close(line_touch, [f.center[0], 5.0]), "{f:?}");
+            // On the ellipse, 2 from the centre, the radius along its
+            // normal (x / 400, y / 100).
+            let [x, y] = f.touch[ellipse];
+            assert!((x * x / 400.0 + y * y / 100.0 - 1.0).abs() < 1e-9, "{f:?}");
+            let radial = sub(f.touch[ellipse], f.center);
+            assert!((norm(radial) - 2.0).abs() < 1e-9, "{f:?}");
+            assert!(cross(unit([x / 400.0, y / 100.0]), unit(radial)).abs() < 1e-9);
+            // How far along each curve it touches, in mm.
+            assert!(
+                (f.along[1 - ellipse] - (corner[0] - f.center[0])).abs() < 1e-9,
+                "{f:?}"
+            );
+            let along = f.along[ellipse];
+            assert!(along > 0.0 && along < dist(corner, f.touch[ellipse]) * 1.05);
+            assert!(along >= dist(corner, f.touch[ellipse]) - 1e-9, "{f:?}");
+        }
+        // The arc's length: between the chord (2 sqrt(300)) and the chord
+        // plus twice the cap's height.
+        let length = arc.length();
+        assert!(length > 2.0 * 300f64.sqrt() && length < 2.0 * 300f64.sqrt() + 10.0);
+    }
+
+    #[test]
+    fn an_elliptical_arc_rounded_past_its_curvature_has_no_fillet() {
+        // The cap is 5 high: a circle of 6 tangent to the chord from above
+        // reaches past the ellipse.
+        let (corner, line, arc) = cap_corner();
+        assert!(fillet_at(corner, &line, &arc, 6.0).is_none());
+        // Near the major vertex (20, 0) the ellipse's radius of curvature
+        // is 100 / 20 = 5 (at most 5.3 between the parameters -0.1 and
+        // 0.1): the corner of the chord between those parameters and the
+        // arc over the vertex has no fillet of 6, wherever a circle of 6
+        // would touch the arc from inside.
+        let on = |t: f64| [20.0 * t.cos(), 10.0 * t.sin()];
+        let (from, to) = (on(-0.1), on(0.1));
+        let leg = Leg::Ellipse {
+            center: [0.0, 0.0],
+            major: 20.0,
+            minor: 10.0,
+            rotation: 0.0,
+            start: -0.1,
+            end: 0.1,
+            from_start: true,
+        };
+        let chord = Leg::Line {
+            dir: unit(sub(to, from)),
+            len: dist(from, to),
+        };
+        assert!(is_corner(from, &chord, &leg));
+        assert!(fillet_at(from, &chord, &leg, 6.0).is_none());
+        // A small one fits. The lens between the chord and the arc is only
+        // 0.1 deep: with the circle of curvature 5 about (15, 0) a fillet
+        // of r touches where y^2 = 0.99 - 19.8 r, so 0.05 would reach the
+        // vertex; one of 0.02 touches near y = -0.77, ahead of the corner.
+        let f = fillet_at(from, &chord, &leg, 0.02).expect("a fillet of 0.02");
+        assert!(f.center[1] < 0.0 && f.along[0] < chord.length(), "{f:?}");
     }
 
     #[test]

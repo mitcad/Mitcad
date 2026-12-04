@@ -78,6 +78,7 @@
 #include "../print/PrintItemsHost.hpp"
 #include "CamMachinesDialog.hpp"
 #include "CamManualCode.hpp"
+#include "CamProgramUnits.hpp"
 #include "CamSimulateDialog.hpp"
 #include "CamStock.hpp"
 #include "CamToolFit.hpp"
@@ -2657,7 +2658,7 @@ CommandDef MainWindow::camSetupCommand() {
           [](int, const CommandState&, const CommandContext&) {})
           .withVisible([](const CommandState& state) { return hasManual(state); }),
   };
-  def.init = [this, defaultMachineNotice](CommandState& state, const CommandContext&) {
+  def.init = [this, defaultMachineNotice](CommandState& state, const CommandContext& context) {
     state.setObject(QStringLiteral("cam"), camPanelData());
     m_camPanelSetup = 0; // a new setup
     m_camPanelOpen = true;
@@ -2671,6 +2672,13 @@ CommandDef MainWindow::camSetupCommand() {
                                                : machinesNow.size() > 1 ? machinesNow.at(1).first
                                                                         : kNoMachine);
     qInfo().noquote() << QStringLiteral("CAM setup panel: machine %1").arg(state.choice(QStringLiteral("machine")));
+    // Program Units from the design's length unit (mitcad#3314), not the
+    // machine's: Inches in an inch or foot design, Millimeters otherwise;
+    // still the user's per setup, and an edit's load sets the setup's own.
+    const QString unit = context.lengthUnit();
+    state.setChoice(QStringLiteral("units"), cam::programUnitsFor(unit));
+    qInfo().noquote() << QStringLiteral("CAM setup panel: program units %1 (the design in %2)")
+                             .arg(state.choice(QStringLiteral("units")), unit);
   };
   def.modelChanged = [this](CommandState& state, const CommandContext&) {
     state.setObject(QStringLiteral("cam"), camPanelData());
@@ -2761,6 +2769,8 @@ CommandDef MainWindow::camSetupCommand() {
                     str(setup.value(QStringLiteral("post")).toObject(), "units") == QStringLiteral("inches")
                         ? QStringLiteral("inches")
                         : QStringLiteral("millimetres"));
+    qInfo().noquote() << QStringLiteral("CAM setup panel: program units %1 (the setup's)")
+                             .arg(state.choice(QStringLiteral("units")));
     state.setChecked(QStringLiteral("probe"), setup.value(QStringLiteral("probe_work_zero")).toBool());
     const QJsonObject lathe = setup.value(QStringLiteral("lathe")).toObject();
     loadCamValue(state, QStringLiteral("stock_bore"), lathe.value(QStringLiteral("stock_bore")), ValueKind::Length, context);

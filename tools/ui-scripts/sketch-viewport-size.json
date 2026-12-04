@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-viewport-size.mitcad-ui (mitcad#3234): Sketch1 (F1) on XY with a free 100 x 50 mm rectangle at the origin, in mm."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 100, "height": 50}
+]

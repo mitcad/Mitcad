@@ -173,7 +173,7 @@ public:
     auto* layout = new QHBoxLayout(this);
     layout->setContentsMargins(8, 2, 8, 2);
     auto* icon = new QLabel;
-    icon->setPixmap(themeIcon(QStringLiteral("project")).pixmap(uiIconSize(20, 20)));
+    icon->setPixmap(themeIcon(QStringLiteral("lock")).pixmap(uiIconSize(20, 20)));
     layout->addWidget(icon);
     m_text = new QLabel;
     m_text->setWordWrap(true);

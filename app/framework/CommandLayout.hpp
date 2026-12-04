@@ -184,8 +184,20 @@ public:
   // Toolbar groups hidden by the user, by place (for example SKETCH/INSERT).
   // Their layout entries, button choices and pins stay in the layer.
   QStringList hiddenGroups;
+  // The toolbar button of a submenu of several commands as the user chose
+  // it (mitcad#3198), by the submenu's place ("SKETCH/CREATE/Lines"):
+  // Hidden takes the split or menu button off the toolbar, Menu shows a
+  // menu button where the submenu would have none. A submenu not listed
+  // follows its commands' buttons (Default). Its commands stay in the
+  // group's menu either way. Saved as "submenuButtons", {"place":
+  // "hidden"|"menu"}.
+  enum class SubmenuButton { Default, Hidden, Menu };
+  QMap<QString, SubmenuButton> submenuButtons;
 
-  bool isEmpty() const { return changes.empty() && pins.isEmpty() && hiddenTabs.isEmpty() && hiddenGroups.isEmpty(); }
+  bool isEmpty() const {
+    return changes.empty() && pins.isEmpty() && hiddenTabs.isEmpty() && hiddenGroups.isEmpty() &&
+           submenuButtons.isEmpty();
+  }
   // An empty layer and `error` in words for a malformed document.
   static LayoutUserLayer fromJson(const QJsonObject& json, QString* error);
   QJsonObject toJson() const;
@@ -203,9 +215,15 @@ public:
   // A tab hidden or shown again.
   void setTabHidden(const QString& tab, bool hidden);
   void setGroupHidden(const QString& place, bool hidden);
+  // A submenu's toolbar button choice (mitcad#3198); Default drops it.
+  void setSubmenuButton(const QString& place, SubmenuButton choice);
+  SubmenuButton submenuButton(const QString& place) const {
+    return submenuButtons.value(place, SubmenuButton::Default);
+  }
   // Reset Toolbar of one tab (mitcad#1975): every change of a place on the
-  // tab ("SOLID/CREATE", its submenus, group order and visibility) and the
-  // tab's pins dropped. Other tabs and menus keep their settings.
+  // tab ("SOLID/CREATE", its submenus, group order and visibility, the
+  // submenus' button choices) and the tab's pins dropped. Other tabs and
+  // menus keep their settings.
   void resetTab(const QString& tab);
 
   // Remove from Toolbar and Show on Toolbar (mitcad#1991): the command's

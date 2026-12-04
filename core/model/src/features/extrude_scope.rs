@@ -177,6 +177,12 @@ pub struct CutTargetRow {
     /// this assembly only. Left out when false.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub assembly_cut: bool,
+    /// Why a cut whose walls are to be square to the sheet (a Combine's,
+    /// mitcad#3176) leaves the tool's own walls in this row's bodies: one
+    /// that is no sheet metal or has lost its sheet regions, or whose cut
+    /// cannot be rebuilt square. Left out otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls: Option<String>,
     pub bodies: Vec<CutBody>,
 }
 
@@ -869,6 +875,16 @@ pub(crate) struct Discovery<S> {
     candidates: Vec<Candidate<S>>,
 }
 
+impl<S> Discovery<S> {
+    /// Leaves `bodies` out of every candidate: a Combine's tool bodies
+    /// (mitcad#3176), which its cut does not cut.
+    pub(crate) fn leave_out(&mut self, bodies: &[BodyUid]) {
+        for candidate in &mut self.candidates {
+            candidate.shapes.retain(|(uid, _)| !bodies.contains(uid));
+        }
+    }
+}
+
 impl<S: Clone> Discovery<S> {
     /// All available candidates, including unchecked and disabled rows: Through
     /// All does not shrink when the user excludes the farthest component.
@@ -914,6 +930,7 @@ fn row(assembly: &Assembly, target: &ComponentTarget, reason: Option<String>) ->
         note: None,
         joint_motion: false,
         assembly_cut: false,
+        walls: None,
         bodies: Vec::new(),
     }
 }

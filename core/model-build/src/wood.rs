@@ -156,6 +156,7 @@ fn origin_on(member: &Member, origin: V3, x: V3, z: V3) -> Result<JointOrigin, M
             feature: part,
             name: "end_a".to_owned(),
         },
+        direction: None,
         frame_override: Some(FrameOverride {
             origin: Some(to_local.apply_point(origin)),
             z_axis: Some(to_local.apply_vector(z)),
@@ -1072,6 +1073,7 @@ impl<K: Kernel> WoodCrateOps<K> for Document<K> {
                                 feature: FeatureUid(0),
                                 name: hole.clone(),
                             },
+                            direction: None,
                             frame_override: None,
                         },
                         flip: true,

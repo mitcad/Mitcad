@@ -12,9 +12,9 @@
 // edges under Merge. The joined slot lies within 1e-7 mm of the slot.
 // (mitcad#3051) A surface loft between two circles on perpendicular planes
 // pairs their points as the turn between the planes carries them, however
-// each circle runs, never twisted; two parallel circles still make the
-// cylinder; the same circles with two rails bend round the corner through
-// them.
+// each circle runs, never twisted (mitcad#3154: with Keep too); two
+// parallel circles still make the cylinder; the same circles with two rails
+// bend round the corner through them.
 
 #include <algorithm>
 #include <cmath>
@@ -534,7 +534,8 @@ double off_circle(const g::Shape& shape, const gp_Pnt& centre, const gp_Dir& nor
 // them: the inner sides (nearest the corner at (-40, -40)) together, 15
 // sqrt 2 = 21.2 mm apart, the outer ones 65 sqrt 2 = 91.9 mm apart. Mirrored
 // (the twist) no line across is shorter than 40 sqrt 2 = 56.6 mm or longer
-// than 66.7 mm. Kept, the sheet is valid too.
+// than 66.7 mm. Kept (mitcad#3154), the sheet is valid, one face per pair
+// of halves, its lines across running from 21.2 to 91.9 mm as well.
 void test_perpendicular_circles() {
   const gp_Pnt first_centre(-40, 0, 0);
   const gp_Pnt second_centre(0, -40, 0);
@@ -562,8 +563,26 @@ void test_perpendicular_circles() {
         CHECK(ok);
         CHECK_NEAR_TOL(shortest, 15 * std::sqrt(2.0), 1e-2);
         CHECK_NEAR_TOL(longest, 65 * std::sqrt(2.0), 1e-2);
+        // mitcad#3154: Kept, the halves pair inner with inner, never
+        // mirrored either (OCCT's own matching found both pairings as
+        // near): the lines across all faces run from 21.2 to 91.9 mm.
         const ShapePtr kept = g::loft_sheet("F28", sections, false, false, false);
         CHECK(valid(*kept));
+        CHECK(off_circle(*kept, first_centre, gp_Dir(1, 0, 0)) < 1e-6);
+        CHECK(off_circle(*kept, second_centre, gp_Dir(0, 1, 0)) < 1e-6);
+        CHECK(kept->face_count() == 2);
+        double kept_shortest = 1.0e9;
+        double kept_longest = 0.0;
+        for (int f = 0; f < kept->face_count(); ++f) {
+          bool face_ok = false;
+          const auto [face_shortest, face_longest] = rulings(kept->face(f), on_section, face_ok);
+          CHECK(face_ok);
+          kept_shortest = std::min(kept_shortest, face_shortest);
+          kept_longest = std::max(kept_longest, face_longest);
+        }
+        std::printf("%s, kept: lines across %.4g to %.4g mm\n", what, kept_shortest, kept_longest);
+        CHECK_NEAR_TOL(kept_shortest, 15 * std::sqrt(2.0), 1e-2);
+        CHECK_NEAR_TOL(kept_longest, 65 * std::sqrt(2.0), 1e-2);
       }
     }
   }

@@ -362,23 +362,48 @@ QString ReportCenter::diagnostics() const {
 
 void ReportCenter::sendFeedback() {
   // One form at a time (mitcad#2626): it does not block the window, so a
-  // second Send Feedback brings the open one to the front, unless the
-  // account changed since it opened (its Sign In… says to open Send
-  // Feedback again), when the form opens anew for it.
-  const QString account = cloudEnabled() ? cloudAccount() : QString();
+  // second Send Feedback brings the open one to the front. When the
+  // account changed since it opened, the form follows it in place with
+  // what the user wrote and chose (mitcad#3295); it is never closed for it.
   if (!m_feedbackForm.isNull()) {
+    const QString account = cloudEnabled() ? cloudAccount() : QString();
     if (account == m_feedbackAccount) {
-      m_feedbackForm->raise();
-      m_feedbackForm->activateWindow();
       qInfo().noquote() << QStringLiteral("Send Feedback: the form is open already");
-      return;
+    } else {
+      refreshFeedbackForm();
     }
-    qInfo().noquote() << QStringLiteral("Send Feedback: the form opens again for the account signed in now");
-    m_feedbackForm->reject();
+    m_feedbackForm->raise();
+    m_feedbackForm->activateWindow();
+    return;
   }
-  m_feedbackAccount = account;
   // The window as it is, before the form covers it.
   showFeedbackForm(m_window.grab().toImage(), report::FeedbackStart::Window);
+}
+
+void ReportCenter::refreshFeedbackForm() {
+  if (m_feedbackForm.isNull() || m_feedbackPreviewing) {
+    return;
+  }
+  // The same account: the form is as it should be (a sign-in that did not
+  // finish gives its strip back itself).
+  const QString account = cloudEnabled() ? cloudAccount() : QString();
+  if (account == m_feedbackAccount) {
+    return;
+  }
+  if (account.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Send Feedback: the form keeps its draft without an account now");
+  } else {
+    qInfo().noquote() << QStringLiteral("Send Feedback: the form keeps its draft for the account signed in now");
+  }
+  m_feedbackAccount = account;
+  // The new account's policy (its organisation's), asked while the form is
+  // filled; the preview asks it again in any case.
+  if (cloudOn()) {
+    m_cloudPolicyAsked = false;
+    m_cloudPolicy = QJsonObject();
+    loadCloudPolicy();
+  }
+  m_feedbackForm->setCloud(feedbackCloud());
 }
 
 void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackStart start) {
@@ -417,73 +442,19 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
                                   : diagnostics();
     report.sections << report::Section{QStringLiteral("diagnostics"), QStringLiteral("Diagnostics"), diagnosed,
                                        feedback.diagnostics, true, true};
-    return previewAndSend(report, feedback.screenshot, m_feedbackForm.data(), feedback.includeDesign,
-                          feedback.includeLogs, feedback.files, feedback.screenshotPrivate);
+    // The route as it is now (mitcad#3295): the preview names it and takes
+    // only what the form holds for it; the form follows a sign-in in the
+    // preview once that is cancelled.
+    m_feedbackPreviewing = true;
+    const bool sent = previewAndSend(report, feedback.screenshot, m_feedbackForm.data(), feedback.includeDesign,
+                                     feedback.includeLogs, feedback.files, feedback.screenshotPrivate);
+    m_feedbackPreviewing = false;
+    if (!sent) {
+      refreshFeedbackForm();
+    }
+    return sent;
   };
-  report::FeedbackCloud cloud;
-  // MitCad Cloud off (mitcad#2322): Sign In… and Send Without an Account
-  // are the one-time connection that turns it on and accepts its terms;
-  // nothing reaches the service before one of them is pressed.
-  const bool enabled = cloudEnabled();
-  // Not available (mitcad#2988): the public issue list only, no offer of
-  // the cloud (cloudEnabled() is false, so nothing below reaches it).
-  cloud.available = cloudAvailable();
-  cloud.turnsOn = !enabled && cloud.available;
-  if (!enabled && m_cloud.service) {
-    cloud.termsUrl = cloudTermsUrl(m_cloud.service());
-  }
-  if (enabled) {
-    cloud.account = cloudAccount();
-    cloud.myReports = [this] { showMyReports(); };
-  }
-  // While off, the cloud's controller turns it on once the sign-in (or the
-  // app's identity, registered at the first Send) succeeds: on means
-  // connected (cloud/CloudConsent.hpp), so a cancelled sign-in or a form
-  // cancelled before the first Send leaves it off.
-  if (m_cloud.signIn && cloud.available) {
-    cloud.signIn = m_cloud.signIn;
-  }
-  // Without an account (mitcad-cloud#36): nothing reaches the service
-  // before the first Send.
-  if (cloud.available && !cloudOn() && m_cloud.registerInstallation && m_cloud.run && m_cloud.service) {
-    cloud.withoutAccount = [this] { m_withoutAccount = true; };
-  }
-  if (cloudOn()) {
-    cloud.similar = [this](const QString& query, std::function<void(const QJsonArray&)> done) {
-      m_cloud.run({{QStringLiteral("cmd"), QStringLiteral("feedback_similar")},
-                   {QStringLiteral("service"), m_cloud.service()},
-                   {QStringLiteral("q"), query}},
-                  [done = std::move(done)](const QJsonObject& answer) {
-                    done(answer.value(QStringLiteral("items")).toArray());
-                  });
-    };
-    cloud.meToo = [this](const QString& issue, std::function<void(bool)> done) {
-      m_cloud.run({{QStringLiteral("cmd"), QStringLiteral("feedback_me_too")},
-                   {QStringLiteral("service"), m_cloud.service()},
-                   {QStringLiteral("issue_id"), issue},
-                   {QStringLiteral("diagnostics"), report::mask(diagnostics(), report::currentMaskContext())},
-                   {QStringLiteral("version"), QApplication::applicationVersion()},
-                   {QStringLiteral("platform"), report::cloudPlatform()}},
-                  [done = std::move(done)](const QJsonObject& answer) {
-                    done(!answer.value(QStringLiteral("error")).isObject());
-                  });
-    };
-    // The report kinds open to the user now (mitcad#2725); not known (an
-    // error): every kind open, the service decides at Send.
-    cloud.reportKinds = [this](std::function<void(const QJsonObject&)> done) {
-      m_cloud.run({{QStringLiteral("cmd"), QStringLiteral("feedback_report_kinds")},
-                   {QStringLiteral("service"), m_cloud.service()}},
-                  [done = std::move(done)](const QJsonObject& answer) {
-                    if (answer.value(QStringLiteral("error")).isObject()) {
-                      qInfo().noquote() << QStringLiteral("Feedback kinds: not read (%1); every kind open")
-                                               .arg(cloudErrorClass(answer));
-                      done(QJsonObject());
-                      return;
-                    }
-                    done(answer.value(QStringLiteral("open")).toObject());
-                  });
-    };
-  }
+  const report::FeedbackCloud cloud = feedbackCloud();
   // Not modal (mitcad#2626): the window, and the chat's panel or card in
   // either layout, take input while the form is open, so that Refine with
   // AI's conversation runs beside it. The preview and the questions it
@@ -528,6 +499,82 @@ void ReportCenter::showFeedbackForm(const QImage& screenshot, report::FeedbackSt
   qInfo().noquote() << QStringLiteral("Send Feedback: the window takes input beside the form: %1")
                            .arg(QApplication::activeModalWidget() == nullptr ? QStringLiteral("yes")
                                                                              : QStringLiteral("no"));
+}
+
+report::FeedbackCloud ReportCenter::feedbackCloud() {
+  report::FeedbackCloud cloud;
+  // MitCad Cloud off (mitcad#2322): Sign In… and Send Without an Account
+  // are the one-time connection that turns it on and accepts its terms;
+  // nothing reaches the service before one of them is pressed.
+  const bool enabled = cloudEnabled();
+  // Not available (mitcad#2988): the public issue list only, no offer of
+  // the cloud (cloudEnabled() is false, so nothing below reaches it).
+  cloud.available = cloudAvailable();
+  cloud.turnsOn = !enabled && cloud.available;
+  if (!enabled && m_cloud.service) {
+    cloud.termsUrl = cloudTermsUrl(m_cloud.service());
+  }
+  if (enabled) {
+    cloud.account = cloudAccount();
+    cloud.myReports = [this] { showMyReports(); };
+  }
+  // While off, the cloud's controller turns it on once the sign-in (or the
+  // app's identity, registered at the first Send) succeeds: on means
+  // connected (cloud/CloudConsent.hpp), so a cancelled sign-in or a form
+  // cancelled before the first Send leaves it off.
+  // The sign-in's dialog is modal: once it is over, finished or not, the
+  // open form follows the route with its draft (mitcad#3295); the
+  // controller's accountChanged comes before it records the cloud as on.
+  if (m_cloud.signIn && cloud.available) {
+    cloud.signIn = [this] {
+      m_cloud.signIn();
+      refreshFeedbackForm();
+    };
+  }
+  // Without an account (mitcad-cloud#36): nothing reaches the service
+  // before the first Send.
+  if (cloud.available && !cloudOn() && m_cloud.registerInstallation && m_cloud.run && m_cloud.service) {
+    cloud.withoutAccount = [this] { m_withoutAccount = true; };
+  }
+  cloud.withoutAccountChosen = m_withoutAccount;
+  cloud.openLink = [](const QUrl& url) { openExternalUrl(url); };
+  if (cloudOn()) {
+    cloud.similar = [this](const QString& query, std::function<void(const QJsonArray&)> done) {
+      m_cloud.run({{QStringLiteral("cmd"), QStringLiteral("feedback_similar")},
+                   {QStringLiteral("service"), m_cloud.service()},
+                   {QStringLiteral("q"), query}},
+                  [done = std::move(done)](const QJsonObject& answer) {
+                    done(answer.value(QStringLiteral("items")).toArray());
+                  });
+    };
+    cloud.meToo = [this](const QString& issue, std::function<void(bool)> done) {
+      m_cloud.run({{QStringLiteral("cmd"), QStringLiteral("feedback_me_too")},
+                   {QStringLiteral("service"), m_cloud.service()},
+                   {QStringLiteral("issue_id"), issue},
+                   {QStringLiteral("diagnostics"), report::mask(diagnostics(), report::currentMaskContext())},
+                   {QStringLiteral("version"), QApplication::applicationVersion()},
+                   {QStringLiteral("platform"), report::cloudPlatform()}},
+                  [done = std::move(done)](const QJsonObject& answer) {
+                    done(!answer.value(QStringLiteral("error")).isObject());
+                  });
+    };
+    // The report kinds open to the user now (mitcad#2725); not known (an
+    // error): every kind open, the service decides at Send.
+    cloud.reportKinds = [this](std::function<void(const QJsonObject&)> done) {
+      m_cloud.run({{QStringLiteral("cmd"), QStringLiteral("feedback_report_kinds")},
+                   {QStringLiteral("service"), m_cloud.service()}},
+                  [done = std::move(done)](const QJsonObject& answer) {
+                    if (answer.value(QStringLiteral("error")).isObject()) {
+                      qInfo().noquote() << QStringLiteral("Feedback kinds: not read (%1); every kind open")
+                                               .arg(cloudErrorClass(answer));
+                      done(QJsonObject());
+                      return;
+                    }
+                    done(answer.value(QStringLiteral("open")).toObject());
+                  });
+    };
+  }
+  return cloud;
 }
 
 void ReportCenter::setAi(AiHooks hooks) {

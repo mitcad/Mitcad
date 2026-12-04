@@ -60,4 +60,74 @@ bool projectedCurve(const SketchModel& model, const CurveData& curve) {
                      [&curve](const ProjectionData& p) { return p.entities.contains(curve.id); });
 }
 
+QStringList pointsUnder(const SketchModel& model, const V2& at, double pixel, double reach,
+                        const std::function<bool(const PointData&)>& eligible) {
+  std::vector<std::pair<double, QString>> near;
+  if (!(pixel > 0.0)) {
+    return {};
+  }
+  for (const PointData& point : model.points) {
+    // An axis line's far end is not shown: the press's own hit test leaves
+    // it out too.
+    if (!point.axis.isEmpty() || point.id.isEmpty()) {
+      continue;
+    }
+    const double pixels = dist(point.at, at) / pixel;
+    if (!(pixels <= reach)) {
+      continue;
+    }
+    if (eligible && !eligible(point)) {
+      continue;
+    }
+    const bool listed = std::any_of(near.cbegin(), near.cend(),
+                                    [&point](const auto& entry) { return entry.second == point.id; });
+    if (!listed) {
+      near.emplace_back(pixels, point.id);
+    }
+  }
+  std::stable_sort(near.begin(), near.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+  QStringList ids;
+  ids.reserve(static_cast<qsizetype>(near.size()));
+  for (const auto& entry : near) {
+    ids << entry.second;
+  }
+  return ids;
+}
+
+bool pickListOffered(const QStringList& points, const QStringList& curves, bool onPoint) {
+  return onPoint ? points.size() >= 2 : pickListOffered(curves);
+}
+
+bool projectedPoint(const SketchModel& model, const PointData& point) {
+  if (point.reference) {
+    return true;
+  }
+  return std::any_of(model.projections.cbegin(), model.projections.cend(),
+                     [&point](const ProjectionData& p) { return p.entities.contains(point.id); });
+}
+
+const CurveData* pointOwner(const SketchModel& model, const QString& point, bool* center) {
+  if (center != nullptr) {
+    *center = false;
+  }
+  if (point.isEmpty()) {
+    return nullptr;
+  }
+  for (const CurveData& curve : model.curves) {
+    if (!curve.axis.isEmpty()) {
+      continue;
+    }
+    if (curve.start == point || curve.end == point) {
+      return &curve;
+    }
+    if (curve.center == point) {
+      if (center != nullptr) {
+        *center = true;
+      }
+      return &curve;
+    }
+  }
+  return nullptr;
+}
+
 } // namespace mitcad::sketch

@@ -70,8 +70,8 @@ use crate::spatial::{
 use crate::spatial_planar::{DimensionLabel, InactiveRelation};
 use crate::topo::TopoName;
 use crate::{
-    ConstraintKind, ConstraintUid, Entity, EntityIndex, EntityKind, Projection, ProjectionSource,
-    Ref, SketchAxis,
+    Constraint, ConstraintKind, ConstraintUid, Entity, EntityIndex, EntityKind, Projection,
+    ProjectionSource, Ref, SketchAxis,
 };
 
 /// What a conversion made of a planar sketch.
@@ -588,6 +588,34 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
         )
     };
     for c in &def.constraints {
+        // A point at a curve's midpoint (mitcad#3356) is a midpoint of the
+        // 3D sketch; nothing else there names a midpoint.
+        let c = &match c.kind {
+            ConstraintKind::Coincident {
+                point: Ref::Point(point),
+                entity: Ref::Mid(curve),
+            }
+            | ConstraintKind::Coincident {
+                point: Ref::Mid(curve),
+                entity: Ref::Point(point),
+            } => Constraint {
+                kind: ConstraintKind::Midpoint { point, curve },
+                ..c.clone()
+            },
+            _ => c.clone(),
+        };
+        if let Some(r) = c.kind.refs().into_iter().find(|r| r.is_mid()) {
+            return Err(crate::said(
+                "a constraint holds the midpoint of a line or an arc, which a 3D sketch does not \
+                 take: hold a point there with Midpoint before the conversion",
+                format!(
+                    "{} ({}) holds {r}, which a 3D sketch does not take: hold a point there with \
+                     Midpoint before the conversion",
+                    c.id,
+                    c.kind.type_name()
+                ),
+            ));
+        }
         // Inactive: kept in the plane, holding nothing until activated.
         if !c.active {
             converted.in_plane.push(c.id);
@@ -619,14 +647,14 @@ pub fn spatial_from_planar(def: &SketchDef, solved: Option<&Solved>) -> Result<C
         }
         let kind = match &c.kind {
             ConstraintKind::Coincident {
-                point,
+                point: Ref::Point(point),
                 entity: Ref::Point(b),
             } => {
                 converted.coincident.push(c.id);
                 SpatialConstraintKind::Coincident { a: *point, b: *b }
             }
             ConstraintKind::Coincident {
-                point,
+                point: Ref::Point(point),
                 entity: Ref::Curve(curve),
             } if references.contains(curve) => {
                 held.insert(*point);

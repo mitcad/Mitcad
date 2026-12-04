@@ -41,10 +41,12 @@
 #include "SketchConflict.hpp"
 #include "SketchModel.hpp"
 #include "SketchSnap.hpp"
+#include "SymbolFilter.hpp"
 
 class QAction;
 class QLabel;
 class QLineEdit;
+class QToolButton;
 class QWidget;
 
 namespace mitcad {
@@ -191,6 +193,10 @@ enum EntityFilter : unsigned {
   // point or an axis line where the sketch has it, else its pick id
   // (originPick(), axisPick()); everything else wins ties.
   PickAxes = 1u << 3,
+  // Also the midpoints of lines and arcs (mitcad#3356), by their midpoint
+  // ids (SketchModel::midpointId), as close as the snaps take a midpoint;
+  // a point at the same place wins.
+  PickMidpoints = 1u << 4,
 };
 
 class SketchController;
@@ -359,6 +365,19 @@ public:
   // mitcad#1594).
   void logGlyphs();
 
+  // The selection the last constraint kept (mitcad#3232, sketch/EditTools.cpp)
+  // and that constraint's type. The same constraint chosen again while the
+  // selection is still exactly that starts its tool with no picks, as it did
+  // when a constraint cleared the selection; another constraint or
+  // Construction takes the kept selection.
+  void keepConstraintSelection(const QString& type, const Selection& items) {
+    m_keptConstraintType = type;
+    m_keptConstraintSelection = items;
+  }
+  bool isKeptConstraintSelection(const QString& type, const Selection& items) const {
+    return !items.isEmpty() && type == m_keptConstraintType && items == m_keptConstraintSelection;
+  }
+
   // --- Tools
   void startTool(std::unique_ptr<SketchTool> tool);
   // Ends the running tool. Also without one (another tool or a command
@@ -422,6 +441,14 @@ public:
   // and checks the sketch and the dimension again (mitcad#2500,
   // waitForModel).
   void setDimensionDriven(const QString& id, bool driven);
+  // Make Diameter / Make Radius (mitcad#3213, GitHub mitcad/Mitcad#792):
+  // radius or diameter dimension `id` switched in place
+  // (`sketch.set_diameter`), driving or driven as it is, one undo step; what
+  // uses its parameter keeps its value. Edit Dimension's R/Ø switch does the
+  // same when its value is taken.
+  void setDimensionDiameter(const QString& id, bool diameter);
+  // "Dimension k5 made diameter: …", for UI tests.
+  void logSizeSwitch(const QString& id, bool diameter) const;
   // The parameter of dimension `id` when it is the sketch's own (a driving
   // dimension's, owned by the sketch, used by no other of its dimensions):
   // what Move to User Parameters moves (mitcad#1535); empty otherwise.
@@ -587,6 +614,21 @@ public:
   // it (on its normal's side), so that the sketch is not hidden.
   bool hideAbove() const { return m_hideAbove; }
   void setHideAbove(bool on);
+  // How the bodies show while this 2D sketch is edited (mitcad#3236, GitHub
+  // mitcad/Mitcad#970): as usual, hidden (Hide/Show Bodies, its key and the
+  // palette's Hide Bodies) or faded (Fade Bodies of the sketch's menu, by
+  // Preferences › Sketch's Fade bodies). One choice for the edit, which
+  // starts and ends as usual: entering and leaving a sketch reset it. Hidden
+  // bodies give the sketch no picks or snaps (entityAt, updateCursor); the
+  // window leaves them out of the view (MainWindow::displayBodies).
+  enum class BodyLook { Usual, Hidden, Faded };
+  BodyLook bodyLook() const { return m_bodyLook; }
+  void setBodyLook(BodyLook look);
+  bool bodiesHidden() const { return m_bodyLook == BodyLook::Hidden; }
+  // Hidden, or as usual again when hidden; faded, or as usual again when
+  // faded. Nothing while no 2D sketch is edited.
+  void toggleBodiesHidden();
+  void toggleBodiesFaded();
   // What a dimension shows (mitcad#231): its value, its parameter's name or
   // both; a UI preference (QSettings sketch/dimensionText), not in the design.
   enum class DimensionText { Value, Name, NameValue };
@@ -793,6 +835,14 @@ public:
   // Inserts a parameter's name at the open value editor's cursor.
   void insertIntoEditor(const QString& name);
   bool valueEditorOpen() const { return m_editor != nullptr; }
+  // The R/Ø switch of the open value editor of a circle's or arc's
+  // dimension (mitcad#3213): two buttons at its left, R and Ø, `diameter`
+  // the one on; Ctrl+D (Cmd+D on macOS) switches from the keyboard.
+  // `toggled` is told each switch and returns the text the field shows then
+  // (empty: as it is); a text typed since the last switch stays.
+  void addEditorSizeSwitch(bool diameter, std::function<QString(bool diameter)> toggled);
+  // Whether the open value editor's R/Ø switch is on Ø; none without one.
+  std::optional<bool> editorSizeSwitch() const;
 
   // Evaluates an expression; the expression the model takes ("20 mm") and
   // its value, or the reason it is invalid.
@@ -942,6 +992,9 @@ signals:
   // The Construction (X) mode for new geometry changed (after
   // optionsChanged): a running Project previews again (mitcad#2786).
   void constructionModeChanged();
+  // The bodies' look of the edit changed (setBodyLook, after
+  // optionsChanged): the window shows the bodies again (mitcad#3236).
+  void bodyLookChanged();
   void toolChanged(const QString& name);
   void geometryDragStarted();
   // The auto constraint session changed: a new tool, a choice, an entity.
@@ -981,6 +1034,10 @@ private:
 
   bool viewerEvent(QEvent* event);
   bool fieldEvent(QLineEdit* edit, QEvent* event);
+  // Whether `key` in the tool's value field `edit` is Hide/Show Bodies' key
+  // while nothing is typed into the field (mitcad#3236): the shortcut
+  // runs instead of a letter in the field.
+  bool bodyToggleKey(const QLineEdit* edit, const QKeyEvent* key) const;
   // The mouse on a field the user does not type into (`source`: the field
   // or its fx button) goes to the view while a tool waits for a point.
   bool fieldMouse(QLineEdit* edit, QWidget* source, QEvent* event);
@@ -1077,6 +1134,9 @@ private:
   SketchHost& m_host;
   OcctViewer& m_viewer;
   QString m_uid;
+  // keepConstraintSelection (mitcad#3232).
+  QString m_keptConstraintType;
+  Selection m_keptConstraintSelection;
   SketchModel m_model;
   QString m_unit = QStringLiteral("mm");
   double m_unitScale = 1.0; // mm per unit
@@ -1134,6 +1194,7 @@ private:
   bool m_showPoints = true;
   bool m_showProfiles = true;
   bool m_hideAbove = false;
+  BodyLook m_bodyLook = BodyLook::Usual; // mitcad#3236
   // Curvature comb (mitcad#2520): the option, the sketch query's answer the
   // combs are read from, the combs, the scale kept through a drag and the
   // line last logged.
@@ -1271,6 +1332,13 @@ private:
   QString m_editorDimension;       // the dimension it edits
   QString m_editorText;            // the text it opened with
   QString m_editorName;            // the name its text opened with (mitcad#1577)
+  // Its R/Ø switch (mitcad#3213): the Ø button, the text the last switch
+  // showed (a text that differs was typed), and whether a placed
+  // dimension's switch was applied when its value was taken.
+  QPointer<QWidget> m_editorSize;
+  QPointer<QToolButton> m_editorDiameter;
+  QString m_editorSizeText;
+  bool m_editorSizeApplied = false;
   QString m_tooltipDimension;      // the dimension or constraint whose tooltip is shown
   // Logs what each dimension shows ("Dimension texts: k5 d1 = 60.00, ...").
   void logDimensionTexts() const;
@@ -1369,7 +1437,10 @@ private:
   // pick list at x,y: n curves: <id> [<words>]; ...", one "Sketch pick list
   // row <n> <id> [<words>] at x,y" a row (window pixels), "Sketch pick list
   // hover <id>", "Sketch pick list chose <id> [<words>]" and "Sketch pick
-  // list closed: <why>".
+  // list closed: <why>". A press on a point (mitcad#3182) opens it when two
+  // or more points lie there (a line's end held on a projected point),
+  // listing the points first in their words ("Line end", "Point
+  // (projected)"), then the curves; logged as "n items" then.
 public:
   // A curve of this sketch in the pick list's words ("Line (projected)"),
   // also for the view's own pick list while the sketch is edited (a press
@@ -1390,10 +1461,44 @@ private:
   void noteClickPlace(const QString& curve, const QPointF& position);
   QTimer* m_pickListTimer = nullptr;
   QPointer<PickList> m_pickList;
-  QStringList m_pickListCurves;
+  QStringList m_pickListCurves; // the listed points (mitcad#3182) and curves, in the rows' order
   QPointF m_pickListPosition;
   bool m_pickListArmed = false;
   bool m_pickListHeld = false;
+
+  // The Sketch Palette's symbol filter (mitcad#3239, GitHub
+  // mitcad/Mitcad#1104): the constraint symbol types the overlay draws and
+  // picks, by click and by window, and whether the projected points and
+  // curves are drawn and picked, for this sketch edit only (each edit starts
+  // without it). Show constraints still hides every symbol; the filter
+  // chooses among those it shows. Nothing of the sketch changes. Logged as
+  // "Sketch symbol filter: on; hidden: equal, horizontal; projected
+  // geometry hidden (3 curves and points)" or "Sketch symbol filter: off",
+  // and the symbols drawn as "Sketch symbols drawn: fix 2, parallel 2"
+  // (or "none") when they change.
+public:
+  const SymbolFilter& symbolFilter() const { return m_symbolFilter; }
+  // The filter's types of the symbols the sketch has (the overlay's), in
+  // their layout order.
+  QStringList symbolTypes() const;
+  // Applies the filter: of the `listed` types those in `shown` are drawn;
+  // `projected`: the projected geometry is drawn.
+  void applySymbolFilter(const QStringList& listed, const QStringList& shown, bool projected);
+  // Turns it off, its choices kept for this edit.
+  void clearSymbolFilter();
+  bool projectedShown() const { return m_symbolFilter.showsProjected(); }
+
+signals:
+  // Whether the projected geometry is drawn changed: the main window shows
+  // the sketch's entities again (MainWindow::showSketches).
+  void projectedShownChanged();
+
+private:
+  void symbolFilterChanged(bool projectedBefore);
+  // The "Sketch symbols drawn:" line, when it changes.
+  void logSymbols();
+  SymbolFilter m_symbolFilter;
+  QString m_loggedSymbols;
 };
 
 } // namespace sketch

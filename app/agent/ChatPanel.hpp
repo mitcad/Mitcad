@@ -33,7 +33,9 @@
 // chatAlwaysAllow, chatDeny, chatContinue, chatAgentChoice,
 // chatModelChoice, chatToolGroupHead, chatCheckAccount, chatSignInAgain,
 // chatSignInAgainConfirm, chatSignInAgainStart, chatSignInAgainCancel,
-// chatSignInCommands, chatSignInCommandsCopy); the log lines "Chat tool group: 3
+// chatSignInCommands, chatSignInCommandsCopy; Attach Conversation's
+// chatAttachDialog, chatAttachList, chatAttachPreview, chatAttach,
+// mitcad#3206); the log lines "Chat tool group: 3
 // calls, 1 failed" (when a group's counts change) and "Chat tool group
 // opened: 3 calls, 1 failed, 3 rows shown" ("closed") follow the groups.
 //
@@ -147,6 +149,10 @@ private:
   void applyModel();
   // Sign in Again's confirmation for the chosen agent (mitcad#1585).
   QString signInAgainText() const;
+  // Attach Conversation… (mitcad#3206): the stored conversations no design
+  // holds in its recorded place, each with its preview; the chosen one
+  // becomes the open design's (its own set aside after a question).
+  void attachConversation();
 
   ChatController& m_chat;
   QLabel* m_agentName = nullptr;

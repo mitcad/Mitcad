@@ -2937,11 +2937,74 @@ def tube_rows(entry, dimensions, sizes, spec, what):
     return rows
 
 
+def nominal_lumber_rows(entry, sizes, what):
+    """A board's rows of lumber sold by nominal sizes in inches
+    (mitcad#3210): `sizes.unit` "in", `sizes.dressed` the dressed (actual)
+    size of each nominal size, inches as text (`{"2": "1-1/2", "4":
+    "3-1/2"}`), and rows `{"thickness", "widths", "species",
+    "availability"}` of nominal sizes (`"2"`, `["4", "6"]`). A row is named
+    and chosen by its nominal size (`2x4`, the option Size); its values W
+    and T and its section are the dressed sizes in mm, its nominal the
+    nominal inches in mm with the name. The tolerance rules' lengths are
+    inches."""
+    if sizes["unit"] != "in":
+        fail(f"{what}: sizes.unit is mm or in, not {sizes['unit']!r}")
+    if (entry.get("dimensions") or {}).get("profile") is not None:
+        fail(f"{what}: a profiled board's sizes are in mm")
+    dressed = sizes.get("dressed")
+    if not isinstance(dressed, dict) or not dressed:
+        fail(f"{what}: sizes in inches give the dressed size of each nominal size in sizes.dressed")
+    densities = sizes.get("species") or {}
+
+    def nominal(value, part):
+        """A nominal size: its text, and it and its dressed size in mm."""
+        if not isinstance(value, str) or value.strip() not in dressed:
+            fail(f"{what}: the nominal {part} {value!r} has no dressed size in sizes.dressed")
+        value = value.strip()
+        inches = inch_value(value, f"{what}: the nominal {part}")
+        actual = inch_value(dressed[value], f"{what}: the dressed size of {value}")
+        if not 0 < actual < inches:
+            fail(f"{what}: the dressed size {dressed[value]} in of the nominal {value} in is not under it")
+        return value, inches * INCH, actual * INCH
+
+    def tolerance(size, dimension):
+        for rule in (sizes.get("tolerance") or {}).get(dimension) or []:
+            if rule[0] is None or size <= rule[0] * INCH + 1e-9:
+                return [round(rule[1] * INCH, 4), round(rule[2] * INCH, 4)]
+        return None
+
+    rows = []
+    for spec in sizes["rows"]:
+        if not isinstance(spec, dict):
+            fail(f"{what}: a row of sizes is no object")
+        if spec.get("resawn") or spec.get("covers") is not None or spec.get("profile") is not None:
+            fail(f"{what}: lumber of nominal sizes is neither re-sawn nor profiled")
+        species = spec.get("species", sizes.get("species_default"))
+        if species not in densities:
+            fail(f"{what}: the species {species!r} has no density in sizes.species")
+        t_text, t_nominal, t_actual = nominal(spec.get("thickness"), "thickness")
+        for width in spec.get("widths") or []:
+            w_text, w_nominal, w_actual = nominal(width, "width")
+            name = f"{t_text}x{w_text}"
+            build = {"section": {"width": mm(w_actual), "height": mm(t_actual)},
+                     "nominal": {"width": mm(w_nominal), "height": mm(t_nominal), "name": name},
+                     "availability": spec.get("availability", "standard"),
+                     "material": {"species": species, "density": densities[species]}}
+            if sizes.get("tolerance"):
+                build["tolerance"] = {"thickness": tolerance(t_actual, "thickness"),
+                                      "width": tolerance(w_actual, "width")}
+            rows.append({"name": name, "select": {"Size": name},
+                         "values": {"W": mm(w_actual), "T": mm(t_actual)}, "build": build,
+                         "_order": (t_nominal, w_nominal)})
+    return rows
+
+
 def expand_sizes(entry, group):
     """A part's `sizes` made into its configuration `rows`, each with the
     build block of its own (`build`, the manifest's `build.rows`): a
     `board`'s sizes of timber (thickness x widths, nominal and actual,
-    species, density, tolerance, availability), a `fastener`'s diameters x
+    species, density, tolerance, availability; lumber's nominal sizes in
+    inches, nominal_lumber_rows), a `fastener`'s diameters x
     lengths, a `sheet`'s thicknesses, a tube's outside sizes x wall
     thicknesses (tube_rows)."""
     what = f"{group}: {entry['id']}"
@@ -2956,8 +3019,10 @@ def expand_sizes(entry, group):
     if profile is not None and profile not in BOARD_PROFILES:
         fail(f"{what}: dimensions.profile '{profile}' is none of {', '.join(BOARD_PROFILES)}")
     text = lambda v: f"{v:g}"
-    rows = []
-    for spec in sizes["rows"]:
+    rows, specs = [], sizes["rows"]
+    if shape == "board" and sizes.get("unit", "mm") != "mm":
+        rows, specs = nominal_lumber_rows(entry, sizes, what), []
+    for spec in specs:
         if not isinstance(spec, dict):
             fail(f"{what}: a row of sizes is no object")
         availability = spec.get("availability", "standard")
@@ -3037,8 +3102,12 @@ def expand_sizes(entry, group):
         else:
             fail(f"{what}: sizes are made for a board, fastener, sheet or tube, not a {shape}")
     if shape == "board":
-        # Thickness by thickness, each by its widths (the pickers' order).
-        rows.sort(key=lambda r: (float(r["select"]["Thickness"]), float(r["select"]["Width"])))
+        # Thickness by thickness, each by its widths (the pickers' order;
+        # lumber's by its nominal inches, mitcad#3210).
+        rows.sort(key=lambda r: r.get("_order")
+                  or (float(r["select"]["Thickness"]), float(r["select"]["Width"])))
+        for row in rows:
+            row.pop("_order", None)
     if shape in TUBE_SHAPES:
         # Size by size, each by its wall thicknesses (in mm: an inch
         # table's texts are fractions).
@@ -3125,8 +3194,8 @@ def category_name(category, categories):
 # not named here stays a group at the top; a name with a slash is placed
 # already.
 MAIN_GROUPS = [
-    ("Wood", ["sawn-timber", "planed-timber", "dimensioned-timber", "tongue-and-groove", "cladding", "decking",
-              "sheets", "wood-fasteners", "timber-connectors"]),
+    ("Wood", ["sawn-timber", "planed-timber", "dimensioned-timber", "dimensional-lumber", "tongue-and-groove",
+              "cladding", "decking", "sheets", "wood-fasteners", "timber-connectors"]),
     ("Slot profile", ["profiles", "connectors", "plates", "panels", "caps", "covers", "tubes", "accessories",
                       "slot-nuts", "slot-screws"]),
     ("Steel", ["steel-tubes"]),
@@ -3335,6 +3404,12 @@ def make_part(ctx, mcp, entry):
     # the making found are not a BUILD part's.
     if build and entry.get("build"):
         component["build"] = build
+    # Drawn whole in sections (ISO 128-44, mitcad#3135): fasteners and
+    # shafts, and what a group file says so of.
+    entry_build = entry.get("build") if isinstance(entry.get("build"), dict) else {}
+    linear = entry_build.get("linear") if isinstance(entry_build.get("linear"), dict) else {}
+    if entry.get("not_sectioned", is_fastener(entry) or linear.get("kind") == "shaft"):
+        component["not_sectioned"] = True
     # The mount frames the making gave (mitcad#1197: a fastener's axis).
     if entry.get("mounts"):
         component["mounts"] = entry["mounts"]

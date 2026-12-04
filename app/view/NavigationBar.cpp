@@ -149,6 +149,12 @@ NavigationBar::NavigationBar(CommandRegistry& registry, const QList<QAction*>& s
   if (m_sketchParameters != nullptr) {
     connect(m_sketchParameters, &QAction::changed, this, &NavigationBar::updateParametersButton);
   }
+  // Turntable (mitcad#3249), pinned by default: its on state in the log,
+  // also while it is not pinned.
+  m_turntable = m_registry.action(QStringLiteral("view.turntable"));
+  if (m_turntable != nullptr) {
+    connect(m_turntable, &QAction::changed, this, &NavigationBar::requestLog, Qt::UniqueConnection);
+  }
   m_pinSeparator = new BarSeparator(this);
   row->addWidget(m_pinSeparator);
   m_commandPins = NavigationBarPins::load([this](const QString& id) { return pinOf(id); });
@@ -602,6 +608,10 @@ void NavigationBar::logNow() {
   // After the style, so that the lines before mitcad#1119 read as they did.
   if (m_pins != nullptr) {
     states << toggleState(m_pins);
+  }
+  // Last, so that the lines before mitcad#3249 still start as they did.
+  if (m_turntable != nullptr) {
+    states << toggleState(m_turntable);
   }
   const QString line = QStringLiteral("Navigation bar states: %1").arg(states.join(QStringLiteral(", ")));
   if (line != m_loggedStates) {

@@ -702,10 +702,12 @@ pub fn contour_with_part(
 /// A ramp down the contour along `cut` (mitcad#3017), the tool above its
 /// start (or the lead in's) at the retract height: down to the top at the
 /// plunge feed (through the air: the material starts there), along the
-/// lead in at the top, the laps going down at the ramp feed (round and
-/// round a closed outline, back and forth along an open one), once along
-/// the outline at the bottom and out along the lead out, at the pass's
-/// `feed` (the cutting feed, or the Finish Feedrate on the wall pass).
+/// lead in at the top, the laps going down at the ramp feed (the cutting
+/// feed when the ramp has none, on every pass: the laps take the depth,
+/// mitcad#3109; round and round a closed outline, back and forth along an
+/// open one), once along the outline at the bottom and out along the lead
+/// out, at the pass's `feed` (the cutting feed, or the Finish Feedrate on
+/// the wall pass: its level lap at the bottom cuts the whole wall).
 /// Z never rises while it cuts. The laps go down along the loop `c`; the
 /// cut at the bottom is `bottom_cut` (the wall pass's repeat and overlap,
 /// mitcad#3020). Beside an open outline (mitcad#3045) the tangential
@@ -746,7 +748,7 @@ fn ramp_down(
         bottom_cut.clone()
     };
     let back = cut.reversed();
-    let ramp_feed = ramp.feed.unwrap_or(feed);
+    let ramp_feed = ramp.feed.unwrap_or(op.cutting.feed);
     let drop = (top - bottom) / laps as f64;
     for k in 0..laps {
         let from = top - drop * k as f64;

@@ -7,7 +7,8 @@
 // the command search field moves left in the panel's tab row and the cube
 // takes the panel's upper right corner beside the tabs, when the tab row
 // has room for the search left of the cube (nestCube in CubeNest.hpp). The
-// Docked layout ignores it. Kept in the application's settings
+// Docked layout ignores it, and Preferences' tooltip says so there
+// (mitcad#3290). Kept in the application's settings
 // (`view/compactView`, a bool; no key is off) and applied at once:
 // saveCompactView tells CompactViewNotifier, which every window's Floating
 // layout follows (FloatingLayout::setCompactCorner). Plain Qt Core.

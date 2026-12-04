@@ -7740,7 +7740,10 @@ CommandDef lengthCommand(DocumentHost& host, const CommandContext& context) {
               }
             }
           },
-                      false),
+                      false)
+          // A component selected before the command shows its mode too
+          // (mitcad#3168).
+          .withOnPickPreselected(),
       choiceInput(QStringLiteral("mode"), QObject::tr("Length"), kLengthEdits, kTyped)
           // A profile placed in parallel: the target's length or typed;
           // Match target for no other part (mitcad#2201).
@@ -7759,7 +7762,8 @@ CommandDef lengthCommand(DocumentHost& host, const CommandContext& context) {
                            : SelectFilter(SelectKind::Face);
               },
               [](const SelectionItem&, const CommandState&) { return true; })
-          .withTooltip(QObject::tr("The face the length runs to; none: the one it is bound to now")),
+          .withTooltip(QObject::tr("The face the length runs to; none: the one it is bound to now"))
+          .withActiveAfterPreselection(), // after a bound component selected before (mitcad#3168)
       valueInput(kLengthOffset, QObject::tr("Face Offset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withVisible([](const CommandState& state) { return state.choice(QStringLiteral("mode")) == kToFace; })
           .withTooltip(QObject::tr("How far past the face's plane the component ends; negative ends it short")),

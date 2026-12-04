@@ -3,8 +3,10 @@
 // docs/ui-conventions.md "The message band"): hints and information fade
 // after 6 s, a warning after 10 s, an error stays until it is closed or the
 // next command starts; a hint does not push a problem away; faded, the
-// band is the stub of the latest message; the history is newest first,
-// a repeated message one entry, at most kMaxEntries.
+// band is the stub of the latest message when that is a problem or came
+// with a button, and nothing after a routine notice (mitcad#3203); the
+// history is newest first, a repeated message one entry, at most
+// kMaxEntries.
 #include "UnitTests.hpp"
 #include "framework/MessageLog.hpp"
 
@@ -47,12 +49,14 @@ void bandTests() {
   CHECK(log.shown() == MessageLog::Shown::None);
   CHECK(log.full() == nullptr && log.latest() == nullptr);
 
-  // A hint in full, then faded: the stub of it.
+  // A hint in full, then faded: no stub, the band's row is free
+  // (mitcad#3203); the history keeps it.
   CHECK(log.add(QStringLiteral("Done."), NoticeLevel::Hint, QString(), at(0)));
   CHECK(log.shown() == MessageLog::Shown::Full);
   CHECK(log.full()->text == QStringLiteral("Done."));
   CHECK(log.expire());
-  CHECK(log.shown() == MessageLog::Shown::Stub);
+  CHECK(log.shown() == MessageLog::Shown::None);
+  CHECK(log.stub() == nullptr);
   CHECK(log.latest()->text == QStringLiteral("Done."));
   CHECK(!log.expire()); // nothing in full any more
 
@@ -71,7 +75,7 @@ void bandTests() {
   CHECK(log.shown() == MessageLog::Shown::Full);
   CHECK(log.commandStarted());
   CHECK(log.shown() == MessageLog::Shown::Stub);
-  CHECK(log.latest()->text == QStringLiteral("A warning")); // the stub is the latest
+  CHECK(log.stub()->text == QStringLiteral("A warning")); // the stub is the latest
 
   // A newer error replaces the one shown; closed by the user.
   CHECK(log.add(QStringLiteral("First"), NoticeLevel::Error, QString(), at(4)));
@@ -93,13 +97,92 @@ void bandTests() {
   CHECK(log.expire());
   CHECK(log.shown() == MessageLog::Shown::Stub);
 
-  // A hint replaces a hint; a cleared status line makes it the stub.
+  // A hint replaces a hint; a cleared status line takes it, leaving no
+  // stub (mitcad#3203).
   CHECK(log.add(QStringLiteral("One"), NoticeLevel::Hint, QString(), at(10)));
   CHECK(log.add(QStringLiteral("Two"), NoticeLevel::Information, QString(), at(11)));
   CHECK(log.full()->text == QStringLiteral("Two"));
   CHECK(!log.add(QString(), NoticeLevel::Hint, QString(), at(12)));
-  CHECK(log.shown() == MessageLog::Shown::Stub);
+  CHECK(log.shown() == MessageLog::Shown::None);
   CHECK(log.latest()->text == QStringLiteral("Two"));
+}
+
+// Routine notices free the band's row (mitcad#3203): a hint, progress,
+// information or a success without a button leaves no stub when it fades
+// or is closed, and a later message shows in full again; a warning, an
+// error and a message with a button keep their stub. The history keeps
+// them all.
+void routineTests() {
+  for (const NoticeLevel level :
+       {NoticeLevel::Hint, NoticeLevel::Progress, NoticeLevel::Information, NoticeLevel::Success}) {
+    MessageEntry entry;
+    entry.level = level;
+    CHECK(!MessageLog::leavesStub(entry));
+    entry.action = QStringLiteral("Update");
+    CHECK(MessageLog::leavesStub(entry));
+  }
+  for (const NoticeLevel level : {NoticeLevel::Warning, NoticeLevel::Error}) {
+    MessageEntry entry;
+    entry.level = level;
+    CHECK(MessageLog::leavesStub(entry));
+  }
+
+  MessageLog log;
+  // An export without warnings: its confirmation in full, then faded.
+  const QString exported = QStringLiteral("Exported block.step");
+  CHECK(log.add(exported, NoticeLevel::Information, QString(), at(0)));
+  CHECK(log.shown() == MessageLog::Shown::Full);
+  CHECK(log.full()->text == exported);
+  CHECK(log.expire());
+  CHECK(log.shown() == MessageLog::Shown::None);
+  CHECK(log.stub() == nullptr);
+  // Again, closed (x) while it shows in full.
+  CHECK(log.add(exported, NoticeLevel::Information, QString(), at(1)));
+  CHECK(log.shown() == MessageLog::Shown::Full);
+  CHECK(log.close());
+  CHECK(log.shown() == MessageLog::Shown::None);
+  CHECK(!log.close());
+  // A command's plain completion hint, faded; then a success, closed.
+  CHECK(log.add(QStringLiteral("Done."), NoticeLevel::Hint, QString(), at(2)));
+  CHECK(log.expire());
+  CHECK(log.shown() == MessageLog::Shown::None);
+  CHECK(log.add(QStringLiteral("Saved."), NoticeLevel::Success, QString(), at(3)));
+  CHECK(log.close());
+  CHECK(log.shown() == MessageLog::Shown::None);
+  // Progress: faded, no stub.
+  CHECK(log.add(QStringLiteral("Reading"), NoticeLevel::Progress, QString(), at(4)));
+  CHECK(log.expire());
+  CHECK(log.shown() == MessageLog::Shown::None);
+  // The history has every one of them, newest first.
+  CHECK(log.size() == 4);
+  CHECK(log.entries().at(0).text == QStringLiteral("Reading"));
+  CHECK(log.entries().at(1).text == QStringLiteral("Saved."));
+  CHECK(log.entries().at(2).text == QStringLiteral("Done."));
+  CHECK(log.entries().at(3).text == exported);
+  CHECK(log.entries().at(3).count == 2);
+
+  // A warning still fades to its stub, an error closed too.
+  CHECK(log.add(QStringLiteral("Overhangs"), NoticeLevel::Warning, QString(), at(5)));
+  CHECK(log.expire());
+  CHECK(log.shown() == MessageLog::Shown::Stub);
+  CHECK(log.stub()->text == QStringLiteral("Overhangs"));
+  CHECK(log.add(QStringLiteral("Not written"), NoticeLevel::Error, QString(), at(6)));
+  CHECK(!log.expire()); // an error does not time out
+  CHECK(log.close());
+  CHECK(log.shown() == MessageLog::Shown::Stub);
+  CHECK(log.stub()->text == QStringLiteral("Not written"));
+  // A routine notice after the stub of a problem shows in full, and then
+  // leaves nothing.
+  CHECK(log.add(QStringLiteral("Done."), NoticeLevel::Hint, QString(), at(7)));
+  CHECK(log.shown() == MessageLog::Shown::Full);
+  CHECK(log.expire());
+  CHECK(log.shown() == MessageLog::Shown::None);
+  // A message with a button keeps its stub once it is closed.
+  CHECK(log.add(QStringLiteral("part.mitcad changed"), NoticeLevel::Information, QString(), at(8),
+                QStringLiteral("Update")));
+  CHECK(log.close());
+  CHECK(log.shown() == MessageLog::Shown::Stub);
+  CHECK(log.stub()->text == QStringLiteral("part.mitcad changed"));
 }
 
 // Another design in the window (mitcad#1174): the band shows nothing, an
@@ -122,8 +205,9 @@ void clearTests() {
   CHECK(!log.add(QString(), NoticeLevel::Hint, QString(), at(1)));
   CHECK(log.shown() == MessageLog::Shown::None);
 
-  // The next message is shown in full, then its stub as before.
-  CHECK(log.add(QStringLiteral("Create a sketch"), NoticeLevel::Hint, QString(), at(2)));
+  // The next message is shown in full, then its stub as before (a
+  // warning's: a hint leaves none, mitcad#3203).
+  CHECK(log.add(QStringLiteral("Create a sketch"), NoticeLevel::Warning, QString(), at(2)));
   CHECK(log.shown() == MessageLog::Shown::Full);
   CHECK(log.expire());
   CHECK(log.shown() == MessageLog::Shown::Stub);
@@ -213,11 +297,12 @@ void sourceTests() {
   CHECK(log.sourceClosed(QStringLiteral("sketch/editor")));
 
   // A hint after the error goes to the history only; the error going
-  // leaves the stub of that hint, the latest.
+  // leaves no stub, as the latest is that hint (mitcad#3203).
   CHECK(log.add(empty, NoticeLevel::Error, QString(), at(5), QString(), QStringLiteral("sketch/editor")));
   CHECK(!log.add(QStringLiteral("Pick the first point"), NoticeLevel::Hint, QString(), at(6)));
   CHECK(log.sourceClosed(QStringLiteral("sketch/editor")));
-  CHECK(log.stub()->text == QStringLiteral("Pick the first point"));
+  CHECK(log.shown() == MessageLog::Shown::None);
+  CHECK(log.latest()->text == QStringLiteral("Pick the first point"));
   CHECK(log.entries().at(1).text == empty);
 }
 
@@ -266,7 +351,7 @@ void actionTests() {
   CHECK(log.full()->action.isEmpty());
   CHECK(log.add(changed, NoticeLevel::Information, QString(), at(5), QStringLiteral("Update")));
   CHECK(log.close());
-  CHECK(log.shown() == MessageLog::Shown::Stub);
+  CHECK(log.shown() == MessageLog::Shown::Stub); // a message with a button keeps its stub (mitcad#3203)
   CHECK(log.add(QStringLiteral("Done."), NoticeLevel::Hint, QString(), at(6))); // nothing waits now
 }
 
@@ -283,7 +368,8 @@ void recomputeSummaryTests() {
     CHECK(log.add(none, NoticeLevel::Hint, QString(), at(0)));
     CHECK(log.full()->text == none);
     CHECK(log.expire());
-    CHECK(log.stub()->text == none);
+    CHECK(log.shown() == MessageLog::Shown::None); // a hint leaves no stub (mitcad#3203)
+    CHECK(log.latest()->text == none);
     CHECK(log.add(three, NoticeLevel::Hint, QString(), at(1)));
     CHECK(log.size() == 2 && log.entries().front().text == three);
   }
@@ -348,17 +434,19 @@ void resolveTests() {
   CHECK(log.resolve(cabinet)); // the same parameter succeeded
   CHECK(log.shown() == MessageLog::Shown::None);
   CHECK(!log.resolve(cabinet)); // nothing to change any more
-  // The next message shows as before.
+  // The next message shows as before (information: it leaves no stub,
+  // mitcad#3203).
   CHECK(log.add(QStringLiteral("Saved."), NoticeLevel::Information, QString(), at(2)));
+  CHECK(log.shown() == MessageLog::Shown::Full);
   CHECK(log.expire());
-  CHECK(log.stub()->text == QStringLiteral("Saved."));
+  CHECK(log.shown() == MessageLog::Shown::None);
 
-  // A hint after the error goes to the history only; the error put right
-  // leaves the stub of that hint, the latest.
+  // A warning after the error goes to the history only; the error put
+  // right leaves the stub of that warning, the latest.
   CHECK(log.add(refused, NoticeLevel::Error, QString(), at(3), QString(), QString(), cabinet));
-  CHECK(!log.add(QStringLiteral("Pick a face"), NoticeLevel::Hint, QString(), at(4)));
+  CHECK(!log.add(QStringLiteral("Check the result"), NoticeLevel::Warning, QString(), at(4)));
   CHECK(log.resolve(QStringLiteral("parameter")));
-  CHECK(log.stub()->text == QStringLiteral("Pick a face"));
+  CHECK(log.stub()->text == QStringLiteral("Check the result"));
 
   // A warning and an error of no subject are not put right.
   CHECK(log.add(QStringLiteral("Fillet2: check the result"), NoticeLevel::Warning, QString(), at(5), QString(),
@@ -387,6 +475,7 @@ int messageLogTests() {
   resolveTests();
   lifetimeTests();
   bandTests();
+  routineTests();
   clearTests();
   withdrawTests();
   sourceTests();

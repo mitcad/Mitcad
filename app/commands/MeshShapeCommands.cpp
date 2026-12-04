@@ -443,6 +443,7 @@ CommandDef meshAlignCommand(const CommandContext& context) {
           .withConvert(bodyOfPick),
       selectionInput(QStringLiteral("pairs"), QObject::tr("Point Pairs"), SelectKind::Face, 0, 1)
           .withTooltip(QObject::tr("A point on the mesh, then where it belongs on the target; three pairs or more"))
+          .withActiveAfterPreselection() // after both bodies selected before (mitcad#3168)
           .withOnPick([](const SelectionItem& item, CommandState& state, const CommandContext&) {
             if (!item.at) {
               return;

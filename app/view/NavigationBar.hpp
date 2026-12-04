@@ -23,7 +23,9 @@ class CommandRegistry;
 // Visual Style (a drop-down of the styles), Layout Grid, Snap to Grid and
 // Comment Pins (mitcad#1119), and after a separator the commands the user
 // pinned to it (mitcad#1589, NavigationBarPins: the user's preference, Edit
-// Parameters by default, mitcad#1582), in every workspace and in sketches.
+// Parameters, mitcad#1582, and Turntable, mitcad#3249, by default), in every
+// workspace and in sketches. Turntable's button shows its check while the
+// view turns.
 // Its buttons are the commands' own actions (QToolButton::setDefaultAction),
 // so their checks, enabled states and tooltips (the command's name, its
 // tooltip and its shortcut, as the registry gives them) are the menu's:
@@ -46,7 +48,8 @@ class CommandRegistry;
 // Grid, Snap to Grid, Comment Pins, then the pinned ones by their names
 // without the "…": Edit Parameters, Measure), all in the main window's
 // coordinates, the states as "Navigation bar states: Layout Grid on (View
-// menu on), Snap to Grid off (View menu off), Visual Style Shaded", the
+// menu on), Snap to Grid off (View menu off), Visual Style Shaded" (then
+// Comment Pins' and Turntable's states the same way), the
 // drop-down's entries as "Context menu: Shaded | …" when it opens, and
 // "Navigation bar: <command>" for a button clicked. The pins: "Navigation
 // bar pinned: solid.parameters, inspect.measure" ("... pinned: none") as
@@ -134,6 +137,7 @@ private:
   QAction* m_grid = nullptr;
   QAction* m_snap = nullptr;
   QAction* m_pins = nullptr; // Comment Pins (mitcad#1119)
+  QAction* m_turntable = nullptr; // Turntable (mitcad#3249), pinned by default
   // Edit Parameters (mitcad#1582): its pinned button (null while it is not
   // pinned), solid.parameters and sketch.parameters.
   QToolButton* m_parametersButton = nullptr;

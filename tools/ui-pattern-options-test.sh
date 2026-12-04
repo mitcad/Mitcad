@@ -153,7 +153,7 @@ ui_step "fit (F6)"                         ui_key F6
 echo "--- A rectangular pattern: symmetric along X, by extent"
 ui_mark
 ui_step "rectangular pattern (search)"     ui_command "Rectangular Pattern"
-ui_expect_new "Panel Rectangular Pattern choices: object_type=bodies, compute=adjust, distance_type=spacing, direction_type1=one, direction_type2=one" \
+ui_expect_new "Panel Rectangular Pattern choices: object_type=bodies, compute=adjust, distance_type=spacing, direction_type1=one, layout=grid, direction_type2=one" \
   "the defaults: spacing, one direction"
 ui_step "pick Body1"                       ui_click_logged "Body F2.b0"
 ui_expect_new "Rectangular Pattern Objects: 1 body [body F2.b0]" "the cube picked"
@@ -243,7 +243,7 @@ ui_start_app --open "$WORK/cube.mitcad"
 ui_mark
 ui_step "edit RectangularPattern1"         edit_timeline "Timeline RectangularPattern1"
 ui_expect_new "Editing F3 with Rectangular Pattern" "editing the pattern"
-ui_expect_new "Panel Rectangular Pattern choices: object_type=bodies, compute=adjust, distance_type=extent, direction_type1=symmetric, direction_type2=one" \
+ui_expect_new "Panel Rectangular Pattern choices: object_type=bodies, compute=adjust, distance_type=extent, direction_type1=symmetric, layout=grid, direction_type2=one" \
   "Extent and Symmetric shown"
 ui_expect_new "Panel Rectangular Pattern label distance1: Extent" "the length row says Extent"
 ui_mark

@@ -571,6 +571,10 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         FeatureDef::Weld(_) => false,
         // Kerf Cuts features (mitcad/Mitcad#964): their layout is made again.
         FeatureDef::KerfCuts(_) => false,
+        // Blend curves (mitcad#3116): the curve is made again.
+        FeatureDef::BlendCurve(_) => false,
+        // Reference Edges (mitcad#3200): their curve is made again.
+        FeatureDef::ReferenceEdges(_) => false,
         // Base features too, also those that only bring in bodies
         // (mitcad#887): a stored body keeps the names evaluating derives.
         _ => true,

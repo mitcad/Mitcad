@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Display › High-contrast pointer (mitcad#3368; setting
+# view/highContrastPointer, off by default) on sketch-halo-face.json (a
+# block, F1.b0, and Sketch1, F2, on its top face). Read from the view's
+# cursor lines (OcctViewer::updateCursor, logViewCursor: "3D view cursor:
+# ..." outside a sketch tool, "Sketch cursor: ..." in one):
+#   1. Off by default: the check box cleared, nothing logged.
+#   2. On: saved, and the view's arrow at once the high-contrast arrow, its
+#      tip the hot spot at 2,2 of a 24 x 24 picture drawn at the screen's
+#      ratio. A click on a face of the block selects it, as the hover's
+#      pick place says (the pick reads the pointer's position as before).
+#   3. Sketch1 edited, the Line tool: the precision cross in its
+#      high-contrast form, the same 32 x 32 picture and hot spot 10,10;
+#      Esc ends the tool and the high-contrast arrow is back.
+#   4. Off in sketch mode: saved, the system's arrow at once; the Line tool
+#      shows the plain precision cross again; Esc gives the arrow.
+# Run by tools/ui-high-contrast-pointer-test.sh (Linux, at device pixel
+# ratio 1 and 2) and tools/ui-macos-high-contrast-pointer-test.sh, where
+# Preferences is the Settings window (no OK, a change saved as it is
+# made): MITCAD_TEST_PREFERENCES_DONE is the key that closes Preferences
+# keeping the changes (Return for OK, ctrl+w for the Settings window).
+expect-ever 'View area'
+wait-idle
+command view.home
+command view.fit
+wait-idle
+
+# 1. Off by default.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget highContrastPointer
+expect-widget-property highContrastPointer checked false
+key Escape
+focus-main
+wait-idle
+expect-no-log '^Preferences: high-contrast pointer '
+expect-no-log '^3D view cursor: '
+
+# 2. On: the high-contrast arrow at once.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget highContrastPointer
+key space
+expect-widget-property highContrastPointer checked true
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: high-contrast pointer on$'
+wait-log '^3D view cursor: high-contrast arrow, hot spot 2,2, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels$'
+expect-setting view/highContrastPointer true
+wait-idle
+# A click where the idle pick places say a face is takes that face.
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/[^ ]+ at ' 20
+click-logged '^Pick face F1[.]b0/[^ ]+ at '
+expect-selection 1 0
+key Escape
+expect-selection 0 0
+wait-idle
+
+# 3. A sketch tool: the high-contrast cross, the same hot spot.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F2 \(Sketch1\)' 30
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon line, high contrast$'
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^3D view cursor: high-contrast arrow, hot spot 2,2, 24x24, ratio [0-9.]+, [0-9]+x[0-9]+ device pixels$'
+wait-idle
+
+# 4. Off in sketch mode: the system's arrow and the plain cross.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget highContrastPointer
+expect-widget-property highContrastPointer checked true
+key space
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: high-contrast pointer off$'
+wait-log '^3D view cursor: arrow$'
+expect-setting view/highContrastPointer false
+wait-idle
+mark
+command sketch.line
+wait-log '^Sketch tool Line'
+wait-log '^Sketch cursor: bitmap 32x32, hot spot 10,10, ratio [0-9.]+, icon line$'
+wait-idle
+mark
+focus-main
+key Escape
+wait-log '^Sketch cursor: arrow$'
+wait-idle
+expect-no-log '^3D view cursor: '
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'TestDriver: FAIL|OCCT view event failed'

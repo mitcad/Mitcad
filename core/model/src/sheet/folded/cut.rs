@@ -1250,6 +1250,11 @@ pub(crate) fn with_overlays<K: Kernel>(
             shape = super::bead::remade(ctx, state, overlay, bead, shape)?;
             continue;
         }
+        // A punch likewise (mitcad#3121).
+        if let SheetOverlayKind::Punch(punch) = &overlay.kind {
+            shape = super::punch::remade(ctx, state, overlay, punch, shape)?;
+            continue;
+        }
         let tools: Vec<(BooleanOp, K::Shape)> = match &overlay.kind {
             SheetOverlayKind::Straight { .. } => {
                 vec![(BooleanOp::Cut, straight_tool(ctx, overlay)?)]
@@ -1265,7 +1270,7 @@ pub(crate) fn with_overlays<K: Kernel>(
                     .chain(added.into_iter().map(|s| (BooleanOp::Join, s)))
                     .collect()
             }
-            SheetOverlayKind::Bead(_) => Vec::new(),
+            SheetOverlayKind::Bead(_) | SheetOverlayKind::Punch(_) => Vec::new(),
         };
         let before = volume(ctx, &shape)?;
         for (operation, tool) in tools {

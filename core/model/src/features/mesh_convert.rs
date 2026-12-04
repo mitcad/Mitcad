@@ -39,9 +39,11 @@ use super::mapping::map_params;
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
 };
+use crate::boundary::BoundaryReport;
 use crate::exchange::MeshTolerance;
 use crate::ids::{BodyUid, EntityUid};
 use crate::kernel::{ExtrudeSpec, Kernel};
+use crate::notice::FeatureError;
 use crate::parameters::ParamId;
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry};
 use crate::topo::{RegionKey, SegmentKey};
@@ -250,15 +252,7 @@ fn faceted_output<K: Kernel>(
         .boundary_body(&faceted.boundary)
         .map_err(|e| format!("the faceted solid: {e}"))?;
     if report.left_out > 0 || !report.solid {
-        let mut message = format!(
-            "the {faces} planar faces of the mesh do not build a closed solid ({} left out); no \
-             geometry was converted",
-            report.left_out
-        );
-        if let Some(first) = report.messages.first() {
-            message.push_str(&format!(": {first}"));
-        }
-        return Err(message);
+        return Err(not_closed(ctx.kernel, &built, faces, &report));
     }
     let (solid, _) = ctx
         .kernel
@@ -291,6 +285,46 @@ fn faceted_output<K: Kernel>(
         changes: vec![BodyChange::Set(BodyUid::new(ctx.uid, 0), solid)],
         ..FeatureOutput::default()
     })
+}
+
+/// The refusal of planar faces that do not build a closed solid
+/// (mitcad#3166): why in words, what the geometry kernel's checker finds
+/// in what was built first, then what its builder could not build; the
+/// builder's first note, which numbers faces and edges, is the agents'
+/// detail only (`docs/ui-conventions.md`, "What a message says").
+fn not_closed<K: Kernel>(
+    kernel: &K,
+    built: &K::Shape,
+    faces: usize,
+    report: &BoundaryReport,
+) -> String {
+    let mut why: Vec<String> = validity::invalid_reasons(kernel, built)
+        .filter(|reasons| !reasons.is_empty())
+        .into_iter()
+        .collect();
+    why.extend(
+        validity::notes_in_words(&report.messages)
+            .into_iter()
+            .map(str::to_owned),
+    );
+    let left_out = report.left_out;
+    let message = if why.is_empty() {
+        format!(
+            "the {faces} planar faces of the mesh do not build a closed solid ({left_out} left \
+             out); no geometry was converted"
+        )
+    } else {
+        format!(
+            "the {faces} planar faces of the mesh do not build a closed solid ({left_out} left \
+             out; {}); no geometry was converted",
+            why.join("; ")
+        )
+    };
+    let detail = match report.messages.first() {
+        Some(first) => format!("{message} (the geometry kernel's first note: {first})"),
+        None => message.clone(),
+    };
+    FeatureError::new(message).with_detail(detail).text()
 }
 
 /// The section as the kernel's profile regions, its edges numbered as

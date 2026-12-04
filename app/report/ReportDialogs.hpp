@@ -19,6 +19,7 @@
 #include <QRect>
 #include <QString>
 #include <QStringList>
+#include <QUrl>
 #include <QWidget>
 
 #include "report/FeedbackRefine.hpp"
@@ -148,6 +149,12 @@ struct FeedbackCloud {
   // form goes to MitCad Cloud as with an account; nothing reaches the
   // service before Send.
   std::function<void()> withoutAccount;
+  // Send Without an Account was chosen in the open form (mitcad#3295): with
+  // no account signed in the report still goes without one
+  // (FeedbackDialog::setCloud).
+  bool withoutAccountChosen = false;
+  // Opens a link of the strip (the Terms of Service) in the browser.
+  std::function<void(const QUrl& url)> openLink;
   // Signed in: the issues like a title (public ones and the user's
   // organisation's), `done` with the service's cards (id, title, votes,
   // can_vote, vote_blocked, votes_needed) on the UI thread.
@@ -233,6 +240,23 @@ public:
 
   Feedback feedback() const;
 
+  // The route changed while the form is open (mitcad#3295: a sign-in from
+  // its Sign In… or elsewhere, finished or not, a sign-out): the strip,
+  // the account it names and what depends on the account (the title, the
+  // texts of who sees what, the kinds open to the account, Add Files…, the
+  // similar reports) follow `cloud`, in place. The draft stays as the user
+  // left it: the kind, the summary, the description, the contact, Attach's
+  // toggles, the screenshot and its crop (a region's too) and the files
+  // added (sent only to MitCad Cloud). Logs "Feedback: the form keeps its
+  // draft: <route before> -> <route now>" when the route changed.
+  void setCloud(FeedbackCloud cloud);
+  // Where the report goes now, for the log and tests: "the public issue
+  // list", "MitCad Cloud without an account", "MitCad Cloud as <account>".
+  QString routeWords() const;
+  // Files added to the report (Add Files… picks them); sent with it to
+  // MitCad Cloud only.
+  void addFiles(const QStringList& files);
+
   // Refine with AI (mitcad#2626): the chat's agent, and its state changed
   // (the button follows it).
   void setAi(FeedbackAi ai);
@@ -255,10 +279,16 @@ private:
   // MitCad Cloud: the form's texts, Add Files… and the similar reports;
   // `account` "" without an account.
   void setUpCloud(const QString& account);
+  // The public issue list (signed out, mitcad#3295): the form's texts as
+  // they are without MitCad Cloud; the files added stay in the draft.
+  void setUpTracker();
+  // The texts that follow the route: the window's title, the subtitle, the
+  // contact's, the kinds' and Attach's lines and tooltips.
+  void showAudience();
   // The strip above the buttons, for where the report goes now.
   void showRoute();
   // MitCad Cloud: Add Files…, and the similar reports of the summary.
-  void addFiles();
+  void pickFiles();
   void showFiles();
   void findSimilar();
   void showSimilar(const QJsonArray& items);
@@ -303,8 +333,9 @@ private:
   feedback_refine::Note m_note;
   bool m_aiRefined = false;
   bool m_aiLookedFor = false;
-  // MitCad Cloud's report kinds asked (mitcad#2725).
-  bool m_kindsAsked = false;
+  // The account whose report kinds were asked (mitcad#2725), asked again
+  // for another account (mitcad#3295).
+  QString m_kindsAccount;
 };
 
 // The preview's MitCad Cloud part (mitcad#1961): who sees each part. With

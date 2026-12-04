@@ -7,8 +7,10 @@
 # parts list, the comparison of the versions, the design reopened at its
 # recorded version, then updated to v1.1.0 and to another size; the
 # library's index entry; then the library of every size, M1.6 to M24
-# (mitcad#900), its smallest and largest rows inserted. Nothing goes over
-# the network.
+# (mitcad#900), its smallest and largest rows inserted, with the inch hex
+# cap screws, hex nuts and plain washers (mitcad#3195): the 1/4-20 UNC
+# screw of 2 in (50.8 mm) and its nut and washer seated in a plate's hole
+# by their mount frames. Nothing goes over the network.
 #
 # cmake -DCLI=<mitcad-cli> -DGIT=<git> -DPYTHON=<python3> -DGENERATOR=<make-fastener-library.py>
 #       -DWORK=<folder> -P library-test.cmake
@@ -198,7 +200,11 @@ expect("\"url\": \"https://example.org/mitcad-parts.git\"" "the index entry's UR
 # 4017's hexagon less its top edges chamfered 0.06 s at 45 degrees:
 # perimeter c^2 / 2 - 2 sqrt(3) c^3 / 3), the nuts' and washers' exact.
 # A DIN-only row of each kind (mitcad#949) is named by its DIN standard:
-# DIN 912 M6x8, DIN 933's own head M10x20, DIN 934's M10.
+# DIN 912 M6x8, DIN 933's own head M10x20, DIN 934's M10. The inch
+# fasteners (mitcad#3195) are made with them (8 components): the hex cap
+# screws' volumes as ISO 4017's (their thread's tip chamfer from d -
+# 1.182532 P, P = 1 in / threads per inch), the nuts' and washers' exact,
+# all in inches times 25.4 mm.
 set(all "${WORK}/all-sizes/mitcad-parts")
 set(ENV{MITCAD_LIBRARIES_DIR} "${WORK}/cache-all")
 execute_process(COMMAND "${PYTHON}" "${GENERATOR}" --cli "${CLI}" --out "${all}" --version 1.0.0 --no-render
@@ -207,9 +213,9 @@ execute_process(COMMAND "${PYTHON}" "${GENERATOR}" --cli "${CLI}" --out "${all}"
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "the generator failed with every size (${status}):\n${out}${err}")
 endif()
-expect("mitcad-parts 1.0.0: 5 components" "the generator's summary with every size")
+expect("mitcad-parts 1.0.0: 8 components" "the generator's summary with every size")
 cli(ok library check "${all}")
-expect("mitcad-parts: 5 components, no errors" "the check of every size")
+expect("mitcad-parts: 8 components, no errors" "the check of every size")
 cli(ok library fetch "${all}")
 cli(ok library show mitcad-parts --rev v1.0.0)
 expect("iso4762 Hexagon socket head cap screw \\(ISO 4762 / DIN 912\\): screws/iso4762.mitcad, 448 sizes \\(default M5x16\\)"
@@ -221,6 +227,13 @@ expect("iso10642 Hexagon socket countersunk head screw \\(ISO 10642 / DIN 7991\\
 expect("iso4032 Hexagon nut \\(ISO 4032 / DIN 934\\): nuts/iso4032.mitcad, 23 sizes \\(default M5\\)" "the nuts' sizes")
 expect("iso7089 Plain washer \\(ISO 7089 / DIN 125\\): washers/iso7089.mitcad, 14 sizes \\(default M5\\)"
        "the washers' sizes")
+# The inch fasteners (mitcad#3195): 1/4 to 3/4 in, UNC and UNF.
+expect("inch-hex-cap-screw Hex cap screw, inch \\(ASME B18\\.2\\.1\\): screws/inch-hex-cap-screw\\.mitcad, 130 sizes \\(default 1/4-20 UNC x 1 in\\)"
+       "the inch hex cap screws' sizes")
+expect("inch-hex-nut Hex nut, inch \\(ASME B18\\.2\\.2\\): nuts/inch-hex-nut\\.mitcad, 14 sizes \\(default 1/4-20 UNC\\)"
+       "the inch hex nuts' sizes")
+expect("inch-plain-washer Plain washer, inch \\(ASME B18\\.22\\.1\\): washers/inch-plain-washer\\.mitcad, 14 sizes \\(default 1/4 Narrow\\)"
+       "the inch plain washers' sizes")
 file(TO_CMAKE_PATH "${all}" url)
 set(part "\"id\": \"mitcad-parts\", \"url\": \"${url}\", \"rev\": \"v1.0.0\"")
 file(WRITE "${WORK}/all-sizes.json" "[
@@ -237,7 +250,13 @@ file(WRITE "${WORK}/all-sizes.json" "[
   {\"cmd\": \"insert_component\", \"library\": {${part}, \"component\": \"iso4762\", \"config\": \"M6x8\"}},
   {\"cmd\": \"insert_component\", \"library\": {${part}, \"component\": \"iso4017\", \"config\": \"M10x20 DIN 933\"}},
   {\"cmd\": \"insert_component\", \"library\": {${part}, \"component\": \"iso4032\", \"config\": \"M10 DIN 934\"}},
-  {\"expect\": {\"bodies\": 13}},
+  {\"cmd\": \"insert_component\", \"library\": {${part}, \"component\": \"inch-hex-cap-screw\", \"config\": \"1/4-20 UNC x 2 in\"}},
+  {\"cmd\": \"insert_component\", \"library\": {${part}, \"component\": \"inch-hex-cap-screw\", \"config\": \"3/4-10 UNC x 6 in\"}},
+  {\"cmd\": \"insert_component\", \"library\": {${part}, \"component\": \"inch-hex-nut\", \"config\": \"1/4-28 UNF\"}},
+  {\"cmd\": \"insert_component\", \"library\": {${part}, \"component\": \"inch-hex-nut\", \"config\": \"3/4-16 UNF\"}},
+  {\"cmd\": \"insert_component\", \"library\": {${part}, \"component\": \"inch-plain-washer\", \"config\": \"1/4 Narrow\"}},
+  {\"cmd\": \"insert_component\", \"library\": {${part}, \"component\": \"inch-plain-washer\", \"config\": \"3/4 Wide\"}},
+  {\"expect\": {\"bodies\": 19}},
   {\"expect\": {\"body\": \"ISO 4762 M1.6x2.5\", \"volume\": 14.810165764, \"tolerance\": 1e-4}},
   {\"expect\": {\"body\": \"ISO 4762 M24x200\", \"volume\": 110932.29771, \"tolerance\": 1e-4}},
   {\"expect\": {\"body\": \"ISO 4017 M1.6x2\", \"volume\": 13.481649188, \"tolerance\": 1e-4}},
@@ -245,12 +264,60 @@ file(WRITE "${WORK}/all-sizes.json" "[
   {\"expect\": {\"body\": \"ISO 4032 M1.6\", \"volume\": 8.9147250874, \"tolerance\": 1e-6}},
   {\"expect\": {\"body\": \"ISO 4032 M24\", \"volume\": 14404.560996, \"tolerance\": 1e-6}},
   {\"expect\": {\"body\": \"ISO 7089 M1.6\", \"volume\": 3.0889709766, \"tolerance\": 1e-6}},
-  {\"expect\": {\"body\": \"ISO 7089 M24\", \"volume\": 4118.6279689, \"tolerance\": 1e-6}}
+  {\"expect\": {\"body\": \"ISO 7089 M24\", \"volume\": 4118.6279689, \"tolerance\": 1e-6}},
+  {\"expect\": {\"body\": \"ASME B18.2.1 hex cap screw 1/4-20 UNC x 2 in\", \"volume\": 2019.8328831, \"tolerance\": 1e-4}},
+  {\"expect\": {\"body\": \"ASME B18.2.1 hex cap screw 3/4-10 UNC x 6 in\", \"volume\": 51653.228818, \"tolerance\": 1e-4}},
+  {\"expect\": {\"body\": \"ASME B18.2.2 hex nut 1/4-28 UNF\", \"volume\": 418.24244001, \"tolerance\": 1e-6}},
+  {\"expect\": {\"body\": \"ASME B18.2.2 hex nut 3/4-16 UNF\", \"volume\": 6868.574971, \"tolerance\": 1e-6}},
+  {\"expect\": {\"body\": \"ASME B18.22.1 type A plain washer 1/4 Narrow\", \"volume\": 260.73001409, \"tolerance\": 1e-6}},
+  {\"expect\": {\"body\": \"ASME B18.22.1 type A plain washer 3/4 Wide\", \"volume\": 6363.3308416, \"tolerance\": 1e-6}}
 ]")
 cli(ok run "${WORK}/all-sizes.json" --save "${WORK}/all-sizes.mitcad")
 cli(ok parts "${WORK}/all-sizes.mitcad")
 foreach(row "ISO 4762 M1\\.6x2\\.5" "ISO 4762 M24x200" "ISO 4017 M1\\.6x2" "ISO 4017 M24x150"
             "ISO 10642 M14x25" "ISO 10642 M20x100" "ISO 4032 M1\\.6" "ISO 4032 M24" "ISO 7089 M1\\.6"
-            "ISO 7089 M24" "DIN 912 M6x8" "DIN 933 M10x20" "DIN 934 M10")
+            "ISO 7089 M24" "DIN 912 M6x8" "DIN 933 M10x20" "DIN 934 M10"
+            "ASME B18\\.2\\.1 hex cap screw 1/4-20 UNC x 2 in" "ASME B18\\.2\\.1 hex cap screw 3/4-10 UNC x 6 in"
+            "ASME B18\\.2\\.2 hex nut 1/4-28 UNF" "ASME B18\\.2\\.2 hex nut 3/4-16 UNF"
+            "ASME B18\\.22\\.1 type A plain washer 1/4 Narrow" "ASME B18\\.22\\.1 type A plain washer 3/4 Wide")
   expect("1  ${row}  \\(mitcad-parts v1\\.0\\.0" "the parts list's ${row}")
 endforeach()
+
+# The reported case (mitcad#3195, GitHub mitcad/Mitcad#933): the 1/4-20
+# UNC hex cap screw of 2 in seated by its mount frame `seat` in a plate's
+# hole of 0.281 in (7.1374 mm, the normal clearance), its head on the
+# plate's top (z 10); the washer's and the nut's frames on the hole's other
+# end, the nut one washer thickness (0.065 in, 1.651 mm) further. Each a
+# rigid joint to the hole, on its axis (20, 20); the centres of mass: the
+# screw's from its head, shank and chamfers, the washer's and the nut's
+# their middles.
+file(WRITE "${WORK}/inch-mounts.json" "[
+  {\"cmd\": \"create_component\", \"name\": \"Plate\"},
+  {\"cmd\": \"add_feature\", \"def\": {\"type\": \"box\", \"plane\": \"xy\", \"corner\": [0, 0], \"length\": 40, \"width\": 40,
+   \"height\": 10, \"operation\": \"new_body\"}},
+  {\"cmd\": \"add_feature\", \"def\": {\"type\": \"cylinder\", \"plane\": \"xy\", \"center\": [20, 20], \"diameter\": 7.1374,
+   \"height\": 10, \"operation\": \"cut\", \"participants\": [\"F1.b0\"]}},
+  {\"cmd\": \"activate_component\", \"component\": \"Root\"},
+  {\"cmd\": \"insert_component\", \"name\": \"Bolt\",
+   \"library\": {${part}, \"component\": \"inch-hex-cap-screw\", \"config\": \"1/4-20 UNC x 2 in\"},
+   \"mount\": {\"frame\": \"seat\", \"at\": {\"occurrence\": \"Plate:1\", \"geometry\": {\"body\": \"F1.b0\", \"face\": \"F2:side0\"},
+                                       \"toward\": [0, 0, 1]}}},
+  {\"cmd\": \"insert_component\", \"name\": \"Washer\",
+   \"library\": {${part}, \"component\": \"inch-plain-washer\", \"config\": \"1/4 Narrow\"},
+   \"mount\": {\"frame\": \"seat\", \"at\": {\"occurrence\": \"Plate:1\", \"geometry\": {\"body\": \"F1.b0\", \"face\": \"F2:side0\"},
+                                       \"toward\": [0, 0, -1]}}},
+  {\"cmd\": \"insert_component\", \"name\": \"Nut\",
+   \"library\": {${part}, \"component\": \"inch-hex-nut\", \"config\": \"1/4-20 UNC\"},
+   \"mount\": {\"frame\": \"seat\", \"at\": {\"occurrence\": \"Plate:1\", \"geometry\": {\"body\": \"F1.b0\", \"face\": \"F2:side0\"},
+                                       \"toward\": [0, 0, -1]}, \"offset\": 1.651}},
+  {\"expect\": {\"bodies\": 4}},
+  {\"expect\": {\"occurrence\": \"Bolt:1\", \"body\": \"ASME B18.2.1 hex cap screw 1/4-20 UNC x 2 in\",
+               \"center\": [20, 20, -9.6996912], \"tolerance\": 1e-3}},
+  {\"expect\": {\"occurrence\": \"Washer:1\", \"body\": \"ASME B18.22.1 type A plain washer 1/4 Narrow\",
+               \"center\": [20, 20, -0.8255], \"tolerance\": 1e-3}},
+  {\"expect\": {\"occurrence\": \"Nut:1\", \"body\": \"ASME B18.2.2 hex nut 1/4-20 UNC\",
+               \"center\": [20, 20, -4.429125], \"tolerance\": 1e-3}},
+  {\"expect\": {\"query\": {\"query\": \"joints\"}, \"result\": {\"joints\": [{\"kind\": \"rigid\", \"solved\": true},
+               {\"kind\": \"rigid\", \"solved\": true}, {\"kind\": \"rigid\", \"solved\": true}]}}}
+]")
+cli(ok run "${WORK}/inch-mounts.json" --save "${WORK}/inch-mounts.mitcad")

@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+# A Center Point Arc's typed Radius and Angle stay its dimensions
+# (mitcad#3320, mitcad#3389). The radius is typed in the second step and
+# was lost with its field at the last click; the angle had no dimension at
+# all, and then none at 180 degrees or more.
+#   1. In F1, Radius 20 and Enter, Angle 90 and Enter: the arc's radius
+#      dimension d1 and its sweep dimension d2 (arc_angle), in the arc's
+#      one undo step; Undo takes them all back, Redo brings them again.
+#   2. In F1, Radius 15 and the next step by a click, the end by a click:
+#      the radius dimension d3, no sweep dimension.
+#   3. In F2, Radius 10 and Angle 270: the radius dimension d4 and the
+#      sweep dimension d5 of 270 degrees, with no warning; Undo and Redo.
+# The saved design is checked by sketch-arc-dimensions-check.json (the
+# dimensions' values; a changed sweep, across 180 degrees both ways, and
+# radius move the arc). The
+# wrappers replace ENTER_SKETCH and ENTER_SKETCH2 with the frontend's
+# timeline activation of F1 and F2. Clicks stay off the sketch's axes.
+# Run by tools/ui-sketch-arc-dimensions-test.sh (Linux) and
+# tools/ui-macos-sketch-arc-dimensions-test.sh (macOS).
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+capture-undo-depth baseline
+
+# 1. Radius and Angle typed, each step by Enter.
+command sketch.arc_center
+sketch-click -30 20
+sketch-move -10 20
+type 20
+expect-sketch-field-dimension radius radius 20
+key Return
+sketch-move -20 35
+sketch-move -30 40
+type 90
+mark
+key Return
+wait-log '^Added arc c1, radius 20 mm at '
+expect-log '^Arc c1: sweep dimension 90 deg$'
+key Escape
+wait-idle
+expect-model-parameter d1 20 model
+expect-model-parameter d2 1.5707963267948966 model
+expect-undo-depth ${baseline} 1
+command edit.undo
+expect-undo-depth ${baseline} 0
+expect-model-parameter d1 absent model
+expect-model-parameter d2 absent model
+command edit.redo
+expect-undo-depth ${baseline} 1
+expect-model-parameter d1 20 model
+screenshot '${MITCAD_TEST_WORK}/arc-dimensions.png'
+
+# 2. Radius typed, the steps by clicks: the radius kept.
+mark
+command sketch.arc_center
+sketch-click 30 20
+sketch-move 50 20
+type 15
+sketch-click 50 20
+sketch-move 40 35
+sketch-click 30 40
+wait-log '^Added arc c[0-9]+, radius 15 mm at '
+expect-no-log '^Arc c[0-9]+: sweep'
+key Escape
+wait-idle
+expect-model-parameter d3 15 model
+command sketch.finish
+wait-log '^Sketch finished'
+
+# 3. An angle of 270 degrees: its sweep dimension too, with no warning.
+ENTER_SKETCH2
+expect-log '^Editing sketch F2 \(Sketch2\)'
+capture-undo-depth before270
+mark
+command sketch.arc_center
+sketch-click -30 -20
+sketch-move -20 -20
+type 10
+key Return
+sketch-move -30 -10
+sketch-move -40 -20
+type 270
+key Return
+wait-log '^Added arc c1, radius 10 mm at '
+expect-log '^Arc c1: sweep dimension 270 deg$'
+expect-no-log 'not kept as a dimension'
+key Escape
+wait-idle
+expect-model-parameter d4 10 model
+expect-model-parameter d5 4.71238898038469 model
+expect-undo-depth ${before270} 1
+command edit.undo
+expect-model-parameter d5 absent model
+command edit.redo
+expect-model-parameter d5 4.71238898038469 model
+screenshot '${MITCAD_TEST_WORK}/arc-sweep-270.png'
+command sketch.finish
+wait-log '^Sketch finished'
+command file.save
+wait-log '^Saved '
+expect-never 'Dimension .* not added|TestDriver: FAIL'

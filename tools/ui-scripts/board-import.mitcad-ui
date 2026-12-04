@@ -12,7 +12,8 @@
 #   2. Board Options… on the board's Browser row (mitcad#2847): refused in
 #      words while the design is not saved (the board's file is followed
 #      from the design's folder); after Save As beside the board it shows
-#      the options it was read with; the silkscreen ticked reads it again with
+#      the options it was read with (stand-ins on, the parts left out of
+#      the BOM off: mitcad#3193); the silkscreen ticked reads it again with
 #      its silkscreen and texts in one undo step, no line saying a text is
 #      left out;
 #   3. one undo step each takes the options and then the board back.
@@ -29,7 +30,7 @@ key Return
 wait-log '^Insert Board dialog opened: sample\.kicad_pcb$'
 focus-dialog '^Insert Board$'
 key Return
-wait-log '^Insert Board: holes all, copper off, silkscreen off$'
+wait-log '^Insert Board: holes all, copper off, silkscreen off, stand-ins on, parts left out of the BOM off$'
 focus-main
 wait-log '^Inserted board sample\.kicad_pcb as sample: 3 component\(s\), 5 hole\(s\), 3 box\(es\)$' 60
 wait-log '^Board: J1: its 3D model.s file is not found, so a box of its courtyard stands for it$'
@@ -62,11 +63,14 @@ wait-log '^Board Options dialog opened: sample$'
 focus-dialog '^Board Options$'
 expect-widget-property boardCopper checked false
 expect-widget-property boardSilkscreen checked false
+# The stand-ins on and the parts left out of the BOM off (mitcad#3193).
+expect-widget-property boardStandIns checked true
+expect-widget-property boardBomExcluded checked false
 focus-widget boardSilkscreen
 key space
 expect-widget-property boardSilkscreen checked true
 key Return
-wait-log '^Board Options: holes all, copper off, silkscreen on$'
+wait-log '^Board Options: holes all, copper off, silkscreen on, stand-ins on, parts left out of the BOM off$'
 focus-main
 wait-log '^Board Options of sample: read again, [0-9]+ line[(]s[)]$' 60
 expect-no-log '^Board: .*text'

@@ -33,6 +33,10 @@ void setDirectionType(QJsonObject& holder, const QString& type);
 // direction is symmetric (the panel hides Flip then).
 bool flipApplies(const QString& directionType, bool flip);
 
+// Rectangular Pattern's Distance Type To Object (mitcad#3316): each
+// direction's extent measured from its From to its To Object.
+QString toObjectDistance(); // "to_object"
+
 // The length row's label for a Distance Type ("spacing" or "extent"),
 // with the direction's suffix: "Spacing", "Extent 2".
 QString lengthLabel(const QString& distanceType, const QString& suffix = QString());
@@ -40,8 +44,9 @@ QString lengthLabel(const QString& distanceType, const QString& suffix = QString
 // A rectangular, circular or path pattern's options in words, from its
 // definition: "direction 1 symmetric, quantity 3, extent 40 mm; direction 2
 // one direction, quantity 3, extent 100 mm", "symmetric, quantity 3, angle
-// 90 deg", "one direction, quantity 4, spacing 15 mm, flipped". Empty for
-// other definitions.
+// 90 deg", "one direction, quantity 4, spacing 15 mm, flipped". A
+// two-sided rectangular pattern ends with "; two sides". Empty for other
+// definitions.
 QString patternOptionsText(const QJsonObject& def);
 
 // The Pattern Type (choice `object_type`) of Rectangular Pattern, Circular
@@ -84,5 +89,26 @@ void setPatternOperation(QJsonObject& def, const QString& objectType, const QStr
 // so, or for bodies, and leaves it out otherwise.
 void loadCellNames(const QJsonObject& feature, CommandState& state);
 void setCellNames(QJsonObject& def, const QString& objectType, const CommandState& state);
+
+// The Layout of Rectangular Pattern (choice `layout`, mitcad#3209;
+// commands.md "Two-sided rectangular patterns"): Grid, the copies in rows
+// and columns (the default, every pattern made before), or Two Sides,
+// Direction 1's run and Direction 2's run from the original, each with its
+// own quantity and spacing, without the copies a grid adds between them.
+QString gridLayout();     // "grid"
+QString twoSidedLayout(); // "two_sided"
+
+// The Layout a rectangular pattern's definition holds: Two Sides when its
+// `layout` is "two_sided", else Grid.
+QString layoutOf(const QJsonObject& def);
+
+// Sets `layout` in a definition: "two_sided" for Two Sides, left out for
+// Grid (the default; a grid saves as before).
+void setLayout(QJsonObject& def, const QString& layout);
+
+// The Direction Type a direction of a rectangular pattern is built with:
+// one direction while the layout is Two Sides (whose runs go one way each;
+// the panel hides Direction Type then), else the type chosen.
+QString directionTypeIn(const QString& layout, const QString& directionType);
 
 } // namespace mitcad::cmd

@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: MIT
+# A field's preference link (mitcad#3246, GitHub mitcad/Mitcad#857) on
+# sketch-profiles-on-open.json (Sketch1 and Sketch2, each a rectangle that
+# an extrusion took), in a window 1024 wide, in any interface language (the
+# steps name controls by their object names and links by their ids):
+#   1. The reported case: with Show profiles when a sketch opens on, Edit
+#      Sketch1 opens with Show profiles on; cleared in the palette; its
+#      settings button opens Preferences on Sketch with Show profiles when a
+#      sketch opens shown, painted and given the keyboard. Closed, the
+#      sketch is still open with Show profiles cleared.
+#   2. The same button from the keyboard (Return).
+#   3. Finished and opened again, Sketch1 opens with Show profiles on: the
+#      preference's starting value, which the button names.
+#   4. A new Extrude: its Operation and Distance have settings buttons; 12
+#      typed into Distance; the Operation's button opens General at Extrude
+#      starts with; Tab from Distance reaches Distance's button and Return
+#      opens General at Default distance. Closed, the panel still has 12.
+#   5. Editing Extrude1: no settings button (an edit keeps its own values).
+# Preferences' title and the key that closes it unchanged
+# (MITCAD_TEST_PREFERENCES_TITLE, MITCAD_TEST_PREFERENCES_DONE: Esc for the
+# dialog's Cancel, Ctrl+W for the macOS Settings window).
+# Run by tools/ui-preference-links-test.sh (Linux),
+# tools/ui-windows-preference-links-test.ps1 (Windows) and
+# tools/ui-macos-preference-links-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+fit-main-frame 1024 768 least
+wait-idle
+
+# 1. The reported case, from a click: the preference on (as Preferences
+# saves it), Show profiles cleared in the open sketch.
+set-setting sketch/showProfilesOnOpen true
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+expect-log '^Sketch Sketch1 opens with Show profiles on$'
+wait-idle
+expect-widget-property paletteProfiles checked true
+mark
+button '.' paletteProfiles
+wait-log '^Show profiles off$'
+wait-idle
+expect-widget-property paletteProfiles checked false
+expect-profiles 0
+reveal-widget preference_paletteProfiles
+expect-widget-whole preference_paletteProfiles
+mark
+button '.' preference_paletteProfiles
+wait-log '^Preference link show_profiles_on_open opened: sketch at showProfilesOnOpen$'
+focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
+wait-log '^Preferences setting shown: showProfilesOnOpen on '
+expect-widget-property showProfilesOnOpen preferencesSearchMatch true
+expect-widget-property showProfilesOnOpen checked true
+expect-widget-property showProfilesOnOpen focus true
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
+focus-main
+wait-idle
+expect-widget-property paletteProfiles checked false
+expect-profiles 0
+expect-no-log '^Sketch finished$'
+expect-setting sketch/showProfilesOnOpen true
+
+# 2. The same button from the keyboard.
+focus-widget preference_paletteProfiles
+mark
+key Return
+wait-log '^Preference link show_profiles_on_open opened: sketch at showProfilesOnOpen$'
+focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
+wait-log '^Preferences setting shown: showProfilesOnOpen on '
+expect-widget-property showProfilesOnOpen focus true
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
+focus-main
+wait-idle
+expect-widget-property paletteProfiles checked false
+expect-no-log '^Sketch finished$'
+
+# 3. Opened again, the sketch starts as the preference says.
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+expect-log '^Sketch Sketch1 opens with Show profiles on$'
+wait-idle
+expect-widget-property paletteProfiles checked true
+expect-profiles 1
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+
+# 4. A new Extrude: Operation and Distance have their settings buttons.
+mark
+command solid.extrude
+wait-log '^Panel .* operation settings button: extrude_start$'
+expect-log '^Panel .* distance settings button: default_distance$'
+wait-idle
+focus-widget input_distance
+key ctrl+a
+type 12
+expect-input-text distance '^12$'
+wait-idle
+reveal-widget preference_operation
+expect-widget-whole preference_operation
+mark
+button '.' preference_operation
+wait-log '^Preference link extrude_start opened: general at preferencesExtrudeStart$'
+focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
+wait-log '^Preferences setting shown: preferencesExtrudeStart on '
+expect-widget-property preferencesExtrudeStart preferencesSearchMatch true
+expect-widget-property preferencesExtrudeStart focus true
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
+focus-main
+wait-idle
+# The typed value kept: committed as the field lost the keyboard, it shows
+# its unit ("Extrude Distance: 12 mm = 12 mm").
+expect-input-text distance '^12( mm)?$'
+# Tab from Distance reaches its button; Return opens Default distance.
+focus-widget input_distance
+mark
+key Tab
+wait-log '^Panel .* Tab: distance -> distance settings$'
+key Return
+wait-log '^Preference link default_distance opened: general at preferencesDefaultDistance$'
+focus-dialog '${MITCAD_TEST_PREFERENCES_TITLE}'
+wait-log '^Preferences setting shown: preferencesDefaultDistance on '
+expect-widget-property preferencesDefaultDistance preferencesSearchMatch true
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '${MITCAD_TEST_PREFERENCES_TITLE}'
+focus-main
+wait-idle
+expect-input-text distance '^12( mm)?$'
+expect-no-log '^Command .* cancelled$'
+mark
+key Escape
+wait-log '^Command .* cancelled$'
+wait-idle
+
+# 5. An edit keeps its own values: no settings button.
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F2 with '
+wait-idle
+expect-no-log 'settings button: '
+mark
+key Escape
+wait-log '^Command .* cancelled$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

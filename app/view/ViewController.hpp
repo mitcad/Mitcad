@@ -175,6 +175,10 @@ public:
   // reads what it keeps of them again (the navigation bar's, the toolbar's
   // and the quick-access group's pins).
   std::function<void(const QStringList& groups)> settingsImported;
+  // Preferences › Export Settings is about to write the file (mitcad#3258):
+  // the window keeps what it carries of the window as it is now (the Docked
+  // panels' arrangement, MainWindow::keepDockLayoutForExport).
+  std::function<void()> beforeSettingsExport;
   // Lock Rotation's command (mitcad#1910): the window toggles its 3D
   // mouse's rotation lock.
   std::function<void()> toggleSpaceMouseRotation;
@@ -210,8 +214,13 @@ public:
   // Preferences on a page (`general`, `navigation`, `display`, `cache`,
   // `cloud`, `updates`, `print`); the last one shown when empty. `query`
   // goes into its search field (mitcad#2074): the words a page's command
-  // was found by in the command search.
-  void showPreferences(const QString& page = QString(), const QString& query = QString());
+  // was found by in the command search. `setting` (a setting's control's
+  // object name, mitcad#3246: a field's preference link) is shown on the
+  // page, on its sub-tab and in view, painted as a search match and given
+  // the keyboard, also when the Settings window is already open on another
+  // page.
+  void showPreferences(const QString& page = QString(), const QString& query = QString(),
+                       const QString& setting = QString());
   void showGridSettings();
   // The design's length unit (mitcad#1210), after each change of the
   // model: Grid Settings shows the fixed spacing in it, and the automatic
@@ -275,6 +284,15 @@ private:
   // Turns the view by Preferences › Navigation's step, `right` and `up`
   // steps (-1, 0 or 1) as the arrow keys do (mitcad#1211).
   void turnView(int right, int up);
+  // View › Turntable (mitcad#3249, view/ViewTurntable.cpp): a click turns
+  // the view on and on (OcctViewer::startTurntable) or stops it; the
+  // command's check follows the view, which also stops by itself
+  // (followTurntable). The design's revision is logged as the turn starts
+  // and after it stops: the turn changes nothing in the design.
+  void toggleTurntable();
+  void followTurntable();
+  void logTurntableRevision(bool start);
+  bool m_turntableChecked = false;
   void apply();
   void setStyle(VisualStyle style);
   void setPerspective(bool perspective);

@@ -11,10 +11,17 @@
 #      filled.
 #   2. Edit Sketch1 (its profiles shown): the same.
 #   3. Finish Sketch: the same again.
+#   4. View › Sketches Through Bodies off (no faint copies): the same.
+#   5. Edit Sketch1 again, Show profiles off (no profile fill): the same;
+#      Finish Sketch and Sketches Through Bodies on again after it.
 # In macOS's core profile a line wider than a pixel is a quad that OCCT
 # port patch 1840 draws; it took the depth of the segment's ends half the
 # line's width beyond them, so a curve and its wider halo had different
 # depths and the curve lost the depth test along half of each segment.
+# With the ends at the line's depth, the depth interpolated over the two
+# quads still differed by rounding, and the curves along the model's Y
+# axis lost the test in long runs (mitcad#3119): the patch's fragment
+# stage now sets the line's depth from the pixel and the segment alone.
 # Run by tools/ui-sketch-solid-edges-test.sh (Linux) and
 # tools/ui-macos-sketch-solid-edges-test.sh (macOS: the core profile).
 expect-ever 'View area'
@@ -79,4 +86,48 @@ expect-view-line-solid 5,15,0 5,5,0 SketchFixed:dark SketchHalo:dark
 expect-view-line-solid 15,15,0 15,25,0 SketchFixed:dark SketchHalo:dark
 expect-view-line-solid 15,25,0 25,25,0 SketchFixed:dark SketchHalo:dark
 expect-view-line-solid 25,25,0 25,15,0 SketchFixed:dark SketchHalo:dark
+
+# 4. View › Sketches Through Bodies off: the curves over their halos alone.
+mark
+command view.sketches_through
+wait-log '^View sketches through bodies: off$'
+wait-log '^Sketches through the bodies: off$'
+wait-idle
+screenshot-view '${MITCAD_TEST_WORK}/solid-edges-no-through.png'
+expect-view-line-solid 5,5,0 35,5,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 35,5,0 35,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 35,15,0 25,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 25,15,0 15,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,15,0 5,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 5,15,0 5,5,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,15,0 15,25,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,25,0 25,25,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 25,25,0 25,15,0 SketchFixed:dark SketchHalo:dark
+
+# 5. Edit Sketch1 again, its profiles not filled: the same.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+wait-idle
+button '^Show profiles$' paletteProfiles
+expect-profiles 0
+command view.fit
+wait-idle
+expect-ever '^Sketch halos: 8 dark$'
+screenshot-view '${MITCAD_TEST_WORK}/solid-edges-no-fill.png'
+expect-view-line-solid 5,5,0 35,5,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 35,5,0 35,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 35,15,0 25,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 25,15,0 15,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,15,0 5,15,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 5,15,0 5,5,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,15,0 15,25,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 15,25,0 25,25,0 SketchFixed:dark SketchHalo:dark
+expect-view-line-solid 25,25,0 25,15,0 SketchFixed:dark SketchHalo:dark
+mark
+command sketch.finish
+wait-log '^Sketch finished' 30
+command view.sketches_through
+wait-log '^View sketches through bodies: on$'
+wait-idle
 expect-never 'OCCT view event failed|Recompute failed|TestDriver: FAIL'

@@ -77,5 +77,50 @@ QString neighbor(const QVector<Sibling>& siblings, const QString& path, int step
 QJsonArray moveCommands(const QVector<Sibling>& siblings, const QStringList& moved, const QString& folder,
                         const QString& anchor, bool after);
 
+// A parent change by a drag (mitcad#3194): component rows dropped onto
+// another parent's row or the root's go there by the model's
+// `reparent_occurrence`, as Move to Component moves them, with the model's
+// own checks (core/model-api/src/commands-2.md "Moving an occurrence to
+// another parent").
+
+// What the model says of one parent for the occurrences dragged: whether
+// they may go into it, and each reason why not, in the model's English.
+struct ParentVerdict {
+  bool eligible = false;
+  QStringList reasons;
+};
+
+// The model's answer for every parent the dragged occurrences could go
+// into, by the parent's occurrence path ("O1/O4"; "" the root).
+struct ParentVerdicts {
+  QHash<QString, ParentVerdict> parents;
+  // Why the occurrences cannot move at all; refuses every parent.
+  QStringList problems;
+  // The verdict on `parent`: refused with `problems` when there are any; a
+  // parent the model did not list is refused without a reason.
+  ParentVerdict of(const QString& parent) const;
+};
+
+// The `reparent_occurrence` query for `occurrences` (the first one first,
+// the others in `with`): with its `destinations`; with `parent` also the
+// `plan` of the move into that parent.
+QJsonObject reparentQuery(const QStringList& occurrences);
+QJsonObject reparentQuery(const QStringList& occurrences, const QString& parent);
+// The `reparent_occurrence` command that moves `occurrences` into the
+// parent at `parent` (one undo step).
+QJsonObject reparentCommand(const QStringList& occurrences, const QString& parent);
+// The other members of the rigid groups that hold the queried occurrences
+// (the answer's `rigid_group`), by path: what Move to Component offers to
+// move with them.
+QStringList rigidGroup(const QJsonObject& answer);
+// The verdicts of a `reparent_occurrence` query's answer: its
+// `destinations` by their `occurrence`, and its `problems`.
+ParentVerdicts parentVerdicts(const QJsonObject& answer);
+// Whether the move the query with `parent` planned may go ahead: its plan
+// eligible and no blockers; `problems` gets the blockers (the answer's
+// `problems` and its plan's), which may be empty when the plan is refused
+// without saying why.
+bool planAllows(const QJsonObject& answer, QStringList* problems);
+
 } // namespace browser_order
 } // namespace mitcad

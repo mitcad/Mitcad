@@ -21,6 +21,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QMouseEvent>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QSet>
 #include <QWheelEvent>
@@ -33,6 +34,7 @@
 #include "DisplayMeshes.hpp"
 #include "HybridAssembly.hpp"
 #include "InputPicks.hpp"
+#include "DefaultDistance.hpp"
 #include "Json.hpp"
 #include "LengthUnits.hpp"
 #include "ManipulatorOverlay.hpp"
@@ -437,8 +439,29 @@ void CommandSession::setDefaults(const InputDef& input, const QString& key) {
         initial = input.sameLengthDefault ? sameLengthText(initial, m_host.lengthUnit())
                                           : defaultLengthText(initial, m_host.lengthUnit());
       }
+      // Preferences › General › Default distance (mitcad#3245): a new
+      // feature's independent distance starts at it, ahead of a remembered
+      // value; Off, or below what the field takes, keeps the field's start.
+      bool fromDefaultDistance = false;
+      if (input.defaultDistance && input.type == InputDef::Type::Value && input.valueKind == ValueKind::Length &&
+          !isEditing() && m_analysis.isEmpty()) {
+        const std::optional<double> distance = savedDefaultDistance();
+        const QString start =
+            defaultDistanceStart(distance, m_host.lengthUnit(), input.stepMinimum, input.stepAboveMinimum);
+        if (!start.isEmpty()) {
+          qDebug().noquote() << QStringLiteral("Panel %1 %2: default distance %3").arg(m_def.name, input.id, start);
+          initial = start;
+          fromDefaultDistance = true;
+        } else if (distance) {
+          qDebug().noquote() << QStringLiteral("Panel %1 %2: default distance %3 mm is below the field's smallest "
+                                               "value, %4 instead")
+                                    .arg(m_def.name, input.id)
+                                    .arg(*distance)
+                                    .arg(initial);
+        }
+      }
       if (input.remembered && input.type == InputDef::Type::Value && !isEditing() && m_analysis.isEmpty() &&
-          panelValuesRemembered()) {
+          !fromDefaultDistance && panelValuesRemembered()) {
         // A new feature's panel starts with the value given on the last OK
         // (mitcad#1028), when it evaluates in this design.
         const ValueKind kind = input.valueKind;
@@ -922,6 +945,11 @@ bool CommandSession::start(const Selection& preselection, QString& error) {
         Selection& items = m_state.items(slot.key);
         if (!containsEntry(items, item, resolve) && (input.max == 0 || items.size() < input.max)) {
           items.append(item);
+          m_preselectedInputs.insert(slot.key);
+          // As a click's pick reacts (mitcad#3168: Length's mode).
+          if (input.onPickPreselected && input.onPick) {
+            input.onPick(picked, m_state, m_host);
+          }
           break;
         }
       }
@@ -936,6 +964,28 @@ bool CommandSession::start(const Selection& preselection, QString& error) {
       m_def.init(m_state, m_host);
     }
     setRowDefaults();
+  }
+  if (!isEditing() && m_analysis.isEmpty() && !preselection.isEmpty()) {
+    // What a hook put in an input from the selection made before the
+    // command counts as that selection (mitcad#3168: Point Cloud
+    // Deviation's body of a selected face); what it chose itself (the
+    // first shown body) does not.
+    for (const Slot& slot : slotsOf(false)) {
+      if (slot.def->type != InputDef::Type::Selection) {
+        continue;
+      }
+      for (const SelectionItem& item : m_state.items(slot.key)) {
+        const auto isItsSelection = [&item](const SelectionItem& before) {
+          return !item.owner.isEmpty() && item.owner == before.owner &&
+                 ((item.kind == before.kind && item.name == before.name) || item.kind == SelectKind::Body);
+        };
+        const bool selected = std::any_of(preselection.cbegin(), preselection.cend(), isItsSelection);
+        if (selected) {
+          m_preselectedInputs.insert(slot.key);
+          break;
+        }
+      }
+    }
   }
   applyRepeatSettings(); // started by Repeat (mitcad#1686)
   canonicalizeSelections();
@@ -1421,7 +1471,14 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
           const auto slot = slotOf(key);
           if (slot && slot->def->onNoteAction) {
             qDebug().noquote() << QStringLiteral("%1: %2 action %3").arg(m_def.name, key).arg(index);
+            // An action can show a menu (3D Print's Own settings, mitcad#655)
+            // in whose loop the design and this command can close
+            // (mitcad#3341).
+            const QPointer<CommandSession> self(this);
             slot->def->onNoteAction(index, scopeOf(*slot), m_host);
+            if (!self || m_done || m_cancelRequested) {
+              return;
+            }
           }
           refreshInputs();
         },
@@ -1662,7 +1719,49 @@ void CommandSession::activateFirstNeeded() {
       needed = slot.key;
     }
   }
+  if (needed.isEmpty()) {
+    // The first input full of a selection made before the command: the
+    // input that opts in takes the next picks (mitcad#3168).
+    const QString after = inputAfterPreselection();
+    if (!after.isEmpty()) {
+      if (after != m_active) {
+        const auto slot = slotOf(after);
+        qDebug().noquote() << QStringLiteral("Panel %1 %2 takes the next picks after the selection made before "
+                                             "the command")
+                                  .arg(m_def.name, slot ? slot->def->labelIn(scopeOf(*slot)) : after);
+      }
+      activate(after);
+      return;
+    }
+  }
   activate(needed.isEmpty() ? first : needed);
+}
+
+QString CommandSession::inputAfterPreselection() const {
+  if (m_preselectedInputs.isEmpty()) {
+    return {};
+  }
+  bool first = true;
+  for (const Slot& slot : slotsOf(true)) {
+    if (slot.def->type != InputDef::Type::Selection) {
+      continue;
+    }
+    const int max = slot.def->maxWhen(isEditing());
+    const bool room = max == 0 || m_state.items(slot.key).size() < max;
+    if (first) {
+      // An input that takes several items keeps the clicks (Fillet's
+      // Edges); so does one the selection did not fill.
+      if (room || !m_preselectedInputs.contains(slot.key)) {
+        return {};
+      }
+      first = false;
+      continue;
+    }
+    if (slot.def->activeAfterPreselection && room) {
+      return slot.key;
+    }
+  }
+  return {};
 }
 
 void CommandSession::activate(const QString& key) {
@@ -1705,8 +1804,10 @@ void CommandSession::activate(const QString& key) {
   applyPickFilter(input);
   // Before the input logs its pick places: the ghosts let picks through.
   updateGhosts();
+  // The hover in the input's colour, the view's Hover over what it is not
+  // readable on (a construction curve's orange under Input2, mitcad#3180).
   if (m_presenter) {
-    viewer.setHoverColor(m_presenter->colorOf(m_active).lighter(130));
+    viewer.setInputHoverColor(m_presenter->colorOf(m_active).lighter(130));
   }
   showActiveKinds(input);
   // Where a click hits each face, edge or vertex of the input's kinds that
@@ -1886,6 +1987,35 @@ void CommandSession::picked(const Selection& items, Qt::KeyboardModifiers modifi
     m_host.pickComing(m_def, *input, raw.first());
     if (m_done || activeInput() != input) {
       return;
+    }
+  }
+  // Another component's origin, from its Origin folder in the Browser
+  // (mitcad#3322), unless the question above activated that component:
+  // not taken, the status bar saying why.
+  {
+    Selection keptAccepted;
+    Selection keptRaw;
+    QString why;
+    for (int i = 0; i < static_cast<int>(raw.size()); ++i) {
+      const QString refusal = m_host.originRefusal(raw.at(i));
+      if (refusal.isEmpty()) {
+        keptAccepted.append(accepted.at(i));
+        keptRaw.append(raw.at(i));
+        continue;
+      }
+      qDebug().noquote() << QStringLiteral("%1 %2: %3 not taken: %4")
+                                .arg(m_def.name, input->label, raw.at(i).logDescription(), refusal);
+      if (why.isEmpty()) {
+        why = refusal;
+      }
+    }
+    if (!why.isEmpty()) {
+      m_host.showHint(why);
+      accepted = keptAccepted;
+      raw = keptRaw;
+      if (accepted.isEmpty()) {
+        return;
+      }
     }
   }
   Selection& selection = m_state.items(key);
@@ -6307,6 +6437,30 @@ bool CommandSession::eventFilter(QObject* watched, QEvent* event) {
         return true;
       }
       if (backspace()) {
+        return true;
+      }
+    }
+  }
+  if (event->type() == QEvent::KeyPress || event->type() == QEvent::ShortcutOverride) {
+    // Delete is OK while the input taking the picks says so (mitcad#3366:
+    // Remove Region's picked triangles), unless a field is being typed in;
+    // otherwise it goes on as before (InputDef::deleteApplies).
+    const auto* key = static_cast<const QKeyEvent*>(event);
+    if (key->key() == Qt::Key_Delete &&
+        (key->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier)) == Qt::KeyboardModifiers()) {
+      auto* widget = qobject_cast<QWidget*>(watched);
+      const auto* field = qobject_cast<const QLineEdit*>(widget);
+      const InputDef* input = m_done ? nullptr : activeInput();
+      if (input != nullptr && input->deleteApplies && input->deleteApplies(m_state) && widget != nullptr &&
+          widget->window() == viewer->window() && field == nullptr && !widget->inherits("QTextEdit") &&
+          !widget->inherits("QPlainTextEdit") && !widget->inherits("QAbstractSpinBox") &&
+          QApplication::activePopupWidget() == nullptr && QApplication::activeModalWidget() == nullptr) {
+        if (event->type() == QEvent::ShortcutOverride) {
+          event->accept(); // no shortcut takes it
+          return true;
+        }
+        qDebug().noquote() << QStringLiteral("%1 %2: Delete applies").arg(m_def.name, input->label);
+        commit();
         return true;
       }
     }

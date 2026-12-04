@@ -252,6 +252,27 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>%n invalid</source>
+        <translation>
+            <numerusform>%n invalid</numerusform>
+            <numerusform>%n invalid</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n opening(s)</source>
+        <translation>
+            <numerusform>%n opening</numerusform>
+            <numerusform>%n openings</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n warning(s)</source>
+        <translation>
+            <numerusform>%n warning</numerusform>
+            <numerusform>%n warnings</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>%n face(s)</source>
         <translation>
             <numerusform>%n face</numerusform>
@@ -263,6 +284,20 @@
         <translation>
             <numerusform>%n edge</numerusform>
             <numerusform>%n edges</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n unnamed item(s)</source>
+        <translation>
+            <numerusform>%n unnamed item</numerusform>
+            <numerusform>%n unnamed items</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n finding(s)</source>
+        <translation>
+            <numerusform>%n finding</numerusform>
+            <numerusform>%n findings</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -630,6 +665,13 @@
         <translation>
             <numerusform>Move %n Body to %1</numerusform>
             <numerusform>Move %n Bodies to %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Its %n item(s) will stay in the design.</source>
+        <translation>
+            <numerusform>Its %n item will stay in the design.</numerusform>
+            <numerusform>Its %n items will stay in the design.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1380,6 +1422,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
             <numerusform>%n saves were not uploaded yet: they are lost.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>Showing %n hidden body(ies) within 1 mm of this body.</source>
+        <translation>
+            <numerusform>Showing %n hidden body within 1 mm of this body.</numerusform>
+            <numerusform>Showing %n hidden bodies within 1 mm of this body.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MaterialsPanel</name>
@@ -1745,6 +1794,20 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%1 is working; %n message waiting.</numerusform>
             <numerusform>%1 is working; %n messages waiting.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n message(s), last %1</source>
+        <translation>
+            <numerusform>%n message, last %1</numerusform>
+            <numerusform>%n messages, last %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n more message(s).</source>
+        <translation>
+            <numerusform>%n more message.</numerusform>
+            <numerusform>%n more messages.</numerusform>
         </translation>
     </message>
 </context>

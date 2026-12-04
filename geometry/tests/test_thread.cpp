@@ -18,6 +18,7 @@
 #include <limits>
 #include <memory>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -1900,6 +1901,261 @@ void test_thread_runs_out_along_its_chamfers() {
   CHECK(volume(*squared) - volume(*bolt) > 1.0);
 }
 
+// Whether modeled_thread refuses the spec on the body with an invalid
+// argument.
+bool refused(const Shape& body, const ThreadSpec& spec) {
+  try {
+    (void)modeled_thread(body, spec);
+  } catch (const std::invalid_argument&) {
+    return true;
+  }
+  return false;
+}
+
+void test_thread_fades_out() {
+  // (mitcad#3136) A partial thread's fade: past the end of its part the
+  // grooves taper out to the face over the fade's length along the axis,
+  // inside the cone from the root at the end to the face. M45x3 8 long in
+  // a Ø41 bore 15 deep (z 5 … 13), fading past its end at z 5: the cone
+  // narrows from the major radius 22.5 there to the bore's 20.5 at z 5 -
+  // length. The part and the fade's end are given along the axis of the
+  // face's cylinder, which may point either way along Z (a hole's wall's
+  // points down): z 5 is its low end when it points up, its high end when
+  // it points down.
+  const double pitch = 3.0;
+  const Diameters m45 = basic(45, pitch);
+  const ShapePtr plate = extrude("F2", {rectangle(1, -50, -50, 100, 100)}, 0, 15);
+  const ShapePtr drill = extrude("F3", {circle(5, 0, 0, 20.5)}, -1, 16);
+  const BooleanResult drilled = boolean(BooleanOp::Cut, {plate.get()}, *drill);
+  CHECK(drilled.pieces.size() == 1);
+  const ShapePtr nut = drilled.pieces.at(0).shape;
+  const CylinderFace bore = face_cylinder(*nut, "F3:side(c5)");
+  CHECK(near(bore.length, 15.0) && bore.internal);
+  const bool bore_down = bore.axis.Direction().Z() < 0.0;
+  ThreadSpec spec = spec_of("F4", "F3:side(c5)", pitch, m45);
+  spec.full_length = false;
+  spec.length = 8;
+  // From the cylinder's high end: z 0 (down) or z 15 (up), to z 5 … 13.
+  spec.offset = bore_down ? 5 : 2;
+  spec.fade_ends = {{!bore_down, bore_down}};
+  // A fade 2 long: the cone at radius 21.5 a millimetre past the end, past
+  // the bore 2 past it.
+  spec.fade_length = 2;
+  const ShapePtr short_fade = modeled_thread(*nut, spec);
+  CHECK(BRepCheck_Analyzer(short_fade->occt()).IsValid());
+  CHECK(!short_fade->find_faces("F4:thread(F3:side(c5))").empty());
+  // A fade 4 long: the cone at radius 22 a millimetre past the end, 21.4
+  // at 2.2 past it.
+  spec.fade_length = 4;
+  const ShapePtr long_fade = modeled_thread(*nut, spec);
+  CHECK(BRepCheck_Analyzer(long_fade->occt()).IsValid());
+  const double past1 = internal_groove_at(pitch, 4.0);
+  // A millimetre past the end the groove is cut inside the cone and stays
+  // outside it: deeper along the longer fade.
+  CHECK(inside(*nut, polar(21.3, past1, 4.0)));
+  CHECK(!inside(*short_fade, polar(21.3, past1, 4.0)));
+  CHECK(!inside(*long_fade, polar(21.3, past1, 4.0)));
+  CHECK(inside(*short_fade, polar(21.7, past1, 4.0)));
+  CHECK(!inside(*long_fade, polar(21.7, past1, 4.0)));
+  CHECK(inside(*long_fade, polar(22.2, past1, 4.0)));
+  // 2.2 past the end the short fade has ended (the step from the bore to
+  // the minor radius is whole); the long one still cuts it.
+  CHECK(inside(*short_fade, polar(20.7, 0, 2.8)));
+  CHECK(!inside(*long_fade, polar(20.7, 0, 2.8)));
+  // The other end stays flat: the groove's material past it is whole.
+  CHECK(inside(*long_fade, polar(21.3, internal_groove_at(pitch, 13.5), 13.5)));
+  CHECK(volume(*nut) - volume(*long_fade) > volume(*nut) - volume(*short_fade));
+  // A fade must lie on the face: 6 long it would run past the bore's end
+  // (5 past the thread); a thread over the whole face cannot fade.
+  spec.fade_length = 6;
+  CHECK(refused(*nut, spec));
+  ThreadSpec whole = spec;
+  whole.full_length = true;
+  whole.fade_length = 2;
+  CHECK(refused(*nut, whole));
+
+  // An external thread: M10x1.5 8 long on a 10 mm rod 20 long (z 6 … 14),
+  // fading past its end at z 14 over 2.5 pitches (3.75): the cone widens
+  // from the minor radius 4.188 at z 14 to the rod's 5 at z 17.75. (z 14 is
+  // the part's high end along the cylinder's axis when it points up, its
+  // low end when it points down; the part lies 6 from either end.)
+  const Diameters m10 = basic(10, 1.5);
+  const ShapePtr rod = extrude("F2", {circle(1, 0, 0, 5)}, 0, 20);
+  const CylinderFace side = face_cylinder(*rod, "F2:side(c1)");
+  CHECK(near(side.length, 20.0) && !side.internal);
+  const bool rod_down = side.axis.Direction().Z() < 0.0;
+  ThreadSpec shaft = spec_of("F3", "F2:side(c1)", 1.5, m10);
+  shaft.full_length = false;
+  shaft.length = 8;
+  shaft.offset = 6;
+  shaft.fade_ends = {{rod_down, !rod_down}};
+  shaft.fade_length = 3.75;
+  const ShapePtr bolt = modeled_thread(*rod, shaft);
+  CHECK(BRepCheck_Analyzer(bolt->occt()).IsValid());
+  const auto groove = [](double z) {
+    const double turns = (z - 0.25 * 1.5) / 1.5;
+    return 360.0 * (turns - std::floor(turns));
+  };
+  // A millimetre past the end (the cone at 4.405) a groove's material at
+  // 4.85 is cut, the core at 4.3 stays; past the fade (z 18.5) the rod is
+  // whole; the low end stays flat.
+  CHECK(!inside(*bolt, polar(4.85, groove(15.0), 15.0)));
+  CHECK(inside(*bolt, polar(4.3, groove(15.0), 15.0)));
+  CHECK(inside(*bolt, polar(4.85, groove(18.5), 18.5)));
+  CHECK(inside(*bolt, polar(4.85, groove(5.5), 5.5)));
+}
+
+// A thread undercut of ISO 4755's or IS 1369-3's row (mitcad#3137) on a
+// spec: `width`, the bottom's `diameter`, the corner's `radius`, at 30
+// degrees, at the ends (low, high) along the axis of the face's cylinder.
+void set_undercut(ThreadSpec& spec, double width, double diameter, double radius, bool low, bool high) {
+  spec.undercut_width = width;
+  spec.undercut_diameter = diameter;
+  spec.undercut_radius = radius;
+  spec.undercut_angle = kPi / 6.0;
+  spec.undercut_ends = {{low, high}};
+}
+
+void test_thread_undercuts() {
+  // (mitcad#3137) An M6x1 external thread on a 6 mm shank 20 long (z 0 …
+  // 20) under a 12 mm head (z -6 … 0), over the whole shank, with ISO
+  // 4755's undercut for pitch 1 at the shoulder: 3 wide (g2), 4.4 across
+  // (dg = d - 1.6), r 0.6. The groove takes z 0 … 3: from the face at z 3
+  // along the 30-degree transition down to radius 2.2 at z 1.614, the
+  // bottom to z 0.6, the corner's arc (centre z 0.6, radius 2.8) up to the
+  // shoulder at radius 2.8.
+  const ShapePtr head = extrude("F1", {circle(1, 0, 0, 6)}, -6, 0);
+  const ShapePtr shank = extrude("F2", {circle(2, 0, 0, 3)}, 0, 20);
+  const BooleanResult joined = boolean(BooleanOp::Join, {head.get()}, *shank);
+  CHECK(joined.pieces.size() == 1);
+  const ShapePtr screw = joined.pieces.at(0).shape;
+  const Diameters m6 = basic(6, 1.0);
+  // The ends are those along the axis of the face's cylinder, which may
+  // point either way: the shoulder (z 0) is its low end where it points
+  // up.
+  const bool up = face_cylinder(*screw, "F2:side(c2)").axis.Direction().Z() > 0.0;
+  // A cosmetic thread: the groove alone, its width and diameter within
+  // 0.01 mm at four angles.
+  ThreadSpec cosmetic = spec_of("F3", "F2:side(c2)", 1.0, m6);
+  cosmetic.groove = false;
+  set_undercut(cosmetic, 3.0, 4.4, 0.6, up, !up);
+  const ShapePtr grooved = modeled_thread(*screw, cosmetic);
+  CHECK(BRepCheck_Analyzer(grooved->occt()).IsValid());
+  CHECK(!grooved->find_faces("F3:thread_undercut(F2:side(c2))").empty());
+  for (const double a : {0.0, 90.0, 180.0, 270.0}) {
+    // The bottom at radius 2.2.
+    CHECK(inside(*grooved, polar(2.19, a, 1.0)));
+    CHECK(!inside(*grooved, polar(2.21, a, 1.0)));
+    // The transition meets the face 3 from the shoulder.
+    CHECK(inside(*grooved, polar(2.995, a, 3.01)));
+    CHECK(!inside(*grooved, polar(2.995, a, 2.99)));
+    // The corner rounded by 0.6 (the arc at radius 2.468 at z 0.1), the
+    // shoulder whole.
+    CHECK(inside(*grooved, polar(2.43, a, 0.1)));
+    CHECK(!inside(*grooved, polar(2.51, a, 0.1)));
+    CHECK(inside(*grooved, polar(2.9, a, -0.01)));
+  }
+  // The groove's volume (Pappus): the ring between radii 2.2 and 3 over
+  // z 0 … 3 (39.207), less the transition's triangle (0.554 mm2 at radius
+  // 2.467: 8.590) and the corner's fillet (0.0773 mm2 at radius 2.334:
+  // 1.133).
+  CHECK_NEAR_TOL(volume(*screw) - volume(*grooved), 29.484, 1e-3);
+
+  // The modelled thread runs into the groove: the same bottom, the core
+  // whole under the thread, the body valid.
+  ThreadSpec modelled = spec_of("F3", "F2:side(c2)", 1.0, m6);
+  set_undercut(modelled, 3.0, 4.4, 0.6, up, !up);
+  const ShapePtr threaded = modeled_thread(*screw, modelled);
+  CHECK(BRepCheck_Analyzer(threaded->occt()).IsValid());
+  CHECK(!threaded->find_faces("F3:thread(F2:side(c2))").empty());
+  CHECK(!threaded->find_faces("F3:thread_undercut(F2:side(c2))").empty());
+  for (const double a : {0.0, 120.0, 240.0}) {
+    CHECK(inside(*threaded, polar(2.19, a, 1.0)));
+    CHECK(!inside(*threaded, polar(2.21, a, 1.0)));
+    CHECK(inside(*threaded, polar(2.3, a, 8.0)));
+  }
+  // Without the undercut the thread is as it was: no groove's faces.
+  const ShapePtr plain = modeled_thread(*screw, spec_of("F3", "F2:side(c2)", 1.0, m6));
+  CHECK(plain->find_faces("F3:thread_undercut(F2:side(c2))").empty());
+  CHECK(volume(*plain) > volume(*threaded));
+
+  // A groove that does not fit is refused: wider than a thread over the
+  // whole face, past the face's end beyond a partial thread's end, or too
+  // narrow for its transition and radius.
+  ThreadSpec wide = cosmetic;
+  wide.undercut_width = 20.0;
+  CHECK(refused(*screw, wide));
+  ThreadSpec partial = cosmetic;
+  partial.full_length = false;
+  partial.length = 10;
+  partial.offset = 0;
+  // (Measured from the top: the high end where the axis points up.)
+  partial.high_end = up;
+  partial.undercut_width = 11.0;
+  CHECK(refused(*screw, partial));
+  // (Past the end of a partial thread 10 long from the top: z 7 … 10.)
+  partial.undercut_width = 3.0;
+  const ShapePtr past = modeled_thread(*screw, partial);
+  CHECK(BRepCheck_Analyzer(past->occt()).IsValid());
+  CHECK(!inside(*past, polar(2.21, 0, 8.0)));
+  CHECK(inside(*past, polar(2.9, 0, 6.9)));
+  ThreadSpec narrow = cosmetic;
+  narrow.undercut_width = 1.5;
+  CHECK(refused(*screw, narrow));
+
+  // An M10x1.5 tapped hole: a blind bore of the minor diameter 8.376
+  // (z 0 … 20 in a plate 25 thick), threaded 10 from its mouth, with IS
+  // 1369-3's form C recess for pitch 1.5 past the thread: 7.8 wide (g2),
+  // 10.5 across (dg = d + 0.5), r 0.8. The recess takes z 10 … 17.8: from
+  // the bore at z 10 out along the transition to radius 5.25 at z 11.84,
+  // the bottom to z 17, the corner's arc down to radius 4.45 at z 17.8.
+  const Diameters m10 = basic(10, 1.5);
+  const double bore = m10.minor / 2.0;
+  const ShapePtr plate = extrude("F2", {rectangle(1, -15, -15, 30, 30)}, 0, 25);
+  const ShapePtr drill = extrude("F3", {circle(5, 0, 0, bore)}, -1, 20);
+  const BooleanResult drilled = boolean(BooleanOp::Cut, {plate.get()}, *drill);
+  CHECK(drilled.pieces.size() == 1);
+  const ShapePtr block = drilled.pieces.at(0).shape;
+  // The mouth (z 0) is the bore's low end where its cylinder's axis points
+  // up, the recess at the other end.
+  const bool bore_up = face_cylinder(*block, "F3:side(c5)").axis.Direction().Z() > 0.0;
+  ThreadSpec tapped = spec_of("F4", "F3:side(c5)", 1.5, m10);
+  tapped.groove = false;
+  tapped.full_length = false;
+  tapped.length = 10;
+  tapped.offset = 0;
+  tapped.high_end = !bore_up;
+  set_undercut(tapped, 7.8, 10.5, 0.8, !bore_up, bore_up);
+  const ShapePtr recessed = modeled_thread(*block, tapped);
+  CHECK(BRepCheck_Analyzer(recessed->occt()).IsValid());
+  CHECK(!recessed->find_faces("F4:thread_undercut(F3:side(c5))").empty());
+  for (const double a : {0.0, 90.0, 180.0, 270.0}) {
+    // The bottom at radius 5.25.
+    CHECK(!inside(*recessed, polar(5.24, a, 14.0)));
+    CHECK(inside(*recessed, polar(5.26, a, 14.0)));
+    // Its far end 17.8 from the mouth, the transition starting at the
+    // thread's end, 10 from it.
+    CHECK(!inside(*recessed, polar(4.3, a, 17.79)));
+    CHECK(inside(*recessed, polar(4.3, a, 17.81)));
+    CHECK(inside(*recessed, polar(bore + 0.004, a, 9.99)));
+    CHECK(!inside(*recessed, polar(bore + 0.004, a, 10.01)));
+  }
+  // Modelled, the recess past the thread's grooves; form D's 5.6 wide.
+  ThreadSpec tapped_modelled = tapped;
+  tapped_modelled.groove = true;
+  tapped_modelled.undercut_width = 5.6;
+  const ShapePtr nut = modeled_thread(*block, tapped_modelled);
+  CHECK(BRepCheck_Analyzer(nut->occt()).IsValid());
+  CHECK(!nut->find_faces("F4:thread(F3:side(c5))").empty());
+  CHECK(!inside(*nut, polar(5.24, 0, 13.0)));
+  CHECK(!inside(*nut, polar(4.3, 0, 15.59)));
+  CHECK(inside(*nut, polar(4.3, 0, 15.61)));
+  // Past the bore's end (10 left past the thread) a recess 11 wide is
+  // refused.
+  tapped.undercut_width = 11.0;
+  CHECK(refused(*block, tapped));
+}
+
 } // namespace
 
 // The suite's parts thread.1-thread.3 (test_main.cpp), each a ctest of its
@@ -1937,6 +2193,8 @@ void thread_tests_3() {
   guarded("test_trapezoidal_threads", test_trapezoidal_threads);
   guarded("test_thread_pieces_counted_from_their_ends", test_thread_pieces_counted_from_their_ends);
   guarded("test_thread_runs_out_along_its_chamfers", test_thread_runs_out_along_its_chamfers);
+  guarded("test_thread_fades_out", test_thread_fades_out);
+  guarded("test_thread_undercuts", test_thread_undercuts);
 }
 
 } // namespace test

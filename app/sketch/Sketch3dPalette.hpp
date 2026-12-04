@@ -44,6 +44,7 @@ class QCheckBox;
 class QGridLayout;
 class QLabel;
 class QLineEdit;
+class QScrollArea;
 class QToolButton;
 
 namespace mitcad {
@@ -126,6 +127,8 @@ private:
   // replace at x,y".
   void logEditLayout();
   void scheduleEditLayout();
+  // Logs the places again when the card the palette is in scrolls.
+  void watchCardScroll(QScrollArea* scroll);
   bool itemFieldEvent(QLineEdit* edit, QEvent* event);
   // A Rotate field's Enter (the plane turned by its angle) and Esc
   // (mitcad#1661).
@@ -201,6 +204,7 @@ private:
   QString m_loggedEditLayout;
   QString m_loggedItems;
   bool m_editLayoutPending = false;
+  bool m_toolLayoutPending = false;
   bool m_scrollWatched = false; // the card's scrolling logs the places again
   bool m_itemsQueued = false; // a rebuild of the list waits for the event loop
   bool m_revealItems = false; // the rebuilt list is scrolled into the card's sight

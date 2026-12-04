@@ -177,12 +177,15 @@ void restoreNativeCardWidths(NativeMacWindow& window) {
   const int projects = ProjectsSettings::load().cardWidth;
   const int browser = std::max(0, settings.value(QStringLiteral("browser/cardWidth")).toInt());
   const int inspector = std::max(0, settings.value(QStringLiteral("inspector/cardWidth")).toInt());
+  // The Chat card's left edge (mitcad#3197), as the Floating Qt card's.
+  const int chat = std::max(0, settings.value(QStringLiteral("chat/cardWidth")).toInt());
   window.setCardWidth(QStringLiteral("projects"), projects);
   window.setCardWidth(QStringLiteral("browser"), browser);
   window.setCardWidth(QStringLiteral("inspector"), inspector);
-  if (projects > 0 || browser > 0 || inspector > 0) {
-    qInfo().noquote() << QStringLiteral("Native card widths: projects %1, browser %2, inspector %3 (remembered)")
-                             .arg(projects).arg(browser).arg(inspector);
+  window.setCardWidth(QStringLiteral("chat"), chat);
+  if (projects > 0 || browser > 0 || inspector > 0 || chat > 0) {
+    qInfo().noquote() << QStringLiteral("Native card widths: projects %1, browser %2, inspector %3, chat %4 (remembered)")
+                             .arg(projects).arg(browser).arg(inspector).arg(chat);
   }
 }
 
@@ -764,6 +767,10 @@ void MainWindow::createNativeWindow() {
       delete m_nativeProgress.data();
     }
   });
+  // A tool family's split button showing another variant (mitcad#3202,
+  // the Sketch Palette's choice shared with the toolbar): the native
+  // toolbar reads the buttons' actions again.
+  connect(m_ribbon, &Ribbon::splitVariantChanged, this, [this] { refreshNativeActions(); });
   // The Chat card (mitcad#1075, agent/MainWindowChat.cpp).
   createNativeChat();
   // The navigation bar at the bottom of the view (mitcad#1099).
@@ -785,6 +792,10 @@ void MainWindow::nativeAction(const QString& id) {
     whenIdle(this, [this, id] { nativeAction(id); });
     return;
   }
+  // A variant chosen from a native toolbar menu is its family's choice
+  // while the Sketch Palette shares its choices with the toolbar
+  // (mitcad#3202): the Qt submenu that would tell it is not shown.
+  m_ribbon->noteToolbarVariant(id);
   if (const QPointer<QAction> action = m_nativeActions.value(id); action && action->isEnabled()) {
     action->trigger();
   } else if (m_registry->find(id)) {

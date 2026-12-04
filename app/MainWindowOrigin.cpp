@@ -68,14 +68,17 @@ double MainWindow::originDrawnSize() const {
 }
 
 Bnd_Box MainWindow::originPlanesBox() const {
-  const double side = originModelSize();
+  const double side = originModelSize(originPlace());
   Bnd_Box box;
   if (m_originDisplay.style == OriginStyle::Corner) {
     box.Update(0.0, 0.0, 0.0, side, side, side);
   } else {
     box.Update(-side / 2.0, -side / 2.0, -side / 2.0, side / 2.0, side / 2.0, side / 2.0);
   }
-  return box;
+  // The active component's origin where its occurrence places it
+  // (mitcad#3322).
+  const QString occurrence = originOccurrence();
+  return occurrence.isEmpty() ? box : box.Transformed(placementOf(occurrence).Transformation());
 }
 
 void MainWindow::keepOriginClearOfCards() {
@@ -96,8 +99,8 @@ void MainWindow::keepOriginClearOfCards() {
   }
 }
 
-double MainWindow::originModelSize() const {
-  return m_originDisplay.size == OriginSize::Screen ? kOriginScreenPixels * m_viewer->modelPerPixel(gp::Origin())
+double MainWindow::originModelSize(const gp_Pnt& at) const {
+  return m_originDisplay.size == OriginSize::Screen ? kOriginScreenPixels * m_viewer->modelPerPixel(at)
                                                     : m_originDisplay.millimetres;
 }
 

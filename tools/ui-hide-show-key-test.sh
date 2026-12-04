@@ -125,8 +125,19 @@ ui_step "Keyboard Shortcuts (F12)"          ui_key F12
 ui_expect_new "Keyboard Shortcuts opened" "the window opened"
 ui_focus_dialog '^Keyboard Shortcuts$'
 ui_step "find Hide/Show"                   xdotool type --delay 40 "Hide/Show"
-ui_step "to its row (Down)"                ui_key Down
-ui_expect_new "Keyboard Shortcuts row: Hide/Show | 3D View | V" "its row: V in the 3D view"
+# The filter also finds Hide/Show Bodies of sketches (mitcad#3236, V in
+# the Sketch and Command Panel contexts): Down until the 3D view's row.
+row=""
+for _ in 1 2 3 4; do
+  ui_step "to the next row (Down)"         ui_key Down
+  ui_sync
+  if grep -qF -- "Keyboard Shortcuts row: Hide/Show | 3D View | V" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG"); then
+    row=found
+    break
+  fi
+done
+[ -n "$row" ] || ui_fail "its row: no 'Keyboard Shortcuts row: Hide/Show | 3D View | V' among the rows found"
+echo "ok   its row: V in the 3D view"
 ui_step "record its key (Enter)"           ui_key Return
 ui_expect_new "Keyboard Shortcuts recording: Hide/Show | 3D View" "recording the key"
 ui_step "F8"                               ui_key F8

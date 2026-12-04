@@ -151,6 +151,52 @@ void setBrowserHighlightActive(bool on) {
   }
 }
 
+// The sketch buttons on feature rows (mitcad#3199).
+namespace {
+const char* const kSketchButtonsSetting = "browser/sketchButtons";
+const char* const kSketchButtonClickSetting = "browser/sketchButtonClick";
+} // namespace
+
+bool browserSketchButtons() {
+  return QSettings().value(QLatin1String(kSketchButtonsSetting), false).toBool();
+}
+
+void setBrowserSketchButtons(bool on) {
+  const QString key = QLatin1String(kSketchButtonsSetting);
+  if (QSettings().contains(key) && browserSketchButtons() == on) {
+    return;
+  }
+  const bool changed = browserSketchButtons() != on;
+  QSettings().setValue(key, on);
+  if (changed) {
+    emit BrowserPreferencesNotifier::instance().sketchButtonsChanged();
+  }
+}
+
+QString sketchButtonClickId(SketchButtonClick click) {
+  return click == SketchButtonClick::Single ? QStringLiteral("single") : QStringLiteral("double");
+}
+
+SketchButtonClick sketchButtonClickFromId(const QString& id) {
+  return id == QLatin1String("single") ? SketchButtonClick::Single : SketchButtonClick::Double;
+}
+
+SketchButtonClick browserSketchButtonClick() {
+  return sketchButtonClickFromId(QSettings().value(QLatin1String(kSketchButtonClickSetting)).toString());
+}
+
+void setBrowserSketchButtonClick(SketchButtonClick click) {
+  const QString key = QLatin1String(kSketchButtonClickSetting);
+  if (QSettings().contains(key) && browserSketchButtonClick() == click) {
+    return;
+  }
+  const bool changed = browserSketchButtonClick() != click;
+  QSettings().setValue(key, sketchButtonClickId(click));
+  if (changed) {
+    emit BrowserPreferencesNotifier::instance().sketchButtonsChanged();
+  }
+}
+
 BrowserPreferencesNotifier& BrowserPreferencesNotifier::instance() {
   static BrowserPreferencesNotifier notifier;
   return notifier;

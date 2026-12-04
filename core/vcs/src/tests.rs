@@ -43,6 +43,8 @@ mod library_https;
 mod tutorials_tests;
 // Components not for print services (mitcad#2214).
 mod library_print;
+// Components not sectioned in drawings (mitcad#3135).
+mod library_sections;
 // Other files of a project (mitcad#2204).
 mod project_files;
 // The installed libraries as the model's resolver lists them

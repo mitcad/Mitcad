@@ -42,7 +42,22 @@ void waitDialogUntil(const std::function<bool()>& completed);
 // dialog. Native mode keeps the Qt presenter hidden and forwards its show
 // lifecycle to an AppKit progress sheet.
 void prepareProgressDialog(QProgressDialog* dialog);
+// The menu shown at a global position until it is chosen from or closed,
+// with the native frontend's presenter or Qt's; the action chosen, if any.
+// nullptr also when releaseMenusOf closed it meanwhile.
 QAction* execMenu(QMenu* menu, const QPoint& position);
+// The menus execMenu shows now whose parent is `owner` or inside it closed,
+// as their design closes (mitcad#3341): execMenu returns nullptr for them.
+// With `ownerGoes` (the owner's window is destroyed next) the owner also
+// gives them up: its teardown, also one in a menu's own event loop, then
+// never frees a menu that its presenter (often a stack object) still owns,
+// and the menus' own actions are disabled, since the native presenter
+// triggers its choice itself. Logs "Context menu closed: <why>" for each.
+void releaseMenusOf(QWidget* owner, const QString& why, bool ownerGoes);
+// Whether releaseMenusOf released this menu while execMenu showed it: the
+// caller's code after execMenu leaves the menu's owner alone, which may be
+// gone.
+bool menuReleased(const QMenu* menu);
 QString dialogText(QWidget* parent, const QString& title, const QString& label,
                    const QString& initial, bool* accepted);
 QString dialogItem(QWidget* parent, const QString& title, const QString& label,

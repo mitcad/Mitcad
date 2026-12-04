@@ -1,0 +1,68 @@
+[
+  {"comment": "Show Surrounding Bodies' bodies (mitcad#3114, GitHub mitcad/Mitcad#989) on the OCCT kernel: the surrounding_bodies query lists the bodies whose true shortest distance to one placed body is at most 1 mm, measured between the placed shapes, never by boxes. Block (C1): a 10 mm cube at the origin (F1), placed twice: Block:1 where it is made, Block:2 100 mm along X."},
+  {"cmd": "create_component", "name": "Block"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 10, "width": 10,
+    "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "copy_occurrence", "occurrence": "Block:1", "transform": {"translation": [100, 0, 0]}},
+
+  {"comment": "Bodies of the root around them: F2 touches Block:1's cube (its side at x = 10), F3 is 0.8 mm beside it along Y, F4 1.5 mm beside it along -X, F5 0.8 mm beside Block:2's cube along -Y (90 mm from Block:1's)."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [10, 0], "length": 10, "width": 10,
+    "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 10.8], "length": 10, "width": 10,
+    "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-11.5, 0], "length": 10, "width": 10,
+    "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [100, -10.8], "length": 10, "width": 10,
+    "height": 10, "operation": "new_body"}},
+
+  {"comment": "Bar (C2): a long tilted part, 100 x 2 x 10 (F6) along its X, turned -45 degrees about Z and moved to (20, 20): its box (about -16 to 56 in X and Y) holds Block:1's cube whole, but the bar itself passes about 13 mm from the cube's corner."},
+  {"cmd": "create_component", "name": "Bar",
+    "transform": {"translation": [20, 20, 0], "rotation": {"axis": [0, 0, 1], "angle": -0.7853981633974483}}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-50, -1], "length": 100, "width": 2,
+    "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+
+  {"comment": "Cover (C3) placed 10.5 mm up: a plate 0.5 mm above Block:1's cube (F7) and a sibling far from it (F8). The Cover's occurrence is hidden, and F3 by its own light bulb."},
+  {"cmd": "create_component", "name": "Cover", "transform": {"translation": [0, 0, 10.5]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 10, "width": 10,
+    "height": 2, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [50, 50], "length": 10, "width": 10,
+    "height": 2, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "set_body_visible", "uid": "F3.b0", "visible": false},
+  {"cmd": "set_occurrence_visible", "occurrence": "Cover:1", "visible": false},
+  {"expect": {"bodies": 8, "instances": 6}},
+  {"expect": {"query": {"query": "components"}, "result": {"occurrences": [
+    {"uid": "O1", "name": "Block:1"}, {"uid": "O2", "name": "Block:2"},
+    {"uid": "O3", "name": "Bar:1"}, {"uid": "O4", "name": "Cover:1"}]}}},
+
+  {"comment": "Around Block:1's cube: the touching F2, the hidden Cover's plate 0.5 mm away (not its far sibling) and the hidden F3 0.8 mm away, the nearest first; not F4 1.5 mm away, nor the tilted bar, which is measured (its box meets the cube's) and left out; four pairs measured, the far boxes not."},
+  {"expect": {"query": {"query": "surrounding_bodies", "body": "F1.b0", "occurrence": "O1"},
+    "result": {"within": 1, "anchor": {"body": "F1.b0", "occurrence": "O1"}, "bodies": [
+      {"body": "F2.b0", "occurrence": "", "visible": true, "distance": 0},
+      {"body": "F7.b0", "occurrence": "O4", "visible": false, "distance": 0.5},
+      {"body": "F3.b0", "occurrence": "", "visible": false, "distance": 0.8}],
+      "measured": 4}}},
+
+  {"comment": "Around Block:2's cube, the same body where the other occurrence places it: only F5."},
+  {"expect": {"query": {"query": "surrounding_bodies", "body": "F1.b0", "occurrence": "O2"},
+    "result": {"anchor": {"body": "F1.b0", "occurrence": "O2"}, "bodies": [
+      {"body": "F5.b0", "occurrence": "", "visible": true, "distance": 0.8}]}}},
+
+  {"comment": "Within 2 mm of Block:1's cube F4 comes in too."},
+  {"expect": {"query": {"query": "surrounding_bodies", "body": "F1.b0", "occurrence": "O1", "within": 2},
+    "result": {"within": 2, "bodies": [
+      {"body": "F2.b0", "distance": 0}, {"body": "F7.b0", "distance": 0.5},
+      {"body": "F3.b0", "distance": 0.8}, {"body": "F4.b0", "distance": 1.5}]}}},
+
+  {"comment": "A body of the root needs no occurrence: around F2, Block:1's cube it touches, the Cover's plate (0.5 mm above, the sides meeting at x = 10) and F3 (0.8 mm beside, the sides meeting at x = 10)."},
+  {"expect": {"query": {"query": "surrounding_bodies", "body": "F2.b0"},
+    "result": {"anchor": {"body": "F2.b0", "occurrence": ""}, "bodies": [
+      {"body": "F1.b0", "occurrence": "O1", "distance": 0},
+      {"body": "F7.b0", "occurrence": "O4", "distance": 0.5},
+      {"body": "F3.b0", "occurrence": "", "distance": 0.8}]}}},
+
+  {"comment": "The query changes no visibility."},
+  {"expect": {"instances": 6}}
+]

@@ -354,7 +354,7 @@ fn a_point_attached_to_a_clockwise_arcs_end_stays_there() {
         else {
             panic!("k{id}: {:?}", constraint.kind);
         };
-        assert_eq!(held, p(point));
+        assert_eq!(held, Ref::Point(p(point)));
         let end_at = point_at(&flat.def, end);
         assert!(
             (end_at[0] - at[0]).abs() <= TOL && (end_at[1] - at[1]).abs() <= TOL,

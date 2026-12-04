@@ -203,11 +203,18 @@ pub(super) fn not_flat<K: Kernel>(
 }
 
 /// The K-factor a rolled face develops by: the rules' own, the middle for a
-/// kerf bend's rules. Measured fold allowances do not apply to rolling.
+/// kerf bend's rules. Measured fold allowances do not apply to rolling, nor
+/// do a bend table's or an unfold equation's (mitcad#3122).
 pub(super) fn rolled_k(rules: &SheetRulesDef<f64>) -> Result<f64, String> {
     match &rules.allowance {
         Allowance::KFactor { k } => Ok(*k),
         Allowance::KerfBend { .. } => Ok(0.5),
+        Allowance::BendTable { .. } | Allowance::Equation { .. } => Err(
+            "a curved face develops at the neutral surface of the rules' K-factor; these rules \
+             give fold allowances by a bend table or an equation, which do not apply to rolled \
+             material: use a K-factor"
+                .into(),
+        ),
         _ => Err(
             "a curved face develops at the neutral surface of the rules' K-factor; these rules \
              give measured fold allowances, which do not apply to rolled material: use a \
@@ -1497,6 +1504,8 @@ fn tangent_frame(embedding: &SheetEmbedding, p: [f64; 2], thickness: f64) -> Opt
         }
         // An oblique cone's (mitcad#2491): along and across its generator.
         SheetEmbedding::ObliqueCone(c) => c.tangent(p, thickness),
+        // A Contour Roll's (mitcad#3126): along the roll and across it.
+        SheetEmbedding::Rolled(r) => r.tangent(p),
         // A Lofted Flange's chart is laid flat by its own module
         // (mitcad#2512).
         SheetEmbedding::Plane { .. } | SheetEmbedding::Lofted(_) => None,

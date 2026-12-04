@@ -595,6 +595,49 @@ pub fn origin_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transfo
     }
 }
 
+// Directions of origins on points (mitcad#3185).
+
+/// The frame of a joint origin's direction geometry
+/// ([`crate::features::joint::OriginDirection`]) in its component's
+/// coordinates: z along its axis (a straight edge's from its start to its
+/// end), at the axis' origin.
+#[doc(hidden)]
+pub fn direction_frame(r: &mut impl Resolver, geometry: &GeomRef) -> Result<Transform, String> {
+    let axis = geom_ref::resolve_axis(r, geometry)?;
+    let z = unit(axis.direction).ok_or("the direction has no length")?;
+    Ok(frame_along(axis.origin, z))
+}
+
+/// An origin's frame `frame_in` aimed along a direction (mitcad#3185): at
+/// its origin, z along the z axis of `along` (a [`direction_frame`]),
+/// reversed with `reverse`, and the default x axis for that z, as any
+/// frame along an axis has it.
+#[doc(hidden)]
+pub fn aimed(frame_in: &Transform, along: &Transform, reverse: bool) -> Transform {
+    let z = frame_parts(along)[3];
+    let z = if reverse { z.map(|v| -v) } else { z };
+    frame_along(frame_in.translation, z)
+}
+
+/// A joint origin's frame in its component's coordinates as joints resolve
+/// it: its geometry's ([`origin_frame`]), aimed along its direction
+/// ([`aimed`], mitcad#3185) and given its override ([`apply_override`]).
+#[doc(hidden)]
+pub fn joint_origin_frame(
+    r: &mut impl Resolver,
+    origin: &JointOrigin,
+) -> Result<Transform, String> {
+    let mut local = origin_frame(r, &origin.geometry)?;
+    if let Some(d) = &origin.direction {
+        let along = direction_frame(r, &d.geometry).map_err(|e| format!("direction: {e}"))?;
+        local = aimed(&local, &along, d.reverse);
+    }
+    if let Some(o) = &origin.frame_override {
+        local = apply_override(&local, o)?;
+    }
+    Ok(local)
+}
+
 /// The direction of a planar face's longest straight boundary edge
 /// (mitcad#2000), on the face's plane, in its component's coordinates:
 /// what a part placed on the face lines its sides up with. The face's
@@ -751,7 +794,8 @@ pub(crate) fn check_components(
             return Ok(());
         };
         let mut references = crate::features::References::default();
-        origin.geometry.add_to(&mut references);
+        // With its direction's (mitcad#3185): the same component's.
+        origin.add_references(&mut references);
         for uid in references.features {
             let Some(other) = features.iter().find(|f| f.uid == uid) else {
                 continue;
@@ -851,16 +895,18 @@ pub(crate) fn occurrences_used(def: &FeatureDef) -> Vec<OccurrenceUid> {
             .flat_map(|p| p.0.iter().copied())
             .collect(),
         // Not the scope's exclusions: they use nothing (mitcad#1236). An
-        // Extrude's, a Revolve's or a Hole's (mitcad#2131).
-        FeatureDef::Extrude(_) | FeatureDef::Revolve(_) | FeatureDef::Hole(_) => {
-            def.active_cut_scope().map_or_else(Vec::new, |scope| {
-                scope
-                    .reference_paths()
-                    .into_iter()
-                    .flat_map(|path| path.0.iter().copied())
-                    .collect()
-            })
-        }
+        // Extrude's, a Revolve's or a Hole's (mitcad#2131), a Combine's
+        // (mitcad#3176).
+        FeatureDef::Extrude(_)
+        | FeatureDef::Revolve(_)
+        | FeatureDef::Hole(_)
+        | FeatureDef::Combine(_) => def.active_cut_scope().map_or_else(Vec::new, |scope| {
+            scope
+                .reference_paths()
+                .into_iter()
+                .flat_map(|path| path.0.iter().copied())
+                .collect()
+        }),
         FeatureDef::Joint(j) => [&j.a.occurrence.0[..], &j.b.occurrence.0[..]].concat(),
         FeatureDef::AsBuiltJoint(j) => {
             let mut used = [&j.a.0[..], &j.b.0[..]].concat();
@@ -945,6 +991,8 @@ pub fn referenced_occurrences(def: &FeatureDef) -> Vec<OccurrenceUid> {
         FeatureDef::Flex(f) => f.links.values().chain(f.datum_links.values()).collect(),
         // An Isoparametric Curve on another component's face (mitcad#2554).
         FeatureDef::IsoparametricCurve(i) => i.links.values().collect(),
+        // A Blend Curve from another component's edge (mitcad#3118).
+        FeatureDef::BlendCurve(b) => b.links.values().collect(),
         // A Shaft Spline mating another component's spline (mitcad#2708).
         FeatureDef::ShaftSpline(s) => s.mate_link.iter().collect(),
         // A wood joint's or a mortise and tenon's parts placed in other
@@ -1151,7 +1199,10 @@ fn follow(
 
         fn origin(&mut self, origin: &mut JointOrigin) {
             if self.path(&mut origin.occurrence.0) {
-                self.geometry(&mut origin.geometry);
+                // With its direction (mitcad#3185).
+                for g in origin.geometries_mut() {
+                    self.geometry(g);
+                }
             }
         }
     }
@@ -1689,38 +1740,53 @@ pub(crate) fn envelope_frames<K: Kernel>(
     component: ComponentUid,
 ) -> Vec<crate::assembly::EnvelopeFrame> {
     let mut frames: Vec<crate::assembly::EnvelopeFrame> = Vec::new();
-    for entry in &state.features {
-        let origins: Vec<&JointOrigin> = match &entry.def {
+    let origins: Vec<&JointOrigin> = state
+        .features
+        .iter()
+        .flat_map(|entry| match &entry.def {
             FeatureDef::Joint(j) => vec![&j.a, &j.b],
             FeatureDef::AsBuiltJoint(j) => j.origin.iter().collect(),
-            _ => continue,
+            _ => Vec::new(),
+        })
+        .collect();
+    // The origins' geometry first, then their directions' (mitcad#3185),
+    // whose frames give only their z axes: an edge that is both keeps its
+    // frame as an origin.
+    let geometries = origins.iter().map(|o| (&o.geometry, false)).chain(
+        origins
+            .iter()
+            .filter_map(|o| o.direction.as_ref().map(|d| (&d.geometry, true))),
+    );
+    for (geometry, direction) in geometries {
+        let Some(body) = geometry_body(geometry) else {
+            continue;
         };
-        for origin in origins {
-            let Some(body) = geometry_body(&origin.geometry) else {
-                continue;
-            };
-            if state.entry(body.feature).map(|f| f.component) != Some(component)
-                || frames.iter().any(|f| f.geometry == origin.geometry)
-            {
-                continue;
-            }
-            let mut resolver = StepResolver {
-                kernel,
-                assembly: &state.assembly,
-                component,
-                bodies: Some(&*result.bodies),
-                datums: &result.datums,
-                sketches: &result.sketches,
-                features: &state.features,
-                history: &result.results,
-                renamed: Vec::new(),
-            };
-            if let Ok(frame) = origin_frame(&mut resolver, &origin.geometry) {
-                frames.push(crate::assembly::EnvelopeFrame {
-                    geometry: origin.geometry.clone(),
-                    frame,
-                });
-            }
+        if state.entry(body.feature).map(|f| f.component) != Some(component)
+            || frames.iter().any(|f| f.geometry == *geometry)
+        {
+            continue;
+        }
+        let mut resolver = StepResolver {
+            kernel,
+            assembly: &state.assembly,
+            component,
+            bodies: Some(&*result.bodies),
+            datums: &result.datums,
+            sketches: &result.sketches,
+            features: &state.features,
+            history: &result.results,
+            renamed: Vec::new(),
+        };
+        let frame = if direction {
+            direction_frame(&mut resolver, geometry)
+        } else {
+            origin_frame(&mut resolver, geometry)
+        };
+        if let Ok(frame) = frame {
+            frames.push(crate::assembly::EnvelopeFrame {
+                geometry: geometry.clone(),
+                frame,
+            });
         }
     }
     frames
@@ -1738,11 +1804,7 @@ pub(crate) fn resolved_origin_frame<K: Kernel>(
     origin: &JointOrigin,
 ) -> Result<Transform, String> {
     let mut resolver = linked_origin_resolver(kernel, state, result, component, origin)?;
-    let mut local = origin_frame(&mut resolver, &origin.geometry)?;
-    if let Some(o) = &origin.frame_override {
-        local = apply_override(&local, o)?;
-    }
-    Ok(local)
+    joint_origin_frame(&mut resolver, origin)
 }
 
 /// Resolves the geometric kind as well as the frame of a linked constraint.
@@ -1918,44 +1980,60 @@ pub(crate) fn apply<K: Kernel>(
     // What the geometry found under other names after a sketch change
     // (mitcad#272): the feature's warnings.
     let renamed = std::cell::RefCell::new(Vec::<String>::new());
-    // An origin's frame in the component its path ends in; on a linked
-    // design shown by its envelope, as it is in full (mitcad#1276).
-    let local = |origin: &JointOrigin| -> Result<Transform, String> {
-        let mut at = path_component(assembly, component, &origin.occurrence.0)?;
-        let mut kept = None;
-        match envelope_side(state, at, &origin.geometry) {
-            None => {}
-            Some(EnvelopeSide::Kept(frame)) => kept = Some(frame),
-            Some(EnvelopeSide::Unlinked(frame)) => {
-                kept = Some(frame);
-                let mut warnings = renamed.borrow_mut();
-                if !warnings.iter().any(|w| w == UNLINKED_WARNING) {
-                    warnings.push(UNLINKED_WARNING.to_owned());
+    // The frame of an origin's geometry (with `direction`, of its
+    // direction's, mitcad#3185) in the component its path ends in; on a
+    // linked design shown by its envelope, as it is in full (mitcad#1276).
+    let geometry_frame =
+        |origin: &JointOrigin, geometry: &GeomRef, direction: bool| -> Result<Transform, String> {
+            let mut at = path_component(assembly, component, &origin.occurrence.0)?;
+            let mut kept = None;
+            match envelope_side(state, at, geometry) {
+                None => {}
+                Some(EnvelopeSide::Kept(frame)) => kept = Some(frame),
+                Some(EnvelopeSide::Unlinked(frame)) => {
+                    kept = Some(frame);
+                    let mut warnings = renamed.borrow_mut();
+                    if !warnings.iter().any(|w| w == UNLINKED_WARNING) {
+                        warnings.push(UNLINKED_WARNING.to_owned());
+                    }
                 }
+                Some(EnvelopeSide::Full(owner)) => at = owner,
+                Some(EnvelopeSide::Missing(why)) => return Err(why),
             }
-            Some(EnvelopeSide::Full(owner)) => at = owner,
-            Some(EnvelopeSide::Missing(why)) => return Err(why),
-        }
-        let mut local = match kept {
-            Some(frame) => frame,
-            None => {
-                let pieces = with_pieces(components, at);
-                let mut resolver = StepResolver {
-                    kernel,
-                    assembly,
-                    component: at,
-                    bodies: pieces.as_deref(),
-                    datums: &done.datums,
-                    sketches: &done.sketches,
-                    features: &state.features,
-                    history: &done.results,
-                    renamed: Vec::new(),
-                };
-                let frame = origin_frame(&mut resolver, &origin.geometry);
-                renamed.borrow_mut().append(&mut resolver.renamed);
-                frame?
-            }
+            Ok(match kept {
+                Some(frame) => frame,
+                None => {
+                    let pieces = with_pieces(components, at);
+                    let mut resolver = StepResolver {
+                        kernel,
+                        assembly,
+                        component: at,
+                        bodies: pieces.as_deref(),
+                        datums: &done.datums,
+                        sketches: &done.sketches,
+                        features: &state.features,
+                        history: &done.results,
+                        renamed: Vec::new(),
+                    };
+                    let frame = if direction {
+                        direction_frame(&mut resolver, geometry)
+                    } else {
+                        origin_frame(&mut resolver, geometry)
+                    };
+                    renamed.borrow_mut().append(&mut resolver.renamed);
+                    frame?
+                }
+            })
         };
+    // An origin's frame: its geometry's, aimed along its direction
+    // (mitcad#3185), with its override.
+    let local = |origin: &JointOrigin| -> Result<Transform, String> {
+        let mut local = geometry_frame(origin, &origin.geometry, false)?;
+        if let Some(d) = &origin.direction {
+            let along =
+                geometry_frame(origin, &d.geometry, true).map_err(|e| format!("direction: {e}"))?;
+            local = aimed(&local, &along, d.reverse);
+        }
         if let Some(o) = &origin.frame_override {
             local = apply_override(&local, o)?;
         }

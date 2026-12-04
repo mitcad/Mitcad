@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT
+# The Undercut controls of Thread and of Hole's tapped threads
+# (mitcad#3137, mitcad#3309), on thread-undercut.json: a shaft with a
+# shoulder, its pin threaded M6x1 6g down to the shoulder by Thread1 (F5),
+# and a block with an M10x1.5 6H tapped hole (Hole1 F8).
+#   1. Thread1 edited: Undercut Normal, Undercut Size Custom (its values
+#      start at the M6x1 row of ISO 4755's table: 3 mm wide), the width
+#      typed 2.5 mm, then the size changed to M6x0.75 (whose row is
+#      2.25 mm wide): the typed 2.5 mm stays; OK, and the thread has the
+#      undercut with its width 2.5 mm and the new size.
+#   2. Hole1 edited: Undercut Short, Undercut Size Custom (the M10x1.5 row
+#      of form D: 5.6 mm wide), the width typed 6.5 mm, then the size
+#      changed to M10x1.25 (whose row is 4.9 mm wide): the typed 6.5 mm
+#      stays; OK, and the hole's thread has the short recess with its
+#      width 6.5 mm and the new size.
+# Run by tools/ui-thread-undercut-test.sh (Linux),
+# tools/ui-windows-thread-undercut-test.ps1 (Windows) and
+# tools/ui-macos-thread-undercut-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Thread1: a normal undercut, its width typed and kept through a size
+# change.
+mark
+dblclick-logged '^Timeline Thread1 at '
+expect-log '^Editing F5 with Thread'
+wait-log '^Pick places:' 20
+wait-idle 60
+mark
+qt-choice input_undercut 'Normal'
+wait-log '^Thread: Undercut = Normal$'
+wait-idle 30
+mark
+qt-choice input_undercut_size 'Custom'
+wait-log '^Thread: Undercut Size = Custom$'
+wait-idle 30
+expect-input-text undercut_width '^3([.]0+)? mm$'
+mark
+type-in '^Panel Thread input undercut_width at ' '2.5 mm'
+wait-log '^Preview Thread: ok' 60
+wait-idle 30
+mark
+qt-choice input_designation 'M6x0.75'
+wait-log '^Thread: Designation = M6x0[.]75$'
+wait-log '^Preview Thread: ok' 60
+wait-idle 30
+expect-input-text undercut_width '^2[.]5 mm$'
+expect-no-log '^Panel Thread error: '
+mark
+button '^OK$'
+wait-log '^Edited F5' 60
+wait-idle 60
+expect-model-text '{"query": "feature", "uid": "F5"}' status '^(ok|warning)$'
+expect-model-text '{"query": "feature", "uid": "F5"}' def.thread.designation '^M6x0[.]75$'
+capture-model-text thread_width '{"query": "feature", "uid": "F5"}' def.undercut.width
+expect-model-text '{"query": "parameters"}' name=${thread_width}.value '^2[.]5$'
+
+# 2. Hole1: a short recess, its width typed and kept through a size
+# change.
+mark
+dblclick-logged '^Timeline Hole1 at '
+expect-log '^Editing F8 with Hole'
+wait-idle 60
+mark
+qt-choice input_undercut 'Short'
+wait-log '^Hole: Undercut = Short$'
+wait-idle 30
+mark
+qt-choice input_undercut_size 'Custom'
+wait-log '^Hole: Undercut Size = Custom$'
+wait-idle 30
+expect-input-text undercut_width '^5[.]6 mm$'
+mark
+type-in '^Panel Hole input undercut_width at ' '6.5 mm'
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+mark
+qt-choice input_designation 'M10x1.25'
+wait-log '^Hole: Designation = M10x1[.]25$'
+wait-log '^Preview Hole: ok' 60
+wait-idle 30
+expect-input-text undercut_width '^6[.]5 mm$'
+expect-no-log '^Panel Hole error: '
+mark
+button '^OK$'
+wait-log '^Edited F8' 60
+wait-idle 60
+expect-model-text '{"query": "feature", "uid": "F8"}' status '^(ok|warning)$'
+expect-model-text '{"query": "feature", "uid": "F8"}' def.thread.designation '^M10x1[.]25$'
+expect-model-text '{"query": "feature", "uid": "F8"}' def.thread.undercut.form '^short$'
+capture-model-text hole_width '{"query": "feature", "uid": "F8"}' def.thread.undercut.width
+expect-model-text '{"query": "parameters"}' name=${hole_width}.value '^6[.]5$'
+expect-never 'TestDriver: FAIL'

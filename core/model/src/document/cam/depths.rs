@@ -84,6 +84,9 @@ impl<K: Kernel> Document<K> {
         top: f64,
     ) -> Result<ResolvedBottom, String> {
         let unresolved = || CONTOUR_BOTTOM.to_owned();
+        // The operation's own Side, which each outline's flip turns
+        // (mitcad#3018), for the edges' rule below.
+        let operation_side = side;
         // A lone outline flipped inside is no cut-out (mitcad#3018).
         let side = super::uniform_side(op, side, outlines.len());
         if matches!(op.inputs.as_slice(), [CamInput::Stock]) && side == Side::Outside {
@@ -92,18 +95,19 @@ impl<K: Kernel> Document<K> {
                 BottomSource::StockCutout,
             ));
         }
-        // Edges only, cut beside them on closed outlines: the depth of the
-        // opening beside the edges (mitcad#3015). On the Line and open
-        // outlines keep the rule below (which refuses edges).
+        // Edges only, cut beside them: the depth of the opening beside the
+        // edges (mitcad#3015), on closed and open outlines alike (an open
+        // chain cut Outside, GitHub mitcad/Mitcad#1027, mitcad#3351), each
+        // outline checked on the side it is cut on, flips included. On the
+        // Line keeps the rule below (which refuses edges).
         if side != Side::On
             && !op.inputs.is_empty()
             && op
                 .inputs
                 .iter()
                 .all(|input| matches!(input, CamInput::Edges { .. }))
-            && outlines.iter().all(|(outline, _)| outline.closed)
         {
-            return self.cam_edges_bottom(op, sf, outlines, side, top);
+            return self.cam_edges_bottom(op, sf, outlines, operation_side, top);
         }
         let z = shared_bottom(outlines.iter().map(|(_, z)| *z)).ok_or_else(unresolved)?;
         for input in &op.inputs {

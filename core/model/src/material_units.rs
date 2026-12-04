@@ -2,7 +2,8 @@
 //! Units of materials' properties (mitcad#1213). The model keeps a
 //! material's values in one set of units: the density in g/cm³, stresses
 //! (Young's modulus, the yield strength) in MPa, temperatures in °C and the
-//! coefficient of thermal expansion in µm/(m·°C). They are shown in the
+//! coefficient of thermal expansion in µm/(m·°C), the thermal conductivity
+//! in W/(m·K) (BTU/(h·ft·°F) in an inch design). They are shown in the
 //! design's unit system: a metric design (millimetres, centimetres, metres)
 //! in those, an inch design (inches, feet, mils) in psi, lb/in³ and
 //! µin/(in·°F); temperatures in °C or °F as the user prefers, whatever the
@@ -134,6 +135,8 @@ pub enum Quantity {
     Expansion,
     /// A number without a unit (Poisson's ratio).
     Ratio,
+    /// A thermal conductivity: W/(m·K) in the model (mitcad#3277).
+    Conductivity,
 }
 
 impl Quantity {
@@ -146,15 +149,17 @@ impl Quantity {
             Quantity::Temperature => "temperature",
             Quantity::Expansion => "expansion",
             Quantity::Ratio => "ratio",
+            Quantity::Conductivity => "conductivity",
         }
     }
 
     /// The quantities that have units, in the order files list them.
-    pub const WITH_UNITS: [Quantity; 4] = [
+    pub const WITH_UNITS: [Quantity; 5] = [
         Quantity::Stress,
         Quantity::Density,
         Quantity::Temperature,
         Quantity::Expansion,
+        Quantity::Conductivity,
     ];
 }
 
@@ -203,6 +208,11 @@ const FAHRENHEIT: ShownUnit = ShownUnit {
 const UM_M_C: ShownUnit = ShownUnit::new("µm/(m·°C)", 1.0);
 const UIN_IN_F: ShownUnit = ShownUnit::new("µin/(in·°F)", 1.0 / 1.8);
 const RATIO: ShownUnit = ShownUnit::new("", 1.0);
+const W_MK: ShownUnit = ShownUnit::new("W/(m·K)", 1.0);
+/// W/(m·K) in a BTU/(h·ft·°F): a BTU (1055.05585262 J) an hour (3600 s)
+/// over a foot (0.3048 m) and a Fahrenheit degree (1/1.8 K).
+const W_MK_PER_BTU_HFTF: f64 = 1_055.055_852_62 / 3600.0 / 0.3048 * 1.8;
+const BTU_HFTF: ShownUnit = ShownUnit::new("BTU/(h·ft·°F)", 1.0 / W_MK_PER_BTU_HFTF);
 
 /// The unit a quantity is shown in: the design's system's, temperatures in
 /// `temperature`.
@@ -220,6 +230,8 @@ pub fn shown_unit(
         (Quantity::Expansion, UnitSystem::Imperial) => UIN_IN_F,
         (Quantity::Temperature, _) => temperature_unit(temperature),
         (Quantity::Ratio, _) => RATIO,
+        (Quantity::Conductivity, UnitSystem::Metric) => W_MK,
+        (Quantity::Conductivity, UnitSystem::Imperial) => BTU_HFTF,
     }
 }
 
@@ -280,6 +292,11 @@ pub fn parse_unit(quantity: Quantity, text: &str) -> Option<ShownUnit> {
             _ => return None,
         },
         Quantity::Ratio => RATIO,
+        Quantity::Conductivity => match word.as_str() {
+            "w/(m*k)" | "w/m/k" | "w/(m*c)" | "w/m/c" => W_MK,
+            "btu/(h*ft*f)" | "btu/h/ft/f" => BTU_HFTF,
+            _ => return None,
+        },
     };
     Some(unit)
 }
@@ -295,6 +312,8 @@ pub fn file_unit(unit: ShownUnit) -> &'static str {
         "°F" => "F",
         "µm/(m·°C)" => "um/(m*C)",
         "µin/(in·°F)" => "uin/(in*F)",
+        "W/(m·K)" => "W/(m*K)",
+        "BTU/(h·ft·°F)" => "BTU/(h*ft*F)",
         other => other,
     }
 }
@@ -399,6 +418,26 @@ mod tests {
         assert_eq!(
             (metric.symbol, metric.from_model(12.0)),
             ("µm/(m·°C)", 12.0)
+        );
+        // The thermal conductivity: 1 BTU/(h·ft·°F) is 1.7307 W/(m·K).
+        let conductivity = shown_unit(
+            Quantity::Conductivity,
+            UnitSystem::Imperial,
+            TemperatureUnit::Celsius,
+        );
+        assert_eq!(conductivity.symbol, "BTU/(h·ft·°F)");
+        assert!((conductivity.to_model(1.0) - 1.730_735).abs() < 1e-6);
+        assert!(close(
+            conductivity.to_model(conductivity.from_model(50.0)),
+            50.0
+        ));
+        assert_eq!(
+            parse_unit(Quantity::Conductivity, "W/(m*K)"),
+            Some(shown_unit(
+                Quantity::Conductivity,
+                UnitSystem::Metric,
+                TemperatureUnit::Celsius
+            ))
         );
     }
 

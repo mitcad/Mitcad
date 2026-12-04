@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! A spline joined to an elliptical arc's end (mitcad#2107, Blend Curve): a
 //! tangent holds the spline's leg along the arc's tangent there (G1), and a
-//! smooth constraint its curvature too (G2), both to 1e-6.
+//! smooth constraint its curvature too (G2), both to 1e-6. A line or a
+//! circular arc joined at an elliptical arc's end (mitcad#3233, Sketch
+//! Fillet): a tangent holds the line along the arc's tangent there, the
+//! circular arc's radius across it.
 
 use crate::common::*;
 use mitcad_solver::Constraint::*;
@@ -100,17 +103,26 @@ fn a_smooth_spline_continues_an_elliptical_arc_with_its_curvature() {
 }
 
 #[test]
-fn an_elliptical_arc_is_tangent_only_to_a_spline_at_its_ends() {
+fn an_elliptical_arc_is_tangent_only_to_curves_that_end_at_its_ends() {
     let mut s = System::new();
     let c = s.add_point(0.0, 0.0);
     let major = s.add_point(10.0, 0.0);
     let start = s.add_point(10.0, 0.0);
     let end = s.add_point(0.0, 5.0);
     let arc = s.add_elliptical_arc(c, major, 5.0, start, end).unwrap();
-    // A line, and a spline that does not end at the arc.
+    // A line that does not end at the arc, another elliptical arc, and a
+    // spline that does not end at the arc are refused; a circle is tangent
+    // to it anywhere (mitcad#3235).
     let a = s.add_point(10.0, -5.0);
-    let line = s.add_line(a, start).unwrap();
+    let b = s.add_point(12.0, 5.0);
+    let line = s.add_line(a, b).unwrap();
     assert!(s.add_constraint(Tangent(line, arc)).is_err());
+    let centre = s.add_point(20.0, 0.0);
+    let circle = s.add_circle(centre, 10.0).unwrap();
+    assert!(s.add_constraint(Tangent(circle, arc)).is_ok());
+    let other_end = s.add_point(-10.0, 0.0);
+    let other = s.add_elliptical_arc(c, major, 5.0, end, other_end).unwrap();
+    assert!(s.add_constraint(Tangent(other, arc)).is_err());
     let ctrl = [
         s.add_point(20.0, 0.0),
         s.add_point(22.0, 3.0),
@@ -120,4 +132,64 @@ fn an_elliptical_arc_is_tangent_only_to_a_spline_at_its_ends() {
     let sp = s.add_bspline(3, &ctrl, None, None).unwrap();
     assert!(s.add_constraint(Tangent(sp, arc)).is_err());
     assert!(s.add_constraint(Smooth(sp, arc)).is_err());
+}
+
+#[test]
+fn a_line_is_tangent_to_an_elliptical_arc_at_its_start() {
+    // mitcad#3233: the quarter of the ellipse as above, fixed; a line from
+    // its start (10, 0), where its tangent is vertical, drawn off the
+    // vertical and turned onto it.
+    let mut s = System::new();
+    let c = s.add_point(0.0, 0.0);
+    let major = s.add_point(10.0, 0.0);
+    let start = s.add_point(10.0, 0.0);
+    let end = s.add_point(0.0, 5.0);
+    let arc = s.add_elliptical_arc(c, major, 5.0, start, end).unwrap();
+    s.add_constraint(FixEntity(arc)).unwrap();
+    let far = s.add_point(11.0, -6.0);
+    let line = s.add_line(start, far).unwrap();
+    s.add_constraint(Tangent(line, arc)).unwrap();
+    solve_ok(&mut s);
+    let (p, q) = ends(&s, line);
+    assert!(
+        (p[0] - q[0]).abs() < 1e-6,
+        "the line is vertical, {p:?} {q:?}"
+    );
+    assert!(
+        dist(pt(&s, start), [10.0, 0.0]) < 1e-9,
+        "the arc stays fixed"
+    );
+    let an = s.analyze();
+    assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
+}
+
+#[test]
+fn a_circular_arc_is_tangent_to_an_elliptical_arc_at_its_end() {
+    // mitcad#3233, a Sketch Fillet's join: the same quarter, fixed, ends at
+    // (0, 5) running along -x. A circular arc from there to the fixed point
+    // (-5, 9): tangent, its centre lies on the vertical through the join,
+    // as far from (0, 5) as from (-5, 9): (0, 10.125).
+    let mut s = System::new();
+    let c = s.add_point(0.0, 0.0);
+    let major = s.add_point(10.0, 0.0);
+    let start = s.add_point(10.0, 0.0);
+    let end = s.add_point(0.0, 5.0);
+    let arc = s.add_elliptical_arc(c, major, 5.0, start, end).unwrap();
+    s.add_constraint(FixEntity(arc)).unwrap();
+    let centre = s.add_point(-1.0, 9.5);
+    let other_end = s.add_point(-5.0, 9.0);
+    s.add_constraint(FixPoint(other_end)).unwrap();
+    let round = s.add_arc(centre, other_end, end).unwrap();
+    s.add_constraint(TangentAt {
+        a: round,
+        b: arc,
+        at: end,
+    })
+    .unwrap();
+    solve_ok(&mut s);
+    assert_pt(&s, centre, 0.0, 10.125);
+    assert!(dist(pt(&s, end), [0.0, 5.0]) < 1e-9, "the arc stays fixed");
+    let an = s.analyze();
+    assert!(an.redundant.is_empty() && an.conflicts.is_empty(), "{an:?}");
+    assert_eq!(an.dof, 0, "{an:?}");
 }

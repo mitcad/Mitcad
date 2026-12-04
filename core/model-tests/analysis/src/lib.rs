@@ -55,3 +55,9 @@ mod interference_placement_tests;
 // Trace Image: an image reference traced into a sketch's curves
 // (mitcad#2674).
 mod image_trace_tests;
+// Check Geometry's query (mitcad#3113).
+mod check_geometry_tests;
+
+// The bodies within a distance of a placed body, for Show Surrounding
+// Bodies (mitcad#3114).
+mod surrounding_bodies_tests;

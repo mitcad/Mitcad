@@ -43,6 +43,7 @@ use super::annotations::{
 use super::drawing_silhouettes::{self as silhouettes, SeenOutline};
 use super::drawing_tables::{PartsList, RowKey, TableEdit, row_of};
 use super::drawings::{Evaluated, Shown};
+use super::face_lists::{recognise_listed_edges, recognise_listed_faces};
 use super::prelude::*;
 use mitcad_model::datum::{CurveGeometry, SurfaceGeometry, Vec3};
 use mitcad_model::features::OccurrencePath;
@@ -57,8 +58,8 @@ use mitcad_model::{
     AnnotationFormat, Document, GeometricTolerance, MeasureKind, MeasurePick, Tolerance,
 };
 use mitcad_model_drawing::annotate::{
-    self, Along, AnnotationType, BodyGeometry, CurvedFace, Drawn, FlatFace, Frame, MarkArm,
-    PenPattern, PenWidth, PickPoint, RoundFace, Seen, SheetNote, SketchItem, SketchPen,
+    self, Along, AnnotationColor, AnnotationType, BodyGeometry, CurvedFace, Drawn, FlatFace, Frame,
+    MarkArm, PenPattern, PenWidth, PickPoint, RoundFace, Seen, SheetNote, SketchItem, SketchPen,
     SketchPenName, SurfaceFinish, Terminator, TorusFace, ViewAnnotation, ViewPick, Want, WeldKind,
     WeldSide, WeldSymbol,
 };
@@ -73,7 +74,8 @@ use mitcad_model_drawing::internal::BodyInView;
 use mitcad_model_drawing::internal::sketch_dimension;
 use mitcad_model_drawing::sheet::{Group, Item, Pen};
 use mitcad_model_drawing::tables::{
-    HOLE_COLUMNS, Levels, PARTS_COLUMNS, TableSettings, header, lay_out_table,
+    BEND_COLUMNS, HOLE_COLUMNS, Levels, PARTS_COLUMNS, TableData, TableSettings, header,
+    lay_out_table,
 };
 use mitcad_model_drawing::{
     CutFace, CutPlane, P2, Standard, Units, ViewCurve, ViewSpec, ViewSpline, clip,
@@ -264,6 +266,10 @@ pub(super) struct EditAnnotationCommand {
     /// on a view only.
     #[serde(default)]
     hidden: Option<bool>,
+    /// Its own color (mitcad#3188): a dimension's, a hole callout's, a
+    /// center mark's or a centerline's; `null`: Auto, the sheet's ink.
+    #[serde(default, deserialize_with = "present")]
+    color: Option<Option<AnnotationColor>>,
 }
 
 impl EditAnnotationCommand {
@@ -273,10 +279,10 @@ impl EditAnnotationCommand {
         self.pen.is_some() || self.width.is_some() || self.pattern.is_some()
     }
 
-    /// Whether it hides or shows the annotation and changes nothing else
-    /// (mitcad#2620).
-    fn only_hidden(&self) -> bool {
-        self.hidden.is_some()
+    /// Whether it hides or shows the annotation (mitcad#2620) or sets its
+    /// color (mitcad#3188) and changes nothing else.
+    fn only_appearance(&self) -> bool {
+        (self.hidden.is_some() || self.color.is_some())
             && self.shift.is_none()
             && self.slide.is_none()
             && self.at.is_none()
@@ -325,7 +331,19 @@ pub(super) struct PickQuery {
     /// along the line from it.
     #[serde(default)]
     from: Option<P2>,
+    /// Every reference a press held still there can choose (mitcad#3190,
+    /// the pick list): the distinct points, edges, circles and round faces
+    /// within reach that the type or want takes, the pick first, each as
+    /// the answer gives its pick (`choices`).
+    #[serde(default)]
+    choices: bool,
 }
+
+/// The most references a held press lists (mitcad#3190).
+const MAX_CHOICES: usize = 20;
+/// How near two picks of one body a view sees on one another are one
+/// choice of a held press (mitcad#3190), view mm.
+const CHOICE_SAME: f64 = 1e-6;
 
 /// The `drawing_corners` query (mitcad#1338): the corners each drawn view
 /// of a sheet shows, sheet mm.
@@ -1419,6 +1437,95 @@ fn whole(pick: &ViewPick) -> bool {
     pick.point.is_none() && pick.extreme.is_none()
 }
 
+/// Whether two picks a held press lists are one choice (mitcad#3190): the
+/// same pick, or picks of one body (in one occurrence) that its view sees
+/// as the same point, line, circle or axis within `tolerance` (view mm): a
+/// corner where several edges end and an edge seen end on there, the
+/// edges of a top and a bottom face seen on one another. A body's pick
+/// never merges with another body's, nor a centre line the view draws
+/// with the model's.
+fn same_choice(a: &Candidate, b: &Candidate, tolerance: f64) -> bool {
+    if a.pick == b.pick {
+        return true;
+    }
+    if a.pick.body != b.pick.body
+        || a.pick.path() != b.pick.path()
+        || a.pick.drawn.is_some()
+        || b.pick.drawn.is_some()
+    {
+        return false;
+    }
+    let near = |p: P2, q: P2| (p[0] - q[0]).hypot(p[1] - q[1]) <= tolerance;
+    let same_ends = |a0: P2, a1: P2, b0: P2, b1: P2| {
+        (near(a0, b0) && near(a1, b1)) || (near(a0, b1) && near(a1, b0))
+    };
+    match (a.found.seen, b.found.seen) {
+        (Seen::Point(p), Seen::Point(q)) => near(p, q),
+        (Seen::Line(a0, a1), Seen::Line(b0, b1)) => same_ends(a0, a1, b0, b1),
+        (
+            Seen::Circle {
+                center: c,
+                radius: r,
+                end_on: e,
+                arc: x,
+                ..
+            },
+            Seen::Circle {
+                center: d,
+                radius: s,
+                end_on: f,
+                arc: y,
+                ..
+            },
+        ) => {
+            let same_arc = match (x, y) {
+                (None, None) => true,
+                (Some((x0, x1)), Some((y0, y1))) => {
+                    (x0 - y0).abs() <= tolerance && (x1 - y1).abs() <= tolerance
+                }
+                _ => false,
+            };
+            e == f && near(c, d) && (r - s).abs() <= tolerance && same_arc
+        }
+        (
+            Seen::Axis {
+                a: a0,
+                b: a1,
+                radius: r,
+            },
+            Seen::Axis {
+                a: b0,
+                b: b1,
+                radius: s,
+            },
+        ) => same_ends(a0, a1, b0, b1) && (r - s).abs() <= tolerance,
+        _ => false,
+    }
+}
+
+/// Whether a pick is a free-form edge picked whole (mitcad#3178): an edge
+/// on no line and no circle (as the drawing's body geometry reads it,
+/// splines on lines and circles recognised). A view sees its chord as a
+/// line, but it is no straight edge to measure an angle on.
+fn free_form<K: Kernel>(doc: &Document<K>, view: &ViewAt<'_>, pick: &ViewPick) -> bool {
+    let Some(edge) = pick.edge.as_ref() else {
+        return false;
+    };
+    if !whole(pick) || pick.drawn.is_some() || pick.outline.is_some() {
+        return false;
+    }
+    view.shown
+        .iter()
+        .filter(|s| s.body == pick.body && s.path.as_slice() == pick.path())
+        .any(|s| {
+            doc.shown_geometry(s).is_ok_and(|geometry| {
+                geometry.edges.iter().any(|(name, curve)| {
+                    name == edge && matches!(curve, CurveGeometry::Other { .. })
+                })
+            })
+        })
+}
+
 /// A direction of the drawing's coordinates in a body's (its placement's
 /// turn undone: the transpose of a rigid one's).
 fn body_direction(transform: &Transform, d: Vec3) -> Vec3 {
@@ -1810,6 +1917,7 @@ fn noun(kind: AnnotationType) -> &'static str {
         AnnotationType::EdgeExtension => "edge extension",
         AnnotationType::HoleCallout => "hole callout",
         AnnotationType::Weld => "weld symbol",
+        AnnotationType::BendTable => "bend table",
         _ => "dimension",
     }
 }
@@ -2115,7 +2223,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         let shape = self
             .body_shape(body)
             .ok_or_else(|| format!("the body {body} is gone"))?;
-        let mut fp = Fingerprint::new("drawing-body-geometry-v3");
+        let mut fp = Fingerprint::new("drawing-body-geometry-v4");
         fp.str(&body.to_string());
         let own = fp.finish();
         fp.u128(self.body_version(body).unwrap_or(0));
@@ -2128,7 +2236,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             return self.body_geometry(s.body);
         }
         let shape = self.shown_shape(s)?;
-        let mut fp = Fingerprint::new("drawing-flat-geometry-v1");
+        let mut fp = Fingerprint::new("drawing-flat-geometry-v2");
         fp.str(&s.body.to_string());
         let own = fp.finish();
         fp.u128(self.shown_version(s));
@@ -2148,8 +2256,14 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             return Ok(geometry);
         }
         let mut geometry = BodyGeometry::default();
+        // Edges and faces stored as splines that lie on lines, circles,
+        // planes and cylinders read as those, as the `edges` and `faces`
+        // queries read them (mitcad#3178: a folded sheet's holes, bends and
+        // flanges, in a Flat Pattern's blank too, picked for a diameter, a
+        // radius or an angle); a genuinely free-form one stays `Other`.
         match self.kernel().edge_geometries(shape) {
-            Ok(edges) => {
+            Ok(mut edges) => {
+                recognise_listed_edges(self.kernel(), shape, &mut edges);
                 for (name, curve) in edges {
                     if let Some(name) = name.and_then(|n| n.parse::<EdgeName>().ok()) {
                         geometry.edges.push((name, curve));
@@ -2160,7 +2274,8 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             Err(e) => return Err(format!("the edges of {body}: {e}")),
         }
         match self.kernel().face_geometries(shape) {
-            Ok(faces) => {
+            Ok(mut faces) => {
+                recognise_listed_faces(self.kernel(), shape, &mut faces);
                 for (names, surface) in faces {
                     let names: Vec<FaceName> = names
                         .iter()
@@ -2274,13 +2389,19 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
 
     fn body_in_view(&self, view: &ViewAt<'_>, s: &Shown) -> Result<Arc<BodyInView>, String> {
         let placed = view.placed;
+        // Alone, left whole where the view leaves it whole (mitcad#3135).
+        let mut spec = placed.spec.clone();
+        spec.uncut = match view.shown.iter().position(|o| o == s) {
+            Some(i) if placed.spec.uncut.contains(&i) => vec![0],
+            _ => Vec::new(),
+        };
         // A Flat Pattern's blank by what it is made of (mitcad#2280).
         let version = self.shown_version(s);
         let mut fp = Fingerprint::new("drawing-body-in-view-v1");
         fp.u128(super::drawings::view_key(
             "drawing-body-in-view-v1",
             &[(s.body, version, s.transform)],
-            &placed.spec,
+            &spec,
         ));
         fp.option(view.circle, |fp, (center, radius)| {
             fp.f64(center[0]).f64(center[1]).f64(radius);
@@ -2296,7 +2417,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         if let Some(own) = self.drawing_cache().body_view(key) {
             return Ok(own);
         }
-        let projection = self.project_now(std::slice::from_ref(s), &placed.spec)?;
+        let projection = self.project_now(std::slice::from_ref(s), &spec)?;
         let inside = match view.circle {
             Some((center, radius)) => clip::inside_circle(&projection, center, radius),
             None => projection,
@@ -2486,6 +2607,9 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             }
             _ => (kind, c.along),
         };
+        // Measured on these picks below, not through `measured`
+        // (mitcad#3178).
+        angle_on_straight_edges(self, &view, kind, &picks).map_err(ApiError)?;
         let frame = view.frame();
         let mut template = ViewAnnotation::new(first, kind, Vec::new());
         template.height = c.height;
@@ -2539,6 +2663,14 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     return Err(ApiError(
                         "a hole table lists the holes its view sees end on: this view looks \
                          at the model from an angle"
+                            .to_owned(),
+                    ));
+                }
+                // The bends of a Flat Pattern (mitcad#3124).
+                if kind == AnnotationType::BendTable && !view.shown.iter().any(|s| s.flat) {
+                    return Err(ApiError(
+                        "a bend table lists the bends of a Flat Pattern: this view shows no \
+                         Flat Pattern; pick a view of a sheet's Flat Pattern"
                             .to_owned(),
                     ));
                 }
@@ -2699,15 +2831,23 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     "only an annotation on a view is hidden or shown again".to_owned(),
                 ));
             }
+            if c.color.is_some() {
+                return Err(ApiError(
+                    "only a dimension, a hole callout, a center mark or a centerline has a \
+                     color of its own"
+                        .to_owned(),
+                ));
+            }
             return self.edit_sketch_item(old, &c, si, view);
         }
         let (si, view_id) = old
             .find_annotation(id)
             .ok_or_else(|| ApiError(format!("{} has no annotation {id}", old.name)))?;
-        // Hidden or shown again, nothing else (mitcad#2620): its view is
-        // not worked out, so that one that cannot be drawn hides too.
-        if let (Some(hidden), Some(view_id)) = (c.hidden, view_id)
-            && c.only_hidden()
+        // Hidden or shown again, or its color set (mitcad#2620,
+        // mitcad#3188), nothing else: its view is not worked out, so that
+        // one that cannot be drawn hides and takes a color too.
+        if let Some(view_id) = view_id
+            && c.only_appearance()
         {
             let mut changed = old.clone();
             let annotation = changed.sheets[si]
@@ -2717,9 +2857,21 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 .flat_map(|v| v.annotations.iter_mut())
                 .find(|a| a.id == id)
                 .expect("found above");
-            annotation.hidden = hidden;
-            let verb = if hidden { "Hide" } else { "Show" };
-            let label = format!("{verb} {} {id} of {}", noun(annotation.kind), old.name);
+            if let Some(color) = c.color {
+                annotation.color = color;
+                // Its check refuses one on what takes none.
+                annotation.check().map_err(ApiError)?;
+            }
+            if let Some(hidden) = c.hidden {
+                annotation.hidden = hidden;
+            }
+            let label = match c.hidden {
+                Some(hidden) => {
+                    let verb = if hidden { "Hide" } else { "Show" };
+                    format!("{verb} {} {id} of {}", noun(annotation.kind), old.name)
+                }
+                None => format!("Color {} {id} of {}", noun(annotation.kind), old.name),
+            };
             self.set_drawing(old.uid, label, changed)?;
             return Ok(json!({"drawing": old.uid, "annotation": id}));
         }
@@ -2741,7 +2893,8 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             && c.height.is_none()
             && c.table.is_none()
             && c.terminator.is_none()
-            && c.hidden.is_none();
+            && c.hidden.is_none()
+            && c.color.is_none();
         let Some(view_id) = view_id else {
             // A text note.
             let note = changed.sheets[si]
@@ -2766,6 +2919,13 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             {
                 return Err(ApiError(
                     "a text note has a text, a place and a height only".to_owned(),
+                ));
+            }
+            if c.color.is_some() {
+                return Err(ApiError(
+                    "only a dimension, a hole callout, a center mark or a centerline has a \
+                     color of its own"
+                        .to_owned(),
                 ));
             }
             if let Some(text) = &c.text {
@@ -2817,6 +2977,11 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         // Hidden or shown again with other changes (mitcad#2620).
         if let Some(hidden) = c.hidden {
             annotation.hidden = hidden;
+        }
+        // Its own color with other changes (mitcad#3188); its check refuses
+        // one on what takes none.
+        if let Some(color) = c.color {
+            annotation.color = color;
         }
         if let Some(inputs) = &c.picks {
             let (picks, clicked) = self.picks_of(&view, inputs, kind.wants())?;
@@ -2910,10 +3075,18 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         {
             return Err(ApiError(why));
         }
-        if c.slide.is_some() && !matches!(kind, AnnotationType::Datum | AnnotationType::Frame) {
+        if c.slide.is_some()
+            && !matches!(
+                kind,
+                AnnotationType::Datum
+                    | AnnotationType::Frame
+                    | AnnotationType::Note
+                    | AnnotationType::Balloon
+            )
+        {
             return Err(ApiError(format!(
-                "a {} has no tip to slide along its edge: a datum label's triangle and a \
-                 feature control frame's arrow slide",
+                "a {} has no tip to slide along its edge: a datum label's triangle, a \
+                 feature control frame's arrow and a note's or a balloon's arrow slide",
                 noun(kind)
             )));
         }
@@ -2948,7 +3121,19 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                     .first()
                     .and_then(|p| self.slid_on_face(&view, p, d));
                 match on_face {
-                    Some(on) => annotation.picks[0].on_face = Some(on),
+                    Some(on) => {
+                        // A note's text and a balloon's circle stay where
+                        // they are (mitcad#3186).
+                        let label = annotate::kept_label(annotation, &seen, &frame);
+                        annotation.picks[0].on_face = Some(on);
+                        if let Some(label) = label {
+                            let moved = self
+                                .resolve_found(&view, &annotation.picks[0])
+                                .map(|f| shown_seen(points, &f))
+                                .map_err(|e| ApiError(format!("annotation {id} is broken: {e}")))?;
+                            annotate::keep_label(annotation, &[moved], &frame, label);
+                        }
+                    }
                     None => annotate::slid(annotation, &seen, &frame, d),
                 }
             }
@@ -3073,124 +3258,159 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         };
         let map = &view.placed.map;
         let scale = map.scale;
-        let seen = found.found.seen;
-        // A line's, a circle's or an arc's mark with the pen of the lines
-        // it lies on (mitcad#1618): the application draws it as wide.
-        let marked = |mut item: Value, along: Seen| {
-            if let Some(pen) = marked_pen(view.placed, along) {
-                item["pen"] = json!(pen.name());
-            }
-            item
-        };
-        let (what, items) = match seen {
-            Seen::Point(p) => ("point", vec![json!({"point": map.at(p)})]),
-            Seen::Line(a, b) => (
-                "line",
-                vec![marked(json!({"line": [map.at(a), map.at(b)]}), seen)],
-            ),
-            Seen::Circle {
-                center,
-                radius,
-                end_on: true,
-                arc,
-                ..
-            } => (
-                "circle",
-                vec![
-                    marked(
-                        match arc {
-                            Some((start, end)) => json!({"arc": {"center": map.at(center),
-                                "radius": radius * scale, "start": start, "end": end}}),
-                            None => json!({"circle": {"center": map.at(center),
-                                "radius": radius * scale}}),
-                        },
-                        seen,
-                    ),
-                    // Its centre, which a click there picks (mitcad#1272).
-                    json!({"point": map.at(center)}),
-                ],
-            ),
-            Seen::Circle {
-                center,
-                radius,
-                across,
-                arc,
-                ..
-            } => {
-                let (low, high) = arc.unwrap_or((-radius, radius));
-                let a = [center[0] + across[0] * low, center[1] + across[1] * low];
-                let b = [center[0] + across[0] * high, center[1] + across[1] * high];
-                (
+        // The answer for one pick: the click's, and each choice of a held
+        // press (mitcad#3190).
+        let answer_of = |found: &Candidate| -> Value {
+            let seen = found.found.seen;
+            // A line's, a circle's or an arc's mark with the pen of the lines
+            // it lies on (mitcad#1618): the application draws it as wide.
+            let marked = |mut item: Value, along: Seen| {
+                if let Some(pen) = marked_pen(view.placed, along) {
+                    item["pen"] = json!(pen.name());
+                }
+                item
+            };
+            let (what, items) = match seen {
+                Seen::Point(p) => ("point", vec![json!({"point": map.at(p)})]),
+                Seen::Line(a, b) => (
+                    "line",
+                    vec![marked(json!({"line": [map.at(a), map.at(b)]}), seen)],
+                ),
+                Seen::Circle {
+                    center,
+                    radius,
+                    end_on: true,
+                    arc,
+                    ..
+                } => (
                     "circle",
-                    vec![marked(
-                        json!({"line": [map.at(a), map.at(b)]}),
-                        Seen::Line(a, b),
-                    )],
-                )
-            }
-            Seen::Axis { a, b, radius } => {
-                let d = [b[0] - a[0], b[1] - a[1]];
-                let length = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-12);
-                let n = [-d[1] / length * radius, d[0] / length * radius];
-                let edge = |s: f64| {
-                    let from = [a[0] + s * n[0], a[1] + s * n[1]];
-                    let to = [b[0] + s * n[0], b[1] + s * n[1]];
-                    marked(
-                        json!({"line": [map.at(from), map.at(to)]}),
-                        Seen::Line(from, to),
+                    vec![
+                        marked(
+                            match arc {
+                                Some((start, end)) => json!({"arc": {"center": map.at(center),
+                                "radius": radius * scale, "start": start, "end": end}}),
+                                None => json!({"circle": {"center": map.at(center),
+                                "radius": radius * scale}}),
+                            },
+                            seen,
+                        ),
+                        // Its centre, which a click there picks (mitcad#1272).
+                        json!({"point": map.at(center)}),
+                    ],
+                ),
+                Seen::Circle {
+                    center,
+                    radius,
+                    across,
+                    arc,
+                    ..
+                } => {
+                    let (low, high) = arc.unwrap_or((-radius, radius));
+                    let a = [center[0] + across[0] * low, center[1] + across[1] * low];
+                    let b = [center[0] + across[0] * high, center[1] + across[1] * high];
+                    (
+                        "circle",
+                        vec![marked(
+                            json!({"line": [map.at(a), map.at(b)]}),
+                            Seen::Line(a, b),
+                        )],
                     )
-                };
-                ("axis", vec![edge(1.0), edge(-1.0)])
+                }
+                Seen::Axis { a, b, radius } => {
+                    let d = [b[0] - a[0], b[1] - a[1]];
+                    let length = (d[0] * d[0] + d[1] * d[1]).sqrt().max(1e-12);
+                    let n = [-d[1] / length * radius, d[0] / length * radius];
+                    let edge = |s: f64| {
+                        let from = [a[0] + s * n[0], a[1] + s * n[1]];
+                        let to = [b[0] + s * n[0], b[1] + s * n[1]];
+                        marked(
+                            json!({"line": [map.at(from), map.at(to)]}),
+                            Seen::Line(from, to),
+                        )
+                    };
+                    ("axis", vec![edge(1.0), edge(-1.0)])
+                }
+            };
+            // A point on a planar face seen face on (mitcad#1296): the face.
+            let what = if found.pick.on_face.is_some() {
+                "face"
+            } else {
+                what
+            };
+            let mut answer = json!({
+                "view": id,
+                "pick": found.pick,
+                "seen": what,
+                "at": map.at(seen.point()),
+                "items": items,
+            });
+            // For a dimension whose picks choose its type (no type or want
+            // asked): whether this pick makes one alone (mitcad#1361), else
+            // what a second pick is wanted for.
+            if query.want.is_none() && query.kind.is_none() {
+                let alone =
+                    self.chosen_dimension(&view, vec![found.pick.clone()], vec![found.found], None);
+                answer["alone"] = json!(alone.is_ok());
+                if let Err(why) = alone {
+                    answer["next"] = json!(why);
+                }
             }
+            // The picked body as the view draws it (mitcad#1691): its visible
+            // lines, so that the hover shows which of bodies that touch a
+            // corner or an edge is on.
+            if query.outline {
+                answer["outline"] = body_outline(&view, &found.pick);
+            }
+            // A centre pattern's circle picked as a circle (mitcad#1693).
+            if matches!(found.pick.drawn, Some(Drawn::PatternCircle { .. })) {
+                answer["pattern_circle"] = json!(true);
+            }
+            // A centre picked on its centre mark's line (mitcad#1338), or the
+            // line itself picked (mitcad#1693: a centre mark's, a centre
+            // pattern's radial line, a centreline): the line shown with it.
+            if let Some([a, b]) = found.line {
+                answer["center_line"] = json!(true);
+                if let Some(items) = answer["items"].as_array_mut() {
+                    // A centre mark's lines are narrow (chain or thin, one
+                    // width), a round face's axis too where it is drawn.
+                    let pen = marked_pen(view.placed, Seen::Line(a, b)).unwrap_or(Pen::Chain);
+                    items.insert(
+                        0,
+                        json!({"line": [map.at(a), map.at(b)], "pen": pen.name()}),
+                    );
+                }
+            }
+            answer
         };
-        // A point on a planar face seen face on (mitcad#1296): the face.
-        let what = if found.pick.on_face.is_some() {
-            "face"
-        } else {
-            what
-        };
-        let mut answer = json!({
-            "view": id,
-            "pick": found.pick,
-            "seen": what,
-            "at": map.at(seen.point()),
-            "items": items,
-        });
-        // For a dimension whose picks choose its type (no type or want
-        // asked): whether this pick makes one alone (mitcad#1361), else
-        // what a second pick is wanted for.
-        if query.want.is_none() && query.kind.is_none() {
-            let alone =
-                self.chosen_dimension(&view, vec![found.pick.clone()], vec![found.found], None);
-            answer["alone"] = json!(alone.is_ok());
-            if let Err(why) = alone {
-                answer["next"] = json!(why);
+        let mut answer = answer_of(&found);
+        // A press held still (mitcad#3190): every distinct reference within
+        // reach the click could take, its own pick first, each answered as
+        // the click's is and named by its body as the view shows it.
+        if query.choices {
+            let mut listed = vec![found.clone()];
+            for c in self.pick_choices(&view, query.at, want, query.from) {
+                if listed.len() >= MAX_CHOICES {
+                    break;
+                }
+                if !listed.iter().any(|o| same_choice(o, &c, CHOICE_SAME)) {
+                    listed.push(c);
+                }
             }
-        }
-        // The picked body as the view draws it (mitcad#1691): its visible
-        // lines, so that the hover shows which of bodies that touch a
-        // corner or an edge is on.
-        if query.outline {
-            answer["outline"] = body_outline(&view, &found.pick);
-        }
-        // A centre pattern's circle picked as a circle (mitcad#1693).
-        if matches!(found.pick.drawn, Some(Drawn::PatternCircle { .. })) {
-            answer["pattern_circle"] = json!(true);
-        }
-        // A centre picked on its centre mark's line (mitcad#1338), or the
-        // line itself picked (mitcad#1693: a centre mark's, a centre
-        // pattern's radial line, a centreline): the line shown with it.
-        if let Some([a, b]) = found.line {
-            answer["center_line"] = json!(true);
-            if let Some(items) = answer["items"].as_array_mut() {
-                // A centre mark's lines are narrow (chain or thin, one
-                // width), a round face's axis too where it is drawn.
-                let pen = marked_pen(view.placed, Seen::Line(a, b)).unwrap_or(Pen::Chain);
-                items.insert(
-                    0,
-                    json!({"line": [map.at(a), map.at(b)], "pen": pen.name()}),
-                );
-            }
+            let choices: Vec<Value> = listed
+                .iter()
+                .map(|c| {
+                    let mut choice = answer_of(c);
+                    if let Some(shown) = view
+                        .shown
+                        .iter()
+                        .find(|s| s.body == c.pick.body && s.path.as_slice() == c.pick.path())
+                    {
+                        choice["name"] = json!(shown.name);
+                    }
+                    choice
+                })
+                .collect();
+            answer["choices"] = Value::Array(choices);
         }
         Ok(answer)
     }
@@ -3413,6 +3633,31 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 let laid = match &drawn {
                     Err(e) => Err(e.clone()),
                     Ok(v) => match annotation.kind {
+                        // The bends of the view's Flat Pattern in their
+                        // order (mitcad#3124).
+                        AnnotationType::BendTable => {
+                            self.bend_table_data(annotation, v, units).map(|data| {
+                                bend_table_entry(&mut entry, annotation, &data);
+                                let label = if data.rows.is_empty() {
+                                    "no bends".to_owned()
+                                } else {
+                                    data.rows
+                                        .iter()
+                                        .map(|r| r.join(" "))
+                                        .collect::<Vec<_>>()
+                                        .join("; ")
+                                };
+                                let place = annotation.table.as_ref().map_or([0.0; 2], |t| t.place);
+                                let laid = lay_out_table(
+                                    annotation.id,
+                                    "bend-table",
+                                    &data,
+                                    place,
+                                    defaults.text(annotation.height) / DIMENSION_TEXT,
+                                );
+                                (laid, None, label, None)
+                            })
+                        }
                         AnnotationType::HoleTable => {
                             let threads = threads.get_or_insert_with(|| {
                                 super::drawing::threads_of(&self.threads_json())
@@ -3765,6 +4010,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
         view: &ViewAt<'_>,
         annotation: &ViewAnnotation,
     ) -> Result<Vec<Seen>, String> {
+        angle_on_straight_edges(self, view, annotation.kind, &annotation.picks)?;
         let points = view.true_distance(annotation.kind, annotation.along, &annotation.picks);
         annotation
             .picks
@@ -4215,6 +4461,27 @@ trait DrawingAnnotationsLocal<K: Kernel> {
         want: Want,
         from: Option<P2>,
     ) -> Option<Candidate>;
+
+    /// What a click for `want` chooses among: [`Self::candidates`], with
+    /// the extreme points of curves where a point may be picked
+    /// (mitcad#1909) and straight edges' middles for a snap (mitcad#1272).
+    fn pickable(&self, view: &ViewAt<'_>, want: Want, from: Option<P2>) -> Vec<Candidate>;
+
+    /// The pick list of a press held still at a sheet point (mitcad#3190):
+    /// every pick `want` takes within the click's reach there (a point
+    /// within 2 mm of paper, an edge, a circle or a face within 3 mm; a
+    /// round's centre for a point; the centre lines and centre pattern
+    /// circles the view draws where the click finds them), where the view
+    /// shows it, nearest first, then those drawn as visible lines, then
+    /// those nearest the eye; one of each set the view sees as one
+    /// ([`same_choice`]), at most [`MAX_CHOICES`].
+    fn pick_choices(
+        &self,
+        view: &ViewAt<'_>,
+        at: P2,
+        want: Want,
+        from: Option<P2>,
+    ) -> Vec<Candidate>;
 
     /// The extreme points a click may pick (mitcad#1909) of what the view
     /// sees: of its silhouettes along the view's x and y (and from `from`,
@@ -4673,36 +4940,17 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             PICK_TIE / map.scale
         };
         let eye = view.placed.spec.toward_eye;
-        let (mut candidates, outlines) = self.candidates_and_outlines(view);
-        // The extreme points of curves are points too (mitcad#1909).
-        if matches!(want, Want::Any | Want::Dimension | Want::Point | Want::Snap) {
-            let from = from.map(|f| map.view_point(f));
-            let extremes = self.extreme_candidates(view, &candidates, &outlines, from);
-            candidates.extend(extremes);
-        }
-        if want == Want::Snap {
-            // A line or an arc drawn outside the model snaps to straight
-            // edges' middles too (mitcad#1272).
-            let middles: Vec<Candidate> = candidates
-                .iter()
-                .filter(|c| whole(&c.pick) && matches!(c.found.seen, Seen::Line(..)))
-                .map(|c| {
-                    let mut middle = c.clone();
-                    middle.pick.point = Some(PickPoint::Center);
-                    middle.found.seen = Seen::Point(c.found.seen.point());
-                    middle
-                })
-                .collect();
-            candidates.extend(middles);
-        }
+        let candidates = self.pickable(view, want, from);
+        // Within reach first, so that a costlier test (a free-form edge's,
+        // mitcad#3178) runs on the few within reach.
         let nearest = |keep: &dyn Fn(&Candidate) -> bool, within: f64| {
             let mut found: Vec<(f64, &Candidate)> = candidates
                 .iter()
-                .filter(|c| keep(c))
                 .filter_map(|c| {
                     let d = c.found.seen.distance(q);
                     (d <= within && view.sees(c.found.seen.nearest(q))).then_some((d, c))
                 })
+                .filter(|(_, c)| keep(c))
                 .collect();
             let best = found.iter().map(|(d, _)| *d).fold(f64::INFINITY, f64::min);
             found.retain(|(d, _)| *d <= best + tie);
@@ -4721,7 +4969,12 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 .map(|(.., c)| c.clone())
         };
         let is_point = |c: &Candidate| !whole(&c.pick);
-        let is_line = |c: &Candidate| whole(&c.pick) && matches!(c.found.seen, Seen::Line(..));
+        // A free-form edge's chord is no straight edge (mitcad#3178).
+        let is_line = |c: &Candidate| {
+            whole(&c.pick)
+                && matches!(c.found.seen, Seen::Line(..))
+                && !free_form(self, view, &c.pick)
+        };
         let is_round = |c: &Candidate| {
             whole(&c.pick) && matches!(c.found.seen, Seen::Circle { .. } | Seen::Axis { .. })
         };
@@ -4910,6 +5163,141 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 reach,
             ),
         }
+    }
+
+    fn pickable(&self, view: &ViewAt<'_>, want: Want, from: Option<P2>) -> Vec<Candidate> {
+        let map = &view.placed.map;
+        let (mut candidates, outlines) = self.candidates_and_outlines(view);
+        // The extreme points of curves are points too (mitcad#1909).
+        if matches!(want, Want::Any | Want::Dimension | Want::Point | Want::Snap) {
+            let from = from.map(|f| map.view_point(f));
+            let extremes = self.extreme_candidates(view, &candidates, &outlines, from);
+            candidates.extend(extremes);
+        }
+        if want == Want::Snap {
+            // A line or an arc drawn outside the model snaps to straight
+            // edges' middles too (mitcad#1272).
+            let middles: Vec<Candidate> = candidates
+                .iter()
+                .filter(|c| whole(&c.pick) && matches!(c.found.seen, Seen::Line(..)))
+                .map(|c| {
+                    let mut middle = c.clone();
+                    middle.pick.point = Some(PickPoint::Center);
+                    middle.found.seen = Seen::Point(c.found.seen.point());
+                    middle
+                })
+                .collect();
+            candidates.extend(middles);
+        }
+        candidates
+    }
+
+    fn pick_choices(
+        &self,
+        view: &ViewAt<'_>,
+        at: P2,
+        want: Want,
+        from: Option<P2>,
+    ) -> Vec<Candidate> {
+        let map = &view.placed.map;
+        let q = map.view_point(at);
+        let reach = annotate::PICK_REACH / map.scale;
+        let point_reach = annotate::POINT_REACH / map.scale;
+        let tie = PICK_TIE / map.scale;
+        let eye = view.placed.spec.toward_eye;
+        let candidates = self.pickable(view, want, from);
+        let is_line = |c: &Candidate| whole(&c.pick) && matches!(c.found.seen, Seen::Line(..));
+        let is_round = |c: &Candidate| {
+            whole(&c.pick) && matches!(c.found.seen, Seen::Circle { .. } | Seen::Axis { .. })
+        };
+        // How far from the press a pick of what is wanted is taken, as a
+        // click takes it; none: not wanted.
+        let within = |c: &Candidate| -> Option<f64> {
+            match want {
+                Want::Any | Want::Dimension | Want::Datum => {
+                    Some(if whole(&c.pick) { reach } else { point_reach })
+                }
+                Want::Round | Want::Circle => is_round(c).then_some(reach),
+                Want::Straight | Want::Line => is_line(c).then_some(reach),
+                Want::Point | Want::Snap => (!whole(&c.pick)).then_some(point_reach.max(reach)),
+                Want::Edge => (whole(&c.pick) && c.pick.edge.is_some()).then_some(reach),
+            }
+        };
+        // Each with how far it is, whether it lies on a visible line there
+        // and how near the eye.
+        let mut found: Vec<(f64, bool, f64, Candidate)> = Vec::new();
+        let mut take = |c: Candidate, distance: f64, foot: P2| {
+            if view.sees(foot) {
+                let visible = view.on_visible(foot);
+                let depth = mitcad_vec3::dot(c.found.at, eye);
+                found.push((distance, visible, depth, c));
+            }
+        };
+        for c in &candidates {
+            let Some(limit) = within(c) else {
+                continue;
+            };
+            let distance = c.found.seen.distance(q);
+            // A free-form edge's chord is no straight edge (mitcad#3178),
+            // as for the click; tested within reach only, being costlier.
+            if distance <= limit
+                && !(matches!(want, Want::Straight | Want::Line) && free_form(self, view, &c.pick))
+            {
+                take(c.clone(), distance, c.found.seen.nearest(q));
+            }
+        }
+        // A point's click on a circle's rim or a round face takes its
+        // centre.
+        if want == Want::Point {
+            for c in candidates.iter().filter(|c| is_round(c)) {
+                let distance = c.found.seen.distance(q);
+                if distance <= reach {
+                    let mut centre = c.clone();
+                    centre.pick.point = Some(PickPoint::Center);
+                    centre.found.seen = Seen::Point(c.found.seen.point());
+                    take(centre, distance, c.found.seen.nearest(q));
+                }
+            }
+        }
+        // The centre lines and centre pattern circles the view draws
+        // (mitcad#1693), for what takes them.
+        let drawn = match want {
+            Want::Dimension | Want::Round => Some(true),
+            Want::Straight => Some(false),
+            _ => None,
+        };
+        if let Some(circles) = drawn {
+            for c in self.drawn_candidates(view, &candidates, circles) {
+                let distance = drawn_distance(&c, q);
+                let foot = match c.line {
+                    Some([a, b]) => Seen::Line(a, b).nearest(q),
+                    None => c.found.seen.nearest(q),
+                };
+                if distance <= reach {
+                    take(c, distance, foot);
+                }
+            }
+        }
+        // Nearest first (those as near as the click's tie are as near),
+        // then on a visible line, then nearest the eye.
+        let bucket = |d: f64| (d / tie).floor();
+        found.sort_by(|a, b| {
+            bucket(a.0)
+                .total_cmp(&bucket(b.0))
+                .then(b.1.cmp(&a.1))
+                .then(b.2.total_cmp(&a.2))
+                .then(a.0.total_cmp(&b.0))
+        });
+        let mut out: Vec<Candidate> = Vec::new();
+        for (.., c) in found {
+            if out.len() >= MAX_CHOICES {
+                break;
+            }
+            if !out.iter().any(|o| same_choice(o, &c, CHOICE_SAME)) {
+                out.push(c);
+            }
+        }
+        out
     }
 
     fn extreme_candidates(
@@ -5590,7 +5978,10 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                 }
             }
             2 => {
-                let lines = kept.iter().all(|p| p.point.is_none());
+                // A free-form edge's chord makes no angle (mitcad#3178).
+                let lines = kept
+                    .iter()
+                    .all(|p| p.point.is_none() && !free_form(self, view, p));
                 let crossing = match (seen[0].seen, seen[1].seen) {
                     (Seen::Line(a1, b1), Seen::Line(a2, b2)) => {
                         let d1 = [b1[0] - a1[0], b1[1] - a1[1]];
@@ -6607,6 +6998,24 @@ fn sketch_item(
 /// A table's entry in the `drawing` query: the columns it shows, those it
 /// can show (its type's own, and a parts list's property columns) with
 /// their headers, and how many rows it has.
+/// A bend table's entry in the `drawing` query (mitcad#3124): as a hole
+/// table's, with its rows' cells, which the bends' numbers order.
+fn bend_table_entry(entry: &mut Value, annotation: &ViewAnnotation, data: &TableData) {
+    let Some(table) = &annotation.table else {
+        return;
+    };
+    entry["columns"] = json!(table.shown_bend_columns());
+    entry["available"] = json!(
+        BEND_COLUMNS
+            .iter()
+            .map(|c| json!({"column": c, "header": header(c)}))
+            .collect::<Vec<_>>()
+    );
+    entry["sort"] = json!(table.bend_sort_column());
+    entry["rows"] = json!(data.rows.len());
+    entry["cells"] = json!(data.rows);
+}
+
 fn table_entry(entry: &mut Value, annotation: &ViewAnnotation, holes: bool, rows: usize) {
     let Some(table) = &annotation.table else {
         return;
@@ -6712,6 +7121,25 @@ fn sheet_word_units<K: Kernel>(
 /// measures there (none for what measures nothing): on a pictorial view,
 /// or on a view along no axis, an aligned dimension's value is the true
 /// distance of its picks. Why not, when a pick is gone.
+/// Why an angle cannot be measured on its picks, if it cannot: an angle
+/// is between straight edges, and a free-form edge's chord is none
+/// (mitcad#3178).
+fn angle_on_straight_edges<K: Kernel>(
+    doc: &Document<K>,
+    view: &ViewAt<'_>,
+    kind: AnnotationType,
+    picks: &[ViewPick],
+) -> Result<(), String> {
+    if kind == AnnotationType::Angle && picks.iter().any(|p| free_form(doc, view, p)) {
+        return Err(
+            "an angle is between two straight edges: a curved edge has no straight line to \
+             measure it on"
+                .to_owned(),
+        );
+    }
+    Ok(())
+}
+
 fn measured<K: Kernel>(
     doc: &Document<K>,
     annotation: &ViewAnnotation,
@@ -6722,6 +7150,7 @@ fn measured<K: Kernel>(
         .iter()
         .map(|p| doc.resolve_found(view, p))
         .collect::<Result<_, _>>()?;
+    angle_on_straight_edges(doc, view, annotation.kind, &annotation.picks)?;
     let points = view.true_distance(annotation.kind, annotation.along, &annotation.picks);
     let seen: Vec<Seen> = found.iter().map(|f| shown_seen(points, f)).collect();
     let mut value = annotate::measure(annotation, &seen)?;

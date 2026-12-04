@@ -53,6 +53,12 @@ void MainWindow::setUpSelectionScope() {
               qDebug().noquote() << QStringLiteral("Idle hover: %1")
                                         .arg(item.isValid() ? item.logDescription() : QStringLiteral("nothing"));
             }
+            // Create Sketch's plane pick (mitcad#3231): the plane or face a
+            // click would take, nothing behind a face it refuses.
+            if (m_mode == Mode::PickPlane) {
+              qDebug().noquote() << QStringLiteral("Create Sketch hover: %1")
+                                        .arg(item.isValid() ? item.logDescription() : QStringLiteral("nothing"));
+            }
             return;
           }
           qDebug().noquote() << QStringLiteral("Sketch hover: %1")
@@ -322,9 +328,12 @@ void MainWindow::logSketchPickPlaces() {
 void MainWindow::applySelectionLook() {
   // The widths and OCCT's own selection; the highlights shown drawn again.
   m_viewer->setSelectionLook(savedSelectionLook());
-  // The selection outside a command in the new colour (a command's
-  // highlights keep the command's colours).
+  // The selection and the hover outside a command in their new colours
+  // (Preferences › Display › Hover color, mitcad#3270; a command's
+  // highlights and its inputs' hover keep the command's colours, and the
+  // hover's colour comes back when it ends, updateIdleView).
   if (m_mode != Mode::Command) {
+    m_viewer->setHoverColor(hoverColor());
     updateIdleHighlights();
   }
   // Sketch mode's selection, painted over the view.

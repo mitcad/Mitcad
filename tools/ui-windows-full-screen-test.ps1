@@ -3,12 +3,15 @@
 # check-all sources: app/framework/CommandRegistry.hpp app/framework/Command.hpp
 # check-all sources: app/resources/layout/default.json app/framework/TestDriverDocumentWindows.cpp
 # check-all sources: tools/ui-scripts/full-screen.mitcad-ui tools/ui-scripts/full-screen-custom-key.mitcad-ui
+# check-all sources: app/platform/WindowsFrame.hpp app/platform/windows/WindowsFrame.cpp
 # View > Full Screen (mitcad#3100, GitHub mitcad/Mitcad#937) on Windows, in
 # the Floating and the Docked layout, each with two starts running the shared
 # input scripts as tools/ui-full-screen-test.sh runs them on Linux:
 #   1. full-screen, a fresh profile: F11 and View > Full Screen enter and
 #      leave full screen from a normal window (back at its place and size)
-#      and from a maximized one (maximized again); the check mark follows a
+#      and from a maximized one (maximized again, as the system has it:
+#      session 0 does not maximize the window, which comes back normal
+#      there; capture-window-state); the check mark follows a
 #      full screen set on the window itself; a command's panel stays usable
 #      through the change.
 #   2. full-screen-custom-key, F11 saved as Toolbar Panel's own key: it stays

@@ -505,6 +505,10 @@ void ReportCenter::cloudAccountChanged() {
   if (cloudOn()) {
     checkNotices();
   }
+  // An open Send Feedback form follows the account with its draft kept
+  // (mitcad#3295). Once the controller is done: a sign-in that turns the
+  // cloud on tells the account before it records the cloud as on.
+  QTimer::singleShot(0, this, [this] { refreshFeedbackForm(); });
 }
 
 void ReportCenter::checkNotices() {

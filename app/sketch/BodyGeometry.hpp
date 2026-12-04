@@ -7,8 +7,9 @@
 // what the Dimension and constraint tools pick (mitcad#1782) and the drawing
 // tools snap to (mitcad#1967). With them come the edges and vertices out of the plane
 // (mitcad#866), as the curves and points they project to along its normal,
-// with where they are above or below it: the Dimension tool picks them where
-// the view shows them; the others take the ones in the plane only. Nothing is
+// with where they are above or below it: the Dimension tool and Collinear
+// (mitcad#3237) pick them where the view shows them; the others take the
+// ones in the plane only. Nothing is
 // projected while a tool picks or snaps; the dimension, constraint or point
 // made from one projects it then (linked, SketchOp::projectBody), or takes the
 // entities of an existing projection of the same source that still match it.

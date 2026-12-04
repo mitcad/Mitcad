@@ -5,10 +5,13 @@
 //! conditions at the first and the last section and the operations of an
 //! extrusion. End conditions and rails need an open, smooth loft; with a
 //! centre line, end conditions fail as unsupported. A surface loft is the
-//! side faces only, a sheet body of its own.
+//! side faces only, a sheet body of its own. Two sketch profiles of one
+//! hole each make a hollow loft (mitcad#3207): the opening through it the
+//! holes lofted, free ends, no rails or center line.
 
 use serde::{Deserialize, Serialize};
 
+use super::curve_loop::{self, ProfileCurves};
 use super::extrude::ProfileRef;
 use super::extrude::{
     Operation, apply_operation, check_participants, participant_bodies, profile_regions,
@@ -40,7 +43,8 @@ use crate::sweeps::SweepOrientation;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LoftSectionDef {
-    /// A region of a sketch (without holes).
+    /// A region of a sketch; one with a hole only in a hollow loft
+    /// (mitcad#3207): two such regions, one hole in each.
     Profile {
         sketch: FeatureUid,
         region: RegionKey,
@@ -76,6 +80,10 @@ pub enum LoftSectionDef {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         openings: Vec<OpeningEdgesRef>,
     },
+    /// The area a closed profile of sketch curves of one sketch or several
+    /// bounds (mitcad#3212, `curve_loop.rs`): a section as a `Profile`
+    /// is, one loop without holes.
+    ProfileCurves { entries: Vec<ProfileCurves> },
 }
 
 impl LoftSectionDef {
@@ -91,7 +99,7 @@ impl LoftSectionDef {
 
     fn kind(&self) -> &'static str {
         match self {
-            Self::Profile { .. } => "profile",
+            Self::Profile { .. } | Self::ProfileCurves { .. } => "profile",
             Self::Face { .. } => "face",
             Self::Point { .. } => "point",
             Self::Curves { .. } => "curves",
@@ -259,7 +267,9 @@ impl<P> EndCondition<P> {
             Self::Free => true,
             Self::Direction { .. } => matches!(
                 section,
-                LoftSectionDef::Profile { .. } | LoftSectionDef::Curves { .. }
+                LoftSectionDef::Profile { .. }
+                    | LoftSectionDef::Curves { .. }
+                    | LoftSectionDef::ProfileCurves { .. }
             ),
             Self::Tangent { .. } | Self::Smooth { .. } => {
                 matches!(section, LoftSectionDef::Face { .. })
@@ -525,6 +535,10 @@ impl FeatureInfo for LoftDef {
                         &None,
                     );
                 }
+                // A profile of curves (mitcad#3212).
+                LoftSectionDef::ProfileCurves { entries } => {
+                    curve_loop::add_references(entries, &mut references);
+                }
             }
         }
         for path in self.centerline.iter().chain(&self.rails) {
@@ -610,6 +624,10 @@ impl FeatureInfo for LoftDef {
                     openings,
                 } => {
                     sheet_edges::check_chain(ctx, *body, edges, openings, &None).map_err(at)?;
+                }
+                // A profile of curves (mitcad#3212).
+                LoftSectionDef::ProfileCurves { entries } => {
+                    curve_loop::check_profile_curves(ctx, entries).map_err(at)?;
                 }
             }
         }
@@ -755,14 +773,9 @@ impl<K: Kernel> Evaluate<K> for LoftDef {
                             vec![place],
                         );
                     }
-                    let region = regions.remove(0);
-                    if region.loops.len() > 1 {
-                        return Err(at(format!(
-                            "{UNSUPPORTED}a loft section with holes ({region})",
-                            region = region.key
-                        )));
-                    }
-                    Found::Region(output.frame, region)
+                    // A region with holes makes a hollow loft (mitcad#3207),
+                    // checked below once every section is found.
+                    Found::Region(output.frame, regions.remove(0))
                 }
                 LoftSectionDef::Face { body, face } => {
                     let shape = ctx.surface_body(*body).map_err(at)?;
@@ -779,11 +792,24 @@ impl<K: Kernel> Evaluate<K> for LoftDef {
                     Found::Face(shape, face)
                 }
                 LoftSectionDef::Point { point } => Found::Point(ctx.point(point).map_err(at)?),
+                // The area a profile of curves bounds (mitcad#3212).
+                LoftSectionDef::ProfileCurves { entries } => {
+                    let (output, mut regions) =
+                        curve_loop::profile_regions(ctx, entries).map_err(at)?;
+                    if regions.len() != 1 || regions[0].loops.len() != 1 {
+                        return Err(at(
+                            "a loft section of curves is one closed loop of them, without holes"
+                                .to_owned(),
+                        ));
+                    }
+                    Found::Region(output.frame, regions.remove(0))
+                }
                 LoftSectionDef::Curves { .. } | LoftSectionDef::Edges { .. } => {
                     return Err(at("a curve section in a loft of other sections".to_owned()));
                 }
             });
         }
+        self.check_hollow(&found)?;
         let centerline: Option<Vec<PathCurve>> = match &self.centerline {
             Some(path) => Some(path.resolve(ctx).map_err(|e| format!("center line: {e}"))?),
             None => None,
@@ -932,6 +958,67 @@ fn free_edge_pieces<K: Kernel>(
 }
 
 impl LoftDef {
+    /// A hollow loft (mitcad#3207): sketch profiles with holes are lofted
+    /// two at a time, one hole in each, as a solid with free ends, no rails,
+    /// no center line and open; the kernel lofts the outer loops and the
+    /// holes and cuts the opening out. Anything else with a hole is refused
+    /// in words, as unsupported (an import keeps the file's body).
+    fn check_hollow<S>(&self, found: &[Found<S>]) -> Result<(), String> {
+        let holes = |section: &Found<S>| match section {
+            Found::Region(_, region) => Some(region.loops.len().saturating_sub(1)),
+            Found::Face(..) | Found::Point(_) => None,
+        };
+        if !found.iter().any(|section| holes(section).unwrap_or(0) > 0) {
+            return Ok(());
+        }
+        for (i, section) in found.iter().enumerate() {
+            let n = i + 1;
+            match holes(section) {
+                Some(1) => {}
+                Some(0) => {
+                    return Err(format!(
+                        "section {n}: {UNSUPPORTED}the section has no hole, and a hollow loft \
+                         needs one in every section"
+                    ));
+                }
+                Some(_) => {
+                    return Err(format!(
+                        "section {n}: {UNSUPPORTED}a loft section with more than one hole"
+                    ));
+                }
+                None => {
+                    return Err(format!(
+                        "section {n}: {UNSUPPORTED}the section is not a sketch profile, and a \
+                         hollow loft needs a profile with one hole in every section"
+                    ));
+                }
+            }
+        }
+        if found.len() != 2 {
+            return Err(format!(
+                "{UNSUPPORTED}a hollow loft through more than two sections"
+            ));
+        }
+        if self.surface {
+            return Err(format!(
+                "{UNSUPPORTED}a surface loft through sections with holes"
+            ));
+        }
+        if self.closed || self.centerline.is_some() || !self.rails.is_empty() {
+            return Err(format!(
+                "{UNSUPPORTED}a hollow loft that is closed, along a center line or through rails"
+            ));
+        }
+        if [&self.start_condition, &self.end_condition]
+            .into_iter()
+            .flatten()
+            .any(EndCondition::imposes)
+        {
+            return Err(format!("{UNSUPPORTED}end conditions of a hollow loft"));
+        }
+        Ok(())
+    }
+
     /// The kernel's ends: the conditions evaluated and checked, free (or
     /// sharp at a point) where none is given.
     fn ends<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<[LoftEnd; 2], String> {

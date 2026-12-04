@@ -192,7 +192,7 @@ impl SketchEdit<'_> {
                             let p = self.add_point(pick);
                             if self.computing_offset(q).is_none() {
                                 self.add_constraint(ConstraintKind::Coincident {
-                                    point: p,
+                                    point: Ref::Point(p),
                                     entity: Ref::Point(q),
                                 });
                             }
@@ -456,19 +456,13 @@ impl SketchEdit<'_> {
             }
             match c.kind {
                 ConstraintKind::Coincident {
-                    point,
+                    point: Ref::Point(point),
                     entity: Ref::Curve(_),
                 } => {
                     if let Some(piece) = piece_of_point(point)
                         && piece != id
                     {
-                        retargeted.push((
-                            i,
-                            ConstraintKind::Coincident {
-                                point,
-                                entity: Ref::Curve(piece),
-                            },
-                        ));
+                        retargeted.push((i, ConstraintKind::coincident(point, Ref::Curve(piece))));
                     }
                 }
                 ConstraintKind::Tangent { a, b, at } | ConstraintKind::Smooth { a, b, at } => {
@@ -506,7 +500,8 @@ impl SketchEdit<'_> {
             .def
             .constraints
             .iter()
-            .filter(|c| matches!(c.kind, ConstraintKind::Midpoint { curve: m, .. } if m == id))
+            // And constraints on its midpoint (mitcad#3356).
+            .filter(|c| c.kind.holds_middle_of(id))
             .map(|c| c.id)
             .collect();
         // Dimensions: a line's length becomes the driven distance between
@@ -515,7 +510,9 @@ impl SketchEdit<'_> {
         for d in &self.def.dimensions {
             match d.kind {
                 DimensionKind::Length { line } if line == id => lengths.push(d.id),
-                DimensionKind::ArcLength { arc } if arc == id => whole.push(d.id),
+                DimensionKind::ArcLength { arc } | DimensionKind::ArcAngle { arc } if arc == id => {
+                    whole.push(d.id)
+                }
                 _ => {}
             }
         }

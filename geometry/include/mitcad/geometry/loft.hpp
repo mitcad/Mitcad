@@ -19,9 +19,15 @@
 
 namespace mitcad::geometry {
 
-// A sketch region (its outer loop; one with holes is refused), a face of a
+// A sketch region, a face of a
 // body (its outer loop, also of a face with holes, mitcad#1183) or a point
-// (only first or last). A chain (mitcad#2345): curves joined end to end,
+// (only first or last). Regions with holes (mitcad#3207) make a hollow loft:
+// exactly two regions of one hole each, a solid with free ends, no rails, no
+// centre line, open; the outer loops are lofted into the outside, the holes
+// into the opening, which is cut out of it (its sides side(<segment>) after
+// the holes' segments, the caps the rings left of the outside's); refused
+// ("unsupported: ...") otherwise, and where the opening runs through the
+// outer wall between the sections. A chain (mitcad#2345): curves joined end to end,
 // open or closed, a surface loft's section; a loft of chains has only
 // chains, all open or all closed, and is a surface (`solid` false), its
 // faces side(<curve>) after the first chain's curves as loft_sheet's. A

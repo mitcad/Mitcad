@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: MIT
+# The orientation cube's settings after a restart (mitcad#3290, GitHub
+# mitcad/Mitcad#1117), with the settings cube-label-height.mitcad-ui saved
+# last: Orientation cube Follow the View, Size 75 %, Label height 150 %,
+# Compact view on. On a new design with the cube's places and face
+# textures logged (MITCAD_LOG_ORIENTATION_CUBE=1); MITCAD_TEST_CHROME is
+# the layout, MITCAD_TEST_COMPACT_TIP Compact view's tooltip in it and
+# MITCAD_TEST_COMPACT_CORNER where its cube's corner is with Compact view
+# on (nested: Floating, below: Docked).
+#   1. The view starts with them: the cube at 75 %, its faces' names drawn
+#      at 150 %; Preferences shows them, and Compact view's tooltip says
+#      what it does in this layout.
+#   2. Label height 100 % in Preferences, then Cancel: the view draws the
+#      names at 100 % at once and at 150 % again after Cancel; the saved
+#      value stays 150 %. The FRONT face's letters at 150 % are taller than
+#      at 100 %, as wide and centred alike (the unit test
+#      view_cube_label.cpp checks the exact percentage).
+#   3. Compact view in a wide window on the Assembly tab: the cube's corner
+#      nested beside the tabs in the Floating layout, below the rows (the
+#      panel whole) in the Docked one.
+#   4. The defaults again (Size 100 %, Label height 100 %, Compact view
+#      off), for the next layout's run.
+# Run by tools/ui-cube-label-height-test.sh (Linux) after
+# cube-label-height.mitcad-ui, in the Floating and the Docked layout.
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Orientation cube corner 75 %: ' 30
+
+# 1. The saved values reach the view and its drawn faces at start.
+expect-ever '^Orientation cube label height 150 %$' 30
+expect-ever '^Orientation cube face texture FRONT: label height 150 %, ' 30
+capture tallWidth '^Orientation cube face texture FRONT: label height 150 %, letters ([0-9.]+) x '
+capture tallHeight '^Orientation cube face texture FRONT: label height 150 %, letters [0-9.]+ x ([0-9.]+) '
+capture tallX ' FRONT: label height 150 %, letters [0-9.]+ x [0-9.]+ centred at ([0-9.]+),'
+capture tallY ' FRONT: label height 150 %, letters [0-9.]+ x [0-9.]+ centred at [0-9.]+,([0-9.]+) '
+capture-view-image '${MITCAD_TEST_WORK}/${MITCAD_TEST_CHROME}-after-restart.png'
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property preferencesCubeProjection currentIndex 0
+expect-widget-property preferencesCubeSize currentIndex 0
+expect-widget-property preferencesCubeLabelHeight currentIndex 3
+expect-widget-property preferencesCompactView checked true
+expect-widget-property preferencesCompactView toolTip '${MITCAD_TEST_COMPACT_TIP}'
+
+# 2. 100 % at once, Cancel puts 150 % back; the letters compared.
+qt-choice preferencesCubeLabelHeight '100 %'
+wait-log '^Orientation cube label height 100 %$'
+wait-log '^Orientation cube face texture FRONT: label height 100 %, '
+capture plainWidth '^Orientation cube face texture FRONT: label height 100 %, letters ([0-9.]+) x '
+capture plainHeight '^Orientation cube face texture FRONT: label height 100 %, letters [0-9.]+ x ([0-9.]+) '
+capture plainX ' FRONT: label height 100 %, letters [0-9.]+ x [0-9.]+ centred at ([0-9.]+),'
+capture plainY ' FRONT: label height 100 %, letters [0-9.]+ x [0-9.]+ centred at [0-9.]+,([0-9.]+) '
+key Escape
+wait-log '^Orientation cube label height 150 %$'
+focus-main
+wait-idle
+expect-setting view/cubeLabelHeight 150
+expect-less ${plainHeight} ${tallHeight}
+expect-near ${tallWidth} ${plainWidth} 1e-6 0.02
+expect-near ${tallX} ${plainX} 1e-6 0.02
+expect-near ${tallY} ${plainY} 1e-6 0.02
+
+# 3. Compact view where the tab row has room.
+mark
+window-resize 1560 900
+wait-idle
+click-logged '^Ribbon tab ASSEMBLY at '
+wait-log '^Ribbon tab shown: ASSEMBLY$'
+wait-idle
+expect-cube-corner ${MITCAD_TEST_COMPACT_CORNER}
+
+# 4. The defaults again.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesCubeSize '100 %'
+wait-log '^Orientation cube size 100 %$'
+qt-choice preferencesCubeLabelHeight '100 %'
+wait-log '^Orientation cube label height 100 %$'
+focus-widget preferencesCompactView
+key Space
+expect-widget-property preferencesCompactView checked false
+key Return
+focus-main
+wait-log '^Preferences: orientation cube size 100 %$'
+wait-log '^Preferences: orientation cube label height 100 %$'
+wait-log '^Preferences: compact view off$'
+wait-idle
+expect-setting view/cubeSize 100
+expect-setting view/cubeLabelHeight 100
+expect-setting view/compactView false
+expect-never 'OCCT view event failed|TestDriver: FAIL'

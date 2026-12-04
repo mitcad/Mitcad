@@ -3982,3 +3982,58 @@ as a fix here.
 19 on the replay's body while the design waits in the lab queue: parametric,
 verified, its inputs read or inferred, no retry on the file's exact state
 and no base feature after it in its component.
+
+### Second round: the kernel's search for the rounding's start (port patch 3056)
+
+The split of the groove's faces was not the cause. Run outside the import
+on the two bodies before the item (the replay's 87 faces, the file's state
+397), the rounding of the fin's top edge alone fails on the replay's and
+builds on the file's, and the geometry kernel's trace shows where they part
+before any walk: the ball is wider than the fin's top, so the kernel's
+search for a start (the edge overflow, `StartSolOverflow`) goes on from the
+top across its inner edge, down the fin's inner side (the strip), across
+the groove's face and onto the next face beyond, the inner wall of the
+thread's last turn (radius 23.955). On the replay's body that wall is an
+exact cylinder (mitcad#2836's construction) whose axis lies 9e-8 rad off
+the fin's; in the section's plane the two are lines along the axis about a
+ball apart, and the section on their unbounded surfaces was solved
+3.3e7 mm up, where the tilt makes them exactly a ball apart. From there the
+search crossed the fin's outer side at its bottom edge onto its foot, 20 mm
+below, and every walk from that start failed. On the file's body the wall
+is a B-spline: no section there, and the search makes the strip's side roll
+on the top's inner edge, the ball on the fin's outer side, which builds.
+
+Port patch 3056 counts a section on the unbounded surfaces whose contact
+lies farther from its face than the ball is wide as none
+([fillet-overflow-section-near-its-faces-3056.md](../../../third_party/vcpkg-ports/docs/fillet-overflow-section-near-its-faces-3056.md)).
+On the replay's body the rounding then builds as on the file's (four faces
+more, 0.800 mm³ taken away on either), and in the import:
+
+| Group (the design, 145 items) | Achieved / target | Cause of the gap |
+|---|---|---|
+| design features parametric | 136 / 137 | Extrude3 (item 93): its profile names a curve its sketch no longer has, mitcad#2739 |
+| Fillet5 (item 137) read and parametric, verified, no retry on the file's exact state | 1 / 1 | |
+| Fillet5's edges found | 3 / 4 | one edge reference lost in the file (its faces are not in the model where the item was made); one of the three found by its place |
+| Extrude6 (item 19) read and parametric, no base feature after it | 1 / 1 | |
+
+Both items' inputs are inferred (an edge found by its place for item 137,
+the outline's projections for item 19). The final bodies' comparison
+with the file's is as before the round. `f3d.sweep_carried` now checks
+items 19 and 137.
+
+The item after it, the circular pattern C-Pattern1 (item 138, five copies
+of the fin), is parametric only from the file's state before its own
+operations: a base feature (the file's state after item 137 in the nut)
+comes before it, as it did before this round behind item 137's own
+fallback. From the replay's bodies the pattern of the extrusion alone
+leaves a copy's new face (1.856 mm², a fin's foot) 0.357 mm off the
+file's and the change 2.4 % off; the pattern of the extrusion and the
+rounding runs out of the item's time (the rounding of the fin's three
+edges takes 8 s on the nut: its two foot edges fail in the geometry kernel
+at first, on the file's body as on the replay's, before the dressup's
+other ways build them). The narrow test prints that base feature as the
+next item's start and does not count it against item 137.
+
+| Group | Achieved / target | Cause of the gap |
+|---|---|---|
+| C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the copies of the fin's rounding take longer than the item's time; the extrusion's copies alone are not the file's (above); unchanged by this round |

@@ -38,16 +38,6 @@ QString firstOccurrenceOf(const QJsonArray& tree, const QString& component) {
   return find(tree, QString());
 }
 
-bool hasAncestorComponent(const QJsonArray& tree, QString path, const QString& component) {
-  while (!path.isEmpty()) {
-    path = parentPathOf(path);
-    if (componentAtPath(tree, path) == component) {
-      return true;
-    }
-  }
-  return false;
-}
-
 } // namespace
 
 QJsonObject occurrenceNodeAt(const QJsonArray& tree, const QString& path) {
@@ -108,16 +98,15 @@ MoveTarget moveTargetOf(const QStringList& paths, const QString& home, const QJs
     if (path.isEmpty()) {
       continue;
     }
+    // The parent that places the occurrence, wherever it is in the tree:
+    // in the active branch, above the active component or in a branch of
+    // its own (mitcad#3196). A path that leads nowhere stays with `home`.
     QString component = home;
     QString framePath;
     if (!occurrenceNodeAt(tree, path).isEmpty()) {
       const QString parentPath = parentPathOf(path);
-      const QJsonObject parentNode = occurrenceNodeAt(tree, parentPath);
-      const QJsonArray children = parentPath.isEmpty() ? tree : parentNode.value(QStringLiteral("children")).toArray();
-      if (hasAncestorComponent(tree, path, home) || !firstOccurrenceOf(children, home).isEmpty()) {
-        component = parentPath.isEmpty() ? kRootComponent : parentNode.value(QStringLiteral("component")).toString();
-        framePath = parentPath;
-      }
+      component = componentAtPath(tree, parentPath);
+      framePath = parentPath;
     }
     if (first) {
       target.component = component;

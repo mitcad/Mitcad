@@ -68,3 +68,6 @@ mod drive_limits_3098_tests;
 // Drags checked against contact sets go on from their last preview and
 // stop on a cancel (mitcad#3048).
 mod contact_drag_3048_tests;
+
+// A joint origin on a point aimed along an edge or an axis (mitcad#3185).
+mod origin_direction_3185_tests;

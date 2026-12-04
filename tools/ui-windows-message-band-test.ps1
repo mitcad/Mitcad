@@ -13,11 +13,13 @@
 #      (mitcad#2182).
 #   2. The error again, then Extrude (E): the next command closes it.
 #   3. Esc cancels Extrude: the hint "Command canceled." fades after about
-#      6 s and leaves its stub.
-#   4. A click on the stub opens the history (child widget of the window,
-#      not a popup: popups close at once in session 0): the newest message
-#      first, the error below it; a click on the error's row selects Fillet2
-#      without saying its error again. Esc closes the history.
+#      6 s and leaves no stub (mitcad#3203): the band's card and row go and
+#      the navigation bar moves down into their room, above the timeline.
+#   4. View > Message History (through the command search) opens the
+#      history without the band (child widget of the window, not a popup:
+#      popups close at once in session 0): the newest message first, the
+#      error below it; a click on the error's row selects Fillet2 without
+#      saying its error again. Esc closes the history.
 #   5. Another design clears the band (mitcad#1174): the error shown, New
 #      (Ctrl+N) empties the band and shows only the new design's hint; the
 #      block opened (Ctrl+O) and its error shown, Open of a design without
@@ -195,7 +197,7 @@ Ui-Step 'extrude (E)'                    { Ui-Key 'e' }
 Ui-ExpectNew 'Command Extrude started' 'Extrude started'
 Expect-Line '^Message band stub: error Fillet2: .* \(next command\)\r?$' 'the next command closed the error' | Out-Null
 
-Write-Host '--- 3. A hint fades after about 6 s and leaves its stub'
+Write-Host '--- 3. A hint fades after about 6 s and frees the band''s row (mitcad#3203)'
 Ui-Mark
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
 Ui-ExpectNew 'Command Extrude cancelled' 'Extrude cancelled'
@@ -203,23 +205,54 @@ Expect-Line '^Message band full: hint Command canceled\.\r?$' 'the hint in the b
 $shown = [Diagnostics.Stopwatch]::StartNew()
 Start-Sleep -Seconds 3
 Ui-Sync
-Not-Since '^Message band stub: ' 'the hint is still shown 3 s later'
-Expect-Line '^Message band stub: hint .* \(faded\)\r?$' 'the hint faded to its stub' 12 | Out-Null
+Not-Since '^Message band (stub|freed): ' 'the hint is still shown 3 s later'
+# The navigation bar above the band's row while the hint shows.
+$navPattern = '; navigationBar -?\d+,(-?\d+) \d+x(\d+)'
+$cards = $null
+foreach ($line in @(Ui-LogLines)) { if ($line -match '^Floating cards: ') { $cards = $line } }
+if ($cards -notmatch '; messageBandCard ') { Ui-Fail "the band is not among the cards: '$cards'" }
+if ($cards -notmatch $navPattern) { Ui-Fail "the navigation bar is not in '$cards'" }
+$navBefore = [int]$Matches[1]
+Ui-Mark
+Expect-Line '^Message band freed: hint Command canceled\. \(faded\)\r?$' 'the hint faded and left no stub' 12 | Out-Null
 $faded = [int]($shown.ElapsedMilliseconds / 1000)
 if ($faded -lt 4 -or $faded -gt 10) { Ui-Fail "the hint faded after $faded s, not about 6 s" }
 Write-Host "ok   faded after about $faded s"
-Ui-ExpectLog 'Message stub at' 'the stub is placed'
+Not-Since '^Message band stub: ' 'no stub of the hint'
+# The band's card and its row gone (the cards placed again without them);
+# the navigation bar down in their room, still above the timeline.
+$clock = [Diagnostics.Stopwatch]::StartNew()
+do {
+  $cards = $null
+  foreach ($line in @(Ui-LogLines)) { if ($line -match '^Floating cards: ') { $cards = $line } }
+  if ($cards -notmatch '; messageBandCard ') { break }
+  Start-Sleep -Milliseconds 200
+} while ($clock.ElapsedMilliseconds -lt 6000)
+if ($cards -match '; messageBand(Card|Row) ') { Ui-Fail "the band still keeps its row: '$cards'" }
+Write-Host 'ok   the band''s card and row are gone'
+if ($cards -notmatch $navPattern) { Ui-Fail "the navigation bar is not in '$cards'" }
+$navAfter = [int]$Matches[1]
+$navHeight = [int]$Matches[2]
+if ($navAfter -le $navBefore) { Ui-Fail "the navigation bar did not move down: $navBefore -> $navAfter" }
+if ($navAfter + $navHeight -gt $timeline[1]) { Ui-Fail "the navigation bar reaches into the timeline: $navAfter + $navHeight > $($timeline[1])" }
+Write-Host "ok   the navigation bar moved down by $($navAfter - $navBefore) px into the band's row"
 
-Write-Host '--- 4. The history: newest first; a feature''s row selects it'
+Write-Host '--- 4. The history from View > Message History: newest first; a feature''s row selects it'
 Ui-Mark
-Ui-Step 'click the stub'                 { Ui-ClickLogged 'Message stub' }
+Ui-Step 'the command search (S)'         { Ui-Key 's' }
+Ui-ExpectNew 'Command search opened' 'the command search opened'
+Ui-Step 'Message History (typed, Enter)' { Ui-Type 'Message History'; Ui-Key 'Return' }
+Ui-ExpectNew 'Command search chose view.message_history' 'the search chose Message History'
+Ui-ExpectNew 'Message history opened from the menu' 'the history opened without the band'
 Expect-Line '^Message history row 1: hint Command canceled\. at ' 'the newest message is row 1' | Out-Null
 $errorRow = Expect-Line '^Message history row \d+: error Fillet2: ' 'Fillet2''s error is in it'
 if ($errorRow -notmatch '^Message history row (\d+):' -or [int]$Matches[1] -le 1) { Ui-Fail "the error is not below the newer hint: '$errorRow'" }
 Write-Host 'ok   the error below the newer hint'
 Select-FromHistory 'Floating'
 Ui-Mark
-Ui-Step 'click the stub'                 { Ui-ClickLogged 'Message stub' }
+Ui-Step 'the command search (S)'         { Ui-Key 's' }
+Ui-ExpectNew 'Command search opened' 'the command search opened'
+Ui-Step 'Message History (typed, Enter)' { Ui-Type 'Message History'; Ui-Key 'Return' }
 Ui-ExpectNew 'Message history: ' 'the history opened again'
 Ui-Step 'close it (Esc)'                 { Ui-Key 'Escape' }
 Ui-ExpectNew 'Message history: closed' 'Esc closed it'

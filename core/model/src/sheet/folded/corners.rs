@@ -17,12 +17,33 @@ use crate::features::sheet_folded::{SheetCorner, SheetCornerChamferDef, SheetCor
 use crate::sketch::geometry::{add, cross, dist, dot, norm, scale, sub, unit};
 use std::collections::BTreeMap;
 
-/// How a corner is trimmed: a round of a radius, or a bevel of two
-/// distances (along the incoming and along the outgoing boundary).
+/// How a corner is trimmed: a round of a radius, a bevel of two distances
+/// (along the incoming and along the outgoing boundary), or a bevel of a
+/// distance along the incoming boundary and its angle from that boundary
+/// (mitcad#3125).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum CornerSize {
     Round(f64),
     Chamfer([f64; 2]),
+    ChamferAngle(f64, f64),
+}
+
+/// The distance along the outgoing boundary of a bevel `first` along the
+/// incoming one at `angle` from it, at a corner whose two boundaries leave
+/// it `beta` apart (radians; mitcad#3125): by the law of sines in the
+/// triangle the bevel cuts off, `first sin(angle) / sin(angle + beta)`.
+pub(crate) fn chamfer_second(first: f64, angle: f64, beta: f64) -> Result<f64, String> {
+    if !angle.is_finite() || angle <= 1e-9 {
+        return Err("A corner chamfer's angle must be more than 0 degrees.".into());
+    }
+    if std::f64::consts::PI - angle - beta <= 1e-9 {
+        return Err(
+            "The chamfer's angle is too large for this corner: with the corner's own angle it \
+             must stay under 180 degrees."
+                .into(),
+        );
+    }
+    Ok(first * angle.sin() / (angle + beta).sin())
 }
 
 pub(crate) fn corner_round<K: Kernel>(
@@ -42,14 +63,25 @@ pub(crate) fn corner_chamfer<K: Kernel>(
     d: &SheetCornerChamferDef<f64>,
     ctx: &mut EvalContext<'_, K>,
 ) -> Result<FeatureOutput<K::Shape>, String> {
-    if [d.distances.first, d.distances.second]
-        .iter()
-        .any(|v| !v.is_finite() || *v <= TOLERANCE)
-    {
+    let first = d.distances.first;
+    let size = match (d.distances.second, d.distances.angle) {
+        (Some(second), None) => CornerSize::Chamfer([first, second]),
+        // A distance and an angle (mitcad#3125).
+        (None, Some(angle)) => CornerSize::ChamferAngle(first, angle),
+        _ => {
+            return Err(
+                "A corner chamfer takes a second distance or an angle, one of the two.".into(),
+            );
+        }
+    };
+    let distances = match size {
+        CornerSize::Chamfer(both) => both.to_vec(),
+        _ => vec![first],
+    };
+    if distances.iter().any(|v| !v.is_finite() || *v <= TOLERANCE) {
         return Err("sheet corner distances must be positive".into());
     }
     let (mut state, rules) = read(ctx, d.body)?;
-    let size = CornerSize::Chamfer([d.distances.first, d.distances.second]);
     let corners = slots(&d.corners, &d.corner_slots, size);
     apply_all(ctx, &mut state, rules.thickness, corners)?;
     publish(ctx, state, &rules, None)
@@ -111,7 +143,7 @@ pub(crate) fn dressup_corners<K: Kernel>(
             "{name} rounds a corner beside a bend: rounded through the thickness in the sheet's \
              flat outline, as Corner Round does"
         ),
-        CornerSize::Chamfer(_) => format!(
+        CornerSize::Chamfer(_) | CornerSize::ChamferAngle(..) => format!(
             "{name} bevels a corner beside a bend: bevelled through the thickness in the sheet's \
              flat outline, as Corner Chamfer does"
         ),
@@ -361,6 +393,7 @@ fn corner_tool(
             [tangent, tangent]
         }
         CornerSize::Chamfer(distances) => distances,
+        CornerSize::ChamferAngle(first, angle) => [first, chamfer_second(first, angle, beta)?],
     };
     // A corner may take a whole adjacent boundary, to its far vertex
     // (mitcad#242: a chamfer as long as the side of a joined face); within

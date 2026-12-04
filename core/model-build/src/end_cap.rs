@@ -541,6 +541,7 @@ fn make_cap(
                         feature,
                         name: SEAT.to_owned(),
                     },
+                    direction: None,
                     frame_override: None,
                 },
                 b: JointOrigin {
@@ -549,6 +550,7 @@ fn make_cap(
                         feature: plan.part,
                         name: plan.end.frame().to_owned(),
                     },
+                    direction: None,
                     frame_override: None,
                 },
                 offset: None,

@@ -58,6 +58,9 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   // Split for Print Bed (mitcad#2691): its place is the layout's (3D
   // Print's Prepare group, after Print Analysis).
   registry.add(splitForBedCommand(context));
+  // Blend Curve (mitcad#3116): its place is the layout's (the Curves
+  // submenu, after Isoparametric Curve).
+  registry.add(blendCurveCommand(context));
 }
 
 } // namespace mitcad

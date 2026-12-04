@@ -1,0 +1,102 @@
+# SPDX-License-Identifier: MIT
+# Rectangular Pattern, Distance Type To Object (mitcad#3316; app/COMMANDS.md
+# "Rectangular Pattern To Object"), on pattern-to-object.json: Body1, a
+# 10 mm cube from the origin (F2.b0, its top face F2:end at z = 10), and
+# the construction plane Plane1 (F3) at z = 100.
+#   1. Rectangular Pattern of Body1, Distance Type To Object: the From,
+#      To Object and Offset rows shown; Direction 1 a vertical edge of the
+#      cube, From its top face picked in the view, To Object Plane1 in the
+#      Browser, Quantity 5; the preview, OK adds RectangularPattern1 (F4),
+#      logged "to object"; the copies' tops at 32.5 ... 100.
+#   2. Edited: To Object and its picks loaded; Offset 10 previewed, OK.
+#   3. Saved; the shell checks the copies' places with mitcad-cli, and that
+#      they follow Plane1 moved (pattern-to-object-check.json).
+# Run by tools/ui-pattern-to-object-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+# The Browser folded by Collapse All, its Construction folder opened, as
+# sheet-cut-plane.mitcad-ui does, so that Plane1's row has its place.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-log '^Browser Root/Construction/Plane1 at ' 30
+wait-idle
+
+# 1. Body1 up to Plane1.
+mark
+command solid.rectangular_pattern
+wait-log '^Command Rectangular Pattern started' 30
+wait-idle 30
+click-logged '^Body F2[.]b0 at '
+wait-log '^Rectangular Pattern Objects: 1 body' 30
+wait-idle 30
+mark
+qt-choice input_distance_type 'To Object'
+wait-log '^Rectangular Pattern: Distance Type = To Object' 30
+wait-log '^Panel Rectangular Pattern input from1 at [0-9]+,[0-9]+$' 30
+wait-log '^Panel Rectangular Pattern input to1 at [0-9]+,[0-9]+$' 30
+wait-log '^Panel Rectangular Pattern input offset1 at [0-9]+,[0-9]+$' 30
+wait-idle 30
+mark
+click-logged '^Panel Rectangular Pattern input direction1 at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle 30
+click-pick 'edge F2[.]b0/E[{]F2:side[(]c1[[]c4,c2[]][)][|]F2:side[(]c2[[]c1,c3[]][)][}] '
+wait-log '^Rectangular Pattern Direction 1: 1 ' 30
+wait-idle 30
+mark
+click-logged '^Panel Rectangular Pattern input from1 at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle 30
+click-pick 'face F2[.]b0/F2:end[(]'
+wait-log '^Rectangular Pattern From: 1 face' 30
+wait-idle 30
+mark
+click-logged '^Panel Rectangular Pattern input to1 at [0-9]+,[0-9]+$'
+wait-idle 30
+click-logged '^Browser Root/Construction/Plane1 at '
+wait-log '^Rectangular Pattern To Object: 1 ' 30
+wait-idle 30
+mark
+type-in '^Panel Rectangular Pattern input quantity1 at ' '5'
+wait-log '^Preview Rectangular Pattern: ok' 60
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/pattern-to-object-preview.png'
+mark
+button '^OK$'
+wait-log '^Added rectangular pattern of 1 bodies: direction 1 one direction, quantity 5, to object$' 60
+wait-log '^Added Rectangular Pattern as F4$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.distance_type' '^to_object$'
+expect-model-text '{"query":"feature","uid":"F4"}' 'def.direction1.to' '^F3$'
+
+# 2. Edited: its picks loaded; Offset 10.
+mark
+dblclick-logged '^Timeline RectangularPattern1 at '
+wait-log '^Editing F4 with Rectangular Pattern$' 30
+wait-log '^Panel Rectangular Pattern choices: .*distance_type=to_object' 30
+wait-log '^Rectangular Pattern From: 1 face' 30
+wait-log '^Preview Rectangular Pattern: ok' 60
+wait-idle 60
+mark
+type-in '^Panel Rectangular Pattern input offset1 at ' '10'
+wait-log '^Preview Rectangular Pattern: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F4' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+
+# 3. Saved for the check.
+command file.save
+wait-log '^Saved '
+expect-never 'Preview Rectangular Pattern: failed|TestDriver: FAIL'

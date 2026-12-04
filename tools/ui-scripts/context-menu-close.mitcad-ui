@@ -1,0 +1,143 @@
+# SPDX-License-Identifier: MIT
+# A design closed while its menu is open (mitcad#3341, GitHub
+# mitcad/Mitcad#1122): each close below is asked for while the closing
+# design's menu still runs its own event loop (the driver's steps run in
+# it), on part.mitcad (a 20 mm cube, opened by the runner) and circles.mitcad
+# (sketch-circle-size.json: Sketch1 with a circle and an arc), in the
+# Floating layout. Each time the open menu closes with its design ("Context
+# menu closed: its design closed"), no popup is left, the design goes
+# (MitCad does not abort freeing the menu with the design's window, as
+# 0.78.0 did) and the cube's design stays usable: its own 3D View menu
+# opens and its Set Orbit Center Here or Clear Orbit Center runs.
+#   1. File › Close of a second design with its 3D View menu open.
+#   2. The second design's tab × with its 3D View menu open.
+#   3. File › Close of circles.mitcad with Sketch Dimension's own menu
+#      (the sketch tool's) open on its arc.
+#   4. A second design in a window of its own, closed by its window's close
+#      button with its 3D View menu open.
+#   5. Quit (File › Exit) with a second design's 3D View menu open: MitCad
+#      quits; the runner checks that the session ended cleanly.
+# Run by tools/ui-context-menu-close-test.sh (Linux) and
+# tools/ui-macos-context-menu-close-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+expect-document-windows 1
+capture-document-window part
+command view.fit
+wait-idle
+
+# 1. File › Close with the 3D View menu open.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+expect-document-windows 2
+mark
+click 50 50 right
+wait-log '^Context menu: '
+command file.close
+wait-log '^Context menu closed: its design closed$' 10
+expect-document-windows 1
+expect-no-qt-popup
+wait-idle
+expect-document-window-active part
+mark
+click-view-point 10,10,20 right
+wait-log '^Context menu: .*Set Orbit Center Here'
+popup 'Set Orbit Center Here'
+wait-log '^Orbit center set at '
+wait-idle
+
+# 2. The tab's × with the 3D View menu open.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+expect-document-windows 2
+mark
+click 50 50 right
+wait-log '^Context menu: '
+document-tab-close 1
+wait-log '^Document tab closed: ' 10
+wait-log '^Context menu closed: its design closed$' 10
+expect-document-windows 1
+expect-no-qt-popup
+wait-idle
+expect-document-window-active part
+mark
+click-view-point 10,10,20 right
+wait-log '^Context menu: .*Clear Orbit Center'
+popup 'Clear Orbit Center'
+wait-log '^Orbit center cleared$'
+wait-idle
+
+# 3. File › Close with a sketch tool's own menu open.
+mark
+open-file '${MITCAD_TEST_WORK}/circles.mitcad'
+wait-log '^Document window created: ' 30
+wait-idle 30
+expect-document-windows 2
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+wait-idle
+wheel 50 50 -3
+wait-idle
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 45 10
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-click 45 25 right
+wait-log '^Context menu: Center \(current\) .*[|] Cancel$'
+command file.close
+wait-log '^Context menu closed: its design closed$' 10
+expect-document-windows 1
+expect-no-qt-popup
+wait-idle
+expect-document-window-active part
+mark
+click-view-point 10,10,20 right
+wait-log '^Context menu: .*Set Orbit Center Here'
+popup 'Set Orbit Center Here'
+wait-log '^Orbit center set at '
+wait-idle
+
+# 4. A window of its own, closed by its close button.
+set-setting documents/openDesignsIn windows
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+expect-document-windows 2
+mark
+click 50 50 right
+wait-log '^Context menu: '
+window-close
+wait-log '^Context menu closed: its design closed$' 10
+expect-document-windows 1
+expect-no-qt-popup
+set-setting documents/openDesignsIn tabs
+wait-idle
+expect-document-window-active part
+mark
+click-view-point 10,10,20 right
+wait-log '^Context menu: .*Clear Orbit Center'
+popup 'Clear Orbit Center'
+wait-log '^Orbit center cleared$'
+wait-idle
+expect-never 'TestDriver: FAIL'
+
+# 5. Quit with the 3D View menu open: MitCad quits before the driver's end.
+mark
+command file.new_design
+wait-log '^Document window created: ' 30
+wait-idle
+expect-document-windows 2
+mark
+click 50 50 right
+wait-log '^Context menu: '
+command file.exit
+wait-log '^Document windows closed: empty process registry$' 20
+sleep 10000

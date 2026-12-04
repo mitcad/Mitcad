@@ -61,7 +61,7 @@ pub(super) fn auto_constrain<K: Kernel>(
     options: AutoConstrainOptions,
 ) -> Result<Value, ApiError> {
     let (made, report) = doc.edit_sketch(sketch, "Auto Constrain {sketch}", |edit| {
-        edit.change = "Auto Constrain".to_owned();
+        edit.change = mitcad_model::sketch::conflict::Change::AutoConstrain;
         edit.auto_constrain(&options)
     })?;
     let def = match doc.feature(sketch).map(|f| &f.def) {

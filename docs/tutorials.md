@@ -807,8 +807,12 @@ one by one.
 `orbit`, `pan` and `zoom` at the top are the answer's first form, kept for
 the pages that read it: the same gestures as the scheme's table has them,
 `input` `left`, `middle`, `right`, `scroll` (the wheel and the
-two-finger slide alike) or `move` (the pointer moved with every button
-up), in the order left, middle, right, scroll, move, then F4. A new page
+two-finger slide alike), `move` (the pointer moved with every button
+up), `middle+right` (the middle and the right button held together and
+dragged) or `middle+right-tap` (the middle button dragged after a tap of
+the right one while it was held), in the order left, middle, right,
+scroll, move, then F4, then the two of the middle and the right button.
+In `mouse` they come after the F4 drag, before the wheel. A new page
 reads `mouse` and `trackpad`: with a trackpad scheme the first form's
 `scroll` is the slide, while the wheel still zooms.
 

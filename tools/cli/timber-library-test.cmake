@@ -17,7 +17,10 @@
 # standards' masses, the furniture tube's bores switched by its rows;
 # mitcad#1328: inch tubes of ASTM A500 named and sized in inches, a tube of
 # a typed size that takes a size typed and refuses a wall of a third of
-# its side, both placed by BUILD with their cut-list masses), and the
+# its side, both placed by BUILD with their cut-list masses), lumber of
+# nominal inch sizes (mitcad#3210: rows named 2x4, sized at the dressed
+# section, placed in a metric and an inch design, the cut list naming the
+# nominal section beside the dressed one), and the
 # pickers: timber only where it is asked for, the steel tubes among the
 # profiles, a junction of members offered the wood fasteners and the
 # connectors that fit its section. Nothing goes over the network.
@@ -73,12 +76,12 @@ set(out "${out}${err}")
 if(NOT status EQUAL 0)
   message(FATAL_ERROR "the generator failed (${status}):\n${out}")
 endif()
-expect("mitcad-parts 1.0.0: 20 components" "the generator's summary")
+expect("mitcad-parts 1.0.0: 21 components" "the generator's summary")
 if(out MATCHES "left out|warning")
   message(FATAL_ERROR "a part left out or warned of:\n${out}")
 endif()
 cli(ok library check "${library}")
-expect("mitcad-parts: 20 components, no errors" "the library's check")
+expect("mitcad-parts: 21 components, no errors" "the library's check")
 file(READ "${library}/SOURCES.md" sources)
 if(NOT sources MATCHES "test-board \\(Test timber\\): sizes made up for the test"
    OR NOT sources MATCHES "test-shs \\(Test square tube\\): sizes of EN 10219-2 for the test"
@@ -405,6 +408,34 @@ field("20 mm" "100x100x8's outer radius (2.5 T)" 19 build rows 100x100x8 tube ou
 field("12 mm" "100x100x8's inner radius (1.5 T)" 19 build rows 100x100x8 tube inner_radius)
 field("21.385 kg" "100x100x8's mass per metre" 19 build rows 100x100x8 mass_per_metre)
 frames(19 "end_a;end_b;face_xp;face_xn;face_yp;face_yn")
+# Lumber of nominal inch sizes (mitcad#3210, e-lumber.json): rows named by
+# the nominal size (2x4), sized at the dressed one in mm (1-1/2 x 3-1/2 in
+# is 38.1 x 88.9 mm), the nominal in mm with its name; sorted by the
+# nominal thickness, then width.
+field("test-lumber" "the lumber" 20 id)
+field("88.9 mm" "the 2x4's dressed width" 20 build section width)
+field("38.1 mm" "the 2x4's dressed thickness" 20 build section height)
+field("101.6 mm" "the 2x4's nominal width" 20 build nominal width)
+field("50.8 mm" "the 2x4's nominal thickness" 20 build nominal height)
+field("2x4" "the 2x4's nominal name" 20 build nominal name)
+field("(none)" "the lumber's tolerance" 20 build tolerance)
+field("19" "the lumber's moisture" 20 build material moisture)
+field("19.05 mm" "the 1x4's dressed thickness" 20 build rows 1x4 section height)
+field("1x4" "the 1x4's nominal name" 20 build rows 1x4 nominal name)
+field("234.95 mm" "the 2x10's dressed width" 20 build rows 2x10 section width)
+field("less common" "the 2x10's availability" 20 build rows 2x10 availability)
+field("88.9 mm" "the 4x4's dressed thickness" 20 build rows 4x4 section height)
+field("2438.4" "the lumber's stock length (8 ft)" 20 build length stock 0)
+frames(20 "end_a;end_b;face_xp;face_xn;face_yp;face_yn")
+set(lumber_rows "")
+string(JSON count LENGTH "${manifest}" components 20 build rows)
+math(EXPR last "${count} - 1")
+foreach(i RANGE ${last})
+  string(JSON name MEMBER "${manifest}" components 20 build rows ${i})
+  list(APPEND lumber_rows "${name}")
+endforeach()
+list(SORT lumber_rows)
+same("${lumber_rows}" "1x4;2x10;2x4;2x6;4x4" "the lumber's rows")
 
 #    Their designs: the volume the exact area times the length, 1000 mm by
 #    default, in every row; and within 1 % of the standards' masses (CHS
@@ -561,19 +592,41 @@ file(WRITE "${WORK}/typed.json" "[
   {\"expect\": {\"total_volume\": 420823.00165, \"tolerance\": 1e-6}}
 ]")
 cli(ok run "${WORK}/typed.json" --open "${library}/steel-tubes/test-typed-shs.mitcad")
+#    The lumber (mitcad#3210): chosen by its nominal size (the option Size),
+#    its length beside it; the 2x4 8 ft long by default, its body the
+#    dressed 88.9 x 38.1 mm section by 2438.4; the 1x4 19.05 thick, the 4x4
+#    88.9 square. The same in an inch design (3-1/2 x 1-1/2 in).
+foreach(units mm in)
+  file(WRITE "${WORK}/lumber-${units}.json" "[
+  {\"cmd\": \"set_units\", \"length\": \"${units}\"},
+  {\"expect\": {\"query\": {\"query\": \"configurations\"},
+               \"result\": {\"configurations\": {\"options\": [\"Size\", \"L\"], \"closed\": true,
+                                               \"open\": [\"L\"], \"default\": \"2x4\"}}}},
+  {\"expect\": {\"total_volume\": 8259080.256, \"tolerance\": 1e-6}},
+  {\"expect\": {\"query\": {\"query\": \"bodies\", \"properties\": true},
+               \"result\": [{\"appearance\": \"test-lumber-wood\",
+                            \"bbox\": {\"min\": [-44.45, -19.05, 0], \"max\": [44.45, 19.05, 2438.4]}}]}},
+  {\"cmd\": \"apply_configuration\", \"name\": \"1x4\"},
+  {\"expect\": {\"query\": {\"query\": \"bodies\", \"properties\": true},
+               \"result\": [{\"bbox\": {\"min\": [-44.45, -9.525, 0], \"max\": [44.45, 9.525, 2438.4]}}]}},
+  {\"cmd\": \"apply_configuration\", \"name\": \"4x4\"},
+  {\"expect\": {\"total_volume\": 19271187.264, \"tolerance\": 1e-6}}
+]")
+  cli(ok run "${WORK}/lumber-${units}.json" --open "${library}/lumber/test-lumber.mitcad")
+endforeach()
 
 # 4. The pickers: fetched, timber only where asked for.
 cli(ok library fetch "${library}")
 cli(ok library candidates --role profile --kind timber)
 expect("mitcad-parts/test-board" "the Timber picker")
-foreach(id test-floorboard test-panel test-shiplap test-feather-edge test-deck)
+foreach(id test-floorboard test-panel test-shiplap test-feather-edge test-deck test-lumber)
   expect("mitcad-parts/${id}" "the Timber picker's profiled boards")
 endforeach()
 if(out MATCHES "test-chs|test-shs|test-furniture-tube|test-rhs|test-rect-furniture-tube|test-hss|test-typed-shs")
   message(FATAL_ERROR "the Timber picker lists steel tubes:\n${out}")
 endif()
 cli(ok library candidates --role profile)
-if(out MATCHES "test-board|test-floorboard|test-shiplap|test-deck")
+if(out MATCHES "test-board|test-floorboard|test-shiplap|test-deck|test-lumber")
   message(FATAL_ERROR "the Profile picker lists timber:\n${out}")
 endif()
 # The steel tubes are profiles of no slot system (mitcad#873).
@@ -615,6 +668,28 @@ file(WRITE "${WORK}/place-typed.json" "[
                \"tolerance\": 1e-5}}
 ]")
 cli(ok run "${WORK}/place-typed.json")
+# BUILD places a 2x4 by its nominal size (mitcad#3210), in a metric and an
+# inch design: its body the dressed section, the cut list's row its
+# nominal section by name beside the dressed one, its mass 450 kg/m3 times
+# the dressed section.
+foreach(units mm in)
+  file(WRITE "${WORK}/place-lumber-${units}.json" "[
+  {\"cmd\": \"set_units\", \"length\": \"${units}\"},
+  {\"cmd\": \"build_place\", \"part\": ${tube}, \"component\": \"test-lumber\", \"config\": \"2x4\"},
+   \"at\": {\"point\": [0, 0, 0]}, \"length\": 2438.4},
+  {\"expect\": {\"feature\": \"F1\", \"status\": \"ok\"}},
+  {\"expect\": {\"instances\": 1, \"world_volume\": 8259080.256, \"tolerance\": 1e-6}},
+  {\"expect\": {\"query\": {\"query\": \"build_cut_list\"},
+               \"result\": {\"timber\": true,
+                          \"rows\": [{\"designation\": \"Test lumber 2x4 L=2438.4\", \"config\": \"2x4\",
+                                     \"length\": 2438.4, \"kind\": \"timber\",
+                                     \"section\": {\"width\": 88.9, \"height\": 38.1},
+                                     \"nominal\": {\"width\": 101.6, \"height\": 50.8, \"name\": \"2x4\"},
+                                     \"mass\": 3.71658612}]},
+               \"tolerance\": 1e-6}}
+]")
+  cli(ok run "${WORK}/place-lumber-${units}.json")
+endforeach()
 cli(ok library candidates --role panel --mount face)
 expect("mitcad-parts/test-sheet" "the sheets on a face")
 cli(ok library candidates --role panel)

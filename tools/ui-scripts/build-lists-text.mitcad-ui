@@ -21,7 +21,7 @@ expect-model-bodies 3 4400
 # 1. The cut list's CSV. Cut List (build.cut_list) is enabled only in a
 # design with BUILD parts; the lists window that Bill of Materials opens
 # has the Cut List tab too, reached here by Ctrl+Shift+Tab (the tab before;
-# the Sheet Metal tab comes after it, mitcad#1980) from the Property
+# the Sheet Parts tab comes after it, mitcad#1980) from the Property
 # columns field (ui-bom-grouping opens the window so as well).
 command build.parts_list
 focus-dialog '^Bill of Materials$'

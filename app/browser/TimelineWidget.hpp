@@ -75,6 +75,11 @@ public:
   int listContentHeight() const;
 
   void rebuild(const DocumentSnapshot& snapshot);
+  // The components' bands, the History list's bars and the search results'
+  // swatches taken again from the component palette in effect (mitcad#3134:
+  // Preferences › Display › Component colors changed), on the snapshot
+  // shown.
+  void refreshComponentColors();
   void setFeatureDetailsProvider(std::function<QString(const QString&)> provider) { m_featureDetails = std::move(provider); }
   QStringList hoveredFeatures() const { return m_hoveredFeatures; }
   // Shows only some components' features (mitcad#98): all (an empty
@@ -313,6 +318,9 @@ private:
   // component colors: Bolt #e0892a, Plate #3aa35b" (the root has no band;
   // "none" without components), the colours the Browser's bars take too.
   QString m_loggedComponentColors;
+  // Whether the last rebuild took the components' colours for a dark
+  // palette (mitcad#3134: an accessible palette's values differ by it).
+  bool m_componentColorsDark = false;
   // The features' colour marks as last logged (mitcad#2185): "Timeline
   // feature colors: Extrude1 root, Extrude2 #e0892a", each feature by the
   // component it makes, else its own.

@@ -1317,10 +1317,12 @@ void test_lofts() {
   CHECK(surface->face_count() == 1 && faces_named(*surface, "F5:side(c1)") == 1);
   CHECK(surface->find_faces("F5:start(r{c1})").empty() && !TopExp_Explorer(surface->occt(), TopAbs_SOLID).More());
 
-  // A section with holes is not lofted.
+  // A section with a hole paired with one without is not lofted (a
+  // hollow loft, mitcad#3207, needs one in each: geometry.loft_hollow).
   LoftSpec holed = frustum;
   holed.sections[0].region.loops.push_back(circle(9, 0, 0, 5).loops.front());
-  CHECK(throws_with([&] { loft(holed); }, "unsupported: a loft section 1 with holes"));
+  CHECK(throws_with([&] { loft(holed); },
+                    "unsupported: section 2 has no hole, and a hollow loft needs one in every section"));
 }
 
 // The bracket of ui_rib: a 60 x 40 x 5 base and a 5 x 40 x 40 plate on it.

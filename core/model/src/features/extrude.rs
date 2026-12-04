@@ -13,6 +13,7 @@ use std::sync::Arc;
 use serde::{Deserialize, Serialize};
 
 use super::base::apply_tool;
+use super::curve_loop::{self, ProfileCurves};
 use super::path::{self, SketchCurves};
 use super::reference::{Across, ExtentObject};
 // Surface extrusions (mitcad#455).
@@ -296,6 +297,46 @@ pub struct ExtrudeDef<P = ParamId> {
     /// (mitcad#541) not in the face's plane.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direction: Option<[f64; 3]>,
+    /// The walls a cut leaves in a folded sheet's material (mitcad#3088,
+    /// [`SheetWalls`]); only with the operation `cut`. None (designs before
+    /// it): walls square to the material in the bends the cut crosses
+    /// (mitcad#1628), elsewhere the cutter's own walls, the sheet meaning
+    /// lost where they are not square to the material.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet_walls: Option<SheetWalls>,
+    /// The sketch profiles offset in their sketch plane before the solid
+    /// is built (mitcad#3211, [`super::profile_offset`]): outward, or
+    /// inward; the sketch keeps its curves. Only with sketch profiles of a
+    /// solid extrusion on a planar sketch (no thin walls, surface, wrap or
+    /// body face). None, or a distance of zero: the profiles as they are.
+    #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
+    pub profile_offset: Option<super::profile_offset::ProfileOffset<P>>,
+    /// A profile of sketch curves of one sketch or several instead of
+    /// profile regions (mitcad#3212, `curve_loop.rs`): the curves cut at
+    /// the joins that close them and joined end to end. A solid extrusion
+    /// takes the areas their closed loops bound in the plane of the first
+    /// entry's sketch, as that sketch's profiles; a surface extrusion
+    /// sweeps their loops and open chains. No `profiles`, `curves`,
+    /// `profile_face`, `wrap` or thin walls along curves.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profile_curves: Vec<ProfileCurves>,
+}
+
+/// The walls an ordinary cut leaves in a folded sheet's material
+/// (mitcad#3088, `crate::sheet::adapt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SheetWalls {
+    /// Rebuilt through the thickness square to the local sheet faces: the
+    /// material the cutter removed on either surface of each flat face and
+    /// bend is removed through the whole thickness, so nothing of the
+    /// sheet is left inside the cutter and the sheet keeps its Flat
+    /// Pattern. A cut that does not go through the material is refused.
+    Square,
+    /// The cutter's own walls, as the cut makes them: where they are not
+    /// square to the material the body is no longer sheet metal, and its
+    /// Flat Pattern names that reason.
+    Cutter,
 }
 
 type Mapper<'a, P, Q, E> = dyn FnMut(&str, &P) -> Result<Q, E> + 'a;
@@ -434,6 +475,13 @@ impl<P> ExtrudeDef<P> {
             wrap: self.wrap.clone(),
             profile_face: self.profile_face.clone(),
             direction: self.direction,
+            sheet_walls: self.sheet_walls,
+            profile_offset: self
+                .profile_offset
+                .as_ref()
+                .map(|offset| offset.map_params(f))
+                .transpose()?,
+            profile_curves: self.profile_curves.clone(),
         })
     }
 
@@ -445,6 +493,7 @@ impl<P> ExtrudeDef<P> {
             .map(|p| p.sketch)
             .or_else(|| self.wall_curves().map(|c| c.sketch))
             .or_else(|| self.curves.as_ref().map(|c| c.sketch))
+            .or_else(|| self.profile_curves.first().map(|c| c.sketch))
     }
 
     /// The curves thin walls follow instead of the profiles' boundaries.
@@ -730,6 +779,7 @@ impl FeatureInfo for ExtrudeDef {
         if let Some(curves) = &self.curves {
             curves.add_references(&mut references);
         }
+        curve_loop::add_references(&self.profile_curves, &mut references);
         for body in &self.participants {
             references.body(*body);
         }
@@ -750,8 +800,21 @@ impl FeatureInfo for ExtrudeDef {
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        if self.sheet_walls.is_some() && self.operation != Operation::Cut {
+            return Err("only a cut chooses the walls it leaves in sheet metal".to_owned());
+        }
         if let Some(face) = &self.profile_face {
             check_face_profile(self, ctx, face)?;
+        }
+        // A profile offset (mitcad#3211): sketch profiles of a solid only.
+        if self.profile_offset.is_some()
+            && (self.thin.is_some()
+                || self.surface
+                || self.wrap.is_some()
+                || self.profile_face.is_some()
+                || self.profiles.is_empty())
+        {
+            return Err(super::profile_offset::SOLID_PROFILES_ONLY.to_owned());
         }
         if self.surface {
             if self.thin.is_some() {
@@ -781,9 +844,29 @@ impl FeatureInfo for ExtrudeDef {
             }
             face.check(ctx)?;
         }
+        // A profile of curves of one sketch or several (mitcad#3212), alone.
+        if !self.profile_curves.is_empty() {
+            if !self.profiles.is_empty()
+                || self.curves.is_some()
+                || self.profile_face.is_some()
+                || self.wrap.is_some()
+                || self.wall_curves().is_some()
+            {
+                return Err(
+                    "a profile of curves goes alone: no profiles, face, wrap or curves beside it"
+                        .to_owned(),
+                );
+            }
+            if self.surface && !self.operation.makes_bodies() {
+                return Err("a surface extrusion is a new body or a new component".to_owned());
+            }
+            curve_loop::check_profile_curves(ctx, &self.profile_curves)?;
+        }
         match self.wall_curves() {
             // The face is the profile (checked above).
             _ if self.profile_face.is_some() => {}
+            // A profile of curves (checked above).
+            None if !self.profile_curves.is_empty() => {}
             Some(_) if !self.profiles.is_empty() => {
                 return Err("thin walls along curves take no profiles".to_owned());
             }
@@ -931,6 +1014,9 @@ impl FeatureInfo for ExtrudeDef {
                     ));
                 }
             }
+        }
+        if let Some(offset) = &self.profile_offset {
+            offset.check_value(value)?;
         }
         Ok(())
     }
@@ -1353,8 +1439,34 @@ impl ExtrudeDef {
     ) -> Result<(Arc<SketchOutput>, Vec<ProfileRegion>), String> {
         match self.wall_curves() {
             Some(curves) => Ok((ctx.sketch(curves.sketch)?, Vec::new())),
+            // The areas a profile of curves bounds (mitcad#3212), in its
+            // first sketch's frame.
+            None if !self.profile_curves.is_empty() => {
+                curve_loop::profile_regions(ctx, &self.profile_curves)
+            }
             // A sketch on a curved face's too (mitcad#1768).
-            None => profile_regions_on_faces(ctx, &self.profiles),
+            None => {
+                let (sketch, regions) = profile_regions_on_faces(ctx, &self.profiles)?;
+                // The profiles offset in their sketch plane (mitcad#3211);
+                // the sketch's own regions stay as they are.
+                if self.profile_offset.is_none() {
+                    return Ok((sketch, regions));
+                }
+                if sketch.developed.is_some() {
+                    return Err(
+                        "a profile offset needs a sketch on a plane; this sketch lies on a curved face"
+                            .to_owned(),
+                    );
+                }
+                let frame = sketch.frame;
+                let regions = super::profile_offset::offset_profiles(
+                    ctx,
+                    &frame,
+                    regions,
+                    self.profile_offset.as_ref(),
+                )?;
+                Ok((sketch, regions))
+            }
         }
     }
 
@@ -1400,7 +1512,7 @@ impl ExtrudeDef {
         participants: &[(BodyUid, K::Shape)],
         placement: &Transform,
         feature: FeatureUid,
-        sheet: Option<&SketchCurves>,
+        sheet: Option<Sheet<'_>>,
     ) -> Result<K::Shape, String> {
         let frame = placement.apply_frame(&sketch.frame);
         // The sketch normal moved with the profile. A mirror's reflection
@@ -1418,7 +1530,7 @@ impl ExtrudeDef {
         // a direction of the extrusion's own, each where it lies; the
         // sketch plane plays no part, so the direction may lie in it.
         let spatial_sheet = match sheet {
-            Some(curves) if self.direction.is_some() => curves.leaves_plane(ctx)?,
+            Some(Sheet::Curves(curves)) if self.direction.is_some() => curves.leaves_plane(ctx)?,
             _ => false,
         };
         // A point or a line object stands for the plane through it parallel
@@ -1638,10 +1750,12 @@ impl ExtrudeDef {
 
         let sheet = match sheet {
             // Where they lie (the surface output's placement is none).
-            Some(curves) if spatial_sheet => {
+            Some(Sheet::Curves(curves)) if spatial_sheet => {
                 Some(path::wall_chains(curves.in_space(ctx)?, &frame)?)
             }
-            Some(curves) => Some(surface_sweeps::chains(ctx, curves, &frame)?),
+            Some(Sheet::Curves(curves)) => Some(surface_sweeps::chains(ctx, curves, &frame)?),
+            // A profile of curves' chains (mitcad#3212), where they lie.
+            Some(Sheet::Chains(chains)) => Some(path::wall_chains(chains.concat(), &frame)?),
             None => None,
         };
         let chains = match self.wall_curves() {
@@ -1706,11 +1820,36 @@ impl ExtrudeDef {
                 &[],
                 &Transform::IDENTITY,
                 uid,
-                Some(curves),
+                Some(Sheet::Curves(curves)),
+            )?);
+        }
+        // A profile of curves of one sketch or several (mitcad#3212): its
+        // loops and open chains swept.
+        if !self.profile_curves.is_empty() {
+            let assembled = curve_loop::assemble(ctx, &self.profile_curves)?;
+            let chains = assembled.chains()?;
+            sheets.push(self.tool_with(
+                ctx,
+                &assembled.output,
+                &[],
+                &[],
+                &Transform::IDENTITY,
+                uid,
+                Some(Sheet::Chains(&chains)),
             )?);
         }
         surface_sweeps::output(ctx, sheets)
     }
+}
+
+/// What a surface extrusion sweeps beside its profiles' walls.
+#[derive(Clone, Copy)]
+enum Sheet<'a> {
+    /// Curves of its sketch, each where its sketch places it.
+    Curves(&'a SketchCurves),
+    /// The loops and open chains of a profile of curves (mitcad#3212),
+    /// where they lie.
+    Chains(&'a [Vec<crate::sweeps::PathCurve>]),
 }
 
 // A planar body face as the profile (mitcad#535).

@@ -31,15 +31,40 @@ constexpr double kHiddenDashKeep = 0.4;
 // body): beyond, the period grows by steps until they fit.
 constexpr std::size_t kHiddenDashesMax = 200000;
 
+// Preferences › Display › Hidden edge style (mitcad#3313,
+// view/HiddenEdgeStylePreference.hpp): how the hidden-edge styles draw the
+// edges behind faces. Wide Dashes and Close Dashes lengthen and shorten
+// both the dash and the gap of Normal Dashes by 15 %; Solid Line draws them
+// continuous, in a colour of their own.
+enum class HiddenEdgeStyle { WideDashes, NormalDashes, CloseDashes, SolidLine };
+constexpr double kHiddenDashWideFactor = 1.15;
+constexpr double kHiddenDashCloseFactor = 0.85;
+
+// The style's period in device pixels: kHiddenDashPeriodPixels times its
+// factor (18.4, 16 and 13.6); 0 for Solid Line.
+double hiddenDashPeriodPixels(HiddenEdgeStyle style);
+
 // The period in model units for a view showing `modelPerPixel` model units
 // a device pixel: `current` while it is within kHiddenDashKeep (log2) of
 // kHiddenDashPeriodPixels pixels, else the nearest power of the square
 // root of 2 to those pixels. `current` when the scale is not usable (no
 // view size yet); 0 when there is no current period either.
 double hiddenDashPeriod(double modelPerPixel, double current);
+// The same for a hidden edge style: the step of Normal Dashes' period
+// times the style's factor, so that at the same zoom (and a period laid
+// anew, `current` 0) Wide Dashes are 15 % longer and Close Dashes 15 %
+// shorter than Normal Dashes, which the step's rounding to powers of the
+// square root of 2 would otherwise swallow. Always 0 (no dashes) for Solid
+// Line.
+double hiddenDashPeriod(double modelPerPixel, double current, HiddenEdgeStyle style);
 // The same for a period of `periodPixels` device pixels (the sketch
 // curves' patterns, view/SketchDashes.hpp, mitcad#3076).
 double anchoredDashPeriod(double modelPerPixel, double periodPixels, double current);
+// A period of `periodPixels` device pixels laid on the steps of one of
+// `stepPixels`: the nearest power of the square root of 2 to `stepPixels`
+// pixels, times periodPixels / stepPixels; `current` kept while the zoom
+// stays within kHiddenDashKeep (log2) of it, as above.
+double anchoredDashPeriod(double modelPerPixel, double periodPixels, double current, double stepPixels);
 
 // `period` raised by factors of the square root of 2 until `length` takes
 // at most `maxDashes` periods.

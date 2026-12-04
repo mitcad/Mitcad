@@ -68,7 +68,7 @@ impl<K: Kernel> Importer<'_, K> {
                 FeatureDef::Combine(def) => {
                     let own: Vec<BodyUid> = own.collect();
                     if !own.is_empty() {
-                        out.push(def.target);
+                        out.extend(def.target);
                         out.extend(own);
                     }
                 }
@@ -192,7 +192,7 @@ impl<K: Kernel> Importer<'_, K> {
                 FeatureDef::SplitBody(def) => Some(def.bodies.clone()),
                 // A combine's target keeps the record of the item that made
                 // it; the combine's own records are its new pieces only.
-                FeatureDef::Combine(def) => Some(vec![def.target]),
+                FeatureDef::Combine(def) => Some(def.target.into_iter().collect()),
                 _ => None,
             })
             .flatten()

@@ -43,6 +43,14 @@ pub(crate) struct InsertBoard {
     /// The silkscreen as thin bodies.
     #[serde(default)]
     silkscreen: bool,
+    /// Stand-ins for the footprints without a 3D model that can be read
+    /// (mitcad#3193); on when left out.
+    #[serde(default)]
+    stand_ins: Option<bool>,
+    /// The footprints left out of the bill of materials, with their 3D
+    /// models, not counted (mitcad#3193).
+    #[serde(default)]
+    bom_excluded: bool,
     #[serde(default)]
     transform: Option<TransformInput>,
     #[serde(default)]
@@ -68,6 +76,10 @@ pub(crate) struct SetOptions {
     #[serde(default)]
     silkscreen: Option<bool>,
     #[serde(default)]
+    stand_ins: Option<bool>,
+    #[serde(default)]
+    bom_excluded: Option<bool>,
+    #[serde(default)]
     base: Option<String>,
 }
 
@@ -78,9 +90,10 @@ pub(super) struct OptionsQuery {
     component: String,
 }
 
-fn options_json(options: &BoardLink) -> Value {
+pub(crate) fn options_json(options: &BoardLink) -> Value {
     json!({"holes": options.holes.as_str(), "copper": options.copper,
-           "silkscreen": options.silkscreen})
+           "silkscreen": options.silkscreen, "stand_ins": options.stand_ins,
+           "bom_excluded": options.bom_excluded})
 }
 
 pub(super) fn run<K: Kernel>(
@@ -102,6 +115,8 @@ fn insert<K: Kernel>(doc: &mut Document<K>, c: InsertBoard) -> Result<Value, Api
         holes: c.holes,
         copper: c.copper,
         silkscreen: c.silkscreen,
+        stand_ins: c.stand_ins.unwrap_or(true),
+        bom_excluded: c.bom_excluded,
     };
     let insert = BoardInsert {
         options,
@@ -153,14 +168,23 @@ fn set_options<K: Kernel>(doc: &mut Document<K>, c: SetOptions) -> Result<Value,
         holes: c.holes.unwrap_or(now.holes),
         copper: c.copper.unwrap_or(now.copper),
         silkscreen: c.silkscreen.unwrap_or(now.silkscreen),
+        stand_ins: c.stand_ins.unwrap_or(now.stand_ins),
+        bom_excluded: c.bom_excluded.unwrap_or(now.bom_excluded),
     };
     let base = c.base.map(PathBuf::from);
     let updated = doc.set_board_options(component, options, base.as_deref())?;
+    // As insert_board answers them (mitcad#3161): the one board's layers.
+    let layers_left_out: Vec<&String> = updated
+        .layers_left_out
+        .iter()
+        .flat_map(|l| &l.layers)
+        .collect();
     Ok(json!({
         "component": component,
         "changed": !updated.updated.is_empty(),
         "options": options_json(&options),
         "messages": updated.messages,
+        "layers_left_out": layers_left_out,
     }))
 }
 

@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: MIT
+# The Gear panel's controls whole and reachable (mitcad#2990, GitHub
+# mitcad/Mitcad#993), in a new design, in the layout and the language the
+# runner chose (Floating and Docked in English, Floating in Spanish, whose
+# longer labels put more fields under their labels):
+#   Gear placed on the XY plane with two reference distances (5 and 10),
+#   then each of its fourteen types picked by its icon: every icon is
+#   inside the panel, where a click reaches it (in one line, the types past
+#   the panel's right edge were cut off), and no label, field, selection
+#   button or icon of the panel is ever logged clipped (the runner checks
+#   "Panel <command> inputs clipped: ..." is never logged). Spur again,
+#   then a low window (1024 x 520): Profile Shift, near the form's end, is
+#   brought into view and typed (the page scrolls), and OK, under the
+#   scrolled inputs, adds the gear ("Added gear (Spur), 20 teeth, module
+#   2").
+# The Floating card can be lower than the form already at 1280 x 720 (in
+# the Windows VM's 768 px screen it starts below the orientation cube and
+# showed 200 px of the form): each icon is brought into view
+# (reveal-widget input_kind_<type>) before its logged place is clicked.
+# The command's name is "Gear" in English and "Engranaje" in Spanish, the
+# Type's label "Type" or "Tipo", the Origin folder "Origin" or "Origen".
+# Run by tools/ui-gear-panel-fit-test.sh (Linux),
+# tools/ui-windows-gear-panel-fit-test.ps1 (Windows) and
+# tools/ui-macos-gear-panel-fit-test.sh (macOS).
+expect-ever 'View area'
+wait-idle
+window-resize 1280 720
+wait-idle
+
+# Gear, placed on the XY plane, two reference distances.
+mark
+command solid.gear
+wait-log '^Command (Gear|Engranaje) started$' 20
+wait-idle
+mark
+click-logged '^Browser eye [^/]+/(Origin|Origen) at '
+wait-log '^Datum xy at ' 20
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^Place [^:]+: face plane xy, ' 30
+wait-log '^Panel (Gear|Engranaje) input at_offset2 at -?[0-9]+,-?[0-9]+$' 20
+wait-idle 30
+mark
+type-in '^Panel (Gear|Engranaje) input at_offset1 at ' '5'
+wait-log '^Panel field at_offset1: 5$' 10
+type-in '^Panel (Gear|Engranaje) input at_offset2 at ' '10'
+wait-log '^Panel field at_offset2: 10$' 10
+wait-log '^Preview (Gear|Engranaje): ok' 60
+wait-idle 30
+
+# Each type by its icon: the click reaches it, the type is taken.
+mark
+reveal-widget input_kind_helical
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=helical at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_herringbone
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=herringbone at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_ring
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=ring at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_rack
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=rack at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_bevel
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=bevel at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_cycloid
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=cycloid at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_cycloid_ring
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=cycloid_ring at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_cycloid_rack
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=cycloid_rack at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_worm
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=worm at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_worm_wheel
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=worm_wheel at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_crown
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=crown at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_lantern
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=lantern at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_lantern_driver
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=lantern_driver at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-idle 60
+mark
+reveal-widget input_kind_spur
+wait-idle
+click-logged '^Panel (Gear|Engranaje) input kind=spur at '
+wait-log '^(Gear|Engranaje): (Type|Tipo) = ' 20
+wait-log '^Preview (Gear|Engranaje): ok' 60
+wait-idle 60
+expect-ever '^Panel (Gear|Engranaje) inputs: none clipped$'
+
+# A low window: the form scrolls, its last fields reachable, OK under them.
+mark
+window-resize 1024 520
+wait-idle 30
+mark
+type-in '^Panel (Gear|Engranaje) input profile_shift at ' '0'
+wait-log '^Panel field profile_shift: 0$' 10
+wait-idle 30
+mark
+click-logged '^Panel (Gear|Engranaje) OK at '
+wait-log 'Added gear [(]Spur[)], 20 teeth, module 2' 30
+wait-idle 30
+expect-never 'Recompute failed|OCCT view event failed'

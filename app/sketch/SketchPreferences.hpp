@@ -9,6 +9,7 @@
 // it, in the same undo step.
 
 #include <QJsonObject>
+#include <QObject>
 
 namespace mitcad::sketch {
 
@@ -73,5 +74,101 @@ void resetProjectFaceOnCreate();
 bool hideUsedSketches();
 void saveHideUsedSketches(bool on);
 void applyHideUsedSketches();
+
+// "Apply Fit on sketch edit" (mitcad#3214, GitHub mitcad/Mitcad#793,
+// settings "sketch/fitOnEdit"), off by default: while it is on, Edit Sketch
+// on an existing 2D sketch frames the view as Fit does once the sketch and
+// its layout are ready (MainWindow::editSketch), then zooms it by "Fit
+// zoom" (settings "sketch/fitZoom", a percentage, 100 by default: the fit as
+// it is; less shows more around it, more zooms in) about the fitted centre.
+// Create Sketch and 3D sketches keep their own entry; Finish Sketch puts
+// back the view the sketch was opened from either way.
+bool fitOnEdit();
+void saveFitOnEdit(bool on);
+constexpr int kMinFitZoom = 25;
+constexpr int kMaxFitZoom = 400;
+constexpr int kDefaultFitZoom = 100;
+// Within kMinFitZoom..kMaxFitZoom; a saved value out of range is clamped.
+int fitZoom();
+void saveFitZoom(int percent);
+
+// "Circle and arc dimensions" (mitcad#3213, GitHub mitcad/Mitcad#792,
+// settings "sketch/circleDimension": "auto", "radius" or "diameter"), Auto
+// by default: what Sketch Dimension makes of one circle or arc picked by
+// itself. Auto gives a circle a diameter and an arc a radius; Radius and
+// Diameter give both curves that one. The tool's right-click menu and the
+// value editor's R/Ø switch change one placement only.
+enum class CircleDimension { Auto, Radius, Diameter };
+CircleDimension circleDimension();
+void saveCircleDimension(CircleDimension choice);
+// "auto", "radius", "diameter": the setting's value, and the choice of one
+// (an unknown text is Auto).
+QString circleDimensionId(CircleDimension choice);
+CircleDimension circleDimensionOf(const QString& id);
+// Whether a new dimension of one circle (`arc` false) or arc picked by
+// itself is a diameter, as `choice` says.
+bool circleDimensionIsDiameter(CircleDimension choice, bool arc);
+// "Fade bodies" (mitcad#3236, GitHub mitcad/Mitcad#970, settings
+// "sketch/fadeBodies", a percentage, 90 by default): how see-through Fade
+// Bodies of a 2D sketch's menu makes the bodies while the sketch is edited
+// (SketchController::BodyLook::Faded). Saving it tells
+// SketchFadeNotifier, so that a sketch shown faded follows at once.
+constexpr int kMinFadeBodies = 10;
+constexpr int kMaxFadeBodies = 95;
+constexpr int kDefaultFadeBodies = 90;
+// Within kMinFadeBodies..kMaxFadeBodies; a saved value out of range is
+// clamped.
+int fadeBodiesPercent();
+void saveFadeBodiesPercent(int percent);
+
+// Tells the windows that Fade bodies changed (saveFadeBodiesPercent).
+class SketchFadeNotifier : public QObject {
+  Q_OBJECT
+
+public:
+  static SketchFadeNotifier& instance();
+
+signals:
+  void changed();
+};
+
+// "Show viewport size" (mitcad#3234, GitHub mitcad/Mitcad#888, settings
+// "sketch/showViewportSize"), off by default: while it is on, the 2D sketch
+// editor shows the width and height the view spans, in the design's length
+// unit, under the pointer's position (SketchOverlay). A change saved here
+// reaches the open sketch at once through SketchPreferenceNotifier; each
+// sketch reads it again when it opens.
+bool showViewportSize();
+void saveShowViewportSize(bool on);
+
+// Tells the open sketch editors about a saved change of the preferences
+// above that they show while open.
+class SketchPreferenceNotifier : public QObject {
+  Q_OBJECT
+
+public:
+  static SketchPreferenceNotifier& instance();
+
+signals:
+  // saveShowViewportSize changed it.
+  void viewportSizeChanged(bool on);
+  // saveHidePlanesWhileSketching or resetHidePlanesWhileSketching changed
+  // it (mitcad#3315): the main window draws the datums again.
+  void hidePlanesChanged(bool on);
+};
+
+// "Hide planes while sketching" (mitcad#3315, GitHub mitcad/Mitcad#1118,
+// settings "sketch/hidePlanesWhileSketching"), on by default: while a 2D
+// sketch is edited, the view leaves out the squares of the origin planes
+// and of every construction plane, the sketch's own included
+// (MainWindow::showDatums); the origin's axes and point, construction axes
+// and points, coordinate systems and Intersection Curves stay as their
+// light bulbs say. Display only: no light bulb changes. 3D sketches keep
+// their planes. A change saved here or reset reaches an open sketch at once
+// through SketchPreferenceNotifier::hidePlanesChanged.
+bool hidePlanesWhileSketching();
+void saveHidePlanesWhileSketching(bool on);
+// No saved value (Restore Defaults): the default above applies again.
+void resetHidePlanesWhileSketching();
 
 } // namespace mitcad::sketch

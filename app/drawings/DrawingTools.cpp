@@ -608,6 +608,12 @@ QJsonObject partsList(const QString& drawing, int /*sheet*/, const ToolPicks& pi
   return command;
 }
 
+// The bends of a Flat Pattern view in their order (mitcad#3124).
+QJsonObject bendTable(const QString& drawing, int /*sheet*/, const ToolPicks& picks,
+                      const QHash<QString, QString>& /*options*/) {
+  return tableOn(drawing, picks, QStringLiteral("bend_table"), QJsonObject());
+}
+
 QJsonObject balloonOn(const QString& drawing, int /*sheet*/, const ToolPicks& picks,
                       const QHash<QString, QString>& /*options*/) {
   return picked(picks, 1, true) ? annotationOn(drawing, picks, QStringLiteral("balloon")) : QJsonObject();
@@ -640,6 +646,11 @@ void addTableTools(QVector<DrawingToolDef>& tools) {
                  ToolOption{QStringLiteral("balloons"), Text::tr("Balloons"), ToolOption::Kind::Check, {},
                             QStringLiteral("true")}},
                 &partsList, true, Text::tr("Click where the list goes"), nullptr, nullptr, true});
+  // The bends of a Flat Pattern view in the order they are made (mitcad#3124).
+  tools.append({QStringLiteral("drawing.bend_table"), Text::tr("Bend Table"), QStringLiteral("drawing-bend-table"),
+                Text::tr("Lists the bends of a Flat Pattern view in their order"), SheetPick::ViewThenPlace,
+                Text::tr("Click the Flat Pattern view whose bends the table lists"), {}, &bendTable, true,
+                Text::tr("Click where the table goes"), nullptr, nullptr, true});
   tools.append({QStringLiteral("drawing.balloon"), Text::tr("Balloon"), QStringLiteral("drawing-balloon"),
                 Text::tr("Shows a component's number in the bill of materials"), SheetPick::Picks,
                 Text::tr("Click an edge of the component on a view"), {}, &balloonOn, true,
@@ -898,7 +909,7 @@ int toolGroup(const DrawingToolDef& tool) {
     return 4;
   }
   if (id == QStringLiteral("drawing.hole_table") || id == QStringLiteral("drawing.parts_list") ||
-      id == QStringLiteral("drawing.balloon")) {
+      id == QStringLiteral("drawing.bend_table") || id == QStringLiteral("drawing.balloon")) {
     return 5;
   }
   return 0;
@@ -943,6 +954,9 @@ QStringList toolKeywords(const QString& id) {
     out << QStringLiteral("break view");
   } else if (id == QStringLiteral("drawing.parts_list")) {
     out << QStringLiteral("bom") << QStringLiteral("bill of materials");
+  } else if (id == QStringLiteral("drawing.bend_table")) {
+    // mitcad#3124.
+    out << QStringLiteral("sheet metal") << QStringLiteral("bend order") << QStringLiteral("flat pattern");
   } else if (id == QStringLiteral("drawing.line") || id == QStringLiteral("drawing.arc")) {
     out << QStringLiteral("sketch");
   } else if (id == QStringLiteral("drawing.center_pattern")) {
@@ -1573,6 +1587,9 @@ QString annotationName(const QString& type) {
   if (type == QStringLiteral("parts_list")) {
     return Text::tr("Bill of Materials");
   }
+  if (type == QStringLiteral("bend_table")) {
+    return Text::tr("Bend Table");
+  }
   if (type == QStringLiteral("balloon")) {
     return Text::tr("Balloon");
   }
@@ -1796,6 +1813,62 @@ QString lineStylesText(const QJsonArray& lines) {
                                             line.value(QStringLiteral("pattern")).toString());
   }
   return parts.isEmpty() ? QStringLiteral("none") : parts.join(QStringLiteral("; "));
+}
+
+QJsonObject hatchEdit(const QString& drawing, int view, const QJsonObject& found, const QString& of,
+                      const QString& angle, double spacing, const QString& sectioned, bool reset) {
+  const QString body = found.value(QStringLiteral("body")).toString();
+  const QString occurrence = found.value(QStringLiteral("occurrence")).toString();
+  if (body.isEmpty()) {
+    return {};
+  }
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("edit_drawing_hatch")},
+                      {QStringLiteral("drawing"), drawing},
+                      {QStringLiteral("view"), view}};
+  if (of == QStringLiteral("component")) {
+    if (occurrence.isEmpty()) {
+      return {};
+    }
+    command.insert(QStringLiteral("occurrence"), occurrence);
+  } else {
+    command.insert(QStringLiteral("body"), body);
+    if (!occurrence.isEmpty()) {
+      command.insert(QStringLiteral("occurrence"), occurrence);
+    }
+  }
+  if (reset) {
+    command.insert(QStringLiteral("reset"), true);
+    return command;
+  }
+  command.insert(QStringLiteral("angle"), angle == QStringLiteral("45")    ? QJsonValue(45)
+                                          : angle == QStringLiteral("135") ? QJsonValue(135)
+                                                                           : QJsonValue(QJsonValue::Null));
+  command.insert(QStringLiteral("spacing"), spacing > 0.0 ? QJsonValue(spacing) : QJsonValue(QJsonValue::Null));
+  command.insert(QStringLiteral("sectioned"), sectioned == QStringLiteral("yes")  ? QJsonValue(true)
+                                              : sectioned == QStringLiteral("no") ? QJsonValue(false)
+                                                                                  : QJsonValue(QJsonValue::Null));
+  return command;
+}
+
+HatchChoiceText hatchChoiceOf(const QJsonObject& found, const QString& of) {
+  const QJsonValue value = found.value(of == QStringLiteral("component") ? QStringLiteral("component_choice")
+                                                                         : QStringLiteral("body_choice"));
+  HatchChoiceText out;
+  if (!value.isObject()) {
+    return out;
+  }
+  const QJsonObject choice = value.toObject();
+  out.chosen = true;
+  const int angle = choice.value(QStringLiteral("angle")).toInt();
+  if (angle == 45 || angle == 135) {
+    out.angle = QString::number(angle);
+  }
+  out.spacing = choice.value(QStringLiteral("spacing")).toDouble();
+  const QJsonValue sectioned = choice.value(QStringLiteral("sectioned"));
+  if (sectioned.isBool()) {
+    out.sectioned = sectioned.toBool() ? QStringLiteral("yes") : QStringLiteral("no");
+  }
+  return out;
 }
 
 // --- Weld symbols (mitcad#2350) ---------------------------------------------

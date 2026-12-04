@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: MIT
+# The Parameters window's Add User Parameter button (mitcad#3269, GitHub
+# mitcad/Mitcad#1053) on parameters-add-button.json: forty user
+# parameters w01 to w40, so that the empty row at the end of User
+# Parameters is out of view when the window opens:
+#   1. The button is above the table beside New Group….
+#   2. Its click scrolls the empty row into view and edits its Name: name,
+#      Tab, value, Enter make one parameter, and the next empty row takes
+#      the keyboard for the next one.
+#   3. User Parameters closed by hand: the button opens it and edits the
+#      empty row's Name.
+#   4. A taken name is still refused (the row keeps it, the message line
+#      says why); the button edits the kept name, which corrected makes the
+#      parameter.
+#   5. A name typed in the empty row, then a search that hides the row: the
+#      button's tooltip says it clears the search; its click clears it, says
+#      so in the message line and edits the row with the typed name kept.
+#      Only limited in the same way.
+#   6. Each parameter made is one undo step; Undo takes the last one back.
+# Run by tools/ui-parameters-add-button-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+capture-undo-depth initial
+
+# 1. The button above the long list.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters new row: unit mm, after w40$'
+wait-log '^Parameters add parameter at '
+expect-widget-property parametersAddParameter visible true
+expect-widget-property parametersAddParameter toolTip 'Type a new user parameter in the empty row of User Parameters'
+expect-widget-property parametersMessage visible false
+wait-idle
+
+# 2. The empty row scrolled into view and typed in, twice.
+mark
+dialog-click-logged '^Parameters add parameter at '
+wait-log '^Editing new parameter name$'
+wait-log '^Parameters add user parameter: the row scrolled into view; the new row in view, typed  = $'
+type b1
+key Tab
+wait-log '^Editing new parameter expression$'
+type 7
+key Return
+wait-log '^Created user parameter b1 = 7 mm [(]mm[)] in the new row$'
+wait-log '^Parameters new row: unit mm, after b1$'
+wait-idle
+type b2
+key Tab
+type 8
+key Return
+wait-log '^Created user parameter b2 = 8 mm [(]mm[)] in the new row$'
+wait-log '^Parameters new row: unit mm, after b2$'
+wait-idle
+
+# 3. User Parameters closed: the button opens it.
+mark
+key Escape
+focus-dialog '^Parameters$'
+focus-widget parametersTable
+key Home
+key Left
+wait-log '^Parameters section User Parameters collapsed$'
+wait-idle
+mark
+dialog-click-logged '^Parameters add parameter at '
+wait-log '^Parameters section User Parameters expanded$'
+wait-log '^Editing new parameter name$'
+wait-log '^Parameters add user parameter: User Parameters opened, the row scrolled into view; the new row in view, '
+type b3
+key Tab
+type 9
+key Return
+wait-log '^Created user parameter b3 = 9 mm [(]mm[)] in the new row$'
+wait-idle
+
+# 4. A taken name refused and kept; the button edits it again.
+mark
+type w05
+key Tab
+type 3
+key Return
+wait-log '^New user parameter w05 refused: '
+wait-log '^Parameters new row: unit mm, after b3, typed w05 = 3, refused: '
+expect-widget-property parametersMessage visible true
+expect-no-log '^Created user parameter w05'
+wait-idle
+mark
+dialog-click-logged '^Parameters add parameter at '
+wait-log '^Editing new parameter name$'
+wait-log '^Parameters add user parameter: [^;]*; the new row in view, typed w05 = 3$'
+key ctrl+a
+type b4
+key Return
+wait-log '^Created user parameter b4 = 3 mm [(]mm[)] in the new row$'
+expect-widget-property parametersMessage visible false
+wait-idle
+
+# 5. The search hides the row with a name typed in it: the button clears
+# the search, says so, and edits the row with the name kept.
+mark
+type g1
+focus-widget parametersFilter
+wait-log '^New parameter name: g1$'
+type w1
+wait-log '^Parameters new row hidden by the filter$'
+expect-widget-property parametersAddParameter toolTip 'Clear the search and Only limited, and type a new user parameter'
+wait-idle
+mark
+dialog-click-logged '^Parameters add parameter at '
+wait-log '^Parameters new row shown$'
+wait-log '^Editing new parameter name$'
+wait-log '^Parameters add user parameter: the search cleared[^;]*; the new row in view, typed g1 = $'
+expect-widget-property parametersMessage visible true
+expect-widget-property parametersMessage text 'The search was cleared to show the row for the new parameter.'
+expect-widget-property parametersAddParameter toolTip 'Type a new user parameter in the empty row of User Parameters'
+key Tab
+wait-log '^Editing new parameter expression$'
+type 4
+key Return
+wait-log '^Created user parameter g1 = 4 mm [(]mm[)] in the new row$'
+expect-widget-property parametersMessage visible false
+wait-idle
+# Only limited in the same way.
+mark
+dialog-click-logged '^Parameters only limited at '
+wait-log '^Parameters new row hidden by the filter$'
+wait-idle
+mark
+dialog-click-logged '^Parameters add parameter at '
+wait-log '^Parameters new row shown$'
+wait-log '^Editing new parameter name$'
+wait-log '^Parameters add user parameter: Only limited off[^;]*; the new row in view, '
+expect-widget-property parametersLimitedOnly checked false
+expect-widget-property parametersMessage visible true
+expect-widget-property parametersMessage text 'Only limited was turned off to show the row for the new parameter.'
+type e1
+key Tab
+type 5
+key Return
+wait-log '^Created user parameter e1 = 5 mm [(]mm[)] in the new row$'
+wait-idle
+
+# 6. One undo step each; Undo takes e1 back (d1 and d2 are the box's own
+# dimensions, so the names typed here are others).
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-model-parameter e1 5
+expect-model-parameter g1 4
+expect-model-parameter b4 3
+expect-model-parameter w05 5
+expect-undo-depth ${initial} 6
+command edit.undo
+expect-model-parameter e1 absent
+expect-model-parameter g1 4
+expect-undo-depth ${initial} 5
+expect-never 'TestDriver: FAIL'

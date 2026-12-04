@@ -913,3 +913,138 @@ fn sheet_features_on_invalid_or_blocked_sheets_say_why_in_user_terms() {
         "this body's sheet metal is blocked: Move1 failed on it"
     );
 }
+
+/// The message of a failed feature.
+fn failure(doc: &Document<MockKernel>, uid: FeatureUid) -> String {
+    match doc.status(uid) {
+        Some(FeatureStatus::Failed(message)) => message.to_string(),
+        other => panic!("{uid} did not fail: {other:?}"),
+    }
+}
+
+#[test]
+fn sheet_face_thickness_side_puts_the_material_on_either_side_or_both() {
+    // mitcad#3128: the Face's thickness side, with the rules' reference
+    // side the front and then the back.
+    let mut doc = Document::new(MockKernel::default());
+    let rules_id = doc.add_feature(&def(rules()), None).unwrap().uid;
+    let mut faces = Vec::new();
+    for side in [None, Some("flipped"), Some("symmetric")] {
+        let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+        let region = doc
+            .add_rectangle(sketch, [0.0, 0.0], &num(40.0), &num(20.0))
+            .unwrap()
+            .region;
+        let mut face = json!({"type":"sheet_face","rules":rules_id,
+            "profiles":[{"sketch":sketch,"region":region}]});
+        if let Some(side) = side {
+            face["thickness_side"] = json!(side);
+        }
+        let uid = doc.add_feature(&def(face), None).unwrap().uid;
+        assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok), "{side:?}");
+        faces.push((side, uid));
+    }
+    let z = |doc: &Document<MockKernel>, uid: FeatureUid| {
+        let shape = doc.body_shape(BodyUid::new(uid, 0)).unwrap();
+        let bounds = shape.bounds.as_ref().unwrap();
+        (bounds.min[2], bounds.max[2])
+    };
+    let front = [(0.0, 1.0), (-1.0, 0.0), (-0.5, 0.5)];
+    for ((side, uid), expected) in faces.iter().zip(front) {
+        assert_eq!(z(&doc, *uid), expected, "front rules, {side:?}");
+        assert_eq!(state(&doc, BodyUid::new(*uid, 0))["status"], "valid");
+    }
+    // The definition keeps a side given, and none for the default.
+    let FeatureDef::SheetFace(stored) = &doc.feature(faces[1].1).unwrap().def else {
+        panic!("a Face")
+    };
+    assert_eq!(
+        stored.thickness_side,
+        mitcad_model::features::sheet::FaceThicknessSide::Flipped
+    );
+    let saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
+    let text = saved.to_string();
+    assert_eq!(text.matches("\"thickness_side\"").count(), 2, "{text}");
+    let mut back = rules();
+    back["reference_side"] = json!("back");
+    doc.edit_feature(rules_id, &def(back)).unwrap();
+    let back = [(-1.0, 0.0), (0.0, 1.0), (-0.5, 0.5)];
+    for ((side, uid), expected) in faces.iter().zip(back) {
+        assert_eq!(z(&doc, *uid), expected, "back rules, {side:?}");
+    }
+}
+
+#[test]
+fn sheet_face_join_options_refuse_what_they_cannot_do_in_words() {
+    // mitcad#3128: a face joined in a panel's plane takes the panel's
+    // thickness; Bend Edges need a sheet to join and an edge of it.
+    let (mut doc, rules_id, body, _) = fixture();
+    let sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let tab = doc
+        .add_rectangle(sketch, [10.0, 20.0], &num(5.0), &num(8.0))
+        .unwrap()
+        .region;
+    let flipped = doc
+        .add_feature(
+            &def(json!({"type":"sheet_face","rules":rules_id,"body":body,
+                "thickness_side":"flipped","profiles":[{"sketch":sketch,"region":tab}]})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    let message = failure(&doc, flipped);
+    assert!(message.contains("takes the panel's thickness"), "{message}");
+    doc.undo();
+    let alone = doc
+        .add_feature(
+            &def(
+                json!({"type":"sheet_face","rules":rules_id,"bend_edges":true,
+                "profiles":[{"sketch":sketch,"region":tab}]}),
+            ),
+            None,
+        )
+        .unwrap()
+        .uid;
+    let message = failure(&doc, alone);
+    assert!(
+        message.contains("choose the sheet the face joins"),
+        "{message}"
+    );
+    doc.undo();
+    // An upright face beside the sheet's edge y = 0, not along it.
+    let upright = doc.add_sketch(SketchPlane::Xz).unwrap().uid;
+    let apart = doc
+        .add_rectangle(upright, [100.0, -30.0], &num(40.0), &num(30.0))
+        .unwrap()
+        .region;
+    let profiles = json!([{"sketch":upright,"region":apart}]);
+    let off = doc
+        .add_feature(
+            &def(json!({"type":"sheet_face","rules":rules_id,"body":body,"profiles":profiles})),
+            None,
+        )
+        .unwrap()
+        .uid;
+    let message = failure(&doc, off);
+    assert!(
+        message.contains("is not on a surface of a panel"),
+        "{message}"
+    );
+    doc.undo();
+    let bent = doc
+        .add_feature(
+            &def(
+                json!({"type":"sheet_face","rules":rules_id,"body":body,"bend_edges":true,
+                "profiles":profiles}),
+            ),
+            None,
+        )
+        .unwrap()
+        .uid;
+    let message = failure(&doc, bent);
+    assert!(message.contains("no straight edge on or near"), "{message}");
+    // The failed face blocks the sheet after it; taken back, it is valid.
+    assert_eq!(state(&doc, body)["status"], "blocked");
+    doc.undo();
+    assert_eq!(state(&doc, body)["status"], "valid");
+}

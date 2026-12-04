@@ -153,7 +153,12 @@ impl<'a> Holds<'a> {
                 .find(|r| is(r.uid()))
                 .unwrap_or(Ref::Point(EntityUid(0)))
         };
-        let ConstraintKind::Coincident { point, entity } = *kind else {
+        // A point of the sketch's own, not a curve's midpoint (mitcad#3356).
+        let ConstraintKind::Coincident {
+            point: Ref::Point(point),
+            entity,
+        } = *kind
+        else {
             return Err(refusal(id, first()));
         };
         let (user, target) = match entity {
@@ -172,6 +177,7 @@ impl<'a> Holds<'a> {
         let (s, place) = match target {
             Ref::Curve(c) => self.on_curve(now, c, p, at, ids)?,
             Ref::Point(q) => self.on_point(id, now, q, p, ids)?,
+            Ref::Mid(_) => return Err(refusal(id, target)),
         };
         Ok((s, user, place))
     }

@@ -1,0 +1,18 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A component's parent changed by a drag in the Browser (mitcad#3194), run in the folder of part.mitcad (linked-design-part.json). Arm:1 is turned and moved; Pin:1 in it holds a 4 x 4 x 6 mm box. Base:1 is an editable parent; Holder is placed twice (Holder:1, Holder:2); part:1 is a linked, read-only design."},
+  {"cmd": "create_component", "name": "Arm",
+    "transform": {"translation": [0, 40, 0], "rotation": {"axis": [0, 0, 1], "angle": 1.5707963267948966}}},
+  {"cmd": "create_component", "name": "Pin", "transform": {"translation": [3, 2, 10]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": 4, "width": 4, "height": 6, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Base", "transform": {"translation": [60, 0, 0]}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Holder", "transform": {"translation": [0, -40, 0]}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "copy_occurrence", "occurrence": "O4", "transform": {"translation": [30, -40, 0]}},
+  {"cmd": "insert_component", "path": "part.mitcad", "transform": {"translation": [-60, 0, 0]}},
+  {"expect": {"instances": 2, "world_volume": 1096}},
+  {"expect": {"body": "F1.b0", "occurrence": "O1/O2", "volume": 96, "bbox": {"min": [-6, 43, 10], "max": [-2, 47, 16]}}}
+]

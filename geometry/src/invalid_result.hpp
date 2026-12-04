@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+#pragma once
+
+// Why a boolean's result is invalid, in words (mitcad#3157). OCCT's checker
+// names what is wrong (a face's outline that does not close, two outlines
+// of a face that cross each other, a shell that faces the wrong way); the
+// boolean says it in words and, where it can tell from how the result and
+// its operands lie, what made it so:
+//   - a body that came to the operation with an edge far off its faces
+//     (its tolerance above kWidenedOperand), the tool body within that
+//     tolerance of it: an earlier step left the body so (a variable
+//     rounding ended at a notch), and the faces' crossings are lost in it;
+//   - the result's edges widened far beyond the modelling tolerance: the
+//     tool body meets the body so closely or at so shallow an angle (a
+//     wall thinner than the tolerance left beside a hole) that the
+//     geometry kernel widened the edges where they meet until they cover
+//     each other, and the faces there no longer fit together;
+//   - the tool body runs along the seam of a body's face within kAlongSeam
+//     (tool_along_seam): OCCT takes the seam for an edge lying on the
+//     tool's face and builds the faces on both sides of it wrong, where the
+//     same cut with the seam turned away is right (looked at before the
+//     widened edges below, which it leaves where it does);
+//   - the face it is about closes on itself (a cylinder, a torus, the side
+//     of a closed outline's extrusion) and the tool body meets its seam or
+//     comes within kNearSeam of it: the crossing lies on or right beside
+//     the line where the face's surface closes, where the face's outline
+//     then does not close up or crosses itself.
+// Where neither holds, the words say what is wrong with the result and no
+// more. The checker's finding, the widened tolerance and the distance go
+// to the detail; the place is painted.
+
+#include <vector>
+
+#include <TopoDS_Shape.hxx>
+
+#include "util.hpp"
+
+namespace mitcad::geometry::detail {
+
+// A result's edge or vertex tolerance (mm) above which, and above ten times
+// the operands' largest and the fuzzy value the operation was made with
+// (which widens tolerances up to it on purpose), the result's edges count
+// as widened.
+inline constexpr double kWidenedTolerance = 1e-3;
+
+// How near (mm) the tool body comes to a face's seam to be said to meet it
+// there: the import's geometric tolerance (mitcad#224).
+inline constexpr double kNearSeam = 1e-2;
+
+// An edge tolerance (mm) of an operand above which an earlier step left the
+// edge far off its faces (as inflated_vertices takes a vertex's).
+inline constexpr double kWidenedOperand = 1.0;
+
+// How near (mm) the tool body runs along a face's seam for the geometry
+// kernel to fail there: twenty times its modelling tolerance
+// (Precision::Confusion()). In the stress corpus a hole leaving a wall of
+// 1e-7 mm on a rounded cylinder's seam and notches 1e-6 mm clear of a
+// spline plate's seam were refused; the hole leaving 1e-4 mm and the
+// notches 1e-5 mm clear cut.
+inline constexpr double kAlongSeam = 2e-6;
+
+// The steps at which a seam's points are tried against the tool body.
+inline constexpr int kSeamSteps = 32;
+
+// The cause of `finding` in the result `result` of a boolean of `inputs`
+// (the operands as the operation got them, the tool body last) made with
+// the fuzzy value `fuzzy` (0 for an exact one).
+InvalidCause invalid_boolean_cause(const CheckFinding& finding, const TopoDS_Shape& result,
+                                   const std::vector<TopoDS_Shape>& inputs, double fuzzy = 0.0);
+
+} // namespace mitcad::geometry::detail

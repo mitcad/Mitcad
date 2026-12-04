@@ -160,7 +160,8 @@ public:
   };
   void setCloud(CloudHooks hooks);
   // The account changed (a sign-in, the app's identity): its notices are
-  // read and told in the status bar (mitcad-cloud#36).
+  // read and told in the status bar (mitcad-cloud#36), and an open Send
+  // Feedback form follows it with its draft kept (mitcad#3295).
   void cloudAccountChanged();
   // The account's unread notices (replies to its reports) as last read;
   // 0 once My Reports has shown them (the Start page's cloud card).
@@ -189,7 +190,11 @@ public:
 
   // Help > Send Feedback. The form does not block the window (mitcad#2626:
   // the chat beside it takes input while Refine with AI runs); one form at
-  // a time, a second Send Feedback brings it to the front.
+  // a time, a second Send Feedback brings it to the front ("Send Feedback:
+  // the form is open already"). When the account changed since the form
+  // opened (mitcad#3295), the form follows it in place with its draft kept
+  // ("Send Feedback: the form keeps its draft for the account signed in
+  // now"); only Cancel or closing the form discards a draft.
   void sendFeedback();
   // Help > Send Feedback on a Region (help.send_feedback_region, F9;
   // mitcad#2616): the overlay to drag the region on (RegionPicker.hpp),
@@ -268,6 +273,13 @@ private:
 
   // Send Feedback's form with `screenshot`, as `start` says.
   void showFeedbackForm(const QImage& screenshot, report::FeedbackStart start);
+  // Where Send Feedback's form sends now and what MitCad Cloud offers it.
+  report::FeedbackCloud feedbackCloud();
+  // The open form follows the route as it is now when the account changed
+  // since it opened or last followed (mitcad#3295: a sign-in or a
+  // sign-out), its draft kept; nothing while its preview is open (the
+  // preview reads the route itself), done when that is cancelled.
+  void refreshFeedbackForm();
   // A region picked (global logical coordinates): its picture, then the form.
   void regionPicked(const QRect& region);
   void scanCrashes(bool atStart);
@@ -366,6 +378,7 @@ private:
   // The open Send Feedback form, and Refine with AI's hooks (mitcad#2626).
   QPointer<report::FeedbackDialog> m_feedbackForm;
   QString m_feedbackAccount; // the account the open form sends as ("" none)
+  bool m_feedbackPreviewing = false; // the open form's preview is shown
   AiHooks m_ai;
   CommandRegistry* m_registry = nullptr; // the command's key (registerCommands)
   QPointer<report::RegionPicker> m_regionPicker; // while a region is picked

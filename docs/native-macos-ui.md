@@ -870,6 +870,15 @@ outlines the width the card leaves after the other columns (Projects'
 compact marks keep theirs), also for an outline made inside a card that
 opens at a remembered width.
 
+The Chat card on the right edge has the same handle on its left edge
+(mitcad#3197, named Chat width): dragged left it widens, dragged right it
+narrows, its right edge stays and the inspector and the cube's arrows stay
+left of it. Until it is dragged it keeps its standard placement (340
+points, a third of the canvas in a narrow window, at least 280); dragged,
+it is 280 points (the message field and its buttons) to two thirds of the
+whole canvas less its margins, and the width is saved in `chat/cardWidth`,
+shared with the Floating Qt card.
+
 Secondary windows scroll their whole body above the dialog's buttons,
 which stay visible at the bottom: the presenter's trailing button box, or
 the trailing row that holds it beside a stretch or other controls. A window

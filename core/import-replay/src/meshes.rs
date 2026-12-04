@@ -78,6 +78,14 @@ const MOVED_MESH_MISSING: &str = "moves a mesh body, but that mesh body did not 
 const MOVED_MESH_PLACED: &str = "moves a mesh body, which came in where the file places it after \
      this step";
 
+/// The note of a move of a mesh body taken as the file stores it: the
+/// file's history holds the solids only, so no state checks it.
+const MESH_MOVE_UNCHECKED: &str =
+    "taken as the file stores it: the file's history holds no mesh bodies to check it against";
+
+/// Why a move of a mesh body did not come in.
+const MESH_MOVE_FAILED: &str = "moves a mesh body, but the Move did not build";
+
 /// The timeline item type of mesh bodies.
 pub(crate) const MESH_FEATURE: &str = "MeshFeature";
 
@@ -297,6 +305,48 @@ impl<K: ImportKernel> Importer<'_, K> {
             back = product(&back, &rigid_inverse(&in_mm(m)));
         }
         Some(back)
+    }
+
+    /// A step that moved a mesh body (report entry `at`), one the replay
+    /// makes ([`Self::replayed_moves`]): its Move, read from the file, taken
+    /// as it builds. The file's history states hold the solids only (a mesh
+    /// body has no surfaces, [`crate::history::Sig::of`]), so a state can
+    /// neither confirm nor refuse it: checked against the next state, the
+    /// move of the body that state does not show was refused, and the
+    /// conversion after it then made its solid where the mesh stood before
+    /// the move (mitcad#2899: the backplate's second mesh 480 mm off). The
+    /// conversion's state checks where the body stands. False for an item
+    /// that is no such step.
+    pub(crate) fn mesh_move_item(&mut self, at: usize, index: i64, item: &TimelineItem) -> bool {
+        let Some(id) = item.f3d.as_ref().and_then(|f| f.object_id) else {
+            return false;
+        };
+        let (records, _) = self.mesh_step_records(item);
+        let [record] = records[..] else {
+            return false;
+        };
+        if !self
+            .replayed_moves(record)
+            .iter()
+            .any(|&(step, _)| step == id)
+        {
+            return false;
+        }
+        let candidate = match self.mesh_step(item) {
+            Some(Ok(mut candidates)) if candidates.len() == 1 => candidates.remove(0),
+            Some(Err(reason)) => {
+                self.note(at, Outcome::Skipped, reason);
+                return true;
+            }
+            _ => return false,
+        };
+        match self.try_candidate(index, &candidate, item.name()) {
+            Ok(uids) => {
+                self.accept_unchecked(at, index, &uids, &candidate, MESH_MOVE_UNCHECKED);
+            }
+            Err(e) => self.note(at, Outcome::Skipped, format!("{MESH_MOVE_FAILED}: {e}")),
+        }
+        true
     }
 
     /// The mesh body records (`_f3d.mesh_bodies[].id`) a timeline step

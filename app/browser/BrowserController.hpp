@@ -169,6 +169,13 @@ public:
   // `bound`: a target's material follows an expression, the fx mark.
   QMenu* materialMenu(QWidget* owner, const QStringList& bodies, const QString& component = QString(),
                       bool bound = false);
+  // Color ▸ of a component's Browser menu (mitcad#3134, BrowserColorMenu.cpp):
+  // a submenu of `owner` with the component palette's eight colors as
+  // swatches (the one chosen checked) and Reset (back to the automatic
+  // color, while one is chosen). A pick stores the color with the component
+  // (`set_component_color`, one undo step), its variants' family's first
+  // component for a variant, so that every place shows it.
+  QMenu* colorMenu(QWidget* owner, const QString& component);
   // The Printers or the Processes manager (mitcad#655, mitcad#1135;
   // Make › 3D Print › Printers… and Processes…, Edit… of 3D Print's and
   // Property Sets' Printer and Process rows): the manager of `kind`
@@ -452,6 +459,8 @@ private:
   // rows opened to and selected (BrowserPanel::revealSetMembers), logged
   // "Found the 3 members of Favourites in the browser".
   void clearSet(const QString& name);
+  // Remove Set (mitcad#3268): the set alone, asked first when it has items.
+  void removeSet(const BrowserNode& set);
   void findSetInBrowser(const QString& name);
   // The number of members the model lists for a set (none for an unknown
   // set).
@@ -472,6 +481,27 @@ private:
   // component rows before or after a sibling's row (mitcad#2104); a block of
   // manual G-code moved in its setup (mitcad#2532, moveCamManualCode).
   void rowsDropped(const QVector<BrowserNode>& sources, const BrowserNode& target, BrowserDrop place);
+  // Rows dropped on a selection set's row (mitcad#3261,
+  // BrowserPanel::rowsDroppedOnSet): their members added to the set's
+  // (`set_selection_set_members` with `add`, which keeps the set's members
+  // and skips those it has), one undo step; their items stay where they
+  // are. Logged "Dropped on selection set Favourites: body F2.b0" and
+  // "Selection set Favourites: 4 members".
+  void addDroppedToSet(const QVector<BrowserNode>& sources, const QString& set);
+  // Component rows dropped into another parent's row or the root's
+  // (mitcad#3194, BrowserDrop::Into): Move to Component's move without its
+  // dialog. A rigid group's other members are offered to go along (Move
+  // Together, the default; Move Alone; Cancel), the move is checked by the
+  // model again before the one `reparent_occurrence` (one undo step,
+  // `Move Pin:1 to Base`), a refusal changes nothing and says why in the
+  // status line; logged "Moved Pin:1 to Root/Base:1".
+  void reparentDropped(const QVector<BrowserNode>& sources, const BrowserNode& target);
+  // What the model says of each parent for dragged occurrences
+  // (BrowserPanel::setParentCheck): as Move to Component lists them, with
+  // the rest of their rigid group as it offers by default, the reasons in
+  // the interface language; every parent refused while the design cannot
+  // be changed.
+  browser_order::ParentVerdicts parentVerdicts(const QStringList& occurrences);
   // The order of components among their siblings (mitcad#2104,
   // BrowserOrder.hpp): occurrences (paths, of one parent) put into the
   // group `folder` of their siblings (empty: no folder) before `anchor`
@@ -504,6 +534,11 @@ private:
   // longer follow their sources made anew (one undo step), what stays on
   // the old curves shown in the status bar.
   void projectAgain(const QString& sketch);
+  // Detach from Source and Link to Source (mitcad#3200): a Reference Faces
+  // or Reference Edges keeps the shape it has now, or follows its sources
+  // again (one undo step); a refusal (a source gone) shown in the status
+  // bar.
+  void setReferenceLinked(const QString& uid, bool linked);
   // Acknowledged warnings (mitcad#1935): the features' warnings marked seen
   // (`acknowledged`), or shown again; one undo step, logged.
   void acknowledgeWarnings(const QStringList& uids, bool acknowledged);
@@ -553,6 +588,17 @@ private:
   // `changed`; false when nothing ran or the model refused.
   bool setTargetsVisible(const QVector<VisibilityTarget>& targets, bool show, const QString& label,
                          QStringList* changed);
+  // The command that sets a target's light bulb.
+  static QJsonObject targetCommand(const VisibilityTarget& target, bool show);
+  // A selection set's eye (mitcad#3263, BrowserPanel::setEyeRows): the
+  // light bulbs of its bodies, occurrences, sketches and construction
+  // geometry, the selection as it is. Hidden while every one of them is
+  // shown, else shown, one undo step (Show Favourites). Showing follows
+  // the eyes' rules: a row left out by Isolate joins the isolation, the
+  // hidden occurrences above a row are shown; of several, those with a
+  // Show When condition are left to it (mitcad#863). One item: its own
+  // row's eye.
+  void toggleSetVisibility(const BrowserNode& set);
   // The Browser row's Hide/Show: the selected rows' items when the row is
   // one of several selected (Hide/Show on all of them), else the row's eye.
   void rowVisibility(const BrowserNode& node);
@@ -739,6 +785,15 @@ private:
   // Extrude1"), those that follow Show When left as they are; logged
   // "Visibility History/<name>: shown|hidden".
   void timelineEye(const QString& uid);
+
+  // Find in Browser and Find in Timeline on the names of Edit Parameters'
+  // model paths (mitcad#3255): a sketch's or a feature's rows in the
+  // path's placement (BrowserPanel::revealFeatureAt), a body's or a
+  // component occurrence's own row; in the timeline the sketch, the
+  // feature or a body's creating feature (a filter or a closed group
+  // that hides it opened, as Find in Timeline does), and a component by
+  // its timeline filter (Show in Timeline Only).
+  void setParameterNavigation();
 };
 
 } // namespace mitcad

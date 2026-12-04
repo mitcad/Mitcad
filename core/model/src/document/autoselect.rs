@@ -79,7 +79,7 @@ impl<K: Kernel> Document<K> {
             for segment in region.loops.iter().flat_map(|boundary| &boundary.segments) {
                 let is_projected = match &segment.key.curve {
                     CurveId::Curve(uid) => projected.contains(uid),
-                    CurveId::Glyph { .. } => false,
+                    CurveId::Glyph { .. } | CurveId::SketchCurve { .. } => false,
                     CurveId::FaceEdge(_) => true,
                 };
                 has_projected |= is_projected;

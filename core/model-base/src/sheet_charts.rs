@@ -12,6 +12,10 @@ use std::fmt;
 #[path = "sheet_oblique_cone.rs"]
 mod oblique_cone;
 pub use oblique_cone::*;
+// A Contour Roll's rolled profile (mitcad#3126).
+#[path = "sheet_rolled.rs"]
+mod rolled;
+pub use rolled::*;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct SheetDomainId {
@@ -431,6 +435,8 @@ pub enum SheetEmbedding {
     ObliqueCone(ObliqueConeEmbedding),
     /// A Lofted Flange's transition (mitcad#2512).
     Lofted(LoftedEmbedding),
+    /// A Contour Roll's rolled profile (mitcad#3126).
+    Rolled(RolledEmbedding),
 }
 
 /// A Lofted Flange's chart (mitcad#2512): the development of the
@@ -538,6 +544,13 @@ impl SheetEmbedding {
                     })
                     .collect(),
                 ..l.clone()
+            }),
+            Self::Rolled(r) => Self::Rolled(RolledEmbedding {
+                centre: t.apply_point(r.centre),
+                axis: t.apply_vector(r.axis),
+                radial_start: t.apply_vector(r.radial_start),
+                angular_direction: t.apply_vector(r.angular_direction),
+                ..r.clone()
             }),
         }
     }

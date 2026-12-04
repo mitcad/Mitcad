@@ -79,7 +79,7 @@ void tableTests() {
   CHECK(actionColor(day) == themeColor(ColorRole::Action, false));
   CHECK(viewColor(ColorRole::SelectLine, true) != viewColor(ColorRole::SelectLine, false));
   CHECK(viewColor(ColorRole::PrintOverhang, true) != viewColor(ColorRole::PrintOverhang, false));
-  // One selection blue and one hover blue in the 3D view on any background
+  // One selection blue and one hover color in the 3D view on any background
   // (mitcad#852 C3).
   CHECK(viewColor(ColorRole::Select, true) == viewColor(ColorRole::Select, false));
   CHECK(viewColor(ColorRole::Hover, true) == viewColor(ColorRole::Hover, false));
@@ -424,6 +424,66 @@ void camStockEdgeTests() {
   }
 }
 
+// The hover (mitcad#3270, GitHub mitcad/Mitcad#1100): told apart from the
+// selection's blue and from the sketch's blue curves on any background,
+// far in hue from them (the earlier blue hover was 7 degrees from an
+// unconstrained curve's), no status hue, and at least 2.6:1 on every view
+// background preset (the light presets' tops and bottoms and the dark
+// ones'), better than the selection's own blue there.
+void hoverTests() {
+  const QColor hover = viewColor(ColorRole::Hover, false);
+  CHECK(hover.hsvSaturationF() >= 0.5);
+  for (const bool dark : {false, true}) {
+    for (const ColorRole blue : {ColorRole::Select, ColorRole::SelectLine, ColorRole::SketchFree,
+                                 ColorRole::SketchPreview}) {
+      CHECK_ROLE(hueDistance(hover, viewColor(blue, dark)) >= 75.0, blue);
+    }
+  }
+  CHECK(hueDistance(hover, themeColor(ColorRole::ErrorBadge, false)) >= 30.0);
+  CHECK(hueDistance(hover, themeColor(ColorRole::WarningBadge, false)) >= 30.0);
+  CHECK(hueDistance(hover, themeColor(ColorRole::SuccessBadge, false)) >= 30.0);
+  const std::vector<QColor> views = {QColor(0xf7, 0xf8, 0xfa), QColor(0xdf, 0xe3, 0xea), QColor(0xfc, 0xfc, 0xff),
+                                     QColor(0xde, 0xe3, 0xeb), QColor(0xff, 0xff, 0xff), QColor(0x3b, 0x42, 0x4d),
+                                     QColor(0x1c, 0x20, 0x27)};
+  for (const QColor& view : views) {
+    check(contrastRatio(hover, view) >= 2.6, "contrastRatio(hover, view) >= 2.6", __LINE__, view.name());
+  }
+}
+
+// The hidden edges drawn as a Solid Line (mitcad#3313, Preferences ›
+// Display › Hidden edge style): at least 3:1 on every view background
+// preset of its tone (the presets' tops and bottoms, as above; the paper
+// of Wireframe with Hidden Edges lies between them) and, in its light
+// value, on the body's faces, which Shaded with Hidden Edges draws it over
+// on either background; apart from the body's edges (Edge) in hue and
+// colour, and from the selection's blue.
+void hiddenEdgeSolidTests() {
+  const std::vector<QColor> light = {QColor(0xf7, 0xf8, 0xfa), QColor(0xdf, 0xe3, 0xea), QColor(0xfc, 0xfc, 0xff),
+                                     QColor(0xde, 0xe3, 0xeb), QColor(0xff, 0xff, 0xff)};
+  const std::vector<QColor> dark = {QColor(0x3b, 0x42, 0x4d), QColor(0x1c, 0x20, 0x27)};
+  const QColor faces = viewColor(ColorRole::Body, false);
+  CHECK(viewColor(ColorRole::Body, true) == faces);
+  for (const bool tone : {false, true}) {
+    const QColor solid = viewColor(ColorRole::HiddenEdgeSolid, tone);
+    for (const QColor& view : tone ? dark : light) {
+      check(contrastRatio(solid, view) >= 3.0, "contrastRatio(solid, view) >= 3.0", __LINE__, view.name());
+    }
+    const QColor edge = viewColor(ColorRole::Edge, tone);
+    CHECK(solid != edge);
+    CHECK(solid.hsvSaturationF() >= 0.35 && edge.hsvSaturationF() < 0.2);
+    const double apart = std::hypot(std::hypot(solid.red() - edge.red(), solid.green() - edge.green()),
+                                     solid.blue() - edge.blue());
+    CHECK(apart >= 50.0);
+    CHECK(hueDistance(solid, viewColor(ColorRole::Select, tone)) >= 25.0);
+    CHECK(hueDistance(solid, viewColor(ColorRole::SelectLine, tone)) >= 25.0);
+    CHECK(solid != viewColor(ColorRole::HiddenEdge, tone));
+  }
+  CHECK(contrastRatio(viewColor(ColorRole::HiddenEdgeSolid, false), faces) >= 3.0);
+  // Lighter on the dark paper, darker on the light one.
+  CHECK(viewColor(ColorRole::HiddenEdgeSolid, true).lightnessF() >
+        viewColor(ColorRole::HiddenEdgeSolid, false).lightnessF());
+}
+
 } // namespace
 
 int colorRoleTests() {
@@ -436,6 +496,8 @@ int colorRoleTests() {
   formulaSyntaxTests();
   reservedHueTests();
   camStockEdgeTests();
+  hoverTests();
+  hiddenEdgeSolidTests();
   return failures;
 }
 MITCAD_UNIT_TEST(colorRoleTests);

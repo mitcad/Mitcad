@@ -397,6 +397,14 @@ named_enum! {
             #[serde(deserialize_with = "changed_option_values")]
             parameters: BTreeMap<String, Option<ValueInput>>,
         },
+        // The color chosen for a component (mitcad#3134, the Browser's
+        // Color ▸): a slot of the application's component palette.
+        "set_component_color" => SetComponentColor {
+            component: String,
+            /// 0 to 7; null or left out: the automatic color again.
+            #[serde(default)]
+            color: Option<u8>,
+        },
     }
 }
 
@@ -416,7 +424,8 @@ fn replaced_json(done: &mitcad_model::ReplacedComponent) -> Value {
         .collect();
     json!({"component": done.component, "name": done.name, "replaced": done.replaced,
            "removed": done.removed, "occurrences": done.occurrences,
-           "references": references, "unmatched": done.unmatched()})
+           "references": references, "unmatched": done.unmatched(),
+           "inserted_name": done.inserted_name})
 }
 
 /// A link's chosen parts as the API shows them (mitcad#2130): occurrence
@@ -579,6 +588,25 @@ pub(crate) fn repeated_parts_json(found: &mitcad_model::RepeatedParts) -> Value 
         })
         .collect();
     json!({"components": parts, "kept": found.kept, "combines": found.combines})
+}
+
+/// The linked boards read again without layers that could not be built,
+/// as `update_link` and `update_links` answer them (mitcad#3161): each
+/// board's component, its name and the layers' keys.
+fn layers_left_out_json<K: Kernel>(
+    doc: &Document<K>,
+    left_out: &[mitcad_model::BoardLayersLeftOut],
+) -> Value {
+    let a = doc.assembly();
+    Value::Array(
+        left_out
+            .iter()
+            .map(|l| {
+                json!({"component": l.component, "name": a.name(l.component),
+                       "layers": l.layers})
+            })
+            .collect(),
+    )
 }
 
 fn yes() -> bool {
@@ -974,8 +1002,9 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             }
             ComponentCommand::UpdateLinks { base } => {
                 let base = base.map(PathBuf::from);
-                let messages = self.update_links(base.as_deref())?;
-                json!({"messages": messages})
+                let done = self.update_links_done(base.as_deref())?;
+                json!({"updated": done.updated, "messages": done.messages,
+                       "layers_left_out": layers_left_out_json(self, &done.layers_left_out)})
             }
             ComponentCommand::ReparentOccurrence {
                 occurrence,
@@ -1058,7 +1087,8 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 let uid = component.map(|c| self.component_ref(&c)).transpose()?;
                 let base = base.map(PathBuf::from);
                 let done = self.update_link(uid, base.as_deref())?;
-                json!({"updated": done.updated, "messages": done.messages})
+                json!({"updated": done.updated, "messages": done.messages,
+                       "layers_left_out": layers_left_out_json(self, &done.layers_left_out)})
             }
             ComponentCommand::SetOccurrenceFlexible {
                 occurrence,
@@ -1195,6 +1225,11 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 };
                 let done = self.replace_component(&options)?;
                 replaced_json(&done)
+            }
+            ComponentCommand::SetComponentColor { component, color } => {
+                let uid = self.component_ref(&component)?;
+                self.set_component_color(uid, color)?;
+                json!({"component": uid, "color": color})
             }
         })
     }
@@ -1417,8 +1452,7 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             // A circuit board linked from its file: its options
             // (mitcad#2847, Board Options…).
             if let Some(board) = def.and_then(|d| d.link.as_ref()).and_then(|l| l.board) {
-                value["board"] = json!({"holes": board.holes.as_str(), "copper": board.copper,
-                                        "silkscreen": board.silkscreen});
+                value["board"] = crate::boards::options_json(&board);
             }
             if let Some(linked) = a.linked_in(uid) {
                 value["linked_in"] = json!(linked);
@@ -1437,6 +1471,11 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
             // File).
             if let Some(saved) = def.and_then(|d| d.missing_file.as_deref()) {
                 value["missing_file"] = json!(saved);
+            }
+            // The color chosen for it in the Browser (mitcad#3134): a slot
+            // of the application's component palette.
+            if let Some(color) = def.and_then(|d| d.color) {
+                value["color"] = json!(color);
             }
             value
         };

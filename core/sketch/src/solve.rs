@@ -287,6 +287,10 @@ struct Built {
     anchors: BTreeMap<Ref, SolverAnchor>,
     /// The equal spacings, for their spacing dimensions.
     spacings: BTreeMap<ConstraintUid, (Vec<Ref>, SpacingMode, Option<EntityUid>)>,
+    /// The points that stand in for the midpoints of lines and arcs the
+    /// constraints name (mitcad#3356), by curve: points of the system
+    /// only, each held at its curve's midpoint.
+    mids: BTreeMap<EntityUid, PointId>,
     /// The curves the last converged solve left collapsed.
     degenerate: Vec<EntityId>,
     /// [`Extra::restating`].
@@ -443,6 +447,37 @@ impl Built {
         }
         // Inactive constraints are left out (mitcad#721).
         let constraints: Vec<&Constraint> = constraints.iter().filter(|c| c.active).collect();
+        // The midpoints of lines and arcs the constraints name (mitcad#3356):
+        // a point of the system at each, held there by a midpoint
+        // constraint of its own, which is no item of the sketch's (its two
+        // unknowns and two equations leave the degrees of freedom as they
+        // are). A constraint names it in place of a point.
+        let mut mids = BTreeMap::new();
+        for r in constraints
+            .iter()
+            .filter(|c| !extra.left_out.contains(&c.id))
+            .flat_map(|c| c.kind.refs())
+        {
+            let Ref::Mid(u) = r else {
+                continue;
+            };
+            if mids.contains_key(&u) {
+                continue;
+            }
+            let (Some(&curve), Some(e)) = (curves.get(&u), entities.iter().find(|e| e.id == u))
+            else {
+                continue;
+            };
+            let at = |q: EntityUid| points.get(&q).and_then(|p| system.point(*p));
+            let Some(mid) = mid_position(placed(&oriented, e), at) else {
+                continue;
+            };
+            let point = system.add_point(mid[0], mid[1]);
+            system
+                .add_constraint(S::Midpoint(point, curve))
+                .map_err(|error| format!("{r}: {error}"))?;
+            mids.insert(u, point);
+        }
         let spacings = constraints
             .iter()
             .filter_map(|c| match &c.kind {
@@ -461,6 +496,7 @@ impl Built {
             items: BTreeMap::new(),
             anchors,
             spacings,
+            mids,
             degenerate: Vec::new(),
             restating: extra.restating.clone(),
         };
@@ -631,6 +667,21 @@ impl Built {
                     }
                 }
                 _ => {}
+            }
+        }
+        // The midpoints' stand-ins at their curves' midpoints there
+        // (mitcad#3356).
+        for e in entities {
+            if let Some(&mid) = self.mids.get(&e.id) {
+                let place = {
+                    let at = |q: EntityUid| self.points.get(&q).and_then(|p| self.system.point(*p));
+                    mid_position(&e.kind, at)
+                };
+                if let Some(place) = place {
+                    self.system
+                        .set_point(mid, place)
+                        .map_err(|error| format!("{}: {error}", e.as_ref()))?;
+                }
             }
         }
         // An elliptical arc's end parameters where its moved ends are on
@@ -959,6 +1010,11 @@ impl Built {
 pub(crate) trait PlanarIds {
     fn point_id(&self, uid: EntityUid) -> Result<PointId, String>;
     fn curve_id(&self, uid: EntityUid) -> Result<EntityId, String>;
+    /// The point that stands in for the midpoint of a line or an arc
+    /// (mitcad#3356); none in a 3D sketch.
+    fn mid_id(&self, curve: EntityUid) -> Result<PointId, String> {
+        Err(format!("{} is not a point", Ref::Mid(curve)))
+    }
     /// What an equal spacing measures from.
     fn anchor_of(&self, r: Ref) -> Result<SolverAnchor, String>;
     /// An equal spacing's anchors, mode and direction, by its id.
@@ -968,9 +1024,46 @@ pub(crate) trait PlanarIds {
 /// An equal spacing's anchors, mode and direction.
 pub(crate) type SpacingDef<'a> = (&'a [Ref], SpacingMode, Option<EntityUid>);
 
+/// The solver point of a constraint's point slot: a point, or the one that
+/// stands in for a curve's midpoint (mitcad#3356).
+fn position_id(ids: &dyn PlanarIds, r: Ref) -> Result<PointId, String> {
+    match r {
+        Ref::Point(u) => ids.point_id(u),
+        Ref::Mid(u) => ids.mid_id(u),
+        Ref::Curve(_) => Err(format!("{r} is not a point")),
+    }
+}
+
+/// Where the midpoint of a line or an arc is (mitcad#3356), its points at
+/// `at`; None for another kind or a point not there.
+pub(crate) fn mid_position(kind: &EntityKind, at: impl Fn(EntityUid) -> Option<P2>) -> Option<P2> {
+    match kind {
+        EntityKind::Line { start, end, .. } => {
+            let (a, b) = (at(*start)?, at(*end)?);
+            Some([(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0])
+        }
+        EntityKind::Arc { center, start, end } => {
+            let (c, a, b) = (at(*center)?, at(*start)?, at(*end)?);
+            let (va, vb) = (sub(a, c), sub(b, c));
+            let from = va[1].atan2(va[0]);
+            let half = (from + angle_after(from, vb[1].atan2(vb[0]))) / 2.0;
+            let r = norm(va);
+            Some([c[0] + r * half.cos(), c[1] + r * half.sin()])
+        }
+        _ => None,
+    }
+}
+
 impl PlanarIds for Built {
     fn point_id(&self, uid: EntityUid) -> Result<PointId, String> {
         self.point(uid)
+    }
+
+    fn mid_id(&self, curve: EntityUid) -> Result<PointId, String> {
+        self.mids
+            .get(&curve)
+            .copied()
+            .ok_or_else(|| format!("{} is not a point", Ref::Mid(curve)))
     }
 
     fn curve_id(&self, uid: EntityUid) -> Result<EntityId, String> {
@@ -1125,14 +1218,21 @@ pub(crate) fn planar_constraint(
     use ConstraintKind as K;
     let (p, c) = (|u| ids.point_id(u), |u| ids.curve_id(u));
     Ok(match kind {
+        // A point slot may be a curve's midpoint (mitcad#3356).
         K::Coincident { point, entity } => vec![match entity {
-            Ref::Point(q) => S::Coincident(p(*point)?, p(*q)?),
-            Ref::Curve(e) => S::PointOnCurve(p(*point)?, c(*e)?),
+            Ref::Curve(e) => S::PointOnCurve(position_id(ids, *point)?, c(*e)?),
+            _ => S::Coincident(position_id(ids, *point)?, position_id(ids, *entity)?),
         }],
         K::Horizontal { line } => vec![S::Horizontal(c(*line)?)],
         K::Vertical { line } => vec![S::Vertical(c(*line)?)],
-        K::HorizontalPoints { a, b } => vec![S::HorizontalPoints(p(*a)?, p(*b)?)],
-        K::VerticalPoints { a, b } => vec![S::VerticalPoints(p(*a)?, p(*b)?)],
+        K::HorizontalPoints { a, b } => vec![S::HorizontalPoints(
+            position_id(ids, *a)?,
+            position_id(ids, *b)?,
+        )],
+        K::VerticalPoints { a, b } => vec![S::VerticalPoints(
+            position_id(ids, *a)?,
+            position_id(ids, *b)?,
+        )],
         K::Parallel { a, b } => vec![S::Parallel(c(*a)?, c(*b)?)],
         K::Perpendicular { a, b } => vec![S::Perpendicular(c(*a)?, c(*b)?)],
         K::Collinear { a, b } => vec![S::Collinear(c(*a)?, c(*b)?)],
@@ -1153,9 +1253,10 @@ pub(crate) fn planar_constraint(
         K::Concentric { a, b } => vec![S::Concentric(c(*a)?, c(*b)?)],
         K::Midpoint { point, curve } => vec![S::Midpoint(p(*point)?, c(*curve)?)],
         K::Symmetric { a, b, axis, radii } => vec![match (a, b) {
-            (Ref::Point(a), Ref::Point(b)) => S::SymmetricPoints {
-                a: p(*a)?,
-                b: p(*b)?,
+            // Points or curves' midpoints (mitcad#3356).
+            (a, b) if a.is_position() && b.is_position() => S::SymmetricPoints {
+                a: position_id(ids, *a)?,
+                b: position_id(ids, *b)?,
                 axis: c(*axis)?,
             },
             (Ref::Curve(a), Ref::Curve(b)) if *radii => S::SymmetricEntities {
@@ -1270,6 +1371,10 @@ pub(crate) fn planar_dimension(
             arc: c(*arc)?,
             value,
         },
+        D::ArcAngle { arc } => S::ArcSweep {
+            arc: c(*arc)?,
+            value,
+        },
         D::MajorRadius { ellipse } => S::MajorRadius {
             ellipse: c(*ellipse)?,
             value,
@@ -1289,6 +1394,7 @@ pub(crate) fn planar_dimension(
                 b: c(*line)?,
                 value: value / 2.0,
             },
+            Ref::Mid(_) => return Err(format!("{entity} is not a point")),
         },
         // The first interval; the equal spacing passes it on.
         D::Spacing { constraint } => {
@@ -1391,6 +1497,10 @@ pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
             } => radius * (end - start),
             _ => return None,
         },
+        D::ArcAngle { arc } => match solved.curves.get(arc)? {
+            Curve2::Arc { start, end, .. } => end - start,
+            _ => return None,
+        },
         D::MajorRadius { ellipse } => match solved.curves.get(ellipse)? {
             Curve2::Ellipse { major, .. } | Curve2::EllipticalArc { major, .. } => *major,
             _ => return None,
@@ -1407,6 +1517,7 @@ pub fn measure(kind: &DimensionKind, solved: &Solved) -> Option<f64> {
                     let (b0, b1) = line(l)?;
                     point_line([(b0[0] + b1[0]) / 2.0, (b0[1] + b1[1]) / 2.0], axis)
                 }
+                Ref::Mid(_) => return None,
             }
         }
         // Measured on its constraint: see `measure_in`.

@@ -234,8 +234,9 @@ pub fn holder_file() -> Vec<u8> {
     holder_listing(&[])
 }
 
-/// The holder whose manifest lists the GUIDs `others` too.
-fn holder_listing(others: &[&str]) -> Vec<u8> {
+/// The holder whose manifest lists the GUIDs `others` too (as a design's
+/// manifest lists those of the documents it refers to).
+pub fn holder_listing(others: &[&str]) -> Vec<u8> {
     archive(
         HOLDER.document_guid,
         others,

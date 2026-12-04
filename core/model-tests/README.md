@@ -22,9 +22,9 @@ content is its tests (`#![cfg(test)]`); its ctest is `core.model.<area>`.
 | `sketch-text` | `core.model.sketch-text` | Sketch texts and QR codes, SVG drawings, texts moved, Explode Text, sketches on curved faces (mitcad#2867) |
 | `sketch-refs` | `core.model.sketch-refs` | Regular polygons, equal spacing, driven references, dimension names, projections and their offsets, Convert to Unlinked Sketch Geometry, assembly constraints, section curves, selected profile areas |
 | `features-profile` | `core.model.features-profile` | Profile features (extrude options, revolve, hole, thread), extents up to a point, Extrude To Next |
-| `features-extrude` | `core.model.features-extrude` | Extrude scopes, extrudes from faces, the scopes of automatic and inserted cuts (mitcad#2867) |
+| `features-extrude` | `core.model.features-extrude` | Extrude scopes, extrudes from faces, the scopes of automatic and inserted cuts (mitcad#2867), profile offsets of Extrude and Revolve (mitcad#3211) |
 | `features-sweep` | `core.model.features-sweep` | Sweeps, lofts, pipes, coils, ribs and webs, thin walls along splines (mitcad#2867) |
-| `features-curves` | `core.model.features-curves` | The curve tools: Intersection Curve, Helix Curve, Isoparametric Curve (mitcad#2867) |
+| `features-curves` | `core.model.features-curves` | The curve tools: Intersection Curve, Helix Curve, Isoparametric Curve (mitcad#2867), Blend Curve (mitcad#3116) |
 | `features-holes` | `core.model.features-holes` | Holes (clearance holes by screw size, press-fit holes, print shapes, nut pockets and inserts, print bridging) and threads (fit, Auto Fix, mirrored taps and threads) (mitcad#2867) |
 | `features-solid` | `core.model.features-solid` | Patterns, mirrors, combine, moves, alignments, scales and primitives, dressups' picked edges, Dogbone, thread ends |
 | `features-patterns` | `core.model.features-patterns` | Renamed references, automatic operations and Auto Fix, patterns about two axes, of a pattern's element and of identical copies, mirrors that rebuild, runs of cuts (mitcad#2867) |

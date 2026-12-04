@@ -2012,6 +2012,81 @@ fn a_captured_position_inside_a_copy_that_a_later_one_replaces_says_so() {
     );
 }
 
+/// mitcad#3120: a captured position inside a copy whose path names an
+/// occurrence that none of the other document's occurrences goes by (the
+/// reported assembly's captured position names 201 parts of a circuit
+/// board document that has other parts, of other components, now) places
+/// nothing in the file either: told, not left out, so the item is
+/// parametric with the positions it does place. A path whose occurrence the
+/// document has, but not where the path puts it, is still left out.
+#[test]
+fn a_captured_position_of_an_occurrence_the_other_document_no_longer_has_is_told() {
+    let mut part = Document::new(MockKernel::default());
+    let part_report = import(&mut part, &part_dump());
+    let mut a = serde_json::to_value(assembly_dump()).unwrap();
+    let known = a["timeline"]["items"][0]["detail"]["positions"][0].clone();
+    let mut gone = known.clone();
+    gone["occurrence"]["_f3d"]["path_guids"][1] = json!("c0ffee00-0000-4000-8000-0000000000ff");
+    a["timeline"]["items"][0]["detail"]["positions"] = json!([known, gone]);
+    let stored = HashMap::new();
+    let link = |a: &Value| {
+        let mut doc = Document::new(MockKernel::default());
+        let mut report = import(&mut doc, &dump(a.clone()));
+        let sources = HashMap::from([(
+            PART_URN.to_owned(),
+            Referenced {
+                document: &part,
+                occurrence_guids: &part_report.components.occurrence_guids,
+                occurrence_objects: &part_report.components.occurrence_objects,
+                name: "Part".to_owned(),
+                stored_bodies: &stored,
+                entity_bodies: &NO_ENTITIES,
+                object_guids: None,
+            },
+        )]);
+        let outcome = link_references(&mut doc, &mut report, &sources);
+        assert!(outcome.failed.is_empty(), "{outcome:?}");
+        (report, outcome)
+    };
+    let (report, outcome) = link(&a);
+    let text = report.text();
+    let item = &report.items[0];
+    assert_eq!(item.outcome, Outcome::Parametric, "{text}");
+    assert_eq!(item.features.len(), 1, "{text}");
+    assert_eq!(
+        item.note.as_deref(),
+        Some(
+            "a position of an occurrence the other document no longer has (it places nothing \
+             in the file either)"
+        ),
+        "{text}"
+    );
+    assert!(outcome.positions_left_out.is_empty(), "{outcome:?}");
+
+    // The pin's GUID one level deeper, inside the pin, where the part has
+    // no occurrence: the part has the occurrence, so that one is left out.
+    let mut wrong = a["timeline"]["items"][0]["detail"]["positions"][0].clone();
+    wrong["occurrence"]["_f3d"]["path"] = json!([10, null, null]);
+    wrong["occurrence"]["_f3d"]["path_guids"] = json!([
+        "c0ffee00-0000-4000-8000-0000000000a1",
+        "c0ffee00-0000-4000-8000-0000000000b1",
+        "c0ffee00-0000-4000-8000-0000000000b1"
+    ]);
+    a["timeline"]["items"][0]["detail"]["positions"]
+        .as_array_mut()
+        .unwrap()
+        .push(wrong);
+    let (report, _) = link(&a);
+    let text = report.text();
+    let item = &report.items[0];
+    assert_eq!(item.outcome, Outcome::Partial, "{text}");
+    assert!(
+        item.note.as_deref().is_some_and(|n| n
+            .starts_with("left out: a position of an occurrence the other document does not have")),
+        "{text}"
+    );
+}
+
 /// [`two_pin_assembly`] (the paths put the second pin `second` cm up) with
 /// a captured position at timeline index 1: the part's occurrence at
 /// `outer` cm along x, where given, and the second pin at (`x`, 0, `z`) cm

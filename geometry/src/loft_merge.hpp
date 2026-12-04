@@ -23,6 +23,7 @@
 #include <vector>
 
 #include <TopoDS_Edge.hxx>
+#include <TopoDS_Wire.hxx>
 
 #include "spine.hpp"
 
@@ -59,5 +60,20 @@ bool merge_tangent_edges(std::vector<MergeSection>& sections);
 // edge, else the edge itself.
 std::vector<TopoDS_Edge> source_edges(const std::vector<std::pair<TopoDS_Edge, std::vector<TopoDS_Edge>>>& sources,
                                       const TopoDS_Edge& edge);
+
+// Closed sections of a surface loft matched edge for edge (mitcad#3154),
+// when each is planar with the same number of edges and some lie on planes
+// at an angle to the one before: each wire after the first rebuilt from its
+// edges, running the same way round as the one before about their planes'
+// normals turned the same way along the way between them (as Merge turns
+// smooth sections, mitcad#3051), and starting at the vertex from which,
+// turned into the plane before with its centre on that one's, its
+// vertices and edges lie nearest to that one's. True when it
+// matched them, so that they loft without OCCT's matching; false (the
+// wires unchanged) otherwise. OCCT's matching compares a section with the
+// one before after moving it along that one's plane only, which for two
+// circles on perpendicular planes makes the mirrored pairing (a twisted
+// sheet) exactly as near as the right one, so rounding chose between them.
+bool align_closed_sections(std::vector<TopoDS_Wire>& wires);
 
 } // namespace mitcad::geometry::detail

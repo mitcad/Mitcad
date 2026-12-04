@@ -2510,10 +2510,11 @@ void trace_parts(const std::vector<TopoDS_Shape>& parts, const std::vector<std::
 }
 
 // The loops of the faces where the plane cuts the shape (within the
-// bound when it has one, mitcad#2479), in view coordinates.
+// bound when it has one, mitcad#2479), in view coordinates, each with
+// `source`: the shape's index among those projected (mitcad#3135).
 void add_cuts(const TopoDS_Shape& shape, const DrawingSection& section,
               const std::optional<DrawingSectionBound>& bound, const ViewFrame& frame, double deflection,
-              DrawnView& view) {
+              int source, DrawnView& view) {
   const analysis::Section cut = bound ? analysis::section_within(shape, analysis_plane(section), analysis_strip(*bound))
                                       : analysis::section(shape, analysis_plane(section));
   if (cut.faces.IsNull()) {
@@ -2551,6 +2552,7 @@ void add_cuts(const TopoDS_Shape& shape, const DrawingSection& section,
     }
     if (!loops.empty()) {
       view.cuts.push_back(std::move(loops));
+      view.cut_sources.push_back(source);
     }
   }
 }
@@ -2777,9 +2779,13 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
         continue;
       }
       TopoDS_Shape part = shape->occt();
-      if (spec.section) {
+      // A shape the section leaves whole is drawn in its outline
+      // (mitcad#3135).
+      const bool uncut = std::find(spec.uncut.begin(), spec.uncut.end(), i) != spec.uncut.end();
+      if (spec.section && !uncut) {
         part = section_clip(part, *spec.section, spec.section_bound);
-        add_cuts(shape->occt(), *spec.section, spec.section_bound, frame, spec.deflection, view);
+        add_cuts(shape->occt(), *spec.section, spec.section_bound, frame, spec.deflection, static_cast<int>(i),
+                 view);
       }
       bool empty = true;
       for (TopExp_Explorer it(part, TopAbs_EDGE); it.More(); it.Next()) {

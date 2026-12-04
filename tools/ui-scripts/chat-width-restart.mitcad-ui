@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MIT
+# The Floating Chat card's width after a restart (mitcad#3197), run by
+# tools/ui-chat-width-test.sh after chat-width.mitcad-ui with the same
+# settings: the card comes back as wide as its left edge left it (the
+# script compares the width with the remembered one).
+wait-idle
+window-resize 1260 860
+wait-idle
+expect-ever '^Chat card width [0-9]+ [(]remembered[)]$'
+mark
+command view.chat
+wait-log '^Chat shown$'
+wait-log '^Chat card edge at '
+wait-log '^Floating cards: .*chatCard '
+wait-idle
+sleep 300
+expect-never 'TestDriver: FAIL'

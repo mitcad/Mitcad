@@ -12,7 +12,8 @@ expect-log '^Editing sketch F1 \(Sketch1\)'
 key F6
 
 # Two lines selected (Ctrl adds in a sketch), Shift+P: Parallel, as its
-# button would, at once on the selection.
+# button would, at once on the selection, which stays selected for the
+# next command (mitcad#3232).
 mark
 sketch-click -17.5 13
 expect-selection 1 0
@@ -21,7 +22,7 @@ expect-selection 2 0
 mark
 key shift+p
 wait-log '^Added constraint parallel .* on \S+, \S+$'
-expect-selection 0 0
+expect-selection 2 0
 
 # A nearly vertical line, Shift+V: Horizontal/Vertical makes it vertical.
 mark

@@ -48,6 +48,7 @@
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "BuildModel.hpp"
+#include "TimberSections.hpp"
 #include "../library/SupplierShops.hpp"
 #include "../printing/PaperPrint.hpp"
 
@@ -144,22 +145,10 @@ QString volumeText(const QJsonValue& volume) {
   return volume.isDouble() ? QString::number(volume.toDouble(), 'f', 4) : QString();
 }
 
-// A timber section as its rows name it, thickness first: {width: 148,
-// height: 48} is "48x148".
-QString sectionText(const QJsonValue& value) {
-  const QJsonObject section = value.toObject();
-  const double width = section.value(QStringLiteral("width")).toDouble(kNaN);
-  const double height = section.value(QStringLiteral("height")).toDouble(kNaN);
-  if (!std::isfinite(width) || !std::isfinite(height)) {
-    return QString();
-  }
-  return QStringLiteral("%1x%2").arg(height, 0, 'g', 6).arg(width, 0, 'g', 6);
-}
-
 // A cut row's timber columns (mitcad#478; commands.md, "BUILD: timber
 // construction", *Lists*): material, grade, finish, nominal and actual
 // section, running metres, volume; empty for a row that is no timber.
-QStringList timberCells(const QJsonObject& row) {
+QStringList timberCells(const QJsonObject& row, bool namedNominal) {
   if (text(row, "kind") != QStringLiteral("timber")) {
     return QStringList(7, QString());
   }
@@ -167,7 +156,7 @@ QStringList timberCells(const QJsonObject& row) {
   return {text(material, "species"),
           text(material, "grade"),
           text(material, "finish"),
-          sectionText(row.value(QStringLiteral("nominal"))),
+          sectionText(row.value(QStringLiteral("nominal")), namedNominal),
           sectionText(row.value(QStringLiteral("section"))),
           metresText(row.value(QStringLiteral("running_metres"))),
           volumeText(row.value(QStringLiteral("volume")))};
@@ -243,10 +232,13 @@ QVector<ListTable> cutListTables(const QJsonObject& answer) {
                   QObject::tr("Part Number"), QObject::tr("Mass Each (kg)")},
                  {}};
   rows.nameColumn = 1;
+  // US lumber by its name (2x4) among the rows: the Nominal column names
+  // no unit and its metric sizes carry " mm" (mitcad#3372).
+  const bool namedNominal = timber && namedNominals(answer.value(QStringLiteral("rows")).toArray());
   if (timber) {
     rows.columns << QObject::tr("Material") << QObject::tr("Grade") << QObject::tr("Finish")
-                 << QObject::tr("Nominal (mm)") << QObject::tr("Actual (mm)") << QObject::tr("Running Meters (m)")
-                 << QObject::tr("Volume (m³)");
+                 << nominalHeader(namedNominal) << QObject::tr("Actual (mm)")
+                 << QObject::tr("Running Meters (m)") << QObject::tr("Volume (m³)");
   }
   // Profiled boards (mitcad#477): their columns only when the design has
   // them.
@@ -273,7 +265,7 @@ QVector<ListTable> cutListTables(const QJsonObject& answer) {
                       countText(row.value(QStringLiteral("features"))), text(row, "supplier"),
                       text(row, "part_number"), massText(row.value(QStringLiteral("mass")))};
     if (timber) {
-      cells << timberCells(row);
+      cells << timberCells(row, namedNominal);
     }
     if (profiled) {
       cells << boardCells(row);
@@ -547,7 +539,7 @@ QVector<ListTable> partsListTables(const QJsonObject& answer, const QJsonObject&
 }
 
 QVector<ListTable> sheetMetalTables(const QJsonObject& answer) {
-  ListTable sheets{QObject::tr("Sheet Metal"),
+  ListTable sheets{QObject::tr("Sheet Parts"),
                    {QObject::tr("Quantity"), QObject::tr("Component"), QObject::tr("Body"), QObject::tr("Thickness (mm)"),
                     QObject::tr("Material"), QObject::tr("Flat Width (mm)"), QObject::tr("Flat Height (mm)"),
                     QObject::tr("Area (mm²)"), QObject::tr("Bends"), QObject::tr("Flat Pattern")},
@@ -631,7 +623,7 @@ QVector<ListTable> weldsTables(const QJsonArray& welds) {
 BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& design, Page page, QWidget* parent)
     : QDialog(parent), m_model(model), m_design(design) {
   setWindowTitle(page == Page::CutList      ? tr("Cut List")
-                 : page == Page::SheetMetal ? tr("Sheet Metal")
+                 : page == Page::SheetMetal ? tr("Sheet Parts")
                  : page == Page::Welds      ? tr("Welds")
                                             : tr("Bill of Materials"));
   resize(980, 600);
@@ -715,11 +707,11 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
   filters->addSpacing(12);
   m_kind = new QComboBox;
   m_kind->setObjectName(QStringLiteral("buildPartsKind"));
-  m_kind->setToolTip(tr("Lists only the components of the kind chosen, such as sheet metal or library parts"));
+  m_kind->setToolTip(tr("Lists only the components of the kind chosen, such as sheet parts or library parts"));
   m_kind->addItem(tr("All kinds"), QString());
   // Shown in words, sent as the model names them.
   const QList<QPair<QString, QString>> kinds{
-      {tr("Sheet metal"), QStringLiteral("Sheet metal")}, {tr("Build profile"), QStringLiteral("Build profile")},
+      {tr("Sheet part"), QStringLiteral("Sheet part")}, {tr("Build profile"), QStringLiteral("Build profile")},
       {tr("Library part"), QStringLiteral("Library part")}, {tr("Imported"), QStringLiteral("Imported")},
       {tr("Solid"), QStringLiteral("Solid")},             {tr("Mixed"), QStringLiteral("Mixed")},
       {tr("Assembly"), QStringLiteral("Assembly")}};
@@ -773,7 +765,7 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
   toSheet->addWidget(addButton);
   toSheet->addWidget(m_sheetNote, 1);
   sheet->addLayout(toSheet);
-  m_tabs->addTab(sheetPage, tr("Sheet Metal"));
+  m_tabs->addTab(sheetPage, tr("Sheet Parts"));
   // The Welds list (mitcad#2644): the design's welds with their lengths
   // and masses, and their totals.
   auto* weldsPage = new QWidget;
@@ -1127,7 +1119,7 @@ QString BuildListsDialog::shownTitle() const {
   case 0:
     return tr("Cut List");
   case 2:
-    return tr("Sheet Metal");
+    return tr("Sheet Parts");
   case 3:
     return tr("Welds");
   default:
@@ -1292,7 +1284,7 @@ bool BuildListsDialog::saveList(const QString& caption, const QString& extension
 void BuildListsDialog::savePdf() {
   const int tab = m_tabs->currentIndex();
   const QString what = tab == 0   ? tr("cut list")
-                       : tab == 2 ? tr("sheet metal list")
+                       : tab == 2 ? tr("sheet parts")
                        : tab == 3 ? tr("welds")
                                   : tr("bill of materials");
   const QString name = m_design.isEmpty() ? tr("Untitled") : m_design;
@@ -1305,7 +1297,7 @@ void BuildListsDialog::savePdf() {
   const QString suggested = QDir(dialogStartFolder(DialogGroup::Export, folder))
                                 .filePath(QStringLiteral("%1 %2.pdf").arg(QFileInfo(name).completeBaseName(), what));
   const QString caption = tab == 0   ? tr("Save Cut List as PDF")
-                          : tab == 2 ? tr("Save Sheet Metal List as PDF")
+                          : tab == 2 ? tr("Save Sheet Parts as PDF")
                           : tab == 3 ? tr("Save Welds as PDF")
                                      : tr("Save Bill of Materials as PDF");
   const QString path = dialogSaveFileName(this, caption, suggested, tr("PDF documents (*.pdf)"));

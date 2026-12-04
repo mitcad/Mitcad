@@ -77,10 +77,13 @@ impl RegionCurve {
     }
 
     /// The profile geometry of the piece `[t0, t1]` (for a closed curve
-    /// `t1` may pass the end of the domain), in the curve's direction.
+    /// `t1` may pass the end of the domain), in the curve's direction. A
+    /// spline's piece that is empty once its ends snap to its knots is no
+    /// segment (mitcad#3402): the loop is open there and its profile
+    /// refused, not the program stopped.
     pub fn geometry(&self, t0: f64, t1: f64) -> Vec<SegmentGeometry> {
         if self.parts.is_empty() {
-            return vec![self.curve.piece(t0, t1)];
+            return self.curve.piece(t0, t1).into_iter().collect();
         }
         let m = self.parts.len();
         let eps = 1e-9;
@@ -95,11 +98,11 @@ impl RegionCurve {
             let part = &self.parts[(k as usize) % m];
             let (a, b) = ((t - k).max(0.0), (end - k).min(1.0));
             if b - a > eps {
-                out.push(if a <= eps && b >= 1.0 - eps {
-                    part.whole()
+                if a <= eps && b >= 1.0 - eps {
+                    out.push(part.whole());
                 } else {
-                    part.piece(a, b)
-                });
+                    out.extend(part.piece(a, b));
+                }
             }
             t = end;
         }

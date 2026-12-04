@@ -232,6 +232,12 @@ enum class ColorRole {
   // (mitcad#2727, IconSizeStyle): at least 3:1 on the field's fill and the
   // chrome's surfaces in both themes.
   FieldBorder,
+  // The edges behind faces drawn as a Solid Line (mitcad#3313, Preferences
+  // › Display › Hidden edge style): a muted indigo apart in hue from the
+  // body's edges, at least 3:1 on the body's faces and on every view
+  // background preset; the dark value only where the line lies on the
+  // background's paper (Wireframe with Hidden Edges on a dark background).
+  HiddenEdgeSolid,
   // Not a role: the number of roles, which the color roles test compares
   // with the table, so that a role added to the enum without its row is
   // found whichever branch adds it. New roles go before it.
@@ -267,8 +273,47 @@ QColor themeColor(ColorRole role, bool dark);
 QPalette themePalette(bool dark);
 // The role's value in the 3D view, by the view's background.
 QColor viewColor(ColorRole role, bool darkBackground);
-// The component palette's color of a component's index (componentColorIndex).
-QColor componentPaletteColor(int index);
+// The component palette's color of a component's index (componentColorIndex)
+// on a light (`dark` false) or a dark surface: the palette in effect's
+// (componentPalette below; Default's the Component0 to Component7 roles, one
+// value on both). The chrome passes its palette's darkness (the Browser's
+// bars, the timeline's bands, the History list, the timeline's search), the
+// 3D view its background's (Component Colors, the section caps). The index
+// cycles through the eight colors.
+QColor componentPaletteColor(int index, bool dark = false);
+
+// The component color palettes (mitcad#3134, GitHub mitcad/Mitcad#1072 and
+// #263; Preferences › Display › Component colors, app/COMMANDS.md "Component
+// color palettes"): Default, the role table's Component0 to Component7 as
+// they always were; one made for each common color vision deficiency
+// (Deuteranopia, Protanopia, Tritanopia) and one that tells its colors apart
+// by lightness alone (Monochrome); Custom, eight colors of the user's. A
+// pre-made palette has a value for light surfaces and one for dark surfaces
+// of each of its eight colors, of one hue and chroma: each at least 3:1
+// against its theme's surfaces, none of them a status hue (red, yellow, the
+// success's green) or an olive (docs/ui-conventions.md, "Colors"), and the
+// eight told apart under the deficiency it is made for (the unit test
+// component_palettes checks it). Custom's colors are the same on both.
+enum class ComponentPalette { Default, Deuteranopia, Protanopia, Tritanopia, Monochrome, Custom };
+inline constexpr int kComponentPaletteSize = 8;
+// The palette's settings value ("default", "deuteranopia", "protanopia",
+// "tritanopia", "monochrome", "custom") and back; an unknown value is
+// Default.
+QString componentPaletteId(ComponentPalette palette);
+ComponentPalette componentPaletteFromId(const QString& id);
+// Every palette, in the order Preferences lists them.
+const std::vector<ComponentPalette>& allComponentPalettes();
+// A palette's color of `index` (cycling) on a light or a dark surface,
+// whichever palette is in effect; Custom's are the colors in effect
+// (customComponentColors), Default's where it has none.
+QColor componentPaletteColor(ComponentPalette palette, int index, bool dark);
+// The palette in effect and Custom's eight colors (Default's until set;
+// opaque, a missing or invalid one Default's). The application sets them
+// from the settings at its start and on every change
+// (view/ComponentColorsPreference.hpp); nothing else does.
+void setComponentPalette(ComponentPalette palette, const std::vector<QColor>& custom);
+ComponentPalette componentPalette();
+std::vector<QColor> customComponentColors();
 // The command panel's selection inputs' colors in order (Input1 to Input4,
 // then again), shared by the Qt and the AppKit panel.
 QColor commandInputColor(int index);
@@ -279,6 +324,16 @@ inline constexpr double kStateDimOpacity = 0.35;
 
 // The contrast ratio of two opaque colors (WCAG 2.2): 1 to 21.
 double contrastRatio(const QColor& a, const QColor& b);
+
+// The least contrast of a hover against the hovered object's resting color
+// (docs/ui-conventions.md, Colors rules 5 and 12; mitcad#3180).
+inline constexpr double kHoverContrast = 3.0;
+// The hover's color in the 3D view over an object drawn in `resting` while
+// a command's selection input is active (mitcad#3180): the input's `wanted`
+// color when it is at least kHoverContrast against `resting`, else the
+// view's `hover`; where that too is under it (the datums' orange), `hover`
+// made darker on a light object, lighter on a dark one, just far enough.
+QColor readableHoverColor(const QColor& wanted, const QColor& resting, const QColor& hover);
 
 // Colours for text on the palette's window or base: dark red, amber and blue
 // on a light palette, lighter ones on a dark palette. The accent colour is

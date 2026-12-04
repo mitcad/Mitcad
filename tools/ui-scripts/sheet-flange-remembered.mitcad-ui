@@ -13,6 +13,9 @@
 #      nothing remembered; Esc.
 #   4. SheetFlange2 edited to Outer Length, OK: an edit keeps nothing, so a
 #      new Flange still starts with Inner Length and Outside; Esc.
+# The "Panel Flange choices" line lists the choices in the panel's order:
+# Extent (length_extent, mitcad#3125) comes before Measured and stays at
+# Distance throughout.
 # Run by tools/ui-sheet-flange-remembered-test.sh (Linux),
 # tools/ui-windows-sheet-flange-remembered-test.ps1 (Windows) and
 # tools/ui-macos-sheet-flange-remembered-test.sh (macOS).
@@ -24,7 +27,7 @@ wait-idle
 # 1. A new Flange from the defaults: Inner Length at Outside, OK.
 mark
 command sheet.flange
-wait-log '^Panel Flange choices: length_mode=tangent, position=bend_line, ' 30
+wait-log '^Panel Flange choices: length_extent=distance, length_mode=tangent, position=bend_line, ' 30
 wait-log '^Pick places:' 30
 wait-idle
 expect-no-log '^Panel Flange [a-z_]+: remembered '
@@ -62,7 +65,7 @@ mark
 command sheet.flange
 wait-log '^Panel Flange length_mode: remembered inner$' 30
 wait-log '^Panel Flange position: remembered outside$' 30
-wait-log '^Panel Flange choices: length_mode=inner, position=outside, ' 30
+wait-log '^Panel Flange choices: length_extent=distance, length_mode=inner, position=outside, ' 30
 wait-idle
 expect-choice-text length_mode '^Inner Length$'
 expect-choice-text position '^Outside$'
@@ -75,7 +78,7 @@ wait-idle
 mark
 dblclick-logged '^Timeline SheetFlange1 at '
 wait-log '^Editing F4 with Flange$'
-wait-log '^Panel Flange choices: length_mode=tangent, position=bend_line, ' 30
+wait-log '^Panel Flange choices: length_extent=distance, length_mode=tangent, position=bend_line, ' 30
 wait-idle
 expect-no-log '^Panel Flange [a-z_]+: remembered '
 expect-choice-text length_mode '^Tangent Length$'
@@ -89,7 +92,7 @@ wait-idle
 mark
 dblclick-logged '^Timeline SheetFlange2 at '
 wait-log '^Editing F5 with Flange$'
-wait-log '^Panel Flange choices: length_mode=inner, position=outside, ' 30
+wait-log '^Panel Flange choices: length_extent=distance, length_mode=inner, position=outside, ' 30
 wait-idle
 expect-choice-text length_mode '^Inner Length$'
 expect-choice-text position '^Outside$'
@@ -105,7 +108,7 @@ expect-never 'Failed features: [^n]'
 mark
 command sheet.flange
 wait-log '^Panel Flange length_mode: remembered inner$' 30
-wait-log '^Panel Flange choices: length_mode=inner, position=outside, ' 30
+wait-log '^Panel Flange choices: length_extent=distance, length_mode=inner, position=outside, ' 30
 wait-idle
 expect-choice-text length_mode '^Inner Length$'
 expect-choice-text position '^Outside$'

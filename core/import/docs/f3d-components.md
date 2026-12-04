@@ -16,7 +16,13 @@ occurrence tree before the replay:
   occurrence; cm become mm; grounded and hidden occurrences stay so (the
   decoder reads the light bulbs: [*Light bulbs*](f3d-appearances.md#light-bulbs));
 - a component used several times comes in once and is placed by each
-  occurrence;
+  occurrence: an occurrence is of the component its component object id
+  (`_f3d.component_object`) names; only an occurrence without one (an
+  external dump's) goes by the component's name. Components of one name
+  are distinct (mitcad#3120: the eight parts of an imported terminal block,
+  all named alike, came in as one component with eight occurrences, so the
+  items of seven of them went to the root and the joints on them found no
+  face; MitCad names them apart, `Name (2)` and so on);
 - occurrences of components of other documents (`isReferencedComponent`:
   inserted parts, fasteners) are occurrences of empty components, one per
   component of each document, named after the item that inserted it
@@ -217,7 +223,13 @@ each document's file (`reference_folder.rs`: a file given for it; the
 reference folder next to the design or one given, by `references.json`,
 else another version of the same document there with a note; another
 design of an `.f3z` package, see below; a `.f3d` of those folders whose
-manifest lists the document's GUID) and imports it on its own with the
+manifest lists the document's GUID, never the design's own file) and
+imports it. A design opened from another design's reference folder (an
+inserted sub-assembly's file) has no reference folder of its own: the
+folder it is in is searched as one when it holds a `references.json` of
+the reference format, whose tree lists the sub-assembly's documents too
+(mitcad#3120; before, all of them were missing and every position inside
+them left out). It imports each found document on its own with the
 same options and its own references (the same folders; a document that
 refers back to one being imported is not imported again; 16 levels at
 most), before the design is replayed. Each document (file and design) is
@@ -1062,6 +1074,27 @@ that brings nothing, and one whose document is not found.
 the source, the design file, and Paste New of a component holding its
 hidden source.
 
+**Derives made in the design around a document (mitcad#2966).** A part
+drawn in an assembly's context derives the assembly's other parts, and
+the assembly then places the part. Imported for that assembly, the
+part's derived copies lay a second body over each part the assembly
+places itself: in a reported package the shield document's two derived
+side plates lay on the shell's side plates and the blade assembly's
+derived base on the shell's base, the coincident faces of two shown
+bodies drawn in stripes (the hatching in the side plates' slots). The
+package's own export keeps each of those documents' own bodies only
+(the shield one solid where the import showed three, the blade assembly
+one where it showed two). So the import of a document the design refers
+to finds each derive's source design as it finds references
+(`f3d_references::context_derives`); a derive made in a design on the
+import's stack (one being imported around the document, not the document
+itself) is named to the import (`Options::context_derives`), which hides
+its bodies after the replay (`Importer::hide_context_derives`, in the
+import's undo step; the report's `components.context_bodies_hidden`).
+The copies of the document take the bodies hidden; the document opened
+on its own, or placed in another design, shows them as before. Test:
+`core.import` (`a_derive_made_in_the_design_around_it_is_hidden`).
+
 ## Sketches on other components' faces, linked curves as projections (mitcad#225)
 
 A sketch may lie on a face of a body of another component (a sketch of
@@ -1080,7 +1113,11 @@ uses them (`linked.rs`):
   (the occurrence path from the root to the face's component, and the one
   the sketch's component is seen at: its first path) instead of a fixed
   plane; the note names the component and occurrence. Two such faces
-  (two parts' faces at one height) leave the fixed plane.
+  (two parts' faces at one height) leave the fixed plane. The faces are
+  each placed body's (`planes::body_planar_faces`), not the replay's body
+  view, which leaves the copies of other documents out while the design is
+  replayed: before mitcad#3120 a sketch on a face of an inserted part came
+  in on a fixed plane although its projections found the part's edges.
 - **Projections.** The file does not name what a linked curve follows,
   so the replay is searched: the edges of the sketch's own component and
   those of every other component's bodies through each of their
@@ -1511,7 +1548,15 @@ back and the next one tried.
   file has it ("no geometry: a position of an occurrence placed again
   later …"; mitcad#3003: in the reported assembly package's top design an
   early captured position, once its joints' values were read, had every
-  position replaced so and was skipped with no note at all). The features
+  position replaced so and was skipped with no note at all). A position
+  whose path names, inside the other document, an occurrence that none of
+  that document's occurrences goes by places nothing in the file either:
+  told as "a position of an occurrence the other document no longer has",
+  without making the item `partial` (mitcad#3120: a sub-assembly's
+  captured position names 233 parts of a circuit board document, of which
+  the board has 32 now; the 201 others and the components they place are
+  in no file of the reference folder). A path whose occurrence the
+  document has, but not where the path puts it, is still left out. The features
   are not checked against the end placements: they are the file's
   placements at their points. Where an occurrence's own placements (the
   steps after each item) put it elsewhere after the item than the captured
@@ -1703,6 +1748,11 @@ their class (`core/f3d-decode/src/classes.rs`, `ITEM_TYPES` and
   them (the motions of the moves the replay makes taken back; a move
   suppressed in the file or after the timeline marker is not in the
   placement and is not taken back), and each move step then moves it.
+  The history's states hold the solids only, so no state can check such
+  a Move: it is taken as the file stores it, and the conversion after it
+  checks where the body stands (the reported backplate's move was
+  refused by the next state, which cannot show a mesh body, and its
+  conversion then made the solid 480 mm from the file's).
 - **Changes bodies, not translated**: the history states stand in for
   them (fallback), with the reason in the report. Sheet metal flanges
   (`FlangeFeature`) the decoder does not read ([*Sheet metal*](f3d-sheet-metal.md#sheet-metal) below),

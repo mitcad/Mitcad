@@ -81,11 +81,12 @@ fn along(segment: &Segment, t: f64) -> (f64, [f64; 2], [f64; 2]) {
 }
 
 /// Places along the outlines: a work point with the unit direction of the
-/// outline there (in the work plane).
-fn places(outlines: &[(Contour, f64)]) -> Vec<([f64; 3], [f64; 2])> {
+/// outline there (in the work plane), and the outline's place in the list
+/// (for its side, mitcad#3018) and whether it is closed (mitcad#3351).
+fn places(outlines: &[(Contour, f64)]) -> Vec<([f64; 3], [f64; 2], usize, bool)> {
     let pieces: usize = outlines.iter().map(|(c, _)| c.segments().len()).sum();
     let mut out = Vec::new();
-    for (contour, z) in outlines {
+    for (index, (contour, z)) in outlines.iter().enumerate() {
         for segment in contour.segments() {
             let (length, _, _) = along(&segment, 0.0);
             if !(length.is_finite() && length > 1e-9) {
@@ -100,7 +101,12 @@ fn places(outlines: &[(Contour, f64)]) -> Vec<([f64; 3], [f64; 2])> {
                 let (_, p, d) = along(&segment, (i as f64 + 0.5) / count as f64);
                 let n = d[0].hypot(d[1]);
                 if n > 1e-12 {
-                    out.push(([p[0], p[1], *z], [d[0] / n, d[1] / n]));
+                    out.push((
+                        [p[0], p[1], *z],
+                        [d[0] / n, d[1] / n],
+                        index,
+                        contour.closed,
+                    ));
                 }
             }
         }
@@ -111,7 +117,12 @@ fn places(outlines: &[(Contour, f64)]) -> Vec<([f64; 3], [f64; 2])> {
 impl<K: Kernel> Document<K> {
     /// The Bottom of an Inside or Outside Contour whose inputs are all
     /// edges, from the opening beside them (see the module's text).
-    /// `outlines` are the closed outlines the contour follows.
+    /// `outlines` are the outlines the contour follows, closed or open, and
+    /// `side` the operation's own Side, which each outline's flip turns
+    /// (mitcad#3018). An open outline has no inside (mitcad#3351): cut
+    /// Outside, the tool runs on the side away from the part (GitHub
+    /// mitcad/Mitcad#1027), the opening's side; cut Inside, on the part's
+    /// side, away from the opening.
     pub(super) fn cam_edges_bottom(
         &self,
         op: &CamOperation,
@@ -176,7 +187,9 @@ impl<K: Kernel> Document<K> {
         let inside = |p: [f64; 2]| outlines.iter().any(|(c, _)| c.contains(p));
 
         let mut bottoms: Vec<(f64, BottomSource)> = Vec::new();
-        for (at, direction) in places(outlines) {
+        for (at, direction, index, closed) in places(outlines) {
+            // The side this outline is cut on.
+            let side = super::super::outline_side(op, side, index);
             // The left and the right of the outline there.
             let across = [-direction[1], direction[0]];
             let beside = |sign: f64, distance: f64| {
@@ -197,8 +210,10 @@ impl<K: Kernel> Document<K> {
                 // A floor's own edge: the part on both sides.
                 [] => (at[2], BottomSource::PickedFloor),
                 [(sign, found)] => {
-                    // The tool cuts the opening's side of the outline.
-                    if inside(beside(*sign, STEP)) != (side == Side::Inside) {
+                    // The tool cuts the opening's side of the outline; an
+                    // open outline's opening is its outside.
+                    let opening_inside = closed && inside(beside(*sign, STEP));
+                    if opening_inside != (side == Side::Inside) {
                         return Err(EDGES_SIDE.to_owned());
                     }
                     match found {

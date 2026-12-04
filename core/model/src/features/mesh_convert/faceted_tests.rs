@@ -312,6 +312,113 @@ fn vertices_within_the_tolerance_are_welded() {
     assert!(error.contains("the mesh is open"), "{error}");
 }
 
+/// The cube from 0 to 10 whose top is triangulated over its four corners
+/// (vertices 4 to 7) and `cluster`'s points on it (vertices 8 on), as
+/// `top` lists, every edge on two triangles.
+fn cube_with_cluster(cluster: &[[f64; 2]], top: &[[u32; 3]]) -> TriangleMesh {
+    let mut mesh = cuboid([0.0; 3], [10.0; 3]);
+    mesh.triangles.retain(|t| !t.iter().all(|&v| v >= 4));
+    assert_eq!(mesh.triangles.len(), 10);
+    mesh.vertices
+        .extend(cluster.iter().map(|p| [p[0], p[1], 10.0]));
+    mesh.triangles.extend_from_slice(top);
+    mesh
+}
+
+/// Close corners of a fine tessellation (mitcad#3339): on the cube's top
+/// two corners 0.0071 mm apart that no edge joins, both on edges to the
+/// corner at (10, 0, 10). Welding every vertex within 0.01 mm into the
+/// nearest one kept before it joins the two and puts that edge on four
+/// triangles: the mesh, closed as it is, would be refused as not
+/// manifold. It keeps its topology instead: no edge is short enough to
+/// collapse, nothing is welded, and the cube converts with 6 faces.
+#[test]
+fn a_closed_mesh_keeps_its_topology_where_close_corners_are_not_joined() {
+    let cube = cube_with_cluster(
+        &[[5.001, 4.996], [5.002, 5.003], [4.994, 5.01]],
+        &[
+            [4, 5, 8],
+            [5, 7, 9],
+            [5, 6, 8],
+            [8, 6, 4],
+            [6, 5, 10],
+            [7, 6, 10],
+            [9, 7, 10],
+            [10, 5, 9],
+        ],
+    );
+    let faceted = faceted_solid(&cube, 0.01, DEFAULT_ANGLE).unwrap();
+    assert_eq!(faceted.welded, 0);
+    assert_eq!(faceted.duplicates, 0);
+    assert_eq!(faceted.walls, 0);
+    assert_eq!(faceted.shells, 1);
+    assert!((faceted.volume - 1000.0).abs() < 1e-9, "{}", faceted.volume);
+    assert!((faceted.area - 600.0).abs() < 1e-9, "{}", faceted.area);
+    let b = &faceted.boundary;
+    b.check().unwrap();
+    assert_eq!(b.faces.len(), 6);
+    assert_eq!(b.edges.len(), 12);
+    assert_eq!(b.vertices.len(), 8);
+}
+
+/// A cluster of seven corners within 0.025 mm of each other on the cube's
+/// top (mitcad#3339): the nearest-vertex weld at 0.01 mm leaves an edge on
+/// more than two triangles. The closed mesh keeps its topology: four of
+/// its edges no longer than 0.01 mm collapse (each vertex moves at most
+/// that far), the others stay, and the cube converts with 6 faces and its
+/// volume. With a triangle of the bottom gone the mesh is open, and is
+/// refused as before with the weld's counts.
+#[test]
+fn short_edges_of_a_closed_mesh_collapse_and_an_open_one_is_refused() {
+    let cluster = [
+        [5.008, 5.009],
+        [4.995, 4.988],
+        [4.994, 4.995],
+        [4.999, 5.001],
+        [5.0, 5.012],
+        [5.004, 4.988],
+        [4.993, 5.006],
+    ];
+    let top = [
+        [5, 7, 8],
+        [4, 9, 10],
+        [7, 6, 12],
+        [8, 7, 12],
+        [11, 8, 12],
+        [4, 5, 13],
+        [9, 4, 13],
+        [11, 5, 8],
+        [5, 11, 13],
+        [9, 12, 10],
+        [11, 9, 13],
+        [6, 4, 14],
+        [12, 4, 10],
+        [12, 6, 14],
+        [12, 9, 11],
+        [4, 12, 14],
+    ];
+    let cube = cube_with_cluster(&cluster, &top);
+    let faceted = faceted_solid(&cube, 0.01, DEFAULT_ANGLE).unwrap();
+    assert_eq!(faceted.welded, 4);
+    assert_eq!(faceted.duplicates, 0);
+    assert_eq!(faceted.walls, 0);
+    assert_eq!(faceted.shells, 1);
+    assert!((faceted.volume - 1000.0).abs() < 1e-9, "{}", faceted.volume);
+    let b = &faceted.boundary;
+    b.check().unwrap();
+    assert_eq!(b.faces.len(), 6);
+    assert_eq!(b.edges.len(), 12);
+    assert_eq!(b.vertices.len(), 8);
+
+    // Open: the bottom's first triangle out.
+    let mut open = cube.clone();
+    assert_eq!(open.triangles[0], [0, 2, 3]);
+    open.triangles.remove(0);
+    let error = faceted_solid(&open, 0.01, DEFAULT_ANGLE).unwrap_err();
+    assert!(error.contains("the mesh is open (it has holes)"), "{error}");
+    assert!(error.contains("edges of one triangle only: 3"), "{error}");
+}
+
 /// Neighbouring triangles merge within the angle and stay apart beyond it;
 /// a corner off the first triangle's plane by more than the tolerance
 /// keeps them apart too.
@@ -751,4 +858,118 @@ fn validity_problems_are_said_in_words() {
     ] {
         assert!(!text.contains('_'), "{text}");
     }
+}
+
+/// Planar faces that do not build a closed solid are refused saying why in
+/// words (mitcad#3166): what the geometry kernel's checker finds in what
+/// was built, then what its builder could not build, each once; the
+/// builder's note, which numbers faces and edges, is the agents' detail
+/// only. Nothing is added.
+#[test]
+fn faces_that_do_not_close_are_refused_in_words() {
+    let (mut doc, _) = block_and_mesh();
+    doc.kernel().boundary_left_out.replace(Some((
+        3,
+        vec![
+            "face 12: none of its loops could be built".to_owned(),
+            "edge 40: OCCT: BRep_API: command not done".to_owned(),
+            "edge 41: OCCT: BRep_API: command not done".to_owned(),
+            "taken in 0.1 s, built in 0.2 s, healed in 0.3 s".to_owned(),
+        ],
+    )));
+    doc.kernel()
+        .validity_problems
+        .replace(Some(vec!["edge free_edge".to_owned()]));
+    let features = doc.features().count();
+    let error = doc
+        .add_feature(
+            &def(
+                json!({"type": "mesh_convert", "body": "F3.b0", "tolerance": 0.1,
+                        "mode": "faceted"}),
+            ),
+            None,
+        )
+        .unwrap_err()
+        .to_string();
+    let read = crate::notice::FeatureError::from_text(&error);
+    assert_eq!(
+        read.message,
+        "ConvertMesh1: the 6 planar faces of the mesh do not build a closed solid (3 left out; \
+         it is open: an edge is on one face only; no boundary loop of a face could be built; an \
+         edge could not be built); no geometry was converted",
+        "{error}"
+    );
+    for id in ["12", "40", "41", "OCCT", "BRep_API", "taken in"] {
+        assert!(!read.message.contains(id), "{id}: {}", read.message);
+    }
+    // Agents read the builder's first note.
+    assert!(
+        read.agent_text().contains(
+            "no geometry was converted (the geometry kernel's first note: face 12: none of \
+             its loops could be built)"
+        ),
+        "{error}"
+    );
+    assert_eq!(doc.features().count(), features);
+
+    // Without notes or problems in words: what was left out only, no note.
+    let (mut doc, _) = block_and_mesh();
+    doc.kernel()
+        .boundary_left_out
+        .replace(Some((1, vec!["check: face 3 free_edge".to_owned()])));
+    let error = doc
+        .add_feature(
+            &def(
+                json!({"type": "mesh_convert", "body": "F3.b0", "tolerance": 0.1,
+                        "mode": "faceted"}),
+            ),
+            None,
+        )
+        .unwrap_err()
+        .to_string();
+    let read = crate::notice::FeatureError::from_text(&error);
+    assert_eq!(
+        read.message,
+        "ConvertMesh1: the 6 planar faces of the mesh do not build a closed solid (1 left out); \
+         no geometry was converted",
+        "{error}"
+    );
+    assert!(
+        read.agent_text().contains("check: face 3 free_edge"),
+        "{error}"
+    );
+}
+
+/// The builder's notes in words: each phrase once, the most telling first,
+/// no numbers; notes about no part left out say nothing.
+#[test]
+fn builder_notes_are_said_in_words() {
+    use super::validity::notes_in_words;
+    let words =
+        |notes: &[&str]| notes_in_words(&notes.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>());
+    assert_eq!(
+        words(&[
+            "surface 7: OCCT failure",
+            "curve 3: OCCT failure",
+            "face 2 has edges that could not be built",
+            "face 9: point loop not at a cone apex or a pole",
+            "surface 8: OCCT failure",
+        ]),
+        [
+            "a face could not be built",
+            "a face lost edges that could not be built",
+            "the line of an edge could not be built",
+            "the plane of a face could not be built",
+        ]
+    );
+    assert!(
+        words(&[
+            "kept 6 faces healed (not: 0 split or removed)",
+            "healed as a whole: no solid with the faces shared",
+            "stored approximation of surface 4: no stored surface",
+            "check: shell not_closed",
+            "faces 2",
+        ])
+        .is_empty()
+    );
 }

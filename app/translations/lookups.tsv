@@ -2851,7 +2851,7 @@ QObject	Sharp edges between flat faces where the sheet bends; none: a plate, or 
 QObject	Sharp keeps the edges sharp; Semi-Sharp rounds them a little		-
 QObject	Sharpness		-
 QObject	Sheet Cut		-
-QObject	Sheet Metal		-
+QObject	Sheet Parts		-
 QObject	Sheet Rules		-
 QObject	Sheet Thickness		-
 QObject	Shell		-
@@ -6747,7 +6747,7 @@ mitcad::build::BuildListsDialog	Kin&d:		-
 mitcad::build::BuildListsDialog	Library part		-
 mitcad::build::BuildListsDialog	Lists every component, the components as the assembly nests them, or only the parts		-
 mitcad::build::BuildListsDialog	Lists only the components of the BOM Structure chosen, such as Normal or Purchased		-
-mitcad::build::BuildListsDialog	Lists only the components of the kind chosen, such as sheet metal or library parts		-
+mitcad::build::BuildListsDialog	Lists only the components of the kind chosen, such as sheet parts or library parts		-
 mitcad::build::BuildListsDialog	Mixed		-
 mitcad::build::BuildListsDialog	New Cut Sheet		-
 mitcad::build::BuildListsDialog	Normal		-
@@ -6766,8 +6766,8 @@ mitcad::build::BuildListsDialog	Save as &PDF…		-
 mitcad::build::BuildListsDialog	Save as CSV…		-
 mitcad::build::BuildListsDialog	Save as Text…		-
 mitcad::build::BuildListsDialog	Saves the tab shown as a text file with its columns aligned		-
-mitcad::build::BuildListsDialog	Sheet Metal		-
-mitcad::build::BuildListsDialog	Sheet metal		-
+mitcad::build::BuildListsDialog	Sheet Parts		-
+mitcad::build::BuildListsDialog	Sheet part		-
 mitcad::build::BuildListsDialog	Solid		-
 mitcad::build::BuildListsDialog	Stock		-
 mitcad::build::BuildListsDialog	Structured		-

@@ -8,9 +8,9 @@
 # rectangle with its two dimensions and a free circle), Extrude1 of the
 # rectangle. The view's frames and the sketch overlay's paints are counted
 # from the timing lines (MITCAD_LOG_TIMING), the app's memory is its RSS:
-#   - Edit Sketch1, the hint faded to the message band's stub: 20 s with the
-#     pointer resting over the view draw no frame, paint the overlay no
-#     time, and the RSS grows less than 8 MB.
+#   - Edit Sketch1, the hint faded from the message band (mitcad#3203):
+#     20 s with the pointer resting over the view draw no frame, paint the
+#     overlay no time, and the RSS grows less than 8 MB.
 #   - Then 300 small moves of the pointer over the view, as a hand resting
 #     on a mouse or a touchpad gives while the sketch is "left alone": each
 #     move shows another place over the badge, so the overlay is painted
@@ -64,9 +64,9 @@ ui_expect_new "Editing sketch F1 (Sketch1)" "Sketch1 edited" 30
 ui_expect_new "Sketch badge 'Sketch1: " "the badge placed"
 ui_step "pointer over the view"          xdotool mousemove $(ui_view_at 60 40)
 ui_sync
-# The sketch's hint fades to the band's stub after 6 s: the band's card
-# moves, and the overlay keeps clear of it (one paint).
-ui_expect_new "Message band stub: hint Sketch" "the hint faded to the stub" 20
+# The sketch's hint fades after 6 s and frees the band's row (mitcad#3203):
+# the band's card goes, and the overlay keeps clear of the cards (one paint).
+ui_expect_new "Message band freed: hint Sketch" "the hint faded and left no stub" 20
 ui_sync
 sleep 1
 

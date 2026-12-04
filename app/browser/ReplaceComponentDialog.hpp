@@ -77,6 +77,14 @@ private:
   void release();
   // The replacement as the log names it: the file's name or the component's.
   QString replacementLabel() const;
+  // The command of the choices made without the replacement's name.
+  QJsonObject choice() const;
+  // The name the replacement was inserted with when it took the replaced
+  // component's name instead (the model's `inserted_name`, mitcad#3130)
+  // for the current choice; empty when there is none to offer.
+  QString offeredName() const;
+  // The Name row: the resulting name and the choice of the replacement's.
+  void showName(const QString& resulting);
 
   Run m_run;
   LastError m_lastError;
@@ -97,6 +105,15 @@ private:
   QComboBox* m_components = nullptr;
   QRadioButton* m_all = nullptr;
   QRadioButton* m_one = nullptr;
+  // The name the replacement has with the choices made, and the choice to
+  // give it its own name where it would keep the replaced one's (All
+  // occurrences of a file or library part of the same kind, mitcad#3130).
+  QLabel* m_name = nullptr;
+  QCheckBox* m_useName = nullptr;
+  // The model's `inserted_name` and the choice (without the name) it was
+  // reported for.
+  QString m_insertedName;
+  QJsonObject m_namedFor;
   QLabel* m_details = nullptr;
   QDialogButtonBox* m_buttons = nullptr;
 };

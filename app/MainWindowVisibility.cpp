@@ -14,6 +14,7 @@
 
 #include "OcctViewer.hpp"
 #include "browser/BrowserController.hpp"
+#include "framework/CommandPanel.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "sketch/Sketch3dController.hpp"
 #include "sketch/SketchSurface.hpp"
@@ -137,6 +138,10 @@ void MainWindow::updateModeBanner() {
   // Create Sketch's kind, on the command card while it waits for the plane
   // (mitcad#1524).
   showSketchKindRow(m_mode == Mode::PickPlane);
+  // The plane a click would take marked under the pointer while the pick
+  // lasts, and not taken through a face the pick refuses (mitcad#3231);
+  // the mark goes with the pick: the sketch started, Esc, a command.
+  m_viewer->setPlanePickCue(m_mode == Mode::PickPlane);
   // The planes startSketch put behind the model for the pick (mitcad#844)
   // go back with it: the sketch started, Esc, another document. A command's
   // session sets them for its own inputs (CommandSession::activate).
@@ -434,6 +439,39 @@ void MainWindow::syncViewShowChecks() {
       m_loggedViewShow = line;
       qDebug().noquote() << line;
     }
+  }
+}
+
+// Hide/Show Bodies and Fade Bodies while a 2D sketch is edited
+// (mitcad#3236, GitHub mitcad/Mitcad#970): display state of the edit, no
+// model command and no undo step; displayBodies leaves the bodies out or
+// fades them.
+void MainWindow::sketchBodyLookChanged() {
+  showBodies();
+  // A sketch command's panel (Offset, Project) takes its picks and its
+  // highlights from what is shown now, and draws its preview again over it.
+  if (m_mode == Mode::Command && m_session) {
+    m_session->followVisibility();
+  }
+  if (m_overSession) {
+    m_overSession->followVisibility();
+  }
+  syncSketchBodyActions();
+}
+
+void MainWindow::syncSketchBodyActions() {
+  using BodyLook = sketch::SketchController::BodyLook;
+  const BodyLook look = m_sketch->isActive() ? m_sketch->bodyLook() : BodyLook::Usual;
+  if (QAction* toggle = m_registry->action(QStringLiteral("sketch.toggle_bodies"))) {
+    toggle->setText(look == BodyLook::Hidden ? tr("Show Bodies") : tr("Hide Bodies"));
+    // Its key also passes a sketch command panel's value field that the
+    // panel gave the keyboard by itself, until it is typed into (Offset's
+    // distance once its curves are picked).
+    toggle->setProperty(kPassesUntouchedFields, true);
+  }
+  if (QAction* fade = m_registry->action(QStringLiteral("sketch.fade_bodies"))) {
+    fade->setCheckable(true);
+    fade->setChecked(look == BodyLook::Faded);
   }
 }
 

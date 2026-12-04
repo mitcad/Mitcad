@@ -344,6 +344,8 @@ fn links(def: &FeatureDef) -> Vec<(LinkKind, &OccurrenceLink)> {
         FeatureDef::Flex(f) => f.links.values().chain(f.datum_links.values()).collect(),
         // An Isoparametric Curve on another component's face (mitcad#2554).
         FeatureDef::IsoparametricCurve(i) => i.links.values().collect(),
+        // A Blend Curve from another component's edge (mitcad#3118).
+        FeatureDef::BlendCurve(b) => b.links.values().collect(),
         // A Shaft Spline mating another component's spline (mitcad#2708).
         FeatureDef::ShaftSpline(s) => s.mate_link.iter().collect(),
         _ => Vec::new(),

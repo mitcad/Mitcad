@@ -27,7 +27,7 @@ use serde_json::{Map, Value, json};
 
 use crate::components::{InsertedComponent, transform};
 use crate::report::DesignReport;
-use crate::{Candidate, CandidateCore, Importer, InputProvenance};
+use crate::{Candidate, CandidateCore, Importer, InputProvenance, trace_clock, tracing};
 
 /// The note of a derive that brings nothing.
 pub const BRINGS_NOTHING: &str =
@@ -129,6 +129,35 @@ pub fn source_documents(dump: &Dump) -> Vec<crate::components::ExternalDocument>
                 key: text(source, "key").map(str::to_owned),
             });
         }
+    }
+    out
+}
+
+/// The derives that bring bodies, by their timeline index, with the design
+/// each was made in (its source design, mitcad#2966): the caller tells the
+/// import which of them were made in a design being imported around this
+/// one ([`Options::context_derives`](crate::Options::context_derives)).
+pub fn item_sources(dump: &Dump) -> Vec<(i64, crate::components::ExternalDocument)> {
+    let mut out = Vec::new();
+    for (position, item) in dump.timeline_items().iter().enumerate() {
+        let Some(source) = entities(item)
+            .filter(|e| !e.is_empty())
+            .and_then(|_| detail(item))
+            .and_then(|d| d.get("source"))
+        else {
+            continue;
+        };
+        let Some(urn) = text(source, "urn") else {
+            continue;
+        };
+        out.push((
+            item.index.unwrap_or(position as i64),
+            crate::components::ExternalDocument {
+                urn: urn.to_owned(),
+                guid: text(source, "document_guid").map(str::to_owned),
+                key: text(source, "key").map(str::to_owned),
+            },
+        ));
     }
     out
 }
@@ -367,6 +396,53 @@ impl<K: Kernel> Importer<'_, K> {
         };
         c.input_provenance = InputProvenance::Read;
         Ok(vec![c])
+    }
+}
+
+impl<K: Kernel> Importer<'_, K> {
+    /// The bodies of the derives made in a design being imported around
+    /// this one ([`crate::Options::context_derives`], mitcad#2966), hidden
+    /// after the replay: they are copies of that design's own parts, which
+    /// it places itself, so shown they lay a second body over each part
+    /// (a reported package drew its side plates and its base twice, the
+    /// coincident faces flickering in the view; the package's own export
+    /// keeps the parts once). Each derive's features are hidden whatever
+    /// its outcome (a fallback's base feature holds the same bodies). Part
+    /// of the import's undo step.
+    pub(crate) fn hide_context_derives(&mut self) {
+        let wanted = &self.options.context_derives;
+        if wanted.is_empty() {
+            return;
+        }
+        let features: HashSet<mitcad_model::FeatureUid> = self
+            .report
+            .items
+            .iter()
+            .filter(|r| wanted.contains(&r.index))
+            .flat_map(|r| r.features.iter())
+            .filter_map(|f| f.parse().ok())
+            .collect();
+        let bodies: Vec<BodyUid> = self
+            .doc
+            .body_uids()
+            .into_iter()
+            .filter(|b| features.contains(&b.feature))
+            .collect();
+        for uid in bodies {
+            if !self.doc.body_attributes(uid).visible {
+                continue;
+            }
+            match self.doc.set_body_visible(uid, false) {
+                Ok(()) => {
+                    trace!("{uid}: hidden, a copy of a part of the design around it");
+                    self.report.components.context_bodies_hidden += 1;
+                }
+                Err(e) => self
+                    .report
+                    .warnings
+                    .push(format!("a derived body could not be hidden: {e}")),
+            }
+        }
     }
 }
 

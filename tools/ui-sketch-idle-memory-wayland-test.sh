@@ -110,11 +110,11 @@ EOF
   echo "wait-log 'Editing sketch F1 \\(Sketch1\\)' 30"
   echo "wait-log \"Sketch badge 'Sketch1: \" 10"
   echo "view-pointer move 60 40 none"
-  # The sketch's hint fades after 6 s: in the Floating layout to the message
-  # band's stub, whose card moves (one paint of the overlay, which keeps
-  # clear of it).
+  # The sketch's hint fades after 6 s: in the Floating layout it frees the
+  # message band's row (mitcad#3203), its card goes (one paint of the overlay,
+  # which keeps clear of the cards).
   if [ "$CHROME" = floating ]; then
-    echo "wait-log 'Message band stub: hint Sketch' 20"
+    echo "wait-log 'Message band freed: hint Sketch' 20"
     echo "sleep 1000"
   else
     echo "sleep 8000"

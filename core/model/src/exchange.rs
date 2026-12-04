@@ -161,6 +161,12 @@ pub struct ExportPlacement {
     /// process chosen is geometry-only delivery
     /// ([`crate::print_files::Delivery`]).
     pub print_materials: BTreeMap<BodyUid, Option<String>>,
+    /// With no bodies listed (mitcad#3191): only the bodies the design
+    /// shows (a placement whose body and occurrences are all shown, as the
+    /// `instances` query's `visible`; within `within` when given), the
+    /// others left out as hidden; none shown is an error. Not with bodies
+    /// listed or with print plates, which have scopes of their own.
+    pub visible: bool,
 }
 
 /// A 3MF model before its slicer's settings (mitcad#1050,
@@ -699,7 +705,7 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Writes bodies at the marker to a file; all bodies when `bodies` is
-    /// empty. Bodies keep their display names, and `colors` or else the
+    /// empty (the visible ones with `placement.visible`). Bodies keep their display names, and `colors` or else the
     /// colours of imported bodies. Mesh bodies go only to STL, OBJ, BRep,
     /// 3MF and USDZ files. Every format has the bodies where the design
     /// shows them (mitcad#17, mitcad#19), unless `placement` asks for the components'
@@ -768,6 +774,19 @@ impl<K: Kernel> Document<K> {
             }
             _ => None,
         };
+        // The visible bodies (mitcad#3191): the scope of the bodies left
+        // out, not of a list or of the print plates.
+        if placement.visible && !bodies.is_empty() {
+            return Err(invalid(
+                "the visible bodies are written when no bodies are listed: give the bodies or \
+                 visible, not both",
+            ));
+        }
+        if placement.visible && placement.plates.is_some() {
+            return Err(invalid(
+                "the print plates write the bodies they hold: leave out visible",
+            ));
+        }
         // The design's print plates (mitcad#1050, `plates.rs`).
         if let Some(files) = placement.plates {
             return self.export_plates(path, bodies, options, colors, placement, files);
@@ -837,6 +856,21 @@ impl<K: Kernel> Document<K> {
         let instances = if design { self.instances() } else { Vec::new() };
         let inside = |i: &InstanceView| within.is_none_or(|w| i.path.starts_with(w));
         let placed = |body: BodyUid| instances.iter().any(|i| i.body == body && inside(i));
+        // Only the bodies the design shows (mitcad#3191): a body with a
+        // shown placement (in the occurrence, when given); in components'
+        // coordinates too, where the placements are not written.
+        if placement.visible {
+            let listed = if design { None } else { Some(self.instances()) };
+            let views = listed.as_deref().unwrap_or(instances.as_slice());
+            chosen.retain(|b| {
+                views
+                    .iter()
+                    .any(|i| i.body == b.uid && i.visible && inside(i))
+            });
+            if chosen.is_empty() {
+                return Err(invalid("there are no visible bodies to export"));
+            }
+        }
         if let Some(occurrence) = within {
             if bodies.is_empty() {
                 chosen.retain(|b| placed(b.uid));
@@ -847,6 +881,25 @@ impl<K: Kernel> Document<K> {
                     self.assembly().path_name(occurrence)
                 )));
             }
+        }
+        // A body of curves only (a Reference Geometry of edges, mitcad#3360)
+        // goes to the formats that hold curves: listed for another format
+        // it is refused in words; of the whole design it is left out.
+        if !matches!(
+            format,
+            ExportFormat::Step | ExportFormat::Iges | ExportFormat::Brep
+        ) {
+            if !bodies.is_empty()
+                && let Some(body) = chosen.iter().find(|b| self.curves_only(b.shape))
+            {
+                return Err(invalid(format!(
+                    "{} holds only curves, which {} files cannot hold: export it to STEP, IGES \
+                     or BRep",
+                    body.name,
+                    format.as_str().to_uppercase()
+                )));
+            }
+            chosen.retain(|b| !self.curves_only(b.shape));
         }
         if chosen.is_empty() {
             return Err(invalid("there are no bodies to export"));
@@ -1124,7 +1177,8 @@ impl<K: Kernel> Document<K> {
                     options.format.as_str().to_uppercase()
                 )));
             }
-            if kind == BodyKind::Empty {
+            // Curves only (mitcad#3360) reach here for STEP, IGES and BRep.
+            if kind == BodyKind::Empty && !self.curves_only(body.shape) {
                 return Err(invalid(format!("{} is empty", body.name)));
             }
             out.push(ExportBody {
@@ -1157,6 +1211,16 @@ impl<K: Kernel> Document<K> {
             bodies: chosen.iter().map(|b| b.uid).collect(),
             ..Exported::default()
         })
+    }
+
+    /// Whether a body is made of free curves only (a Reference Geometry of
+    /// edges, mitcad#3360): no faces, and curves the kernel counts.
+    pub(crate) fn curves_only(&self, shape: &K::Shape) -> bool {
+        matches!(self.kernel().body_kind(shape), Ok(BodyKind::Empty))
+            && self
+                .kernel()
+                .free_curve_count(shape)
+                .is_ok_and(|count| count > 0)
     }
 
     /// The map from the design's coordinates into a coordinate system's

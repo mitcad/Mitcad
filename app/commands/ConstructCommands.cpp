@@ -425,8 +425,10 @@ InputDef fieldInput(const FieldSpec& field, const CommandContext& context) {
   case Field::Distance:
     // Offset Plane's: signed, so that the plane can lie on the other side
     // (mitcad#2048).
+    // Preferences › General › Default distance when one is set (mitcad#3245).
     return valueInput(key, name, ValueKind::Length, QStringLiteral("10 mm"))
-        .withTooltip(QObject::tr("Along the reference's normal; negative puts the plane on the other side"));
+        .withTooltip(QObject::tr("Along the reference's normal; negative puts the plane on the other side"))
+        .withDefaultDistance();
   case Field::Angle:
     return valueInput(key, name, ValueKind::Angle, QStringLiteral("45 deg"));
   case Field::Offset:

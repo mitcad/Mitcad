@@ -19,12 +19,18 @@
 #   sweep leaves on its top (Sketch9's linked curves as projections of the
 #   replay's edges, mitcad#2921): it buries the wall the file's join
 #   buries.
+# - #137, a rounding of radius 2 along the top edge of a fin 0.54 mm wide on
+#   the nut's rim (mitcad#3056, core/import/docs/f3d-rounds-4.md): the ball
+#   is wider than the fin's top, and the geometry kernel's search for where
+#   it starts passes over the thread's groove beside an exact inner wall
+#   tilted 9e-8 rad from the fin's side (port patch 3056).
 #
-# Not yet here: #137, a rounding of radius 2 along the top edge of a bump
-# 0.5 mm thick on the nut's rim, falls back on the replay's body and is
-# read on the file's exact state before it (mitcad#3056,
-# core/import/docs/f3d-rounds-4.md); it joins the list when it is
-# parametric on the replay's body.
+# A base feature there that the import's report names as bringing the bodies
+# to the file's state before the next item is that item's start, not this
+# item's fallback: the next item is matched only from the file's state
+# before its own operations. It is printed, not counted. (#137's next item,
+# the circular pattern C-Pattern1, has such a start, as it had before
+# mitcad#3056 behind #137's own fallback.)
 #
 # Skipped when the design is not there.
 #
@@ -38,7 +44,7 @@ endforeach()
 
 set(design_id "db73863f")
 # The items checked, by their timeline indices (-DITEMS=<list> for others).
-set(items 19)
+set(items 19 137)
 if(DEFINED ITEMS)
   set(items ${ITEMS})
 endif()
@@ -97,6 +103,18 @@ foreach(k RANGE ${last_feature})
   list(APPEND uids "${uid}")
 endforeach()
 
+# The report's warnings (one naming a semicolon falls apart in the list; the
+# warnings looked for have none).
+set(warnings "")
+string(JSON warning_count ERROR_VARIABLE no_warnings LENGTH "${report}" designs 0 warnings)
+if(NOT no_warnings AND warning_count GREATER 0)
+  math(EXPR last_warning "${warning_count} - 1")
+  foreach(w RANGE ${last_warning})
+    string(JSON warning GET "${report}" designs 0 warnings ${w})
+    list(APPEND warnings "${warning}")
+  endforeach()
+endif()
+
 # An item's first feature, empty when it has none.
 function(first_feature at out_var)
   set(feature "")
@@ -143,11 +161,13 @@ foreach(index IN LISTS items)
   list(FIND uids "${own}" from)
   string(JSON component GET "${saved}" features ${from} component)
   set(next "")
+  set(next_name "")
   math(EXPR after "${at} + 1")
   if(after LESS_EQUAL last_item)
     foreach(j RANGE ${after} ${last_item})
       first_feature(${j} next)
       if(NOT next STREQUAL "")
+        string(JSON next_name GET "${report}" designs 0 items ${j} name)
         break()
       endif()
     endforeach()
@@ -163,7 +183,12 @@ foreach(index IN LISTS items)
     string(JSON c ERROR_VARIABLE none GET "${saved}" features ${k} component)
     if(type STREQUAL "base" AND c STREQUAL component)
       string(JSON base GET "${saved}" features ${k} name)
-      string(APPEND failed "\n  #${index} ${name}: base feature ${base} follows it in its component")
+      list(FIND warnings "${base} brings the bodies to the file's state before ${next_name}" starts_next)
+      if(NOT next_name STREQUAL "" AND starts_next GREATER_EQUAL 0)
+        message("f3d sweep carried: #${index} ${name}: base feature ${base} after it is the start of ${next_name}")
+      else()
+        string(APPEND failed "\n  #${index} ${name}: base feature ${base} follows it in its component")
+      endif()
     endif()
     math(EXPR k "${k} + 1")
   endwhile()

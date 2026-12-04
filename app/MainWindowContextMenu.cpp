@@ -35,6 +35,8 @@
 #include "mitcad/geometry/shape.hpp"
 #include "sketch/Sketch3dController.hpp"
 #include "sketch/SketchSurface.hpp"
+// A sketch's origin chosen on its plane (mitcad#3204).
+#include "sketch/SketchOrigin.hpp"
 
 namespace mitcad {
 namespace {
@@ -290,6 +292,15 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   // (mitcad#1768).
   if (selection.size() == 1 && (isSketchPlane(first) || mitcad::sketch::isDevelopedFace(first))) {
     add(m_registry->action(QStringLiteral("sketch.create")));
+    // Its origin at a planar face's center (mitcad#3204).
+    if (first.kind == SelectKind::Face && isSketchPlane(first)) {
+      add(m_registry->action(QStringLiteral("sketch.create_at_face_center")));
+    }
+  }
+  // A plane or planar face with a point beside it: the sketch's origin
+  // there (mitcad#3204, MainWindow::startSketch).
+  if (mitcad::sketch::supportAndOrigin(selection, isSketchPlane)) {
+    add(m_registry->action(QStringLiteral("sketch.create")));
   }
   const QString feature = first.creatingFeature();
   QString name;
@@ -544,6 +555,9 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     }
   }
   addIsolation(selection);
+  // Show Surrounding Bodies (mitcad#3114): the toggle of the body occurrence
+  // right-clicked, none over empty space.
+  addSurroundingToggle(menu, entries, picked);
   // Create Selection Set (mitcad#2192): when every item selected is one a
   // set takes (bodies, components, sketches, construction geometry,
   // joints, features; not faces, edges or vertices).

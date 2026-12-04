@@ -721,18 +721,57 @@ std::optional<QJsonValue> askAnnotationTolerance(QWidget* parent, const QJsonVal
   return std::nullopt;
 }
 
+namespace {
+
+// The Note dialog's text field as it grows (mitcad#3364): how many lines
+// it shows, logged when its size changes, for the UI tests.
+class NoteTextSizeLog : public QObject {
+public:
+  explicit NoteTextSizeLog(QPlainTextEdit* text) : QObject(text), m_text(text) {}
+
+protected:
+  // On the text's viewport: its size as laid out, once the dialog shows.
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (event->type() == QEvent::Show || (event->type() == QEvent::Resize && m_text->isVisible())) {
+      const auto* viewport = static_cast<QWidget*>(watched);
+      const int lines = viewport->height() / std::max(1, m_text->fontMetrics().lineSpacing());
+      if (lines != m_lines || viewport->width() != m_width) {
+        m_lines = lines;
+        m_width = viewport->width();
+        qDebug().noquote() << QStringLiteral("Note dialog text field: %1 lines, %2 px wide").arg(lines).arg(m_width);
+      }
+    }
+    return false;
+  }
+
+private:
+  QPlainTextEdit* m_text;
+  int m_lines = -1;
+  int m_width = -1;
+};
+
+} // namespace
+
 std::optional<QString> askNoteText(QWidget* parent, const QString& what, const QString& current,
                                    const std::function<QJsonArray()>& parameters) {
   QDialog dialog(parent);
   dialog.setWindowTitle(QObject::tr("Note"));
   auto* layout = new QVBoxLayout(&dialog);
   auto* form = new QFormLayout;
-  layout->addLayout(form);
+  // The text takes the height the dialog is given (mitcad#3364): the form
+  // stretches, and in it the text field, the other rows keep theirs.
+  layout->addLayout(form, 1);
   form->addRow(QObject::tr("On:"), new QLabel(what, &dialog));
   auto* text = new QPlainTextEdit(current, &dialog);
   text->setObjectName(QStringLiteral("noteText"));
   text->setTabChangesFocus(true);
-  text->setFixedHeight(text->fontMetrics().lineSpacing() * 4 + 12);
+  // Three lines at least, four when it opens (as before mitcad#3364), and
+  // more as the dialog is made taller; wider, the text wraps later.
+  const int lineSpacing = text->fontMetrics().lineSpacing();
+  const int openHeight = lineSpacing * 4 + 12;
+  text->setMinimumHeight(lineSpacing * 3 + 12);
+  text->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+  text->viewport()->installEventFilter(new NoteTextSizeLog(text));
   form->addRow(QObject::tr("&Text:"), text);
   // A drawing's text (mitcad#2483): Insert Parameter… in its menu, and the
   // parameters it refers to that the design lacks under it.
@@ -751,6 +790,13 @@ std::optional<QString> askNoteText(QWidget* parent, const QString& what, const Q
     update();
   }
   const Buttons buttons = addButtons(dialog, layout);
+  // It opens about as compact as before: the text field four lines high,
+  // not the taller height a text field asks for.
+  dialog.adjustSize();
+  const int surplus = text->sizeHint().height() - openHeight;
+  if (surplus > 0) {
+    dialog.resize(dialog.width(), std::max(dialog.minimumSizeHint().height(), dialog.height() - surplus));
+  }
   text->setFocus();
   qDebug().noquote() << QStringLiteral("Note dialog opened: %1").arg(what);
   prepareModal(&dialog);

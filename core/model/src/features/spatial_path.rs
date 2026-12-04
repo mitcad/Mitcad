@@ -169,7 +169,7 @@ impl Joints {
                 SpatialConstraintKind::InPlane {
                     relation:
                         ConstraintKind::Coincident {
-                            point,
+                            point: Ref::Point(point),
                             entity: Ref::Point(other),
                         },
                     ..

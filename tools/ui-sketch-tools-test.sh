@@ -38,14 +38,15 @@
 #      clicked near where it touches the circle, (-17.4, -9.9), ends there
 #      on the circle and is tangent to it; a rectangle drawn afterwards adds
 #      no over-constraint warning or refused constraint.
-#   8. The Sketch Palette's Create section (mitcad#1027): the palette opened
-#      for Sketch1 before any tool started shows the defaults; the
-#      Constraints take two rows of seven, Create two rows, and no button
-#      is clipped; the Ellipse, started twice in Sketch2, is in the section
-#      when Sketch3 opens; in a new sketch (Sketch4) the Center Rectangle,
-#      started three times, does not move the buttons during the sketch and
-#      is there when Sketch4 opens again; its Create button starts the tool
-#      and shows checked.
+#   8. The Sketch Palette's Create and Modify sections (mitcad#1027,
+#      mitcad#3202): the palette opened for Sketch1 before any tool started
+#      shows the defaults; the Constraints take two rows of seven, Create
+#      two rows, Modify one, and no button is clipped; the Ellipse, started
+#      twice in Sketch2, is in the section when Sketch3 opens; in a new
+#      sketch (Sketch4) the Center Rectangle, started three times, does not
+#      move the buttons during the sketch and gets no button of its own when
+#      Sketch4 opens again (the Rectangles family's button reaches it); the
+#      Ellipse's Create button starts the tool and shows checked.
 #   9. A right-click while a sketch tool runs is its Esc (mitcad#1085): in
 #      a new sketch (Sketch5) two Line segments, a right-button drag in the
 #      view that does not end the chain, a right-click that ends the chain
@@ -420,7 +421,8 @@ ui_mark
 ui_step "create sketch on XY"            ui_create_sketch xy
 ui_expect_new "Palette create tools: " "the palette chose its Create tools as it opened"
 ui_expect_new "Palette Constraints: 13 buttons in 2 rows of 7" "the constraints on two rows of seven"
-ui_expect_new "Palette Create: 14 buttons in 2 rows of 7" "the Create section's two rows of seven"
+ui_expect_new "Palette Create: 10 buttons in 2 rows of 7" "the Create section's two rows"
+ui_expect_new "Palette Modify: 4 buttons in 1 rows of 4" "the Modify section's row (mitcad#3202)"
 ui_expect_new "Palette buttons clipped: none" "no button is clipped: the palette keeps its width"
 SKETCH4=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Palette create tools: " | tail -1)
 create_has "$SKETCH4" rectangle_center && ui_fail "the Center Rectangle is in the section before it started"
@@ -446,14 +448,15 @@ ui_step "edit Sketch4 (double-click)"    ui_double_click_logged "Timeline Sketch
 ui_expect_new "Editing sketch" "Sketch4 is edited again"
 ui_expect_new "Palette create tools: " "the Create tools chosen again"
 AGAIN=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "^Palette create tools: " | tail -1)
-create_has "$AGAIN" rectangle_center && [[ $AGAIN == *" (counts)" ]] ||
-  ui_fail "the Center Rectangle started three times is not in '$AGAIN'"
-echo "ok   the Center Rectangle started three times is in the section when the sketch opens again"
-ui_expect_new "Palette paletteCreate_sketch.rectangle_center at" "its Create button is placed"
+[[ $AGAIN == *" (counts)" ]] || ui_fail "the section '$AGAIN' was not chosen by the counts"
+create_has "$AGAIN" rectangle_center &&
+  ui_fail "the Center Rectangle has a button of its own beside the Rectangles family's: '$AGAIN'"
+echo "ok   the Center Rectangle started three times is reached through the Rectangles family (mitcad#3202)"
+ui_expect_new "Palette paletteCreate_sketch.ellipse at" "the Ellipse's Create button is placed"
 ui_mark
-ui_step "the Center Rectangle's Create button" ui_click_logged "Palette paletteCreate_sketch.rectangle_center"
-ui_expect_new "Sketch tool Center Rectangle" "the Create button starts its tool"
-ui_expect_new "Palette create checked: rectangle_center" "its button shows checked while the tool is on"
+ui_step "the Ellipse's Create button"    ui_click_logged "Palette paletteCreate_sketch.ellipse"
+ui_expect_new "Sketch tool Ellipse" "the Create button starts its tool"
+ui_expect_new "Palette create checked: ellipse" "its button shows checked while the tool is on"
 ui_step "end the tool (Esc)"             ui_key Escape
 ui_step "finish sketch (Ctrl+Enter)"     ui_key ctrl+Return
 ui_expect_new "Sketch finished" "Sketch4 finished again"

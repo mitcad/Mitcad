@@ -740,7 +740,8 @@ CommandDef pointCloudAlignCommand(DocumentHost& host, ChosenCloud chosen) {
           .withVisible(toBody),
       selectionInput(kFaces, QObject::tr("Faces"), SelectKind::Face, 0, 0)
           .withTooltip(QObject::tr("Match the points to these faces of the body only; none: to all of them"))
-          .withVisible(toBody),
+          .withVisible(toBody)
+          .withActiveAfterPreselection(), // after a body selected before (mitcad#3168)
       choiceInput(kTargetCloud, QObject::tr("Target Cloud"), {}, QString())
           .withChoices([](const CommandState& state) {
             QVector<QPair<QString, QString>> choices;

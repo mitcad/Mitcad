@@ -342,6 +342,8 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     feature.autoFixChoices = f.value(QStringLiteral("auto_fix_choices")).toArray();
     // Linked projections Project Again repairs (mitcad#1303).
     feature.projectAgain = f.value(QStringLiteral("project_again")).toInt();
+    // A reference's link to its sources (mitcad#3200).
+    feature.sourceLink = text(f, "source_link");
     // Its warning acknowledged (mitcad#1935).
     feature.acknowledged = f.value(QStringLiteral("acknowledged")).toBool();
     // A joint origin's light bulb is construction geometry's (mitcad#55).
@@ -388,6 +390,8 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     }
     component.missingFile = c.value(QStringLiteral("missing_file")).toString();
     component.board = c.value(QStringLiteral("board")).isObject();
+    // Its chosen colour (mitcad#3134); none: the automatic one.
+    component.color = c.value(QStringLiteral("color")).toInt(-1);
     for (const QJsonValue& body : c.value(QStringLiteral("bodies")).toArray()) {
       component.bodies << body.toString();
     }
@@ -483,6 +487,15 @@ bool DocumentSnapshot::isolationReaches(const Selection& isolation, const QStrin
     }
     return inOccurrence(item.occurrence, occurrence) ||
            (item.kind == SelectKind::Component && inOccurrence(occurrence, item.occurrence));
+  });
+}
+
+bool DocumentSnapshot::isolationTargets(const Selection& isolation, const QString& occurrence) {
+  if (occurrence.isEmpty()) {
+    return false;
+  }
+  return std::any_of(isolation.begin(), isolation.end(), [&](const SelectionItem& item) {
+    return item.kind == SelectKind::Component && item.occurrence == occurrence;
   });
 }
 
@@ -886,6 +899,9 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("coordinate_system"), QStringLiteral("coordinate-system")},
       {QStringLiteral("helix_curve"), QStringLiteral("helix")},
       {QStringLiteral("isoparametric_curve"), QStringLiteral("isoparametric-curve")},
+      {QStringLiteral("blend_curve"), QStringLiteral("blend-curve")},
+      {QStringLiteral("reference_faces"), QStringLiteral("link")},
+      {QStringLiteral("reference_edges"), QStringLiteral("link")},
       {QStringLiteral("base"), QStringLiteral("base-feature")},
       {QStringLiteral("rectangular_pattern"), QStringLiteral("rectangular-pattern")},
       {QStringLiteral("circular_pattern"), QStringLiteral("circular-pattern")},
@@ -935,6 +951,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("sheet_convert"), QStringLiteral("sheet-convert")},
       // Lofted Flange (mitcad#2512).
       {QStringLiteral("sheet_lofted_flange"), QStringLiteral("sheet-lofted-flange")},
+      // Contour Roll (mitcad#3126).
+      {QStringLiteral("sheet_contour_roll"), QStringLiteral("sheet-contour-roll")},
       // Motion links (mitcad#466).
       {QStringLiteral("motion_link"), QStringLiteral("motion-link")},
       // Emboss (mitcad#458).
@@ -991,6 +1009,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("wood_joint"), QStringLiteral("wood-joint")},
       // Bead (mitcad#2645).
       {QStringLiteral("sheet_bead"), QStringLiteral("sheet-bead")},
+      // Extend (mitcad#3117).
+      {QStringLiteral("sheet_extend"), QStringLiteral("sheet-extend")},
       // Split for the print bed (mitcad#2691).
       {QStringLiteral("split_for_bed"), QStringLiteral("split")},
       // Table Pattern (mitcad#2691).
@@ -1001,6 +1021,16 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("midsurface"), QStringLiteral("midsurface")},
       // Weld (mitcad#2644).
       {QStringLiteral("weld"), QStringLiteral("weld")},
+      // Punch (mitcad#3121).
+      {QStringLiteral("sheet_punch"), QStringLiteral("sheet-punch")},
+      // Contour Flange, on an edge and on its own (mitcad#3127).
+      {QStringLiteral("sheet_contour_flange"), QStringLiteral("sheet-contour-flange")},
+      {QStringLiteral("sheet_contour"), QStringLiteral("sheet-contour-flange")},
+      // Corner Seam and Rip (mitcad#3123).
+      {QStringLiteral("sheet_corner_seam"), QStringLiteral("sheet-corner-seam")},
+      {QStringLiteral("sheet_rip"), QStringLiteral("sheet-rip")},
+      // Split Body's Separate Pieces (mitcad#3208).
+      {QStringLiteral("keep_pieces"), QStringLiteral("split")},
   };
   return icons.value(type, QStringLiteral("feature"));
 }

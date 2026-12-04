@@ -68,6 +68,16 @@ QList<ScreenArea> connectedScreenAreas();
 // onto another screen, where it would cover the design window.
 bool floatingFrameStays(const QRect& frame, const QString& screen, const QList<ScreenArea>& screens);
 
+// floatingFrameStays for a floating panel with the system's title bar and
+// borders (mitcad#3259, FloatingPanelWindow): also true when the panel's
+// own area `geometry` (inside `frame`) lies wholly within the available
+// area of its screen and only the borders reach past it, by no more than
+// the side border is wide: a panel the system tiled to a screen's edge or
+// maximized, whose borders some systems count beyond the screen's edge
+// (the title bar of a maximized window included).
+bool floatingPlaceStays(const QRect& frame, const QRect& geometry, const QString& screen,
+                        const QList<ScreenArea>& screens);
+
 // The frame of a new window of `frameSize` cascaded from the frame `from`
 // of the window it opens from: `step` pixels right of and below it, so that
 // it does not cover that window exactly; back at the available area's left

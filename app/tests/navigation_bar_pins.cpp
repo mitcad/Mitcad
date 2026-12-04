@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The commands pinned to the navigation bar (mitcad#1589): without the
-// setting Edit Parameters (solid.parameters) is pinned by default and the
-// settings are not written; pin, reorder and unpin update the preference
+// setting Edit Parameters (solid.parameters) and Turntable after it
+// (view.turntable, mitcad#3249) are pinned by default and the settings are
+// not written; either default unpinned is remembered (the other one
+// saved); pin, reorder and unpin update the preference
 // (navigationBarPins) at once and are read back as saved, also when the
 // default was unpinned (an empty value: no pins, the default not back); an
 // unknown command id in the preference is dropped with a log line, an alias
@@ -38,12 +40,13 @@ const QString kParameters = QStringLiteral("solid.parameters");
 const QString kMeasure = QStringLiteral("inspect.measure");
 const QString kSweep = QStringLiteral("solid.sweep");
 const QString kProfile = QStringLiteral("build.profile");
+const QString kTurntable = QStringLiteral("view.turntable");
 
 // The commands that exist: the ones above and an old id of Measure's; the
 // sketch's Edit Parameters is the model's (the navigation bar's one button
 // for both).
 QString resolve(const QString& id) {
-  if (id == kParameters || id == kMeasure || id == kSweep || id == kProfile) {
+  if (id == kParameters || id == kMeasure || id == kSweep || id == kProfile || id == kTurntable) {
     return id;
   }
   if (id == QStringLiteral("sketch.parameters")) {
@@ -72,16 +75,30 @@ void collect(QtMsgType, const QMessageLogContext&, const QString& message) { log
 
 void defaultTests() {
   using namespace mitcad;
-  CHECK(NavigationBarPins::defaults() == QStringList{kParameters});
-  // No setting: Edit Parameters pinned, nothing written.
+  CHECK(NavigationBarPins::defaults() == (QStringList{kParameters, kTurntable}));
+  // No setting: Edit Parameters and Turntable after it pinned, nothing
+  // written.
   const NavigationBarPins fresh = NavigationBarPins::load(resolve);
-  CHECK(fresh.pins() == QStringList{kParameters});
-  CHECK(fresh.isPinned(kParameters));
+  CHECK(fresh.pins() == (QStringList{kParameters, kTurntable}));
+  CHECK(fresh.isPinned(kParameters) && fresh.isPinned(kTurntable));
+  CHECK(saved() == QStringLiteral("<none>"));
+  // A window without Turntable (no such command there): Edit Parameters
+  // only, nothing logged or written.
+  const NavigationBarPins without = NavigationBarPins::load([](const QString& id) {
+    return id == kTurntable ? QString() : resolve(id);
+  });
+  CHECK(without.pins() == QStringList{kParameters});
   CHECK(saved() == QStringLiteral("<none>"));
 
-  // The default unpinned like any other: an empty value, read back as no
-  // pins (the default does not come back).
+  // Turntable unpinned like any other: remembered, Edit Parameters saved
+  // without it, and read back so (the default does not come back).
   NavigationBarPins pins = NavigationBarPins::load(resolve);
+  CHECK(pins.unpin(kTurntable));
+  CHECK(!pins.unpin(kTurntable));
+  CHECK(pins.pins() == QStringList{kParameters});
+  CHECK(saved() == kParameters);
+  CHECK(NavigationBarPins::load(resolve).pins() == QStringList{kParameters});
+  // Both defaults unpinned: an empty value, read back as no pins.
   CHECK(pins.unpin(kParameters));
   CHECK(!pins.unpin(kParameters));
   CHECK(pins.pins().isEmpty());
@@ -91,11 +108,15 @@ void defaultTests() {
   CHECK(pins.pin(kParameters));
   CHECK(saved() == kParameters);
   CHECK(NavigationBarPins::load(resolve).pins() == QStringList{kParameters});
+  CHECK(pins.pin(kTurntable));
+  CHECK(saved() == QStringLiteral("solid.parameters,view.turntable"));
   QSettings().remove(NavigationBarPins::settingsKey());
 }
 
 void pinReorderUnpinTests() {
   using namespace mitcad;
+  // From Edit Parameters alone (Turntable unpinned before).
+  QSettings().setValue(NavigationBarPins::settingsKey(), kParameters);
   NavigationBarPins pins = NavigationBarPins::load(resolve);
   // Pin: at the end, after the default, saved at once; once only.
   CHECK(pins.pin(kMeasure));

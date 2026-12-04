@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: MIT
+# The Floating Chat card's width (mitcad#3197, GitHub mitcad/Mitcad#947),
+# run by tools/ui-chat-width-test.sh: its left edge, the edge toward the
+# view, dragged left widens the card and dragged right narrows it, its right
+# edge staying in place; a drag stops at the least width the message field
+# and buttons need (280 px) and, in a narrow window, at two thirds of the
+# view; the width is remembered (chat/cardWidth). The script checks the
+# card's places from the "Floating cards" lines.
+wait-idle
+window-resize 1260 860
+wait-idle
+expect-ever '^Floating cards: '
+
+# 1. Shown at its standard width, its grip on its left edge.
+mark
+command view.chat
+wait-log '^Chat shown$'
+wait-log '^Chat card edge at '
+wait-log '^Floating cards: .*chatCard -?[0-9]+,-?[0-9]+ 340x'
+wait-idle
+sleep 300
+
+# 2. Dragged 100 px to the left: 100 px wider.
+mark
+drag-from '^Chat card edge at ' -100 0
+wait-log '^Chat card width 440 remembered$'
+wait-log '^Floating cards: .*chatCard -?[0-9]+,-?[0-9]+ 440x'
+expect-setting chat/cardWidth 440
+wait-idle
+sleep 300
+
+# 3. Dragged 60 px back to the right: 60 px narrower.
+mark
+drag-from '^Chat card edge at ' 60 0
+wait-log '^Chat card width 380 remembered$'
+wait-log '^Floating cards: .*chatCard -?[0-9]+,-?[0-9]+ 380x'
+expect-setting chat/cardWidth 380
+wait-idle
+sleep 300
+
+# 4. Far to the right: it stops at the least width.
+mark
+drag-from '^Chat card edge at ' 300 0
+wait-log '^Chat card width 280 remembered$'
+wait-log '^Floating cards: .*chatCard -?[0-9]+,-?[0-9]+ 280x'
+expect-setting chat/cardWidth 280
+wait-idle
+sleep 300
+
+# 5. A narrow window: far to the left, it stops at two thirds of the view
+#    (the script compares it with the window's width).
+# The least window window-resize allows, 820 px: two thirds of its view
+# less the margins is less than the 630 px the drag asks for.
+window-resize 820 760
+wait-idle
+wait-log '^Floating cards: window 8[0-9][0-9]x'
+sleep 300
+mark
+drag-from '^Chat card edge at ' -350 0
+wait-log '^Chat card width [0-9]+ remembered$'
+wait-idle
+sleep 300
+expect-never 'TestDriver: FAIL'

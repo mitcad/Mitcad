@@ -18,10 +18,12 @@
 #include <QFontMetrics>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QContextMenuEvent>
 #include <QHelpEvent>
 #include <QIconEngine>
 #include <QItemSelectionModel>
 #include <QKeyEvent>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
@@ -37,6 +39,7 @@
 #include <QtLogging>
 
 #include "../framework/ChromeStyle.hpp"
+#include "../framework/Dialogs.hpp"
 #include "../framework/GlassCard.hpp"
 #include "../framework/Icons.hpp"
 #include "../framework/LengthUnits.hpp"
@@ -49,7 +52,9 @@
 #include "Bindings.hpp"
 #include "BrowserVariants.hpp"
 #include "ComponentColors.hpp"
+#include "ComponentOrigin.hpp"
 #include "FeatureStatus.hpp"
+#include "SelectionSets.hpp"
 #include "../view/CenterOfMass.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../cam/CamManualCode.hpp"
@@ -130,6 +135,13 @@ constexpr int kValuesRole = Qt::UserRole + 19;
 // name, shown while the pointer is over the row or the row is selected,
 // which opens its options' card.
 constexpr int kOptionsRole = Qt::UserRole + 20;
+// A component's row whose occurrence is itself isolated (mitcad#3243): the
+// isolated marker, the filter icon in the accent colour, left of its eye.
+constexpr int kIsolatedTargetRole = Qt::UserRole + 21;
+// A feature row of the Features folder (mitcad#3199): how many sketch rows
+// are under it, its first children; its sketch buttons while they are on
+// (BrowserPanel::setSketchButtons). None on other rows.
+constexpr int kSketchButtonsRole = Qt::UserRole + 22;
 // Every item data role of the rows, each a number of its own: two features
 // that once shared one (mitcad#1143) misread each other's values, a
 // transparent row's name painted red. A new role goes in this block and in
@@ -137,7 +149,7 @@ constexpr int kOptionsRole = Qt::UserRole + 20;
 constexpr int kRowRoles[] = {kEyeRole,      kRadioRole, kLinkedRole,         kBindingsRole, kEyeTipRole,
                              kEyeBoundRole, kMakeRole,  kEyeTransparentRole, kTextRole,     kSharedRole,
                              kEyeIsolatedRole, kOwnerMarkRole, kComponentColorRole, kEyeParentRole,
-                             kEditNameRole, kValuesRole, kOptionsRole};
+                             kEditNameRole, kValuesRole, kOptionsRole, kIsolatedTargetRole, kSketchButtonsRole};
 constexpr bool rowRolesDistinct() {
   for (std::size_t i = 0; i < std::size(kRowRoles); ++i) {
     for (std::size_t j = i + 1; j < std::size(kRowRoles); ++j) {
@@ -183,6 +195,18 @@ int bindingsWidth(const QFont& font, int count) {
 }
 // The Make tab's marker's side (mitcad#1049): half an icon's.
 int makeMarkSide(int iconSide) { return std::max(6, iconSide / 2); }
+// The sketch buttons of a feature row (mitcad#3199): a wider gap before the
+// first than between the row's other parts, so that a click meant for the
+// row does not open a sketch, and a small one between two buttons.
+constexpr int kSketchButtonsLead = 12;
+constexpr int kSketchButtonGap = 2;
+// The width of `count` sketch buttons of `side`, one each.
+int sketchButtonsWidth(int side, int count) { return count * side + std::max(0, count - 1) * kSketchButtonGap; }
+// The width of the one button with the list of `count` sketches: a sketch's
+// icon and the count after it, in the fx badge's font.
+int sketchListWidth(const QFont& font, int side, int count) {
+  return side + QFontMetrics(bindingsFont(font)).horizontalAdvance(QString::number(count)) + 4;
+}
 // The space between a light bulb and the icon, and between the name and
 // the radio button.
 constexpr int kGap = 4;
@@ -265,6 +289,20 @@ QString rowTone(const QTreeWidgetItem* item) {
   }
 }
 
+// The isolated marker (mitcad#3243): the filter icon (`filter`) in `ink`,
+// the accent colour of the row's palette (the highlighted text's on a row
+// the style highlights), in `rect`.
+void paintIsolatedMarker(QPainter* painter, const QRect& rect, const QColor& ink) {
+  const qreal ratio = painter->device() != nullptr ? painter->device()->devicePixelRatioF() : 1.0;
+  QPixmap mark = themeIcon(QStringLiteral("filter")).pixmap(rect.size(), ratio);
+  {
+    QPainter tint(&mark);
+    tint.setCompositionMode(QPainter::CompositionMode_SourceIn);
+    tint.fillRect(mark.rect(), ink);
+  }
+  painter->drawPixmap(rect, mark);
+}
+
 // A light bulb before a row's icon, drawn as one decoration, so that the
 // style lays out and highlights the row as it does any other.
 class EyeIconEngine : public QIconEngine {
@@ -280,6 +318,13 @@ public:
 
   void setDimmed() { m_dimmed = true; }
 
+  // The isolated marker's slot before the bulb (mitcad#3243), the bulb and
+  // the icon after it; the marker in it in `ink` (invalid: the slot empty).
+  void setMarkerSlot(const QColor& ink) {
+    m_slot = true;
+    m_marker = ink;
+  }
+
   // The bulb of a row that follows a Show When condition (mitcad#863): the
   // whole plain bulb (open or closed eye) with a small fx badge in its lower
   // right corner, outlined in the accent colour as the row's fx badge
@@ -293,7 +338,14 @@ public:
 
   void paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) override {
     const int side = rect.height();
-    const QRect eye(rect.left(), rect.top(), side, side);
+    int left = rect.left();
+    if (m_slot) {
+      if (m_marker.isValid()) {
+        paintIsolatedMarker(painter, QRect(left, rect.top(), side, side), m_marker);
+      }
+      left += side + kGap;
+    }
+    const QRect eye(left, rect.top(), side, side);
     if (m_dimmed) {
       painter->save();
       painter->setOpacity(painter->opacity() * 0.4);
@@ -326,6 +378,8 @@ public:
       copy->setBadge(m_accent, m_base, m_text);
     }
     copy->m_dimmed = m_dimmed;
+    copy->m_slot = m_slot;
+    copy->m_marker = m_marker;
     return copy;
   }
 
@@ -362,6 +416,8 @@ private:
   QIcon m_icon;
   QString m_bulb;
   bool m_dimmed = false;
+  bool m_slot = false; // mitcad#3243: the marker's slot before the bulb
+  QColor m_marker;     // the marker in it; invalid: none
   bool m_badge = false;
   QColor m_accent;
   QColor m_base;
@@ -492,6 +548,8 @@ public:
   struct Parts {
     QRect name;  // the name's text as drawn
     QRect eye;   // the light bulb (empty without one)
+    // The isolated marker left of the eye (mitcad#3243; empty without one).
+    QRect isolated;
     QRect radio; // the radio button (empty without one)
     QRect fx;    // the fx badge of a bound row (mitcad#862; empty without one)
     QRect make;  // the Make tab's marker (mitcad#1049; empty without one)
@@ -499,6 +557,22 @@ public:
     // place is kept whether it shows or not, so that nothing moves when it
     // comes with the pointer.
     QRect gear;
+    // A feature row's sketch buttons (mitcad#3199; empty without them): one
+    // per sketch under the row, in the rows' order, or with `sketchList`
+    // the one button with the list of them; `sketchCount` sketches either
+    // way.
+    QVector<QRect> sketches;
+    bool sketchList = false;
+    int sketchCount = 0;
+    // The sketch button at a point: its place in `sketches`, -1 on none.
+    int sketchAt(const QPoint& at) const {
+      for (int i = 0; i < sketches.size(); ++i) {
+        if (sketches.at(i).contains(at)) {
+          return i;
+        }
+      }
+      return -1;
+    }
     bool elided = false; // the name cut short for the room (mitcad#1932)
     // Where the row's parts end: after the last of them, or at the right
     // column's edge when the row has a part there (mitcad#2223).
@@ -521,7 +595,28 @@ public:
   // The active component's header tinted (mitcad#2618): on while
   // Preferences > Display has it; off, the default, the rows as before.
   void setActiveTint(bool on) { m_activeTint = on; }
+
+  // The isolated marker's slot (mitcad#3243): while anything is isolated,
+  // every row with a Classic eye keeps the room for the marker before it,
+  // so that the eyes stay in line whether a row is marked or not, and all
+  // of them move back together when the isolation ends.
+  void setMarkerSlot(bool on) { m_markerSlot = on; }
+  bool markerSlot() const { return m_markerSlot; }
   bool activeTint() const { return m_activeTint; }
+
+  // The feature rows' sketch buttons (mitcad#3199): on while Preferences >
+  // General has them; off, the default, the rows as before.
+  void setSketchButtons(bool on) { m_sketchButtons = on; }
+  bool sketchButtons() const { return m_sketchButtons; }
+  // The sketch button under the pointer (its row and place in Parts::
+  // sketches; -1: none), on a faint box as a button.
+  void setSketchHover(const QModelIndex& index, int button) {
+    m_sketchHover = index;
+    m_sketchHoverAt = button;
+  }
+  bool sketchHovered(const QModelIndex& index, int button) const {
+    return m_sketchHoverAt == button && m_sketchHover == index;
+  }
 
   // The row under the pointer (mitcad#2778): a configurable component's
   // gear shows there, and on the selected rows.
@@ -530,23 +625,49 @@ public:
     if (!index.data(kOptionsRole).toBool()) {
       return false;
     }
-    if (m_hovered == index) {
+    if (m_hovered == index || isMenuRow(index)) {
       return true;
     }
     const auto* view = qobject_cast<const QAbstractItemView*>(option.widget);
     return view != nullptr && view->selectionModel() != nullptr && view->selectionModel()->isSelected(index);
   }
+  // The row whose Browser menu is open (mitcad#3262,
+  // BrowserPanel::setMenuRow): painted as a selected row without being
+  // selected; an invalid index for none.
+  void setMenuRow(const QModelIndex& index) { m_menuRow = index; }
+  // The row dragged component rows would go into as their new parent
+  // (mitcad#3194, BrowserTree::aimDrop), or the selection set's row dragged
+  // rows are over (mitcad#3261): its name in `color`, the Browser's
+  // DropAllowed or DropRefused; an invalid index for none.
+  void setDropName(const QModelIndex& index, const QColor& color) {
+    m_dropName = index;
+    m_dropNameColor = color;
+  }
+  bool isMenuRow(const QModelIndex& index) const {
+    return m_menuRow.isValid() && index.isValid() && m_menuRow == index.siblingAtColumn(kName);
+  }
+  // `option` as the row is shown: selected also when it is the menu's row.
+  QStyleOptionViewItem shownOption(const QStyleOptionViewItem& option, const QModelIndex& index) const {
+    QStyleOptionViewItem shown = option;
+    if (isMenuRow(index)) {
+      shown.state |= QStyle::State_Selected;
+    }
+    return shown;
+  }
   // The tint behind a row now (browserRows::activeComponentTint): its
   // component's colour while the highlight is on, the row is a header of the
   // active component (its radio button on: the root's, or every occurrence
-  // of the active component, as their radio buttons) and it is not selected
+  // of the active component and every selection set's link to one, as
+  // their radio buttons) and it is not selected
   // (the selection's band shows instead, and the tint again once the
   // selection moves on); invalid otherwise.
   QColor activeTintOf(const QModelIndex& index, bool selected) const {
     if (!m_activeTint || selected || index.column() != kName || !index.data(kRadioRole).toBool()) {
       return QColor();
     }
-    return browserRows::activeComponentTint(index.data(kComponentColorRole).value<QColor>());
+    // At less than 25% for a colour that would leave the names under 4.5:1
+    // (mitcad#3134: an accessible or a custom component palette's).
+    return browserRows::activeComponentTint(index.data(kComponentColorRole).value<QColor>(), isDarkPalette());
   }
 
   // A row's tooltip while its name is cut short (mitcad#1932): the name in
@@ -625,6 +746,10 @@ public:
       QIcon(eyeEngine(opt, index, QIcon()))
           .paint(painter, bulb, Qt::AlignCenter,
                  opt.state & QStyle::State_Selected ? QIcon::Selected : QIcon::Normal);
+      // The isolated marker left of it (mitcad#3243).
+      if (!at.isolated.isEmpty()) {
+        paintIsolatedMarker(painter, at.isolated, isolatedMarkerInk(opt));
+      }
     }
     // The fx badge (mitcad#862): a solid pill with the count of the
     // properties that follow expressions.
@@ -659,6 +784,38 @@ public:
       painter->drawEllipse(QRectF(at.make).adjusted(0.5, 0.5, -0.5, -0.5));
       painter->restore();
     }
+    // A feature row's sketch buttons (mitcad#3199): each sketch's icon as
+    // its row shows it, or the list's button (the first sketch's icon and
+    // how many); the one under the pointer on a faint box.
+    if (!editing(index) && !at.sketches.isEmpty()) {
+      const QIcon::Mode mode = option.state & QStyle::State_Selected ? QIcon::Selected : QIcon::Normal;
+      for (int i = 0; i < at.sketches.size(); ++i) {
+        const QRect button = at.sketches.at(i);
+        if (sketchHovered(index, i)) {
+          QColor tint = opt.palette.color(QPalette::Text);
+          tint.setAlphaF(0.12f);
+          painter->save();
+          painter->setRenderHint(QPainter::Antialiasing);
+          painter->setPen(Qt::NoPen);
+          painter->setBrush(tint);
+          painter->drawRoundedRect(QRectF(button).adjusted(-1.5, -1.5, 1.5, 1.5), 4, 4);
+          painter->restore();
+        }
+        const QModelIndex sketch = index.model()->index(at.sketchList ? 0 : i, kName, index);
+        const int side = button.height();
+        sketch.data(Qt::DecorationRole)
+            .value<QIcon>()
+            .paint(painter, QRect(button.left(), button.top(), side, side), Qt::AlignCenter, mode);
+        if (at.sketchList) {
+          painter->save();
+          painter->setFont(bindingsFont(opt.font));
+          painter->setPen(opt.palette.color(QPalette::Text));
+          painter->drawText(QRect(button.left() + side, button.top(), button.width() - side, side), Qt::AlignCenter,
+                            QString::number(at.sketchCount));
+          painter->restore();
+        }
+      }
+    }
   }
 
   QSize sizeHint(const QStyleOptionViewItem& option, const QModelIndex& index) const override {
@@ -669,6 +826,11 @@ public:
     // The eye in the right column (mitcad#2223) is not in the decoration.
     if (m_eyeRight && index.data(kEyeRole).isValid()) {
       size.rwidth() += kGap + option.decorationSize.height();
+      // And the isolated marker left of it (mitcad#3243; in Classic it is
+      // in the decoration).
+      if (index.data(kIsolatedTargetRole).toBool()) {
+        size.rwidth() += kGap + option.decorationSize.height();
+      }
     }
     if (const int count = index.data(kBindingsRole).toInt(); count > 0) {
       size.rwidth() += kGap + bindingsWidth(option.font, count);
@@ -679,6 +841,10 @@ public:
     if (index.data(kOptionsRole).toBool()) {
       size.rwidth() += kGap + option.decorationSize.height(); // the gear (mitcad#2778)
     }
+    // The sketch buttons (mitcad#3199), one each.
+    if (const int sketches = m_sketchButtons ? index.data(kSketchButtonsRole).toInt() : 0; sketches > 0) {
+      size.rwidth() += kSketchButtonsLead + sketchButtonsWidth(option.decorationSize.height(), sketches);
+    }
     return size;
   }
 
@@ -687,7 +853,9 @@ public:
     if (event->type() == QEvent::ToolTip && index.isValid()) {
       const Parts at = parts(option, index);
       QString tip;
-      if (at.eye.contains(event->pos())) {
+      if (at.isolated.contains(event->pos())) {
+        tip = BrowserPanel::tr("Isolated component"); // mitcad#3243
+      } else if (at.eye.contains(event->pos())) {
         // A conditioned row's bulb says what a click does to it (mitcad#863).
         // Left out by Isolate alone (mitcad#1700): a click shows it too and
         // changes no light bulb, conditioned or not.
@@ -706,6 +874,19 @@ public:
         tip = index.data(kMakeRole).toString(); // mitcad#1049
       } else if (at.gear.contains(event->pos())) {
         tip = BrowserPanel::tr("Edit Options"); // mitcad#2778
+      } else if (const int button = at.sketchAt(event->pos()); button >= 0) {
+        // A sketch button (mitcad#3199): its sketch's name and its row's
+        // tooltip; the list's button names them all.
+        if (at.sketchList) {
+          QStringList names;
+          for (int i = 0; i < at.sketchCount; ++i) {
+            names << index.model()->index(i, kName, index).data(Qt::DisplayRole).toString();
+          }
+          tip = BrowserPanel::tr("Sketches: %1").arg(names.join(QStringLiteral(", ")));
+        } else {
+          const QModelIndex sketch = index.model()->index(button, kName, index);
+          tip = elidedTip(sketch.data(Qt::DisplayRole).toString(), sketch.data(Qt::ToolTipRole).toString());
+        }
       } else if (at.elided) {
         // The name in full (mitcad#1932).
         tip = elidedTip(index.data(Qt::DisplayRole).toString(), index.data(Qt::ToolTipRole).toString());
@@ -744,6 +925,12 @@ protected:
     if (const QVariant role = index.data(kTextRole); role.isValid()) {
       option->palette.setBrush(QPalette::Text, nameColor(static_cast<ColorRole>(role.toInt()), option->widget));
     }
+    // The parent dragged component rows would go into (mitcad#3194): its
+    // name in the drop's colour, also on a selected row.
+    if (m_dropName.isValid() && index.column() == kName && m_dropName == index.siblingAtColumn(kName)) {
+      option->palette.setBrush(QPalette::Text, m_dropNameColor);
+      option->palette.setBrush(QPalette::HighlightedText, m_dropNameColor);
+    }
     // A sketch several features use, under one of them (mitcad#1699): the
     // shared mark, in the theme the row is painted in now.
     if (index.data(kSharedRole).toInt() > 1) {
@@ -752,10 +939,19 @@ protected:
     }
     // The light bulb before the icon, as one decoration; in the right
     // column (mitcad#2223) paint() draws it alone and the icon stays as is.
+    // An isolated component's marker (mitcad#3243) before the bulb, in the
+    // same decoration.
     if (index.data(kEyeRole).isValid() && !m_eyeRight) {
       const int side = option->decorationSize.height();
-      option->icon = QIcon(eyeEngine(*option, index, option->icon));
-      option->decorationSize = QSize(2 * side + kGap, side);
+      EyeIconEngine* engine = eyeEngine(*option, index, option->icon);
+      // The slot on every such row while anything is isolated, the marker
+      // in it on the marked rows.
+      const bool slot = m_markerSlot || index.data(kIsolatedTargetRole).toBool();
+      if (slot) {
+        engine->setMarkerSlot(index.data(kIsolatedTargetRole).toBool() ? isolatedMarkerInk(*option) : QColor());
+      }
+      option->icon = QIcon(engine);
+      option->decorationSize = QSize((slot ? 3 * side + 2 * kGap : 2 * side + kGap), side);
       option->features |= QStyleOptionViewItem::HasDecoration;
     }
   }
@@ -763,6 +959,17 @@ protected:
 private:
   static QStyle* style(const QStyleOptionViewItem& option) {
     return option.widget != nullptr ? option.widget->style() : QApplication::style();
+  }
+
+  // The isolated marker's colour (mitcad#3243): the accent, what is chosen
+  // and acts now (ui-conventions, Colors 11), not a status hue; on a row the
+  // style highlights (the Docked layout's) the highlighted text's.
+  // (The Floating rows' tree has a transparent highlight: their band is
+  // the accent's tint, under which the accent reads.)
+  static QColor isolatedMarkerInk(const QStyleOptionViewItem& option) {
+    const bool highlighted =
+        option.state.testFlag(QStyle::State_Selected) && option.palette.color(QPalette::Highlight).alpha() > 0;
+    return highlighted ? option.palette.color(QPalette::HighlightedText) : accentColor(option.palette);
   }
 
   // The light bulb of a row with one, before `icon` (none: the bulb alone),
@@ -816,9 +1023,19 @@ private:
     const bool radioAfterName = radio && !m_activateRight;
     const bool radioRight = radio && m_activateRight;
     const bool eyeRight = eye && m_eyeRight;
+    // The isolated marker (mitcad#3243): left of the eye, in either place.
+    const bool marked = eye && index.data(kIsolatedTargetRole).toBool();
     Parts parts;
     if (eye && !eyeRight) {
-      parts.eye = QRect(decoration.left(), opt.rect.top(), side + kGap / 2, opt.rect.height());
+      // In Classic the marker's slot leads the decoration on every row with
+      // an eye while anything is isolated, the eye after it.
+      const bool slot = m_markerSlot || marked;
+      const int eyeLeft = decoration.left() + (slot ? side + kGap : 0);
+      parts.eye = QRect(eyeLeft, opt.rect.top(), side + kGap / 2, opt.rect.height());
+      if (marked) {
+        parts.isolated =
+            QRect(decoration.left(), decoration.top() + (decoration.height() - side) / 2, side, side);
+      }
     }
     // The right column's room on this row, from the column's right edge to
     // its leftmost part: the radio button's place, which every row keeps
@@ -826,7 +1043,7 @@ private:
     // whether a row has a radio button or not, then the eye's left of it.
     int column = radioRight ? side : 0;
     if (eyeRight) {
-      column = (m_activateRight ? side + kGap : 0) + side;
+      column = (m_activateRight ? side + kGap : 0) + side + (marked ? side + kGap : 0);
     }
     int columnEnd = 0;
     int textWidth = text.width();
@@ -839,9 +1056,23 @@ private:
     const int badge = bound > 0 ? bindingsWidth(opt.font, bound) : 0;
     const int mark = index.data(kMakeRole).toString().isEmpty() ? 0 : makeMarkSide(side);
     const int gear = index.data(kOptionsRole).toBool() ? side : 0; // mitcad#2778
-    const int room = qMax(0, textWidth - 2 * margin - (radioAfterName ? kGap + side : 0) -
-                                 (badge > 0 ? kGap + badge : 0) - (mark > 0 ? kGap + mark : 0) -
-                                 (gear > 0 ? kGap + gear : 0));
+    int room = qMax(0, textWidth - 2 * margin - (radioAfterName ? kGap + side : 0) - (badge > 0 ? kGap + badge : 0) -
+                           (mark > 0 ? kGap + mark : 0) - (gear > 0 ? kGap + gear : 0));
+    // A feature row's sketch buttons (mitcad#3199), after its other parts:
+    // a button each where they fit beside the whole name, else the one
+    // button with their list (the name elided before it where even that
+    // leaves too little room). One sketch always has its own button.
+    // `natural`: a button each.
+    const int sketchCount = m_sketchButtons ? index.data(kSketchButtonsRole).toInt() : 0;
+    bool sketchList = false;
+    int listWidth = 0;
+    if (sketchCount > 0) {
+      const int each = kSketchButtonsLead + sketchButtonsWidth(side, sketchCount);
+      listWidth = sketchListWidth(opt.font, side, sketchCount);
+      sketchList =
+          !natural && sketchCount > 1 && room - each < opt.fontMetrics.horizontalAdvance(opt.text);
+      room = qMax(0, room - (sketchList ? kSketchButtonsLead + listWidth : each));
+    }
     if (opt.fontMetrics.horizontalAdvance(opt.text) > room) {
       // A variant's row in the middle (mitcad#2691): its number and its
       // values, what tells it from its siblings, stay in sight.
@@ -870,6 +1101,21 @@ private:
       parts.gear = QRect(right + 1 + kGap, opt.rect.top() + (opt.rect.height() - gear) / 2, gear, gear);
       right = parts.gear.right();
     }
+    if (sketchCount > 0) {
+      parts.sketchCount = sketchCount;
+      parts.sketchList = sketchList;
+      int left = right + 1 + kSketchButtonsLead;
+      const int top = opt.rect.top() + (opt.rect.height() - side) / 2;
+      if (sketchList) {
+        parts.sketches.append(QRect(left, top, listWidth, side));
+      } else {
+        for (int i = 0; i < sketchCount; ++i) {
+          parts.sketches.append(QRect(left, top, side, side));
+          left += side + kSketchButtonGap;
+        }
+      }
+      right = parts.sketches.last().right();
+    }
     parts.end = right;
     if (column > 0) {
       if (natural) {
@@ -883,6 +1129,10 @@ private:
       if (eyeRight) {
         const int eyeEnd = columnEnd - (m_activateRight ? side + kGap : 0);
         parts.eye = QRect(eyeEnd - side + 1, opt.rect.top(), side, opt.rect.height());
+        if (marked) {
+          parts.isolated =
+              QRect(parts.eye.left() - kGap - side, opt.rect.top() + (opt.rect.height() - side) / 2, side, side);
+        }
       }
       parts.end = std::max(parts.end, columnEnd);
     }
@@ -893,7 +1143,14 @@ private:
   bool m_eyeRight = false;
   BrowserRowSpacing m_spacing = BrowserRowSpacing::Standard; // mitcad#2513
   bool m_activeTint = false;                                 // mitcad#2618
+  bool m_markerSlot = false;                                 // mitcad#3243
   QPersistentModelIndex m_hovered;                           // mitcad#2778
+  QPersistentModelIndex m_menuRow;                           // mitcad#3262
+  QPersistentModelIndex m_dropName;                          // mitcad#3194
+  QColor m_dropNameColor;
+  bool m_sketchButtons = false;                              // mitcad#3199
+  QPersistentModelIndex m_sketchHover;
+  int m_sketchHoverAt = -1;
 };
 
 // The rows of the tree in a floating card: like a macOS sidebar, a selected
@@ -908,7 +1165,9 @@ public:
 
   void setRows(bool rows) { m_rows = rows; }
 
-  void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+  void paint(QPainter* painter, const QStyleOptionViewItem& given, const QModelIndex& index) const override {
+    // The menu's row as a selected one (mitcad#3262).
+    const QStyleOptionViewItem option = shownOption(given, index);
     if (!m_rows && option.state.testFlag(QStyle::State_Selected)) {
       QColor fill = accentColor(option.palette);
       fill.setAlphaF(option.state.testFlag(QStyle::State_Active) ? 0.30f : 0.16f);
@@ -968,7 +1227,9 @@ class PanelDelegate : public BrowserDelegate {
 public:
   using BrowserDelegate::BrowserDelegate;
 
-  void paint(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
+  void paint(QPainter* painter, const QStyleOptionViewItem& given, const QModelIndex& index) const override {
+    // The menu's row as a selected one (mitcad#3262).
+    const QStyleOptionViewItem option = shownOption(given, index);
     paintPanelRowBand(painter, option, index);
     const QColor tint = activeTintOf(index, option.state.testFlag(QStyle::State_Selected));
     const bool owner = ownerMarked(option, index);
@@ -1296,6 +1557,17 @@ public:
     viewport()->update();
   }
 
+  // The isolated marker's slot (mitcad#3243): the rows laid out again when
+  // it comes or goes.
+  void setMarkerSlot(bool on) {
+    if (on == m_delegate->markerSlot()) {
+      return;
+    }
+    m_delegate->setMarkerSlot(on);
+    scheduleDelayedItemsLayout();
+    viewport()->update();
+  }
+
   // The active component's header tint (mitcad#2618): the rows painted
   // again.
   void setActiveTint(bool on) {
@@ -1309,8 +1581,61 @@ public:
   // log and tests.
   QColor activeTintOf(QTreeWidgetItem* item) const {
     const QModelIndex index = indexFromItem(item, kName);
-    const bool selected = selectionModel() != nullptr && selectionModel()->isSelected(index);
+    const bool selected = shownSelected(index);
     return m_delegate->activeTintOf(index, selected);
+  }
+
+  // The row whose Browser menu is open (mitcad#3262, BrowserPanel::setMenuRow),
+  // none for nullptr: painted as a selected row, without being selected.
+  void setMenuRow(QTreeWidgetItem* item) {
+    m_delegate->setMenuRow(item != nullptr ? indexFromItem(item, kName) : QModelIndex());
+    viewport()->update();
+  }
+  // Whether a row is painted as selected: selected, or the menu's row.
+  bool shownSelected(const QModelIndex& index) const {
+    return (selectionModel() != nullptr && selectionModel()->isSelected(index)) || m_delegate->isMenuRow(index);
+  }
+  bool shownSelected(QTreeWidgetItem* item) const { return shownSelected(indexFromItem(item, kName)); }
+  // The feature rows' sketch buttons (mitcad#3199): the rows laid out and
+  // painted again with them or without them.
+  void setSketchButtons(bool on) {
+    if (on == m_delegate->sketchButtons()) {
+      return;
+    }
+    m_delegate->setSketchButtons(on);
+    m_delegate->setSketchHover(QModelIndex(), -1);
+    scheduleDelayedItemsLayout(); // the rows' size hints changed
+    viewport()->update();
+  }
+  // The sketch button at a point of the viewport: its row's item and its
+  // place in the row's Parts::sketches; -1 on none.
+  int sketchButtonAt(const QPoint& at, QTreeWidgetItem** item = nullptr) const {
+    QTreeWidgetItem* row = itemAt(at);
+    if (item != nullptr) {
+      *item = row;
+    }
+    if (row == nullptr || !m_delegate->sketchButtons() || state() == QAbstractItemView::EditingState) {
+      return -1;
+    }
+    return partsOf(row).sketchAt(at);
+  }
+  // The pointer at `at` (outside the viewport: none): the sketch button
+  // under it on its faint box.
+  void setSketchHover(const QPoint& at) {
+    QTreeWidgetItem* row = nullptr;
+    const int button = viewport()->rect().contains(at) ? sketchButtonAt(at, &row) : -1;
+    const QModelIndex index = button >= 0 ? indexFromItem(row, kName) : QModelIndex();
+    if (m_delegate->sketchHovered(index, button)) {
+      return;
+    }
+    if (m_sketchHover.isValid()) {
+      viewport()->update(visualRect(m_sketchHover));
+    }
+    m_delegate->setSketchHover(index, button);
+    m_sketchHover = index;
+    if (index.isValid()) {
+      viewport()->update(visualRect(index));
+    }
   }
 
   // The Rows background (mitcad#419): each row on a box of its own.
@@ -1398,10 +1723,96 @@ public:
     return boxEnd(index, cell, true);
   }
 
+  // Whether a row has a fold control (mitcad#3257): a row with a child in
+  // the tree, as the view draws its arrow; a leaf row has none.
+  static bool hasBranch(const QTreeWidgetItem* item) {
+    if (item == nullptr) {
+      return false;
+    }
+    for (int i = 0; i < item->childCount(); ++i) {
+      if (!item->child(i)->isHidden()) {
+        return true;
+      }
+    }
+    return item->childIndicatorPolicy() == QTreeWidgetItem::ShowIndicator;
+  }
+
+  // A row's fold control (mitcad#3257), in the viewport's coordinates: the
+  // indentation step before the row's icon, where the style centres the
+  // row's arrow (the click area the view had alone), and the half step
+  // before it, blank on this row (its parent's level), as high as the row:
+  // a wider target without a wider indentation. Clipped at the viewport's
+  // edge (the top row's has no room before its step). Empty for a leaf row
+  // or a row not laid out. A press there folds or opens the row
+  // (mousePressEvent); the pointer on the row shows it (paintFold).
+  QRect foldRect(const QModelIndex& index) const {
+    const QRect cell = visualRect(index);
+    QTreeWidgetItem* const item = itemFromIndex(index);
+    if (cell.isEmpty() || !itemsExpandable() || !hasBranch(item) ||
+        (item->parent() == nullptr && !rootIsDecorated())) {
+      return QRect();
+    }
+    const int step = indentation();
+    const int width = step + step / 2;
+    QRect fold = isRightToLeft() ? QRect(cell.right() + 1, cell.top(), width, cell.height())
+                                 : QRect(cell.left() - width, cell.top(), width, cell.height());
+    fold.setLeft(std::max(fold.left(), 0));
+    fold.setRight(std::min(fold.right(), viewport()->width() - 1));
+    return fold.width() > 0 ? fold : QRect();
+  }
+  QRect foldRectOf(QTreeWidgetItem* item) const { return foldRect(indexFromItem(item, kName)); }
+
+  // The row whose fold control the pointer at `at` is on (mitcad#3257), or
+  // none: its control shows (paintFold). Logged with the rect it is painted
+  // in, the click area's ("Browser fold hover Root/Bodies: 8,40 24 x 22",
+  // "Browser fold hover none"), in the viewport's logical pixels.
+  void setFoldHover(const QPoint& at) {
+    QModelIndex index = indexAt(at);
+    if (index.isValid()) {
+      index = index.siblingAtColumn(kName);
+    }
+    const QModelIndex on = index.isValid() && foldRect(index).contains(at) ? index : QModelIndex();
+    if (m_foldHover == on) {
+      return;
+    }
+    const QModelIndex before = m_foldHover;
+    m_foldHover = on;
+    for (const QModelIndex& row : {before, on}) {
+      const QRect fold = row.isValid() ? foldRect(row) : QRect();
+      if (!fold.isEmpty()) {
+        viewport()->update(fold.adjusted(-1, -1, 1, 1));
+      }
+    }
+    if (!on.isValid()) {
+      qDebug().noquote() << QStringLiteral("Browser fold hover none");
+      return;
+    }
+    const QRect fold = foldRect(on);
+    qDebug().noquote() << QStringLiteral("Browser fold hover %1: %2,%3 %4 x %5")
+                              .arg(m_panel.nodeOf(itemFromIndex(on)).path)
+                              .arg(fold.left())
+                              .arg(fold.top())
+                              .arg(fold.width())
+                              .arg(fold.height());
+  }
+  void clearFoldHover() { setFoldHover(QPoint(-1, -1)); }
+
+  // Opens (`open`) or folds a row with children (mitcad#3257): its fold
+  // control, its context menu's Expand and Collapse, the + and - keys.
+  // Nothing for a leaf row or one already so. The tree logs the change
+  // (BrowserPanel's itemExpanded and itemCollapsed).
+  void foldRow(QTreeWidgetItem* item, bool open) {
+    if (!hasBranch(item) || item->isExpanded() == open) {
+      return;
+    }
+    item->setExpanded(open);
+  }
+
 protected:
   // Where dragged rows would go (mitcad#2103): a line before or after the
   // row, or a frame around the row they would go into, in the color of a
-  // drop taken (DropAllowed) or refused (DropRefused).
+  // drop taken (DropAllowed) or refused (DropRefused); a parent change
+  // refused with the model's reason in a note under the row (mitcad#3194).
   void paintEvent(QPaintEvent* event) override {
     QTreeWidget::paintEvent(event);
     QTreeWidgetItem* const dropItem = itemFromIndex(m_dropIndex);
@@ -1417,10 +1828,13 @@ protected:
     const QColor color = themeColor(m_dropAllowed ? ColorRole::DropAllowed : ColorRole::DropRefused, palette());
     const double left = std::max(0, row.left() - indentation());
     const double right = viewport()->width() - 2.0;
-    if (m_dropPlace == BrowserDrop::Onto) {
+    if (m_dropPlace == BrowserDrop::Onto || m_dropPlace == BrowserDrop::Into) {
       painter.setPen(QPen(color, 2.0));
       painter.setBrush(Qt::NoBrush);
       painter.drawRoundedRect(QRectF(QPointF(left + 1.0, row.top() + 1.0), QPointF(right, row.bottom())), 3.0, 3.0);
+      if (!m_dropNote.isEmpty()) {
+        paintDropNote(painter, dropItem, row, color);
+      }
       return;
     }
     const double y = m_dropPlace == BrowserDrop::Before ? row.top() + 1.0 : row.bottom();
@@ -1428,12 +1842,55 @@ protected:
     painter.drawLine(QPointF(left + 2.0, y), QPointF(right - 1.0, y));
   }
 
+  // Why the rows cannot go into the parent under the pointer (mitcad#3194):
+  // the model's reasons in a box under its row (over it at the view's
+  // bottom), from its name to the view's right edge, wrapped, framed in
+  // the refusal's `color`.
+  void paintDropNote(QPainter& painter, QTreeWidgetItem* item, const QRect& row, const QColor& color) {
+    const QRect view = viewport()->rect();
+    constexpr int kPad = 6;
+    constexpr int kMargin = 4;
+    const int widest = std::max(120, view.width() - 2 * kMargin);
+    const int width = std::min(widest, std::max(200, view.right() - kMargin - partsOf(item).name.left()));
+    const int left = std::clamp(partsOf(item).name.left() - kPad, view.left() + kMargin,
+                                std::max(view.left() + kMargin, view.right() - kMargin - width));
+    const QFontMetrics metrics(font());
+    const QRect text = metrics.boundingRect(QRect(0, 0, width - 2 * kPad, 100000), Qt::TextWordWrap, m_dropNote);
+    const int height = text.height() + 2 * kPad;
+    int top = row.bottom() + 3;
+    if (top + height > view.bottom() && row.top() - 3 - height >= view.top()) {
+      top = row.top() - 3 - height;
+    }
+    const QRectF box(left + 0.5, top + 0.5, width - 1.0, height - 1.0);
+    painter.setPen(QPen(color, 1.0));
+    painter.setBrush(themeColor(ColorRole::Raised, palette()));
+    painter.drawRoundedRect(box, 4.0, 4.0);
+    painter.setPen(themeColor(ColorRole::Text, palette()));
+    painter.setFont(font());
+    painter.drawText(QRect(left + kPad, top + kPad, width - 2 * kPad, height - 2 * kPad), Qt::TextWordWrap,
+                     m_dropNote);
+  }
+
   void drawRow(QPainter* painter, const QStyleOptionViewItem& option, const QModelIndex& index) const override {
     if (m_rows) {
       paintRowBox(painter, option, index);
     }
     QTreeWidget::drawRow(painter, option, index);
+    paintFold(painter, index);
     paintComponentBar(painter, index);
+  }
+
+  // The keys + and - (mitcad#3257) are the focused Browser's own while no
+  // name is edited: they open and fold the current row before any shortcut
+  // of the window takes them (a rename's editor has the keyboard then, and
+  // the 3D view's keys never come here).
+  bool event(QEvent* event) override {
+    if (event->type() == QEvent::ShortcutOverride && state() != QAbstractItemView::EditingState &&
+        isFoldKey(static_cast<QKeyEvent*>(event))) {
+      event->accept();
+      return true;
+    }
+    return QTreeWidget::event(event);
   }
 
   // A row's fx badge has its bindings card (mitcad#862,
@@ -1459,14 +1916,22 @@ protected:
     // A right click on a selection set's row keeps the selection
     // (mitcad#2192): its menu's Add Selection and Replace with Selection
     // take it; selecting the row would select the set's members instead.
+    // The row shows as selected while its menu is open (setMenuRow,
+    // mitcad#3262).
     if (event->button() == Qt::RightButton) {
       QTreeWidgetItem* pressed = itemAt(at);
       if (pressed != nullptr && m_panel.nodeOf(pressed).type == BrowserNode::Type::SelectionSet) {
         event->accept();
         return;
       }
+      // A sketch button's menu is its sketch's (mitcad#3199): the feature's
+      // row is not selected for it.
+      if (sketchButtonAt(at) >= 0) {
+        event->accept();
+        return;
+      }
     }
-    if (event->button() == Qt::LeftButton && clickPart(at, false)) {
+    if (event->button() == Qt::LeftButton && (clickFold(at) || clickPart(at, false))) {
       // The press is consumed here, so its moves and its release must not
       // reach the view either: its pressed index would still be an earlier
       // row, and a small move or the release would select a range from it
@@ -1489,6 +1954,11 @@ protected:
     m_camDragging = false;
     m_camPress = event->button() == Qt::LeftButton && item != nullptr ? m_panel.nodeOf(item) : BrowserNode();
     m_dragSources.clear();
+    m_parentVerdicts.reset();
+    // Any row a selection set takes (mitcad#3261: a body's, a component's,
+    // a sketch's, a datum's, a joint's or a feature's, not a set's link)
+    // may be dragged onto a set's row, with the rows selected with it.
+    m_setSources = setRowsDraggedWith(item, m_camPress);
     if (m_camPress.type == BrowserNode::Type::Body ||
         (m_camPress.type == BrowserNode::Type::Component && !m_camPress.occurrence.isEmpty())) {
       m_dragSources = draggedWith(item, m_camPress);
@@ -1496,7 +1966,7 @@ protected:
       // A lathe setup's block of manual G-code (mitcad#2532): itself alone,
       // with the drop's line or frame (dropFor).
       m_dragSources = {m_camPress};
-    } else if (m_camPress.type != BrowserNode::Type::CamOperation) {
+    } else if (m_camPress.type != BrowserNode::Type::CamOperation && m_setSources.isEmpty()) {
       m_camPress = BrowserNode();
     }
     QTreeWidget::mousePressEvent(event);
@@ -1515,7 +1985,7 @@ protected:
         viewport()->setCursor(Qt::ClosedHandCursor);
       }
       if (m_camDragging) {
-        if (!m_dragSources.isEmpty()) {
+        if (!m_dragSources.isEmpty() || !m_setSources.isEmpty()) {
           aimDrop(event->position().toPoint());
         }
         event->accept();
@@ -1533,19 +2003,25 @@ protected:
       event->accept();
       return;
     }
-    if (m_camDragging && event->button() == Qt::LeftButton && !m_dragSources.isEmpty()) {
+    if (m_camDragging && event->button() == Qt::LeftButton &&
+        (!m_dragSources.isEmpty() || !m_setSources.isEmpty())) {
       // Body or component rows let go (mitcad#2103): where dropFor takes
-      // them, else nothing changes.
+      // them, else nothing changes. Rows let go on a selection set's row
+      // (mitcad#3261): the set takes those it does not have yet.
       m_camDragging = false;
       m_camPress = BrowserNode();
       viewport()->unsetCursor();
       aimDrop(event->position().toPoint());
-      const QVector<BrowserNode> sources = std::exchange(m_dragSources, {});
       QTreeWidgetItem* const dropItem = itemFromIndex(m_dropIndex);
       const BrowserNode target = dropItem != nullptr ? m_panel.nodeOf(dropItem) : BrowserNode();
+      const bool onSet = target.type == BrowserNode::Type::SelectionSet;
+      const QVector<BrowserNode> setSources = std::exchange(m_setSources, {});
+      const QVector<BrowserNode> dragged = std::exchange(m_dragSources, {});
+      const QVector<BrowserNode> sources = onSet || dragged.isEmpty() ? setSources : dragged;
       const bool allowed = m_dropAllowed;
       const BrowserDrop place = m_dropPlace;
       clearDrop();
+      m_parentVerdicts.reset();
       QStringList names;
       for (const BrowserNode& source : sources) {
         names << source.name;
@@ -1554,7 +2030,11 @@ protected:
       if (allowed) {
         qDebug().noquote() << QStringLiteral("Browser drop: %1 %2 %3")
                                   .arg(names.join(QStringLiteral(", ")), dropWords(place), where);
-        emit m_panel.rowsDropped(sources, target, place);
+        if (onSet) {
+          emit m_panel.rowsDroppedOnSet(sources, target.uid);
+        } else {
+          emit m_panel.rowsDropped(sources, target, place);
+        }
       } else {
         qDebug().noquote() << QStringLiteral("Browser drop refused: %1 %2 %3")
                                   .arg(names.join(QStringLiteral(", ")), dropWords(place), where);
@@ -1581,6 +2061,7 @@ protected:
     }
     m_camPress = BrowserNode();
     m_dragSources.clear();
+    m_setSources.clear();
     const bool slowClick = m_renamePress && event->button() == Qt::LeftButton;
     m_renamePress = false;
     QTreeWidget::mouseReleaseEvent(event);
@@ -1597,8 +2078,11 @@ protected:
   void mouseDoubleClickEvent(QMouseEvent* event) override {
     // A double-click keeps its own action: no slow second click.
     cancelSlowClick();
-    // A quick second click on a light bulb is a click of its own.
-    if (event->button() == Qt::LeftButton && clickPart(event->position().toPoint(), true)) {
+    // A quick second click on a light bulb or a fold control (mitcad#3257:
+    // it folds the row again, and runs no row's double-click) is a click of
+    // its own.
+    if (event->button() == Qt::LeftButton &&
+        (clickFold(event->position().toPoint()) || clickPart(event->position().toPoint(), true))) {
       m_partPress = true;
       event->accept();
       return;
@@ -1629,10 +2113,28 @@ protected:
         m_panel.startRename(m_panel.nodeOf(item));
         return;
       }
+      // + opens and - folds the current row (mitcad#3257); a leaf row stays
+      // as it is, and the keys start no search for a name.
+      if (isFoldKey(event)) {
+        foldRow(item, event->key() == Qt::Key_Plus);
+        return;
+      }
       if (isDeleteKey(event->key())) {
         // On a selection set's member row its link, not the item
         // (mitcad#2219).
         emit m_panel.deleteRequested(BrowserPanel::rowsToDelete(m_panel.selectedNodes(), m_panel.nodeOf(item)));
+        return;
+      }
+      // Alt+Down on a feature row with sketch buttons (mitcad#3199): the
+      // list of its sketches, under its buttons, for the keys to choose
+      // from, whatever room the row has.
+      if (event->key() == Qt::Key_Down &&
+          (event->modifiers() & ~Qt::KeyboardModifiers(Qt::KeypadModifier)) == Qt::KeyboardModifiers(Qt::AltModifier) &&
+          m_delegate->sketchButtons() && item->data(kName, kSketchButtonsRole).toInt() > 0) {
+        const BrowserDelegate::Parts parts = partsOf(item);
+        const QRect anchor =
+            parts.sketches.isEmpty() ? parts.name : parts.sketches.first().united(parts.sketches.last());
+        m_panel.queueSketchList(item, globalRect(anchor), false);
         return;
       }
     }
@@ -1651,7 +2153,7 @@ private:
     QStyleOptionViewItem option;
     initViewItemOption(&option);
     option.rect = cell;
-    if (selectionModel() != nullptr && selectionModel()->isSelected(index)) {
+    if (shownSelected(index)) {
       option.state |= QStyle::State_Selected; // its name in semibold is wider
     }
     return m_delegate->parts(option, index, natural).end + kBoxPadding;
@@ -1676,7 +2178,7 @@ private:
     painter->setBrush(cardFillColor(colors));
     painter->drawRoundedRect(outline, radius, radius);
     QColor tint;
-    const bool selected = selectionModel() != nullptr && selectionModel()->isSelected(index);
+    const bool selected = shownSelected(index);
     // The active component's tint (mitcad#2618) on its box, under the
     // owner's mark and the pointer's tint; a selected row's box shows the
     // selection instead.
@@ -1734,37 +2236,117 @@ private:
     return rows.isEmpty() ? QVector<BrowserNode>{pressed} : rows;
   }
 
+  // The rows a press on `item` drags onto a selection set's row
+  // (mitcad#3261): the selected rows a set takes, of any kind, in the
+  // tree's order, when it is selected; else it alone. Empty when the
+  // pressed row is none a set takes, or a set's link (links are not moved).
+  QVector<BrowserNode> setRowsDraggedWith(QTreeWidgetItem* item, const BrowserNode& pressed) {
+    if (item == nullptr || pressed.isSetMember() || setMemberOf(pressed).isEmpty()) {
+      return {};
+    }
+    if (!item->isSelected()) {
+      return {pressed};
+    }
+    QVector<BrowserNode> rows;
+    for (QTreeWidgetItemIterator it(this, QTreeWidgetItemIterator::Selected); *it != nullptr; ++it) {
+      const BrowserNode selected = m_panel.nodeOf(*it);
+      if (!selected.isSetMember() && !setMemberOf(selected).isEmpty()) {
+        rows.append(selected);
+      }
+    }
+    return rows.isEmpty() ? QVector<BrowserNode>{pressed} : rows;
+  }
+
   // The row under the pointer while rows are dragged, where they would go
   // there and whether they may: painted (paintEvent), the cursor a closed
   // hand or a no-entry sign, logged when it changes ("Browser drop aim
-  // onto Root/Frame: allowed", "...: refused").
+  // onto Root/Frame: allowed", "...: refused"). Into a new parent
+  // (mitcad#3194) the model decides (BrowserPanel::setParentCheck): the
+  // parent's name in DropAllowed or DropRefused, and a refused one's
+  // reasons in a note under its row, logged ("Browser drop note: ...").
   void aimDrop(const QPoint& at) {
     QTreeWidgetItem* onto = itemAt(at);
     BrowserDrop place = BrowserDrop::Onto;
     bool allowed = false;
+    QString note;
     if (onto != nullptr) {
       const QRect row = visualItemRect(onto);
-      allowed = BrowserPanel::dropFor(m_dragSources, m_panel.nodeOf(onto), at.y() > row.center().y(), &place);
+      const double where = row.height() > 0 ? (at.y() - row.top() + 0.5) / row.height() : 0.5;
+      const BrowserNode target = m_panel.nodeOf(onto);
+      if (target.type == BrowserNode::Type::SelectionSet) {
+        // Onto a selection set's row (mitcad#3261): taken while the set
+        // lacks one of their items; else refused, saying why.
+        QVector<BrowserNode> inSet;
+        for (int index = 0; index < onto->childCount(); ++index) {
+          inSet.append(m_panel.nodeOf(onto->child(index)));
+        }
+        allowed = !setDropMembers(m_setSources, inSet).isEmpty();
+        if (!allowed) {
+          note = m_setSources.isEmpty()
+                     ? BrowserPanel::tr("A selection set takes bodies, components, sketches, construction "
+                                        "geometry, joints and features")
+                     : BrowserPanel::tr("The set has these items already");
+        }
+      } else {
+        allowed = BrowserPanel::dropFor(m_dragSources, target, where, &place);
+      }
+      if (place == BrowserDrop::Into && allowed) {
+        const browser_order::ParentVerdict verdict = parentVerdict(target.occurrence);
+        allowed = verdict.eligible;
+        note = allowed ? QString() : verdict.reasons.join(QLatin1Char('\n'));
+      }
     }
-    if (onto == itemFromIndex(m_dropIndex) && place == m_dropPlace && allowed == m_dropAllowed) {
+    if (onto == itemFromIndex(m_dropIndex) && place == m_dropPlace && allowed == m_dropAllowed && note == m_dropNote) {
       return;
     }
     m_dropIndex = onto != nullptr ? QPersistentModelIndex(indexFromItem(onto, kName)) : QPersistentModelIndex();
     m_dropPlace = place;
     m_dropAllowed = allowed;
+    m_dropNote = note;
+    const QColor color = themeColor(allowed ? ColorRole::DropAllowed : ColorRole::DropRefused, palette());
+    // The name in the drop's colour: a new parent's (mitcad#3194) and a
+    // selection set's (mitcad#3261), so a set that takes the rows stands out.
+    const bool named = place == BrowserDrop::Into ||
+                       (onto != nullptr && m_panel.nodeOf(onto).type == BrowserNode::Type::SelectionSet);
+    m_delegate->setDropName(named ? QModelIndex(m_dropIndex) : QModelIndex(), color);
     viewport()->setCursor(onto == nullptr || allowed ? Qt::ClosedHandCursor : Qt::ForbiddenCursor);
     viewport()->update();
     if (onto != nullptr) {
       qDebug().noquote() << QStringLiteral("Browser drop aim %1 %2: %3")
                                 .arg(dropWords(place), m_panel.nodeOf(onto).path,
                                      allowed ? QStringLiteral("allowed") : QStringLiteral("refused"));
+      if (named) {
+        qDebug().noquote() << QStringLiteral("Browser drop name %1: %2 %3")
+                                  .arg(m_panel.nodeOf(onto).path,
+                                       allowed ? QStringLiteral("DropAllowed") : QStringLiteral("DropRefused"),
+                                       color.name());
+      }
+      if (!note.isEmpty()) {
+        qDebug().noquote() << QStringLiteral("Browser drop note: %1")
+                                  .arg(note.split(QLatin1Char('\n')).join(QStringLiteral(" | ")));
+      }
     }
+  }
+
+  // The model's verdict on the parent at `parent` (an occurrence path, ""
+  // the root) for the rows dragged now (mitcad#3194): asked once per drag.
+  browser_order::ParentVerdict parentVerdict(const QString& parent) {
+    if (!m_parentVerdicts.has_value()) {
+      QStringList occurrences;
+      for (const BrowserNode& source : std::as_const(m_dragSources)) {
+        occurrences << source.occurrence;
+      }
+      m_parentVerdicts = m_panel.m_parentCheck ? m_panel.m_parentCheck(occurrences) : browser_order::ParentVerdicts();
+    }
+    return m_parentVerdicts->of(parent);
   }
 
   void clearDrop() {
     m_dropIndex = QPersistentModelIndex();
     m_dropAllowed = false;
     m_dropPlace = BrowserDrop::Onto;
+    m_dropNote.clear();
+    m_delegate->setDropName(QModelIndex(), QColor());
     viewport()->update();
   }
 
@@ -1774,10 +2356,56 @@ private:
       return QStringLiteral("before");
     case BrowserDrop::After:
       return QStringLiteral("after");
+    case BrowserDrop::Into:
+      return QStringLiteral("into");
     case BrowserDrop::Onto:
       break;
     }
     return QStringLiteral("onto");
+  }
+
+  // The + and - keys of the main keyboard or the keypad (mitcad#3257), also
+  // where + needs Shift; with no other modifier, so that Ctrl+- and the
+  // like stay the window's.
+  static bool isFoldKey(const QKeyEvent* event) {
+    const Qt::KeyboardModifiers others = event->modifiers() & ~(Qt::ShiftModifier | Qt::KeypadModifier);
+    return (event->key() == Qt::Key_Plus || event->key() == Qt::Key_Minus) && others == Qt::NoModifier;
+  }
+
+  // Opens or folds the row whose fold control is at a point (mitcad#3257),
+  // with any modifier; false when there is none.
+  bool clickFold(const QPoint& at) {
+    QTreeWidgetItem* const item = itemAt(at);
+    if (item == nullptr || !foldRect(indexFromItem(item, kName)).contains(at)) {
+      return false;
+    }
+    qDebug().noquote() << QStringLiteral("Browser fold click %1").arg(m_panel.nodeOf(item).path);
+    foldRow(item, !item->isExpanded());
+    return true;
+  }
+
+  // A row's fold control (foldRect) while the pointer is on it: a flat
+  // button's hover (docs/ui-conventions.md, States), a tint of the text
+  // colour at about 8 % with the control radius, around the arrow and as
+  // wide as the click area. Over the selection's band and the Rows
+  // background's box, under the component's bar.
+  void paintFold(QPainter* painter, const QModelIndex& index) const {
+    if (!m_foldHover.isValid() || !(m_foldHover == index)) {
+      return;
+    }
+    const QRect fold = foldRect(index);
+    if (fold.isEmpty()) {
+      return;
+    }
+    QColor tint = palette().color(QPalette::Text);
+    tint.setAlphaF(0.08f);
+    const qreal radius = std::min<qreal>(kControlRadius, fold.height() / 2.0 - 1.0);
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(tint);
+    painter->drawRoundedRect(QRectF(fold).adjusted(0.5, 1.0, -0.5, -1.0), radius, radius);
+    painter->restore();
   }
 
   // Clicks the light bulb or the radio button at a point; false when there
@@ -1814,6 +2442,20 @@ private:
       }
       return true;
     }
+    // A feature row's sketch button (mitcad#3199) opens its sketch with the
+    // click Preferences asks for (a double-click by default: its first
+    // press opens nothing); the list's button shows the list at a click.
+    // Neither selects a row.
+    if (const int button = m_delegate->sketchButtons() ? parts.sketchAt(at) : -1; button >= 0) {
+      if (parts.sketchList) {
+        if (!doubleClick) {
+          m_panel.queueSketchList(item, globalRect(parts.sketches.first()), false);
+        }
+      } else if (doubleClick == (m_panel.sketchButtonClick() == SketchButtonClick::Double)) {
+        m_panel.openSketchButton(item, button);
+      }
+      return true;
+    }
     return false;
   }
 
@@ -1827,7 +2469,10 @@ private:
   // whether the viewport tracked the mouse before.
   bool m_rows = false;
   QPersistentModelIndex m_hover;
+  // The row whose fold control the pointer is on (mitcad#3257).
+  QPersistentModelIndex m_foldHover;
   bool m_tracking = false;
+  QPersistentModelIndex m_sketchHover; // the row of the sketch button under the pointer (mitcad#3199)
   // A press (or double-click) consumed by a light bulb or radio button: its
   // moves and release are consumed too (mitcad#344).
   bool m_partPress = false;
@@ -1844,9 +2489,16 @@ private:
   // Body or component rows pressed (mitcad#2103): the rows they drag, and
   // where they would go now (aimDrop).
   QVector<BrowserNode> m_dragSources;
+  // The rows a selection set's row takes from this drag (mitcad#3261,
+  // setRowsDraggedWith); empty when the pressed row is none a set takes.
+  QVector<BrowserNode> m_setSources;
   QPersistentModelIndex m_dropIndex; // the row, gone with it
   BrowserDrop m_dropPlace = BrowserDrop::Onto;
   bool m_dropAllowed = false;
+  // Into a new parent (mitcad#3194): why it is refused (empty: allowed, or
+  // no parent change), and the model's verdicts for this drag.
+  QString m_dropNote;
+  std::optional<browser_order::ParentVerdicts> m_parentVerdicts;
 };
 
 BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent), m_tree(new BrowserTree(*this)) {
@@ -1891,6 +2543,19 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent), m_tree(new Browse
     if (item == nullptr) {
       return;
     }
+    // A sketch button (mitcad#3199): its sketch row's own menu; the list's
+    // button the list, whose choice shows its sketch's menu. No row is
+    // selected for either.
+    if (const int button = m_tree->sketchButtonAt(at); button >= 0) {
+      const BrowserDelegate::Parts parts = m_tree->partsOf(item);
+      const QRect place = parts.sketches.at(button);
+      if (parts.sketchList) {
+        queueSketchList(item, QRect(m_tree->viewport()->mapToGlobal(place.topLeft()), place.size()), true);
+      } else {
+        sketchButtonMenu(item, button, m_tree->viewport()->mapToGlobal(at));
+      }
+      return;
+    }
     // A right click on a row that is not selected selects it; a selection
     // set's row keeps the selection (mitcad#2192, mousePressEvent).
     if (!item->isSelected() && nodeOf(item).type != BrowserNode::Type::SelectionSet) {
@@ -1901,6 +2566,12 @@ BrowserPanel::BrowserPanel(QWidget* parent) : QWidget(parent), m_tree(new Browse
   });
   const auto remember = [this](QTreeWidgetItem* item, bool expanded) {
     if (!m_building) {
+      // By the fold control, the arrow keys, + and -, the context menu or
+      // a reveal (mitcad#3257): one line per change of one row.
+      const BrowserNode node = nodeOf(item);
+      qDebug().noquote() << QStringLiteral("Browser row %1: %2")
+                                .arg(expanded ? QStringLiteral("expanded") : QStringLiteral("collapsed"),
+                                     node.path.isEmpty() ? node.name : node.path);
       m_expanded.insert(keyOf(nodeOf(item)), expanded);
       emit contentHeightChanged();
       QTimer::singleShot(0, this, &BrowserPanel::logLayout);
@@ -2030,6 +2701,175 @@ void BrowserPanel::setHighlightActive(bool on) {
                             .arg(on ? QStringLiteral("on") : QStringLiteral("off"));
 }
 
+void BrowserPanel::setSketchButtons(bool on, SketchButtonClick click) {
+  if (on == m_sketchButtons && click == m_sketchButtonClick) {
+    return;
+  }
+  m_sketchButtons = on;
+  m_sketchButtonClick = click;
+  m_tree->setSketchButtons(on);
+  // (The words of the settings' values, without BrowserPreferences.cpp,
+  // which the panel's unit tests do not link.)
+  qDebug().noquote() << QStringLiteral("Browser sketch buttons %1, open with %2")
+                            .arg(on ? QStringLiteral("on") : QStringLiteral("off"),
+                                 click == SketchButtonClick::Single ? QStringLiteral("a single click")
+                                                                    : QStringLiteral("a double-click"));
+  // The Rows background's boxes and the card's width follow, and the
+  // places are logged again.
+  queueRowsRegion();
+  TestSync::singleShot(0, this, [this] { logLayout(); });
+}
+
+BrowserNode BrowserPanel::sketchButtonNode(QTreeWidgetItem* feature, int button) const {
+  if (feature == nullptr || button < 0 || button >= feature->data(kName, kSketchButtonsRole).toInt() ||
+      button >= feature->childCount()) {
+    return BrowserNode();
+  }
+  const BrowserNode node = nodeOf(feature->child(button));
+  return node.type == BrowserNode::Type::Sketch ? node : BrowserNode();
+}
+
+void BrowserPanel::openSketchButton(QTreeWidgetItem* feature, int button) {
+  const BrowserNode sketch = sketchButtonNode(feature, button);
+  if (!sketch.isValid()) {
+    return;
+  }
+  // As a double-click on the sketch's row: Edit Sketch.
+  qDebug().noquote() << QStringLiteral("Browser sketch button open %1").arg(sketch.path);
+  emit doubleClicked(sketch);
+}
+
+void BrowserPanel::sketchButtonMenu(QTreeWidgetItem* feature, int button, const QPoint& globalPosition) {
+  const BrowserNode sketch = sketchButtonNode(feature, button);
+  if (!sketch.isValid()) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Browser sketch button menu %1").arg(sketch.path);
+  emit contextMenuRequested(sketch, globalPosition);
+}
+
+namespace {
+
+// The list of a feature row's sketches (mitcad#3199): the sketch buttons'
+// list where the row has no room for a button each, and what Alt+Down on
+// the row shows. An entry chosen (a click, Return) opens its sketch, or
+// with `menus` shows its sketch row's context menu; a right click on an
+// entry, the Menu key or Shift+F10 shows that menu either way. What was
+// chosen is read once the list has closed.
+class SketchList : public QMenu {
+public:
+  explicit SketchList(QWidget* parent) : QMenu(parent) { setObjectName(QStringLiteral("browserSketchList")); }
+
+  void addSketch(const QIcon& icon, const QString& name) {
+    QAction* action = addAction(icon, name);
+    const int entry = static_cast<int>(actions().size()) - 1;
+    QObject::connect(action, &QAction::triggered, this, [this, entry] { choose(entry, false, QPoint()); });
+  }
+
+  int chosen() const { return m_chosen; }
+  bool menuChosen() const { return m_menu; }
+  QPoint menuAt() const { return m_at; }
+
+protected:
+  void keyPressEvent(QKeyEvent* event) override {
+    const bool menuKey =
+        event->key() == Qt::Key_Menu || (event->key() == Qt::Key_F10 && event->modifiers() == Qt::ShiftModifier);
+    if (menuKey && activeAction() != nullptr) {
+      choose(static_cast<int>(actions().indexOf(activeAction())), true,
+             mapToGlobal(actionGeometry(activeAction()).center()));
+      return;
+    }
+    QMenu::keyPressEvent(event);
+  }
+
+  void contextMenuEvent(QContextMenuEvent* event) override {
+    QAction* action = event->reason() == QContextMenuEvent::Keyboard ? activeAction() : actionAt(event->pos());
+    if (action != nullptr) {
+      choose(static_cast<int>(actions().indexOf(action)), true,
+             event->reason() == QContextMenuEvent::Keyboard ? mapToGlobal(actionGeometry(action).center())
+                                                            : event->globalPos());
+    }
+    event->accept();
+  }
+
+  // A right button's release on an entry shows its menu, not opens it.
+  void mouseReleaseEvent(QMouseEvent* event) override {
+    if (event->button() == Qt::RightButton) {
+      if (QAction* action = actionAt(event->position().toPoint()); action != nullptr) {
+        choose(static_cast<int>(actions().indexOf(action)), true, event->globalPosition().toPoint());
+      }
+      event->accept();
+      return;
+    }
+    QMenu::mouseReleaseEvent(event);
+  }
+
+private:
+  void choose(int entry, bool menu, const QPoint& at) {
+    if (m_chosen >= 0 || entry < 0) {
+      return;
+    }
+    m_chosen = entry;
+    m_menu = menu;
+    m_at = at;
+    hide();
+  }
+
+  int m_chosen = -1;
+  bool m_menu = false;
+  QPoint m_at;
+};
+
+} // namespace
+
+void BrowserPanel::queueSketchList(QTreeWidgetItem* feature, const QRect& anchor, bool menus) {
+  if (feature == nullptr) {
+    return;
+  }
+  // Once the press or the key that asks for it is done with.
+  const QString key = keyOf(nodeOf(feature));
+  TestSync::singleShot(0, this, [this, key, anchor, menus] { showSketchList(key, anchor, menus); });
+}
+
+void BrowserPanel::showSketchList(const QString& featureKey, const QRect& anchor, bool menus) {
+  // The feature's row now (the rows may be rebuilt before the list shows
+  // and while it is open).
+  const auto rowNow = [this, &featureKey]() -> QTreeWidgetItem* {
+    for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+      if (it.value().type == BrowserNode::Type::Feature && keyOf(it.value()) == featureKey) {
+        return it.key();
+      }
+    }
+    return nullptr;
+  };
+  QTreeWidgetItem* feature = rowNow();
+  const int count = feature != nullptr ? feature->data(kName, kSketchButtonsRole).toInt() : 0;
+  if (count <= 0 || !m_sketchButtons) {
+    return; // rebuilt without it meanwhile
+  }
+  SketchList list(this);
+  QStringList names;
+  for (int i = 0; i < count && i < feature->childCount(); ++i) {
+    QTreeWidgetItem* sketch = feature->child(i);
+    list.addSketch(sketch->icon(kName), sketch->text(kName));
+    names << sketch->text(kName);
+  }
+  qDebug().noquote() << QStringLiteral("Browser sketch list %1%2: %3")
+                            .arg(nodeOf(feature).path, menus ? QStringLiteral(" (menus)") : QString(),
+                                 names.join(QStringLiteral(" | ")));
+  execMenu(&list, anchor.bottomLeft());
+  const int chosen = list.chosen();
+  feature = chosen >= 0 ? rowNow() : nullptr;
+  if (feature == nullptr) {
+    return;
+  }
+  if (menus || list.menuChosen()) {
+    sketchButtonMenu(feature, chosen, list.menuChosen() ? list.menuAt() : anchor.bottomLeft());
+  } else {
+    openSketchButton(feature, chosen);
+  }
+}
+
 QColor BrowserPanel::activeTint(const QString& path) const {
   for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
     if (nodeOf(*it).path == path) {
@@ -2037,6 +2877,35 @@ QColor BrowserPanel::activeTint(const QString& path) const {
     }
   }
   return QColor();
+}
+
+void BrowserPanel::setMenuRow(const BrowserNode& node) {
+  QTreeWidgetItem* row = nullptr;
+  if (node.isValid()) {
+    const QString key = keyOf(node);
+    for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+      if (keyOf(it.value()) == key) {
+        row = it.key();
+        break;
+      }
+    }
+  }
+  m_tree->setMenuRow(row);
+  const QString logged = row != nullptr ? nodeOf(row).path : QString();
+  if (logged != m_loggedMenuRow) {
+    m_loggedMenuRow = logged;
+    qDebug().noquote() << QStringLiteral("Browser menu row: %1")
+                              .arg(logged.isEmpty() ? QStringLiteral("none") : logged);
+  }
+}
+
+bool BrowserPanel::rowShownSelected(const QString& path) const {
+  for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
+    if (nodeOf(*it).path == path) {
+      return m_tree->shownSelected(*it);
+    }
+  }
+  return false;
 }
 
 BrowserPanel::RowPlaces BrowserPanel::rowPlaces(const QString& path) const {
@@ -2053,6 +2922,8 @@ BrowserPanel::RowPlaces BrowserPanel::rowPlaces(const QString& path) const {
     found.eye = parts.eye;
     found.radio = parts.radio;
     found.elided = parts.elided;
+    found.sketches = parts.sketches; // mitcad#3199
+    found.sketchList = parts.sketchList;
     break;
   }
   return found;
@@ -2069,6 +2940,9 @@ QRegion BrowserPanel::rowsRegion() const {
       break;
     }
     region += m_tree->rowBox(index).intersected(inside).translated(origin);
+    // A row's fold control (mitcad#3257) reaches before its box: a click
+    // there folds the row, not the view behind it.
+    region += m_tree->foldRect(index).intersected(inside).translated(origin);
     // The gap to the next row's box too (mitcad#2414): it still shows the
     // view, but the wheel there scrolls the rows (at either end the card
     // takes it, GlassCard::wheelEvent), not the camera.
@@ -2177,6 +3051,8 @@ bool BrowserPanel::eventFilter(QObject* watched, QEvent* event) {
       // Followed in every layout: the Rows background's box and a
       // configurable component's gear (mitcad#2778) show it.
       m_tree->setHover(m_tree->indexAt(at));
+      m_tree->setFoldHover(at); // mitcad#3257
+      m_tree->setSketchHover(at); // mitcad#3199
       hoverJoint(nodeOf(m_tree->itemAt(at)));
       hoverBodies(nodeOf(m_tree->itemAt(at))); // mitcad#1022
       hoverFeature(nodeOf(m_tree->itemAt(at))); // mitcad#1327
@@ -2186,6 +3062,8 @@ bool BrowserPanel::eventFilter(QObject* watched, QEvent* event) {
     }
     case QEvent::Leave:
       m_tree->setHover(QModelIndex());
+      m_tree->clearFoldHover();
+      m_tree->setSketchHover(QPoint(-1, -1));
       hoverJoint(BrowserNode());
       hoverBodies(BrowserNode());
       hoverFeature(BrowserNode());
@@ -2212,9 +3090,10 @@ BrowserNode BrowserPanel::nodeOf(const QTreeWidgetItem* item) const {
   return m_nodes.value(const_cast<QTreeWidgetItem*>(item));
 }
 
-bool BrowserPanel::dropFor(const QVector<BrowserNode>& sources, const BrowserNode& target, bool lowerHalf,
+bool BrowserPanel::dropFor(const QVector<BrowserNode>& sources, const BrowserNode& target, double where,
                            BrowserDrop* place) {
   *place = BrowserDrop::Onto;
+  const bool lowerHalf = where > 0.5;
   if (sources.isEmpty() || !target.isValid()) {
     return false;
   }
@@ -2275,18 +3154,28 @@ bool BrowserPanel::dropFor(const QVector<BrowserNode>& sources, const BrowserNod
     if (target.type == BrowserNode::Type::ComponentFolder && target.occurrence == parent) {
       return anyOutside(target.uid);
     }
-    if (target.type == BrowserNode::Type::Component && target.occurrence == parent) {
-      return foldered;
+    if (target.type == BrowserNode::Type::Component && target.occurrence == parent && foldered) {
+      return true;
     }
+    if (target.type != BrowserNode::Type::Component) {
+      return false;
+    }
+    const bool own = std::any_of(sources.begin(), sources.end(), [&target](const BrowserNode& source) {
+      return source.occurrence == target.occurrence;
+    });
     // Before or after a sibling's row (mitcad#2104), in its group: into its
-    // folder, or out of theirs, at that place.
-    if (target.type == BrowserNode::Type::Component && !target.occurrence.isEmpty() &&
-        parentOf(target.occurrence) == parent) {
-      *place = lowerHalf ? BrowserDrop::After : BrowserDrop::Before;
-      return std::none_of(sources.begin(), sources.end(),
-                          [&target](const BrowserNode& source) { return source.occurrence == target.occurrence; });
+    // folder, or out of theirs, at that place; its middle is a parent
+    // change (mitcad#3194).
+    const bool sibling = !target.occurrence.isEmpty() && parentOf(target.occurrence) == parent;
+    if (sibling && (where < kDropEdge || where > 1.0 - kDropEdge || own)) {
+      *place = where > 0.5 ? BrowserDrop::After : BrowserDrop::Before;
+      return !own;
     }
-    return false;
+    // Into another component's row or the root's as their new parent
+    // (mitcad#3194), anywhere on it: the model decides (setParentCheck),
+    // also for their own parent's row (where they already are).
+    *place = BrowserDrop::Into;
+    return true;
   }
   // Into a folder of their Bodies folder; out of their folders onto the
   // Bodies folder.
@@ -2505,10 +3394,12 @@ QString BrowserPanel::keyOf(const BrowserNode& node) const {
     return QStringLiteral("views");
   case BrowserNode::Type::NamedView:
     return QStringLiteral("view:") + node.uid;
+  // A component's own Origin folder (mitcad#3322) by its occurrence; the
+  // root's as before.
   case BrowserNode::Type::Origin:
-    return QStringLiteral("origin");
+    return node.occurrence.isEmpty() ? QStringLiteral("origin") : QStringLiteral("origin") + at;
   case BrowserNode::Type::OriginDatum:
-    return QStringLiteral("origin:") + node.uid;
+    return node.occurrence.isEmpty() ? QStringLiteral("origin:") + node.uid : QStringLiteral("origin:") + node.uid + at;
   case BrowserNode::Type::Component:
     return QStringLiteral("component") + at;
   case BrowserNode::Type::Bodies:
@@ -2732,6 +3623,21 @@ QTreeWidgetItem* BrowserPanel::addRow(QTreeWidgetItem* parent, const BrowserNode
                                         : QStringLiteral("Browser eye %1: not hidden with a parent").arg(stored.path));
     }
   }
+  // An occurrence isolated itself (mitcad#3243): the isolated marker left of
+  // its eye, whatever the eye shows; logged when it comes and goes, for the
+  // UI tests ("Browser isolated marker Root/Bolt:1: shown", "...: hidden").
+  if (node.hasEye && node.isolatedTarget) {
+    item->setData(kName, kIsolatedTargetRole, true);
+  }
+  if (node.isolatedTarget != m_loggedIsolatedTargets.contains(stored.path)) {
+    if (node.isolatedTarget) {
+      m_loggedIsolatedTargets.insert(stored.path);
+    } else {
+      m_loggedIsolatedTargets.remove(stored.path);
+    }
+    qDebug().noquote() << QStringLiteral("Browser isolated marker %1: %2")
+                              .arg(stored.path, node.isolatedTarget ? QStringLiteral("shown") : QStringLiteral("hidden"));
+  }
   // Logged when Isolate starts and stops leaving a body or component row
   // out, for the UI tests ("Browser eye Root/Part:2: isolated out", "...:
   // isolated in").
@@ -2927,6 +3833,36 @@ void BrowserPanel::addComponentRows(QTreeWidgetItem* parent, const DocumentSnaps
       snapshot.showSketches && snapshot.folderShown(component, DocumentSnapshot::Folder::Sketches);
   const bool constructionShown =
       snapshot.showConstruction && snapshot.folderShown(component, DocumentSnapshot::Folder::Construction);
+  // The component's own origin (mitcad#3322): an Origin folder with its
+  // point, axes and planes, first under each of its occurrences' rows,
+  // whose rows pick that component's origin at that occurrence. No light
+  // bulb: the view draws a component's origin while the component is
+  // active, at its first occurrence (the root's Origin folder's light bulb
+  // and View › Show › Origins on); greyed otherwise.
+  if (!occurrence.isEmpty()) {
+    BrowserNode originFolder;
+    originFolder.type = BrowserNode::Type::Origin;
+    originFolder.component = component;
+    originFolder.occurrence = occurrence;
+    originFolder.name = tr("Origin");
+    const QString owner = snapshot.componentName(component);
+    QTreeWidgetItem* originRow =
+        addRow(parent, originFolder, QStringLiteral("origin"), tr("The origin of %1").arg(owner));
+    const bool drawn =
+        component_origin::drawnFor(snapshot, component, occurrence) && m_originShown && snapshot.showOrigins;
+    gray(originRow, drawn);
+    for (const OriginDatum& datum : kOriginDatums) {
+      BrowserNode row;
+      row.type = BrowserNode::Type::OriginDatum;
+      row.component = component;
+      row.occurrence = occurrence;
+      row.uid = QString::fromLatin1(datum.uid);
+      row.name = QString::fromLatin1(datum.name);
+      gray(addRow(originRow, row, QString::fromLatin1(datum.icon), tr("%1 of %2's origin").arg(row.name, owner)),
+           drawn);
+    }
+  }
+
   // The sets' rows, before the Bodies folder, in the order they were made:
   // each with its items' own rows in the order they joined it; the active
   // set's name in bold.
@@ -3446,6 +4382,11 @@ void BrowserPanel::addFeaturesFolder(QTreeWidgetItem* parent, const DocumentSnap
       addSketchRow(row, snapshot, *sketch, occurrence, component, true, shown, !snapshot.kindHidden(*sketch), feature->uid,
                    users.value(sketch->uid));
     }
+    // Its sketch buttons (mitcad#3199): the sketch rows just added, its
+    // first children.
+    if (!sketches.isEmpty()) {
+      row->setData(kName, kSketchButtonsRole, static_cast<int>(sketches.size()));
+    }
   }
 }
 
@@ -3497,7 +4438,8 @@ void BrowserPanel::addSheetRows(QTreeWidgetItem* bodyRow, const DocumentSnapshot
   const auto length = [&sheet, &snapshot](const char* key) {
     return lengthInUnit(sheet.value(QLatin1String(key)).toDouble(), snapshot.lengthUnit);
   };
-  // Another allowance method than a K-factor (mitcad#1939) is named.
+  // Another allowance method than a K-factor (mitcad#1939) is named; so
+  // are a bend table and an unfold equation (mitcad#3122).
   const QJsonValue k = sheet.value(QStringLiteral("k_factor"));
   const QString allowance = sheet.value(QStringLiteral("allowance")).toString();
   const QString kFactor =
@@ -3505,6 +4447,8 @@ void BrowserPanel::addSheetRows(QTreeWidgetItem* bodyRow, const DocumentSnapshot
                    : (allowance == QStringLiteral("crease_table")     ? tr("crease table")
                       : allowance == QStringLiteral("kerf_bend")      ? tr("kerf bend")
                       : allowance == QStringLiteral("bend_deduction") ? tr("bend deduction")
+                      : allowance == QStringLiteral("bend_table")     ? tr("bend table")
+                      : allowance == QStringLiteral("equation")       ? tr("unfold equation")
                                                                       : tr("bend allowance"));
   BrowserNode node;
   node.type = BrowserNode::Type::SheetRules;
@@ -3679,16 +4623,16 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   const int scroll = m_tree->verticalScrollBar()->value();
 
   m_building = true;
+  // The isolated marker's slot before every Classic eye while anything is
+  // isolated (mitcad#3243).
+  m_tree->setMarkerSlot(!snapshot.isolation.isEmpty());
   m_tree->clear();
   m_nodes.clear();
   // The components' bars (mitcad#1876), by component uid: the timeline's
   // colours, the root's orange; an occurrence's rows take its component's,
   // so that every placement of a component has the same.
-  m_componentColors.clear();
-  m_componentColors.insert(QStringLiteral("C0"), componentRowColor(snapshot.components, QStringLiteral("C0")));
-  for (const DocumentSnapshot::Component& component : snapshot.components) {
-    m_componentColors.insert(component.uid, componentRowColor(snapshot.components, component.uid));
-  }
+  m_colorComponents = snapshot.components;
+  takeComponentColors();
 
   // The root component.
   const QString root = snapshot.components.isEmpty()
@@ -3793,6 +4737,16 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
         if (!active) {
           setNameRole(memberRow, ColorRole::TextHidden);
         }
+        // A component's link has its component's Activate radio button
+        // (mitcad#3264), as its occurrence's own row has it: on while that
+        // component is the active one, in the place the preference gives;
+        // a click activates it (BrowserTree::clickPart). A link whose
+        // occurrence is gone or whose component the design no longer has
+        // has none.
+        if (memberNode.type == BrowserNode::Type::Component && active &&
+            snapshot.component(memberNode.component) != nullptr) {
+          memberRow->setData(kName, kRadioRole, snapshot.activeComponent == memberNode.component);
+        }
         names << (active ? memberNode.name : memberNode.name + QStringLiteral(" (inactive)"));
       }
       logged << QStringLiteral("%1 [%2]").arg(row.name, names.join(QStringLiteral(", ")));
@@ -3813,6 +4767,13 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
   node.name = tr("Origin");
   node.hasEye = true;
   node.visible = originShown;
+  m_originShown = originShown;
+  m_originsKindShown = snapshot.showOrigins; // View › Show greys it too (mitcad#1287)
+  // While another component is active, placed elsewhere, the root's origin
+  // is drawn pale and takes no clicks (mitcad#3322): the model reads "xy"
+  // and the others as the active component's own, whose Origin folder is
+  // under its row.
+  m_rootOriginAside = component_origin::rootOriginAside(snapshot);
   QTreeWidgetItem* origin = addRow(rootItem, node, QStringLiteral("origin"));
   for (const OriginDatum& datum : kOriginDatums) {
     BrowserNode row;
@@ -3820,10 +4781,11 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     row.component = rootNode.uid;
     row.uid = QString::fromLatin1(datum.uid);
     row.name = QString::fromLatin1(datum.name);
-    addRow(origin, row, QString::fromLatin1(datum.icon));
+    addRow(origin, row, QString::fromLatin1(datum.icon),
+           m_rootOriginAside ? tr("%1 of the root's origin: activate %2 to pick it")
+                                   .arg(row.name, snapshot.componentName(rootNode.uid))
+                             : QString());
   }
-  m_originShown = originShown;
-  m_originsKindShown = snapshot.showOrigins; // View › Show greys it too (mitcad#1287)
   styleOriginRows(origin);
 
   // The Center of Mass marker (mitcad#1094), right under Origin while the
@@ -3882,6 +4844,9 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     // Left out by Isolate (mitcad#1700): neither in an isolated
     // occurrence nor holding an isolated item.
     row.isolatedOut = !DocumentSnapshot::isolationReaches(snapshot.isolation, occurrence.path);
+    // Isolated itself (mitcad#3243): the marker, by its path, so that it
+    // stays while its eye or a parent's hides it.
+    row.isolatedTarget = DocumentSnapshot::isolationTargets(snapshot.isolation, occurrence.path);
     const DocumentSnapshot::Component* def = snapshot.component(occurrence.component);
     // Renamed as its component, by the stored name without the occurrence
     // number (mitcad#2692); a name that ends in `:2` itself stays whole.
@@ -4546,6 +5511,9 @@ void BrowserPanel::rebuild(const DocumentSnapshot& snapshot, bool originShown) {
     }
   }
 
+  // The selection sets' eyes (mitcad#3263): their members' own rows are
+  // all built now.
+  applySetEyes();
   restoreRows(selected, current);
   m_building = false;
   applyMakeMarkers(); // the new rows' markers (mitcad#1049)
@@ -4725,9 +5693,42 @@ void BrowserPanel::applyMakeMarkers() {
 void BrowserPanel::changeEvent(QEvent* event) {
   QWidget::changeEvent(event);
   if (event->type() == QEvent::PaletteChange || event->type() == QEvent::StyleChange) {
+    // A pre-made component palette's bars in the new theme's values
+    // (mitcad#3134).
+    if (isDarkPalette(m_tree->palette()) != m_componentColorsDark) {
+      refreshComponentColors();
+    }
     m_tree->viewport()->update();
     logRowColours();
   }
+}
+
+void BrowserPanel::takeComponentColors() {
+  m_componentColorsDark = isDarkPalette(m_tree->palette());
+  m_componentColors.clear();
+  m_componentColors.insert(QStringLiteral("C0"), componentRowColor(m_colorComponents, QStringLiteral("C0")));
+  for (const DocumentSnapshot::Component& component : std::as_const(m_colorComponents)) {
+    m_componentColors.insert(component.uid,
+                             componentRowColor(m_colorComponents, component.uid, m_componentColorsDark));
+  }
+}
+
+void BrowserPanel::refreshComponentColors() {
+  takeComponentColors();
+  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+    if (!it.key()->data(kName, kComponentColorRole).isValid()) {
+      continue; // a row without a bar (the design's own rows)
+    }
+    // A variants' family row takes the family's colour, every other row its
+    // component's (as rebuild gives them).
+    const BrowserNode& node = it.value();
+    const QString owner = node.type == BrowserNode::Type::ComponentVariants ? node.uid : node.component;
+    if (const QColor bar = m_componentColors.value(owner); bar.isValid()) {
+      it.key()->setData(kName, kComponentColorRole, QVariant::fromValue(bar));
+    }
+  }
+  m_tree->viewport()->update();
+  logComponentColors();
 }
 
 void BrowserPanel::logRowColours() {
@@ -4816,7 +5817,12 @@ void BrowserPanel::styleOriginRows(QTreeWidgetItem* folder) {
   const bool greyed = !m_originShown || !m_originsKindShown;
   style(folder, greyed);
   for (int i = 0; i < folder->childCount(); ++i) {
-    style(folder->child(i), greyed);
+    QTreeWidgetItem* row = folder->child(i);
+    // The root's planes, axes and point while another component is active
+    // (mitcad#3322): greyed as they are drawn pale, and not selected by a
+    // click, so that no input takes them for the active component's own.
+    style(row, greyed || m_rootOriginAside);
+    row->setFlags(m_rootOriginAside ? row->flags() & ~Qt::ItemIsSelectable : row->flags() | Qt::ItemIsSelectable);
   }
 }
 
@@ -4824,6 +5830,29 @@ void BrowserPanel::collapseAll() {
   m_foldedSelection = m_shownSelection;
   foldBelowTop();
   qDebug().noquote() << QStringLiteral("Browser collapsed all");
+}
+
+BrowserPanel::Branch BrowserPanel::branchOf(const BrowserNode& node) const {
+  const QString key = keyOf(node);
+  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+    if (keyOf(it.value()) == key) {
+      if (!BrowserTree::hasBranch(it.key())) {
+        return Branch::None;
+      }
+      return it.key()->isExpanded() ? Branch::Open : Branch::Folded;
+    }
+  }
+  return Branch::None;
+}
+
+void BrowserPanel::setBranchOpen(const BrowserNode& node, bool open) {
+  const QString key = keyOf(node);
+  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+    if (keyOf(it.value()) == key) {
+      m_tree->foldRow(it.key(), open);
+      return;
+    }
+  }
 }
 
 void BrowserPanel::foldBelowTop() {
@@ -5157,6 +6186,76 @@ QVector<BrowserNode> BrowserPanel::setMemberNodes(const QString& set) const {
   return nodes;
 }
 
+QVector<BrowserNode> BrowserPanel::setEyeRows(const QString& set) const {
+  QVector<BrowserNode> rows;
+  QSet<QString> taken;
+  for (const BrowserNode& member : setMemberNodes(set)) {
+    // What a light bulb shows or hides, as Hide/Show takes it: a body, an
+    // occurrence, a sketch, construction geometry (a joint origin too);
+    // a feature's or a joint's row has no eye.
+    const bool kind = member.type == BrowserNode::Type::Body || member.type == BrowserNode::Type::Sketch ||
+                      member.type == BrowserNode::Type::Datum ||
+                      (member.type == BrowserNode::Type::Component && !member.occurrence.isEmpty());
+    const SelectionItem item = member.item();
+    if (!kind || !item.isValid()) {
+      continue;
+    }
+    // The item's own row as it is shown now (its light bulb, Isolate, a
+    // hidden occurrence above it), not the link's.
+    const BrowserNode own = nodeOfItem(item);
+    if (own.isValid() && own.hasEye) {
+      const QString key = keyOf(own);
+      if (!taken.contains(key)) {
+        taken.insert(key);
+        rows.append(own);
+      }
+    }
+  }
+  return rows;
+}
+
+bool BrowserPanel::eyeShown(const BrowserNode& node) {
+  return node.visible && !node.isolatedOut && node.hiddenWith.isEmpty();
+}
+
+void BrowserPanel::applySetEyes() {
+  QVector<QTreeWidgetItem*> setRows;
+  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+    if (it.value().type == BrowserNode::Type::SelectionSet) {
+      setRows.append(it.key());
+    }
+  }
+  QStringList logged;
+  for (QTreeWidgetItem* row : std::as_const(setRows)) {
+    const QVector<BrowserNode> rows = setEyeRows(m_nodes.value(row).uid);
+    if (rows.isEmpty()) {
+      continue; // nothing to show or hide: no eye (mitcad#3263)
+    }
+    const auto shown = std::count_if(rows.begin(), rows.end(), &BrowserPanel::eyeShown);
+    const bool all = shown == rows.size();
+    BrowserNode& node = m_nodes[row];
+    node.hasEye = true;
+    node.visible = all;
+    row->setData(kName, kEyeRole, all);
+    row->setData(kName, kEyeTipRole, all          ? tr("Hide the set's items")
+                                     : shown == 0 ? tr("Show the set's items")
+                                                  : tr("Some of the set's items are hidden: click to show them"));
+    logged << QStringLiteral("%1 %2 %3/%4")
+                  .arg(node.uid, all ? QStringLiteral("on") : QStringLiteral("off"))
+                  .arg(shown)
+                  .arg(rows.size());
+  }
+  logged.sort();
+  const QString line = logged.isEmpty() ? QStringLiteral("none") : logged.join(QStringLiteral("; "));
+  if (line != m_loggedSetEyes) {
+    // The first rebuild of a design without a set eye logs nothing.
+    if (!m_loggedSetEyes.isEmpty() || !logged.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Browser set eyes: %1").arg(line);
+    }
+    m_loggedSetEyes = line;
+  }
+}
+
 QVector<BrowserNode> BrowserPanel::rowsToDelete(const QVector<BrowserNode>& selected, const BrowserNode& asked) {
   QVector<BrowserNode> rows;
   // On a set's own row the selected sets alone (mitcad#3030): a click on a
@@ -5205,6 +6304,26 @@ QSet<QString> BrowserPanel::itemRowKeys(const SelectionItem& item) const {
 bool BrowserPanel::reveal(const QString& feature) { return revealKeys(featureRowKeys(feature)); }
 
 bool BrowserPanel::revealItem(const SelectionItem& item) { return revealKeys(itemRowKeys(item)); }
+
+QSet<QString> BrowserPanel::featureRowKeysAt(const QString& feature, const QString& occurrence) const {
+  const QSet<QString> all = featureRowKeys(feature);
+  QSet<QString> placed;
+  for (auto it = m_nodes.cbegin(); it != m_nodes.cend(); ++it) {
+    const QString key = keyOf(it.value());
+    if (it.value().occurrence == occurrence && all.contains(key)) {
+      placed.insert(key);
+    }
+  }
+  return placed.isEmpty() ? all : placed;
+}
+
+bool BrowserPanel::revealFeatureAt(const QString& feature, const QString& occurrence) {
+  return revealKeys(featureRowKeysAt(feature, occurrence));
+}
+
+bool BrowserPanel::hasFeatureRows(const QString& feature, const QString& occurrence) const {
+  return !featureRowKeysAt(feature, occurrence).isEmpty();
+}
 
 bool BrowserPanel::revealSetMembers(const QString& set) {
   QSet<QString> keys;
@@ -5484,13 +6603,40 @@ void BrowserPanel::logLayout() {
       lines << QStringLiteral("Browser name elided %1: tooltip \"%2\"")
                    .arg(node.path, tip.section(QLatin1Char('\n'), 0, 0));
     }
-    if (item->childCount() > 0) {
+    if (const QRect fold = m_tree->foldRectOf(item); !fold.isEmpty()) {
       // The disclosure arrow: the middle of the indentation before the row.
       place(QStringLiteral("Browser arrow %1").arg(node.path),
             QRect(row.left() - kIndentation, row.top(), kIndentation, row.height()));
+      // Its fold control (mitcad#3257): a place one pixel in from its
+      // outer edge, in the room it has beyond the indentation step (the top
+      // row's, at the view's edge, has none), and its click area in the
+      // viewport's logical pixels, as "Browser fold hover" logs the rect
+      // its painting fills.
+      place(QStringLiteral("Browser fold edge %1").arg(node.path),
+            QRect(isRightToLeft() ? fold.right() - 2 : fold.left(), fold.top(), 3, fold.height()));
+      lines << QStringLiteral("Browser fold area %1: %2,%3 %4 x %5, step %6")
+                   .arg(node.path)
+                   .arg(fold.left())
+                   .arg(fold.top())
+                   .arg(fold.width())
+                   .arg(fold.height())
+                   .arg(m_tree->indentation());
     }
     if (!parts.eye.isEmpty()) {
       place(QStringLiteral("Browser eye %1").arg(node.path), parts.eye);
+    }
+    if (!parts.isolated.isEmpty()) {
+      // The isolated marker (mitcad#3243), and the spans of it, the eye and
+      // the name across the row, in the window's x, so that a test sees
+      // them apart ("Browser isolated marker Root/Bolt:1 spans 40-55, eye
+      // 60-77, name 100-140").
+      place(QStringLiteral("Browser isolated marker %1").arg(node.path), parts.isolated);
+      const auto span = [this](const QRect& rect) {
+        const int left = GlassCard::mapToHost(m_tree->viewport(), rect.topLeft()).x();
+        return QStringLiteral("%1-%2").arg(left).arg(left + rect.width() - 1);
+      };
+      lines << QStringLiteral("Browser isolated marker %1 spans %2, eye %3, name %4")
+                   .arg(node.path, span(parts.isolated), span(parts.eye), span(parts.name));
     }
     if (!parts.radio.isEmpty()) {
       place(QStringLiteral("Browser radio %1").arg(node.path), parts.radio);
@@ -5500,6 +6646,24 @@ void BrowserPanel::logLayout() {
     }
     if (!parts.gear.isEmpty()) {
       place(QStringLiteral("Browser gear %1").arg(node.path), parts.gear); // mitcad#2778
+    }
+    // A feature row's sketch buttons (mitcad#3199): each by its sketch
+    // row's path, or the list's button by the feature's; and which of the
+    // two the row shows.
+    if (!parts.sketches.isEmpty()) {
+      QStringList names;
+      for (int i = 0; i < parts.sketchCount && i < item->childCount(); ++i) {
+        names << item->child(i)->text(kName);
+        if (!parts.sketchList) {
+          place(QStringLiteral("Browser sketch button %1").arg(nodeOf(item->child(i)).path), parts.sketches.at(i));
+        }
+      }
+      if (parts.sketchList) {
+        place(QStringLiteral("Browser sketch list button %1").arg(node.path), parts.sketches.first());
+      }
+      lines << QStringLiteral("Browser sketch buttons %1: %2%3")
+                   .arg(node.path, names.join(QStringLiteral(", ")),
+                        parts.sketchList ? QStringLiteral(" as a list") : QString());
     }
     // A feature row whose result is in another component (mitcad#177).
     if (const QString linked = item->data(kName, kLinkedRole).toString(); !linked.isEmpty()) {

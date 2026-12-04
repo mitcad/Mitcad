@@ -22,15 +22,35 @@ namespace mitcad {
 // index). PointerMove (mitcad#2784, GitHub mitcad/Mitcad#737): the Alt-orbit
 // Trackpad preset, and with every pointer button up Shift + a pointer move
 // pans, Alt + a move orbits and Ctrl + Shift + a move zooms.
+// The schemes of the named presets (mitcad#3138, NavigationPreset below)
+// that no earlier scheme gives: MiddleOrbitShiftPan (middle orbits, Shift +
+// middle pans, Ctrl + middle zooms), MiddleRightOrbit (middle pans, the
+// middle and the right button together orbit), MiddleRightTapZoom (the same,
+// and a right tap with the middle held zooms) and MiddlePanCtrlShiftZoom
+// (middle pans, Shift + middle orbits, Ctrl + Shift + middle zooms). Only
+// their presets show them in Preferences.
 enum class NavigationScheme {
   MiddlePan, AltButtons, MiddlePanF4, MiddleOrbit, RightOrbit, Trackpad, TrackpadShift, Custom, PointerMove,
+  MiddleOrbitShiftPan, MiddleRightOrbit, MiddleRightTapZoom, MiddlePanCtrlShiftZoom,
 };
 
 enum class NavigationAction { None, Orbit, Pan, Zoom };
 // PointerMove (mitcad#2784): the pointer moved with every button up (a
 // mouse, one finger on a trackpad), with the keys of its row held; the rows
 // without a key are reserved for the hover.
-enum class NavigationInput { LeftButton, MiddleButton, RightButton, TrackpadScroll, PointerMove };
+// MiddleRightButtons (mitcad#3138): the middle and the right button held
+// together and dragged. MiddleRightTap: the middle button dragged after a
+// tap of the right one while it was held (view/MiddleRightChord.hpp). Both
+// without keys only.
+enum class NavigationInput {
+  LeftButton, MiddleButton, RightButton, TrackpadScroll, PointerMove, MiddleRightButtons, MiddleRightTap,
+};
+
+// Whether a row is one of the middle and right button's together
+// (mitcad#3138).
+inline bool navigationInputIsChord(NavigationInput input) {
+  return input == NavigationInput::MiddleRightButtons || input == NavigationInput::MiddleRightTap;
+}
 
 // Whether a two-finger trackpad scroll follows the scheme's table (pans,
 // orbits or zooms as its rows say); in the other schemes every scroll zooms.
@@ -51,6 +71,116 @@ inline const char* orbitCenterId(OrbitCenter center) {
 
 inline OrbitCenter orbitCenterFromId(const QString& id) {
   return id == QLatin1String("cursor") ? OrbitCenter::Cursor : OrbitCenter::Model;
+}
+
+// The named presets (mitcad#3138, GitHub mitcad/Mitcad#987 and #1061): the
+// default mouse navigation of six programs, named by their abbreviation
+// only, each as that program's public documentation describes it (the
+// pages below). A preset is a scheme and what a middle click does: one that
+// equals an earlier scheme uses it (SW, I), the others have schemes of
+// their own. None binds a left drag without a key: where a program
+// navigates with the left button, the preset takes its documented
+// alternative or leaves the gesture out, and its tooltip says so
+// (navigationPresetTip in NavigationPreferences.hpp). No page states which
+// way the wheel zooms by default, so every preset keeps the wheel as
+// Reverse the zoom direction sets it; a drag zoom comes closer as it goes
+// up, as the pages that say it describe it.
+//
+// SW: the vendor's help page r_Middle_Mouse_Button.htm (2021, English),
+//   its pages t_roll_view.htm and t_zoom_in_out.htm: middle drag orbits,
+//   Ctrl + middle pans, Shift + middle zooms; a middle click on a vertex, an
+//   edge or a face, then a middle drag, turns about it. The roll with Alt +
+//   middle is left out: MitCad has no roll drag.
+// I: the vendor's help pages GUID-5D371AC3-EBC4-4B8D-9A9B-4B9B2B290D8B,
+//   GUID-08AFE9FE-E8BD-4648-B52C-F25CEE881FB6 and
+//   GUID-DEEB0723-DFC7-4B28-95F4-099CC1E1EBF8 (2025, 2026): middle pans,
+//   Shift + middle orbits, F4 orbits (with the left button). F2 and F3 with
+//   the left button (pan, zoom) are left out: MitCad's bindings have F4
+//   only.
+// F: the vendor's preferences reference
+//   GUID-878489CD-3A23-4303-8450-C2F4F8E410B1 and its step-by-step guide
+//   211004_SBS_M4-01_Navigation-and-display-settings.pdf: middle pans,
+//   Shift + middle orbits, Ctrl + Shift + middle zooms; a middle
+//   double-click fits everything ("Zoom Extents").
+// FC: https://wiki.freecad.org/Mouse_navigation (the default style):
+//   middle pans; middle and then left or right held orbit (the left one
+//   left out: it selects); a middle click re-centers the view on the
+//   pointer. Its one-click modes with Ctrl, Shift and the right button are
+//   left out.
+// BL: https://docs.blender.org/manual/en/latest/editors/3dview/navigate/navigation.html:
+//   middle orbits, Shift + middle pans, Ctrl + middle zooms. Shift + the
+//   wheel's pan is left out: the wheel zooms in every scheme.
+// CA: http://catiadoc.free.fr/online/basug_C2/basugbt1201.htm and
+//   basugbt1802.htm (a copy of the vendor's user's guide), the drag direction from
+//   https://www.3ds.com/fileadmin/3dxml/dircopy_official/PlrUserMap/plr-t-Player-CurrentViewTransform.htm:
+//   middle pans; middle and then right held orbit (the left one left out);
+//   with the middle held, a click of the right one and a drag up zooms in,
+//   down out; a middle click centers the view there and sets the center of
+//   rotation. The guide says the wheel does not zoom; here it still does.
+enum class NavigationPreset { None, Sw, I, F, Fc, Bl, Ca };
+
+// What a still click of the middle button alone does in a preset
+// (mitcad#3138): nothing; the fixed orbit center at the model point
+// clicked (as Set Orbit Center Here); the view slid so that the point
+// clicked comes to its middle; or both.
+enum class MiddleClickAction { None, OrbitCenter, Center, CenterAndOrbitCenter };
+
+struct NavigationPresetSpec {
+  NavigationPreset preset;
+  const char* id;    // in the settings (`view/navigationPreset`)
+  const char* label; // the list's name: the abbreviation only
+  NavigationScheme scheme;
+  MiddleClickAction middleClick;
+  // A middle double-click fits everything instead of showing the home
+  // view (mitcad#2663).
+  bool middleDoubleClickFits;
+};
+
+inline constexpr NavigationPresetSpec kNavigationPresets[] = {
+    {NavigationPreset::Sw, "sw", "SW", NavigationScheme::MiddleOrbit, MiddleClickAction::OrbitCenter, false},
+    {NavigationPreset::I, "i", "I", NavigationScheme::MiddlePanF4, MiddleClickAction::None, false},
+    {NavigationPreset::F, "f", "F", NavigationScheme::MiddlePanCtrlShiftZoom, MiddleClickAction::None, true},
+    {NavigationPreset::Fc, "fc", "FC", NavigationScheme::MiddleRightOrbit, MiddleClickAction::Center, false},
+    {NavigationPreset::Bl, "bl", "BL", NavigationScheme::MiddleOrbitShiftPan, MiddleClickAction::None, false},
+    {NavigationPreset::Ca, "ca", "CA", NavigationScheme::MiddleRightTapZoom,
+     MiddleClickAction::CenterAndOrbitCenter, false},
+};
+
+// A preset's entry; null for None.
+inline const NavigationPresetSpec* navigationPresetSpec(NavigationPreset preset) {
+  for (const NavigationPresetSpec& spec : kNavigationPresets) {
+    if (spec.preset == preset) {
+      return &spec;
+    }
+  }
+  return nullptr;
+}
+
+inline NavigationPreset navigationPresetFromId(const QString& id) {
+  for (const NavigationPresetSpec& spec : kNavigationPresets) {
+    if (id == QLatin1String(spec.id)) {
+      return spec.preset;
+    }
+  }
+  return NavigationPreset::None;
+}
+
+// Whether only a preset gives the scheme (the schemes made for them).
+inline bool navigationSchemeOfPresetOnly(NavigationScheme scheme) {
+  return int(scheme) > int(NavigationScheme::PointerMove);
+}
+
+// The preset a scheme stands for when the settings name none: the one
+// whose own scheme it is, None for the schemes the list shows by name.
+inline NavigationPreset navigationPresetOfScheme(NavigationScheme scheme) {
+  if (navigationSchemeOfPresetOnly(scheme)) {
+    for (const NavigationPresetSpec& spec : kNavigationPresets) {
+      if (spec.scheme == scheme) {
+        return spec.preset;
+      }
+    }
+  }
+  return NavigationPreset::None;
 }
 
 struct NavigationBinding {
@@ -93,7 +223,38 @@ struct NavigationSettings {
   // or keep the height it shows at the target (on). Isometric and Home
   // always fit.
   bool keepZoomOnFaces = false;
+  // The named preset chosen (mitcad#3138, `view/navigationPreset`): its
+  // scheme is `scheme`; None for a scheme chosen by its own name and for
+  // Custom.
+  NavigationPreset preset = NavigationPreset::None;
+  // View › Turntable's speed (mitcad#3249, `view/turntableSpeed`), degrees
+  // a second, 1 to 360 (sanitizeTurntableSpeed): a turn in 12 s by default.
+  double turntableSpeed = 30.0;
 };
+
+// The preset in effect: the settings' one while its scheme is chosen, and
+// for a scheme only a preset gives, that preset.
+inline NavigationPreset navigationPresetInEffect(const NavigationSettings& settings) {
+  const NavigationPresetSpec* spec = navigationPresetSpec(settings.preset);
+  if (spec != nullptr && spec->scheme == settings.scheme) {
+    return settings.preset;
+  }
+  return navigationPresetOfScheme(settings.scheme);
+}
+
+// What a still middle click does (mitcad#3138): nothing outside the presets
+// that give it an action.
+inline MiddleClickAction navigationMiddleClick(const NavigationSettings& settings) {
+  const NavigationPresetSpec* spec = navigationPresetSpec(navigationPresetInEffect(settings));
+  return spec != nullptr ? spec->middleClick : MiddleClickAction::None;
+}
+
+// Whether a middle double-click fits everything (mitcad#3138) rather than
+// showing the home view (mitcad#2663).
+inline bool navigationMiddleDoubleClickFits(const NavigationSettings& settings) {
+  const NavigationPresetSpec* spec = navigationPresetSpec(navigationPresetInEffect(settings));
+  return spec != nullptr && spec->middleDoubleClickFits;
+}
 
 // How far a two-finger scroll moves the view's pan or orbit drag, from the
 // scroll's delta in pixels (mitcad#1873): a pan's horizontal and vertical
@@ -145,6 +306,16 @@ inline double sanitizeTurnStep(double degrees) {
   return std::isfinite(degrees) ? std::clamp(degrees, 1.0, 90.0) : 15.0;
 }
 
+// View › Turntable's speed (mitcad#3249), degrees a second: 1 to 360, 30
+// (a turn in 12 s) by default and when it is no number.
+constexpr double kTurntableDefaultSpeed = 30.0;
+constexpr double kTurntableMinSpeed = 1.0;
+constexpr double kTurntableMaxSpeed = 360.0;
+inline double sanitizeTurntableSpeed(double degreesPerSecond) {
+  return std::isfinite(degreesPerSecond) ? std::clamp(degreesPerSecond, kTurntableMinSpeed, kTurntableMaxSpeed)
+                                         : kTurntableDefaultSpeed;
+}
+
 inline double sanitizeNavigationSpeed(double speed) {
   return std::isfinite(speed) ? std::clamp(speed, 0.1, 4.0) : 1.0;
 }
@@ -152,9 +323,13 @@ inline double sanitizeNavigationSpeed(double speed) {
 inline bool navigationBindingAllowed(const NavigationBinding& binding) {
   const auto keys = Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier;
   if ((binding.modifiers & ~keys) != Qt::NoModifier ||
-      int(binding.input) < 0 || int(binding.input) > int(NavigationInput::PointerMove) ||
+      int(binding.input) < 0 || int(binding.input) > int(NavigationInput::MiddleRightTap) ||
       int(binding.action) < 0 || int(binding.action) > int(NavigationAction::Zoom)) {
     return false;
+  }
+  // The middle and the right button together (mitcad#3138): without keys.
+  if (navigationInputIsChord(binding.input)) {
+    return !binding.f4 && binding.modifiers == Qt::NoModifier;
   }
   if (binding.f4) {
     return binding.input == NavigationInput::LeftButton && binding.modifiers == Qt::NoModifier;
@@ -182,6 +357,9 @@ inline QVector<NavigationBinding> navigationBindings(NavigationScheme scheme) {
     }
   }
   bindings.push_back({Input::LeftButton, Qt::NoModifier, true, Action::None});
+  // The middle and the right button together, without keys (mitcad#3138).
+  bindings.push_back({Input::MiddleRightButtons, Qt::NoModifier, false, Action::None});
+  bindings.push_back({Input::MiddleRightTap, Qt::NoModifier, false, Action::None});
   const auto bind = [&](Input input, Qt::KeyboardModifiers keys, Action action, bool f4 = false) {
     for (auto& binding : bindings) {
       if (binding.input == input && binding.modifiers == keys && binding.f4 == f4) {
@@ -241,6 +419,24 @@ inline QVector<NavigationBinding> navigationBindings(NavigationScheme scheme) {
       bind(Input::PointerMove, Qt::AltModifier, Action::Orbit);
       bind(Input::PointerMove, Qt::ControlModifier | Qt::ShiftModifier, Action::Zoom);
     }
+    break;
+  case NavigationScheme::MiddleOrbitShiftPan: // mitcad#3138
+    bind(Input::MiddleButton, Qt::NoModifier, Action::Orbit);
+    bind(Input::MiddleButton, Qt::ShiftModifier, Action::Pan);
+    bind(Input::MiddleButton, Qt::ControlModifier, Action::Zoom);
+    break;
+  case NavigationScheme::MiddleRightOrbit: // mitcad#3138
+  case NavigationScheme::MiddleRightTapZoom:
+    bind(Input::MiddleButton, Qt::NoModifier, Action::Pan);
+    bind(Input::MiddleRightButtons, Qt::NoModifier, Action::Orbit);
+    if (scheme == NavigationScheme::MiddleRightTapZoom) {
+      bind(Input::MiddleRightTap, Qt::NoModifier, Action::Zoom);
+    }
+    break;
+  case NavigationScheme::MiddlePanCtrlShiftZoom: // mitcad#3138
+    bind(Input::MiddleButton, Qt::NoModifier, Action::Pan);
+    bind(Input::MiddleButton, Qt::ShiftModifier, Action::Orbit);
+    bind(Input::MiddleButton, Qt::ControlModifier | Qt::ShiftModifier, Action::Zoom);
     break;
   case NavigationScheme::Custom:
     break;
@@ -308,6 +504,16 @@ inline void loadNavigationDetails(const QSettings& store, NavigationSettings& se
   settings.reverseScrollOrbit = store.value(prefix + QStringLiteral("reverseScrollOrbit"), false).toBool();
   // Face turns keep the zoom (mitcad#2684), off unless saved on.
   settings.keepZoomOnFaces = store.value(prefix + QStringLiteral("keepZoomOnFaces"), false).toBool();
+  // View › Turntable's speed (mitcad#3249), 30 degrees a second unless saved.
+  bool turntableOk = false;
+  const double turntable =
+      store.value(prefix + QStringLiteral("turntableSpeed"), kTurntableDefaultSpeed).toDouble(&turntableOk);
+  settings.turntableSpeed = turntableOk ? sanitizeTurntableSpeed(turntable) : kTurntableDefaultSpeed;
+  // The named preset (mitcad#3138), read after the scheme: kept only while
+  // its scheme is the one chosen, so that a scheme chosen by its own name
+  // shows by that name.
+  settings.preset = navigationPresetFromId(store.value(prefix + QStringLiteral("navigationPreset")).toString());
+  settings.preset = navigationPresetInEffect(settings);
   loadSpaceMouseSettings(store, settings.spaceMouse);
   QVector<NavigationBinding> bindings;
   const QJsonDocument document = QJsonDocument::fromJson(
@@ -355,6 +561,12 @@ inline void saveNavigationDetails(QSettings& store, const NavigationSettings& se
   store.setValue(prefix + QStringLiteral("reversePanVertical"), settings.reversePanVertical);
   store.setValue(prefix + QStringLiteral("reverseScrollOrbit"), settings.reverseScrollOrbit);
   store.setValue(prefix + QStringLiteral("keepZoomOnFaces"), settings.keepZoomOnFaces);
+  store.setValue(prefix + QStringLiteral("turntableSpeed"), sanitizeTurntableSpeed(settings.turntableSpeed));
+  if (const NavigationPresetSpec* preset = navigationPresetSpec(navigationPresetInEffect(settings))) {
+    store.setValue(prefix + QStringLiteral("navigationPreset"), QLatin1String(preset->id)); // mitcad#3138
+  } else {
+    store.remove(prefix + QStringLiteral("navigationPreset"));
+  }
   saveSpaceMouseSettings(store, settings.spaceMouse);
   if (settings.customBindings.isEmpty()) {
     store.remove(prefix + QStringLiteral("navigationBindings"));

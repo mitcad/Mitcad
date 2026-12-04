@@ -315,7 +315,9 @@ ui_step "slanted line: start"            ui_sketch_click -40 70
 ui_step "slanted line: end"              ui_sketch_click -20 80
 ui_step "end the tool (Esc Esc)"         ui_key Escape Escape
 ui_step "horizontal/vertical (search)"   ui_command "Horizontal/Vertical"
-ui_step "pick the slanted line"          ui_sketch_click -30 75
+# Away from its middle: Horizontal/Vertical takes a line's midpoint there
+# as a point (mitcad#3356).
+ui_step "pick the slanted line"          ui_sketch_click -35 72.5
 ui_expect_log "Added constraint horizontal" "horizontal constraint added"
 ui_step "end the tool (Esc)"             ui_key Escape
 

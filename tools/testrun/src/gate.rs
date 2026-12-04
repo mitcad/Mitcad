@@ -130,7 +130,7 @@ pub fn beside_failed(text: &str) -> bool {
 }
 
 /// The state's second word, a process id, names a process that has ended
-/// (Linux, where /proc tells; elsewhere never).
+/// (on Linux and macOS; elsewhere never).
 fn writer_gone(text: &str) -> bool {
     let Some(pid) = text
         .split_whitespace()
@@ -139,7 +139,28 @@ fn writer_gone(text: &str) -> bool {
     else {
         return false;
     };
-    cfg!(target_os = "linux") && !Path::new(&format!("/proc/{pid}")).exists()
+    process_gone(pid)
+}
+
+/// Whether no process has the id: signal 0 finds none (ESRCH). Every Unix,
+/// not only Linux's /proc: on macOS a killed group's state was otherwise
+/// waited for until the run was stopped (0.80.0's macOS gate).
+#[cfg(unix)]
+fn process_gone(pid: u32) -> bool {
+    let Ok(pid) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    if pid <= 0 {
+        return false;
+    }
+    // SAFETY: signal 0 only asks whether the process exists.
+    let status = unsafe { libc::kill(pid, 0) };
+    status != 0 && std::io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH)
+}
+
+#[cfg(not(unix))]
+fn process_gone(_pid: u32) -> bool {
+    false
 }
 
 /// The state file's answer (`beside_builds`); a file that cannot be read
@@ -286,9 +307,9 @@ mod tests {
         assert!(!beside_failed(&format!("running {me}\n")));
         assert!(!beside_failed("running\n"));
         // Its writer's process has ended while the file says it builds
-        // (Linux only, where /proc tells; `true` is no program on Windows,
-        // mitcad#3145).
-        if cfg!(target_os = "linux") {
+        // (Unix only, where signal 0 tells; `true` is no program on
+        // Windows, mitcad#3145).
+        if cfg!(unix) {
             let mut child = std::process::Command::new("true").spawn().unwrap();
             let gone = child.id();
             child.wait().unwrap();

@@ -32,6 +32,7 @@
 #include "../framework/GlassCard.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/MessageBand.hpp"
+#include "BoardInsert.hpp"
 #include "FileDialogs.hpp"
 #include "LinkWatcher.hpp"
 #include "LinkedFiles.hpp"
@@ -214,6 +215,12 @@ void MainWindow::updateLink(const QString& component) {
                                                     : QStringLiteral("Update Link %1").arg(component))
                            .arg(updated)
                            .arg(lines.join(QStringLiteral(" | ")));
+  // A linked board taken without a layer that could not be built
+  // (mitcad#3161): a warning each; the board's line above says why, and
+  // the status bar shows it.
+  for (const QString& line : linkedBoardLayersLeftOutLines(result)) {
+    qWarning().noquote() << line;
+  }
   showStatus(lines.join(QStringLiteral("; ")), problem ? NoticeLevel::Warning : NoticeLevel::Information);
 }
 

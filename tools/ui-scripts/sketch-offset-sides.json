@@ -1,0 +1,8 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Sketch1 on XY for Sketch Offset's Direction (mitcad#3215): two free points that frame the view's fit (p1, p2) and a line c3 from (-20, 0) to (20, 0) (p4 to p5): its right side is below it."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[-40,-30]},
+  {"cmd":"sketch.add_point","sketch":"F1","at":[40,30]},
+  {"cmd":"sketch.add_line","sketch":"F1","start":[-20,0],"end":[20,0]}
+]

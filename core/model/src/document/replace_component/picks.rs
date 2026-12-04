@@ -115,11 +115,14 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
             own: LINK,
             ..Places::default()
         }),
-        // A weld's parts in other components (mitcad#2644) too.
-        D::Derive(_) | D::IsoparametricCurve(_) | D::Weld(_) => Links::At(Places {
-            bodies: LINKS,
-            ..Places::default()
-        }),
+        // A weld's parts in other components (mitcad#2644) and a Blend
+        // Curve's edges (mitcad#3118) too.
+        D::Derive(_) | D::IsoparametricCurve(_) | D::Weld(_) | D::BlendCurve(_) => {
+            Links::At(Places {
+                bodies: LINKS,
+                ..Places::default()
+            })
+        }
         D::ConstructionPlane(_) | D::ConstructionAxis(_) | D::ConstructionPoint(_) | D::Flex(_) => {
             Links::At(Places {
                 bodies: LINKS,
@@ -282,7 +285,19 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::Midsurface(_)
         | D::TablePattern(_)
         | D::SplitForBed(_)
-        | D::KerfCuts(_) => Links::None,
+        | D::KerfCuts(_)
+        | D::SheetContourRoll(_)
+        | D::SheetExtend(_)
+        | D::SheetPunch(_)
+        | D::SheetContourFlange(_)
+        | D::SheetCornerSeam(_)
+        | D::SheetRip(_)
+        | D::KeepPieces(_) => Links::None,
+        // Each source's own link, as a 3D sketch's (mitcad#3200).
+        D::ReferenceFaces(_) | D::ReferenceEdges(_) => Links::At(Places {
+            own: LINK,
+            ..Places::default()
+        }),
     }
 }
 

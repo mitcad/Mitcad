@@ -62,7 +62,7 @@ impl SketchEdit<'_> {
                 && a == b
             {
                 c.kind = ConstraintKind::Coincident {
-                    point: a,
+                    point: Ref::Point(a),
                     entity: Ref::Curve(axis),
                 };
             }
@@ -103,12 +103,9 @@ impl SketchEdit<'_> {
         // Two points coincident say the same either way round.
         let normal = |kind: &ConstraintKind| match *kind {
             ConstraintKind::Coincident {
-                point: p,
+                point: Ref::Point(p),
                 entity: Ref::Point(q),
-            } if q < p => ConstraintKind::Coincident {
-                point: q,
-                entity: Ref::Point(p),
-            },
+            } if q < p => ConstraintKind::coincident(q, Ref::Point(p)),
             ref other => other.clone(),
         };
         let mut seen: Vec<ConstraintKind> = Vec::new();
@@ -124,7 +121,7 @@ impl SketchEdit<'_> {
             if !on_point(&refs) {
                 continue;
             }
-            let own = matches!(c.kind, ConstraintKind::Coincident { point: p, entity: Ref::Curve(on) }
+            let own = matches!(c.kind, ConstraintKind::Coincident { point: Ref::Point(p), entity: Ref::Curve(on) }
                 if index.get(on).is_some_and(|e| e.kind.points().contains(&p)));
             let kind = normal(&c.kind);
             if twice(&refs) || own || seen.contains(&kind) {
@@ -216,7 +213,7 @@ impl SketchEdit<'_> {
     /// lower id.
     pub fn coincident_merge(&self, kind: &ConstraintKind) -> Option<(EntityUid, EntityUid)> {
         let ConstraintKind::Coincident {
-            point: a,
+            point: Ref::Point(a),
             entity: Ref::Point(b),
         } = *kind
         else {

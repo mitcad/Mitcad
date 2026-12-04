@@ -51,3 +51,8 @@ mod hidden_items_tests;
 mod asme_leader_tests;
 // Cosmetic weld beads on drawing views (mitcad#2745).
 mod weld_bead_tests;
+// The pick list of a press held still on a view (mitcad#3190).
+mod pick_list_tests;
+// Diameter, radius and angle picks on edges and faces stored as splines
+// (mitcad#3178: a folded sheet's).
+mod sheet_pick_tests;

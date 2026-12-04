@@ -463,7 +463,8 @@ int drawingSheetViewTests() {
     CHECK(sheet.markWidth(bare, true) == DrawingSheetView::kPickMarkWidth);
     // On the screen, the pixel whose centre lies midway between the drawn
     // line's edge and the mark's (1 pixel from each): the paper without
-    // the mark, the hover's blue or the pick's orange with it; the line
+    // the mark, the hover's magenta (mitcad#3270: red and blue well over
+    // green) or the pick's orange with it; the line
     // itself still dark under the mark.
     const QPointF centre = sheet.toWidget(middle);
     const QPoint beside(static_cast<int>(std::floor(centre.x())),
@@ -476,7 +477,7 @@ int drawingSheetViewTests() {
     markedItems.append(marked);
     sheet.setHoverMarks(markedItems);
     const QColor hoveredBeside = colourAt(beside);
-    CHECK(hoveredBeside.blue() > hoveredBeside.red() + 40);
+    CHECK(std::min(hoveredBeside.red(), hoveredBeside.blue()) > hoveredBeside.green() + 40);
     CHECK(qGray(colourAt(onLine).rgb()) < 128);
     sheet.setHoverMarks(QJsonArray());
     sheet.setPickMarks(markedItems);

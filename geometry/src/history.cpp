@@ -635,6 +635,38 @@ ShapePtr FaceNamer::shape() const {
   return shape;
 }
 
+ShapePtr FaceNamer::shape(Shape::DerivedNames derived) const {
+  auto shape = std::make_shared<Shape>(m_result, named_faces(), std::move(derived));
+  shape->set_open_edge_names(m_openEdges);
+  shape->set_unified(m_unified);
+  if (m_valid) {
+    shape->set_checked_valid(true);
+  }
+  return shape;
+}
+
+bool FaceNamer::same_face_names(const Shape& input) const {
+  ShapeMap faces;
+  TopExp::MapShapes(m_result, TopAbs_FACE, faces);
+  if (faces.Extent() != input.face_count()) {
+    return false;
+  }
+  for (int i = 0; i < faces.Extent(); ++i) {
+    const int index = m_faces.FindIndex(faces(i + 1));
+    NameList names;
+    if (index > 0) {
+      names = m_names[static_cast<std::size_t>(index - 1)];
+    }
+    std::sort(names.begin(), names.end());
+    NameList own = input.face_names(i);
+    std::sort(own.begin(), own.end());
+    if (names != own) {
+      return false;
+    }
+  }
+  return true;
+}
+
 ShapePtr FaceNamer::shape_with_face_names() const {
   // Derived names of the right counts, all empty: the shape takes them in
   // place of working its edges' and vertices' names out.

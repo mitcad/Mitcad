@@ -126,8 +126,18 @@ void MainWindow::editBoardOptions(const QString& component, const QString& name)
   qInfo().noquote() << QStringLiteral("Board Options of %1: %2, %3 line(s)")
                            .arg(name, changed ? QStringLiteral("read again") : QStringLiteral("unchanged"))
                            .arg(lines.size());
-  showHint(changed ? tr("Read %1 again with the new options.").arg(name)
-                   : tr("%1 is read with these options already.").arg(name));
+  // The copper or silkscreen layers that could not be built (mitcad#3161),
+  // as Insert Board says them.
+  for (const QString& line : linkedBoardLayersLeftOutLines(result, name)) {
+    qWarning().noquote() << line;
+  }
+  QString hint = changed ? tr("Read %1 again with the new options.").arg(name)
+                         : tr("%1 is read with these options already.").arg(name);
+  const QString layers = boardLayersLeftOutText(result.value(QStringLiteral("layers_left_out")).toArray());
+  if (!layers.isEmpty()) {
+    hint += QLatin1Char(' ') + layers;
+  }
+  showHint(hint);
 }
 
 } // namespace mitcad

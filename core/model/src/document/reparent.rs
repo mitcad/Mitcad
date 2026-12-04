@@ -360,6 +360,11 @@ impl Rewrite<'_> {
                 for (_, link) in c.links_mut() {
                     changed |= self.link(link)?;
                 }
+                // Its cut scope across components (mitcad#3176), as an
+                // extrusion's.
+                if let Some(scope) = &mut c.cut_scope {
+                    changed |= self.scope(scope)?;
+                }
             }
             FeatureDef::Sweep(s) => {
                 for link in s.body_links.values_mut() {
@@ -370,6 +375,12 @@ impl Rewrite<'_> {
             // (mitcad#2554).
             FeatureDef::IsoparametricCurve(i) => {
                 for link in i.links.values_mut() {
+                    changed |= self.link(link)?;
+                }
+            }
+            // A Blend Curve from another component's edge (mitcad#3118).
+            FeatureDef::BlendCurve(b) => {
+                for link in b.links.values_mut() {
                     changed |= self.link(link)?;
                 }
             }

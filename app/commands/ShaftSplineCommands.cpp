@@ -159,10 +159,12 @@ CommandDef shaftSplineCommand(const CommandContext& context) {
           .withAccepts([](const SelectionItem& item) { return item.geometry == QStringLiteral("cylinder"); })
           .withoutMeshes()
           .withPlaces()
-          .withOnPick(facePicked, false),
+          .withOnPick(facePicked, false)
+          .withOnPickPreselected(), // a face selected before gives the teeth too (mitcad#3168)
       selectionInput(QStringLiteral("mate"), QObject::tr("Mate With"), SelectKind::Face, 0, 1)
           .withTooltip(QObject::tr("A face of a shaft's spline, in this component or another, whose sizes the bore's spline takes"))
-          .withoutMeshes(),
+          .withoutMeshes()
+          .withActiveAfterPreselection(), // after a face selected before (mitcad#3168)
       choiceInput(QStringLiteral("standard"), QObject::tr("Standard"), kStandards, kIso4156).withVisible(unmated),
       // The sizes are numbers, not words: options the panel shows as they
       // are, without a translation (withChoices).

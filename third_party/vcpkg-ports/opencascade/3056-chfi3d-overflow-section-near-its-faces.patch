@@ -1,0 +1,100 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: the edge overflow's search for a start (StartSolOverflow) takes
+no section on unbounded surfaces whose contact lies farther from the body
+than the body is large and the ball is wide (mitcad#3056).
+
+The case: a fin 0.54 mm wide and 20 high on a nut's rim (a lens between the
+nut's cylinder of radius 25 and a cylinder of radius 5.185 bulging out of
+it), its top edge along the outer side rounded with 2. The ball is wider
+than the fin's top, so the search goes on from the top across its inner
+edge, down the fin's inner side and across a thread groove's face behind
+it, onto the inner wall of the thread's next turn, a cylinder of radius
+23.955 whose axis lies 9e-8 rad off the fin's (an exact sweep's turn). In
+the plane of the section that wall and the fin's outer side are two lines
+along the axis direction about as far apart as the ball is wide, and a
+ball touches both only where the tilt makes them exactly a ball apart: the
+section on the unbounded surfaces was solved 3.3e7 mm up on a body 80 mm
+across, both contacts outside their faces, and the search went on from
+there, the outer side
+across its bottom edge onto the fin's foot 20 mm down. The start it set up
+then rolled on that foot and the fin's top edge, and every walk from it
+failed ("PerformSurf : Failed processing!", the fillet's failure a walk on
+an edge). Where that wall is a B-spline (the design file's stored body,
+within 8.3 um of the other) the section found no solution, and
+the search's own rule for a face it cannot touch made the inner side roll
+on the top's inner edge, the outer side touching the fin's outer face: the
+rounding builds.
+
+Now a section on the unbounded surfaces whose contact on either side lies
+outside the body's bounding box enlarged by its own diagonal and the
+ball's diameter counts as none: the search goes on as for a face the ball
+cannot touch, and on the exact wall the fin's top edge rounds as on the
+B-spline one (+4 faces, 0.8 mm3 taken away on either body). Nearer
+sections are taken as before, however far from the faces they touch: a
+plate 2 thick whose vertical edge is rounded with 5 over narrow sides
+touches their planes 12 mm beyond them (geometry.suite.fillet_overflow's
+round corner), and the search goes on from there across the faces' edges.
+(A first form that refused a contact farther from its own face than the
+ball is wide broke that plate and a wave band's rounding of 8.7.)
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3056.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index cd150af4..48c01bd4 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -23,6 +23,8 @@
+ #include <utility>
+ #include <vector>
+ #include <BRepAdaptor_Curve2d.hxx>
++#include <BRepBndLib.hxx>
++#include <Bnd_Box.hxx>
+ #include <Adaptor2d_Curve2d.hxx>
+ #include <Approx_CurveOnSurface.hxx>
+ #include <Geom_BSplineCurve.hxx>
+@@ -2346,6 +2348,9 @@ int ChFi3d_Builder::StartSolOverflow(const occ::handle<ChFiDS_Stripe>&      Stri
+     double                           W1 = 0., W2 = 0., w = 0.;
+     gp_Pnt2d                         P1, P2;
+   } aLast;
++  // The body's bounding box, taken at the first section on the faces'
++  // unbounded surfaces (mitcad#3056).
++  Bnd_Box aBodyBox;
+   // The samples along the spine; where none of them finds a start, the
+   // spine four times as finely between them (a start may be found only
+   // along a stretch shorter than their spacing).
+@@ -2612,6 +2617,30 @@ int ChFi3d_Builder::StartSolOverflow(const occ::handle<ChFiDS_Stripe>&      Stri
+       const bool solved =
+         PerformFirstSection(Spine, HGuide, Choix, S[0], S[1], I1, I2, w, Sol, pos[0], pos[1])
+         || (!bounded && pos[0] != TopAbs_UNKNOWN && pos[1] != TopAbs_UNKNOWN);
++      // (On the surfaces unbounded, a section whose contact lies farther
++      // from the body than the body is large (its bounding box's diagonal)
++      // and the ball is wide is none: two cylinders of nearly parallel
++      // axes, about as far apart in the section's plane as the ball is
++      // wide, touch it only where their tilt brings them exactly a ball
++      // apart, far along their axes: a bump's side and the inner wall of a
++      // thread's turn beyond it, a section 3.3e7 mm up on a body 80 across,
++      // mitcad#3056. Nearer sections are taken as before, however far from
++      // the faces they touch (a plate's rounding of 5 over its narrow sides
++      // touches their planes 12 beyond them): the search goes on from them
++      // across the faces' edges.)
++      if (solved && !bounded)
++      {
++        if (aBodyBox.IsVoid())
++        {
++          BRepBndLib::Add(myShape, aBodyBox);
++        }
++        Bnd_Box aBox = aBodyBox;
++        aBox.Enlarge(2. * radius + std::sqrt(aBodyBox.SquareExtent()) + tolapp3d);
++        if (aBox.IsOut(S[0]->Value(Sol(1), Sol(2))) || aBox.IsOut(S[1]->Value(Sol(3), Sol(4))))
++        {
++          return false;
++        }
++      }
+       return solved
+              && tangentCircle(*S[0], Sol(1), Sol(2), *S[1], Sol(3), Sol(4), 10. * tolapp3d, C, R);
+     };

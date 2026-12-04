@@ -1687,6 +1687,7 @@ fn relink(
         FeatureDef::Revolve(r) => rekey(&mut r.object_links),
         FeatureDef::Sweep(s) => rekey(&mut s.body_links),
         FeatureDef::IsoparametricCurve(i) => rekey(&mut i.links),
+        FeatureDef::BlendCurve(b) => rekey(&mut b.links),
         FeatureDef::SplitBody(s) => rekey(&mut s.tool_links),
         FeatureDef::Derive(d) => rekey(&mut d.links),
         FeatureDef::Combine(c) => {
@@ -1803,6 +1804,7 @@ fn take_outside_bodies(
         }
         FeatureDef::Sweep(sweep) => take_links(&mut sweep.body_links, outside, &mut bodies),
         FeatureDef::IsoparametricCurve(iso) => take_links(&mut iso.links, outside, &mut bodies),
+        FeatureDef::BlendCurve(blend) => take_links(&mut blend.links, outside, &mut bodies),
         FeatureDef::SplitBody(split) => take_links(&mut split.tool_links, outside, &mut bodies),
         FeatureDef::Derive(derive) => take_links(&mut derive.links, outside, &mut bodies),
         FeatureDef::Combine(combine) => {

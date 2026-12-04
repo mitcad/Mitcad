@@ -424,6 +424,9 @@ impl Converter<'_> {
                     wrap: None,
                     profile_face: None,
                     direction: None,
+                    sheet_walls: None,
+                    profile_offset: None,
+                    profile_curves: Vec::new(),
                 })
             }
             FileFeature::Fillet {

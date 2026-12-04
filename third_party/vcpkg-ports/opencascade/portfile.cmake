@@ -414,6 +414,14 @@ vcpkg_from_github(
         2979-bop-crossings-near-the-closing-vertex-of-a-closed-edge.patch
         3037-boolean-near-seams-and-tangency.patch
         2993-chfi3d-guide-straight-past-an-end-span-on-the-spines-extension.patch
+        3115-seam-crossed-by-a-feature-taken-away-merge-and-draft.patch
+        3163-chfi3d-corner-of-two-chamfers-across-tangent-edges.patch
+        3165-chfi3d-end-cut-across-a-seam-running-a-period-up.patch
+        3056-chfi3d-overflow-section-near-its-faces.patch
+        3304-chfi3d-end-cut-and-corner-across-a-stripe-split-at-a-seam.patch
+        3305-chfi3d-under-anothers-ball-only-inside-its-other-contact.patch
+        3172-blend-walk-end-on-a-seam-and-offset-cap-split-by-a-notch.patch
+        3171-intcurvesurface-quadric-roots-next-to-an-end.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

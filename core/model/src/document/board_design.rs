@@ -11,19 +11,31 @@
 //!   thin bodies on its faces after it, the holes taken out of their
 //!   outlines (each outline swept and the sweeps united, checked by a
 //!   point inside each; mitcad#3006), their texts' letters laid out from
-//!   the kernel's fonts (mitcad#2847).
+//!   the kernel's fonts (mitcad#2847), or from a font the board file
+//!   embeds (mitcad#3192). With the silkscreen come the artwork drawn on
+//!   the solder mask of each side (logos, texts: openings in the mask), a
+//!   thin body of its own on the board's face (mitcad#3192).
 //! - Each footprint that is a part of the board's bill of materials is a
-//!   component named by its reference, placed where the footprint is: on
+//!   component named by its reference (one that is only artwork of the
+//!   board, with no pads, model or courtyard, is not: its artwork is the
+//!   board's; mitcad#3192), placed where the footprint is: on
 //!   the top at the board's top face, on the bottom turned over about the
 //!   x axis at its bottom face, turned by the footprint's rotation. Its
 //!   bodies are its 3D models read from their files, placed by their
 //!   offsets, rotations and scales; a footprint without a model that can
-//!   be read has a box of its courtyard ([`BOX_HEIGHT`] high), and a line
-//!   says why. The models' colours in their files are the bodies' and
-//!   faces' appearances in the design, as a STEP import makes them
-//!   (mitcad#3007, `Builder::model_colors`), which the link brings in. Its
-//!   reference, value, footprint and properties are the
-//!   component's properties (set `Board`, source `pcb`), and the parts
+//!   be read has a stand-in ([`BOX_HEIGHT`] high) of the first of its
+//!   outlines that makes a valid solid, its courtyard, its fabrication
+//!   outline, its silkscreen outline or its pads' extent, and a line says
+//!   why (mitcad#3193). With the stand-ins off ([`BoardLink::stand_ins`])
+//!   such a footprint does not come in. With [`BoardLink::bom_excluded`]
+//!   the footprints left out of the bill of materials (not those only of
+//!   the board) come in too when their models can be read, their BOM
+//!   Structure Reference so that no quantity counts them; without a model
+//!   that can be read they stay out. The models' colours in their files
+//!   are the bodies' and faces' appearances in the design, as a STEP
+//!   import makes them (mitcad#3007, `Builder::model_colors`), which the
+//!   link brings in. Its reference, value, footprint and properties are
+//!   the component's properties (set `Board`, source `pcb`), and the parts
 //!   list's Description and Part number (set `Identity`).
 
 use std::collections::BTreeMap;
@@ -39,13 +51,15 @@ use crate::features::{BaseBody, BaseDef, Brep, FeatureDef, ValueInput};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::kernel::{BooleanOp, ExtrudeSpec, FontRequest, Kernel};
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry, SketchFrame};
-use crate::properties::{BaseType, Property, PropertyOwner, PropertyValue, Source};
+use crate::properties::{
+    BOM_SET, BOM_STRUCTURE_KEY, BaseType, Property, PropertyOwner, PropertyValue, Source,
+};
 use crate::topo::{FaceName, RoleKey};
 use crate::transform::Transform;
 use crate::{EntityUid, RegionKey, SegmentKey};
 use mitcad_pcb::{
-    Area, Board, BoardText, Footprint, GlyphOutline, HoleChoice, Loop, ModelFile, ModelSearch,
-    PathVariables, Seg, TextGlyphs,
+    Area, Board, BoardText, Footprint, GlyphOutline, HoleChoice, Knockout, Loop, ModelFile,
+    ModelSearch, OutlineSource, PathVariables, Seg, TextGlyphs,
 };
 
 /// The height of the box that stands for a footprint without a model (mm).
@@ -56,6 +70,16 @@ pub(crate) const COPPER_THICKNESS: f64 = 0.035;
 
 /// The thickness of the silkscreen bodies (mm), above the copper.
 pub(crate) const SILKSCREEN_THICKNESS: f64 = 0.01;
+
+/// The thickness of the solder mask artwork's bodies (mm, mitcad#3192):
+/// on the copper, as the silkscreen, but thinner, so that silkscreen
+/// printed over the artwork shows.
+pub(crate) const MASK_THICKNESS: f64 = 0.005;
+
+/// The look of the solder mask artwork (mitcad#3192): openings in the mask
+/// show the plated copper, unlike the board's green, the silkscreen's
+/// white and the copper's own look.
+pub(crate) const MASK_LOOK: &str = "gold_polished";
 
 /// The set of the footprints' properties on their components.
 pub(crate) const BOARD_SET: &str = "Board";
@@ -70,18 +94,21 @@ pub(crate) struct BoardDesign {
     pub boxes: usize,
     /// What did not come in as the file has it, one line each.
     pub messages: Vec<String>,
-    /// The copper and silkscreen layers asked for that could not be built
-    /// and are left out (mitcad#3009): [`BoardLayer::key`]s.
+    /// The copper, silkscreen and solder mask layers asked for that could
+    /// not be built and are left out (mitcad#3009): [`BoardLayer::key`]s.
     pub layers_left_out: Vec<&'static str>,
 }
 
-/// An outer copper or silkscreen layer of a side, built as a thin body.
+/// An outer copper or silkscreen layer of a side, or its solder mask's
+/// artwork (mitcad#3192), built as a thin body.
 #[derive(Clone, Copy)]
 enum BoardLayer {
     CopperTop,
     CopperBottom,
     SilkscreenTop,
     SilkscreenBottom,
+    MaskTop,
+    MaskBottom,
 }
 
 impl BoardLayer {
@@ -92,6 +119,8 @@ impl BoardLayer {
             Self::CopperBottom => "copper_bottom",
             Self::SilkscreenTop => "silkscreen_top",
             Self::SilkscreenBottom => "silkscreen_bottom",
+            Self::MaskTop => "mask_top",
+            Self::MaskBottom => "mask_bottom",
         }
     }
 
@@ -102,6 +131,8 @@ impl BoardLayer {
             Self::CopperBottom => "Copper bottom",
             Self::SilkscreenTop => "Silkscreen top",
             Self::SilkscreenBottom => "Silkscreen bottom",
+            Self::MaskTop => "Mask openings top",
+            Self::MaskBottom => "Mask openings bottom",
         }
     }
 
@@ -121,6 +152,14 @@ impl BoardLayer {
             ),
             Self::SilkscreenBottom => format!(
                 "the silkscreen of the board's bottom could not be built, so it is left out: {why}"
+            ),
+            Self::MaskTop => format!(
+                "the artwork on the solder mask of the board's top could not be built, so it is \
+                 left out: {why}"
+            ),
+            Self::MaskBottom => format!(
+                "the artwork on the solder mask of the board's bottom could not be built, so it \
+                 is left out: {why}"
             ),
         }
     }
@@ -144,6 +183,16 @@ impl BoardLayer {
             Self::SilkscreenBottom => format!(
                 "the silkscreen of the board's bottom is missing {lost} of its {total} outlines \
                  (pads, tracks and drawn shapes): the geometry kernel could not build them"
+            ),
+            Self::MaskTop => format!(
+                "the artwork on the solder mask of the board's top is missing {lost} of its \
+                 {total} outlines (drawn shapes and texts): the geometry kernel could not build \
+                 them"
+            ),
+            Self::MaskBottom => format!(
+                "the artwork on the solder mask of the board's bottom is missing {lost} of its \
+                 {total} outlines (drawn shapes and texts): the geometry kernel could not build \
+                 them"
             ),
         }
     }
@@ -185,15 +234,31 @@ pub fn board_model_folders() -> BTreeMap<String, String> {
         .clone()
 }
 
-/// The model files a board's footprints use that the import reads, as
-/// found from the board's folder `dir` with `reach`'s variables (for the
-/// link's digest: the same paths the design reads, mitcad#3110).
-pub(crate) fn board_models(board: &Board, dir: &Path, reach: &ModelReach<'_>) -> Vec<PathBuf> {
+/// Whether a footprint comes into the board's design read with `options`:
+/// a part of its bill of materials, or one left out of it when those are
+/// asked for (mitcad#3193; it then comes in only with its model). A
+/// footprint only of the board never does, nor one that is only artwork
+/// (a logo on the solder mask, mitcad#3192), whose artwork is the board's.
+pub(crate) fn brought_in(f: &Footprint, options: &BoardLink) -> bool {
+    !f.is_artwork() && (f.is_part() || (options.bom_excluded && f.is_bom_excluded()))
+}
+
+/// The model files a board's footprints use that the import reads with
+/// `options`, as found from the board's folder `dir` with `reach`'s
+/// variables (for the link's digest: the same paths the design reads,
+/// mitcad#3110; those of the parts left out of the bill of materials when
+/// they come in, mitcad#3193).
+pub(crate) fn board_models(
+    board: &Board,
+    dir: &Path,
+    reach: &ModelReach<'_>,
+    options: &BoardLink,
+) -> Vec<PathBuf> {
     let variables = reach.variables();
     let exists = |p: &Path| p.is_file();
     let search = reach.search(&variables, &exists);
     let mut out = Vec::new();
-    for f in board.footprints.iter().filter(|f| f.is_part()) {
+    for f in board.footprints.iter().filter(|f| brought_in(f, options)) {
         for m in f.models.iter().filter(|m| !m.hidden) {
             if let ModelFile::Found(p) = mitcad_pcb::find_model_in(&m.path, dir, &search)
                 && !out.contains(&p)
@@ -276,7 +341,12 @@ pub(crate) fn board_design<K: Kernel>(
     options: &BoardLink,
     reach: ModelReach<'_>,
 ) -> Result<BoardDesign, String> {
-    let board = mitcad_pcb::parse_board(text)?;
+    // The texts' variables the board's project file gives (mitcad#3141).
+    let (project, project_unread) = match project_variables(file) {
+        Ok(vars) => (vars, false),
+        Err(()) => (Vec::new(), true),
+    };
+    let board = mitcad_pcb::parse_board_with(text, &project)?;
     let dir = file.parent().unwrap_or(Path::new("."));
     let (areas, open) = mitcad_pcb::outline_areas(&board);
     if areas.is_empty() {
@@ -295,6 +365,13 @@ pub(crate) fn board_design<K: Kernel>(
         b.messages.push(format!(
             "curves of the board's outline that close no loop are left out: {open}"
         ));
+    }
+    if project_unread {
+        b.messages.push(
+            "the board's project file cannot be read, so the text variables it gives are not \
+             put in"
+                .to_owned(),
+        );
     }
     let root = ComponentUid::ROOT;
     // The board.
@@ -355,20 +432,23 @@ pub(crate) fn board_design<K: Kernel>(
     // the board, its holes and its parts kept (mitcad#3009).
     let t = board.thickness;
     let mut layers_left_out = Vec::new();
-    let mut fonts = Fonts::default();
+    let mut fonts = Fonts::of_board(&board);
     if options.copper {
         for (top, layer) in [
             (true, BoardLayer::CopperTop),
             (false, BoardLayer::CopperBottom),
         ] {
+            let name = if top { "F.Cu" } else { "B.Cu" };
             let mut areas = mitcad_pcb::copper(&board, top);
-            areas.extend(fonts.layer_texts(kernel, &board, if top { "F.Cu" } else { "B.Cu" }));
+            areas.extend(fonts.layer_texts(kernel, &board, name));
+            let knockouts = fonts.layer_knockouts(kernel, &board, name);
             let z = if top {
                 [t, t + COPPER_THICKNESS]
             } else {
                 [-COPPER_THICKNESS, 0.0]
             };
-            if let Err(why) = b.thin_body(kernel, areas, &holes, z, layer, "copper") {
+            let parts = layer_parts(areas, knockouts, &holes);
+            if let Err(why) = b.thin_body(kernel, parts, z, layer, "copper") {
                 b.messages.push(layer.left_out(&why));
                 layers_left_out.push(layer.key());
             }
@@ -379,12 +459,10 @@ pub(crate) fn board_design<K: Kernel>(
             (true, BoardLayer::SilkscreenTop),
             (false, BoardLayer::SilkscreenBottom),
         ] {
+            let name = if top { "F.SilkS" } else { "B.SilkS" };
             let mut areas = mitcad_pcb::silkscreen(&board, top);
-            areas.extend(fonts.layer_texts(
-                kernel,
-                &board,
-                if top { "F.SilkS" } else { "B.SilkS" },
-            ));
+            areas.extend(fonts.layer_texts(kernel, &board, name));
+            let knockouts = fonts.layer_knockouts(kernel, &board, name);
             let z = if top {
                 [
                     t + COPPER_THICKNESS,
@@ -393,7 +471,28 @@ pub(crate) fn board_design<K: Kernel>(
             } else {
                 [-COPPER_THICKNESS - SILKSCREEN_THICKNESS, -COPPER_THICKNESS]
             };
-            if let Err(why) = b.thin_body(kernel, areas, &holes, z, layer, "paint_white") {
+            let parts = layer_parts(areas, knockouts, &holes);
+            if let Err(why) = b.thin_body(kernel, parts, z, layer, "paint_white") {
+                b.messages.push(layer.left_out(&why));
+                layers_left_out.push(layer.key());
+            }
+        }
+        // The artwork drawn on each side's solder mask (logos, texts), which
+        // are openings in the mask: on the copper, under the silkscreen's
+        // face, in a look of their own (mitcad#3192). None when the side
+        // has none.
+        for (top, layer) in [(true, BoardLayer::MaskTop), (false, BoardLayer::MaskBottom)] {
+            let name = if top { "F.Mask" } else { "B.Mask" };
+            let mut areas = mitcad_pcb::mask(&board, top);
+            areas.extend(fonts.layer_texts(kernel, &board, name));
+            let knockouts = fonts.layer_knockouts(kernel, &board, name);
+            let z = if top {
+                [t + COPPER_THICKNESS, t + COPPER_THICKNESS + MASK_THICKNESS]
+            } else {
+                [-COPPER_THICKNESS - MASK_THICKNESS, -COPPER_THICKNESS]
+            };
+            let parts = layer_parts(areas, knockouts, &holes);
+            if let Err(why) = b.thin_body(kernel, parts, z, layer, MASK_LOOK) {
                 b.messages.push(layer.left_out(&why));
                 layers_left_out.push(layer.key());
             }
@@ -412,14 +511,21 @@ pub(crate) fn board_design<K: Kernel>(
     let mut names: Vec<String> = Vec::new();
     let mut parts = 0;
     let mut boxes = 0;
-    for f in board.footprints.iter().filter(|f| f.is_part()) {
-        parts += 1;
-        let name = unique_name(f, &mut names);
-        let component = b.state.assembly.create(Some(&name), None);
-        b.state
-            .assembly
-            .place(component, root, placement(f, board.thickness));
-        b.properties(component, f);
+    // The parts of the bill of materials first, in the file's order, then
+    // those left out of it when they come in (mitcad#3193): each takes the
+    // same component uid whatever the options, the parts the uids they
+    // had before those options were asked for. A footprint that is only
+    // artwork (a logo on the solder mask) is drawn with the board's layers
+    // and makes no component (mitcad#3192).
+    let footprints = board.footprints.iter().filter(|f| f.is_component()).chain(
+        board
+            .footprints
+            .iter()
+            .filter(|f| options.bom_excluded && f.is_bom_excluded() && !f.is_artwork()),
+    );
+    for f in footprints {
+        // Its models read first: whether it comes in at all depends on
+        // them (mitcad#3193).
         let mut bodies = Vec::new();
         // Each body's colours in its file (its own and its faces'), and
         // its shape as placed, by the bodies' order.
@@ -496,6 +602,41 @@ pub(crate) fn board_design<K: Kernel>(
                 }
             }
         }
+        let why = why.unwrap_or("it has no 3D model");
+        if bodies.is_empty() {
+            // A part left out of the bill of materials comes in only with
+            // its model, and without stand-ins nothing stands for a part
+            // without one (mitcad#3193).
+            // Its component's and occurrence's uids stay taken
+            // ([`Builder::reserve_uids`]).
+            let shown = base_name(f);
+            if !f.is_part() {
+                b.messages.push(format!(
+                    "{shown}: {why}, so this part left out of the bill of materials does not come \
+                     in"
+                ));
+                b.reserve_uids();
+                continue;
+            }
+            if !options.stand_ins {
+                b.messages.push(format!(
+                    "{shown}: {why}, and stand-ins are off, so it does not come in"
+                ));
+                b.reserve_uids();
+                continue;
+            }
+        }
+        parts += 1;
+        let name = unique_name(f, &mut names);
+        let component = b.state.assembly.create(Some(&name), None);
+        b.state
+            .assembly
+            .place(component, root, placement(f, board.thickness));
+        b.properties(component, f);
+        if !f.is_part() {
+            // Not counted in the bill of materials' quantities.
+            b.bom_reference(component);
+        }
         if !bodies.is_empty() {
             let feature = b.add_def(
                 &FeatureDef::Base(BaseDef::new(bodies)),
@@ -505,17 +646,27 @@ pub(crate) fn board_design<K: Kernel>(
             b.model_colors(kernel, feature, &name, &colors);
             continue;
         }
-        let why = why.unwrap_or("it has no 3D model");
-        match f.footprint_box() {
-            Some(extent) => {
+        match b.stand_in(kernel, component, &name, f)? {
+            Some(source) => {
                 boxes += 1;
-                b.footprint_box(component, &name, extent)?;
-                b.messages.push(format!(
-                    "{name}: {why}, so a box of its courtyard stands for it"
-                ));
+                b.messages.push(match source {
+                    OutlineSource::Courtyard => {
+                        format!("{name}: {why}, so a box of its courtyard stands for it")
+                    }
+                    OutlineSource::Fabrication => {
+                        format!("{name}: {why}, so a box of its fabrication outline stands for it")
+                    }
+                    OutlineSource::Silkscreen => {
+                        format!("{name}: {why}, so a box of its silkscreen outline stands for it")
+                    }
+                    OutlineSource::Pads => {
+                        format!("{name}: {why}, so a box of its pads' extent stands for it")
+                    }
+                });
             }
             None => b.messages.push(format!(
-                "{name}: {why}, and it has no courtyard or pads to make a box of, so it has no body"
+                "{name}: {why}, and it has no courtyard, fabrication or silkscreen outline or pads \
+                 to make a box of, so it has no body"
             )),
         }
     }
@@ -529,19 +680,24 @@ pub(crate) fn board_design<K: Kernel>(
     })
 }
 
-/// A component's name: the footprint's reference, else its footprint's
-/// name; made unique among `names`.
-fn unique_name(f: &Footprint, names: &mut Vec<String>) -> String {
+/// A footprint's name: its reference, else its footprint's name.
+fn base_name(f: &Footprint) -> String {
     let base = if f.reference.trim().is_empty() || f.reference.contains('?') {
         f.name().to_owned()
     } else {
         f.reference.trim().to_owned()
     };
-    let base = if base.is_empty() {
+    if base.is_empty() {
         "Footprint".to_owned()
     } else {
         base
-    };
+    }
+}
+
+/// A component's name: the footprint's ([`base_name`]), made unique among
+/// `names`.
+fn unique_name(f: &Footprint, names: &mut Vec<String>) -> String {
+    let base = base_name(f);
     let mut name = base.clone();
     let mut n = 2;
     while names.iter().any(|x| x.eq_ignore_ascii_case(&name)) {
@@ -593,14 +749,53 @@ pub(crate) fn model_transform(m: &mitcad_pcb::Model3d) -> Transform {
         .after(&scale)
 }
 
+/// A side's outlines and knockout texts with the holes taken out, for its
+/// thin body (mitcad#3006, mitcad#3141).
+fn layer_parts(
+    areas: Vec<Area>,
+    knockouts: Vec<Knockout>,
+    holes: &[mitcad_pcb::Drill],
+) -> Vec<mitcad_pcb::LayerPart> {
+    let mut parts = mitcad_pcb::layer_parts(areas, holes);
+    parts.extend(mitcad_pcb::knockout_parts(knockouts, holes));
+    parts
+}
+
+/// The text variables of the board's project file beside it
+/// (`<board>.kicad_pro`, its `text_variables`: names and their values;
+/// mitcad#3141): none when there is no such file; Err when it cannot be
+/// read.
+fn project_variables(file: &Path) -> Result<Vec<(String, String)>, ()> {
+    let text = match std::fs::read_to_string(file.with_extension("kicad_pro")) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(_) => return Err(()),
+    };
+    let json: Value = serde_json::from_str(&text).map_err(|_| ())?;
+    Ok(json
+        .get("text_variables")
+        .and_then(Value::as_object)
+        .map(|vars| {
+            vars.iter()
+                .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_owned())))
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
 /// The fonts' outlines of a board's texts (mitcad#2847), asked of the
 /// kernel: the capitals' height once for each font and style; and what
-/// could not be drawn as the file has it.
+/// could not be drawn as the file has it. A font the board file embeds
+/// comes before the computer's of the same name (mitcad#3192).
 #[derive(Default)]
 struct Fonts {
     /// The capitals' height of each font and style (family, bold,
     /// italic); None when the font gives no letters.
     caps: BTreeMap<(String, bool, bool), Option<f64>>,
+    /// The fonts the board file embeds that can be read (mitcad#3192).
+    embedded: Vec<EmbeddedFace>,
+    /// The fonts it embeds that cannot be read: not decoded, or no font.
+    unreadable: usize,
     /// The layers whose texts were laid out.
     layers: Vec<&'static str>,
     /// Texts in a font this computer does not have, drawn in the default
@@ -610,8 +805,82 @@ struct Fonts {
     failed: usize,
 }
 
+/// A font the board file embeds, read (mitcad#3192): its family and style
+/// as its name table gives them, which a text's font names.
+struct EmbeddedFace {
+    family: String,
+    bold: bool,
+    italic: bool,
+    font: crate::sketch::fonts::FontData,
+}
+
 impl Fonts {
-    /// The letters of the board's texts on `layer` as areas.
+    /// The fonts of `board`: those its file embeds read (mitcad#3192), the
+    /// rest asked of the kernel.
+    fn of_board(board: &Board) -> Self {
+        let mut fonts = Self::default();
+        for e in &board.embedded_fonts {
+            let font = e
+                .data
+                .clone()
+                .and_then(|bytes| crate::sketch::fonts::FontData::from_bytes(bytes, 0).ok())
+                .filter(|f| !f.family().is_empty());
+            match font {
+                Some(font) => fonts.embedded.push(EmbeddedFace {
+                    family: font.family(),
+                    bold: font.is_bold(),
+                    italic: font.is_italic(),
+                    font,
+                }),
+                None => fonts.unreadable += 1,
+            }
+        }
+        fonts
+    }
+
+    /// A text's characters in a font the board file embeds, when its font
+    /// is one (mitcad#3192): of the embedded faces of its family, the one
+    /// of its style, else the closest (an upright face slanted for an
+    /// italic text). Its capitals' height is the top of its A (else of its
+    /// H); the layout needs it only for the board program's own font.
+    fn embedded_glyphs(&self, t: &BoardText) -> Option<TextGlyphs> {
+        let face = t.face.as_deref()?;
+        let e = self
+            .embedded
+            .iter()
+            .filter(|e| e.family.eq_ignore_ascii_case(face))
+            .min_by_key(|e| usize::from(e.bold != t.bold) + usize::from(e.italic != t.italic))?;
+        let shaped = e.font.shape(&t.text, t.italic).glyphs;
+        let cap_height = if shaped.cap_height > 0.0 {
+            shaped.cap_height
+        } else {
+            e.font
+                .shape("H", false)
+                .glyphs
+                .glyphs
+                .first()
+                .into_iter()
+                .flat_map(|g| g.contours.iter().flatten().flatten())
+                .map(|p| p[1])
+                .reduce(f64::max)
+                .unwrap_or(0.0)
+        };
+        Some(TextGlyphs {
+            cap_height,
+            glyphs: shaped
+                .glyphs
+                .into_iter()
+                .map(|g| GlyphOutline {
+                    advance: g.advance,
+                    contours: g.contours,
+                })
+                .collect(),
+        })
+    }
+
+    /// The letters of the board's texts and text boxes on `layer` as areas,
+    /// with the text boxes' borders (mitcad#3141); its knockout texts are
+    /// [`Fonts::layer_knockouts`].
     fn layer_texts<K: Kernel>(
         &mut self,
         kernel: &K,
@@ -620,9 +889,43 @@ impl Fonts {
     ) -> Vec<Area> {
         self.layers.push(layer);
         let mut out = Vec::new();
-        for t in board.texts.iter().filter(|t| t.layer == layer) {
+        for t in board
+            .texts
+            .iter()
+            .filter(|t| t.layer == layer && !t.knockout)
+        {
             match self.glyphs(kernel, t) {
                 Some(glyphs) => out.extend(mitcad_pcb::text_areas(t, &glyphs)),
+                None => self.failed += 1,
+            }
+        }
+        for b in board.text_boxes.iter().filter(|b| b.text.layer == layer) {
+            let glyphs = self.glyphs(kernel, &b.text).unwrap_or_else(|| {
+                // Its border without its letters.
+                self.failed += 1;
+                TextGlyphs::default()
+            });
+            out.extend(mitcad_pcb::text_box_areas(b, &glyphs));
+        }
+        out
+    }
+
+    /// The board's knockout texts on `layer`: each one's box with its
+    /// letters to be cut out of it (mitcad#3141).
+    fn layer_knockouts<K: Kernel>(
+        &mut self,
+        kernel: &K,
+        board: &Board,
+        layer: &str,
+    ) -> Vec<Knockout> {
+        let mut out = Vec::new();
+        for t in board
+            .texts
+            .iter()
+            .filter(|t| t.layer == layer && t.knockout)
+        {
+            match self.glyphs(kernel, t) {
+                Some(glyphs) => out.extend(mitcad_pcb::knockout(t, &glyphs)),
                 None => self.failed += 1,
             }
         }
@@ -630,9 +933,13 @@ impl Fonts {
     }
 
     /// A text's characters in its font (the default one for the board
-    /// program's own font, as the file names none), with the capitals'
+    /// program's own font, as the file names none; a font the board file
+    /// embeds before the computer's, mitcad#3192), with the capitals'
     /// height measured at the top of an H.
     fn glyphs<K: Kernel>(&mut self, kernel: &K, t: &BoardText) -> Option<TextGlyphs> {
+        if let Some(glyphs) = self.embedded_glyphs(t) {
+            return Some(glyphs);
+        }
         let family = t.face.as_deref().unwrap_or("");
         let request = FontRequest {
             family,
@@ -689,6 +996,13 @@ impl Fonts {
     fn messages(&self, board: &Board) -> Vec<String> {
         let on = |layer: &str| self.layers.contains(&layer);
         let mut out = Vec::new();
+        if self.unreadable > 0 {
+            out.push(format!(
+                "fonts embedded in the board file that cannot be read are left out, and their \
+                 texts drawn in the computer's fonts: {}",
+                self.unreadable
+            ));
+        }
         if self.failed > 0 {
             out.push(format!(
                 "texts whose letters cannot be made in their font are left out: {}",
@@ -701,25 +1015,17 @@ impl Fonts {
                 self.substituted
             ));
         }
-        let knockouts = board.knockout_texts.iter().filter(|l| on(l)).count();
-        if knockouts > 0 {
-            out.push(format!(
-                "knockout texts (letters cut out of a filled box) are left out: {knockouts}"
-            ));
-        }
-        let boxes = board.text_boxes.iter().filter(|l| on(l)).count();
-        if boxes > 0 {
-            out.push(format!("text boxes are left out: {boxes}"));
-        }
+        let boxed = board.text_boxes.iter().map(|b| &b.text);
         let unknown = board
             .texts
             .iter()
+            .chain(boxed)
             .filter(|t| on(&t.layer) && t.names_variable())
             .count();
         if unknown > 0 {
             out.push(format!(
-                "texts naming a variable of the board's project, which the board file does not \
-                 hold, are drawn as written: {unknown}"
+                "texts naming a variable that neither the board file nor its project file gives \
+                 are drawn as written: {unknown}"
             ));
         }
         out
@@ -887,19 +1193,20 @@ impl Builder {
     /// Outlines that cannot be built, or that the body misses, are counted
     /// in a line; an error (why) when none can be built or they cannot be
     /// united, and the layer is then left out (mitcad#3009).
+    /// `parts` are the outlines with the holes taken out ([`layer_parts`]);
+    /// a knockout text's box has its letters cut out of its sweep with the
+    /// holes that cross its edge (mitcad#3141).
     fn thin_body<K: Kernel>(
         &mut self,
         kernel: &K,
-        areas: Vec<Area>,
-        holes: &[mitcad_pcb::Drill],
+        parts: Vec<mitcad_pcb::LayerPart>,
         [z0, z1]: [f64; 2],
         layer: BoardLayer,
         appearance: &str,
     ) -> Result<(), String> {
-        if areas.is_empty() {
+        if parts.is_empty() {
             return Ok(());
         }
-        let parts = mitcad_pcb::layer_parts(areas, holes);
         let total = parts.len();
         let mut next = 1u32;
         let sweep = |regions: &[ProfileRegion], start: f64, end: f64| {
@@ -932,13 +1239,15 @@ impl Builder {
                     continue;
                 }
             };
-            if part.cut_by.is_empty() {
+            if part.cut_by.is_empty() && part.knocked_out.is_empty() {
                 solids.push(shape);
             } else {
-                // The holes that cross its edge, through it.
+                // The holes that cross its edge, and a knockout text's
+                // letters, through it.
                 let tools: Vec<ProfileRegion> = part
                     .cut_by
                     .iter()
+                    .chain(&part.knocked_out)
                     .filter_map(|a| region(a, &mut next))
                     .collect();
                 let cut = sweep(tools.as_slice(), z0 - 1.0, z1 + 1.0)
@@ -1016,27 +1325,82 @@ impl Builder {
         Ok(())
     }
 
-    /// A box of a footprint's courtyard in its component.
-    fn footprint_box(
+    /// A stand-in of a footprint without a model in its component
+    /// (mitcad#3193): the first of its outlines
+    /// ([`Footprint::stand_in_outlines`]: its courtyard, fabrication
+    /// outline, silkscreen outline, pads' extent) that the kernel extrudes
+    /// [`BOX_HEIGHT`] high into a valid solid, as a sketch of its loops
+    /// (`<name> courtyard`, `… fabrication outline`, `… silkscreen
+    /// outline`, `… pads`) extruded (`<name> box`); which it was, or None
+    /// when none could be made.
+    fn stand_in<K: Kernel>(
         &mut self,
+        kernel: &K,
         component: ComponentUid,
         name: &str,
-        [lo, hi]: [[f64; 2]; 2],
-    ) -> Result<(), String> {
-        let mut sketch = Sketch::default();
-        let corners = [lo, [hi[0], lo[1]], hi, [lo[0], hi[1]]];
-        let curves = sketch.add_loop(&Loop::polygon(&corners));
-        let key = loop_key(&curves).ok_or("an empty box")?;
-        let s = self.add(sketch.def(), &format!("{name} courtyard"), component)?;
-        self.add(
-            json!({"type": "extrude",
-                   "profiles": [{"sketch": s.to_string(), "region": key}],
-                   "extent": {"type": "distance", "distance": BOX_HEIGHT},
-                   "operation": "new_body"}),
-            &format!("{name} box"),
-            component,
-        )?;
-        Ok(())
+        f: &Footprint,
+    ) -> Result<Option<OutlineSource>, String> {
+        for (source, loops) in f.stand_in_outlines() {
+            if !solid_outline(kernel, &loops) {
+                continue;
+            }
+            let mut sketch = Sketch::default();
+            let mut keys = Vec::new();
+            for l in &loops {
+                let curves = sketch.add_loop(l);
+                keys.extend(loop_key(&curves));
+            }
+            if keys.len() != loops.len() {
+                continue;
+            }
+            let sketch_name = match source {
+                OutlineSource::Courtyard => "courtyard",
+                OutlineSource::Fabrication => "fabrication outline",
+                OutlineSource::Silkscreen => "silkscreen outline",
+                OutlineSource::Pads => "pads",
+            };
+            let s = self.add(sketch.def(), &format!("{name} {sketch_name}"), component)?;
+            let profiles: Vec<Value> = keys
+                .iter()
+                .map(|r| json!({"sketch": s.to_string(), "region": r}))
+                .collect();
+            self.add(
+                json!({"type": "extrude", "profiles": profiles,
+                       "extent": {"type": "distance", "distance": BOX_HEIGHT},
+                       "operation": "new_body"}),
+                &format!("{name} box"),
+                component,
+            )?;
+            return Ok(Some(source));
+        }
+        Ok(None)
+    }
+
+    /// The component and occurrence uids of a footprint that does not come
+    /// in stay taken (mitcad#3193), so that the others keep theirs whatever
+    /// the options: the link follows a component by its occurrence's uid
+    /// and its own (`link_tree.rs`, `tree_selection`), and a part that took
+    /// another's occurrence uid would become a new component (`R1 (1)`)
+    /// when the board is read again with other options.
+    fn reserve_uids(&mut self) {
+        self.state.assembly.next_component += 1;
+        self.state.assembly.next_occurrence += 1;
+    }
+
+    /// A part left out of the bill of materials (mitcad#3193) is not
+    /// counted there: its BOM Structure is Reference, as the file gives it
+    /// (source `pcb`, which the link follows).
+    fn bom_reference(&mut self, component: ComponentUid) {
+        self.state.properties.put(
+            PropertyOwner::Component(component),
+            BOM_SET,
+            Property::new(
+                BOM_STRUCTURE_KEY,
+                BaseType::Text,
+                PropertyValue::Text(super::BomStructure::Reference.as_str().to_owned()),
+                Source::Pcb,
+            ),
+        );
     }
 
     /// A footprint's properties on its component.
@@ -1251,6 +1615,31 @@ fn region(area: &Area, next: &mut u32) -> Option<ProfileRegion> {
     })
 }
 
+/// Whether each of a stand-in's loops makes a solid (mitcad#3193): the
+/// kernel extrudes it [`BOX_HEIGHT`] high, and its checker, where it has
+/// one, finds the solid valid.
+fn solid_outline<K: Kernel>(kernel: &K, loops: &[Loop]) -> bool {
+    let mut next = 1u32;
+    !loops.is_empty()
+        && loops.iter().all(|l| {
+            let Some(profile) = region(&Area::new(l.clone()), &mut next) else {
+                return false;
+            };
+            let spec = ExtrudeSpec {
+                feature: FeatureUid(0),
+                frame: SketchFrame::XY,
+                regions: std::slice::from_ref(&profile),
+                direction: [0.0, 0.0, 1.0],
+                start: 0.0,
+                end: BOX_HEIGHT,
+            };
+            match kernel.extrude(&spec) {
+                Ok(shape) => kernel.is_valid(&shape).unwrap_or(true),
+                Err(_) => false,
+            }
+        })
+}
+
 fn angle(center: [f64; 2], p: [f64; 2]) -> f64 {
     (p[1] - center[1]).atan2(p[0] - center[0])
 }
@@ -1442,7 +1831,7 @@ mod tests {
         // The link's digest covers the same model file.
         let board = mitcad_pcb::parse_board(&text).unwrap();
         assert_eq!(
-            board_models(&board, file.parent().unwrap(), &reach),
+            board_models(&board, file.parent().unwrap(), &reach, &options),
             vec![parts.join("PinHeader_1x02.step")]
         );
     }
@@ -1673,6 +2062,7 @@ mod tests {
             holes: BoardHoles::Mounting,
             copper: true,
             silkscreen: true,
+            ..BoardLink::default()
         });
         assert_eq!(d.holes, 2);
         assert_eq!(
@@ -1738,9 +2128,12 @@ mod tests {
         let top = fonts.layer_texts(&kernel, &board, "F.SilkS");
         // R1, R2 and SAMPLE: two, two and six letters.
         assert_eq!(top.len(), 10);
-        // R2's reference, its capitals 1 mm high about its anchor (30,
-        // 16.43): 2 mm along the line, its letters' ink from 0.1 to 0.6 of
-        // their 0.7 advance.
+        // R2's reference about its anchor (30, 16.43), height 1 and pen
+        // 0.15: its capitals 1.15 mm high (the height and the pen, as the
+        // board program draws them), from 0.5298 mm below the anchor to
+        // 0.6202 mm above it, where the board program's ink is
+        // (mitcad#3141); 2.3 mm along the line, its letters' ink from 0.1
+        // to 0.6 of their 0.7 advance.
         let r2: Vec<Area> = top
             .iter()
             .filter(|a| {
@@ -1750,10 +2143,14 @@ mod tests {
             .cloned()
             .collect();
         assert_eq!(r2.len(), 2);
-        let k = 1.0 / 0.7;
+        let k = 1.15 / 0.7;
         let b = bounds(&r2);
         assert!(
-            near_bounds(b, [29.0 + 0.1 * k, 15.93], [31.0 - 0.1 * k, 16.93]),
+            near_bounds(
+                b,
+                [30.0 - 1.15 + 0.1 * k, 15.900181],
+                [30.0 + 1.15 - 0.1 * k, 17.050181]
+            ),
             "{b:?}"
         );
         // The R's counter is a hole in it.
@@ -1764,7 +2161,11 @@ mod tests {
         assert_eq!(bottom.len(), 2);
         let b = bounds(&bottom);
         assert!(
-            near_bounds(b, [11.83, 12.0 - 1.0 + 0.1 * k], [12.83, 13.0 - 0.1 * k]),
+            near_bounds(
+                b,
+                [11.709819, 12.0 - 1.15 + 0.1 * k],
+                [12.859819, 12.0 + 1.15 - 0.1 * k]
+            ),
             "{b:?}"
         );
         let j = bounds(&bottom[..1]);
@@ -1775,6 +2176,8 @@ mod tests {
     #[test]
     fn texts_not_drawn_as_the_file_has_them_are_said() {
         let (kernel, _) = sample();
+        // Without its project file a project's variable stays as written,
+        // and is said.
         let board = mitcad_pcb::parse_board(mitcad_pcb::CONVENTIONS_BOARD).unwrap();
         let mut fonts = Fonts::default();
         // The text on the top copper is drawn with the copper.
@@ -1784,11 +2187,50 @@ mod tests {
         assert_eq!(
             fonts.messages(&board),
             [
-                "knockout texts (letters cut out of a filled box) are left out: 1",
-                "text boxes are left out: 1",
-                "texts naming a variable of the board's project, which the board file does not \
-                 hold, are drawn as written: 1",
+                "texts naming a variable that neither the board file nor its project file gives \
+                 are drawn as written: 1"
             ]
+        );
+        // With it beside the board, the knockout text, the text box and
+        // the project's variable are all drawn: no line (mitcad#3141).
+        let dir = crate::testing::unique_temp_dir("board-project");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("conventions.kicad_pcb");
+        std::fs::write(
+            dir.join("conventions.kicad_pro"),
+            mitcad_pcb::CONVENTIONS_PROJECT,
+        )
+        .unwrap();
+        let project = project_variables(&file).unwrap();
+        assert!(project.contains(&("PROJECT_ONLY".to_owned(), "P7".to_owned())));
+        let board = mitcad_pcb::parse_board_with(mitcad_pcb::CONVENTIONS_BOARD, &project).unwrap();
+        let mut fonts = Fonts::default();
+        let letters = fonts.layer_texts(&kernel, &board, "F.SilkS");
+        let knockouts = fonts.layer_knockouts(&kernel, &board, "F.SilkS");
+        assert_eq!(knockouts.len(), 1);
+        // KNOCKOUT's eight letters cut out of its box.
+        assert_eq!(knockouts[0].letters.len(), 8);
+        assert!(
+            fonts.messages(&board).is_empty(),
+            "{:?}",
+            fonts.messages(&board)
+        );
+        // The text box's border (four bands) and its letters are among the
+        // silkscreen's areas: `In a box`, six letters in the mock font
+        // (a space has none).
+        let boxed = mitcad_pcb::text_box_areas(
+            &board.text_boxes[0],
+            &fonts.glyphs(&kernel, &board.text_boxes[0].text).unwrap(),
+        );
+        assert_eq!(boxed.len(), 6 + 4);
+        assert!(boxed.iter().all(|a| letters.contains(a)));
+        // A project file that cannot be read: none of its variables, and
+        // it is not mistaken for none.
+        std::fs::write(dir.join("conventions.kicad_pro"), "{ not json").unwrap();
+        assert!(project_variables(&file).is_err());
+        assert_eq!(
+            project_variables(&dir.join("other.kicad_pcb")),
+            Ok(Vec::new())
         );
         // A font the computer does not have: the default one, said.
         let mut text = board.texts[0].clone();
@@ -1799,6 +2241,49 @@ mod tests {
             fonts.messages(&board),
             ["texts in a font this computer does not have are drawn in the default font: 1"]
         );
+    }
+
+    #[test]
+    fn a_knockout_text_is_cut_out_of_its_box_on_the_silkscreen() {
+        // The conventions board with its project file beside it, its
+        // silkscreen built (mitcad#3141): the knockout text's letters are
+        // cut out of its box, one cut more than the same board makes
+        // without the knockout, and no line says that a text is not drawn
+        // or that an outline is missing.
+        let dir = crate::testing::unique_temp_dir("board-knockout");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("conventions.kicad_pcb");
+        std::fs::write(
+            dir.join("conventions.kicad_pro"),
+            mitcad_pcb::CONVENTIONS_PROJECT,
+        )
+        .unwrap();
+        let options = BoardLink {
+            holes: BoardHoles::None,
+            copper: false,
+            silkscreen: true,
+            ..BoardLink::default()
+        };
+        let build = |text: &str| {
+            let kernel = MockKernel::default();
+            let d = board_design(&kernel, text, &file, &options, anywhere()).unwrap();
+            let cuts = kernel.calls.borrow().get("cut").copied().unwrap_or(0);
+            (d, cuts)
+        };
+        let (d, knocked) = build(mitcad_pcb::CONVENTIONS_BOARD);
+        assert!(
+            d.messages
+                .iter()
+                .all(|m| !m.contains("texts") && !m.contains("silkscreen")),
+            "{:?}",
+            d.messages
+        );
+        assert!(feature_names(&d.state, ComponentUid::ROOT).contains(&"Silkscreen top".to_owned()));
+        let plain = mitcad_pcb::CONVENTIONS_BOARD
+            .replace("(layer \"F.SilkS\" knockout)", "(layer \"F.SilkS\")");
+        assert_ne!(plain, mitcad_pcb::CONVENTIONS_BOARD);
+        let (_, without) = build(&plain);
+        assert_eq!(knocked, without + 1);
     }
 
     #[test]
@@ -1857,6 +2342,7 @@ mod tests {
             holes: BoardHoles::All,
             copper: true,
             silkscreen: true,
+            ..BoardLink::default()
         };
         let (kernel, file) = sample();
         kernel.extrude_fail_starts.borrow_mut().push(1.6);
@@ -1949,6 +2435,7 @@ mod tests {
                 holes: BoardHoles::All,
                 copper: true,
                 silkscreen: false,
+                ..BoardLink::default()
             },
             anywhere(),
         )
@@ -1968,5 +2455,477 @@ mod tests {
             .err()
             .unwrap();
         assert!(error.contains("no closed outline"), "{error}");
+    }
+
+    /// The markings board (mitcad#3192) in a folder of its own, without
+    /// R1's model file, built with `options`.
+    fn markings(options: BoardLink) -> BoardDesign {
+        let dir = crate::testing::unique_temp_dir("board-markings");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("markings.kicad_pcb");
+        std::fs::write(&file, mitcad_pcb::MARKINGS_BOARD).unwrap();
+        let kernel = MockKernel::default();
+        board_design(
+            &kernel,
+            mitcad_pcb::MARKINGS_BOARD,
+            &file,
+            &options,
+            anywhere(),
+        )
+        .unwrap()
+    }
+
+    /// The appearance of the one body of the root's feature `name`.
+    fn look(d: &BoardDesign, name: &str) -> Option<String> {
+        let f = d.state.features.iter().find(|f| f.name == name)?;
+        d.state
+            .body_attributes
+            .get(&BodyUid::new(f.uid, 0))
+            .and_then(|a| a.appearance.clone())
+    }
+
+    #[test]
+    fn the_solder_mask_s_artwork_comes_in_with_the_silkscreen_and_logos_make_no_component() {
+        // mitcad#3192: with the silkscreen, the artwork drawn on each
+        // side's solder mask (a square and a text on the top, the logos'
+        // ring, C and square on the bottom) is a body of its own on that
+        // face, in its own look; the logos, only artwork, are no
+        // components, while R1, whose model is missing, keeps its box.
+        let d = markings(BoardLink {
+            holes: BoardHoles::None,
+            copper: false,
+            silkscreen: true,
+            ..BoardLink::default()
+        });
+        assert_eq!(
+            feature_names(&d.state, ComponentUid::ROOT),
+            [
+                "Board outline",
+                "Board",
+                "Silkscreen top",
+                "Silkscreen bottom",
+                "Mask openings top",
+                "Mask openings bottom"
+            ]
+        );
+        assert!(d.layers_left_out.is_empty());
+        assert_eq!(
+            look(&d, "Silkscreen bottom").as_deref(),
+            Some("paint_white")
+        );
+        assert_eq!(look(&d, "Mask openings top").as_deref(), Some(MASK_LOOK));
+        assert_eq!(look(&d, "Mask openings bottom").as_deref(), Some(MASK_LOOK));
+        let names: Vec<&str> = d
+            .state
+            .assembly
+            .components
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(names, ["R1"]);
+        assert_eq!((d.parts, d.boxes), (1, 1));
+        assert_eq!(
+            d.messages,
+            ["R1: its 3D model's file is not found, so a box of its courtyard stands for it"]
+        );
+        // Without the silkscreen: neither the silkscreen nor the mask's
+        // artwork, and still no logo components.
+        let plain = markings(BoardLink {
+            holes: BoardHoles::None,
+            copper: false,
+            silkscreen: false,
+            ..BoardLink::default()
+        });
+        assert_eq!(
+            feature_names(&plain.state, ComponentUid::ROOT),
+            ["Board outline", "Board"]
+        );
+        assert_eq!(plain.parts, 1);
+    }
+
+    #[test]
+    fn the_mask_s_texts_are_laid_out_and_hidden_labels_stay_hidden() {
+        // The mock kernel's font: one area per letter. The top's mask has
+        // OPEN, the bottom's LOGO1's C; the top's silkscreen MARK and R1
+        // (not its hidden value), the bottom's BACK (not the logos'
+        // hidden references).
+        let kernel = MockKernel::default();
+        let board = mitcad_pcb::parse_board(mitcad_pcb::MARKINGS_BOARD).unwrap();
+        let mut fonts = Fonts::of_board(&board);
+        assert_eq!(fonts.layer_texts(&kernel, &board, "F.Mask").len(), 4);
+        let c = fonts.layer_texts(&kernel, &board, "B.Mask");
+        assert_eq!(c.len(), 1);
+        // The C in the middle of LOGO1's ring at (10, -10).
+        let [lo, hi] = bounds(&c);
+        assert!(
+            lo[0] > 9.0 && hi[0] < 11.0 && lo[1] > -11.5 && hi[1] < -8.5,
+            "{lo:?} {hi:?}"
+        );
+        assert_eq!(fonts.layer_texts(&kernel, &board, "F.SilkS").len(), 4 + 2);
+        assert_eq!(fonts.layer_texts(&kernel, &board, "B.SilkS").len(), 4);
+        assert!(fonts.messages(&board).is_empty());
+    }
+
+    #[test]
+    fn a_text_s_font_embedded_in_the_board_comes_before_the_computer_s() {
+        // The fonts board (mitcad#3192): BEAM in the font the file embeds,
+        // HEM in one the mock kernel has (Mock Sans), MAB in one no
+        // computer has.
+        let kernel = MockKernel::default();
+        let board = mitcad_pcb::parse_board(mitcad_pcb::FONTS_BOARD).unwrap();
+        let mut fonts = Fonts::of_board(&board);
+        assert_eq!(fonts.embedded.len(), 1);
+        assert_eq!(fonts.embedded[0].family, "MitCad Embedded Test");
+        assert!(!fonts.embedded[0].bold && !fonts.embedded[0].italic);
+        // The embedded font's letters, not the kernel's: 0.6 em apart (the
+        // mock kernel's are 0.7), its capitals 0.65 em high.
+        let beam = fonts.glyphs(&kernel, &board.texts[0]).unwrap();
+        assert!(kernel.calls.borrow().get("font_glyphs").is_none());
+        assert_eq!(beam.glyphs.len(), 4);
+        assert!(beam.glyphs.iter().all(|g| (g.advance - 0.6).abs() < 1e-9));
+        assert!((beam.cap_height - 0.65).abs() < 1e-9, "{}", beam.cap_height);
+        // B with its two counters, A with one.
+        assert_eq!(beam.glyphs[0].contours.len(), 3);
+        assert_eq!(beam.glyphs[2].contours.len(), 2);
+        let hem = fonts.glyphs(&kernel, &board.texts[1]).unwrap();
+        assert!(hem.glyphs.iter().all(|g| (g.advance - 0.7).abs() < 1e-9));
+        fonts.glyphs(&kernel, &board.texts[2]).unwrap();
+        // All three drawn, one letter an area; only MAB's font is said to
+        // be missing.
+        let mut fonts = Fonts::of_board(&board);
+        let letters = fonts.layer_texts(&kernel, &board, "F.SilkS");
+        assert_eq!(letters.len(), 4 + 3 + 3);
+        assert_eq!(
+            fonts.messages(&board),
+            ["texts in a font this computer does not have are drawn in the default font: 1"]
+        );
+        // BEAM laid out in it: its em 1.4 × 2 mm high, 4 × 0.6 em along the
+        // line about x 20, from the B's ink at 0.06 em to the M's at 0.54 em
+        // of the last advance; its capitals from its baseline, 0.83 mm
+        // below the anchor (y -5), 0.65 em up.
+        let em = 1.4 * 2.0;
+        let start = 20.0 - 2.0 * 0.6 * em;
+        let beam_areas: Vec<Area> = letters
+            .iter()
+            .filter(|a| a.outer.bounds()[1][1] > -7.0)
+            .cloned()
+            .collect();
+        assert_eq!(beam_areas.len(), 4);
+        let b = bounds(&beam_areas);
+        assert!(
+            near_bounds(
+                b,
+                [start + 0.06 * em, -5.83],
+                [start + (1.8 + 0.54) * em, -5.83 + 0.65 * em]
+            ),
+            "{b:?}"
+        );
+        // A damaged copy: left out and said, its text drawn as one in a
+        // font the computer does not have.
+        let damaged = mitcad_pcb::FONTS_BOARD.replacen("|KLUv/", "|KLUw/", 1);
+        let board = mitcad_pcb::parse_board(&damaged).unwrap();
+        let mut fonts = Fonts::of_board(&board);
+        assert!(fonts.embedded.is_empty());
+        assert_eq!(fonts.layer_texts(&kernel, &board, "F.SilkS").len(), 10);
+        assert_eq!(
+            fonts.messages(&board),
+            [
+                "fonts embedded in the board file that cannot be read are left out, and their \
+                 texts drawn in the computer's fonts: 1",
+                "texts in a font this computer does not have are drawn in the default font: 2"
+            ]
+        );
+    }
+
+    // mitcad#3193: the stand-ins of footprints without a model and the
+    // parts left out of the bill of materials, on the stand-ins board
+    // (`core/pcb/testdata/stand_ins.kicad_pcb`, written for the tests).
+
+    /// The stand-ins board in a folder of its own with R1's and C1's model
+    /// files, which the mock kernel reads (C2's is not there).
+    fn stand_ins_board() -> (MockKernel, PathBuf) {
+        let dir = crate::testing::unique_temp_dir("board-stand-ins");
+        std::fs::create_dir_all(dir.join("3d")).unwrap();
+        let file = dir.join("stand_ins.kicad_pcb");
+        std::fs::write(&file, mitcad_pcb::STAND_INS_BOARD).unwrap();
+        let kernel = MockKernel::default();
+        for (model, name) in [("Part.step", "Part"), ("Capacitor.step", "Capacitor")] {
+            std::fs::write(dir.join("3d").join(model), "a model").unwrap();
+            let path = format!("{}/3d/{model}", dir.to_string_lossy()).replace('\\', "/");
+            kernel.files.borrow_mut().insert(
+                path,
+                vec![ImportBody {
+                    name: Some(name.to_owned()),
+                    color: None,
+                    shape: MockShape::imported(name, 6),
+                    face_colors: Vec::new(),
+                }],
+            );
+        }
+        (kernel, file)
+    }
+
+    fn stand_ins_design(kernel: &MockKernel, file: &Path, options: BoardLink) -> BoardDesign {
+        board_design(
+            kernel,
+            mitcad_pcb::STAND_INS_BOARD,
+            file,
+            &options,
+            anywhere(),
+        )
+        .unwrap()
+    }
+
+    fn component_names(state: &DocState) -> Vec<&str> {
+        state
+            .assembly
+            .components
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect()
+    }
+
+    /// The entities of the sketch named `name`.
+    fn sketch_named(state: &DocState, name: &str) -> Vec<crate::sketch::Entity> {
+        let feature = state
+            .features
+            .iter()
+            .find(|f| f.name == name)
+            .unwrap_or_else(|| panic!("no feature {name}"));
+        match &feature.def {
+            FeatureDef::Sketch(sketch) => sketch.entities.clone(),
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// A sketch's lines and the extent of its points.
+    fn lines_and_extent(entities: &[crate::sketch::Entity]) -> (usize, [[f64; 2]; 2]) {
+        let lines = entities
+            .iter()
+            .filter(|e| matches!(e.kind, crate::sketch::EntityKind::Line { .. }))
+            .count();
+        let mut lo = [f64::INFINITY; 2];
+        let mut hi = [f64::NEG_INFINITY; 2];
+        for e in entities {
+            if let crate::sketch::EntityKind::Point { at } = e.kind {
+                for k in 0..2 {
+                    lo[k] = lo[k].min(at[k]);
+                    hi[k] = hi[k].max(at[k]);
+                }
+            }
+        }
+        (lines, [lo, hi])
+    }
+
+    fn near2(a: [f64; 2], b: [f64; 2]) -> bool {
+        (0..2).all(|k| (a[k] - b[k]).abs() < 1e-6)
+    }
+
+    #[test]
+    fn stand_ins_come_from_the_courtyard_then_the_fabrication_and_silkscreen_outlines_and_pads() {
+        let (kernel, file) = stand_ins_board();
+        let d = stand_ins_design(&kernel, &file, BoardLink::default());
+        let s = &d.state;
+        // The parts of the bill of materials; C1, C2 (left out of it) and
+        // G1 (only of the board) are not.
+        assert_eq!(
+            component_names(s),
+            ["U1", "U2", "U3", "U4", "H1", "H2", "R1"]
+        );
+        assert_eq!((d.parts, d.boxes), (7, 6));
+        // U1's L-shaped courtyard keeps its shape: six lines, its inner
+        // corner at its origin.
+        let u1 = sketch_named(s, "U1 courtyard");
+        let (lines, [lo, hi]) = lines_and_extent(&u1);
+        assert_eq!(lines, 6);
+        assert!(near2(lo, [-3.0, -2.0]) && near2(hi, [3.0, 2.0]));
+        assert!(u1.iter().any(
+            |e| matches!(e.kind, crate::sketch::EntityKind::Point { at } if near2(at, [0.0, 0.0]))
+        ));
+        assert_eq!(
+            feature_names(s, component(s, "U1")),
+            ["U1 courtyard", "U1 box"]
+        );
+        // Without a courtyard: the fabrication outline; without either, the
+        // silkscreen's rectangle (not its pin marks).
+        let (lines, [lo, hi]) = lines_and_extent(&sketch_named(s, "U2 fabrication outline"));
+        assert_eq!(lines, 4);
+        assert!(near2(lo, [-2.0, -1.0]) && near2(hi, [2.0, 1.0]));
+        let (lines, [lo, hi]) = lines_and_extent(&sketch_named(s, "U3 silkscreen outline"));
+        assert_eq!(lines, 4);
+        assert!(near2(lo, [-3.0, -1.5]) && near2(hi, [3.0, 1.5]));
+        // A courtyard that crosses itself gives way to the fabrication
+        // outline.
+        assert_eq!(
+            feature_names(s, component(s, "U4")),
+            ["U4 fabrication outline", "U4 box"]
+        );
+        // The slots: the pads' extent as their size and rotation make it,
+        // 4 × 1.5 mm, not 4 × 4.
+        let (_, [lo, hi]) = lines_and_extent(&sketch_named(s, "H1 pads"));
+        assert!(
+            near2(lo, [-2.0, -0.75]) && near2(hi, [2.0, 0.75]),
+            "{lo:?} {hi:?}"
+        );
+        let (_, [lo, hi]) = lines_and_extent(&sketch_named(s, "H2 pads"));
+        assert!(
+            near2(lo, [0.25, -2.0]) && near2(hi, [1.75, 2.0]),
+            "{lo:?} {hi:?}"
+        );
+        assert_eq!(feature_names(s, component(s, "R1")), ["R1 model"]);
+        assert_eq!(
+            d.messages,
+            [
+                "U1: it has no 3D model, so a box of its courtyard stands for it",
+                "U2: it has no 3D model, so a box of its fabrication outline stands for it",
+                "U3: it has no 3D model, so a box of its silkscreen outline stands for it",
+                "U4: it has no 3D model, so a box of its fabrication outline stands for it",
+                "H1: it has no 3D model, so a box of its pads' extent stands for it",
+                "H2: it has no 3D model, so a box of its pads' extent stands for it",
+            ]
+        );
+    }
+
+    #[test]
+    fn without_stand_ins_only_the_parts_with_models_come_in() {
+        let (kernel, file) = stand_ins_board();
+        let d = stand_ins_design(
+            &kernel,
+            &file,
+            BoardLink {
+                stand_ins: false,
+                ..BoardLink::default()
+            },
+        );
+        let s = &d.state;
+        assert_eq!(component_names(s), ["R1"]);
+        assert_eq!((d.parts, d.boxes), (1, 0));
+        // R1 keeps the component and occurrence uids it has with the
+        // stand-ins: the link follows the components by them, so read
+        // again with other options it stays R1 (not a new `R1 (1)`).
+        let occurrence = |state: &DocState| {
+            let c = component(state, "R1");
+            (c, state.assembly.occurrences_of(c).next().unwrap().uid)
+        };
+        let with = stand_ins_design(&kernel, &file, BoardLink::default());
+        assert_eq!(occurrence(s), occurrence(&with.state));
+        let both = stand_ins_design(
+            &kernel,
+            &file,
+            BoardLink {
+                bom_excluded: true,
+                ..BoardLink::default()
+            },
+        );
+        assert_eq!(occurrence(s), occurrence(&both.state));
+        // The board and its two slots still come in.
+        assert_eq!(d.holes, 2);
+        assert_eq!(
+            feature_names(s, ComponentUid::ROOT),
+            ["Board outline", "Board", "Holes", "Drill"]
+        );
+        assert!(s.features.iter().all(|f| !f.name.ends_with(" box")));
+        assert!(d.messages.contains(
+            &"H1: it has no 3D model, and stand-ins are off, so it does not come in".to_owned()
+        ));
+        assert_eq!(d.messages.len(), 6, "{:?}", d.messages);
+    }
+
+    #[test]
+    fn a_stand_in_that_does_not_make_a_solid_leaves_the_board_usable() {
+        // The kernel cannot extrude any outline: no stand-in, each said in
+        // words, the board and its parts with models as before.
+        let (kernel, file) = stand_ins_board();
+        kernel.extrude_fail_starts.borrow_mut().push(0.0);
+        let d = stand_ins_design(&kernel, &file, BoardLink::default());
+        assert_eq!(d.boxes, 0);
+        assert_eq!(d.parts, 7);
+        assert!(d.messages.contains(
+            &"U1: it has no 3D model, and it has no courtyard, fabrication or silkscreen outline \
+              or pads to make a box of, so it has no body"
+                .to_owned()
+        ));
+        assert_eq!(
+            feature_names(&d.state, component(&d.state, "R1")),
+            ["R1 model"]
+        );
+    }
+
+    #[test]
+    fn parts_left_out_of_the_bill_of_materials_come_in_with_their_models_when_asked() {
+        let (kernel, file) = stand_ins_board();
+        for stand_ins in [true, false] {
+            let d = stand_ins_design(
+                &kernel,
+                &file,
+                BoardLink {
+                    stand_ins,
+                    bom_excluded: true,
+                    ..BoardLink::default()
+                },
+            );
+            let s = &d.state;
+            let names = component_names(s);
+            // C1 with its model; C2, whose model cannot be read, has no
+            // stand-in even with stand-ins on; G1, only of the board, never.
+            assert!(names.contains(&"C1"), "{names:?}");
+            assert!(
+                !names.contains(&"C2") && !names.contains(&"G1"),
+                "{names:?}"
+            );
+            let c1 = component(s, "C1");
+            assert_eq!(feature_names(s, c1), ["C1 model"]);
+            assert!(
+                d.messages.contains(
+                    &"C2: its 3D model's file is not found, so this part left out of the bill of \
+                  materials does not come in"
+                        .to_owned()
+                )
+            );
+            // On the bottom: turned over at the board's bottom face.
+            let placed = s.assembly.occurrences_of(c1).next().unwrap().transform;
+            assert!(near(placed.apply_point([0.0; 3]), [50.0, 10.0, 0.0]));
+            assert!(near(placed.apply_vector([0.0, 0.0, 1.0]), [0.0, 0.0, -1.0]));
+            // Not counted in the bill of materials.
+            let structure = s
+                .properties
+                .get(PropertyOwner::Component(c1), BOM_SET, BOM_STRUCTURE_KEY)
+                .unwrap();
+            assert_eq!(structure.value, PropertyValue::Text("Reference".to_owned()));
+            assert_eq!(structure.source, Source::Pcb);
+            // The parts of the bill of materials have no such value.
+            let r1 = PropertyOwner::Component(component(s, "R1"));
+            assert!(s.properties.get(r1, BOM_SET, BOM_STRUCTURE_KEY).is_none());
+        }
+        // Off (the default): C1 stays out, with or without stand-ins.
+        for stand_ins in [true, false] {
+            let d = stand_ins_design(
+                &kernel,
+                &file,
+                BoardLink {
+                    stand_ins,
+                    ..BoardLink::default()
+                },
+            );
+            assert!(!component_names(&d.state).contains(&"C1"));
+        }
+        // The link's digest covers C1's model only when it comes in.
+        let board = mitcad_pcb::parse_board(mitcad_pcb::STAND_INS_BOARD).unwrap();
+        let dir = file.parent().unwrap();
+        let models = |options: BoardLink| board_models(&board, dir, &anywhere(), &options);
+        assert_eq!(
+            models(BoardLink::default()),
+            [dir.join("3d").join("Part.step")]
+        );
+        assert_eq!(
+            models(BoardLink {
+                bom_excluded: true,
+                ..BoardLink::default()
+            }),
+            [
+                dir.join("3d").join("Part.step"),
+                dir.join("3d").join("Capacitor.step")
+            ]
+        );
     }
 }

@@ -16,6 +16,14 @@
 #include "CommandSupport.hpp"
 #include "SplitToolLinks.hpp"
 
+// The labels of this file's fixed choices for the catalogues: the panel
+// looks them up in the context Choice (mitcad#2737). Split Body's Type
+// (mitcad#3208).
+[[maybe_unused]] static const char* const kFaceCommandsChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "Splitting Tool"),
+    QT_TRANSLATE_NOOP("Choice", "Separate Pieces"),
+};
+
 namespace mitcad::cmd {
 namespace {
 
@@ -327,6 +335,8 @@ CommandDef offsetFaceCommand(const CommandContext& context) {
           .withHoverChain(SelectKind::Face, QStringLiteral("tangent_chain")),
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("2 mm"))
           .withTooltip(QObject::tr("Positive out of the material"))
+          // Preferences › General › Default distance when one is set (mitcad#3245).
+          .withDefaultDistance()
           .withManipulator([](const CommandState& state, const CommandContext& model) {
             return faceArrow(state, model, QStringLiteral("faces"));
           }),
@@ -500,9 +510,45 @@ const QString kKeep = QStringLiteral("keep");
 const QString kPieces = QStringLiteral("pieces");
 const QString kLoadedKeep = QStringLiteral("loaded_keep");
 
+// Split Body's Type (mitcad#3208): Splitting Tool, the split above, or
+// Separate Pieces: a body whose solids and sheets already lie apart keeps
+// the pieces picked, without a tool (the model's `keep_pieces`). A face
+// picked in Pieces to Keep keeps the whole solid or sheet it is on. Once a
+// preview shows only the kept pieces, the others have no face left to
+// click: a dot sits at each piece (the preview's `piece_choices`, each
+// with a face of its piece and the picks that keep it), and a click on a
+// dot keeps its piece (its face added to the picks) or takes it away (the
+// picks on it removed); Kept Pieces lists the kept ones by number. The
+// picks follow each preview (followPieces), so that the definition is
+// always the picks.
+const QString kSplitType = QStringLiteral("split_mode");
+const QString kKeptFaces = QStringLiteral("kept_faces");
+const QString kKeptPieces = QStringLiteral("kept_pieces");
+
 struct PieceChoices {
   QJsonArray list; // the last preview's `piece_choices`
+  // Separate Pieces: the body and the faces of the definition last built,
+  // and the faces of the one the last preview showed (which the `picks`
+  // of `list` count in).
+  QString body;
+  QJsonArray built;
+  QJsonArray previewed;
 };
+
+bool separates(const CommandState& state) { return state.choice(kSplitType) == QStringLiteral("separate"); }
+
+// An input of the split with a tool, hidden in Separate Pieces (as well as
+// where it hides itself).
+InputDef withTool(InputDef input) {
+  const auto shown = input.visible;
+  input.visible = [shown](const CommandState& state) { return !separates(state) && (!shown || shown(state)); };
+  return input;
+}
+
+InputDef onlySeparating(InputDef input) {
+  input.visible = separates;
+  return input;
+}
 
 QList<int> numbersIn(const QString& text) {
   QList<int> numbers;
@@ -563,35 +609,133 @@ QJsonArray keepOf(const CommandState& state, const PieceChoices& choices) {
   return keep;
 }
 
+// Separate Pieces' faces: the picks, with the dots clicked since the last
+// preview: a dot turned on adds the face of its piece, one turned off takes
+// away the picks on its piece.
+QJsonArray separateFaces(const CommandState& state, const PieceChoices& choices) {
+  QJsonArray faces = names(state.items(kKeptFaces), SelectKind::Face);
+  const QList<int> on = numbersIn(state.text(kKeptPieces));
+  for (int i = 0; i < choices.list.size(); ++i) {
+    const QJsonObject choice = choices.list.at(i).toObject();
+    const bool kept = choice.value(QStringLiteral("kept")).toBool();
+    const bool wanted = on.contains(i + 1);
+    if (wanted && !kept) {
+      const QJsonValue face = choice.value(QStringLiteral("face"));
+      if (face.isString() && !faces.contains(face)) {
+        faces.append(face);
+      }
+    } else if (!wanted && kept) {
+      for (const QJsonValue& pick : choice.value(QStringLiteral("picks")).toArray()) {
+        const int at = pick.toInt(-1);
+        if (at < 0 || at >= choices.previewed.size()) {
+          continue;
+        }
+        const QJsonValue name = choices.previewed.at(at);
+        for (int k = faces.size() - 1; k >= 0; --k) {
+          if (faces.at(k) == name) {
+            faces.removeAt(k);
+          }
+        }
+      }
+    }
+  }
+  return faces;
+}
+
+// After a preview of Separate Pieces: the picks become the faces it showed
+// (a dot's face added, the picks of a dot turned off gone) and Kept Pieces
+// the numbers of the pieces it kept. True when either changed.
+bool followPieces(CommandState& state, PieceChoices& choices) {
+  choices.previewed = choices.built;
+  bool changed = false;
+  const Selection picked = state.items(kKeptFaces);
+  if (names(picked, SelectKind::Face) != choices.built && !choices.body.isEmpty()) {
+    Selection items;
+    for (const QJsonValue& face : choices.built) {
+      const QString name = face.toString();
+      const auto same = std::find_if(picked.begin(), picked.end(),
+                                     [&name](const SelectionItem& item) { return item.name == name; });
+      if (same != picked.end()) {
+        items.append(*same);
+        continue;
+      }
+      SelectionItem item{SelectKind::Face, choices.body, name, QString()};
+      if (!picked.isEmpty()) {
+        item.occurrence = picked.first().occurrence;
+      }
+      items.append(item);
+    }
+    state.setItems(kKeptFaces, items);
+    changed = true;
+  }
+  QList<int> kept;
+  for (int i = 0; i < choices.list.size(); ++i) {
+    if (choices.list.at(i).toObject().value(QStringLiteral("kept")).toBool()) {
+      kept.append(i + 1);
+    }
+  }
+  if (state.text(kKeptPieces) != textOf(kept)) {
+    state.setText(kKeptPieces, textOf(kept));
+    changed = true;
+  }
+  return changed;
+}
+
+// Back to no Separate Pieces' preview: the dots and their numbers gone.
+void forgetSeparated(CommandState& state, PieceChoices& choices) {
+  state.setText(kKeptPieces, QString());
+  choices.list = QJsonArray();
+  choices.built = QJsonArray();
+  choices.previewed = QJsonArray();
+  choices.body.clear();
+}
+
+// The dots at the pieces of the shown preview (or of the last one).
+std::vector<Manipulator> pieceDots(const CommandState& state, const QJsonObject& report, const QJsonArray& last,
+                                   const QString& key) {
+  std::vector<Manipulator> toggles;
+  const QJsonArray list = report.contains(QStringLiteral("piece_choices"))
+                              ? report.value(QStringLiteral("piece_choices")).toArray()
+                              : last;
+  const QList<int> on = numbersIn(state.text(key));
+  for (int i = 0; i < list.size(); ++i) {
+    const QJsonArray xyz = list.at(i).toObject().value(QStringLiteral("point")).toArray();
+    if (xyz.size() != 3) {
+      continue;
+    }
+    Manipulator toggle;
+    toggle.kind = Manipulator::Kind::Toggle;
+    toggle.origin = gp_Pnt(xyz[0].toDouble(), xyz[1].toDouble(), xyz[2].toDouble());
+    toggle.element = i + 1;
+    toggle.on = on.contains(i + 1);
+    toggles.push_back(toggle);
+  }
+  return toggles;
+}
+
 } // namespace
 
 CommandDef splitBodyCommand(const CommandContext& context) {
   const auto choices = std::make_shared<PieceChoices>();
   InputDef pieces =
-      textInput(kPieces, QObject::tr("Pieces"), QString())
-          .withTooltip(QObject::tr("The pieces to keep, by number (1, 3): click their dots in the view"))
-          .withVisible(keepsSelected)
-          .withToggles([choices](const CommandState& state, const CommandContext&, const QJsonObject& report) {
-            std::vector<Manipulator> toggles;
-            const QJsonArray list = report.contains(QStringLiteral("piece_choices"))
-                                        ? report.value(QStringLiteral("piece_choices")).toArray()
-                                        : choices->list;
-            const QList<int> on = numbersIn(state.text(kPieces));
-            for (int i = 0; i < list.size(); ++i) {
-              const QJsonArray xyz = list.at(i).toObject().value(QStringLiteral("point")).toArray();
-              if (xyz.size() != 3) {
-                continue;
-              }
-              Manipulator toggle;
-              toggle.kind = Manipulator::Kind::Toggle;
-              toggle.origin = gp_Pnt(xyz[0].toDouble(), xyz[1].toDouble(), xyz[2].toDouble());
-              toggle.element = i + 1;
-              toggle.on = on.contains(i + 1);
-              toggles.push_back(toggle);
-            }
-            return toggles;
-          });
+      withTool(textInput(kPieces, QObject::tr("Pieces"), QString())
+                   .withTooltip(QObject::tr("The pieces to keep, by number (1, 3): click their dots in the view"))
+                   .withVisible(keepsSelected)
+                   .withToggles([choices](const CommandState& state, const CommandContext&,
+                                          const QJsonObject& report) {
+                     return pieceDots(state, report, choices->list, kPieces);
+                   }));
   pieces.togglesUnpreviewed = true; // the dots also while no piece is picked
+  // Separate Pieces' kept pieces by number, with a dot at each piece once a
+  // preview found them (mitcad#3208).
+  const InputDef keptPieces =
+      onlySeparating(
+          textInput(kKeptPieces, QObject::tr("Kept Pieces"), QString())
+              .withTooltip(QObject::tr("The pieces kept, by number (1, 3): click their dots in the view to keep or "
+                                       "remove them"))
+              .withToggles([choices](const CommandState& state, const CommandContext&, const QJsonObject& report) {
+                return pieceDots(state, report, choices->list, kKeptPieces);
+              }));
   const auto forget = [choices](CommandState& state, const CommandContext&) { forgetPieces(state, *choices); };
   CommandDef def;
   def.id = QStringLiteral("solid.split_body");
@@ -600,32 +744,73 @@ CommandDef splitBodyCommand(const CommandContext& context) {
   def.tooltip = QObject::tr("Cuts bodies in pieces with a plane, a face, a body or sketch curves");
   def.keywords = {QStringLiteral("cut"), QStringLiteral("divide")};
   def.featureType = QStringLiteral("split_body");
+  // Separate Pieces' definitions (mitcad#3208).
+  def.editsAlso = {QStringLiteral("keep_pieces")};
   def.extendedToolPreview = true; // the splitting tool as it is extended (mitcad#712)
   def.inputs = {
-      selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies to Split"), SelectKind::Body, 1, 0)
-          .withoutMeshes()
-          .withOnChange(forget),
-      toolInput().withOnChange(forget),
-      checkInput(QStringLiteral("extend"), QObject::tr("Extend Splitting Tool"), true),
-      toolOffsetInput(),
-  };
-  def.inputs += directionInputs();
-  def.inputs += {
-      choiceInput(kKeep, QObject::tr("Keep"),
-                  {{QStringLiteral("all"), QStringLiteral("All Pieces")},
-                   {QStringLiteral("selected"), QStringLiteral("Selected")}},
-                  QStringLiteral("all"))
-          .withTooltip(QObject::tr("Every piece, or only the pieces whose dots are clicked in the view"))
-          .withOnChange([](CommandState& state, const CommandContext&) {
-            // Picked anew: no piece is picked yet.
-            state.setText(kPieces, QString());
-            state.setObject(kLoadedKeep, QJsonObject());
+      choiceInput(kSplitType, QObject::tr("Type"),
+                  {{QStringLiteral("tool"), QStringLiteral("Splitting Tool")},
+                   {QStringLiteral("separate"), QStringLiteral("Separate Pieces")}},
+                  QStringLiteral("tool"))
+          .withTooltip(QObject::tr("Cut bodies with a tool, or keep some of the solids and sheets a body already "
+                                   "holds apart"))
+          .withOnChange([choices](CommandState& state, const CommandContext&) {
+            forgetPieces(state, *choices);
+            forgetSeparated(state, *choices);
           }),
+      withTool(selectionInput(QStringLiteral("bodies"), QObject::tr("Bodies to Split"), SelectKind::Body, 1, 0)
+                   .withoutMeshes()
+                   .withOnChange(forget)),
+      withTool(toolInput().withOnChange(forget)),
+      withTool(checkInput(QStringLiteral("extend"), QObject::tr("Extend Splitting Tool"), true)),
+      withTool(toolOffsetInput()),
+  };
+  for (const InputDef& input : directionInputs()) {
+    def.inputs.push_back(withTool(input));
+  }
+  def.inputs += {
+      withTool(choiceInput(kKeep, QObject::tr("Keep"),
+                           {{QStringLiteral("all"), QStringLiteral("All Pieces")},
+                            {QStringLiteral("selected"), QStringLiteral("Selected")}},
+                           QStringLiteral("all"))
+                   .withTooltip(QObject::tr("Every piece, or only the pieces whose dots are clicked in the view"))
+                   .withOnChange([](CommandState& state, const CommandContext&) {
+                     // Picked anew: no piece is picked yet.
+                     state.setText(kPieces, QString());
+                     state.setObject(kLoadedKeep, QJsonObject());
+                   })),
       pieces,
+      onlySeparating(
+          selectionInput(kKeptFaces, QObject::tr("Pieces to Keep"), SelectKind::Face, 1, 0)
+              .withoutMeshes()
+              .withTooltip(QObject::tr("A face of each solid or sheet to keep: the whole piece it is on stays"))),
+      keptPieces,
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [choices](const CommandState& state, const CommandContext& context) {
     Built result;
+    if (separates(state)) {
+      // Separate Pieces (mitcad#3208): the body of the picks, or of the
+      // dots when every pick was taken away.
+      const Selection& picked = state.items(kKeptFaces);
+      QString body = oneBody(picked, result, kKeptFaces);
+      if (body.isEmpty() && !picked.isEmpty()) {
+        return result;
+      }
+      if (body.isEmpty() && !choices->list.isEmpty()) {
+        body = choices->list.first().toObject().value(QStringLiteral("body")).toString();
+      }
+      const QJsonArray faces = separateFaces(state, *choices);
+      choices->body = body;
+      choices->built = faces;
+      if (body.isEmpty() || faces.isEmpty()) {
+        return Built::asking(QObject::tr("Pick a face of each solid or sheet to keep."), kKeptFaces);
+      }
+      result.def = {{QStringLiteral("type"), QStringLiteral("keep_pieces")},
+                    {QStringLiteral("body"), body},
+                    {QStringLiteral("faces"), faces}};
+      return result;
+    }
     const Selection& bodies = state.items(QStringLiteral("bodies"));
     QJsonObject def{{QStringLiteral("type"), QStringLiteral("split_body")},
                     {QStringLiteral("bodies"), bodyUids(bodies)}};
@@ -651,6 +836,19 @@ CommandDef splitBodyCommand(const CommandContext& context) {
     return result;
   };
   def.load = [choices](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+    state.setText(kKeptPieces, QString());
+    if (feature.value(QStringLiteral("type")).toString() == QStringLiteral("keep_pieces")) {
+      // Separate Pieces (mitcad#3208): its picks; Kept Pieces numbers the
+      // pieces its first preview keeps (followPieces).
+      state.setChoice(kSplitType, QStringLiteral("separate"));
+      state.setItems(kKeptFaces, facesOf(feature, context));
+      state.setChoice(kKeep, QStringLiteral("all"));
+      state.setText(kPieces, QString());
+      state.setObject(kLoadedKeep, QJsonObject());
+      return;
+    }
+    state.setChoice(kSplitType, QStringLiteral("tool"));
+    state.setItems(kKeptFaces, Selection());
     Selection bodies = bodiesOf(feature.value(QStringLiteral("bodies")).toArray());
     loadTool(feature, state, context);
     // A linked tool where its link saw it, the bodies where the link saw
@@ -673,6 +871,9 @@ CommandDef splitBodyCommand(const CommandContext& context) {
       return false;
     }
     choices->list = report.value(QStringLiteral("piece_choices")).toArray();
+    if (separates(state)) {
+      return followPieces(state, *choices);
+    }
     QJsonObject loaded = state.object(kLoadedKeep);
     if (!keepsSelected(state) || loaded.value(QStringLiteral("keep")).toArray().isEmpty() ||
         loaded.contains(QStringLiteral("numbers"))) {
@@ -692,9 +893,21 @@ CommandDef splitBodyCommand(const CommandContext& context) {
     state.setText(kPieces, textOf(numbers));
     return true; // the same definition again, the panel showing the numbers
   };
-  def.ended = [choices](bool) { choices->list = QJsonArray(); };
-  def.canEdit = [&context](const QJsonObject& feature) { return toolEditable(feature, context); };
+  def.ended = [choices](bool) {
+    choices->list = QJsonArray();
+    choices->built = QJsonArray();
+    choices->previewed = QJsonArray();
+    choices->body.clear();
+  };
+  def.canEdit = [&context](const QJsonObject& feature) {
+    return feature.value(QStringLiteral("type")).toString() == QStringLiteral("keep_pieces") ||
+           toolEditable(feature, context);
+  };
   def.describe = [](const CommandState& state, const CommandContext&) {
+    if (separates(state)) {
+      return QStringLiteral("Added split body keeping the pieces of %1 face(s)")
+          .arg(state.items(kKeptFaces).size());
+    }
     if (keepsSelected(state)) {
       return QStringLiteral("Added split body of %1 body(ies) keeping pieces %2")
           .arg(state.items(QStringLiteral("bodies")).size())

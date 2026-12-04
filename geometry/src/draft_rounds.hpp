@@ -61,4 +61,12 @@ std::optional<DraftRounds> draft_rounds(const Shape& body, const std::vector<int
 // where they cannot be rounded.
 ShapePtr round_again(const Shape& drafted, const DraftRounds& rounds);
 
+// The faces a draft of `faces` of `body` along `pull` moves through its
+// tangent chain: the chain (the selected faces and the faces joined
+// smoothly to them that run along the pull direction) and the roundings
+// beyond its smooth edges, which are made again (indices, sorted). Not the
+// faces beyond the roundings (the top a rounded rim runs into), which the
+// draft leaves where they are (mitcad#3115).
+std::vector<int> drafted_chain(const Shape& body, const std::vector<int>& faces, const gp_Dir& pull);
+
 } // namespace mitcad::geometry::detail

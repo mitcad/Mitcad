@@ -582,6 +582,7 @@ fn own_relief<K: Kernel>(ctx: &EvalContext<'_, K>, bend: BendId) -> bool {
             FeatureDef::SheetFlange(f) => f.relief.is_some(),
             FeatureDef::SheetBend(b) => b.relief.is_some(),
             FeatureDef::SheetFold(f) => f.relief.is_some(),
+            FeatureDef::SheetContourFlange(f) => f.relief.is_some(),
             _ => false,
         })
 }

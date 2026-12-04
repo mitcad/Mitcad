@@ -7,7 +7,7 @@
 //!
 //! | Name | Form | Example |
 //! |---|---|---|
-//! | segment | `c<curve>[<start>,<end>]`, an end being `c<n>`, `c<n>+c<m>…` (several curves meet there, increasing) or `-` (free); `c<curve>` for a closed curve; `#k` for repeats | `c3[c2,c4]`, `c7[c2+c5,c4]` |
+//! | segment | `c<curve>[<start>,<end>]`, an end being `c<n>`, `c<n>+c<m>…` (several curves meet there, increasing) or `-` (free); `c<curve>` for a closed curve; `#k` for repeats; another sketch's curve in a profile of several sketches' curves `s<sketch>.c<curve>` (mitcad#3212) | `c3[c2,c4]`, `c7[c2+c5,c4]`, `s4.c3[c1,c2]` |
 //! | region | `r{<outer boundary segments, sorted>}` | `r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}` |
 //! | face | `<feature>:<role>[(<key>)][#k…]` | `F3:side(c1[c4,c2])`, `F3:end(r{c5})#1` |
 //! | edge | `E{<face>\|<face>}[#k]`, faces sorted | `E{F3:end(r{c5})\|F3:side(c5)}` |
@@ -50,6 +50,14 @@ pub enum CurveId {
     /// A supporting face's boundary, by its canonical topological edge
     /// name. It bounds profiles without being a stored sketch entity.
     FaceEdge(Box<FaceBoundaryRef>),
+    /// A curve of another sketch in a profile of curves assembled from
+    /// several sketches (mitcad#3212), written `s<sketch>.c<curve>`
+    /// (`s4.c3`: curve c3 of the sketch F4); the profile's own sketch's
+    /// curves are `c<n>`.
+    SketchCurve {
+        sketch: FeatureUid,
+        curve: EntityUid,
+    },
 }
 
 /// Persistent identity of an implicit supporting-face boundary. Named
@@ -85,7 +93,7 @@ impl CurveId {
     pub fn entity(&self) -> Option<EntityUid> {
         match self {
             Self::Curve(uid) => Some(*uid),
-            Self::Glyph { .. } | Self::FaceEdge(_) => None,
+            Self::Glyph { .. } | Self::FaceEdge(_) | Self::SketchCurve { .. } => None,
         }
     }
 
@@ -93,7 +101,7 @@ impl CurveId {
     pub fn text(&self) -> Option<EntityUid> {
         match self {
             Self::Glyph { text, .. } => Some(*text),
-            Self::Curve(_) | Self::FaceEdge(_) => None,
+            Self::Curve(_) | Self::FaceEdge(_) | Self::SketchCurve { .. } => None,
         }
     }
 
@@ -118,6 +126,7 @@ impl fmt::Display for CurveId {
                 contour,
             } => write!(f, "t{}.g{glyph}.c{contour}", text.0),
             Self::FaceEdge(edge) => write!(f, "b{{{edge}}}"),
+            Self::SketchCurve { sketch, curve } => write!(f, "s{}.c{}", sketch.0, curve.0),
         }
     }
 }
@@ -656,6 +665,12 @@ impl<'a> Parser<'a> {
                 contour,
             });
         }
+        // Another sketch's curve (mitcad#3212).
+        if self.peek() == Some(b's') {
+            let sketch = FeatureUid(self.number("s", "a sketch 's<number>'")?);
+            let curve = EntityUid(self.number(".c", "'.c<number>' after the sketch")?);
+            return Ok(CurveId::SketchCurve { sketch, curve });
+        }
         self.number(
             "c",
             "a curve 'c<number>' or 't<number>.g<number>.c<number>'",
@@ -752,7 +767,8 @@ impl<'a> Parser<'a> {
         } else if rest.starts_with("r{") {
             Ok(RoleKey::Region(self.region()?))
         } else if rest.starts_with("b{")
-            || ((rest.starts_with('c') || rest.starts_with('t')) && second_is_digit)
+            || ((rest.starts_with('c') || rest.starts_with('t') || rest.starts_with('s'))
+                && second_is_digit)
         {
             Ok(RoleKey::Segment(self.segment()?))
         } else if rest.starts_with('F') && second_is_digit {
@@ -922,6 +938,15 @@ mod tests {
         assert!("t7.g01.c0".parse::<SegmentKey>().is_err());
         let face: FaceName = "F4:side(t7.g2.c0)#1".parse().unwrap();
         assert_eq!(face.to_string(), "F4:side(t7.g2.c0)#1");
+        // Another sketch's curves in a profile of several sketches'
+        // (mitcad#3212), after the glyphs.
+        round_trip::<SegmentKey>("s4.c3[c1,s4.c2]");
+        let mixed: RegionKey = "r{s4.c3[c1,c1],c1[s4.c3,s4.c3]}".parse().unwrap();
+        assert_eq!(mixed.to_string(), "r{c1[s4.c3,s4.c3],s4.c3[c1,c1]}");
+        let side: FaceName = "F6:side(s4.c3[c1,c1])".parse().unwrap();
+        assert_eq!(side.to_string(), "F6:side(s4.c3[c1,c1])");
+        assert!("s4.c03".parse::<SegmentKey>().is_err());
+        assert!("s4".parse::<SegmentKey>().is_err());
     }
 
     #[test]

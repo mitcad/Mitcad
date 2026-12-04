@@ -24,6 +24,9 @@ pub const PARTS_COLUMNS: [&str; 6] = [
 ];
 /// A parts list's columns when it names none.
 pub const PARTS_DEFAULT: [&str; 5] = ["item", "quantity", "name", "description", "material"];
+/// The columns of a bend table (mitcad#3124), in their order: the bend's
+/// number in the bend order, its direction, angle and inside radius.
+pub const BEND_COLUMNS: [&str; 4] = ["order", "direction", "angle", "radius"];
 
 fn is_false(value: &bool) -> bool {
     !*value
@@ -172,6 +175,50 @@ impl TableSettings {
         }
         if holes && self.levels != Levels::default() {
             return Err("a hole table has no levels".to_owned());
+        }
+        Ok(())
+    }
+
+    /// The columns a bend table shows (mitcad#3124).
+    pub fn shown_bend_columns(&self) -> Vec<String> {
+        if !self.columns.is_empty() {
+            return self.columns.clone();
+        }
+        BEND_COLUMNS.iter().map(|c| (*c).to_owned()).collect()
+    }
+
+    /// The column a bend table is sorted by: the bends' order when left
+    /// out.
+    pub fn bend_sort_column(&self) -> String {
+        self.sort.clone().unwrap_or_else(|| "order".to_owned())
+    }
+
+    /// Why a bend table's settings cannot be kept, if they cannot.
+    pub fn check_bends(&self) -> Result<(), String> {
+        if !self.place.iter().all(|v| v.is_finite()) {
+            return Err("a table's place is a point".to_owned());
+        }
+        for (i, column) in self.columns.iter().enumerate() {
+            if !BEND_COLUMNS.contains(&column.as_str()) {
+                return Err(format!(
+                    "a bend table's columns are {}, not {column}",
+                    BEND_COLUMNS.join(", ")
+                ));
+            }
+            if self.columns[..i].contains(column) {
+                return Err(format!("the column {column} is there twice"));
+            }
+        }
+        if let Some(sort) = &self.sort
+            && !BEND_COLUMNS.contains(&sort.as_str())
+        {
+            return Err(format!("the table has no column {sort} to sort by"));
+        }
+        if self.tags != TagStyle::default() || self.origin != TableOrigin::default() {
+            return Err("a bend table has no tags or origin".to_owned());
+        }
+        if self.levels != Levels::default() || self.group_identical {
+            return Err("a bend table has no levels or grouping".to_owned());
         }
         Ok(())
     }

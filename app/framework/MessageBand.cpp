@@ -272,6 +272,8 @@ void MessageCenter::resolve(const QString& subject) {
   if (m_log.shown() == MessageLog::Shown::Stub) {
     toStub("put right");
   } else if (m_log.shown() == MessageLog::Shown::None) {
+    // Nothing to show: the latest was the error, or a routine notice that
+    // leaves no stub (mitcad#3203).
     qDebug().noquote() << QStringLiteral("Message band cleared (put right)");
   }
   emit changed();
@@ -282,8 +284,11 @@ void MessageCenter::toStub(const char* reason) {
   if (latest == nullptr) {
     return;
   }
-  qDebug().noquote() << QStringLiteral("Message band stub: %1 %2 (%3)")
-                            .arg(noticeLevelName(latest->level), latest->text, QString::fromLatin1(reason));
+  // A routine notice leaves no stub: the band frees its row (mitcad#3203).
+  const QString what = m_log.shown() == MessageLog::Shown::Stub ? QStringLiteral("Message band stub")
+                                                                 : QStringLiteral("Message band freed");
+  qDebug().noquote() << QStringLiteral("%1: %2 %3 (%4)")
+                            .arg(what, noticeLevelName(latest->level), latest->text, QString::fromLatin1(reason));
 }
 
 void MessageCenter::restartTimer() {

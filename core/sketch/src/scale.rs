@@ -167,7 +167,8 @@ impl Scaled {
     fn inside(&self, r: &Ref) -> bool {
         match r {
             Ref::Point(p) => self.points.contains(p),
-            Ref::Curve(c) => self.curves.contains(c),
+            // A midpoint with its curve (mitcad#3356).
+            Ref::Curve(c) | Ref::Mid(c) => self.curves.contains(c),
         }
     }
 
@@ -175,7 +176,7 @@ impl Scaled {
     fn touches(&self, r: &Ref) -> bool {
         match r {
             Ref::Point(p) => self.points.contains(p),
-            Ref::Curve(c) => self.touched.contains(c),
+            Ref::Curve(c) | Ref::Mid(c) => self.touched.contains(c),
         }
     }
 }
@@ -206,7 +207,7 @@ impl SketchEdit<'_> {
     /// `kind` on the geometry as it is now, when the rule applies to it
     /// (see the module documentation); None when it does not.
     pub fn first_dimension_measure(&self, kind: &DimensionKind) -> Option<f64> {
-        if matches!(kind, DimensionKind::Angle { .. })
+        if kind.is_angular()
             || !self.def.dimensions.is_empty()
             || !self.def.offsets.is_empty()
             || self
@@ -274,7 +275,7 @@ impl SketchEdit<'_> {
     fn length_values(&self) -> Result<BTreeSet<ParamId>, String> {
         let mut values: Vec<(String, ParamId)> = Vec::new();
         for d in &self.def.dimensions {
-            if let (Some(p), false) = (d.value, matches!(d.kind, DimensionKind::Angle { .. })) {
+            if let (Some(p), false) = (d.value, d.kind.is_angular()) {
                 values.push((format!("dimension {}", d.id), p));
             }
         }
@@ -411,7 +412,7 @@ impl SketchEdit<'_> {
             }
             if refs.iter().all(|r| scaled.inside(r)) {
                 inside_dimensions.insert(d.id);
-                if let (Some(p), false) = (d.value, matches!(d.kind, DimensionKind::Angle { .. })) {
+                if let (Some(p), false) = (d.value, d.kind.is_angular()) {
                     values.push((d.id, p));
                 }
             } else if d.active && d.value.is_some() && refs.iter().any(|r| scaled.touches(r)) {
@@ -969,9 +970,11 @@ impl SketchEdit<'_> {
                 crate::said(
                     "the dimensions kept at their values can't hold on the scaled geometry: \
                      scale them with the geometry instead",
+                    // The solve's own words for agents (its message a
+                    // person's whole one, mitcad#3159).
                     format!(
                         "the kept values can't hold on the scaled geometry: {}",
-                        e.message
+                        mitcad_model_base::notice::FeatureError::from_text(&e.message).agent_text()
                     ),
                 ),
                 conflict::trailer(kept)
@@ -1042,13 +1045,7 @@ impl SketchEdit<'_> {
             .iter()
             .filter_map(|r| {
                 let c = *copies.get(&r.uid())?;
-                Some(
-                    match r {
-                        Ref::Point(_) => Ref::Point(c),
-                        Ref::Curve(_) => Ref::Curve(c),
-                    }
-                    .to_string(),
-                )
+                Some(r.with_uid(c).to_string())
             })
             .collect();
         for t in self.copy_texts(texts, &map, &copies)? {

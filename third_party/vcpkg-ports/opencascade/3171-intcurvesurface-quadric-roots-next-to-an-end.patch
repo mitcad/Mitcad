@@ -1,0 +1,196 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntCurveSurface: the exact intersection of a curve with a plane, cylinder,
+cone or sphere finds two roots hidden next to an end of the curve's range,
+so that the draft places a vertex beside a spline side's seam
+(mitcad#3171).
+
+IntCurveSurface_QuadricCurveExactInterUtils::PerformIntersection samples
+the curve's distance to the quadric over each of its C1 intervals and
+finds the roots with math_FunctionAllRoots, which looks between samples
+for two roots (a minimum with f > 0, a maximum with f < 0) only around an
+inner sample, never at the first or last one. Where both roots lie
+between an end and the next sample, neither was found. EndPairRoots (as
+port patch 2979's for IntStart_SearchOnBoundaries' arcs) looks at each
+end of each interval too: where the function goes towards zero from the
+end and away from it at the next sample, the extremum between them is the
+root of the derivative, and where the function changes sign there, the
+root on each side of it is added (unless one lies within PConfusion
+already). Only where math_FunctionAllRoots found no null interval there.
+
+The case: a plate 1 mm thick of a closed spline outline about 2100 mm
+long (the plate of patch 2979's test), its side one face with a seam where
+the outline closes, a notch 0.48 across and 0.5 deep centred on the
+outline, its side 0.00001 to 0.36 mm clear of the closing point, and the
+side drafted 3 degrees about the bottom with BRepOffsetAPI_DraftAngle.
+Draft_Modification places the notch's far vertices (at the top and at the
+notch's floor) where the side's new section, a closed B-spline from the
+seam, crosses the notch's cylinder (IntCurveSurface_HInter). Both
+crossings lay before the section's second sample: none was found, and
+Extrema_ExtCS put the vertex at the section's nearest point to the
+cylinder (traced with the notch's side 0.0001 mm clear and the side
+drafted outward: 0.0006 mm from the seam and 0.0056 mm off the cylinder), the
+notch's top arc shrank to 0.001 mm and the side's wire crossed itself
+(BRepCheck_SelfIntersectingWire). With the patch the draft is valid and
+the notch's vertices lie on the cylinder, inward and outward, on the plate
+and on the plate hollowed (walls 0.24).
+
+OCCT's blend, chamfer, offset, draft, boolean and lowalgos test groups
+give the same results with and without this patch (4971 the same, 200
+failing in both, 2142 skipped; offset/shape_type_a/A1 keeps its checked
+volume, only the plain Gauss sums over its faces, in another order, differ
+in the fifth digit).
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_QuadricCurveExactInterUtils.pxx b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_QuadricCurveExactInterUtils.pxx
+index cd9db60c..c9e618c3 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_QuadricCurveExactInterUtils.pxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntCurveSurface/IntCurveSurface_QuadricCurveExactInterUtils.pxx
+@@ -23,8 +23,13 @@
+ #include <IntSurf_Quadric.hxx>
+ #include <NCollection_Array1.hxx>
+ #include <NCollection_Sequence.hxx>
++#include <math_BracketedRoot.hxx>
++#include <math_Function.hxx>
+ #include <math_FunctionAllRoots.hxx>
+ #include <math_FunctionSample.hxx>
++#include <Precision.hxx>
++
++#include <cmath>
+ 
+ namespace IntCurveSurface_QuadricCurveExactInterUtils
+ {
+@@ -34,6 +39,117 @@ constexpr double EPSX    = 0.00000000000001;
+ constexpr double EPSDIST = 0.00000001;
+ constexpr double EPSNUL  = 0.00000001;
+ 
++//! Mitcad (mitcad#3171): the derivative of the curve's distance function
++//! to the quadric, as a function (EndPairRoots).
++template <typename FunctionType>
++class DerivativeOf : public math_Function
++{
++public:
++  explicit DerivativeOf(FunctionType& theF)
++      : myF(&theF)
++  {
++  }
++
++  bool Value(const double theX, double& theD) override { return myF->Derivative(theX, theD); }
++
++private:
++  FunctionType* myF;
++};
++
++//! Mitcad (mitcad#3171): two roots of the curve's distance to the quadric
++//! hidden next to an end of [theU1, theU2]. math_FunctionAllRoots looks
++//! between samples for two roots only around an inner sample where the
++//! samples' values are smallest, never at the first or last sample (as
++//! IntStart_SearchOnBoundaries' arcs, patch 2979). At each end whose value
++//! is the smaller of the end's and its neighbour's of the same sign, the
++//! function going towards zero from the end and away from it at the
++//! neighbour, the extremum between them is the root of the derivative;
++//! where the function changes sign there, the root on each side of it is
++//! appended to theRoots (unless a root lies within PConfusion already).
++//! The section of a drafted closed spline side by the plate's top, which
++//! starts at the side's seam and crosses a notch's cylinder 0.48 mm across
++//! 0.006 mm and 0.47 mm from it: both crossings lay before the section's
++//! second sample, none was found, and the draft put the notch's vertex at
++//! the section's nearest point to the cylinder, next to the seam, off the
++//! cylinder.
++template <typename FunctionType>
++void EndPairRoots(FunctionType&                 theF,
++                  const double                  theU1,
++                  const double                  theU2,
++                  const int                     theNbSamples,
++                  const math_FunctionAllRoots&  theFound,
++                  NCollection_Sequence<double>& theRoots)
++{
++  if (theNbSamples < 2 || theU2 - theU1 <= EPSX)
++  {
++    return;
++  }
++  const double aStep   = (theU2 - theU1) / (theNbSamples - 1);
++  const double aSame   = Precision::PConfusion();
++  const auto   isKnown = [&](const double theX) {
++    for (int i = 1; i <= theFound.NbPoints(); ++i)
++    {
++      if (std::abs(theFound.GetPoint(i) - theX) <= aSame)
++      {
++        return true;
++      }
++    }
++    for (int i = 1; i <= theRoots.Length(); ++i)
++    {
++      if (std::abs(theRoots(i) - theX) <= aSame)
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  for (int anEnd = 0; anEnd < 2; ++anEnd)
++  {
++    const double xE  = anEnd == 0 ? theU1 : theU2;
++    const double xNb = anEnd == 0 ? std::min(theU1 + aStep, theU2) : std::max(theU2 - aStep, theU1);
++    double       fE = 0.0, fNb = 0.0, dE = 0.0, dNb = 0.0;
++    if (!theF.Values(xE, fE, dE) || !theF.Values(xNb, fNb, dNb))
++    {
++      continue;
++    }
++    if (fE == 0.0 || fE * fNb <= 0.0 || std::abs(fNb) <= std::abs(fE))
++    {
++      continue; // a root or a change of sign (found already), or no extremum
++    }
++    // Along the way from the end into the range: towards zero at the end,
++    // away from it at the neighbour.
++    const double aWay = anEnd == 0 ? 1.0 : -1.0;
++    if (fE * dE * aWay >= 0.0 || fE * dNb * aWay <= 0.0)
++    {
++      continue;
++    }
++    const double               aLow  = std::min(xE, xNb);
++    const double               aHigh = std::max(xE, xNb);
++    DerivativeOf<FunctionType> aDer(theF);
++    math_BracketedRoot         anExtremum(aDer, aLow, aHigh, EPSX);
++    if (!anExtremum.IsDone())
++    {
++      continue;
++    }
++    const double xS = anExtremum.Root();
++    double       fS = 0.0;
++    if (!theF.Value(xS, fS) || fS * fE >= 0.0)
++    {
++      continue;
++    }
++    for (int aSide = 0; aSide < 2; ++aSide)
++    {
++      const double       a = aSide == 0 ? aLow : xS;
++      const double       b = aSide == 0 ? xS : aHigh;
++      math_BracketedRoot aRoot(theF, a, b, EPSX);
++      if (aRoot.IsDone() && !isKnown(aRoot.Root()))
++      {
++        theRoots.Append(aRoot.Root());
++      }
++    }
++  }
++}
++
+ //! Mitcad (mitcad#349): the fewest samples of a B-spline curve's distance
+ //! to the quadric over [theU1, theU2] that the roots are looked for between:
+ //! its degree for each of its knot spans there. The curve tool's sample
+@@ -153,6 +269,15 @@ void PerformIntersection(const SurfaceType&            theSurface,
+       {
+         thePnts.Append(aRoots.GetPoint(i));
+       }
++      if (aNbRootIntv == 0)
++      {
++        NCollection_Sequence<double> anEndRoots;
++        EndPairRoots(aFunction, U1, U2, aNbSamples, aRoots, anEndRoots);
++        for (int i = 1; i <= anEndRoots.Length(); i++)
++        {
++          thePnts.Append(anEndRoots(i));
++        }
++      }
+ 
+       double a, b;
+       for (int i = 1; i <= aNbRootIntv; i++)

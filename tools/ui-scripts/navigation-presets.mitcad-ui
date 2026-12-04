@@ -1,0 +1,77 @@
+# SPDX-License-Identifier: MIT
+# The named navigation presets (mitcad#3138, GitHub mitcad/Mitcad#987 and
+# #1061) on the demo block, the first of two runs of
+# tools/ui-navigation-presets-test.sh (navigation-presets-restored.mitcad-ui
+# runs after the restart):
+#   1. Preferences › Navigation lists SW, I, F, FC, BL and CA, each with a
+#      tooltip; each chosen applies its scheme at once; the scheme chosen
+#      before comes back by its own name; CA stays chosen and is saved.
+#   2. CA in the view: a middle drag pans, middle + right orbits, a right
+#      tap with the middle held and then a drag up or down zooms, and none
+#      of them opens the context menu; a plain right click still does; a
+#      middle click centers the view there.
+#   3. FC: middle + right orbits, a drag after a right tap pans as any
+#      middle drag. BL: a middle drag orbits, Ctrl + middle zooms by the
+#      vertical motion. SW: a middle click on the block sets the orbit
+#      center. F: a middle double-click fits instead of Home.
+wait-idle
+expect-viewport
+command view.fit
+wait-idle
+
+# 1. The presets in Preferences.
+mark
+command tools.preferences.navigation
+focus-dialog '^(Preferences|Settings)$'
+expect-navigation-controls presets
+wait-log '^Preferences: navigation preset CA$'
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+expect-setting view/navigationPreset ca
+expect-setting view/navigationScheme middle-right-tap-zoom
+
+# 2. CA in the view.
+expect-middle-right-navigation zoom
+mark
+click 50 50 right
+wait-log '^Context menu: '
+key Escape
+wait-idle
+command view.fit
+wait-idle
+capture-view-target ca_target
+capture-view-orientation ca_direction
+mark
+click 35 40 middle
+wait-log '^View centered: middle click$'
+wait-idle
+expect-view-pan ${ca_target} changed
+expect-view-orientation ${ca_direction} unchanged
+
+# 3. The other presets in this process' view.
+view-navigation fc
+expect-middle-right-navigation pan
+view-navigation bl
+command view.fit
+wait-idle
+capture-view-orientation bl_direction
+drag 50 50 65 55 middle
+wait-idle
+expect-view-orientation ${bl_direction} changed
+expect-drag-zoom
+wait-log '^Drag zoom: .* [(]Ctrl [+] middle[)]$'
+view-navigation sw
+command view.fit
+wait-idle
+mark
+click 50 50 middle
+wait-log '^Orbit center set at '
+view-navigation f
+mark
+dblclick 50 50 middle
+wait-log '^View fit: middle-button double-click$'
+expect-no-log '^View home: middle-button double-click$'
+view-navigation middle-pan
+expect-never '^(TestDriver: FAIL|OCCT view event failed)'

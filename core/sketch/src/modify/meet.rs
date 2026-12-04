@@ -430,14 +430,13 @@ impl SketchEdit<'_> {
         // rest may be apart from it after a parameter change outside the
         // sketch.
         solved.store(&mut self.def.entities);
-        // A midpoint on either curve: its middle moves.
+        // A midpoint on either curve, or a constraint on its midpoint
+        // (mitcad#3356): its middle moves.
         let midpoints: std::collections::BTreeSet<ConstraintUid> = self
             .def
             .constraints
             .iter()
-            .filter(|c| {
-                matches!(c.kind, ConstraintKind::Midpoint { curve, .. } if curve == a || curve == b)
-            })
+            .filter(|c| c.kind.holds_middle_of(a) || c.kind.holds_middle_of(b))
             .map(|c| c.id)
             .collect();
         self.drop_constraints(&midpoints);
@@ -458,7 +457,7 @@ impl SketchEdit<'_> {
             pb
         } else {
             self.add_constraint(ConstraintKind::Coincident {
-                point: pb,
+                point: Ref::Point(pb),
                 entity: Ref::Point(pa),
             });
             pa

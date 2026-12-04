@@ -33,6 +33,13 @@ CommentPinOverlay::CommentPinOverlay(OcctViewer* viewer) : QWidget(viewer), m_vi
       follow();
     }
   });
+  // Their places where a navigation ended (follow logs none during one,
+  // mitcad#2997).
+  connect(viewer, &OcctViewer::navigationFinished, this, [this] {
+    if (isVisible()) {
+      logPlaces();
+    }
+  });
   // The halo takes the background's tone.
   connect(viewer, &OcctViewer::backgroundToneChanged, this, [this] { update(); });
 }
@@ -119,7 +126,8 @@ void CommentPinOverlay::follow() {
     update();
     moved = true;
   }
-  if (moved) {
+  // Not at each frame of a navigation: where it ended (mitcad#2997).
+  if (moved && !m_viewer->isNavigating()) {
     logPlaces();
   }
 }

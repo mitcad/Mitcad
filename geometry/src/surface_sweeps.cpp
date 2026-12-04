@@ -602,6 +602,22 @@ ShapePtr loft_sheet(const std::string& feature, const std::vector<Path>& section
         wires[i].edges = merging[i].named.edges;
       }
     }
+    // Closed sections on planes at an angle (mitcad#3154): matched here,
+    // the same way round about their planes' normals turned along the way
+    // between them, where OCCT's matching could pair them mirrored. The
+    // first wire stays as it is (its edges name the faces).
+    if (!aligned && !open) {
+      std::vector<TopoDS_Wire> closed_wires;
+      for (const ChainWire& wire : wires) {
+        closed_wires.push_back(wire.wire);
+      }
+      if (detail::align_closed_sections(closed_wires)) {
+        aligned = true;
+        for (std::size_t i = 0; i < wires.size(); ++i) {
+          wires[i].wire = closed_wires[i];
+        }
+      }
+    }
     const bool met = open && join_meeting_ends(wires, Precision::Confusion());
     BRepOffsetAPI_ThruSections loft(false, ruled, 1.0e-6);
     loft.CheckCompatibility(!aligned);

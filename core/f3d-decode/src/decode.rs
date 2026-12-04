@@ -220,7 +220,8 @@ pub struct ParameterEntry {
     pub holder: Option<u64>,
     pub expression: String,
     pub role: String,
-    /// Class versions 7 and later.
+    /// Class versions 7 and later, and earlier ones whose comment is kept
+    /// before the number (mitcad#3357).
     pub comment: Option<String>,
     pub unit: String,
     pub name: String,
@@ -973,7 +974,8 @@ fn skip_attrs(d: &[u8], p: usize) -> Option<usize> {
 /// A parameter object `7A6A3D31` (section 7): after a version-dependent
 /// gap, `u32 number | ref holder (or 00) | str16 expression | flags |
 /// str16 role | [str16 comment] | str16 unit | str16 name | f64 value |
-/// 00 | ref list`. The gap is found by trying offsets 0..24.
+/// 00 | ref list`. Before version 8 the gap is found by trying the ends of
+/// a comment kept in it, then offsets 0..24.
 pub fn parse_parameter(seg: &Segment, o: &Object) -> Option<ParameterEntry> {
     let d = seg.data(o);
     let version = seg.version(o)?;
@@ -999,11 +1001,22 @@ pub fn parse_parameter(seg: &Segment, o: &Object) -> Option<ParameterEntry> {
     } else {
         None
     };
-    let gaps = match &v8_comment {
-        Some((_, gap)) => *gap..*gap + 1,
-        None => 0..24,
+    // Before version 8 the gap keeps a comment too: version 5 (2022
+    // writers; verified on a design with commented user parameters) has
+    // `u8 | str16 comment` there, empty without a comment, so a comment
+    // longer than a few characters puts the number beyond the searched 24
+    // bytes (mitcad#3357). Each printable non-empty `str16` starting near
+    // the gap's start is tried first as the comment the number follows;
+    // then the plain offsets.
+    let gaps: Vec<(usize, Option<String>)> = match &v8_comment {
+        Some((_, gap)) => vec![(*gap, None)],
+        None => (0..12)
+            .filter_map(|k| text_at(d, p + k))
+            .map(|(c, e)| (e - p, Some(c)))
+            .chain((0..24).map(|g| (g, None)))
+            .collect(),
     };
-    for gap in gaps {
+    for (gap, gap_comment) in gaps {
         let q = p + gap;
         if q + 9 > d.len() {
             break;
@@ -1051,7 +1064,7 @@ pub fn parse_parameter(seg: &Segment, o: &Object) -> Option<ParameterEntry> {
         let mut s = strs.into_iter();
         let role = s.next()?;
         let mut comment = if nstr == 4 { s.next() } else { None };
-        if let Some((c, _)) = &v8_comment
+        if let Some(c) = v8_comment.as_ref().map(|(c, _)| c).or(gap_comment.as_ref())
             && comment.as_deref().is_none_or(str::is_empty)
         {
             comment = Some(c.clone());
@@ -1061,7 +1074,7 @@ pub fn parse_parameter(seg: &Segment, o: &Object) -> Option<ParameterEntry> {
         // A text parameter keeps a default expression with a unit (`1 mm`)
         // where the other parameters keep nothing: not a comment.
         if unit == "Text" {
-            comment = v8_comment.as_ref().map(|(c, _)| c.clone());
+            comment = v8_comment.as_ref().map(|(c, _)| c.clone()).or(gap_comment);
         }
         return Some(ParameterEntry {
             id: o.id,

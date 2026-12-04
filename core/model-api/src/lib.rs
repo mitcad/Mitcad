@@ -294,6 +294,35 @@ mod purchased_items;
 mod casework;
 // The kerf_cuts query: a Kerf Cuts feature's layout (mitcad/Mitcad#964).
 mod kerf_cuts;
+// The sketch_curve_ends query: a sketch curve's ends in space, for Blend
+// Curve's picks (mitcad#3116).
+mod sketch_curve_ends;
+// Section hatching per body and bodies left unsectioned on drawing
+// sheets (mitcad#3135).
+mod drawing_hatches;
+// The bodies placed within a distance of one placed body, for the 3D
+// view's Show Surrounding Bodies: the surrounding_bodies query
+// (mitcad#3114).
+mod surrounding;
+// The sheet_bend_table query: shipped bend tables and a table's CSV text
+// (mitcad#3122).
+mod sheet_bend_allowances;
+// Check Geometry: what is wrong with bodies' B-rep, the check_geometry
+// query (mitcad#3113).
+mod check_geometry;
+// Where Used of a parameter: the parameter_uses query (mitcad#3112).
+mod parameter_uses;
+// A bend table on a Flat Pattern view, in the bends' order (mitcad#3124).
+mod drawing_bend_table;
+// The design's decimals of masses, areas and volumes: set_physical_decimals
+// and the physical_decimals query (mitcad#3189).
+mod physical_decimals;
+// A Reference Faces' or Reference Edges' link to its sources:
+// detach_reference and link_reference (mitcad#3200).
+mod reference_links;
+// Every parameter's references with their model paths: the
+// parameter_locations query (mitcad#3255).
+mod parameter_locations;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -417,6 +446,10 @@ pub mod prelude {
     pub(crate) use super::surface_quality::SurfaceOps;
     // Accessibility Analysis (mitcad#2638).
     pub(crate) use super::accessibility::AccessibilityOps;
+    // Section hatching per body (mitcad#3135).
+    pub(crate) use super::drawing_hatches::DrawingHatchesOps;
+    // A bend table on a Flat Pattern view (mitcad#3124).
+    pub(crate) use super::drawing_bend_table::DrawingBendTableOps;
 }
 
 use std::fmt;
@@ -488,6 +521,38 @@ fn parameter_refusal(
         return ApiError(words_with_detail(words, error.to_string()));
     }
     ApiError::from(error)
+}
+
+/// What a unit change of `name` that keeps its number (mitcad#3183: its
+/// expression rewritten to `expression`, bare, in `unit`) would move: the
+/// first other parameter whose value would change, in words ("rim would
+/// change from 0.047244 in to 0.23937 in"). A bare number in a formula is
+/// read in the formula's own unit, so `gap + 1 mm` in inches would grow.
+/// Every feature reads its values through parameters, so the same values
+/// keep every feature as it is. `None` when nothing moves, or when the
+/// change is refused anyway (the command then says why).
+fn kept_number_moves(
+    table: &mitcad_model::expr::ParameterTable,
+    name: &str,
+    expression: &str,
+    unit: Unit,
+) -> Option<String> {
+    let id = table.find(name)?;
+    let mut after = table.clone();
+    after.update(id, expression, unit).ok()?;
+    table.iter().find_map(|(other, before)| {
+        let now = after.get(other)?;
+        let (a, b) = (before.value(), now.value());
+        let close = (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0);
+        (other != id && !close).then(|| {
+            format!(
+                "{} would change from {} to {}",
+                before.name(),
+                before.formatted_value(DEFAULT_DECIMALS),
+                now.formatted_value(DEFAULT_DECIMALS)
+            )
+        })
+    })
 }
 
 /// `message`, what a person reads, with the agents' `detail` in its
@@ -1017,6 +1082,18 @@ named_enum! {
             /// A direction (any length) in the body's own coordinates.
             #[serde(default)]
             down: Option<[f64; 3]>,
+        },
+        // The order a sheet's bends are made in (mitcad#3124,
+        // `document/flat_patterns.rs`): picked bends numbered from `first`,
+        // or the automatic order again.
+        "set_bend_order" => SetBendOrder {
+            body: BodyUid,
+            #[serde(default)]
+            bends: Vec<mitcad_model::sheet::BendId>,
+            #[serde(default)]
+            first: Option<usize>,
+            #[serde(default)]
+            automatic: bool,
         },
     }
 }
@@ -1812,6 +1889,50 @@ named_enum! {
         // A Kerf Cuts feature's layout, or the previewed one's (mitcad/Mitcad#964,
         // `kerf_cuts.rs`).
         "kerf_cuts" => KerfCuts(kerf_cuts::KerfCutsQuery),
+        // A sketch curve's ends in space, for Blend Curve's picks
+        // (mitcad#3116, `sketch_curve_ends.rs`).
+        "sketch_curve_ends" => SketchCurveEnds(sketch_curve_ends::SketchCurveEndsQuery),
+        // The body under a point of a drawing's view and its sheet's
+        // hatching choices (mitcad#3135, `drawing_hatches.rs`).
+        "drawing_hatch" => DrawingHatch(drawing_hatches::HatchQuery),
+        // The bodies placed within a distance of one placed body, measured
+        // exactly (mitcad#3114, `surrounding.rs`).
+        "surrounding_bodies" => SurroundingBodies(surrounding::SurroundingQuery),
+        // The shipped bend tables and a bend table's rows and CSV text
+        // (mitcad#3122, `sheet_bend_allowances.rs`).
+        "sheet_bend_table" => SheetBendTable(sheet_bend_allowances::BendTableQuery),
+        // Check Geometry: openings, gaps, non-manifold, small and collapsed
+        // geometry, crossing and turned faces of bodies (mitcad#3113,
+        // `check_geometry.rs`).
+        "check_geometry" => CheckGeometry(check_geometry::CheckGeometryQuery),
+        // Where Used of a parameter, or the parameters a field's value
+        // refers to (mitcad#3112, `parameter_uses.rs`).
+        "parameter_uses" => ParameterUses(parameter_uses::ParameterUsesQuery),
+        // A thread size's undercut from the public tables (mitcad#3137,
+        // `threads.rs`).
+        "thread_undercut" => ThreadUndercut(threads::ThreadUndercutQuery),
+        // A sheet's bend table as `export_bend_table` writes it in JSON, in
+        // the bends' order (mitcad#3124, `exchange.rs`).
+        "bend_table" => BendTable {
+            body: String,
+            #[serde(default)]
+            reference_side: Option<mitcad_model::sheet::SheetReferenceSide>,
+        },
+        // The design's decimals of masses, areas and volumes (mitcad#3189,
+        // `physical_decimals.rs`).
+        "physical_decimals" => PhysicalDecimals,
+        // The sheet a Contour Roll with this profile would join
+        // (mitcad#3216): `{"body": …}` or `{"body": null}`.
+        "contour_roll_join" => ContourRollJoin {
+            sketch: FeatureUid,
+            curves: Vec<String>,
+        },
+        // A mesh body's triangles by their numbers or the one nearest a
+        // point (mitcad#3366, `mesh_tools.rs`).
+        "mesh_triangles" => MeshTriangles(mesh_tools::MeshTrianglesQuery),
+        // Every parameter's references with their model paths, for Edit
+        // Parameters' grouping (mitcad#3255, `parameter_locations.rs`).
+        "parameter_locations" => ParameterLocations,
     }
 }
 
@@ -2775,6 +2896,42 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::CamEdgeChain(query) => cam::edge_chain(self, &query)?,
             // A Kerf Cuts feature's layout (mitcad/Mitcad#964).
             Query::KerfCuts(query) => kerf_cuts::kerf_cuts_json(self, &query)?,
+            // A sketch curve's ends in space (mitcad#3116).
+            Query::SketchCurveEnds(query) => {
+                sketch_curve_ends::sketch_curve_ends_json(self, &query)?
+            }
+            // Section hatching per body (mitcad#3135).
+            Query::DrawingHatch(query) => self.drawing_hatch_json(&query)?,
+            // Show Surrounding Bodies' bodies (mitcad#3114).
+            Query::SurroundingBodies(query) => surrounding::surrounding_json(self, &query)?,
+            // Shipped bend tables and a table's CSV text (mitcad#3122).
+            Query::SheetBendTable(query) => sheet_bend_allowances::bend_table_json(self, &query)?,
+            // Check Geometry (mitcad#3113).
+            Query::CheckGeometry(query) => check_geometry::query(self, &query)?,
+            // Where Used of a parameter (mitcad#3112).
+            Query::ParameterUses(query) => parameter_uses::parameter_uses_json(self, &query)?,
+            // A thread size's undercut (mitcad#3137).
+            Query::ThreadUndercut(query) => threads::thread_undercut_json(&query)?,
+            Query::BendTable {
+                body,
+                reference_side,
+            } => {
+                let body = self.body_by_uid_or_name(&body)?;
+                let (_, table) = self.bend_table(body, reference_side)?;
+                serde_json::to_value(&table)
+                    .map_err(|e| ApiError(format!("cannot encode the bend table: {e}")))?
+            }
+            // The design's decimals of masses, areas and volumes
+            // (mitcad#3189).
+            Query::PhysicalDecimals => physical_decimals::physical_decimals_json(self),
+            // The sheet a Contour Roll would join (mitcad#3216).
+            Query::ContourRollJoin { sketch, curves } => {
+                self.contour_roll_join_json(sketch, &curves)
+            }
+            // A mesh body's triangles (mitcad#3366).
+            Query::MeshTriangles(query) => self.mesh_triangles_json(&query)?,
+            // The parameters by model location (mitcad#3255).
+            Query::ParameterLocations => parameter_locations::parameter_locations_json(self),
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3412,13 +3569,50 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                         .map_err(|e| parameter_refusal(self.parameters().table(), e))?;
                 } else if value.is_some() || expression.is_some() || unit.is_some() {
                     changed = if value.is_none() && expression.is_none() {
-                        // Only a new unit: the expression stays.
-                        let expression = self
+                        // Only a new unit: the expression stays, so a value
+                        // in the same kind of unit is kept (`10 mm` in
+                        // centimetres is 1). A unit of another kind keeps
+                        // the number the table shows (mitcad#3183, GitHub
+                        // #1105): one literal in the old unit (`0.2 mm`)
+                        // becomes the bare number, read in the new unit
+                        // (0.2 for Number, 0.2 deg); a formula stays and
+                        // is refused if it does not fit the new unit. The
+                        // number kept must leave every other parameter's
+                        // value (and so every feature's) as it was.
+                        let (expression, rewritten) = self
                             .parameters()
                             .find(&name)
                             .and_then(|id| self.parameters().get(id))
-                            .map(|p| p.expression().to_owned())
+                            .map(|p| {
+                                let shown = p.shown_expression();
+                                let other_kind = unit.is_some_and(|new| {
+                                    !new.is_text() && !p.is_text() && new.dims() != p.unit().dims()
+                                });
+                                if other_kind && shown != p.expression() {
+                                    (shown, true)
+                                } else {
+                                    (p.expression().to_owned(), false)
+                                }
+                            })
                             .ok_or_else(|| ApiError(format!("unknown parameter {name}")))?;
+                        if rewritten
+                            && let Some(new) = unit
+                            && let Some(moved) = kept_number_moves(
+                                self.parameters().table(),
+                                &name,
+                                &expression,
+                                new,
+                            )
+                        {
+                            let shown = if new.is_unitless() {
+                                "Number".to_owned()
+                            } else {
+                                new.to_string()
+                            };
+                            return Err(ApiError(format!(
+                                "{name} cannot change to {shown}: {moved}"
+                            )));
+                        }
                         self.set_parameter_expression(&name, &expression, unit)
                             .map_err(|e| parameter_refusal(self.parameters().table(), e))?
                     } else {
@@ -3939,6 +4133,37 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 self.set_print_orientation(uid, orientation)?;
                 json!({"print_orientation": self.print_orientation_json(uid)})
             }
+            // Bend Order (mitcad#3124): the order in force after it.
+            Command::SetBendOrder {
+                body,
+                bends,
+                first,
+                automatic,
+            } => {
+                if automatic {
+                    if !bends.is_empty() || first.is_some() {
+                        return Err(ApiError(
+                            "the automatic bend order takes no bends or first number".to_owned(),
+                        ));
+                    }
+                    self.reset_bend_order(body)?;
+                } else {
+                    if bends.is_empty() {
+                        return Err(ApiError(
+                            "give the bends to number, or `automatic`".to_owned(),
+                        ));
+                    }
+                    self.set_bend_order(body, &bends, first.unwrap_or(1))?;
+                }
+                let order = self.bend_order(body)?;
+                json!({
+                    "bend_order": order
+                        .iter()
+                        .enumerate()
+                        .map(|(i, bend)| json!({"number": i + 1, "bend": bend}))
+                        .collect::<Vec<_>>(),
+                })
+            }
         })
     }
 
@@ -4165,6 +4390,13 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                     .map(|s| &s.status)
                 {
                     value["dof"] = json!(status.dof);
+                }
+                // A reference's link to its sources (mitcad#3200): the
+                // timeline offers Detach from Source or Link to Source.
+                if let Some(detached) =
+                    mitcad_model::features::reference_geometry::reference_detached(&item.entry.def)
+                {
+                    value["source_link"] = json!(if detached { "detached" } else { "linked" });
                 }
                 // The sketches it uses: the browser lists it under each
                 // (mitcad#177).
@@ -4752,7 +4984,13 @@ fn inline_face_rules(value: &Value) -> Option<Value> {
     let def = value.get("def")?;
     if !matches!(
         def.get("type").and_then(Value::as_str),
-        Some("sheet_face" | "sheet_contour" | "sheet_convert" | "sheet_lofted_flange")
+        Some(
+            "sheet_face"
+                | "sheet_contour"
+                | "sheet_convert"
+                | "sheet_lofted_flange"
+                | "sheet_contour_roll"
+        )
     ) {
         return None;
     }

@@ -17,8 +17,10 @@ namespace mitcad::mac {
 constexpr CGFloat chatCardWidth = 340;
 constexpr CGFloat chatCardMinimumWidth = 280;
 // The width the card takes in a canvas whose room between its margins is
-// `room`: at most a third of it beyond the minimum.
-CGFloat chatCardPlacedWidth(CGFloat room);
+// `room`: until its left edge is dragged (`dragged` 0), at most a third of
+// it beyond the minimum; as dragged (mitcad#3197, NativeCardWidths), at
+// most two thirds of it, and never below the minimum.
+CGFloat chatCardPlacedWidth(CGFloat room, CGFloat dragged = 0);
 
 // Builds the card's content in its `body`: the title Chat and under it the
 // host of the panel's native view, which it returns.

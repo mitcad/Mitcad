@@ -459,6 +459,118 @@ void revealTests() {
   CHECK(!panel.revealSetMembers(QStringLiteral("Zeta")));
 }
 
+// A set's row as the presentation gives it (the Floating layout's rows).
+BrowserPanel::PresentationRow setRowOf(const BrowserPanel& panel, const QString& set) {
+  for (const BrowserPanel::PresentationRow& row : panel.presentationRows()) {
+    if (row.node.type == BrowserNode::Type::SelectionSet && row.node.uid == set) {
+      return row;
+    }
+  }
+  return BrowserPanel::PresentationRow();
+}
+
+// A selection set's eye (mitcad#3263): on a set with a body, a sketch, an
+// occurrence and a feature, the eye acts on the own rows of the body, the
+// sketch and the occurrence (not the feature, which has no light bulb);
+// on while all three are shown, off while one or all are hidden or left
+// out by Isolate; it follows their light bulbs over rebuilds. A set with
+// nothing that has a light bulb, or an empty one, has no eye.
+void eyeTests() {
+  DocumentSnapshot snapshot = design(QStringLiteral("Lid"));
+  snapshot.featureShown.insert(QStringLiteral("F1"), true);
+  QJsonArray both = sets(QStringLiteral("Lid"));
+  // Zeta links Extrude2 alone: a feature, no light bulb.
+  QJsonObject zeta = both.at(0).toObject();
+  zeta.insert(QStringLiteral("members"),
+              QJsonArray{member("feature", "feature", "F3", "Extrude2", false, "extrude")});
+  both.replace(0, zeta);
+  snapshot.selectionSets = both;
+  BrowserPanel panel;
+  panel.rebuild(snapshot, false);
+
+  // The rows the eye acts on: the items' own rows, in the set's order.
+  const QVector<BrowserNode> rows = panel.setEyeRows(QStringLiteral("Favourites"));
+  CHECK(rows.size() == 3);
+  if (rows.size() == 3) {
+    CHECK(rows.at(0).type == BrowserNode::Type::Body && rows.at(0).uid == QStringLiteral("F2.b0"));
+    CHECK(rows.at(1).type == BrowserNode::Type::Sketch && rows.at(1).uid == QStringLiteral("F1"));
+    CHECK(rows.at(2).type == BrowserNode::Type::Component && rows.at(2).occurrence == QStringLiteral("O1"));
+    CHECK(std::none_of(rows.begin(), rows.end(), [](const BrowserNode& row) { return row.isSetMember(); }));
+    CHECK(std::all_of(rows.begin(), rows.end(), [](const BrowserNode& row) { return row.hasEye; }));
+  }
+  // All shown: the eye is on and hides them.
+  BrowserPanel::PresentationRow favourites = setRowOf(panel, QStringLiteral("Favourites"));
+  CHECK(favourites.node.hasEye && favourites.node.visible && favourites.eyeOn);
+  CHECK(favourites.eyeTip == QStringLiteral("Hide the set's items"));
+  // Nothing with a light bulb: no eye, nothing to act on.
+  const BrowserPanel::PresentationRow features = setRowOf(panel, QStringLiteral("Zeta"));
+  CHECK(features.node.type == BrowserNode::Type::SelectionSet && !features.node.hasEye && !features.eyeOn);
+  CHECK(panel.setEyeRows(QStringLiteral("Zeta")).isEmpty());
+  // The members' links keep no light bulb of their own.
+  for (const BrowserNode& link : panel.setMemberNodes(QStringLiteral("Favourites"))) {
+    CHECK(!link.hasEye);
+  }
+
+  // Lid hidden elsewhere: mixed, the eye is off and shows them.
+  DocumentSnapshot::Body lid = snapshot.bodies.value(QStringLiteral("F2.b0"));
+  lid.visible = false;
+  snapshot.bodies.insert(lid.uid, lid);
+  panel.rebuild(snapshot, false);
+  favourites = setRowOf(panel, QStringLiteral("Favourites"));
+  CHECK(favourites.node.hasEye && !favourites.node.visible && !favourites.eyeOn);
+  CHECK(favourites.eyeTip == QStringLiteral("Some of the set's items are hidden: click to show them"));
+  const QVector<BrowserNode> mixed = panel.setEyeRows(QStringLiteral("Favourites"));
+  CHECK(mixed.size() == 3 &&
+        std::count_if(mixed.begin(), mixed.end(), &BrowserPanel::eyeShown) == 2);
+
+  // All hidden: off.
+  snapshot.featureShown.insert(QStringLiteral("F1"), false);
+  snapshot.occurrences[0].visible = false;
+  panel.rebuild(snapshot, false);
+  favourites = setRowOf(panel, QStringLiteral("Favourites"));
+  CHECK(favourites.node.hasEye && !favourites.eyeOn);
+  CHECK(favourites.eyeTip == QStringLiteral("Show the set's items"));
+
+  // All shown again: on again.
+  lid.visible = true;
+  snapshot.bodies.insert(lid.uid, lid);
+  snapshot.featureShown.insert(QStringLiteral("F1"), true);
+  snapshot.occurrences[0].visible = true;
+  panel.rebuild(snapshot, false);
+  CHECK(setRowOf(panel, QStringLiteral("Favourites")).eyeOn);
+
+  // Rail:1 isolated: Lid's light bulb is on but Isolate leaves it out, so
+  // the set's eye is off as Lid's own eye is.
+  snapshot.isolation =
+      Selection{SelectionItem{SelectKind::Component, QStringLiteral("C1"), QString(), QString(), QStringLiteral("O1")}};
+  panel.rebuild(snapshot, false);
+  const QVector<BrowserNode> isolated = panel.setEyeRows(QStringLiteral("Favourites"));
+  CHECK(isolated.size() == 3 && isolated.at(0).isolatedOut && isolated.at(0).visible);
+  CHECK(!setRowOf(panel, QStringLiteral("Favourites")).eyeOn);
+  snapshot.isolation = Selection();
+
+  // eyeShown: the light bulb, Isolate and a hidden occurrence above.
+  BrowserNode row;
+  row.type = BrowserNode::Type::Body;
+  row.hasEye = true;
+  row.visible = true;
+  CHECK(BrowserPanel::eyeShown(row));
+  row.hiddenWith = QStringLiteral("Rail:1");
+  CHECK(!BrowserPanel::eyeShown(row));
+  row.hiddenWith.clear();
+  row.isolatedOut = true;
+  CHECK(!BrowserPanel::eyeShown(row));
+  row.isolatedOut = false;
+  row.visible = false;
+  CHECK(!BrowserPanel::eyeShown(row));
+
+  // An empty set: no eye.
+  snapshot.selectionSets = QJsonArray{QJsonObject{{QStringLiteral("name"), QStringLiteral("Empty")},
+                                                  {QStringLiteral("members"), QJsonArray()}}};
+  panel.rebuild(snapshot, false);
+  CHECK(!setRowOf(panel, QStringLiteral("Empty")).node.hasEye);
+}
+
 } // namespace
 
 int browserSelectionSetsTests() {
@@ -467,6 +579,7 @@ int browserSelectionSetsTests() {
   memberTests();
   deleteTests();
   revealTests();
+  eyeTests();
   return failures;
 }
 MITCAD_UNIT_TEST(browserSelectionSetsTests);

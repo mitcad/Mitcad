@@ -1734,6 +1734,7 @@ pub fn with_threads(
     ViewProjection {
         edges,
         cuts: projection.cuts.clone(),
+        cut_sources: projection.cut_sources.clone(),
         polygonal: projection.polygonal,
     }
 }

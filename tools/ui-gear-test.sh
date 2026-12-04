@@ -18,7 +18,9 @@
 #   2. Gear again: Rack picked by its icon, Mesh With a face of Gear1 (the
 #      mesh places a rack, no pick needed), 10 teeth, 12 high: the note shows its pitch line (20 pi = 62.8319 mm) and
 #      the centre distance (20 mm); OK makes the rack below the gear
-#      (F2.b0).
+#      (F2.b0). Each type picked by its icon is checked taken ("Gear: Type
+#      = Rack", mitcad#3329: the Type row laid out one line high once the
+#      panel's message box appeared, Module lay over Rack's icon).
 #   3. On a shaft (mitcad#578), in a design mitcad-cli makes (an 8 mm
 #      cylinder 30 high, Cylinder1, F1.b0): Gear (Spur, 20 teeth) with
 #      Place On the cylinder's top edge: the note shows the bore the shaft
@@ -121,8 +123,10 @@ echo "--- 2. A rack meshing it"
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
 ui_step "Rack"                             ui_click_logged "Panel Gear input kind=rack"
-ui_step "teeth 10"                         ui_type_in "Panel Gear input teeth" "10"
+ui_expect_new "Gear: Type = Rack" "Rack taken: its icon reached, not covered by the fields under the Type row"
+ui_step "teeth 10"                       ui_type_in "Panel Gear input teeth" "10"
 ui_step "height 12"                        ui_type_in "Panel Gear input height" "12"
 ui_mark
 ui_step "Mesh With"                        ui_click_logged "Panel Gear input mesh_with"
@@ -257,7 +261,9 @@ ui_start_app
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
 ui_step "Cycloid"                          ui_click_logged "Panel Gear input kind=cycloid"
+ui_expect_new "Gear: Type = Cycloid" "Cycloid taken"
 ui_place_on_xy Gear
 ui_expect_new "Panel Gear note: Pitch diameter 40 mm, outside 44 mm, root 35 mm" "the cycloid gear's diameters shown"
 ui_mark
@@ -266,8 +272,10 @@ ui_expect_new "Added gear (Cycloid), 20 teeth, module 2" "the cycloid gear added
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
 ui_step "Cycloid Rack"                     ui_click_logged "Panel Gear input kind=cycloid_rack"
-ui_step "teeth 10"                         ui_type_in "Panel Gear input teeth" "10"
+ui_expect_new "Gear: Type = Cycloid Rack" "Cycloid Rack taken"
+ui_step "teeth 10"                        ui_type_in "Panel Gear input teeth" "10"
 ui_step "height 12"                        ui_type_in "Panel Gear input height" "12"
 ui_mark
 ui_step "Mesh With"                        ui_click_logged "Panel Gear input mesh_with"
@@ -290,7 +298,9 @@ ui_start_app
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
 ui_step "Worm"                             ui_click_logged "Panel Gear input kind=worm"
+ui_expect_new "Gear: Type = Worm" "Worm taken"
 ui_place_on_xy Gear
 ui_expect_new "ratio 20" "the worm and its wheel of 20 teeth shown with their ratio" 30
 grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
@@ -305,7 +315,9 @@ ui_start_app
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
 ui_step "Crown"                            ui_click_logged "Panel Gear input kind=crown"
+ui_expect_new "Gear: Type = Crown" "Crown taken"
 ui_step "teeth 40"                         ui_type_in "Panel Gear input teeth" "40"
 ui_step "face width 4"                     ui_type_in "Panel Gear input face_width" "4"
 ui_place_on_xy Gear
@@ -322,7 +334,9 @@ ui_start_app
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
 ui_step "Lantern"                          ui_click_logged "Panel Gear input kind=lantern"
+ui_expect_new "Gear: Type = Lantern" "Lantern taken"
 ui_place_on_xy Gear
 ui_expect_new "Panel Gear note: Pitch diameter 20 mm, outside 27.1416 mm, inside 16.8584 mm" \
   "the lantern gear's pin circle, discs and inside shown" 30
@@ -332,7 +346,9 @@ ui_expect_new "Added gear (Lantern), 10 pins, module 2" "the lantern gear added"
 ui_mark
 ui_step "Gear"                             ui_command "Gear"
 ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
 ui_step "Lantern Driver"                   ui_click_logged "Panel Gear input kind=lantern_driver"
+ui_expect_new "Gear: Type = Lantern Driver" "Lantern Driver taken"
 ui_step "teeth 30"                         ui_type_in "Panel Gear input teeth" "30"
 ui_place_on_xy Gear
 ui_mark

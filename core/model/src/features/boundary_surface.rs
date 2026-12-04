@@ -13,6 +13,12 @@
 //! chain of sketch curves, a chain of a body's edges (named, or free edges
 //! of openings) or a point. The bodies are not changed.
 //!
+//! A loop of sketch curves only may use portions of its curves
+//! (mitcad#3212, `curve_loop.rs`): where an end of a curve lies on another
+//! curve, that curve is cut there and the portions beyond the joins that
+//! close the loop are left out; where it could close more than one way,
+//! each cut curve's `portions` choose the one to keep.
+//!
 //! A loop may have `guides` (mitcad#2526): sketch curves inside it that
 //! the filled face runs through (a bowl's depth inside its rim). The loop
 //! alone bounds the face; the guides neither bound nor split it, and each
@@ -23,6 +29,7 @@ use std::marker::PhantomData;
 use mitcad_model_base::curves::tolerance;
 use serde::{Deserialize, Serialize};
 
+use super::curve_loop::{self, CurvePortion, Piece};
 use super::face_refs::kernel_error;
 use super::mapping::map_params;
 use super::path::{self, SketchCurves};
@@ -80,6 +87,11 @@ pub struct BoundaryCurveRef {
     /// Adds the curves joined to them end to end.
     #[serde(default, skip_serializing_if = "is_false")]
     pub chain: bool,
+    /// The portion each of these curves keeps where the loop's curves are
+    /// cut at their joins and could close more than one way (mitcad#3212,
+    /// `curve_loop.rs`): the one nearest the point.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub portions: Vec<CurvePortion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<BodyUid>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -144,7 +156,8 @@ impl BoundaryCurveRef {
         // Curves of a planar or a 3D sketch (mitcad#1550).
         if let Some(curves) = self.sketch_curves() {
             curves.check_any(ctx)?;
-        } else if !self.curves.is_empty() || self.chain {
+            curve_loop::check_portions(&self.portions, &self.curves, self.chain)?;
+        } else if !self.curves.is_empty() || self.chain || !self.portions.is_empty() {
             return Err("sketch curves of a boundary need their sketch".to_owned());
         }
         match self.body {
@@ -207,6 +220,9 @@ impl FeatureInfo for BoundarySurfaceDef {
                     "a guide curve has no continuity: the surface runs through it".to_owned(),
                 );
             }
+            if !guide.portions.is_empty() {
+                return Err("a guide curve is taken whole: it keeps no portions".to_owned());
+            }
             for curve in &guide.curves {
                 if self
                     .boundary
@@ -243,6 +259,13 @@ impl FeatureInfo for BoundarySurfaceDef {
             if self.all().any(|c| !c.continuity.is_g0()) {
                 return Err(
                     "continuity is for the curves of a boundary loop; a network runs through its curves"
+                        .to_owned(),
+                );
+            }
+            if self.all().any(|c| !c.portions.is_empty()) {
+                return Err(
+                    "portions to keep are for the curves of a boundary loop; a network runs through \
+                     whole curves"
                         .to_owned(),
                 );
             }
@@ -323,6 +346,16 @@ fn read_loop<K: Kernel>(
         path::chain(pieces)?;
         return Ok(Vec::new());
     }
+    read_runs(&frame, pieces, curve.continuity)
+}
+
+/// An entry's sketch curves (on the sketch placed by `frame`) as the runs
+/// they make, each a chain of its own.
+fn read_runs<S>(
+    frame: &crate::profile::SketchFrame,
+    pieces: Vec<PathCurve>,
+    continuity: PatchContinuity,
+) -> Result<Vec<Read<S>>, String> {
     runs(pieces)
         .into_iter()
         .map(|run| {
@@ -330,10 +363,58 @@ fn read_loop<K: Kernel>(
                 chain: path::chain(run)?,
                 origin: frame.origin,
                 normal: frame.normal(),
-                continuity: curve.continuity,
+                continuity,
             })
         })
         .collect()
+}
+
+/// An entry's sketch curves read as runs, with its sketch's name.
+type SketchRuns<S> = (String, Vec<Read<S>>);
+
+/// A loop of sketch curves only (mitcad#3212), each entry's curves read
+/// and then cut at the joins that close the loop ([`curve_loop`]): an end
+/// of a curve lying on another curve cuts it there, and the portions
+/// beyond the joins are left out; where no curve's free end lies on
+/// another curve, the curves as they are, as [`read_loop`] reads them.
+/// Each entry's runs with its sketch's name. None when an entry has edges
+/// or a point (the loop is read by [`read_loop`]).
+fn read_cut_loop<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    boundary: &[BoundaryCurveRef],
+) -> Result<Option<Vec<SketchRuns<K::Shape>>>, String> {
+    if boundary.is_empty() || boundary.iter().any(|c| c.sketch.is_none()) {
+        return Ok(None);
+    }
+    let mut frames = Vec::new();
+    let mut pieces = Vec::new();
+    let mut names = Vec::new();
+    for (i, curve) in boundary.iter().enumerate() {
+        let curves = curve
+            .sketch_curves()
+            .ok_or("a boundary curve has no curves")?;
+        let (frame, read) = curves.curves(ctx)?;
+        frames.push(frame);
+        names.push(ctx.feature_name(curves.sketch));
+        pieces.extend(read.into_iter().map(|curve| Piece { entry: i, curve }));
+    }
+    let portions: Vec<Vec<CurvePortion>> = boundary.iter().map(|c| c.portions.clone()).collect();
+    // Nothing to cut: the curves as they are.
+    let cut = curve_loop::cut_at_joins(pieces.clone(), &portions, &names)?.unwrap_or(pieces);
+    let mut entries = Vec::new();
+    for (i, (curve, frame)) in boundary.iter().zip(&frames).enumerate() {
+        let own: Vec<PathCurve> = cut
+            .iter()
+            .filter(|p| p.entry == i)
+            .map(|p| p.curve.clone())
+            .collect();
+        // An entry whose curves all led beyond the loop adds nothing.
+        if own.is_empty() {
+            continue;
+        }
+        entries.push((names[i].clone(), read_runs(frame, own, curve.continuity)?));
+    }
+    Ok(Some(entries))
 }
 
 /// A loop's guide curves read (mitcad#2526): each entry's sketch curves
@@ -480,16 +561,23 @@ fn loop_order<S>(read: Vec<Read<S>>, sketches: &[String]) -> Result<Vec<Read<S>>
                 .iter()
                 .position(|(a, b)| *a == n || *b == n)
                 .expect("a free end is a chain's");
-            return Err(format!(
-                "the boundary curves do not close into a loop: the curves of {} end at {} with no curve going on",
-                sketches[chains[chain]],
-                point(n)
+            // In words for a person, the sketch and the point for agents.
+            return Err(crate::notice::said(
+                "the boundary curves do not close into a loop: a curve ends with no curve going on",
+                format!(
+                    "the boundary curves do not close into a loop: the curves of {} end at {} with no curve going on",
+                    sketches[chains[chain]],
+                    point(n)
+                ),
             ));
         }
         if let Some(n) = (0..nodes.len()).find(|n| degree[*n] > 2) {
-            return Err(format!(
-                "the boundary curves do not make one loop: more than two of them meet at {}",
-                point(n)
+            return Err(crate::notice::said(
+                "the boundary curves do not make one loop: more than two of them meet at one point",
+                format!(
+                    "the boundary curves do not make one loop: more than two of them meet at {}",
+                    point(n)
+                ),
             ));
         }
     } else if free.len() != 2 || degree.iter().any(|d| *d > 2) {
@@ -636,14 +724,24 @@ impl<K: Kernel> Evaluate<K> for BoundarySurfaceDef {
         // The loop's chains, each with its sketch's name (for messages).
         let mut boundary = Vec::new();
         let mut sketches: Vec<String> = Vec::new();
-        for curve in &self.boundary {
-            let name = curve
-                .sketch
-                .map(|s| ctx.feature_name(s))
-                .unwrap_or_default();
-            for r in read_loop(ctx, curve)? {
-                boundary.push(r);
-                sketches.push(name.clone());
+        // Sketch curves cut at the joins that close them (mitcad#3212).
+        if let Some(entries) = read_cut_loop(ctx, &self.boundary)? {
+            for (name, read) in entries {
+                for r in read {
+                    boundary.push(r);
+                    sketches.push(name.clone());
+                }
+            }
+        } else {
+            for curve in &self.boundary {
+                let name = curve
+                    .sketch
+                    .map(|s| ctx.feature_name(s))
+                    .unwrap_or_default();
+                for r in read_loop(ctx, curve)? {
+                    boundary.push(r);
+                    sketches.push(name.clone());
+                }
             }
         }
         let boundary = loop_order(boundary, &sketches)?;

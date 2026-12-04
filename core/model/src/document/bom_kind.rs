@@ -55,7 +55,7 @@ impl ComponentKind {
     /// As the property and the lists write it.
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::SheetMetal => "Sheet metal",
+            Self::SheetMetal => "Sheet part",
             Self::BuildProfile => "Build profile",
             Self::LibraryPart => "Library part",
             Self::Imported => "Imported",
@@ -65,11 +65,17 @@ impl ComponentKind {
         }
     }
 
-    /// A kind by its text, without regard to case.
+    /// A kind by its text, without regard to case; "Sheet metal", the
+    /// sheet part's name before mitcad#3338, still reads for older designs
+    /// and scripts.
     pub fn parse(text: &str) -> Option<Self> {
+        let text = text.trim();
+        if text.eq_ignore_ascii_case("Sheet metal") {
+            return Some(Self::SheetMetal);
+        }
         Self::ALL
             .into_iter()
-            .find(|k| k.as_str().eq_ignore_ascii_case(text.trim()))
+            .find(|k| k.as_str().eq_ignore_ascii_case(text))
     }
 }
 

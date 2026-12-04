@@ -161,10 +161,55 @@ struct ThreadSpec {
   // from the thread too; no run-outs along the chamfers at a partial
   // thread's ends inside its face.
   bool flat_ends = false;
+  // A modelled straight thread's fade (mitcad#3136): `fade_ends` holds per
+  // face (in the order of `faces`) whether the thread fades out past the
+  // low and the high end of its part along the axis of the face's
+  // cylinder. There the grooves (and what lies beyond the crest) go on
+  // past the end of the part inside a cone that runs from the root at the
+  // end to the face (or the crest where that lies further into the
+  // material) `fade_length` past it, so that the grooves taper out to the
+  // wall over that span along the axis. An end that fades must lie inside
+  // the face with at least `fade_length` of the face past it; a fade that
+  // would run past the face's end is refused. A fade takes the place of a
+  // chamfer's run-out at its end and is cut with `flat_ends` too. Empty
+  // (or `fade_length` 0): none. Not with a taper or without `groove`.
+  struct FadeEnds {
+    bool low = false;
+    bool high = false;
+  };
+  double fade_length = 0.0;
+  std::vector<FadeEnds> fade_ends;
+  // A thread undercut (mitcad#3137: ISO 4755 on an external thread, a
+  // blind tapped hole's recess of IS 1369-3), a groove turned about the
+  // axis at an end of the thread's part, cut after the thread (also for a
+  // cosmetic thread, `groove` false). `undercut_ends` holds per face (in
+  // the order of `faces`) whether its part's low and its high end along
+  // the axis of the face's cylinder get one. Where the part ends inside
+  // the face the groove lies past that end, `undercut_width` long; where
+  // the part reaches the face's end it takes the last `undercut_width` of
+  // the face there (before a shoulder or a hole's bottom), the thread
+  // running into it. Across the axis: from the face (or the thread's
+  // crest, where that lies further into the material) at the groove's
+  // thread side, a transition at `undercut_angle` to the axis down to
+  // `undercut_diameter` (an external thread's groove is narrower than the
+  // face, a hole's recess wider), then the bottom at that diameter to the
+  // groove's far end, its corner there rounded by `undercut_radius` (0:
+  // none), and a wall back to the face. The groove's faces are named
+  // <feature>:thread_undercut(<face reference>). An undercut that runs past
+  // the face's end, is wider than a thread that reaches the end, or is too
+  // narrow or shallow for its transition and radius is refused. Empty: none.
+  // Not with a taper.
+  using UndercutEnds = FadeEnds;
+  double undercut_width = 0.0;
+  double undercut_diameter = 0.0;
+  double undercut_radius = 0.0;
+  double undercut_angle = 0.0;
+  std::vector<UndercutEnds> undercut_ends;
 };
 
 // The body with the threads. The thread's new faces (flanks, crests and
-// roots) are named <feature>:thread(<face reference>).
+// roots) are named <feature>:thread(<face reference>), an undercut's
+// <feature>:thread_undercut(<face reference>).
 //
 // The work is local: only the body's faces near the thread take part, so
 // a thread on a body of thousands of faces takes about as long as on a

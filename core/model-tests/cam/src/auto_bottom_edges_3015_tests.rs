@@ -238,3 +238,88 @@ fn the_panel_and_generate_agree_on_the_depth_of_edges() {
         ],
     );
 }
+
+/// One edge alone is an open outline (GitHub mitcad/Mitcad#1027,
+/// mitcad#3351; the contributor's test, GitHub mitcad/Mitcad#1132): cut
+/// Outside, the tool runs on its side away from the part, the opening's,
+/// and Auto Bottom takes the depth there; cut Inside, it runs on the
+/// part's side and is refused as the other side.
+#[test]
+fn an_open_chain_of_edges_cut_outside_takes_the_depth_of_its_opening() {
+    let (doc, picks) = block();
+    let one =
+        |edge: &String, side: &str| contour("Open", side, vec![picked(std::slice::from_ref(edge))]);
+    // One side of the block: the waste round it, through.
+    assert_resolved(
+        &auto_bottom(&doc, one(&picks.outside_top[1], "outside"), None),
+        -10.0,
+        "stock_cutout",
+    );
+    // One wall of the blind pocket: its floor.
+    assert_resolved(
+        &auto_bottom(&doc, one(&picks.pocket_top[0], "outside"), None),
+        -4.0,
+        "picked_floor",
+    );
+    // One wall of the through-slot: through.
+    assert_resolved(
+        &auto_bottom(&doc, one(&picks.slot_top[2], "outside"), None),
+        -10.0,
+        "stock_cutout",
+    );
+    // Two sides of the block as one open chain.
+    let chain = contour("Open", "outside", vec![picked(&picks.outside_top[1..3])]);
+    assert_resolved(&auto_bottom(&doc, chain, None), -10.0, "stock_cutout");
+    // Inside: the part's side, away from the opening.
+    refused(
+        &auto_bottom(&doc, one(&picks.outside_top[1], "inside"), None),
+        OTHER_SIDE,
+    );
+}
+
+/// An open outline is checked on the side it is cut on (mitcad#3351 with
+/// mitcad#3018's Flipped Outlines): Outside flipped to the part's side is
+/// refused as the other side; Inside flipped away from the part takes the
+/// opening's depth.
+#[test]
+fn an_open_outline_is_checked_on_its_flipped_side() {
+    let (doc, picks) = block();
+    let flipped = |side: &str| {
+        let mut op = contour(
+            "Open",
+            side,
+            vec![picked(std::slice::from_ref(&picks.outside_top[1]))],
+        );
+        op["flipped_outlines"] = json!([1]);
+        op
+    };
+    refused(&auto_bottom(&doc, flipped("outside"), None), OTHER_SIDE);
+    assert_resolved(
+        &auto_bottom(&doc, flipped("inside"), None),
+        -10.0,
+        "stock_cutout",
+    );
+}
+
+/// The panel and Generate agree on an open edge's depth (mitcad#3351).
+#[test]
+fn the_panel_and_generate_agree_on_an_open_edge() {
+    let (mut doc, picks) = block();
+    let side = contour(
+        "Side",
+        "outside",
+        vec![picked(std::slice::from_ref(&picks.outside_top[1]))],
+    );
+    let values = query(
+        &doc,
+        json!({"query": "cam_operation_auto", "setup": 1, "changes": side.clone()}),
+    )["values"]
+        .clone();
+    assert_eq!(values["bottom"]["source"], "stock_cutout", "{values}");
+    near(values["bottom"]["value"].as_f64().unwrap(), -10.0);
+    command(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1, "operation": side}),
+    );
+    assert_depths(&mut doc, &[("Side", -10.0, Some("stock_cutout"))]);
+}

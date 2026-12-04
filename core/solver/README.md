@@ -78,7 +78,7 @@ on the curve would slide along it (mitcad#396).
 | `PointOnCurve(p, e)` | line: signed distance; circle/arc: `|p-c| - r`; ellipse, elliptical arc, spline: `p - C(t)` with internal `t` (2) |
 | `Horizontal(l)`, `Vertical(l)`, `HorizontalPoints`, `VerticalPoints` | `dy`, `dx` |
 | `Parallel(a, b)`, `Perpendicular(a, b)` | `unit(a) x b`, `unit(a) . b`; `Perpendicular` of a line and a circle/arc (mitcad#2114): the center's signed distance from the line `= 0`; of two circles/arcs: `|c1-c2| - sqrt(r1^2 + r2^2)` (they cross at right angles) |
-| `Tangent(a, b)` | line-circle/arc: signed centre distance `= side * r`; circle/arc-circle/arc: `|c1-c2| = r1 + r2` or `side (r1 - r2)`; at a shared/coincident/point-on-curve/midpoint/collinear-end contact point (mitcad#2006): line perpendicular to the radius, or centres collinear with the point (G1 join); line, arc or spline at a spline end: end leg parallel/perpendicular; line or circle/arc inside a spline: contact point `C(t)` on the curve and `C'(t)` tangent (2, internal `t`) |
+| `Tangent(a, b)` | line-circle/arc: signed centre distance `= side * r`; circle/arc-circle/arc: `|c1-c2| = r1 + r2` or `side (r1 - r2)`; at a shared/coincident/point-on-curve/midpoint/collinear-end contact point (mitcad#2006): line perpendicular to the radius, or centres collinear with the point (G1 join); line, arc or spline at a spline end: end leg parallel/perpendicular; line or circular arc at an end of an elliptical arc (mitcad#3233, a Sketch Fillet's join): the line along `E'(t)`, the arc's radius to the join perpendicular to it, `t` the end's parameter; a spline at an end of an elliptical arc: its end leg along `E'(t)` (mitcad#2107); line or circle/arc inside a spline: contact point `C(t)` on the curve and `C'(t)` tangent (2, internal `t`); ellipse or elliptical arc and circle/arc (mitcad#3235): at a point on both, the ellipse's normal there (the gradient of its implicit equation) through the centre (1), elsewhere `|E(t) - c| = r` and `E'(t) . (E(t) - c) = 0` (2, internal `t` on the ellipse, started where the curves come nearest to touching); a circular arc sharing an end with an elliptical arc is held as the end join above |
 | `Smooth(a, b)` (G2) | spline end joined to a line, arc or spline: G1 plus equal signed curvature |
 | `TangentAt { a, b, at }`, `SmoothAt { a, b, at }` (mitcad#783) | as `Tangent` and `Smooth`, at the end of each curve at the point `at` (joined to it, else the nearer end): a curve can be tangent at both ends; `a == b`: an open spline whose ends meet at `at`, its two end legs joined (G1, G2) |
 | `Equal(a, b)` | lines: equal length; circles/arcs: equal radius; ellipses and elliptical arcs: equal minor radius |
@@ -97,6 +97,7 @@ on the curve would slide along it (mitcad#396).
 | `HorizontalDistance`, `VerticalDistance` | `dx - side * d`, `dy - side * d`; `signed` (mitcad#404): `side` is 1 and `d` may be negative |
 | `Angle(a, b)` | oriented angle from `a` to `flip * b` minus `sigma * value` (wrapped) |
 | `Radius`, `Diameter`, `MinorRadius`, `ArcLength` | `r - d`, `2r - d`, `b - d`, `r * sweep - d` |
+| `ArcSweep` (mitcad#3389) | the arc's sweep, counter-clockwise from its start to its end in `(0, 2 pi)`, minus `d`; as `Angle`, the turn from the start's direction to the end's minus `d`, wrapped |
 | `EqualSpacing { anchors, mode }` (mitcad#221) | `I(a[i], a[i+1]) - I(a[i+1], a[i+2])` for successive anchors (n - 2); an anchor is a point or the middle of two points (a line's midpoint); `I` is `dx`, `dy`, the offset projected on a line's unit direction (`Along`; the line is a reference: its direction counts as a constant in the Jacobian, so a spacing moves its anchors along the line and never turns it, while a line turned by other constraints carries the anchors along), or the distance (`PointToPoint`) |
 | `Spacing { a, b, mode }` (its common spacing) | `I(a, b) - side * d` (`side` 1 for `PointToPoint`) |
 | `PointOnOffset { point, curve, left, at }` (mitcad#2278) | `p - S(t) - left n(t)` (2): the point on the exact offset of a line, circle, arc, ellipse, elliptical arc or spline, `n` its unit left normal, `left` a known value (a negative one is the right); `t` the curve's own parameter (a line's 0..1, an angle on a circle or arc, the ellipse parameter, the spline parameter): `OffsetAt::Along` an internal unknown kept in its range (or free all round a closed curve), `At` a constant, `Start`/`End` the curve's end (an arc's end point, an elliptical arc's end parameter) |
@@ -540,8 +541,13 @@ which includes the preparation.
   spline keeps its periodic conditions with a tangent at its first point.
 - Point on a line, circle, arc or ellipse means the infinite line or full
   curve; point on a spline stays within the parameter range.
-- Ellipses support point-on-curve, concentric, axis dimensions and fix, but
-  not tangency or equal.
+- Ellipses support point-on-curve, concentric, axis dimensions, equal
+  (minor radius) and fix; tangency only with a circle or an arc
+  (mitcad#3235; an elliptical arc also with a line or a spline at a
+  shared end, mitcad#2107, mitcad#3233).
+  Without a point on both curves the contact may lie anywhere on the full
+  ellipse and the full circle, as point on curve, not only within an
+  arc's span.
 - Spline tangency at ends and `Smooth` need clamped knot vectors; spline-spline
   tangency needs a shared end point.
 - Mid-arc and symmetric-arc equations have a second (far) solution; Newton

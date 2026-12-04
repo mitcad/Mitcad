@@ -352,7 +352,8 @@ pub struct Output<S> {
     pub split_pieces: Option<Arc<Vec<crate::features::PieceGroup>>>,
     pub changed_pieces: Vec<(BodyUid, String)>,
     /// A tapped hole's walls whose modelled thread has its crest off them,
-    /// as they were (mitcad#436, mitcad#628).
+    /// or with a thread undercut's recess (mitcad#3137), as they were
+    /// (mitcad#436, mitcad#628).
     pub threaded_walls: Vec<crate::features::hole::ThreadedWall>,
     /// A thread's faces that do not fit it, with what sets each
     /// (mitcad#1632).
@@ -2532,7 +2533,7 @@ fn evaluate<K: Kernel>(
     crate::sheet::footprint(&entry.def, &mut ctx);
     let mut result = entry.def.evaluator::<K>().evaluate(&mut ctx);
     if let Ok(produced) = &mut result {
-        crate::sheet::adapt(&mut ctx, produced);
+        crate::sheet::adapt(&mut ctx, &entry.def, produced);
         crate::sheet::complete_changes(&ctx, produced);
     }
     // (Not the restored shapes it unpacked as it read them, mitcad#886.)

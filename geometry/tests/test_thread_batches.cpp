@@ -6,9 +6,15 @@
 // in the groove's section where the one sweep's turns meet: grooves cut in
 // small batches give the faces and names of the grooves in one piece and
 // their volume within the sweeps' accuracy (right- and left-hand, two
-// starts; the faces planned and face by face), and a rod 250 mm long
-// ("long", 8 batches) gets its thread within the memory of a few batches,
-// with as many faces a turn as a short rod and the exact profile's volume.
+// starts; the faces planned and face by face), and the reported rod a
+// metre long ("long", 32 batches) gets its thread within the memory of a
+// few batches, with as many faces a turn as a short rod and the exact
+// profile's volume. Each later batch's cut takes only the body's faces
+// near the batch and tells its pieces inside from those outside by the
+// faces at their section edges, never by a point in the whole body
+// (mitcad#3081: that took a minute a batch, growing with the turns cut
+// before, over half an hour for the metre), also on a hollow rod (one
+// solid of two shells), whose cavity stays the result's second shell.
 
 #include <algorithm>
 #include <chrono>
@@ -19,12 +25,14 @@
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
+#include <BRepAlgoAPI_Cut.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <gp_Ax2.hxx>
 
+#include "../src/local_boolean.hpp"
 #include "../src/thread_options.hpp"
 #include "check.hpp"
 #include "bundled_test.hpp"
@@ -180,34 +188,112 @@ void test_batches_as_one_sweep() {
   }
 }
 
+// A rod like rod()'s with a cavity inside (a cylinder of 0.4 mm diameter
+// from 5 mm to `length` - 5 mm along the axis): one solid of two shells.
+ShapePtr hollow_rod(double length) {
+  const TopoDS_Shape outer = BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), 0.5, length).Shape();
+  const TopoDS_Shape inner =
+      BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(0, 0, 5.0), gp_Dir(0, 0, 1)), 0.2, length - 10.0).Shape();
+  BRepAlgoAPI_Cut cut(outer, inner);
+  const TopoDS_Shape hollow = cut.Shape();
+  std::vector<Shape::NamedFace> names;
+  int caps = 0;
+  int ends = 0;
+  for (TopExp_Explorer f(hollow, TopAbs_FACE); f.More(); f.Next()) {
+    const BRepAdaptor_Surface surface(TopoDS::Face(f.Current()));
+    std::string name;
+    if (surface.GetType() == GeomAbs_Cylinder) {
+      name = surface.Cylinder().Radius() > 0.3 ? "R:side(c1)" : "R:cavity";
+    } else {
+      const double z = surface.Plane().Location().Z();
+      name = z < 1.0 || z > length - 1.0 ? "R:cap" + std::to_string(caps++) : "R:cavity_end" + std::to_string(ends++);
+    }
+    names.push_back({f.Current(), {name}});
+  }
+  return std::make_shared<Shape>(hollow, names);
+}
+
+int shell_count(const Shape& shape) {
+  int count = 0;
+  for (TopExp_Explorer s(shape.occt(), TopAbs_SHELL); s.More(); s.Next()) {
+    ++count;
+  }
+  return count;
+}
+
+void test_hollow_rod() {
+  // A rod 60 mm long with a cavity inside (mitcad#3081: a hollow body, one
+  // solid of two shells, had every batch's cut go through the whole body):
+  // 243 turns in 8 batches of 32, the later ones cut as locally as on the
+  // rod without the cavity (the first of them, on a body of fewer faces,
+  // by the ordinary boolean on both), the cavity kept as the result's
+  // second shell, the thread's faces those of the rod without it and the
+  // volume the cavity's less.
+  const double length = 60.0;
+  const ThreadSpec spec = m1_thread();
+  const detail::ThreadCounts solid_before = detail::thread_counts();
+  const ShapePtr solid = threaded(*rod(length), spec, 32, true);
+  const detail::ThreadCounts solid_after = detail::thread_counts();
+  const detail::LocalCounts local_before = detail::local_counts();
+  const ShapePtr hollow = threaded(*hollow_rod(length), spec, 32, true);
+  const detail::ThreadCounts hollow_after = detail::thread_counts();
+  const detail::LocalCounts local_after = detail::local_counts();
+  const std::size_t local_solid = solid_after.local_batched_cuts - solid_before.local_batched_cuts;
+  const std::size_t local_hollow = hollow_after.local_batched_cuts - solid_after.local_batched_cuts;
+  std::printf("thread batches: hollow rod, %d faces, %zu of %zu later batches local (%zu on the solid rod)\n",
+              hollow->face_count(), local_hollow, hollow_after.batched_cuts - solid_after.batched_cuts, local_solid);
+  CHECK(solid_after.batched_cuts - solid_before.batched_cuts == 7);
+  CHECK(hollow_after.batched_cuts - solid_after.batched_cuts == 7);
+  CHECK(local_solid >= 5);
+  CHECK(local_hollow == local_solid);
+  CHECK(local_after.tool_groups_by_point == local_before.tool_groups_by_point);
+  CHECK(solid_count(*hollow) == 1);
+  CHECK(shell_count(*hollow) == 2);
+  CHECK(hollow->face_count() == solid->face_count() + 3);
+  CHECK(BRepCheck_Analyzer(hollow->occt()).IsValid());
+  const double cavity = kPi * 0.2 * 0.2 * (length - 10.0);
+  CHECK_NEAR_TOL(volume(*hollow), volume(*solid) - cavity, 1e-6);
+  CHECK(!hollow->find_faces("R:cavity").empty());
+  CHECK(!hollow->find_faces("T:thread(R:side(c1))").empty());
+}
+
 void test_long_rod() {
-  // The reported case's thread, M1x0.25 over the whole side of a 1 mm rod,
-  // on a rod 250 mm long: 1005 turns of the helix in 8 batches (the
-  // reported rod, a metre long, has 4005 in 32; this one keeps the bundle
-  // check's time within minutes). Short rods of 10 and 20 mm (one batch
-  // each) give the faces a turn: the long rod has as many (its ends are
-  // those of the short ones, its length a whole number of turns), the
-  // exact profile's volume, and the process's memory stays within a few
-  // GiB (the metre ran out at 4.9 GiB in one cut).
+  // The reported case's thread, M1x0.25 over the whole side of a 1 mm rod
+  // a metre long: 4005 turns of the helix in 32 batches. Short rods of 10
+  // and 20 mm (one batch each) give the faces a turn: the long rod has as
+  // many (its ends are those of the short ones, its length a whole number
+  // of turns), the exact profile's volume, and the process's memory stays
+  // within a few GiB (the metre ran out at 4.9 GiB in one cut). Every
+  // later batch's cut stays local, and no group of a batch's pieces is
+  // classified by a point in the whole body (mitcad#3081): each batch's
+  // time stays that of the first ones, the whole thread's grows with its
+  // turns.
   const ThreadSpec spec = m1_thread();
   const ShapePtr ten = modeled_thread(*rod(10.0), spec);
   const ShapePtr twenty = modeled_thread(*rod(20.0), spec);
   const int per_turn_times_40 = twenty->face_count() - ten->face_count();
   CHECK(per_turn_times_40 > 0 && per_turn_times_40 % 40 == 0);
 
-  const double length = 250.0;
+  const double length = 1000.0;
   const detail::ThreadCounts before = detail::thread_counts();
+  const detail::LocalCounts local_before = detail::local_counts();
   const auto start = std::chrono::steady_clock::now();
   const ShapePtr long_rod = modeled_thread(*rod(length), spec);
   const double took = ms_since(start);
   const detail::ThreadCounts after = detail::thread_counts();
+  const detail::LocalCounts local_after = detail::local_counts();
   const ProcessMemory memory = process_memory();
-  std::printf("thread batches: the rod 250 mm long, %d faces in %.1f s, %zu later batches, peak %.2f GiB\n",
+  std::printf("thread batches: the rod a metre long, %d faces in %.1f s, %zu later batches (%zu local), "
+              "%zu groups by a point, peak %.2f GiB\n",
               long_rod->face_count(), took / 1000.0, after.batched_cuts - before.batched_cuts,
+              after.local_batched_cuts - before.local_batched_cuts,
+              local_after.tool_groups_by_point - local_before.tool_groups_by_point,
               static_cast<double>(memory.peak_resident) / (1024.0 * 1024.0 * 1024.0));
-  CHECK(after.batched_cuts - before.batched_cuts == 7);
+  CHECK(after.batched_cuts - before.batched_cuts == 31);
+  CHECK(after.local_batched_cuts - before.local_batched_cuts == 31);
+  CHECK(local_after.tool_groups_by_point == local_before.tool_groups_by_point);
   CHECK(solid_count(*long_rod) == 1);
-  CHECK(long_rod->face_count() == twenty->face_count() + (250 - 20) / 10 * per_turn_times_40);
+  CHECK(long_rod->face_count() == twenty->face_count() + (1000 - 20) / 10 * per_turn_times_40);
   CHECK_NEAR_TOL(volume(*long_rod), length * bolt_per_mm(m1()), 2e-5);
   CHECK(!long_rod->find_faces("T:thread(R:side(c1))").empty());
   if (memory.peak_resident > 0) {
@@ -223,6 +309,7 @@ MITCAD_BUNDLED_TEST_ARGS(thread_batches) {
     test::guarded("test_long_rod", test::test_long_rod);
   } else {
     test::guarded("test_batches_as_one_sweep", test::test_batches_as_one_sweep);
+    test::guarded("test_hollow_rod", test::test_hollow_rod);
   }
   if (test::failures == 0) {
     std::puts("test_thread_batches: all checks passed");

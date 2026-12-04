@@ -207,6 +207,59 @@ list them. Tests: `core.model.assembly` (`copy_light_bulbs_tests.rs`),
 and, on the reported package, the diagnosis script
 `tools/cli/f3d-reported-package-test.py` (run by hand, mitcad#2738).
 
+**What the package does not tell (mitcad#2966).** After these fixes the
+same package still shows 30 sketches: 12 sketches of 7 documents (the
+base's five, one each of a wheel document, three gears, the gearbox shell
+and its lid) and their copies. Each is shown because its own document's
+light bulb is on (`sketches_shown_in_file` of each document's report),
+where the reporter's view of the package shows none of them. A probe of
+the decoder (a class census of every design of the package, and the
+bytes of every object that refers into another document, kept out of the
+code) found nothing in the package that hides them:
+
+- **The assemblies above them** (the top design, the shell, the motor, its
+  planetary set, the wheel assembly). Their objects that refer to other
+  documents' objects are hidden occurrences (`2BB3BB69`, every path ending
+  at an occurrence or a component), occurrence placements (`3B6814F4`,
+  with their matrices), occurrence proxies (`549FBB80`), captured
+  positions and their entries (`7F5A0426`, `8C188F11`, the snapshots),
+  joints' references and appearance overrides (`5C6811EC`, `5E0EFC66`).
+  None refers to a sketch, a sketch's folder or a list of sketches of a
+  linked document. One override of the top design names a sketch's name
+  anchor (`5275CBA4`) in the same layout as its four overrides of bodies:
+  one object, where 30 copies are shown.
+- **The documents' own components.** Each design keeps one list of its
+  sketches (class `3A7E4411`, named `SketchesRoot` twice, then `u32 n`
+  and the sketches' references): its bytes but the references are the same
+  in every document of the package. The component records of class version
+  15 of the gearbox shell and its lid (one sketch shown each) and of two
+  documents that show none are the same byte for byte, but for their
+  object ids and one counter.
+
+**Against the corpora's API dumps** (`analysis/f3d-api-ref`), where a
+sketch's own light bulb (`isLightBulbOn`) and whether it shows
+(`isVisible`) are both known: of the designs with a dump, two (one design
+saved twice) have sketches whose light bulb is on that do not show while
+their component's occurrence shows (six sketches of one component: its
+Sketches folder hidden), one has a hidden sketch of its root component,
+and one hides its sketch's whole occurrence (read already); six designs
+have sketches that show. In the import lab, the first design's
+`SketchesRoot`, its component's record (version 23, aligned on the
+name), the hidden-occurrence records (it has none) and every short record
+that refers to the component (36 classes) against those of a component
+whose sketch shows: all the same but for references, object ids and
+counters. The one class whose content differs (`A8635B5F`) is a list of
+references in one and empty in the other, not a flag.
+
+So no record found in a design's segment keeps a component's Sketches
+folder light bulb, and the package gives no per-occurrence or
+per-component state that hides these sketches. Where the folder's light
+bulb is kept (another stream of the file, or a record the comparison did
+not reach) is open; finding it needs a pair of files that differ in that
+light bulb alone (the same design saved with its Sketches folder shown and
+hidden), as the light bulbs of the sketch classes were settled. Until then
+the sketches the package's documents show come in shown.
+
 ### Light bulbs of sketch classes 15 to 17 (mitcad#2449)
 
 That package's documents are older: of their sketches, 150 in 33

@@ -179,7 +179,10 @@ pub struct GuideSurface<'a, S> {
 /// A section of a loft.
 #[derive(Debug, Clone, Copy)]
 pub enum LoftSection<'a, S> {
-    /// A sketch region (its outer loop; regions with holes are not lofted).
+    /// A sketch region: its outer loop, or with one hole (mitcad#3207) in
+    /// each of exactly two regions a hollow loft, the holes lofted into an
+    /// opening through it (free ends, no rails, no centre line, open, a
+    /// solid).
     Region {
         frame: SketchFrame,
         region: &'a ProfileRegion,

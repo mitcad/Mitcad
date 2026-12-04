@@ -24,6 +24,7 @@
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "Commands.hpp"
+#include "PlaceInputs.hpp"
 
 // The labels of this file's fixed choices for the catalogues: the panel
 // looks them up in the context Choice (mitcad#2737).
@@ -64,13 +65,17 @@ CommandDef surfaceCommand(const char* id, const QString& name, const char* icon,
 
 // The input of the profiles and sketch curves a surface sweep takes, and
 // Chain Selection for the curves. A 3D sketch's profiles and curves in its
-// sketch plane too (mitcad#1550).
-QVector<InputDef> sheetInputs(const CommandContext& context) {
+// sketch plane too (mitcad#1550). With `acrossSketches` sketch curves
+// alone may be of several sketches (mitcad#3212, addSheetInputs).
+QVector<InputDef> sheetInputs(const CommandContext& context, bool acrossSketches = false) {
   return {
       selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"),
                      SelectKind::Profile | SelectKind::SketchCurve, 1, 0)
-          .withTooltip(QObject::tr("Profiles (their boundaries) and sketch curves, open or closed, "
-                                   "of one sketch"))
+          .withTooltip(acrossSketches
+                           ? QObject::tr("Profiles' boundaries and sketch curves, open or closed; curves alone "
+                                         "may be of several sketches")
+                           : QObject::tr("Profiles (their boundaries) and sketch curves, open or closed, "
+                                         "of one sketch"))
           .withAccepts([&context](const SelectionItem& item) { return planeCurveTakes(item, context); })
           .withRefusedHint([&context](const SelectionItem& item, const CommandState&) {
             return planeCurveRefusal(item, context);
@@ -81,9 +86,17 @@ QVector<InputDef> sheetInputs(const CommandContext& context) {
 }
 
 // The profiles and curves picked into the definition; false (with the
-// error) when they are not of one sketch.
-bool addSheetInputs(QJsonObject& def, const CommandState& state, Built& result) {
+// error) when they are not of one sketch. With `acrossSketches` (Surface
+// Extrude, Revolve and Sweep, mitcad#3212), sketch curves alone of several
+// sketches are one profile of curves joined across them.
+bool addSheetInputs(QJsonObject& def, const CommandState& state, Built& result, bool acrossSketches = false) {
   const Selection& picked = state.items(QStringLiteral("profiles"));
+  if (acrossSketches && curvesOfSeveralSketches(picked)) {
+    def.insert(QStringLiteral("profile_curves"), profileCurvesOf(picked, state.checked(QStringLiteral("chain"))));
+    def.insert(QStringLiteral("surface"), true);
+    def.insert(QStringLiteral("operation"), QStringLiteral("new_body"));
+    return true;
+  }
   const QString sketch = oneSketch(picked, result, QStringLiteral("profiles"));
   if (sketch.isEmpty()) {
     return false;
@@ -113,6 +126,12 @@ void loadSheetInputs(const QJsonObject& feature, CommandState& state, const Comm
       picked += *curves;
     }
   }
+  // Curves of several sketches (mitcad#3212).
+  if (feature.contains(QStringLiteral("profile_curves"))) {
+    if (const auto curves = profileCurvesItems(feature.value(QStringLiteral("profile_curves")), context, &chain)) {
+      picked += *curves;
+    }
+  }
   state.setItems(QStringLiteral("profiles"), picked);
   state.setChecked(QStringLiteral("chain"), chain);
 }
@@ -121,6 +140,11 @@ void loadSheetInputs(const QJsonObject& feature, CommandState& state, const Comm
 bool sheetEditable(const QJsonObject& feature, const CommandContext& context) {
   if (!feature.value(QStringLiteral("surface")).toBool() ||
       feature.value(QStringLiteral("operation")).toString() != QStringLiteral("new_body")) {
+    return false;
+  }
+  // Curves of several sketches (mitcad#3212), without portions to keep.
+  if (feature.contains(QStringLiteral("profile_curves")) &&
+      !profileCurvesItems(feature.value(QStringLiteral("profile_curves")), context).has_value()) {
     return false;
   }
   return !feature.contains(QStringLiteral("curves")) ||
@@ -143,11 +167,15 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
                                   QObject::tr("Pushes profiles' boundaries and sketch curves into surfaces, "
                                               "without caps"));
   def.featureType = QStringLiteral("extrude");
-  def.inputs = sheetInputs(context);
+  def.inputs = sheetInputs(context, true);
   def.inputs += {
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide),
-      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("10 mm")),
+      // Both at Preferences › General › Default distance when one is set
+      // (mitcad#3245).
+      valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("10 mm"))
+          .withDefaultDistance(),
       valueInput(QStringLiteral("distance2"), QObject::tr("Distance 2"), ValueKind::Length, QStringLiteral("10 mm"))
+          .withDefaultDistance()
           .withVisible(choiceIs(QStringLiteral("direction"), kTwoSides)),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible(choiceIs(QStringLiteral("direction"), kOneSide)),
   };
@@ -156,7 +184,7 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
   def.build = [](const CommandState& state, const CommandContext&) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("extrude")}};
-    if (!addSheetInputs(definition, state, result)) {
+    if (!addSheetInputs(definition, state, result, true)) {
       return result;
     }
     const QString direction = state.choice(QStringLiteral("direction"));
@@ -230,7 +258,7 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
                                               "surfaces"));
   def.featureType = QStringLiteral("revolve");
   const auto partial = choiceIs(QStringLiteral("type"), QStringLiteral("angle"));
-  def.inputs = sheetInputs(context);
+  def.inputs = sheetInputs(context, true);
   def.inputs += {
       selectionInput(QStringLiteral("axis"), QObject::tr("Axis"),
                      SelectKind::SketchCurve | SelectKind::Axis | SelectKind::Edge, 1, 1)
@@ -253,7 +281,7 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
   def.build = [](const CommandState& state, const CommandContext&) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("revolve")}};
-    if (!addSheetInputs(definition, state, result)) {
+    if (!addSheetInputs(definition, state, result, true)) {
       return result;
     }
     const Selection& axis = state.items(QStringLiteral("axis"));
@@ -407,7 +435,7 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
                                   QObject::tr("Sweeps profiles' boundaries and sketch curves along a path into "
                                               "surfaces"));
   def.featureType = QStringLiteral("sweep");
-  def.inputs = sheetInputs(context);
+  def.inputs = sheetInputs(context, true);
   def.inputs += {
       // A 3D sketch's curves too, as the typed path a Pipe's is
       // (mitcad#1550); a surface body's free edges, single ones
@@ -428,7 +456,7 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("sweep")}};
-    if (!addSheetInputs(definition, state, result)) {
+    if (!addSheetInputs(definition, state, result, true)) {
       return result;
     }
     // An edited 3D sketch's path keeps its direction (mitcad#1550); free
@@ -1439,7 +1467,8 @@ CommandDef offsetSurfaceCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Faces of one body"))
           .withoutMeshes(),
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("1 mm"))
-          .withTooltip(QObject::tr("Along the faces' normals; negative against them, 0 copies them")),
+          .withTooltip(QObject::tr("Along the faces' normals; negative against them, 0 copies them"))
+          .withDefaultDistance(), // mitcad#3245
       checkInput(QStringLiteral("chain"), QObject::tr("Tangent Chain"), false)
           .withTooltip(QObject::tr("Also the faces joined to them through smooth edges")),
   };
@@ -1474,6 +1503,143 @@ CommandDef offsetSurfaceCommand(const CommandContext& context) {
     return QStringLiteral("Added offset surface of %1 faces").arg(state.items(QStringLiteral("faces")).size());
   };
   return def;
+}
+
+// --- Reference Geometry and Reference Edges (mitcad#3200, mitcad#3360)
+
+// The occurrence link of a pick (another component's): a whole body picked
+// in an occurrence is linked as its faces and edges are.
+QJsonObject referenceLinkOf(const CommandContext& context, const SelectionItem& item) {
+  if (item.kind != SelectKind::Body) {
+    return occurrenceLinkOf(context, item);
+  }
+  SelectionItem placed = item;
+  placed.kind = SelectKind::Face;
+  return occurrenceLinkOf(context, placed);
+}
+
+// The sources of a reference's picks, one per body and the occurrence it
+// was picked in: {"body", "link" (another component's), "whole" (a body
+// picked whole, mitcad#3360), "faces", "edges"}, in the order of the
+// picks. A body picked whole takes no faces or edges of it besides: the
+// whole body holds them.
+QJsonArray referenceSources(const Selection& items, const CommandContext& context) {
+  QStringList keys;
+  QVector<QJsonObject> sources;
+  for (const SelectionItem& item : items) {
+    const QJsonObject link = referenceLinkOf(context, item);
+    const QString key = item.owner + QLatin1Char('|') + link.value(QStringLiteral("source")).toString();
+    auto at = keys.indexOf(key);
+    if (at < 0) {
+      keys.append(key);
+      QJsonObject source{{QStringLiteral("body"), item.owner}};
+      if (!link.isEmpty()) {
+        source.insert(QStringLiteral("link"), link);
+      }
+      sources.append(source);
+      at = keys.size() - 1;
+    }
+    QJsonObject& source = sources[at];
+    if (item.kind == SelectKind::Body) {
+      source.insert(QStringLiteral("whole"), true);
+      continue;
+    }
+    const QString field = item.kind == SelectKind::Face ? QStringLiteral("faces") : QStringLiteral("edges");
+    QJsonArray names = source.value(field).toArray();
+    if (!names.contains(item.name)) {
+      names.append(item.name);
+    }
+    source.insert(field, names);
+  }
+  QJsonArray array;
+  for (QJsonObject& source : sources) {
+    if (source.value(QStringLiteral("whole")).toBool()) {
+      source.remove(QStringLiteral("faces"));
+      source.remove(QStringLiteral("edges"));
+    }
+    array.append(source);
+  }
+  return array;
+}
+
+// The picks of a reference's sources, each in the occurrence its link
+// names (another component's), for an edit: a body taken whole, then its
+// faces and its edges.
+Selection referenceItems(const QJsonObject& feature, const CommandContext& context) {
+  Selection items;
+  for (const QJsonValue& value : feature.value(QStringLiteral("sources")).toArray()) {
+    const QJsonObject source = value.toObject();
+    const QJsonValue body = source.value(QStringLiteral("body"));
+    const QString occurrence =
+        source.value(QStringLiteral("link")).toObject().value(QStringLiteral("source")).toString();
+    QVector<QJsonObject> refs;
+    if (source.value(QStringLiteral("whole")).toBool()) {
+      refs.append(QJsonObject{{QStringLiteral("body"), body}});
+    }
+    for (const QJsonValue& name : source.value(QStringLiteral("faces")).toArray()) {
+      refs.append(QJsonObject{{QStringLiteral("body"), body}, {QStringLiteral("face"), name}});
+    }
+    for (const QJsonValue& name : source.value(QStringLiteral("edges")).toArray()) {
+      refs.append(QJsonObject{{QStringLiteral("body"), body}, {QStringLiteral("edge"), name}});
+    }
+    for (const QJsonObject& ref : refs) {
+      SelectionItem item = itemOf(ref, context);
+      if (!item.isValid()) {
+        continue;
+      }
+      if (!occurrence.isEmpty()) {
+        item.occurrence = occurrence;
+      }
+      items.append(item);
+    }
+  }
+  return items;
+}
+
+// A reference's command: its picks (`field` the input's id, `kinds` what
+// it takes), copied into the active component linked to their sources. OK
+// on a detached reference links it to the picks.
+CommandDef referenceCommand(const char* id, const QString& name, const QString& tooltip, const QString& type,
+                            const QString& field, SelectFilter kinds, const QString& label,
+                            const QString& inputTooltip, const CommandContext& context) {
+  CommandDef def = surfaceCommand(id, name, "link", tooltip);
+  def.featureType = type;
+  def.keywords << QStringLiteral("reference") << QStringLiteral("binder") << QStringLiteral("linked copy")
+               << QStringLiteral("body from selection");
+  def.inputs = {selectionInput(field, label, kinds, 1, 0).withTooltip(inputTooltip).withoutMeshes()};
+  def.enabled = [&context] { return hasBodies(context); };
+  def.build = [type, field](const CommandState& state, const CommandContext& context) {
+    return Built::of(QJsonObject{{QStringLiteral("type"), type},
+                                 {QStringLiteral("sources"), referenceSources(state.items(field), context)}});
+  };
+  def.load = [field](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+    state.setItems(field, referenceItems(feature, context));
+  };
+  def.describe = [type, field](const CommandState& state, const CommandContext&) {
+    return QStringLiteral("Added %1 of %2 %3").arg(type).arg(state.items(field).size()).arg(field);
+  };
+  return def;
+}
+
+// Reference Geometry (mitcad#3360, the Reference Faces of mitcad#3200
+// widened): whole bodies, faces and edges of bodies in any component as
+// one body, the `reference_faces` feature.
+CommandDef referenceFacesCommand(const CommandContext& context) {
+  CommandDef def = referenceCommand(
+      "surface.reference_faces", QObject::tr("Reference Geometry"),
+      QObject::tr("Bodies, faces and edges, also of other components, as one body that follows them"),
+      QStringLiteral("reference_faces"), QStringLiteral("geometry"),
+      SelectKind::Body | SelectKind::Face | SelectKind::Edge, QObject::tr("Geometry"),
+      QObject::tr("Whole bodies, faces and edges of one or more bodies, in any component"), context);
+  def.keywords << QStringLiteral("compound") << QStringLiteral("extract") << QStringLiteral("reference faces");
+  return def;
+}
+
+CommandDef referenceEdgesCommand(const CommandContext& context) {
+  return referenceCommand("surface.reference_edges", QObject::tr("Reference Edges"),
+                          QObject::tr("A chain of edges, also of other components, as a curve that follows them"),
+                          QStringLiteral("reference_edges"), QStringLiteral("edges"), SelectFilter(SelectKind::Edge),
+                          QObject::tr("Edges"), QObject::tr("Edges that meet end to end, in any component"), context);
 }
 
 CommandDef ruledSurfaceCommand(const CommandContext& context) {
@@ -1568,7 +1734,8 @@ CommandDef extendSurfaceCommand(const CommandContext& context) {
   def.inputs = sheetEdgeInputs();
   def.inputs += {
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("5 mm")).withStepMinimum(0.0, true)
-          .withTooltip(QObject::tr("Along the surface, past the edges")),
+          .withTooltip(QObject::tr("Along the surface, past the edges"))
+          .withDefaultDistance(), // mitcad#3245
       choiceInput(QStringLiteral("mode"), QObject::tr("Extension"),
                   {{QStringLiteral("natural"), QStringLiteral("Natural")},
                    {QStringLiteral("tangent"), QStringLiteral("Tangent")},
@@ -1630,7 +1797,8 @@ CommandDef trimSurfaceCommand(const CommandContext& context) {
   def.inputs += {
       selectionInput(QStringLiteral("keep"), QObject::tr("Keep"), SelectKind::Face, 0, 0)
           .withTooltip(QObject::tr("Click the surface on each piece to keep"))
-          .withoutMeshes(),
+          .withoutMeshes()
+          .withActiveAfterPreselection(), // after a surface and tool selected before (mitcad#3168)
   };
   def.enabled = [&context] { return hasBodies(context); };
   def.build = [](const CommandState& state, const CommandContext&) {
@@ -2004,6 +2172,14 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Sketch curves inside the loop that the surface runs through, without "
                                    "bounding or splitting it"))
           .withVisible(loop),
+      // Where a curve's end lies on another curve, that curve is cut there
+      // and the loop keeps the portions between its joins (mitcad#3212);
+      // where it could close more than one way, a click on each cut curve
+      // keeps the portion clicked.
+      selectionInput(QStringLiteral("portions"), QObject::tr("Portions to Keep"), SelectKind::SketchCurve, 0, 0)
+          .withTooltip(QObject::tr("Where the loop could close more than one way, click each cut boundary "
+                                   "curve on the portion to keep"))
+          .withVisible(loop),
       selectionInput(QStringLiteral("edges"), QObject::tr("Boundary Edges"), SelectKind::Edge, 0, 0)
           .withTooltip(QObject::tr("Edges of one body round the loop, open edges of a surface body too"))
           .withoutMeshes()
@@ -2063,7 +2239,35 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
       if (state.checked(QStringLiteral("tangent")) && !isSpatialSketch(sketch, context)) {
         entry.insert(QStringLiteral("continuity"), kG1);
       }
+      // The portions to keep of this sketch's cut curves (mitcad#3212):
+      // where each was clicked.
+      QJsonArray kept;
+      for (const SelectionItem& item : state.items(QStringLiteral("portions"))) {
+        if (item.owner != sketch) {
+          continue;
+        }
+        if (!item.at) {
+          return Built::failure(QObject::tr("Click each cut curve on the portion to keep."),
+                                QStringLiteral("portions"));
+        }
+        if (!state.checked(QStringLiteral("chain")) && !curves.contains(item)) {
+          return Built::failure(QObject::tr("Click the portions to keep on the boundary curves."),
+                                QStringLiteral("portions"));
+        }
+        kept.append(QJsonObject{{QStringLiteral("curve"), item.name},
+                                {QStringLiteral("at"), QJsonArray{(*item.at)[0], (*item.at)[1], (*item.at)[2]}}});
+      }
+      if (!kept.isEmpty()) {
+        entry.insert(QStringLiteral("portions"), kept);
+      }
       boundary.append(entry);
+    }
+    // A portion of a sketch none of whose curves bound the loop.
+    for (const SelectionItem& item : state.items(QStringLiteral("portions"))) {
+      if (!curveSketches(curves).contains(item.owner)) {
+        return Built::failure(QObject::tr("Click the portions to keep on the boundary curves."),
+                              QStringLiteral("portions"));
+      }
     }
     if (!state.items(QStringLiteral("edges")).isEmpty() || !state.items(QStringLiteral("open_faces")).isEmpty()) {
       // The body's edges: named, whole openings picked by a free edge
@@ -2116,12 +2320,28 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
     // holds their entries to one Chain Selection and one Tangent to Sketch
     // Plane (a 3D sketch's are never tangent).
     Selection curves;
+    Selection portions;
     bool tangent = false;
     for (const QJsonValue& value : feature.value(QStringLiteral("boundary")).toArray()) {
       const QJsonObject entry = value.toObject();
       if (entry.contains(QStringLiteral("sketch"))) {
         if (const auto items = pathItems(entry, context)) {
           curves += *items;
+        }
+        // The portions to keep (mitcad#3212), each at its point.
+        for (const QJsonValue& kept : entry.value(QStringLiteral("portions")).toArray()) {
+          const QJsonObject portion = kept.toObject();
+          const auto found =
+              pathItems(QJsonObject{{QStringLiteral("sketch"), entry.value(QStringLiteral("sketch"))},
+                                    {QStringLiteral("curves"), QJsonArray{portion.value(QStringLiteral("curve"))}}},
+                        context);
+          const QJsonArray at = portion.value(QStringLiteral("at")).toArray();
+          if (!found || found->size() != 1 || at.size() != 3) {
+            continue;
+          }
+          SelectionItem item = found->first();
+          item.at = std::array<double, 3>{at.at(0).toDouble(), at.at(1).toDouble(), at.at(2).toDouble()};
+          portions.append(item);
         }
         state.setChecked(QStringLiteral("chain"), entry.value(QStringLiteral("chain")).toBool());
         tangent = tangent || str(entry, "continuity") == kG1;
@@ -2133,6 +2353,9 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
     }
     if (!curves.isEmpty()) {
       state.setItems(QStringLiteral("curves"), curves);
+    }
+    if (!portions.isEmpty()) {
+      state.setItems(QStringLiteral("portions"), portions);
     }
     state.setChecked(QStringLiteral("tangent"), tangent);
     // The guide curves of every sketch into Guide Curves (mitcad#2526).
@@ -2228,7 +2451,8 @@ CommandDef matchSurfaceCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("target_edges"), QObject::tr("Target Edges"), SelectKind::Edge, 0, 0)
           .withTooltip(QObject::tr("Edges of another body that join into a chain"))
           .withoutMeshes()
-          .withOpenings(kWholeOpening),
+          .withOpenings(kWholeOpening)
+          .withActiveAfterPreselection(), // after a face selected before (mitcad#3168)
       wholeOpeningInput(),
       selectionInput(QStringLiteral("target_open_faces"), QObject::tr("Target Open Edges Of"), SelectKind::Face, 0, 0)
           .withTooltip(QObject::tr("Faces of the target surface body: their open edges are taken"))
@@ -2435,6 +2659,10 @@ void registerSurfaceCommands(CommandRegistry& registry, const CommandContext& co
   registry.add(thickenCommand(context));
   // The mid-surface of a thin-walled solid (mitcad#2643).
   registry.add(midsurfaceCommand(context));
+  // Faces and edge chains of bodies, also of other components, reused
+  // linked to their sources (mitcad#3200).
+  registry.add(referenceFacesCommand(context));
+  registry.add(referenceEdgesCommand(context));
 }
 
 } // namespace mitcad

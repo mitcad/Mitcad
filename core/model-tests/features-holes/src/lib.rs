@@ -31,3 +31,7 @@ mod mirrored_tap_tests;
 // A mirrored or patterned cosmetic Thread feature keeps its thread
 // (mitcad#2537).
 mod mirrored_thread_tests;
+// A tapped hole's thread depth and a modelled thread's fade (mitcad#3136).
+mod thread_fade_tests;
+// Thread undercuts from the public tables (mitcad#3137).
+mod thread_undercut_tests;

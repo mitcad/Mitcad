@@ -8,7 +8,9 @@
 namespace mitcad::sketch {
 
 // The Sketch Palette's Create section (mitcad#1027): two rows of the
-// sketch tools the user starts most, drawing and modifying. Plain Qt Core.
+// sketch tools the user starts most, drawing and modifying; since
+// mitcad#3202 the Create and Modify sections, grouped as the Sketch
+// toolbar's groups (planPaletteTools). Plain Qt Core.
 
 // The buttons of the section: two rows of seven, as the constraints'.
 constexpr int kPaletteCreateColumns = 7;
@@ -41,5 +43,54 @@ void countPaletteTool(const QString& id);
 
 // "sketch.rectangle_center" -> "rectangle_center", for the log lines.
 QString paletteToolName(const QString& id);
+
+// The palette's Create and Modify sections as the Sketch toolbar groups
+// them (mitcad#3202, GitHub mitcad/Mitcad#750).
+
+// A top-level entry of a toolbar group: a command of its own or a submenu.
+struct PaletteGroupEntry {
+  QString family;  // the submenu's name ("Lines"); "" for a command of its own
+  QStringList ids; // its commands that can be in the palette, in the menu's order
+  QString button;  // its first command marked as the toolbar's button; "" for none
+};
+
+// A toolbar group ("CREATE") and its entries in the layout's order.
+struct PaletteGroup {
+  QString group;
+  QList<PaletteGroupEntry> entries;
+};
+
+// A button of a section: a family's (a submenu with a button and more than
+// one command: its variants, `id` the layout's default) or a command's.
+struct PaletteButtonPlan {
+  QString family;       // the submenu's name; "" for a command's button
+  QString id;           // the command, a family's layout default
+  QStringList variants; // a family's commands, in the menu's order
+};
+
+struct PaletteSectionPlan {
+  QString group;
+  QList<PaletteButtonPlan> buttons;
+};
+
+struct PaletteToolPlan {
+  QList<PaletteSectionPlan> sections; // the groups' order; none without buttons
+  // The quick tools beside the groups' own buttons (choosePaletteCreateTools).
+  PaletteCreateChoice quick;
+  // Every button's command (a family's layout default), in the sections'
+  // order, for the log.
+  QStringList ids() const;
+};
+
+// The sections' buttons: each group's own buttons as the toolbar shows them
+// (a family button for a submenu with a button and more than one command, a
+// button for a command marked as one), then the quick tools: the commands
+// pinned on the Sketch tab, the most started and the defaults
+// (choosePaletteCreateTools) among the group's other commands, up to `limit`
+// buttons in all. A family's variant is a quick tool only when it is
+// pinned: its family button reaches it. Every section in the layout's order
+// (a family where its submenu is).
+PaletteToolPlan planPaletteTools(const QList<PaletteGroup>& groups, const QStringList& pinned,
+                                 const QHash<QString, int>& counts, int limit = kPaletteCreateCount);
 
 } // namespace mitcad::sketch

@@ -15,7 +15,8 @@
 // Kept in the application's settings ("view/selectionColor": "#rrggbb",
 // "view/selectedLineWidth": "thin", "normal" or "thick"); a change goes to
 // every open window at once (SelectionLookNotifier::changed,
-// MainWindow::applySelectionLook).
+// MainWindow::applySelectionLook). Hover color (below, mitcad#3270) is
+// kept beside them and goes to the windows the same way.
 
 #include <optional>
 
@@ -71,7 +72,31 @@ bool saveSelectionLook(const SelectionLook& look);
 // The colour the selection is drawn in: savedSelectionLook().color.
 QColor selectionColor();
 
-// Tells the windows that the choice changed (saveSelectionLook).
+// Preferences › Display › Hover color (mitcad#3270, GitHub
+// mitcad/Mitcad#1100): the colour of what the pointer is over outside a
+// command, in the 3D view (faces, edges, vertices, bodies, the Browser's
+// and the Timeline's hover, a tangent chain) and in sketch mode (curves,
+// points, constraint symbols and dimensions, in the view and the
+// overlay). The hover role's magenta (ColorRole::Hover) by default, apart
+// from the selection's and the sketch curves' blue; any opaque colour.
+// Kept in "view/hoverColor" ("#rrggbb"), apart from the selection's
+// settings: the one does not change the other. A command's inputs keep
+// their own hover colours.
+QColor defaultHoverColor();
+// The setting above; a colour that is not one is the default.
+QColor loadHoverColor(const QSettings& settings);
+void storeHoverColor(QSettings& settings, const QColor& color);
+// The application's choice, read once and kept until saveHoverColor
+// changes it.
+QColor savedHoverColor();
+// Saves the choice (opaque) and tells SelectionLookNotifier, as
+// saveSelectionLook does; false when it was already so.
+bool saveHoverColor(const QColor& color);
+// The colour the hover is drawn in: savedHoverColor().
+QColor hoverColor();
+
+// Tells the windows that the choice changed (saveSelectionLook,
+// saveHoverColor).
 class SelectionLookNotifier : public QObject {
   Q_OBJECT
 

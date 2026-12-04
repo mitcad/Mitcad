@@ -18,6 +18,13 @@
 #include "PatternOptions.hpp"
 #include "PatternPlaces.hpp"
 
+// The fixed choices' labels, for the catalogues (docs/translations.md, "Fixed
+// choices"): the panel translates them in the context Choice.
+[[maybe_unused]] static const char* const kPatternCommandsChoiceNames[] = {
+    // Rectangular Pattern's Layout (mitcad#3209).
+    QT_TRANSLATE_NOOP("Choice", "Grid"),
+};
+
 namespace mitcad::cmd {
 namespace {
 
@@ -30,6 +37,10 @@ const Choices kComputes = {{QStringLiteral("adjust"), QStringLiteral("Adjust")},
                            {QStringLiteral("optimized"), QStringLiteral("Optimized")}};
 const Choices kSpacings = {{QStringLiteral("spacing"), QStringLiteral("Spacing")},
                            {QStringLiteral("extent"), QStringLiteral("Extent")}};
+// Rectangular Pattern's: also up to an object (mitcad#3316).
+const Choices kRectangularSpacings = {{QStringLiteral("spacing"), QStringLiteral("Spacing")},
+                                      {QStringLiteral("extent"), QStringLiteral("Extent")},
+                                      {toObjectDistance(), QStringLiteral("To Object")}};
 const Choices kDirectionTypes = {{oneDirection(), QStringLiteral("One Direction")},
                                  {symmetricDirection(), QStringLiteral("Symmetric")}};
 
@@ -46,6 +57,56 @@ InputDef distanceTypeInput() {
   return choiceInput(QStringLiteral("distance_type"), QObject::tr("Distance Type"), kSpacings,
                      QStringLiteral("spacing"))
       .withTooltip(QObject::tr("Spacing: from one copy to the next; Extent: from the first copy to the last"));
+}
+
+// Rectangular Pattern's Distance Type, with To Object (mitcad#3316).
+InputDef rectangularDistanceTypeInput() {
+  return choiceInput(QStringLiteral("distance_type"), QObject::tr("Distance Type"), kRectangularSpacings,
+                     QStringLiteral("spacing"))
+      .withTooltip(QObject::tr("Spacing: copy to copy; Extent: first copy to last; To Object: the last copy "
+                               "reaches an object"));
+}
+
+bool patternsToObject(const CommandState& state) {
+  return state.choice(QStringLiteral("distance_type")) == toObjectDistance();
+}
+
+// A direction's From and To Object picks of Distance Type To Object
+// (mitcad#3316): a planar face, a plane, an edge (its middle, a circle's
+// centre) or a point; the model measures along the direction between them.
+InputDef toObjectPick(const QString& id, const QString& name, const QString& tooltip,
+                      std::function<bool(const CommandState&)> shown) {
+  return selectionInput(id, name, kPlaneKinds | kPointKinds | SelectKind::Edge, 1, 1)
+      .withoutMeshes()
+      .withAccepts([](const SelectionItem& item) {
+        if (item.kind == SelectKind::Face) {
+          return isPlanar(item);
+        }
+        if (item.kind == SelectKind::Edge) {
+          return isStraightLine(item) || isCircular(item);
+        }
+        return true;
+      })
+      .withTooltip(tooltip)
+      .withVisible([shown](const CommandState& s) { return patternsToObject(s) && shown(s); });
+}
+
+// The From, To Object and Offset rows of a direction (suffix "", "2", "3").
+QVector<InputDef> toObjectInputs(const QString& n, const QString& suffix,
+                                 std::function<bool(const CommandState&)> shown) {
+  const auto label = [&suffix](const QString& name) {
+    return suffix.isEmpty() ? name : QStringLiteral("%1 %2").arg(name, suffix);
+  };
+  return {
+      toObjectPick(QStringLiteral("from") + n, label(QObject::tr("From")),
+                   QObject::tr("A face, edge or point of the original the distance is measured from"), shown),
+      toObjectPick(QStringLiteral("to") + n, label(QObject::tr("To Object")),
+                   QObject::tr("The face, plane, edge or point the last copy reaches"), shown),
+      valueInput(QStringLiteral("offset") + n, label(QObject::tr("Offset")), ValueKind::Length,
+                 QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("How far before the object the last copy stops"))
+          .withVisible([shown](const CommandState& s) { return patternsToObject(s) && shown(s); }),
+  };
 }
 
 // A length row whose label follows the Distance Type: "Spacing" or
@@ -232,6 +293,18 @@ std::optional<gp_Pnt> seedOf(const CommandState& state, const CommandContext& mo
   return patternSeedOf(preview, centerOf(state.items(objectsKey(state)), model));
 }
 
+// Rectangular Pattern's Layout in use (mitcad#3209): Two Sides only while
+// Direction 2 is picked, Grid otherwise.
+QString layoutIn(const CommandState& state) {
+  return state.items(QStringLiteral("direction2")).isEmpty() ? gridLayout() : state.choice(QStringLiteral("layout"));
+}
+
+// A direction's Direction Type (choice input `type`) as it is built: one
+// direction in a two-sided layout, which hides the choice.
+QString builtDirectionType(const CommandState& state, const QString& type) {
+  return directionTypeIn(layoutIn(state), state.choice(type));
+}
+
 // An arrow from the original's place along an axis input, against it while
 // the check input `flip` is on and the direction is not symmetric (choice
 // input `type`). The value is signed: a handle dragged past the original
@@ -250,7 +323,8 @@ alongAxis(const QString& axis, const QString& flip, const QString& type) {
       return std::nullopt;
     }
     return arrow(*center,
-                 flipApplies(state.choice(type), state.checked(flip)) ? line->second.Reversed() : line->second);
+                 flipApplies(builtDirectionType(state, type), state.checked(flip)) ? line->second.Reversed()
+                                                                                    : line->second);
   };
 }
 
@@ -312,50 +386,80 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
   def.keywords = {QStringLiteral("array"), QStringLiteral("linear pattern"), QStringLiteral("copy")};
   def.featureType = QStringLiteral("rectangular_pattern");
   const auto second = [](const CommandState& s) { return !s.items(QStringLiteral("direction2")).isEmpty(); };
+  // Layout Two Sides (mitcad#3209): Direction 2 is a second run from the
+  // original, one way each, no Direction 3.
+  const auto twoSided = [](const CommandState& s) { return layoutIn(s) == twoSidedLayout(); };
+  const auto grid = [twoSided](const CommandState& s) { return !twoSided(s); };
   // Direction 3 (mitcad#1446): a 3D grid; its rows as Direction 2's.
-  const auto third = [](const CommandState& s) { return !s.items(QStringLiteral("direction3")).isEmpty(); };
+  const auto third = [twoSided](const CommandState& s) {
+    return !s.items(QStringLiteral("direction3")).isEmpty() && !twoSided(s);
+  };
   // Flip only for a direction of one way (mitcad#545): a symmetric one has
   // copies on both sides.
-  const auto flipShown = [](const char* suffix) {
+  // A pattern to an object (mitcad#3316) measures its distance: no
+  // distance row and no Flip (the object gives the way).
+  const auto measured = [](const CommandState& s) { return !patternsToObject(s); };
+  const auto flipShown = [measured](const char* suffix) {
     const QString type = QStringLiteral("direction_type") + QString::fromLatin1(suffix);
-    return [type](const CommandState& s) { return s.choice(type) != symmetricDirection(); };
+    return [type, measured](const CommandState& s) {
+      return measured(s) && builtDirectionType(s, type) != symmetricDirection();
+    };
   };
+  const auto always = [](const CommandState&) { return true; };
   def.inputs = patternObjects();
   choosePatternTypeOnPreselection(def);
   // The hover text names the Pattern Type first (mitcad#1235).
   def.keyInputs = {QStringLiteral("object_type")};
   def.inputs += {
-      distanceTypeInput(),
+      rectangularDistanceTypeInput(),
       lineInput(QStringLiteral("direction1"), QObject::tr("Direction 1"), 1),
-      directionTypeInput(QStringLiteral("direction_type1"), QObject::tr("Direction Type")),
+      directionTypeInput(QStringLiteral("direction_type1"), QObject::tr("Direction Type")).withVisible(grid),
       valueInput(QStringLiteral("quantity1"), QObject::tr("Quantity"), ValueKind::Unitless, QStringLiteral("3")).withStepMinimum(1),
       lengthInput(QStringLiteral("distance1"), QString())
+          .withVisible(measured)
           .withPreviewManipulator(alongAxis(QStringLiteral("direction1"), QStringLiteral("flip1"),
                                      QStringLiteral("direction_type1"))),
+  };
+  def.inputs += toObjectInputs(QStringLiteral("1"), QString(), always);
+  def.inputs += {
       flipInput(QStringLiteral("flip1"), QObject::tr("Flip"))
           .withTooltip(QObject::tr("Copies against the direction"))
           .withVisible(flipShown("1")),
       lineInput(QStringLiteral("direction2"), QObject::tr("Direction 2"), 0)
           .withTooltip(QObject::tr("A second direction; none: one row")),
-      directionTypeInput(QStringLiteral("direction_type2"), QObject::tr("Direction Type 2")).withVisible(second),
+      choiceInput(QStringLiteral("layout"), QObject::tr("Layout"),
+                  {{gridLayout(), QStringLiteral("Grid")}, {twoSidedLayout(), QStringLiteral("Two Sides")}},
+                  gridLayout())
+          .withTooltip(QObject::tr("Grid: copies in rows and columns; Two Sides: Direction 2 as a second run "
+                                   "from the original"))
+          .withVisible(second),
+      directionTypeInput(QStringLiteral("direction_type2"), QObject::tr("Direction Type 2"))
+          .withVisible([second, grid](const CommandState& s) { return second(s) && grid(s); }),
       valueInput(QStringLiteral("quantity2"), QObject::tr("Quantity 2"), ValueKind::Unitless, QStringLiteral("2")).withStepMinimum(1)
           .withVisible(second),
       lengthInput(QStringLiteral("distance2"), QStringLiteral("2"))
-          .withVisible(second)
+          .withVisible([second, measured](const CommandState& s) { return second(s) && measured(s); })
           .withPreviewManipulator(alongAxis(QStringLiteral("direction2"), QStringLiteral("flip2"),
                                      QStringLiteral("direction_type2"))),
+  };
+  def.inputs += toObjectInputs(QStringLiteral("2"), QStringLiteral("2"), second);
+  def.inputs += {
       flipInput(QStringLiteral("flip2"), QObject::tr("Flip 2"))
           .withTooltip(QObject::tr("Copies against the second direction"))
           .withVisible([second, shown = flipShown("2")](const CommandState& s) { return second(s) && shown(s); }),
       lineInput(QStringLiteral("direction3"), QObject::tr("Direction 3"), 0)
-          .withTooltip(QObject::tr("A third direction; none: one layer")),
+          .withTooltip(QObject::tr("A third direction; none: one layer"))
+          .withVisible(grid),
       directionTypeInput(QStringLiteral("direction_type3"), QObject::tr("Direction Type 3")).withVisible(third),
       valueInput(QStringLiteral("quantity3"), QObject::tr("Quantity 3"), ValueKind::Unitless, QStringLiteral("2")).withStepMinimum(1)
           .withVisible(third),
       lengthInput(QStringLiteral("distance3"), QStringLiteral("3"))
-          .withVisible(third)
+          .withVisible([third, measured](const CommandState& s) { return third(s) && measured(s); })
           .withPreviewManipulator(alongAxis(QStringLiteral("direction3"), QStringLiteral("flip3"),
                                      QStringLiteral("direction_type3"))),
+  };
+  def.inputs += toObjectInputs(QStringLiteral("3"), QStringLiteral("3"), third);
+  def.inputs += {
       flipInput(QStringLiteral("flip3"), QObject::tr("Flip 3"))
           .withTooltip(QObject::tr("Copies against the third direction"))
           .withVisible([third, shown = flipShown("3")](const CommandState& s) { return third(s) && shown(s); }),
@@ -374,17 +478,49 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
     if (!result.error.isEmpty()) {
       return result;
     }
-    const auto direction = [&state](const char* suffix) {
+    const bool toObject = patternsToObject(state);
+    const auto direction = [&state, toObject](const char* suffix) {
       const QString n = QString::fromLatin1(suffix);
-      const QString distance = state.expression(QStringLiteral("distance") + n);
-      const QString type = state.choice(QStringLiteral("direction_type") + n);
+      const QString type = builtDirectionType(state, QStringLiteral("direction_type") + n);
       QJsonObject d{{QStringLiteral("axis"), state.items(QStringLiteral("direction") + n).first().reference()},
-                    {QStringLiteral("quantity"), state.expression(QStringLiteral("quantity") + n)},
-                    {QStringLiteral("distance"),
-                     flipApplies(type, state.checked(QStringLiteral("flip") + n)) ? negated(distance) : distance}};
+                    {QStringLiteral("quantity"), state.expression(QStringLiteral("quantity") + n)}};
+      if (toObject) {
+        // Measured from From to To Object (mitcad#3316); the build checks
+        // both are picked.
+        d.insert(QStringLiteral("from"), state.items(QStringLiteral("from") + n).first().reference());
+        d.insert(QStringLiteral("to"), state.items(QStringLiteral("to") + n).first().reference());
+        if (nonZero(state, QStringLiteral("offset") + n)) {
+          d.insert(QStringLiteral("offset"), state.expression(QStringLiteral("offset") + n));
+        }
+      } else {
+        const QString distance = state.expression(QStringLiteral("distance") + n);
+        d.insert(QStringLiteral("distance"),
+                 flipApplies(type, state.checked(QStringLiteral("flip") + n)) ? negated(distance) : distance);
+      }
       setDirectionType(d, type);
       return d;
     };
+    // Two Sides (mitcad#3209): two runs from the original, no third
+    // direction.
+    const QString layout = layoutIn(state);
+    const bool third = layout != twoSidedLayout() && !state.items(QStringLiteral("direction3")).isEmpty();
+    if (toObject) {
+      for (const char* n : {"1", "2", "3"}) {
+        const QString suffix = QString::fromLatin1(n);
+        if ((suffix == QStringLiteral("2") && state.items(QStringLiteral("direction2")).isEmpty()) ||
+            (suffix == QStringLiteral("3") && !third)) {
+          continue;
+        }
+        if (state.items(QStringLiteral("from") + suffix).isEmpty()) {
+          return Built::failure(QObject::tr("Select the face, edge or point to measure from."),
+                                QStringLiteral("from") + suffix);
+        }
+        if (state.items(QStringLiteral("to") + suffix).isEmpty()) {
+          return Built::failure(QObject::tr("Select the object the last copy reaches."),
+                                QStringLiteral("to") + suffix);
+        }
+      }
+    }
     result.def = {{QStringLiteral("type"), QStringLiteral("rectangular_pattern")},
                   {QStringLiteral("objects"), objects},
                   {QStringLiteral("direction1"), direction("1")},
@@ -392,7 +528,8 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
     if (!state.items(QStringLiteral("direction2")).isEmpty()) {
       result.def.insert(QStringLiteral("direction2"), direction("2"));
     }
-    if (!state.items(QStringLiteral("direction3")).isEmpty()) {
+    setLayout(result.def, layout);
+    if (third) {
       result.def.insert(QStringLiteral("direction3"), direction("3"));
     }
     addCompute(result.def, state);
@@ -402,11 +539,12 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
   };
 
   // An imported or saved pattern shows its stored Direction Types and
-  // Distance Type (mitcad#545).
+  // Distance Type (mitcad#545), and its Layout (mitcad#3209).
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadObjects(feature, state, context);
     state.setChoice(QStringLiteral("distance_type"),
                     feature.value(QStringLiteral("distance_type")).toString(QStringLiteral("spacing")));
+    state.setChoice(QStringLiteral("layout"), layoutOf(feature));
     for (const char* n : {"1", "2", "3"}) {
       const QString suffix = QString::fromLatin1(n);
       const QJsonObject d = feature.value(QStringLiteral("direction") + suffix).toObject();
@@ -418,6 +556,15 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       loadCount(state, QStringLiteral("quantity") + suffix, d.value(QStringLiteral("quantity")), feature, context);
       loadValue(state, QStringLiteral("distance") + suffix, d.value(QStringLiteral("distance")), feature, context);
       state.setChecked(QStringLiteral("flip") + suffix, false);
+      // To Object (mitcad#3316): the objects measured from and to, and
+      // the offset.
+      for (const char* key : {"from", "to"}) {
+        const QJsonValue reference = d.value(QLatin1String(key));
+        if (!reference.isUndefined() && !reference.isNull()) {
+          state.setItems(QLatin1String(key) + suffix, {itemOf(reference, context)});
+        }
+      }
+      loadValue(state, QStringLiteral("offset") + suffix, d.value(QStringLiteral("offset")), feature, context);
     }
     loadSuppressed(feature, state);
     loadCellNames(feature, state);
@@ -428,6 +575,13 @@ CommandDef rectangularPatternCommand(const CommandContext& context) {
       const QJsonObject d = feature.value(QLatin1String(key)).toObject();
       if (!d.isEmpty() && !isShowable(d.value(QStringLiteral("axis")), context)) {
         return false;
+      }
+      // To Object's picks (mitcad#3316).
+      for (const char* pick : {"from", "to"}) {
+        const QJsonValue reference = d.value(QLatin1String(pick));
+        if (!reference.isUndefined() && !reference.isNull() && !isShowable(reference, context)) {
+          return false;
+        }
       }
     }
     return true;

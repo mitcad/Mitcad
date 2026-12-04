@@ -70,3 +70,9 @@ mod project_construction_2786_tests;
 // A circle drawn inside a face is the outline set of a sketch made on it
 // with its outline, not a hole of the face's leftover (mitcad#2903).
 mod outline_set_face_2903_tests;
+// An offset outward around the automatic face outline gives a band that is
+// a profile of its own, a wall round the block when extruded (mitcad#3184).
+mod offset_band_3184_tests;
+// A placed radius made a diameter and back, what uses its parameter kept
+// at its scale (mitcad#3213).
+mod size_switch_3213_tests;

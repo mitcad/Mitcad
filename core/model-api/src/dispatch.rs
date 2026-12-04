@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 49];
+    fn command_families() -> [CommandFamily<K>; 51];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 49] {
+    fn command_families() -> [CommandFamily<K>; 51] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -538,6 +538,24 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                     super::casework::run(doc, parse(value, "command")?)
                 },
             },
+            // The design's decimals of masses, areas and volumes
+            // (mitcad#3189, `physical_decimals.rs`).
+            CommandFamily {
+                names: super::physical_decimals::PhysicalDecimalsCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::physical_decimals::run(doc, parse(value, "command")?)
+                },
+            },
+            // A Reference Faces' or Reference Edges' link to its sources
+            // (mitcad#3200, `reference_links.rs`).
+            CommandFamily {
+                names: super::reference_links::ReferenceLinkCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::reference_links::run(doc, parse(value, "command")?)
+                },
+            },
         ]
     }
 }
@@ -679,7 +697,7 @@ mod tests {
             "{error}"
         );
         assert!(
-            error.ends_with("`keep_fields_not_read`, `set_print_orientation`"),
+            error.ends_with("`set_print_orientation`, `set_bend_order`"),
             "{error}"
         );
         let error = doc
