@@ -335,6 +335,24 @@ public:
     for (int i = 0; i < count(); ++i) shown.append(shownName(i));
     logShownNames(shown);
   }
+  // Every tab's place for the UI tests' clicks (mitcad#3411), in `host`'s
+  // coordinates: its name's middle (left of its ×) and its ×'s, one line
+  // each, by the tab's index from 0, never its name (the log goes into
+  // feedback reports): "Document tab 1 at x,y" and "Document tab close 1
+  // at x,y".
+  QStringList tabPlaces(const QWidget* host) const {
+    QStringList places;
+    for (int i = 0; i < count(); ++i) {
+      const QPoint name = mapTo(host, nameRect(i).center());
+      places << QStringLiteral("Document tab %1 at %2,%3").arg(i).arg(name.x()).arg(name.y());
+      const QWidget* close = tabButton(i, QTabBar::RightSide);
+      if (close != nullptr && !close->isHidden()) {
+        const QPoint at = close->mapTo(host, close->rect().center());
+        places << QStringLiteral("Document tab close %1 at %2,%3").arg(i).arg(at.x()).arg(at.y());
+      }
+    }
+    return places;
+  }
   // The tabs in the row for the UI tests (mitcad#2082): each one's width,
   // the width it asks for, and whether its name is elided.
   QString rowWidths() const {
@@ -689,6 +707,12 @@ void DocumentFrame::logShownTab() {
   if (line != m_loggedTab) {
     m_loggedTab = line;
     qDebug().noquote() << line;
+  }
+  // Every tab's place and its ×'s, as they change (mitcad#3411).
+  const QStringList places = static_cast<const DocumentTabs*>(m_tabs)->tabPlaces(m_tabs->window());
+  if (places != m_loggedTabPlaces) {
+    m_loggedTabPlaces = places;
+    for (const QString& place : places) qDebug().noquote() << place;
   }
   // The names and widths only once the row has given the bar the room it
   // asks for at least: while the row is still laid out (the bar 0 wide in

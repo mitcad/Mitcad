@@ -309,9 +309,24 @@ fn match_copies(
     copies: &[String],
     instances: &[Instance],
 ) -> Option<Copies> {
+    match_some_copies(s, originals, copies, instances, false).map(|(copies, _)| copies)
+}
+
+/// [`match_copies`]; with `partial`, an instance none of whose copies the
+/// sketch has is left out (a pattern's suppressed instances, mitcad#3359):
+/// the copies matched and the instances left out. Every copy must be
+/// matched.
+fn match_some_copies(
+    s: &Sketch<'_>,
+    originals: &[String],
+    copies: &[String],
+    instances: &[Instance],
+    partial: bool,
+) -> Option<(Copies, Vec<[u32; 2]>)> {
     let mut used: HashSet<&str> = HashSet::new();
     let mut out = Vec::new();
-    for (index, f) in instances {
+    let mut missing = Vec::new();
+    'instances: for (index, f) in instances {
         let mut map: BTreeMap<String, String> = BTreeMap::new();
         // Curves first, so that points on them map with them.
         let mut order: Vec<&String> = originals.iter().filter(|o| o.starts_with('c')).collect();
@@ -330,8 +345,14 @@ fn match_copies(
                     .iter()
                     .all(|(a, b)| map.get(a).is_none_or(|m| m == b))
                     .then_some((c, pairs))
-            })?;
-            let (c, pairs) = found;
+            });
+            let Some((c, pairs)) = found else {
+                if partial && map.is_empty() {
+                    missing.push(*index);
+                    continue 'instances;
+                }
+                return None;
+            };
             if o.starts_with('c') {
                 map.insert(o.clone(), c.clone());
                 used.insert(c.as_str());
@@ -347,7 +368,7 @@ fn match_copies(
         }
         out.push((*index, map));
     }
-    (used.len() == copies.len()).then_some(out)
+    (used.len() == copies.len() && !out.is_empty()).then_some((out, missing))
 }
 
 fn copies_json(copies: &Copies) -> Value {
@@ -436,7 +457,6 @@ pub(super) fn rectangular_pattern(
     s: &mut Sketch<'_>,
 ) -> Result<Group, String> {
     let props = c.props.as_ref();
-    let (originals, created) = pattern_entities(c, s, None)?;
     let direction = |key: &str| -> Option<P2> {
         let v = props?.get(key)?.as_array()?;
         unit_div([v.first()?.as_f64()?, v.get(1)?.as_f64()?])
@@ -473,10 +493,6 @@ pub(super) fn rectangular_pattern(
         let (name, dist) = param(props, d, s.params).ok_or("no distance")?;
         let u = direction(along).ok_or("no direction")?;
         let n = n.round() as u32;
-        // (Symmetric about the originals: an odd count.)
-        if sym && n.is_multiple_of(2) {
-            return Err(format!("a symmetric pattern of {n} copies"));
-        }
         dirs.push((n, name, mm(dist), u, sym));
     }
     // The second direction alone is the first.
@@ -487,82 +503,170 @@ pub(super) fn rectangular_pattern(
     if n1 < 2 || n2 < 1 || u64::from(n1) * u64::from(n2) > 1000 {
         return Err(format!("{n1} × {n2} copies"));
     }
+    // MitCad's counts: a symmetric direction of an even count (its
+    // instances one more on one side of the originals than on the other,
+    // mitcad#3359) is one more, odd, with the end instance the file does
+    // not have left out.
+    let wide = |k: usize| {
+        let (n, _, _, _, sym) = &dirs[k];
+        if *sym && n.is_multiple_of(2) {
+            n + 1
+        } else {
+            *n
+        }
+    };
+    let (m1, m2) = (wide(0), wide(1));
     // The originals' place among the instances.
     let origin = [
-        if dirs[0].4 { n1 / 2 } else { 0 },
-        if dirs[1].4 { n2 / 2 } else { 0 },
+        if dirs[0].4 { m1 / 2 } else { 0 },
+        if dirs[1].4 { m2 / 2 } else { 0 },
     ];
-    // The distance is the spacing, or the whole extent.
-    for extent in [false, true] {
-        let step = |k: usize| -> (u32, f64) {
-            let (n, _, d, _, _) = &dirs[k];
-            let div = if extent && *n > 1 { n - 1 } else { 1 };
-            (div, d / f64::from(div))
-        };
-        let (div1, s1) = step(0);
-        let (div2, s2) = step(1);
-        let (e1, e2) = (scale(dirs[0].3, s1), scale(dirs[1].3, s2));
-        let instances: Vec<Instance> = (0..n1)
-            .flat_map(|i| (0..n2).map(move |j| [i, j]))
-            .filter(|ij| *ij != origin)
-            .map(|[i, j]| {
-                let by = add(
-                    scale(e1, f64::from(i) - f64::from(origin[0])),
-                    scale(e2, f64::from(j) - f64::from(origin[1])),
-                );
-                ([i, j], Box::new(move |p: P2| add(p, by)) as Move)
-            })
-            .collect();
-        let Some(mut copies) = match_copies(s, &originals, &created, &instances) else {
-            continue;
-        };
-        // Mitcad's second direction is its first turned a quarter
-        // counter-clockwise, and its spacings are positive.
-        let u1 = unit_div(e1).ok_or("a zero spacing")?;
-        let ok_second = |a: P2, b: P2| unit_div(b).is_some_and(|b| dot(b, perp(a)) > 1.0 - 1e-9);
-        let value = |k: usize, div: u32, sp: f64| {
-            let (_, name, d, _, _) = &dirs[k];
-            value_of(name.as_deref(), *d, sp < 0.0, div)
-        };
-        let (direction, count, spacing, sym) = if n2 == 1 {
-            let v1 = value(0, div1, s1);
-            (
-                [u1[0], u1[1]],
-                [n1, 1],
-                [v1.clone(), v1],
-                [dirs[0].4, false],
-            )
-        } else if ok_second(u1, e2) {
-            (
-                [u1[0], u1[1]],
-                [n1, n2],
-                [value(0, div1, s1), value(1, div2, s2)],
-                [dirs[0].4, dirs[1].4],
-            )
-        } else if let Some(u2) = unit_div(e2).filter(|u2| ok_second(*u2, e1)) {
-            for (index, _) in &mut copies {
-                index.swap(0, 1);
+    let splits = pattern_splits(c, s, n1 * n2)?;
+    // Every instance with its copies first; then with instances the file's
+    // pattern left out (suppressed instances, the end of an even
+    // symmetric direction), MitCad's `skipped`.
+    for partial in [false, true] {
+        for (originals, created, inferred) in &splits {
+            if !partial && (*inferred || (m1, m2) != (n1, n2)) {
+                continue;
             }
-            (
-                [u2[0], u2[1]],
-                [n2, n1],
-                [value(1, div2, s2), value(0, div1, s1)],
-                [dirs[1].4, dirs[0].4],
-            )
-        } else {
-            return Err("the directions are not at right angles".to_owned());
-        };
-        let mut pattern = json!({"type": "rectangular", "direction": direction,
-            "count": count, "spacing": spacing, "entities": originals,
-            "copies": copies_json(&copies)});
-        if sym != [false, false] {
-            pattern["symmetric"] = json!(sym);
+            // The distance is the spacing, or the whole extent.
+            for extent in [false, true] {
+                let step = |k: usize| -> (u32, f64) {
+                    let (n, _, d, _, _) = &dirs[k];
+                    let div = if extent && *n > 1 { n - 1 } else { 1 };
+                    (div, d / f64::from(div))
+                };
+                let (div1, s1) = step(0);
+                let (div2, s2) = step(1);
+                let (e1, e2) = (scale(dirs[0].3, s1), scale(dirs[1].3, s2));
+                let instances: Vec<Instance> = (0..m1)
+                    .flat_map(|i| (0..m2).map(move |j| [i, j]))
+                    .filter(|ij| *ij != origin)
+                    .map(|[i, j]| {
+                        let by = add(
+                            scale(e1, f64::from(i) - f64::from(origin[0])),
+                            scale(e2, f64::from(j) - f64::from(origin[1])),
+                        );
+                        ([i, j], Box::new(move |p: P2| add(p, by)) as Move)
+                    })
+                    .collect();
+                let Some((mut copies, mut skipped)) =
+                    match_some_copies(s, originals, created, &instances, partial)
+                else {
+                    continue;
+                };
+                // Mitcad's second direction is its first turned a quarter
+                // counter-clockwise unless it names another
+                // (`direction2`, mitcad#1969), and its spacings are
+                // positive.
+                let u1 = unit_div(e1).ok_or("a zero spacing")?;
+                let ok_second =
+                    |a: P2, b: P2| unit_div(b).is_some_and(|b| dot(b, perp(a)) > 1.0 - 1e-9);
+                let value = |k: usize, div: u32, sp: f64| {
+                    let (_, name, d, _, _) = &dirs[k];
+                    value_of(name.as_deref(), *d, sp < 0.0, div)
+                };
+                let (direction, direction2, count, spacing, sym) = if n2 == 1 {
+                    let v1 = value(0, div1, s1);
+                    (
+                        [u1[0], u1[1]],
+                        None,
+                        [m1, 1],
+                        [v1.clone(), v1],
+                        [dirs[0].4, false],
+                    )
+                } else if ok_second(u1, e2) {
+                    (
+                        [u1[0], u1[1]],
+                        None,
+                        [m1, m2],
+                        [value(0, div1, s1), value(1, div2, s2)],
+                        [dirs[0].4, dirs[1].4],
+                    )
+                } else if let Some(u2) = unit_div(e2).filter(|u2| ok_second(*u2, e1)) {
+                    for (index, _) in &mut copies {
+                        index.swap(0, 1);
+                    }
+                    for index in &mut skipped {
+                        index.swap(0, 1);
+                    }
+                    (
+                        [u2[0], u2[1]],
+                        None,
+                        [m2, m1],
+                        [value(1, div2, s2), value(0, div1, s1)],
+                        [dirs[1].4, dirs[0].4],
+                    )
+                } else if let Some(u2) = unit_div(e2).filter(|u2| cross(u1, *u2).abs() > 1e-6) {
+                    // Directions at another angle (rows of a honeycomb
+                    // 60° apart, mitcad#3359).
+                    (
+                        [u1[0], u1[1]],
+                        Some([u2[0], u2[1]]),
+                        [m1, m2],
+                        [value(0, div1, s1), value(1, div2, s2)],
+                        [dirs[0].4, dirs[1].4],
+                    )
+                } else {
+                    return Err("the two directions are parallel".to_owned());
+                };
+                let mut pattern = json!({"type": "rectangular", "direction": direction,
+                    "count": count, "spacing": spacing, "entities": originals,
+                    "copies": copies_json(&copies)});
+                if let Some(d2) = direction2 {
+                    pattern["direction2"] = json!(d2);
+                }
+                if sym != [false, false] {
+                    pattern["symmetric"] = json!(sym);
+                }
+                if !skipped.is_empty() {
+                    skipped.sort_unstable();
+                    pattern["skipped"] = json!(skipped);
+                }
+                let mut g = Group::default();
+                g.patterns.push(pattern);
+                return Ok(g);
+            }
         }
-        let mut g = Group::default();
-        g.patterns.push(pattern);
-        return Ok(g);
     }
     Err("the copies are not where the pattern puts them".to_owned())
+}
+
+/// A pattern's originals, its copies, and whether the split is inferred.
+type Split = (Vec<String>, Vec<String>, bool);
+
+/// The originals and copies of a rectangular pattern of `instances`
+/// instances to try: as decoded; else, where the decoder could not tell
+/// them apart (fewer copies than the pattern makes: instances suppressed
+/// in the file, mitcad#3359), each split of its entities whose originals
+/// come first and are as many as each present instance's copies (the
+/// stream's order), the most instances first (`true`: inferred).
+fn pattern_splits(
+    c: &SketchConstraint,
+    s: &Sketch<'_>,
+    instances: u32,
+) -> Result<Vec<Split>, String> {
+    if id_list(c.props.as_ref(), "createdEntities").is_some() {
+        let (originals, created) = pattern_entities(c, s, None)?;
+        return Ok(vec![(originals, created, false)]);
+    }
+    let all: Vec<String> = s
+        .names(&refs(c.refs.as_ref(), &["entities"]))?
+        .into_iter()
+        .map(|(n, _)| n)
+        .collect();
+    let n = all.len();
+    let most = usize::try_from(instances).unwrap_or(usize::MAX).min(n);
+    let splits: Vec<Split> = (2..=most)
+        .rev()
+        .filter(|m| n.is_multiple_of(*m))
+        .map(|m| (all[..n / m].to_vec(), all[n / m..].to_vec(), true))
+        .collect();
+    if splits.is_empty() {
+        return Err("its copies were not decoded".to_owned());
+    }
+    Ok(splits)
 }
 
 // Offsets and radius gaps.

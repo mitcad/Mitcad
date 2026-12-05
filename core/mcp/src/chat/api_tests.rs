@@ -186,7 +186,7 @@ fn anthropic_tool_loop_streams_calls_and_keeps_thinking_blocks() {
     let sent = control(
         &mut stream,
         json!({"op": "message", "text": "a 30 x 20 x 10 mm box", "context": "Selected: F1",
-               "images": [{"media_type": "image/png", "data": "iVBORw0KGgo="}]}),
+               "images": [{"media_type": "image/png", "data": super::pictures::test_png(4, 3, 0)}]}),
     );
     assert_eq!(kinds(&sent), ["http"]);
     let http = &sent[0];
@@ -963,4 +963,90 @@ fn the_models_of_a_service() {
     .unwrap();
     assert_eq!(down["ok"], false);
     assert_eq!(down["text"], "Connection refused");
+}
+
+#[test]
+fn a_message_gives_a_restored_conversation_before_its_text() {
+    // mitcad#3289: the API agents' new session gets the conversation
+    // restored from the design file with the message, first.
+    let handoff = "MitCad: this conversation was saved with the design … [user] a box …";
+    let mut anthropic = connected("anthropic", "https://api.anthropic.com", "");
+    let sent = control(
+        &mut anthropic,
+        json!({"op": "message", "text": "make it 40 mm", "handoff": handoff}),
+    );
+    let body = body_of(&sent[0]);
+    assert_eq!(body["messages"][0]["content"][0]["text"], handoff);
+    assert_eq!(body["messages"][0]["content"][1]["text"], "make it 40 mm");
+    let mut openai = connected("ollama", "http://localhost:11434/v1", "llama3.1");
+    let sent = control(
+        &mut openai,
+        json!({"op": "message", "text": "make it 40 mm", "handoff": handoff}),
+    );
+    let body = body_of(&sent[0]);
+    let user = body["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|message| message["role"] == "user")
+        .unwrap()
+        .clone();
+    assert_eq!(user["content"][0]["text"], handoff);
+    assert_eq!(user["content"][1]["text"], "make it 40 mm");
+}
+
+#[test]
+fn a_refused_message_with_pictures_says_so_and_is_unsent() {
+    // mitcad#3312: a custom endpoint that takes no pictures refuses the
+    // request only when it is sent; the turn says the message had pictures
+    // and that it is not in the conversation, so the panel gives it back.
+    let mut stream = connected("openai", "https://models.example.com/v1", "text-only");
+    let jpeg = super::pictures::test_jpeg(64, 48);
+    let sent = control(
+        &mut stream,
+        json!({"op": "message", "text": "build this",
+               "images": [{"media_type": "image/jpeg", "data": jpeg}]}),
+    );
+    let body = body_of(&sent[0]);
+    let parts = &body["messages"][1]["content"];
+    assert_eq!(
+        parts[1]["image_url"]["url"],
+        format!("data:image/jpeg;base64,{jpeg}")
+    );
+    let id = sent[0]["id"].as_u64().unwrap();
+    control(
+        &mut stream,
+        json!({"op": "http_line", "id": id, "status": 400,
+               "line": "{\"error\":{\"message\":\"image input is not supported\"}}"}),
+    );
+    let ended = control(
+        &mut stream,
+        json!({"op": "http_end", "id": id, "status": 400}),
+    );
+    assert_eq!(kinds(&ended), ["turn_end", "transcript"]);
+    assert_eq!(ended[0]["error"], true);
+    assert_eq!(ended[0]["unsent"], true);
+    let text = ended[0]["text"].as_str().unwrap();
+    assert!(text.contains("image input is not supported"));
+    assert!(text.ends_with("The message had pictures, which this model or service may not take."));
+
+    // The text alone again: taken, and an answer's refusal without
+    // pictures says nothing of them.
+    let again = control(&mut stream, json!({"op": "message", "text": "build this"}));
+    let body = body_of(&again[0]);
+    assert_eq!(body["messages"].as_array().unwrap().len(), 2);
+    let id = again[0]["id"].as_u64().unwrap();
+    let ended = control(
+        &mut stream,
+        json!({"op": "http_end", "id": id, "status": 400}),
+    );
+    assert!(!ended[0]["text"].as_str().unwrap().contains("pictures"));
+
+    // Over a limit: the message is not taken at all.
+    let large = super::pictures::test_png(10, 10, super::pictures::MAX_PICTURE_BYTES + 1);
+    let error = stream
+        .control(&json!({"op": "message", "text": "x",
+                         "images": [{"media_type": "image/png", "data": large}]}))
+        .unwrap_err();
+    assert!(error.contains("4 MB"));
 }

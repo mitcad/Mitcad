@@ -2835,11 +2835,24 @@ void CommandPanel::refreshRow(Row& row, const CommandState& scope, const Command
       break;
     }
     const QSignalBlocker block(row.combo);
-    if (input.choicesFor) {
-      QVector<QPair<QString, QString>> options = input.choicesFor(scope);
+    if (input.choicesFor || input.choiceOffered) {
+      const QString current = scope.choice(id);
+      QVector<QPair<QString, QString>> options;
+      if (input.choicesFor) {
+        options = input.choicesFor(scope);
+      } else {
+        // Fixed options not offered now are left out of the drop-down, as
+        // an icon row hides their buttons (InputDef::choiceOffered): Sheet
+        // Walls' Square in Bends Only only for a cut saved before the
+        // choice (mitcad#3376). The chosen one stays listed.
+        for (const auto& [value, label] : input.choices) {
+          if (value == current || input.choiceOffered(scope, value)) {
+            options.append({value, choiceLabel(label)});
+          }
+        }
+      }
       // A value the options lack (an edited thread's designation the table
       // writes otherwise) stays shown as it is.
-      const QString current = scope.choice(id);
       const bool listed = std::any_of(options.begin(), options.end(),
                                       [&current](const auto& option) { return option.first == current; });
       if (!listed && !current.isEmpty()) {

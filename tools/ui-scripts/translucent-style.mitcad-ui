@@ -1,0 +1,87 @@
+# SPDX-License-Identifier: MIT
+# View › Visual Style › Translucent (mitcad#3256, GitHub mitcad/Mitcad#961)
+# on translucent-style.json (in the root Body1 and Body2 sharing a block
+# inside Body1's corner, Body3 hidden, Body4 Transparent; Outer:1 with a
+# body and Inner:1 inside it with another; five bodies shown, the root
+# active). Shared by tools/ui-translucent-style-test.sh (Linux, Floating and
+# Docked) and tools/ui-macos-translucent-style-test.sh (macOS, where the
+# menu step goes through the AppKit menu bar):
+#   1. Shaded with Visible Edges Only at the start: Body4 see-through at the
+#      default 75 %, no body drawn translucent.
+#   2. View › Visual Style › Translucent from the menu bar: the five shown
+#      bodies drawn faint (80 %, the look of the bodies outside the active
+#      component), Body4 at 80 % too, hidden Body3 not drawn; saved as the
+#      style (view/style 6).
+#   3. A click on Body1 picks its face as in the other styles.
+#   4. Inspect › Interference finds the 1000 mm3 Body1 and Body2 share.
+#   5. Outer:1 activated: the root's three shown bodies drawn as inactive
+#      ghosts, Outer:1's and Inner:1's bodies by the style; the root active
+#      again: all five by the style.
+#   6. Shaded with Visible Edges Only again: no body translucent, Body4
+#      see-through at 75 % as before, still the only transparent body.
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+expect-ever '^View transparent: 1 body$' 60
+expect-ever '^View transparent faces: 1 body at 75%$' 60
+expect-no-log '^View translucent: '
+
+# 2. Translucent from the View menu.
+mark
+menu 'View/Visual Style/Translucent'
+wait-log '^Visual style Translucent$' 20
+wait-log '^View translucent: 5 bodies at 80%$' 20
+wait-log '^View transparent faces: 1 body at 80%$' 20
+expect-setting view/style 6
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/translucent-style.png'
+
+# 3. A pick in the style.
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/[^ ]+ at ' 20
+click-logged '^Pick face F1[.]b0/[^ ]+ at '
+wait-log '^Selected: 1 face ' 20
+wait-idle
+mark
+key Escape
+wait-log '^Selected: nothing' 20
+wait-idle
+
+# 4. Interference Analysis in the style.
+mark
+command inspect.interference
+wait-log '^Command Interference started' 20
+wait-log '^Inspect Interference: .*Body1 x Body2: 1000' 60
+wait-idle 60
+screenshot '${MITCAD_TEST_WORK}/translucent-style-interference.png'
+mark
+key escape
+wait-log '^Command Interference cancelled' 20
+wait-idle 60
+
+# 5. Component activation kept.
+mark
+model-command '{"cmd":"activate_component","component":"Outer"}'
+wait-log '^View inactive ghosts: 3 bodies [(]active ' 20
+wait-log '^View translucent: 2 bodies at 80%$' 20
+wait-log '^View transparent faces: none$' 20
+wait-idle
+mark
+model-command '{"cmd":"activate_component","component":"Root"}'
+wait-log '^View inactive ghosts: (none|0 bodies)' 20
+wait-log '^View translucent: 5 bodies at 80%$' 20
+wait-log '^View transparent faces: 1 body at 80%$' 20
+wait-idle
+
+# 6. The previous style back, with Body4's own transparency.
+mark
+command view.style.visible_edges
+wait-log '^Visual style Shaded with Visible Edges Only$' 20
+wait-log '^View translucent: none$' 20
+wait-log '^View transparent faces: 1 body at 75%$' 20
+expect-setting view/style 1
+wait-idle
+expect-no-log '^View transparent: '
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

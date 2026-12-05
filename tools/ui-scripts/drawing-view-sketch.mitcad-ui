@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# Line and Arc follow what they snap to, and Hatch (mitcad#3323) on
+# drawing-view-sketch.json: a plate 40 x 30 (F2.b0, its length the
+# parameter length) with a hole at (20, 15), seen in Drawing1's top view at
+# 1:1, the model's (x, y) on the sheet at (130 + x, 135 + y).
+#   1. Line (the Geometry group), drawn In the View Clicked: a click near
+#      the plate's corner at (0, 0) and one near its corner at (40, 30),
+#      each snapped; the command keeps the snaps' picks as `refs`.
+#   2. The length made 60: the line's second end follows its corner to
+#      (60, 30), its first stays on (0, 0).
+#   3. Hatch with Angle 135°: a click inside the plate, left of the hole,
+#      hatches the plate's outline without the hole.
+#   4. Export PDF writes the sheet.
+# Run by tools/ui-drawing-view-sketch-test.sh (Linux) and
+# tools/ui-windows-drawing-view-sketch-test.ps1 (Windows).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+
+# 1. A line from corner to corner, each end snapped.
+mark
+command drawing.line
+wait-log '^Drawing tool: Line'
+drawing-sheet-click 130.4 135.4
+wait-log '^Drawing point 1 at 130[.]0,135[.]0 [(]snapped[)]$'
+drawing-sheet-click 169.6 164.6
+wait-log '^Drawing point 2 at 170[.]0,165[.]0 [(]snapped[)]$'
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"line")(?=.*"refs":\[\{"body":"F2[.]b0")'
+wait-log '^Drawing line 1 from 130[.]00,135[.]00 to 170[.]00,165[.]00$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 2. The plate made 60 long: the line follows its corner.
+mark
+model-command '{"cmd":"set_parameter","name":"length","value":60}'
+wait-log '^Drawing line 1 from 130[.]00,135[.]00 to 190[.]00,165[.]00$'
+expect-no-log '^Drawing annotations drawn: .*1 broken'
+wait-idle
+
+# 3. Hatch at 135 degrees inside the plate, left of the hole.
+mark
+command drawing.hatch
+wait-log '^Drawing tool: Hatch'
+qt-choice drawingOption_angle '135°'
+wait-log '^Drawing option angle: 135$'
+drawing-sheet-click 136 160
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_annotation")(?=.*"type":"hatch")(?=.*"angle":135)(?=.*"spacing":2[.]5)'
+wait-log '^Drawing hatch 2: [1-9][0-9]* lines$'
+expect-no-log '^Drawing command refused'
+expect-no-log '^Drawing hatch 2: .*broken'
+wait-idle
+key Escape
+wait-log '^Drawing tool: selection'
+wait-idle
+
+# 4. Exported as PDF.
+mark
+command drawing.export_pdf
+focus-dialog '^Export Drawing$'
+focus-widget fileNameEdit
+key Ctrl+a
+type "${MITCAD_TEST_WORK}/sheet.pdf"
+key Return
+expect-dialog-gone '^Export Drawing$'
+focus-main
+wait-log '^Exported .*sheet[.]pdf: drawing Drawing1, 1 sheets$'
+expect-never 'TestDriver: FAIL'

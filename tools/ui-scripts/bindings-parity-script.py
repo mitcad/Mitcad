@@ -88,7 +88,7 @@ def cancel():
 def fx(command, on):
     add("mark")
     click_input(command, "value_fx" if command == "Appearance" else "material_fx")
-    add(log(f"{command}: Varies with an option = {'on' if on else 'off'}"))
+    add(log(f"{command}: Varies with an Option = {'on' if on else 'off'}"))
 
 
 def picker(command, key, name, text=None):

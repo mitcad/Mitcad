@@ -1,0 +1,10 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, the orientation cube's handle: six dots in two columns (mitcad#3347). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#2b3a4a" stroke="none">
+  <circle cx="9" cy="6" r="1.9"/>
+  <circle cx="15" cy="6" r="1.9"/>
+  <circle cx="9" cy="12" r="1.9"/>
+  <circle cx="15" cy="12" r="1.9"/>
+  <circle cx="9" cy="18" r="1.9"/>
+  <circle cx="15" cy="18" r="1.9"/>
+</svg>

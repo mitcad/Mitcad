@@ -1425,19 +1425,15 @@ bg_join() {
   status=$(cat "$LOGS/$group.status" 2> /dev/null)
   [ "$status" = 0 ] || FAILED=1
 }
-# kill_tree pid: the process and every process below it, the lowest first.
-kill_tree() {
-  local child
-  for child in $(pgrep -P "$1" 2> /dev/null); do kill_tree "$child"; done
-  kill "$1" 2> /dev/null
-}
 # bg_stop group: stops the group (if it runs) with what it started, when
 # the run ends early (the build failed); its output is left in its file.
+# Each process before its children (step_order_kill_tree, mitcad#3451): the
+# test runner ends before its ssh's, so their end never reads as lost nodes.
 bg_stop() {
   local pid=${BG_PIDS[$1]:-}
   [ -n "$pid" ] || return 0
   echo "== $1: stopped (check-logs/$1.out)"
-  kill_tree "$pid"
+  step_order_kill_tree "$pid"
   wait "$pid" 2> /dev/null
   unset "BG_PIDS[$1]"
 }
@@ -1475,6 +1471,13 @@ ctest_step() {
     : > "$LOGS/ctest-plan.tsv"
     ctest_tests=all
   fi
+  # The build step beside has failed already (mitcad#3451: the planning
+  # above may take longer than the build): no test runs against an earlier
+  # build's binaries.
+  if [ "$DRY" != 1 ] && step_order_build_failed "$BUILD_PHASE"; then
+    echo "== ctest: the build step has failed: no test runs (they would run an earlier build)"
+    ctest_tests=""
+  fi
   if [ "$DRY" = 1 ]; then
     awk -F'\t' '$2 == "run" { print "   would run ctest:" $1 " (" $4 ")" }' "$LOGS/ctest-plan.tsv"
   elif [ -z "$ctest_tests" ]; then
@@ -1503,8 +1506,9 @@ ctest_step() {
     # the crates' tests whose test binaries cargo has linked (of crates that
     # do not link the C++ bridge) and holds the others until the build step
     # has passed (--build-gate, tools/testrun/README.md "Tests beside the
-    # build step").
-    if [ "$(cat "$BUILD_PHASE" 2> /dev/null)" = running ]; then
+    # build step"). A build that fails from here on gates it too: the runner
+    # reads "failed" at its first look and starts nothing more (mitcad#3451).
+    if step_order_build_gate "$BUILD_PHASE"; then
       gate=$BUILD_PHASE
       echo "== ctest: beside the build step: the crates' tests start as their binaries are linked," \
         "the other tests once the build step has passed (--build-gate)"

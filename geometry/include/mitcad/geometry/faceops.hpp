@@ -42,7 +42,9 @@ struct ShellSpec {
 //   <feature>:offset_cap(<face>)  the end of the wall where a removed face was
 //                                 (offset_cap(<edge>) when it comes from an edge)
 //   <feature>:offset(<edge>), <feature>:offset(<vertex>)  rounded joins
-// Where the geometry kernel's offset fails, the inside wall is the body less
+// Where the geometry kernel's offset fails (a crash inside it counts as a
+// failure, mitcad#2968; where the kernel fails or crashes inside the cavity
+// too, its first failure stands, in words), the inside wall is the body less
 // a cavity (mitcad#1233): the parts of the body no thicker than the wall
 // (under a face no further from a removed face than the wall, a plate
 // between two faces no further apart than twice the wall) stay solid with
@@ -124,7 +126,16 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
 // comes out in those pieces ("#k"; mitcad#2546). Planar faces moved so
 // are checked in the result (mitcad#2981): a body whose moved face is not
 // in its plane moved by the distance (or, moved out, is gone where the body
-// had no material) is refused in words, never returned.
+// had no material) is refused in words, never returned. A planar face moved
+// out past the furthest point of a ball beside it (or of a ring whose axis
+// is its normal) is refused in words before the offset (mitcad#2968): that
+// face cannot be extended to meet it (a ball's flat cap moved out past the
+// ball's top). Where the offset of the body (and, for planar faces, the
+// move across a step) cannot keep the body's topology, the regions the
+// faces enclose with the faces around them follow them (mitcad#3469): a
+// chamfer offset past the round wall it meets is taken away and the hole
+// filled where it was; a slanted wall offset past a small notch beside its
+// end takes the notch's faces away.
 ShapePtr offset_faces(const std::string& feature, const Shape& body,
                       const std::vector<std::string>& faces, double distance,
                       bool tangent_chain = false);

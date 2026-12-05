@@ -4,6 +4,8 @@
 # check-all sources: app/framework/TestDriver.cpp app/framework/TestDriverWindowFit.cpp
 # check-all sources: tools/ui-scripts/window-place-save.mitcad-ui tools/ui-scripts/window-place-restore.mitcad-ui
 # check-all sources: tools/ui-scripts/window-place-maximized.mitcad-ui tools/ui-scripts/window-place-on-screen.mitcad-ui
+# check-all sources: tools/ui-scripts/window-place-full-screen-save.mitcad-ui tools/ui-scripts/window-place-full-screen.mitcad-ui
+# check-all sources: tools/ui-scripts/window-place-full-screen-cover.mitcad-ui app/MainWindowFullScreen.cpp app/platform/windows/WindowsFrame.cpp
 # The design window's size, place and state kept between starts
 # (mitcad#1710, GitHub mitcad/Mitcad#283) on Windows, the shared input
 # scripts tools/ui-scripts/window-place-*.mitcad-ui as
@@ -18,6 +20,12 @@
 #      screen with its title bar above the top, and one larger than the
 #      screen (written into the settings): the whole window within the
 #      primary screen's available area.
+#   5. Windows only (mitcad#3392): made full screen and kept so; started
+#      again in full screen, covering its screen exactly (the state given
+#      before the window's first show), and made normal at its place;
+#      full screen over a maximized window kept and covering the screen at
+#      the next start, in the Docked layout too and at a display scale of
+#      150 %.
 # In the Floating layout; 1 and 2 also in the Docked one.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-window-place-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]
@@ -78,4 +86,20 @@ Run-Place 'floating: started again maximized, normal at the same place' 'maximiz
 Seed-Place '3000 200 900 600' 'a removed monitor: on the primary screen'
 Seed-Place '-450 -20 900 600' 'half off the screen, the title bar above the top: on the screen'
 Seed-Place '-100 -100 4000 3000' 'larger than the screen: within it'
+
+# 5. A kept full screen (mitcad#3392): MitCad started again opens in full
+# screen covering its screen exactly, and made normal it is back at its
+# place; full screen over a maximized window (F11), kept, covers the
+# screen at the next start in both layouts, and on the session's small
+# screen at a display scale of 150 % (QT_SCALE_FACTOR).
+Remove-Item Env:QT_SCALE_FACTOR -ErrorAction SilentlyContinue
+Remove-Item Env:MITCAD_USER_QT_SCALE_FACTOR -ErrorAction SilentlyContinue
+Run-Place 'floating: made full screen, kept so' 'full-screen-save' 'floating'
+Expect-Kept 'fullScreen=true' 'floating: kept as full screen'
+Run-Place 'floating: started again in full screen, covering the screen; normal at the same place' 'full-screen' 'floating'
+Expect-Kept 'fullScreen=true' 'floating: kept as full screen over a maximized window'
+Run-Place 'docked: started in full screen, covering the screen' 'full-screen-cover' 'docked'
+$env:QT_SCALE_FACTOR = '1.5'
+Run-Place 'floating at 150 %: started in full screen, covering the screen' 'full-screen-cover' 'floating'
+Remove-Item Env:QT_SCALE_FACTOR -ErrorAction SilentlyContinue
 Write-Host 'PASS: window place'

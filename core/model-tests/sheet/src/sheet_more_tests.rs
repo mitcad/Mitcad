@@ -83,9 +83,10 @@ fn contour_of_one_line_is_one_panel_on_the_chosen_side() {
 fn contour_refuses_open_joints_short_lines_and_bad_values() {
     let (mut doc, rules, sketch) = chain();
     let uid = doc
-        .add_feature(&def(contour(rules, sketch, &["c1", "c6"])), None)
+        .add_feature(&def(contour(rules, sketch, &["c4", "c6", "c1"])), None)
         .unwrap()
         .uid;
+    // c1 touches the chain c4, c6 at its start, not at its end.
     assert!(failed(&doc, uid, "not joined end to end"));
     let mut big = contour(rules, sketch, &["c1", "c4", "c6"]);
     big["radius"] = json!(20);

@@ -544,6 +544,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     }),
                     label: None,
                     label_offset: None,
+                    letter_offsets: [[0.0; 2]; 2],
                     subject: Some(subject.clone()),
                     breaks: Vec::new(),
                     aligned: false,

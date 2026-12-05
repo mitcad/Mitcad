@@ -1,0 +1,271 @@
+# SPDX-License-Identifier: MIT
+# Profiles of curves of several sketches and Boundary Surface's Portions to
+# Keep (mitcad#3447, follow-up of mitcad#3212) on profile-curves.json: a
+# 20 x 10 rectangle from (10, 0) drawn half in Sketch1 (F1: bottom c4,
+# right side c5) and half in Sketch2 (F2: top c4, running 5 mm past the
+# right side, and left side c5); an axis line along y at x 0 (F3/c3); on
+# XZ a path line 40 mm long from the rectangle's bottom (F4/c3) and a
+# point 30 mm off the rectangle's plane (F4/p4); a circle about (70, 5) of
+# radius 10 (F5/c2) and a chord across it at y 11 (F6/c3) whose ends lie
+# on it. The circle's region is the only profile: each command that takes
+# one by itself starts with it.
+#   1. Extrude: the four lines clicked. The first sets Thin Extrude and
+#      leaves the circle out, the second (of Sketch2) sets Extrude back;
+#      the distance arrow stands in the curves' middle. 10 mm: 2000 mm3,
+#      as the rectangle in one sketch. Edited, Profiles hold the curves.
+#   2. Revolve about the axis line: the four lines clicked in Profiles
+#      leave the circle out; a full turn makes the ring of 10 to 30 mm
+#      radius, 10 mm high (25132.7 mm3). Edited, the curves.
+#   3. Sweep along the path line: the four lines clicked in Profiles; the
+#      box of 20 x 10 x 40 mm (8000 mm3). Edited, the curves.
+#   4. Loft: the four lines, then the point: one section of curves and a
+#      tip, the pyramid of 2000 mm3. Edited, the curves and the point.
+#   5. Boundary Surface, Fill a Loop (the other sketches hidden, the
+#      circle fitted from the top): the circle and the chord close two
+#      ways, which the panel says; Portions to Keep clicked on the arc above
+#      the chord fills that cap (44.7 mm2). Edited, the portion shows; its
+#      click taken out and the arc below clicked fills the rest of the disc
+#      (269.4 mm2); edited again, the arc below is kept.
+# Each feature is undone after its checks, so the next command finds the
+# sketches as they were. Run by tools/ui-profile-curves-test.sh (Linux,
+# Floating and Docked) and tools/ui-windows-profile-curves-test.ps1
+# (Windows, both layouts).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Extrude of the curves of two sketches.
+mark
+command solid.extrude
+expect-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile \[profile r\{.*\} of F5\]' 30
+wait-log '^Sketch entity F1/c4 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F1/c4 at '
+wait-log '^Extrude Profiles: open sketch curve taken, Type set to Thin Extrude \(1 other picks left out\)$' 30
+wait-idle
+mark
+click-logged '^Sketch entity F2/c4 at '
+wait-log '^Extrude Profiles: curves of several sketches, Type set to Extrude$' 30
+# The distance arrow for curves of two sketches, in their middle.
+wait-log '^Handle world Extrude distance: origin 22\.[45][0-9]*,(4\.9|5\.0)[0-9]*,-?0\.0[0-9]*, knob ' 30
+wait-idle
+expect-choice-text type '^Extrude$'
+click-logged '^Sketch entity F1/c5 at '
+click-logged '^Sketch entity F2/c5 at '
+wait-log '^Extrude Profiles: 4 sketch curves' 30
+wait-idle
+mark
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 60
+wait-idle
+button '^OK$'
+wait-log '^Added extrude \(New Body\)' 30
+wait-idle
+expect-model-text '{"query": "bodies"}' 1.uid '^null$'
+capture-model-number volume '{"query": "bodies", "volumes": true}' 0.volume
+expect-near ${volume} 2000 0.001
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F[0-9]+ with Extrude$' 30
+wait-log '^Extrude Profiles: 4 sketch curves' 30
+wait-idle
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle
+command edit.undo
+wait-idle
+expect-model-text '{"query": "bodies"}' 0.uid '^null$'
+
+# 2. Revolve of the same curves about the axis line.
+mark
+command solid.revolve
+expect-log '^Command Revolve started'
+wait-log '^Revolve Profiles: 1 profile \[profile r\{.*\} of F5\]' 30
+wait-log '^Sketch entity F3/c3 at ' 30
+wait-idle
+click-logged '^Sketch entity F3/c3 at '
+wait-log '^Revolve Axis: 1 sketch curve' 30
+wait-idle
+mark
+click-logged '^Panel Revolve input profiles at '
+wait-log '^Sketch entity F1/c4 at ' 30
+wait-idle
+click-logged '^Sketch entity F1/c4 at '
+wait-log '^Revolve Profiles: sketch curve taken, 1 other picks left out$' 30
+click-logged '^Sketch entity F2/c4 at '
+click-logged '^Sketch entity F1/c5 at '
+click-logged '^Sketch entity F2/c5 at '
+wait-log '^Revolve Profiles: 4 sketch curves' 30
+wait-log '^Preview Revolve: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added revolve \(New Body\), full turn, of sketch curves' 30
+wait-idle
+capture-model-number volume '{"query": "bodies", "volumes": true}' 0.volume
+expect-near ${volume} 25132.741 0.001
+mark
+dblclick-logged '^Timeline Revolve1 at '
+wait-log '^Editing F[0-9]+ with Revolve$' 30
+wait-log '^Revolve Profiles: 4 sketch curves' 30
+wait-idle
+key Escape
+wait-log '^Command Revolve cancelled' 20
+wait-idle
+command edit.undo
+wait-idle
+expect-model-text '{"query": "bodies"}' 0.uid '^null$'
+
+# 3. Sweep of the same curves along the path line.
+mark
+command solid.sweep
+expect-log '^Command Sweep started'
+wait-log '^Sweep Profiles: 1 profile \[profile r\{.*\} of F5\]' 30
+wait-log '^Sketch entity F4/c3 at ' 30
+wait-idle
+click-logged '^Sketch entity F4/c3 at '
+wait-log '^Sweep Path: 1 sketch curve' 30
+wait-idle
+mark
+click-logged '^Panel Sweep input profiles at '
+wait-log '^Sketch entity F1/c4 at ' 30
+wait-idle
+click-logged '^Sketch entity F1/c4 at '
+wait-log '^Sweep Profiles: sketch curve taken, 1 other picks left out$' 30
+click-logged '^Sketch entity F2/c4 at '
+click-logged '^Sketch entity F1/c5 at '
+click-logged '^Sketch entity F2/c5 at '
+wait-log '^Sweep Profiles: 4 sketch curves' 30
+wait-log '^Preview Sweep: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added sweep \(New Body\) along 1 curve\(s\), of sketch curves' 30
+wait-idle
+capture-model-number volume '{"query": "bodies", "volumes": true}' 0.volume
+expect-near ${volume} 8000 0.001
+mark
+dblclick-logged '^Timeline Sweep1 at '
+wait-log '^Editing F[0-9]+ with Sweep$' 30
+wait-log '^Sweep Profiles: 4 sketch curves' 30
+wait-idle
+key Escape
+wait-log '^Command Sweep cancelled' 20
+wait-idle
+command edit.undo
+wait-idle
+expect-model-text '{"query": "bodies"}' 0.uid '^null$'
+
+# 4. Loft from the same curves to the point.
+mark
+command solid.loft
+expect-log '^Command Loft started'
+wait-log '^Sketch entity F4/p4 at ' 30
+wait-idle
+click-logged '^Sketch entity F1/c4 at '
+click-logged '^Sketch entity F2/c4 at '
+click-logged '^Sketch entity F1/c5 at '
+click-logged '^Sketch entity F2/c5 at '
+wait-log '^Loft Profiles: 4 sketch curves' 30
+wait-idle
+expect-no-log '^Preview Loft: ok'
+click-logged '^Sketch entity F4/p4 at '
+wait-log '^Loft Profiles: [^\[]*1 sketch point' 30
+wait-log '^Preview Loft: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added loft \(New Body\) through 2 sections' 30
+wait-idle
+capture-model-number volume '{"query": "bodies", "volumes": true}' 0.volume
+expect-near ${volume} 2000 0.001
+mark
+dblclick-logged '^Timeline Loft1 at '
+wait-log '^Editing F[0-9]+ with Loft$' 30
+wait-log '^Loft Profiles: [^\[]*4 sketch curves' 30
+wait-idle
+key Escape
+wait-log '^Command Loft cancelled' 20
+wait-idle
+command edit.undo
+wait-idle
+expect-model-text '{"query": "bodies"}' 0.uid '^null$'
+
+# 5. Boundary Surface's Portions to Keep on the chord across the circle.
+# The other sketches hidden and the circle seen from the top, fitted: its
+# clicks lie in the view's middle. With the whole design fitted the circle
+# is at the view's right end, where the floating command panel covers it
+# on the build VM's 1024 x 768 screen (0.82.0-rc2 on Windows: the chord's
+# place lay under the panel).
+model-command '{"cmd":"set_feature_visible","uid":"F1","visible":false}'
+model-command '{"cmd":"set_feature_visible","uid":"F2","visible":false}'
+model-command '{"cmd":"set_feature_visible","uid":"F3","visible":false}'
+model-command '{"cmd":"set_feature_visible","uid":"F4","visible":false}'
+wait-idle
+command view.top
+command view.fit
+wait-idle
+mark
+command surface.boundary
+expect-log '^Command Boundary Surface started'
+wait-log '^Sketch entity F6/c3 at ' 30
+wait-idle
+click-logged '^Sketch entity F5/c2 at '
+click-logged '^Sketch entity F6/c3 at '
+wait-log '^Boundary Surface Boundary Curves: 2 sketch curves' 30
+wait-log '^Preview Boundary Surface: failed: .*more than one way' 60
+wait-idle
+mark
+click-logged '^Panel Boundary Surface input portions at '
+wait-idle
+click-view-point 70,15,0
+wait-log '^Boundary Surface Portions to Keep: 1 sketch curve' 30
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Timeline BoundarySurface1 at ' 30
+wait-idle
+capture-model-text body '{"query": "bodies"}' 0.uid
+capture-model-number area '{"query": "properties", "bodies": ["${body}"]}' total.area
+expect-near ${area} 44.7295 0.002
+# Edited: the portion clicked shows; the arc below instead.
+mark
+dblclick-logged '^Timeline BoundarySurface1 at '
+capture surface '^Editing (F[0-9]+) with Boundary Surface$' 30
+wait-log '^Boundary Surface Portions to Keep: 1 sketch curve' 30
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle
+mark
+click-logged '^Panel Boundary Surface input portions at '
+wait-idle
+click-view-point 70,-5,0
+wait-log '^Boundary Surface Portions to Keep: nothing' 30
+wait-idle
+mark
+click-view-point 70,-5,0
+wait-log '^Boundary Surface Portions to Keep: 1 sketch curve' 30
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle
+button '^OK$'
+wait-idle
+capture-model-number area '{"query": "properties", "bodies": ["${body}"]}' total.area
+expect-near ${area} 269.4298 0.002
+capture-model-number keptAt '{"query": "feature", "uid": "${surface}"}' def.boundary.0.portions.0.at.1
+expect-near ${keptAt} -5 0 0.5
+# Opened again: the arc below is still the one kept.
+mark
+dblclick-logged '^Timeline BoundarySurface1 at '
+wait-log '^Editing F[0-9]+ with Boundary Surface$' 30
+wait-log '^Boundary Surface Portions to Keep: 1 sketch curve' 30
+wait-log '^Preview Boundary Surface: ok' 60
+wait-idle
+key Escape
+wait-log '^Command Boundary Surface cancelled' 20
+wait-idle
+capture-model-number area '{"query": "properties", "bodies": ["${body}"]}' total.area
+expect-near ${area} 269.4298 0.002
+expect-never 'The document was read while a job computes it|OCCT view event failed|Recompute failed|TestDriver: FAIL'

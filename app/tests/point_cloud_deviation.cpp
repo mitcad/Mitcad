@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <vector>
 
 #include <QByteArray>
@@ -264,6 +265,64 @@ void unmeasuredTests() {
   CHECK(mitcad::unmeasuredPoints(cloud, every).count() == 0);
 }
 
+// In an inch design (mitcad#3449, GitHub mitcad/Mitcad#1136): the
+// statistics, the legend, the farthest points, the view's legend and
+// marker in inches; a mm design (its unit "mm" or none) as before, the log
+// always in mm.
+void designUnitTests() {
+  const QJsonObject def = mitcad::pointCloudDeviationDef(QStringLiteral("Scan"), QStringLiteral("F2.b0"), 0.1, 3,
+                                                         true, 0.0);
+  const std::array<QColor, 3> colors = {QColor(0x21, 0x66, 0xac), QColor(0xa0, 0xa0, 0xa0), QColor(0xc5, 0x1b, 0x7d)};
+  const QString text =
+      mitcad::pointCloudDeviationText(def, deviationAnswer(), QStringLiteral("Body1"), colors, QStringLiteral("in"));
+  CHECK(text.contains(QStringLiteral("Mean: 0.0039 in")));
+  CHECK(text.contains(QStringLiteral("Mean distance: 0.0118 in")));
+  CHECK(text.contains(QStringLiteral("RMS: 0.0138 in")));
+  CHECK(text.contains(QStringLiteral("Largest distance: 0.0197 in")));
+  CHECK(text.contains(QStringLiteral("Within ±0.0039 in: 1 points (33.3 %)")));
+  CHECK(text.contains(QStringLiteral("Inside the material, to −0.0197 in")));
+  CHECK(text.contains(QStringLiteral("Outside the material, to +0.0197 in")));
+  CHECK(text.contains(QStringLiteral("0.0197 in at (39.3701, 0, 0.3937)")));
+  CHECK(!text.contains(QStringLiteral(" mm")));
+  // A mm design reads as before.
+  for (const QString& unit : {QStringLiteral("mm"), QString()}) {
+    const QString millimetres =
+        mitcad::pointCloudDeviationText(def, deviationAnswer(), QStringLiteral("Body1"), colors, unit);
+    CHECK(millimetres.contains(QStringLiteral("Mean: 0.100 mm")));
+    CHECK(millimetres.contains(QStringLiteral("RMS: 0.350 mm")));
+    CHECK(millimetres.contains(QStringLiteral("Within ±0.1 mm: 1 points (33.3 %)")));
+    CHECK(millimetres.contains(QStringLiteral("Outside the material, to +0.500 mm")));
+    CHECK(millimetres.contains(QStringLiteral("0.500 mm at (1000.00, 0.00, 10.00)")));
+  }
+  CHECK(mitcad::pointCloudDeviationLog(deviationAnswer(), QStringLiteral("Body1"))
+            .contains(QStringLiteral("RMS 0.350 mm")));
+
+  // The view's legend and marker: the window adds the design's unit
+  // (withDesignUnit) to the overlay it shows.
+  const std::vector<float> places = {0, 0, 0, 1, 0, 0, 2, 0, 0};
+  const QJsonObject json =
+      mitcad::pointCloudDeviationOverlayJson(def, deviationAnswer(), places, QStringLiteral("Deviation1"));
+  const mitcad::PrintOverlay overlay = mitcad::printOverlayOf(mitcad::withDesignUnit(json, QStringLiteral("in")),
+                                                              QColor(Qt::red), QColor(Qt::magenta), QColor(), {},
+                                                              colors);
+  CHECK(overlay.unit == QStringLiteral("in"));
+  CHECK(overlay.thinnestLabel == QStringLiteral("Farthest 0.0197 in"));
+  CHECK(overlay.legend.size() == 4);
+  if (overlay.legend.size() == 4) {
+    CHECK(overlay.legend[0].second == QStringLiteral("Inside the material, to −0.0197 in"));
+    CHECK(overlay.legend[1].second == QStringLiteral("Within ±0.0039 in"));
+    CHECK(overlay.legend[2].second == QStringLiteral("Outside the material, to +0.0197 in"));
+  }
+  // A mm design's overlay gets no unit and reads as before.
+  CHECK(mitcad::withDesignUnit(json, QStringLiteral("mm")) == json);
+  const mitcad::PrintOverlay millimetres = mitcad::printOverlayOf(mitcad::withDesignUnit(json, QStringLiteral("mm")),
+                                                                  QColor(Qt::red), QColor(Qt::magenta), QColor(), {},
+                                                                  colors);
+  CHECK(millimetres.unit.isEmpty());
+  CHECK(millimetres.thinnestLabel == QStringLiteral("Farthest 0.500 mm"));
+  CHECK(millimetres.legend.size() == 4 && millimetres.legend[1].second == QStringLiteral("Within ±0.100 mm"));
+}
+
 } // namespace
 
 int pointCloudDeviationTests() {
@@ -275,6 +334,7 @@ int pointCloudDeviationTests() {
   overlayTests();
   facesTests();
   unmeasuredTests();
+  designUnitTests();
   return failures;
 }
 

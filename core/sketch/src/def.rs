@@ -440,6 +440,11 @@ pub struct SketchDef<P = ParamId> {
     /// None: the plane's own origin.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub origin: Option<Box<crate::origin::SketchOrigin>>,
+    /// Projections of the assembly around the design, linked to the
+    /// assembly's file (mitcad#3496, `assembly_projection.rs`): their
+    /// entities keep their last geometry until an explicit update.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub assembly_projections: Vec<crate::assembly_projection::AssemblyProjection>,
 }
 
 impl<P> Default for SketchDef<P> {
@@ -462,6 +467,7 @@ impl<P> Default for SketchDef<P> {
             conic_rhos: Vec::new(),
             equations: Vec::new(),
             origin: None,
+            assembly_projections: Vec::new(),
         }
     }
 }
@@ -514,6 +520,9 @@ struct SketchDefIn<P> {
     /// None in designs saved before mitcad#3204.
     #[serde(default)]
     origin: Option<Box<crate::origin::SketchOrigin>>,
+    /// None in designs saved before mitcad#3496.
+    #[serde(default)]
+    assembly_projections: Vec<crate::assembly_projection::AssemblyProjection>,
 }
 
 impl<'de, P: Deserialize<'de>> Deserialize<'de> for SketchDef<P> {
@@ -538,6 +547,7 @@ impl<'de, P: Deserialize<'de>> Deserialize<'de> for SketchDef<P> {
             conic_rhos: def.conic_rhos,
             equations: def.equations,
             origin: def.origin,
+            assembly_projections: def.assembly_projections,
         };
         if !def.shapes.is_empty() {
             if !sketch.entities.is_empty() || !sketch.dimensions.is_empty() {
@@ -673,20 +683,46 @@ pub struct RetrimmedDef {
 /// area of the user's curves before mitcad#2197, when they still bounded
 /// profiles there ([`crate::regions::OwnAreaRegions::earlier`]): a
 /// reference to one means that piece, as the design was saved.
+///
+/// And it keeps the curves as they were before the overlapping strokes of
+/// the texts' glyphs were merged (mitcad#3465, [`TextOutline::unmerged`]):
+/// a reference picked while the strokes cut a letter into pieces means the
+/// merged region its piece lies in.
 #[derive(Debug, Default)]
 pub struct OwnRegions {
     curves: Vec<RegionCurve>,
     regions: OnceLock<Vec<Region>>,
     earlier: Vec<Region>,
+    unmerged: Vec<RegionCurve>,
+    unmerged_regions: OnceLock<Vec<Region>>,
 }
 
 impl OwnRegions {
     pub fn new(curves: Vec<RegionCurve>) -> Self {
         Self {
             curves,
-            regions: OnceLock::new(),
-            earlier: Vec::new(),
+            ..Self::default()
         }
+    }
+
+    /// With the curves as they were before the texts' overlapping strokes
+    /// were merged (mitcad#3465): the sketch's own profile curves with the
+    /// texts' contours as the fonts give them.
+    pub fn with_unmerged(mut self, curves: Vec<RegionCurve>) -> Self {
+        self.unmerged = curves;
+        self
+    }
+
+    /// The regions before the texts' strokes were merged (computed on the
+    /// first call); none when no text's were.
+    pub fn unmerged(&self) -> &[Region] {
+        self.unmerged_regions.get_or_init(|| {
+            if self.unmerged.is_empty() {
+                Vec::new()
+            } else {
+                regions_and_layout(&self.unmerged).0
+            }
+        })
     }
 
     /// With the pieces the automatic boundaries cut out of the own areas
@@ -713,7 +749,9 @@ impl OwnRegions {
 /// from the curves.
 impl PartialEq for OwnRegions {
     fn eq(&self, other: &Self) -> bool {
-        self.curves == other.curves && self.earlier == other.earlier
+        self.curves == other.curves
+            && self.earlier == other.earlier
+            && self.unmerged == other.unmerged
     }
 }
 
@@ -769,6 +807,15 @@ impl SketchOutput {
                 exact: true,
             });
         }
+        // A piece of a letter as its overlapping strokes cut it before they
+        // were merged (mitcad#3465): the merged region it lies in, the
+        // letter whole, found under its new key.
+        if let Some(region) = self.merged_region(key) {
+            return Some(FoundRegions {
+                regions: vec![region],
+                exact: false,
+            });
+        }
         // A supporting face that is gone must not fall back to an
         // unrelated sketch region sharing just the drawn half of its key.
         let required: Vec<_> = key
@@ -810,6 +857,22 @@ impl SketchOutput {
         Some(FoundRegions {
             regions,
             exact: false,
+        })
+    }
+
+    /// The region that holds the region `key` named before the overlapping
+    /// strokes of the texts' glyphs were merged (mitcad#3465): every region
+    /// then lies inside one region now, as the merge only takes curves
+    /// away, so a point deep inside it tells which: a piece of a letter's
+    /// ink finds the letter, a piece of a counter the counter. None when
+    /// the key named no region then.
+    fn merged_region(&self, key: &RegionKey) -> Option<&Region> {
+        use crate::geometry::polygon_contains;
+        let before = self.own.unmerged().iter().find(|r| &r.profile.key == key)?;
+        let inside = crate::regions::deep_point(&before.outline, &before.holes, before.centroid)?;
+        self.region_info.iter().find(|r| {
+            polygon_contains(&r.outline, inside)
+                && !r.holes.iter().any(|h| polygon_contains(h, inside))
         })
     }
 
@@ -892,6 +955,7 @@ impl<P> SketchDef<P> {
                 .collect::<Result<_, _>>()?,
             equations: self.equations.clone(),
             origin: self.origin.clone(),
+            assembly_projections: self.assembly_projections.clone(),
         })
     }
 
@@ -1424,6 +1488,29 @@ impl SketchDef {
         curves
     }
 
+    /// The sketch's own profile curves as they were before the overlapping
+    /// strokes of the texts' glyphs were merged (mitcad#3465,
+    /// [`OwnRegions::with_unmerged`]): the texts' contours as the fonts
+    /// give them, without the automatic boundaries of a face sketch. None
+    /// when no text's strokes were merged.
+    pub fn unmerged_region_curves(
+        &self,
+        solved: &Solved,
+        texts: &[TextOutline],
+    ) -> Option<Vec<RegionCurve>> {
+        if texts.iter().all(|t| t.unmerged.is_none()) {
+            return None;
+        }
+        let before: Vec<TextOutline> = texts
+            .iter()
+            .map(|t| t.before_merge().unwrap_or_else(|| t.clone()))
+            .collect();
+        Some(
+            self.split_automatic(self.region_curves_of(solved, &before))
+                .0,
+        )
+    }
+
     /// The texts laid out with the kernel's fonts, or with the outlines
     /// stored with a text whose font is not installed. Without font support
     /// (a test kernel) the texts have no outlines.
@@ -1737,6 +1824,15 @@ impl<P> SketchDef<P> {
             ConstraintKind::Perpendicular { a, b } => {
                 perpendicular_kinds(&index, &id.to_string(), *a, *b)
             }
+            // A line to mirror about or a centre point apart from the two
+            // (mitcad#3394).
+            ConstraintKind::Symmetric { a, b, axis, .. } => {
+                if axis == a || axis == b {
+                    return Err(format!("{id}: an entity is constrained to itself"));
+                }
+                let about = if axis.is_position() { ANY } else { LINE };
+                check_kinds(&index, &id.to_string(), &[(*axis, about)])
+            }
             _ => Ok(()),
         }
     }
@@ -2014,9 +2110,14 @@ impl<P> SketchDef<P> {
                     )?;
                 }
                 K::Symmetric { a, b, axis, .. } => {
-                    check_kinds(&index, &what, &[(*a, ANY), (*b, ANY), (cv(*axis), LINE)])?;
+                    // A line to mirror about, or a centre point (mitcad#3394).
+                    let about = if axis.is_position() { ANY } else { LINE };
+                    check_kinds(&index, &what, &[(*a, ANY), (*b, ANY), (*axis, about)])?;
                     if a.is_position() != b.is_position() {
                         return Err(format!("{what}: two points or two curves"));
+                    }
+                    if axis == a || axis == b {
+                        return Err(format!("{what}: an entity is constrained to itself"));
                     }
                 }
                 K::EqualSpacing {
@@ -2133,6 +2234,15 @@ impl<P> SketchDef<P> {
             }
             for r in &projection.entities {
                 check_kinds(&index, &format!("projections[{i}]"), &[(*r, ANY)])?;
+            }
+        }
+        // Assembly projections (mitcad#3496) list entities of the sketch.
+        for (i, projection) in self.assembly_projections.iter().enumerate() {
+            if projection.entities.is_empty() {
+                return Err(format!("assembly_projections[{i}]: no entities"));
+            }
+            for r in &projection.entities {
+                check_kinds(&index, &format!("assembly_projections[{i}]"), &[(*r, ANY)])?;
             }
         }
         for p in &self.patterns {

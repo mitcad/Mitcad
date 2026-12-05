@@ -48,8 +48,9 @@ struct UpdateSource {
   // The stable channel's manifest: GitHub's latest release (which skips
   // pre-releases); in a test build MITCAD_UPDATE_URL instead (HTTPS).
   QString manifestUrl;
-  // The pre-release channel: GitHub's list of releases (the REST API),
-  // whose newest has the manifest; in a test build
+  // GitHub's list of releases (the REST API): the pre-release channel's
+  // releases, and the stable channel's below the latest when that one has
+  // nothing to install here (mitcad#3460); in a test build
   // MITCAD_UPDATE_RELEASES_URL instead.
   QString releasesUrl;
   // The public keys a manifest may be signed with, in hex: the release keys

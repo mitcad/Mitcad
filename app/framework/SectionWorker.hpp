@@ -20,7 +20,10 @@
 // replace it, a View round waits for one that runs, and a Measure round
 // waits for both. A stopped or replaced round's result is never shown, and
 // requests never pile up: at most one round runs and one of each kind
-// waits. A round stops through the geometry's cancel (geometry/cancel.hpp):
+// waits. When a round ends, the next one waiting starts before the ended
+// one's result is handled on the UI thread (mitcad#3408: the panel's
+// measurement runs while the view draws the clips), and the results still
+// arrive in the rounds' order. A round stops through the geometry's cancel (geometry/cancel.hpp):
 // its thread's operations, OCCT's thread pool's tasks too, are told to stop
 // while it runs.
 //
@@ -91,8 +94,10 @@ public:
   SectionWorker& operator=(const SectionWorker&) = delete;
 
   // Starts a round as the header says: at once when none runs, else after
-  // the running one, which a View round tells to stop.
-  void start(Kind kind, const QString& label, Work work, Done done);
+  // the running one, which a View round tells to stop. Returns what it
+  // stopped or replaced (mitcad#3408: a measurement it dropped is asked
+  // for again).
+  Stopped start(Kind kind, const QString& label, Work work, Done done);
   // Stops the running round and drops those waiting, then waits until the
   // worker thread has left the running round (the destructor's). None of
   // their Done runs.

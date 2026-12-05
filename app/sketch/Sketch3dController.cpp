@@ -350,7 +350,7 @@ public:
     }
     const QFontMetricsF metrics(font());
     constexpr double kGap = 8.0;
-    for (const DimensionLabel& label : dimensionLabels(model, m_c.unit(), m_c.millimetres())) {
+    for (const DimensionLabel& label : dimensionLabels(model, m_c.unit(), m_c.millimetres(), m_c.lengthDecimals())) {
       const QPointF at = onScreen(label.at);
       const QSizeF size = metrics.boundingRect(label.text).adjusted(-4.0, -2.0, 4.0, 2.0).size();
       const QRectF area = badgeArea(size);
@@ -994,6 +994,8 @@ void Sketch3dController::refreshView() {
 QString Sketch3dController::unit() const { return m_host.lengthUnit(); }
 
 double Sketch3dController::millimetres() const { return m_host.unitMillimetres(); }
+
+int Sketch3dController::lengthDecimals() const { return m_host.sketchLengthDecimals(); }
 
 gp_Pnt Sketch3dController::designPoint(const Xyz& local) const {
   const Sketch3dModel& m = m_model;

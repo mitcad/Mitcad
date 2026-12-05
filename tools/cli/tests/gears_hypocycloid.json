@@ -1,0 +1,24 @@
+[
+  {"comment": "Gears (mitcad#472): hypocycloid discs (mitcad#2607), one of the gear scripts by kind (mitcad#2845; gears.json the spur gears). Gear1 F1: a hypocycloid disc of 11 lobes for 12 pins of module 2 on a pin circle of 24, pins pi mm across, the eccentricity 0.7, 8 wide, six output holes worked out, on XY at (0, 1500); its pair makes the pin ring of its own 0.7 back along the valley before lobe 1, a pin's diameter thick outside the pins; 0.1 backlash: disc and ring without interference (the model's unit tests check the mesh at zero backlash). A new body's solids are numbered by their centres of mass along x: the ring's centre lies 0.67 before the disc's, so the ring is F1.b0 and the disc F1.b1."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "hypocycloid_disc", "plane": "xy", "center": [0, 1500], "module": 2, "teeth": 11,
+    "face_width": 8, "backlash": 0.1, "output_holes": 6, "pair": true, "operation": "new_body"}},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b0", "has_face": "F1:pin(3)"}},
+  {"expect": {"body": "F1.b1", "has_face": "F1:flank_a(4)"}},
+  {"expect": {"body": "F1.b1", "has_face": "F1:hole(2)"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F1"},
+    "result": {"lobes": 11, "pins": 12, "pin_circle_diameter": 24, "eccentricity": 0.7, "ratio": 11, "centre_distance": 0.7},
+    "tolerance": 1e-9}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F1.b1"]}, "result": {"bodies": 2, "pairs": []}}},
+
+  {"comment": "Gear2 F2: a hypocycloid disc of 15 lobes, module 1.5, pins 2.5 across, the eccentricity 0.5, 6 wide with 0.05 backlash, four output holes on a circle of 12 for output pins of 3 (the holes 4 across), a bore of 6 and a hub 7.5 across inside the holes, on XY at (200, 1500); Gear3 F3: the lantern gear of its 16 pins meshing it at 30 degrees, 10 long between its discs: no interference."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "hypocycloid_disc", "plane": "xy", "center": [200, 1500], "module": 1.5,
+    "teeth": 15, "pin_diameter": 2.5, "eccentricity": 0.5, "face_width": 6, "backlash": 0.05, "output_holes": 4,
+    "output_circle": 12, "output_pin_diameter": 3, "bore": {"type": "plain", "diameter": 6}, "hub": {"diameter": 7.5, "length": 3},
+    "operation": "new_body"}},
+  {"expect": {"feature": "Gear2", "status": "ok", "body": "F2.b0", "has_face": "F2:hub"}},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "lantern", "module": 1.5, "teeth": 16, "pin_diameter": 2.5, "face_width": 10,
+    "mesh_with": {"gear": "F2", "angle": "30 deg"}, "operation": "new_body"}},
+  {"expect": {"feature": "Gear3", "status": "ok", "body": "F3.b0"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F3"}, "result": {"centre_distance": 0.5, "ratio": 15}, "tolerance": 1e-9}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F2.b0", "F3.b0"]}, "result": {"bodies": 2, "pairs": []}}}
+]

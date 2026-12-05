@@ -59,4 +59,19 @@ struct FontFile {
 };
 FontFile font_file(const std::string& family, bool bold, bool italic);
 
+// Installed fonts the system's font list of OCCT leaves out (mitcad#3488):
+// the fonts installed for the current user only (on Windows the user's
+// registry list, on macOS ~/Library/Fonts) are added by themselves before
+// the first lookup above, for the outlines, font_file and font_families
+// alike. This adds more font files (UTF-8 paths) to the installed fonts:
+// a family and style already installed keeps its file. Returns the
+// families of the faces added; a family that fell back to the bundled
+// font before is looked up again.
+std::vector<std::string> add_installed_font_files(const std::vector<std::string>& paths);
+
+// The font file an entry of a Windows font list names, or "" for a file
+// that is not TrueType or OpenType (a font or a collection): an absolute
+// entry as it is, a relative one in `folder` ("" when `folder` is empty).
+std::string font_list_entry_path(const std::string& entry, const std::string& folder);
+
 } // namespace mitcad::geometry

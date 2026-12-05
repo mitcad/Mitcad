@@ -261,6 +261,108 @@ fn inch_and_foot_marks_after_numbers() {
     assert_eq!(parse_err("(3)'").kind, ParseErrorKind::UnterminatedText);
 }
 
+#[track_caller]
+fn assert_inches(text: &str, inches: f64) {
+    let q = eval_as(text, &[], Unit::IN).unwrap_or_else(|e| panic!("{text:?}: {e}"));
+    assert_eq!(q.dims, Dims::LENGTH, "{text:?}");
+    assert_close(q.value, inches * 25.4);
+}
+
+#[test]
+fn fractional_inch_literals() {
+    // mitcad#3252: a mixed number and a fraction with the inch mark are
+    // one value each.
+    assert_length("1 5/8\"", 41.275);
+    assert_length("1 5/8 \"", 41.275);
+    assert_length("5/8\"", 15.875);
+    assert_length("5/8''", 15.875);
+    assert_length("1 5/8 in", 41.275);
+    assert_length("1 1/2'", 457.2);
+    // Feet and fractional inches.
+    assert_length("10' 2 1/2\"", 122.5 * 25.4);
+    assert_length("10'2 1/2\"", 122.5 * 25.4);
+    assert_length("10' 1/2\"", 120.5 * 25.4);
+    assert_length("-10' 2 1/2\"", -122.5 * 25.4);
+    assert_length("2 * 10' 2 1/2\"", 245.0 * 25.4);
+    assert_length("2 * 5/8\"", 31.75);
+    assert_length("-5/8\"", -15.875);
+    // In an inch design (bare numbers in inches): the reported formulas.
+    assert_inches("1 5/8 - 7/8", 0.75);
+    assert_inches("(1 1/2)/2", 0.75);
+    assert_inches("1 5/8\" - 7/8\"", 0.75);
+    assert_inches("1 5/8", 1.625);
+    assert_inches("10' 2 1/2\"", 122.5);
+    // Inside formulas, with names and functions.
+    let vars = [("d1", len(25.4))];
+    assert_eq!(
+        try_eval("d1 + 1 1/2\"", &vars).map(|q| q.dims),
+        Ok(Dims::LENGTH)
+    );
+    assert_close(try_eval("d1 + 1 1/2\"", &vars).unwrap().value, 63.5);
+    assert_close(num("max(1 1/2; 2 3/4)"), 2.75);
+    assert_close(num("1 1/2 * 2"), 3.0);
+    assert_close(num("1 1/2 ^ 2"), 2.25);
+    assert_close(num("-1 1/2"), -1.5);
+    assert_close(num("1 5/8/2"), 0.8125);
+    // A hyphen subtracts: `1-5/8` is not a mixed number.
+    assert_close(num("1-5/8"), 0.375);
+    assert_close(num("1 - 5/8"), 0.375);
+    assert_inches("1-5/8\"", 0.375);
+    // Right after the foot mark a hyphen joins feet and inches, as .f3d
+    // designs write them and store their values: `0'- 3/4"` is 3/4 inch.
+    assert_inches("0'- 3/4\"", 0.75);
+    assert_inches("0'-3/8\"", 0.375);
+    assert_inches("10'-2 1/2\"", 122.5);
+    assert_inches("3'-6\"", 42.0);
+    assert_inches("-3'-6\"", -42.0);
+    // With a space before it, or without the inch mark after, it subtracts.
+    assert_inches("3' - 6\"", 30.0);
+    assert_inches("3'-6", 30.0);
+    assert_inches("3'-6\" - 1", 41.0);
+    // Ordinary division keeps its meaning without the inch mark.
+    assert_close(num("5/8"), 0.625);
+    assert_eq!(parse("5/8"), parse("5 / 8"));
+    assert_ne!(eval("1/2 in").dims, Dims::LENGTH);
+    assert_close(eval("1/2 in").value, 1.0 / 50.8);
+    assert_close(num("1.5/2"), 0.75);
+    assert_close(num("15/8 * 2"), 3.75);
+    // Only whole numbers make a mixed number or a fraction literal.
+    assert!(Expr::parse("1.5 1/2").is_err());
+    assert!(Expr::parse("1 1.5/2").is_err());
+    assert!(Expr::parse("1 1/2.5").is_err());
+    assert!(Expr::parse("1 000").is_err());
+    assert!(Expr::parse("1 2").is_err());
+    assert_ne!(eval("1.5/2\"").dims, Dims::LENGTH);
+    // A zero denominator is a division by zero.
+    assert!(matches!(
+        eval_err("1 1/0"),
+        EvalError::DivisionByZero { .. }
+    ));
+    assert!(matches!(
+        eval_err("1/0\""),
+        EvalError::DivisionByZero { .. }
+    ));
+    // A literal as a number is: plain, printed as the number it is.
+    assert!(parse("1 5/8\"").is_plain_number());
+    assert!(parse("-1 5/8\"").is_plain_number());
+    assert!(parse("1 5/8").is_plain_number());
+    for (text, printed) in [
+        ("1 5/8\"", "1.625 in"),
+        ("5/8\"", "0.625 in"),
+        ("1 1/2", "1.5"),
+        ("10' 2 1/2\"", "10 ft + 2.5 in"),
+        ("2 * 1 1/2", "2 * 1.5"),
+    ] {
+        let e = parse(text);
+        assert_eq!(e.to_string(), printed, "{text:?}");
+        assert_eq!(parse(printed), e, "{text:?}");
+    }
+    // The literal's span covers the whole of it.
+    let e = parse("1 5/8 + d1");
+    assert_eq!(e.references(), ["d1"]);
+    assert_eq!(e.reference_spans()[0].1, Span::new(8, 10));
+}
+
 #[test]
 fn equality_ignores_positions() {
     assert_eq!(parse("1+2"), parse("  1 +   2 "));
@@ -1713,6 +1815,11 @@ fn f3d_internal_units() {
         ("360.0 deg", "deg", 2.0 * PI),
         ("1 in", "in", 2.54),
         ("4", "", 4.0),
+        // Feet and fractional inches as .f3d designs write them, the
+        // values they store (mitcad#3252).
+        ("0'- 3/4\"", "mm", 1.905),
+        ("0'- 3/8\"", "mm", 0.9525),
+        ("0'- 5/8\"", "mm", 1.5875000000000001),
     ];
     for (expression, unit, internal) in checks {
         let (q, agrees) =

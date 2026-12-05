@@ -69,6 +69,13 @@ pub enum TargetScope {
         included: Vec<ComponentTarget>,
         #[serde(default)]
         excluded_bodies: Vec<BodyTarget>,
+        /// The bodies it cuts, each where it was picked (mitcad#3230: a
+        /// Combine Cut's Target Bodies): of the included components only
+        /// these. Each one's occurrence is one of `included`. Left out
+        /// (empty): every body of the included components but the excluded
+        /// ones.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        bodies: Vec<BodyTarget>,
     },
 }
 
@@ -242,21 +249,18 @@ impl CutScope {
             return Err(ReplayRefusal::AlsoCuts(target).text(ctx, cut));
         }
         let mut bodies = Vec::new();
-        for candidate in discovery.candidates {
+        for candidate in &discovery.candidates {
             if candidate.target != self.context || !self.checked(&candidate.target) {
                 continue;
             }
-            if let Some(reason) = candidate.row.reason {
-                return Err(ReplayRefusal::Own(reason).text(ctx, cut));
+            if let Some(reason) = &candidate.row.reason {
+                return Err(ReplayRefusal::Own(reason.clone()).text(ctx, cut));
             }
-            bodies.extend(candidate.shapes.into_iter().filter_map(|(body, shape)| {
-                (!ctx.is_mesh(&shape)
-                    && !self
-                        .excluded_bodies()
-                        .iter()
-                        .any(|excluded| excluded.body == body && excluded.target() == self.context))
-                .then_some(body)
-            }));
+            for (body, shape) in &candidate.shapes {
+                if !ctx.is_mesh(shape) && self.takes(candidate, *body) {
+                    bodies.push(*body);
+                }
+            }
         }
         // The shared tool application treats an empty list as all bodies.
         // A deliberate empty selection must therefore fail before it.
@@ -381,10 +385,20 @@ impl CutScope {
         }
     }
 
+    /// The bodies an explicit scope cuts by name (mitcad#3230); none: all
+    /// bodies of its components but the excluded ones.
+    pub fn picked_bodies(&self) -> &[BodyTarget] {
+        match &self.targets {
+            TargetScope::Automatic { .. } => &[],
+            TargetScope::Explicit { bodies, .. } => bodies,
+        }
+    }
+
     pub(crate) fn paths(&self) -> Vec<&OccurrencePath> {
         std::iter::once(&self.context.occurrence)
             .chain(self.stored_targets().iter().map(|t| &t.occurrence))
             .chain(self.excluded_bodies().iter().map(|t| &t.occurrence))
+            .chain(self.picked_bodies().iter().map(|t| &t.occurrence))
             .collect()
     }
 
@@ -471,26 +485,34 @@ impl CutScope {
             component: &mut self.context.component,
             occurrence: &mut self.context.occurrence,
         }];
-        let (targets, bodies) = match &mut self.targets {
+        let (targets, bodies, picked) = match &mut self.targets {
             TargetScope::Automatic {
                 excluded,
                 excluded_bodies,
-            } => (excluded, excluded_bodies),
+            } => (excluded, excluded_bodies, None),
             TargetScope::Explicit {
                 included,
                 excluded_bodies,
-            } => (included, excluded_bodies),
+                bodies,
+            } => (included, excluded_bodies, Some(bodies)),
         };
         places.extend(targets.iter_mut().map(|t| PlaceMut {
             kind: PlaceKind::Component,
             component: &mut t.component,
             occurrence: &mut t.occurrence,
         }));
-        places.extend(bodies.iter_mut().map(|t| PlaceMut {
-            kind: PlaceKind::Body(t.body),
-            component: &mut t.component,
-            occurrence: &mut t.occurrence,
-        }));
+        // The excluded bodies, then the picked ones (mitcad#3230): each
+        // where its body is.
+        places.extend(
+            bodies
+                .iter_mut()
+                .chain(picked.into_iter().flatten())
+                .map(|t| PlaceMut {
+                    kind: PlaceKind::Body(t.body),
+                    component: &mut t.component,
+                    occurrence: &mut t.occurrence,
+                }),
+        );
         places
     }
 
@@ -558,6 +580,20 @@ impl CutScope {
         for (i, target) in self.excluded_bodies().iter().enumerate() {
             if self.excluded_bodies()[..i].contains(target) {
                 return Err("a cut-scope body is listed more than once".to_owned());
+            }
+        }
+        // The bodies it cuts by name (mitcad#3230): each once, where the
+        // scope includes its occurrence, and not left out as well.
+        let picked = self.picked_bodies();
+        for (i, target) in picked.iter().enumerate() {
+            if picked[..i].contains(target) {
+                return Err(PICKED_TWICE.to_owned());
+            }
+            if !self.included().contains(&target.target()) {
+                return Err(PICKED_NOT_INCLUDED.to_owned());
+            }
+            if self.excluded_bodies().contains(target) {
+                return Err(PICKED_EXCLUDED.to_owned());
             }
         }
         Ok(())
@@ -869,6 +905,9 @@ struct Candidate<S> {
     /// An occurrence of a linked component or of one placed more than
     /// once: cut, it is machined in this assembly only (mitcad#2131).
     machined: bool,
+    /// The bodies of `shapes` the scope cuts by name (mitcad#3230); none
+    /// when it names no bodies.
+    picked: Option<Vec<BodyUid>>,
 }
 
 pub(crate) struct Discovery<S> {
@@ -906,6 +945,27 @@ impl<S: Clone> Discovery<S> {
         }
         Ok(bodies)
     }
+}
+
+/// The bodies of an occurrence's `shapes` that stand for the body `picked`
+/// there (mitcad#3230): the body itself when the occurrence shows it, else
+/// what shows the same definition body in its place, a machined
+/// occurrence's pieces of it (mitcad#2131). None when it is gone.
+fn picked_in<S>(
+    machined: &crate::assembly_cut::Machined,
+    shapes: &[(BodyUid, S)],
+    picked: BodyUid,
+) -> Vec<BodyUid> {
+    if shapes.iter().any(|(uid, _)| *uid == picked) {
+        return vec![picked];
+    }
+    let stands_for = |body: BodyUid| machined.replaced_by(body).unwrap_or(body);
+    let wanted = stands_for(picked);
+    shapes
+        .iter()
+        .map(|(uid, _)| *uid)
+        .filter(|uid| stands_for(*uid) == wanted)
+        .collect()
 }
 
 fn row(assembly: &Assembly, target: &ComponentTarget, reason: Option<String>) -> CutTargetRow {
@@ -1051,6 +1111,7 @@ impl CutScope {
                     to_local,
                     shapes,
                     machined,
+                    picked: None,
                 });
             }
         }
@@ -1121,11 +1182,68 @@ impl CutScope {
                     .push(row(ctx.env.assembly, &body.target(), Some(message)));
             }
         }
+        // The bodies it cuts by name (mitcad#3230), found where they were
+        // picked: one that is gone or a mesh body fails the cut before
+        // anything is cut, its occurrence's row saying why. The failure
+        // names that occurrence first, as a failing Boolean of a target
+        // does (`apply`), so that a panel without the rows (Combine's
+        // Target Bodies) still says which target it is (mitcad#3486).
+        if !self.picked_bodies().is_empty() {
+            for candidate in &mut candidates {
+                candidate.picked = Some(Vec::new());
+            }
+            for picked in self.picked_bodies() {
+                let target = picked.target();
+                // An occurrence that is not placed is said above.
+                let Some(candidate) = candidates.iter_mut().find(|c| c.target == target) else {
+                    continue;
+                };
+                let found = picked_in(ctx.env.machined, &candidate.shapes, picked.body);
+                let refusal = if found.is_empty() {
+                    Some(PICKED_GONE.to_owned())
+                } else {
+                    found
+                        .iter()
+                        .find(|body| {
+                            candidate
+                                .shapes
+                                .iter()
+                                .any(|(uid, shape)| uid == *body && ctx.is_mesh(shape))
+                        })
+                        .map(|body| ctx.mesh_refusal(*body))
+                };
+                if let Some(message) = refusal {
+                    error.get_or_insert_with(|| format!("{}: {message}", candidate.row.path_name));
+                    let mut failed = candidate.row.clone();
+                    failed.eligible = false;
+                    failed.reason = Some(message);
+                    report.rows.push(failed);
+                    continue;
+                }
+                if let Some(bodies) = &mut candidate.picked {
+                    bodies.extend(found);
+                }
+            }
+        }
         if let Some(message) = error {
             ctx.cut_targets = Some(report);
             return Err(message);
         }
         Ok(Discovery { candidates })
+    }
+
+    /// Whether the cut takes `body` of `candidate` when it takes the
+    /// candidate: not excluded, and picked where the scope names its bodies
+    /// (mitcad#3230).
+    fn takes<S>(&self, candidate: &Candidate<S>, body: BodyUid) -> bool {
+        !self
+            .excluded_bodies()
+            .iter()
+            .any(|b| b.body == body && b.target() == candidate.target)
+            && candidate
+                .picked
+                .as_ref()
+                .is_none_or(|picked| picked.contains(&body))
     }
 
     pub(crate) fn apply<K: Kernel>(
@@ -1146,6 +1264,8 @@ impl CutScope {
         let mut missed = 0usize;
         // An included occurrence the cut changes in its definition.
         let mut plain_included = false;
+        // Bodies picked by name that the cut does not reach (mitcad#3230).
+        let mut unreached = 0usize;
         for mut candidate in discovery.candidates {
             if matches!(&self.targets, TargetScope::Explicit { included, .. } if included.contains(&candidate.target))
                 && let Some(reason) = &candidate.row.reason
@@ -1164,8 +1284,14 @@ impl CutScope {
             let mut touched: Vec<(BodyUid, BooleanOutput<K::Shape>)> = Vec::new();
             let mut boolean_failed = false;
             for (uid, shape) in &candidate.shapes {
-                // Mesh bodies are not cut (mitcad#399).
-                if ctx.is_mesh(shape) {
+                // Mesh bodies are not cut (mitcad#399); where the scope
+                // names its bodies (mitcad#3230), the others are not tried.
+                if ctx.is_mesh(shape)
+                    || candidate
+                        .picked
+                        .as_ref()
+                        .is_some_and(|picked| !picked.contains(uid))
+                {
                     continue;
                 }
                 let bounds = ctx.kernel.bounding_box(shape).map_err(|e| e.to_string())?;
@@ -1189,12 +1315,7 @@ impl CutScope {
                             return Err(detail);
                         }
                         let message = format!("{}: {error}", candidate.row.path_name);
-                        if requested
-                            && !self
-                                .excluded_bodies()
-                                .iter()
-                                .any(|b| b.body == *uid && b.target() == candidate.target)
-                        {
+                        if requested && self.takes(&candidate, *uid) {
                             failed.get_or_insert(message.clone());
                             candidate.row.eligible = false;
                         }
@@ -1211,8 +1332,21 @@ impl CutScope {
             }
             candidate.row.intersects = !touched.is_empty();
             let selected = self.checked(&candidate.target) && candidate.row.eligible;
-            if candidate.machined && selected && touched.is_empty() && !boolean_failed {
-                missed += 1;
+            match &candidate.picked {
+                // Bodies picked by name that the cut does not reach stay as
+                // they are (mitcad#3230), said below.
+                Some(picked) if selected => {
+                    unreached += picked
+                        .iter()
+                        .filter(|body| !touched.iter().any(|(uid, _)| uid == *body))
+                        .count();
+                }
+                Some(_) => {}
+                None => {
+                    if candidate.machined && selected && touched.is_empty() && !boolean_failed {
+                        missed += 1;
+                    }
+                }
             }
             if !candidate.machined && self.included().contains(&candidate.target) {
                 plain_included = true;
@@ -1222,11 +1356,7 @@ impl CutScope {
             let mut machined_now: BTreeMap<BodyUid, Vec<BodyUid>> = BTreeMap::new();
             let mut machined_cut: Vec<BodyUid> = Vec::new();
             for (body, result) in touched {
-                let excluded = self
-                    .excluded_bodies()
-                    .iter()
-                    .any(|b| b.body == body && b.target() == candidate.target);
-                let checked = selected && !excluded;
+                let checked = selected && self.takes(&candidate, body);
                 candidate.row.bodies.push(CutBody {
                     body,
                     name: body.to_string(),
@@ -1334,7 +1464,19 @@ impl CutScope {
             ctx.cut_targets = Some(report);
             return Ok(output);
         }
-        if report.selected_bodies == 0 {
+        // Picked bodies the tool misses are left as they are, as a one-body
+        // Combine leaves its target (mitcad#2810): said, the cut kept.
+        if unreached > 0 && failed.is_none() {
+            let message = if report.selected_bodies == 0 {
+                PICKED_ALL_UNREACHED
+            } else if unreached == 1 {
+                PICKED_ONE_UNREACHED
+            } else {
+                PICKED_SOME_UNREACHED
+            };
+            ctx.remark(message, Vec::new());
+        }
+        if report.selected_bodies == 0 && self.picked_bodies().is_empty() {
             failed.get_or_insert_with(|| if matches!(&self.targets, TargetScope::Explicit { included, .. } if included.is_empty()) {
                 "No components selected".to_owned()
             } else { NO_INTERSECTION.to_owned() });
@@ -1386,12 +1528,7 @@ impl CutScope {
             .bounding_box(&local_tool)
             .map_err(|e| e.to_string())?;
         for (uid, shape) in &candidate.shapes {
-            if ctx.is_mesh(shape)
-                || self
-                    .excluded_bodies()
-                    .iter()
-                    .any(|b| b.body == *uid && b.target() == candidate.target)
-            {
+            if ctx.is_mesh(shape) || !self.takes(candidate, *uid) {
                 continue;
             }
             let bounds = ctx.kernel.bounding_box(shape).map_err(|e| e.to_string())?;
@@ -1497,6 +1634,27 @@ impl ReplayRefusal {
 
 /// The failure of a cut that reaches no body it may take.
 pub(crate) const NO_INTERSECTION: &str = "No eligible components intersect the cut";
+
+// A scope that names the bodies it cuts (mitcad#3230: a Combine Cut's
+// Target Bodies).
+
+/// A body named twice.
+pub const PICKED_TWICE: &str = "a target body is listed more than once";
+/// A body whose occurrence the scope does not include.
+pub const PICKED_NOT_INCLUDED: &str = "a target body lies in a component the cut does not include";
+/// A body both cut and left out.
+pub const PICKED_EXCLUDED: &str = "a target body is also left out of the cut";
+/// A body no longer where it was picked, on its row and as the failure.
+pub const PICKED_GONE: &str = "A target body is no longer there: an earlier change removed it or moved it to another component. Pick the target bodies again.";
+/// One picked body the tools do not reach (a remark).
+pub const PICKED_ONE_UNREACHED: &str =
+    "The tools remove no material from one of the target bodies, so it is unchanged.";
+/// Several (a remark).
+pub const PICKED_SOME_UNREACHED: &str =
+    "The tools remove no material from some of the target bodies, so they are unchanged.";
+/// None of them (a remark).
+pub const PICKED_ALL_UNREACHED: &str =
+    "The tools remove no material from the target bodies, so they are unchanged.";
 
 /// [`NO_INTERSECTION`] when the cut flipped would reach one (mitcad#1676):
 /// a cut drawn away from the body is the usual beginner's miss.

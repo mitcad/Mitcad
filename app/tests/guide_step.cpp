@@ -9,6 +9,7 @@
 
 #include <cstdio>
 
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 
@@ -396,6 +397,271 @@ void sketchInputSteps() {
             .id.isEmpty());
 }
 
+GuideEntity entity(const char* text) {
+  QString error;
+  const GuideEntity read = GuideEntity::parse(json(text), &error);
+  if (!read.isValid()) {
+    std::fprintf(stderr, "guide_step.cpp: %s refused: %s\n", text, qPrintable(error));
+  }
+  return read;
+}
+
+// An exact entity as a step's target and its done pick (mitcad#3254, GitHub
+// mitcad/Mitcad#941): the rectangle's right side outlined and waited for,
+// another side of the same kind a mismatch; each kind's identity.
+void entitySteps() {
+  QString error;
+  const GuideStep right = parsed(R"({"id": "right", "text": "Select the right side of the rectangle.",
+                                    "target": {"entity": {"sketch": "Sketch1", "curve": "c3"}},
+                                    "done": {"pick": true}})",
+                                 &error);
+  CHECK(error.isEmpty());
+  CHECK(right.target == GuideStep::Target::Entity);
+  CHECK(right.done == GuideStep::Done::Pick);
+  CHECK(right.exactPick());
+  CHECK(right.takesPicks());
+  CHECK(right.entity == (GuideEntity{QStringLiteral("sketch_curve"), QStringLiteral("Sketch1"), QStringLiteral("c3"),
+                                     QString()}));
+  CHECK(right.pickKinds == QStringList{QStringLiteral("sketch_curve")});
+  CHECK(right.entity.text() == QStringLiteral("sketch curve c3 of Sketch1"));
+  // Back to JSON and read again: the same step, its done pick the entity.
+  const QJsonObject again = right.toJson();
+  CHECK(again.value(QStringLiteral("target")).toObject().value(QStringLiteral("entity")).toObject() ==
+        json(R"({"sketch": "Sketch1", "curve": "c3"})"));
+  CHECK(again.value(QStringLiteral("done")).toObject().value(QStringLiteral("pick")).toObject() ==
+        json(R"({"sketch": "Sketch1", "curve": "c3"})"));
+  const GuideStep reread = GuideStep::parse(again, &error);
+  CHECK(error.isEmpty());
+  CHECK(reread.entity == right.entity && reread.exactPick() && reread.target == GuideStep::Target::Entity);
+  // The done pick's own entity, with a view target; the kind given as the
+  // entity's.
+  const GuideStep viewPick = parsed(R"({"text": "x", "target": {"view": true},
+                                       "done": {"pick": {"sketch": "F1", "point": "p2"}}})",
+                                    &error);
+  CHECK(error.isEmpty());
+  CHECK(viewPick.target == GuideStep::Target::View && viewPick.exactPick());
+  CHECK(viewPick.entity.kind == QStringLiteral("sketch_point"));
+  CHECK(parsed(R"({"text": "x", "target": {"entity": {"body": "F2.b0", "face": "F2:top"}},
+                  "done": {"pick": "face"}})",
+               &error)
+            .exactPick());
+  // An entity target without a done pick only points at it.
+  const GuideStep outlined = parsed(R"({"text": "x", "target": {"entity": {"body": "Body1"}}})", &error);
+  CHECK(error.isEmpty());
+  CHECK(outlined.target == GuideStep::Target::Entity && outlined.done == GuideStep::Done::None);
+  CHECK(!outlined.exactPick() && outlined.takesPicks());
+  // Refused with the reason: another entity, another kind.
+  CHECK(parsed(R"({"text": "x", "target": {"entity": {"sketch": "F1", "curve": "c3"}},
+                  "done": {"pick": {"sketch": "F1", "curve": "c4"}}})",
+               &error)
+            .id.isEmpty());
+  CHECK(error.contains(QStringLiteral("one entity")));
+  CHECK(parsed(R"({"text": "x", "target": {"entity": {"sketch": "F1", "curve": "c3"}},
+                  "done": {"pick": "face"}})",
+               &error)
+            .id.isEmpty());
+  CHECK(error.contains(QStringLiteral("sketch_curve")));
+
+  // Each kind by its reference (core/model-api's "References to geometry"),
+  // in an occurrence too.
+  const struct {
+    const char* reference;
+    const char* kind;
+    const char* owner;
+    const char* name;
+    const char* occurrence;
+  } kinds[] = {
+      {R"({"sketch": "F1", "curve": "c3"})", "sketch_curve", "F1", "c3", ""},
+      {R"({"sketch": "F1", "point": "p2"})", "sketch_point", "F1", "p2", ""},
+      {R"({"sketch": "F1", "region": "r{c1,c2,c3,c4}"})", "profile", "F1", "r{c1,c2,c3,c4}", ""},
+      {R"j({"body": "F2.b0", "face": "F2:end(r{c5})"})j", "face", "F2.b0", "F2:end(r{c5})", ""},
+      {R"({"body": "F2.b0", "edge": "E{F2:top|F2:side(c3)}"})", "edge", "F2.b0", "E{F2:top|F2:side(c3)}", ""},
+      {R"({"body": "F2.b0", "vertex": "V{a|b|c}"})", "vertex", "F2.b0", "V{a|b|c}", ""},
+      {R"({"body": "F2.b0"})", "body", "F2.b0", "", ""},
+      {R"({"body": "F2.b0", "face": "F2:top", "occurrence": "O1/O4"})", "face", "F2.b0", "F2:top", "O1/O4"},
+      {R"({"sketch": "Sketch1", "curve": "c3", "occurrence": "O2"})", "sketch_curve", "Sketch1", "c3", "O2"},
+  };
+  for (const auto& expected : kinds) {
+    const GuideEntity read = entity(expected.reference);
+    CHECK(read.kind == QLatin1String(expected.kind));
+    CHECK(read.owner == QLatin1String(expected.owner));
+    CHECK(read.name == QLatin1String(expected.name));
+    CHECK(read.occurrence == QLatin1String(expected.occurrence));
+    CHECK(read.toJson() == json(expected.reference));
+    CHECK(GuideEntity::parse(read.toJson(), &error) == read);
+  }
+  // Not an entity: refused with the reason.
+  const char* const wrongs[] = {R"({"sketch": "F1"})",
+                                R"({"sketch": "F1", "face": "F1:top"})",
+                                R"({"body": "F2.b0", "curve": "c3"})",
+                                R"({"sketch": "F1", "curve": "c3", "point": "p2"})",
+                                R"({"body": "F2.b0", "face": "a", "edge": "b"})",
+                                R"({"sketch": "F1", "body": "F2.b0"})",
+                                R"({"curve": "c3"})",
+                                R"({"sketch": "F1", "curve": ""})",
+                                R"({"sketch": "F1", "curve": 3})",
+                                R"({"sketch": "F1", "curve": "c3", "layer": "a"})",
+                                R"("c3")"};
+  for (const char* wrong : wrongs) {
+    error.clear();
+    const QJsonDocument document = QJsonDocument::fromJson(QByteArray("[") + wrong + "]");
+    CHECK(!GuideEntity::parse(document.array().at(0), &error).isValid());
+    CHECK(!error.isEmpty());
+  }
+  CHECK(parsed(R"({"text": "x", "target": {"entity": {"sketch": "F1"}}})", &error).id.isEmpty());
+
+  // A fresh pick: the right side after a pick of the left one (the same
+  // kind), not a pick the step started with; another occurrence of the
+  // same face is another entity.
+  const GuideEntity wanted{QStringLiteral("sketch_curve"), QStringLiteral("F1"), QStringLiteral("c3"), QString()};
+  const GuideEntity left{QStringLiteral("sketch_curve"), QStringLiteral("F1"), QStringLiteral("c1"), QString()};
+  const GuideEntity top{QStringLiteral("sketch_curve"), QStringLiteral("F1"), QStringLiteral("c2"), QString()};
+  GuideFreshPick fresh = guideFreshPick({}, {left}, wanted);
+  CHECK(fresh.picked == left && !fresh.matches);
+  fresh = guideFreshPick({left}, {top}, wanted);
+  CHECK(fresh.picked == top && !fresh.matches);
+  fresh = guideFreshPick({top}, {wanted}, wanted);
+  CHECK(fresh.picked == wanted && fresh.matches);
+  fresh = guideFreshPick({left}, {left, wanted}, wanted); // added with Shift
+  CHECK(fresh.matches);
+  fresh = guideFreshPick({wanted}, {wanted}, wanted); // picked as the step started
+  CHECK(!fresh.picked.isValid() && !fresh.matches);
+  fresh = guideFreshPick({left, top}, {left}, wanted); // one taken away
+  CHECK(!fresh.picked.isValid());
+  fresh = guideFreshPick({}, {wanted}, GuideEntity()); // the design has no such entity
+  CHECK(fresh.picked == wanted && !fresh.matches);
+  const GuideEntity face{QStringLiteral("face"), QStringLiteral("F2.b0"), QStringLiteral("F2:top"),
+                         QStringLiteral("O1")};
+  GuideEntity otherPlace = face;
+  otherPlace.occurrence = QStringLiteral("O2");
+  CHECK(face != otherPlace);
+  fresh = guideFreshPick({}, {otherPlace}, face);
+  CHECK(fresh.picked == otherPlace && !fresh.matches);
+  fresh = guideFreshPick({otherPlace}, {otherPlace, face}, face);
+  CHECK(fresh.matches);
+  GuideEntity root = face;
+  root.occurrence.clear();
+  CHECK(!guideFreshPick({}, {root}, face).matches);
+  // The same name in a vertex and an edge of the body: two entities.
+  CHECK((GuideEntity{QStringLiteral("edge"), QStringLiteral("F2.b0"), QStringLiteral("x"), QString()}) !=
+        (GuideEntity{QStringLiteral("vertex"), QStringLiteral("F2.b0"), QStringLiteral("x"), QString()}));
+
+  // Kind-only steps as before: any new pick of the kind.
+  const GuideStep kindOnly =
+      parsed(R"({"text": "x", "target": {"view": "sketch_curve"}, "done": {"pick": "sketch_curve"}})", &error);
+  CHECK(error.isEmpty());
+  CHECK(!kindOnly.exactPick() && !kindOnly.entity.isValid());
+  CHECK(kindOnly.pickMatches(QStringLiteral("sketch_curve")));
+  CHECK(kindOnly.toJson().value(QStringLiteral("done")).toObject().value(QStringLiteral("pick")).isArray());
+}
+
+// The interactive tool on (mitcad#3253, GitHub mitcad/Mitcad#940): a tool
+// entered, a tool left with its outcome and the mode after it, selection.
+void toolSteps() {
+  QString error;
+  // Rectangle left by Esc with the sketch still open: any outcome.
+  const GuideStep left = parsed(R"({"id": "esc", "text": "Press Esc to leave Rectangle.",
+                                   "target": {"view": true},
+                                   "done": {"tool_left": "sketch.rectangle", "in": "sketch"}})",
+                                &error);
+  CHECK(error.isEmpty());
+  CHECK(left.done == GuideStep::Done::ToolLeft);
+  CHECK(left.doneName == QStringLiteral("sketch.rectangle"));
+  CHECK(left.outcome.isEmpty());
+  CHECK(left.modeAfter == QStringLiteral("sketch"));
+  // Its tool's command is the step's own: checked to exist, allowed.
+  CHECK(left.commands() == QStringList{QStringLiteral("sketch.rectangle")});
+  CHECK(left.allowsCommand(QStringLiteral("sketch.rectangle")));
+  CHECK(!left.allowsCommand(QStringLiteral("sketch.finish")));
+  CHECK(left.waitsForTool(QStringLiteral("sketch.rectangle")));
+  CHECK(!left.waitsForTool(QStringLiteral("sketch.circle")));
+  CHECK(!left.waitsForTool(QStringLiteral("selection")));
+  CHECK(left.outcomeMatches(QStringLiteral("ended")));
+  CHECK(left.outcomeMatches(QStringLiteral("cancel")));
+  CHECK(left.modeAfterMatches(QStringLiteral("sketch")));
+  CHECK(!left.modeAfterMatches(QStringLiteral("idle")));
+  CHECK(GuideStep::parse(left.toJson(), &error).toJson() == left.toJson());
+  CHECK(left.toJson().value(QStringLiteral("done")).toObject().value(QStringLiteral("in")).toString() ==
+        QStringLiteral("sketch"));
+  CHECK(!left.toJson().value(QStringLiteral("done")).toObject().contains(QStringLiteral("outcome")));
+
+  // A panel's OK, not its Cancel; any mode after it.
+  const GuideStep commit = parsed(R"({"text": "Extrude it and click OK.", "target": {"command": "solid.extrude"},
+                                     "done": {"tool_left": "solid.extrude", "outcome": "commit"}})",
+                                  &error);
+  CHECK(error.isEmpty());
+  CHECK(commit.outcome == QStringLiteral("commit"));
+  CHECK(commit.modeAfter.isEmpty());
+  CHECK(commit.outcomeMatches(QStringLiteral("commit")));
+  CHECK(!commit.outcomeMatches(QStringLiteral("cancel")));
+  CHECK(!commit.outcomeMatches(QStringLiteral("ended")));
+  CHECK(commit.modeAfterMatches(QStringLiteral("idle")));
+  CHECK(commit.modeAfterMatches(QStringLiteral("sketch")));
+  CHECK(commit.commands() == QStringList{QStringLiteral("solid.extrude")});
+  CHECK(GuideStep::parse(commit.toJson(), &error).toJson() == commit.toJson());
+  const GuideStep cancel = parsed(R"({"text": "Cancel it.", "target": {"view": true},
+                                     "done": {"tool_left": "solid.extrude", "outcome": "cancel"}})",
+                                  &error);
+  CHECK(error.isEmpty());
+  CHECK(cancel.outcomeMatches(QStringLiteral("cancel")));
+  CHECK(!cancel.outcomeMatches(QStringLiteral("commit")));
+
+  // A tool entered; selection (no tool) is no command.
+  const GuideStep entered = parsed(R"({"text": "Pick Circle.", "target": {"command": "sketch.circle"},
+                                      "done": {"tool_entered": "sketch.circle"}})",
+                                   &error);
+  CHECK(error.isEmpty());
+  CHECK(entered.done == GuideStep::Done::ToolEntered);
+  CHECK(entered.waitsForTool(QStringLiteral("sketch.circle")));
+  CHECK(entered.commands() == QStringList{QStringLiteral("sketch.circle")});
+  CHECK(GuideStep::parse(entered.toJson(), &error).toJson() == entered.toJson());
+  const GuideStep selection =
+      parsed(R"({"text": "Back to selecting.", "target": {"view": true}, "done": {"tool_entered": "selection"}})",
+             &error);
+  CHECK(error.isEmpty());
+  CHECK(selection.waitsForTool(QString::fromLatin1(kGuideSelectionTool)));
+  CHECK(selection.commands().isEmpty());
+  CHECK(!selection.allowsCommand(QStringLiteral("selection")));
+  // Another step waits for no tool.
+  const GuideStep started = parsed(R"({"text": "x", "target": {"command": "sketch.circle"},
+                                      "done": {"started": "sketch.circle"}})",
+                                   &error);
+  CHECK(!started.waitsForTool(QStringLiteral("sketch.circle")));
+  CHECK(started.outcome.isEmpty());
+
+  // Refused: an outcome or a mode it does not know, an outcome or an in
+  // without tool_left, an outcome for selection, no tool named.
+  CHECK(parsed(R"({"text": "x", "target": {"view": true},
+                   "done": {"tool_left": "solid.extrude", "outcome": "ok"}})",
+               &error)
+            .id.isEmpty());
+  CHECK(error.contains(QStringLiteral("commit, cancel, ended")));
+  CHECK(parsed(R"({"text": "x", "target": {"view": true}, "done": {"tool_left": "sketch.line", "in": "drawing"}})",
+               &error)
+            .id.isEmpty());
+  CHECK(error.contains(QStringLiteral("pick_plane")));
+  CHECK(parsed(R"({"text": "x", "target": {"view": true},
+                   "done": {"tool_entered": "sketch.line", "outcome": "commit"}})",
+               &error)
+            .id.isEmpty());
+  CHECK(error.contains(QStringLiteral("tool_left")));
+  CHECK(parsed(R"({"text": "x", "target": {"command": "sketch.create"}, "done": {"mode": "sketch", "in": "sketch"}})",
+               &error)
+            .id.isEmpty());
+  CHECK(parsed(R"({"text": "x", "target": {"view": true},
+                   "done": {"tool_left": "selection", "outcome": "ended"}})",
+               &error)
+            .id.isEmpty());
+  CHECK(error.contains(QStringLiteral("selection")));
+  CHECK(parsed(R"({"text": "x", "target": {"view": true}, "done": {"tool_left": ""}})", &error).id.isEmpty());
+  CHECK(parsed(R"({"text": "x", "target": {"view": true},
+                   "done": {"tool_left": "sketch.line", "tool_entered": "sketch.line"}})",
+               &error)
+            .id.isEmpty());
+  CHECK(guideToolOutcomes() ==
+        QStringList({QStringLiteral("commit"), QStringLiteral("cancel"), QStringLiteral("ended")}));
+}
+
 } // namespace
 
 int guideStepTests() {
@@ -408,6 +674,8 @@ int guideStepTests() {
   refusals();
   holdSteps();
   sketchInputSteps();
+  entitySteps();
+  toolSteps();
   return failures;
 }
 MITCAD_UNIT_TEST(guideStepTests);

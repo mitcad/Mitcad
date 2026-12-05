@@ -22,7 +22,7 @@ use cavalier_contours::shape_algorithms::{Shape, ShapeOffsetOptions};
 use serde::{Deserialize, Serialize};
 
 use super::adaptive::{Adaptive, adaptive_pocket_in};
-use super::contour::shape_loops;
+use super::contour::{FinishingPasses, FinishingStepdowns, finer_levels, shape_loops};
 use super::entry::{Entry, EntrySpace, enter};
 use super::path::{self, Path};
 use super::{Depths, Direction, Heights, check_mill};
@@ -59,6 +59,82 @@ pub struct PocketOp {
     /// loops (`stepover` is then not used).
     #[serde(default)]
     pub adaptive: Option<Adaptive>,
+    /// The walls as their own passes (Finishing Passes, Finish
+    /// Feedrate, Repeat Finishing Pass, Finishing Overlap); none: the last
+    /// roughing loop is the wall's.
+    #[serde(flatten)]
+    pub finish: PocketFinishing,
+}
+
+/// A pocket's finishing: the walls' passes after the roughing loops, with
+/// the side of the tool. Left out, the toolpath is the one made before.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct PocketFinishing {
+    /// Finishing Passes: `passes` loops round the walls,
+    /// `stepover` apart, the last at the wall; the roughing loops stop
+    /// `passes × stepover` short of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finishing: Option<FinishingPasses>,
+    /// Finish Feedrate: the wall loops' feed (mm/min); none: the
+    /// cutting feed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish_feed: Option<f64>,
+    /// Repeat Finishing Pass: round each wall a second time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub repeat_finishing: bool,
+    /// Finishing Overlap: how far each wall loop runs on past its
+    /// start (mm), so the start leaves no mark.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub finishing_overlap: f64,
+    /// Finishing Stepdowns and Finishing Stepdown: the last
+    /// depths finer, those above even at the step down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finishing_stepdowns: Option<FinishingStepdowns>,
+    /// Order by Step: the roughing at every depth, then each
+    /// finishing pass down through every depth; off, each depth roughed
+    /// and finished before the next.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub order_by_step: bool,
+    /// Stock Contours: the stock's outline in the work plane (its
+    /// lowest and highest corner). The region's outer outline is then
+    /// open: the area round its islands out to the stock is cleared from
+    /// the outside in ([`super::pocket_outside`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_contours: Option<[[f64; 2]; 2]>,
+    /// With `stock_contours`: how much farther outside the stock the tool
+    /// comes down and the outermost cuts start (Stock Offset,
+    /// mm); none, 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_offset: Option<f64>,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+impl PocketFinishing {
+    /// The finishing passes and their stepover, (0, 0) without; refused in
+    /// words when out of range.
+    pub(crate) fn passes(&self) -> Result<(u32, f64), CamError> {
+        if !self.finish_feed.is_none_or(|f| f.is_finite() && f > 0.0) {
+            return Err(CamError::new("The finish feedrate must be more than zero."));
+        }
+        if !(self.finishing_overlap.is_finite() && self.finishing_overlap >= 0.0) {
+            return Err(CamError::new("The finishing overlap must be zero or more."));
+        }
+        let Some(f) = self.finishing else {
+            return Ok((0, 0.0));
+        };
+        if !(1..=100).contains(&f.passes) {
+            return Err(CamError::new("A pocket has 1 to 100 finishing passes."));
+        }
+        if !(f.stepover.is_finite() && f.stepover > 0.0) {
+            return Err(CamError::new(
+                "The finishing passes' stepover must be more than zero.",
+            ));
+        }
+        Ok((f.passes, f.stepover))
+    }
 }
 
 impl PocketOp {
@@ -138,11 +214,10 @@ pub fn pocket_loops(op: &PocketOp, tool: &Tool) -> Result<Vec<PocketLoop>, CamEr
     loops_in(op, tool, Room::of(op, tool))
 }
 
-/// The loops of a pocket whose tool center keeps inside `room`.
-fn loops_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Vec<PocketLoop>, CamError> {
-    op.region.validate().map_err(CamError::new)?;
-    room.region.validate().map_err(CamError::new)?;
-    let stepover = op.stepover_across(room.width);
+/// The pocket's stepover across a floor `width` wide, refused in words
+/// when out of range; with the stock to leave checked.
+pub(crate) fn checked_stepover(op: &PocketOp, tool: &Tool, width: f64) -> Result<f64, CamError> {
+    let stepover = op.stepover_across(width);
     if !(stepover.is_finite() && stepover > 0.0) {
         return Err(CamError::new("The stepover must be more than zero."));
     }
@@ -151,23 +226,43 @@ fn loops_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Vec<PocketLoop>, C
             "The stepover must not be more than the tool's diameter.",
         ));
     }
-    if stepover > room.width + 1e-9 {
+    if stepover > width + 1e-9 {
         // Loops farther apart than the flat of a bull nose's end leave
         // ridges on the floor between them (mitcad#2591).
         return Err(CamError::new(format!(
             "The stepover must not be more than the flat of the tool's end, {} mm (its diameter \
              less twice its corner radius): wider passes leave ridges on the floor between them.",
-            fmt_mm(room.width)
+            fmt_mm(width)
         )));
     }
     if !(op.stock_to_leave.is_finite() && op.stock_to_leave >= 0.0) {
         return Err(CamError::new("The stock to leave must be zero or more."));
     }
+    Ok(stepover)
+}
+
+/// The loops of a pocket whose tool center keeps inside `room`.
+fn loops_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Vec<PocketLoop>, CamError> {
+    op.region.validate().map_err(CamError::new)?;
+    room.region.validate().map_err(CamError::new)?;
+    let stepover = checked_stepover(op, tool, room.width)?;
+    let (passes, finish_step) = op.finish.passes()?;
     let shape = region_shape(room.region);
     let options = ShapeOffsetOptions::default();
     let first = room.clear;
     let mut rings: Vec<(f64, Shape<f64>)> = Vec::new();
-    let mut d = first;
+    // The finishing passes' loops, the wall's first; the roughing loops
+    // from beyond the last of them. A finishing loop with no room (a
+    // narrow pocket) ends them; the wall's must fit.
+    for k in 0..passes {
+        let d = first + finish_step * f64::from(k);
+        let s = shape.parallel_offset(d, &options);
+        if is_empty(&s) {
+            break;
+        }
+        rings.push((d, s));
+    }
+    let mut d = first + finish_step * f64::from(passes);
     // A quarter of the flat width: what is left round the middle is within
     // the flat of the last loop's end.
     let small = room.width * 0.25;
@@ -292,16 +387,45 @@ pub fn pocket(op: &PocketOp, tool: &Tool) -> Result<Toolpath, CamError> {
 /// The toolpath of a pocket whose tool center keeps inside `room`; the
 /// operation's region is the material it clears.
 pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpath, CamError> {
+    if let Some(stock) = op.finish.stock_contours {
+        if let Some(a) = &op.adaptive {
+            return super::adaptive::adaptive_outside_in(op, tool, a, stock);
+        }
+        return super::pocket_outside::outside_in(op, tool, stock);
+    }
     if let Some(a) = &op.adaptive {
         return adaptive_pocket_in(op, tool, a, room);
     }
     check_mill(tool, &op.cutting, &op.depths)?;
     op.heights.validate(op.depths.top)?;
     op.entry.validate()?;
-    let levels = op.depths.levels()?;
+    let levels = finer_levels(op.depths, op.finish.finishing_stepdowns)?;
     let loops = loops_in(op, tool, room)?;
     let stepover = op.stepover_across(room.width);
     let wall = room.clear;
+    // What is cut in turn: a depth and its loops. Each depth roughed and
+    // finished before the next; by step, the roughing at every depth, then
+    // each finishing pass, the outermost first, at every depth.
+    let (passes, finish_step) = op.finish.passes()?;
+    let pass_of = |l: &PocketLoop| -> Option<u32> {
+        let k = ((l.offset - wall) / finish_step).round();
+        (passes > 0 && l.offset < wall + finish_step * f64::from(passes) - 1e-9).then_some(k as u32)
+    };
+    let mut steps: Vec<(usize, Vec<&PocketLoop>)> = Vec::new();
+    if op.finish.order_by_step && passes > 0 {
+        for li in 0..levels.len() {
+            steps.push((li, loops.iter().filter(|l| pass_of(l).is_none()).collect()));
+        }
+        for k in (0..passes).rev() {
+            for li in 0..levels.len() {
+                steps.push((li, loops.iter().filter(|l| pass_of(l) == Some(k)).collect()));
+            }
+        }
+    } else {
+        for li in 0..levels.len() {
+            steps.push((li, loops.iter().collect()));
+        }
+    }
     let allowed = region_shape(room.region)
         .parallel_offset((wall - 1e-4).max(0.0), &ShapeOffsetOptions::default());
     let feed = op.cutting.feed;
@@ -313,14 +437,15 @@ pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpa
     };
     let mut b = PathBuilder::new();
     let mut entered = false;
-    for (li, &z) in levels.iter().enumerate() {
+    for (li, group) in steps {
+        let z = levels[li];
         let top = if li == 0 {
             op.depths.top
         } else {
             levels[li - 1]
         };
         let mut first = true;
-        for l in &loops {
+        for l in group {
             let at = b
                 .at()
                 .map(|p| [p[0], p[1]])
@@ -354,13 +479,67 @@ pub(crate) fn pocket_in(op: &PocketOp, tool: &Tool, room: Room) -> Result<Toolpa
                 enter(&mut b, &op.entry, &Path::of(&c), top, z, plunge, &space);
                 entered = true;
             }
-            b.follow(&c, z, feed);
+            // A wall's loop (the last finishing pass, or the last loop
+            // without them) at the finish feed, twice round with Repeat
+            // Finishing Pass and on past its start by the overlap.
+            if (l.offset - wall).abs() < 1e-9 {
+                let f = &op.finish;
+                let at_wall = f.finish_feed.unwrap_or(feed);
+                if f.repeat_finishing || f.finishing_overlap > 1e-9 {
+                    let base = Path::of(&c);
+                    let mut cut = base.clone();
+                    if f.repeat_finishing {
+                        cut = cut.joined(&base);
+                    }
+                    let overlap = f.finishing_overlap.min(base.length());
+                    if overlap > 1e-9 {
+                        cut = cut.joined(&base.slice(0.0, overlap));
+                    }
+                    cut.cut(&mut b, z, z, at_wall);
+                } else {
+                    b.follow(&c, z, at_wall);
+                }
+            } else {
+                b.follow(&c, z, feed);
+            }
             first = false;
         }
     }
     let end = b.at().expect("the tool is placed");
     b.rapid([end[0], end[1], op.heights.clearance]);
     Ok(b.finish())
+}
+
+/// Several pockets of one operation cut level by level (Order
+/// by Depth): every pocket at a depth before any goes deeper, each with
+/// its own depths; off, each pocket is cut to its bottom before the next.
+pub fn pockets_by_depth(ops: &[PocketOp], tool: &Tool) -> Result<Toolpath, CamError> {
+    let mut levels = Vec::new();
+    for op in ops {
+        levels.push(finer_levels(op.depths, op.finish.finishing_stepdowns)?);
+    }
+    let mut zs: Vec<f64> = levels.iter().flatten().copied().collect();
+    zs.sort_by(|a, b| b.total_cmp(a));
+    zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    let mut out = Toolpath::default();
+    for z in zs {
+        for (op, own) in ops.iter().zip(&levels) {
+            let Some(k) = own.iter().position(|l| (l - z).abs() < 1e-9) else {
+                continue;
+            };
+            // One depth of this pocket, from the one above it (cut already).
+            let top = if k == 0 { op.depths.top } else { own[k - 1] };
+            let mut one = op.clone();
+            one.depths = Depths {
+                top,
+                bottom: own[k],
+                step_down: top - own[k],
+            };
+            one.finish.finishing_stepdowns = None;
+            out.moves.extend(pocket(&one, tool)?.moves);
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -390,6 +569,7 @@ pub(crate) mod tests {
             },
             entry: Entry::Plunge,
             adaptive: None,
+            finish: Default::default(),
         }
     }
 
@@ -907,5 +1087,205 @@ pub(crate) mod tests {
             e.message,
             "The stepover must not be more than the tool's diameter."
         );
+    }
+
+    /// The length cut at the floor `z` at each feed, by the feed.
+    fn floor_lengths(p: &Toolpath, z: f64) -> Vec<(f64, f64)> {
+        let mut out: Vec<(f64, f64)> = Vec::new();
+        let mut at = [0.0; 3];
+        for m in &p.moves {
+            if let Move::Line { feed, .. } | Move::Arc { feed, .. } = m {
+                let pts = move_points(at, m, 0.001);
+                let mut prev = at;
+                let mut len = 0.0;
+                for q in &pts {
+                    if (q[2] - z).abs() < 1e-9 && (prev[2] - z).abs() < 1e-9 {
+                        len += (q[0] - prev[0]).hypot(q[1] - prev[1]);
+                    }
+                    prev = *q;
+                }
+                match out.iter_mut().find(|(f, _)| f == feed) {
+                    Some(e) => e.1 += len,
+                    None => out.push((*feed, len)),
+                }
+            }
+            at = m.to();
+        }
+        out
+    }
+
+    #[test]
+    fn finishing_passes_cut_the_walls_last_and_the_wall_at_the_finish_feed() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let region = Region::new(Contour::rectangle([0.0, 0.0], [50.0, 30.0]), vec![]);
+        let mut o = op(region.clone());
+        o.finish.finishing = Some(FinishingPasses {
+            passes: 2,
+            stepover: 0.5,
+        });
+        o.finish.finish_feed = Some(400.0);
+        let loops = pocket_loops(&o, &tool).unwrap();
+        // The two finishing loops last, 0.5 apart, the wall's (3 off it)
+        // the very last; the roughing loops stop 1 mm short of it.
+        let n = loops.len();
+        assert!((loops[n - 1].offset - 3.0).abs() < 1e-12, "{loops:?}");
+        assert!((loops[n - 2].offset - 3.5).abs() < 1e-12, "{loops:?}");
+        assert!(loops[..n - 2].iter().all(|l| l.offset >= 4.0 - 1e-12));
+        assert!(loops.windows(2).all(|w| w[0].offset >= w[1].offset));
+        let p = pocket(&o, &tool).unwrap();
+        assert_cleared(&region, &tool, &p, -2.0);
+        assert_cleared(&region, &tool, &p, -4.0);
+        // At each depth the wall loop, 44 x 24, at F400; the rest at the
+        // cutting feed.
+        let at = floor_lengths(&p, -4.0);
+        let slow = at.iter().find(|(f, _)| *f == 400.0).unwrap().1;
+        assert!((slow - 136.0).abs() < 1e-6, "{at:?}");
+        assert!(at.iter().any(|(f, l)| *f == 1000.0 && *l > 136.0), "{at:?}");
+        let (min, max) = p.bounds().unwrap();
+        assert!(min[0] >= 3.0 - 1e-6 && max[0] <= 47.0 + 1e-6);
+    }
+
+    #[test]
+    fn the_repeat_and_the_overlap_run_round_the_wall_again() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let region = Region::new(Contour::rectangle([0.0, 0.0], [50.0, 30.0]), vec![]);
+        let mut o = op(region);
+        o.finish.finish_feed = Some(400.0);
+        o.finish.repeat_finishing = true;
+        o.finish.finishing_overlap = 5.0;
+        let p = pocket(&o, &tool).unwrap();
+        let at = floor_lengths(&p, -4.0);
+        let slow = at.iter().find(|(f, _)| *f == 400.0).unwrap().1;
+        assert!((slow - (2.0 * 136.0 + 5.0)).abs() < 1e-6, "{at:?}");
+    }
+
+    #[test]
+    fn left_out_the_pocket_is_as_before_and_bad_values_are_refused() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let region = Region::new(Contour::rectangle([0.0, 0.0], [50.0, 30.0]), vec![]);
+        let o = op(region);
+        let mut same = o.clone();
+        same.finish.finish_feed = None;
+        assert_eq!(pocket(&same, &tool).unwrap(), pocket(&o, &tool).unwrap());
+        for (passes, stepover, feed, overlap) in [
+            (0, 0.5, None, 0.0),
+            (101, 0.5, None, 0.0),
+            (2, 0.0, None, 0.0),
+            (2, 0.5, Some(0.0), 0.0),
+            (2, 0.5, None, -1.0),
+        ] {
+            let mut bad = o.clone();
+            bad.finish.finishing = Some(FinishingPasses { passes, stepover });
+            bad.finish.finish_feed = feed;
+            bad.finish.finishing_overlap = overlap;
+            assert!(
+                pocket(&bad, &tool).is_err(),
+                "{passes} {stepover} {feed:?} {overlap}"
+            );
+        }
+    }
+
+    /// The depth and feed of each cut at a floor in cutting order, runs of
+    /// the same merged.
+    fn cut_order(p: &Toolpath) -> Vec<(f64, f64)> {
+        let mut out: Vec<(f64, f64)> = Vec::new();
+        let mut at = [0.0; 3];
+        for m in &p.moves {
+            if let Move::Line { feed, .. } | Move::Arc { feed, .. } = m {
+                let to = m.to();
+                if (to[2] - at[2]).abs() < 1e-9 && out.last() != Some(&(to[2], *feed)) {
+                    out.push((to[2], *feed));
+                }
+            }
+            at = m.to();
+        }
+        out
+    }
+
+    #[test]
+    fn finishing_stepdowns_cut_the_pockets_last_depths_finer() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let region = Region::new(Contour::rectangle([0.0, 0.0], [50.0, 30.0]), vec![]);
+        let mut o = op(region.clone());
+        o.finish.finishing_stepdowns = Some(FinishingStepdowns {
+            count: 2,
+            stepdown: 0.5,
+        });
+        let p = pocket(&o, &tool).unwrap();
+        let mut zs: Vec<f64> = cut_order(&p).iter().map(|c| c.0).collect();
+        zs.dedup();
+        // 4 deep at a 2 mm step: 3 mm in two even steps, then 0.5 twice.
+        assert_eq!(zs, vec![-1.5, -3.0, -3.5, -4.0]);
+        assert_cleared(&region, &tool, &p, -4.0);
+    }
+
+    #[test]
+    fn order_by_step_roughs_every_depth_before_the_finishing_pass() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let region = Region::new(Contour::rectangle([0.0, 0.0], [50.0, 30.0]), vec![]);
+        let mut o = op(region.clone());
+        o.finish.finishing = Some(FinishingPasses {
+            passes: 1,
+            stepover: 0.5,
+        });
+        o.finish.finish_feed = Some(400.0);
+        // Each depth roughed (F1000) then finished (F400) before the next.
+        let by_depth = cut_order(&pocket(&o, &tool).unwrap());
+        assert_eq!(
+            by_depth,
+            vec![(-2.0, 1000.0), (-2.0, 400.0), (-4.0, 1000.0), (-4.0, 400.0)],
+            "{by_depth:?}"
+        );
+        o.finish.order_by_step = true;
+        let p = pocket(&o, &tool).unwrap();
+        let by_step = cut_order(&p);
+        assert_eq!(
+            by_step,
+            vec![(-2.0, 1000.0), (-4.0, 1000.0), (-2.0, 400.0), (-4.0, 400.0)],
+            "{by_step:?}"
+        );
+        assert_cleared(&region, &tool, &p, -2.0);
+        assert_cleared(&region, &tool, &p, -4.0);
+    }
+
+    #[test]
+    fn order_by_depth_cuts_every_pocket_at_a_depth_before_going_deeper() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let a = op(Region::new(
+            Contour::rectangle([0.0, 0.0], [20.0, 20.0]),
+            vec![],
+        ));
+        let mut b = op(Region::new(
+            Contour::rectangle([40.0, 0.0], [60.0, 20.0]),
+            vec![],
+        ));
+        b.depths.bottom = -6.0;
+        let p = pockets_by_depth(&[a.clone(), b.clone()], &tool).unwrap();
+        // (pocket by its X, depth) in cutting order.
+        let mut order: Vec<(bool, f64)> = Vec::new();
+        let mut at = [0.0; 3];
+        for m in &p.moves {
+            if let Move::Line { .. } | Move::Arc { .. } = m {
+                let to = m.to();
+                let here = (to[0] > 30.0, to[2]);
+                if (to[2] - at[2]).abs() < 1e-9 && order.last() != Some(&here) {
+                    order.push(here);
+                }
+            }
+            at = m.to();
+        }
+        assert_eq!(
+            order,
+            vec![
+                (false, -2.0),
+                (true, -2.0),
+                (false, -4.0),
+                (true, -4.0),
+                (true, -6.0)
+            ],
+            "{order:?}"
+        );
+        assert_cleared(&a.region, &tool, &p, -4.0);
+        assert_cleared(&b.region, &tool, &p, -6.0);
     }
 }

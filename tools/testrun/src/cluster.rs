@@ -310,6 +310,13 @@ pub struct Movable {
     /// (mitcad#2870).
     pub rerun: bool,
     pub memory: u64,
+    /// A rerun after its node was left out while it ran there
+    /// (mitcad#3517): it still goes to an idle node first, but when no idle
+    /// node takes it now it may also start on the machine of the run
+    /// (`here_first`). Waiting only for an idle node hung a check: the
+    /// other checks' entries kept every node busy, and the run slept with
+    /// its last test waiting and nothing running.
+    pub node_lost: bool,
 }
 
 /// Whether a test may go to a node whose tests may predict `cap`: not
@@ -462,10 +469,16 @@ pub fn stays_here(m: &Movable, caps: &[u64]) -> bool {
 /// start here because no node takes them now. So the machine of the run
 /// keeps its room for what cannot go to a node, and still runs the rest
 /// while the nodes are full. A rerun a node could take never starts here:
-/// it waits for an idle node (`place`).
+/// it waits for an idle node (`place`); except a rerun after its node was
+/// left out (`Movable::node_lost`, mitcad#3517), which starts here when no
+/// idle node took it first, so that it never waits for a node that other
+/// work keeps busy.
 pub fn here_first(movable: &[Movable], caps: &[u64]) -> Vec<usize> {
     let allowed: Vec<usize> = (0..movable.len())
-        .filter(|&k| !movable[k].rerun || stays_here(&movable[k], caps))
+        .filter(|&k| {
+            let m = &movable[k];
+            !m.rerun || m.node_lost || stays_here(m, caps)
+        })
         .collect();
     let only_here: Vec<usize> = allowed
         .iter()
@@ -708,6 +721,7 @@ pub fn movable(p: &Prediction, alone: bool, fixture: bool, lost: bool, rerun: bo
         lost,
         rerun,
         memory: p.memory,
+        node_lost: false,
     }
 }
 
@@ -1241,6 +1255,38 @@ mod tests {
         let big_rerun = Movable { rerun: true, ..big };
         assert_eq!(here_first(&[big_rerun, small], &[cap]), vec![0]);
         assert_eq!(here_first(&[rerun], &[]), vec![0]);
+        // A rerun after its node was left out (mitcad#3517) may start here
+        // too when no idle node took it: it never waits for an idle node
+        // that other work keeps busy.
+        let node_lost = Movable {
+            node_lost: true,
+            ..rerun
+        };
+        assert_eq!(here_first(&[node_lost], &[cap]), vec![0]);
+        assert_eq!(here_first(&[node_lost, rerun, small], &[cap]), vec![0, 2]);
+        // What only this machine can run still goes first.
+        assert_eq!(here_first(&[node_lost, fixture], &[cap]), vec![1]);
+    }
+
+    #[test]
+    fn a_rerun_after_a_left_out_node_starts_here_when_no_idle_node_takes_it() {
+        // The run's last test came back from a node left out; the only node
+        // that answers runs other work (another check's entries), so no
+        // node is idle and `place` holds that node for the rerun.
+        let candidates = [test(120.0, 1.0, 2.0)];
+        let movable = [Movable {
+            node_lost: true,
+            ..rerun_of(&candidates[0])
+        }];
+        let (busy, cap) = node(8.0, &[test(600.0, 2.0, 2.0)]);
+        let hosts = [busy];
+        assert_eq!(place(&candidates, &movable, &hosts, &[cap]), None);
+        // This machine takes it (mitcad#3517); before, it waited for an
+        // idle node, for as long as the node was kept busy.
+        assert_eq!(here_first(&movable, &[cap]), vec![0]);
+        // On an idle node it still goes there first.
+        let (idle, cap) = node(14.0, &[]);
+        assert_eq!(place(&candidates, &movable, &[idle], &[cap]), Some((0, 0)));
     }
 
     #[test]

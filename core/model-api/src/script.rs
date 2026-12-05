@@ -32,6 +32,11 @@
 //!   "length", "tolerance"}` in its expected geometry (mitcad#1669: in
 //!   millimetres, default 1e-6), not by its control points, which the
 //!   kernel's approximation makes differ by platform;
+//! - `"query": {...}` with `"error_contains"` and no `"feature"`
+//!   (mitcad#3345): the query is refused, its error containing the text;
+//! - `"command": {...}` with `"error_contains"` (mitcad#3345): the command
+//!   is refused, its error containing the text, and leaves the design as
+//!   it was (no undo step, every occurrence where it was);
 //! - `"sketch": "Sketch1"` (a name or uid) with `"regions"` (its profile
 //!   region keys, in any order) and `"dof"` (its degrees of freedom);
 //! - components (F6): `"occurrence"` (a path from the root like
@@ -114,6 +119,8 @@ struct Expectation {
     volume_kept: Option<String>,
     // The kept body scaled about the origin by these factors (mitcad#2963).
     scaled: Option<[f64; 3]>,
+    // A command that is refused and changes nothing (mitcad#3345).
+    command: Option<Value>,
 }
 
 /// A body's volume and bounding box `"keep"` kept (mitcad#2568,
@@ -201,6 +208,7 @@ impl<K: Kernel> ScriptApi<K> for Document<K> {
             let name = if let Some(expect) = step.get("expect") {
                 let expectation: Expectation = serde_json::from_value(expect.clone())
                     .map_err(|e| fail(ApiError(format!("invalid expectation: {e}"))))?;
+                check_refused(self, &expectation).map_err(fail)?;
                 self.check(&expectation).map_err(fail)?;
                 self.check_kept(&expectation, &mut kept).map_err(fail)?;
                 match expect.pointer("/query/query").and_then(Value::as_str) {
@@ -265,6 +273,7 @@ pub(crate) fn run_step<K: Kernel>(
     if let Some(expect) = step.get("expect") {
         let expectation: Expectation = serde_json::from_value(expect.clone())
             .map_err(|e| ApiError(format!("invalid expectation: {e}")))?;
+        check_refused(doc, &expectation)?;
         doc.check(&expectation)?;
         doc.check_kept(&expectation, kept)?;
         return Ok(None);
@@ -273,6 +282,45 @@ pub(crate) fn run_step<K: Kernel>(
         return Ok(None);
     }
     doc.run_command(step).map(Some)
+}
+
+/// An expectation's `"command"` (mitcad#3345): the command is refused, its
+/// error containing `"error_contains"`, and the design stays as it was (no
+/// undo step, every occurrence's placement the same). Nothing without one.
+fn check_refused<K: Kernel>(doc: &mut Document<K>, expect: &Expectation) -> Result<(), ApiError> {
+    let Some(command) = &expect.command else {
+        return Ok(());
+    };
+    let fail = |message: String| Err(ApiError(format!("expected {message}")));
+    let placements = |doc: &Document<K>| -> Vec<_> {
+        doc.assembly()
+            .occurrences
+            .iter()
+            .map(|o| (o.uid, doc.placement(o.uid)))
+            .collect()
+    };
+    let depth = doc.undo_depth();
+    let before = placements(doc);
+    let error = match doc.run_command(command.clone()) {
+        Ok(answer) => return fail(format!("{command} to be refused, got {answer}")),
+        Err(e) => e.0,
+    };
+    if let Some(part) = &expect.error_contains
+        && !error.contains(part.as_str())
+    {
+        return fail(format!(
+            "the refusal of {command} to contain “{part}”, got “{error}”"
+        ));
+    }
+    if doc.undo_depth() != depth {
+        return fail(format!("no undo step from the refused {command}"));
+    }
+    if placements(doc) != before {
+        return fail(format!(
+            "every occurrence where it was after the refused {command}"
+        ));
+    }
+    Ok(())
 }
 
 /// The document's methods used only in this module, as an
@@ -496,7 +544,24 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
                 ));
             }
         }
-        if let Some(query) = &expect.query {
+        // A query that is refused (mitcad#3345): `error_contains` without a
+        // feature or a command is its error's.
+        let refused = expect
+            .error_contains
+            .as_ref()
+            .filter(|_| expect.feature.is_none() && expect.command.is_none());
+        if let (Some(query), Some(part)) = (&expect.query, refused) {
+            match self.query(&query.to_string()) {
+                Ok(answer) => return fail(format!("{query} to be refused, got {answer}")),
+                Err(e) if !e.0.contains(part.as_str()) => {
+                    return fail(format!(
+                        "the refusal of {query} to contain “{part}”, got “{}”",
+                        e.0
+                    ));
+                }
+                Err(_) => {}
+            }
+        } else if let Some(query) = &expect.query {
             let answer: Value = serde_json::from_str(&self.query(&query.to_string())?)
                 .expect("queries answer JSON");
             if let Some(expected) = &expect.result {

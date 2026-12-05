@@ -166,13 +166,19 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
                 ..Places::default()
             })
         }
-        // A move's points and axes, each with its path (mitcad#699).
+        // A move's points and axes, each with its path (mitcad#699), and
+        // the references of its frames, in the frames' objects
+        // (mitcad#3432).
         D::Move(_) | D::MoveFace(_) | D::MoveOccurrence(_) => Links::At(Places {
             beside: &[
                 ("axis", "axis_occurrence"),
                 ("from", "from_occurrence"),
                 ("to", "to_occurrence"),
                 ("point", "point_occurrence"),
+                ("coordinate_system", "coordinate_system_occurrence"),
+                ("origin", "origin_occurrence"),
+                ("z_axis", "z_axis_occurrence"),
+                ("x_axis", "x_axis_occurrence"),
             ],
             ..Places::default()
         }),
@@ -292,12 +298,16 @@ pub(super) fn links_of(def: &FeatureDef) -> Links {
         | D::SheetContourFlange(_)
         | D::SheetCornerSeam(_)
         | D::SheetRip(_)
-        | D::KeepPieces(_) => Links::None,
+        | D::KeepPieces(_)
+        | D::EquationCurve(_) => Links::None,
         // Each source's own link, as a 3D sketch's (mitcad#3200).
         D::ReferenceFaces(_) | D::ReferenceEdges(_) => Links::At(Places {
             own: LINK,
             ..Places::default()
         }),
+        // Router Edge's body, face, edges and path are its component's
+        // (mitcad#2604).
+        D::RouterEdge(_) => Links::None,
     }
 }
 

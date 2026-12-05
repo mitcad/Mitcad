@@ -959,6 +959,8 @@ pub(crate) fn constraint_entities(c: &Constraint) -> Vec<EntityId> {
         | TangentAt { a, b, .. }
         | SmoothAt { a, b, .. } => vec![a, b],
         SymmetricEntities { a, b, axis } | SymmetricCentres { a, b, axis } => vec![a, b, axis],
+        // Symmetry about a point (mitcad#3394).
+        SymmetricAbout { a, b, .. } => vec![a, b],
         // Points on offsets of curves (mitcad#2278).
         PointOnOffset { curve, .. } => vec![curve],
         PointOnOffsetCorner { a, b, .. } => vec![a, b],
@@ -1018,6 +1020,8 @@ pub(crate) fn constraint_points(c: &Constraint) -> Vec<PointId> {
             .chain(middle.iter().copied())
             .collect(),
         TurnedVector { a0, a, b0, b, .. } => vec![a0, a, b0, b],
+        // Symmetry about a point (mitcad#3394).
+        SymmetricAbout { center, .. } => vec![center],
         _ => Vec::new(),
     }
 }
@@ -1266,6 +1270,24 @@ impl System {
                     (EntityData::Line { p1, .. }, EntityData::Line { p1: q1, p2: q2 }) => {
                         let m = self.mirror(self.xy(p1), x1, x2);
                         rec.swap = m.sub(self.xy(q2)).norm() < m.sub(self.xy(q1)).norm();
+                    }
+                    (EntityData::Circle { .. }, EntityData::Circle { .. })
+                    | (EntityData::Arc { .. }, EntityData::Arc { .. }) => {}
+                    _ => {
+                        return Err(Error::Unsupported(
+                            "symmetry needs two lines, two circles or two arcs",
+                        ));
+                    }
+                }
+            }
+            // Symmetry about a point (mitcad#3394): a line's ends pair as
+            // they are nearest after the half turn.
+            SymmetricAbout { a, b, center, .. } => {
+                let o = self.xy(self.pidx(center)?);
+                match (self.ent(a)?.clone(), self.ent(b)?.clone()) {
+                    (EntityData::Line { p1, .. }, EntityData::Line { p1: q1, p2: q2 }) => {
+                        let turned = o.mulf(2.0).sub(self.xy(p1));
+                        rec.swap = turned.sub(self.xy(q2)).norm() < turned.sub(self.xy(q1)).norm();
                     }
                     (EntityData::Circle { .. }, EntityData::Circle { .. })
                     | (EntityData::Arc { .. }, EntityData::Arc { .. }) => {}

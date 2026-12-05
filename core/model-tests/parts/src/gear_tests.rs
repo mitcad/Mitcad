@@ -1064,3 +1064,300 @@ fn lantern_gears_refuse_what_does_not_mesh() {
         "{message}"
     );
 }
+
+#[test]
+fn a_hypocycloid_disc_rolls_in_its_pin_ring() {
+    let mut doc = Document::new(MockKernel::default());
+    let pi = std::f64::consts::PI;
+    // A hypocycloid disc of 11 lobes (mitcad#2607) for 12 pins of module 2
+    // on a pin circle of 24: pins of half the pitch across (pi mm), the
+    // eccentricity 0.35 modules (0.7), 8 wide, six output holes worked out;
+    // its pair makes a pin ring of its own, a pin's diameter thick outside
+    // the pins.
+    let disc = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "hypocycloid_disc", "plane": "xy", "module": 2, "teeth": 11,
+               "face_width": 8, "output_holes": 6, "pair": true, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, disc), FeatureStatus::Ok);
+    let values = gear_values(&doc, disc);
+    assert!(values.get("error").is_none(), "{values}");
+    assert!(values.get("pressure_angle").is_none(), "{values}");
+    // The holes 0.55 of the way out to a module inside the valleys, each
+    // 0.7 of the room between neighbours there (the output pin and twice
+    // the eccentricity).
+    let outer = 12.0 - 0.7 - pi / 2.0 - 2.0;
+    for (key, expected) in [
+        ("lobes", 11.0),
+        ("pins", 12.0),
+        ("pin_circle_diameter", 24.0),
+        ("pin_diameter", pi),
+        ("eccentricity", 0.7),
+        ("outside_diameter", 25.4 - pi),
+        ("root_diameter", 22.6 - pi),
+        ("ratio", 11.0),
+        ("centre_distance", 0.7),
+        ("rim", pi),
+        ("mate_outside_diameter", 24.0 + 3.0 * pi),
+        ("output_holes", 6.0),
+        ("output_circle_diameter", 1.1 * outer),
+        ("output_hole_diameter", 0.385 * outer),
+        ("output_pin_diameter", 0.385 * outer - 1.4),
+    ] {
+        assert!(
+            (number(&values, key) - expected).abs() < 1.0e-9,
+            "{key}: {values}"
+        );
+    }
+    assert_eq!(
+        values["computed"],
+        json!([
+            "pin_diameter",
+            "eccentricity",
+            "output_circle_diameter",
+            "output_pin_diameter",
+            "rim"
+        ]),
+        "{values}"
+    );
+    // The disc's 22 flanks and 6 holes, the ring's outside and its 12 pins
+    // and 12 seats, each swept 8 along z.
+    let sweeps: Vec<String> = specs(&doc)
+        .into_iter()
+        .filter(|s| s.starts_with("gear_sweep F1 "))
+        .collect();
+    assert_eq!(sweeps.len(), 2, "{sweeps:?}");
+    assert!(
+        sweeps[0].ends_with("curves 28 from 0 length 8 twist 0"),
+        "{sweeps:?}"
+    );
+    assert!(
+        sweeps[1].ends_with("curves 25 from 0 length 8 twist 0"),
+        "{sweeps:?}"
+    );
+    // The ring's centre 0.7 back along the valley before lobe 1 (lobe 1's
+    // tip on x), its outside 12 + pi / 2 + pi in radius.
+    let (min, max) = feature_bounds(&doc, disc);
+    let half = pi / 11.0;
+    let centre = [-0.7 * half.cos(), 0.7 * half.sin()];
+    let outside = 12.0 + 1.5 * pi;
+    assert!(
+        ((min[0] + max[0]) / 2.0 - centre[0]).abs() < 1.0e-9
+            && ((min[1] + max[1]) / 2.0 - centre[1]).abs() < 1.0e-9,
+        "{min:?} {max:?}"
+    );
+    assert!(near(max[0] - min[0], 2.0 * outside), "{min:?} {max:?}");
+    assert!(near(min[2], 0.0) && near(max[2], 8.0), "{min:?} {max:?}");
+
+    // A disc alone at (100, 0) and a lantern gear of its 12 pins meshing
+    // it at 90 degrees: the lantern gear's centre 0.7 along y from the
+    // disc's.
+    let alone = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "hypocycloid_disc", "plane": "xy", "center": [100, 0],
+               "module": 2, "teeth": 11, "face_width": 8, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, alone), FeatureStatus::Ok);
+    let ring = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "lantern", "module": 2, "teeth": 12, "face_width": 10,
+               "mesh_with": {"gear": alone, "angle": "90 deg"}, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, ring), FeatureStatus::Ok);
+    let (min, max) = feature_bounds(&doc, ring);
+    assert!(
+        ((min[0] + max[0]) / 2.0 - 100.0).abs() < 1.0e-9
+            && ((min[1] + max[1]) / 2.0 - 0.7).abs() < 1.0e-9,
+        "{min:?} {max:?}"
+    );
+    assert!(
+        near(min[2], -pi) && near(max[2], 10.0 + pi),
+        "{min:?} {max:?}"
+    );
+    let values = gear_values(&doc, ring);
+    assert!(values.get("error").is_none(), "{values}");
+    assert!(
+        (number(&values, "centre_distance") - 0.7).abs() < 1.0e-9,
+        "{values}"
+    );
+    assert!((number(&values, "ratio") - 11.0).abs() < 1.0e-9, "{values}");
+    // No motion link: the disc's centre circles the ring's axis.
+    let link: Value = serde_json::from_str(
+        &doc.query(&json!({"query": "gear_link", "gear": ring}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        link["reason"]
+            .as_str()
+            .is_some_and(|r| r.contains("is not linked to its pin ring")),
+        "{link}"
+    );
+
+    // A lantern gear at (0, 200) and a disc meshing it at 0 degrees: the
+    // disc's centre 0.7 along x from the lantern gear's.
+    let lantern = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "lantern", "plane": "xy", "center": [0, 200], "module": 2,
+               "teeth": 12, "face_width": 10, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, lantern), FeatureStatus::Ok);
+    let meshed = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "hypocycloid_disc", "module": 2, "teeth": 11,
+               "face_width": 10, "backlash": 0.1, "mesh_with": {"gear": lantern},
+               "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, meshed), FeatureStatus::Ok);
+    let (min, max) = feature_bounds(&doc, meshed);
+    assert!(
+        ((min[0] + max[0]) / 2.0 - 0.7).abs() < 0.5
+            && ((min[1] + max[1]) / 2.0 - 200.0).abs() < 0.5,
+        "{min:?} {max:?}"
+    );
+    assert!(near(min[2], 0.0) && near(max[2], 10.0), "{min:?} {max:?}");
+    let values = gear_values(&doc, meshed);
+    assert!(values.get("error").is_none(), "{values}");
+    assert!(
+        (number(&values, "centre_distance") - 0.7).abs() < 1.0e-9,
+        "{values}"
+    );
+}
+
+#[test]
+fn hypocycloid_discs_refuse_what_does_not_roll() {
+    let mut doc = Document::new(MockKernel::default());
+    let with = |base: Value, extra: Value| {
+        let mut def = base;
+        for (key, value) in extra.as_object().unwrap() {
+            if value.is_null() {
+                def.as_object_mut().unwrap().remove(key);
+            } else {
+                def[key] = value.clone();
+            }
+        }
+        def
+    };
+    let disc = json!({"type": "gear", "kind": "hypocycloid_disc", "plane": "xy", "center": [0, 400],
+                      "module": 2, "teeth": 11, "face_width": 8, "operation": "new_body"});
+    for (def, expected) in [
+        (
+            with(disc.clone(), json!({"tooth_form": "cycloid"})),
+            "a hypocycloid disc has lobes: it takes no tooth form",
+        ),
+        (
+            with(disc.clone(), json!({"pressure_angle": "20 deg"})),
+            "a hypocycloid disc has no pressure angle",
+        ),
+        (
+            with(disc.clone(), json!({"helix_angle": "10 deg"})),
+            "a hypocycloid disc has no helix angle",
+        ),
+        (
+            with(disc.clone(), json!({"mate_teeth": 12})),
+            "a hypocycloid disc has no mate",
+        ),
+        (
+            with(disc.clone(), json!({"eccentricity": 1})),
+            "less than half the module",
+        ),
+        (with(disc.clone(), json!({"teeth": 4})), "at least 5 lobes"),
+        (
+            with(disc.clone(), json!({"teeth": 11.5})),
+            "number of lobes must be whole",
+        ),
+        (
+            with(disc.clone(), json!({"pin_diameter": 6.5})),
+            "the pins touch each other",
+        ),
+        (
+            with(disc.clone(), json!({"output_circle": 10})),
+            "need the number of output holes",
+        ),
+        (
+            with(disc.clone(), json!({"rim": 3})),
+            "takes a rim only for the pin ring its pair makes",
+        ),
+        (
+            with(
+                disc.clone(),
+                json!({"output_holes": 6, "output_circle": 18, "output_pin_diameter": 2}),
+            ),
+            "the output holes reach the lobes",
+        ),
+        (
+            with(
+                disc.clone(),
+                json!({"output_holes": 6, "bore": {"type": "plain", "diameter": 10}}),
+            ),
+            "the bore reaches the output holes",
+        ),
+        (
+            with(
+                disc.clone(),
+                json!({"output_holes": 6, "hub": {"diameter": 8, "length": 4}}),
+            ),
+            "the hub covers the output holes",
+        ),
+        (
+            json!({"type": "gear", "kind": "spur", "plane": "xy", "module": 2, "teeth": 20,
+                   "face_width": 10, "eccentricity": 0.5, "operation": "new_body"}),
+            "a spur gear has no eccentricity or output holes",
+        ),
+    ] {
+        let message = rejected(&mut doc, def);
+        assert!(message.contains(expected), "{expected}: {message}");
+    }
+    let made = add(&mut doc, disc.clone()).unwrap();
+    assert_eq!(status(&doc, made), FeatureStatus::Ok);
+    let paired = add(
+        &mut doc,
+        with(disc.clone(), json!({"center": [200, 400], "pair": true})),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, paired), FeatureStatus::Ok);
+    let lantern = json!({"type": "gear", "kind": "lantern", "module": 2, "teeth": 12,
+                         "face_width": 10, "mesh_with": {"gear": made}, "operation": "new_body"});
+    for (def, expected) in [
+        (
+            json!({"type": "gear", "kind": "spur", "module": 2, "teeth": 20, "face_width": 8,
+                   "mesh_with": {"gear": made}, "operation": "new_body"}),
+            "a hypocycloid disc meshes only with a lantern gear",
+        ),
+        (
+            with(lantern.clone(), json!({"teeth": 10})),
+            "a hypocycloid disc of 11 lobes rolls in 12 pins, the lantern gear has 10",
+        ),
+        (
+            with(lantern.clone(), json!({"pin_diameter": 3})),
+            "the disc's lobes are made for pins of",
+        ),
+        (
+            with(lantern.clone(), json!({"face_width": 6})),
+            "the disc must be no wider than the lantern gear's pins",
+        ),
+        (
+            with(lantern.clone(), json!({"module": 1, "teeth": 24})),
+            "of different modules do not mesh",
+        ),
+        (
+            with(
+                disc.clone(),
+                json!({"plane": null, "center": null, "mesh_with": {"gear": made}}),
+            ),
+            "two hypocycloid discs do not mesh",
+        ),
+        (
+            with(lantern.clone(), json!({"mesh_with": {"gear": paired}})),
+            "makes a pin ring of its own",
+        ),
+    ] {
+        let message = rejected(&mut doc, def);
+        assert!(message.contains(expected), "{expected}: {message}");
+    }
+}

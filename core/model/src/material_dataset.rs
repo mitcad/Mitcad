@@ -27,6 +27,11 @@
 //! (mitcad#3333, `core/model/data/thermal_conductivity.json`, MIT), by
 //! entry id, each from a public source; an entry none gives a value for is
 //! listed there as missing and has none.
+//!
+//! The tensile strengths (mitcad#3353) are the third-party dataset's
+//! ultimate strengths, in its file; the entries without one are
+//! [`TENSILE_STRENGTH_MISSING`] and the woods and panels, whose sources
+//! give none. No entry has a stress–strain curve: no source gives one.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
@@ -55,6 +60,16 @@ pub const NAME: &str = "material-properties dataset";
 pub const LICENSE_ID: &str = "Apache-2.0";
 /// What the application says of its values, in one line.
 pub const CAUTION: &str = "Typical values: check them against the supplier's data.";
+
+/// The third-party entries without a tensile strength (mitcad#3353): the
+/// source gives none for the first two, and the third's is below its own
+/// yield strength, so it is left out (`third_party/material-properties`).
+/// The woods and panels have none either. Listed, not guessed.
+pub const TENSILE_STRENGTH_MISSING: [&str; 3] = [
+    "lowalloysteel/hy-80/default",
+    "lowalloysteel/hy-100/default",
+    "lowalloysteel/astm_a533/class_3",
+];
 
 /// The dataset's sources, `(name, SPDX licence)`, in its order.
 pub fn sources() -> [(&'static str, &'static str); 2] {
@@ -311,6 +326,43 @@ mod tests {
                 .properties
                 .thermal_conductivity,
             Some(167.0)
+        );
+    }
+
+    /// mitcad#3353: every third-party entry has its tensile strength, at
+    /// least its yield strength, or is listed as missing; the woods and
+    /// panels have none; no entry has a stress–strain curve.
+    #[test]
+    fn every_entry_has_its_tensile_strength_or_is_listed_as_missing() {
+        for id in TENSILE_STRENGTH_MISSING {
+            assert!(entry(id).is_some(), "{id} is no dataset entry");
+        }
+        for (i, row) in entries().iter().enumerate() {
+            let id = row.id.as_deref().unwrap();
+            let third_party = i < 119;
+            let listed = TENSILE_STRENGTH_MISSING.contains(&id);
+            assert!(row.properties.stress_strain_curve.is_empty(), "{id}");
+            match row.properties.tensile_strength {
+                Some(value) => {
+                    assert!(third_party && !listed, "{id}");
+                    if let Some(yield_strength) = row.properties.yield_strength {
+                        assert!(value >= yield_strength, "{id}: {value} {yield_strength}");
+                    }
+                }
+                None => assert!(!third_party || listed, "{id} has no tensile strength"),
+            }
+        }
+        // 38 000 psi and 130 000 psi as MPa; a printing material's too.
+        let value = |id: &str| entry(id).unwrap().properties.tensile_strength.unwrap();
+        assert!((value("aluminum/6061/t6") - 262.000_777_140_398).abs() < 1e-6);
+        assert!((value("titanium/ti-6al-4v/grade_5") - 896.318_448_111_887).abs() < 1e-6);
+        assert!((value("3dprinting/pla/default") - 64.996_877_002_698).abs() < 1e-6);
+        assert_eq!(
+            material("aluminum/6061/t6")
+                .unwrap()
+                .properties
+                .tensile_strength,
+            Some(value("aluminum/6061/t6"))
         );
     }
 

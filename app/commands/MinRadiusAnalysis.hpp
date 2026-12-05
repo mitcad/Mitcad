@@ -38,8 +38,10 @@ QString runMinRadiusAnalysis(const QJsonObject& def, const PrintQuery& query, QJ
 // The panel's result area: the smallest radius (a link that shows where)
 // and the body it is on, or that no face bends; with a limit the faces
 // under it and their area after a swatch of `color`; per body when there
-// are several.
-QString minRadiusAnalysisText(const QJsonObject& answer, const BodyNames& name, const QColor& color);
+// are several. The radii and areas in the design's length unit `unit`
+// (mitcad#3449: "Smallest radius: 0.0787 in"); an empty unit is mm.
+QString minRadiusAnalysisText(const QJsonObject& answer, const BodyNames& name, const QColor& color,
+                              const QString& unit = QString());
 // The log's words (UI tests): "smallest 2.000 mm on Body1" (or "no radius,
 // every face is flat"), then with a limit ", under 4 mm: 1 face(s), 62.8
 // mm^2".

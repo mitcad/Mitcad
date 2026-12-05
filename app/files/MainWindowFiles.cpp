@@ -350,7 +350,7 @@ void MainWindow::registerFileCommands() {
   dxfSketch.mode = CommandDef::Mode::Sketch;
   m_registry->add(dxfSketch);
   // SVG drawings (mitcad#473).
-  CommandDef svg = def("insert.svg", tr("Insert SVG"), "insert-dxf",
+  CommandDef svg = def("insert.svg", tr("Insert SVG"), "insert-svg",
                        tr("Brings an SVG drawing into a new sketch on a plane"),
                        [this] { insertSvg(); });
   svg.keywords = {QStringLiteral("svg"), QStringLiteral("logo"), QStringLiteral("icon"), QStringLiteral("vector"),
@@ -456,7 +456,7 @@ void MainWindow::registerFileCommands() {
   // (mitcad#1088, browser/DesignPropertiesDialog.cpp): in the File menu and
   // the command search; a quick-access group may show it by its id.
   CommandDef designProperties =
-      def("file.design_properties", tr("Design Properties…"), "properties",
+      def("file.design_properties", tr("Design Properties…"), "design-properties",
           tr("Edits the design's summary and shows when and by whom it was saved"),
           [this] { m_controller->openDesignProperties(); });
   // Its statistics read in any window and mode (mitcad#1149): read-only,
@@ -559,6 +559,7 @@ void MainWindow::prepareFileMenuActions() {
       {"file.remote_browser", tr("Open in &Browser")},
       {"file.project_settings", tr("Project Se&ttings…")},
       {"file.close_project", tr("&Close Project")},
+      {"file.export_drawing_pack", tr("&Export Drawing Pack…")},
       {"cloud.publish_design", tr("&Publish Design to MitCad Cloud…")},
       {"file.web_viewer", tr("&Web Viewer…")},
       {"file.update_web_viewer", tr("&Update Web Viewer")},
@@ -2744,8 +2745,8 @@ void MainWindow::exportFileOf(const QString& given, const Selection& items) {
       if (!choice->dialect.isEmpty()) {
         command.insert(QStringLiteral("dialect"), choice->dialect);
       }
-      // Center on Plate with the bed or a slicer (mitcad#1596), Drop to
-      // Bed with the bed only (mitcad#1109).
+      // Center on plate with the bed or a slicer (mitcad#1596), Drop to
+      // bed with the bed only (mitcad#1109).
       if (choice->onBed || !choice->dialect.isEmpty()) {
         command.insert(QStringLiteral("center"), choice->center);
       }

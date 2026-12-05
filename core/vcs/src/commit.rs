@@ -262,6 +262,11 @@ impl ProjectRepo {
             };
             match read {
                 Ok(data) => {
+                    let data = if is_design_file(path) {
+                        self.without_conversation(path, &full, data, &mut prepared)
+                    } else {
+                        data
+                    };
                     let id = self.repo.write_blob(&data)?.detach();
                     if old != Some(id) {
                         editor.upsert(path.as_str(), EntryKind::Blob, id)?;
@@ -286,6 +291,56 @@ impl ProjectRepo {
         self.reconcile_store(&saved, &mut editor, &mut prepared)?;
         prepared.tree = editor.write()?.detach();
         Ok(prepared)
+    }
+
+    /// A design file's `data` as a version holds it: without the
+    /// conversation a single-file design may have saved with it
+    /// (mitcad#3289), so that no version holds it. The project's copy of
+    /// the file loses it too, so that the folder matches the version (a
+    /// design copied into the project; the file it was copied from keeps
+    /// its own); where that copy cannot be written, the version still
+    /// leaves it out and git compares the file by content. A conversation
+    /// that cannot be taken out (the text is no JSON object) stays, with a
+    /// warning: such a version is not sent ([`ProjectRepo::push`]).
+    fn without_conversation(
+        &self,
+        path: &str,
+        full: &Path,
+        data: Vec<u8>,
+        prepared: &mut Prepared,
+    ) -> Vec<u8> {
+        use mitcad_model::file::conversation;
+        let Ok(text) = std::str::from_utf8(&data) else {
+            return data;
+        };
+        if !conversation::has_conversation(text) {
+            return data;
+        }
+        let Some(clean) = conversation::without_conversation(text) else {
+            prepared.warnings.push(format!(
+                "{path} has a saved chat conversation that could not be taken out of the file, \
+                 so this version cannot be sent to a remote repository"
+            ));
+            return data;
+        };
+        let clean = clean.into_bytes();
+        let in_folder = !prepared.from_memory.iter().any(|p| p == path);
+        if in_folder {
+            match mitcad_model::file::write_atomically(full, &clean) {
+                Ok(()) => prepared.warnings.push(format!(
+                    "{path} had a chat conversation saved in it: the version and the project's \
+                     file leave it out"
+                )),
+                Err(e) => {
+                    prepared.from_memory.push(path.to_owned());
+                    prepared.warnings.push(format!(
+                        "{path} has a chat conversation saved in it: the version leaves it out, \
+                         but the project's file could not be written without it ({e})"
+                    ));
+                }
+            }
+        }
+        clean
     }
 
     /// Adds the B-rep files the version's design files refer to that its

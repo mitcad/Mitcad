@@ -68,7 +68,7 @@ run_layout() {
   # After the restart (mitcad#3290): Compact view's tooltip and the cube's
   # corner with it on, as the layout has them.
   if [ "$1" = floating ]; then
-    export MITCAD_TEST_COMPACT_TIP='Moves Command Search left and the orientation cube up beside the tabs when the tab row has room'
+    export MITCAD_TEST_COMPACT_TIP='Moves Command Search left and the cube up by the tabs, with room and the cube at the upper right'
     export MITCAD_TEST_COMPACT_CORNER=nested
   else
     export MITCAD_TEST_COMPACT_TIP='Only the Floating layout moves Command Search and the orientation cube; this layout keeps them'

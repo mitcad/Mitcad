@@ -928,9 +928,30 @@ ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body,
         return detail::move_feature_faces(body, chosen, exact, feature);
       } catch (const detail::NotAFeature&) {
       }
+      // (The stretched feature's reason, where it gives one, is said where
+      // the regions below cannot move either.)
       try {
         return stretched_feature(body, chosen, exact, feature);
       } catch (const detail::NotAFeature&) {
+      } catch (const Cancelled&) {
+        throw;
+      } catch (const std::bad_alloc&) {
+        throw;
+      } catch (const std::exception&) {
+        failure = std::current_exception();
+      }
+      // Where the faces neither bound a feature nor stretch one, the
+      // regions they enclose with the faces around them move with them
+      // (mitcad#3469): a hole's wall and chamfer moved away from a flat
+      // that cut into the hole leave the wall a whole round and the flat a
+      // small face below it.
+      try {
+        return detail::move_through_region(body, chosen, {exact, 0.0}, feature);
+      } catch (const Cancelled&) {
+        throw;
+      } catch (const std::bad_alloc&) {
+        throw;
+      } catch (const std::exception&) {
         std::rethrow_exception(failure);
       }
     }

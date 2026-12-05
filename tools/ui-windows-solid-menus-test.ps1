@@ -57,7 +57,7 @@ $assemble = ('New Component | Replace Component...' +
   ' | - | Drive Joint | Motion Link | Contact Set | - | Let It Hang | - | Animate Joint | Motion Study... | Explode...').Replace('...', $e)
 # The menus by TAB/GROUP, the tabs in their order.
 $menus = [ordered]@{
-  'SOLID/MODIFY' = 'Press Pull | Fillet | Chamfer | Shell | Draft' +
+  'SOLID/MODIFY' = 'Press Pull | Fillet | Chamfer | Router Edge | Shell | Draft' +
     ' | - | Offset Face | Move Face | Replace Face | Fill Cavity | Split Face | Delete Face' +
     ' | - | Combine | Split Body | Panelize | Scale | Convert Mesh' +
     ' | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface' +

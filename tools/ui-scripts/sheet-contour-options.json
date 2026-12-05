@@ -1,0 +1,11 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Contour Flange's options without an edge (mitcad#3317, mitcad#3430; tools/ui-sheet-contour-options-test.sh): sheet rules F1 (t = 2, r = 3, K = 0.3, front reference) and Sketch1 F2 on XY with the open two-line section c1 from (0, 0) to (40, 0) and c4 from there to (40, 30), as cli.sheet_contour_options has them: per mm of width Side 1 is 128 + 4 pi mm2, Center 124 + 4 pi, Side 2 120 + 4 pi, and Side 1 with its own bend radius 5 is 120 + 6 pi."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.3},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_line","sketch":"F2","start":[0,0],"end":[40,0]},
+  {"cmd":"sketch.add_line","sketch":"F2","start":"p3","end":[40,30]},
+  {"comment":"The Home view (mitcad#3430): from above, the section's middle (20, 15) in the view's middle and 110 mm of the model in the view's height, so that both lines lie well clear of the floating panel and the cards along the view's edges (a fit put them at the view's edges, under them)."},
+  {"cmd":"add_named_view","name":"Home","eye":[20,15,200],"target":[20,15,0],"up":[0,1,0],"height":110},
+  {"expect":{"bodies":0}}
+]

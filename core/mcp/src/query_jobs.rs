@@ -36,6 +36,9 @@ pub const JOB_QUERIES: &[&str] = &[
     "thickness_analysis",
     // Check Geometry: the checker and every pair of faces (mitcad#3113).
     "check_geometry",
+    // Terrain Volume: every point of a survey scan read from disk
+    // (mitcad#3363).
+    "terrain_volume",
 ];
 
 /// The name of a query that runs as a model job, None for one read inline

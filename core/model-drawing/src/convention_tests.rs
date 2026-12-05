@@ -1706,3 +1706,266 @@ fn a_run_of_short_pieces_stays_whole() {
     // At 1:2 the run is 0.75 mm on the sheet, longer than the pen too.
     assert_eq!(simplified(&edges, 0.5), edges);
 }
+
+// --- A frame's rounded tubes in an oblique view (mitcad#3344) ---------------
+
+/// A tube 1000 long with rounded corners seen from an angle, as the
+/// projection gives it: its axis along x, its end faces diamonds of
+/// half-diagonal `S` (a 50 mm tube), the corner facing the eye at
+/// (S, 0) rounded by an arc of radius 4 at each end, the tube's outlines
+/// along its upper and lower corners, and the rounded corner's two
+/// tangent edges along the tube from one end's arc to the other's.
+/// `pieces`: each tangent edge in two pieces, a short one at the near end
+/// and the rest, as the quick path can fit it.
+fn oblique_tube(pieces: bool) -> Vec<ViewEdge> {
+    const S: f64 = 50.0 * FRAC_1_SQRT_2;
+    const L: f64 = 1000.0;
+    let r = 4.0;
+    let q = r * FRAC_1_SQRT_2;
+    let at = |p: P2, dx: f64| [p[0] + dx, p[1]];
+    let mut edges = Vec::new();
+    for dx in [0.0, L] {
+        let center = [S - r * std::f64::consts::SQRT_2 + dx, 0.0];
+        edges.push(line([dx, S], [S - q + dx, q]));
+        edges.push(arc(
+            center,
+            r,
+            -std::f64::consts::FRAC_PI_4,
+            std::f64::consts::FRAC_PI_4,
+        ));
+        edges.push(line([S - q + dx, -q], [dx, -S]));
+    }
+    edges.push(line([0.0, -S], [-S, 0.0]));
+    edges.push(line([-S, 0.0], [0.0, S]));
+    edges.push(kind_line(ViewEdgeKind::Outline, true, [0.0, S], [L, S]));
+    edges.push(kind_line(ViewEdgeKind::Outline, true, [0.0, -S], [L, -S]));
+    for start in [[S - q, q], [S - q, -q]] {
+        if pieces {
+            edges.push(kind_line(ViewEdgeKind::Smooth, true, start, at(start, 5.0)));
+            edges.push(kind_line(
+                ViewEdgeKind::Smooth,
+                true,
+                at(start, 5.0),
+                at(start, L),
+            ));
+        } else {
+            edges.push(kind_line(ViewEdgeKind::Smooth, true, start, at(start, L)));
+        }
+    }
+    edges
+}
+
+#[test]
+fn a_tubes_rounded_corner_seen_from_an_angle_keeps_a_tangent_line() {
+    const S: f64 = 50.0 * FRAC_1_SQRT_2;
+    // At 1:20 the arcs (4 in the view, 0.2 mm on the sheet) are sharp
+    // corners, and the tangent edges, 5.7 apart (0.28 mm on the sheet),
+    // are drawn once: one thin line along the whole tube, where before
+    // both went with the arcs they end at. It runs from the corner at one
+    // end to the corner at the other (mitcad#3454), where before it
+    // started where the arcs ended, 2.8 off the corners (0.14 mm on the
+    // sheet), its pieces too.
+    for pieces in [false, true] {
+        let drawn = simplified(&oblique_tube(pieces), 0.05);
+        assert!(
+            drawn
+                .iter()
+                .all(|e| !matches!(e.curve, ViewCurve::Arc { .. })),
+            "{drawn:?}"
+        );
+        assert!(has_line(&drawn, [0.0, S], [S, 0.0]), "{drawn:?}");
+        assert!(has_line(&drawn, [S, 0.0], [0.0, -S]), "{drawn:?}");
+        assert!(
+            has_line(&drawn, [1000.0, S], [1000.0 + S, 0.0]),
+            "{drawn:?}"
+        );
+        let smooth: Vec<(P2, P2)> = drawn
+            .iter()
+            .filter(|e| e.kind == ViewEdgeKind::Smooth)
+            .filter_map(|e| match e.curve {
+                ViewCurve::Line(a, b) => Some((a, b)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(smooth.len(), if pieces { 2 } else { 1 }, "{drawn:?}");
+        // One line from corner to corner, all its pieces on it.
+        assert!(
+            smooth
+                .iter()
+                .all(|(a, b)| same(a[1], 0.0) && same(b[1], 0.0)),
+            "{smooth:?}"
+        );
+        let along: f64 = smooth.iter().map(|(a, b)| (b[0] - a[0]).abs()).sum();
+        assert!(same(along, 1000.0), "{smooth:?}");
+        let xs: Vec<f64> = smooth.iter().flat_map(|(a, b)| [a[0], b[0]]).collect();
+        assert!(
+            same(xs.iter().copied().fold(f64::INFINITY, f64::min), S),
+            "{smooth:?}"
+        );
+        assert!(
+            same(
+                xs.iter().copied().fold(f64::NEG_INFINITY, f64::max),
+                1000.0 + S
+            ),
+            "{smooth:?}"
+        );
+        if !pieces {
+            assert!(has_line(&drawn, [S, 0.0], [1000.0 + S, 0.0]), "{drawn:?}");
+        }
+        assert!(drawn.iter().all(|e| e.visible), "{drawn:?}");
+    }
+    // At 1:2 the arcs and both tangent edges are drawn as they are.
+    for pieces in [false, true] {
+        let edges = oblique_tube(pieces);
+        assert_eq!(simplified(&edges, 0.5), edges);
+    }
+}
+
+#[test]
+fn a_tubes_tangent_edges_beside_its_outline_follow_the_scale() {
+    // The same tube from the front: its outlines at y 0 and 50, the
+    // tangent edges of its rounded corners (R6) at y 6 and 44 along the
+    // whole tube. At 1:20 they lie 0.3 mm from the outline on the sheet
+    // all along and are left out; at 1:5 (1.2 mm) they are drawn.
+    let edges = vec![
+        kind_line(ViewEdgeKind::Outline, true, [0.0, 0.0], [1000.0, 0.0]),
+        kind_line(ViewEdgeKind::Outline, true, [0.0, 50.0], [1000.0, 50.0]),
+        line([0.0, 0.0], [0.0, 50.0]),
+        line([1000.0, 0.0], [1000.0, 50.0]),
+        kind_line(ViewEdgeKind::Smooth, true, [0.0, 6.0], [1000.0, 6.0]),
+        kind_line(ViewEdgeKind::Smooth, true, [0.0, 44.0], [1000.0, 44.0]),
+    ];
+    assert_eq!(simplified(&edges, 0.05), edges[..4].to_vec());
+    assert_eq!(simplified(&edges, 0.2), edges);
+}
+
+#[test]
+fn close_tangent_edges_not_from_a_sharp_corner_both_stay() {
+    // A fillet's two tangent edges where it runs out to a point, in an
+    // isometric view at 1:2 (as cli.drawing_tube_sheet_reported's Y tube):
+    // a short one within the pen of a longer one all along, neither ending
+    // at a detail drawn as a sharp corner. Both are drawn, as before
+    // mitcad#3344.
+    let edges = vec![
+        kind_line(ViewEdgeKind::Outline, true, [0.0, -20.0], [40.0, -20.0]),
+        kind_line(ViewEdgeKind::Smooth, true, [0.0, 0.0], [30.0, 0.0]),
+        kind_line(ViewEdgeKind::Smooth, true, [24.0, 1.0], [30.0, 0.2]),
+    ];
+    assert_eq!(simplified(&edges, 0.5), edges);
+    // The tube's tangent edges with one end hidden behind another body
+    // (no arc there) still go as one line from the end with the sharp
+    // corner: the end at x 0 only.
+    let tube: Vec<ViewEdge> = oblique_tube(false)
+        .into_iter()
+        .filter(|e| {
+            ends_of(&e.curve).is_none_or(|[a, b]| a[0] < 500.0 || b[0] < 500.0)
+                || e.kind == ViewEdgeKind::Outline
+        })
+        .collect();
+    let drawn = simplified(&tube, 0.05);
+    let smooth = drawn
+        .iter()
+        .filter(|e| e.kind == ViewEdgeKind::Smooth)
+        .count();
+    assert_eq!(smooth, 1, "{drawn:?}");
+}
+
+// --- A kept tangent line reaches the drawn corner (mitcad#3454) -------------
+
+/// The drawn tangent edges' lines and polylines, as point lists.
+fn smooth_paths(edges: &[ViewEdge]) -> Vec<Vec<P2>> {
+    edges
+        .iter()
+        .filter(|e| e.kind == ViewEdgeKind::Smooth)
+        .map(|e| points_of(&e.curve))
+        .collect()
+}
+
+#[test]
+fn a_kept_tangent_line_runs_from_the_corner_to_its_other_end() {
+    // The tube with its far end hidden behind another body (no arc there):
+    // the line kept starts at the near end's drawn corner (S, 0) and still
+    // ends where it did at the far end, straight between them.
+    const S: f64 = 50.0 * FRAC_1_SQRT_2;
+    let q = 4.0 * FRAC_1_SQRT_2;
+    let tube: Vec<ViewEdge> = oblique_tube(false)
+        .into_iter()
+        .filter(|e| {
+            ends_of(&e.curve).is_none_or(|[a, b]| a[0] < 500.0 || b[0] < 500.0)
+                || e.kind == ViewEdgeKind::Outline
+        })
+        .collect();
+    let drawn = simplified(&tube, 0.05);
+    let smooth = lines(
+        &drawn
+            .iter()
+            .filter(|e| e.kind == ViewEdgeKind::Smooth)
+            .cloned()
+            .collect::<Vec<_>>(),
+    );
+    assert_eq!(smooth.len(), 1, "{drawn:?}");
+    let (a, b) = smooth[0];
+    let (start, end) = if a[0] < b[0] { (a, b) } else { (b, a) };
+    assert!(near(start, [S, 0.0]), "{smooth:?}");
+    assert!(same(end[0], S - q + 1000.0), "{smooth:?}");
+    assert!(same(end[1].abs(), q), "{smooth:?}");
+    // The far end at its arc again (seen, not reaching the near end's
+    // corner): the line from corner to corner.
+    let drawn = simplified(&oblique_tube(false), 0.05);
+    assert!(has_line(&drawn, [S, 0.0], [1000.0 + S, 0.0]), "{drawn:?}");
+}
+
+#[test]
+fn a_kept_tangent_polyline_moves_onto_the_corners_and_stays_straight() {
+    // The tube's tangent edges as the triangulated projection gives them,
+    // each a polyline of five points along the tube: the one kept at 1:20
+    // lies on the line through both drawn corners, its points in their
+    // order along it.
+    const S: f64 = 50.0 * FRAC_1_SQRT_2;
+    let tube: Vec<ViewEdge> = oblique_tube(false)
+        .into_iter()
+        .map(|e| match (e.kind, e.curve.clone()) {
+            (ViewEdgeKind::Smooth, ViewCurve::Line(a, b)) => polyline(
+                ViewEdgeKind::Smooth,
+                (0..=4)
+                    .map(|k| vec2::lerp(a, b, f64::from(k) / 4.0))
+                    .collect(),
+            ),
+            _ => e,
+        })
+        .collect();
+    let drawn = simplified(&tube, 0.05);
+    let paths = smooth_paths(&drawn);
+    assert_eq!(paths.len(), 1, "{drawn:?}");
+    let path = &paths[0];
+    assert_eq!(path.len(), 5, "{path:?}");
+    assert!(path.iter().all(|p| same(p[1], 0.0)), "{path:?}");
+    let (first, last) = (path[0][0].min(path[4][0]), path[0][0].max(path[4][0]));
+    assert!(same(first, S) && same(last, 1000.0 + S), "{path:?}");
+    assert!(
+        path.windows(2)
+            .all(|w| (w[1][0] - w[0][0]).abs() > 249.0 && (w[1][0] - w[0][0]).abs() < 251.0),
+        "{path:?}"
+    );
+}
+
+#[test]
+fn tangent_lines_not_from_a_sharp_corner_keep_their_ends() {
+    // At 1:5 the tube's arcs (0.8 mm on the sheet) are drawn: its tangent
+    // edges both stay, each from the end of an arc, as before.
+    let edges = oblique_tube(false);
+    assert_eq!(simplified(&edges, 0.2), edges);
+    // A hidden tangent edge running on from a seen rounding drawn as a
+    // sharp corner is not moved onto it: only a tangent edge of the
+    // rounding's own visibility is.
+    const S: f64 = 50.0 * FRAC_1_SQRT_2;
+    let q = 4.0 * FRAC_1_SQRT_2;
+    let mut edges: Vec<ViewEdge> = oblique_tube(false)
+        .into_iter()
+        .filter(|e| e.kind != ViewEdgeKind::Smooth)
+        .collect();
+    let behind = kind_line(ViewEdgeKind::Smooth, false, [S - q, q], [S - q + 1000.0, q]);
+    edges.push(behind.clone());
+    let drawn = simplified(&edges, 0.05);
+    assert!(drawn.contains(&behind), "{drawn:?}");
+}

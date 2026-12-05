@@ -1,0 +1,298 @@
+# SPDX-License-Identifier: MIT
+# A sketch's origin chosen on its plane through the real UI (mitcad#3445,
+# follow-up of mitcad#3204) on sketch-origin-picks.json: Body1 (F1.b0), a
+# block whose top face F1:top lies away from the design's origin (its
+# center at (30, 35, 10)), and a hole (F2) through it whose circular edge
+# on the top face has its center at (44, 26, 10). Seen from the top: the
+# top face, its corners and the hole's rim in front, the origin planes
+# behind the face or edge-on. The face's outline is not projected into the
+# new sketches (Preferences › Sketch), so that an empty sketch on the face
+# leaves the face to be picked.
+#   1. Create Sketch with the top face and its corner (50, 20, 10)
+#      selected: Sketch1 (F3) on the face, its origin at the corner.
+#   2. Create Sketch with the top face and the hole's rim selected:
+#      Sketch2 (F4) on the face, its origin at the rim's center.
+#      Sketch1 and Sketch2 each get a small circle before they are
+#      finished: Finish Sketch takes an empty sketch back.
+#   3. Create Sketch at Face Center from the top face's context menu:
+#      Sketch3 (F5) on the face, its origin at the face's center. A circle
+#      at (6, 4) mirrored about the sketch's y axis lies at (-6, 4); its
+#      Circular Pattern turns about the sketch's origin by default: the
+#      copies' centers at (-6.464, 3.196) and (0.464, -7.196), all in
+#      the sketch's coordinates, whose origin the model puts at the face's
+#      center.
+#   4. Redefine Sketch Plane on Sketch1 (from its Browser row): Face
+#      Center on, the preview puts the sketch's origin at the face's
+#      center; off again, back at the corner. Origin's row activated, the
+#      hole's rim picked: the pick goes to Origin, Plane stays empty (the
+#      same plane), and the preview puts the origin at the rim's center;
+#      then the corner (10, 50, 10) picked: the preview puts it there, and
+#      OK keeps it.
+# The circles' clicks lie near the face's center, where the view's fit
+# puts the face's middle: on the build VM's 1024 x 768 screen the Sketch
+# Palette covers the view's right part, and a click at the corner's side of
+# the face reached the palette's rows instead (0.82.0-rc2 on Windows).
+# Run by tools/ui-sketch-origin-picks-test.sh (Linux) and
+# tools/ui-windows-sketch-origin-picks-test.ps1 (Windows), in the Floating
+# and the Docked layout.
+set-setting sketch/projectFaceOnCreate false
+wait-idle
+command view.top
+command view.fit
+wait-idle
+
+# 1. The top face and its corner of side0 and side1: Sketch1 at the corner.
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/F1:top at ' 20
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$'
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at ' ctrl
+wait-log '^Selected: 1 face, 1 vertex \[face F1:top of F1[.]b0; vertex V[{][^ ]*F1:side1[^ ]* of F1[.]b0\]$'
+expect-selection 2 0
+mark
+command sketch.create
+wait-log '^Create Sketch origin [{]"body":"F1[.]b0","vertex":"V[{][^ ]*F1:side0' 20
+wait-log '^Sketch started on [{]"body":"F1[.]b0","face":"F1:top"[}], origin ' 20
+expect-log '^Sketch Sketch1: [0-9]+ DOF$'
+expect-no-log '^Create Sketch: select a plane'
+capture ox '^Sketch started on .*, origin \(([^,]+), '
+capture oy '^Sketch started on .*, origin \([^,]+, ([^,]+), '
+capture oz '^Sketch started on .*, origin \([^,]+, [^,]+, ([^)]+)\)$'
+expect-near ${ox} 50
+expect-near ${oy} 20
+expect-near ${oz} 10
+capture-model-number fx '{"query":"sketch","uid":"F3"}' frame.origin.0
+capture-model-number fy '{"query":"sketch","uid":"F3"}' frame.origin.1
+expect-near ${fx} 50
+expect-near ${fy} 20
+wait-idle
+# A circle, so that finishing keeps the sketch (an empty one is taken
+# back): at (-22, 13), at (28, 33, 10) in the design, on the face.
+mark
+command sketch.circle
+sketch-click -22 13
+sketch-click -22 15
+wait-log '^Added circle, diameter 4 mm at [(]-22, 13[)]' 20
+key Escape
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+# Sketch1 hidden: a sketch on the face offers the face's whole region as a
+# profile, which a click in the view picks before the face.
+model-command '{"cmd":"set_feature_visible","uid":"F3","visible":false}'
+expect-feature-shown Sketch1 no
+wait-idle
+
+# 2. The top face and the hole's rim: Sketch2 at the rim's center.
+command view.top
+command view.fit
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/F1:top at ' 20
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$'
+mark
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:top[|}])(?=[^ ]*F2:side0[|}])[^ ]*[}] at ' ctrl
+wait-log '^Selected: 1 face, 1 edge \[face F1:top of F1[.]b0; edge E[{][^ ]*F2:side0[^ ]* of F1[.]b0\]$'
+expect-selection 2 0
+mark
+command sketch.create
+wait-log '^Create Sketch origin [{]"body":"F1[.]b0","edge":"E[{]' 20
+wait-log '^Sketch started on [{]"body":"F1[.]b0","face":"F1:top"[}], origin ' 20
+expect-log '^Sketch Sketch2: [0-9]+ DOF$'
+expect-no-log '^Create Sketch: select a plane'
+capture ox '^Sketch started on .*, origin \(([^,]+), '
+capture oy '^Sketch started on .*, origin \([^,]+, ([^,]+), '
+capture oz '^Sketch started on .*, origin \([^,]+, [^,]+, ([^)]+)\)$'
+expect-near ${ox} 44
+expect-near ${oy} 26
+expect-near ${oz} 10
+capture-model-number fx '{"query":"sketch","uid":"F4"}' frame.origin.0
+capture-model-number fy '{"query":"sketch","uid":"F4"}' frame.origin.1
+expect-near ${fx} 44
+expect-near ${fy} 26
+wait-idle
+# A circle, so that finishing keeps the sketch: at (-14, 6), at (30, 32, 10)
+# in the design, on the face.
+mark
+command sketch.circle
+sketch-click -14 6
+sketch-click -14 8
+wait-log '^Added circle, diameter 4 mm at [(]-14, 6[)]' 20
+key Escape
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+# Sketch2 hidden too, for the same reason.
+model-command '{"cmd":"set_feature_visible","uid":"F4","visible":false}'
+expect-feature-shown Sketch2 no
+wait-idle
+
+# 3. Create Sketch at Face Center from the face's context menu: Sketch3 at
+# the face's center; Mirror and Circular Pattern about its origin.
+command view.top
+command view.fit
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/F1:top at ' 20
+click-pick 'face F1[.]b0/F1:top at '
+wait-log '^Selected: 1 face \[face F1:top of F1[.]b0\]$'
+mark
+click-pick 'face F1[.]b0/F1:top at ' right
+wait-log '^Context menu: .*Create Sketch at Face Center'
+popup 'Create Sketch at Face Center'
+wait-log '^Create Sketch origin face_center$' 20
+wait-log '^Sketch started on [{]"body":"F1[.]b0","face":"F1:top"[}], origin ' 20
+expect-log '^Sketch Sketch3: [0-9]+ DOF$'
+capture ox '^Sketch started on .*, origin \(([^,]+), '
+capture oy '^Sketch started on .*, origin \([^,]+, ([^,]+), '
+capture oz '^Sketch started on .*, origin \([^,]+, [^,]+, ([^)]+)\)$'
+expect-near ${ox} 30
+expect-near ${oy} 35
+expect-near ${oz} 10
+capture-model-number fx '{"query":"sketch","uid":"F5"}' frame.origin.0
+capture-model-number fy '{"query":"sketch","uid":"F5"}' frame.origin.1
+expect-near ${fx} 30
+expect-near ${fy} 35
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-origin-face-center.png'
+
+# A circle of diameter 4 at (6, 4).
+mark
+command sketch.circle
+sketch-click 6 4
+sketch-click 6 6
+wait-log '^Added circle, diameter 4 mm at [(]6, 4[)]' 20
+key Escape
+wait-idle
+
+# Mirror about the sketch's y axis: the copy at (-6, 4).
+mark
+sketch-click 6 6
+expect-selection 1 0
+mark
+command sketch.mirror
+wait-log '^Command Mirror started' 10
+wait-idle
+sketch-click 0 9
+wait-log '^Sketch axis picked for the command: y_axis [(]y axis[)]'
+wait-log '^Preview Mirror: ok'
+wait-idle
+mark
+key Return
+wait-log '^Mirrored 1 object[(]s[)] about the y axis'
+wait-idle
+mark
+sketch-click -6 6
+wait-log '^Selected: 1 sketch curve '
+expect-selection 1 0
+wait-idle
+
+# Circular Pattern of the original circle, no Center picked: about the
+# sketch's origin.
+mark
+sketch-click 6 6
+wait-log '^Selected: 1 sketch curve '
+expect-selection 1 0
+mark
+command sketch.circular_pattern
+wait-log '^Command Circular Pattern started' 10
+wait-log '^Preview Circular Pattern: ok'
+wait-log '^Preview Circular Pattern copies: '
+expect-input-text quantity '^3$'
+expect-log '^Preview Circular Pattern copies: .*[(]-6[.]464, 3[.]196[)]'
+expect-log '^Preview Circular Pattern copies: .*[(]0[.]464, -7[.]196[)]'
+wait-idle
+mark
+key Return
+wait-log '^Circular pattern of 1 object[(]s[)], 3 in all'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/sketch-origin-mirror-pattern.png'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. Redefine Sketch Plane on Sketch1: Face Center on and off, then an
+# Origin picked on the face the sketch lies on.
+command view.top
+command view.fit
+wait-idle
+mark
+context-menu-logged '^Browser Root/Sketches/Sketch1 at ' 'Redefine Sketch Plane'
+wait-log '^Command Redefine Sketch Plane started' 10
+wait-log '^Redefine Sketch Plane Sketch: 1 sketch \[sketch F3\]'
+wait-log '^Panel Redefine Sketch Plane input face_center at '
+wait-log '^Panel Redefine Sketch Plane input origin at '
+wait-idle
+
+# Face Center on: the preview's origin at the face's center.
+mark
+click-logged '^Panel Redefine Sketch Plane input face_center at '
+wait-log '^Preview Redefine Sketch Plane: ok'
+wait-idle
+capture-model-number fx '{"query":"sketch","uid":"F3"}' frame.origin.0
+capture-model-number fy '{"query":"sketch","uid":"F3"}' frame.origin.1
+capture-model-number fz '{"query":"sketch","uid":"F3"}' frame.origin.2
+expect-near ${fx} 30
+expect-near ${fy} 35
+expect-near ${fz} 10
+
+# Face Center off: back at the corner the sketch was made at.
+mark
+click-logged '^Panel Redefine Sketch Plane input face_center at '
+wait-log '^Preview Redefine Sketch Plane: ok'
+wait-idle
+capture-model-number fx '{"query":"sketch","uid":"F3"}' frame.origin.0
+capture-model-number fy '{"query":"sketch","uid":"F3"}' frame.origin.1
+expect-near ${fx} 50
+expect-near ${fy} 20
+
+# Origin's row, then the hole's rim: the pick goes to Origin, not Plane.
+mark
+click-logged '^Panel Redefine Sketch Plane input origin at '
+wait-log '^Pick edge F1[.]b0/E[{]' 20
+click-pick 'edge F1[.]b0/E[{](?=[^ ]*F1:top[|}])(?=[^ ]*F2:side0[|}])[^ ]*[}] at '
+wait-log '^Redefine Sketch Plane Origin: 1 edge \[edge E[{][^ ]*F2:side0'
+wait-log '^Preview Redefine Sketch Plane: ok'
+expect-no-log '^Redefine Sketch Plane Plane: '
+wait-idle
+capture-model-number fx '{"query":"sketch","uid":"F3"}' frame.origin.0
+capture-model-number fy '{"query":"sketch","uid":"F3"}' frame.origin.1
+capture-model-number fz '{"query":"sketch","uid":"F3"}' frame.origin.2
+expect-near ${fx} 44
+expect-near ${fy} 26
+expect-near ${fz} 10
+screenshot '${MITCAD_TEST_WORK}/sketch-origin-redefine-rim.png'
+
+# The corner of side2 and side3 in its place; OK keeps it.
+mark
+click-pick 'vertex F1[.]b0/V[{](?=[^ ]*F1:side2[|}])(?=[^ ]*F1:side3[|}])(?=[^ ]*F1:top[|}])[^ ]*[}] at '
+wait-log '^Redefine Sketch Plane Origin: 1 vertex \[vertex V[{][^ ]*F1:side2'
+wait-log '^Preview Redefine Sketch Plane: ok'
+expect-no-log '^Redefine Sketch Plane Plane: '
+wait-idle
+capture-model-number fx '{"query":"sketch","uid":"F3"}' frame.origin.0
+capture-model-number fy '{"query":"sketch","uid":"F3"}' frame.origin.1
+expect-near ${fx} 10
+expect-near ${fy} 50
+mark
+key Return
+wait-log '^Redefined the plane of Sketch1: the same plane, .*, origin at vertex V[{][^ ]*F1:side2[^ ]* of F1[.]b0; frame origin ' 20
+wait-idle
+capture-model-number fx '{"query":"sketch","uid":"F3"}' frame.origin.0
+capture-model-number fy '{"query":"sketch","uid":"F3"}' frame.origin.1
+capture-model-number fz '{"query":"sketch","uid":"F3"}' frame.origin.2
+expect-near ${fx} 10
+expect-near ${fy} 50
+expect-near ${fz} 10
+expect-model-text '{"query":"feature","uid":"F3"}' def.origin.vertex 'F1:side2'
+expect-never 'OCCT view event failed|Recompute failed'

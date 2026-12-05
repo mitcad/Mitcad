@@ -6732,7 +6732,11 @@ both, 47 skipped. On the chain with 3056 under it the case and the 3056
 cases give the same results.
 MitCad: cli.fillet_rim_beside_sphere_and_torus_seam (the sphere's loop
 and the torus' notch's edge and loop with MitCad's sphere, torus, box cut,
-cylinder cut and Fillet: ok, with the volumes taken from the lab's bodies).
+cylinder cut and Fillet: ok, with the volumes taken from the lab's bodies)
+and cli.chamfer_rim_beside_sphere_seam (the sphere of 50's loop chamfered
+4 across and 2 down, the notch 1e-5 clear of the seam: ok, taking the
+lab's 412.257, as with the notch away; the stress corpus' sphere-cap
+chamfers that mitcad#3305 traced to the corner beside the seam).
 
 ## 3305
 
@@ -6836,3 +6840,117 @@ MitCad: cli.closing_point_draft_seam (the plate rebuilt from its sketch's
 points, the notch 0.0001 and 0.00001 mm clear of the closing point and A's
 notch on the plate hollowed, each side drafted 3 degrees: status ok, one
 body of five faces on the plate, the volumes with the notch kept).
+
+## 3296
+
+[3296-hlr-polygonal-segments-of-a-triangulation-past-the-estimate.patch](../opencascade/3296-hlr-polygonal-segments-of-a-triangulation-past-the-estimate.patch)
+
+Test: geometry/tests/port/p3296-polygonal-segments-past-the-estimate.cpp
+(ctest geometry.port.3296), OCCT alone: an HLRAlgo_PolyInternalData of a
+fan of 4000 triangles that share only its centre node, each with two
+corners of its own (8001 nodes, 10002 segments set aside), linked by
+UpdateLinks: all 12000 sides linked as segments of their own, the segment
+array the caller holds grown to them, every node still a node whose first
+segment is one of them, each segment two corners of its one triangle.
+Without the patch the last 1998 segments are written past the array: the
+check of its size fails, or the run crashes on the nodes it overwrote.
+MitCad: cli.drawing_base_view_reported (the reported staircase's Base View
+in its own drawing and in one of its component: placed, with a scale, its
+Front view drawn; before, the placement was refused with "drawing view:
+SIGSEGV ..." on Linux).
+
+## 3427
+
+[3427-chfi3d-chamfer-guide-piece-of-a-notch-as-wide-as-its-radius.patch](../opencascade/3427-chfi3d-chamfer-guide-piece-of-a-notch-as-wide-as-its-radius.patch)
+
+Test: geometry/tests/port/p3427-cone-rim-and-round-notch-chamfered.cpp
+(ctest geometry.port.3427), OCCT alone: a cone frustum of 25 to 10 over
+50, a round notch (a cylinder of radius 1.2, 10 deep) centred on its top's
+rim 0.3 rad away from the cone's seam, the rim (two edges, split at the
+seam's vertex) and the notch's edge on the top chamfered 2 across the top
+and 1 down (BRepFilletAPI_MakeChamfer, SetTangentEdges as MitCad's). One
+valid solid taking the exact mitre's volume within 1e-6 of it (the whole
+cone's rim chamfered, then the notch and its countersink cone cut out by
+booleans: 57.8738).
+In the OCCT lab (case 3427-cone-rim-and-round-notch-chamfered, the cone
+built in DRAW with the notch 0.3 rad away from the seam and beside it):
+away from the seam the rim and the notch's edge chamfered 2 across and 1
+down give one valid solid of 50951.742249 with mitcadchamf and chamf,
+the exact mitre 50951.742244; without the patch both fail
+(Geom_BSplineCurve::Segment). Beside the seam it fails with and without
+the patch, and the notch's edge alone and the rim alone are the same both
+ways (case 3427-cylinder-rim-and-round-notch-chamfered: on a cylinder of
+radius 10 the same chamfer builds exactly with and without the patch,
+beside the seam too; case 3427-diagonal-chamfer-ending-against-a-chamfer,
+patch 1120's plate, and case 3427-block-edge-variable-rounding the same
+both ways). Of the lab's shared set (122 cases) only the cone case
+differs. OCCT's blend and chamfer groups against the chain without the
+patch (754 cases, on the first form, which built every guide wholly past
+an end in order, and again on the final form): nothing fixed, broken or
+changed; 670 the same, 37 failing in both, 47 skipped. That first form
+failed MitCad's
+test_chamfer_end_against_chamfer (patch 1120's diagonal with the two edges
+beyond it, through the facade) in the bundle check; the patch now takes
+only an end edge whose curve is periodic.
+
+## 3425
+
+[3425-chfi3d-variable-radius-past-a-reflex-vertex-at-its-end-radius.patch](../opencascade/3425-chfi3d-variable-radius-past-a-reflex-vertex-at-its-end-radius.patch)
+
+Test: geometry/tests/port/p3425-square-notch-variable-radius-past-its-walls.cpp
+(ctest geometry.port.3425), OCCT alone: a block of 4 by 3 by 2 with a
+square notch of 0.36 by 0.36, 1 deep, centred on the top's +y edge (side
+walls 0.18 long), the top's eight edges rounded (BRepFilletAPI_MakeFillet,
+each edge (0, R), (0.5, 2 R), (1, R)) with 0.18 to 0.36, 0.21 to 0.42 and
+0.25 to 0.5: each one valid solid of 18 faces, tolerances within 1e-4,
+taking the lab's volume within 1e-5 (0.24726032, 0.33537065, 0.4739053;
+volumes integrated to 1e-9, as the lab's case); a constant 0.21 takes the
+mitred rounding's volume within 1e-6 (14.36 R^2 (1 - pi/4) - 4 R^3 (5/3 -
+pi/2)); a box of 40 by 20 by 10 with three parallel edges rounded from end
+to end (1 to 3, 3 to 1.5, 2) keeps OCCT's law and the volume another
+application built with OCCT stores (7882.294333, within 1e-7).
+In the OCCT lab (case 3425-variable-square-notch): without the patch the
+block builds only with 0.21 to 0.21 and 0.21 to 0.3 (0.20562684 both
+ways: OCCT's law kept, its run past the walls' ends no lower than 0.13);
+every other law, the block of 2400 by 1600 by 1000 (notch 190, 110 to
+220), the block of 1000 by 200 by 1 (notch 0.48 and 0.6 deep, 0.28 to
+0.56) and the spline outline of 2 by 3 (notch 0.29, 0.17 to 0.34) fail;
+with it each is one valid solid. The block of 1000 by 200 by 1 with its
+notch 0.5 deep fails both ways (the walls' roundings, 0.56 at their
+middle, are deeper than the walls). The boxes of 40 and 50 take
+7882.294334 and 9852.867917 both ways. Of the lab's shared set (122
+cases) only that case differs. OCCT's blend and chamfer groups against the
+chain without the patch (754 cases): nothing fixed, broken or random; 669
+the same, 37 failing in both, 47 skipped, and blend/complex/E2 (a law of
+15, 20 and 5 on one edge, its run past an end below 2.5) OK both ways,
+its area 1.22197e+06 to 1.22201e+06 (OCCT's reference 1.22091e+06).
+(The first version of the patch, the law of the given radii alone on
+every prolonged spine, changed 80 cases of the variable radius groups by
+up to 0.8 %, and MitCad's import of another application's box with
+variable roundings came out 1.2e-4 off its stored volume.)
+MitCad: cli.fillet_square_notch_variable_past_its_walls (the block of 4 by
+3 by 2 with the notch of 0.36, its top's loop rounded with the variable set
+0.21 / 0.42 at the middle / 0.21: ok, taking 0.33537065 from 23.9352).
+
+## 2968
+
+[2968-brepoffset-branch-past-a-seam-added-only-where-new.patch](../opencascade/2968-brepoffset-branch-past-a-seam-added-only-where-new.patch)
+
+Test: geometry/tests/port/p2968-ruled-loft-in-a-ball-seam-across-a-crease.cpp
+(ctest geometry.port.2968), OCCT alone: a ruled loft from a 40 x 40 square
+at z 0 to the same square turned 45 degrees about z at z 100, cut by a
+ball of radius 55 centred at (0, 0, 50), faces on one surface merged (14
+faces), offset 1 inside with sharp joins (BRepOffset_MakeOffset, Skin,
+tolerance 1e-6), the ball's seam turned about z to 0, 10, 20 and -10
+degrees: each done, one valid shell of 14 faces, every face of the offset
+1 from the body (within 1e-4), the four volumes within 1e-5 of each other.
+Without the patch the turns 0 and 10 (the seam across the edge between a
+twisted face and the ball's patch at the top corner on +x) are not done.
+In the OCCT lab (case 2968-ruled-loft-in-a-ball-seam-across-a-crease): the
+same four turns, without the patch 0 and 10 not done, 20 and -10 126561.0
+mm3; with it all four 126561.0 mm3, valid. Of the lab's shared set (128
+cases) only that case differs. OCCT's offset group against the chain
+without the patch (2006 cases): nothing fixed, broken or random; 682 the
+same, 130 failing in both, 1193 skipped, and offset/shape_type_a/A1 (the
+complete intersection, arc join) OK both ways, its volume 0.0709518 before
+and 0.0709586 with the patch (OCCT's reference 0.0709583).

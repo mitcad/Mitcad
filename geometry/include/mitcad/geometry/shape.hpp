@@ -82,7 +82,10 @@ public:
 
   // Exact source-profile provenance for an edge of a newly made shape.
   // Separate from canonical two-face edge names: several names preserve
-  // an ambiguous history instead of guessing which source survived.
+  // an ambiguous history instead of guessing which source survived. A
+  // free curve (an edge that bounds no face) may carry its own name here
+  // instead (naming.hpp's make_curve_name, mitcad#3441), which gives it
+  // its canonical name; operations carry it as they carry the others.
   struct NamedOpenEdge {
     TopoDS_Shape edge;
     NameList names;
@@ -152,7 +155,8 @@ public:
   bool has_open_edge_names() const { return !m_openEdgeNames.empty(); }
   std::vector<NamedOpenEdge> named_open_edges() const;
   // Construction metadata of a fresh output only; never called on an
-  // operation's input. Unmapped edges remain without provenance.
+  // operation's input. Unmapped edges remain without provenance. The free
+  // curves among the edges are named after their own names (mitcad#3441).
   void set_open_edge_names(const std::vector<NamedOpenEdge>& names);
   // The faces at edge i, the one with the smaller primary name first (the
   // face a two-distance chamfer measures its first distance on); -1 when
@@ -405,8 +409,15 @@ private:
   bool take_derived(DerivedNames& derived);
   void derive_edge_names();
   void derive_vertex_names();
+  // The names of the free curves that carry a name of their own
+  // (naming.hpp's make_curve_name, mitcad#3441), from the open edge names.
+  void name_free_curves();
+  // The <curve> of edge i's own name when it is a free curve that has one;
+  // empty otherwise.
+  std::string free_curve(int i) const;
   bool edge_matches(int i, const std::string& a, const std::string& b) const;
-  // The edges between faces matching `a` and `b`, in index order.
+  // The edges between faces matching `a` and `b`, in index order; for a
+  // == b also the free curves whose own name matches it (mitcad#3441).
   std::vector<int> edges_between(const std::string& a, const std::string& b) const;
   bool vertex_matches(int i, const NameList& faces) const;
   std::vector<int> sorted_edges(std::vector<int> edges) const;

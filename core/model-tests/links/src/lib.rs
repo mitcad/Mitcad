@@ -89,3 +89,16 @@ mod board_stand_ins_3193_tests;
 // Reference Geometry: whole solids, faces and curves of bodies in several
 // components as one named body, exported with its curves (mitcad#3360).
 mod reference_collection_3360_tests;
+// What a Material pick on a component changes: its own bodies, a linked
+// design's source materials and overrides (mitcad#3365).
+mod material_targets_3365_tests;
+// Reference Geometry: its curves picked as a path and a Project source,
+// and a faces-only body alone in a component a STEP part of its own
+// (mitcad#3441).
+mod reference_curves_3441_tests;
+// Joint origins' directions through Replace Component, Update Link and a
+// link that comes back whole (mitcad#3388).
+mod origin_direction_3388_tests;
+// Reference Geometry: its curves' names kept through Detach from Source
+// (mitcad#3475).
+mod reference_curves_detached_3475_tests;

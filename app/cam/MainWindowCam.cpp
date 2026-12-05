@@ -19,7 +19,10 @@
 //   - the Browser's CAM rows' actions (DocumentHost: editCamSetup, …).
 //
 // Messages a person sees say what is wrong in words; the log lines carry
-// the names and numbers UI tests read.
+// the names and numbers UI tests read. A refusal about a place (an open
+// outline's lead or extension into the part, a turning undercut too deep:
+// the error's placed tail) paints that place in the view while the pointer
+// is over Generate's or Simulate's message (mitcad#3273, showPlacedStatus).
 #include "../MainWindow.hpp"
 #include "../framework/Json.hpp"
 
@@ -74,6 +77,7 @@
 #include "../framework/FitToScreen.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/NoticeLevel.hpp"
+#include "../framework/NoticePlaces.hpp"
 #include "../framework/UserText.hpp"
 #include "../print/PrintItemsHost.hpp"
 #include "CamMachinesDialog.hpp"
@@ -132,6 +136,13 @@
     QT_TRANSLATE_NOOP("Choice", "Z axis and X axis"),
     QT_TRANSLATE_NOOP("Choice", "Z axis and Y axis"),
     QT_TRANSLATE_NOOP("Choice", "X axis and Y axis"),
+    // A Pocket's Stock Contours: its Extension Method (GitHub #1109).
+    QT_TRANSLATE_NOOP("Choice", "Tangent"),
+    QT_TRANSLATE_NOOP("Choice", "Closest boundary"),
+    QT_TRANSLATE_NOOP("Choice", "Parallel"),
+    // Adaptive Clearing's Transition Type (GitHub #1110).
+    QT_TRANSLATE_NOOP("Choice", "Smooth"),
+    QT_TRANSLATE_NOOP("Choice", "Straight line"),
 };
 
 namespace mitcad {
@@ -1222,8 +1233,69 @@ QJsonObject operationFields(const CommandState& state, const QString& type, QStr
       adaptive.insert(QStringLiteral("max_engagement"), engagement);
       op.insert(QStringLiteral("kind"), adaptive);
     }
+    // Optimal Load: the width of cut the engagement is kept to
+    // (the model checks it against the tool and Maximum Engagement).
+    const QJsonValue load = value("optimal_load", ValueKind::Length, MainWindow::tr("Optimal Load"));
+    if (!load.isNull()) {
+      QJsonObject adaptive = op.value(QStringLiteral("kind")).toObject();
+      adaptive.insert(QStringLiteral("optimal_load"), load);
+      op.insert(QStringLiteral("kind"), adaptive);
+    }
+    // Minimum Cutting Radius: written only when set (left out,
+    // the tool goes fully into the corners as older designs cut).
+    const QJsonValue minRadius =
+        value("min_cutting_radius", ValueKind::Length, MainWindow::tr("Minimum Cutting Radius"));
+    if (!minRadius.isNull()) {
+      QJsonObject adaptive = op.value(QStringLiteral("kind")).toObject();
+      adaptive.insert(QStringLiteral("min_cutting_radius"), minRadius);
+      op.insert(QStringLiteral("kind"), adaptive);
+    }
+    // No-Engagement Feedrate: written only when set.
+    const QJsonValue quietFeed =
+        value("no_engagement_feed", ValueKind::Length, MainWindow::tr("No-Engagement Feedrate"));
+    if (!quietFeed.isNull()) {
+      QJsonObject adaptive = op.value(QStringLiteral("kind")).toObject();
+      adaptive.insert(QStringLiteral("no_engagement_feed"), quietFeed);
+      op.insert(QStringLiteral("kind"), adaptive);
+    }
+    // Lift Height: written only when set.
+    const QJsonValue lift = value("lift_height", ValueKind::Length, MainWindow::tr("Lift Height"));
+    if (!lift.isNull()) {
+      QJsonObject adaptive = op.value(QStringLiteral("kind")).toObject();
+      adaptive.insert(QStringLiteral("lift_height"), lift);
+      op.insert(QStringLiteral("kind"), adaptive);
+    }
+    // Transition Type: written only when Smooth (left out, the
+    // straight line older designs cut).
+    if (state.choice(QStringLiteral("transition_type")) == QStringLiteral("smooth")) {
+      QJsonObject adaptive = op.value(QStringLiteral("kind")).toObject();
+      adaptive.insert(QStringLiteral("transition_type"), QStringLiteral("smooth"));
+      op.insert(QStringLiteral("kind"), adaptive);
+    }
   }
-  optional("stock_to_leave", contour || clears(type) || surface, MainWindow::tr("Stock to Leave"));
+  // Radial (wall) and Axial (floor) Stock to Leave on the 2D
+  // operations; the 3-axis ones keep one Stock to Leave all round.
+  optional("stock_to_leave", contour || clears(type) || surface,
+           surface ? MainWindow::tr("Stock to Leave") : MainWindow::tr("Radial (wall) Stock to Leave"));
+  optional("axial_stock_to_leave", contour || clears(type), MainWindow::tr("Axial (floor) Stock to Leave"));
+  if (type == QStringLiteral("pocket") || type == QStringLiteral("adaptive")) {
+    const bool stockContours = state.checked(QStringLiteral("stock_contours"));
+    op.insert(QStringLiteral("stock_contours"), stockContours);
+    // Tangent, the default, is left out of the file.
+    const QString method = state.choice(QStringLiteral("extension_method"));
+    if (stockContours && !method.isEmpty() && method != QStringLiteral("tangent")) {
+      op.insert(QStringLiteral("extension_method"), method);
+    } else if (edit) {
+      op.insert(QStringLiteral("extension_method"), QJsonValue(QJsonValue::Null));
+    }
+    // Stock Offset, with Stock Contours: empty, none.
+    const QJsonValue offset = stockContours
+                                  ? value("stock_offset", ValueKind::Length, MainWindow::tr("Stock Offset"))
+                                  : QJsonValue(QJsonValue::Null);
+    if (!offset.isNull() || edit) {
+      op.insert(QStringLiteral("stock_offset"), offset);
+    }
+  }
   if (!drill && !raster) {
     op.insert(QStringLiteral("direction"), state.choice(QStringLiteral("direction")));
   }
@@ -1288,17 +1360,18 @@ QJsonObject operationFields(const CommandState& state, const QString& type, QStr
       op.insert(QStringLiteral("tangential_extension"), QJsonValue(QJsonValue::Null));
     }
   }
-  // A Contour's finishing (the Passes heading).
-  if (contour && state.checked(QStringLiteral("finishing"))) {
+  // A Contour's or a Pocket's finishing (the Passes heading).
+  const bool finishes = contour || type == QStringLiteral("pocket");
+  if (finishes && state.checked(QStringLiteral("finishing"))) {
     const QJsonValue count = value("finishing_count", ValueKind::Unitless, MainWindow::tr("Number of Finishing Passes"));
     op.insert(QStringLiteral("finishing_passes"),
-              QJsonObject{{QStringLiteral("count"), std::max(1, static_cast<int>(std::lround(count.toDouble(2))))},
+              QJsonObject{{QStringLiteral("count"), std::max(1, static_cast<int>(std::lround(count.toDouble(contour ? 2 : 1))))},
                           {QStringLiteral("stepover"),
                            value("finishing_stepover", ValueKind::Length, MainWindow::tr("Stepover"))}});
   } else if (edit) {
     op.insert(QStringLiteral("finishing_passes"), QJsonValue(QJsonValue::Null));
   }
-  if (contour) {
+  if (finishes) {
     const QJsonValue feed = value("finish_feedrate", ValueKind::Length, MainWindow::tr("Finish Feedrate"));
     const QJsonValue overlap = value("finishing_overlap", ValueKind::Length, MainWindow::tr("Finishing Overlap"));
     if (!feed.isNull() || edit) {
@@ -1308,6 +1381,29 @@ QJsonObject operationFields(const CommandState& state, const QString& type, QStr
       op.insert(QStringLiteral("finishing_overlap"), overlap);
     }
     op.insert(QStringLiteral("repeat_finishing_pass"), state.checked(QStringLiteral("repeat_finishing_pass")));
+  }
+  if (finishes) {
+    // Its depths (Finishing Stepdowns): none when 0 or empty.
+    const QJsonValue stepdowns = value("finishing_stepdowns", ValueKind::Unitless, MainWindow::tr("Finishing Stepdowns"));
+    const int stepdownCount = static_cast<int>(std::lround(stepdowns.toDouble(0)));
+    if (stepdownCount > 0) {
+      op.insert(QStringLiteral("finishing_stepdowns"),
+                QJsonObject{{QStringLiteral("count"), stepdownCount},
+                            {QStringLiteral("stepdown"),
+                             value("finishing_stepdown", ValueKind::Length, MainWindow::tr("Finishing Stepdown"))}});
+    } else if (edit) {
+      op.insert(QStringLiteral("finishing_stepdowns"), QJsonValue(QJsonValue::Null));
+    }
+    const bool finishing = state.checked(QStringLiteral("finishing"));
+    // A Contour's Order by Depth orders its finishing passes; a Pocket's
+    // its pockets, with or without them.
+    op.insert(QStringLiteral("order_by_depth"), (finishing || !contour) && state.checked(QStringLiteral("order_by_depth")));
+    if (contour) {
+      op.insert(QStringLiteral("finish_only_at_final_depth"),
+                finishing && state.checked(QStringLiteral("finish_only_at_final_depth")));
+    } else {
+      op.insert(QStringLiteral("order_by_step"), finishing && state.checked(QStringLiteral("order_by_step")));
+    }
   }
   // A Contour's ramp down the contour (mitcad#3017), in place of the
   // passes at set depths and of the entry (whose values stay as they
@@ -2593,7 +2689,7 @@ CommandDef MainWindow::camSetupCommand() {
           .withVisible([](const CommandState& state) {
             return !state.text(QStringLiteral("default_machine_notice")).isEmpty();
           }),
-      checkInput(kWorkZeroMachinePosition, tr("Set the work zero's machine position"))
+      checkInput(kWorkZeroMachinePosition, tr("Set the Work Zero's Machine Position"))
           .withTooltip(tr("Uses the work zero's machine coordinates to check travel and keep-out zones"))
           .withVisible(onMillingMachine),
       valueInput(kMachineX, tr("Machine X"), ValueKind::Length, QString())
@@ -2612,7 +2708,7 @@ CommandDef MainWindow::camSetupCommand() {
                   {{QStringLiteral("millimetres"), QStringLiteral("Millimeters")}, {QStringLiteral("inches"), QStringLiteral("Inches")}},
                   QStringLiteral("millimetres"))
           .withTooltip(tr("The units of the written program")),
-      checkInput(QStringLiteral("probe"), tr("Probe the work zero first"))
+      checkInput(QStringLiteral("probe"), tr("Probe the Work Zero First"))
           .withTooltip(tr("The program starts by probing the work zero on the stock"))
           .withVisible(probesWorkZero),
       // A lathe's own values (mitcad#1869).
@@ -2623,11 +2719,11 @@ CommandDef MainWindow::camSetupCommand() {
           .withVisible(onLathe),
       // The bodies spun about the spindle axis as the turned profile
       // (mitcad#2629): the material live tools mill afterwards is left.
-      checkInput(QStringLiteral("spun_target"), tr("Spun target"))
+      checkInput(QStringLiteral("spun_target"), tr("Spun Target"))
           .withTooltip(tr("Turns to the bodies spun about the axis, leaving features at any angle for milling"))
           .withVisible(onLathe),
       // The sub-spindle taking the part over (mitcad#2319).
-      checkInput(QStringLiteral("hand_over"), tr("Hand over to the sub-spindle"))
+      checkInput(QStringLiteral("hand_over"), tr("Hand Over to the Sub-Spindle"))
           .withTooltip(tr("The sub-spindle grips the part before it is parted off and turns its back"))
           .withVisible([](const CommandState& state) { return machineHasSub(state); }),
       // Manual G-code between the operations (mitcad#2506): blocks in their
@@ -2933,6 +3029,7 @@ bool MainWindow::acceptCamSetup(const CommandState& state) {
 CommandDef MainWindow::camOperationCommand(const QString& type) {
   const bool drill = type == QStringLiteral("drill");
   const bool contour = type == QStringLiteral("contour");
+  const bool pocket = type == QStringLiteral("pocket");
   const bool facing = type == QStringLiteral("facing");
   const bool clearing = clears(type);
   const bool surface = machinesSurfaces(type);
@@ -2985,6 +3082,11 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     picks = picks | SelectKind::Edge | SelectKind::SketchCurve;
     pickLabel = tr("Outlines");
     pickTip = tr("Faces, sketch profiles, edges or sketch curves the tool goes along");
+  } else if (type == QStringLiteral("pocket") || type == QStringLiteral("adaptive")) {
+    // Pocket Selection: also chains of edges or sketch curves; an
+    // open chain is an open pocket (with Stock Contours).
+    picks = picks | SelectKind::Edge | SelectKind::SketchCurve;
+    pickTip = tr("Planar faces, sketch profiles, or chains of edges or sketch curves round the areas cleared");
   } else if (drill) {
     picks = SelectKind::Vertex | SelectKind::SketchPoint | SelectKind::Point | SelectKind::Face | SelectKind::Edge;
     pickLabel = tr("Holes");
@@ -3099,7 +3201,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
   // The part's back on the sub-spindle, after the setup's hand-over
   // (mitcad#2375): the live tool cuts it with the sub-spindle's C axis.
   if (cutsLive(type)) {
-    def.inputs.append(checkInput(QStringLiteral("sub_spindle"), tr("On the sub-spindle"))
+    def.inputs.append(checkInput(QStringLiteral("sub_spindle"), tr("On the Sub-Spindle"))
                           .withTooltip(tr("Cuts the part's back after the sub-spindle has taken it over"))
                           .withVisible([](const CommandState& state) {
                             return setupMills(state) && setupHandsOver(state);
@@ -3152,6 +3254,31 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     });
   }
   def.inputs.append(geometry);
+  if (type == QStringLiteral("pocket") || type == QStringLiteral("adaptive")) {
+    // Stock Contours: the picked area's outer outline open, the
+    // ground round its islands cleared out to the stock from outside it.
+    def.inputs.append(checkInput(QStringLiteral("stock_contours"), tr("Stock Contours"))
+                          .withTooltip(tr("Clears the area out to the stock round bosses and into open pockets, from "
+                                          "outside the stock")));
+    def.inputs.append(choiceInput(QStringLiteral("extension_method"), tr("Extension Method"),
+                                  {{QStringLiteral("tangent"), QStringLiteral("Tangent")},
+                                   {QStringLiteral("closest_boundary"), QStringLiteral("Closest boundary")},
+                                   {QStringLiteral("parallel"), QStringLiteral("Parallel")}},
+                                  QStringLiteral("tangent"))
+                          .withTooltip(tr("How an open side runs out past the stock: along the walls, to the nearest side, "
+                                          "or square to it"))
+                          .withVisible([](const CommandState& state) {
+                            return state.checked(QStringLiteral("stock_contours"));
+                          }));
+    def.inputs.append(valueInput(QStringLiteral("stock_offset"), tr("Stock Offset"), ValueKind::Length, QString())
+                          .withAutoFromModel([](const CommandState&, const CommandContext& context) {
+                            return cmd::lengthText(0.0, context);
+                          })
+                          .withTooltip(tr("How much farther outside the stock the tool comes down and the cuts start"))
+                          .withVisible([](const CommandState& state) {
+                            return state.checked(QStringLiteral("stock_contours"));
+                          }));
+  }
   // A sketch text selected before Contour (mitcad#2588) is left out of the
   // picks, the rest taken: this note says so and what to do instead.
   if (contour) {
@@ -3286,7 +3413,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                           .withTooltip(tr("The larger tool that cleared the area before this one")));
   }
   if (roughing) {
-    def.inputs.append(checkInput(QStringLiteral("adaptive"), tr("Adaptive clearing"))
+    def.inputs.append(checkInput(QStringLiteral("adaptive"), tr("Adaptive Clearing"))
                           .withTooltip(tr("Clears each level keeping the tool's engagement even")));
   } else if (surface) {
     const auto everySlope = [](const CommandState&, const CommandContext&) { return MainWindow::tr("Every slope"); };
@@ -3318,12 +3445,12 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
   def.inputs.append(valueInput(QStringLiteral("bottom"), tr("Bottom"), ValueKind::Length, QString())
                         // A saved Contour or Drill that keeps the stock's
                         // bottom shows it, as Generate cuts it; its picks'
-                        // once Use picks to resolve Bottom is on.
+                        // once Use Picks to Resolve Bottom is on.
                         .withAutoFromModel(worked("bottom"))
                         .withAutoSource(source("bottom"))
                         .withTooltip(bottomTip));
   if (contour || drill) {
-    def.inputs.append(checkInput(QStringLiteral("auto_bottom_from_selection"), tr("Use picks to resolve Bottom"))
+    def.inputs.append(checkInput(QStringLiteral("auto_bottom_from_selection"), tr("Use Picks to Resolve Bottom"))
                           .withVisible(editingLegacyAutoBottom)
                           .withTooltip(tr("Lets Auto find the depth from the selected geometry")));
     def.inputs.append(noteInput(
@@ -3350,6 +3477,18 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                           .withAutoFromModel(worked("step_down"))
                           .withAutoSource(source("step_down"))
                           .withTooltip(stepTip));
+  }
+  // A Contour's or a Pocket's bottom depths cut finer (Finishing
+  // Stepdowns), beside the Step Down.
+  if (contour || pocket) {
+    def.inputs.append(valueInput(QStringLiteral("finishing_stepdowns"), tr("Finishing Stepdowns"), ValueKind::Unitless, QString())
+                          .withAutoFromModel([](const CommandState&, const CommandContext&) { return QStringLiteral("0"); })
+                          .withTooltip(tr("How many depths at the bottom are cut at the Finishing Stepdown; empty: none")));
+    def.inputs.append(valueInput(QStringLiteral("finishing_stepdown"), tr("Finishing Stepdown"), ValueKind::Length, QStringLiteral("0.5 mm"))
+                          .withTooltip(tr("How deep each of the bottom finishing depths is"))
+                          .withVisible([](const CommandState& state) {
+                            return state.text(QStringLiteral("finishing_stepdowns")).trimmed().toDouble() > 0;
+                          }));
   }
   def.inputs.append(valueInput(QStringLiteral("clearance"), tr("Clearance Height"), ValueKind::Length, QString())
                         .withHeading(tr("Heights"))
@@ -3382,6 +3521,14 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                           .withTooltip(tr("The distance between rows or loops; empty: a share of the diameter")));
   }
   if (type == QStringLiteral("adaptive")) {
+    // Optimal Load, the width of cut, or the angle itself: one or
+    // the other (the model refuses both).
+    def.inputs.append(
+        valueInput(QStringLiteral("optimal_load"), tr("Optimal Load"), ValueKind::Length, QString())
+            .withAutoFromModel([](const CommandState&, const CommandContext&) {
+              return MainWindow::tr("from Maximum Engagement");
+            })
+            .withTooltip(tr("The width of a straight cut the tool's load is kept to, in place of Maximum Engagement")));
     // Empty: "Auto (45°)", the model's default, shown in this application
     // panel as the model-read Auto values are.
     def.inputs.append(valueInput(QStringLiteral("max_engagement"), tr("Maximum Engagement"), ValueKind::Angle, QString())
@@ -3389,11 +3536,49 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                             return MainWindow::tr("45°");
                           })
                           .withTooltip(tr("The largest arc of the tool's edge in the material; empty: 45°")));
+    // Minimum Cutting Radius; empty: fully into the corners.
+    def.inputs.append(
+        valueInput(QStringLiteral("min_cutting_radius"), tr("Minimum Cutting Radius"), ValueKind::Length, QString())
+            .withAutoFromModel([](const CommandState&, const CommandContext& context) {
+              return cmd::lengthText(0.0, context);
+            })
+            .withTooltip(tr("The tightest turn of the tool in an inside corner; the corner is left for Rest Machining")));
+    // New operations are smooth; one opened from an older design shows
+    // Straight line, what it cuts.
+    def.inputs.append(choiceInput(QStringLiteral("transition_type"), tr("Transition Type"),
+                                  {{QStringLiteral("smooth"), QStringLiteral("Smooth")},
+                                   {QStringLiteral("straight_line"), QStringLiteral("Straight line")}},
+                                  QStringLiteral("smooth"))
+                          .withTooltip(tr("How the tool goes from one cut to the next where it stays down")));
+    // No-Engagement Feedrate; empty: the cutting feed.
+    def.inputs.append(
+        valueInput(QStringLiteral("no_engagement_feed"), tr("No-Engagement Feedrate"), ValueKind::Length, QString())
+            .withAutoFromModel([](const CommandState&, const CommandContext&) {
+              return MainWindow::tr("cutting feed");
+            })
+            .withTooltip(tr("The feed of the moves between cuts that the simulation shows cut nothing")));
+    // Lift Height; empty: stays at the floor.
+    def.inputs.append(valueInput(QStringLiteral("lift_height"), tr("Lift Height"), ValueKind::Length, QString())
+                          .withAutoFromModel([](const CommandState&, const CommandContext& context) {
+                            return cmd::lengthText(0.0, context);
+                          })
+                          .withTooltip(tr("How far the tool lifts off the floor on the moves between cuts that cut "
+                                          "nothing")));
   }
   if (contour || clearing || surface) {
-    def.inputs.append(valueInput(QStringLiteral("stock_to_leave"), tr("Stock to Leave"), ValueKind::Length, QString())
+    def.inputs.append(valueInput(QStringLiteral("stock_to_leave"),
+                                 surface ? tr("Stock to Leave") : tr("Radial (wall) Stock to Leave"), ValueKind::Length,
+                                 QString())
                           .withAutoFromModel(worked("stock_to_leave"))
                           .withTooltip(tr("Material left on the walls for a finishing pass")));
+  }
+  if (contour || clearing) {
+    def.inputs.append(valueInput(QStringLiteral("axial_stock_to_leave"), tr("Axial (floor) Stock to Leave"),
+                                 ValueKind::Length, QString())
+                          .withAutoFromModel([](const CommandState&, const CommandContext& context) {
+                            return cmd::lengthText(0.0, context);
+                          })
+                          .withTooltip(tr("Material left on the floor: the bottom is cut this much higher; empty: none")));
   }
   if (!drill && !raster) {
     def.inputs.append(choiceInput(QStringLiteral("direction"), tr("Direction"),
@@ -3425,7 +3610,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     };
     const auto rampOn = [](const CommandState& state) { return state.checked(QStringLiteral("contour_ramp")); };
     if (contour) {
-      def.inputs.append(checkInput(QStringLiteral("contour_ramp"), tr("Ramp down the contour"))
+      def.inputs.append(checkInput(QStringLiteral("contour_ramp"), tr("Ramp Down the Contour"))
                             .withHeading(tr("Entry"))
                             .withTooltip(tr("Goes down all the way along each outline, then once round level at the bottom")));
       def.inputs.append(valueInput(QStringLiteral("contour_ramp_angle"), tr("Ramping Angle"), ValueKind::Angle,
@@ -3465,7 +3650,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     const auto checked = [](const char* id) {
       return [id](const CommandState& state) { return state.checked(QLatin1String(id)); };
     };
-    def.inputs.append(checkInput(QStringLiteral("lead"), tr("Lead in and out"))
+    def.inputs.append(checkInput(QStringLiteral("lead"), tr("Lead In and Out"))
                           .withTooltip(tr("Arcs into and out of the wall")));
     def.inputs.append(valueInput(QStringLiteral("lead_radius"), tr("Lead Radius"), ValueKind::Length, QStringLiteral("2 mm"))
                           .withVisible(checked("lead")));
@@ -3477,7 +3662,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                           .withVisible([](const CommandState& state) {
                             return state.choice(QStringLiteral("side")) != QStringLiteral("on");
                           }));
-    def.inputs.append(checkInput(QStringLiteral("tabs"), tr("Holding tabs"))
+    def.inputs.append(checkInput(QStringLiteral("tabs"), tr("Holding Tabs"))
                           .withHeading(tr("Tabs"))
                           .withTooltip(tr("Leaves bridges that hold the part in the stock")));
     def.inputs.append(valueInput(QStringLiteral("tab_count"), tr("Tab Count"), ValueKind::Unitless, QStringLiteral("4"))
@@ -3486,13 +3671,23 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                           .withVisible(checked("tabs")));
     def.inputs.append(valueInput(QStringLiteral("tab_height"), tr("Tab Height"), ValueKind::Length, QStringLiteral("2 mm"))
                           .withVisible(checked("tabs")));
+  }
+  if (contour || pocket) {
+    const auto checked = [](const char* id) {
+      return [id](const CommandState& state) { return state.checked(QLatin1String(id)); };
+    };
+    // A Contour's Multiple Finishing Passes count the passes in all; a
+    // Pocket's come after its roughing.
     def.inputs.append(checkInput(QStringLiteral("finishing"), tr("Multiple Finishing Passes"))
                           .withHeading(tr("Passes"))
-                          .withTooltip(tr("Steps in to the wall in several passes, the last at the wall")));
-    def.inputs.append(
-        valueInput(QStringLiteral("finishing_count"), tr("Number of Finishing Passes"), ValueKind::Unitless, QStringLiteral("2"))
-            .withTooltip(tr("The passes in all, the last at the wall"))
-            .withVisible(checked("finishing")));
+                          .withTooltip(contour ? tr("Steps in to the wall in several passes, the last at the wall")
+                                               : tr("Cuts the walls in passes of their own after the roughing, the last at "
+                                                    "the wall")));
+    def.inputs.append(valueInput(QStringLiteral("finishing_count"), tr("Number of Finishing Passes"), ValueKind::Unitless,
+                                 contour ? QStringLiteral("2") : QStringLiteral("1"))
+                          .withTooltip(contour ? tr("The passes in all, the last at the wall")
+                                               : tr("The finishing passes round the walls, the last at the wall"))
+                          .withVisible(checked("finishing")));
     def.inputs.append(valueInput(QStringLiteral("finishing_stepover"), tr("Stepover"), ValueKind::Length, QStringLiteral("0.5 mm"))
                           .withTooltip(tr("The distance between the finishing passes"))
                           .withVisible(checked("finishing")));
@@ -3505,18 +3700,34 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                           })
                           .withTooltip(tr("The last pass's feed per minute; empty: the cutting feed")));
     def.inputs.append(checkInput(QStringLiteral("repeat_finishing_pass"), tr("Repeat Finishing Pass"))
-                          .withTooltip(tr("Runs the last pass round a closed outline twice (a spring pass)")));
+                          .withTooltip(tr("Runs the last pass round the wall twice (a spring pass)")));
     def.inputs.append(valueInput(QStringLiteral("finishing_overlap"), tr("Finishing Overlap"), ValueKind::Length, QString())
                           .withAutoFromModel([](const CommandState&, const CommandContext& context) {
                             return cmd::lengthText(0.0, context);
                           })
-                          .withTooltip(tr("How far the last pass runs on past its start round a closed outline; empty: none")));
+                          .withTooltip(tr("How far the last pass runs on past its start round the wall; empty: none")));
+    if (contour) {
+      def.inputs.append(checkInput(QStringLiteral("finish_only_at_final_depth"), tr("Finish Only at Final Depth"))
+                            .withTooltip(tr("The last finishing pass once, at the bottom; the passes before it at every depth"))
+                            .withVisible(checked("finishing")));
+      def.inputs.append(checkInput(QStringLiteral("order_by_depth"), tr("Order by Depth"))
+                            .withTooltip(tr("Every pass at one depth before the next depth; off: each pass down through all its depths"))
+                            .withVisible(checked("finishing")));
+    } else {
+      def.inputs.append(checkInput(QStringLiteral("order_by_step"), tr("Order by Step"))
+                            .withTooltip(tr("The roughing at every depth before the finishing passes; off: each depth "
+                                            "finished before the next"))
+                            .withVisible(checked("finishing")));
+      def.inputs.append(checkInput(QStringLiteral("order_by_depth"), tr("Order by Depth"))
+                            .withTooltip(tr("Several pockets cut level by level; off: each pocket to its bottom before the "
+                                            "next")));
+    }
   }
   if (drill) {
-    def.inputs.append(checkInput(QStringLiteral("peck"), tr("Peck drilling"))
+    def.inputs.append(checkInput(QStringLiteral("peck"), tr("Peck Drilling"))
                           .withHeading(tr("Drilling"))
                           .withTooltip(tr("Back out to clear the chips after each step down")));
-    def.inputs.append(checkInput(QStringLiteral("canned"), tr("Canned cycle"))
+    def.inputs.append(checkInput(QStringLiteral("canned"), tr("Canned Cycle"))
                           .withTooltip(tr("Writes the controller's drilling cycle where its G-code has one")));
   }
 
@@ -3558,7 +3769,7 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     const QJsonObject plane = op.value(QStringLiteral("plane")).toObject();
     loadCamValue(state, QStringLiteral("plane_c"), plane.value(QStringLiteral("c")), ValueKind::Angle, context);
     loadCamValue(state, QStringLiteral("plane_b"), plane.value(QStringLiteral("b")), ValueKind::Angle, context);
-    // On the sub-spindle (mitcad#2375).
+    // On the Sub-Spindle (mitcad#2375).
     state.setChecked(QStringLiteral("sub_spindle"), op.value(QStringLiteral("sub_spindle")).toBool());
     state.setText(QStringLiteral("name"), str(op, "name"));
     state.setItems(QStringLiteral("geometry"), camItems(op.value(QStringLiteral("inputs")).toArray(), context));
@@ -3586,6 +3797,18 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     // Adaptive Clearing's maximum engagement (mitcad#2824).
     loadCamValue(state, QStringLiteral("max_engagement"), kind.value(QStringLiteral("max_engagement")), ValueKind::Angle,
                  context);
+    loadCamValue(state, QStringLiteral("optimal_load"), kind.value(QStringLiteral("optimal_load")), ValueKind::Length,
+                 context);
+    loadCamValue(state, QStringLiteral("min_cutting_radius"), kind.value(QStringLiteral("min_cutting_radius")),
+                 ValueKind::Length, context);
+    loadCamValue(state, QStringLiteral("no_engagement_feed"), kind.value(QStringLiteral("no_engagement_feed")),
+                 ValueKind::Length, context);
+    loadCamValue(state, QStringLiteral("lift_height"), kind.value(QStringLiteral("lift_height")), ValueKind::Length,
+                 context);
+    state.setChoice(QStringLiteral("transition_type"), kind.value(QStringLiteral("transition_type")).toString() ==
+                                                               QStringLiteral("smooth")
+                                                           ? QStringLiteral("smooth")
+                                                           : QStringLiteral("straight_line"));
     if (kind.contains(QStringLiteral("side"))) {
       state.setChoice(QStringLiteral("side"), str(kind, "side"));
     }
@@ -3624,6 +3847,10 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
                  context);
     loadCamValue(state, QStringLiteral("stepover"), op.value(QStringLiteral("stepover")), ValueKind::Length, context);
     loadCamValue(state, QStringLiteral("stock_to_leave"), op.value(QStringLiteral("stock_to_leave")), ValueKind::Length,
+                 context);
+    loadCamValue(state, QStringLiteral("axial_stock_to_leave"), op.value(QStringLiteral("axial_stock_to_leave")),
+                 ValueKind::Length, context);
+    loadCamValue(state, QStringLiteral("stock_offset"), op.value(QStringLiteral("stock_offset")), ValueKind::Length,
                  context);
     for (const char* key : {"direction", "spindle", "coolant"}) {
       const QString chosen = str(op, key);
@@ -3665,6 +3892,22 @@ CommandDef MainWindow::camOperationCommand(const QString& type) {
     loadCamValue(state, QStringLiteral("finishing_overlap"), op.value(QStringLiteral("finishing_overlap")), ValueKind::Length,
                  context);
     state.setChecked(QStringLiteral("repeat_finishing_pass"), op.value(QStringLiteral("repeat_finishing_pass")).toBool());
+    const QJsonObject stepdowns = op.value(QStringLiteral("finishing_stepdowns")).toObject();
+    if (!stepdowns.isEmpty()) {
+      loadCamValue(state, QStringLiteral("finishing_stepdowns"), stepdowns.value(QStringLiteral("count")), ValueKind::Unitless,
+                   context);
+      loadCamValue(state, QStringLiteral("finishing_stepdown"), stepdowns.value(QStringLiteral("stepdown")), ValueKind::Length,
+                   context);
+    }
+    state.setChecked(QStringLiteral("finish_only_at_final_depth"),
+                     op.value(QStringLiteral("finish_only_at_final_depth")).toBool());
+    state.setChecked(QStringLiteral("order_by_depth"), op.value(QStringLiteral("order_by_depth")).toBool());
+    state.setChecked(QStringLiteral("order_by_step"), op.value(QStringLiteral("order_by_step")).toBool());
+    state.setChecked(QStringLiteral("stock_contours"), op.value(QStringLiteral("stock_contours")).toBool());
+    {
+      const QString method = op.value(QStringLiteral("extension_method")).toString();
+      state.setChoice(QStringLiteral("extension_method"), method.isEmpty() ? QStringLiteral("tangent") : method);
+    }
     const QJsonObject ramp = op.value(QStringLiteral("contour_ramp")).toObject();
     state.setChecked(QStringLiteral("contour_ramp"), !ramp.isEmpty());
     if (!ramp.isEmpty()) {
@@ -3831,6 +4074,12 @@ void MainWindow::generateCam(int setup) {
   int failedSetups = 0;
   QString firstFailure;
   QString firstSetupFailure;
+  // The places the first failure names (mitcad#3273: a refusal about a
+  // place, such as an open outline's lead or extension into the part or a
+  // turning undercut too deep, gives the point in the error's placed tail):
+  // the message keeps the words, the view paints them while the pointer is
+  // over it.
+  QJsonArray failurePlaces;
   QString firstFinding;
   QStringList bottomDetails;
   bool usedLegacyBottom = false;
@@ -3861,6 +4110,7 @@ void MainWindow::generateCam(int setup) {
           ++failedOperations;
           if (firstFailure.isEmpty()) {
             firstFailure = QStringLiteral("%1: %2").arg(str(op, "name"), modelMessage(userText(str(op, "error"))));
+            failurePlaces = userPlaces(str(op, "error"));
           }
         }
       } else {
@@ -3875,6 +4125,9 @@ void MainWindow::generateCam(int setup) {
       qInfo().noquote() << QStringLiteral("CAM generate %1 failed: %2").arg(setupName, str(generated, "error"));
       if (firstSetupFailure.isEmpty()) {
         firstSetupFailure = QStringLiteral("%1: %2").arg(setupName, modelMessage(userText(str(generated, "error"))));
+        if (failurePlaces.isEmpty()) {
+          failurePlaces = userPlaces(str(generated, "error"));
+        }
       }
     }
     // The machine check's findings: what the machine cannot do, in words
@@ -3918,8 +4171,13 @@ void MainWindow::generateCam(int setup) {
   if (!bottomDetails.isEmpty()) {
     message += QLatin1Char(' ') + bottomDetails.join(QLatin1Char(' '));
   }
-  showStatus(message, failed || !firstFinding.isEmpty() || usedLegacyBottom ? NoticeLevel::Warning
-                                                                          : NoticeLevel::Information);
+  if (!failurePlaces.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("CAM generate failure places: %1").arg(placesText(failurePlaces));
+  }
+  showPlacedStatus(message,
+                   failed || !firstFinding.isEmpty() || usedLegacyBottom ? NoticeLevel::Warning
+                                                                         : NoticeLevel::Information,
+                   failed ? failurePlaces : QJsonArray());
 }
 
 // ---------------------------------------------------------------------------
@@ -4169,11 +4427,13 @@ void MainWindow::simulateCam(int setup) {
   m_camPlaybackOperations.clear();
   std::optional<cam::Point3> at;
   QString firstFailure;
+  QJsonArray failurePlaces; // what it names, painted on hover (mitcad#3273)
   for (const QJsonValue& entry : answer.value(QStringLiteral("operations")).toArray()) {
     const QJsonObject op = entry.toObject();
     const QString error = str(op, "error");
     if (!error.isEmpty() && firstFailure.isEmpty()) {
       firstFailure = QStringLiteral("%1: %2").arg(str(op, "name"), modelMessage(userText(error)));
+      failurePlaces = userPlaces(error);
     }
     const QJsonArray moves = op.value(QStringLiteral("toolpath")).toObject().value(QStringLiteral("moves")).toArray();
     if (moves.isEmpty() || !frame.valid) {
@@ -4192,13 +4452,15 @@ void MainWindow::simulateCam(int setup) {
     if (firstFailure.isEmpty()) {
       showHint(tr("No toolpath to play back: Generate computes them."));
     } else {
-      showWarning(tr("Could not simulate any toolpaths. %1").arg(firstFailure));
+      showPlacedStatus(tr("Could not simulate any toolpaths. %1").arg(firstFailure), NoticeLevel::Warning,
+                       failurePlaces);
     }
     qInfo().noquote() << QStringLiteral("CAM simulate %1: no toolpaths").arg(str(json, "name"));
     return;
   }
   if (!firstFailure.isEmpty()) {
-    showWarning(tr("Could not simulate every toolpath. %1").arg(firstFailure));
+    showPlacedStatus(tr("Could not simulate every toolpath. %1").arg(firstFailure), NoticeLevel::Warning,
+                     failurePlaces);
   }
   m_camPlaybackAxis = frame.z;
   if (m_camSimulate == nullptr) {

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Send to Slicer's Use the open slicer window (mitcad#1162): with fake
+# Send to Slicer's Use the Open Slicer Window (mitcad#1162): with fake
 # slicers, two sends of a design start one window and hand it the
 # second file; another design starts its own; the box off starts a
 # window per send; a program without a hand-over is brought forward.

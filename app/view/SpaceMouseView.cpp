@@ -88,6 +88,10 @@ void OcctViewer::endSpaceMouse() {
   // projection again (mitcad#2473): orthographic where it looks along a
   // face.
   if (m_orthographicFaces) {
+    // ui_navigate's motion settles as its connection's (mitcad#3226).
+    if (m_spaceMouseConnection) {
+      noteCameraCause(CameraCause::Mcp, *m_spaceMouseConnection);
+    }
     followFacesInView();
     requestFrame();
   }
@@ -149,6 +153,13 @@ void OcctViewer::stepSpaceMouse() {
   m_spaceMousePanned += std::hypot(rates.panX, rates.panY) * seconds;
   m_view->Invalidate();
   cameraMoved();
+  // The user's, for live MCP's camera resource (mitcad#3224), or the MCP
+  // connection's whose ui_navigate gives the rates (mitcad#3226).
+  if (m_spaceMouseConnection) {
+    noteCameraCause(CameraCause::Mcp, *m_spaceMouseConnection);
+  } else {
+    noteCameraCause(CameraCause::Mouse);
+  }
   // Input without a release: a navigation until the camera keeps still
   // (ViewNavigation's quiet time, docs/rendering.md).
   navigationStep();

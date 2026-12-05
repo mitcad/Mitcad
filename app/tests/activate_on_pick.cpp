@@ -105,6 +105,10 @@ void tableTests() {
   CHECK(!activatingInputs(QStringLiteral("solid.draft")).contains(QStringLiteral("plane")));
   CHECK(!activatingInputs(QStringLiteral("solid.combine")).contains(QStringLiteral("tools")));
   CHECK(activatingInputs(QStringLiteral("solid.hole")) == QStringList{QStringLiteral("at")});
+  // Flange and Hem by their edges (mitcad#3430: a New Component contour
+  // flange's sheet), not by Flange's measuring picks.
+  CHECK(activatingInputs(QStringLiteral("sheet.flange")) == QStringList{QStringLiteral("edge")});
+  CHECK(activatingInputs(QStringLiteral("sheet.hem")) == QStringList{QStringLiteral("edge")});
   // Not here: Create Sketch and the Construct commands keep their question
   // (mitcad#960), Extrude its linked objects; an unknown command nothing.
   for (const char* id : {"sketch.create", "construct.offset_plane", "construct.axis_through_cylinder",
@@ -116,7 +120,7 @@ void tableTests() {
   for (const ActivatingCommand& row : activatingCommands()) {
     CHECK(!seen.contains(row.command));
     seen.insert(row.command);
-    CHECK(row.command.startsWith(QStringLiteral("solid.")));
+    CHECK(row.command.startsWith(QStringLiteral("solid.")) || row.command.startsWith(QStringLiteral("sheet.")));
     CHECK(!row.inputs.isEmpty());
   }
 }

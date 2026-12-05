@@ -51,6 +51,9 @@ pub mod ffi {
         first_body: usize,
         body_count: usize,
         instances: Vec<TreeInstance>,
+        /// Its one body is a part of its own named after it
+        /// (`ExportDefinition::body_product`, mitcad#3441).
+        body_product: bool,
     }
 
     /// The unit of the file (`mitcad::io::LengthUnit`).

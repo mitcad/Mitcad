@@ -23,6 +23,14 @@
 //!   whole solids, surfaces, faces and curves side by side, also a body of
 //!   curves only. The body is named in the Browser and exported with that
 //!   name to STEP, IGES and BRep, its curves included.
+//!
+//!   Since mitcad#3441 each curve has a name of its own, so later features
+//!   pick it (a sweep path, Project, a selection set): a free curve bounds
+//!   no face, so its edge name is the pair of its own name
+//!   ([`curve_edge`]), `E{<F>:inst<j+1>(<F>:curve(<edge>))|…}` for the
+//!   copy of source j's `<edge>`, named after the edge as the source lists
+//!   it, so the name stays while the source is edited and the design is
+//!   saved and reopened.
 //! - **Reference Edges** (`reference_edges`): edges of one or more bodies
 //!   joined end to end into one chain, the feature's 3D curve
 //!   ([`FeatureOutput::curve`]), as an Intersection Curve's: paths, loft
@@ -33,7 +41,8 @@
 //! the timeline, so it follows their edits and their occurrences' moves.
 //! Detached (`detached`, written by the `detach_reference` command), it
 //! keeps the shape it had then: the surface body's B-rep data with its
-//! faces' names (so the features that use its faces keep them), or the
+//! faces' names and, since mitcad#3475, its curves' own names (so the
+//! features that use its faces or curves keep them), or the
 //! chain's curves; its sources are kept for `link_reference`, which links
 //! it again, but not read, and a detached reference refers to nothing (its
 //! sources may be deleted). A source that cannot be read (its body, face,
@@ -93,6 +102,15 @@ pub struct DetachedFaces {
     /// Its faces' names in the kernel's face order: the body keeps them.
     /// Empty for a body of curves only.
     pub faces: Vec<FaceName>,
+    /// Its free curves' own names ([`curve_copy`] in its source's
+    /// instance) in the kernel's order of them
+    /// ([`Kernel::free_curve_names`], mitcad#3475): the body keeps them,
+    /// so a sweep path or a projection on a curve still finds it after
+    /// Detach from Source. `None` for a curve without one. Empty for a
+    /// body without curves and in files written before mitcad#3475 (the
+    /// curves then come back without names).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub curves: Vec<Option<FaceName>>,
 }
 
 /// A detached Reference Edges' chain as it was when detached.
@@ -342,6 +360,30 @@ fn edge_lost() -> FeatureError {
     )
 }
 
+/// The own name of the free curve a Reference Faces `feature` copies from
+/// a source's `edge` (mitcad#3441): `<F>:curve(<edge>)`, wrapped as the
+/// source's faces are by its instance, `<F>:inst<j+1>(<F>:curve(<edge>))`.
+/// The curve's edge name is the pair of it ([`curve_edge`]).
+pub fn curve_copy(feature: FeatureUid, edge: &EdgeName) -> FaceName {
+    FaceName::new(
+        feature,
+        CURVE_ROLE,
+        Some(RoleKey::Edge(Box::new(edge.clone()))),
+    )
+}
+
+/// The role of [`curve_copy`].
+pub const CURVE_ROLE: &str = "curve";
+
+/// The edge name of the free curve of source `source` (0-based) of the
+/// Reference Faces `feature` copied from `edge` (mitcad#3441):
+/// `E{<curve>|<curve>}`, the curve being [`curve_copy`] in the source's
+/// instance. A free curve bounds no face, so the pair is of its own name.
+pub fn curve_edge(feature: FeatureUid, source: usize, edge: &EdgeName) -> EdgeName {
+    let curve = Instance::new(feature, source as u32 + 1).face(curve_copy(feature, edge));
+    EdgeName::new(curve.clone(), curve)
+}
+
 /// The shapes `shapes` as one: the shape itself when there is one, else
 /// their compound (never sewn or fused).
 fn one_of<K: Kernel>(
@@ -394,9 +436,16 @@ fn linked_faces<K: Kernel>(
             let edges = ctx
                 .edges_on(source.body, &shape, &source.edges)
                 .map_err(|e| lost(edge_lost(), source, &e))?;
+            // Each copy named after the edge as the source lists it, also
+            // where the source renamed it (mitcad#3441).
+            let curves: Vec<FaceName> = source
+                .edges
+                .iter()
+                .map(|edge| curve_copy(ctx.uid, edge))
+                .collect();
             picked.push(
                 ctx.kernel
-                    .edge_copies(&shape, &edges)
+                    .edge_copies(&shape, &edges, &curves)
                     .map_err(|e| lost(edge_lost(), source, &kernel_error(e)))?,
             );
         }
@@ -468,9 +517,16 @@ impl DetachedFaces {
                 })?;
             faces.push(name);
         }
+        // The curves' own names too (mitcad#3475); none kept when no curve
+        // has one.
+        let mut curves = kernel.free_curve_names(shape).map_err(kernel_error)?;
+        if curves.iter().all(Option::is_none) {
+            curves.clear();
+        }
         Ok(Self {
             brep: Brep::new(data),
             faces,
+            curves,
         })
     }
 
@@ -496,23 +552,38 @@ impl DetachedFaces {
             .text());
         }
         // A body of curves only (mitcad#3360) has no faces to name.
-        if self.faces.is_empty() {
+        let shape = if self.faces.is_empty() {
+            shape
+        } else {
+            let renames: Vec<(FaceName, FaceName)> = self
+                .faces
+                .iter()
+                .zip(0u32..)
+                .map(|(name, j)| {
+                    (
+                        FaceName::new(ctx.uid, "import", Some(RoleKey::Index(j))),
+                        name.clone(),
+                    )
+                })
+                .collect();
+            ctx.kernel
+                .rename_faces(&shape, "", &renames)
+                .map_err(kernel_error)?
+        };
+        // Its curves named as they were (mitcad#3475), so the features that
+        // picked one keep it.
+        if self.curves.is_empty() {
             return Ok(shape);
         }
-        let renames: Vec<(FaceName, FaceName)> = self
-            .faces
-            .iter()
-            .zip(0u32..)
-            .map(|(name, j)| {
-                (
-                    FaceName::new(ctx.uid, "import", Some(RoleKey::Index(j))),
-                    name.clone(),
-                )
-            })
-            .collect();
         ctx.kernel
-            .rename_faces(&shape, "", &renames)
-            .map_err(kernel_error)
+            .with_free_curve_names(&shape, &self.curves)
+            .map_err(|e| {
+                FeatureError::new(
+                    "the kept shape of this detached reference does not match its curve names",
+                )
+                .with_detail(kernel_error(e))
+                .text()
+            })
     }
 }
 

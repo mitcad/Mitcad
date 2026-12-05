@@ -30,6 +30,8 @@ if [ ! -f "$smoke" ]; then
 fi
 
 export MITCAD_TEST_STEP_MS=100
+# The Settings window has no Cancel: Escape does not close it, Command-W does.
+export MITCAD_TEST_PREFERENCES_DONE=ctrl+w
 UI_TIMEOUT=180
 if [ "$locale" = xx ]; then
   if [ -z "${MITCAD_TEST_TRANSLATIONS_DIR:-}" ] || [ ! -s "$MITCAD_TEST_TRANSLATIONS_DIR/mitcad_xx.qm" ]; then

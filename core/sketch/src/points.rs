@@ -52,19 +52,27 @@ impl SketchEdit<'_> {
         }
         for c in &mut self.def.constraints {
             remap(&mut c.kind, &map);
-            // A point symmetric to itself about a line lies on the line.
+            // A point symmetric to itself about a line lies on the line,
+            // about a centre (mitcad#3394) at the centre; a point that
+            // became the centre has its pair there too.
             if let ConstraintKind::Symmetric {
                 a: Ref::Point(a),
                 b: Ref::Point(b),
                 axis,
                 ..
             } = c.kind
-                && a == b
             {
-                c.kind = ConstraintKind::Coincident {
-                    point: Ref::Point(a),
-                    entity: Ref::Curve(axis),
-                };
+                if a == b {
+                    c.kind = ConstraintKind::Coincident {
+                        point: Ref::Point(a),
+                        entity: axis,
+                    };
+                } else if axis == Ref::Point(a) || axis == Ref::Point(b) {
+                    c.kind = ConstraintKind::Coincident {
+                        point: Ref::Point(a),
+                        entity: Ref::Point(b),
+                    };
+                }
             }
         }
         for d in &mut self.def.dimensions {

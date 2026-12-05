@@ -48,6 +48,15 @@
 // step <id> started: ...", "Guide: demonstration frame <n> at x,y" (the frame's place, in the top window's
 // coordinates), "Guide: demonstration on step <id> ended (<reason>)").
 //
+// The interactive tool on (mitcad#3253): a tool_entered step logs "Guide:
+// step <id> done: tool <command> entered", a tool_left step "Guide: step
+// <id> done: tool <command> left (<outcome>) in <mode>", and a tool left
+// otherwise than the step wants "Guide: step <id> tool <command> left
+// (<outcome>), not its <outcome>" or "Guide: step <id> tool <command> left
+// (<outcome>) in <mode>, not its <mode>" (each a "mismatch" event);
+// MainWindow logs each change of the tool as "Active tool: <now>, after
+// <before> (<outcome>)".
+//
 // The user may move the callout (mitcad#3133, GuideCalloutPlace.hpp): a
 // left drag on it, not on its Leave Tutorial, puts it elsewhere in the
 // window for that step; a double-click on it, or the next step, places it
@@ -57,11 +66,24 @@
 // coordinates), "Guide: step <id> callout moved by hand to x,y" (its new
 // top-left there) and "Guide: step <id> callout placed beside its target
 // again".
+//
+// A step on an exact entity of the design (mitcad#3254, GitHub
+// mitcad/Mitcad#941) outlines it where the view shows it now, looked up
+// again at each tick so that the outline follows an orbit, a pan or a zoom
+// and the model's changes, and waits for a fresh pick of it: "Guide: step
+// <id> entity at x,y" (the middle of its outline, in the top window's
+// coordinates), "Guide: step <id> pick sketch curve c2 of F1, not its
+// sketch curve c3 of F1" (a "mismatch" event; the step stays), "Guide:
+// step <id> done: sketch curve c3 of F1 picked"; "Guide: step <id> target
+// missing: …" and "Guide: step <id> target found again: …" (the
+// "target_missing" and "target_found" events) when the design no longer
+// has it, and has it again.
 
 #include <functional>
 
 #include <QElapsedTimer>
 #include <QJsonObject>
+#include <QList>
 #include <QObject>
 #include <QPointer>
 #include <QRect>
@@ -98,6 +120,15 @@ struct GuideHost {
   std::function<QString(const QString& key)> inputText;
   // The kinds of what is picked now (GuideStep's names: "face", "sketch_curve").
   std::function<QStringList()> pickedKinds;
+  // What is picked now, each as the entity it is (mitcad#3254), its owner a
+  // uid.
+  std::function<QList<GuideEntity>()> pickedEntities;
+  // The step's exact entity in the window's design now (mitcad#3254): true
+  // with it in `resolved` (its owner the sketch's or the body's uid) and
+  // its place in the view in `place` (the window's coordinates; null while
+  // the view does not show it); false when the design has no such entity.
+  // Asked only while no job computes the model.
+  std::function<bool(const GuideEntity& entity, GuideEntity* resolved, QRect* place)> findEntity;
   // Whether no command or tool is open (Escape then ends the step).
   std::function<bool()> idle;
   // The window's mode (guideModes(): idle, pick_plane, sketch, command).
@@ -123,6 +154,13 @@ struct GuideHost {
   // end (the actions' update, the page's next step) reads the document while
   // the job has it (mitcad#2440).
   std::function<bool()> busy;
+  // The interactive tool on (mitcad#3253): its command id
+  // ("sketch.rectangle", "solid.extrude"), kGuideSelectionTool when none
+  // is on, empty for a tool no command started (a sketch's Paste).
+  std::function<QString()> activeTool;
+  // The window checks its tool again and reports a change it has not
+  // reported yet through toolChanged (as "ended"): each tick of a step.
+  std::function<void()> syncTool;
 };
 
 class TutorialGuide : public QObject {
@@ -167,6 +205,13 @@ public:
   // wheel, a trackpad scroll, an arrow key's turn). A Navigate step on that
   // action is done; another action is logged once a step and leaves it.
   void viewNavigated(const QString& action);
+  // The interactive tool changed (mitcad#3253; GuideHost::activeTool's
+  // names): `left` went off with `outcome` (guideToolOutcomes(): commit,
+  // cancel, ended) and `entered` is on now. A ToolEntered step on
+  // `entered` is done; a ToolLeft step on `left` is done at its next check,
+  // when the window is in its mode then; another outcome or mode than the
+  // step's is a "mismatch" event and the step waits on.
+  void toolChanged(const QString& left, const QString& entered, const QString& outcome);
 
   // The learner's sketch input one interaction at a time (mitcad#2440).
   // A sketch is about to be made on the plane `names` (GuideStep::
@@ -210,7 +255,8 @@ public:
 
 signals:
   // {"event": "step_done" | "step_left" | "refused" | "held" | "mismatch" |
-  //  "demonstration_ended", "step": <id>, "sequence": n, ...}
+  //  "demonstration_ended" | "target_missing" | "target_found",
+  //  "step": <id>, "sequence": n, ...}
   // (docs/tutorials.md "Events").
   void guideEvent(const QJsonObject& event);
   // The state changed (a step started or ended, an event).
@@ -236,6 +282,15 @@ private:
   // user did (`got`, shaped as step_done's `done`).
   void mismatch(const QJsonObject& got, const QString& what, const QString& wanted, const QString& note);
   void emitEvent(QJsonObject event);
+  // The step's exact entity looked up again (mitcad#3254): its place, and
+  // "target_missing" or "target_found" when it went or came back.
+  void updateEntity();
+  // An exact Pick step: a fresh pick of its entity is done, of another one
+  // a "mismatch".
+  void checkExactPick();
+  // Whether a step's target is its exact entity, found by updateEntity
+  // rather than the host's targetRect.
+  bool entityTarget() const { return m_step.target == GuideStep::Target::Entity; }
   // Whether the press `mouse` on `widget` (of the window) is held back now,
   // and the name of the place for the log.
   bool holdsBack(QWidget* widget, const QMouseEvent& mouse, QString* place) const;
@@ -284,11 +339,27 @@ private:
   QString m_typedLogged; // the input's text the log said last
   // A Pick step: what was picked as it started (a pick is a new one).
   QStringList m_pickedAtStart;
+  // A step's exact entity (mitcad#3254): the picks seen last (a fresh pick
+  // is one not among them), the entity as found last (its owner a uid),
+  // whether it was looked up yet and found, its place in the view, and the
+  // place logged last.
+  QList<GuideEntity> m_entitiesSeen;
+  GuideEntity m_entityResolved;
+  bool m_entityChecked = false;
+  bool m_entityFound = false;
+  QRect m_entityPlace;
+  QString m_entityLogged;
   QString m_lastHeldBack;
   // The widget whose press was held back: its release and drags too.
   QPointer<QWidget> m_heldWidget;
   // A Navigate step: the other navigations logged during it.
   QStringList m_navigationsLogged;
+  // A ToolEntered step: its tool came on during it (mitcad#3253), also when
+  // it went off again before the next check. A ToolLeft step: its tool
+  // went off as it wants, with this outcome, its mode not yet checked.
+  bool m_toolEntered = false;
+  bool m_toolLeft = false;
+  QString m_toolOutcome;
   bool m_viewHeld = false; // holdView
   bool m_filtering = false; // the application's event filter installed
   // A wheel held back in the view is said to the page at most once a second.

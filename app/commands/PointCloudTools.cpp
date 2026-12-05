@@ -14,6 +14,14 @@
 //   the cloud it came from is kept, hidden.
 // - Reconstruct Mesh builds a closed mesh body of a cloud
 //   (`reconstruct_point_cloud`), which the mesh tools then work on.
+// - Extract Contours makes sketches of a cloud's elevation contours at an
+//   interval (`extract_contours`), and Terrain Volume measures its ground
+//   above and below a datum elevation inside a rectangle or the whole
+//   cloud (the model's `terrain_volume`, a model job with its progress and
+//   Cancel): both from every point a full import keeps on disk, collected
+//   into a grid whose cell the panel sets (mitcad#3363). Both take the
+//   whole cloud, a rectangle or closed sketch profiles as their boundary
+//   (mitcad#3434).
 // They are reached from a cloud's row in the Browser and the command
 // search, as Move Point Cloud is.
 #include "PointCloudTools.hpp"
@@ -66,6 +74,9 @@
     QT_TRANSLATE_NOOP("Choice", "Remove Inside Lasso"),
     QT_TRANSLATE_NOOP("Choice", "Keep Inside Box"),
     QT_TRANSLATE_NOOP("Choice", "Remove Inside Box"),
+    QT_TRANSLATE_NOOP("Choice", "Whole Cloud"),
+    QT_TRANSLATE_NOOP("Choice", "Rectangle"),
+    QT_TRANSLATE_NOOP("Choice", "Sketch Profiles"),
 };
 
 namespace mitcad {
@@ -1156,6 +1167,297 @@ CommandDef pointCloudReconstructCommand(ChosenCloud chosen) {
     return QStringLiteral("Reconstructed a mesh of point cloud %1, detail %2")
         .arg(state.choice(kCloud))
         .arg(state.value(kDetail));
+  };
+  return def;
+}
+
+namespace {
+
+const QString kInterval = QStringLiteral("interval");
+const QString kBase = QStringLiteral("base");
+const QString kCell = QStringLiteral("cell");
+const QString kDatum = QStringLiteral("datum");
+const QString kBoundary = QStringLiteral("boundary");
+const QString kRectangleFor = QStringLiteral("rectangle_for");
+const QString kProfiles = QStringLiteral("profiles");
+
+// The analysis cell, the ground's grid: shared by both terrain panels.
+InputDef cellInput() {
+  return valueInput(kCell, QObject::tr("Analysis Cell"), ValueKind::Length, QStringLiteral("500 mm"))
+      .withTooltip(QObject::tr("The ground's grid size: a smaller cell follows more detail and takes longer"));
+}
+
+// The cell, or the failure that says what is wrong with it.
+std::optional<double> cellOf(const CommandState& state) {
+  const double cell = state.value(kCell);
+  if (!(std::isfinite(cell) && cell > 0.0)) {
+    return std::nullopt;
+  }
+  return cell;
+}
+
+bool byRectangle(const CommandState& state) { return state.choice(kBoundary) == QStringLiteral("rectangle"); }
+
+// Closed sketch profiles as the boundary (mitcad#3434).
+bool byProfiles(const CommandState& state) { return state.choice(kBoundary) == QStringLiteral("profile"); }
+
+QString rectangleKey(int axis, bool high) {
+  return QStringLiteral("%1_%2").arg(axis == 0 ? QStringLiteral("x") : QStringLiteral("y"),
+                                     high ? QStringLiteral("to") : QStringLiteral("from"));
+}
+
+// The chosen cloud's box in the design's XY plane as the rectangle starts
+// (once per cloud).
+void startRectangle(CommandState& state, const CommandContext& context) {
+  const QString cloud = state.choice(kCloud);
+  if (!byRectangle(state) || cloud.isEmpty() || state.object(kRectangleFor).value(kCloud).toString() == cloud) {
+    return;
+  }
+  const QJsonArray bounds = state.object(kClouds).value(QStringLiteral("bounds")).toObject().value(cloud).toArray();
+  if (bounds.size() != 2) {
+    return;
+  }
+  const std::optional<gp_Pnt> low = pointOf(bounds.at(0));
+  const std::optional<gp_Pnt> high = pointOf(bounds.at(1));
+  if (!low || !high) {
+    return;
+  }
+  const QString unit = context.lengthUnit();
+  for (int axis = 0; axis < 2; ++axis) {
+    const QString from = rectangleKey(axis, false);
+    const QString to = rectangleKey(axis, true);
+    state.setText(from, lengthInUnit(low->Coord(axis + 1), unit));
+    state.setText(to, lengthInUnit(high->Coord(axis + 1), unit));
+    // Evaluated again from the text (after a choice's onChange).
+    state.setValue(from, std::numeric_limits<double>::quiet_NaN());
+    state.setValue(to, std::numeric_limits<double>::quiet_NaN());
+  }
+  state.setObject(kRectangleFor, QJsonObject{{kCloud, cloud}});
+}
+
+InputDef rectangleInput(int axis, bool high) {
+  return valueInput(rectangleKey(axis, high), boxLabel(axis, high), ValueKind::Length, QStringLiteral("0 mm"))
+      .withTooltip(high ? QObject::tr("Where the rectangle ends along this axis of the design")
+                        : QObject::tr("Where the rectangle starts along this axis of the design"))
+      .withVisible(byRectangle);
+}
+
+// The area both terrain panels take (mitcad#3434: Extract Contours too,
+// and closed sketch profiles), then its rectangle's values and profiles.
+QVector<InputDef> boundaryInputs() {
+  return {
+      choiceInput(kBoundary, QObject::tr("Boundary"),
+                  {{QStringLiteral("whole"), QStringLiteral("Whole Cloud")},
+                   {QStringLiteral("rectangle"), QStringLiteral("Rectangle")},
+                   {QStringLiteral("profile"), QStringLiteral("Sketch Profiles")}},
+                  QStringLiteral("whole"))
+          .withTooltip(QObject::tr("The area taken: the whole cloud, a rectangle on XY, or closed sketch "
+                                   "profiles seen from above"))
+          .withOnChange(startRectangle),
+      rectangleInput(0, false),
+      rectangleInput(0, true),
+      rectangleInput(1, false),
+      rectangleInput(1, true),
+      selectionInput(kProfiles, QObject::tr("Profiles"), SelectKind::Profile, 0, 0)
+          .withTooltip(QObject::tr("Closed sketch profiles: the ground inside them, seen from above, is taken"))
+          .withVisible(byProfiles),
+  };
+}
+
+// The boundary's fields put into a request (a rectangle's polygon, or the
+// profiles' references), or what is wrong and where.
+Built withBoundary(const CommandState& state, QJsonObject request) {
+  if (byRectangle(state)) {
+    const double x0 = state.value(rectangleKey(0, false));
+    const double x1 = state.value(rectangleKey(0, true));
+    const double y0 = state.value(rectangleKey(1, false));
+    const double y1 = state.value(rectangleKey(1, true));
+    if (!(std::isfinite(x0) && std::isfinite(x1) && x0 < x1)) {
+      return Built::failure(QObject::tr("X To: beyond X From."), rectangleKey(0, true));
+    }
+    if (!(std::isfinite(y0) && std::isfinite(y1) && y0 < y1)) {
+      return Built::failure(QObject::tr("Y To: beyond Y From."), rectangleKey(1, true));
+    }
+    request.insert(kBoundary, QJsonArray{QJsonArray{x0, y0}, QJsonArray{x1, y0}, QJsonArray{x1, y1}, QJsonArray{x0, y1}});
+  } else if (byProfiles(state)) {
+    const Selection& profiles = state.items(kProfiles);
+    if (profiles.isEmpty()) {
+      return Built::failure(QObject::tr("Select closed sketch profiles for the boundary."), kProfiles);
+    }
+    request.insert(kProfiles, cmd::refsOf(profiles));
+  }
+  return Built::of(request);
+}
+
+// The log's words for the boundary: empty for the whole cloud.
+QString boundaryText(const CommandState& state) {
+  if (byRectangle(state)) {
+    return QStringLiteral(", inside a rectangle");
+  }
+  if (byProfiles(state)) {
+    return QStringLiteral(", inside %1 profile(s)").arg(state.items(kProfiles).size());
+  }
+  return QString();
+}
+
+// The `terrain_volume` query of the panel, or what is missing.
+Built terrainVolumeRequest(const CommandState& state) {
+  const QString cloud = state.choice(kCloud);
+  if (cloud.isEmpty()) {
+    return Built::failure(noCloud(), kCloud);
+  }
+  const double datum = state.value(kDatum);
+  if (!std::isfinite(datum)) {
+    return Built::failure(QObject::tr("Datum Elevation: enter a length."), kDatum);
+  }
+  const std::optional<double> cell = cellOf(state);
+  if (!cell) {
+    return Built::failure(QObject::tr("Analysis Cell: more than zero."), kCell);
+  }
+  return withBoundary(state, QJsonObject{{QStringLiteral("query"), QStringLiteral("terrain_volume")},
+                                         {QStringLiteral("name"), cloud},
+                                         {kDatum, datum},
+                                         {kCell, *cell}});
+}
+
+// A query that reads every point of a survey as a model job with its
+// progress and Cancel.
+QJsonObject terrainQuery(const CommandContext& context, const QJsonObject& request) {
+  if (const auto* host = dynamic_cast<const CommandHost*>(&context)) {
+    return const_cast<CommandHost*>(host)->jobQuery(request, QObject::tr("Measuring the ground"));
+  }
+  return context.queryObject(request);
+}
+
+} // namespace
+
+CommandDef pointCloudContoursCommand(ChosenCloud chosen) {
+  CommandDef def;
+  def.id = QStringLiteral("insert.extract_contours");
+  def.name = QObject::tr("Extract Contours");
+  def.icon = QStringLiteral("point-cloud");
+  def.tooltip = QObject::tr("Makes sketches of a point cloud's elevation contours at an interval");
+  def.keywords = {QStringLiteral("contour"),   QStringLiteral("contours"), QStringLiteral("elevation"),
+                  QStringLiteral("terrain"),   QStringLiteral("survey"),   QStringLiteral("topography"),
+                  QStringLiteral("lidar"),     QStringLiteral("point cloud")};
+  def.modelCommand = true;
+  def.inputs = {
+      choiceInput(kCloud, QObject::tr("Point Cloud"), {}, QString())
+          .withChoices(cloudChoices)
+          .withTooltip(QObject::tr("The surveyed ground to draw the contours of"))
+          .withOnChange(startRectangle),
+      valueInput(kInterval, QObject::tr("Interval"), ValueKind::Length, QStringLiteral("1000 mm"))
+          .withTooltip(QObject::tr("The height between neighboring contours")),
+      valueInput(kBase, QObject::tr("Base Elevation"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("An elevation the contours pass through")),
+      cellInput(),
+  };
+  // The ground's area (mitcad#3434): the whole cloud, a rectangle or
+  // closed sketch profiles.
+  def.inputs.append(boundaryInputs());
+  def.preselect = [chosen](const Selection&, CommandState& state, const CommandContext& context) {
+    startCloud(state, context, chosen);
+  };
+  def.build = [](const CommandState& state, const CommandContext&) -> Built {
+    const QString cloud = state.choice(kCloud);
+    if (cloud.isEmpty()) {
+      return Built::failure(noCloud(), kCloud);
+    }
+    const double interval = state.value(kInterval);
+    if (!(std::isfinite(interval) && interval > 0.0)) {
+      return Built::failure(QObject::tr("Interval: more than zero."), kInterval);
+    }
+    const double base = state.value(kBase);
+    if (!std::isfinite(base)) {
+      return Built::failure(QObject::tr("Base Elevation: enter a length."), kBase);
+    }
+    const std::optional<double> cell = cellOf(state);
+    if (!cell) {
+      return Built::failure(QObject::tr("Analysis Cell: more than zero."), kCell);
+    }
+    const Built command = withBoundary(state, QJsonObject{{QStringLiteral("cmd"), QStringLiteral("extract_contours")},
+                                                          {QStringLiteral("name"), cloud},
+                                                          {kInterval, interval},
+                                                          {kBase, base},
+                                                          {kCell, *cell}});
+    if (!command.error.isEmpty()) {
+      return command;
+    }
+    // One command: its undo step is the model's ("Extract Contours").
+    return Built::of({{QStringLiteral("commands"), QJsonArray{command.def}}});
+  };
+  def.describe = [](const CommandState& state, const CommandContext&) {
+    return QStringLiteral("Extracted contours of point cloud %1 every %2 mm, cell %3 mm%4")
+        .arg(state.choice(kCloud))
+        .arg(state.value(kInterval))
+        .arg(state.value(kCell))
+        .arg(boundaryText(state));
+  };
+  return def;
+}
+
+CommandDef pointCloudTerrainVolumeCommand(ChosenCloud chosen) {
+  CommandDef def;
+  def.id = QStringLiteral("inspect.terrain_volume");
+  def.name = QObject::tr("Terrain Volume");
+  def.icon = QStringLiteral("point-cloud");
+  def.tooltip = QObject::tr("Measures a point cloud's ground volume above and below a datum elevation");
+  def.keywords = {QStringLiteral("volume"),    QStringLiteral("cut"),    QStringLiteral("fill"),
+                  QStringLiteral("earthwork"), QStringLiteral("stockpile"), QStringLiteral("terrain"),
+                  QStringLiteral("survey"),    QStringLiteral("point cloud")};
+  def.changesNoDesign = true;
+  def.inputs = {
+      choiceInput(kCloud, QObject::tr("Point Cloud"), {}, QString())
+          .withChoices(cloudChoices)
+          .withTooltip(QObject::tr("The surveyed ground to measure"))
+          .withOnChange(startRectangle),
+      valueInput(kDatum, QObject::tr("Datum Elevation"), ValueKind::Length, QStringLiteral("0 mm"))
+          .withTooltip(QObject::tr("The elevation the volumes above and below are measured from")),
+      cellInput(),
+  };
+  def.inputs.append(boundaryInputs());
+  def.preselect = [chosen](const Selection&, CommandState& state, const CommandContext& context) {
+    startCloud(state, context, chosen);
+  };
+  def.inspect = [](const CommandState& state, const CommandContext& context) {
+    Inspection result;
+    const Built built = terrainVolumeRequest(state);
+    if (!built.error.isEmpty()) {
+      result.error = built.error;
+      result.log = QStringLiteral("waiting: %1").arg(built.error);
+      return result;
+    }
+    QJsonObject answer;
+    try {
+      answer = terrainQuery(context, built.def);
+    } catch (const std::exception& error) {
+      result.error = errorText(error);
+      result.log = QStringLiteral("not measured: %1").arg(modelText(error));
+      return result;
+    }
+    const QString unit = context.lengthUnit();
+    const double above = answer.value(QStringLiteral("above_mm3")).toDouble();
+    const double below = answer.value(QStringLiteral("below_mm3")).toDouble();
+    const int cells = answer.value(QStringLiteral("cells")).toInt();
+    const int empty = answer.value(QStringLiteral("empty_cells")).toInt();
+    QStringList lines;
+    lines << QObject::tr("Above the datum (cut): %1").arg(volumeInUnit(above, unit).toHtmlEscaped())
+          << QObject::tr("Below the datum (fill): %1").arg(volumeInUnit(below, unit).toHtmlEscaped())
+          << QObject::tr("Net: %1").arg(volumeInUnit(above - below, unit).toHtmlEscaped())
+          << QObject::tr("Area measured: %1 in %n cell(s)", nullptr, cells)
+                 .arg(areaInUnit(answer.value(QStringLiteral("area_mm2")).toDouble(), unit).toHtmlEscaped());
+    if (empty > 0) {
+      lines << QObject::tr("%n cell(s) inside the boundary have no points and are left out.", nullptr, empty);
+    }
+    result.text = lines.join(QStringLiteral("<br>"));
+    result.log = QStringLiteral("above %1 mm3, below %2 mm3, area %3 mm2, cells %4, empty %5%6")
+                     .arg(above, 0, 'f', 1)
+                     .arg(below, 0, 'f', 1)
+                     .arg(answer.value(QStringLiteral("area_mm2")).toDouble(), 0, 'f', 1)
+                     .arg(cells)
+                     .arg(empty)
+                     .arg(boundaryText(state));
+    return result;
   };
   return def;
 }

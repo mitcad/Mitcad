@@ -47,6 +47,9 @@ qt_add_executable(mitcad
   # Property sets of components, occurrences and bodies (mitcad#496).
   browser/PropertySetsDialog.cpp
   browser/PropertySetsDialog.hpp
+  # Property forms that fill in typed properties (mitcad#3247).
+  browser/PropertyFormsDialog.cpp
+  browser/PropertyFormsDialog.hpp
   # Design policy of components (mitcad#220).
   browser/PolicyDialog.cpp
   browser/PolicyDialog.hpp
@@ -323,7 +326,7 @@ qt_add_executable(mitcad
   files/MainWindowPlates.cpp
   files/Print3d.cpp
   files/Print3d.hpp
-  # Use the open slicer window: the slicer processes it started (mitcad#1162).
+  # Use the Open Slicer Window: the slicer processes it started (mitcad#1162).
   files/SlicerProcesses.cpp
   files/SlicerProcesses.hpp
   # Save As Mesh: a body's or a component's bodies to mesh files (mitcad#734).
@@ -2555,8 +2558,9 @@ target_sources(mitcad PRIVATE view/PickList.cpp view/PickList.hpp view/PickListV
 # GitHub mitcad/Mitcad#283, app/COMMANDS.md "The window's size and place"):
 # saved when a design window closes and at quit, restored for the first
 # window, fitted to the connected screens; a new window at the last size,
-# cascaded (WindowManager::createWindow); the test steps expect-window-place
-# and expect-window-on-screen (TestDriverWindowFit.cpp).
+# cascaded (WindowManager::createWindow); the test steps expect-window-place,
+# expect-window-on-screen and expect-window-covers-screen (mitcad#3392,
+# TestDriverWindowFit.cpp).
 target_sources(mitcad PRIVATE framework/WindowPlace.cpp framework/WindowPlace.hpp)
 
 # Flex (mitcad#1713, app/COMMANDS.md "Flex"): the command that lays a wire,
@@ -3512,6 +3516,11 @@ target_sources(mitcad PRIVATE sketch/SketchPickList.cpp sketch/SketchPickList.hp
 # Joints, the model's add_casework.
 target_sources(mitcad PRIVATE commands/CaseworkCommand.cpp)
 
+# Router Edge in the Solid tab's Modify group (mitcad#2604, step 6,
+# app/COMMANDS.md "Router Edge"): a router bit's profile along edges of a
+# face or a groove along a path on it.
+target_sources(mitcad PRIVATE commands/RouterEdgeCommand.cpp)
+
 # The preferences read only at a start (mitcad#3008, GitHub mitcad/Mitcad#998,
 # app/COMMANDS.md "Restart for startup-only preferences"): what this run
 # started with, compared with a change in Preferences to ask once whether to
@@ -3662,6 +3671,17 @@ target_sources(mitcad PRIVATE view/ConstrainedCurveLook.cpp view/ConstrainedCurv
 target_sources(mitcad PRIVATE framework/ToolVariants.cpp framework/ToolVariants.hpp sketch/PaletteFamilyButton.cpp
                sketch/PaletteFamilyButton.hpp)
 
+# Smooth wheel zoom (mitcad#3367): a detented wheel's steps glide over the
+# next frames to the zoom they give one by one (OcctViewer::glideWheelZoom);
+# read by the unit test wheel_zoom_glide.
+target_sources(mitcad PRIVATE view/WheelZoomGlide.hpp)
+
+# Preferences › General › Sort menus alphabetically (mitcad#3260, GitHub
+# mitcad/Mitcad#1001, app/COMMANDS.md "Sorted menus"): the toolbar's group
+# menus and the view's context menu from A to Z within each section, the
+# setting and its notifier; read by the unit test menu_sort.
+target_sources(mitcad PRIVATE framework/MenuSort.cpp framework/MenuSort.hpp)
+
 # Preferences › Display › High-contrast pointer (mitcad#3368,
 # app/COMMANDS.md "The high-contrast pointer"): the 3D view's arrow and the
 # sketch tools' precision cross easier to see, saved and every window told;
@@ -3724,3 +3744,92 @@ target_sources(mitcad PRIVATE view/ClickSelection.cpp view/ClickSelection.hpp)
 # bar and borders once a panel floats, the main window's shortcuts lent while
 # its window is active; read by the unit test floating_panel_window.
 target_sources(mitcad PRIVATE framework/FloatingPanelWindow.cpp framework/FloatingPanelWindow.hpp)
+
+# Material on a component's bodies (mitcad#3365, GitHub mitcad/Mitcad#1131,
+# app/COMMANDS.md "Material on a component's bodies"): the model's
+# material_targets answer read, the question asked before a pick replaces
+# mixed materials or bindings, and the Material tool's material chosen from
+# it; read by the unit test material_targets.
+target_sources(mitcad PRIVATE print/MaterialTargets.cpp print/MaterialTargets.hpp)
+
+# Scene-aware navigation over live MCP (mitcad#3224, GitHub
+# mitcad/Mitcad#934, docs/mcp.md "Scene-aware navigation"): ui_camera's
+# stream of poses applied at most one per drawn frame (view/LatestPose.hpp,
+# read by the unit test latest_pose), what moved the camera for the camera
+# resource, and ui_pick and ui_bounds.
+target_sources(mitcad PRIVATE view/CameraMotionView.cpp view/LatestPose.hpp MainWindowMcpNavigation.cpp)
+
+# Live MCP's ui_navigate (mitcad#3226, docs/mcp.md "Navigating with six
+# axes"): six axes given to the 3D mouse's navigation
+# (SpaceMouseController::navigate, read by the unit test
+# space_mouse_navigate), stopping at zero axes or 100 ms without a call.
+target_sources(mitcad PRIVATE MainWindowMcpNavigate.cpp)
+
+# The orientation cube's place (mitcad#3347, GitHub mitcad/Mitcad#1117,
+# app/COMMANDS-2.md "The orientation cube"): the corner moved anywhere in the
+# 3D view by its handle or with Space held, snapped to the view's edges and
+# remembered for the application; the place resolved against the cards read
+# by the unit test cube_place.
+target_sources(mitcad PRIVATE OcctViewerCubePlace.cpp view/CubePlace.cpp view/CubePlace.hpp)
+# The constraints and dimensions of the sketch curve or point the pointer
+# rests on, highlighted and shown also where the Sketch Palette hides them,
+# and Hide/Show Constraints and Dimensions (A) in sketches (mitcad#3205,
+# GitHub mitcad/Mitcad#782, app/COMMANDS.md "The hover's constraints and
+# dimensions"); the model's part read by the unit test sketch_hover_reveal.
+target_sources(mitcad PRIVATE sketch/HoverReveal.cpp sketch/HoverReveal.hpp sketch/SketchHoverReveal.cpp)
+# Cycle Bodies (mitcad#3251, GitHub mitcad/Mitcad#900 and #903,
+# app/COMMANDS.md "Cycle Bodies"): N steps through the shown body placements
+# in the Browser's order, each selected and revealed; View › Body Cycle's step
+# choice draws see-through looks for the view alone; read by the unit test
+# body_cycle.
+target_sources(mitcad PRIVATE MainWindowBodyCycle.cpp framework/BodyCycle.cpp framework/BodyCycle.hpp)
+# Where a click hit a picked entity kept with it (mitcad#3410, GitHub
+# mitcad/Mitcad#1152, app/COMMANDS.md "The leader's point from a right click
+# and a repick"): the context menu's right click fills the point of the same
+# entity selected without one, and a leader annotation's Pick clicked again
+# moves its point; read by the unit test hit_points.
+target_sources(mitcad PRIVATE view/HitPoints.cpp view/HitPoints.hpp)
+
+# Preferences › Display › Brightness in Dark (mitcad#3285, GitHub
+# mitcad/Mitcad#1114, app/COMMANDS.md "Shaded brightness in the dark
+# theme"): how brightly the 3D view lights the shaded bodies while the
+# theme is dark, saved and every window told; read by the unit test
+# shaded_brightness.
+target_sources(mitcad PRIVATE view/ShadedBrightnessPreference.cpp view/ShadedBrightnessPreference.hpp)
+
+# The origin planes' names (mitcad#3284, GitHub mitcad/Mitcad#1088,
+# app/COMMANDS.md "Names of the origin planes"): Preferences › Display ›
+# Origin planes › Names…, a name of the user's own for XY, XZ and YZ that the
+# Browser, the commands' picked items and the view's pick list show; read by
+# the unit test origin_plane_names.
+target_sources(mitcad PRIVATE view/OriginPlaneNames.cpp view/OriginPlaneNames.hpp)
+
+# Mouse gestures (mitcad#3225, GitHub mitcad/Mitcad#968, app/COMMANDS.md
+# "Mouse gestures"): the right drag released in one of eight directions runs
+# the command Preferences › Navigation gives it; the directions, settings and
+# tracker in view/MouseGestures.hpp, the guide drawn during the drag; read by
+# the unit test mouse_gestures and the UI test mouse-gestures.
+target_sources(mitcad PRIVATE view/MouseGestures.hpp view/MouseGestureGuide.cpp view/MouseGestureGuide.hpp)
+
+# A submenu kept open while the pointer leaves the menu straight from its
+# entry (mitcad#3505, app/COMMANDS.md "A submenu kept open while the pointer
+# leaves from its entry"): the ☰ menu's File and the other menus; read by
+# the unit test submenu_stray_pointer.
+target_sources(mitcad PRIVATE framework/SubmenuKeeper.cpp framework/SubmenuKeeper.hpp)
+
+# File › Project › Export Drawing Pack… (mitcad#3493, app/COMMANDS.md
+# "Export Drawing Pack"): designs of the project read without a window, as
+# their saved files or saved versions, and their STEP, 3MF, drawing PDF,
+# face DXF and Flat Pattern DXF files written into one folder with the
+# pack's prefix and date and time; the shared part (files/DrawingPack.*) is
+# mitcad-cli pack's too; the dialog read by the unit test drawing_pack.
+target_sources(mitcad PRIVATE files/DrawingPack.cpp files/DrawingPack.hpp files/DrawingPackItems.cpp
+               files/DrawingPackItems.hpp files/DrawingPackDialog.cpp files/DrawingPackDialog.hpp
+               files/MainWindowDrawingPack.cpp)
+
+# The Units dialog's Design length unit and Sketch length decimal places
+# (mitcad#3401, app/COMMANDS.md "Sketch length decimal places"): each
+# length unit's places kept while another is chosen, the ones changed sent
+# with the unit as one set_units; the sketch readouts' texts with them
+# (header only); read by the unit test sketch_length_decimals.
+target_sources(mitcad PRIVATE browser/UnitsDialog.cpp browser/UnitsDialog.hpp sketch/SketchLengthText.hpp)

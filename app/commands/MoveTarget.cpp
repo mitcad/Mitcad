@@ -132,10 +132,10 @@ QString frameOccurrenceOf(const QStringList& paths, const QString& component, co
   return firstOccurrenceOf(tree, component);
 }
 
-std::optional<QString> pickedOccurrenceToWrite(const QString& path, const QString& component,
+std::optional<QString> pickedOccurrenceToWrite(const QString& path, const QString& component, const QString& frame,
                                                const QJsonArray& tree) {
   const QString own = component.isEmpty() ? kRootComponent : component;
-  if (componentAtPath(tree, path) == own) {
+  if (componentAtPath(tree, path) == own && (frame.isEmpty() || path == frame)) {
     return std::nullopt;
   }
   return path;

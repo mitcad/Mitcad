@@ -430,6 +430,21 @@ two bends. An ordinary Fillet or Chamfer on such a corner's thickness edge
 (`folded::dressup_corners`), so the body stays a sheet. CLI:
 `cli.sheet_corner_beside_bend`, `cli.sheet_corner_beside_bend_fillet`.
 
+An ordinary Fillet or Chamfer on corners away from every bend (mitcad#3456:
+the inside corners at the back of a flange's relief) goes the same way when
+each corner lies between two straight boundaries of its panel that no port
+(seam or bend tangent line) joins: `apply_all` trims the panel as Corner
+Round does, the result is the ordinary feature's own shape, so it does not
+warn, and a round or chamfer larger than the corner's sides fails with that
+limit in words (`corners::corner_limit`). Corners on a port or on an arc
+are left to the ordinary feature and the sheet-domain adapter. Should such
+a Fillet or Chamfer still be kept as an overlay, the developed-form refusal
+says that it rounds (bevels) corners through the thickness that the flat
+outline could not take and points to Corner Round (Corner Chamfer)
+(`EdgeChange::RoundsCorners`, `BevelsCorners`), instead of the surface-edge
+wording. CLI: `cli.sheet_relief_corner_fillet` (with its reopen pass),
+`cli.sheet_relief_corner_cases`.
+
 Rectangular relief is a finite-width slot with a straight end; round relief is
 a slot with a semicircular end, with its entered depth measured to the furthest
 tip. Both enter the bend region far enough to separate the moving material
@@ -1279,7 +1294,22 @@ sheets unfold, refold and have a Flat Pattern:
   K=0.3, 50 wide: setbacks 3 and 5, straights 37, 22 and 25, `8400 + 400
   pi` folded, `8400 + 360 pi` developed, the material on the left, the
   width reversed, back rules, a thickness edit (`4300 + 175 pi`), one line,
-  the refusals, a flange on its last panel, reopened.
+  the refusals, a flange on its last panel, reopened. Its options
+  (mitcad#3317): a centred wall (`side: center`) is built as the chain
+  moved half the thickness to the left of travel (each line moved square
+  to itself, the corners where the moved lines meet) with the material on
+  its right, so the setbacks, bends and Flat Pattern follow from that
+  surface as above; Two Sides (`width2`) and Symmetric move the panels'
+  origin back along the width's way by the part beyond the sketch plane;
+  every chain of the section (a line touching none of the chain before it
+  starts the next) is published as a body of its own, `b<k>`, its panels
+  and bends from slot `1000k`. CLI `sheet_contour_options`: the two-line
+  L (0,0)-(40,0)-(40,30), `128 + 4 pi` per mm of width on Side 1, `120 + 4
+  pi` on Side 2, `124 + 4 pi` centred, Two Sides 30 and 10, Symmetric 40,
+  two chains, an own radius of 5 and a new component, each with its Flat
+  Pattern, reopened; on the new component's body a Flange and an open Hem
+  added in that component (mitcad#3430: the body's sheet state is owned
+  by the component it went into, its rules read from the root).
 - **Convert to Sheet Metal** (`sheet/folded/convert.rs`). The picked face
   is the first panel's front; outlines are read exactly from the body's
   edges (the sheet-domain adapter's curve reading). Without bends the
@@ -1345,7 +1375,19 @@ sheets unfold, refold and have a Flat Pattern:
   thickness. CLI `sheet_convert_formed`: the L of `sheet_convert` with
   its outer corner rounded 5 and its inner 3, a hole and an end notch,
   picked outside and inside (`6000 + 125 pi`, flat `3000 + 52.5 pi`),
-  an own radius, rules 3 thick and a missing inner round refused.
+  an own radius, rules 3 thick and a missing inner round refused. CLI
+  `sheet_convert_formed_channel`: a chain of two bends (the reported
+  bracket's section, GitHub #824: a C channel 1.6 thick, inside radius
+  1.6, K 0.47, holes through both flanges and a notch), picked inside and
+  outside (`13171.2 - 66.321 pi`, both bends' signed angles alike, flat
+  `8232 - 44.330625 pi`), rules 2 thick refused naming the 1.6 wall.
+  `cli.sheet_convert_formed_reported`
+  (`tools/cli/sheet-convert-formed-reported-test.py`): the reported
+  `.ipt` bracket's stored body (`import-ipt --bodies-only`), picked on
+  either side of its base with the file's rules: the body's volume, two
+  bends of radius 1.6, the blank of the measured geometry with the
+  file's allowance 3.6945 per bend (skipped without the reported archive
+  under `MITCAD_MITCAD_REPORTED`).
 - **Perforate** (`sheet/folded/perforate.rs`). The holes are real: cut
   through the material as a developed cut with every bend open, so the
   body, the Flat Pattern, the DXF (`CUT_INNER` circles) and every measure
@@ -3335,10 +3377,37 @@ body has them pressed in with the sheet's thickness.
   side. `drawing_with_punches` draws them on the layer `FORM`, which the
   drawing has when there are some; the blank's contours and bend lines
   are as without forms.
-- **Not yet**: forms of the user's own, made as library components (a
-  tool body placed at the points), are not part of this library; a form
-  across a bend, on a curved face or on a Lofted Flange's faces is
-  refused.
+- **Forms of the user's own** (mitcad#3265, `folded/punch.rs`
+  `component_tools`): `form: component` takes a component's body (`tool`,
+  as a rule a library part with options) as the form's outside, read in
+  its component's coordinates, which are the form's frame (X `u`, Y `v`,
+  Z `w`), and presses it in a thickness thick as a dimple is: the tool is
+  joined (less what reaches below the sheet's middle) and the region
+  under its surface moved a thickness into the material is cut, made as a
+  box from the other surface's plane less the air outside the tool grown
+  by the thickness (`Kernel::offset_solid` of a box from the face less
+  the tool: the face's plane goes to `w = -t`, the tool's surface a
+  thickness in, its corners sharp, so the material left is a thickness
+  thick across the form). An optional `cutter` body is cut as it is. Both
+  are made once in the component's frame and placed at every point
+  (`transform_shape`, the joined tool's faces `inst<2k-1>`, the cut's
+  `inst<2k>`). The punch reads the bodies where it stands in the
+  timeline, so a change of the component's options moves the forms. The
+  shape keeps the bodies and the box the form covers (`min`, `max`: the
+  tool's box grown by the thickness, with the cutter's), its footprint for
+  every check; the punch keeps its `outline` (the tool's section just
+  above the face and the cutter's at the sheet's middle, as lines, arcs
+  and circles), which the Flat Pattern draws formed.
+- **Vertices as points** (mitcad#3265, `folded/punch.rs` `place`): a
+  vertex of a body of the punch's component on a panel's front or back
+  surface (within 0.00001 mm) and material is a point; with sketch points
+  every vertex must lie on the sketch's panel, with vertices only the
+  first decides the panel and the standing surface, and `angle` turns
+  from the face's own x axis (`DatumPlane::on_plane`).
+- **On screen**: a sheet shown flat draws the `flat_pattern` query's
+  `forms` on the pattern's viewed surface (`MainWindow::showFlatForms`).
+- **Not yet**: a form across a bend, on a curved face or on a Lofted
+  Flange's faces is refused.
 - **Tests**: `core.model` `sheet/punch_tests.rs` (each form's surfaces a
   thickness apart within 1e-9 mm, the louver's opening, the knockout's
   slots, the footprints, outlines and marks in the chart, the size
@@ -3380,17 +3449,31 @@ free edge, built as a flange whose bends and walls the section gives
   `SheetFlangeDef` of that angle and tangent length and goes through
   `flange` (several edges, mitred, and the wall beside an end among it);
   a longer one through `flange_section` with one step per line, on one
-  edge, its ends free.
+  edge, its ends free, or on several edges through
+  `flange_edges::flange_edges_section` (mitcad#3380, below).
 - **The span.** `extent` becomes the flange's `offsets`: Offsets as they
   are; a Width from the point's (or the section plane's) station towards
   the farther end (the nearer with `reverse`); Between from the stations of
   two limits (a point's foot on the edge's line, a plane's crossing of
   it). Stations within `0.001 mm` past an end are at the end.
-- **Not yet.** Several edges with a section of more than one line: the
-  mitred corners (`flange_edges`) cut one bend and one wall per edge;
-  carrying the bisecting plane on through the later walls and bends is
-  the next step (each later wall is cut by the same plane through the
-  corner, as the section is the same on both edges).
+- **Several edges, several lines (mitcad#3380).** `flange_edges` builds
+  every step of the section on each edge (`section_chain`: each step's
+  bend and wall as if along the whole edge, its axial coordinate the
+  edge's; step `s` of edge `k` of `n` is slot `k + n s`). The corner rules
+  (`corner_rules`) are worked out per step from that step's walls: the
+  same section on two edges of one face meets on the plane bisecting the
+  corner, through which each step's root lines pass, so every wall is
+  clipped by it in its own chart and every bend ends where all its
+  material clears it (`bend_limit` on the step's cylinder). A later step
+  whose two walls lie in one plane is bisected at an overlap or weld gap
+  corner (they can meet only so); the rules' corner relief and Trim to
+  Bend open only the first bends. A later bend also keeps the keeps of the
+  walls before and after it, so the wall before it covers it on its far
+  end (`wall_polygon`'s far port `51`, the rest `54` and `57`) and the
+  wall after it on its root. At a free end a later bend ends where the
+  first does; a free end that meets an existing flange or a wall beside
+  it keeps every step short of it (the section's every step sampled by
+  `walls_beside`).
 - **Tests.** `contour_flange_tests.rs` (no kernel: the order of the chain
   and its refusals, the setbacks of a chain on the front and on the back,
   the stations), `core/model-tests/sheet/src/sheet_contour_flange_tests.rs`
@@ -3400,7 +3483,14 @@ free edge, built as a flange whose bends and walls the section gives
   270 pi`, its Flat Pattern `(52 + 3.9 pi) 20`; offsets 4 and 6, a width
   of 12 from the section's plane, between a point and a plane, each with
   its centre of mass; the last line edited; refusals leave the plate's
-  2100; one line; saved and opened again).
+  2100; one line; saved and opened again);
+  `cli.sheet_contour_flange_edges` (mitcad#3380: t = 1, r = 1, K = 0.44, a
+  40 x 30 plate, the section up 10 and 8 outwards (walls 7 and 6) along
+  three edges and around all four, Bisect with a gap of 1: per edge of
+  length `L` with `m` mitred ends walls `13 (L - m G) + 30 m` and bends
+  `(L - m (1 + G)) + (L - m G)` wide, `G = g / sqrt 2`; one corner whose
+  earlier edge runs past; a gap of 0 refused; the rules' corner relief on
+  the loop).
 
 ### Corner Seam and Rip (mitcad#3123)
 
@@ -3480,6 +3570,11 @@ Pattern, Unfold and later features see the new outlines.
 
 ### Combine Cut across an assembly's sheets (mitcad#3176)
 
+(A Hole and a Revolve cut take `sheet_walls` too, mitcad#3377; with
+`square` every such cut removes what either surface of a bend lost, as
+on a flat face: `core/model-api/src/commands.md`, "Sheet Walls of Hole
+and Revolve cuts".)
+
 A Combine Cut takes `sheet_walls` as an Extrude cut does (mitcad#3088),
 and with `cut_scope` it cuts the occurrences of an assembly with one solid
 tool (`core/model-api/src/commands.md`, "A Combine Cut across the
@@ -3505,6 +3600,16 @@ takes the sheets such a cut reaches where they are:
   adapter's reason in the warning).
 - **Tests.** `core/model-tests/assembly/src/combine_assembly_cut_tests.rs`
   (mock kernel), `tools/cli/tests/combine_sheet_assembly_cut.json` (OCCT).
+
+### Combine Cut of Target Bodies (mitcad#3230)
+
+The scope of such a cut may name its bodies (`bodies`, the panel's Target
+Bodies): one cutter through folded sheets at any angle and ordinary
+solids picked one by one. The adapter treats each named sheet as above,
+square to its own faces with its Flat Pattern; a solid gets the ordinary
+cut. Tests: `core/model-tests/assembly/src/combine_target_bodies_tests.rs`
+(mock kernel), `tools/cli/tests/combine_target_bodies_cut.json` (OCCT: two
+folded sheets at right angles and a box in three occurrences).
 
 ## Kernel seam
 

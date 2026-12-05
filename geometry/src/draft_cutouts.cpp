@@ -27,12 +27,15 @@
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepTools.hxx>
+#include <BRepTools_History.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
+#include <NCollection_Map.hxx>
 #include <Precision.hxx>
+#include <ShapeUpgrade_UnifySameDomain.hxx>
 #include <TopAbs.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
@@ -511,6 +514,72 @@ bool none_in(const std::vector<TopoDS_Face>& faces, const TopoDS_Shape& solid, T
   return true;
 }
 
+// Whether the two lists hold the same two faces.
+bool same_two_faces(const NCollection_List<TopoDS_Shape>& a, const NCollection_List<TopoDS_Shape>& b) {
+  if (a.Extent() != 2 || b.Extent() != 2 || a.First().IsSame(a.Last())) {
+    return false;
+  }
+  return (a.First().IsSame(b.First()) && a.Last().IsSame(b.Last())) ||
+         (a.First().IsSame(b.Last()) && a.Last().IsSame(b.First()));
+}
+
+// The plain body with the edges Defeaturing left in pieces joined again
+// (mitcad#3227). Where a feature taken away had met an edge of the body (a
+// boss's foot overhanging a spline plate's rim by 3e-6), the rebuilt edge
+// keeps a vertex there: two edges meeting between the same two faces. The
+// kernel's draft places such a vertex off the drafted side's new section (on
+// a 1 mm spline plate 0.49 below its top, the rim's tolerance grown to
+// cover it), and the feature joined again to that rim gives an invalid
+// shape. With the pieces joined (ShapeUpgrade_UnifySameDomain on edges,
+// splines that continue each other concatenated, every other vertex kept)
+// the rim is one edge, as on the body before the features, and drafts
+// exactly. The faces keep their names; where the joined body is not valid,
+// the plain body stays as Defeaturing left it.
+ShapePtr join_split_edges(const ShapePtr& plain) {
+  const TopoDS_Shape& shape = plain->occt();
+  Ancestors vertex_edges;
+  TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_VERTEX, TopAbs_EDGE, vertex_edges);
+  Ancestors edge_faces;
+  TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, edge_faces);
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> keep;
+  bool any = false;
+  for (int v = 1; v <= vertex_edges.Extent(); ++v) {
+    const NCollection_List<TopoDS_Shape>& edges = vertex_edges(v);
+    bool split = edges.Extent() == 2 && !edges.First().IsSame(edges.Last());
+    if (split) {
+      const NCollection_List<TopoDS_Shape>* a = edge_faces.Seek(edges.First());
+      const NCollection_List<TopoDS_Shape>* b = edge_faces.Seek(edges.Last());
+      split = a != nullptr && b != nullptr && !BRep_Tool::Degenerated(TopoDS::Edge(edges.First())) &&
+              !BRep_Tool::Degenerated(TopoDS::Edge(edges.Last())) && same_two_faces(*a, *b);
+    }
+    if (split) {
+      any = true;
+    } else {
+      keep.Add(vertex_edges.FindKey(v));
+    }
+  }
+  if (!any) {
+    return plain;
+  }
+  ShapeUpgrade_UnifySameDomain unify(shape, true, false, true);
+  unify.KeepShapes(keep);
+  unify.Build();
+  const TopoDS_Shape& joined = unify.Shape();
+  ShapeMap before;
+  TopExp::MapShapes(shape, TopAbs_EDGE, before);
+  ShapeMap after;
+  TopExp::MapShapes(joined, TopAbs_EDGE, after);
+  if (joined.IsNull() || after.Extent() == before.Extent() || solid_count(joined) != solid_count(shape) ||
+      !is_valid(joined)) {
+    return plain;
+  }
+  FaceNamer namer(joined);
+  namer.carry(*unify.History(), *plain);
+  namer.finish();
+  trace("joined " + std::to_string(before.Extent() - after.Extent()) + " edge pieces of the plain body");
+  return namer.shape();
+}
+
 } // namespace
 
 void draft_trace(const std::string& line) { trace(line); }
@@ -620,7 +689,7 @@ std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector
   FaceNamer plain_names(remover.Shape());
   plain_names.carry(remover, body);
   plain_names.finish();
-  const ShapePtr plain = plain_names.shape();
+  const ShapePtr plain = join_split_edges(plain_names.shape());
   std::vector<int> own;
   for (const int f : faces) {
     for (const int g : plain->find_faces(primary_name(body, f))) {

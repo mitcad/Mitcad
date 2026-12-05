@@ -87,7 +87,9 @@ using BodyNames = std::function<QString(const QString& uid)>;
 // overhang area and its share, the thinnest wall (a link "point:x,y,z"
 // that shows where) and the thin regions, the narrow gaps between the bodies
 // (each a link to the middle of its closest points), then the estimate.
-QString printAnalysisText(const PrintAnswers& answers, const BodyNames& name);
+// The lengths and areas in the design's length unit `unit` (mitcad#3449,
+// readoutLength: "Thinnest wall: 0.0197 in"); an empty unit is mm.
+QString printAnalysisText(const PrintAnswers& answers, const BodyNames& name, const QString& unit = QString());
 // The log's words (UI tests): "Body1 overhang 412.5 mm^2 (6.2 %), thinnest
 // 0.50 mm, 3 thin region(s), estimate 41.5 g 13.9 m" (", cost 1.04" with a
 // price); bodies separated by "; "; with gaps checked, then "; narrow gaps
@@ -171,6 +173,9 @@ struct PrintOverlay {
   std::optional<std::array<double, 3>> thickest;
   QString thickestLabel; // "Thickest 40.00 mm"
   QColor thickColor;
+  // The design's length unit the labels, the legend and the hover's words
+  // are in (mitcad#3449, the overlay's "unit", withDesignUnit); empty: mm.
+  QString unit;
   bool isEmpty() const {
     return overhangs.empty() && thin.empty() && gaps.empty() && !thinnest && !narrowest && legend.empty() &&
            draft[0].empty() && draft[1].empty() && draft[2].empty() && cloudPoints.empty() && zebra[0].empty() &&
@@ -219,6 +224,13 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
 // (mitcad#2639) adds ", marker Thickest 40.00 mm at (x, y, z)" and
 // ", thickness 12 piece(s)".
 QString printOverlayLog(const PrintOverlay& overlay);
+
+// An overlay's object (Inspection::printOverlay) as the window shows it in
+// a design whose length unit is `unit` (mitcad#3449): with the unit as its
+// "unit" when it is not mm, so printOverlayOf, addSurfaceOverlay and
+// addThicknessOverlay write the labels and the legend in it ("Thinnest
+// 0.0197 in"); a mm design's object, and an empty one, unchanged.
+QJsonObject withDesignUnit(const QJsonObject& json, const QString& unit);
 
 // The point of a result link ("point:x,y,z"), if it is one.
 std::optional<std::array<double, 3>> printLinkPoint(const QString& link);

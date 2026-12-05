@@ -74,7 +74,9 @@ screenshot ${MITCAD_CLOUD_SHOTS}/l4-copy.png
 mark
 open-link ${MITCAD_LINK_HOSTILE}
 wait-log '^Cloud link from test: [0-9]+ bytes; parser: refused [(]unknown[)]; policy: not weighed$'
-focus-dialog '^MitCad Cloud Link$'
+# A message box: by its title, or by its text on macOS, which drops a
+# message box's title (QMessageBox::setWindowTitle).
+focus-dialog '^MitCad Cloud Link$|^This link cannot be opened: '
 wait-log '^Cloud link message: This link cannot be opened'
 key Return
 focus-main
@@ -85,7 +87,7 @@ mark
 set-setting links/openCloud false
 open-link ${MITCAD_LINK_OTHER}
 wait-log '^Cloud link from test: cloud/open .*; parser: ok; policy: refused [(]links are off[)]$'
-focus-dialog '^MitCad Cloud Link$'
+focus-dialog '^MitCad Cloud Link$|^MitCad does not open MitCad Cloud links now[.]'
 wait-log '^Cloud link message: .*Preferences › Links › Open MitCad Cloud links'
 key Return
 focus-main
@@ -107,7 +109,7 @@ command cloud.sign_out
 wait-log '^Cloud: signed out$'
 open-link ${MITCAD_LINK_OWN}
 wait-log '^Cloud link from test: cloud/open .*; parser: ok; policy: refused [(]MitCad Cloud is off[)]$'
-focus-dialog '^MitCad Cloud Link$'
+focus-dialog '^MitCad Cloud Link$|^This link opens a project from MitCad Cloud, which is off[.]'
 wait-log '^Cloud link message: .*Preferences › MitCad Cloud'
 key Return
 focus-main

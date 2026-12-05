@@ -334,7 +334,7 @@ TopoDS_Face face_of(const occ::handle<Geom_Surface>& surface) {
 
 // --- Blend Surface
 
-ShapePtr blend(const std::string& feature, const BlendEnd& from, const BlendEnd& to) {
+ShapePtr blend(const std::string& feature, const BlendEnd& from, const BlendEnd& to, bool reverse_pairing) {
   const bool from_faces = from.continuity != Continuity::G0;
   const bool to_faces = to.continuity != Continuity::G0;
   const Chain a = chain_of(from.chain, from_faces, "blend surface");
@@ -366,7 +366,11 @@ ShapePtr blend(const std::string& feature, const BlendEnd& from, const BlendEnd&
     const std::vector<Station> ends = stations(b, 1, false);
     const double same = sa.front().point.Distance(ends[0].point) + sa.back().point.Distance(ends[1].point);
     const double crossed = sa.front().point.Distance(ends[1].point) + sa.back().point.Distance(ends[0].point);
-    sb = crossed < same ? stations(b, n, to_faces, 1.0, true) : stations(b, n, to_faces);
+    // Reverse Edge Pairing (mitcad#3464) meets the other corners: the
+    // nearer pair can twist a G1 bridge between ends turned against each
+    // other. Each station keeps its own face's data either way.
+    const bool back = (crossed < same) != reverse_pairing;
+    sb = back ? stations(b, n, to_faces, 1.0, true) : stations(b, n, to_faces);
   }
   const bool quintic = from.continuity == Continuity::G2 || to.continuity == Continuity::G2;
   const int degree = quintic ? 5 : 3;
@@ -1407,7 +1411,7 @@ void require_sheet(const Shape& body, const char* what) {
 
 } // namespace
 
-ShapePtr blend_surface(const std::string& feature, const BlendEnd& from, const BlendEnd& to) {
+ShapePtr blend_surface(const std::string& feature, const BlendEnd& from, const BlendEnd& to, bool reverse_pairing) {
   for (const BlendEnd* end : {&from, &to}) {
     if (end->chain.body == nullptr) {
       throw std::invalid_argument("blend surface: a side has no body");
@@ -1417,7 +1421,7 @@ ShapePtr blend_surface(const std::string& feature, const BlendEnd& from, const B
       throw std::invalid_argument("blend surface: a bulge must be more than -1");
     }
   }
-  return detail::run("blend surface", [&] { return blend(feature, from, to); });
+  return detail::run("blend surface", [&] { return blend(feature, from, to, reverse_pairing); });
 }
 
 ShapePtr boundary_fill(const std::string& feature, const std::vector<BoundaryCurve>& loop,

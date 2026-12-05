@@ -1,0 +1,60 @@
+{
+  "format": "mitcad",
+  "version": 2,
+  "units": { "length": "mm", "angle": "deg" },
+  "parameters": [],
+  "features": [],
+  "library_sources": [
+    {
+      "id": "S1",
+      "library": { "library": "example-profiles", "url": "https://example.org/example-profiles.git",
+                   "rev": "1111111111111111111111111111111111111111", "label": "v1.0.0",
+                   "component": "t40r8", "path": "profiles/t40r8.mitcad", "license": "MIT",
+                   "designation": "Tube 40 R8 L={L}" },
+      "name": "Tube 40 R8",
+      "design": { "text": {
+        "format": "mitcad", "version": 2, "units": { "length": "mm", "angle": "deg" },
+        "parameters": [
+          { "name": "w", "expression": "40 mm", "unit": "mm" },
+          { "name": "r", "expression": "8 mm", "unit": "mm" },
+          { "name": "L", "expression": "600 mm", "unit": "mm" }
+        ],
+        "features": [
+          { "uid": "F1", "name": "Section", "type": "box", "plane": "xy", "corner": [-20, -20],
+            "length": "w", "width": "w", "height": "L", "operation": "new_body" },
+          { "uid": "F2", "name": "Rounded corners", "type": "fillet", "body": "F1.b0",
+            "edges": ["E{F1:side0|F1:side1}", "E{F1:side1|F1:side2}",
+                      "E{F1:side2|F1:side3}", "E{F1:side0|F1:side3}"],
+            "radius": "r" },
+          { "uid": "F3", "name": "mount:end_a", "type": "joint_origin",
+            "geometry": { "origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0] } },
+          { "uid": "F4", "name": "mount:end_b", "type": "joint_origin",
+            "geometry": { "body": "F1.b0", "face": "F1:top" } },
+          { "uid": "F5", "name": "mount:slot_x+_1", "type": "joint_origin",
+            "geometry": { "origin": [20, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 0, 1] } },
+          { "uid": "F6", "name": "mount:slot_x-_1", "type": "joint_origin",
+            "geometry": { "origin": [-20, 0, 0], "normal": [-1, 0, 0], "x_axis": [0, 0, 1] } },
+          { "uid": "F7", "name": "mount:slot_y+_1", "type": "joint_origin",
+            "geometry": { "origin": [0, 20, 0], "normal": [0, 1, 0], "x_axis": [0, 0, 1] } },
+          { "uid": "F8", "name": "mount:slot_y-_1", "type": "joint_origin",
+            "geometry": { "origin": [0, -20, 0], "normal": [0, -1, 0], "x_axis": [0, 0, 1] } }
+        ]
+      } },
+      "build": {
+        "role": "profile",
+        "system": { "type": "B", "slot": 8, "grid": 40 },
+        "length": { "parameter": "L", "min": "10 mm", "max": "6000 mm", "stock": ["6000 mm"] },
+        "section": { "width": "40 mm", "height": "40 mm" },
+        "slot": { "depth": "9 mm", "opening": "8.2 mm" },
+        "mass_per_metre": "1.6 kg",
+        "frames": [
+          { "name": "end_a", "kind": "end" }, { "name": "end_b", "kind": "end" },
+          { "name": "slot_x+_1", "kind": "slot" }, { "name": "slot_x-_1", "kind": "slot" },
+          { "name": "slot_y+_1", "kind": "slot" }, { "name": "slot_y-_1", "kind": "slot" }
+        ]
+      },
+      "supplier": "Example supplier",
+      "part_number": "T40R8"
+    }
+  ]
+}

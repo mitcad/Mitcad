@@ -165,6 +165,9 @@ if(BUILD_TESTING)
   # Lantern gears and their drivers (mitcad#2607): meshing without
   # interference, a lantern gear's volume, a lantern pair of Gear Pair.
   add_test(NAME cli.gears_lantern COMMAND mitcad-cli run "${scripts}/gears_lantern.json")
+  # Hypocycloid discs (mitcad#2607): a disc and its pin ring of its own, a
+  # disc and the lantern gear it rolls in, without interference.
+  add_test(NAME cli.gears_hypocycloid COMMAND mitcad-cli run "${scripts}/gears_hypocycloid.json")
   # Timing belt pulleys (mitcad#562).
   add_test(NAME cli.pulleys COMMAND mitcad-cli run "${scripts}/pulleys.json")
   # Printable bearings (mitcad#577): the bodies solids that do not touch and
@@ -4399,6 +4402,14 @@ if(BUILD_TESTING)
   add_test(NAME cli.casework COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/casework.json")
 endif()
 
+# Router Edge (mitcad#2604, step 6): a chamfer, a roundover and an ogee along
+# an edge of a board, a chamfer all round its top, a straight and a dovetail
+# groove along a sketch line stopped with the bit's round end, with exact
+# volumes; a size edit; a cut deeper than the bit refused.
+if(BUILD_TESTING)
+  add_test(NAME cli.router_edge COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/router_edge.json")
+endif()
+
 # A chamfer across the tangent edge between a rounding and the face it runs
 # into (mitcad#3038, OCCT port patch 3038): a cylinder's rounded top rim
 # chamfered over the rounding, and a sphere cap's rounded rim chamfered past
@@ -4475,8 +4486,11 @@ if(BUILD_TESTING)
 endif()
 
 # The Fillet preview of the reported capital A (GitHub #1066, mitcad#3031,
-# mitcad#3066): its top rounded with 0.2 mm, built, and with the default
-# 2 mm, refused in words or built; each rounded A valid and meshed by the
+# mitcad#3066, mitcad#3479): its top rounded with 0.2 mm, built, and with
+# the reported preview's 0.25 mm and the default 2 mm, each refused in
+# words with no stand-in result (the 0.25 mm also as the panel previews
+# it); the neighbouring B and the plain I rounded with 0.2 mm, each
+# previewed and built; each rounded letter valid and meshed by the
 # view's meshing face by face without a face that does not end (skipped
 # without `github-1066/` under MITCAD_MITCAD_REPORTED).
 if(BUILD_TESTING)
@@ -4850,6 +4864,399 @@ if(BUILD_TESTING)
   add_test(NAME cli.notched_plate_top_loop_dressups
     COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/notched_plate_top_loop_dressups.json")
   set_tests_properties(cli.notched_plate_top_loop_dressups PROPERTIES TIMEOUT 600)
+endif()
+
+# One Combine Cut of Target Bodies picked one by one (mitcad#3230): a closed
+# Form cuts two folded sheets at different angles and a solid, each in its
+# own occurrence; square walls keep both Flat Patterns, the solid gets the
+# ordinary cut in either mode, an unpicked body stays, on the OCCT kernel.
+if(BUILD_TESTING)
+  add_test(NAME cli.combine_target_bodies_cut
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/combine_target_bodies_cut.json")
+endif()
+
+# Extrusions whose sketches the file no longer has, and a honeycomb sketch
+# pattern with suppressed instances, in a reported design (mitcad#3359;
+# f3d-reported-deleted-sketches-test.py): the extrusions parametric with
+# their profiles read from the history, the pattern imported, a Move Face's
+# face found by the history, the two face edits that change the topology
+# replayed (mitcad#3469), no fallback, and dimension changes rebuilding, the
+# thicker plate's offset of a slanted wall past a small notch too (skipped
+# without the design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.f3d_reported_deleted_sketches
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/f3d-reported-deleted-sketches-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/f3d-reported-deleted-sketches")
+    set_tests_properties(cli.f3d_reported_deleted_sketches PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "f3d reported deleted sketches: skipped")
+  endif()
+endif()
+
+# Contour Flange's options (mitcad#3317): a centred wall, Side 2, Two Sides,
+# Symmetric, two chains as two bodies, an own bend radius and a new
+# component, each with its Flat Pattern; saved and opened again.
+if(BUILD_TESTING)
+  set(contour_options_file "${CMAKE_CURRENT_BINARY_DIR}/sheet_contour_options.mitcad")
+  add_test(NAME cli.sheet_contour_options
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_contour_options.json"
+            --save "${contour_options_file}")
+  set_tests_properties(cli.sheet_contour_options PROPERTIES FIXTURES_SETUP cli_sheet_contour_options)
+  add_test(NAME cli.sheet_contour_options_reopen
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_contour_options_reopen.json"
+            --open "${contour_options_file}")
+  set_tests_properties(cli.sheet_contour_options_reopen PROPERTIES FIXTURES_REQUIRED cli_sheet_contour_options)
+endif()
+
+# Punch's forms of the user's own (mitcad#3265): a component's round boss and
+# pin pressed at four points of a plate a thickness thick, the pin cut through,
+# the forms following the boss's height, the Flat Pattern's form.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_punch_form COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_punch_form.json")
+endif()
+
+# Convert Mesh's Faceted solid at a weld of 0.1 mm on six STL files of
+# OCCT's published test data (mitcad#3229, mesh-convert-corpus-test.py,
+# MITCAD_OCCT_TEST_DATA, skipped without it): each imported, converted and
+# exported to STEP, or refused by the conversion in words (no ids, no
+# numbered faces); one result line per file.
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.mesh_convert_corpus
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/mesh-convert-corpus-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/mesh-convert-corpus")
+    set_tests_properties(cli.mesh_convert_corpus PROPERTIES TIMEOUT 7200
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "mesh convert corpus: skipped")
+  endif()
+endif()
+
+# A double bend's Extend (mitcad#3266): edges of different lengths along the
+# bend, the shorter face extended Perpendicular and Aligned (with the OCCT
+# kernel: analytic volumes and flat areas as the faces' widths change, each
+# face short at one end, the refusals in words).
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_double_bend_extend
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_double_bend_extend.json")
+endif()
+
+# Chamfers and roundings whose band reaches material standing on a face
+# beside their edge (mitcad#3267, after mitcad#3164): a block standing out of
+# a cylinder's side within the bevel of its rim and a pin with a rounded foot
+# within a block's top bevel, both refused in words at once with the body
+# kept whole (a block clear of the band chamfered as before, with its exact
+# volume); a pin within a rounding's band rounded over, the pin joined again
+# whole and grown down to the rounding (exact volume), a pin clear of the
+# band rounded as before.
+if(BUILD_TESTING)
+  add_test(NAME cli.chamfer_protrusion_on_curved_face_refused
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/chamfer_protrusion_on_curved_face_refused.json")
+  set_tests_properties(cli.chamfer_protrusion_on_curved_face_refused PROPERTIES TIMEOUT 60)
+  add_test(NAME cli.chamfer_protrusion_rounded_foot_refused
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/chamfer_protrusion_rounded_foot_refused.json")
+  set_tests_properties(cli.chamfer_protrusion_rounded_foot_refused PROPERTIES TIMEOUT 60)
+  add_test(NAME cli.fillet_over_protrusion_in_band
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/fillet_over_protrusion_in_band.json")
+  set_tests_properties(cli.fillet_over_protrusion_in_band PROPERTIES TIMEOUT 60)
+endif()
+
+# Convert to Sheet Metal across a chain of two formed bends (mitcad#2962,
+# GitHub #824): the reported bracket's section, a C channel 1.6 thick with
+# bends of inside radius 1.6, holes and a notch, picked on the base's inner
+# and outer faces with the file's rules (K 0.47): one sheet of the body's
+# volume, both bends of the body's radius, the exact blank; rules of another
+# thickness refused naming the wall's.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_convert_formed_channel
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_convert_formed_channel.json")
+endif()
+
+# The reported .ipt bracket itself (mitcad#2962, GitHub #824;
+# sheet-convert-formed-reported-test.py): its stored body imported, picked on
+# either side of its base, converts with the file's rules into the sheet of
+# its volume, and its Flat Pattern is the measured blank (skipped without the
+# reported archive).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.sheet_convert_formed_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/sheet-convert-formed-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/sheet-convert-formed-reported")
+    set_tests_properties(cli.sheet_convert_formed_reported PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "sheet convert formed reported: skipped")
+  endif()
+endif()
+
+# GitHub #929's case rebuilt (mitcad#2946, mitcad#3272; the report had no
+# design): a parent with a grounded Frame and seven linked subassemblies of
+# one design (a Key sliding on a grounded Base, a joint of its own), five
+# of them on rails of the Frame, a Rigid Group made before the rails and
+# one made last. Saved in github929/ (the copy kept under
+# MITCAD_MITCAD_REPORTED in github-929/ is made from it) and opened again:
+# a rail driven moves the members of the group made last together, and the
+# older group still works.
+if(BUILD_TESTING)
+  set(github929 "${CMAKE_CURRENT_BINARY_DIR}/github929")
+  file(MAKE_DIRECTORY "${github929}")
+  add_test(NAME cli.github929_slide
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/github929_slide.json"
+            --save "${github929}/slide.mitcad")
+  set_tests_properties(cli.github929_slide PROPERTIES FIXTURES_SETUP cli_github929_slide)
+  add_test(NAME cli.github929_rigid_group
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/github929_rigid_group.json"
+            --save "${github929}/rigid-group-seven-linked.mitcad")
+  set_tests_properties(cli.github929_rigid_group PROPERTIES WORKING_DIRECTORY "${github929}"
+    FIXTURES_REQUIRED cli_github929_slide FIXTURES_SETUP cli_github929_parent)
+  add_test(NAME cli.github929_rigid_group_reopened
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/github929_rigid_group_reopened.json"
+            --open "${github929}/rigid-group-seven-linked.mitcad")
+  set_tests_properties(cli.github929_rigid_group_reopened PROPERTIES
+    FIXTURES_REQUIRED cli_github929_parent)
+endif()
+
+# Assembly drags start where the components are shown and their releases
+# keep the preview (mitcad#3345, GitHub mitcad/Mitcad#1126): the reporter's
+# three cylinders, whose plane alignments leave the slider not holding,
+# refuse the preview and the release by name and move nothing; with
+# alignments that agree, a release recomputes to its preview with one undo
+# step, and the slide's limit stops it.
+if(BUILD_TESTING)
+  foreach(script drag_start_conflict_reported drag_release_kept)
+    add_test(NAME cli.${script} COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/${script}.json")
+  endforeach()
+endif()
+
+# mitcad-cli tests in files of their own (mitcad#3439): each file of
+# tools/cli/ctests/ registers its tests (add_test and its properties, with
+# the comment that says what they check), included here in sorted order, so
+# a new test adds files and edits no list. Paths in them are relative to
+# this folder (CMAKE_CURRENT_SOURCE_DIR is tools/cli).
+if(BUILD_TESTING)
+  file(GLOB mitcad_cli_test_files CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/ctests/*.cmake")
+  list(SORT mitcad_cli_test_files)
+  foreach(mitcad_cli_test_file IN LISTS mitcad_cli_test_files)
+    include("${mitcad_cli_test_file}")
+  endforeach()
+endif()
+
+# Insert Mesh with Convert to solid on the five reported STL files of GitHub
+# mitcad/Mitcad#1119 (mitcad#3339), found by their content ids under
+# MITCAD_MITCAD_REPORTED, each closed and manifold as read: imported in mm,
+# Faceted solid at 0.01 and 0.1 mm (0.001 mm where one is refused) and
+# 0.5 degrees, one undo step; the two files of the weld failure valid
+# solids of their volume and box at the defaults, no file refused by the
+# weld, any other refusal in words with its stage; one of them with a hole
+# or an extra edge refused by the weld in words (skipped without the
+# archive).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.mesh_weld_closed_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/mesh-weld-closed-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/mesh-weld-closed-reported")
+    set_tests_properties(cli.mesh_weld_closed_reported PROPERTIES TIMEOUT 7200
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "mesh weld closed reported: skipped")
+  endif()
+endif()
+
+# Rectangular Pattern's Two Sides on the reported design of GitHub
+# mitcad/Mitcad#927 (mitcad#3446, after mitcad#3209), found by its content
+# id under MITCAD_MITCAD_REPORTED in rectangular-pattern-two-sides/
+# (rectangular-pattern-two-sides-reported-test.py): the notch's pattern as
+# saved stays a grid of nine; switched to Two Sides it previews and rebuilds
+# copies at 25 and 50 mm one way and 30 and 60 mm the other, none of the
+# mixed ones, one valid solid; each side's quantity and spacing changed
+# alone; saved and opened again the same (skipped without the design).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.rectangular_pattern_two_sides_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/rectangular-pattern-two-sides-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/rectangular-pattern-two-sides-reported")
+    set_tests_properties(cli.rectangular_pattern_two_sides_reported PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "rectangular pattern two sides reported: skipped")
+  endif()
+endif()
+
+# A sphere cap's flat rim and a notch beside the sphere's seam chamfered
+# (mitcad#3304, the stress items traced in mitcad#3305): the corner of the
+# rim's and the notch's bevels at the notch's vertex beside the seam; ok,
+# with the volume the chamfer takes with the notch away from the seam.
+if(BUILD_TESTING)
+  add_test(NAME cli.chamfer_rim_beside_sphere_seam
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/chamfer_rim_beside_sphere_seam.json")
+  set_tests_properties(cli.chamfer_rim_beside_sphere_seam PROPERTIES TIMEOUT 300)
+endif()
+
+# A spline outline's top loop chamfered over a square notch centred on its
+# edge, wider across the top than the notch's side walls are long
+# (mitcad#3428, the stress corpus' square-notch chamfer group): a large
+# outline (90 x 45 over walls of 76; the corpus' 128 x 64 is still refused)
+# and a 1 mm plate (0.4 x 0.2 over walls of 0.24), each one body with the
+# volume of the bevel swept round the rim.
+if(BUILD_TESTING)
+  add_test(NAME cli.chamfer_square_notch_spline_past_its_walls
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/chamfer_square_notch_spline_past_its_walls.json")
+  set_tests_properties(cli.chamfer_square_notch_spline_past_its_walls PROPERTIES TIMEOUT 600)
+endif()
+
+# Reference Geometry and Reference Edges on the real kernel (mitcad#3444,
+# follow-up of mitcad#3200; GitHub mitcad/Mitcad#907's case): the tops of
+# two touching blocks of two components as one unsewn surface body named
+# BC_PORT, written alone to STEP and read back as one body of that name; a
+# chain of an edge of each block as a pipe's path; edits of either source
+# followed; detached, the shapes and the pipe kept while the sources change;
+# linked again, the updates resume; undo and redo of each link change; saved
+# linked and saved detached, each reopened; a detached reference's source
+# deleted, Link to Source refused with what to select again.
+if(BUILD_TESTING)
+  set(reference_geometry "${CMAKE_CURRENT_BINARY_DIR}/reference-geometry")
+  file(MAKE_DIRECTORY "${reference_geometry}")
+  add_test(NAME cli.reference_geometry
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/reference_geometry.json"
+            --save "${reference_geometry}/linked.mitcad")
+  set_tests_properties(cli.reference_geometry PROPERTIES WORKING_DIRECTORY "${reference_geometry}"
+    FIXTURES_SETUP cli_reference_geometry)
+  add_test(NAME cli.reference_geometry_step_read
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/reference_geometry_step_read.json")
+  set_tests_properties(cli.reference_geometry_step_read PROPERTIES WORKING_DIRECTORY "${reference_geometry}"
+    FIXTURES_REQUIRED cli_reference_geometry)
+  add_test(NAME cli.reference_geometry_reopened
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/reference_geometry_reopened.json"
+            --open "${reference_geometry}/linked.mitcad" --save "${reference_geometry}/detached.mitcad")
+  set_tests_properties(cli.reference_geometry_reopened PROPERTIES
+    FIXTURES_REQUIRED cli_reference_geometry FIXTURES_SETUP cli_reference_geometry_detached)
+  add_test(NAME cli.reference_geometry_detached_reopened
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/reference_geometry_detached_reopened.json"
+            --open "${reference_geometry}/detached.mitcad")
+  set_tests_properties(cli.reference_geometry_detached_reopened PROPERTIES
+    FIXTURES_REQUIRED cli_reference_geometry_detached)
+  # Its last step is refused: the test passes on the refusal as mitcad-cli
+  # prints it, the agents' detail naming the reference and its lost source
+  # (the words for a person, "... select its geometry again", are checked in
+  # the message band by tools/ui-scripts/reference-geometry.mitcad-ui).
+  add_test(NAME cli.reference_geometry_source_deleted
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/reference_geometry_source_deleted.json"
+            --open "${reference_geometry}/detached.mitcad")
+  set_tests_properties(cli.reference_geometry_source_deleted PROPERTIES
+    FIXTURES_REQUIRED cli_reference_geometry_detached
+    PASS_REGULAR_EXPRESSION
+    "steps\\[7\\]: ReferenceFaces1: source 1 \\(body F2\\.b0\\): feature F2 does not exist")
+endif()
+
+# A block of 4 x 3 x 2 with a square notch of 0.36 centred on its top's
+# edge (side walls 0.18 long), the top's loop rounded with a variable radius
+# from 0.21 at each edge's ends to 0.42 at its middle (mitcad#3425, port
+# patch 3425): the notch's roundings run on past its reflex corners with
+# the radius at their ends; ok, with the volume (0.335371 taken).
+if(BUILD_TESTING)
+  add_test(NAME cli.fillet_square_notch_variable_past_its_walls
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/fillet_square_notch_variable_past_its_walls.json")
+  set_tests_properties(cli.fillet_square_notch_variable_past_its_walls PROPERTIES TIMEOUT 300)
+endif()
+
+# The Base View of GitHub #658's stairs (mitcad#3296;
+# drawing-base-view-reported-test.py): placed with the Base View tool's
+# settings in the reporter's drawing and in one made of its component, it
+# ends normally, gives a view with a scale and draws its Front view's lines
+# (skipped without the reporter's file).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.drawing_base_view_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/drawing-base-view-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/drawing/base-view-reported")
+    set_tests_properties(cli.drawing_base_view_reported PROPERTIES TIMEOUT 3600
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "drawing base view reported: skipped")
+  endif()
+endif()
+
+# mitcad-cli pack (mitcad#3493, pack.cpp): Export Drawing Pack without a
+# window, with the application's reading of the designs and writing of the
+# files (app/files/DrawingPack.*); its test is ctests/drawing-pack.cmake.
+target_sources(mitcad-cli PRIVATE pack.cpp pack.hpp "${app}/files/DrawingPack.cpp" "${app}/files/DrawingPack.hpp"
+               "${app}/files/DrawingPackItems.cpp" "${app}/files/DrawingPackItems.hpp")
+
+# 3D Equation Curve (mitcad#3222, GitHub mitcad/Mitcad#1087): a helical
+# spring with flat ends written as one curve of the parameters, a 2 mm
+# Pipe along it a valid solid of the spring's length, both made again when
+# the pitch parameter changes.
+if(BUILD_TESTING)
+  add_test(NAME cli.equation_curve COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/equation_curve.json")
+endif()
+
+# Drawing picks on a folded sheet metal support and its mirrored copy
+# (mitcad#3387, the follow-up of mitcad#3178, GitHub mitcad/Mitcad#1115;
+# drawing-sheet-picks-reported-test.py): the reported 3 mm U-shaped
+# support rebuilt over MCP (a sheet_face of lines, arcs, circles, slots and
+# a free-form cut-out, two 105 degree folds), its front, top, right and
+# Flat Pattern views at 1:7.5: diameters, radii and angles on the model's
+# own geometry on the support and the copy, the near edges picked over
+# those behind them, the free-form edge refused for an angle, all kept after
+# saving and opening again and after an edit of the folds.
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.drawing_sheet_picks_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/drawing-sheet-picks-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/drawing-sheet-picks-reported")
+    set_tests_properties(cli.drawing_sheet_picks_reported PROPERTIES TIMEOUT 900
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+  endif()
+endif()
+
+# What a sheet that lost its sheet metal says (mitcad#3407;
+# sheet-stored-body-reason-test.py): an import's stored body that took it
+# away says so, in words, and that Convert to Sheet Metal unfolds the part
+# (which it then does); a cut keeping the cutter's walls points to Sheet Cut,
+# material joined across a bend to Face, Flange or Extend. The reported .ipt
+# brackets with their history (sheet-ipt-brackets-reported-test.py): every
+# sheet-metal item a sheet feature and a valid Flat Pattern (skipped without
+# the reported archive).
+if(BUILD_TESTING)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME cli.sheet_stored_body_reason
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/sheet-stored-body-reason-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/sheet-stored-body-reason")
+    set_tests_properties(cli.sheet_stored_body_reason PROPERTIES TIMEOUT 600
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1")
+    add_test(NAME cli.sheet_ipt_brackets_reported
+      COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/sheet-ipt-brackets-reported-test.py"
+              --cli "$<TARGET_FILE:mitcad-cli>"
+              --work "${CMAKE_CURRENT_BINARY_DIR}/sheet-ipt-brackets-reported")
+    set_tests_properties(cli.sheet_ipt_brackets_reported PROPERTIES TIMEOUT 3600
+      ENVIRONMENT "PYTHONDONTWRITEBYTECODE=1"
+      SKIP_REGULAR_EXPRESSION "sheet ipt brackets reported: skipped")
+  endif()
+endif()
+
+# Hole and Revolve cuts in folded sheet metal with walls square to the sheet
+# (mitcad#3377, the follow-up of mitcad#3088): a through hole and a Revolve
+# Cut (a solid cylinder about z) square to a face, across its bend and
+# through a flange at 70 degrees, where the bend's back surface loses more
+# than its front: square, a valid sheet with the hole in its Flat Pattern
+# and no material left inside the cutter (no interference with the cutter
+# as a body of its own); the cutter's walls, no sheet and the Flat Pattern
+# refused; saved before the choice, no sheet.
+if(BUILD_TESTING)
+  add_test(NAME cli.sheet_cut_square_walls_hole_revolve
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_cut_square_walls_hole_revolve.json")
 endif()
 
 # Every mitcad-cli test (mitcad-cli loads Qt's DLLs, mitcad-cli render): on

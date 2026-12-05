@@ -252,8 +252,14 @@ fn the_command_line_starts_or_resumes_with_the_bridge_only() {
 
 #[test]
 fn messages_carry_text_context_and_pictures() {
-    let answer = request(&json!({"op": "claude_message", "text": " a 30 x 20 x 10 mm box ",
-        "context": "Selected: face F2", "images": [{"media_type": "image/png", "data": "iVBORw0KGgo="}]})).unwrap();
+    let answer = request(
+        &json!({"op": "claude_message", "text": " a 30 x 20 x 10 mm box ",
+        "context": "Selected: face F2", "images": [
+            {"media_type": "image/png", "data": super::pictures::test_png(4, 3, 0)},
+            // A JPEG given as PNG goes as what it is (mitcad#3312).
+            {"media_type": "image/png", "data": super::pictures::test_jpeg(4, 3)}]}),
+    )
+    .unwrap();
     let line = answer["line"].as_str().unwrap();
     assert!(line.ends_with('\n'));
     assert_eq!(line.matches('\n').count(), 1);
@@ -267,6 +273,7 @@ fn messages_carry_text_context_and_pictures() {
     );
     assert_eq!(content[1]["text"], "Selected: face F2");
     assert_eq!(content[2]["source"]["media_type"], "image/png");
+    assert_eq!(content[3]["source"]["media_type"], "image/jpeg");
     assert!(request(&json!({"op": "claude_message", "text": "  "})).is_err());
     assert!(request(&json!({"op": "claude_message", "text": "x", "images": [{"media_type": "image/gif", "data": "AA=="}]})).is_err());
     assert!(request(&json!({"op": "claude_message", "text": "x", "images": [{"media_type": "image/png", "data": "\"}"}]})).is_err());
@@ -869,7 +876,8 @@ fn a_retried_message_carries_the_earlier_conversation_first() {
     let content = message(json!({"op": "claude_message", "text": "make it 40 mm",
                                  "context": "Selected: face F2",
                                  "handoff": "the earlier conversation",
-                                 "images": [{"media_type": "image/png", "data": "iVBORw0KGgo="}]}));
+                                 "images": [{"media_type": "image/png",
+                                             "data": super::pictures::test_png(4, 3, 0)}]}));
     assert_eq!(content.len(), 4);
     assert_eq!(content[0]["text"], "the earlier conversation");
     assert_eq!(content[1]["text"], "make it 40 mm");
@@ -880,4 +888,135 @@ fn a_retried_message_carries_the_earlier_conversation_first() {
         plain,
         vec![json!({"type": "text", "text": "make it 40 mm"})]
     );
+}
+
+#[test]
+fn the_history_says_pictures_went_with_a_message_and_were_not_kept() {
+    // mitcad#3312: the count is kept, the pictures are not; a replacement
+    // session is told they are not available instead of being given them.
+    let content = history_of(&[
+        json!({"role": "user", "text": "build this", "pictures": 2,
+               "agent": "claude", "session": "s1"}),
+        json!({"role": "user", "text": "and this", "pictures": 1,
+               "agent": "claude", "session": "s1"}),
+        json!({"role": "user", "text": "plain", "pictures": 0,
+               "agent": "claude", "session": "s1"}),
+        json!({"role": "assistant", "text": "Done.", "pictures": 3,
+               "agent": "claude", "session": "s1"}),
+    ]);
+    assert!(!content.contains("data"));
+    let read = request(&json!({"op": "history_read", "content": content, "limit": 10})).unwrap();
+    let entries = read["entries"].as_array().unwrap();
+    assert_eq!(entries[0]["pictures"], 2);
+    assert_eq!(entries[1]["pictures"], 1);
+    assert!(entries[2].get("pictures").is_none());
+    assert!(entries[3].get("pictures").is_none());
+    let made = request(&json!({"op": "history_handoff", "content": content})).unwrap();
+    let text = made["text"].as_str().unwrap();
+    assert!(text.contains(
+        "[user] build this [2 pictures went with this message; they were not kept and are not available here]"
+    ));
+    assert!(text.contains(
+        "[user] and this [1 picture went with this message; it was not kept and is not available here]"
+    ));
+    assert!(text.contains("[user] plain\n"));
+    assert!(text.contains("[assistant] Done.\n"));
+}
+
+/// Claude Code's command line for `extra` over a fresh session's request.
+fn claude_arguments(extra: Value) -> Result<Vec<String>, String> {
+    let mut control = json!({"op": "claude_arguments", "session": SESSION,
+                             "bridge": "/opt/mitcad/mitcad-cli", "instance": "4f1d2c",
+                             "chat": "a1b2c3", "guidance_file": "/home/u/chat/modeling-guidance.md"});
+    for (key, value) in extra.as_object().unwrap() {
+        control[key] = value.clone();
+    }
+    request(&control).map(|answer| {
+        answer["arguments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|word| word.as_str().unwrap().to_owned())
+            .collect()
+    })
+}
+
+#[test]
+fn claude_code_gets_the_chosen_effort_on_its_command_line() {
+    // mitcad#3311: `--effort <level>` when a level is chosen, nothing at
+    // Default (Claude Code's own settings and environment decide).
+    let default = claude_arguments(json!({})).unwrap();
+    assert!(!default.iter().any(|word| word == "--effort"));
+    let empty = claude_arguments(json!({"effort": ""})).unwrap();
+    assert_eq!(empty, default);
+
+    let high =
+        claude_arguments(json!({"model": "opus", "effort": "high", "resume": true})).unwrap();
+    let at = high.iter().position(|word| word == "--effort").unwrap();
+    assert_eq!(high[at + 1], "high");
+    assert_eq!(high.iter().filter(|word| *word == "--effort").count(), 1);
+    // The same conversation goes on, with the model as before.
+    let resume = high.iter().position(|word| word == "--resume").unwrap();
+    assert_eq!(high[resume + 1], SESSION);
+    let model = high.iter().position(|word| word == "--model").unwrap();
+    assert_eq!(high[model + 1], "opus");
+
+    // A typed level is passed on as typed; one that could be read as an
+    // option or holds other characters is refused, as a typed model is.
+    let typed = claude_arguments(json!({"effort": "ultra_2"})).unwrap();
+    let at = typed.iter().position(|word| word == "--effort").unwrap();
+    assert_eq!(typed[at + 1], "ultra_2");
+    let long = "h".repeat(65);
+    for bad in ["--max", "a b", "x;y", "high\n", long.as_str()] {
+        let refused = claude_arguments(json!({"effort": bad}));
+        assert!(refused.is_err(), "{bad:?}");
+        assert!(refused.unwrap_err().contains("effort level"));
+    }
+
+    // The panel's choices: the fixed levels, and a typed one is taken.
+    let levels = request(&json!({"op": "claude_efforts"})).unwrap();
+    let ids: Vec<&str> = levels["efforts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|level| level["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["low", "medium", "high", "xhigh", "max"]);
+    assert_eq!(levels["typed"], true);
+}
+
+#[test]
+fn claude_codes_reported_effort_is_shown_only_when_it_reports_one() {
+    let mut stream = ClaudeStream::default();
+    let reported = feed(
+        &mut stream,
+        json!({"type": "system", "subtype": "init", "session_id": SESSION, "model": "claude-test",
+               "effort": "high", "mcp_servers": [{"name": "mitcad", "status": "connected"}]}),
+    );
+    assert_eq!(reported[0]["effort"], "high");
+    let silent = feed(
+        &mut stream,
+        json!({"type": "system", "subtype": "init", "session_id": SESSION, "model": "claude-test",
+               "mcp_servers": [{"name": "mitcad", "status": "connected"}]}),
+    );
+    assert!(silent[0].get("effort").is_none());
+}
+
+#[test]
+fn an_error_about_the_effort_level_is_a_refusal() {
+    let refused = |text: &str| {
+        request(&json!({"op": "effort_refused", "text": text})).unwrap()["refused"]
+            .as_bool()
+            .unwrap()
+    };
+    assert!(refused(
+        "error: option '--effort <level>' argument 'ultra' is invalid. Allowed choices are low, \
+         medium, high, xhigh, max."
+    ));
+    assert!(refused(
+        "API Error: 400 Unsupported value: 'reasoning.effort' does not support 'xhigh' with this model."
+    ));
+    assert!(!refused("No conversation found with session ID"));
+    assert!(!refused("   "));
+    assert!(!refused(""));
 }

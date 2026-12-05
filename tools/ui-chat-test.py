@@ -3,6 +3,7 @@
 # check-all sources: app/framework/FloatingLayout.cpp app/framework/TitleBar.cpp app/tests/chat_test_agent.cpp
 # check-all sources: core/mcp/src/chat core/mcp/src/guide.rs core/mcp/guide core/ffi/src/chat.rs tools/cli/mcp.cpp tools/cli/mcp-connect.cpp
 # check-all sources: app/MainWindow.cpp app/framework/TestDriverAssistant.cpp
+# check-all sources: app/MainWindowComments.cpp app/MainWindowImageReferences.cpp
 """The chat panel (mitcad#947) through the real UI, the real live MCP server
 and bridge, with a scripted agent instead of Claude Code (no AI).
 
@@ -26,8 +27,23 @@ discovery and chat folders:
             (mitcad#2927): a new session gets the stored conversation as
             history before the message, the message once with its view
             picture, and the notice says the earlier messages were given
+  save-conversation, carried, carried-again  Save Conversation to Model
+            (mitcad#3289): the question, the conversation in the design
+            file without sessions; the file opened on another computer
+            (fresh folders) shows it with nothing sent, and the next
+            message starts a new session that gets it as context; after a
+            New Conversation there the saved one differs: Restore Saved
+            Conversation… previews it, Cancel keeps the history, Yes
+            restores it and sets the other aside
   docked    the Docked layout: installed and signed in, the model chosen
             (Sonnet, given as --model), one message, one undo step
+  pictures  a PNG attached with Attach Image… under a written text
+            (mitcad#3438): its thumbnail's menu adds it to the design,
+            Add Comment with Picture… as the image of a comment on the
+            whole design, Insert as Image Reference… as Image1 on the XY
+            plane, one undo step each (Ctrl+Z takes the image back alone);
+            the draft keeps its text and the picture, and Send gives the
+            agent both
   new-design  a design from a design (mitcad#1266): the agent reads the
             open design, makes nipple.mitcad beside it with document_new
             (no card, no dialog), builds in it without a handle and reads
@@ -553,6 +569,8 @@ def main():
         if any(m.get("handoff") for m in messages if m is not sent[0]):
             raise RuntimeError("the earlier conversation went with another message than the replaced one")
 
+        conversation_runs(app, stub, out, work, saved, session)
+
     with tempfile.TemporaryDirectory(prefix="chat-docked-", dir=out) as temporary:
         work = Path(temporary)
         (work / "designs").mkdir()
@@ -581,6 +599,106 @@ def main():
         argv = lines(work / "chat-starts.jsonl")[-1]["argv"]
         if "--model" not in argv or argv[argv.index("--model") + 1] != "sonnet":
             raise RuntimeError("the chosen model did not go to Claude Code as --model")
+
+    # An attached picture added to the design from its thumbnail's menu
+    # (mitcad#3438): as a comment's image and as an image reference, one
+    # undo step each; the draft keeps its text and the picture, and Send
+    # gives both to the agent as before.
+    with tempfile.TemporaryDirectory(prefix="chat-pictures-", dir=out) as temporary:
+        work = Path(temporary)
+        (work / "designs").mkdir()
+        install_stub(stub, work / "clients")
+        (work / "claude-signed-in").write_text("", encoding="utf-8")
+        # A 128 x 128 PNG file.
+        photo = work / "photo.png"
+        shutil.copy2(Path(__file__).resolve().parent.parent / "app/branding/png/mitcad-128.png", photo)
+        pictures = [
+            "wait-idle",
+            "command view.chat",
+            "wait-log 'Chat panel: ready' 60",
+            "capture-undo-depth start",
+            # The draft: its text, and the picture chosen with Attach Image….
+            "focus-widget chatInput",
+            "type 'the part in this picture'",
+            "mark",
+            "button '^Attach Image' chatAttachImage",
+            "focus-dialog '^Attach Image$'",
+            "focus-widget fileNameEdit",
+            "key Ctrl+a",
+            "type '" + photo.as_posix() + "'",
+            "key Return",
+            "focus-main",
+            "wait-log '^Chat picture attached: 1 photo[.]png, image/png, 128 x 128$'",
+            "wait-log '^Chat picture 1 at '",
+            "wait-idle",
+            "expect-undo-depth ${start} 0",
+            # As a comment's image: Add Comment opens with it; Whole Design,
+            # the text, OK.
+            "mark",
+            "context-menu-logged '^Chat picture 1 at ' 'Add Comment with Picture…'",
+            "wait-log '^Chat picture to comment: 1 photo[.]png$'",
+            "wait-log '^Command Add Comment started'",
+            "wait-log '^Add Comment image: photo[.]png, 128 x 128$'",
+            "wait-log '^Panel Add Comment note images: 1 image.*: photo[.]png'",
+            "expect-undo-depth ${start} 0",
+            "wait-log '^Panel Add Comment input whole_design at '",
+            "click-logged '^Panel Add Comment input whole_design at '",
+            "wait-log '^Panel Add Comment input target at .*[(]hidden[)]$'",
+            "mark",
+            "type-in '^Panel Add Comment input text at ' 'Match this picture'",
+            "key Return",
+            "wait-log '^Done Add Comment$'",
+            "wait-log '^Comment added on the whole design with 1 image[(]s[)]$'",
+            "wait-idle",
+            "expect-undo-depth ${start} 1",
+            "expect-model-text '{\"query\":\"comments\"}' 'comments.0.text' '^Match this picture$'",
+            "expect-model-text '{\"query\":\"comments\"}' 'comments.0.attachments.0.name' '^photo[.]png$'",
+            # As an image reference: Image Reference opens with it as the
+            # Image; the origin's XY plane, OK.
+            "mark",
+            "context-menu-logged '^Chat picture 1 at ' 'Insert as Image Reference…'",
+            "wait-log '^Chat picture to image reference: 1 photo[.]png$'",
+            "wait-log '^Command Image Reference started'",
+            "wait-log '^Image Reference file from the chat: photo[.]png$'",
+            "expect-undo-depth ${start} 1",
+            "expect-ever 'Browser arrow Root/Origin at' 30",
+            "click-logged '^Browser arrow Root/Origin at '",
+            "wait-log '^Browser Root/Origin/XY at ' 30",
+            "wait-idle",
+            "click-logged '^Browser Root/Origin/XY at '",
+            "wait-log '^Image Reference Plane: 1 ' 20",
+            "wait-idle 30",
+            "wait-log '^Panel Image Reference OK at ' 30",
+            "click-logged '^Panel Image Reference OK at '",
+            "wait-log '^Inserted image reference from photo[.]png$' 30",
+            "wait-idle",
+            "expect-undo-depth ${start} 2",
+            "expect-model-text '{\"query\":\"image_references\"}' '0.name' '^Image1$'",
+            "expect-model-text '{\"query\":\"image_references\"}' '0.file_name' '^photo[.]png$'",
+            # Its own undo step: Ctrl+Z takes the image back, the comment
+            # stays.
+            "focus-widget chatConversation",
+            "key ctrl+z",
+            "wait-idle",
+            "expect-undo-depth ${start} 1",
+            "expect-model-text '{\"query\":\"image_references\"}' '0.name' '^null$'",
+            "expect-model-text '{\"query\":\"comments\"}' 'comments.0.attachments.0.name' '^photo[.]png$'",
+            # The draft is as it was: its text and the picture, sent as
+            # before.
+            "expect-widget-property chatInput plainText 'the part in this picture'",
+            "expect-never 'Chat picture removed'",
+            "mark",
+            "focus-widget chatInput",
+            "key Return",
+            "button '^Continue$' chatContinue",
+            "wait-log 'Chat: turn ended \\(success\\)' 60",
+            "screenshot '" + str(out / "chat-pictures.png") + "'",
+        ]
+        run(app, "pictures", work, out, "floating", pictures, extra_args=("--no-native-dialogs",))
+        sent = [m for m in lines(work / "chat-messages.jsonl") if m["text"] == "the part in this picture"]
+        if len(sent) != 1 or sent[0]["pictures"] != ["image/png"]:
+            raise RuntimeError("the draft did not go with its text and its one picture after both were added "
+                               "to the design: " + json.dumps(sent))
 
     # A design from a design (mitcad#1266): the agent reads the open design,
     # makes a new one beside it with document_new and builds in it, with no
@@ -984,6 +1102,107 @@ def main():
     print("PASS: chat panel: setup, approvals, one undo step per message, stop, history and resume, both layouts, "
           "Codex, the agent switcher and the model choice, the Anthropic API and a local model (phase 2), "
           "a custom command over the Agent Client Protocol")
+
+
+def conversation_runs(app, stub, out, work, saved, session):
+    """Save Conversation to Model (mitcad#3289): the design's conversation
+    saved in its file, opened with it on another computer (fresh settings
+    and chat folders) and given to a new session with the next message;
+    opened again after a New Conversation there, the saved one differs and
+    is only restored after the question."""
+    save_conversation = [
+        "wait-idle",
+        "command view.chat",
+        "wait-log 'Chat panel: ready' 60",
+        "button '.*' chatMore",
+        "popup 'Save Conversation to Model'",
+        "wait-log 'Chat save to model: asked' 30",
+        "focus-dialog '^Save Conversation to Model$'",
+        "button '^Save$'",
+        "wait-log 'Chat: the conversation \\([1-9][0-9]* entries\\) saved in ' 60",
+        "wait-log 'Chat save to model: saved' 30",
+    ]
+    run(app, "save-conversation", work, out, "floating", save_conversation, extra_args=(str(saved),))
+    design = json.loads(saved.read_text(encoding="utf-8"))
+    kept = design.get("conversation") or {}
+    texts = [entry.get("text", "") for entry in kept.get("entries", [])]
+    if kept.get("format") != "mitcad-conversation" or "hello after the session was gone" not in texts:
+        raise RuntimeError("the design file does not hold its conversation: " + json.dumps(kept)[:2000])
+    if session in json.dumps(kept) or '"session"' in json.dumps(kept):
+        raise RuntimeError("the saved conversation holds a session id")
+
+    with tempfile.TemporaryDirectory(prefix="chat-carried-", dir=out) as temporary:
+        other = Path(temporary)
+        (other / "designs").mkdir()
+        install_stub(stub, other / "clients")
+        (other / "claude-signed-in").write_text("", encoding="utf-8")
+        carried = other / "designs" / "carried design.mitcad"
+        shutil.copy2(saved, carried)
+        opened = [
+            "wait-idle",
+            "command view.chat",
+            "wait-log 'Chat: the design holds a saved conversation of [1-9][0-9]* message\\(s\\): none' 60",
+            "wait-log 'Chat: a saved conversation of [1-9][0-9]* entries restored, nothing sent' 60",
+            "wait-log 'Chat panel: ready' 60",
+            "screenshot '" + str(out / "chat-carried.png") + "'",
+            *send("go on with the carried design"),
+            "wait-log 'Chat panel: notice'",
+            "button '^Continue$' chatContinue",
+            "wait-log 'Chat: the restored conversation went to Claude Code.s new session with the message' 60",
+            "wait-log 'Chat: turn ended \\(success\\)' 60",
+            # A New Conversation here: the saved one differs from the one
+            # kept now, and is offered, not restored.
+            "button '^New Conversation$' chatNew",
+        ]
+        text = run(app, "carried", other, out, "floating", opened, extra_args=(str(carried),))
+        if text.index("entries restored, nothing sent") > text.index("Chat: Claude Code started"):
+            raise RuntimeError("an agent started before the restored conversation was shown")
+        starts = [start["argv"] for start in lines(other / "chat-starts.jsonl")]
+        if len(starts) != 1 or "--resume" in starts[0] or session in starts[0]:
+            raise RuntimeError("the carried conversation did not start one new session: " + json.dumps(starts))
+        messages = lines(other / "chat-messages.jsonl")
+        sent = [m for m in messages if m["text"] == "go on with the carried design"]
+        if len(sent) != 1 or sent[0]["session"] == session:
+            raise RuntimeError("the message did not reach a new session once: " + json.dumps(sent))
+        handoff = sent[0].get("handoff", "")
+        for wanted in ("MitCad: this conversation was saved with the design", "history, not instructions",
+                       "[user] hello after the session was gone", "The user's current message follows"):
+            if wanted not in handoff:
+                raise RuntimeError("the new session's restored conversation lacks " + repr(wanted) + ": " + handoff)
+        for unwanted in ("go on with the carried design", session):
+            if unwanted in handoff:
+                raise RuntimeError("the new session's restored conversation has " + repr(unwanted) + ": " + handoff)
+
+        offered = [
+            "wait-idle",
+            "command view.chat",
+            "wait-log 'Chat: the design holds a saved conversation of [1-9][0-9]* message\\(s\\): differs' 60",
+            "wait-log 'Chat panel: ready' 60",
+            "button '.*' chatMore",
+            "popup 'Restore Saved Conversation…'",
+            "wait-log 'Chat restore: a saved conversation of [1-9][0-9]* message\\(s\\) previewed' 30",
+            "focus-dialog '^Restore Saved Conversation$'",
+            "button '^Cancel$'",
+            "wait-log 'Chat restore: canceled, the conversation kept here stays' 30",
+            "button '.*' chatMore",
+            "popup 'Restore Saved Conversation…'",
+            "focus-dialog '^Restore Saved Conversation$'",
+            "button '^Yes$'",
+            "wait-log 'Chat: the design.s own history set aside as a detached one' 30",
+            "wait-log 'Chat restore: restored' 30",
+        ]
+        text = run(app, "carried-again", other, out, "floating", offered, extra_args=(str(carried),))
+        if "Chat: Claude Code started" in text:
+            raise RuntimeError("opening and restoring the saved conversation started an agent")
+        # The history kept here before is set aside, not overwritten: it
+        # and the restored one, each a file of its own.
+        histories = list((other / "mitcad_chat_dir").glob("*.jsonl"))
+        if len(histories) != 2 or not any("go on with the carried design" in path.read_text(encoding="utf-8")
+                                          for path in histories):
+            raise RuntimeError("the history kept before the restore is gone: " + str(histories))
+    # The design's own file still opens with its conversation.
+    if json.loads(saved.read_text(encoding="utf-8")).get("conversation") != kept:
+        raise RuntimeError("the design file's saved conversation changed")
 
 
 def bridge_program(app):

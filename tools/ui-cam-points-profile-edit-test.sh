@@ -10,7 +10,7 @@
 # on a block turned on a lathe (tools/ui-scripts/cam-turning.json): Edit…
 # beside Turn Roughing's Geometry keeps the roughing, opens Points Profile
 # on its profile and the roughing again after it; a profile's Browser row
-# opens Points Profile, Save as a new profile adds a copy with the
+# opens Points Profile, Save as a New Profile adds a copy with the
 # toolpaths up to date; the eyes change only what is drawn.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

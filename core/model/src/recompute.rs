@@ -386,6 +386,9 @@ pub struct Output<S> {
     /// Where a pattern's elements are, by number as `elements`
     /// (mitcad#3050): its panel's dots.
     pub element_points: Vec<Option<[f64; 3]>>,
+    /// Where a path pattern's copies run along its path (mitcad#3419),
+    /// also when the pattern failed: its panel's Start Point markers.
+    pub path_run: Option<crate::features::pattern::PathRun>,
     /// The body each new body was made from (mitcad#3103,
     /// [`crate::features::FeatureOutput::made_from`]).
     pub made_from: BTreeMap<BodyUid, BodyUid>,
@@ -1198,8 +1201,8 @@ impl<S: Clone> Recomputed<S> {
 /// new IDs for an earlier definition, so geometry/placement reads alone
 /// are not a sufficient cache key.
 fn never_cached(def: &FeatureDef) -> bool {
-    matches!(def, FeatureDef::PatternAtPoints(p)
-        if matches!(p.objects, crate::features::PatternObjects::Components { .. }))
+    // Patterns and mirrors of components too (mitcad#3111).
+    crate::features::component_pattern::places_components(def)
 }
 
 impl<S> Cache<S> {
@@ -2184,6 +2187,7 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
                 Err(message) => status = FeatureStatus::failed(message),
             }
         }
+        let mut left_sheet_list: Vec<String> = Vec::new();
         if status.is_ok() || output.placements.is_empty() {
             if status.is_ok()
                 && let Some(rules) = &output.sheet_rules
@@ -2222,6 +2226,16 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
                     ChangeHead::Set(uid, version) => {
                         self.touched.push(uid);
                         let target = output.owners.get(&uid).copied().unwrap_or(target);
+                        // A Panelize's sheet part this feature takes out
+                        // of the sheet list says so (mitcad#3337).
+                        let was_part = done.sheets.get(&uid).is_some_and(|s| {
+                            crate::features::panelize::is_panel_sheet(&s.value, &|f| {
+                                matches!(
+                                    state.entry(f).map(|e| &e.def),
+                                    Some(crate::features::FeatureDef::Panelize(_))
+                                )
+                            })
+                        });
                         crate::sheet::publish(
                             &mut done.sheets,
                             uid,
@@ -2230,6 +2244,14 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
                             entry.uid,
                             output.sheets.get(&uid),
                         );
+                        if was_part
+                            && let Some(warning) = crate::features::panelize::left_sheet_list(
+                                uid,
+                                done.sheets.get(&uid).map(|s| &s.value),
+                            )
+                        {
+                            left_sheet_list.push(warning);
+                        }
                         if let Some(old) = done.owners.insert(uid, target)
                             && old != target
                             && let Some(bodies) = self.components.get_mut(&old)
@@ -2283,6 +2305,15 @@ impl<'s, S: Clone + Send + Sync> Walk<'s, S> {
                 entry.uid,
                 &error.message,
             );
+        }
+        if status.is_ok() && !left_sheet_list.is_empty() {
+            let mut all = applied_warnings.unwrap_or_else(|| output.warnings.clone());
+            for warning in left_sheet_list {
+                if !all.contains(&warning) {
+                    all.push(warning);
+                }
+            }
+            applied_warnings = Some(all);
         }
         done.results.push(FeatureResult {
             uid: entry.uid,
@@ -2571,6 +2602,8 @@ fn evaluate<K: Kernel>(
     // A Midsurface's patches (mitcad#2643).
     let midsurface = std::mem::take(&mut ctx.midsurface);
     let element_points = std::mem::take(&mut ctx.element_points);
+    // A path pattern's run, also of one whose copies failed (mitcad#3419).
+    let path_run = ctx.path_run.take();
     // A Kerf Cuts feature's layout, also of one whose cut failed
     // (mitcad/Mitcad#964).
     let kerf_cuts = ctx.kerf_cuts.take().map(Arc::new);
@@ -2640,6 +2673,7 @@ fn evaluate<K: Kernel>(
             piece_choices,
             midsurface,
             element_points,
+            path_run,
             made_from: {
                 let mut made_from = piece_sources;
                 made_from.extend(produced.made_from);
@@ -2695,6 +2729,8 @@ fn evaluate<K: Kernel>(
             piece_choices,
             midsurface: Vec::new(),
             element_points: Vec::new(),
+            // Where the run was (mitcad#3419).
+            path_run,
             made_from: BTreeMap::new(),
             kerf_cuts,
         },

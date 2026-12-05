@@ -1,0 +1,18 @@
+[
+  {"comment": "The linked design of GitHub #929's rebuilt case (mitcad#2946, mitcad#3272): Base:1, grounded, a cylinder 20 across and 10 high; Key:1 on top of it, a cylinder 10 across and 10 high, sliding along X on Base's point (0, 0, 10) (Joint1, -40 to 40, rest 0), so that each linked subassembly brings a joint of its own."},
+  {"cmd": "create_component", "name": "Base"},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0],
+    "diameter": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "ground_occurrence", "occurrence": "Base:1"},
+  {"cmd": "create_component", "name": "Key", "transform": {"translation": [0, 0, 10]}},
+  {"cmd": "add_feature", "def": {"type": "cylinder", "plane": "xy", "center": [0, 0],
+    "diameter": 10, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "add_joint", "kind": "slider", "slide_axis": "x",
+    "a": {"occurrence": "Key:1", "geometry": {"point": [0, 0, 0]}},
+    "b": {"occurrence": "Base:1", "geometry": {"point": [0, 0, 10]}},
+    "limits": {"tx": {"min": -40, "max": 40, "rest": 0}}},
+  {"expect": {"feature": "Joint1", "status": "ok"}},
+  {"expect": {"bodies": 2, "instances": 2}}
+]

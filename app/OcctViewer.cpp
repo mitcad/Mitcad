@@ -31,12 +31,14 @@
 #include "framework/Diagnostics.hpp"
 #include "framework/DisplayPlatform.hpp"
 #include "framework/OpeningEdges.hpp"
+#include "framework/PaneMotion.hpp"
 #include "framework/TestSync.hpp"
 #include "framework/ViewGhosts.hpp"
 #include "mitcad/geometry/datum.hpp"
 #include "mitcad/geometry/import.hpp"
 #include "view/CameraHeight.hpp"
 #include "view/CameraTurn.hpp"
+#include "view/MouseGestureGuide.hpp"
 #include "view/DefaultView.hpp"
 #include "view/FaceProjection.hpp"
 #include "view/AnchoredDashes.hpp"
@@ -52,6 +54,7 @@
 #include "view/ViewTessellation.hpp"
 #include "view/TexturedBody.hpp"
 #include "view/ViewPaintLayer.hpp"
+#include "view/ViewViewport.hpp"
 #include "view/MeasurementWire.hpp"
 #include "sketch/PointMarkers.hpp"
 #ifdef __APPLE__
@@ -86,6 +89,7 @@
 #include <QMouseEvent>
 #include <QNativeGestureEvent>
 #include <QOpenGLContext>
+#include <QOpenGLExtraFunctions>
 #include <QOpenGLFunctions>
 #include <QPainter>
 #include <QPointingDevice>
@@ -124,6 +128,7 @@
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepBndLib.hxx>
+#include <BRepGProp_Face.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepClass_FaceClassifier.hxx>
@@ -293,6 +298,9 @@ const Quantity_Color kPreviewPartColor = viewRole(ColorRole::PreviewPart);
 // their colours hold over a light background (mitcad#2691).
 constexpr float kPreviewPieceTransparency = 0.2f;
 constexpr float kPreviewPartTransparency = 0.3f;
+// A ghost (BodyDisplay::Style::Ghost): a body outside the active component,
+// or every body in the Translucent style (mitcad#3256).
+constexpr double kGhostTransparency = 0.8;
 // A split's extended tool (mitcad#712): the orange of the panel's second
 // selection input, the splitting tool's.
 const Quantity_Color kExtendedToolColor = viewRole(ColorRole::ExtendedTool);
@@ -413,18 +421,20 @@ constexpr bool kLiveResizeWithoutSamples = false;
 // drawn (ms).
 constexpr int kReleaseFrameMilliseconds = 100;
 
-// The cube's place in the upper right corner: its centre's distance from the
-// corner (`cubeOffset` widget pixels) in device pixels (the overlay insets
-// move the corner). Drawn and picked orthographic also in a perspective or
+// The cube's place: its centre's distance (`offset` widget pixels, from
+// the corner's two edges inwards) from the view's `corner` in device
+// pixels (OcctViewer::applyCubePlacement: the upper right less the cube
+// insets at the default place; the place's anchor corner otherwise,
+// mitcad#3347, so that OCCT keeps the cube there during a live resize).
+// Drawn and picked orthographic also in a perspective or
 // stereo view (mitcad#766), in each of the cube's projections: its own
 // perspective is made on its geometry, centred on its middle (mitcad#774;
 // Follow the View too, mitcad#2641: the view's perspective would show it
 // from the view's middle, off its own axis).
-occ::handle<Graphic3d_TransformPers> cubePersistence(qreal ratio, int cubeOffset, const QMargins& insets) {
-  const NCollection_Vec2<int> offset(qRound((cubeOffset + insets.right()) * ratio),
-                                     qRound((cubeOffset + insets.top()) * ratio));
-  return new Graphic3d_TransformPers(Graphic3d_TMF_TriedronPers | Graphic3d_TMF_OrthoPers, Aspect_TOTP_RIGHT_UPPER,
-                                     offset);
+occ::handle<Graphic3d_TransformPers> cubePersistence(qreal ratio, Aspect_TypeOfTriedronPosition corner,
+                                                     const QPoint& offset) {
+  const NCollection_Vec2<int> pixels(qRound(offset.x() * ratio), qRound(offset.y() * ratio));
+  return new Graphic3d_TransformPers(Graphic3d_TMF_TriedronPers | Graphic3d_TMF_OrthoPers, corner, pixels);
 }
 
 // The camera math of the buttons that turn the view (mitcad#773). OCCT's
@@ -607,6 +617,11 @@ QToolButton* makeOverlayButton(QWidget* parent) {
 // where the system has it (drawn in the palette's colours, on the glass
 // button), else the icon of the file, which follows the view's background.
 QIcon overlayIcon(const QString& id, IconBackdrop backdrop) {
+  // The corner's handle (mitcad#3347): its six dots, drawn by MitCad on
+  // every platform (no system symbol stands for it).
+  if (id == QLatin1String("grip")) {
+    return themeIcon(QStringLiteral("cube-grip"), backdrop);
+  }
   const QString file = id == QLatin1String("home") ? QStringLiteral("home") : arrowIconName(id);
   const QIcon fallback = themeIcon(file, backdrop);
   if (chromeStyle() != ChromeStyle::Floating) {
@@ -737,6 +752,57 @@ occ::handle<OpenGl_FrameBuffer> wrapQtFramebuffer(const occ::handle<OpenGl_Conte
     return occ::handle<OpenGl_FrameBuffer>();
   }
   return framebuffer;
+}
+
+#ifndef GL_TEXTURE_WIDTH
+#define GL_TEXTURE_WIDTH 0x1000
+#endif
+#ifndef GL_TEXTURE_HEIGHT
+#define GL_TEXTURE_HEIGHT 0x1001
+#endif
+
+// The size of the colour attachment of the framebuffer bound in Qt's
+// current context (the one Qt made for paintGL(), mitcad#2975), read from
+// OpenGL: a renderbuffer's or a 2D texture's. Empty when it cannot be read.
+// The renderbuffer and texture bindings are restored.
+QSize boundFramebufferSize(QOpenGLContext& qt) {
+  QOpenGLFunctions* gl = qt.functions();
+  GLint type = GL_NONE;
+  GLint name = 0;
+  gl->glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                            GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
+  if (type != GL_RENDERBUFFER && type != GL_TEXTURE) {
+    return {};
+  }
+  gl->glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                                            GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
+  if (name <= 0) {
+    return {};
+  }
+  GLint width = 0;
+  GLint height = 0;
+  if (type == GL_RENDERBUFFER) {
+    GLint previous = 0;
+    gl->glGetIntegerv(GL_RENDERBUFFER_BINDING, &previous);
+    gl->glBindRenderbuffer(GL_RENDERBUFFER, static_cast<GLuint>(name));
+    gl->glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_WIDTH, &width);
+    gl->glGetRenderbufferParameteriv(GL_RENDERBUFFER, GL_RENDERBUFFER_HEIGHT, &height);
+    gl->glBindRenderbuffer(GL_RENDERBUFFER, static_cast<GLuint>(previous));
+  } else {
+    // QOpenGLWidget's framebuffer object has a 2D texture without
+    // multisampling (a multisampled one has a renderbuffer).
+    GLint previous = 0;
+    gl->glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+    gl->glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(name));
+    QOpenGLExtraFunctions* extra = qt.extraFunctions();
+    extra->glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+    extra->glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+    gl->glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
+  }
+  if (width <= 0 || height <= 0) {
+    return {};
+  }
+  return QSize(width, height);
 }
 
 occ::handle<OpenGl_Context> glContextOf(const occ::handle<V3d_View>& view) {
@@ -1004,6 +1070,10 @@ Graphic3d_MaterialAspect flatMaterial(float transparency) {
   return material;
 }
 
+// The ambient light's share (linear RGB) at the standard brightness; the
+// key light is white (OcctViewer's constructor, setShadedBrightness).
+constexpr double kAmbientLight = 0.35;
+
 // How much of the face under a highlight shows through it: the hover's
 // and OCCT's own selection's, and the command and idle selections'
 // (setHighlights; a whole body's more, as it covers more).
@@ -1075,10 +1145,13 @@ Quantity_Color wireColor(const QColor& color) {
   return color.isValid() ? occtColor(color.darker(170)) : kEdgeColor;
 }
 
-// Whether the bodies are drawn with their faces' colours.
+// Whether the bodies are drawn with their faces' colours. Translucent
+// (mitcad#3256) draws them shaded too, as ghosts (showBody), so that a
+// transparent or faded body is see-through there as in the other shaded
+// styles.
 bool shadedFaces(VisualStyle visual) {
   return visual == VisualStyle::Shaded || visual == VisualStyle::ShadedVisibleEdges ||
-         visual == VisualStyle::ShadedHiddenEdges;
+         visual == VisualStyle::ShadedHiddenEdges || visual == VisualStyle::Translucent;
 }
 
 // What the shaded view draws of a look's texture (mitcad#2186): its image
@@ -1274,7 +1347,7 @@ occ::handle<AIS_Shape> makeBodyObject(const geometry::Shape& named, BodyDisplay:
     occ::handle<AIS_Shape> body = object();
     body->SetColor(color.isValid() ? occtColor(color) : kBodyColor);
     behindSection(body, sectioned);
-    body->SetTransparency(0.8);
+    body->SetTransparency(kGhostTransparency);
     return body;
   }
   // Faces with appearances of their own (mitcad#53) in their colours, in
@@ -1352,6 +1425,7 @@ occ::handle<AIS_Shape> makeBodyObject(const geometry::Shape& named, BodyDisplay:
   }
   case VisualStyle::Shaded:
   case VisualStyle::ShadedHiddenEdges:
+  case VisualStyle::Translucent: // its normal bodies are ghosts (showBody)
     break; // the hidden-edge style adds its edges separately
   }
   return body;
@@ -1443,6 +1517,15 @@ double distanceToLine(const QPointF& position, const QPolygonF& line) {
 struct OcctViewer::ViewEgl {
   std::unique_ptr<ViewEglContext> context;
   occ::handle<OpenGl_FrameBuffer> framebuffer;
+  // The last frame's pixels as glReadPixels gives them (rows from the
+  // bottom, 4 bytes a pixel), read in the view's own context; `pending`
+  // until copied into `frame` with Qt's context current (takeViewEglFrame).
+  std::vector<uchar> pixels;
+  QSize pixelsSize;
+  bool pending = false;
+  // The image paintGL() paints into Qt's framebuffer. Qt's paint engine
+  // keeps a texture of it, which goes when the image changes or ends: that
+  // happens only while Qt's context is current (mitcad#3343).
   QImage frame;
   // Why the context was not made: made once, not at every frame.
   QString failure;
@@ -1471,6 +1554,7 @@ OcctViewer::ViewGlCurrent::ViewGlCurrent(OcctViewer& viewer) {
     return;
   }
   m_viewer = &viewer;
+  m_frameKey = own->frame.cacheKey();
 #else
   // OCCT draws with Qt's context: nothing to switch (AppleClang's
   // -Wunused-private-field reads these as used).
@@ -1479,6 +1563,7 @@ OcctViewer::ViewGlCurrent::ViewGlCurrent(OcctViewer& viewer) {
   (void)m_qtContext;
   (void)m_qtSurface;
   (void)m_qtFramebuffer;
+  (void)m_frameKey;
 #endif
 }
 
@@ -1486,6 +1571,18 @@ OcctViewer::ViewGlCurrent::~ViewGlCurrent() {
 #ifdef MITCAD_OCCT_EGL
   if (m_viewer == nullptr) {
     return;
+  }
+  // The image Qt paints the frame from changed or ended while Qt's context
+  // was not current (mitcad#3343): Qt kept the deletion of its texture for
+  // the makeCurrent() below, the first call into Qt's GLX driver after the
+  // view's EGL one, where a 0.79 session ended (SIGABRT in the driver).
+  // Nothing here changes it any more; said in the log if something does,
+  // which the GLX runs of tools/ui-view-resize-test.sh check.
+  static bool told = false;
+  if (!told && m_viewer->m_viewEgl->frame.cacheKey() != m_frameKey) {
+    told = true;
+    qWarning().noquote() << QStringLiteral(
+        "3D view: the frame painted into the window changed while the view's own EGL context was current");
   }
   m_viewer->m_viewEgl->context->doneCurrent();
   if (m_qtContext != nullptr && m_qtSurface != nullptr && m_qtContext->makeCurrent(m_qtSurface)) {
@@ -1825,8 +1922,12 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   m_viewer = new V3d_Viewer(driver);
   // A key light from the upper left of the camera instead of OCCT's default
   // headlight, which lights all three faces of an isometric view equally.
-  m_viewer->AddLight(new V3d_AmbientLight(Quantity_Color(0.35, 0.35, 0.35, Quantity_TOC_RGB)));
-  m_viewer->AddLight(new V3d_DirectionalLight(gp_Dir(0.3, -0.5, -1.0), Quantity_NOC_WHITE, true));
+  // Kept, so that the dark theme's gentler brightness (setShadedBrightness,
+  // mitcad#3285) scales both.
+  m_ambientLight = new V3d_AmbientLight(Quantity_Color(kAmbientLight, kAmbientLight, kAmbientLight, Quantity_TOC_RGB));
+  m_keyLight = new V3d_DirectionalLight(gp_Dir(0.3, -0.5, -1.0), Quantity_NOC_WHITE, true);
+  m_viewer->AddLight(m_ambientLight);
+  m_viewer->AddLight(m_keyLight);
   m_viewer->SetLightOn();
   // The layout grid under everything else: drawn first, without depth.
   Graphic3d_ZLayerSettings underlay;
@@ -2044,11 +2145,13 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
     return item && item->kind == SelectKind::Plane;
   });
   // Sketch curves and points behind the bodies' faces, edges and vertices
-  // while an input asks for it (mitcad#869, setSketchesBehind).
+  // while an input asks for it (mitcad#869, setSketchesBehind); sketch
+  // curves behind the sketch regions while an input takes both
+  // (mitcad#3447, setCurvesBehindProfiles).
   mitcad::setPickYield(
       m_context,
       [this](const occ::handle<SelectMgr_EntityOwner>& owner) {
-        if (!m_sketchesBehind || owner.IsNull()) {
+        if ((!m_sketchesBehind && !m_curvesBehindProfiles) || owner.IsNull()) {
           return false;
         }
         const auto info =
@@ -2057,17 +2160,26 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
           return false;
         }
         const SelectionItem& item = info->second.item;
-        return (item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint) &&
+        if (m_curvesBehindProfiles && item.kind == SelectKind::SketchCurve) {
+          return true;
+        }
+        return m_sketchesBehind &&
+               (item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint) &&
                (m_sketchKept.isEmpty() || item.owner != m_sketchKept);
       },
       [this](const occ::handle<SelectMgr_EntityOwner>& owner) {
-        if (!m_sketchesBehind || owner.IsNull()) {
+        if ((!m_sketchesBehind && !m_curvesBehindProfiles) || owner.IsNull()) {
           return false;
         }
-        // A body's face, edge or vertex, or the whole body.
+        // A body's face, edge or vertex, or the whole body; a sketch
+        // region (mitcad#3447).
         const auto info =
             m_pickInfo.find(dynamic_cast<const AIS_InteractiveObject*>(owner->Selectable().get()));
-        return info != m_pickInfo.end() && info->second.body != nullptr;
+        if (info == m_pickInfo.end()) {
+          return false;
+        }
+        return (m_sketchesBehind && info->second.body != nullptr) ||
+               (m_curvesBehindProfiles && info->second.item.kind == SelectKind::Profile);
       });
   // The sketch regions on offer before the faces, bodies and planes in
   // front of them while an input takes profiles (mitcad#1222,
@@ -2172,7 +2284,8 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   // face views (a face, an edge or a corner, mitcad#3096).
   setViewCubeFit(*m_orientationCube, [this](const occ::handle<Graphic3d_Camera>& end) { return fitCubeTurn(end); });
   // In the upper right corner, with its labels in capitals.
-  m_orientationCube->SetTransformPersistence(cubePersistence(1.0, cubeOffset(), QMargins()));
+  m_orientationCube->SetTransformPersistence(
+      cubePersistence(1.0, Aspect_TOTP_RIGHT_UPPER, QPoint(cubeOffset(), cubeOffset())));
   m_cubeBaseSize = viewCubeSize(*m_orientationCube); // the nominal size, not the face's (mitcad#1620)
   m_cubeBaseFont = m_orientationCube->FontHeight();
   // The faces' names in the interface language (mitcad#1674), as UTF-8 (the
@@ -2230,6 +2343,8 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   // A middle double-click's clicks move no farther than a left click.
   m_middleHome = MiddleHomeClick(kDragPixels);
   m_middleRight = MiddleRightChord(kDragPixels); // a right tap moves no farther than a click (mitcad#3138)
+  // A mouse gesture is a drag past the click's distance (mitcad#3225).
+  m_gesture = MouseGestureTracker(kDragPixels);
   m_navigationTimer = new QTimer(this);
   m_navigationTimer->setSingleShot(true);
   connect(m_navigationTimer, &QTimer::timeout, this, &OcctViewer::updateNavigation);
@@ -2239,7 +2354,9 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   m_homeButton->setObjectName(QStringLiteral("viewHome"));
   m_homeButton->setIcon(overlayIcon(QStringLiteral("home"), IconBackdrop::Light));
   m_homeButton->setAutoRaise(true);
-  m_homeButton->setFocusPolicy(Qt::NoFocus);
+  // Reached by Tab from the view, the corner's handle after it (mitcad#3453,
+  // OcctViewerCubePlace.cpp); a click leaves the keyboard where it is.
+  m_homeButton->setFocusPolicy(Qt::TabFocus);
   m_homeButton->setToolTip(tr("Home: the home view of the whole design"));
   connect(m_homeButton, &QToolButton::clicked, this, [this] {
     qDebug() << "View home";
@@ -2267,6 +2384,10 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
     connect(arrow, &QToolButton::clicked, this, [this, name] { pressCubeArrow(name); });
     m_cubeArrows.emplace_back(name, arrow);
   }
+  // The corner's place, its handle and its move (mitcad#3347).
+  m_cubePlace = savedCubePlace();
+  setupCubeMove();
+  m_cubeHandle->setIcon(overlayIcon(QStringLiteral("grip"), IconBackdrop::Light));
   sizeCubeButtons(); // at the cube's size (mitcad#2071)
   applyDevicePixelRatio(); // the ratio of the screen the view starts on
 
@@ -2343,6 +2464,10 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
 
   setMouseTracking(true);
   setFocusPolicy(Qt::StrongFocus);
+  // Tab from the view: the cube's Home button, then its handle, then on to
+  // what follows the view (mitcad#3453).
+  setTabOrder(this, m_homeButton);
+  setTabOrder(m_homeButton, m_cubeHandle);
   setUpdateBehavior(QOpenGLWidget::NoPartialUpdate);
   // Shift widens a selection scope's clicks wherever the keyboard is
   // (eventFilter, mitcad#217).
@@ -2354,6 +2479,14 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
 }
 
 OcctViewer::~OcctViewer() {
+  // ~QOpenGLWidget destroys the context after this part of the view is
+  // gone: no reset handling then (mitcad#3319).
+  QObject::disconnect(m_glContextWatch);
+  // The hand of a cube move left in place (mitcad#3347).
+  if (m_cubeCursor >= 0) {
+    QGuiApplication::restoreOverrideCursor();
+    m_cubeCursor = -1;
+  }
   // Keep the X11 display connection alive until Qt's own context is current
   // again; releasing it earlier can crash in ~QOpenGLWidget().
   occ::handle<Aspect_DisplayConnection> display = m_viewer->Driver()->GetDisplayConnection();
@@ -2385,6 +2518,13 @@ OcctViewer::~OcctViewer() {
   }
 
   makeCurrent();
+#ifdef MITCAD_OCCT_EGL
+  // The painted frame's texture in Qt's paint engine goes with Qt's
+  // context current (mitcad#3343), not later with the view's members.
+  if (m_viewEgl != nullptr) {
+    m_viewEgl->frame = QImage();
+  }
+#endif
   display.Nullify();
 }
 
@@ -2763,6 +2903,39 @@ void OcctViewer::logSeeThrough() {
     m_loggedSeeThrough = line;
     qDebug().noquote() << QStringLiteral("View transparent faces: %1").arg(line);
   }
+  logTranslucent();
+}
+
+bool OcctViewer::drawnTranslucent(const BodyEntry& entry) const {
+  return m_visualStyle == VisualStyle::Translucent && entry.style == BodyDisplay::Style::Normal &&
+         !entry.inactive;
+}
+
+void OcctViewer::logTranslucent() {
+  // The levels as the presentations have them, lowest first: the style's
+  // own, and a transparent or faded body's where it is more see-through.
+  int count = 0;
+  std::set<int> levels;
+  for (const auto& [key, entry] : m_bodies) {
+    if (!drawnTranslucent(entry) || entry.object.IsNull()) {
+      continue;
+    }
+    ++count;
+    levels.insert(qRound(entry.object->Transparency() * 100.0));
+  }
+  QStringList shown;
+  for (const int level : levels) {
+    shown << QStringLiteral("%1%").arg(level);
+  }
+  const QString line = count == 0 ? QStringLiteral("none")
+                                  : QStringLiteral("%1 %2 at %3")
+                                        .arg(count)
+                                        .arg(count == 1 ? QStringLiteral("body") : QStringLiteral("bodies"))
+                                        .arg(shown.join(QStringLiteral(", ")));
+  if (line != m_loggedTranslucent) {
+    m_loggedTranslucent = line;
+    qDebug().noquote() << QStringLiteral("View translucent: %1").arg(line);
+  }
 }
 
 void OcctViewer::setTransparentLevel(int percent) {
@@ -2786,6 +2959,26 @@ void OcctViewer::setTransparentLevel(int percent) {
     sceneChanged();
   }
 }
+
+void OcctViewer::setShadedBrightness(int percent) {
+  const int level = std::clamp(percent, 40, 100);
+  if (level == m_shadedBrightness) {
+    return;
+  }
+  m_shadedBrightness = level;
+  // Both lights by the same share: the faces keep their shading against
+  // each other, and the edges, highlights and overlays, which no light
+  // changes (unlit, or emitting their colour, flatMaterial), keep theirs.
+  const double scale = level / 100.0;
+  m_ambientLight->SetColor(
+      Quantity_Color(kAmbientLight * scale, kAmbientLight * scale, kAmbientLight * scale, Quantity_TOC_RGB));
+  m_keyLight->SetColor(Quantity_Color(scale, scale, scale, Quantity_TOC_RGB));
+  m_viewer->UpdateLights();
+  qDebug().noquote() << QStringLiteral("View shaded brightness: %1%").arg(level);
+  sceneChanged();
+}
+
+int OcctViewer::shadedBrightness() const { return m_shadedBrightness; }
 
 void OcctViewer::logFaded() {
   int count = 0;
@@ -3201,6 +3394,10 @@ void OcctViewer::showBody(BodyEntry& entry) {
   const bool faded = entry.fade > 0.0 && entry.style == BodyDisplay::Style::Normal && !inactive &&
                      shadedFaces(m_visualStyle);
   const bool seeThrough = drawnSeeThrough(entry) || faded;
+  // The Translucent style (mitcad#3256): every other normal body drawn as
+  // one outside the active component, pickable as in the other styles; a
+  // transparent or faded one keeps its own look, at least as see-through.
+  const bool translucent = drawnTranslucent(entry);
   // A normal body's lines from detached copies of its edges, cut finely
   // (mitcad#1633, view/ViewEdges.hpp): its edges in every visual style, and
   // the highlights and the hover of its faces and edges, which take the
@@ -3260,7 +3457,8 @@ void OcctViewer::showBody(BodyEntry& entry) {
   // body its own part of the images laid along the grain (mitcad#2605), by
   // its key as the render scene names it.
   const std::array<double, 2> grainOffset = render::grainOffset(render::grainKey(entry.uid, entry.occurrence));
-  entry.object = makeBody(*entry.shape, inactive || seeThrough ? BodyDisplay::Style::Ghost : entry.style, color,
+  entry.object = makeBody(*entry.shape,
+                          inactive || seeThrough || translucent ? BodyDisplay::Style::Ghost : entry.style, color,
                          componentColors ? nullptr : &entry.appearance,
                          componentColors ? std::vector<BodyDisplay::FaceLook>{} : entry.faceLooks,
                          m_visualStyle, m_paper, entry.sectioned, entry.edges, entry.meshShading, grainOffset);
@@ -3305,8 +3503,12 @@ void OcctViewer::showBody(BodyEntry& entry) {
   }
   if (seeThrough) {
     const double fade = std::clamp(entry.fade, 0.0, 1.0);
-    const double transparency =
+    double transparency =
         faded ? std::max(fade, entry.transparent ? m_transparentLevel : 0.0) : m_transparentLevel;
+    if (translucent) {
+      // Never more solid than the style's other bodies (mitcad#3256).
+      transparency = std::max(transparency, kGhostTransparency);
+    }
     entry.object->SetTransparency(transparency);
     const occ::handle<Prs3d_Drawer>& drawer = entry.object->Attributes();
     drawer->SetFaceBoundaryDraw(true);
@@ -5849,6 +6051,67 @@ void OcctViewer::setPickScope(SelectFilter kinds, SelectFilter expanded, PickTes
   sceneChanged();
 }
 
+void OcctViewer::setUnselectable(const Selection& items) {
+  QSet<QString> keys;
+  QStringList occurrences;
+  QStringList described;
+  for (const SelectionItem& item : items) {
+    // A whole occurrence (mitcad#3292): all it places, the occurrences
+    // inside it too.
+    if (item.kind == SelectKind::Component && item.owner.isEmpty()) {
+      if (!item.occurrence.isEmpty()) {
+        keys.insert(item.occurrence + QLatin1Char('\n'));
+        occurrences << item.occurrence;
+        described << QStringLiteral("occurrence %1").arg(item.occurrence);
+      }
+      continue;
+    }
+    keys.insert(item.occurrence + QLatin1Char('\n') + item.owner);
+    described << (item.occurrence.isEmpty() ? item.owner
+                                            : QStringLiteral("%1 in %2").arg(item.owner, item.occurrence));
+  }
+  if (keys == m_unselectable) {
+    return;
+  }
+  m_unselectable = keys;
+  m_unselectableOccurrences = occurrences;
+  described.sort();
+  qDebug().noquote() << QStringLiteral("Unselectable in the view: %1")
+                            .arg(described.isEmpty() ? QStringLiteral("none") : described.join(QStringLiteral(", ")));
+  // What is under the pointer now is picked again with them left out.
+  m_context->ClearDetected(false);
+  ResetPreviousMoveTo();
+  requestFrame();
+}
+
+bool OcctViewer::unselectable(const SelectionItem& item) const {
+  if (m_unselectable.isEmpty()) {
+    return false;
+  }
+  // The sketch being edited stays pickable: its own curves and points are
+  // what sketch mode works on.
+  if (!m_throughSketch.isEmpty() && item.owner == m_throughSketch) {
+    return false;
+  }
+  // Inside an occurrence left out whole (mitcad#3292): anything it places
+  // (a body's face, edge or vertex, the body, a sketch's profile, curve or
+  // point, the component's own highlight), also through the occurrences
+  // inside it. The other occurrences of its component stay as they are.
+  if (!item.occurrence.isEmpty()) {
+    for (const QString& path : m_unselectableOccurrences) {
+      if (item.occurrence == path ||
+          (item.occurrence.size() > path.size() && item.occurrence.startsWith(path) &&
+           item.occurrence.at(path.size()) == QLatin1Char('/'))) {
+        return true;
+      }
+    }
+  }
+  if (item.owner.isEmpty()) {
+    return false;
+  }
+  return m_unselectable.contains(item.occurrence + QLatin1Char('\n') + item.owner);
+}
+
 void OcctViewer::setPickingSuspended(bool suspended) {
   if (m_pickingSuspended == suspended) {
     return;
@@ -5907,6 +6170,11 @@ void OcctViewer::applyDeferredShiftRelease() {
 }
 
 bool OcctViewer::eventFilter(QObject* watched, QEvent* event) {
+  // The orientation cube's move (mitcad#3347): Space over its corner, a
+  // press on its handle or with Space held, the drag and its end.
+  if (cubeMoveEvent(watched, event)) {
+    return true;
+  }
   const QEvent::Type type = event->type();
   if (m_pointerMove && (type == QEvent::KeyPress || type == QEvent::KeyRelease)) {
     // A pointer move gesture's keys changed (mitcad#2784): it ends where it
@@ -6626,7 +6894,7 @@ std::vector<std::pair<SelectionItem, QPoint>> OcctViewer::pickPoints(SelectFilte
   // it is clicked (accepts() without the pick's own conditions): an item
   // they refuse is not tried at its points (mitcad#697).
   const auto mayTake = [this](const SelectionItem& item) {
-    if (!activeKinds().testFlag(item.kind)) {
+    if (!activeKinds().testFlag(item.kind) || unselectable(item)) {
       return false;
     }
     if (!m_pickTest || m_untestedPicks) {
@@ -6830,7 +7098,10 @@ bool OcctViewer::accepts(const occ::handle<SelectMgr_EntityOwner>& owner) const 
     bool sightAsked = false;
     const auto test = [&]() -> std::pair<OwnerTest, SelectKind> {
       const auto item = itemFor(owner);
-      if (!item || !activeKinds().testFlag(item->kind)) {
+      // A body or a sketch whose Selectable is off (mitcad#3244): never
+      // taken, whatever the filter, Shift or the finer test say, also not
+      // as what a click refused (untestedClickItem).
+      if (!item || !activeKinds().testFlag(item->kind) || unselectable(*item)) {
         return {OwnerTest::Refused, SelectKind::Body};
       }
       if (!m_pickTest || m_untestedPicks) {
@@ -7030,6 +7301,17 @@ void OcctViewer::decideWindowByBounds() {
     if (info == m_pickInfo.end() || !info->second.body) {
       continue;
     }
+    // One the view does not pick (mitcad#3244, its occurrence's too,
+    // mitcad#3292) is never taken: left out of OCCT's pick as one outside
+    // the window, its box not tried.
+    if (unselectable(info->second.item)) {
+      if (m_context->IsDisplayed(entry.object)) {
+        ++outside;
+        m_context->Deactivate(entry.object);
+        m_windowDecided.push_back(entry.object);
+      }
+      continue;
+    }
     decide(entry.object, placedBox(entry));
   }
   // The selected bodies' highlights, which stay pickable over them (not
@@ -7083,9 +7365,10 @@ bool OcctViewer::occluded(const gp_Pnt& point) const {
   for (const auto& [key, entry] : m_bodies) {
     // Bodies drawn see-through (previews, ghosts, inactive components'
     // ghosts, transparent bodies, mitcad#1093, faded ones, mitcad#3236) hide
-    // nothing; hidden bodies are not shown at all.
+    // nothing, nor do the bodies of the Translucent style (mitcad#3256);
+    // hidden bodies are not shown at all.
     if (entry.style != BodyDisplay::Style::Normal || entry.inactive || entry.transparent || entry.fade > 0.0 ||
-        !entry.shape) {
+        drawnTranslucent(entry) || !entry.shape) {
       continue;
     }
     placedBox(entry);
@@ -7103,6 +7386,100 @@ bool OcctViewer::occluded(const gp_Pnt& point) const {
     }
   }
   return false;
+}
+
+std::vector<OcctViewer::ViewHit>
+OcctViewer::pickAt(double x, double y, bool first,
+                   const std::function<bool(const std::string& uid, const std::string& occurrence)>& accept) const {
+  std::vector<ViewHit> hits;
+  if (m_view.IsNull() || !std::isfinite(x) || !std::isfinite(y)) {
+    return hits;
+  }
+  // The line of sight through the point: the view's normalized coordinates
+  // are OCCT's projection space (x and y from -1 to 1), its near and far
+  // planes at z -1 and 1.
+  const occ::handle<Graphic3d_Camera>& camera = m_view->Camera();
+  const gp_Pnt nearPoint = camera->UnProject(gp_Pnt(x, y, -1.0));
+  const gp_Pnt farPoint = camera->UnProject(gp_Pnt(x, y, 1.0));
+  const gp_Vec along(nearPoint, farPoint);
+  if (!(along.Magnitude() > Precision::Confusion())) {
+    return hits;
+  }
+  // A perspective view shows what lies in front of its eye; an orthographic
+  // one everything along the line (a long finite reach, as occluded()'s).
+  const bool perspective = !camera->IsOrthographic();
+  const gp_Lin line(perspective ? camera->Eye() : nearPoint, gp_Dir(along));
+  constexpr double kReach = 1.0e9;
+  const double from = perspective ? 0.0 : -kReach;
+  const gp_Vec viewDirection(camera->Direction());
+  for (const auto& [key, entry] : m_bodies) {
+    // The bodies bodiesBox takes: shown as placed, not previews or ghosts.
+    if (entry.object.IsNull() || entry.ghosted || entry.style != BodyDisplay::Style::Normal || !entry.shape ||
+        !m_context->IsDisplayed(entry.object)) {
+      continue;
+    }
+    if (accept && !accept(entry.uid, entry.occurrence)) {
+      continue;
+    }
+    placedBox(entry);
+    Occluder& occluder = *entry.occluder;
+    if (occluder.box.IsVoid() || occluder.box.IsOut(line)) {
+      continue;
+    }
+    if (!occluder.intersector) {
+      occluder.intersector = std::make_unique<IntCurvesFace_ShapeIntersector>();
+      occluder.intersector->Load(occluder.placed, Precision::Confusion());
+    }
+    occluder.intersector->Perform(line, from, kReach);
+    if (!occluder.intersector->IsDone() || occluder.intersector->NbPnt() == 0) {
+      continue;
+    }
+    Bnd_Box bounds;
+    BRepBndLib::AddOptimal(occluder.placed, bounds, true, false);
+    for (int i = 1; i <= occluder.intersector->NbPnt(); ++i) {
+      ViewHit hit;
+      hit.point = occluder.intersector->Pnt(i);
+      // The face's normal out of the material (its orientation kept).
+      gp_Pnt on;
+      gp_Vec normal;
+      BRepGProp_Face(occluder.intersector->Face(i))
+          .Normal(occluder.intersector->UParameter(i), occluder.intersector->VParameter(i), on, normal);
+      hit.normal = normal.Magnitude() > gp::Resolution() ? gp_Dir(normal) : gp_Dir(viewDirection.Reversed());
+      hit.uid = entry.uid;
+      hit.occurrence = entry.occurrence;
+      hit.bounds = bounds;
+      hit.distance = gp_Vec(camera->Eye(), hit.point).Dot(viewDirection);
+      hits.push_back(hit);
+    }
+  }
+  std::stable_sort(hits.begin(), hits.end(),
+                   [](const ViewHit& a, const ViewHit& b) { return a.distance < b.distance; });
+  if (first && hits.size() > 1) {
+    hits.resize(1);
+  }
+  return hits;
+}
+
+Bnd_Box OcctViewer::shownBounds(int* count) const {
+  Bnd_Box box;
+  int bodies = 0;
+  for (const auto& [key, entry] : m_bodies) {
+    if (entry.object.IsNull() || entry.ghosted || entry.style != BodyDisplay::Style::Normal ||
+        !m_context->IsDisplayed(entry.object)) {
+      continue;
+    }
+    // Exact for planar faces (their mesh's corners), without tolerances.
+    Bnd_Box placed;
+    BRepBndLib::AddOptimal(entry.object->Shape().Moved(entry.placement), placed, true, false);
+    if (!placed.IsVoid()) {
+      box.Add(placed);
+      ++bodies;
+    }
+  }
+  if (count != nullptr) {
+    *count = bodies;
+  }
+  return box;
 }
 
 EdgeSight OcctViewer::edgeSight(const occ::handle<SelectMgr_EntityOwner>& owner) const {
@@ -7728,11 +8105,16 @@ bool OcctViewer::showInFreeArea(const Bnd_Box& box, const QString& what) {
   // Where the view is going: an animation ended, a pending fit made.
   settleCamera();
   // The free area below the cube where the cube reaches into it (the
-  // Docked layout, a tall card on the right that moved the cube left).
+  // Docked layout, a tall card on the right that moved the cube left); a
+  // cube moved elsewhere leaves the largest part beside it (mitcad#3347).
   QRectF area = freeArea();
   const QRectF cube = cubeArea();
   if (m_context->IsDisplayed(m_orientationCube) && cube.intersects(area)) {
-    area.setTop(std::max(area.top(), cube.bottom() + 1.0));
+    if (m_cubePlace.isDefault()) {
+      area.setTop(std::max(area.top(), cube.bottom() + 1.0));
+    } else {
+      area = largestPartBeside(area, cube);
+    }
   }
   if (area.height() < 0.3 * height()) {
     area = freeArea(); // a low view keeps the cards' free area
@@ -7778,11 +8160,15 @@ bool OcctViewer::panClearOfCards(const Bnd_Box& box, const QString& what) {
   // design's framing) made.
   settleCamera();
   // The free area below the cube where the cube reaches into it, as
-  // showInFreeArea keeps it.
+  // showInFreeArea keeps it (beside a moved cube, mitcad#3347).
   QRectF area = freeArea();
   const QRectF cube = cubeArea();
   if (m_context->IsDisplayed(m_orientationCube) && cube.intersects(area)) {
-    area.setTop(std::max(area.top(), cube.bottom() + 1.0));
+    if (m_cubePlace.isDefault()) {
+      area.setTop(std::max(area.top(), cube.bottom() + 1.0));
+    } else {
+      area = largestPartBeside(area, cube);
+    }
   }
   if (area.height() < 0.3 * height()) {
     area = freeArea(); // a low view keeps the cards' free area
@@ -7930,6 +8316,7 @@ void OcctViewer::endCameraGlide() {
 
 void OcctViewer::settleCamera() {
   endCameraGlide();
+  finishWheelGlide(); // the rest of a wheel's zoom with the next frame (mitcad#3367)
   if (m_fitPending) {
     applyPendingFit(); // as the next frame would (paintGL)
     cameraMoved();
@@ -8366,10 +8753,7 @@ bool OcctViewer::runViewOperation(const QString& operation, const std::function<
 // ---------------------------------------------------------------------------
 // The orientation cube and the camera's log
 
-QRectF OcctViewer::cubeArea() const {
-  const int area = cubeAreaSize();
-  return QRectF(width() - m_cubeInsets.right() - area, m_cubeInsets.top(), area, area);
-}
+QRectF OcctViewer::cubeArea() const { return QRectF(cubeSquare()); }
 
 bool OcctViewer::isCubeScale(int percent) {
   return percent == 75 || percent == 100 || percent == 125 || percent == 150;
@@ -8424,6 +8808,10 @@ void OcctViewer::sizeCubeButtons() {
   const bool glass = chromeStyle() == ChromeStyle::Floating;
   m_homeButton->setIconSize(QSize(cubeScaledSize(14), cubeScaledSize(14)));
   m_homeButton->setFixedSize(QSize(cubeScaledSize(36), cubeScaledSize(24)));
+  // The handle that moves the corner (mitcad#3347): a smaller capsule of the
+  // same glass.
+  m_cubeHandle->setIconSize(QSize(cubeScaledSize(14), cubeScaledSize(14)));
+  m_cubeHandle->setFixedSize(QSize(cubeScaledSize(30), cubeScaledSize(20)));
   const int arrow = cubeScaledSize(glass ? 26 : 22);
   const int icon = cubeScaledSize(glass ? 12 : 16);
   for (const auto& [id, button] : m_cubeArrows) {
@@ -8441,7 +8829,7 @@ void OcctViewer::logCubeCorner() {
   // upper left and the arrows' middles from the cube's middle, and how far
   // apart the nearest two of the home button and the arrows are (below 0:
   // they overlap).
-  const QPoint middle(width() - m_cubeInsets.right() - cubeOffset(), m_cubeInsets.top() + cubeOffset());
+  const QPoint middle = cubeMiddle();
   std::vector<QRect> buttons{m_homeButton->geometry()};
   QStringList arrows;
   for (const auto& [id, arrow] : m_cubeArrows) {
@@ -8489,6 +8877,7 @@ void OcctViewer::logCubeCorner() {
 void OcctViewer::updateOverlayIcons() {
   const IconBackdrop backdrop = m_backgroundDark ? IconBackdrop::Dark : IconBackdrop::Light;
   m_homeButton->setIcon(overlayIcon(QStringLiteral("home"), backdrop));
+  m_cubeHandle->setIcon(overlayIcon(QStringLiteral("grip"), backdrop));
   for (const auto& [id, arrow] : m_cubeArrows) {
     arrow->setIcon(overlayIcon(id, backdrop));
   }
@@ -8599,11 +8988,25 @@ void OcctViewer::applyCubePlacement() {
   const double scale = m_cubeRatio * m_cubeScale / 100.0;
   sizeViewCube(*m_orientationCube, m_cubeBaseSize * scale);
   m_orientationCube->SetFontHeight(m_cubeBaseFont * scale);
-  m_orientationCube->SetTransformPersistence(cubePersistence(m_cubeRatio, cubeOffset(), m_cubeInsets));
+  applyCubePersistence();
   if (displayed) {
     m_context->Display(m_orientationCube, 0, 0, false);
   }
   sceneChanged();
+}
+
+void OcctViewer::applyCubePersistence() {
+  // From the anchor corner OCCT keeps it at (mitcad#3347): at the default
+  // place the upper right, its middle cubeOffset plus the cube insets in
+  // from the right and the top, as before.
+  const QPoint middle = cubeMiddle();
+  const CubeAnchor anchor = cubePersistenceAnchor();
+  const bool left = anchor == CubeAnchor::TopLeft || anchor == CubeAnchor::BottomLeft;
+  const bool top = anchor == CubeAnchor::TopLeft || anchor == CubeAnchor::TopRight;
+  const Aspect_TypeOfTriedronPosition corner = top ? (left ? Aspect_TOTP_LEFT_UPPER : Aspect_TOTP_RIGHT_UPPER)
+                                                   : (left ? Aspect_TOTP_LEFT_LOWER : Aspect_TOTP_RIGHT_LOWER);
+  const QPoint offset(left ? middle.x() : width() - middle.x(), top ? middle.y() : height() - middle.y());
+  m_orientationCube->SetTransformPersistence(cubePersistence(m_cubeRatio, corner, offset));
 }
 
 void OcctViewer::setCoveredRects(const std::vector<QRect>& rects) {
@@ -8627,6 +9030,15 @@ bool OcctViewer::isCovered(const QPointF& position) const {
   }
   if (std::any_of(m_handleBoxes.begin(), m_handleBoxes.end(),
                   [&position](const QRect& rect) { return QRectF(rect).adjusted(-3, -3, 3, 3).contains(position); })) {
+    return true;
+  }
+  // The orientation cube's move handle (mitcad#3347): hidden until the
+  // pointer is over the cube's square, it then shows under a pointer
+  // inside it and takes the press, so a point there picks nothing in the
+  // view, though the hidden handle lets a pick test reach the face behind
+  // it (the UI tests' pick places).
+  if (m_cubeHandle != nullptr && QRectF(m_cubeHandle->geometry()).adjusted(-3, -3, 3, 3).contains(position) &&
+      (m_cubeHandle->isVisible() || (!m_nativeControls && QRectF(cubeSquare()).contains(position)))) {
     return true;
   }
   // The handles of a command, where a press stays with them (mitcad#1105).
@@ -8679,18 +9091,22 @@ void OcctViewer::placeHomeButton() {
     m_homeButton->hide();
     return;
   }
-  // At the cube's upper left, at the cube's size (mitcad#2071).
-  m_homeButton->move(width() - m_cubeInsets.right() - cubeOffset() - cubeScaled(73),
-                     m_cubeInsets.top() + cubeScaled(9));
+  // At the cube's upper left, at the cube's size (mitcad#2071), wherever
+  // the corner is (mitcad#3347).
+  const QPoint middle = cubeMiddle();
+  m_homeButton->move(middle.x() - cubeScaled(73), middle.y() - cubeOffset() + cubeScaled(9));
   m_homeButton->raise();
+  if (m_cubeMove) {
+    return; // logged where the corner is dropped
+  }
   const QPoint at = mapTo(window(), m_homeButton->geometry().center());
   qDebug().noquote() << QStringLiteral("View home at %1,%2").arg(at.x()).arg(at.y());
 }
 
 void OcctViewer::placeCubeArrows() {
   // Around the cube's middle (cubeOffset from the corner), at the cube's
-  // size (mitcad#2071).
-  const QPoint middle(width() - m_cubeInsets.right() - cubeOffset(), m_cubeInsets.top() + cubeOffset());
+  // size (mitcad#2071), wherever the corner is (mitcad#3347).
+  const QPoint middle = cubeMiddle();
   for (const auto& [id, arrow] : m_cubeArrows) {
     QPoint at(0, -70); // ccw
     if (id == QStringLiteral("up")) {
@@ -8712,6 +9128,7 @@ void OcctViewer::placeCubeArrows() {
   }
   publishCubeArrows();
   logCubeCorner();
+  placeCubeHandle(); // and the place's line (mitcad#3347)
 }
 
 void OcctViewer::updateCubeArrows() {
@@ -9224,6 +9641,7 @@ void OcctViewer::setPerspective(bool perspective) {
 void OcctViewer::setCameraProjection(CameraProjection projection) {
   const bool perspective = projection != CameraProjection::Orthographic;
   m_orthographicFaces = projection == CameraProjection::PerspectiveOrthographicFaces;
+  noteCameraCause(CameraCause::Projection); // live MCP's camera resource (mitcad#3224)
   if (m_anaglyph) {
     // The camera stays a stereo one (mitcad#1449); this is the projection
     // Anaglyph 3D goes back to.
@@ -9272,8 +9690,9 @@ bool OcctViewer::followFaces(Graphic3d_Camera& camera) const {
     return false;
   }
   // Outside 2D sketch editing, the 3D mouse uses perspective for Fly
-  // and Camera motion. The face rule resumes once it rests.
-  if (!m_editingSketch2d && m_spaceMouseTiming.frames > 0) {
+  // and Camera motion, and so does live MCP's camera stream (mitcad#3224).
+  // The face rule resumes once it rests or the stream ends.
+  if (!m_editingSketch2d && (m_spaceMouseTiming.frames > 0 || m_cameraMotion.active)) {
     return mitcad::setProjectionKeepingHeight(camera, false);
   }
   return mitcad::followFaceProjection(camera, m_editingSketch2d);
@@ -9573,6 +9992,9 @@ void OcctViewer::setNavigation(const NavigationSettings& settings) {
     qDebug().noquote() << QStringLiteral("View face turns: %1")
                               .arg(settings.keepZoomOnFaces ? QStringLiteral("keep the zoom") : QStringLiteral("fit"));
   }
+  if (!settings.animate) {
+    finishWheelGlide(); // Smooth view transitions off: the wheel zooms at once (mitcad#3367)
+  }
   m_navigation = settings;
   m_navigation.customBindings = normalizedNavigationBindings(settings.customBindings, NavigationScheme::Custom);
   m_navigation.orbitSpeed = sanitizeNavigationSpeed(settings.orbitSpeed);
@@ -9620,6 +10042,8 @@ void OcctViewer::userNavigated(NavigationAction action) {
                      : action == NavigationAction::Zoom ? "zoom"
                                                         : nullptr;
   if (name != nullptr) {
+    // Live MCP's camera resource names it the user's (mitcad#3224).
+    noteCameraCause(CameraCause::Mouse);
     // The user's navigation takes the view over from View › Turntable
     // (mitcad#3249).
     stopTurntable(QStringLiteral("the user's %1").arg(QString::fromLatin1(name)));
@@ -9723,6 +10147,9 @@ void OcctViewer::setBackground(const QColor& top, const QColor& bottom, bool gra
     updateOverlayIcons(); // the buttons over the view
     setViewCubeBackdrop(*m_orientationCube, m_backgroundDark); // the cube's glass
     m_homeButton->setDark(m_backgroundDark);
+    if (m_cubeHandle != nullptr) {
+      m_cubeHandle->setDark(m_backgroundDark); // the grip's glass (mitcad#3347)
+    }
     m_context->Redisplay(m_orientationCube, false);
     restyleSketchEntities();
     // A feature's input lines have a variant for each tone (mitcad#957).
@@ -10090,6 +10517,9 @@ void OcctViewer::logSectionCaps() {
   case VisualStyle::WireframeVisibleEdges:
     style = "Wireframe with Visible Edges Only";
     break;
+  case VisualStyle::Translucent:
+    style = "Translucent";
+    break;
   }
   const QString logged = QStringLiteral("Section caps: %1 colour(s) [%2] in %3, bodies in %4 colours")
                              .arg(m_sectionLook.size())
@@ -10110,6 +10540,20 @@ void OcctViewer::setThreads(const TopoDS_Shape& rings) {
     m_threads = new AIS_Shape(rings);
     setEdgeStyle(m_threads, kThreadColor, 1.0);
     m_context->Display(m_threads, AIS_WireFrame, -1, false);
+  }
+  sceneChanged();
+}
+
+void OcctViewer::setFlatForms(const TopoDS_Shape& lines) {
+  if (!m_flatForms.IsNull()) {
+    m_context->Remove(m_flatForms, false);
+    m_flatForms.Nullify();
+  }
+  if (!lines.IsNull()) {
+    // Cosmetic lines on a body, as a thread's rings are.
+    m_flatForms = new AIS_Shape(lines);
+    setEdgeStyle(m_flatForms, kThreadColor, 1.5);
+    m_context->Display(m_flatForms, AIS_WireFrame, -1, false);
   }
   sceneChanged();
 }
@@ -10438,6 +10882,11 @@ Selection OcctViewer::shownItems(SelectFilter kinds, bool asPicked) const {
     return items;
   }
   const auto passes = [this, asPicked](const SelectionItem& item) {
+    // As picked, a body or a sketch whose Selectable is off is not taken
+    // (mitcad#3244).
+    if (asPicked && unselectable(item)) {
+      return false;
+    }
     if (!asPicked || !m_pickTest) {
       return true;
     }
@@ -10598,10 +11047,16 @@ namespace {
 // Standard_NullObject where OpenGl_Context::Init threw it in the reported
 // crash. Read at every attach, so that a test can clear it while the app
 // runs (the test driver's unset-env).
-enum class GlTestFailure { None, Init, Reconnect, Throw };
+// On Windows (mitcad#3418) `lost-context` makes every attach leave the
+// thread without a current context, as a wglMakeCurrent that fails inside
+// OCCT does; `framebuffer` unbinds Qt's framebuffer before the frame's
+// check of it, as where Qt could not make it.
+enum class GlTestFailure { None, Init, Reconnect, Throw, LostContext, Framebuffer };
 
 GlTestFailure glTestFailure() {
   const QString value = qEnvironmentVariable("MITCAD_TEST_GL_FAILURE");
+  if (value == QLatin1String("lost-context")) return GlTestFailure::LostContext;
+  if (value == QLatin1String("framebuffer")) return GlTestFailure::Framebuffer;
   if (value == QLatin1String("init")) return GlTestFailure::Init;
   if (value == QLatin1String("reconnect")) return GlTestFailure::Reconnect;
   if (value == QLatin1String("throw")) return GlTestFailure::Throw;
@@ -10634,6 +11089,31 @@ QString glContextProblem(QOpenGLContext* context, bool noAnswer) {
       .arg(glStringText(version), glStringText(vendor), glStringText(renderer));
 }
 
+#ifdef _WIN32
+// What is current on this thread as WGL sees it, against Qt's context
+// (mitcad#3418): empty when Qt's own context is current on a device
+// context. Qt counts a context as current from its own makeCurrent(); a
+// wglMakeCurrent of someone else's that fails makes the thread's context
+// not current without Qt knowing.
+QString wglCurrentProblem(QOpenGLContext* qt) {
+  auto* wgl = qt != nullptr ? qt->nativeInterface<QNativeInterface::QWGLContext>() : nullptr;
+  if (wgl == nullptr) {
+    return QStringLiteral("Qt's context is not a WGL context");
+  }
+  const HGLRC current = wglGetCurrentContext();
+  if (current == nullptr) {
+    return QStringLiteral("no OpenGL context current on the thread");
+  }
+  if (current != wgl->nativeContext()) {
+    return QStringLiteral("another OpenGL context than Qt's current on the thread");
+  }
+  if (wglGetCurrentDC() == nullptr) {
+    return QStringLiteral("Qt's context current without a device context");
+  }
+  return QString();
+}
+#endif
+
 } // namespace
 
 void OcctViewer::initializeGL() {
@@ -10641,6 +11121,20 @@ void OcctViewer::initializeGL() {
   // empty, each frame tries again (paintGL), and the failure is told once.
   const GlTestFailure testFailure = glTestFailure();
   const bool reconnect = m_glAttached;
+  // After a graphics driver reset (mitcad#3319) the view attaches again
+  // only once OCCT let go of its resources of the lost device, and not to
+  // the lost context itself.
+  if (reconnect && !m_glReset.reason.isEmpty()) {
+    if (!m_glReset.released) {
+      reportGlFailure(QStringLiteral("a graphics reset (%1), and OCCT's resources of the lost device could not "
+                                     "be let go")
+                          .arg(m_glReset.reason));
+      return;
+    }
+    if (!m_glReset.lost.isNull() && m_glReset.lost == context()) {
+      return;
+    }
+  }
   const bool noAnswer = testFailure == (reconnect ? GlTestFailure::Reconnect : GlTestFailure::Init);
   // Called from paintGL() with the view's own EGL context current
   // (mitcad#2292): Qt's is not then, and that one was checked as it was made.
@@ -10666,6 +11160,11 @@ void OcctViewer::initializeGL() {
           throw Standard_NullObject("TCollection_ExtendedString : null parameter (MITCAD_TEST_GL_FAILURE)");
         }
         problem = attachGl();
+#ifdef _WIN32
+        if (testFailure == GlTestFailure::LostContext) {
+          wglMakeCurrent(nullptr, nullptr);
+        }
+#endif
       }
     } catch (const Standard_Failure& failure) {
       problem = QStringLiteral("OCCT failed: %1: %2")
@@ -10673,6 +11172,15 @@ void OcctViewer::initializeGL() {
     } catch (const std::exception& failure) {
       problem = QStringLiteral("failed: %1").arg(QString::fromUtf8(failure.what()));
     }
+#ifdef _WIN32
+    // Whether OCCT attached or not, Qt's context current again before Qt
+    // goes on: from Qt's first resize, the view's framebuffer is made right
+    // after this returns (mitcad#3418).
+    const QString restored = restoreQtGlContext();
+    if (problem.isEmpty()) {
+      problem = restored;
+    }
+#endif
   }
   if (!problem.isEmpty()) {
     m_glAttachFailed = true;
@@ -10682,11 +11190,251 @@ void OcctViewer::initializeGL() {
   m_glAttachedTopLevel = window();
   m_glTestScreenChanged = false;
   watchGlTestScreen();
+  // The reset status is looked up again in this context (mitcad#3319).
+  m_glResetStatusContext = nullptr;
+  m_glResetStatus = nullptr;
+  watchGlContext();
   if (m_glAttachFailed) {
     m_glAttachFailed = false;
     qInfo().noquote() << QStringLiteral("3D view: attached to the graphics card again");
     // The frame that attached drew nothing.
     QTimer::singleShot(0, this, [this] { requestFrame(); });
+  }
+  if (!m_glReset.reason.isEmpty()) {
+    finishGlReset();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// A graphics driver reset (mitcad#3319)
+
+namespace {
+
+// ARB_robustness / KHR_robustness / OpenGL 4.5 (not in every gl.h).
+constexpr GLenum kGuiltyContextReset = 0x8253;
+constexpr GLenum kInnocentContextReset = 0x8254;
+constexpr GLenum kUnknownContextReset = 0x8255;
+
+using GlResetStatusFunction = GLenum(QOPENGLF_APIENTRYP)();
+
+// How long the view waits for a working context after a reset before it
+// tells the user to save and restart.
+constexpr int kGlResetWaitMs = 3000;
+
+QString glResetStatusName(GLenum status) {
+  switch (status) {
+  case kGuiltyContextReset:
+    return QStringLiteral("GL_GUILTY_CONTEXT_RESET");
+  case kInnocentContextReset:
+    return QStringLiteral("GL_INNOCENT_CONTEXT_RESET");
+  case kUnknownContextReset:
+    return QStringLiteral("GL_UNKNOWN_CONTEXT_RESET");
+  default:
+    break;
+  }
+  return QStringLiteral("reset status 0x%1").arg(status, 4, 16, QLatin1Char('0'));
+}
+
+} // namespace
+
+unsigned int OcctViewer::glResetStatus(QOpenGLContext& glContext) {
+  if (&glContext != m_glResetStatusContext) {
+    m_glResetStatusContext = &glContext;
+    m_glResetStatus = nullptr;
+    // Only where the format asked for reset notification (Windows): a
+    // context without it never reports a reset.
+    if (viewportSurfaceFormat().testOption(QSurfaceFormat::ResetNotification) ||
+        glContext.format().testOption(QSurfaceFormat::ResetNotification)) {
+      const QPair<int, int> version = glContext.format().version();
+      if (version >= qMakePair(4, 5)) {
+        m_glResetStatus = glContext.getProcAddress("glGetGraphicsResetStatus");
+      }
+      if (m_glResetStatus == nullptr && glContext.hasExtension(QByteArrayLiteral("GL_ARB_robustness"))) {
+        m_glResetStatus = glContext.getProcAddress("glGetGraphicsResetStatusARB");
+      }
+      if (m_glResetStatus == nullptr && glContext.hasExtension(QByteArrayLiteral("GL_KHR_robustness"))) {
+        m_glResetStatus = glContext.getProcAddress("glGetGraphicsResetStatusKHR");
+      }
+    }
+  }
+  if (m_glResetStatus == nullptr) {
+    return GL_NO_ERROR;
+  }
+  return reinterpret_cast<GlResetStatusFunction>(m_glResetStatus)();
+}
+
+QString OcctViewer::glResetFound(bool& lost) {
+  lost = false;
+  // Tests only: each new value of MITCAD_TEST_GL_RESET is one reset, the
+  // view's context left working (the TestDriver's set-env).
+  if (!qEnvironmentVariableIsEmpty("MITCAD_TEST_GL_RESET")) {
+    const QString value = qEnvironmentVariable("MITCAD_TEST_GL_RESET");
+    if (value != m_glTestResetHandled) {
+      m_glTestResetHandled = value;
+      return QStringLiteral("simulated by MITCAD_TEST_GL_RESET=%1").arg(value);
+    }
+  } else if (!m_glTestResetHandled.isEmpty()) {
+    m_glTestResetHandled.clear();
+  }
+#ifdef MITCAD_OCCT_EGL
+  // The view's own EGL context (mitcad#2292): no reset notification is
+  // asked for on Linux.
+  if (m_viewEgl != nullptr && m_viewEgl->context != nullptr) {
+    return QString();
+  }
+#endif
+  QOpenGLContext* glContext = context();
+  if (glContext == nullptr) {
+    return QString();
+  }
+  if (!glContext->isValid()) {
+    lost = true;
+    return QStringLiteral("Qt found the OpenGL context lost");
+  }
+  if (QOpenGLContext::currentContext() != glContext) {
+    return QString();
+  }
+  const GLenum status = glResetStatus(*glContext);
+  if (status == GL_NO_ERROR) {
+    return QString();
+  }
+  lost = true;
+  return glResetStatusName(status);
+}
+
+void OcctViewer::noteGlReset(const QString& reason, QOpenGLContext* lost) {
+  m_glReset.reason = reason;
+  m_glReset.lost = lost;
+  m_glReset.released = false;
+  qInfo().noquote() << QStringLiteral("3D view: graphics reset detected (%1); rebuilding the view").arg(reason);
+  // A view that gets no working context in time says so once, as a failed
+  // attach does; it goes on trying.
+  const quint64 generation = ++m_glResetGeneration;
+  QTimer::singleShot(kGlResetWaitMs, this, [this, generation] {
+    if (generation != m_glResetGeneration || m_glReset.reason.isEmpty()) {
+      return;
+    }
+    reportGlFailure(QStringLiteral("a graphics reset (%1), and no working OpenGL context %2 s later")
+                        .arg(m_glReset.reason)
+                        .arg(kGlResetWaitMs / 1000));
+  });
+  requestFrame();
+}
+
+bool OcctViewer::releaseLostGl() {
+  const occ::handle<OpenGl_GraphicDriver> driver = occ::handle<OpenGl_GraphicDriver>::DownCast(m_viewer->Driver());
+  const occ::handle<OpenGl_View> glView = occ::handle<OpenGl_View>::DownCast(m_view->View());
+  if (driver.IsNull() || glView.IsNull() || glView->GlWindow().IsNull()) {
+    return false;
+  }
+  const occ::handle<OpenGl_Context> gl = glView->GlWindow()->GetGlContext();
+  // The context the resources were made in: their names are deleted there
+  // (nothing happens in a lost one), never in another context, where the
+  // same names may stand for its own objects.
+  if (gl.IsNull() || !gl->MakeCurrent()) {
+    return false;
+  }
+  // An exception that leaves a Qt event handler ends the application.
+  try {
+    driver->ReleaseContext();
+  } catch (const Standard_Failure& failure) {
+    qWarning().noquote() << QStringLiteral("3D view: OCCT failed to let go of its graphics resources: %1: %2")
+                                .arg(QString::fromLatin1(failure.ExceptionType()), QString::fromUtf8(failure.what()));
+    return false;
+  }
+  // Drawn in full at the next frame, which computes the structures again.
+  m_view->Invalidate();
+  m_glReset.released = true;
+  return true;
+}
+
+bool OcctViewer::viewContextWorks() const {
+  if (!m_glReset.lost.isNull()) {
+    return false;
+  }
+#ifdef MITCAD_OCCT_EGL
+  if (m_viewEgl != nullptr && m_viewEgl->context != nullptr) {
+    return m_viewEgl->context->isCurrent();
+  }
+#endif
+  QOpenGLContext* glContext = context();
+  return glContext != nullptr && glContext->isValid() && QOpenGLContext::currentContext() == glContext;
+}
+
+void OcctViewer::rebuildAfterGlReset() {
+  if (!m_glReset.released && !releaseLostGl()) {
+    reportGlFailure(QStringLiteral("a graphics reset (%1), and OCCT's context could not be made current to let go "
+                                   "of its resources")
+                        .arg(m_glReset.reason));
+    return;
+  }
+  // Nothing is drawn until Qt gives the view a context that works.
+  if (!viewContextWorks()) {
+    return;
+  }
+  // The reconnect path, as after Qt made the view's surface again: OCCT
+  // wraps the context anew and keeps the camera.
+  initializeGL();
+}
+
+void OcctViewer::finishGlReset() {
+  qInfo().noquote() << QStringLiteral("Graphics reset detected: %1; view rebuilt").arg(m_glReset.reason);
+  m_glReset = GlReset();
+  ++m_glResetGeneration;
+  emit glRecovered(tr("The graphics driver restarted; MitCad redrew its window."));
+  // Qt composes the whole window through OpenGL: every widget drawn again.
+  if (QWidget* top = window()) {
+    top->update();
+  }
+  m_view->Invalidate();
+  // The frame that attached drew nothing.
+  QTimer::singleShot(0, this, [this] { requestFrame(); });
+}
+
+void OcctViewer::watchGlContext() {
+  QOpenGLContext* glContext = context();
+  if (glContext == nullptr || glContext == m_glWatchedContext) {
+    return;
+  }
+  QObject::disconnect(m_glContextWatch);
+  m_glWatchedContext = glContext;
+  // Direct: the context is still there, and may be made current, while
+  // its slots run (QOpenGLContext::aboutToBeDestroyed).
+  m_glContextWatch = connect(
+      glContext, &QOpenGLContext::aboutToBeDestroyed, this, [this, glContext] { glContextAboutToGo(glContext); },
+      Qt::DirectConnection);
+}
+
+void OcctViewer::glContextAboutToGo(QOpenGLContext* glContext) {
+  if (!m_glAttached || m_view.IsNull() || m_view->Window().IsNull()) {
+    return;
+  }
+#ifdef MITCAD_OCCT_EGL
+  // OCCT draws in the view's own EGL context (mitcad#2292), which Qt's
+  // does not take with it.
+  if (m_viewEgl != nullptr && m_viewEgl->context != nullptr) {
+    return;
+  }
+#endif
+  if (m_glReset.reason.isEmpty()) {
+    // A working context Qt replaces (a move to another window) leaves
+    // OCCT's resources in the contexts that share them, as before.
+    if (glContext->isValid()) {
+      return;
+    }
+    noteGlReset(QStringLiteral("Qt found the OpenGL context lost"), nullptr);
+  }
+  if (m_glReset.lost == glContext) {
+    m_glReset.lost = nullptr;
+  }
+  if (!m_glReset.released) {
+    // In the context Qt is about to destroy, which is still there.
+    makeCurrent();
+    if (!releaseLostGl()) {
+      reportGlFailure(QStringLiteral("a graphics reset (%1), and OCCT's context could not be made current to let "
+                                     "go of its resources")
+                          .arg(m_glReset.reason));
+    }
   }
 }
 
@@ -10728,10 +11476,74 @@ void OcctViewer::reportGlFailure(const QString& reason) {
   emit glFailed(tr("The 3D view lost its connection to the graphics card. Save your work and restart MitCad."));
 }
 
+#ifdef _WIN32
+QString OcctViewer::restoreQtGlContext() {
+  QOpenGLContext* qt = context();
+  if (qt == nullptr || !qt->isValid()) {
+    return QStringLiteral("Qt's OpenGL context is not valid after the attach");
+  }
+  const QString left = wglCurrentProblem(qt);
+  if (left.isEmpty()) {
+    return QString();
+  }
+  // Qt's context on Qt's offscreen surface, with the view's framebuffer
+  // bound where Qt has made it already (an attach from a frame).
+  makeCurrent();
+  const QString after = wglCurrentProblem(qt);
+  qWarning().noquote() << QStringLiteral("3D view: the attach left %1; Qt's context made current again: %2")
+                              .arg(left, after.isEmpty() ? QStringLiteral("yes") : after);
+  if (after.isEmpty()) {
+    return QString();
+  }
+  return QStringLiteral("Qt's OpenGL context could not be made current again after the attach (%1)").arg(after);
+}
+
+QString OcctViewer::qtFramebufferProblem() {
+  QOpenGLFunctions* gl = context()->functions();
+  if (glTestFailure() == GlTestFailure::Framebuffer) {
+    // The driver's own function: Qt's QOpenGLFunctions turns a binding of
+    // framebuffer 0 into one of the view's framebuffer during paintGL().
+    using BindFramebuffer = void(APIENTRY*)(GLenum, GLuint);
+    const auto bind = reinterpret_cast<BindFramebuffer>(context()->getProcAddress("glBindFramebuffer"));
+    if (bind != nullptr) {
+      bind(GL_FRAMEBUFFER, 0);
+    }
+  }
+  const GLuint own = defaultFramebufferObject();
+  if (own == 0) {
+    return QStringLiteral("Qt made no framebuffer for the view");
+  }
+  GLint bound = 0;
+  gl->glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
+  if (static_cast<GLuint>(bound) != own) {
+    return QStringLiteral("Qt's framebuffer for the view is not bound (framebuffer %1 is, not %2): the frame would "
+                          "not reach the window")
+        .arg(bound)
+        .arg(own);
+  }
+  const GLenum status = gl->glCheckFramebufferStatus(GL_FRAMEBUFFER);
+  if (status != GL_FRAMEBUFFER_COMPLETE) {
+    return QStringLiteral("Qt's framebuffer for the view is not complete (status 0x%1): the frame would not reach "
+                          "the window")
+        .arg(status, 4, 16, QLatin1Char('0'));
+  }
+  return QString();
+}
+#endif
+
 QString OcctViewer::attachGl() {
   const qreal ratio = devicePixelRatioF();
   const int viewWidth = qRound(width() * ratio);
   const int viewHeight = qRound(height() * ratio);
+#ifdef _WIN32
+  // OCCT draws on the window of Qt's offscreen surface (occtDrawable).
+  // Without one, OCCT would take the screen's device context (GetDC of no
+  // window), where Qt's context cannot be made current: OCCT's failing
+  // wglMakeCurrent would leave the thread without any context (mitcad#3418).
+  if (occtDrawable() == Aspect_Drawable()) {
+    return QStringLiteral("Qt's OpenGL surface for the view has no window (no window's device context is current)");
+  }
+#endif
 
 #ifdef MITCAD_OCCT_EGL
   // OCCT draws through EGL (mitcad#2031): its driver names Qt's context.
@@ -10872,6 +11684,9 @@ QString OcctViewer::attachGl() {
   }
   m_glAttached = true;
   m_compositionPending = true;
+#ifdef _WIN32
+  m_qtFramebufferToCheck = true; // before the next frame (paintView)
+#endif
   return QString();
 }
 
@@ -10963,11 +11778,22 @@ void OcctViewer::logComposition() {
   // cube's controls) and the later siblings that cross it (the Floating
   // layout's rows and cards).
   QStringList over;
+  // Where they are in the window (mitcad#2975): a report at a fractional
+  // display scale needs the view's and the Start page's rectangles.
+  QStringList placed;
+  const auto rectText = [](const QRect& rect) {
+    return QStringLiteral("%1,%2 %3x%4").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height());
+  };
+  const auto widgetName = [](const QWidget* widget) {
+    return widget->objectName().isEmpty() ? QString::fromLatin1(widget->metaObject()->className())
+                                          : widget->objectName();
+  };
   const QRect area(mapTo(top, QPoint(0, 0)), size());
   for (const QWidget* child : findChildren<QWidget*>(Qt::FindDirectChildrenOnly)) {
     if (child->isVisible() && !child->isWindow()) {
-      over << (child->objectName().isEmpty() ? QString::fromLatin1(child->metaObject()->className())
-                                             : child->objectName());
+      over << widgetName(child);
+      placed << QStringLiteral("%1 %2").arg(widgetName(child), rectText(QRect(child->mapTo(top, QPoint(0, 0)),
+                                                                             child->size())));
     }
   }
   if (const QWidget* holder = parentWidget()) {
@@ -10981,17 +11807,40 @@ void OcctViewer::logComposition() {
       if (!after || sibling == nullptr || !sibling->isVisible() || sibling->isWindow()) {
         continue;
       }
-      if (QRect(sibling->mapTo(top, QPoint(0, 0)), sibling->size()).intersects(area)) {
-        over << (sibling->objectName().isEmpty() ? QString::fromLatin1(sibling->metaObject()->className())
-                                                 : sibling->objectName());
+      const QRect rect(sibling->mapTo(top, QPoint(0, 0)), sibling->size());
+      if (rect.intersects(area)) {
+        over << widgetName(sibling);
+        placed << QStringLiteral("%1 %2").arg(widgetName(sibling), rectText(rect));
       }
     }
   }
+  // The scale, the window's and the view's rectangles, the sizes of Qt's
+  // framebuffer and of what OCCT draws (device pixels), then the widgets'.
+  const qreal ratio = devicePixelRatioF();
+  int drawnWidth = 0;
+  int drawnHeight = 0;
+  if (!m_view->Window().IsNull()) {
+    m_view->Window()->Size(drawnWidth, drawnHeight);
+  }
+  const QSize framebuffer = qtViewFramebuffer(size(), ratio);
+  QString geometryText = QStringLiteral("scale %1, window %2x%3, view %4, framebuffer %5x%6, drawn %7x%8")
+                             .arg(ratio)
+                             .arg(top != nullptr ? top->width() : 0)
+                             .arg(top != nullptr ? top->height() : 0)
+                             .arg(rectText(area))
+                             .arg(framebuffer.width())
+                             .arg(framebuffer.height())
+                             .arg(drawnWidth)
+                             .arg(drawnHeight);
+  if (!placed.isEmpty()) {
+    geometryText += QStringLiteral(", ") + placed.join(QStringLiteral(", "));
+  }
   qInfo().noquote() << QStringLiteral("View composition: platform %1; window surface %2; view context %3, "
-                                      "drawing into %4; widgets over the view: %5")
+                                      "drawing into %4; widgets over the view: %5; %6")
                            .arg(QGuiApplication::platformName(), windowText, surfaceFormatText(context()->format()),
                                 surfaceText,
-                                over.isEmpty() ? QStringLiteral("none") : over.join(QStringLiteral(", ")));
+                                over.isEmpty() ? QStringLiteral("none") : over.join(QStringLiteral(", ")),
+                                geometryText);
 }
 
 void OcctViewer::watchHeadlessParent() {
@@ -11021,10 +11870,19 @@ void OcctViewer::resizeGL(int width, int height) {
   QOpenGLWidget::resizeGL(width, height);
   applyDevicePixelRatio(); // a move to another screen resizes the view
   logViewArea();
+  if (!m_cubePlace.isDefault() || m_cubeMove) {
+    // A moved cube clamped or moved off a card in the new size: OCCT's
+    // cube where its buttons go (mitcad#3347).
+    applyCubePersistence();
+  }
   placeHomeButton();
   placeCubeArrows();
   m_loggedCamera.clear(); // the cube's places moved
   m_sizesToCheck = true;  // logged after the next frame (logViewSizes)
+#ifdef _WIN32
+  // Qt made the view's framebuffer again at the new size (mitcad#3418).
+  m_qtFramebufferToCheck = true;
+#endif
   m_restTimer->start();
   // A window resized by dragging is resized in steps: one navigation.
   navigationStep();
@@ -11075,6 +11933,16 @@ QSurfaceFormat viewportSurfaceFormat() {
   format.setVersion(4, 5);
   format.setProfile(QSurfaceFormat::CompatibilityProfile);
   format.setOption(QSurfaceFormat::DeprecatedFunctions);
+#ifdef _WIN32
+  // A graphics driver reset (mitcad#3319: Windows resets a driver that
+  // stops answering) is told to the contexts where the driver offers it
+  // (WGL_ARB_create_context_robustness; ignored where it does not): Qt
+  // then finds its window's context lost instead of composing the window
+  // with it, and the view rebuilds its own (OcctViewer::paintView). Every
+  // context shares this default format, as contexts that share resources
+  // must agree on it.
+  format.setOption(QSurfaceFormat::ResetNotification);
+#endif
 #ifdef MITCAD_OCCT_EGL
   // Desktop OpenGL by name: Qt resolves the default renderable type to
   // OpenGL ES on NVIDIA's EGL, and an ES 4.5 context does not exist there
@@ -11189,26 +12057,52 @@ void OcctViewer::readViewEglFrame(const occ::handle<OpenGl_Context>& gl) {
   }
   const int frameWidth = framebuffer->GetVPSizeX();
   const int frameHeight = framebuffer->GetVPSizeY();
-  QImage& frame = m_viewEgl->frame;
-  if (frame.width() != frameWidth || frame.height() != frameHeight) {
-    frame = QImage(frameWidth, frameHeight, QImage::Format_RGBA8888);
-  }
-  if (frame.isNull()) {
+  if (frameWidth <= 0 || frameHeight <= 0) {
     return;
   }
+  // Into a buffer of the view's, not into the painted image (mitcad#3343):
+  // writing into that image (QImage::bits() detaches it) or replacing it
+  // releases the texture Qt's paint engine keeps of it, and with Qt's
+  // context not current Qt deletes that texture only at its next
+  // makeCurrent(), in ~ViewGlCurrent, right after the switch back from
+  // EGL to GLX, where the reported session ended in the driver.
+  std::vector<uchar>& pixels = m_viewEgl->pixels;
+  pixels.resize(static_cast<std::size_t>(frameWidth) * static_cast<std::size_t>(frameHeight) * 4U);
   framebuffer->BindReadBuffer(gl);
   gl->core11fwd->glReadBuffer(GL_COLOR_ATTACHMENT0);
   gl->core11fwd->glPixelStorei(GL_PACK_ALIGNMENT, 4);
   gl->core11fwd->glPixelStorei(GL_PACK_ROW_LENGTH, 0);
-  // bits() detaches the image, so that Qt uploads it again when painted.
-  uchar* pixels = frame.bits();
-  gl->core11fwd->glReadPixels(0, 0, frameWidth, frameHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+  gl->core11fwd->glReadPixels(0, 0, frameWidth, frameHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
   framebuffer->BindBuffer(gl);
-  // OpenGL's rows go up from the bottom, the image's down from the top.
+  m_viewEgl->pixelsSize = QSize(frameWidth, frameHeight);
+  m_viewEgl->pending = true;
+}
+
+void OcctViewer::takeViewEglFrame() {
+  if (m_viewEgl == nullptr || !m_viewEgl->pending) {
+    return;
+  }
+  m_viewEgl->pending = false;
+  const QSize size = m_viewEgl->pixelsSize;
+  const std::size_t row = static_cast<std::size_t>(size.width()) * 4U;
+  if (size.isEmpty() || m_viewEgl->pixels.size() < row * static_cast<std::size_t>(size.height())) {
+    return;
+  }
+  QImage& frame = m_viewEgl->frame;
+  if (frame.size() != size || frame.format() != QImage::Format_RGBA8888) {
+    frame = QImage(size, QImage::Format_RGBA8888);
+  }
+  if (frame.isNull()) {
+    return;
+  }
+  // bits() detaches the image, so that Qt uploads it again when painted;
+  // its old texture goes now, in Qt's context.
+  uchar* out = frame.bits();
   const qsizetype line = frame.bytesPerLine();
-  for (int y = 0; y < frameHeight / 2; ++y) {
-    uchar* top = pixels + y * line;
-    std::swap_ranges(top, top + line, pixels + (frameHeight - 1 - y) * line);
+  const uchar* in = m_viewEgl->pixels.data();
+  // OpenGL's rows go up from the bottom, the image's down from the top.
+  for (int y = 0; y < size.height(); ++y) {
+    std::memcpy(out + y * line, in + static_cast<std::size_t>(size.height() - 1 - y) * row, row);
   }
   frame.setDevicePixelRatio(devicePixelRatioF());
 }
@@ -11232,6 +12126,8 @@ void OcctViewer::paintGL() {
         readViewEglFrame(glContextOf(m_view));
       }
     }
+    // Qt's context current again: the frame read into the image painted.
+    takeViewEglFrame();
     if (!m_viewEgl->frame.isNull()) {
       QPainter painter(this);
       painter.setCompositionMode(QPainter::CompositionMode_Source);
@@ -11241,6 +12137,48 @@ void OcctViewer::paintGL() {
   }
 #endif
   paintView();
+}
+
+void OcctViewer::fitQtViewport() {
+  QOpenGLContext* qt = context();
+  if (qt == nullptr || QOpenGLContext::currentContext() != qt) {
+    return;
+  }
+  QOpenGLFunctions* gl = qt->functions();
+  GLint bound = 0;
+  gl->glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
+  if (bound <= 0) {
+    return; // no framebuffer object bound: nothing of Qt's to fit
+  }
+  GLint viewport[4] = {};
+  gl->glGetIntegerv(GL_VIEWPORT, viewport);
+  const QSize given(viewport[2], viewport[3]);
+  ViewportFit& fit = m_viewportFit;
+  if (bound == fit.framebuffer && !fit.fitted.isEmpty() && given == fit.fitted) {
+    return; // fitted already (a second call in the same frame)
+  }
+  if (bound != fit.framebuffer || given != fit.viewport) {
+    // Qt made its framebuffer again or set another viewport (a resize, a
+    // move to a screen with another scale): its size read again.
+    fit.framebuffer = bound;
+    fit.viewport = given;
+    fit.fitted = fittedViewport(given, boundFramebufferSize(*qt)).value_or(QSize());
+  }
+  if (fit.fitted.isEmpty()) {
+    return;
+  }
+  gl->glViewport(viewport[0], viewport[1], fit.fitted.width(), fit.fitted.height());
+  if (fit.logged != given) {
+    // Info the first time, for a user's report; each later new size as
+    // debug (a live resize at a fractional scale gives many).
+    const QString line = viewportFitLine(given, fit.fitted, devicePixelRatioF());
+    if (fit.logged.isEmpty()) {
+      qInfo().noquote() << line;
+    } else {
+      qDebug().noquote() << line;
+    }
+    fit.logged = given;
+  }
 }
 
 void OcctViewer::paintView() {
@@ -11253,6 +12191,23 @@ void OcctViewer::paintView() {
   }
   if (m_view->Window().IsNull()) {
     return;
+  }
+  // A graphics driver reset (mitcad#3319), looked for before each frame:
+  // nothing is drawn with a lost context; the view is rebuilt through the
+  // attach path once its context works (the design, the selection, the
+  // camera and the undo history are not the context's and stay).
+  if (m_glAttached) {
+    if (m_glReset.reason.isEmpty()) {
+      bool lost = false;
+      const QString reason = glResetFound(lost);
+      if (!reason.isEmpty()) {
+        noteGlReset(reason, lost ? context() : nullptr);
+      }
+    }
+    if (!m_glReset.reason.isEmpty()) {
+      rebuildAfterGlReset();
+      return;
+    }
   }
   m_painting = true;
   struct Painted {
@@ -11300,6 +12255,22 @@ void OcctViewer::paintView() {
     initializeGL();
     return;
   }
+#ifdef _WIN32
+  // OCCT draws into the framebuffer Qt bound for this frame, the one Qt
+  // composes into the window (mitcad#3418): checked after each attach and
+  // resize. Where it is not Qt's own or not complete, nothing is drawn
+  // where it would never show, the failure is told as any other graphics
+  // failure, and the check runs again at each frame until it passes (Qt
+  // makes the framebuffer again at the next resize).
+  if (m_qtFramebufferToCheck) {
+    const QString problem = qtFramebufferProblem();
+    if (!problem.isEmpty()) {
+      reportGlFailure(problem);
+      return;
+    }
+    m_qtFramebufferToCheck = false;
+  }
+#endif
   ++m_framesDrawn;
   firstFrame.drawn = true;
   // A frame of a live window resize, or the first after it (mitcad#2967):
@@ -11338,6 +12309,13 @@ void OcctViewer::paintView() {
     reportGlFailure(QStringLiteral("the view's own framebuffer was not made"));
     return;
   }
+  if (!ownContext) {
+    fitQtViewport();
+  }
+#else
+  // Qt's viewport at a fractional scale (mitcad#2975): OCCT wraps the
+  // framebuffer at the viewport's size, which must be the framebuffer's.
+  fitQtViewport();
 #endif
   occ::handle<OpenGl_FrameBuffer> framebuffer = wrapQtFramebuffer(glContext);
   if (framebuffer.IsNull()) {
@@ -11394,6 +12372,7 @@ void OcctViewer::paintView() {
       bindViewEglFramebuffer(glContext);
     } else {
       context()->functions()->glBindFramebuffer(GL_FRAMEBUFFER, defaultFramebufferObject());
+      fitQtViewport();
     }
     framebuffer = wrapQtFramebuffer(glContext);
     if (framebuffer.IsNull()) {
@@ -11403,6 +12382,7 @@ void OcctViewer::paintView() {
 #endif
     if (oldSize.x() > 0 && oldSize.y() > 0 && shownHeight > 0.0 && std::isfinite(shownHeight)) {
       setVisibleHeight(*m_view->Camera(), shownHeight);
+      noteCameraCause(CameraCause::Resize); // live MCP's camera resource (mitcad#3224)
     }
     m_view->Invalidate();
     // Logged once the view rests (logCamera): a dragged frame resizes in
@@ -11422,9 +12402,15 @@ void OcctViewer::paintView() {
     applyPendingFit();
   }
 
+  // The wheel's zoom glides on (mitcad#3367), before anything else of this
+  // frame moves the camera: the pending fit above ends it.
+  stepWheelGlide();
   // A 3D mouse moves the camera by the time since its last frame
   // (mitcad#951, view/SpaceMouseView.cpp).
   stepSpaceMouse();
+  // Live MCP's camera stream: the latest pose sent since the last frame
+  // (mitcad#3224, view/CameraMotionView.cpp).
+  stepCameraMotion();
   // A trackpad orbit glides to where its scroll has got to.
   stepScrollGlide();
   // View › Turntable turns the camera by the time since its last frame
@@ -11445,6 +12431,12 @@ void OcctViewer::paintView() {
   } catch (const std::exception& failure) {
     // A click on the cube turns the view here (mitcad#773).
     qWarning() << "OCCT view event failed:" << failure.what();
+  }
+  if (m_wheelGlide.active() && !m_wheelGlideCamera.IsNull()) {
+    // The camera as this frame left it, the wheel's glide step included: a
+    // camera moved otherwise before the next frame ends the glide
+    // (stepWheelGlide, mitcad#3367).
+    m_wheelGlideCamera->Copy(m_view->Camera());
   }
   if (m_compositionPending) {
     m_compositionPending = false;
@@ -11488,18 +12480,34 @@ void OcctViewer::paintView() {
                           .arg(current->Scale())
                           .arg(int(current->ProjectionType()))
                           .arg(current->FOVy());
+  bool cameraChangedNow = false;
   if (key != m_restingCamera) {
     m_restingCamera = key;
     ++m_cameraChanges;
     m_restTimer->start();
     // A wheel burst or a gesture lasts until the camera keeps still.
     m_navigationState.cameraMoved(m_navigationClock.elapsed());
+    // What moved it, for live MCP's camera resource (mitcad#3224): what was
+    // noted for this frame, else a command or an animation.
+    m_cameraCauseShown = m_cameraCauseNoted.value_or(CameraCause::Command);
+    m_cameraCauseShownConnection = m_cameraCauseNoted ? m_cameraCauseNotedConnection : QString();
+    cameraChangedNow = true;
   }
+  // Every drawn frame takes what was noted: a note that moved nothing does
+  // not name a later change.
+  m_cameraCauseNoted.reset();
+  m_cameraCauseNotedConnection.clear();
   // Whether this frame is part of a navigation, before what follows the
   // camera asks: the last frame after a release, an animation's end or the
   // quiet time ends it (navigationFinished).
   updateNavigation();
   emit viewChanged();
+  // Also when a stream of poses began or ended without moving the camera:
+  // the camera resource's `motion` follows (mitcad#3224).
+  if (cameraChangedNow || m_cameraStatePending) {
+    m_cameraStatePending = false;
+    emit cameraChanged(); // at most once per frame (mitcad#3224)
+  }
   // Optional diagnostic fence: include completion of this context's GPU
   // work in paint duration, excluding Qt composition and presentation.
   if (timingLogged() && qEnvironmentVariableIntValue("MITCAD_VIEWPORT_SYNC") != 0) {
@@ -11795,6 +12803,9 @@ void OcctViewer::cancelPointerInteraction() {
   m_middleHome.cancel(); // no home view from a cut-off double-click (mitcad#2663)
   m_middleRight.cancel(); // nor a right tap's zoom (mitcad#3138)
   m_middleClickAt.reset(); // nor a preset's middle click
+  if (m_gesture.armed()) {
+    cancelMouseGesture("the view's input was cut off"); // nor a mouse gesture's command (mitcad#3225)
+  }
   resetOrbitWrap();
   m_panRemainder = {};
   m_cubeClick = false;
@@ -11858,6 +12869,16 @@ bool OcctViewer::event(QEvent* event) {
   if (event->type() == QEvent::Hide) {
     // Another workspace or a drawing in front of the view (mitcad#3249).
     stopTurntable(QStringLiteral("the view was hidden"));
+    if (m_gesture.armed()) {
+      cancelMouseGesture("the view was hidden"); // mitcad#3225
+    }
+  }
+  // Escape during a mouse gesture is the gesture's (mitcad#3225), before
+  // any shortcut on it: keyPressEvent ends the gesture.
+  if (event->type() == QEvent::ShortcutOverride && m_gesture.armed() &&
+      static_cast<QKeyEvent*>(event)->key() == Qt::Key_Escape) {
+    event->accept();
+    return true;
   }
   if (event->type() == QEvent::ShortcutOverride && m_spaceMouseWheel.duringMotion(spaceMouseNow())) {
     // Every key pressed in the view comes here first, a shortcut's too: a
@@ -11878,6 +12899,14 @@ bool OcctViewer::event(QEvent* event) {
     if (m_sketchInput || m_highContrastPointer) {
       updateCursor(true);
     }
+  }
+  if (event->type() == QEvent::WindowActivate) {
+    // The system's reduced motion may have changed while another window
+    // was active (smoothWheelZoom, mitcad#3367): read again at the next
+    // wheel step, not here. On Linux the read may start a process and wait
+    // for it on this thread, which an activation must not do while other
+    // input (a live 3D mouse or MCP navigation) is moving the view.
+    m_reducedMotion.reset();
   }
   if (event->type() == QEvent::WindowBlocked) {
     // The release goes to the dialog: an orbit or a window selection in
@@ -12017,6 +13046,9 @@ void OcctViewer::mousePressEvent(QMouseEvent* event) {
   if (event->button() == Qt::RightButton) {
     m_rightPressPosition = event->position();
   }
+  // A right press may start a mouse gesture, another button interrupts one
+  // (mitcad#3225); the view takes the press as before either way.
+  pressMouseGesture(event, keys);
   // Shift with a click widens a selection scope (mitcad#217).
   setShiftHeld(keys.testFlag(Qt::ShiftModifier), false);
   if (event->button() == Qt::LeftButton) {
@@ -12092,6 +13124,130 @@ void OcctViewer::passHeldMiddlePress(Qt::KeyboardModifiers keys) {
   m_pointerInputPending = true;
   UpdateMouseButtons(toDevicePixels(m_middleHome.heldAt()), viewButtons(Qt::MiddleButton), viewFlags(keys), false);
   requestFrame();
+}
+
+// Mouse gestures (mitcad#3225, view/MouseGestures.hpp). A right press arms
+// one when the view is idle, gestures are on with a direction assigned and
+// the press has the keys mouseGestureKeys gives the navigation (none where
+// the scheme leaves the right drag free, Ctrl where it orbits); not on the
+// orientation cube, whose right click is its menu's. Another button pressed
+// meanwhile interrupts it: the camera's chords come first.
+void OcctViewer::pressMouseGesture(const QMouseEvent* event, Qt::KeyboardModifiers keys) {
+  const bool wasArmed = m_gesture.armed();
+  // Only a right press alone with the gesture's keys asks further, so that
+  // with gestures off a press does nothing it did not do before (the cube's
+  // test picks under the pointer).
+  std::optional<Qt::KeyboardModifiers> trigger;
+  bool allowed = false;
+  if (event->button() == Qt::RightButton && event->buttons() == Qt::RightButton) {
+    trigger = mouseGestureKeys(m_navigation);
+    const auto anyKey = Qt::ShiftModifier | Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier;
+    allowed = trigger && (keys & anyKey) == *trigger && m_gestureHooks.idle && m_gestureHooks.name &&
+              m_gestureHooks.available && m_gestureHooks.idle() && !isOnOrientationCube(event->position());
+  }
+  const bool armed = m_gesture.press(event->button(), event->buttons(), keys, trigger, allowed, event->position());
+  if (wasArmed && !armed) {
+    if (m_gestureGuide != nullptr) {
+      m_gestureGuide->dismiss();
+    }
+    qDebug() << "Mouse gesture cancelled: another button";
+  }
+}
+
+void OcctViewer::moveMouseGesture(const QMouseEvent* event) {
+  const bool wasDragging = m_gesture.dragging();
+  if (!m_gesture.move(event->position(), event->buttons())) {
+    if (!m_gesture.armed()) {
+      // The right button went up where the view did not see it, or another
+      // came: nothing runs.
+      if (m_gestureGuide != nullptr) {
+        m_gestureGuide->dismiss();
+      }
+      if (wasDragging) {
+        qDebug() << "Mouse gesture cancelled: the button was released elsewhere";
+      }
+    }
+    return;
+  }
+  showMouseGestureGuide();
+}
+
+// The guide about the press: each direction's command by its name, dimmed
+// when it does not run now; the one pointed at named under the pointer.
+// Logs the direction pointed at when it changes ("Mouse gesture guide:
+// up, Front" or "…: left, nothing").
+void OcctViewer::showMouseGestureGuide() {
+  if (m_gestureGuide == nullptr) {
+    m_gestureGuide = new MouseGestureGuide(this);
+  }
+  MouseGestureGuide::Entries entries;
+  for (int direction = 0; direction < kMouseGestureDirections; ++direction) {
+    const QString id = m_navigation.gestures.command(direction);
+    const QString name = id.isEmpty() ? QString() : m_gestureHooks.name(id);
+    if (!name.isEmpty()) {
+      entries[std::size_t(direction)] = {name, m_gestureHooks.available(id)};
+    }
+  }
+  const bool shown = m_gestureGuide->isVisible();
+  const std::optional<int> before = m_gestureGuide->pointed();
+  const std::optional<int> pointed = m_gesture.pointed();
+  m_gestureGuide->showAt(m_gesture.origin(), m_gesture.position(), entries, pointed, m_gesture.reach());
+  if (!shown) {
+    qDebug() << "Mouse gesture started";
+  }
+  if (pointed && (!shown || before != pointed)) {
+    const QString text = m_gestureGuide->pointerText();
+    qDebug().noquote() << QStringLiteral("Mouse gesture guide: %1, %2")
+                              .arg(QLatin1String(mouseGestureDirectionId(*pointed)),
+                                   text.isEmpty() ? QStringLiteral("nothing") : text);
+  }
+}
+
+// The release: the command of the direction chosen, when there is one and
+// it runs now, emitted once; a release nearer the press than the guide's
+// inner circle, an unassigned direction or a command not available now runs
+// nothing (logged). A still click is no gesture and says nothing. True when
+// the release ended a gesture's drag (also one brought back to its press):
+// no click's menu then.
+bool OcctViewer::releaseMouseGesture(const QMouseEvent* event) {
+  if (!m_gesture.armed()) {
+    return false;
+  }
+  const bool dragged = m_gesture.dragging();
+  const std::optional<int> direction = m_gesture.release(event->button(), event->buttons(), event->position());
+  if (m_gestureGuide != nullptr) {
+    m_gestureGuide->dismiss();
+  }
+  if (!direction) {
+    if (dragged) {
+      qDebug() << "Mouse gesture ended without a direction";
+    }
+    return dragged;
+  }
+  const char* way = mouseGestureDirectionId(*direction);
+  const QString id = m_navigation.gestures.command(*direction);
+  if (id.isEmpty() || !m_gestureHooks.name || m_gestureHooks.name(id).isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Mouse gesture %1: no command").arg(QLatin1String(way));
+    return true;
+  }
+  if (!m_gestureHooks.available || !m_gestureHooks.available(id)) {
+    qDebug().noquote() << QStringLiteral("Mouse gesture %1: %2 is not available now").arg(QLatin1String(way), id);
+    return true;
+  }
+  qDebug().noquote() << QStringLiteral("Mouse gesture %1: %2").arg(QLatin1String(way), id);
+  emit mouseGestureCommand(id);
+  return true;
+}
+
+void OcctViewer::cancelMouseGesture(const char* why) {
+  const bool dragged = m_gesture.dragging();
+  m_gesture.cancel();
+  if (m_gestureGuide != nullptr) {
+    m_gestureGuide->dismiss();
+  }
+  if (dragged) {
+    qDebug().noquote() << QStringLiteral("Mouse gesture cancelled: %1").arg(QLatin1String(why));
+  }
 }
 
 // A named preset's still middle click at `position` (mitcad#3138,
@@ -12330,9 +13486,12 @@ void OcctViewer::mouseReleaseEvent(QMouseEvent* event) {
       middleClicked(pressed);
     }
   }
+  // A mouse gesture's release runs its direction's command (mitcad#3225):
+  // a drag, so no click's menu below, also when it came back to its press.
+  const bool gestureDragged = releaseMouseGesture(event);
   // Release the view's gesture before a context menu can take input,
   // including when a caller connects directly to these signals.
-  if (rightClick) {
+  if (rightClick && !gestureDragged) {
     const QPointF moved = released - m_rightPressPosition;
     if (std::hypot(moved.x(), moved.y()) <= kDragPixels) {
       if (isOnOrientationCube(event->position())) {
@@ -12351,8 +13510,16 @@ void OcctViewer::mouseReleaseEvent(QMouseEvent* event) {
         // The model point there, for Set Orbit Center Here (mitcad#1791).
         m_contextPoint = pickedModelPoint();
         m_contextPointGlobal = event->globalPosition().toPoint();
-        const auto item = itemFor(m_context->DetectedOwner());
-        const SelectionItem target = item && accepts(m_context->DetectedOwner()) ? *item : SelectionItem();
+        const occ::handle<SelectMgr_EntityOwner> detected = m_context->DetectedOwner();
+        const auto item = itemFor(detected);
+        SelectionItem target = item && accepts(detected) ? *item : SelectionItem();
+        // Where the right click hit it, as a left click's pick carries it
+        // (OnSelectionChanged): in its component's coordinates, of the
+        // detected owner's own entity (mitcad#3410: a Note started from the
+        // menu points its arrow there).
+        if (target.isValid()) {
+          target.at = pickedPoint(detected);
+        }
         m_contextPick = false;
         if (widen) {
           m_context->ClearDetected(false);
@@ -12413,6 +13580,11 @@ void OcctViewer::mouseMoveEvent(QMouseEvent* event) {
   }
   if (event->buttons() == Qt::NoButton) {
     m_buttonKeys.reset(); // no press any more: the keys held now count
+  }
+  // A mouse gesture's drag shows its guide (mitcad#3225); the view gets
+  // the move as before.
+  if (m_gesture.armed()) {
+    moveMouseGesture(event);
   }
   if (m_dragItem) {
     // A component dragged (mitcad#55): the owner moves it, the view only
@@ -12593,11 +13765,20 @@ void OcctViewer::wheelEvent(QWheelEvent* event) {
     return;
   }
   double steps = event->angleDelta().y() / 8.0;
-  if (isTrackpadScroll(event)) {
+  const bool trackpad = isTrackpadScroll(event);
+  if (trackpad) {
     steps *= m_navigation.trackpadSpeed;
   }
   if (m_navigation.reverseZoom) {
     steps = -steps;
+  }
+  // A mouse wheel's steps glide over the next frames (mitcad#3367); a
+  // trackpad's scroll is fine enough as it comes.
+  if (!trackpad && smoothWheelZoom()) {
+    glideWheelZoom(steps, m_navigation.zoomToCursor
+                              ? std::optional<NCollection_Vec2<int>>(toDevicePixels(event->position()))
+                              : std::nullopt);
+    return;
   }
   const bool zoomed = m_navigation.zoomToCursor
                           ? UpdateZoom(Aspect_ScrollDelta(toDevicePixels(event->position()), steps))
@@ -12914,6 +14095,126 @@ void OcctViewer::stepScrollGlide() {
   requestFrame(); // the next frame steps again
 }
 
+// Smooth wheel zoom (mitcad#3367): with Smooth view transitions on, unless
+// the system asks for reduced motion (read once per activation of the
+// window: on Linux it may start a process).
+bool OcctViewer::smoothWheelZoom() {
+  if (!m_navigation.animate) {
+    return false;
+  }
+  if (!m_reducedMotion) {
+    m_reducedMotion = reducedMotion();
+  }
+  return !*m_reducedMotion;
+}
+
+// A wheel step of `steps` (the view's zoom step, its direction set) joins
+// what is left of the glide, about `at` (device pixels) from now on; the
+// next frames zoom it (stepWheelGlide). A camera moved otherwise since the
+// glide's last frame drops the glide's rest first: the new step starts from
+// where the camera is.
+void OcctViewer::glideWheelZoom(double steps, const std::optional<NCollection_Vec2<int>>& at) {
+  if (steps == 0.0) {
+    return;
+  }
+  if (m_wheelGlide.active() && wheelGlideCameraMoved()) {
+    endWheelGlide(QStringLiteral("glide dropped, the camera moved otherwise"));
+  }
+  if (!ViewAnimation()->IsStopped()) {
+    // The wheel stops a camera glide where it got to, as its zoom at once
+    // did (AIS_ViewController::handleZoom); one that starts later stops
+    // the wheel's glide instead (stepWheelGlide).
+    AbortViewAnimation();
+  }
+  if (!m_wheelGlide.active()) {
+    m_wheelGlideClock.start(); // the first frame's share counts from this step
+    m_wheelGlideSteps = 0;
+    m_wheelGlideFrames = 0;
+    m_wheelGlideLog = 0.0;
+  }
+  if (m_wheelGlideCamera.IsNull()) {
+    m_wheelGlideCamera = new Graphic3d_Camera();
+  }
+  m_wheelGlideCamera->Copy(m_view->Camera());
+  m_wheelGlide.add(steps);
+  ++m_wheelGlideSteps;
+  m_wheelGlideAt = at;
+  navigationStep();
+  requestFrame();
+}
+
+// Whether something other than the glide moved the camera since its last
+// frame (or its last wheel step).
+bool OcctViewer::wheelGlideCameraMoved() const {
+  return !m_wheelGlideCamera.IsNull() && cameraMovedFrom(cameraPose(*m_wheelGlideCamera), *m_view->Camera());
+}
+
+// Hands `steps` of the glide to this frame's view events, about the cursor
+// of the last wheel step when Zoom about the cursor was on.
+void OcctViewer::zoomWheelGlide(double steps) {
+  if (steps == 0.0) {
+    return;
+  }
+  if (m_wheelGlideAt) {
+    UpdateZoom(Aspect_ScrollDelta(*m_wheelGlideAt, steps));
+  } else {
+    UpdateZoom(Aspect_ScrollDelta(steps));
+  }
+  ++m_wheelGlideFrames;
+  m_wheelGlideLog += WheelZoomGlide::logOf(steps);
+  navigationStep();
+}
+
+// The glide's end, logged with its wheel steps, its frames and the zoom it
+// handed out (above 1 in, below 1 out): the UI tests read it.
+void OcctViewer::endWheelGlide(const QString& how) {
+  m_wheelGlide.drop();
+  qDebug().noquote() << QStringLiteral("View wheel zoom %1: %2 wheel step(s) over %3 frame(s), zoom factor %4")
+                            .arg(how)
+                            .arg(m_wheelGlideSteps)
+                            .arg(m_wheelGlideFrames)
+                            .arg(std::exp(m_wheelGlideLog), 0, 'f', 4);
+}
+
+// A frame's share of the wheel's glide, by the time since the last one,
+// zoomed by this frame's view events. A camera moved otherwise since the
+// glide's last frame (a fit, a turn, Look At, a view command, the 3D mouse)
+// or a camera glide under way (the zoom would stop it) drops the rest:
+// that move takes over.
+void OcctViewer::stepWheelGlide() {
+  if (!m_wheelGlide.active()) {
+    return;
+  }
+  if (wheelGlideCameraMoved() || !ViewAnimation()->IsStopped()) {
+    endWheelGlide(QStringLiteral("glide dropped, the camera moved otherwise"));
+    return;
+  }
+  const double elapsed = static_cast<double>(m_wheelGlideClock.nsecsElapsed()) / 1.0e6;
+  m_wheelGlideClock.start();
+  zoomWheelGlide(m_wheelGlide.step(elapsed));
+  if (m_wheelGlide.active()) {
+    requestFrame(); // the next frame steps again
+  } else {
+    endWheelGlide(QStringLiteral("glided"));
+  }
+}
+
+// The rest of the wheel's glide at once, zoomed by the next frame (Smooth
+// view transitions turned off, the camera settled), unless the camera moved
+// otherwise since the glide's last frame: then it is dropped.
+void OcctViewer::finishWheelGlide() {
+  if (!m_wheelGlide.active()) {
+    return;
+  }
+  if (wheelGlideCameraMoved()) {
+    endWheelGlide(QStringLiteral("glide dropped, the camera moved otherwise"));
+    return;
+  }
+  zoomWheelGlide(m_wheelGlide.finish());
+  endWheelGlide(QStringLiteral("glide finished at once"));
+  requestFrame();
+}
+
 // OCCT takes a drag's position in whole device pixels, and a pixel of an
 // orbit turns a model far from the orbit's centre (a long one seen along its
 // length) by several pixels: the orbit went in visible steps however finely
@@ -13024,6 +14325,13 @@ void OcctViewer::turnView(double right, double up) {
 }
 
 void OcctViewer::keyPressEvent(QKeyEvent* event) {
+  // Escape during a mouse gesture ends it without its command
+  // (mitcad#3225); the button's release then does nothing.
+  if (event->key() == Qt::Key_Escape && m_gesture.armed()) {
+    cancelMouseGesture("Escape");
+    event->accept();
+    return;
+  }
   if (event->key() == Qt::Key_F4 && !event->isAutoRepeat()) {
     m_orbitKey = true;
   }

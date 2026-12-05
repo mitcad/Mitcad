@@ -16,6 +16,12 @@
 //!   100 % load) no node admits a test and everything runs here.
 //! - `MITCAD_CLUSTER_LOCAL_FIRST=1` keeps the old order, and the report
 //!   says so.
+//! - A node left out while it runs tests (mitcad#3517): node-a's ssh
+//!   ends without an answer once its probe has passed (the fake `ssh`
+//!   says the connection closed), node-b answers but its processors are
+//!   full, so no node is ever idle for the tests that come back. They run
+//!   here and the run finishes; before, they waited for an idle node and
+//!   the run slept for good.
 //!
 //! The ctest and cmake to run: `MITCAD_TESTRUN_CTEST` and
 //! `MITCAD_TESTRUN_CMAKE` (the build's own), else `ctest` and `cmake` on
@@ -32,10 +38,13 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// The nodes' addresses and names.
 const NODES: [(&str, &str); 2] = [("127.0.0.2", "node-a"), ("127.0.0.3", "node-b")];
+/// How long a run may take before it counts as hung and is killed (each
+/// run here takes seconds).
+const RUN_WAIT: Duration = Duration::from_secs(180);
 
 /// What an idle node of 16 GiB and 20 threads tells, with `cpu` % load.
 fn reading(cpu: f64) -> String {
@@ -95,13 +104,27 @@ fn build_tree(root: &Path, cmake: &str) {
 }
 
 /// A fake `ssh` in `bin`: the options and the address dropped, the
-/// command after `--` run here.
+/// command after `--` run here. With `FAKE_SSH_LOSES` (an address) and
+/// `FAKE_SSH_LOSES_MARK` (a file) set, the first ssh to that address (the
+/// start's probe) runs and leaves the mark; every later one ends at once as
+/// a lost connection does (exit 255, ssh's words), without an answer.
 fn fake_ssh(bin: &Path) {
     fs::create_dir_all(bin).unwrap();
     let script = bin.join("ssh");
     fs::write(
         &script,
-        "#!/bin/sh\nwhile [ $# -gt 0 ] && [ \"$1\" != -- ]; do shift; done\nshift\nexec sh -c \"$*\"\n",
+        "#!/bin/sh\n\
+         address=\n\
+         while [ $# -gt 0 ] && [ \"$1\" != -- ]; do address=\"$1\"; shift; done\n\
+         shift\n\
+         if [ -n \"$FAKE_SSH_LOSES\" ] && [ \"$address\" = \"$FAKE_SSH_LOSES\" ]; then\n\
+         \x20 if [ -e \"$FAKE_SSH_LOSES_MARK\" ]; then\n\
+         \x20   echo \"Connection to $address closed by remote host.\" >&2\n\
+         \x20   exit 255\n\
+         \x20 fi\n\
+         \x20 : > \"$FAKE_SSH_LOSES_MARK\"\n\
+         fi\n\
+         exec sh -c \"$*\"\n",
     )
     .unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o755)).unwrap();
@@ -134,17 +157,36 @@ fn serve(listener: TcpListener, json: Arc<Mutex<String>>) {
 
 /// The fake agents, on one port at both addresses; the port.
 fn agents(json: &Arc<Mutex<String>>) -> u16 {
+    agents_each(json, json)
+}
+
+/// The fake agents, on one port at both addresses, each node's telling
+/// its own JSON; the port.
+fn agents_each(first_json: &Arc<Mutex<String>>, second_json: &Arc<Mutex<String>>) -> u16 {
     for _ in 0..50 {
         let first = TcpListener::bind((NODES[0].0, 0)).unwrap();
         let port = first.local_addr().unwrap().port();
         let Ok(second) = TcpListener::bind((NODES[1].0, port)) else {
             continue;
         };
-        serve(first, Arc::clone(json));
-        serve(second, Arc::clone(json));
+        serve(first, Arc::clone(first_json));
+        serve(second, Arc::clone(second_json));
         return port;
     }
     panic!("no port free at both loopback addresses");
+}
+
+/// The cluster's folder in `root`: both nodes listed, the switch on.
+fn cluster_dir(root: &Path) {
+    let cluster = root.join("cluster");
+    fs::create_dir_all(&cluster).unwrap();
+    let listed: String = NODES
+        .iter()
+        .enumerate()
+        .map(|(i, (ip, name))| format!("{ip} aa:bb:cc:dd:ee:0{i} {name} seen\n"))
+        .collect();
+    fs::write(cluster.join("nodes.txt"), listed).unwrap();
+    fs::write(cluster.join("enabled"), "").unwrap();
 }
 
 /// Each test's result and host, by its name.
@@ -159,6 +201,8 @@ fn run(
     extra_env: &[(&str, &str)],
 ) -> (Option<i32>, String, String, Rows) {
     let ctest = program("MITCAD_TESTRUN_CTEST", "ctest");
+    let stdout = root.join(format!("{out}.stdout"));
+    let stderr = root.join(format!("{out}.stderr"));
     let out = root.join(out);
     let path = format!(
         "{}:{}",
@@ -196,12 +240,35 @@ fn run(
     for (name, value) in extra_env {
         command.env(name, value);
     }
-    let output = command.output().unwrap();
-    let said = format!(
+    // Into files, and killed after `RUN_WAIT`: a run that hangs fails the
+    // test instead of hanging it.
+    command
+        .stdout(fs::File::create(&stdout).unwrap())
+        .stderr(fs::File::create(&stderr).unwrap());
+    let mut child = command.spawn().unwrap();
+    let deadline = Instant::now() + RUN_WAIT;
+    let status = loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            break Some(status);
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        thread::sleep(Duration::from_millis(100));
+    };
+    let mut said = format!(
         "{}\n{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr)
+        fs::read_to_string(&stdout).unwrap_or_default(),
+        fs::read_to_string(&stderr).unwrap_or_default()
     );
+    if status.is_none() {
+        said.push_str(&format!(
+            "\nthe run did not finish within {} s and was killed",
+            RUN_WAIT.as_secs()
+        ));
+    }
     let report = fs::read_to_string(out.join("report.txt")).unwrap_or_default();
     let table = fs::read_to_string(out.join("results.tsv")).unwrap_or_default();
     let rows = table
@@ -213,7 +280,7 @@ fn run(
             (fields[0].to_owned(), (fields[1].to_owned(), host))
         })
         .collect();
-    (output.status.code(), said, report, rows)
+    (status.and_then(|s| s.code()), said, report, rows)
 }
 
 /// The tests that ran on each host.
@@ -231,15 +298,7 @@ fn the_nodes_first_this_machine_for_what_stays_and_when_they_are_full() {
     let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
     build_tree(&root, &cmake);
     fake_ssh(&root.join("bin"));
-    let cluster = root.join("cluster");
-    fs::create_dir_all(&cluster).unwrap();
-    let listed: String = NODES
-        .iter()
-        .enumerate()
-        .map(|(i, (ip, name))| format!("{ip} aa:bb:cc:dd:ee:0{i} {name} seen\n"))
-        .collect();
-    fs::write(cluster.join("nodes.txt"), listed).unwrap();
-    fs::write(cluster.join("enabled"), "").unwrap();
+    cluster_dir(&root);
     let json = Arc::new(Mutex::new(reading(5.0)));
     let port = agents(&json);
 
@@ -300,5 +359,52 @@ fn the_nodes_first_this_machine_for_what_stays_and_when_they_are_full() {
         "{rows:?}"
     );
     assert!(report.contains("Placement: this machine first"), "{report}");
+    fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn a_node_left_out_while_it_runs_tests_and_the_run_still_finishes() {
+    let root = scratch("a_node_left_out");
+    let cmake = program("MITCAD_TESTRUN_CMAKE", "cmake");
+    build_tree(&root, &cmake);
+    fake_ssh(&root.join("bin"));
+    cluster_dir(&root);
+    // node-a admits tests; node-b answers, but its processors are full: it
+    // admits none, and it is never idle for a rerun either.
+    let calm = Arc::new(Mutex::new(reading(5.0)));
+    let full = Arc::new(Mutex::new(reading(100.0)));
+    let port = agents_each(&calm, &full);
+    let mark = root.join("node-a.probed");
+    let mark = mark.to_string_lossy();
+    let (code, said, report, rows) = run(
+        &root,
+        "lost",
+        port,
+        &[
+            ("FAKE_SSH_LOSES", NODES[0].0),
+            ("FAKE_SSH_LOSES_MARK", &mark),
+        ],
+    );
+    // The run finishes, every test passed, and the tests that came back
+    // from node-a ran here.
+    assert_eq!(code, Some(0), "{said}");
+    assert_eq!(rows.len(), 13, "{said}");
+    assert!(
+        rows.values().all(|(result, _)| result == "passed"),
+        "{rows:?}"
+    );
+    assert!(
+        rows.values().all(|(_, host)| host == "local"),
+        "{rows:?}\n{said}"
+    );
+    assert!(said.contains("node node-a left out"), "{said}");
+    assert!(said.contains("its node node-a was lost"), "{said}");
+    let status = fs::read_to_string(root.join("lost/status.txt")).unwrap_or_default();
+    assert!(status.contains("node\tnode-a left out"), "{status}");
+    assert!(status.contains("finished"), "{status}");
+    assert!(report.contains("  node-a: "), "{report}");
+    assert!(report.contains("left out at"), "{report}");
+    assert!(report.contains("of its tests ran again"), "{report}");
+    assert!(report.contains("  node-b: 0 tests"), "{report}");
     fs::remove_dir_all(&root).unwrap();
 }

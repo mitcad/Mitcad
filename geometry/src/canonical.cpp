@@ -14,6 +14,7 @@
 #include <BRepTools_Modifier.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <ElSLib.hxx>
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomConvert_CurveToAnaCurve.hxx>
 #include <GeomConvert_SurfToAnaSurf.hxx>
@@ -22,11 +23,14 @@
 #include <Geom_BSplineSurface.hxx>
 #include <Geom_BezierCurve.hxx>
 #include <Geom_BezierSurface.hxx>
+#include <Geom_CylindricalSurface.hxx>
 #include <Geom_ElementarySurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <Geom_TrimmedCurve.hxx>
+#include <Geom2d_BSplineCurve.hxx>
 #include <Geom2d_Curve.hxx>
+#include <NCollection_Array1.hxx>
 #include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
@@ -37,6 +41,8 @@
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <gp_Ax1.hxx>
+#include <gp_Cylinder.hxx>
+#include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Vec2d.hxx>
@@ -65,9 +71,69 @@ bool spline_curve(occ::handle<Geom_Curve> curve) {
   return curve->IsKind(STANDARD_TYPE(Geom_BSplineCurve)) || curve->IsKind(STANDARD_TYPE(Geom_BezierCurve));
 }
 
+// The pcurve of `curve` (from `first` to `last`, in global coordinates) on
+// `surface` when that is a cylinder, as a straight line in (u, v)
+// parameterized as the curve is, through where the curve's ends lie on it:
+// a helix about the cylinder's axis whose turn and rise go in proportion to
+// its parameter (a coil's corner, exactly a line on the unrolled cylinder),
+// or a line along the axis. Null when the surface is not a cylinder or the
+// curve lies farther than `within` from the line's points on the cylinder
+// at the same parameters; `deviation` is how far it lies at most (densely
+// sampled, with a tenth to spare: the edge's tolerance).
+occ::handle<Geom2d_Curve> line_on(const occ::handle<Geom_Curve>& curve, double first, double last,
+                                  const occ::handle<Geom_Surface>& surface, double within, double& deviation) {
+  const occ::handle<Geom_CylindricalSurface> cylinder = occ::down_cast<Geom_CylindricalSurface>(surface);
+  if (cylinder.IsNull() || !(first < last)) {
+    return occ::handle<Geom2d_Curve>();
+  }
+  const gp_Cylinder shape = cylinder->Cylinder();
+  // The curve's u unwrapped from sample to sample (each a small part of a
+  // turn from the one before).
+  constexpr int kSamples = 32;
+  gp_Pnt2d start;
+  gp_Pnt2d end;
+  double before = 0.0;
+  for (int k = 0; k <= kSamples; ++k) {
+    double u = 0.0;
+    double v = 0.0;
+    ElSLib::Parameters(shape, curve->Value(first + (last - first) * k / kSamples), u, v);
+    if (k > 0) {
+      u += std::round((before - u) / (2.0 * kPi)) * (2.0 * kPi);
+    } else {
+      start = gp_Pnt2d(u, v);
+    }
+    before = u;
+    end = gp_Pnt2d(u, v);
+  }
+  NCollection_Array1<gp_Pnt2d> poles(1, 2);
+  poles.SetValue(1, start);
+  poles.SetValue(2, end);
+  NCollection_Array1<double> knots(1, 2);
+  knots.SetValue(1, first);
+  knots.SetValue(2, last);
+  NCollection_Array1<int> multiplicities(1, 2);
+  multiplicities.SetValue(1, 2);
+  multiplicities.SetValue(2, 2);
+  const occ::handle<Geom2d_BSplineCurve> line = new Geom2d_BSplineCurve(poles, knots, multiplicities, 1);
+  constexpr int kChecks = 8 * kSamples;
+  double farthest = 0.0;
+  for (int k = 0; k <= kChecks; ++k) {
+    const double t = first + (last - first) * k / kChecks;
+    const gp_Pnt2d uv = line->Value(t);
+    farthest = std::max(farthest, cylinder->Value(uv.X(), uv.Y()).Distance(curve->Value(t)));
+  }
+  if (farthest > within) {
+    return occ::handle<Geom2d_Curve>();
+  }
+  deviation = 1.1 * farthest;
+  return occ::handle<Geom2d_Curve>(line);
+}
+
 // The faces' and edges' new geometry; every pcurve on a changed face, and
 // of a changed edge, is the projection of the edge's 3D curve, moved into
-// the period of the old pcurve (or of the face's middle).
+// the period of the old pcurve (or of the face's middle); with `lines` a
+// pcurve on a changed face that is a cylinder is a line where it can be
+// (line_on, within `lines`).
 class Canonical : public BRepTools_Modification {
 public:
   struct Face {
@@ -81,6 +147,7 @@ public:
   };
   ShapeData<Face> faces;
   ShapeData<Edge> edges;
+  double lines = 0.0;
 
   bool NewSurface(const TopoDS_Face& F, occ::handle<Geom_Surface>& S, TopLoc_Location& L, double& Tol,
                   bool& RevWires, bool& RevFace) override {
@@ -138,7 +205,14 @@ public:
     }
     surface = occ::down_cast<Geom_Surface>(surface->Transformed(location.Transformation()));
     double tolerance = kExact;
-    C = GeomProjLib::Curve2d(curve, first, last, surface, tolerance);
+    C.Nullify();
+    if (face != nullptr && lines > 0.0) {
+      C = line_on(curve, first, last, surface, lines, tolerance);
+    }
+    if (C.IsNull()) {
+      tolerance = kExact;
+      C = GeomProjLib::Curve2d(curve, first, last, surface, tolerance);
+    }
     if (C.IsNull()) {
       return false;
     }
@@ -189,32 +263,14 @@ public:
   }
 };
 
-// The analytic surface of a B-spline face, or none. With `seam_away` a
-// surface closed round its axis (a cylinder, cone, sphere or torus) is
-// turned about that axis so that its seam lies opposite the face's middle
-// (mitcad#1849).
-std::optional<Canonical::Face> analytic_face(const TopoDS_Face& face, double exact, bool seam_away) {
-  for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
-    if (BRep_Tool::IsClosed(TopoDS::Edge(edges.Current()), face)) {
-      return std::nullopt;
-    }
-  }
-  TopLoc_Location location;
-  occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
-  if (surface.IsNull()) {
-    return std::nullopt;
-  }
-  if (surface->IsKind(STANDARD_TYPE(Geom_RectangularTrimmedSurface))) {
-    surface = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)->BasisSurface();
-  }
-  if (!spline_surface(surface)) {
-    return std::nullopt;
-  }
-  GeomConvert_SurfToAnaSurf convert(surface);
-  occ::handle<Geom_Surface> analytic = convert.ConvertToAnalytical(exact);
-  if (analytic.IsNull() || !analytic->IsKind(STANDARD_TYPE(Geom_ElementarySurface)) || convert.Gap() > exact) {
-    return std::nullopt;
-  }
+// `analytic` (in the face's local frame) as the new surface of `face`,
+// whose own surface is `surface`: its normal turned the old one's way, and
+// with `seam_away` a surface closed round its axis (a cylinder, cone,
+// sphere or torus) turned about that axis so that its seam lies opposite
+// the face's middle (mitcad#1849). None when the face's middle lies farther
+// than ten times `exact` from it.
+std::optional<Canonical::Face> placed(const TopoDS_Face& face, const occ::handle<Geom_Surface>& surface,
+                                      occ::handle<Geom_Surface> analytic, double exact, bool seam_away) {
   // Which way the new surface's normal points, at the face's middle.
   double u0 = 0.0;
   double u1 = 0.0;
@@ -292,6 +348,35 @@ std::optional<Canonical::Face> analytic_face(const TopoDS_Face& face, double exa
   return out;
 }
 
+// The analytic surface of a B-spline face, or none. With `seam_away` a
+// surface closed round its axis (a cylinder, cone, sphere or torus) is
+// turned about that axis so that its seam lies opposite the face's middle
+// (mitcad#1849).
+std::optional<Canonical::Face> analytic_face(const TopoDS_Face& face, double exact, bool seam_away) {
+  for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+    if (BRep_Tool::IsClosed(TopoDS::Edge(edges.Current()), face)) {
+      return std::nullopt;
+    }
+  }
+  TopLoc_Location location;
+  occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
+  if (surface.IsNull()) {
+    return std::nullopt;
+  }
+  if (surface->IsKind(STANDARD_TYPE(Geom_RectangularTrimmedSurface))) {
+    surface = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)->BasisSurface();
+  }
+  if (!spline_surface(surface)) {
+    return std::nullopt;
+  }
+  GeomConvert_SurfToAnaSurf convert(surface);
+  occ::handle<Geom_Surface> analytic = convert.ConvertToAnalytical(exact);
+  if (analytic.IsNull() || !analytic->IsKind(STANDARD_TYPE(Geom_ElementarySurface)) || convert.Gap() > exact) {
+    return std::nullopt;
+  }
+  return placed(face, surface, analytic, exact, seam_away);
+}
+
 // The line or circle of a B-spline edge, or none.
 std::optional<Canonical::Edge> analytic_edge(const TopoDS_Edge& edge, double exact) {
   if (BRep_Tool::Degenerated(edge)) {
@@ -334,6 +419,129 @@ bool elementary(const TopoDS_Face& face) {
   return !surface.IsNull() && surface->IsKind(STANDARD_TYPE(Geom_ElementarySurface));
 }
 
+// `result` with the faces `changed` (indices) on their new surfaces in
+// `modification`: the edges of those faces converted where they are lines
+// or circles (every face at them analytic), the edges' tolerances covering
+// how far they lie from their faces, and the faces' names and the shape's
+// notes kept. Null when the modifier fails or a changed face does not check
+// valid. (OCCT failures are the caller's to catch.)
+ShapePtr modified(const Shape& result, const occ::handle<Canonical>& modification, const std::vector<int>& changed,
+                  double exact) {
+  // The edges of those faces, where every face at the edge has an
+  // analytic surface (the pcurves are then exact projections).
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+  TopExp::MapShapesAndUniqueAncestors(result.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+  for (const int i : changed) {
+    for (TopExp_Explorer edges(result.face(i), TopAbs_EDGE); edges.More(); edges.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(edges.Current());
+      if (modification->edges.IsBound(edge)) {
+        continue;
+      }
+      const int index = faces_of.FindIndex(edge);
+      if (index == 0) {
+        continue;
+      }
+      bool all_analytic = true;
+      for (const TopoDS_Shape& face : faces_of(index)) {
+        all_analytic = all_analytic && !BRep_Tool::IsClosed(edge, TopoDS::Face(face)) &&
+                       (modification->faces.IsBound(face) || elementary(TopoDS::Face(face)));
+      }
+      if (!all_analytic) {
+        continue;
+      }
+      if (std::optional<Canonical::Edge> analytic = analytic_edge(edge, exact)) {
+        modification->edges.Bind(edge, *analytic);
+      }
+    }
+  }
+  BRepTools_Modifier modifier(result.occt(), modification);
+  if (!modifier.IsDone()) {
+    return nullptr;
+  }
+  // A new edge's tolerance covers how far it lies from its faces' surfaces:
+  // an unchanged face's surface can lie off the exact curve by more than
+  // the old edge's tolerance (mitcad#339: a stored cone 2.3e-7 off a ring's
+  // exact circle, the edge's tolerance 1.7e-7; the cone no longer checked
+  // valid).
+  {
+    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> new_faces_of;
+    TopExp::MapShapesAndUniqueAncestors(modifier.ModifiedShape(result.occt()), TopAbs_EDGE, TopAbs_FACE,
+                                        new_faces_of);
+    BRep_Builder builder;
+    for (int i = 1; i <= faces_of.Extent(); ++i) {
+      // With a wider tolerance (a sweep's sides) also the edges kept on
+      // the changed faces: their new pcurves lie as far off their curves
+      // as the sweep's surfaces lay off the analytic ones.
+      const bool kept_on_changed =
+          exact > kExact && std::any_of(faces_of(i).begin(), faces_of(i).end(), [&](const TopoDS_Shape& face) {
+            return modification->faces.IsBound(face);
+          });
+      if (!modification->edges.IsBound(faces_of.FindKey(i)) && !kept_on_changed) {
+        continue;
+      }
+      const TopoDS_Edge edge = TopoDS::Edge(modifier.ModifiedShape(faces_of.FindKey(i)));
+      const int index = new_faces_of.FindIndex(edge);
+      if (index == 0) {
+        continue;
+      }
+      double first = 0.0;
+      double last = 0.0;
+      const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
+      if (curve.IsNull()) {
+        continue;
+      }
+      double deviation = 0.0;
+      for (const TopoDS_Shape& face : new_faces_of(index)) {
+        double f = 0.0;
+        double l = 0.0;
+        const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, TopoDS::Face(face), f, l);
+        const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(TopoDS::Face(face));
+        if (pcurve.IsNull() || surface.IsNull()) {
+          continue;
+        }
+        for (int k = 0; k <= 20; ++k) {
+          const double t = first + (last - first) * k / 20.0;
+          const gp_Pnt2d uv = pcurve->Value(t);
+          deviation = std::max(deviation, surface->Value(uv.X(), uv.Y()).Distance(curve->Value(t)));
+        }
+      }
+      // (The edge is the modifier's new one; its vertices may be the
+      // input's, and are left as they are.)
+      if (1.1 * deviation > BRep_Tool::Tolerance(edge)) {
+        builder.UpdateEdge(edge, 1.1 * deviation);
+      }
+    }
+  }
+  for (const int i : changed) {
+    if (!BRepCheck_Analyzer(modifier.ModifiedShape(result.face(i))).IsValid()) {
+      return nullptr;
+    }
+  }
+  // The other faces of the new edges too (their pcurves are new).
+  for (int i = 1; i <= faces_of.Extent(); ++i) {
+    if (!modification->edges.IsBound(faces_of.FindKey(i))) {
+      continue;
+    }
+    for (const TopoDS_Shape& face : faces_of(i)) {
+      if (!modification->faces.IsBound(face) && !BRepCheck_Analyzer(modifier.ModifiedShape(face)).IsValid()) {
+        return nullptr;
+      }
+    }
+  }
+  std::vector<Shape::NamedFace> named;
+  named.reserve(static_cast<std::size_t>(result.face_count()));
+  for (int i = 0; i < result.face_count(); ++i) {
+    named.push_back({modifier.ModifiedShape(result.face(i)), result.face_names(i)});
+  }
+  auto out = std::make_shared<Shape>(modifier.ModifiedShape(result.occt()), named);
+  if (out->face_count() != result.face_count()) {
+    return nullptr;
+  }
+  out->set_unified(result.unified());
+  out->copy_notes(result);
+  return out;
+}
+
 } // namespace
 
 ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact, bool seams_away) {
@@ -354,119 +562,71 @@ ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact
     if (changed.empty()) {
       return nullptr;
     }
-    // The edges of those faces, where every face at the edge has an
-    // analytic surface (the pcurves are then exact projections).
-    NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
-    TopExp::MapShapesAndUniqueAncestors(result.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
-    for (const int i : changed) {
-      for (TopExp_Explorer edges(result.face(i), TopAbs_EDGE); edges.More(); edges.Next()) {
-        const TopoDS_Edge& edge = TopoDS::Edge(edges.Current());
-        if (modification->edges.IsBound(edge)) {
-          continue;
-        }
-        const int index = faces_of.FindIndex(edge);
-        if (index == 0) {
-          continue;
-        }
-        bool all_analytic = true;
-        for (const TopoDS_Shape& face : faces_of(index)) {
-          all_analytic = all_analytic && !BRep_Tool::IsClosed(edge, TopoDS::Face(face)) &&
-                         (modification->faces.IsBound(face) || elementary(TopoDS::Face(face)));
-        }
-        if (!all_analytic) {
-          continue;
-        }
-        if (std::optional<Canonical::Edge> analytic = analytic_edge(edge, exact)) {
-          modification->edges.Bind(edge, *analytic);
-        }
-      }
-    }
-    BRepTools_Modifier modifier(result.occt(), modification);
-    if (!modifier.IsDone()) {
-      return nullptr;
-    }
-    // A new edge's tolerance covers how far it lies from its faces' surfaces:
-    // an unchanged face's surface can lie off the exact curve by more than
-    // the old edge's tolerance (mitcad#339: a stored cone 2.3e-7 off a ring's
-    // exact circle, the edge's tolerance 1.7e-7; the cone no longer checked
-    // valid).
-    {
-      NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> new_faces_of;
-      TopExp::MapShapesAndUniqueAncestors(modifier.ModifiedShape(result.occt()), TopAbs_EDGE, TopAbs_FACE,
-                                          new_faces_of);
-      BRep_Builder builder;
-      for (int i = 1; i <= faces_of.Extent(); ++i) {
-        // With a wider tolerance (a sweep's sides) also the edges kept on
-        // the changed faces: their new pcurves lie as far off their curves
-        // as the sweep's surfaces lay off the analytic ones.
-        const bool kept_on_changed =
-            exact > kExact && std::any_of(faces_of(i).begin(), faces_of(i).end(), [&](const TopoDS_Shape& face) {
-              return modification->faces.IsBound(face);
-            });
-        if (!modification->edges.IsBound(faces_of.FindKey(i)) && !kept_on_changed) {
-          continue;
-        }
-        const TopoDS_Edge edge = TopoDS::Edge(modifier.ModifiedShape(faces_of.FindKey(i)));
-        const int index = new_faces_of.FindIndex(edge);
-        if (index == 0) {
-          continue;
-        }
-        double first = 0.0;
-        double last = 0.0;
-        const occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, first, last);
-        if (curve.IsNull()) {
-          continue;
-        }
-        double deviation = 0.0;
-        for (const TopoDS_Shape& face : new_faces_of(index)) {
-          double f = 0.0;
-          double l = 0.0;
-          const occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(edge, TopoDS::Face(face), f, l);
-          const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(TopoDS::Face(face));
-          if (pcurve.IsNull() || surface.IsNull()) {
-            continue;
-          }
-          for (int k = 0; k <= 20; ++k) {
-            const double t = first + (last - first) * k / 20.0;
-            const gp_Pnt2d uv = pcurve->Value(t);
-            deviation = std::max(deviation, surface->Value(uv.X(), uv.Y()).Distance(curve->Value(t)));
-          }
-        }
-        // (The edge is the modifier's new one; its vertices may be the
-        // input's, and are left as they are.)
-        if (1.1 * deviation > BRep_Tool::Tolerance(edge)) {
-          builder.UpdateEdge(edge, 1.1 * deviation);
-        }
-      }
-    }
-    for (const int i : changed) {
-      if (!BRepCheck_Analyzer(modifier.ModifiedShape(result.face(i))).IsValid()) {
+    return modified(result, modification, changed, exact);
+  } catch (const Standard_Failure&) {
+    return nullptr;
+  }
+}
+
+ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& faces, double exact) {
+  try {
+    OCC_CATCH_SIGNALS
+    const occ::handle<Canonical> modification = new Canonical();
+    modification->lines = exact;
+    std::vector<int> changed;
+    for (const ExactSurface& given : faces) {
+      if (given.face < 0 || given.face >= result.face_count() || given.surface.IsNull() ||
+          std::find(changed.begin(), changed.end(), given.face) != changed.end()) {
         return nullptr;
       }
-    }
-    // The other faces of the new edges too (their pcurves are new).
-    for (int i = 1; i <= faces_of.Extent(); ++i) {
-      if (!modification->edges.IsBound(faces_of.FindKey(i))) {
-        continue;
-      }
-      for (const TopoDS_Shape& face : faces_of(i)) {
-        if (!modification->faces.IsBound(face) && !BRepCheck_Analyzer(modifier.ModifiedShape(face)).IsValid()) {
+      const TopoDS_Face& face = result.face(given.face);
+      for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+        if (BRep_Tool::IsClosed(TopoDS::Edge(edges.Current()), face)) {
           return nullptr;
         }
       }
+      TopLoc_Location location;
+      occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
+      if (surface.IsNull()) {
+        return nullptr;
+      }
+      if (surface->IsKind(STANDARD_TYPE(Geom_RectangularTrimmedSurface))) {
+        surface = occ::down_cast<Geom_RectangularTrimmedSurface>(surface)->BasisSurface();
+      }
+      // The given surface in the face's local frame (a copy: placing it may
+      // turn it round).
+      const occ::handle<Geom_Surface> exact_surface =
+          occ::down_cast<Geom_Surface>(given.surface->Transformed(location.Transformation().Inverted()));
+      if (exact_surface.IsNull()) {
+        return nullptr;
+      }
+      // The face's own surface lies on the given one, over the face.
+      double u0 = 0.0;
+      double u1 = 0.0;
+      double v0 = 0.0;
+      double v1 = 0.0;
+      BRepTools::UVBounds(face, u0, u1, v0, v1);
+      constexpr int kGrid = 6;
+      for (int i = 0; i <= kGrid; ++i) {
+        for (int j = 0; j <= kGrid; ++j) {
+          const gp_Pnt point = surface->Value(u0 + (u1 - u0) * i / kGrid, v0 + (v1 - v0) * j / kGrid);
+          GeomAPI_ProjectPointOnSurf projection(point, exact_surface);
+          if (projection.NbPoints() == 0 || projection.LowerDistance() > exact) {
+            return nullptr;
+          }
+        }
+      }
+      std::optional<Canonical::Face> on = placed(face, surface, exact_surface, exact, true);
+      if (!on) {
+        return nullptr;
+      }
+      modification->faces.Bind(face, *on);
+      changed.push_back(given.face);
     }
-    std::vector<Shape::NamedFace> named;
-    named.reserve(static_cast<std::size_t>(result.face_count()));
-    for (int i = 0; i < result.face_count(); ++i) {
-      named.push_back({modifier.ModifiedShape(result.face(i)), result.face_names(i)});
-    }
-    auto out = std::make_shared<Shape>(modifier.ModifiedShape(result.occt()), named);
-    if (out->face_count() != result.face_count()) {
+    if (changed.empty()) {
       return nullptr;
     }
-    out->set_unified(result.unified());
-    out->copy_notes(result);
-    return out;
+    return modified(result, modification, changed, exact);
   } catch (const Standard_Failure&) {
     return nullptr;
   }

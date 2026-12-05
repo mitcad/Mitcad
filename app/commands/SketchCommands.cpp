@@ -144,20 +144,19 @@ InputDef offsetCornersInput() {
 
 // An offset's Direction (mitcad#3215): to one side, or to both sides of the
 // same source, each by its own distance (Two Sides) or by one distance
-// (Symmetric). Edit Offset changes a two-sided offset between the two.
+// (Symmetric). Edit Offset changes an offset between all three
+// (mitcad#3374).
 const QString kOffsetOneSide = QStringLiteral("one_side");
 const QString kOffsetTwoSides = QStringLiteral("two_sides");
 const QString kOffsetSymmetric = QStringLiteral("symmetric");
 
-InputDef offsetDirectionInput(bool oneSide) {
-  QVector<QPair<QString, QString>> directions;
-  if (oneSide) {
-    directions.append({kOffsetOneSide, QStringLiteral("One Side")});
-  }
-  directions.append({kOffsetTwoSides, QStringLiteral("Two Sides")});
-  directions.append({kOffsetSymmetric, QStringLiteral("Symmetric")});
-  return choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), directions,
-                     oneSide ? kOffsetOneSide : kOffsetTwoSides)
+InputDef offsetDirectionInput() {
+  const QVector<QPair<QString, QString>> directions = {
+      {kOffsetOneSide, QStringLiteral("One Side")},
+      {kOffsetTwoSides, QStringLiteral("Two Sides")},
+      {kOffsetSymmetric, QStringLiteral("Symmetric")},
+  };
+  return choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), directions, kOffsetOneSide)
       .withTooltip(QObject::tr("Two Sides: each side its own distance; Symmetric: one distance on both sides"));
 }
 
@@ -206,7 +205,7 @@ void addOffset(CommandRegistry& registry, SketchController& c) {
       selectionInput(QStringLiteral("curves"), QObject::tr("Curves"), SelectKind::SketchCurve, 1, 0)
           .withAccepts(ofSketch(c)),
       checkInput(QStringLiteral("chain"), QObject::tr("Chain Selection"), true),
-      offsetDirectionInput(true),
+      offsetDirectionInput(),
       valueInput(QStringLiteral("distance"), QObject::tr("Offset Position"), ValueKind::Length,
                  QStringLiteral("5")),
       offsetDistance2Input().withVisible([](const CommandState& s) {
@@ -670,7 +669,9 @@ void addRectangularPattern(CommandRegistry& registry, SketchController& c) {
 // `sketch.project`. Other sketches' curves and points are pickable only
 // here, through a selection filter row of their own (SelectionScope);
 // the edited sketch's own never. A later sketch's geometry fails the
-// preview with the model's reason.
+// preview with the model's reason. Construction axes and points, the
+// origin's too (mitcad#3238): an axis as a guide line along it (a point
+// where it is normal to the sketch), a point where it falls on the plane.
 bool projectsSketchGeometry(const SelectionItem& item) {
   return item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint ||
          item.kind == SelectKind::Sketch;
@@ -683,7 +684,29 @@ bool projectsSketchGeometry(const SelectionItem& item) {
 // the sketch itself. Only Intersection Curves among features, so that a
 // sketch clicked on the timeline still goes in as the whole sketch
 // (BrowserController::featureItems, mitcad#1031).
+// A construction plane, axis or point as Project's and Intersect's source
+// (mitcad#3238), the origin's too (xy, x, origin), picked in the view or on
+// its Browser row; not a fixed plane nor a derived part's frame, which are
+// no datums of the design.
+bool isDatumSource(const SelectionItem& item) {
+  return kConstructionGeometry.testFlag(item.kind) && !isFixedPlane(item) && !isMountFrame(item);
+}
+
+// Whether a pick is an edge or a face of the assembly shown around the
+// design edited in place (mitcad#3496): its occurrence is the one that shows
+// the assembly, or one under it. Link to Assembly takes only these.
+bool fromAssembly(const SketchController& c, const SelectionItem& item) {
+  const QString around = c.host().inPlaceOccurrence();
+  if (around.isEmpty() || (item.kind != SelectKind::Edge && item.kind != SelectKind::Face)) {
+    return false;
+  }
+  return item.occurrence == around || item.occurrence.startsWith(around + QLatin1Char('/'));
+}
+
 bool projectionSourceAccepted(const SelectionItem& item, const QString& edited) {
+  if (kConstructionGeometry.testFlag(item.kind)) {
+    return isDatumSource(item);
+  }
   if (item.kind == SelectKind::Feature) {
     return isFeatureCurve(item);
   }
@@ -700,24 +723,46 @@ void addProject(CommandRegistry& registry, SketchController& c) {
                                  CommandDef::Kind::Feature);
   def.sketchCommand = true;
   def.shortcut = QKeySequence(Qt::Key_P);
-  def.tooltip = QObject::tr("Body edges, faces and vertices, and other sketches' curves, onto the plane");
-  def.keywords = {QStringLiteral("include"), QStringLiteral("reference")};
+  def.tooltip = QObject::tr("Edges, faces, vertices, sketch curves, axes and points onto the plane");
+  def.keywords = {QStringLiteral("include"), QStringLiteral("reference"), QStringLiteral("construction"),
+                  QStringLiteral("axis"), QStringLiteral("point")};
+  // Construction axes and points too (mitcad#3238): an axis gives a guide
+  // line, a point its place on the plane.
   def.inputs = {
       selectionInput(QStringLiteral("geometry"), QObject::tr("Geometry"),
                      SelectKind::Edge | SelectKind::Face | SelectKind::Vertex | SelectKind::SketchCurve |
-                         SelectKind::SketchPoint | SelectKind::Sketch | SelectKind::Feature,
+                         SelectKind::SketchPoint | SelectKind::Sketch | SelectKind::Feature | SelectKind::Axis |
+                         SelectKind::Point,
                      1, 0)
           .withAccepts([&c](const SelectionItem& item) { return projectionSourceAccepted(item, c.uid()); }),
       checkInput(QStringLiteral("linked"), QObject::tr("Projection Link"), true)
           .withTooltip(QObject::tr("The projection follows its source when the design changes")),
+      // While the design is edited in place (mitcad#3496): geometry picked
+      // from the assembly is fixed where it is unless this is checked; then
+      // it stays linked to the assembly's file.
+      checkInput(QStringLiteral("assembly_link"), QObject::tr("Link to Assembly"), false)
+          .withTooltip(QObject::tr("Geometry from the assembly stays linked to the assembly's file"))
+          .withVisible([&c](const CommandState& s) {
+            return std::any_of(s.items(QStringLiteral("geometry")).begin(), s.items(QStringLiteral("geometry")).end(),
+                               [&c](const SelectionItem& item) { return fromAssembly(c, item); });
+          }),
   };
   def.build = [&c](const CommandState& s, const CommandContext&) -> Built {
     QJsonArray commands;
     for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
       QJsonObject cmd = base(c, "sketch.project");
+      // Linked to the assembly's file (mitcad#3496): only a body's edge or
+      // face of the assembly around the design edited in place.
+      if (s.checked(QStringLiteral("assembly_link")) && fromAssembly(c, item)) {
+        cmd.insert(QStringLiteral("assembly_link"), true);
+      }
       if (isFeatureCurve(item)) {
         // An Intersection Curve's curve (mitcad#1417), its ends with it.
         cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("feature"), item.owner}});
+      } else if (isDatumSource(item)) {
+        // A construction axis or point (mitcad#3238): {"datum": "F5"}, or
+        // an origin datum's id ("z", "origin").
+        cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("datum"), item.owner}});
       } else if (projectsSketchGeometry(item)) {
         // {"sketch": "F5", "curve": "c3"}, {"sketch": "F5", "point":
         // "p2"} or a whole sketch, {"sketch": "F5"}.
@@ -746,7 +791,7 @@ void addProject(CommandRegistry& registry, SketchController& c) {
     // mitcad#1417).
     QStringList sketched;
     for (const SelectionItem& item : items) {
-      if (projectsSketchGeometry(item) || isFeatureCurve(item)) {
+      if (projectsSketchGeometry(item) || isFeatureCurve(item) || isDatumSource(item)) {
         sketched << projectedName(item);
       }
     }
@@ -767,16 +812,21 @@ void addProject(CommandRegistry& registry, SketchController& c) {
 // the plane crosses them (the model's section of a sketch's curves,
 // mitcad#998), linked as well; they are pickable through the same
 // selection filter row as Project's, and the edited sketch's own never.
+// A construction plane gives a guide line where it crosses the sketch's
+// plane, a construction axis the point where it crosses it (mitcad#3238);
+// a plane parallel to the sketch's, or the sketch's own, fails the preview
+// with the model's reason.
 void addIntersect(CommandRegistry& registry, SketchController& c) {
   CommandDef def = sketchCommand("sketch.intersect", QObject::tr("Intersect"), "sketch-intersect", CommandDef::Kind::Feature);
   def.sketchCommand = true;
-  def.tooltip = QObject::tr("Where the sketch plane cuts bodies, faces, edges and other sketches' curves");
+  def.tooltip = QObject::tr("Where the sketch plane cuts bodies, faces, edges, curves, planes and axes");
   def.keywords = {QStringLiteral("section"), QStringLiteral("cut"), QStringLiteral("reference"),
-                  QStringLiteral("project")};
+                  QStringLiteral("project"), QStringLiteral("construction"), QStringLiteral("plane")};
   def.inputs = {
       selectionInput(QStringLiteral("geometry"), QObject::tr("Geometry"),
                      SelectKind::Body | SelectKind::Face | SelectKind::Edge | SelectKind::SketchCurve |
-                         SelectKind::SketchPoint | SelectKind::Sketch | SelectKind::Feature,
+                         SelectKind::SketchPoint | SelectKind::Sketch | SelectKind::Feature | SelectKind::Plane |
+                         SelectKind::Axis,
                      1, 0)
           .withAccepts([&c](const SelectionItem& item) { return projectionSourceAccepted(item, c.uid()); }),
       checkInput(QStringLiteral("linked"), QObject::tr("Projection Link"), true)
@@ -789,6 +839,10 @@ void addIntersect(CommandRegistry& registry, SketchController& c) {
       if (isFeatureCurve(item)) {
         // Where the plane crosses an Intersection Curve (mitcad#1417).
         cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("feature"), item.owner}});
+      } else if (isDatumSource(item)) {
+        // A construction plane or axis (mitcad#3238): the line or point
+        // where it crosses the sketch's plane.
+        cmd.insert(QStringLiteral("source"), QJsonObject{{QStringLiteral("datum"), item.owner}});
       } else if (projectsSketchGeometry(item)) {
         // Another sketch's curve or point, or all its curves: where the
         // plane crosses them, no body.
@@ -813,7 +867,7 @@ void addIntersect(CommandRegistry& registry, SketchController& c) {
     // Project's log (mitcad#1031, mitcad#1417).
     QStringList sketched;
     for (const SelectionItem& item : items) {
-      if (projectsSketchGeometry(item) || isFeatureCurve(item)) {
+      if (projectsSketchGeometry(item) || isFeatureCurve(item) || isDatumSource(item)) {
         sketched << projectedName(item);
       }
     }
@@ -999,6 +1053,23 @@ void addConvertProjected(CommandRegistry& registry, SketchController& c) {
   def.tooltip = QObject::tr("Makes the selected linked geometry editable; it stops following its source");
   def.keywords = {QStringLiteral("projected"), QStringLiteral("unlink"), QStringLiteral("reference"),
                   QStringLiteral("convert")};
+  registry.add(def);
+}
+
+// Freeze Projection (mitcad#3496): the selected projected geometry that
+// follows its source (a linked projection, or a projection of an assembly
+// linked to its file) keeps its current place, fixed, and no longer follows
+// it, as one undo step that Undo takes back. Enabled while the selection
+// holds such geometry (SketchController::selectionHasLinked); also in its
+// context menu.
+void addFreezeProjection(CommandRegistry& registry, SketchController& c) {
+  CommandDef def = sketchCommand("sketch.freeze_projection", QObject::tr("Freeze Projection"), "fix",
+                                 CommandDef::Kind::Action);
+  def.run = [&c] { c.freezeProjection(); };
+  def.enabled = [&c] { return c.selectionHasLinked(); };
+  def.tooltip = QObject::tr("Fixes the selected linked geometry where it is; it stops following its source");
+  def.keywords = {QStringLiteral("projected"), QStringLiteral("unlink"), QStringLiteral("adaptive"),
+                  QStringLiteral("fix"), QStringLiteral("assembly")};
   registry.add(def);
 }
 
@@ -1837,21 +1908,22 @@ void addEditOffset(CommandRegistry& registry, SketchController& c) {
   def.sketchCommand = true;
   def.tooltip = QObject::tr("The distance, side or corners of an offset, picked by one of the curves it made");
   const auto lookup = [](const sketch::SketchModel& m, const QString& id) { return m.offsetOf(id); };
-  // An offset to both sides (mitcad#3215), noted as the panel opens: its
-  // Direction and the other side's distance are shown for it only.
+  // Whether the picked offset ran to both sides as the panel opened
+  // (mitcad#3215): the previews and OK may change that (mitcad#3374).
   const auto paired = [](const CommandState& s) {
     return s.object(QStringLiteral("stored")).value(QStringLiteral("pair")).toBool();
   };
+  // Direction on every offset (mitcad#3374): One Side makes a pair an offset
+  // to one side, Two Sides and Symmetric make an offset to one side a pair.
   def.inputs = {
       selectionInput(QStringLiteral("curve"), QObject::tr("Offset"), SelectKind::SketchCurve, 1, 1)
           .withAccepts(editable(c, lookup)),
-      offsetDirectionInput(false).withVisible(paired),
+      offsetDirectionInput(),
       valueInput(QStringLiteral("distance"), QObject::tr("Offset Position"), ValueKind::Length, QStringLiteral("5")),
-      offsetDistance2Input().withVisible([paired](const CommandState& s) {
-        return paired(s) && s.choice(QStringLiteral("direction")) == kOffsetTwoSides;
-      }),
-      flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible([paired](const CommandState& s) {
-        return !paired(s) || s.choice(QStringLiteral("direction")) != kOffsetSymmetric;
+      offsetDistance2Input().withVisible(
+          [](const CommandState& s) { return s.choice(QStringLiteral("direction")) == kOffsetTwoSides; }),
+      flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible([](const CommandState& s) {
+        return s.choice(QStringLiteral("direction")) != kOffsetSymmetric;
       }),
       offsetCornersInput(),
   };
@@ -1862,12 +1934,16 @@ void addEditOffset(CommandRegistry& registry, SketchController& c) {
       s.setText(QStringLiteral("distance"), o->expression);
       s.setChoice(QStringLiteral("corners"), o->round ? QStringLiteral("round") : QStringLiteral("sharp"));
       // The pair opens from either side: the picked side's distance first,
-      // the other side's as Offset Position 2.
+      // the other side's as Offset Position 2. An offset to one side made
+      // Two Sides starts with its own distance on the other side too.
       const sketch::OffsetData* other = c.model().otherSideOf(*o);
       s.setObject(QStringLiteral("stored"), QJsonObject{{QStringLiteral("pair"), other != nullptr}});
       if (other != nullptr) {
         s.setChoice(QStringLiteral("direction"), o->symmetric ? kOffsetSymmetric : kOffsetTwoSides);
         s.setText(QStringLiteral("distance2"), other->expression);
+      } else {
+        s.setChoice(QStringLiteral("direction"), kOffsetOneSide);
+        s.setText(QStringLiteral("distance2"), o->expression);
       }
     }
   };
@@ -1881,32 +1957,33 @@ void addEditOffset(CommandRegistry& registry, SketchController& c) {
     cmd.insert(QStringLiteral("offset"), o->id);
     cmd.insert(QStringLiteral("distance"), s.expression(QStringLiteral("distance")));
     cmd.insert(QStringLiteral("corners"), s.choice(QStringLiteral("corners")));
-    if (c.model().otherSideOf(*o) != nullptr) {
-      // Both sides (mitcad#3215): Symmetric has one distance and no Flip.
-      const QString direction = s.choice(QStringLiteral("direction"));
-      cmd.insert(QStringLiteral("direction"), direction);
-      if (direction == kOffsetTwoSides) {
-        if (const std::optional<Built> refused = offsetDistance2Refused(s)) {
-          return *refused;
-        }
-        cmd.insert(QStringLiteral("distance2"), s.expression(QStringLiteral("distance2")));
-        cmd.insert(QStringLiteral("flip"), s.checked(QStringLiteral("flip")));
+    // The direction always (mitcad#3374): the model turns an offset to one
+    // side into a pair and a pair into one side. Symmetric has one distance
+    // and no Flip.
+    const QString direction = s.choice(QStringLiteral("direction"));
+    cmd.insert(QStringLiteral("direction"), direction);
+    if (direction == kOffsetTwoSides) {
+      if (const std::optional<Built> refused = offsetDistance2Refused(s)) {
+        return *refused;
       }
-    } else {
+      cmd.insert(QStringLiteral("distance2"), s.expression(QStringLiteral("distance2")));
+    }
+    if (direction != kOffsetSymmetric) {
       cmd.insert(QStringLiteral("flip"), s.checked(QStringLiteral("flip")));
     }
     return Built::of(cmd);
   };
-  def.describe = [&c](const CommandState& s, const CommandContext&) {
+  def.describe = [&c, paired](const CommandState& s, const CommandContext&) {
     const Selection& picked = s.items(QStringLiteral("curve"));
     const sketch::OffsetData* o = picked.isEmpty() ? nullptr : c.model().offsetOf(picked.first().name);
-    const bool both = o != nullptr && c.model().otherSideOf(*o) != nullptr;
     const QString direction = s.choice(QStringLiteral("direction"));
-    const QString sides = !both ? QString()
-                          : direction == kOffsetTwoSides
-                              ? QStringLiteral(", %1 on the other side").arg(s.expression(QStringLiteral("distance2")))
-                              : QStringLiteral(", symmetric");
-    const bool flipped = s.checked(QStringLiteral("flip")) && !(both && direction == kOffsetSymmetric);
+    const QString sides =
+        direction == kOffsetTwoSides
+            ? QStringLiteral(", %1 on the other side").arg(s.expression(QStringLiteral("distance2")))
+        : direction == kOffsetSymmetric ? QStringLiteral(", symmetric")
+        : paired(s)                     ? QStringLiteral(", one side")
+                                        : QString();
+    const bool flipped = s.checked(QStringLiteral("flip")) && direction != kOffsetSymmetric;
     return QStringLiteral("Edited offset %1: %2%3%4%5")
         .arg(o != nullptr ? o->id : QString(), s.expression(QStringLiteral("distance")), sides,
              flipped ? QStringLiteral(", flipped") : QString(),
@@ -2031,7 +2108,7 @@ const QVector<QPair<QString, QString>> kCodeLevels = {
 // a size, its lower left corner at a point (`sketch.add_code`).
 void addQrCode(CommandRegistry& registry, SketchController& c) {
   CommandDef def =
-      sketchCommand("sketch.add_code", QObject::tr("QR Code"), "text", CommandDef::Kind::Feature);
+      sketchCommand("sketch.add_code", QObject::tr("QR Code"), "qr-code", CommandDef::Kind::Feature);
   def.sketchCommand = true;
   def.tooltip = QObject::tr("A QR code of a text or an address; its dark modules are profiles to extrude");
   def.keywords = {QStringLiteral("qr"), QStringLiteral("code"), QStringLiteral("barcode"), QStringLiteral("url")};
@@ -2131,7 +2208,7 @@ fillOnPick(SketchController& c, const QString& input,
 // Edit QR Code (mitcad#473): a code's content, module size and error
 // correction (`sketch.edit_code`); a double-click on the code opens it.
 void addEditCode(CommandRegistry& registry, SketchController& c) {
-  CommandDef def = sketchCommand("sketch.edit_code", QObject::tr("Edit QR Code"), "text",
+  CommandDef def = sketchCommand("sketch.edit_code", QObject::tr("Edit QR Code"), "qr-code",
                                  CommandDef::Kind::Feature);
   def.sketchCommand = true;
   def.tooltip = QObject::tr("A QR code's content, module size and error correction");
@@ -2851,6 +2928,7 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
       CommandDef::Kind::Action);
   addConvertProjected(registry, c);
   addProfileBoundary(registry, c);
+  addFreezeProjection(registry, c);
   add({"sketch.delete", QObject::tr("Delete"), "delete", [&c] { c.deleteSelection(); },
        QKeySequence(Qt::Key_Delete),
        QObject::tr("Deletes the selected sketch geometry, constraints and dimensions")},
@@ -2985,6 +3063,14 @@ void registerSketchCommands(CommandRegistry& registry, SketchController& c) {
   bodyLook("sketch.fade_bodies", QObject::tr("Fade Bodies"), "eye-half",
            QObject::tr("Makes the bodies faint while you sketch, or shows them as usual again"), QKeySequence(),
            &SketchController::toggleBodiesFaded);
+  // The Sketch Palette's Show dimensions and Show constraints together
+  // (mitcad#3205, GitHub mitcad/Mitcad#782): A, in sketches only (V is
+  // Hide/Show Bodies there). A text or value field still types the
+  // letter: a line edit takes a plain letter before any shortcut.
+  add({"sketch.toggle_annotations", QObject::tr("Hide/Show Constraints and Dimensions"), "eye",
+       [&c] { c.toggleAnnotations(); }, QKeySequence(Qt::Key_A),
+       QObject::tr("Shows the constraints and dimensions when either is hidden, else hides both")},
+      CommandDef::Kind::Action);
 }
 
 } // namespace mitcad

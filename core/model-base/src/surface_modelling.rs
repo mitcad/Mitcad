@@ -174,6 +174,10 @@ pub struct BlendSpec<'a, S> {
     pub feature: FeatureUid,
     pub from: BlendEnd<'a, S>,
     pub to: BlendEnd<'a, S>,
+    /// Two open chains meet at their other corners than the nearer pair
+    /// (Reverse Edge Pairing, mitcad#3464); closed chains keep their seam
+    /// matching.
+    pub reverse_pairing: bool,
 }
 
 /// A boundary of a boundary surface ([`BoundarySpec`]).

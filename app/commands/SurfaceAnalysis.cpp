@@ -13,6 +13,7 @@
 #include <QRadialGradient>
 #include <QRectF>
 
+#include "../framework/LengthUnits.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 
@@ -61,25 +62,29 @@ QString directionText(const QJsonValue& value) {
   return QStringLiteral("(%1, %2, %3)").arg(coordinate(0), coordinate(1), coordinate(2));
 }
 
-// A point of an answer: "(1, 2, 3)" in mm.
-QString pointText(const QJsonValue& value) {
+// A point of an answer: "(1, 2, 3)" in mm, in the design's length unit
+// `designUnit` when it is not mm (mitcad#3449).
+QString pointText(const QJsonValue& value, const QString& designUnit) {
   const QJsonArray p = value.toArray();
   if (p.size() != 3) {
     return QStringLiteral("(?)");
   }
-  return QStringLiteral("(%1, %2, %3)")
-      .arg(fixed(p.at(0).toDouble(), 2), fixed(p.at(1).toDouble(), 2), fixed(p.at(2).toDouble(), 2));
+  const auto coordinate = [&p, &designUnit](int i) {
+    return readoutCoordinate(p.at(i).toDouble(), designUnit, fixed(p.at(i).toDouble(), 2));
+  };
+  return QStringLiteral("(%1, %2, %3)").arg(coordinate(0), coordinate(1), coordinate(2));
 }
 
-// A link that shows a point (printLinkPoint): "<a href='point:x,y,z'>(x, y, z)</a>".
-QString pointLink(const QJsonValue& value) {
+// A link that shows a point (printLinkPoint): "<a href='point:x,y,z'>(x, y, z)</a>"
+// (the link's numbers in mm, its words in the design's unit).
+QString pointLink(const QJsonValue& value, const QString& designUnit) {
   const QJsonArray p = value.toArray();
   if (p.size() != 3) {
-    return pointText(value);
+    return pointText(value, designUnit);
   }
   return QStringLiteral("<a href='point:%1,%2,%3'>%4</a>")
       .arg(QString::number(p.at(0).toDouble(), 'g', 12), QString::number(p.at(1).toDouble(), 'g', 12),
-           QString::number(p.at(2).toDouble(), 'g', 12), pointText(value));
+           QString::number(p.at(2).toDouble(), 'g', 12), pointText(value, designUnit));
 }
 
 // A body's name: the answer's, else `name`'s.
@@ -93,6 +98,19 @@ QString unitText(const QString& unit) {
   return unit == QStringLiteral("1/mm^2") ? QStringLiteral("1/mm²") : unit;
 }
 
+// A curvature of the answer, in `unit` ("1/mm", "1/mm^2"), in the design's
+// length unit `designUnit` (mitcad#3449): its number and its unit's words,
+// 0.2 1/mm as 5.08 "1/in", 0.04 1/mm² as 25.81 "1/in²"; in a mm design, or
+// another unit, as the answer gives them.
+std::pair<double, QString> curvatureIn(double value, const QString& unit, const QString& designUnit) {
+  const int power = unit == QStringLiteral("1/mm") ? 1 : unit == QStringLiteral("1/mm^2") ? 2 : 0;
+  if (power == 0 || millimetreUnit(designUnit)) {
+    return {value, unitText(unit)};
+  }
+  return {curvatureInUnit(value, power, designUnit),
+          QStringLiteral("1/") + designUnit + (power == 2 ? QStringLiteral("²") : QString())};
+}
+
 // A swatch of a color before words, as Draft Analysis' result area has.
 QString swatch(const QColor& color, const QString& words) {
   return QStringLiteral("<span style='color:%1'>&#9632;</span> %2").arg(color.name(), words);
@@ -101,8 +119,10 @@ QString swatch(const QColor& color, const QString& words) {
 // The curvature scale's three entries, the bulging end first: for the
 // Gaussian curvature a dome or bowl, single curved or flat, a saddle; for
 // the others bulging, flat, hollow.
-std::array<QString, 3> scaleWords(const QString& kind, double limit, const QString& unit) {
-  const QString reach = QStringLiteral("%1 %2").arg(significant(limit), unitText(unit));
+std::array<QString, 3> scaleWords(const QString& kind, double limit, const QString& unit,
+                                  const QString& designUnit) {
+  const auto [shown, words] = curvatureIn(limit, unit, designUnit);
+  const QString reach = QStringLiteral("%1 %2").arg(significant(shown), words);
   if (kind == QStringLiteral("gaussian")) {
     return {QObject::tr("Dome or bowl, %1 or more").arg(reach), QObject::tr("Flat or curved one way, 0"),
             QObject::tr("Saddle, −%1 or less").arg(reach)};
@@ -291,16 +311,24 @@ QColor curvatureColor(std::optional<double> value, double limit, const std::arra
   return QColor(mix(start.red(), end.red()), mix(start.green(), end.green()), mix(start.blue(), end.blue()));
 }
 
-QString curvatureText(double value, const QString& unit) {
-  const QString text = QStringLiteral("%1 %2").arg(significant(value), unitText(unit));
+QString curvatureText(double value, const QString& unit, const QString& designUnit) {
+  const auto [shown, words] = curvatureIn(value, unit, designUnit);
+  const QString text = QStringLiteral("%1 %2").arg(significant(shown), words);
   if (unit == QStringLiteral("1/mm") && value != 0.0 && std::isfinite(value)) {
-    return QObject::tr("%1 (radius %2 mm)").arg(text, significant(1.0 / std::abs(value)));
+    const double radius = 1.0 / std::abs(value);
+    return QObject::tr("%1 (radius %2)")
+        .arg(text, readoutLength(radius, designUnit, QStringLiteral("%1 mm").arg(significant(radius))));
   }
   return text;
 }
 
 QString surfaceAnalysisText(const QJsonObject& answer, const BodyNames& name, const std::array<QColor, 3>& scale,
-                            const std::array<QColor, 2>& zebra) {
+                            const std::array<QColor, 2>& zebra, const QString& designUnit) {
+  // An area in the design's unit (mitcad#3449), "<number> mm²" in a mm
+  // design as it always was.
+  const auto area = [&designUnit](double squareMillimetres) {
+    return readoutArea(squareMillimetres, designUnit, QStringLiteral("%1 mm²").arg(fixed(squareMillimetres, 1)));
+  };
   const QString type = answer.value(QStringLiteral("type")).toString();
   QStringList parts;
   const QJsonArray bodies = bodiesOf(answer);
@@ -314,10 +342,10 @@ QString surfaceAnalysisText(const QJsonObject& answer, const BodyNames& name, co
     for (const QJsonValue& value : bodies) {
       const QJsonObject body = value.toObject();
       QStringList lines{QStringLiteral("<b>%1</b>").arg(nameOf(body, name).toHtmlEscaped())};
-      lines << swatch(zebra[0], QObject::tr("Dark stripes: %1 mm²")
-                                    .arg(fixed(body.value(QStringLiteral("dark_area")).toDouble(), 1)));
-      lines << swatch(zebra[1], QObject::tr("Light stripes: %1 mm²")
-                                    .arg(fixed(body.value(QStringLiteral("light_area")).toDouble(), 1)));
+      lines << swatch(zebra[0],
+                      QObject::tr("Dark stripes: %1").arg(area(body.value(QStringLiteral("dark_area")).toDouble())));
+      lines << swatch(zebra[1],
+                      QObject::tr("Light stripes: %1").arg(area(body.value(QStringLiteral("light_area")).toDouble())));
       parts << lines.join(QStringLiteral("<br>"));
     }
     parts << QObject::tr("<i>Stripes that jump where faces meet show an edge (G0), a kink shows faces that are "
@@ -327,8 +355,9 @@ QString surfaceAnalysisText(const QJsonObject& answer, const BodyNames& name, co
     const QString kind = answer.value(QStringLiteral("kind")).toString();
     const QString unit = answer.value(QStringLiteral("unit")).toString();
     const double limit = answer.value(QStringLiteral("limit")).toDouble();
-    parts << QObject::tr("%1 in %2; positive where a face bulges outwards.").arg(kindWords(kind), unitText(unit));
-    const std::array<QString, 3> words = scaleWords(kind, limit, unit);
+    parts << QObject::tr("%1 in %2; positive where a face bulges outwards.")
+                 .arg(kindWords(kind), curvatureIn(1.0, unit, designUnit).second);
+    const std::array<QString, 3> words = scaleWords(kind, limit, unit, designUnit);
     parts << QStringList{swatch(scale[2], words[0]), swatch(scale[1], words[1]), swatch(scale[0], words[2])}.join(
         QStringLiteral("<br>"));
     for (const QJsonValue& value : bodies) {
@@ -336,11 +365,11 @@ QString surfaceAnalysisText(const QJsonObject& answer, const BodyNames& name, co
       QStringList lines{QStringLiteral("<b>%1</b>").arg(nameOf(body, name).toHtmlEscaped())};
       if (body.value(QStringLiteral("min")).isDouble()) {
         lines << QObject::tr("Smallest: %1 at %2")
-                     .arg(curvatureText(body.value(QStringLiteral("min")).toDouble(), unit),
-                          pointLink(body.value(QStringLiteral("min_at"))));
+                     .arg(curvatureText(body.value(QStringLiteral("min")).toDouble(), unit, designUnit),
+                          pointLink(body.value(QStringLiteral("min_at")), designUnit));
         lines << QObject::tr("Largest: %1 at %2")
-                     .arg(curvatureText(body.value(QStringLiteral("max")).toDouble(), unit),
-                          pointLink(body.value(QStringLiteral("max_at"))));
+                     .arg(curvatureText(body.value(QStringLiteral("max")).toDouble(), unit, designUnit),
+                          pointLink(body.value(QStringLiteral("max_at")), designUnit));
       } else {
         lines << QObject::tr("No curvature known: a mesh body's faces have no surfaces.");
       }
@@ -352,7 +381,8 @@ QString surfaceAnalysisText(const QJsonObject& answer, const BodyNames& name, co
     parts << QObject::tr("%1 u and %1 v iso curves per face.").arg(count);
     if (colored) {
       const double limit = answer.value(QStringLiteral("limit")).toDouble();
-      const std::array<QString, 3> words = scaleWords(QStringLiteral("mean"), limit, QStringLiteral("1/mm"));
+      const std::array<QString, 3> words =
+          scaleWords(QStringLiteral("mean"), limit, QStringLiteral("1/mm"), designUnit);
       parts << QObject::tr("Colored by the curvature along each curve:") + QStringLiteral("<br>") +
                    QStringList{swatch(scale[2], words[0]), swatch(scale[1], words[1]), swatch(scale[0], words[2])}
                        .join(QStringLiteral("<br>"));
@@ -365,8 +395,10 @@ QString surfaceAnalysisText(const QJsonObject& answer, const BodyNames& name, co
                    .arg(body.value(QStringLiteral("points")).toInt());
       if (colored && body.value(QStringLiteral("min")).isDouble()) {
         lines << QObject::tr("Curvature from %1 to %2")
-                     .arg(curvatureText(body.value(QStringLiteral("min")).toDouble(), QStringLiteral("1/mm")),
-                          curvatureText(body.value(QStringLiteral("max")).toDouble(), QStringLiteral("1/mm")));
+                     .arg(curvatureText(body.value(QStringLiteral("min")).toDouble(), QStringLiteral("1/mm"),
+                                        designUnit),
+                          curvatureText(body.value(QStringLiteral("max")).toDouble(), QStringLiteral("1/mm"),
+                                        designUnit));
       }
       parts << lines.join(QStringLiteral("<br>"));
     }
@@ -498,6 +530,10 @@ void addSurfaceOverlay(const QJsonObject& json, const SurfaceColors& colors, Pri
   overlay.surface = true;
   overlay.title = json.value(QStringLiteral("title")).toString();
   overlay.zebraColors = colors.zebra;
+  // The curvature scale's legend in the design's length unit (mitcad#3449,
+  // withDesignUnit); none: mm.
+  const QString designUnit = json.value(QStringLiteral("unit")).toString();
+  overlay.unit = designUnit;
   if (type == kZebra) {
     const char* const bands[2] = {"dark", "light"};
     for (std::size_t b = 0; b < 2; ++b) {
@@ -541,7 +577,7 @@ void addSurfaceOverlay(const QJsonObject& json, const SurfaceColors& colors, Pri
       }
     }
     const std::array<QString, 3> words = scaleWords(surface.value(QStringLiteral("kind")).toString(), limit,
-                                                    surface.value(QStringLiteral("unit")).toString());
+                                                    surface.value(QStringLiteral("unit")).toString(), designUnit);
     overlay.legend.emplace_back(colors.scale[2], words[0]);
     overlay.legend.emplace_back(colors.scale[1], words[1]);
     overlay.legend.emplace_back(colors.scale[0], words[2]);
@@ -576,7 +612,8 @@ void addSurfaceOverlay(const QJsonObject& json, const SurfaceColors& colors, Pri
       overlay.isoColors.push_back(std::move(shades));
     }
     if (colored) {
-      const std::array<QString, 3> words = scaleWords(QStringLiteral("mean"), limit, QStringLiteral("1/mm"));
+      const std::array<QString, 3> words =
+          scaleWords(QStringLiteral("mean"), limit, QStringLiteral("1/mm"), designUnit);
       overlay.legend.emplace_back(colors.scale[2], words[0]);
       overlay.legend.emplace_back(colors.scale[1], words[1]);
       overlay.legend.emplace_back(colors.scale[0], words[2]);

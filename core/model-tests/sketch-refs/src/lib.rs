@@ -76,3 +76,13 @@ mod offset_band_3184_tests;
 // A placed radius made a diameter and back, what uses its parameter kept
 // at its scale (mitcad#3213).
 mod size_switch_3213_tests;
+// Construction planes, axes and points projected into and intersected with
+// a later sketch's plane, linked and unlinked (mitcad#3238).
+mod datum_references_3238_tests;
+// Sketch text whose font draws letters as overlapping strokes: whole
+// letters with their counters, and references to the pieces the strokes
+// cut (mitcad#3465).
+mod text_strokes_3465_tests;
+// Project far from the sketch's origin: a bore's rectangle, edges picked
+// one at a time, a repeat and a linked outline as near it (mitcad#3422).
+mod far_projection_3422_tests;

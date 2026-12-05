@@ -139,6 +139,10 @@ public:
   // before its +. It stays the frame's: the frame moves it to the row of the
   // design shown, and this row gives it up when it goes first.
   void hostDocumentTabs(QTabBar* tabs);
+  // The "titleTabs" capsule the tabs are hosted in; null in a row without
+  // it. A design lent to Edit in Place keeps it enabled while the rest of
+  // its window is not (GitHub mitcad/Mitcad#1150, mitcad#3411).
+  QWidget* documentTabsPlace() const;
   // The command search field out of the row, for the toolbar panel
   // (Ribbon::setPanel, mitcad#1990); null when it was taken already.
   QWidget* takeSearchField();

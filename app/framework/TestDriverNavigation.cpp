@@ -2,6 +2,7 @@
 #include "TestDriver.hpp"
 
 #include "../MainWindow.hpp"
+#include "../view/MouseGestureGuide.hpp"
 #include "../view/NavigationPreferences.hpp"
 #include "GlassCard.hpp"
 #include "MenuBarReveal.hpp"
@@ -86,6 +87,36 @@ void TestDriver::testNavigationControls(const QString& mode) {
                  spaceMode->findData(int(SpaceMouseMode::Camera)) >= 0 &&
                  spaceMode->findData(int(SpaceMouseMode::Fly)) >= 0,
              QStringLiteral("the 3D Mouse tab has no Navigation mode or Lock horizon"))) return;
+  if (mode == QStringLiteral("mouse-gestures")) {
+    // The Mouse Gestures tab (mitcad#3225): off and unassigned at first,
+    // turned on, Top View to the right and Front View up, the others left
+    // unassigned; applied to the view at once.
+    auto* on = controls->findChild<QCheckBox*>(QStringLiteral("navigationMouseGestures"));
+    auto* right = controls->findChild<QComboBox*>(QStringLiteral("navigationMouseGesture0"));
+    auto* up = controls->findChild<QComboBox*>(QStringLiteral("navigationMouseGesture2"));
+    auto* keys = controls->findChild<QLabel*>(QStringLiteral("navigationMouseGestureKeys"));
+    if (!check(on && right && up && keys, QStringLiteral("the Mouse Gestures tab has no switch or directions"))) return;
+    if (!check(!on->isChecked() && !controls->chosen().gestures.anyAssigned(),
+               QStringLiteral("mouse gestures were not off and unassigned at first"))) return;
+    on->setChecked(true);
+    const int top = right->findData(QStringLiteral("view.top"));
+    const int front = up->findData(QStringLiteral("view.front"));
+    if (!check(top >= 0 && front >= 0, QStringLiteral("the directions do not offer Top View and Front View"))) return;
+    right->setCurrentIndex(top);
+    up->setCurrentIndex(front);
+    const MouseGestureSettings& live = window->viewer().navigation().gestures;
+    if (!check(live.enabled && live.command(0) == QStringLiteral("view.top") &&
+                   live.command(2) == QStringLiteral("view.front"),
+               QStringLiteral("the mouse gestures were not applied to the view"))) return;
+    for (const int unassigned : {1, 3, 4, 5, 6, 7}) {
+      if (!check(live.command(unassigned).isEmpty(), QStringLiteral("a direction left unassigned has a command"))) {
+        return;
+      }
+    }
+    qInfo().noquote() << QStringLiteral("Navigation controls: mouse gestures right %1, up %2; %3")
+                             .arg(right->currentText(), up->currentText(), keys->text());
+    return;
+  }
   if (mode == QStringLiteral("lock-rotation-button")) {
     // Button 2 chosen to run Lock Rotation (mitcad#1910): the command is
     // offered beside the view commands, and the choice applies at once.
@@ -1705,6 +1736,302 @@ void TestDriver::testMiddleRightNavigation(const QString& afterTap) {
   });
 }
 
+// Mouse gestures in the view (mitcad#3225), with the gestures Preferences
+// gave before the restart (on, Top View to the right, Front View up, the
+// others unassigned): application events on the view, the camera direction
+// telling which view command ran.
+//   1. Middle Pan: a right drag to the right shows the guide naming Top View
+//      under the pointer and runs it once at the release; up runs Front
+//      View; left (unassigned) runs nothing; a still right click opens the
+//      context menu and runs nothing; a drag cut off by the middle button or
+//      by Escape, or brought back to its press, runs nothing; a direction
+//      whose command is not available now (a sketch tool outside a sketch)
+//      runs nothing and the guide says so.
+//   2. Right Orbit and Trackpad: the right drag still orbits and runs
+//      nothing; Ctrl + right drag runs Top View.
+//   3. Custom with Ctrl + right drag panning: both right drags move the
+//      camera, no gesture; Middle Pan chosen after it: the right drag is the
+//      gesture again.
+//   4. Gestures off: the right drag and click are as before (no guide, no
+//      command, the menu on a click).
+// The view's settings are put back at the end.
+void TestDriver::testMouseGestures() {
+  auto* window = qobject_cast<MainWindow*>(m_main.data());
+  if (!window || window->modelBusy()) {
+    fail(m_line, QStringLiteral("expect-mouse-gestures requires an idle document"));
+    return;
+  }
+  struct State {
+    QPointer<OcctViewer> view;
+    NavigationSettings saved; // as the step began
+    CameraState camera;
+    CameraState before; // as the gesture checked began
+    QPointF at;
+    int menus = 0;
+    QStringList commands; // the view's mouseGestureCommand, in order
+    QMetaObject::Connection menu;
+    QMetaObject::Connection gesture;
+  };
+  auto state = std::make_shared<State>();
+  state->view = &window->viewer();
+  state->saved = state->view->navigation();
+  const MouseGestureSettings& read = state->saved.gestures;
+  bool unassigned = true;
+  for (const int direction : {1, 3, 4, 5, 6, 7}) unassigned = unassigned && read.command(direction).isEmpty();
+  if (!read.enabled || read.command(0) != QStringLiteral("view.top") ||
+      read.command(2) != QStringLiteral("view.front") || !unassigned) {
+    fail(m_line, QStringLiteral("the mouse gestures chosen before the restart were not read"));
+    return;
+  }
+  state->view->settleCamera();
+  state->camera = state->view->camera();
+  const std::weak_ptr<State> weak = state;
+  state->menu = QObject::connect(state->view.data(), &OcctViewer::contextMenuRequested, state->view.data(),
+                                 [weak](const QPoint&, const SelectionItem&) {
+                                   if (const auto alive = weak.lock()) ++alive->menus;
+                                 });
+  state->gesture = QObject::connect(state->view.data(), &OcctViewer::mouseGestureCommand, state->view.data(),
+                                    [weak](const QString& id) {
+                                      if (const auto alive = weak.lock()) alive->commands.append(id);
+                                    });
+  const auto check = [this](bool value, const QString& why) {
+    if (!value) fail(m_line, why);
+    return value;
+  };
+  const auto mouse = [state](QEvent::Type type, Qt::MouseButton button, Qt::MouseButtons buttons, QPointF offset,
+                             Qt::KeyboardModifiers keys) {
+    if (!state->view) return;
+    const QPointF point = state->at + offset;
+    QMouseEvent event(type, point, QPointF(state->view->mapToGlobal(point.toPoint())), button, buttons, keys);
+    QCoreApplication::sendEvent(state->view, &event);
+    state->view->grabFramebuffer(); // a frame: OCCT applies what the move asked for
+  };
+  // The right button pressed and dragged to `to` in four moves, held.
+  const auto drag = [mouse](QPointF to, Qt::KeyboardModifiers keys) {
+    mouse(QEvent::MouseButtonPress, Qt::RightButton, Qt::RightButton, {}, keys);
+    for (int step = 1; step <= 4; ++step) {
+      mouse(QEvent::MouseMove, Qt::NoButton, Qt::RightButton, to * (step / 4.0), keys);
+    }
+  };
+  const auto release = [mouse](QPointF at, Qt::KeyboardModifiers keys) {
+    mouse(QEvent::MouseButtonRelease, Qt::RightButton, Qt::NoButton, at, keys);
+  };
+  // With `scheme`, gestures on or off, the view's other settings as read;
+  // no smooth transitions, so that a view command lands at once.
+  const auto scheme = [state](NavigationScheme value, bool on, const QVector<NavigationBinding>& custom) {
+    if (!state->view) return;
+    NavigationSettings settings = state->saved;
+    settings.scheme = value;
+    settings.preset = NavigationPreset::None;
+    settings.animate = false;
+    settings.gestures.enabled = on;
+    if (!custom.isEmpty()) settings.customBindings = custom;
+    state->view->setNavigation(settings);
+  };
+  const auto start = [state] {
+    if (!state->view) return false;
+    state->view->setCamera(state->camera);
+    state->view->settleCamera();
+    state->at = QPointF(state->view->width() * 0.5, state->view->height() * 0.5);
+    state->before = state->view->camera();
+    state->menus = 0;
+    state->commands.clear();
+    return true;
+  };
+  const auto direction = [](const CameraState& camera) { return gp_Vec(camera.eye, camera.target); };
+  // Whether the view looks along `axis` (either way): the view command ran.
+  const auto looksAlong = [state, direction](const gp_Dir& axis) {
+    if (!state->view) return false;
+    state->view->settleCamera();
+    const gp_Vec now = direction(state->view->camera());
+    const double angle = now.Magnitude() > 1e-9 ? now.Angle(gp_Vec(axis)) : 1.0;
+    return angle < 1e-3 || angle > 3.14159265358979 - 1e-3;
+  };
+  const auto unmoved = [state, direction] {
+    if (!state->view) return false;
+    state->view->settleCamera();
+    const CameraState now = state->view->camera();
+    return direction(now).Angle(direction(state->before)) < 1e-6 && now.target.Distance(state->before.target) < 1e-6;
+  };
+  // A menu that opened is closed, so that the next gesture is the view's.
+  const auto closeMenus = [] {
+    for (int i = 0; i < 8 && QApplication::activePopupWidget() != nullptr; ++i) {
+      QApplication::activePopupWidget()->close();
+    }
+  };
+
+  // 1. Middle Pan: the plain right drag.
+  queue([state, scheme, start, drag, release, check] {
+    scheme(NavigationScheme::MiddlePan, true, {});
+    if (!start()) return;
+    drag({80, 0}, Qt::NoModifier);
+    const MouseGestureGuide* guide = state->view->mouseGestureGuide();
+    const QPointF pointer = state->at + QPointF(80, 0);
+    if (check(guide != nullptr && guide->isVisible(), QStringLiteral("no guide during a right drag"))) {
+      const QRectF label = guide->pointerLabelRect();
+      check(guide->pointerText().contains(QStringLiteral("Top")) && label.top() > pointer.y() &&
+                label.left() <= pointer.x() && label.right() >= pointer.x(),
+            QStringLiteral("the guide does not name Top View under the pointer, it says '%1'")
+                .arg(guide->pointerText()));
+    }
+    release({80, 0}, Qt::NoModifier);
+    check(guide == nullptr || !guide->isVisible(), QStringLiteral("the guide stayed after the release"));
+  });
+  queue([state, check, looksAlong] {
+    check(state->commands == QStringList{QStringLiteral("view.top")} && state->menus == 0,
+          QStringLiteral("a right drag to the right ran '%1' and opened %2 menus, not Top View once")
+              .arg(state->commands.join(QStringLiteral(", ")))
+              .arg(state->menus));
+    check(looksAlong(gp_Dir(0, 0, 1)), QStringLiteral("Top View did not turn the view"));
+  });
+  queue([start, drag, release] {
+    if (!start()) return;
+    drag({0, -80}, Qt::NoModifier);
+    release({0, -80}, Qt::NoModifier);
+  });
+  queue([state, check, looksAlong] {
+    check(state->commands == QStringList{QStringLiteral("view.front")},
+          QStringLiteral("a right drag up ran '%1', not Front View once")
+              .arg(state->commands.join(QStringLiteral(", "))));
+    check(looksAlong(gp_Dir(0, 1, 0)), QStringLiteral("Front View did not turn the view"));
+  });
+  // Unassigned, back at the press, cut off by the middle button or Escape.
+  queue([state, start, drag, release, mouse, check, unmoved] {
+    if (!start()) return;
+    drag({-80, 0}, Qt::NoModifier);
+    const MouseGestureGuide* guide = state->view->mouseGestureGuide();
+    check(guide != nullptr && guide->isVisible() && guide->pointerText().isEmpty(),
+          QStringLiteral("the guide named a command for an unassigned direction"));
+    release({-80, 0}, Qt::NoModifier);
+    drag({80, 0}, Qt::NoModifier);
+    mouse(QEvent::MouseMove, Qt::NoButton, Qt::RightButton, {3, 2}, Qt::NoModifier);
+    release({3, 2}, Qt::NoModifier);
+    drag({80, 0}, Qt::NoModifier);
+    mouse(QEvent::MouseButtonPress, Qt::MiddleButton, Qt::RightButton | Qt::MiddleButton, {80, 0}, Qt::NoModifier);
+    mouse(QEvent::MouseButtonRelease, Qt::MiddleButton, Qt::RightButton, {80, 0}, Qt::NoModifier);
+    release({80, 0}, Qt::NoModifier);
+    drag({80, 0}, Qt::NoModifier);
+    if (state->view) {
+      QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+      QCoreApplication::sendEvent(state->view, &escape);
+    }
+    release({80, 0}, Qt::NoModifier);
+    check(state->commands.isEmpty() && state->menus == 0 && unmoved(),
+          QStringLiteral("an unassigned, returned or cut-off right drag ran '%1' or moved the view")
+              .arg(state->commands.join(QStringLiteral(", "))));
+  });
+  // A still right click: the context menu, no command.
+  queue([start, mouse] {
+    if (!start()) return;
+    mouse(QEvent::MouseButtonPress, Qt::RightButton, Qt::RightButton, {}, Qt::NoModifier);
+    mouse(QEvent::MouseButtonRelease, Qt::RightButton, Qt::NoButton, {}, Qt::NoModifier);
+  });
+  queue([state, check, closeMenus] {
+    check(state->menus == 1 && state->commands.isEmpty(),
+          QStringLiteral("a right click opened %1 menus and ran '%2'")
+              .arg(state->menus)
+              .arg(state->commands.join(QStringLiteral(", "))));
+    closeMenus();
+  });
+  // A command not available now: a sketch tool outside a sketch.
+  queue([state, start, drag, release, check] {
+    if (!state->view) return;
+    NavigationSettings settings = state->view->navigation();
+    settings.gestures.commands[6] = QStringLiteral("sketch.line");
+    state->view->setNavigation(settings);
+    if (!start()) return;
+    drag({0, 80}, Qt::NoModifier);
+    const MouseGestureGuide* guide = state->view->mouseGestureGuide();
+    check(guide != nullptr && guide->pointerText().contains(QStringLiteral("not available")),
+          QStringLiteral("the guide did not say that the command down is not available"));
+    release({0, 80}, Qt::NoModifier);
+  });
+  queue([state, check, unmoved] {
+    check(state->commands.isEmpty() && unmoved(),
+          QStringLiteral("a command not available now ran: '%1'").arg(state->commands.join(QStringLiteral(", "))));
+  });
+  // 2. Right Orbit and Trackpad: the right drag orbits, Ctrl + right drag is
+  // the gesture.
+  for (const NavigationScheme orbiting : {NavigationScheme::RightOrbit, NavigationScheme::Trackpad}) {
+    queue([state, scheme, start, drag, release, check, direction, orbiting] {
+      scheme(orbiting, true, {});
+      if (!start()) return;
+      drag({80, 0}, Qt::NoModifier);
+      release({80, 0}, Qt::NoModifier);
+      state->view->settleCamera();
+      check(state->commands.isEmpty() &&
+                direction(state->view->camera()).Angle(direction(state->before)) > 1e-3,
+            QStringLiteral("the right drag did not orbit, or ran '%1'")
+                .arg(state->commands.join(QStringLiteral(", "))));
+      if (!start()) return;
+      drag({80, 0}, Qt::ControlModifier);
+      release({80, 0}, Qt::ControlModifier);
+    });
+    queue([state, check, looksAlong] {
+      check(state->commands == QStringList{QStringLiteral("view.top")},
+            QStringLiteral("Ctrl + right drag ran '%1', not Top View once")
+                .arg(state->commands.join(QStringLiteral(", "))));
+      check(looksAlong(gp_Dir(0, 0, 1)), QStringLiteral("Top View did not turn the view"));
+    });
+  }
+  // 3. Custom: Ctrl + right drag pans, so no gesture; Middle Pan after it.
+  queue([state, scheme, start, drag, release, check, direction] {
+    QVector<NavigationBinding> custom = navigationBindings(NavigationScheme::RightOrbit);
+    for (auto& binding : custom) {
+      if (binding.input == NavigationInput::RightButton && binding.modifiers == Qt::ControlModifier) {
+        binding.action = NavigationAction::Pan;
+      }
+    }
+    scheme(NavigationScheme::Custom, true, custom);
+    if (!start()) return;
+    drag({80, 0}, Qt::ControlModifier);
+    release({80, 0}, Qt::ControlModifier);
+    state->view->settleCamera();
+    const CameraState after = state->view->camera();
+    check(state->commands.isEmpty() && after.target.Distance(state->before.target) > 1e-6 &&
+              direction(after).Angle(direction(state->before)) < 1e-6,
+          QStringLiteral("Ctrl + right drag bound to Pan did not pan, or ran '%1'")
+              .arg(state->commands.join(QStringLiteral(", "))));
+    scheme(NavigationScheme::MiddlePan, true, custom);
+    if (!start()) return;
+    drag({80, 0}, Qt::NoModifier);
+    release({80, 0}, Qt::NoModifier);
+  });
+  queue([state, check] {
+    check(state->commands == QStringList{QStringLiteral("view.top")},
+          QStringLiteral("Middle Pan after Custom: the right drag ran '%1', not Top View")
+              .arg(state->commands.join(QStringLiteral(", "))));
+  });
+  // 4. Gestures off: as before.
+  queue([state, scheme, start, drag, release, mouse, check, unmoved] {
+    scheme(NavigationScheme::MiddlePan, false, {});
+    if (!start()) return;
+    drag({80, 0}, Qt::NoModifier);
+    const MouseGestureGuide* guide = state->view->mouseGestureGuide();
+    check(guide == nullptr || !guide->isVisible(), QStringLiteral("a guide with the gestures off"));
+    release({80, 0}, Qt::NoModifier);
+    check(state->commands.isEmpty() && unmoved(),
+          QStringLiteral("with the gestures off a right drag ran '%1' or moved the view")
+              .arg(state->commands.join(QStringLiteral(", "))));
+    mouse(QEvent::MouseButtonPress, Qt::RightButton, Qt::RightButton, {}, Qt::NoModifier);
+    mouse(QEvent::MouseButtonRelease, Qt::RightButton, Qt::NoButton, {}, Qt::NoModifier);
+  });
+  queue([state, check, closeMenus] {
+    check(state->menus == 1 && state->commands.isEmpty(),
+          QStringLiteral("with the gestures off a right click opened %1 menus").arg(state->menus));
+    closeMenus();
+    QObject::disconnect(state->menu);
+    QObject::disconnect(state->gesture);
+    if (!state->view) return;
+    state->view->setNavigation(state->saved);
+    state->view->setCamera(state->camera);
+    state->view->settleCamera();
+    qInfo().noquote() << QStringLiteral("Mouse gestures: right ran Top View and up Front View once each, a click "
+                                        "opened the menu, unassigned, cut-off and unavailable ones ran nothing, "
+                                        "the camera's right drags came first, off as before");
+  });
+}
+
 // This file's steps (mitcad#2173): their specs and their chain.
 namespace {
 
@@ -1721,6 +2048,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"navigation-tab", 1, 1, TestDriver::kPlain},
     // The middle and the right button together (mitcad#3138).
     {"expect-middle-right-navigation", 1, 1, TestDriver::kIdle},
+    // Mouse gestures in the view (mitcad#3225).
+    {"expect-mouse-gestures", 0, 0, TestDriver::kIdle},
 };
 
 } // namespace
@@ -1747,6 +2076,8 @@ void TestDriver::runNavigationStep(const QString& name, const QStringList& a, in
     testMiddleRightNavigation(a.at(0));
   } else if (name == QLatin1String("expect-navigation-controls")) {
     testNavigationControls(a.at(0));
+  } else if (name == QLatin1String("expect-mouse-gestures")) {
+    testMouseGestures();
   } else if (name == QLatin1String("navigation-tab")) {
     // navigation-tab '3D Mouse': the visible Navigation page shows that
     // tab, as a click on it does (mitcad#2678); logs "Navigation tab

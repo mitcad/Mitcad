@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: MIT
+# Selectable (mitcad#3292, GitHub mitcad/Mitcad#1059) on
+# viewport-selectable.json: a large plate (Body1) over a small block (Body2)
+# in the root, seen from the top, and Part placed twice beside them (Part:1,
+# Part:2):
+#   1. Every row the view picks starts Selectable: from the top no click
+#      reaches Body2 under the plate.
+#   2. Body1 made unselectable from the view's context menu (checked there
+#      at first): one undo step's change, still drawn as it was.
+#   3. Body1's faces, edges and vertices are no longer picked; a click goes
+#      through it and selects Body2's face.
+#   4. The overlap list (a press held still) lists Body2 and not Body1.
+#   5. A crossing window over both (dragged to the left) takes Body2's
+#      items and none of Body1's.
+#   6. Inside Align (an input of bodies alone, the window decided by the
+#      bodies' boxes) a crossing window takes Body2 alone.
+#   7. Part:1 made unselectable from its Browser row: its body is no longer
+#      picked, Part:2's still is.
+#   8. The Browser still selects Part:1's row, its menu has Selectable
+#      unchecked, and choosing it lets the view pick Part:1 again.
+#   9. Body1 selected from its Browser row and made selectable again there:
+#      the view picks the plate again, and Body2 under it no longer.
+#  10. Undo of that step keeps Body1 out of picking again.
+# Run by tools/ui-viewport-selectable-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.top
+command view.fit
+wait-idle
+
+# 1. From the top the plate covers the block: no click reaches it.
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/[^ ]+ at ' 20
+wait-log '^Pick occurrence face F3[.]b0/[^ ]+ in O1 at ' 20
+wait-log '^Pick occurrence face F3[.]b0/[^ ]+ in O2 at ' 20
+expect-no-log '^Pick [a-z]+ F2[.]b0/'
+expect-no-log '^Unselectable in the view: '
+
+# 2. Body1 Unselectable from the view's context menu: the entry starts
+#    checked; the plate stays drawn.
+mark
+click-logged '^Pick face F1[.]b0/[^ ]+ at ' right
+wait-log '^Context menu: ' 20
+wait-log '^Context menu checked: Selectable$'
+popup 'Selectable'
+wait-log '^Unselectable: Body1$'
+wait-log '^Unselectable in the view: F1[.]b0$'
+wait-idle
+key Escape
+wait-idle
+expect-shown-body F1.b0 - 100000
+
+# 3. Nothing of Body1 is picked; a click there takes Body2's face behind it.
+mark
+idle-pick-places
+wait-log '^Pick face F2[.]b0/[^ ]+ at ' 20
+expect-no-log '^Pick [a-z]+ F1[.]b0/'
+mark
+click-pick 'face F2[.]b0/'
+wait-log '^Selected: 1 face \[face [^ ]+ of F2[.]b0\]$'
+expect-no-log '^Selected: .*F1[.]b0'
+key Escape
+wait-idle
+
+# 4. The overlap list: what lies under the pointer, Body1 left out.
+mark
+hold-pick 'face F2[.]b0/'
+wait-log '^Pick list at [0-9]+,[0-9]+: [0-9]+ items: .*F2[.]b0'
+expect-no-log '^Pick list at .*F1[.]b0'
+mark
+key Escape
+wait-log '^Pick list closed: Esc$'
+wait-idle
+
+# 5. A crossing window over the block and the plate around it.
+mark
+pointer-logged press '^Body F2[.]b0 at ' left 120 120
+pointer-logged move '^Body F2[.]b0 at ' left -60 -60
+pointer-logged move '^Body F2[.]b0 at ' left -240 -240
+pointer-logged release '^Body F2[.]b0 at ' left -240 -240
+wait-log '^Selected: .*F2[.]b0' 20
+expect-no-log '^Selected: .*F1[.]b0'
+key Escape
+wait-idle
+
+# 6. Inside Align: its Objects take bodies alone, so the window is decided
+#    by the bodies' boxes; Body1 is left out of it. (Not Move/Copy: its
+#    Objects also take feature curves since mitcad#3223, so its window is
+#    not one of bodies alone.)
+mark
+command solid.align
+wait-log '^Command Align started'
+# Its Objects input has taken the view's picks (bodies alone) once it logs
+# where a click picks each body: Body2 under the plate, the plate none.
+# The drag waits for it.
+wait-log '^Pick body F2[.]b0/ at ' 30
+expect-no-log '^Pick body F1[.]b0/'
+wait-idle
+mark
+pointer-logged press '^Pick body F2[.]b0/ at ' left 120 120
+pointer-logged move '^Pick body F2[.]b0/ at ' left -60 -60
+pointer-logged move '^Pick body F2[.]b0/ at ' left -240 -240
+pointer-logged release '^Pick body F2[.]b0/ at ' left -240 -240
+wait-log '^Window pick by bounds: ' 20
+wait-log '^Align Objects: 1 body \[body F2[.]b0\]$' 20
+expect-no-log '^Align Objects: .*F1[.]b0'
+mark
+key Escape
+wait-log '^Command Align cancelled'
+wait-idle
+
+# 7. Part:1 Unselectable from its Browser row: Part:2 is still picked.
+mark
+context-menu-logged '^Browser Root/Part:1 at ' 'Selectable'
+wait-log '^Selectable Root/Part:1: off$'
+wait-log '^Unselectable in the view: F1[.]b0, occurrence O1$'
+wait-log '^Browser unselectable marker Root/Part:1: shown$'
+wait-idle
+key Escape
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick occurrence face F3[.]b0/[^ ]+ in O2 at ' 20
+expect-no-log '^Pick occurrence [a-z]+ F3[.]b0/[^ ]+ in O1 at '
+
+# 8. The Browser still selects Part:1; its menu has Selectable unchecked,
+#    and choosing it lets the view pick Part:1 again.
+mark
+click-logged '^Browser Root/Part:1 at '
+wait-log '^Selected: 1 component '
+mark
+context-menu-logged '^Browser Root/Part:1 at ' cancel
+wait-log '^Context menu: .*Selectable'
+expect-no-log '^Context menu checked: .*Selectable'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Part:1 at ' 'Selectable'
+wait-log '^Selectable Root/Part:1: on$'
+wait-log '^Unselectable in the view: F1[.]b0$'
+wait-idle
+key Escape
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick occurrence face F3[.]b0/[^ ]+ in O1 at ' 20
+
+# 9. Body1 selected in the Browser and made selectable again from its row.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+wait-log '^Selected: 1 body \[body F1[.]b0\]$'
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Selectable'
+wait-log '^Selectable Root/Bodies/Body1: on$'
+wait-log '^Unselectable in the view: none$'
+wait-idle
+key Escape
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick face F1[.]b0/[^ ]+ at ' 20
+expect-no-log '^Pick [a-z]+ F2[.]b0/'
+
+# 10. Undo: Body1 out of picking again.
+mark
+command edit.undo
+wait-log '^Undo: Make Body1 Selectable$'
+wait-log '^Unselectable in the view: F1[.]b0$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

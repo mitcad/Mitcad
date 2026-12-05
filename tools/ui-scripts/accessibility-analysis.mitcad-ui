@@ -54,6 +54,9 @@ wait-log '^Inspect Accessibility Analysis: direction [(]0, 0, -1[)], tool radius
 wait-log '^Panel Accessibility Analysis result Body1: faces not reached: ' 30
 wait-idle 60
 screenshot-view '${MITCAD_TEST_WORK}/accessibility-tool.png'
+# The Command card starts below the orientation cube and scrolls
+# (mitcad#2872): a row under its visible part is scrolled into sight by the
+# driver before the pointer goes to it (0.80.0 on macOS).
 mark
 hover-logged '^Panel Accessibility Analysis result Not accessible at '
 wait-log '^Panel Accessibility Analysis result Not accessible hovered: 1 places$' 20

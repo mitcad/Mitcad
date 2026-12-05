@@ -238,14 +238,27 @@ them pink and offers Activate (commands.md, *Inactive constraints and
 dimensions*). Patterns and offsets the file's positions do not keep cannot
 be inactive: they are left out. The note names each inactive one (`1
 constraint inactive, not met in the file: coincident k7 (p3 on c5)`), and
-the item is `partial`. The FreeCAD import does the same with FreeCAD's
+the item is `partial`, except at level 1 with the reference curves locked
+and the projections made, when every inactive one names reference curves
+(directly or by their points) that all follow the replay's edges as
+projections (`sketch::names_projected`; a linked curve kept as fixed
+geometry is not checked against the model and does not count): the file's
+own sketch then does not follow the
+projected geometry it is tied to (a slot row held centred on a projected
+edge that got shorter afterwards, mitcad#3327), the sketch is the file's in
+full, and the item is `parametric` with the note `… the file's own sketch
+does not follow the projected geometry they tie it to`. The FreeCAD import does the same with FreeCAD's
 solution (`freecad/sketches.rs`). Both readers give each dimension once,
 as the file has it (driving with its value, or driven). Tests:
 `sketch::inactive::tests` (also: the search never asks for none or all
 inactive),
 `tests::constraint_tests` (a parallel constraint and a second width among
 good ones; a dimension 4 µm off and a coincidence 50 µm off a linked
-spline come in inactive), `freecad::tests` (a parallel constraint).
+spline come in inactive; a midpoint the file does not meet on a linked
+line that follows no edge, or on an own line, keeps the sketch partial),
+`sketch::reference_slack_tests` (which constraints tie the sketch to
+projections only), the f3d.corpus_designs entry 912faa9d, `freecad::tests`
+(a parallel constraint).
 
 ## Units and up direction (mitcad#1937)
 

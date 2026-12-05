@@ -394,6 +394,7 @@ fn rest_stock_levels(
         cutting: op.cutting,
         entry: op.entry,
         adaptive: None,
+        finish: Default::default(),
     };
     let loops: Vec<Path> = pocket_loops(&pocket, tool)?
         .iter()
@@ -619,6 +620,7 @@ mod tests {
                 cutting: cutting(),
                 entry: Entry::Plunge,
                 adaptive: None,
+                finish: Default::default(),
             },
             tool,
         )

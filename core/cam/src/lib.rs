@@ -54,6 +54,10 @@ pub mod sheet_cut;
 // (mitcad#2838).
 pub mod my_post;
 pub use my_post::MyPost;
+// Router bits: the profiles of the tool library's router bits, which Router
+// Edge cuts in the model (mitcad#2604).
+pub mod router;
+pub use router::{BitSegment, RouterBit, RouterProfile};
 
 /// Why an operation or a post run could not be made: `message` says it
 /// in words for the person using the app; `at`, when the refusal is about
@@ -129,6 +133,7 @@ mod tests {
             cutting,
             entry: ops::Entry::Plunge,
             adaptive: None,
+            finish: Default::default(),
         };
         let outline = ContourOp {
             contours: vec![Contour::rectangle([0.0, 0.0], [80.0, 50.0])],
@@ -152,6 +157,9 @@ mod tests {
             repeat_finishing: false,
             finishing_overlap: 0.0,
             sides: Vec::new(),
+            finishing_stepdowns: None,
+            finish_at_final_depth: false,
+            order_by_depth: false,
         };
         let mut program = Program::new("Plate", 15.0);
         for (name, path) in [

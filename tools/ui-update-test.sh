@@ -27,10 +27,17 @@
 #      release is announced with why, without Install. A release out for
 #      other platforms first (mitcad#1390): the automatic check shows
 #      nothing; asked, the notice says there is no download for Linux yet,
-#      without Install and Skip This Version.
+#      without Install and Skip This Version. A newer release out for
+#      Windows only while this platform's download comes out with an
+#      earlier one (mitcad#3460): until it does, the automatic check stays
+#      quiet and the asked one tells the newer release without a download;
+#      then the check at start-up and Check for Updates offer the earlier
+#      release, Skip This Version skips it, and once the newer release has
+#      this platform's download it is offered from its manifest alone.
 #   4. Preferences: the pre-release channel finds a beta through GitHub's
 #      list of releases; an error carrying markup from the list is shown
-#      as text (mitcad#938).
+#      as text (mitcad#938); a higher pre-release without this platform's
+#      download is passed over for the release below it (mitcad#3460).
 #   5. A per-user AppImage (a script that stands for one, setting APPIMAGE
 #      as the AppImage runtime does): a tampered download is refused and
 #      deleted; Install downloads and verifies the release, asks to save the
@@ -314,10 +321,76 @@ grep -qF "Download it from its release page" < <(tail -n +$((UI_MARK + 1)) "$UI_
 echo "ok   no release page as the way to a download"
 ui_stop_app
 
+echo "--- 3d. A download published with an earlier release (mitcad#3460)"
+# The app is N (0.0.0), N+1 the build's version and N+2 above it. N+2 is
+# out for Windows only; N+1's download for this platform comes out after
+# N+2, then N+2's.
+IFS=. read -r major minor _ <<< "$VERSION"
+NEXT=$major.$((minor + 1)).0
+release n2 "$NEXT" "$SEED" windows-x64 "$WORK/new/Mitcad.AppImage"
+release n1 "$VERSION" "$SEED" windows-x64 "$WORK/new/Mitcad.AppImage"
+cat > "$WWW/releases.json" << EOF
+[{"tag_name": "v$NEXT", "draft": false, "prerelease": false,
+  "assets": [{"name": "update-manifest.json", "browser_download_url": "$BASE/n2/update-manifest.json"}]},
+ {"tag_name": "v$VERSION", "draft": false, "prerelease": false,
+  "assets": [{"name": "update-manifest.json", "browser_download_url": "$BASE/n1/update-manifest.json"}]},
+ {"tag_name": "v0.0.0", "draft": false, "prerelease": false,
+  "assets": [{"name": "update-manifest.json", "browser_download_url": "$BASE/n0/update-manifest.json"}]}]
+EOF
+fresh_settings
+MITCAD_UPDATE_URL=$BASE/n2/update-manifest.json ui_start_app
+ui_expect_log "Update check: MitCad $NEXT has nothing to install for $PLATFORM; looking at the earlier releases" \
+  "the latest release has no download here: the earlier releases are looked at"
+ui_expect_log "Update check: MitCad $NEXT has no download for $PLATFORM yet" \
+  "no release has one yet: the automatic check stays quiet"
+sleep 1
+grep -qF "Update notice (offer)" "$UI_LOG" && ui_fail "an automatic check offered a release without a download here"
+grep -qF "GET /n1/update-manifest.json ua=MitCad/0.0.0 ($PLATFORM; stable) lang=* cookie=-" "$WORK/requests.log" ||
+  ui_fail "N+1's manifest was not read: $(cat "$WORK/requests.log")"
+grep -qF "GET /n0/update-manifest.json" "$WORK/requests.log" && ui_fail "the running version's own release was read"
+echo "ok   N+2's manifest, the list, N+1's manifest; not the running version's"
+ui_mark
+ui_step "check for updates (search)"     ui_command "Check for Updates"
+ui_expect_new "Update notice (offer): MitCad $NEXT is out (this is 0.0.0), but there is no download for Linux yet." \
+  "asked, the newest release is told without a download"
+ui_expect_new "[Release Notes, Later]" "with Release Notes and Later only"
+# N+1's download and its manifest entry published after N+2.
+release n1 "$VERSION" "$SEED" windows-x64 "$WORK/new/Mitcad.AppImage" "$PLATFORM" "$WORK/new/Mitcad.AppImage"
+ui_mark
+ui_step "check for updates (search)"     ui_command "Check for Updates"
+ui_expect_new "Update check: MitCad $VERSION is the newest release to install for $PLATFORM (MitCad $NEXT has nothing to install here)" \
+  "the newest release with this platform's download is chosen"
+ui_expect_new "Update notice (offer): MitCad $VERSION is available (this is 0.0.0). Download it from its release page. [Release Notes, Skip This Version, Later]" \
+  "asked, N+1 is offered"
+ui_stop_app
+fresh_settings
+MITCAD_UPDATE_URL=$BASE/n2/update-manifest.json ui_start_app
+ui_expect_log "Update notice (offer): MitCad $VERSION is available (this is 0.0.0). Download it from its release page." \
+  "the check at start-up offers N+1"
+ui_mark
+ui_step "skip this version (Alt+K)"      ui_key alt+k
+ui_expect_new "Update: skipping MitCad $VERSION" "Skip This Version skips the offered N+1"
+[ "$(setting skipped)" = "$VERSION" ] || ui_fail "the skipped version is not N+1"
+ui_mark
+ui_step "check for updates (search)"     ui_command "Check for Updates"
+ui_expect_new "Update notice (offer): MitCad $VERSION is available (this is 0.0.0). Download it from its release page. You skipped this version." \
+  "asked, the skipped N+1 is offered as skipped"
+ui_step "later (Alt+L)"                  ui_key alt+l
+# N+2's download published: the next check offers N+2 from its own
+# manifest, without the list.
+release n2 "$NEXT" "$SEED" windows-x64 "$WORK/new/Mitcad.AppImage" "$PLATFORM" "$WORK/new/Mitcad.AppImage"
+BEFORE=$(requests)
+ui_mark
+ui_step "check for updates (search)"     ui_command "Check for Updates"
+ui_expect_new "Update notice (offer): MitCad $NEXT is available (this is 0.0.0). Download it from its release page. [Release Notes, Skip This Version, Later]" \
+  "once N+2 has this platform's download, it is offered"
+[ "$(requests)" = $((BEFORE + 1)) ] || ui_fail "more than N+2's manifest was read: $(tail -n +$((BEFORE + 1)) "$WORK/requests.log")"
+echo "ok   N+2's manifest only"
+ui_stop_app
+
 echo "--- 4. The pre-release channel"
 # Above the build's own version, whatever it is: a beta, and a newer draft
 # that is not taken
-IFS=. read -r major minor _ <<< "$VERSION"
 BETA=$major.$((minor + 1)).0-beta.1
 DRAFT=$major.$((minor + 2)).0
 release beta "$BETA" "$SEED" "$PLATFORM" "$WORK/new/Mitcad.AppImage"
@@ -354,6 +427,22 @@ ui_mark
 ui_step "check for updates (search)"     ui_command "Check for Updates"
 ui_expect_new 'Update notice (error): The update check failed: The list of releases could not be read: the list of releases is not GitHub'"'"'s (invalid type: string "<b>X</b>", expected a boolean' \
   "a server's text in an error is shown literally, not as markup"
+# A higher pre-release out for Windows only (mitcad#3460): the release
+# below it with this platform's download is offered.
+BETA2=$major.$((minor + 1)).0-beta.2
+release beta2 "$BETA2" "$SEED" windows-x64 "$WORK/new/Mitcad.AppImage"
+cat > "$WWW/releases.json" << EOF
+[{"tag_name": "v$BETA2", "draft": false, "prerelease": true,
+  "assets": [{"name": "update-manifest.json", "browser_download_url": "$BASE/beta2/update-manifest.json"}]},
+ {"tag_name": "v$VERSION", "draft": false, "prerelease": false,
+  "assets": [{"name": "update-manifest.json", "browser_download_url": "$BASE/stable/update-manifest.json"}]}]
+EOF
+ui_mark
+ui_step "check for updates (search)"     ui_command "Check for Updates"
+ui_expect_new "Update check: MitCad $VERSION is the newest release to install for $PLATFORM (MitCad $BETA2 has nothing to install here)" \
+  "the pre-release without this platform's download is passed over"
+ui_expect_new "Update notice (offer): MitCad $VERSION is available (this is 0.0.0). Download it from its release page." \
+  "the release below it is offered"
 ui_stop_app
 
 echo "--- 5. A per-user AppImage updates itself"

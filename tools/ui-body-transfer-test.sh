@@ -3,7 +3,7 @@
 # check-all sources: app/framework app/browser core/model
 # Body transfers (mitcad#465) through the real UI: a block modelled in the
 # root and an empty component Bracket placed 40 mm along x. Move to
-# Component on the block's browser row, with "Move Only the Bodies", into
+# Component on the block's browser row, with "Move only the bodies", into
 # Bracket: a BodyTransfer1 step in Bracket at the timeline marker; the
 # block stays where it was on screen, now shown in Bracket:1, while the
 # sketch and the extrude that made it stay in the root. Undo takes it back;

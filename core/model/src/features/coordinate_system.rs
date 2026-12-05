@@ -27,7 +27,9 @@
 use serde::{Deserialize, Serialize};
 
 use super::construction::{datum_kind, distinct, finite};
-use super::geom_ref::{GeomRef, Want};
+use super::geom_ref::{
+    GeomRef, Resolver, Want, resolve_axis, resolve_curve, resolve_plane, resolve_surface,
+};
 use super::mapping::map_params;
 use super::pattern::none;
 use super::{
@@ -109,12 +111,29 @@ impl FeatureInfo for CoordinateSystemDef {
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
-        self.origin.check(ctx, Want::Point)?;
-        for axis in self.axes() {
-            check_direction(ctx, axis)?;
-        }
-        distinct(&self.axes().collect::<Vec<_>>())
+        check_frame(
+            ctx,
+            &self.origin,
+            self.z_axis.as_ref(),
+            self.x_axis.as_ref(),
+        )
     }
+}
+
+/// Checks a frame's point and axes (see the module): also Move/Copy's
+/// frames defined from references (mitcad#3223).
+pub(crate) fn check_frame(
+    ctx: &CheckContext<'_>,
+    origin: &GeomRef,
+    z_axis: Option<&GeomRef>,
+    x_axis: Option<&GeomRef>,
+) -> Result<(), String> {
+    origin.check(ctx, Want::Point)?;
+    let axes: Vec<&GeomRef> = z_axis.into_iter().chain(x_axis).collect();
+    for axis in &axes {
+        check_direction(ctx, axis)?;
+    }
+    distinct(&axes)
 }
 
 /// Checks that a reference can give an axis's direction: an axis or a line
@@ -147,25 +166,79 @@ pub(crate) fn check_direction(ctx: &CheckContext<'_>, reference: &GeomRef) -> Re
     }
 }
 
+/// The frame a point and two axes give (see the module): its origin, its
+/// unit X and its unit Z, X square to Z, after the flips.
+pub(crate) fn frame_from<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    origin: &GeomRef,
+    z_axis: Option<&GeomRef>,
+    x_axis: Option<&GeomRef>,
+    flip_z: bool,
+    flip_x: bool,
+) -> Result<(Vec3, Vec3, Vec3), String> {
+    let origin = ctx.point(origin)?;
+    let z = z_axis
+        .map(|reference| direction(ctx, reference, origin))
+        .transpose()?;
+    let x = x_axis
+        .map(|reference| direction(ctx, reference, origin))
+        .transpose()?;
+    frame_of(origin, z, x, flip_z, flip_x)
+}
+
+/// The frame of a point and the directions its two axes give (unit, as
+/// [`direction`] gives them; the component's Z and X when left out): its
+/// origin, its unit X and its unit Z, X square to Z, after the flips. Also
+/// Move/Copy's frames defined from references (mitcad#3223), whose
+/// references may be in other components (mitcad#3432).
+pub(crate) fn frame_of(
+    origin: Vec3,
+    z: Option<Vec3>,
+    x: Option<Vec3>,
+    flip_z: bool,
+    flip_x: bool,
+) -> Result<(Vec3, Vec3, Vec3), String> {
+    let z = z.unwrap_or([0.0, 0.0, 1.0]);
+    let z = if flip_z { scale(z, -1.0) } else { z };
+    let x = match x {
+        Some(along) => unit(sub(along, scale(z, dot(along, z))))
+            .ok_or("the X axis is along the Z axis: pick an X axis across it")?,
+        // The component's X turned square to Z (its Y when X is along
+        // Z: the default axis of a plane).
+        None => DatumPlane::from_normal(origin, z, Some([1.0, 0.0, 0.0])).x_axis,
+    };
+    let x = if flip_x { scale(x, -1.0) } else { x };
+    Ok((origin, x, z))
+}
+
+/// A frame's origin moved `offset` (mm) along its unit Z and its unit X
+/// turned `angle` (radians) about Z, right-handed (see the module): the
+/// new origin and X. Also Move/Copy's frames (mitcad#3432).
+pub(crate) fn offset_and_turned(
+    origin: Vec3,
+    x: Vec3,
+    z: Vec3,
+    offset: f64,
+    angle: f64,
+) -> (Vec3, Vec3) {
+    let y = cross(z, x);
+    let (sin, cos) = angle.sin_cos();
+    (
+        add(origin, scale(z, offset)),
+        add(scale(x, cos), scale(y, sin)),
+    )
+}
+
 impl<K: Kernel> Evaluate<K> for CoordinateSystemDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
-        let origin = ctx.point(&self.origin)?;
-        let z = match &self.z_axis {
-            Some(reference) => direction(ctx, reference, origin)?,
-            None => [0.0, 0.0, 1.0],
-        };
-        let z = if self.flip_z { scale(z, -1.0) } else { z };
-        let x = match &self.x_axis {
-            Some(reference) => {
-                let along = direction(ctx, reference, origin)?;
-                unit(sub(along, scale(z, dot(along, z))))
-                    .ok_or("the X axis is along the Z axis: pick an X axis across it")?
-            }
-            // The component's X turned square to Z (its Y when X is along
-            // Z: the default axis of a plane).
-            None => DatumPlane::from_normal(origin, z, Some([1.0, 0.0, 0.0])).x_axis,
-        };
-        let x = if self.flip_x { scale(x, -1.0) } else { x };
+        let (origin, x, z) = frame_from(
+            ctx,
+            &self.origin,
+            self.z_axis.as_ref(),
+            self.x_axis.as_ref(),
+            self.flip_z,
+            self.flip_x,
+        )?;
         let angle = match self.angle {
             Some(id) => ctx.param(id)?,
             None => 0.0,
@@ -174,11 +247,9 @@ impl<K: Kernel> Evaluate<K> for CoordinateSystemDef {
             Some(id) => ctx.param(id)?,
             None => 0.0,
         };
-        let y = cross(z, x);
-        let (sin, cos) = angle.sin_cos();
-        let x_axis = add(scale(x, cos), scale(y, sin));
+        let (origin, x_axis) = offset_and_turned(origin, x, z, offset, angle);
         let datum = Datum::Plane(DatumPlane {
-            origin: add(origin, scale(z, offset)),
+            origin,
             x_axis,
             y_axis: cross(z, x_axis),
         });
@@ -192,15 +263,17 @@ impl<K: Kernel> Evaluate<K> for CoordinateSystemDef {
 /// The unit direction a reference gives an axis of the frame (see the
 /// module): a straight edge away from `origin`, a plane's normal, an axis's
 /// direction. Also a construction plane's reference direction
-/// (`perpendicular_at_point`, mitcad#2111).
-pub(crate) fn direction<K: Kernel>(
-    ctx: &mut EvalContext<'_, K>,
+/// (`perpendicular_at_point`, mitcad#2111). `origin` and what it gives
+/// are in the coordinates the resolver reads in: Move/Copy's frames read
+/// another component's geometry in that component (mitcad#3432).
+pub(crate) fn direction(
+    r: &mut impl Resolver,
     reference: &GeomRef,
     origin: Vec3,
 ) -> Result<Vec3, String> {
     let along = match reference {
         GeomRef::Face { .. } => {
-            match ctx.surface(reference)? {
+            match resolve_surface(r, reference)? {
                 SurfaceGeometry::Plane { normal, .. } => normal,
                 SurfaceGeometry::Cylinder { axis, .. }
                 | SurfaceGeometry::Cone { axis, .. }
@@ -212,7 +285,7 @@ pub(crate) fn direction<K: Kernel>(
                 }
             }
         }
-        GeomRef::Edge { .. } => match ctx.curve(reference)? {
+        GeomRef::Edge { .. } => match resolve_curve(r, reference)? {
             // From the end nearer the origin to the other one.
             CurveGeometry::Line { start, end } => {
                 if norm(sub(end, origin)) < norm(sub(start, origin)) {
@@ -221,7 +294,7 @@ pub(crate) fn direction<K: Kernel>(
                     sub(end, start)
                 }
             }
-            CurveGeometry::Circle { .. } => ctx.axis(reference)?.direction,
+            CurveGeometry::Circle { .. } => resolve_axis(r, reference)?.direction,
             CurveGeometry::Other { .. } => {
                 return Err(reference.error(|what| {
                     format!("{what} is neither straight nor circular: it gives no direction")
@@ -229,14 +302,14 @@ pub(crate) fn direction<K: Kernel>(
             }
         },
         GeomRef::Origin(datum) if datum.kind() == DatumKind::Plane => {
-            ctx.plane(reference)?.normal()
+            resolve_plane(r, reference)?.normal()
         }
-        GeomRef::FixedPlane { .. } => ctx.plane(reference)?.normal(),
-        GeomRef::Datum(uid) => match ctx.datum(*uid)? {
-            Datum::Plane(_) => ctx.plane(reference)?.normal(),
-            _ => ctx.axis(reference)?.direction,
+        GeomRef::FixedPlane { .. } => resolve_plane(r, reference)?.normal(),
+        GeomRef::Datum(uid) => match r.datum(*uid)? {
+            Datum::Plane(_) => resolve_plane(r, reference)?.normal(),
+            _ => resolve_axis(r, reference)?.direction,
         },
-        _ => ctx.axis(reference)?.direction,
+        _ => resolve_axis(r, reference)?.direction,
     };
     unit(along).ok_or_else(|| reference.error(|what| format!("{what} gives no direction")))
 }

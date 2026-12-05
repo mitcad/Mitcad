@@ -1141,10 +1141,7 @@ fn plate<K: Kernel>(
         return Err("the converted sheet has no shape".into());
     };
     let rebuilt = ctx.kernel.mass_properties(sheet).map_err(kernel_error)?;
-    let size = body.volume.abs().cbrt().max(1.0);
-    if (rebuilt.volume - body.volume).abs() > 1e-6 * body.volume.abs().max(1.0)
-        || (0..3).any(|i| (rebuilt.center[i] - body.center[i]).abs() > 1e-6 * size)
-    {
+    if !same_solid(&body, &rebuilt) {
         return Err(placed_at(
             vec![NoticePlace::face(d.face.to_string())],
             "the body is not a plate of even thickness behind the face: the sheet of that face \
@@ -1157,6 +1154,131 @@ fn plate<K: Kernel>(
         ));
     }
     Ok(output)
+}
+
+/// Whether a sheet rebuilt from a face is the body it was read from: the
+/// same volume and centre of mass.
+fn same_solid(
+    body: &crate::kernel::MassProperties,
+    rebuilt: &crate::kernel::MassProperties,
+) -> bool {
+    let size = body.volume.abs().cbrt().max(1.0);
+    (rebuilt.volume - body.volume).abs() <= 1e-6 * body.volume.abs().max(1.0)
+        && (0..3).all(|i| (rebuilt.center[i] - body.center[i]).abs() <= 1e-6 * size)
+}
+
+/// A panel of Panelize made a sheet part (mitcad#3337): what it is cut
+/// from and where it goes.
+pub(crate) struct PanelPlate<'a, S> {
+    /// The body the panel was cut from, with the panel's face.
+    pub source: &'a S,
+    pub face: &'a FaceName,
+    /// The panel as Panelize cut it.
+    pub slab: &'a S,
+    /// The panel's body and its slot among the feature's panels.
+    pub panel: BodyUid,
+    pub slot: u32,
+    pub owner: crate::ids::ComponentUid,
+    /// The sheet rules and their version.
+    pub rules: FeatureUid,
+    pub rules_version: String,
+}
+
+/// The panel `p` rebuilt as a one-panel sheet of `rules` (mitcad#3337),
+/// the no-bend path of a conversion: the face's outline read exactly from
+/// the body it was cut from, the material behind it, and the panel must be
+/// that plate (its volume over the face's area the rules' thickness, the
+/// rebuilt sheet of its volume and centre of mass). The flat pattern's x
+/// axis runs along the outline's longest straight edge, so that its box is
+/// the panel's length and width, not the design's axes. Its shape and
+/// sheet state; a panel that is no such plate (a slanted wall, a varying
+/// thickness) is refused in words.
+pub(crate) fn panel_plate<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    p: PanelPlate<'_, K::Shape>,
+    rules: &crate::features::sheet::SheetRulesDef<f64>,
+) -> Result<(K::Shape, SheetState), String> {
+    let fixed = face(ctx, p.source, p.face)?;
+    let into = scale(fixed.normal, -1.0);
+    let hint = fixed
+        .curves
+        .iter()
+        .filter_map(|c| match c {
+            Curve3::Line { start, end } => Some(sub(*end, *start)),
+            _ => None,
+        })
+        .max_by(|a, b| norm(*a).total_cmp(&norm(*b)))
+        .unwrap_or([1.0, 0.0, 0.0]);
+    let frame = frame_on(fixed.origin, into, hint)?;
+    // Each panel's curves in a range of their own.
+    let mut slot = p
+        .slot
+        .checked_mul(100_000)
+        .and_then(|s| s.checked_add(FACE_CURVES))
+        .ok_or("too many panels in one step")?;
+    let base = outline(&fixed, &frame, ctx.uid, &mut slot)?;
+    let area = region_area(&base)?;
+    let state = SheetState {
+        schema: 2,
+        algorithm: ALGORITHM_VERSION,
+        body: p.panel,
+        owner: p.owner,
+        shape_generation: String::new(),
+        rules: p.rules,
+        rules_version: p.rules_version,
+        panels: Vec::new(),
+        charts: vec![SheetPatch {
+            domain: SheetDomainRef::Panel(PanelId {
+                feature: ctx.uid,
+                slot: p.slot,
+            }),
+            regions: vec![base],
+            embedding: SheetEmbedding::Plane {
+                front_frame: frame,
+                front_to_back_sign: MaterialParity::Positive,
+            },
+        }],
+        bends: Vec::new(),
+        joins: Vec::new(),
+        opened: Vec::new(),
+        lineage: Vec::new(),
+        overlays: Vec::new(),
+        gaps: Vec::new(),
+        invalidated: None,
+        blockers: Vec::new(),
+        approximation: None,
+    };
+    let t = rules.thickness;
+    let not_a_plate = |measured: f64| {
+        crate::notice::said(
+            "it is not a flat plate of the panel thickness behind its face (a slanted wall or a \
+             varying thickness)",
+            format!(
+                "panel {} of face {} is not a plate of thickness {t} mm: its volume over the \
+                 face's area is {measured:.6} mm, or the sheet of the face differs from it",
+                p.panel, p.face
+            ),
+        )
+    };
+    let slab = ctx.kernel.mass_properties(p.slab).map_err(kernel_error)?;
+    let measured = slab.volume / area;
+    if (measured - t).abs() > 1e-6 * t.max(1.0) {
+        return Err(not_a_plate(measured));
+    }
+    let mut output = publish(ctx, state, rules, None)?;
+    let shape = output.changes.drain(..).find_map(|change| match change {
+        crate::features::BodyChange::Set(body, shape) if body == p.panel => Some(shape),
+        _ => None,
+    });
+    let (Some(shape), Some(SheetChange::Set(state))) = (shape, output.sheets.remove(&p.panel))
+    else {
+        return Err("the panel's sheet has no shape".into());
+    };
+    let rebuilt = ctx.kernel.mass_properties(&shape).map_err(kernel_error)?;
+    if !same_solid(&slab, &rebuilt) {
+        return Err(not_a_plate(measured));
+    }
+    Ok((shape, state))
 }
 
 /// A refusal about faces and edges of the body (mitcad#1612): `said` in

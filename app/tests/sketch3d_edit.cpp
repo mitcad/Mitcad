@@ -325,12 +325,14 @@ void sampleAndTextTests() {
   if (length != nullptr && offset != nullptr) {
     const QString text = itemText(m, *length, QStringLiteral("mm"), 1.0);
     CHECK(text.startsWith(QStringLiteral("k5 Length c6: 30.00 mm")));
-    CHECK(itemValueText(*length, 1.0) == QStringLiteral("30 mm"));
+    CHECK(itemValueText(*length, 1.0, 4) == QStringLiteral("30 mm"));
     CHECK(itemParameter(*length) == QStringLiteral("d1"));
     const QString delta = itemText(m, *offset, QStringLiteral("mm"), 1.0);
     CHECK(delta.contains(QStringLiteral("Delta Z p1 to p11: 20.00 mm")));
     CHECK(delta.contains(QStringLiteral("driven")));
-    CHECK(itemValueText(*offset, 1.0) == QStringLiteral("20.00"));
+    // A driven one's measure with the unit's places (mitcad#3401).
+    CHECK(itemValueText(*offset, 1.0, 4) == QStringLiteral("20.0000"));
+    CHECK(itemValueText(*offset, 1.0, 2) == QStringLiteral("20.00"));
     CHECK(itemParameter(*offset).isEmpty());
   }
   const Sketch3dReference* reference = m.reference(QStringLiteral("c12"));
@@ -347,9 +349,11 @@ void sampleAndTextTests() {
   SourceNames names;
   names.feature = [](const QString& uid) { return uid == QStringLiteral("F1") ? QStringLiteral("Box1") : QString(); };
   if (length != nullptr && offset != nullptr) {
-    CHECK(itemWords(m, *length, QStringLiteral("mm"), 1.0, names) == QStringLiteral("Length 1 on Line 2: 30.00 mm"));
-    CHECK(itemWords(m, *offset, QStringLiteral("mm"), 1.0, names) ==
-          QStringLiteral("Offset 1, Delta Z from Point 1 to Point 6: 20.00 mm; driven"));
+    CHECK(itemWords(m, *length, QStringLiteral("mm"), 1.0, 4, names) ==
+          QStringLiteral("Length 1 on Line 2: 30.0000 mm"));
+    CHECK(itemWords(m, *offset, QStringLiteral("mm"), 1.0, 4, names) ==
+          QStringLiteral("Offset 1, Delta Z from Point 1 to Point 6: 20.0000 mm; driven"));
+    CHECK(itemWords(m, *length, QStringLiteral("mm"), 1.0, 0, names) == QStringLiteral("Length 1 on Line 2: 30 mm"));
   }
   if (reference != nullptr) {
     CHECK(referenceWords(m, *reference, names) ==
@@ -360,7 +364,7 @@ void sampleAndTextTests() {
   static const QRegularExpression ids(
       QStringLiteral(R"(\b[pckFO][0-9]+\b|[EV]\{|\bF[0-9]+:|\bb[0-9]+\b|-?[0-9]+\.[0-9]+, -?[0-9]+\.[0-9]+)"));
   for (const Sketch3dItem& item : m.items) {
-    const QString words = itemWords(m, item, QStringLiteral("mm"), 1.0);
+    const QString words = itemWords(m, item, QStringLiteral("mm"), 1.0, 4);
     CHECK(!words.isEmpty() && !ids.match(words).hasMatch());
   }
   for (const Sketch3dReference& record : m.references) {
@@ -456,9 +460,9 @@ void axisTests() {
   const Sketch3dItem* designAxis = m.item(QStringLiteral("k10"));
   CHECK(sketchAxis != nullptr && designAxis != nullptr);
   if (sketchAxis != nullptr && designAxis != nullptr) {
-    CHECK(itemWords(m, *sketchAxis, QStringLiteral("mm"), 1.0).contains(QStringLiteral("along the sketch's Y axis")));
-    CHECK(itemWords(m, *designAxis, QStringLiteral("mm"), 1.0).contains(QStringLiteral("along the design's Z axis")));
-    CHECK(itemWords(m, *designAxis, QStringLiteral("mm"), 1.0).startsWith(QStringLiteral("Direction alignment 1")));
+    CHECK(itemWords(m, *sketchAxis, QStringLiteral("mm"), 1.0, 4).contains(QStringLiteral("along the sketch's Y axis")));
+    CHECK(itemWords(m, *designAxis, QStringLiteral("mm"), 1.0, 4).contains(QStringLiteral("along the design's Z axis")));
+    CHECK(itemWords(m, *designAxis, QStringLiteral("mm"), 1.0, 4).startsWith(QStringLiteral("Direction alignment 1")));
   }
 
   // The guide through the selected line's middle along the candidate.
@@ -479,24 +483,27 @@ void axisTests() {
 // unit.
 void labelTests() {
   const Sketch3dModel m = model();
-  std::vector<DimensionLabel> labels = dimensionLabels(m, QStringLiteral("mm"), 1.0);
+  std::vector<DimensionLabel> labels = dimensionLabels(m, QStringLiteral("mm"), 1.0, 4);
   CHECK(labels.size() == 2);
   if (labels.size() == 2) {
-    CHECK(labels[0].id == QStringLiteral("k5") && labels[0].text == QStringLiteral("Length 1: 30.00 mm"));
+    CHECK(labels[0].id == QStringLiteral("k5") && labels[0].text == QStringLiteral("Length 1: 30.0000 mm"));
     CHECK(same(labels[0].at, {40.0, 15.0, 0.0})); // the line's middle
     CHECK(!labels[0].driven);
-    CHECK(labels[1].id == QStringLiteral("k6") && labels[1].text == QStringLiteral("Offset 1, Delta Z: (20.00 mm)"));
+    CHECK(labels[1].id == QStringLiteral("k6") && labels[1].text == QStringLiteral("Offset 1, Delta Z: (20.0000 mm)"));
     CHECK(same(labels[1].at, {0.0, 20.0, 10.0})); // between its points
     CHECK(labels[1].driven);
   }
   // The same values as the palette's rows, in inches.
-  labels = dimensionLabels(m, QStringLiteral("in"), 25.4);
+  labels = dimensionLabels(m, QStringLiteral("in"), 25.4, 2);
   CHECK(labels.size() == 2 && labels[0].text == QStringLiteral("Length 1: 1.18 in"));
+  // Rounded after the conversion, with the places asked for (mitcad#3401).
+  const std::vector<DimensionLabel> six = dimensionLabels(m, QStringLiteral("in"), 25.4, 6);
+  CHECK(six.size() == 2 && six[0].text == QStringLiteral("Length 1: 1.181102 in"));
   for (const Sketch3dItem& item : m.items) {
     if (!item.dimension) {
       continue;
     }
-    const QString words = itemWords(m, item, QStringLiteral("in"), 25.4);
+    const QString words = itemWords(m, item, QStringLiteral("in"), 25.4, 2);
     CHECK(std::any_of(labels.begin(), labels.end(), [&](const DimensionLabel& label) {
       QString value = label.text.mid(label.text.lastIndexOf(QStringLiteral(": ")) + 2);
       value.remove(QLatin1Char('(')).remove(QLatin1Char(')'));

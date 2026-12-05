@@ -34,6 +34,7 @@
 #include <gp_Trsf.hxx>
 
 #include "DragProxy.hpp"
+#include "LengthUnits.hpp"
 #include "NoticeLevel.hpp"
 #include "RememberedValues.hpp"
 #include "Selection.hpp"
@@ -81,6 +82,15 @@ public:
   // unit without reading the document.
   virtual QString lengthUnit() const;
   double unitMillimetres() const;
+  // The unit with the design's display of lengths (mitcad#3252: decimals
+  // or fractional inches), as Measure shows lengths; answered from what the
+  // window last read while a job computes, as lengthUnit.
+  virtual LengthFormat lengthFormat() const;
+  // The decimal places sketch lengths are shown with in the document's unit
+  // (mitcad#3401: the Units dialog's Sketch length decimal places; 4 when
+  // the document cannot be read). The window answers it while a job
+  // computes, as lengthUnit.
+  virtual int sketchLengthDecimals() const;
   // The size of one pixel of the 3D view in mm at a point of the design:
   // snap distances that keep their size on the screen (BUILD's `at.snap`,
   // mitcad#417). NaN without a view (an inspection on the model's worker).
@@ -161,6 +171,9 @@ struct Manipulator {
   // Toggle: the element it stands for and whether it is on.
   int element = -1;
   bool on = true;
+  // Toggle: a short text drawn in its dot, which grows to hold it (Bend
+  // Order's bend numbers on a Flat Pattern, mitcad#3379); empty: a plain dot.
+  QString text;
   // Marker: a short arrow from origin along direction instead of a labelled
   // point (a construction plane's normal in its preview, mitcad#2048).
   // Toggle: an arrow from origin along direction instead of a dot, the
@@ -526,6 +539,12 @@ struct InputDef {
   // the bodies' faces, edges and vertices there, except those of the sketch
   // that sketch mode edits (Measure's Faces, Edges and Vertices).
   bool sketchesBehind = false;
+  // Selection: sketch curves behind the sketch regions
+  // (OcctViewer::setCurvesBehindProfiles, mitcad#3447): an input that takes
+  // profiles and sketch curves both picks a region under the cursor before
+  // a curve there (Revolve's, Sweep's and Loft's Profiles: a path or rail
+  // across a profile, a small circle's own curve).
+  bool curvesBehindProfiles = false;
   // Selection: also the x and y axes of the sketch that sketch mode edits
   // (mitcad#876: Mirror's line), which the view does not show: sketch mode
   // picks them where no entity of the sketch is nearer, as their pick ids
@@ -613,7 +632,8 @@ struct InputDef {
       onHandleDrag;
   // Text: toggles in the view (P9: a dot at each instance of a pattern)
   // from the shown preview's report; a click toggles the element's number
-  // in the text ("2, 5": the suppressed ones).
+  // in the text ("2, 5": the suppressed ones). Selection: a click picks
+  // `toggledItem` (mitcad#3379).
   std::function<std::vector<Manipulator>(const CommandState&, const CommandContext&, const QJsonObject&)>
       toggles;
   // Text with toggles: they are shown also while no preview is (called
@@ -621,6 +641,13 @@ struct InputDef {
   // regions before any is picked (mitcad#2149): what they stand for comes
   // from the model's queries, not from the preview.
   bool togglesUnpreviewed = false;
+  // Selection with toggles: the item a click on toggle `element` picks, as
+  // a click on that item in the view would (taken, or taken out again when
+  // the input has it), the input made the active one first (mitcad#3379:
+  // Bend Order's numbered bend lines on a Flat Pattern shown in the view,
+  // whose flat faces do not tell its bends apart). None: the click does
+  // nothing. A text input's toggles change its numbers instead.
+  std::function<std::optional<SelectionItem>(int element, const CommandState&, const CommandContext&)> toggledItem;
 
   // Choice: (value, label) pairs.
   QVector<QPair<QString, QString>> choices;
@@ -665,9 +692,11 @@ struct InputDef {
   // drop-down (BUILD's X / Y / Z direction, mitcad#394). A frontend that
   // has no such row shows the drop-down.
   QHash<QString, QString> choiceIcons;
-  // Choice shown as icon buttons: whether an option's button is offered in
-  // a state (unset: every one; a Wall started on another body's face has
-  // no Lapped plates, mitcad#524). A frontend without it offers them all.
+  // Choice: whether an option is offered in a state (unset: every one; a
+  // Wall started on another body's face has no Lapped plates, mitcad#524):
+  // its icon button hidden, or in a drop-down of fixed options the option
+  // left out, the chosen one kept (mitcad#3376). A frontend without it
+  // offers them all.
   std::function<bool(const CommandState&, const QString&)> choiceOffered;
   // Choice: a button beside the drop-down (`buttonText`, `buttonTooltip`)
   // that calls `onButton` with the input's state and the model (BUILD's
@@ -852,8 +881,8 @@ struct InputDef {
   bool fieldBelow = false;
   // Check: its label is the box's own text, on a row across the panel, so
   // that a long label does not widen the labels' column and squeeze every
-  // field beside it (mitcad#1162: Send to Slicer's Use the open slicer
-  // window took 69 pixels from each field, and Send as assembled went past
+  // field beside it (mitcad#1162: Send to Slicer's Use the Open Slicer
+  // Window took 69 pixels from each field, and Send as assembled went past
   // the panel's edge). A frontend without such rows shows the label
   // beside the box.
   bool textBeside = false;
@@ -1031,6 +1060,10 @@ struct InputDef {
     sketchesBehind = true;
     return *this;
   }
+  InputDef& withCurvesBehindProfiles() {
+    curvesBehindProfiles = true;
+    return *this;
+  }
   InputDef& withVisible(std::function<bool(const CommandState&)> shown) {
     visible = std::move(shown);
     return *this;
@@ -1111,6 +1144,11 @@ struct InputDef {
   InputDef& withToggles(
       std::function<std::vector<Manipulator>(const CommandState&, const CommandContext&, const QJsonObject&)> made) {
     toggles = std::move(made);
+    return *this;
+  }
+  InputDef& withToggledItem(
+      std::function<std::optional<SelectionItem>(int element, const CommandState&, const CommandContext&)> item) {
+    toggledItem = std::move(item);
     return *this;
   }
   InputDef& withGhosts(

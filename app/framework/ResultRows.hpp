@@ -20,6 +20,13 @@ namespace mitcad {
 
 class ValueLine;
 
+// A dynamic property of each row's value label and each group's header:
+// the name its place is logged under, without " at x,y" ("Panel <command>
+// result <key>", "Panel <command> result group <n>"). The UI tests' driver
+// finds the widget of a logged place by it, to scroll a row the panel's page
+// shows out of view into it before the pointer goes there (0.80.0 on macOS).
+inline constexpr char kResultPlaceProperty[] = "mitcadResultPlace";
+
 // An inspection's answer as rows of a name and a value (Inspection::values
 // and groups; Measure, mitcad#1010; app/COMMANDS.md "Measure's panel"):
 // the pair's values first, the main one in a larger type, then a group for

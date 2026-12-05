@@ -19,7 +19,9 @@ mark
 open-link ${MITCAD_LINK_LESSON}
 wait-log '^Cloud link from test: cloud/tutorial publication [0-9a-f-]{36} lesson extrude-block; parser: ok; policy: ask$'
 wait-log '^Cloud link: not opened: not_found$' 60
-focus-dialog '^MitCad Cloud Link$'
+# A message box: by its title, or by its text on macOS, which drops a
+# message box's title (QMessageBox::setWindowTitle).
+focus-dialog '^MitCad Cloud Link$|^Could not open the link: '
 wait-log '^Cloud link message: Could not open the link: '
 key Return
 focus-main

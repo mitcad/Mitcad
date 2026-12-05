@@ -249,6 +249,18 @@ impl FeatureInfo for SpatialSketchDef {
                         return Err(what(format!("{} makes no curve", entry.name)));
                     }
                 }
+                // A construction plane, axis or point (mitcad#3238).
+                crate::sketch::ProjectionSource::Datum(datum) => {
+                    if let Some(feature) = datum.feature() {
+                        let entry = ctx.feature(feature).map_err(what)?;
+                        if super::construction::datum_kind(&entry.def).is_none() {
+                            return Err(what(format!(
+                                "{} is not a construction plane, axis or point",
+                                entry.name
+                            )));
+                        }
+                    }
+                }
                 crate::sketch::ProjectionSource::Topo(_) => {}
             }
             if let Some(body) = projection.body {
@@ -724,6 +736,19 @@ fn planar_output<K: Kernel>(
             found.layout,
             OwnRegions::new(curves).with_earlier(found.earlier),
         )
+    };
+    // The curves before the texts' overlapping strokes were merged, for
+    // references picked while they cut the letters (mitcad#3465).
+    let own = match planar.unmerged_region_curves(&flat.solved, &texts) {
+        Some(mut unmerged) => {
+            unmerged.extend(
+                flat.reference_curves
+                    .iter()
+                    .map(|(id, curve)| RegionCurve::new(*id, curve.clone())),
+            );
+            own.with_unmerged(unmerged)
+        }
+        None => own,
     };
     Ok(SketchOutput {
         frame: frames.frame,

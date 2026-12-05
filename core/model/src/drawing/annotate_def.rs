@@ -12,6 +12,7 @@ use mitcad_vec3::vec2::{norm as len2, sub as sub2};
 use serde::{Deserialize, Serialize};
 
 use super::P2;
+use super::hatch_def::{HATCH_SPACING_MAX, HATCH_SPACING_MIN, HatchAngle};
 use super::tables_def::TableSettings;
 use crate::document::{AnnotationFormat, GeometricTolerance, MeasureKind, Tolerance, datum_letter};
 use crate::features::OccurrencePath;
@@ -1067,10 +1068,118 @@ pub struct ViewAnnotation {
     /// in): the sheet's own ink.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<AnnotationColor>,
+    /// A center mark's or a centerline's ends moved by hand (mitcad#3466):
+    /// how far each runs on beyond, or stops short of, where it would
+    /// end. All zero (older files): where it always ended.
+    #[serde(default, skip_serializing_if = "CenterReach::is_default")]
+    pub reach: CenterReach,
+    /// A center mark's or a centerline's pattern (mitcad#3466); None
+    /// (Auto, older files): the drawing's, else long dash dotted (a small
+    /// circle's cross continuous).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<PenPattern>,
 }
 
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
+}
+
+/// The most a center mark's or a centerline's end moves from where it
+/// would end (mitcad#3466), paper mm.
+pub const MAX_CENTER_REACH: f64 = 500.0;
+
+/// How far a center mark's or a centerline's ends reach (mitcad#3466),
+/// paper mm, each signed: positive runs it on beyond where it would end,
+/// negative stops it short; zero ends it where it always ended (the
+/// circle's rim, or the line's last pick, and 2.5 mm more). A line or an
+/// arc takes `start` and `end` (its first and its second end: a
+/// centerline's by its picks, an arc's counter-clockwise start and its
+/// end, a round face's axis seen from the side from its start); a cross
+/// the four arms on the sheet's axes it draws them along.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CenterReach {
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub start: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub end: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub left: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub right: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub top: f64,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub bottom: f64,
+    /// Link Ends: an edit of one end moves the opposite end on its axis
+    /// by as much (the start with the end, left with right, top with
+    /// bottom). Off by default.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub linked: bool,
+}
+
+impl CenterReach {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Whether every end ends where it always did (whether linked or not).
+    pub fn is_zero(&self) -> bool {
+        self.values().iter().all(|v| *v == 0.0)
+    }
+
+    /// Its six ends: start, end, left, right, top, bottom.
+    pub fn values(&self) -> [f64; 6] {
+        [
+            self.start,
+            self.end,
+            self.left,
+            self.right,
+            self.top,
+            self.bottom,
+        ]
+    }
+
+    /// A cross's arm along this direction of the sheet.
+    pub fn arm(&self, arm: MarkArm) -> f64 {
+        match arm {
+            MarkArm::Right => self.right,
+            MarkArm::Up => self.top,
+            MarkArm::Left => self.left,
+            MarkArm::Down => self.bottom,
+        }
+    }
+
+    /// Every end run on `more` further (a drawing's default reach,
+    /// mitcad#3466).
+    pub fn run_on(&self, more: f64) -> Self {
+        Self {
+            start: self.start + more,
+            end: self.end + more,
+            left: self.left + more,
+            right: self.right + more,
+            top: self.top + more,
+            bottom: self.bottom + more,
+            linked: self.linked,
+        }
+    }
+
+    pub fn check(&self) -> Result<(), String> {
+        if self
+            .values()
+            .iter()
+            .any(|v| !v.is_finite() || v.abs() > MAX_CENTER_REACH)
+        {
+            return Err(format!(
+                "a center line's end moves at most {MAX_CENTER_REACH} mm either way"
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// A drawing annotation's own color (mitcad#3188): one of the indexed
@@ -1216,7 +1325,37 @@ impl ViewAnnotation {
             text_from_center: false,
             hidden: false,
             color: None,
+            reach: CenterReach::default(),
+            pattern: None,
         }
+    }
+
+    /// Whether it takes a reach and a pattern of its own (mitcad#3466): a
+    /// center mark or a centerline added by hand.
+    pub fn takes_reach(&self) -> bool {
+        matches!(
+            self.kind,
+            AnnotationType::CenterMark | AnnotationType::Centerline
+        )
+    }
+
+    /// As its drawing draws it (mitcad#3466): a center mark's or a
+    /// centerline's pattern the drawing's when it has none of its own
+    /// (Auto), and its ends run on by the drawing's reach; anything else as
+    /// it is.
+    pub fn with_drawing_defaults(
+        &self,
+        defaults: &super::def::DrawingDefaults,
+    ) -> std::borrow::Cow<'_, Self> {
+        let more = defaults.center_reach.unwrap_or(0.0);
+        let pattern = self.pattern.or(defaults.center_pattern);
+        if !self.takes_reach() || (more == 0.0 && pattern == self.pattern) {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut drawn = self.clone();
+        drawn.reach = self.reach.run_on(more);
+        drawn.pattern = pattern;
+        std::borrow::Cow::Owned(drawn)
     }
 
     /// A datum label's terminator: its own, else a dot on a face picked
@@ -1251,6 +1390,13 @@ impl ViewAnnotation {
                     .to_owned(),
             );
         }
+        // Its own reach and pattern (mitcad#3466).
+        if !self.takes_reach() && (!self.reach.is_default() || self.pattern.is_some()) {
+            return Err(
+                "only a center mark or a centerline has ends and a pattern of its own".to_owned(),
+            );
+        }
+        self.reach.check()?;
         let (least, most) = kind.picks();
         if !(least..=most).contains(&self.picks.len()) {
             let plural_count = least;
@@ -1557,10 +1703,18 @@ impl SketchPen {
 
 /// A line, an arc or a text drawn on a sheet (sheet mm) or in a view (the
 /// view's coordinates, model mm, so that it moves, scales and turns with
-/// the view), outside the model: nothing of the model is picked, and it
-/// follows nothing but its view. A text on a sheet is a [`SheetNote`].
+/// the view), outside the model. A text on a sheet is a [`SheetNote`].
 /// Its id is one of the drawing's annotation ids. Its file form:
 /// `SketchItemFile` below.
+///
+/// In a view a line's or an arc's points may refer to points of the model
+/// the view sees (mitcad#3323): `refs`, one per point (a line's `from` and
+/// `to`, an arc's centre, start and end), each the [`ViewPick`] of an
+/// edge's end, a straight edge's middle or a circle's centre its click
+/// snapped to, or none; empty when none refers. Its points keep where it
+/// was drawn; on every draw each reference is found again and the item
+/// drawn there. A hatch (mitcad#3323) fills the closed area of the view
+/// around its point.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SketchItem {
     Line {
@@ -1568,6 +1722,8 @@ pub enum SketchItem {
         from: P2,
         to: P2,
         pen: SketchPen,
+        /// Empty, or the references of `from` and `to`.
+        refs: Vec<Option<ViewPick>>,
     },
     /// Counter-clockwise from `start` to `end` (radians; `end` - `start`
     /// up to a whole turn).
@@ -1578,6 +1734,9 @@ pub enum SketchItem {
         start: f64,
         end: f64,
         pen: SketchPen,
+        /// Empty, or the references of its centre, its start point and
+        /// its end point.
+        refs: Vec<Option<ViewPick>>,
     },
     /// Lines split at `\n`, the first one starting at `at`.
     Text {
@@ -1587,6 +1746,39 @@ pub enum SketchItem {
         /// Its letters' height, paper mm; the drawing's when left out.
         height: Option<f64>,
     },
+    /// Hatching of the closed area of its view around `at` (mitcad#3323):
+    /// the area the view's visible edges and its own lines and arcs bound,
+    /// its holes left out, found again on every draw.
+    Hatch {
+        id: u32,
+        at: P2,
+        angle: HatchAngle,
+        /// Between its lines, paper mm.
+        spacing: f64,
+    },
+}
+
+/// The spacing of a hatch drawn in a view when none is given, paper mm:
+/// section hatching's plain one (mitcad#3323).
+pub const DRAWN_HATCH_SPACING: f64 = 2.5;
+
+fn hatch_spacing() -> f64 {
+    DRAWN_HATCH_SPACING
+}
+
+/// The references of a line's or an arc's points in its file form: each
+/// written when there is one.
+fn ref_at(refs: &[Option<ViewPick>], i: usize) -> Option<ViewPick> {
+    refs.get(i).cloned().flatten()
+}
+
+/// The references read from a file: empty when none refers.
+fn refs_of(refs: Vec<Option<ViewPick>>) -> Vec<Option<ViewPick>> {
+    if refs.iter().all(Option::is_none) {
+        Vec::new()
+    } else {
+        refs
+    }
 }
 
 /// A [`SketchItem`] as files and the `drawing` query hold it: a line's or
@@ -1594,6 +1786,9 @@ pub enum SketchItem {
 /// where one says exactly what it is (files of those pens are written as
 /// before mitcad#1447), else as `width` and `pattern`. Read: `pen` sets
 /// both, then `width` and `pattern` their own.
+// Made from an item or read and gone with it: one value, so boxed
+// references (mitcad#3323) would save nothing.
+#[allow(clippy::large_enum_variant)]
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 enum SketchItemFile {
@@ -1607,6 +1802,11 @@ enum SketchItemFile {
         width: Option<PenWidth>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pattern: Option<PenPattern>,
+        /// What its ends refer to (mitcad#3323), each left out when none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        from_ref: Option<ViewPick>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to_ref: Option<ViewPick>,
     },
     Arc {
         id: u32,
@@ -1620,6 +1820,14 @@ enum SketchItemFile {
         width: Option<PenWidth>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pattern: Option<PenPattern>,
+        /// What its centre, start and end refer to (mitcad#3323), each
+        /// left out when none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        center_ref: Option<ViewPick>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        start_ref: Option<ViewPick>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        end_ref: Option<ViewPick>,
     },
     Text {
         id: u32,
@@ -1628,12 +1836,28 @@ enum SketchItemFile {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         height: Option<f64>,
     },
+    /// A hatch in a view (mitcad#3323): its point, angle (45 or 135) and
+    /// spacing (paper mm); section hatching's 45 and 2.5 when left out.
+    Hatch {
+        id: u32,
+        at: P2,
+        #[serde(default)]
+        angle: HatchAngle,
+        #[serde(default = "hatch_spacing")]
+        spacing: f64,
+    },
 }
 
 impl From<&SketchItem> for SketchItemFile {
     fn from(item: &SketchItem) -> Self {
         match item {
-            SketchItem::Line { id, from, to, pen } => {
+            SketchItem::Line {
+                id,
+                from,
+                to,
+                pen,
+                refs,
+            } => {
                 let (name, width, pattern) = pen.file_fields();
                 Self::Line {
                     id: *id,
@@ -1642,6 +1866,8 @@ impl From<&SketchItem> for SketchItemFile {
                     pen: name,
                     width,
                     pattern,
+                    from_ref: ref_at(refs, 0),
+                    to_ref: ref_at(refs, 1),
                 }
             }
             SketchItem::Arc {
@@ -1651,6 +1877,7 @@ impl From<&SketchItem> for SketchItemFile {
                 start,
                 end,
                 pen,
+                refs,
             } => {
                 let (name, width, pattern) = pen.file_fields();
                 Self::Arc {
@@ -1662,6 +1889,9 @@ impl From<&SketchItem> for SketchItemFile {
                     pen: name,
                     width,
                     pattern,
+                    center_ref: ref_at(refs, 0),
+                    start_ref: ref_at(refs, 1),
+                    end_ref: ref_at(refs, 2),
                 }
             }
             SketchItem::Text {
@@ -1674,6 +1904,17 @@ impl From<&SketchItem> for SketchItemFile {
                 text: text.clone(),
                 at: *at,
                 height: *height,
+            },
+            SketchItem::Hatch {
+                id,
+                at,
+                angle,
+                spacing,
+            } => Self::Hatch {
+                id: *id,
+                at: *at,
+                angle: *angle,
+                spacing: *spacing,
             },
         }
     }
@@ -1689,11 +1930,14 @@ impl From<SketchItemFile> for SketchItem {
                 pen,
                 width,
                 pattern,
+                from_ref,
+                to_ref,
             } => Self::Line {
                 id,
                 from,
                 to,
                 pen: SketchPen::default().chosen(pen, width, pattern),
+                refs: refs_of(vec![from_ref, to_ref]),
             },
             SketchItemFile::Arc {
                 id,
@@ -1704,6 +1948,9 @@ impl From<SketchItemFile> for SketchItem {
                 pen,
                 width,
                 pattern,
+                center_ref,
+                start_ref,
+                end_ref,
             } => Self::Arc {
                 id,
                 center,
@@ -1711,6 +1958,7 @@ impl From<SketchItemFile> for SketchItem {
                 start,
                 end,
                 pen: SketchPen::default().chosen(pen, width, pattern),
+                refs: refs_of(vec![center_ref, start_ref, end_ref]),
             },
             SketchItemFile::Text {
                 id,
@@ -1722,6 +1970,17 @@ impl From<SketchItemFile> for SketchItem {
                 text,
                 at,
                 height,
+            },
+            SketchItemFile::Hatch {
+                id,
+                at,
+                angle,
+                spacing,
+            } => Self::Hatch {
+                id,
+                at,
+                angle,
+                spacing,
             },
         }
     }
@@ -1742,7 +2001,10 @@ impl<'de> Deserialize<'de> for SketchItem {
 impl SketchItem {
     pub fn id(&self) -> u32 {
         match self {
-            Self::Line { id, .. } | Self::Arc { id, .. } | Self::Text { id, .. } => *id,
+            Self::Line { id, .. }
+            | Self::Arc { id, .. }
+            | Self::Text { id, .. }
+            | Self::Hatch { id, .. } => *id,
         }
     }
 
@@ -1752,7 +2014,94 @@ impl SketchItem {
             Self::Line { .. } => "line",
             Self::Arc { .. } => "arc",
             Self::Text { .. } => "text",
+            Self::Hatch { .. } => "hatch",
         }
+    }
+
+    /// What its points refer to (mitcad#3323): a line's `from` and `to`,
+    /// an arc's centre, start and end; empty when none refers.
+    pub fn refs(&self) -> &[Option<ViewPick>] {
+        match self {
+            Self::Line { refs, .. } | Self::Arc { refs, .. } => refs,
+            Self::Text { .. } | Self::Hatch { .. } => &[],
+        }
+    }
+
+    /// Whether any of its points refers to the model.
+    pub fn refers(&self) -> bool {
+        self.refs().iter().any(Option::is_some)
+    }
+
+    /// Its references, to be changed as an annotation's picks are when the
+    /// design's paths and names change (mitcad#3323).
+    pub fn refs_mut(&mut self) -> impl Iterator<Item = &mut ViewPick> {
+        let refs: &mut [Option<ViewPick>] = match self {
+            Self::Line { refs, .. } | Self::Arc { refs, .. } => refs,
+            Self::Text { .. } | Self::Hatch { .. } => &mut [],
+        };
+        refs.iter_mut().flatten()
+    }
+
+    /// Its points' references set (a line's or an arc's; empty when none
+    /// refers). A text or a hatch has none.
+    pub fn set_refs(&mut self, given: Vec<Option<ViewPick>>) {
+        if let Self::Line { refs, .. } | Self::Arc { refs, .. } = self {
+            *refs = refs_of(given);
+        }
+    }
+
+    /// The points its references stand for, in its coordinates: a line's
+    /// two ends, an arc's centre, start point and end point; none for a
+    /// text or a hatch.
+    pub fn points(&self) -> Vec<P2> {
+        match self {
+            Self::Line { from, to, .. } => vec![*from, *to],
+            Self::Arc {
+                center,
+                radius,
+                start,
+                end,
+                ..
+            } => {
+                let on = |a: f64| [center[0] + radius * a.cos(), center[1] + radius * a.sin()];
+                vec![*center, on(*start), on(*end)]
+            }
+            Self::Text { .. } | Self::Hatch { .. } => Vec::new(),
+        }
+    }
+
+    /// A line or an arc through these points (as [`SketchItem::points`]
+    /// gives them), its id, pen and references kept: an arc about the
+    /// first, through the second, counter-clockwise to the direction of
+    /// the third (a whole circle when the third lies the way the second
+    /// does, or when it was one). None for a text or a hatch, or too few
+    /// points.
+    pub fn through(&self, points: &[P2]) -> Option<SketchItem> {
+        let mut out = self.clone();
+        match &mut out {
+            Self::Line { from, to, .. } => {
+                let [a, b] = points else { return None };
+                *from = *a;
+                *to = *b;
+            }
+            Self::Arc {
+                center,
+                radius,
+                start,
+                end,
+                ..
+            } => {
+                let [c, s, e] = points else { return None };
+                let whole = *end - *start >= TAU - 1e-9;
+                let (r, from, to) = arc_through(*c, *s, *e);
+                *center = *c;
+                *radius = r;
+                *start = from;
+                *end = if whole { from + TAU } else { to };
+            }
+            Self::Text { .. } | Self::Hatch { .. } => return None,
+        }
+        Some(out)
     }
 
     /// Its words in the `drawing` query: a text's lines on one line, else
@@ -1808,7 +2157,25 @@ impl SketchItem {
                     height.and_then(|h| check_height(h).err())
                 }
             }
+            Self::Hatch { at, spacing, .. } => {
+                if !point(at) {
+                    Some("its place is not a point".to_owned())
+                } else if !(spacing.is_finite()
+                    && (HATCH_SPACING_MIN..=HATCH_SPACING_MAX).contains(spacing))
+                {
+                    Some(format!(
+                        "a hatch spacing is from {HATCH_SPACING_MIN} to {HATCH_SPACING_MAX} mm"
+                    ))
+                } else {
+                    None
+                }
+            }
         };
+        let refs = self.refs();
+        let why = why.or_else(|| {
+            (!refs.is_empty() && refs.len() != self.points().len())
+                .then(|| "each of its points has one reference or none".to_owned())
+        });
         match why {
             Some(why) => Err(format!("{at}: {why}")),
             None if self.id() == 0 => Err("annotation ids start from 1".to_owned()),
@@ -1838,7 +2205,20 @@ impl SketchItem {
                 *start = (*start + turn).rem_euclid(TAU);
                 *end = *start + sweep;
             }
-            Self::Text { at, .. } => *at = f(*at),
+            Self::Text { at, .. } | Self::Hatch { at, .. } => *at = f(*at),
         }
     }
+}
+
+/// An arc about `center` through `start`, counter-clockwise to the
+/// direction of `end` (a whole circle when `end` lies the way `start`
+/// does): its radius and its start and end angles (radians).
+pub fn arc_through(center: P2, start: P2, end: P2) -> (f64, f64, f64) {
+    let radius = (start[0] - center[0]).hypot(start[1] - center[1]);
+    let from = (start[1] - center[1]).atan2(start[0] - center[0]);
+    let mut to = (end[1] - center[1]).atan2(end[0] - center[0]);
+    while to <= from + 1e-12 {
+        to += TAU;
+    }
+    (radius, from, to)
 }

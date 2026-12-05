@@ -1,0 +1,188 @@
+# SPDX-License-Identifier: MIT
+# Reference Geometry and Reference Edges through the real UI (mitcad#3444,
+# follow-up of mitcad#3200), on reference-geometry.json: two touching
+# 10 x 10 x 5 blocks in the components A (O1) and C (O2), C's length the
+# parameter lc, the root active.
+#   1. Reference Edges (Surface tab): an edge of each block, end to end,
+#      picked where the occurrences place them, nothing activated; OK adds
+#      ReferenceEdges1 (F3), linked, a curve of the design.
+#   2. Reference Geometry: the two tops; the preview builds and OK adds
+#      ReferenceFaces1 (F4), linked: one surface body of two faces with
+#      their own 8 edges (not sewn), 200 mm2, named BC_PORT. (Edges first:
+#      the surface body would lie on the edges to pick.)
+#   3. The timeline's menu of ReferenceFaces1 offers Detach from Source
+#      (and not Link to Source): one undo step; C made 15 long, the body
+#      keeps its 200 mm2. Then it offers Link to Source (and not Detach):
+#      linked, 250 mm2. Undo and redo restore the link change.
+#   4. The same entries on ReferenceEdges1.
+#   5. Detached again, ReferenceFaces1's edit panel (a double-click on its
+#      cell) has its picks; OK links it to them, C 20 long: 300 mm2.
+#   6. Both detached and C's block deleted: Link to Source of
+#      ReferenceFaces1 is refused, the message band saying what to select
+#      again; it stays detached with its shape.
+# Run by tools/ui-reference-geometry-test.sh (Linux, Floating and Docked)
+# and tools/ui-windows-reference-geometry-test.ps1 (Windows, both).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-model-bodies 2 1000
+capture-undo-depth start
+
+# 1. Reference Edges: an edge of each block, one chain.
+mark
+command surface.reference_edges
+wait-log '^Panel Reference Edges input edges at ' 20
+wait-log '^Reference Edges Edges: nothing$' 20
+wait-log '^Pick places:' 20
+click-pick 'occurrence edge F1[.]b0/E[{]F1:side0[|]F1:top[}] in O1 at '
+wait-log '^Reference Edges Edges: 1 edge [[]edge E[{]F1:side0[|]F1:top[}] of F1[.]b0 in O1[]]$' 20
+click-pick 'occurrence edge F2[.]b0/E[{]F2:side0[|]F2:top[}] in O2 at '
+wait-log '^Reference Edges Edges: 2 edges [[]edge E[{]F1:side0[|]F1:top[}] of F1[.]b0 in O1; edge E[{]F2:side0[|]F2:top[}] of F2[.]b0 in O2[]]$' 20
+wait-log '^Preview Reference Edges: ok' 30
+wait-idle 30
+expect-no-log '^Activated '
+expect-no-log '^Preview Reference Edges: (failed|not built)'
+mark
+button '^OK$'
+wait-log '^Added Reference Edges' 30
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceEdges1.uid' '^F3$'
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceEdges1.source_link' '^linked$'
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceEdges1.status' '^ok$'
+expect-model-text '{"query":"feature_curves"}' 'uid=F3.uid' '^F3$'
+
+# 2. Reference Geometry: the two tops of the two components.
+mark
+command surface.reference_faces
+wait-log '^Panel Reference Geometry input geometry at ' 20
+wait-log '^Reference Geometry Geometry: nothing$' 20
+wait-log '^Pick places:' 20
+click-pick 'occurrence face F1[.]b0/F1:top in O1 at '
+wait-log '^Reference Geometry Geometry: 1 face [[]face F1:top of F1[.]b0 in O1[]]$' 20
+click-pick 'occurrence face F2[.]b0/F2:top in O2 at '
+wait-log '^Reference Geometry Geometry: 2 faces [[]face F1:top of F1[.]b0 in O1; face F2:top of F2[.]b0 in O2[]]$' 20
+wait-log '^Preview Reference Geometry: ok' 30
+wait-idle 30
+expect-no-log '^Activated '
+expect-no-log '^Preview Reference Geometry: (failed|not built)'
+mark
+button '^OK$'
+wait-log '^Added Reference Geometry' 30
+wait-idle 30
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.uid' '^F4$'
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.source_link' '^linked$'
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.status' '^ok$'
+model-command '{"cmd":"rename_body","uid":"F4.b0","name":"BC_PORT"}'
+wait-idle
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.kind' '^sheet$'
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.faces' '^2$'
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.edges' '^8$'
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.area' '^(200|199[.]9999[0-9]*|200[.]0000[0-9]*)$'
+
+# 3. The timeline's Detach from Source and Link to Source of ReferenceFaces1.
+capture-undo-depth linked
+mark
+context-menu-logged '^Timeline ReferenceFaces1 at ' 'Detach from Source'
+wait-log '^Detach from Source of ReferenceFaces1: done$' 20
+expect-log '^Context menu: (?!.*Link to Source).*Detach from Source'
+wait-idle
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.source_link' '^detached$'
+expect-undo-depth ${linked} 1
+model-command '{"cmd":"set_parameter","name":"lc","value":15}'
+wait-idle
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.status' '^ok$'
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.area' '^(200|199[.]9999[0-9]*|200[.]0000[0-9]*)$'
+capture-undo-depth detached
+mark
+context-menu-logged '^Timeline ReferenceFaces1 at ' 'Link to Source'
+wait-log '^Link to Source of ReferenceFaces1: done$' 20
+expect-log '^Context menu: (?!.*Detach from Source).*Link to Source'
+wait-idle
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.source_link' '^linked$'
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.area' '^(250|249[.]9999[0-9]*|250[.]0000[0-9]*)$'
+expect-undo-depth ${detached} 1
+mark
+command edit.undo
+wait-log '^Undo: Link ReferenceFaces1$' 20
+wait-idle
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.source_link' '^detached$'
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.area' '^(200|199[.]9999[0-9]*|200[.]0000[0-9]*)$'
+mark
+command edit.redo
+wait-log '^Redo: Link ReferenceFaces1$' 20
+wait-idle
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.source_link' '^linked$'
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.area' '^(250|249[.]9999[0-9]*|250[.]0000[0-9]*)$'
+
+# 4. The same entries on ReferenceEdges1.
+mark
+context-menu-logged '^Timeline ReferenceEdges1 at ' 'Detach from Source'
+wait-log '^Detach from Source of ReferenceEdges1: done$' 20
+wait-idle
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceEdges1.source_link' '^detached$'
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceEdges1.status' '^ok$'
+mark
+context-menu-logged '^Timeline ReferenceEdges1 at ' 'Link to Source'
+wait-log '^Link to Source of ReferenceEdges1: done$' 20
+wait-idle
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceEdges1.source_link' '^linked$'
+mark
+command edit.undo
+wait-log '^Undo: Link ReferenceEdges1$' 20
+wait-idle
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceEdges1.source_link' '^detached$'
+mark
+command edit.redo
+wait-log '^Redo: Link ReferenceEdges1$' 20
+wait-idle
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceEdges1.source_link' '^linked$'
+
+# 5. The edit panel of a detached reference: OK links it to its picks.
+mark
+context-menu-logged '^Timeline ReferenceFaces1 at ' 'Detach from Source'
+wait-log '^Detach from Source of ReferenceFaces1: done$' 20
+wait-idle
+model-command '{"cmd":"set_parameter","name":"lc","value":20}'
+wait-idle
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.area' '^(250|249[.]9999[0-9]*|250[.]0000[0-9]*)$'
+mark
+dblclick-logged '^Timeline ReferenceFaces1 at '
+wait-log '^Editing F4 with Reference Geometry$' 20
+wait-log '^Reference Geometry Geometry: 2 faces [[]face F1:top of F1[.]b0 in O1; face F2:top of F2[.]b0 in O2[]]$' 20
+wait-log '^Preview Reference Geometry: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F4$' 30
+wait-idle 30
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.source_link' '^linked$'
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.area' '^(300|299[.]9999[0-9]*|300[.]0000[0-9]*)$'
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.edges' '^8$'
+
+# 6. A detached reference's source deleted: Link to Source refused in words.
+mark
+context-menu-logged '^Timeline ReferenceFaces1 at ' 'Detach from Source'
+wait-log '^Detach from Source of ReferenceFaces1: done$' 20
+wait-idle
+mark
+context-menu-logged '^Timeline ReferenceEdges1 at ' 'Detach from Source'
+wait-log '^Detach from Source of ReferenceEdges1: done$' 20
+wait-idle
+model-command '{"cmd":"delete_feature","uid":"F2"}'
+wait-idle
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.status' '^ok$'
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceEdges1.status' '^ok$'
+capture-undo-depth deleted
+mark
+context-menu-logged '^Timeline ReferenceFaces1 at ' 'Link to Source'
+wait-log '^Link to Source of ReferenceFaces1 refused: ' 20
+wait-log '^Message band: warning .*cannot be linked to its sources: .*select its geometry again' 20
+wait-idle
+expect-undo-depth ${deleted} 0
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.source_link' '^detached$'
+expect-model-text '{"query":"timeline"}' 'features.name=ReferenceFaces1.status' '^ok$'
+expect-model-text '{"query":"bodies","properties":true}' 'name=BC_PORT.area' '^(300|299[.]9999[0-9]*|300[.]0000[0-9]*)$'
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

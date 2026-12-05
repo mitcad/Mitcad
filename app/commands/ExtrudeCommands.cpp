@@ -84,6 +84,44 @@ bool designHasSheets(const CommandContext& context) {
   }
 }
 
+// The Sheet Walls row of a cut in a design with sheet metal (mitcad#3088;
+// Revolve's since mitcad#3377): its walls square to the sheet's faces, or
+// the cutter's own.
+InputDef sheetWallsInput() {
+  return choiceInput(QStringLiteral("sheet_walls"), QObject::tr("Sheet Walls"), kSheetWalls, QStringLiteral("square"))
+      .withTooltip(QObject::tr("Walls square to the sheet's faces, keeping its Flat Pattern, "
+                               "or the cutter's own walls"))
+      .withChoiceOffered([](const CommandState& state, const QString& walls) {
+        return walls != kSheetWallsBends || state.checked(QStringLiteral("sheet_walls_saved_before"));
+      })
+      .withVisible([](const CommandState& state) {
+        return state.choice(QStringLiteral("operation")) == QStringLiteral("cut") &&
+               state.checked(QStringLiteral("design_has_sheets"));
+      });
+}
+
+// The walls a cut leaves in sheet metal into its definition (mitcad#3088);
+// a cut saved before the choice keeps leaving the field out until another
+// is chosen.
+void addSheetWalls(QJsonObject& def, const CommandState& state, bool cutting) {
+  const QString walls = state.choice(QStringLiteral("sheet_walls"));
+  if (cutting && state.checked(QStringLiteral("design_has_sheets")) && walls != kSheetWallsBends) {
+    def.insert(QStringLiteral("sheet_walls"), walls);
+  }
+}
+
+// The walls the cut chose in sheet metal (mitcad#3088): its stored choice;
+// a cut saved before it, as it was, square in the bends only.
+void loadSheetWalls(const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+  const bool stored = feature.contains(QStringLiteral("sheet_walls"));
+  state.setChecked(QStringLiteral("design_has_sheets"), designHasSheets(context) || stored);
+  const bool savedBefore = !stored && str(feature, "operation") == QStringLiteral("cut");
+  state.setChecked(QStringLiteral("sheet_walls_saved_before"), savedBefore);
+  state.setChoice(QStringLiteral("sheet_walls"), stored        ? str(feature, "sheet_walls")
+                                                 : savedBefore ? kSheetWallsBends
+                                                               : QStringLiteral("square"));
+}
+
 // --- Profile offsets (mitcad#3211): a solid Extrude's or Revolve's sketch
 // profiles offset in their plane before the solid is built, the model's
 // `profile_offset`; the sketch keeps its curves.
@@ -715,17 +753,7 @@ CommandDef extrudeCommand(const CommandContext& context) {
   }));
   // A cut in a design with sheet metal (mitcad#3088): its walls square to
   // the sheet's faces, or the cutter's own.
-  def.inputs.append(choiceInput(QStringLiteral("sheet_walls"), QObject::tr("Sheet Walls"), kSheetWalls,
-                                QStringLiteral("square"))
-                        .withTooltip(QObject::tr("Walls square to the sheet's faces, keeping its Flat Pattern, "
-                                                 "or the cutter's own walls"))
-                        .withChoiceOffered([](const CommandState& state, const QString& walls) {
-                          return walls != kSheetWallsBends || state.checked(QStringLiteral("sheet_walls_saved_before"));
-                        })
-                        .withVisible([](const CommandState& state) {
-                          return state.choice(QStringLiteral("operation")) == QStringLiteral("cut") &&
-                                 state.checked(QStringLiteral("design_has_sheets"));
-                        }));
+  def.inputs.append(sheetWallsInput());
   // A face selected before the command goes to Profiles when it is planar
   // and not a mesh body's (a cylinder or cone to Wrap Onto). Any other
   // stays the profile all the same, so that the panel says why it is
@@ -1073,27 +1101,14 @@ CommandDef extrudeCommand(const CommandContext& context) {
       }
       result.def.insert(QStringLiteral("cut_scope"), scope);
     }
-    // The walls a cut leaves in sheet metal (mitcad#3088); a cut saved
-    // before the choice keeps leaving the field out until another is
-    // chosen.
-    const QString walls = state.choice(QStringLiteral("sheet_walls"));
-    if (cutting && state.checked(QStringLiteral("design_has_sheets")) && walls != kSheetWallsBends) {
-      result.def.insert(QStringLiteral("sheet_walls"), walls);
-    }
+    // The walls a cut leaves in sheet metal (mitcad#3088).
+    addSheetWalls(result.def, state, cutting);
     return result;
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
-    // The walls the cut chose in sheet metal (mitcad#3088): its stored
-    // choice; a cut saved before it, as it was, square in the bends only.
-    state.setChecked(QStringLiteral("design_has_sheets"),
-                     designHasSheets(context) || feature.contains(QStringLiteral("sheet_walls")));
-    const bool stored = feature.contains(QStringLiteral("sheet_walls"));
-    const bool savedBefore = !stored && str(feature, "operation") == QStringLiteral("cut");
-    state.setChecked(QStringLiteral("sheet_walls_saved_before"), savedBefore);
-    state.setChoice(QStringLiteral("sheet_walls"), stored        ? str(feature, "sheet_walls")
-                                                   : savedBefore ? kSheetWallsBends
-                                                                 : QStringLiteral("square"));
+    // The walls the cut chose in sheet metal (mitcad#3088).
+    loadSheetWalls(feature, state, context);
     state.setItems(QStringLiteral("profiles"), profilesOf(feature.value(QStringLiteral("profiles")).toArray()));
     // A body face as the profile (mitcad#535).
     const SelectionItem face = itemOf(feature.value(QStringLiteral("profile_face")), context);
@@ -1364,23 +1379,39 @@ CommandDef revolveCommand(const CommandContext& context) {
       // since mitcad#535).
       // A whole sketch picked on its Browser row or timeline cell is its
       // outline set's unused regions (mitcad#2194, ProfilePicks).
+      // Sketch curves alone too, of one sketch or several, that close: a
+      // profile of curves (mitcad#3447, `profile_curves`); a curve clicked
+      // leaves out the profiles held and a profile the curves
+      // (keepCurvesOrProfiles).
       selectionInput(QStringLiteral("profiles"), QObject::tr("Profiles"),
-                     SelectKind::Profile | SelectKind::Face | SelectKind::Sketch, 1, 0)
-          .withTooltip(QObject::tr("Profiles of one sketch, or one planar face"))
+                     SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face | SelectKind::Sketch, 1, 0)
+          .withTooltip(QObject::tr("Profiles of one sketch, or one planar face, or sketch curves that close, of "
+                                   "one sketch or several"))
           .withAccepts([](const SelectionItem& item) { return item.kind != SelectKind::Face || isPlanar(item); })
           .withoutMeshes()
-          .withOnPick([](const SelectionItem&, CommandState& state,
-                         const CommandContext& model) { expandWholeSketches(state, model); },
-                      false)
+          // A region under the cursor before a curve across it.
+          .withCurvesBehindProfiles()
+          .withOnPick(
+              [](const SelectionItem& picked, CommandState& state, const CommandContext& model) {
+                expandWholeSketches(state, model);
+                keepCurvesOrProfiles(state, picked, QStringLiteral("Revolve"));
+              },
+              false)
           .withMissingText(crossingNote)
-          // A face alone, or profiles (mitcad#868, ProfilePicks).
+          // A face alone, or profiles or curves (mitcad#868, ProfilePicks);
+          // a 3D sketch's curves in its sketch plane (mitcad#1550).
           .withPickRule([](const CommandState&) -> SelectFilter {
-                          return SelectKind::Profile | SelectKind::Face | SelectKind::Sketch;
+                          return SelectKind::Profile | SelectKind::SketchCurve | SelectKind::Face |
+                                 SelectKind::Sketch;
                         },
-                        [](const SelectionItem& item, const CommandState& state) {
-                          return profilesTake(item, state.items(QStringLiteral("profiles")));
+                        [&context](const SelectionItem& item, const CommandState& state) {
+                          return profilesTake(item, state.items(QStringLiteral("profiles"))) &&
+                                 planeCurveTakes(item, context);
                         })
-          .withRefusedHint([](const SelectionItem& item, const CommandState& state) {
+          .withRefusedHint([&context](const SelectionItem& item, const CommandState& state) {
+            if (const QString why = planeCurveRefusal(item, context); !why.isEmpty()) {
+              return why;
+            }
             return profilesRefused(item, state.items(QStringLiteral("profiles")), isPlanar(item),
                                    ProfilesCommand::Revolve);
           }),
@@ -1413,8 +1444,11 @@ CommandDef revolveCommand(const CommandContext& context) {
   def.inputs.append(checkInput(QStringLiteral("project_axis"), QObject::tr("Project Axis"), false)
                         .withTooltip(QObject::tr("Revolve about the axis projected into the sketch plane")));
   // The profiles offset in their plane (mitcad#3211), as Extrude's; not a
-  // face's.
-  def.inputs += profileOffsetInputs([](const CommandState& s) { return !hasProfileFace(s); });
+  // face's, nor a profile of curves' (mitcad#3447), which the model does
+  // not offset.
+  def.inputs += profileOffsetInputs([](const CommandState& s) {
+    return !hasProfileFace(s) && !sketchCurvesAlone(s.items(QStringLiteral("profiles")));
+  });
   // A Cut across components (mitcad#2160), as Extrude's (mitcad#200,
   // mitcad#2131): Cut picked starts an automatic scope in the revolution's
   // component, which the Affected components list edits; it may machine an
@@ -1456,10 +1490,16 @@ CommandDef revolveCommand(const CommandContext& context) {
            !state.object(QStringLiteral("cut_scope")).isEmpty() &&
            !state.checked(QStringLiteral("cut_scope_legacy")) && !hasProfileFace(state);
   }));
+  // A Cut in a design with sheet metal (mitcad#3377), as Extrude's
+  // (mitcad#3088): its walls square to the sheet's faces, or its own.
+  def.inputs.append(sheetWallsInput());
   // The newest sketch's outline set, as Extrude's (mitcad#2194).
   def.note = crossingNote;
   def.init = [](CommandState& state, const CommandContext& model) {
     newestOutline(state, model);
+    // The Sheet Walls row shows for a Cut where there is sheet metal
+    // (mitcad#3377).
+    state.setChecked(QStringLiteral("design_has_sheets"), designHasSheets(model));
     // What the view hides now (mitcad#475), for a Cut chosen later; an
     // edited revolution keeps its stored scope.
     initializeCutScope(state, model);
@@ -1468,13 +1508,41 @@ CommandDef revolveCommand(const CommandContext& context) {
     return cutTargetsReported(report, state, state.choice(QStringLiteral("operation")) == QStringLiteral("cut"),
                               QStringLiteral("Revolve"));
   };
-  def.enabled = [&context] { return hasProfiles(context) || hasBodies(context); };
+  // Sketch curves selected before Revolve go where they went before
+  // Profiles took curves (mitcad#3447): a line to an empty Axis, the rest
+  // left out. A profile of curves is clicked in Profiles.
+  def.preselected = [](const Selection&, CommandState& state, const CommandContext&) {
+    Selection& profiles = state.items(QStringLiteral("profiles"));
+    Selection& axis = state.items(QStringLiteral("axis"));
+    for (qsizetype i = profiles.size() - 1; i >= 0; --i) {
+      if (profiles.at(i).kind != SelectKind::SketchCurve) {
+        continue;
+      }
+      const SelectionItem curve = profiles.takeAt(i);
+      if (axis.isEmpty() && isLine(curve)) {
+        axis = {curve};
+        qDebug().noquote() << QStringLiteral("Revolve: %1 selected before, taken as the axis")
+                                  .arg(curve.logDescription());
+      }
+    }
+  };
+  // Sketches of curves alone too: a profile of curves of several sketches
+  // (mitcad#3447).
+  def.enabled = [&context] { return hasProfiles(context) || hasSketches(context, true) || hasBodies(context); };
 
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     const Selection& profiles = state.items(QStringLiteral("profiles"));
     // A planar face of a body as the profile (mitcad#543), alone.
     const SelectionItem* face = profileFace(profiles);
+    // Sketch curves alone, of one sketch or several (mitcad#3447): a
+    // profile of curves, which the model joins and cuts at their joins.
+    const bool ofCurves = face == nullptr && sketchCurvesAlone(profiles);
+    if (face == nullptr && !ofCurves &&
+        std::any_of(profiles.begin(), profiles.end(),
+                    [](const SelectionItem& item) { return item.kind == SelectKind::SketchCurve; })) {
+      return Built::failure(QObject::tr("Select profiles or sketch curves, not both."), QStringLiteral("profiles"));
+    }
     if (face != nullptr) {
       if (profiles.size() > 1) {
         return Built::failure(QObject::tr("Select one planar face, or profiles of one sketch, not both."),
@@ -1497,7 +1565,7 @@ CommandDef revolveCommand(const CommandContext& context) {
         return Built::failure(QObject::tr("A revolution of a face does not project its axis."),
                               QStringLiteral("project_axis"));
       }
-    } else if (oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
+    } else if (!ofCurves && oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
       return result;
     }
     if (state.items(QStringLiteral("axis")).isEmpty()) {
@@ -1542,6 +1610,9 @@ CommandDef revolveCommand(const CommandContext& context) {
     }
     if (face != nullptr) {
       result.def.insert(QStringLiteral("profile_face"), face->reference());
+    } else if (ofCurves) {
+      // Each sketch's curves as picked, unchained (mitcad#3447).
+      result.def.insert(QStringLiteral("profile_curves"), profileCurvesOf(profiles, false));
     } else {
       result.def.insert(QStringLiteral("profiles"), refsOf(profiles));
     }
@@ -1549,8 +1620,8 @@ CommandDef revolveCommand(const CommandContext& context) {
       result.def.insert(QStringLiteral("project_axis"), true);
     }
     // The profiles offset in their plane (mitcad#3211); the model refuses
-    // one that carries a profile across the axis.
-    if (face == nullptr) {
+    // one that carries a profile across the axis. Not a profile of curves'.
+    if (face == nullptr && !ofCurves) {
       if (auto refused = addProfileOffset(result.def, state)) {
         return *refused;
       }
@@ -1574,10 +1645,14 @@ CommandDef revolveCommand(const CommandContext& context) {
       }
       result.def.insert(QStringLiteral("cut_scope"), scope);
     }
+    // The walls a Cut leaves in sheet metal (mitcad#3377).
+    addSheetWalls(result.def, state, cutting);
     return result;
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
+    // The walls the Cut chose in sheet metal (mitcad#3377).
+    loadSheetWalls(feature, state, context);
     state.setItems(QStringLiteral("profiles"), profilesOf(feature.value(QStringLiteral("profiles")).toArray()));
     const SelectionItem axis = itemOf(feature.value(QStringLiteral("axis")), context);
     if (axis.isValid()) {
@@ -1619,6 +1694,10 @@ CommandDef revolveCommand(const CommandContext& context) {
     if (face.isValid()) {
       state.setItems(QStringLiteral("profiles"), {face});
     }
+    // A profile of curves (mitcad#3447).
+    if (const auto curves = profileCurvesItems(feature.value(QStringLiteral("profile_curves")), context)) {
+      state.setItems(QStringLiteral("profiles"), *curves);
+    }
   };
 
   // The profile face `load` took after the edited revolution (where it is
@@ -1650,6 +1729,15 @@ CommandDef revolveCommand(const CommandContext& context) {
     if (!face.isUndefined() && !face.isNull() && !isShowable(face, context)) {
       return false;
     }
+    // A profile of curves (mitcad#3447): its curves as picked, unchained
+    // and without portions to keep, which only the model's commands set.
+    if (feature.contains(QStringLiteral("profile_curves"))) {
+      bool chained = false;
+      const auto curves = profileCurvesItems(feature.value(QStringLiteral("profile_curves")), context, &chained);
+      if (!curves || chained) {
+        return false;
+      }
+    }
     return isShowable(feature.value(QStringLiteral("axis")), context);
   };
 
@@ -1661,8 +1749,12 @@ CommandDef revolveCommand(const CommandContext& context) {
     } else if (type == kToObject) {
       extent = QStringLiteral("to object");
     }
-    const QString ofFace = hasProfileFace(state) ? QStringLiteral(", of a face") : QString();
-    const QString offset = hasProfileFace(state) ? QString() : profileOffsetText(state);
+    // A profile of curves (mitcad#3447) says so.
+    const bool ofCurves = sketchCurvesAlone(state.items(QStringLiteral("profiles")));
+    const QString ofFace = hasProfileFace(state) ? QStringLiteral(", of a face")
+                           : ofCurves            ? QStringLiteral(", of sketch curves")
+                                                 : QString();
+    const QString offset = hasProfileFace(state) || ofCurves ? QString() : profileOffsetText(state);
     return QStringLiteral("Added revolve (%1), %2%3%4")
         .arg(label(kOperations, state.choice(QStringLiteral("operation"))), extent, ofFace, offset);
   };

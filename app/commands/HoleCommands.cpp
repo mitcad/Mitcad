@@ -1408,6 +1408,29 @@ void keepAssemblies(CommandState& state, const CommandContext& model) {
   }
 }
 
+// The walls a hole leaves in sheet metal where it is not square to it
+// (mitcad#3377, the model's `sheet_walls`, as an Extrude cut's,
+// mitcad#3088): square to the sheet's faces (a new hole's default), the
+// hole's own, or, for a hole saved before the choice, square in the bends
+// only (the field left out), offered only there. The labels are in
+// ExtrudeCommands.cpp's catalogue.
+const QString kHoleSheetWalls = QStringLiteral("sheet_walls");
+const QString kHoleWallsBends = QStringLiteral("bends");
+const QString kHoleWallsSavedBefore = QStringLiteral("sheet_walls_saved_before");
+const QString kHoleHasSheets = QStringLiteral("design_has_sheets");
+const Choices kHoleWalls = {{QStringLiteral("square"), QStringLiteral("Square to Sheet")},
+                            {QStringLiteral("cutter"), QStringLiteral("Cutter's Walls")},
+                            {kHoleWallsBends, QStringLiteral("Square in Bends Only")}};
+
+// Whether the design has sheet metal bodies, for the Sheet Walls row.
+bool holeDesignHasSheets(const CommandContext& model) {
+  try {
+    return !model.queryArray(QStringLiteral("sheet_bodies")).isEmpty();
+  } catch (const std::exception&) {
+    return false;
+  }
+}
+
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -1633,6 +1656,16 @@ CommandDef holeCommand(const CommandContext& context) {
   // Across the components of an assembly (mitcad#2160): the Affected
   // components list in place of Objects to Cut.
   def.inputs.append(cutTargetsInput(holeScoped));
+  // In a design with sheet metal (mitcad#3377): the walls of a hole across
+  // a bend or through an inclined face square to the sheet's faces, or the
+  // hole's own.
+  def.inputs.append(
+      choiceInput(kHoleSheetWalls, QObject::tr("Sheet Walls"), kHoleWalls, QStringLiteral("square"))
+          .withTooltip(QObject::tr("Across a bend or a leaning face: walls square to the sheet, or the hole's own"))
+          .withChoiceOffered([](const CommandState& state, const QString& walls) {
+            return walls != kHoleWallsBends || state.checked(kHoleWallsSavedBefore);
+          })
+          .withVisible([](const CommandState& state) { return state.checked(kHoleHasSheets); }));
   def.enabled = [&context] { return hasBodies(context); };
 
   def.init = [place](CommandState& state, const CommandContext& model) {
@@ -1641,6 +1674,8 @@ CommandDef holeCommand(const CommandContext& context) {
     // (mitcad#475); it cuts with it in an assembly (holeScoped).
     initializeCutScope(state, model);
     keepAssemblies(state, model);
+    // The Sheet Walls row shows where there is sheet metal (mitcad#3377).
+    state.setChecked(kHoleHasSheets, holeDesignHasSheets(model));
   };
   def.previewReported = [](QJsonObject& report, CommandState& state) {
     return cutTargetsReported(report, state, holeScoped(state), QStringLiteral("Hole"));
@@ -1808,6 +1843,13 @@ CommandDef holeCommand(const CommandContext& context) {
     } else if (!objects.isEmpty()) {
       result.def.insert(QStringLiteral("participants"), bodyUids(objects));
     }
+    // The walls the hole leaves in sheet metal (mitcad#3377); a hole saved
+    // before the choice keeps leaving the field out until another is
+    // chosen.
+    const QString walls = state.choice(kHoleSheetWalls);
+    if (state.checked(kHoleHasSheets) && !walls.isEmpty() && walls != kHoleWallsBends) {
+      result.def.insert(kHoleSheetWalls, walls);
+    }
     return result;
   };
 
@@ -1946,6 +1988,12 @@ CommandDef holeCommand(const CommandContext& context) {
     loadCutScope(feature, state, context, true);
     state.setChecked(kScopeStored, !state.object(QStringLiteral("cut_scope")).isEmpty());
     keepAssemblies(state, context);
+    // The walls the hole chose in sheet metal (mitcad#3377): its stored
+    // choice; a hole saved before it, as it was, square in the bends only.
+    const bool stored = feature.contains(kHoleSheetWalls);
+    state.setChecked(kHoleHasSheets, holeDesignHasSheets(context) || stored);
+    state.setChecked(kHoleWallsSavedBefore, !stored);
+    state.setChoice(kHoleSheetWalls, stored ? str(feature, "sheet_walls") : kHoleWallsBends);
   };
 
   // Holes at sketch coordinates have no inputs (a left-handed thread has

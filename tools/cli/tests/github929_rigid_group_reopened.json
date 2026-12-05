@@ -1,0 +1,23 @@
+[
+  {"comment": "GitHub #929's rebuilt case (mitcad#2946, mitcad#3272) as github929_rigid_group.json saved it, opened again (--open): Rail3, before LateGroup in the timeline, driven to 15 moves Slide3:1 and LateGroup brings Slide7:1 along; EarlyGroup, made before the rails, still takes Slide2:1 along when Rail1 is driven; the others stay."},
+  {"cmd": "drive_joint", "joint": "Rail3", "values": {"tx": 15}},
+  {"expect": {"feature": "LateGroup", "status": "ok"}},
+  {"expect": {"query": {"query": "components"}, "result": {"occurrences": [
+    {"name": "Frame:1"}, {"name": "Slide1:1"}, {"name": "Slide2:1"},
+    {"name": "Slide3:1", "transform": [[1, 0, 0, 15], [0, 1, 0, 300], [0, 0, 1, 5]]},
+    {"name": "Slide4:1", "transform": [[1, 0, 0, 0], [0, 1, 0, 400], [0, 0, 1, 5]]},
+    {"name": "Slide5:1"}, {"name": "Slide6:1"},
+    {"name": "Slide7:1", "transform": [[1, 0, 0, 15], [0, 1, 0, 700], [0, 0, 1, 5]]}]}}},
+
+  {"cmd": "drive_joint", "joint": "Rail1", "values": {"tx": 20}},
+  {"expect": {"feature": "EarlyGroup", "status": "ok"}},
+  {"expect": {"feature": "LateGroup", "status": "ok"}},
+  {"expect": {"query": {"query": "components"}, "result": {"occurrences": [
+    {"name": "Frame:1"},
+    {"name": "Slide1:1", "transform": [[1, 0, 0, 20], [0, 1, 0, 100], [0, 0, 1, 5]]},
+    {"name": "Slide2:1", "transform": [[1, 0, 0, 20], [0, 1, 0, 200], [0, 0, 1, 5]]},
+    {"name": "Slide3:1", "transform": [[1, 0, 0, 15], [0, 1, 0, 300], [0, 0, 1, 5]]},
+    {"name": "Slide4:1", "transform": [[1, 0, 0, 0], [0, 1, 0, 400], [0, 0, 1, 5]]},
+    {"name": "Slide5:1"}, {"name": "Slide6:1"},
+    {"name": "Slide7:1", "transform": [[1, 0, 0, 15], [0, 1, 0, 700], [0, 0, 1, 5]]}]}}}
+]

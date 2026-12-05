@@ -57,3 +57,12 @@ mod annotation_color_tests;
 // The design's decimals of masses, areas and volumes in Physical
 // Properties and title blocks (mitcad#3189).
 mod physical_decimals_tests;
+// A component's drawing names what its shown bodies are made of after a
+// Material pick on the component (mitcad#3365).
+mod component_material_3365_tests;
+// Lines and arcs in a view that follow their snaps, and hatches of a
+// view's closed areas (mitcad#3323).
+mod view_sketch_follow_tests;
+// A center mark's and a centerline's ends and pattern set by hand, and the
+// drawing's settings for them (mitcad#3466).
+mod center_reach_tests;

@@ -294,8 +294,9 @@ QString inputProblem(const Xyz& start, const Xyz& end, const SegmentInput& input
 // not satisfy them within 1e-6 mm), naming both; empty when it does not.
 QString snapConflict(const Xyz& start, const SnapTarget& snap, const SegmentInput& input,
                      std::optional<Axis3> keepAxis, const Frame3& frame = sketchFrame());
-// The model's numbers as the fields show them: "40.00".
-QString formatLength(double millimetres, double unitMillimetres);
+// The model's numbers as the fields show them, in the unit of
+// `unitMillimetres` mm with its `decimals` places (mitcad#3401): "40.0000".
+QString formatLength(double millimetres, double unitMillimetres, int decimals);
 
 // sketch3d.add_line from `start` to `end` with what was typed: Offsets'
 // typed fields as `offsets` (a field not typed null, a typed zero kept),

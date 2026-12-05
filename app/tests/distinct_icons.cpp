@@ -7,7 +7,8 @@
 // stay apart from one another and from the project symbol at the sizes they
 // are shown: the rows', menus' and Sketch Palette's 16, the timeline's 24
 // and the Floating toolbar's 30 with the thin outline, on both themes. The
-// other collisions the review found have drawings of their own as well.
+// other collisions the review found have drawings of their own as well, and
+// so have the ones it noted for a later look (mitcad#3440).
 #include "UnitTests.hpp"
 #include "framework/Icons.hpp"
 #include "sketch/ProjectionIcons.hpp"
@@ -68,6 +69,24 @@ const Pair kCorrected[] = {
     {"settings", "print-process"},       // Process Note
     {"settings", "assistant-other"},     // Connect AI Assistant…
     {"assistant-chat", "assistant-other"}, // Connect AI Assistant on the Start page
+    // The shared icons the review noted for a later look (mitcad#3440).
+    {"measure", "annotations"},            // Annotations… (beside Measure in the Browser's menu)
+    {"component", "design-policy"},        // Design Policy…
+    {"orientation-cube", "orthographic"},  // Orthographic
+    {"perspective", "orthographic"},       // Orthographic beside Perspective in the Camera menu
+    {"orientation-cube", "reorient-design"}, // Reorient Design…
+    {"parameters", "property-sets"},       // Property Sets…
+    {"properties", "design-properties"},   // Design Properties…
+    {"insert-dxf", "insert-svg"},          // Insert SVG
+    {"import", "insert-svg"},              // Insert SVG in the sketch's step list
+    {"insert-points", "insert-svg"},       // Insert SVG beside Insert Points
+    {"text", "qr-code"},                   // QR Code and Edit QR Code
+    {"remote-open", "open-in-browser"},    // Open in Browser
+    {"web", "web-viewer"},                 // Web Viewer…
+    {"web", "user-guide"},                 // User Guide
+    {"web", "tutorial"},                   // Tutorials…
+    {"open-in-browser", "web-viewer"},     // two web pages in the File menu's Project group
+    {"web-viewer", "user-guide"},
 };
 
 QByteArray iconSource(const QString& name) {

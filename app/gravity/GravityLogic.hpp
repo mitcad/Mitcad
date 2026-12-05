@@ -109,8 +109,8 @@ struct Hanging {
   // pinned.
   QStringList toggled(const QString& node) const;
   // The pins with its first node pinned as `start` says and its last as
-  // `end` says, the nodes between as they are (the panel's Start pinned and
-  // End pinned).
+  // `end` says, the nodes between as they are (the panel's Start Pinned and
+  // End Pinned).
   QStringList pinsWithEnds(bool start, bool end) const;
   // Whether its first and its last node are pinned (false without nodes).
   bool startPinned() const;

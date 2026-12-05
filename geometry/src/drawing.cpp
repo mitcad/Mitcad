@@ -100,11 +100,16 @@ constexpr double kTurn = 2.0 * kPi;
 // "compare" times the other algorithm on the same parts (its lines thrown
 // away), "parts" projects each part alone with the exact algorithm, "edges"
 // prints the exact algorithm's flags on each face's edges (trace_hlr_edges).
+// "phases" (mitcad#3296) also prints a line as each phase ends, so that a
+// projection that does not finish (a crash OCCT's handlers turn into an
+// error jumps back past the view's line) shows the phase it was in: the one
+// after the last line.
 struct TraceMode {
   bool on = false;
   bool compare = false;
   bool parts = false;
   bool edges = false;
+  bool phases = false;
 };
 
 const TraceMode& trace_mode() {
@@ -130,6 +135,7 @@ const TraceMode& trace_mode() {
     m.compare = text.find("compare") != std::string::npos;
     m.parts = text.find("parts") != std::string::npos;
     m.edges = text.find("edges") != std::string::npos;
+    m.phases = text.find("phases") != std::string::npos;
     return m;
   }();
   return mode;
@@ -172,7 +178,12 @@ std::string milliseconds(Clock::duration time) {
 class ViewTrace {
 public:
   explicit ViewTrace(std::string what)
-      : m_on(trace_mode().on), m_what(std::move(what)), m_start(Clock::now()), m_last(m_start) {}
+      : m_on(trace_mode().on), m_what(std::move(what)), m_start(Clock::now()), m_last(m_start) {
+    if (m_on && trace_mode().phases) {
+      std::fprintf(stderr, "drawing-trace: %s started\n", m_what.c_str());
+      std::fflush(stderr);
+    }
+  }
   ~ViewTrace() {
     try {
       finish();
@@ -190,11 +201,20 @@ public:
     }
     const Clock::time_point now = Clock::now();
     m_line += std::string(" ") + phase + "=" + milliseconds(now - m_last);
+    if (trace_mode().phases) {
+      std::fprintf(stderr, "drawing-trace: %s phase %s=%s ms%s\n", m_what.c_str(), phase,
+                   milliseconds(now - m_last).c_str(), m_noted.c_str());
+      std::fflush(stderr);
+      m_noted.clear();
+    }
     m_last = now;
   }
   void note(const std::string& text) {
     if (m_on) {
       m_line += " " + text;
+      if (trace_mode().phases) {
+        m_noted += " " + text;
+      }
     }
   }
   // Prints the line (once).
@@ -212,6 +232,7 @@ private:
   bool m_on;
   std::string m_what;
   std::string m_line;
+  std::string m_noted; // the notes since the last phase line ("phases")
   Clock::time_point m_start;
   Clock::time_point m_last;
 };

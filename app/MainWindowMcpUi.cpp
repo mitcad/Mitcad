@@ -548,6 +548,9 @@ QJsonObject MainWindow::mcpUiState() {
   } else {
     state.insert(QStringLiteral("sketch"), QJsonValue());
   }
+  // The sketch's plane and the view's rotation lock (mitcad#3224,
+  // MainWindowMcpNavigation.cpp).
+  mcpAddNavigationState(state);
   // The running command with its inputs and panel.
   if (m_session) {
     QJsonObject command = m_session->scriptState();
@@ -1023,8 +1026,9 @@ bool MainWindow::mcpItemCorners(const Selection& items, std::vector<gp_Pnt>& cor
   return true;
 }
 
-QJsonObject MainWindow::mcpCameraJson() const {
-  const CameraState camera = m_viewer->camera();
+QJsonObject MainWindow::mcpCameraJson() const { return mcpCameraJson(m_viewer->camera()); }
+
+QJsonObject MainWindow::mcpCameraJson(const CameraState& camera) const {
   const auto xyz = [](const gp_XYZ& v) { return QJsonArray{v.X(), v.Y(), v.Z()}; };
   const double distance = camera.eye.Distance(camera.target);
   const gp_XYZ direction = distance > 0.0 ? (camera.target.XYZ() - camera.eye.XYZ()) / distance : gp_XYZ(0, 0, -1);
@@ -1050,9 +1054,25 @@ QJsonObject MainWindow::mcpCameraJson() const {
 }
 
 QJsonObject MainWindow::mcpCamera(const QJsonObject& arguments) {
+  // A pose of a stream (mitcad#3224, MainWindowMcpNavigation.cpp): it only
+  // waits for the next frame.
+  if (const QString motion = arguments.value(QStringLiteral("motion")).toString(); !motion.isEmpty()) {
+    return mcpCameraMotion(arguments, motion);
+  }
   if (m_viewer->isPainting()) {
     refuseWith(QStringLiteral("busy: the view is drawing; retry in 100 ms"),
                {{QStringLiteral("busy"), true}, {QStringLiteral("retry_after_ms"), 100}});
+  }
+  // A plain read (mitcad#3224) leaves the view alone: an animation goes on
+  // and a pending fit waits for its frame; the camera is where the view is
+  // going, as a settled one would be.
+  const QStringList given = arguments.keys();
+  if (std::all_of(given.begin(), given.end(), [](const QString& key) { return key == QStringLiteral("document"); })) {
+    return {{QStringLiteral("camera"), mcpCameraJson(m_viewer->pendingCamera())},
+            {QStringLiteral("framed"), QStringLiteral("none")},
+            {QStringLiteral("changed"), false},
+            {QStringLiteral("revision"), static_cast<qint64>(m_viewer->cameraRevision())},
+            {QStringLiteral("viewport"), mcpViewportJson()}};
   }
   const auto pointOf = [](const QString& key, const QJsonValue& given) {
     const QJsonArray array = given.toArray();
@@ -1208,6 +1228,12 @@ QJsonObject MainWindow::mcpCamera(const QJsonObject& arguments) {
     refuse(QStringLiteral("aspect frames a box or frame (shown or selection): give one of them."));
   }
   // All refusals above leave the live viewer (including animation) alone.
+  // A single set ends a stream of poses first (mitcad#3224); the camera
+  // resource names this connection as what moved the camera.
+  if (m_viewer->cameraMotionActive()) {
+    m_viewer->endCameraMotion(std::nullopt, QStringLiteral("a single ui_camera set"));
+  }
+  m_viewer->noteCameraCause(OcctViewer::CameraCause::Mcp, m_mcpCaller);
   m_viewer->settleCamera();
   if (hasFov) {
     m_viewer->setFieldOfView(fov);
@@ -1237,7 +1263,9 @@ QJsonObject MainWindow::mcpCamera(const QJsonObject& arguments) {
     setSelection(commentTarget);
   }
   QJsonObject result{{QStringLiteral("camera"), mcpCameraJson()}, {QStringLiteral("framed"), framed},
-                     {QStringLiteral("changed"), set || framed != QStringLiteral("none")}};
+                     {QStringLiteral("changed"), set || framed != QStringLiteral("none")},
+                     {QStringLiteral("revision"), static_cast<qint64>(m_viewer->cameraRevision())},
+                     {QStringLiteral("viewport"), mcpViewportJson()}};
   if (hasAspect) {
     result.insert(QStringLiteral("aspect"), aspect);
   }

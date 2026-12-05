@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# Export and Import Settings with the Docked layout's panels (mitcad#3436,
+# follow-up of mitcad#3258), the destination profile's start after the
+# import: the first window takes the imported arrangement in place of the
+# one kept at the last quit ("Dock state imported: ...", the panels by
+# side and place: the Projects panel at the left, the Browser above the
+# Command panel at the right, the Timeline hidden at the bottom), the
+# Projects panel shown as chosen, the toolbar without Revolve's button.
+# The runner then compares the arrangement kept when MitCad ends with the
+# file's, panel by panel.
+# Run by tools/ui-settings-transfer-docked-test.sh (Linux),
+# tools/ui-windows-settings-transfer-docked-test.ps1 (Windows) and
+# tools/ui-macos-settings-transfer-docked-test.sh (macOS), all Docked.
+expect-ever '^Dock state imported: (.*, )?projectsDock left, .*\bbrowserDock right, commandDock right(, |$).*\btimelineDock bottom hidden([,;]|$)' 20
+expect-ever 'View area' 30
+expect-ever '^Projects panel at the start: shown [(]as chosen[)]$' 30
+wait-idle
+sleep 300
+wait-idle
+expect-never '^Dock state restored: '
+expect-never '^Dock state: none saved'
+
+# The panels' sides and visibility, with their View › Panels entries.
+expect-dock-area projectsDock left
+expect-dock-area browserDock right
+expect-dock-area commandDock right
+expect-dock-area timelineDock bottom
+expect-dock projectsDock shown
+expect-dock browserDock shown
+expect-dock commandDock shown
+expect-dock timelineDock hidden
+
+# The toolbar customization: Revolve has no button in Create, but is still
+# in its menu.
+expect-ever '^Ribbon SOLID/CREATE at ' 30
+expect-ever '^Ribbon group SOLID/CREATE buttons: ' 30
+expect-never '^Ribbon group SOLID/CREATE buttons: .*\bsolid\.revolve\b'
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: .*\bRevolve\b'
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

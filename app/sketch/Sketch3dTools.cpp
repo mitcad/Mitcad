@@ -1243,7 +1243,7 @@ QString Sketch3dController::measured(const QString& id) const {
   if (m_tool == Sketch3dTool::Fillet) {
     // The radius the pointer drags at the picked corner.
     return id == QStringLiteral("radius") && m_filletCorner && m_filletDragged
-               ? formatLength(*m_filletDragged, millimetres())
+               ? formatLength(*m_filletDragged, millimetres(), lengthDecimals())
                : QString();
   }
   if (isShapeTool(m_tool) && id != QStringLiteral("dx") && id != QStringLiteral("dy") && id != QStringLiteral("dz")) {
@@ -1256,17 +1256,18 @@ QString Sketch3dController::measured(const QString& id) const {
   // Along the manipulator's axes (a rotated plane's, mitcad#1661).
   const Xyz d = inFrame(m_place.frame, sub(*m_hoverAt, from.at));
   const double unitMm = millimetres();
+  const int places = lengthDecimals();
   if (id == QStringLiteral("dx")) {
-    return formatLength(d[0], unitMm);
+    return formatLength(d[0], unitMm, places);
   }
   if (id == QStringLiteral("dy")) {
-    return formatLength(d[1], unitMm);
+    return formatLength(d[1], unitMm, places);
   }
   if (id == QStringLiteral("dz")) {
-    return formatLength(d[2], unitMm);
+    return formatLength(d[2], unitMm, places);
   }
   if (id == QStringLiteral("length")) {
-    return formatLength(norm(d), unitMm);
+    return formatLength(norm(d), unitMm, places);
   }
   // An arc's radius and arc length as the preview has them.
   std::optional<ArcShape> arc;
@@ -1285,10 +1286,10 @@ QString Sketch3dController::measured(const QString& id) const {
     return QString();
   }
   if (id == QStringLiteral("radius")) {
-    return formatLength(arc->radius, unitMm);
+    return formatLength(arc->radius, unitMm, places);
   }
   if (id == QStringLiteral("arc_length") && arc->sweep > 0.0) {
-    return formatLength(arc->radius * arc->sweep, unitMm);
+    return formatLength(arc->radius * arc->sweep, unitMm, places);
   }
   return QString();
 }

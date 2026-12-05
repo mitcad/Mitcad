@@ -146,6 +146,18 @@ impl FeatureInfo for SketchDef {
                     ));
                 }
             }
+            // A construction plane, axis or point (mitcad#3238).
+            if let Some(feature) = projection.source.datum().and_then(|d| d.feature()) {
+                let entry = ctx
+                    .feature(feature)
+                    .map_err(|e| format!("projection of {}: {e}", projection.source))?;
+                if datum_kind(&entry.def).is_none() {
+                    return Err(format!(
+                        "projection of {}: {} is not a construction plane, axis or point",
+                        projection.source, entry.name
+                    ));
+                }
+            }
             if let Some(body) = projection.body {
                 ctx.body(body)?;
             }
@@ -378,6 +390,9 @@ pub(crate) fn topo_features(source: &ProjectionSource) -> BTreeSet<FeatureUid> {
         }
         ProjectionSource::Sketch(entity) => BTreeSet::from([entity.sketch]),
         ProjectionSource::Curve(feature) => BTreeSet::from([*feature]),
+        // A construction feature's datum (mitcad#3238); an origin datum
+        // names none.
+        ProjectionSource::Datum(datum) => datum.feature().into_iter().collect(),
     }
 }
 
@@ -631,6 +646,12 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
                 found.layout,
                 OwnRegions::new(curves).with_earlier(found.earlier),
             )
+        };
+        // The curves before the texts' overlapping strokes were merged, for
+        // references picked while they cut the letters (mitcad#3465).
+        let own = match def.unmerged_region_curves(&solved, &texts) {
+            Some(unmerged) => own.with_unmerged(unmerged),
+            None => own,
         };
         // The definition shown, with the stored one it was made from.
         let retrimmed = retrimmed.map(|def| {
@@ -994,6 +1015,22 @@ pub(crate) fn source_curves<K: Kernel>(
                 .map(Curve3::Point)
                 .collect());
         }
+        // A construction plane, axis or point (mitcad#3238): its guide line
+        // or point made again from the datum as it is now, so that it
+        // follows edits to the construction feature; another component's
+        // through the projection's link. A datum that no longer gives one
+        // (a plane turned parallel to the sketch's) gives none: the
+        // projection keeps its last geometry and says it could not follow.
+        ProjectionSource::Datum(datum) => {
+            let value = linked_datum(*datum, projection.link.as_ref(), ctx)
+                .map_err(|e| format!("projection of {}: {e}", projection.source))?;
+            return Ok(crate::sketch::datum_project::datum_curves(
+                &value,
+                frame,
+                projection.section,
+            )
+            .unwrap_or_default());
+        }
     };
     let what = if projection.section {
         "section of"
@@ -1112,6 +1149,39 @@ pub(crate) fn source_curves<K: Kernel>(
         }
     }
     Ok(Vec::new())
+}
+
+/// The datum a projection of a construction plane, axis or point follows
+/// (mitcad#3238), in the sketch's component's coordinates: an origin datum
+/// as it is, a construction feature's as it evaluated before the sketch
+/// (read for the recompute cache); with a link, the datum of the
+/// component the link leads to, moved from there as linked sketches and
+/// datums are.
+pub(crate) fn linked_datum<K: Kernel>(
+    source: crate::sketch::datum_project::DatumSource,
+    link: Option<&OccurrenceLink>,
+    ctx: &mut super::EvalContext<'_, K>,
+) -> Result<crate::datum::Datum, String> {
+    use crate::sketch::datum_project::{DatumSource, placed};
+    let datum = match source {
+        DatumSource::Origin(origin) => origin.datum(),
+        DatumSource::Feature(uid) => super::EvalContext::datum(ctx, uid)?,
+    };
+    let Some(link) = link else {
+        return Ok(datum);
+    };
+    let (component, transform) = ctx.linked(link)?;
+    if let Some(uid) = source.feature()
+        && let Some(entry) = ctx.env.feature(uid)
+        && entry.component != component
+    {
+        return Err(format!(
+            "{} is not in the component where the link {} leads",
+            ctx.feature_name(uid),
+            link.source
+        ));
+    }
+    Ok(placed(datum, &transform))
 }
 
 /// The edges that may have taken the place of a linked projection's

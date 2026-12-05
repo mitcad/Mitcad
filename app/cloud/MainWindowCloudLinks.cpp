@@ -23,7 +23,11 @@
 //   without the panel;
 // - a lesson (MainWindowCloudTutorials.cpp): asked about once ("Open the
 //   lesson “Your first sketch” from MitCad Cloud?", with Don't ask again
-//   for MitCad Cloud links).
+//   for MitCad Cloud links). A course not trusted yet (mitcad#2679) is
+//   asked about with the warning also after Don't ask again, and Open
+//   trusts it (by the service and its publication id, in the settings):
+//   "Cloud link: the course is not trusted yet: the warning is shown",
+//   "Cloud link: the course is trusted now".
 //
 // Logs, one line when the link arrives and one with the answer (ids only in
 // the log, never in what a person reads): "Cloud link from argument:
@@ -90,6 +94,7 @@
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../projects/ProjectsPanel.hpp"
+#include "../tutorials/TutorialSources.hpp"
 #include "CloudClient.hpp"
 #include "CloudCommunity.hpp"
 #include "CloudConsent.hpp"
@@ -315,7 +320,13 @@ void MainWindow::confirmLink(const QJsonObject& target, bool ask) {
     }
     return;
   }
-  if (ask) {
+  // A course not trusted yet (mitcad#2679, docs/tutorials.md "Trusted
+  // sources"): its question with the warning, also with Don't ask again;
+  // Open trusts it, by this service and its publication id.
+  const QString publication =
+      target.value(QStringLiteral("course")).toObject().value(QStringLiteral("id")).toString();
+  const bool trusted = cloudCourseTrusted(m_cloud->service(), publication);
+  if (links::lessonQuestionShown(ask, trusted)) {
     const QString author = target.value(QStringLiteral("author")).toString();
     const QString service = serviceName(m_cloud->service());
     const QString question = links::confirmLessonQuestion(title);
@@ -353,12 +364,22 @@ void MainWindow::confirmLink(const QJsonObject& target, bool ask) {
     texts->addSpacing(uiIconSize(10));
     texts->addWidget(wrapped(links::confirmLessonWhat(
         target.value(QStringLiteral("course")).toObject().value(QStringLiteral("title")).toString())));
+    if (!trusted) {
+      texts->addSpacing(uiIconSize(6));
+      QLabel* warning = wrapped(tr("Warning: %1").arg(cloudCourseWarning()));
+      warning->setObjectName(QStringLiteral("cloudLinkTrustWarning"));
+      setRoleStyleSheet(warning, ColorRole::WarningText);
+      texts->addWidget(warning);
+      qInfo().noquote() << QStringLiteral("Cloud link: the course is not trusted yet: the warning is shown");
+    }
     head->addLayout(texts, 1);
     layout->addLayout(head);
     layout->addSpacing(uiIconSize(12));
     auto* bottom = new QHBoxLayout;
     auto* never = new QCheckBox(tr("&Don't ask again for MitCad Cloud links"));
     never->setObjectName(QStringLiteral("cloudLinkDontAsk"));
+    // Asked although the links are not asked about: the box says so.
+    never->setChecked(!ask);
     bottom->addWidget(never, 1);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     QPushButton* open = buttons->addButton(tr("&Open"), QDialogButtonBox::AcceptRole);
@@ -383,7 +404,14 @@ void MainWindow::confirmLink(const QJsonObject& target, bool ask) {
       links::setCloudLinksAsk(false);
       qInfo().noquote() << QStringLiteral("Cloud link: answer: open, don't ask again");
     } else {
+      if (!ask) {
+        links::setCloudLinksAsk(true);
+      }
       qInfo().noquote() << QStringLiteral("Cloud link: answer: open");
+    }
+    if (!trusted) {
+      trustCloudCourse(m_cloud->service(), publication);
+      qInfo().noquote() << QStringLiteral("Cloud link: the course is trusted now");
     }
   } else {
     qInfo().noquote() << QStringLiteral("Cloud link: answer: open (not asked)");

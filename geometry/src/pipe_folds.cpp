@@ -2687,7 +2687,10 @@ UnfoldedSweep swept_resolving_folds(const FoldedSweep& sweep, const std::vector<
   std::optional<gp_Dir> binormal;
   if (sweep.mode.kind == PipeMode::Kind::Binormal) {
     binormal = sweep.mode.binormal;
-  } else if (sweep.mode.kind == PipeMode::Kind::CorrectedFrenet) {
+  } else if (sweep.mode.kind == PipeMode::Kind::CorrectedFrenet || sweep.mode.kind == PipeMode::Kind::Carried) {
+    // (mitcad#3489) Frames carried along a spine whose Frenet frame is not
+    // defined somewhere are known here as the corrected Frenet frame's are:
+    // for round profiles (such a spine is no polyline).
     binormal = polyline_normal(*sweep.spine);
   } else {
     return {whole(), false};

@@ -1060,7 +1060,7 @@ impl SketchEdit<'_> {
                     ConstraintKind::Symmetric {
                         a: Ref::Point(p),
                         b: Ref::Point(q),
-                        axis,
+                        axis: Ref::Curve(axis),
                         radii: true,
                     },
                 )?;

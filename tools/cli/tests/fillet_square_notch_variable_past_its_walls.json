@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3425 (port patch 3425, follow-up of mitcad#3305): a block of 4 x 3 x 2, a square notch of 0.36 by 0.36 and 1 deep centred on the top's +y edge (its side walls 0.18 long), and the top's eight edges rounded with a variable radius, 0.21 at each contour's ends and 0.42 at its middle (the chain turns at every corner, so each edge is a contour of its own). The roundings of the notch's side walls and back edge run on past the notch's reflex corners to meet about a radius past them; the geometry kernel carried the radius law on past the edges' ends there and stopped the side wall's rounding at the wall's width, and the rounding was refused as wider than the face. Each edge is rounded now, the corners mitred."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-2.0, -1.5], "length": 4.0, "width": 3.0, "height": 2.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 1.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-0.18, 1.32], "length": 0.36, "width": 0.36, "height": 1.0, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F1.b0", "volume": 23.9352, "tolerance": 1e-9}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "fillet", "body": "F1.b0", "sets": [{"edges": ["E{F1:side0|F1:top}", "E{F1:side1|F1:top}", "E{F1:side3|F1:top}", "E{F1:side2|F1:top}#0", "E{F1:side2|F1:top}#1", "E{F1:top|F2:side0}", "E{F1:top|F2:side3}", "E{F1:top|F2:side1}"], "size": {"type": "variable", "start": 0.21, "end": 0.21, "mid": [{"position": 0.5, "radius": 0.42}]}}]}},
+  {"comment": "The rounding takes 0.33537065 from the 23.9352 of the notched body, as the geometry kernel alone takes with each edge's law (0, 0.21), (0.5, 0.42), (1, 0.21) (geometry.port.3425, the OCCT lab's case 3425-variable-square-notch)."},
+  {"expect": {"feature": "F3", "status": "ok", "body": "F1.b0", "volume": 23.59982935, "tolerance": 1e-6}}
+]

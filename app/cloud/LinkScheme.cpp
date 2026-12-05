@@ -384,6 +384,11 @@ bool registerLinkScheme(const SchemeLocation& location, SchemeFailure* failure) 
   if (location.makeHandler) {
     // macOS: the system's answer decides (its database may follow later).
     done = location.makeHandler(&why);
+    if (done) {
+      // Where the links open now, logged as the other platforms log it after
+      // their check ("Links: scheme opens …"); not a refusal here.
+      linkSchemeState(location);
+    }
   } else {
     done = platformRegister(location, &why);
     if (done && linkSchemeState(location) != SchemeState::ThisMitcad) {

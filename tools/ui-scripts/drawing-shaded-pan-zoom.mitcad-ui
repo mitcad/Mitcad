@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# Panning and zooming a sheet of shaded views (mitcad#3390, GitHub
+# mitcad/Mitcad#1128): the sheet's paint log shows that the shaded views
+# are not painted again for every step of a pan or a zoom, only once when
+# the motion ends, where the sheet then is. On a design whose Drawing1 (one
+# sheet) has four views shaded with hidden and tangent edges: the one
+# drawing-shaded-pan-zoom.json makes, and the reported one where the
+# private test files have it. The sheet points come from the runner:
+# SHEET_X, SHEET_Y (the sheet's middle, mm) and PAN_X, PAN_Y (where a pan
+# takes it).
+#   1. A drag with the middle button (24 moves): no paint during it, one
+#      after it ("motion ended"), the moves counted in it.
+#   2. Four wheel notches in, then four out (1.75 times, under twice the
+#      picture's zoom): one paint after each burst.
+#   3. A 3D mouse's push and a gentle pull (under twice the picture's
+#      zoom): one paint after each motion, its frames counted in it.
+#   4. The sheet fitted, the isometric view's Shaded turned off from its menu: the sheet is
+#      painted again with fewer shaded areas.
+# Run by tools/ui-drawing-shaded-pan-zoom-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing sheet painted \(changed\): [1-9][0-9]* shaded areas, '
+wait-log '^Drawing view 4 at '
+wait-idle
+sleep 800
+
+# 1. A pan with the middle button.
+mark
+drawing-sheet-drag ${SHEET_X} ${SHEET_Y} ${PAN_X} ${PAN_Y} middle
+wait-log '^Drawing sheet painted \(motion ended\): [1-9][0-9]* shaded areas, [0-9]+ pan or zoom steps since its last paint$'
+capture panSteps '^Drawing sheet painted \(motion ended\): [0-9]+ shaded areas, ([0-9]+) pan or zoom steps'
+expect-less 15 ${panSteps}
+expect-no-log '^Drawing sheet painted \((changed|another size|zoom resolution|more in sight)\)'
+wait-idle
+sleep 400
+
+# 2. The wheel: four notches in, then four out.
+mark
+drawing-sheet-wheel ${SHEET_X} ${SHEET_Y} 1 4
+wait-log '^Drawing sheet painted \(motion ended\): [1-9][0-9]* shaded areas, [0-9]+ pan or zoom steps since its last paint$'
+capture zoomInSteps '^Drawing sheet painted \(motion ended\): [0-9]+ shaded areas, ([0-9]+) pan or zoom steps'
+expect-less 2 ${zoomInSteps}
+expect-no-log '^Drawing sheet painted \((changed|another size|zoom resolution|more in sight)\)'
+wait-idle
+sleep 400
+mark
+drawing-sheet-wheel ${SHEET_X} ${SHEET_Y} -1 4
+wait-log '^Drawing sheet painted \(motion ended\): [1-9][0-9]* shaded areas, [0-9]+ pan or zoom steps since its last paint$'
+capture zoomOutSteps '^Drawing sheet painted \(motion ended\): [0-9]+ shaded areas, ([0-9]+) pan or zoom steps'
+expect-less 2 ${zoomOutSteps}
+expect-no-log '^Drawing sheet painted \((changed|another size|zoom resolution|more in sight)\)'
+wait-idle
+sleep 400
+
+# 3. A 3D mouse: a push to the right, then a pull toward the user.
+mark
+space-mouse 0.8 0 0 0 0 0 600
+wait-log '^Drawing sheet 3D mouse motion: [1-9][0-9]* frame\(s\), '
+wait-log '^Drawing sheet painted \(motion ended\): [1-9][0-9]* shaded areas, [0-9]+ pan or zoom steps since its last paint$'
+capture pushSteps '^Drawing sheet painted \(motion ended\): [0-9]+ shaded areas, ([0-9]+) pan or zoom steps'
+expect-less 9 ${pushSteps}
+expect-no-log '^Drawing sheet painted \((changed|another size)\)'
+wait-idle
+sleep 400
+# A gentle pull: a full one zooms about twice in its 600 ms, and one that
+# ends past twice the picture's zoom is painted for the zoom's resolution
+# at its last frame, leaving nothing for the motion's end to paint.
+mark
+space-mouse 0 0 0.4 0 0 0 600
+wait-log '^Drawing sheet 3D mouse motion: [1-9][0-9]* frame\(s\), '
+wait-log '^Drawing sheet painted \(motion ended\): [1-9][0-9]* shaded areas, [0-9]+ pan or zoom steps since its last paint$'
+capture pullSteps '^Drawing sheet painted \(motion ended\): [0-9]+ shaded areas, ([0-9]+) pan or zoom steps'
+expect-less 4 ${pullSteps}
+expect-no-log '^Drawing sheet painted \((changed|another size)\)'
+capture shadedBefore '^Drawing sheet painted \(motion ended\): ([0-9]+) shaded areas, '
+wait-idle
+sleep 400
+
+# 4. Editing a view still paints the sheet again: the isometric view's
+#    Shaded off. The sheet fitted first (the 3D mouse's Fit): the pull
+#    zoomed it so that the isometric view is out of the window.
+mark
+space-mouse-button 1
+wait-log '^Drawing sheet fitted by the 3D mouse$'
+wait-log '^Drawing view 4 at '
+wait-log '^Drawing sheet painted \(changed\): [1-9][0-9]* shaded areas, '
+wait-idle
+sleep 400
+mark
+context-menu-logged '^Drawing view 4 at ' 'Shaded'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"view":4[,}])(?=.*"shaded":false)'
+wait-log '^Drawing sheet drawn: '
+wait-idle
+sleep 600
+capture shadedAfter '^Drawing sheet painted \(changed\): ([0-9]+) shaded areas, '
+expect-less ${shadedAfter} ${shadedBefore}
+expect-no-log '^Drawing command refused'
+expect-never 'TestDriver: FAIL'

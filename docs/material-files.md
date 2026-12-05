@@ -32,6 +32,8 @@ design MPa, g/cm³ and µm/(m·°C), an inch design psi, lb/in³ and
 | `youngs_modulus` | stress | Young's modulus, above 0. |
 | `poissons_ratio` | | Poisson's ratio, above -1 and at most 0.5. |
 | `yield_strength` | stress | The yield strength, above 0. |
+| `tensile_strength` | stress | The (ultimate) tensile strength, above 0 (mitcad#3353). |
+| `stress_strain_curve` | stress | The stress–strain curve of a tensile test (mitcad#3353): `[strain, true stress]` points in order, the first the yield point the curve starts from; the strain is the total strain (no unit), the stress in the file's stress unit. [Below](#stress-strain-curves). |
 | `max_service_temperature` | temperature | The maximum service temperature, above absolute zero. |
 | `thermal_expansion` | expansion | The coefficient of thermal expansion. |
 | `thermal_conductivity` | conductivity | The thermal conductivity, above 0 (thermal simulation studies need it, mitcad#3277). |
@@ -70,6 +72,8 @@ grade and revision as one object, `reference`:
   "materials": [
     {"id": "custom1", "name": "Shop steel", "class": "metal", "density": 7.85,
      "youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235,
+     "tensile_strength": 360,
+     "stress_strain_curve": [[0.00112, 235], [0.02, 280], [0.15, 410]],
      "max_service_temperature": 400, "thermal_expansion": 12,
      "reference": {"source": "Mill sheet", "material": "S235JR", "grade": "JR"}},
     {"id": "custom2", "name": "Shop PLA", "class": "fdm_plastic", "density": 1.24,
@@ -92,9 +96,9 @@ without one. Commas or semicolons separate the fields (as Mitcad's other
 CSV files), quotes as RFC 4180; one material per line:
 
 ```csv
-id,name,class,density [g/cm3],youngs_modulus [MPa],poissons_ratio,yield_strength [MPa],max_service_temperature [C],thermal_expansion [um/(m*C)],extruder_temperature [C],extruder_temperature_min [C],extruder_temperature_max [C],bed_temperature [C],source,material,grade,revision
-custom1,Shop steel,metal,7.85,210000,0.3,235,400,12,,,,,Mill sheet,S235JR,JR,
-custom2,Shop PLA,fdm_plastic,1.24,,,,52,68,210,190,230,60,,,,
+id,name,class,density [g/cm3],youngs_modulus [MPa],poissons_ratio,yield_strength [MPa],tensile_strength [MPa],stress_strain_curve [MPa],max_service_temperature [C],thermal_expansion [um/(m*C)],extruder_temperature [C],extruder_temperature_min [C],extruder_temperature_max [C],bed_temperature [C],source,material,grade,revision
+custom1,Shop steel,metal,7.85,210000,0.3,235,360,"0.00112 235; 0.02 280; 0.15 410",400,12,,,,,Mill sheet,S235JR,JR,
+custom2,Shop PLA,fdm_plastic,1.24,,,,,,52,68,210,190,230,60,,,,
 ```
 
 The same two materials in an inch design, temperatures in °F, as the
@@ -104,6 +108,25 @@ export writes them (12 significant digits):
 name,density [lb/in3],youngs_modulus [psi],yield_strength [psi],max_service_temperature [F],thermal_expansion [uin/(in*F)]
 Shop steel,0.283599242201,30457924.9233,34083.8683666,752,6.66666666667
 ```
+
+## Stress–strain curves
+
+A material's stress–strain curve (mitcad#3353) is a list of points of a
+tensile test, `[strain, stress]`: the strain the total strain (elastic and
+plastic, no unit: 0.02 is 2 %), the stress the true stress, in the file's
+stress unit like the other stresses. The first point is the yield point
+the curve starts from; the strains grow from each point to the next and
+the stress never falls (a flat stretch is perfectly plastic). At most 500
+points. A JSON file writes the list as it is; a CSV file writes it in one
+cell of `strain stress` pairs separated by semicolons, the cell quoted:
+`"0.00112 235; 0.02 280; 0.15 410"`. A curve that is not valid (a strain
+that does not grow, a stress that falls, a first stress of 0 or less, a
+pair that is not two numbers) makes its material not valid. The nonlinear
+studies' plastic bodies take a curve of the same form; whether each
+point's strain grows by more than its stress over Young's modulus is
+checked where the curve is used, with the modulus used there.
+
+The bundled dataset gives no curves, and MitCad makes none up.
 
 ## Import
 
@@ -230,3 +253,24 @@ Inconel 686 and 725; the stainless steels AISI 201, 202, 405, 446,
 the printing materials HIPS, PETG and ASA; and the woods and panels,
 whose sources give no conductivity. A user can give any of them on the
 material made from the entry.
+
+## Tensile strengths
+
+The third-party dataset's entries have their tensile strengths
+(mitcad#3353): the dataset's ultimate strengths (`ult_str`, psi), added
+to its converted file `third_party/material-properties/materials.json`
+from the source files of the same commit
+([its README](../third_party/material-properties/README.md)). No value
+is guessed or taken from a similar alloy; the entries without one are
+listed in `core/model/src/material_dataset.rs`
+(`TENSILE_STRENGTH_MISSING`), and a test checks that every entry is given
+or listed and that no tensile strength is below its entry's yield
+strength.
+
+**Missing** (no value): the low-alloy steels HY-80 and HY-100 (the source
+gives none); ASTM A533 Class 3, whose source value (10 000 psi) is below
+its own yield strength (83 000 psi), a slip of the source, so it is left
+out rather than corrected by a guess; and the woods and panels, whose
+sources give no tensile strength. No entry has a stress–strain curve: the
+sources give none. A user can give any of them on the material made from
+the entry.

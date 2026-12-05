@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QStringList>
 
+#include "../framework/LengthUnits.hpp"
 #include "../framework/UserText.hpp"
 
 namespace mitcad {
@@ -59,6 +60,23 @@ QString vectorText(const QJsonValue& value) {
   return QStringLiteral("(%1, %2, %3)").arg(coordinate(0), coordinate(1), coordinate(2));
 }
 
+// An area in the design's length unit (mitcad#3449): "400.0 mm²" in a mm
+// design as it always was.
+QString areaText(double squareMillimetres, const QString& unit) {
+  return readoutArea(squareMillimetres, unit, QStringLiteral("%1 mm²").arg(fixed(squareMillimetres, 1)));
+}
+
+// A point in the design's length unit (mitcad#3449): vectorText's words
+// in a mm design.
+QString pointText(const QJsonValue& value, const QString& unit) {
+  const QJsonArray v = value.toArray();
+  if (millimetreUnit(unit) || v.size() != 3) {
+    return vectorText(value);
+  }
+  const auto coordinate = [&v, &unit](int i) { return coordinateInUnit(v.at(i).toDouble(), unit); };
+  return QStringLiteral("(%1, %2, %3)").arg(coordinate(0), coordinate(1), coordinate(2));
+}
+
 // Where the tool comes from, in the log's words: "direction (0, 0, 1)" or
 // "plane (0, 0, 15) normal (0, 0, 1)".
 QString approachLog(const QJsonObject& answer) {
@@ -71,15 +89,20 @@ QString approachLog(const QJsonObject& answer) {
 }
 
 // The same in the panel's words.
-QString approachText(const QJsonObject& answer) {
+// The plane's point and the tool's radius in the design's length unit
+// (mitcad#3449).
+QString approachText(const QJsonObject& answer, const QString& unit) {
   const QJsonObject plane = answer.value(QStringLiteral("plane")).toObject();
   const double radius = answer.value(QStringLiteral("tool_radius")).toDouble();
   const QString from =
       plane.isEmpty() ? QObject::tr("Reached from the direction %1").arg(vectorText(answer.value(QStringLiteral("direction"))))
                       : QObject::tr("Reached from the plane through %1, square to it")
-                            .arg(vectorText(plane.value(QStringLiteral("origin"))));
-  const QString tool = radius > 0.0 ? QObject::tr("by a tool of radius %1 mm").arg(plain(radius))
-                                    : QObject::tr("by a ray");
+                            .arg(pointText(plane.value(QStringLiteral("origin")), unit));
+  const QString tool =
+      radius > 0.0
+          ? QObject::tr("by a tool of radius %1")
+                .arg(readoutLength(radius, unit, QStringLiteral("%1 mm").arg(plain(radius))))
+          : QObject::tr("by a ray");
   return QStringLiteral("%1, %2.").arg(from, tool);
 }
 
@@ -95,10 +118,10 @@ QString nameOf(const QJsonObject& body, const BodyNames& name) {
 }
 
 // The classes' lines of one body or of the total.
-void describe(const QJsonObject& entry, const AccessColors& colors, QStringList& lines) {
+void describe(const QJsonObject& entry, const AccessColors& colors, const QString& unit, QStringList& lines) {
   for (int c = 0; c < 3; ++c) {
-    lines << QStringLiteral("<span style='color:%1'>&#9632;</span> %2: %3 mm² (%4 %)")
-                 .arg(colors[static_cast<std::size_t>(c)].name(), classWords(c), fixed(areaOf(entry, c), 1),
+    lines << QStringLiteral("<span style='color:%1'>&#9632;</span> %2: %3 (%4 %)")
+                 .arg(colors[static_cast<std::size_t>(c)].name(), classWords(c), areaText(areaOf(entry, c), unit),
                       fixed(percentOf(entry, c), 1));
   }
 }
@@ -229,31 +252,32 @@ QString runAccessibilityAnalysis(const QJsonObject& def, const PrintQuery& query
   return error.isString() ? userText(error.toString()) : QString();
 }
 
-QString accessibilityAnalysisText(const QJsonObject& answer, const BodyNames& name, const AccessColors& colors) {
-  QStringList parts{approachText(answer)};
+QString accessibilityAnalysisText(const QJsonObject& answer, const BodyNames& name, const AccessColors& colors,
+                                  const QString& unit) {
+  QStringList parts{approachText(answer, unit)};
   const QJsonArray bodies = answer.value(QStringLiteral("bodies")).toArray();
   for (const QJsonValue& value : bodies) {
     const QJsonObject body = value.toObject();
     QStringList lines{QStringLiteral("<b>%1</b>").arg(nameOf(body, name).toHtmlEscaped())};
-    describe(body, colors, lines);
+    describe(body, colors, unit, lines);
     parts << lines.join(QStringLiteral("<br>"));
   }
   if (bodies.size() > 1) {
     QStringList lines{QStringLiteral("<b>%1</b>").arg(QObject::tr("Total"))};
-    describe(answer, colors, lines);
+    describe(answer, colors, unit, lines);
     parts << lines.join(QStringLiteral("<br>"));
   }
   return parts.join(QStringLiteral("<br><br>"));
 }
 
 void accessibilityRows(const QJsonObject& answer, const BodyNames& name, const AccessColors& colors,
-                       Inspection& result) {
+                       Inspection& result, const QString& unit) {
   const QJsonArray bodies = answer.value(QStringLiteral("bodies")).toArray();
   // The three classes in total, each with its faces.
   for (int c = 0; c < 3; ++c) {
     Inspection::Value row;
     row.name = classWords(c);
-    row.value = QStringLiteral("%1 mm² (%2 %)").arg(fixed(areaOf(answer, c), 1), fixed(percentOf(answer, c), 1));
+    row.value = QStringLiteral("%1 (%2 %)").arg(areaText(areaOf(answer, c), unit), fixed(percentOf(answer, c), 1));
     row.swatch = colors[static_cast<std::size_t>(c)];
     row.main = c == 0;
     Box box;
@@ -307,7 +331,8 @@ void accessibilityRows(const QJsonObject& answer, const BodyNames& name, const A
       Box box;
       box.add(face);
       row.link = box.link();
-      row.tip = QObject::tr("%1 mm²; click to show the face").arg(fixed(face.value(QStringLiteral("area")).toDouble(), 1));
+      row.tip = QObject::tr("%1; click to show the face")
+                    .arg(areaText(face.value(QStringLiteral("area")).toDouble(), unit));
       group.values.push_back(row);
     }
     if (more > 0) {

@@ -2,7 +2,7 @@
 # check-all sources: app/files/MainWindowPrint.cpp app/files/Print3d.cpp app/files/SlicerProcesses.cpp
 # check-all sources: app/framework/CommandSession.cpp tools/cli
 # Input-driven Windows UI test of Send to Slicer's Use the open slicer
-# window (mitcad#1162) in the build VM (tools/ui-windows-lib.ps1 says how
+# Window (mitcad#1162) in the build VM (tools/ui-windows-lib.ps1 says how
 # the input is posted), as tools/ui-slicer-window-test.sh does on Linux,
 # with fake slicers: a small program compiled here (Add-Type) that logs
 # each start with the files it was given and stays running as a "window"
@@ -210,7 +210,7 @@ Write-Host '--- 3. The box off: a new window every time'
 Ui-Mark
 Ui-Step 'Send to Slicer (F8)'            { Ui-Key 'F8' }
 Ui-ExpectNew 'Panel Send to Slicer input format at ' 'the panel laid out'
-Ui-Step 'Use the open slicer window'     { Ui-ClickLogged 'Panel Send to Slicer input reuse' }
+Ui-Step 'Use the Open Slicer Window'     { Ui-ClickLogged 'Panel Send to Slicer input reuse' }
 Ui-ExpectNew '3D Print open slicer window: off' 'the box turned off'
 Ui-Step 'send (Enter)'                   { Ui-Key 'Return' }
 Ui-ExpectNew 'Send to Slicer: started PrusaSlicer (fake) (pid ' 'a new window although one is open' 30
@@ -234,7 +234,7 @@ Ui-Mark
 Ui-Step 'Send to Slicer (F8)'            { Ui-Key 'F8' }
 Ui-ExpectNew 'Panel Send to Slicer input format at ' 'the panel laid out'
 Ui-ExpectNew '3D Print open slicer window: off' 'the box still off'
-Ui-Step 'Use the open slicer window'     { Ui-ClickLogged 'Panel Send to Slicer input reuse' }
+Ui-Step 'Use the Open Slicer Window'     { Ui-ClickLogged 'Panel Send to Slicer input reuse' }
 Ui-ExpectNew '3D Print open slicer window: on' 'the box turned on'
 Ui-Step 'send (Enter)'                   { Ui-Key 'Return' }
 Ui-ExpectNew 'Send to Slicer: started PrusaSlicer (fake) (pid ' 'the windows the last session started are not reused' 30

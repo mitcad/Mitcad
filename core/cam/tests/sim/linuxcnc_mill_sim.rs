@@ -190,6 +190,9 @@ fn finishing_program() -> (Program, Toolpath) {
             finish_feed: Some(FINISH_FEED),
             repeat_finishing: true,
             finishing_overlap: 2.0,
+            finishing_stepdowns: None,
+            finish_at_final_depth: false,
+            order_by_depth: false,
         },
         &tool,
     )

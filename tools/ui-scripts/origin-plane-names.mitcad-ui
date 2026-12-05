@@ -1,0 +1,146 @@
+# SPDX-License-Identifier: MIT
+# The origin planes' names (mitcad#3284, GitHub mitcad/Mitcad#1088) through
+# the real UI, on the design tools/ui-origin-plane-names-test.sh makes: a
+# 10 x 20 mm rectangle sketched on XZ (F1), extruded 5 mm (F2), so the body
+# is 5 mm deep along Y.
+#   1. No names: the Browser's Origin rows read XY, XZ and YZ.
+#   2. Preferences › Display › Origin planes › Names…: Top, Front and Right
+#      typed for XY, XZ and YZ; saved with Preferences' OK, the rows renamed
+#      at once.
+#   3. Each named row picks its own plane: Create Sketch on Top starts on
+#      xy, on Front on xz, on Right on yz.
+#   4. Front cleared: its built-in label XZ back, Top and Right kept; the
+#      row still starts a sketch on xz. The body as it was (one body,
+#      1000 mm3, 5 mm deep along Y). The design not changed by any of it.
+# tools/ui-scripts/origin-plane-names-reopen.mitcad-ui then checks the names
+# after a restart on the same design file. MITCAD_TEST_PREFERENCES_DONE is the key that closes
+# Preferences keeping the changes (Return for OK); the Size choice has the
+# keyboard first, since Return on the focused Names… button would click it
+# again instead of OK.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+
+# 1. The built-in labels. The Origin folder opens closed.
+expect-ever 'Browser arrow Root/Origin at' 30
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/XY at ' 30
+wait-log '^Browser Root/Origin/XZ at ' 30
+wait-log '^Browser Root/Origin/YZ at ' 30
+wait-idle
+expect-model-bodies 1 1000
+capture-model-number depth '{"query":"properties"}' total.bbox.size.1
+expect-near ${depth} 5
+
+# 2. Three names typed in Preferences.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget originPlaneNames
+key space
+focus-dialog '^Origin Plane Names$'
+wait-log '^Origin plane names dialog opened: XY built-in, XZ built-in, YZ built-in$'
+focus-widget originPlaneName_xy
+type 'Top'
+focus-widget originPlaneName_xz
+type 'Front'
+focus-widget originPlaneName_yz
+type 'Right'
+key Return
+wait-log '^Origin plane names dialog accepted: XY Top, XZ Front, YZ Right$'
+expect-dialog-gone '^Origin Plane Names$'
+focus-dialog '^(Preferences|Settings)$'
+focus-widget originSize
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: origin plane names XY Top, XZ Front, YZ Right$'
+expect-setting view/originPlaneNames/xy Top
+expect-setting view/originPlaneNames/xz Front
+expect-setting view/originPlaneNames/yz Right
+wait-log '^Browser Root/Origin/Top at ' 30
+wait-log '^Browser Root/Origin/Front at ' 30
+wait-log '^Browser Root/Origin/Right at ' 30
+wait-idle
+
+# 3. Each named row picks its own plane.
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+click-logged '^Browser Root/Origin/Top at '
+wait-log '^Sketch started on xy, origin ' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+click-logged '^Browser Root/Origin/Front at '
+wait-log '^Sketch started on xz, origin ' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+click-logged '^Browser Root/Origin/Right at '
+wait-log '^Sketch started on yz, origin ' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. Front cleared: XZ again, the others kept.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget originPlaneNames
+key space
+focus-dialog '^Origin Plane Names$'
+wait-log '^Origin plane names dialog opened: XY Top, XZ Front, YZ Right$'
+focus-widget originPlaneName_xz
+key ctrl+a
+key Delete
+key Return
+wait-log '^Origin plane names dialog accepted: XY Top, XZ built-in, YZ Right$'
+expect-dialog-gone '^Origin Plane Names$'
+focus-dialog '^(Preferences|Settings)$'
+focus-widget originSize
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-log '^Preferences: origin plane names XY Top, XZ built-in, YZ Right$'
+expect-setting view/originPlaneNames/xy Top
+expect-setting view/originPlaneNames/yz Right
+wait-log '^Browser Root/Origin/XZ at ' 30
+wait-idle
+expect-ever '^Browser Root/Origin/Top at '
+expect-ever '^Browser Root/Origin/Right at '
+mark
+command sketch.create
+wait-log '^Create Sketch: select a plane$'
+wait-idle
+click-logged '^Browser Root/Origin/XZ at '
+wait-log '^Sketch started on xz, origin ' 20
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+# The geometry as it was.
+expect-model-bodies 1 1000
+capture-model-number depthAfter '{"query":"properties"}' total.bbox.size.1
+expect-near ${depthAfter} 5
+# Nothing to save: the names are no change of the design (Save stays
+# disabled), and the sketches started above were left empty.
+expect-never 'Recompute failed|TestDriver: FAIL'

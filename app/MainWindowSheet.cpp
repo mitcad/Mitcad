@@ -9,11 +9,26 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QMap>
+#include <QSet>
 #include <QStackedWidget>
 #include <QTimer>
 #include <QtLogging>
 
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRep_Builder.hxx>
+#include <Standard_Failure.hxx>
+#include <TopoDS_Compound.hxx>
+#include <TopoDS_Edge.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Circ.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pnt.hxx>
+#include <gp_Vec.hxx>
+
+#include <algorithm>
 #include <exception>
+#include <optional>
 #include <utility>
 
 #include "commands/Commands.hpp"
@@ -360,6 +375,8 @@ bool MainWindow::editSketchInCommand(const QString& commandId, const QString& in
       // The sketch did not open: the panel comes back at once.
       resumeSketchingCommand();
     }
+    // The command's panel set aside for the sketch (mitcad#3253).
+    noteGuideTool(QStringLiteral("ended"));
   });
   return true;
 }
@@ -401,8 +418,151 @@ void MainWindow::resumeSketchingCommand() {
     m_commandPages->setCurrentWidget(page);
   }
   session->resume();
+  noteGuideTool(QStringLiteral("ended")); // its panel is the tool on again (mitcad#3253)
   updateActions();
   qDebug().noquote() << QStringLiteral("%1 back from the sketch %2").arg(name, featureName(m_sketchingSketch));
+}
+
+namespace {
+
+// A Flat Pattern's frame (the `flat_pattern` query's `frame`): flat
+// coordinates onto its viewed surface, in the body's coordinates.
+struct FlatFrame {
+  gp_Pnt origin;
+  gp_Vec x;
+  gp_Vec y;
+  gp_Pnt at(double u, double v) const { return origin.Translated(x * u + y * v); }
+  gp_Pnt at(const QJsonValue& point) const {
+    const QJsonArray p = point.toArray();
+    return at(p.at(0).toDouble(), p.at(1).toDouble());
+  }
+};
+
+gp_Vec vectorOf(const QJsonValue& value) {
+  const QJsonArray v = value.toArray();
+  return gp_Vec(v.at(0).toDouble(), v.at(1).toDouble(), v.at(2).toDouble());
+}
+
+// The edge of a line, arc or circle of the Flat Pattern's forms (the
+// model's SegmentGeometry in flat coordinates); none for other curves,
+// which the forms do not have.
+std::optional<TopoDS_Edge> flatEdge(const QJsonObject& curve, const FlatFrame& frame) {
+  const QString type = curve.value(QStringLiteral("type")).toString();
+  try {
+    if (type == QStringLiteral("line")) {
+      const gp_Pnt start = frame.at(curve.value(QStringLiteral("start")));
+      const gp_Pnt end = frame.at(curve.value(QStringLiteral("end")));
+      if (start.Distance(end) < 1e-9) {
+        return std::nullopt;
+      }
+      return BRepBuilderAPI_MakeEdge(start, end).Edge();
+    }
+    if (type != QStringLiteral("arc") && type != QStringLiteral("circle")) {
+      return std::nullopt;
+    }
+    const double radius = curve.value(QStringLiteral("radius")).toDouble();
+    if (!(radius > 1e-9)) {
+      return std::nullopt;
+    }
+    // Angles run from the flat x axis towards its y axis.
+    const gp_Circ circle(gp_Ax2(frame.at(curve.value(QStringLiteral("center"))), gp_Dir(frame.x.Crossed(frame.y)),
+                                gp_Dir(frame.x)),
+                         radius);
+    if (type == QStringLiteral("circle")) {
+      return BRepBuilderAPI_MakeEdge(circle).Edge();
+    }
+    const double from = curve.value(QStringLiteral("start_angle")).toDouble();
+    double to = curve.value(QStringLiteral("end_angle")).toDouble();
+    constexpr double kTurn = 6.283185307179586;
+    while (to <= from) {
+      to += kTurn;
+    }
+    return BRepBuilderAPI_MakeEdge(circle, from, to).Edge();
+  } catch (const Standard_Failure&) {
+    return std::nullopt;
+  }
+}
+
+} // namespace
+
+void MainWindow::showFlatForms(const std::vector<BodyDisplay>& bodies) {
+  // Only punches draw forms on a Flat Pattern.
+  const bool punched =
+      std::any_of(m_snapshot.features.cbegin(), m_snapshot.features.cend(),
+                  [](const auto& feature) { return feature.type == QStringLiteral("sheet_punch"); });
+  TopoDS_Compound lines;
+  BRep_Builder builder;
+  builder.MakeCompound(lines);
+  int curves = 0;
+  // How many forms each way draws, for UI tests: formed, footprint, mark.
+  QMap<QString, int> ways;
+  QSet<QString> flat;
+  if (punched) {
+    try {
+      for (const QJsonValue& value : queryArray(QStringLiteral("sheet_bodies"))) {
+        const QJsonObject pattern = value.toObject().value(QStringLiteral("flat_pattern")).toObject();
+        if (pattern.value(QStringLiteral("shown")).toBool() &&
+            pattern.value(QStringLiteral("status")).toString() == QStringLiteral("valid")) {
+          flat.insert(value.toObject().value(QStringLiteral("body")).toString());
+        }
+      }
+    } catch (const std::exception&) {
+      // Drawn again after the next change.
+    }
+  }
+  for (const QString& body : std::as_const(flat)) {
+    QJsonObject pattern;
+    try {
+      pattern = query({{QStringLiteral("query"), QStringLiteral("flat_pattern")}, {QStringLiteral("body"), body}})
+                    .toObject();
+    } catch (const std::exception&) {
+      continue;
+    }
+    const QJsonArray forms = pattern.value(QStringLiteral("forms")).toArray();
+    if (forms.isEmpty()) {
+      continue;
+    }
+    const QJsonObject frameJson = pattern.value(QStringLiteral("frame")).toObject();
+    const gp_Vec origin = vectorOf(frameJson.value(QStringLiteral("origin")));
+    const FlatFrame frame{gp_Pnt(origin.XYZ()), vectorOf(frameJson.value(QStringLiteral("x_axis"))),
+                          vectorOf(frameJson.value(QStringLiteral("y_axis")))};
+    if (frame.x.Magnitude() < 1e-9 || frame.y.Magnitude() < 1e-9) {
+      continue;
+    }
+    std::vector<TopoDS_Edge> edges;
+    for (const QJsonValue& value : forms) {
+      const QJsonObject form = value.toObject();
+      ways[form.value(QStringLiteral("flat")).toString()] += 1;
+      for (const QJsonValue& curve : form.value(QStringLiteral("curves")).toArray()) {
+        if (const std::optional<TopoDS_Edge> edge = flatEdge(curve.toObject(), frame)) {
+          edges.push_back(*edge);
+        }
+      }
+    }
+    // Where the body is shown: every placement of it.
+    for (const BodyDisplay& shown : bodies) {
+      if (QString::fromStdString(shown.uid) != body) {
+        continue;
+      }
+      for (const TopoDS_Edge& edge : edges) {
+        builder.Add(lines, edge.Moved(shown.placement));
+        ++curves;
+      }
+    }
+  }
+  m_viewer->setFlatForms(curves > 0 ? TopoDS_Shape(lines) : TopoDS_Shape());
+  QStringList counts;
+  for (auto it = ways.constBegin(); it != ways.constEnd(); ++it) {
+    counts << QStringLiteral("%1 %2").arg(it.key()).arg(it.value());
+  }
+  const QString logged = counts.isEmpty() ? QStringLiteral("Flat pattern forms shown: 0")
+                                          : QStringLiteral("Flat pattern forms shown: %1 curves (%2)")
+                                                .arg(curves)
+                                                .arg(counts.join(QStringLiteral(", ")));
+  if (logged != m_loggedFlatForms) {
+    m_loggedFlatForms = logged;
+    qDebug().noquote() << logged;
+  }
 }
 
 } // namespace mitcad

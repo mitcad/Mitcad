@@ -62,7 +62,7 @@ add(log("Appearance tool for F1.b0"), "capture-undo-depth beforeOption", "mark")
 # Without options the fx offers None only; its note says how to add one.
 click_input("Appearance", "value_fx")
 # The options and the note are logged as the panel was filled, before the fx.
-add(log("Appearance: Varies with an option = on"),
+add(log("Appearance: Varies with an Option = on"),
     "expect-ever '^Panel Appearance options varies: None$'",
     "expect-ever " + json.dumps("^" + re.escape("Panel Appearance varies note: The design has no options yet; "
                                                 "Configurations… adds them.") + "$", ensure_ascii=False))
@@ -95,7 +95,7 @@ add("focus-main")
 add("key Escape", "click-visible-face", "mark", "command solid.appearance",
     "expect-log '^Command Appearance started'", "capture-undo-depth beforeFace", "mark")
 click_input("Appearance", "value_fx")
-add(log("Appearance: Varies with an option = on"), "mark")
+add(log("Appearance: Varies with an Option = on"), "mark")
 choose("Appearance", "varies", "Length")
 add(log("Appearance tool varies with Length: 1 rows"),
     "expect-log '^Panel Appearance label row0: 20.* \\(now\\)$'",

@@ -109,7 +109,35 @@ QString shapeName(const QString& kind) {
   if (kind == QStringLiteral("grooving")) return CamMachinesDialog::tr("Grooving tool");
   if (kind == QStringLiteral("parting")) return CamMachinesDialog::tr("Parting tool");
   if (kind == QStringLiteral("threading")) return CamMachinesDialog::tr("Threading tool");
+  if (kind == QStringLiteral("router")) return CamMachinesDialog::tr("Router bit");
   return kind;
+}
+
+// A router bit's profiles (mitcad#2604), the model's `RouterProfile`; a
+// custom profile (points) is offered only for a bit that has one.
+const QStringList& routerProfiles() {
+  static const QStringList profiles{QStringLiteral("straight"), QStringLiteral("dovetail"), QStringLiteral("chamfer"),
+                                    QStringLiteral("roundover"), QStringLiteral("cove"),     QStringLiteral("ogee"),
+                                    QStringLiteral("bead")};
+  return profiles;
+}
+
+QString routerProfileName(const QString& profile) {
+  if (profile == QStringLiteral("straight")) return CamMachinesDialog::tr("Straight");
+  if (profile == QStringLiteral("dovetail")) return CamMachinesDialog::tr("Dovetail");
+  if (profile == QStringLiteral("chamfer")) return CamMachinesDialog::tr("Chamfer");
+  if (profile == QStringLiteral("roundover")) return CamMachinesDialog::tr("Roundover");
+  if (profile == QStringLiteral("cove")) return CamMachinesDialog::tr("Cove");
+  if (profile == QStringLiteral("ogee")) return CamMachinesDialog::tr("Ogee");
+  if (profile == QStringLiteral("bead")) return CamMachinesDialog::tr("Bead");
+  return CamMachinesDialog::tr("Custom");
+}
+
+// The router profiles sized by a radius, whose diameter follows from it
+// and the bearing (the tool's diameter is then sent as 0, the bit's own).
+bool routerByRadius(const QString& profile) {
+  return profile == QStringLiteral("roundover") || profile == QStringLiteral("cove") ||
+         profile == QStringLiteral("ogee") || profile == QStringLiteral("bead");
 }
 
 // Whether a machine (`cam_machines`' `machine`) is a lathe.
@@ -407,6 +435,10 @@ std::optional<QJsonObject> askTool(QWidget* parent, const QJsonObject& tool, int
   if (lathe && mills) {
     kinds += shapeKinds();
   }
+  // Router bits on a milling machine (mitcad#2604).
+  if (!lathe) {
+    kinds += QStringLiteral("router");
+  }
   for (const QString& kind : std::as_const(kinds)) {
     shape->addItem(shapeName(kind), kind);
   }
@@ -537,6 +569,42 @@ std::optional<QJsonObject> askTool(QWidget* parent, const QJsonObject& tool, int
   form->addRow(CamMachinesDialog::tr("Angle"), angle);
   QLineEdit* tip = field(QStringLiteral("camToolTip"), plain(numberOf(shapeJson, "tip_diameter")) + QStringLiteral(" mm"));
   form->addRow(CamMachinesDialog::tr("Tip Diameter"), tip);
+  // A router bit's profile and sizes (mitcad#2604; commands.md, "Router
+  // Edge and router bits"): the model keeps them as the shape's `bit`.
+  const QJsonObject bitJson = shapeJson.value(QStringLiteral("bit")).toObject();
+  const QString bitProfile = text(bitJson, "profile");
+  auto* routerProfile = new QComboBox;
+  routerProfile->setObjectName(QStringLiteral("camToolRouterProfile"));
+  QStringList profiles = routerProfiles();
+  if (bitProfile == QStringLiteral("custom")) {
+    profiles += bitProfile;
+  }
+  for (const QString& profile : std::as_const(profiles)) {
+    routerProfile->addItem(routerProfileName(profile), profile);
+  }
+  routerProfile->setCurrentIndex(std::max(0, static_cast<int>(profiles.indexOf(bitProfile.isEmpty()
+                                                                                  ? QStringLiteral("roundover")
+                                                                                  : bitProfile))));
+  routerProfile->setToolTip(CamMachinesDialog::tr("The shape the bit cuts"));
+  form->addRow(CamMachinesDialog::tr("Profile"), routerProfile);
+  const auto bitMm = [&bitJson](const char* key, const QString& fallback) {
+    return bitJson.contains(QLatin1String(key)) ? plain(numberOf(bitJson, key)) + QStringLiteral(" mm") : fallback;
+  };
+  QLineEdit* routerRadius = field(QStringLiteral("camToolRouterRadius"), bitMm("radius", QStringLiteral("6 mm")),
+                                  CamMachinesDialog::tr("A roundover's, cove's, ogee's or bead's radius"));
+  form->addRow(CamMachinesDialog::tr("Profile Radius"), routerRadius);
+  QLineEdit* routerAngle =
+      field(QStringLiteral("camToolRouterAngle"),
+            bitJson.contains(QStringLiteral("angle")) ? plain(numberOf(bitJson, "angle")) + QStringLiteral(" deg")
+                                                      : QString(),
+            CamMachinesDialog::tr("A dovetail's or chamfer's side from the axis; empty: 14 or 45 degrees"));
+  form->addRow(CamMachinesDialog::tr("Side Angle"), routerAngle);
+  QLineEdit* routerQuirk = field(QStringLiteral("camToolRouterQuirk"), bitMm("quirk", QStringLiteral("1 mm")),
+                                 CamMachinesDialog::tr("A bead's step into the faces beside its round"));
+  form->addRow(CamMachinesDialog::tr("Quirk"), routerQuirk);
+  QLineEdit* routerBearing = field(QStringLiteral("camToolRouterBearing"), bitMm("bearing", QStringLiteral("12.7 mm")),
+                                   CamMachinesDialog::tr("The bearing's diameter; 0 for a bit without one"));
+  form->addRow(CamMachinesDialog::tr("Bearing Diameter"), routerBearing);
   QLineEdit* shank = field(QStringLiteral("camToolShank"), mm("shank_diameter", QString()),
                            CamMachinesDialog::tr("Empty: the same as the cutting diameter"));
   form->addRow(CamMachinesDialog::tr("Shank Diameter"), shank);
@@ -685,9 +753,21 @@ std::optional<QJsonObject> askTool(QWidget* parent, const QJsonObject& tool, int
   });
   const auto shapeChanged = [form, shape, corner, point, angle, tip, noseRadius, width, threadAngle, threadTip, inside,
                              diameterLabel, diameter, lathe, mount, shank, count, rpm, feed, plunge, insertPage,
-                             offsetBox, geometryChanged] {
+                             offsetBox, geometryChanged, routerProfile, routerRadius, routerAngle, routerQuirk,
+                             routerBearing] {
     const QString now = shape->currentData().toString();
     const bool milling = !lathe || shapeKinds().contains(now);
+    // A router bit's rows (mitcad#2604); a profile sized by its radius or
+    // points has the bit's own diameter.
+    const bool router = !lathe && now == QStringLiteral("router");
+    const QString profile = routerProfile->currentData().toString();
+    form->setRowVisible(routerProfile, router);
+    form->setRowVisible(routerRadius, router && routerByRadius(profile));
+    form->setRowVisible(routerAngle,
+                        router && (profile == QStringLiteral("dovetail") || profile == QStringLiteral("chamfer")));
+    form->setRowVisible(routerQuirk, router && profile == QStringLiteral("bead"));
+    form->setRowVisible(routerBearing, router);
+    form->setRowVisible(diameter, !(router && (routerByRadius(profile) || profile == QStringLiteral("custom"))));
     for (QWidget* row : {static_cast<QWidget*>(shank), static_cast<QWidget*>(count), static_cast<QWidget*>(rpm),
                          static_cast<QWidget*>(feed), static_cast<QWidget*>(plunge)}) {
       form->setRowVisible(row, milling);
@@ -721,6 +801,7 @@ std::optional<QJsonObject> askTool(QWidget* parent, const QJsonObject& tool, int
     }
   };
   QObject::connect(shape, &QComboBox::currentIndexChanged, &dialog, shapeChanged);
+  QObject::connect(routerProfile, &QComboBox::currentIndexChanged, &dialog, shapeChanged);
   shapeChanged();
   QJsonObject result;
   QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
@@ -732,7 +813,12 @@ std::optional<QJsonObject> askTool(QWidget* parent, const QJsonObject& tool, int
     const QString chosen = shape->currentData().toString();
     // A milling tool or a drill on a lathe: a live tool (mitcad#2067).
     const bool liveTool = lathe && shapeKinds().contains(chosen);
-    if (diameter->text().trimmed().isEmpty()) {
+    // A router bit sized by its radius or points has its own diameter
+    // (mitcad#2604): the model takes 0 as the bit's.
+    const QString profile = routerProfile->currentData().toString();
+    const bool ownDiameter = chosen == QStringLiteral("router") &&
+                             (routerByRadius(profile) || profile == QStringLiteral("custom"));
+    if (!ownDiameter && diameter->text().trimmed().isEmpty()) {
       message->setText(!lathe || liveTool                  ? CamMachinesDialog::tr("Type the tool's diameter.")
                        : chosen == QStringLiteral("boring") ? CamMachinesDialog::tr("Type the bar's diameter.")
                                                             : CamMachinesDialog::tr("Type the holder's size."));
@@ -778,10 +864,26 @@ std::optional<QJsonObject> askTool(QWidget* parent, const QJsonObject& tool, int
     } else if (chosen == QStringLiteral("chamfer") || chosen == QStringLiteral("engraver")) {
       shapeOut.insert(QStringLiteral("angle"), angle->text().trimmed());
       shapeOut.insert(QStringLiteral("tip_diameter"), tip->text().trimmed());
+    } else if (chosen == QStringLiteral("router")) {
+      // The profile's own sizes only; a custom profile keeps its points.
+      shapeOut.insert(QStringLiteral("profile"), profile);
+      if (routerByRadius(profile)) {
+        typed("radius", routerRadius);
+      }
+      if (profile == QStringLiteral("dovetail") || profile == QStringLiteral("chamfer")) {
+        typed("angle", routerAngle);
+      }
+      if (profile == QStringLiteral("bead")) {
+        typed("quirk", routerQuirk);
+      }
+      typed("bearing", routerBearing);
+      if (profile == QStringLiteral("custom")) {
+        shapeOut.insert(QStringLiteral("points"), bitJson.value(QStringLiteral("points")));
+      }
     }
     result = QJsonObject{{QStringLiteral("number"), numberBox->value()},
                          {QStringLiteral("shape"), shapeOut},
-                         {QStringLiteral("diameter"), diameter->text().trimmed()},
+                         {QStringLiteral("diameter"), ownDiameter ? QStringLiteral("0") : diameter->text().trimmed()},
                          {QStringLiteral("flutes"), count->value()}};
     if (!name->text().trimmed().isEmpty()) {
       result.insert(QStringLiteral("name"), name->text().trimmed());

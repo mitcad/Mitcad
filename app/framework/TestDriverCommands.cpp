@@ -121,6 +121,7 @@ namespace {
 const TestDriver::StepSpec kStepSpecs[] = {
     {"capture-toolbar-height", 1, 1, TestDriver::kIdle},
     {"expect-command-search", 2, 3, TestDriver::kIdle},
+    {"expect-command-search-order", 3, -1, TestDriver::kIdle},
     {"expect-command-enabled", 2, 2, TestDriver::kIdle},
     {"expect-command-icon", 2, 3, TestDriver::kIdle},
     {"click-parameter", 2, 2, TestDriver::kInputOfTarget},
@@ -130,6 +131,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"guide-end", 0, 0, TestDriver::kIdle},
     // A live MCP tool as an agent calls it (mitcad#2587).
     {"mcp-tool", 2, 4, TestDriver::kInputOfMain},
+    // Every row of a parameter shown under several headings of Edit
+    // Parameters' grouped views (mitcad#3435).
+    {"expect-parameter-rows", 4, 4, TestDriver::kIdle},
 };
 
 } // namespace
@@ -168,7 +172,8 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
     static const QStringList searchOptions = {QStringLiteral("disabled"), QStringLiteral("shortcuts"),
                                               QStringLiteral("hint"), QStringLiteral("no-hint")};
     if (a.size() == 3 && !searchOptions.contains(a.at(2))) {
-      fail(line, QStringLiteral("expect-command-search <filter> <current-id|*|-> [disabled|shortcuts|hint|no-hint]"));
+      fail(line, QStringLiteral("expect-command-search <filter> <current-id|@N|*|-> "
+                                "[disabled|shortcuts|hint|no-hint]"));
       return;
     }
     QWidget* popup = m_main ? m_main->findChild<QWidget*>(QStringLiteral("commandSearch")) : nullptr;
@@ -184,6 +189,7 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
     int shortcuts = 0;
     int hints = 0;
     bool hintFirst = false;
+    QStringList selectable; // the rows the arrow keys can select, in their order
     for (int row = 0; row < list->topLevelItemCount(); ++row) {
       const auto* item = list->topLevelItem(row);
       const QString id = item->data(0, Qt::UserRole).toString();
@@ -196,7 +202,12 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
         }
         continue;
       }
-      (item->flags() & Qt::ItemIsEnabled) ? ++enabled : ++disabled;
+      if (item->flags() & Qt::ItemIsEnabled) {
+        ++enabled;
+        selectable.append(id);
+      } else {
+        ++disabled;
+      }
       const auto* action = m_main->findChild<QAction*>(QStringLiteral("command_") + id);
       if (!action || item->text(2) != action->shortcut().toString(QKeySequence::NativeText)) {
         fail(line, QStringLiteral("search shortcut differs from the native shortcut for %1").arg(id)); return;
@@ -207,12 +218,58 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
     const bool needShortcuts = a.size() == 3 && a.at(2) == QStringLiteral("shortcuts");
     const bool needHint = a.size() == 3 && a.at(2) == QStringLiteral("hint");
     const bool needNoHint = a.size() == 3 && a.at(2) == QStringLiteral("no-hint");
-    if ((a.at(1) != QStringLiteral("*") && current != a.at(1)) ||
-        (a.at(1) == QStringLiteral("*") && !selected) || (selected && !(selected->flags() & Qt::ItemIsEnabled)) ||
+    // `@N`: the N-th row the arrow keys can select (@1 the first), so that a
+    // walk with the keys need not name every command it passes: a command
+    // added later whose name or keyword matches moves the others down.
+    QString expected = a.at(1);
+    if (expected.startsWith(QLatin1Char('@'))) {
+      bool number = false;
+      const int nth = expected.mid(1).toInt(&number);
+      if (!number || nth < 1) {
+        fail(line, QStringLiteral("expect-command-search: '%1' is not @1, @2, ...").arg(expected)); return;
+      }
+      expected = nth <= selectable.size() ? selectable.at(nth - 1)
+                                          : QStringLiteral("(%1 selectable rows)").arg(selectable.size());
+    }
+    const bool any = a.at(1) == QStringLiteral("*");
+    if ((!any && current != expected) || (any && !selected) ||
+        (selected && !(selected->flags() & Qt::ItemIsEnabled)) ||
         (needDisabled && disabled == 0) || (needShortcuts && shortcuts == 0) ||
         (needHint && (hints != 1 || !hintFirst || disabled == 0)) || (needNoHint && hints != 0)) {
-      fail(line, QStringLiteral("search current %1, enabled %2, disabled %3, Command glyphs %4, hint rows %5")
-                     .arg(current).arg(enabled).arg(disabled).arg(shortcuts).arg(hints));
+      const QString wanted = expected != a.at(1) ? QStringLiteral(" (%1 is %2)").arg(a.at(1), expected) : QString();
+      fail(line, QStringLiteral("search current %1%2, enabled %3, disabled %4, Command glyphs %5, hint rows %6")
+                     .arg(current, wanted).arg(enabled).arg(disabled).arg(shortcuts).arg(hints));
+    }
+  } else if (name == QLatin1String("expect-command-search-order")) {
+    // The commands named are rows of the search that can run, in this order,
+    // other rows possibly between them: the ranking (exact name, prefix,
+    // keyword, letters in order) checked without the rows a command added
+    // later puts between them.
+    QWidget* popup = m_main ? m_main->findChild<QWidget*>(QStringLiteral("commandSearch")) : nullptr;
+    auto* input = popup ? popup->findChild<QLineEdit*>() : nullptr;
+    auto* list = popup ? popup->findChild<QTreeWidget*>() : nullptr;
+    if (!popup || !popup->isVisible() || !input || !list || input->text() != a.at(0)) {
+      fail(line, QStringLiteral("command search is not visible with filter '%1'").arg(a.at(0))); return;
+    }
+    const int rows = list->topLevelItemCount();
+    int previous = -1;
+    for (qsizetype i = 1; i < a.size(); ++i) {
+      int row = 0;
+      while (row < rows && list->topLevelItem(row)->data(0, Qt::UserRole).toString() != a.at(i)) {
+        ++row;
+      }
+      if (row == rows) {
+        fail(line, QStringLiteral("%1 is not a row of the command search for '%2'").arg(a.at(i), a.at(0))); return;
+      }
+      if (!(list->topLevelItem(row)->flags() & Qt::ItemIsEnabled)) {
+        fail(line, QStringLiteral("%1 is a row of the command search that cannot run").arg(a.at(i))); return;
+      }
+      if (row <= previous) {
+        fail(line, QStringLiteral("%1 is row %2 of the command search, not after %3 (row %4)")
+                       .arg(a.at(i)).arg(row).arg(a.at(i - 1)).arg(previous));
+        return;
+      }
+      previous = row;
     }
   } else if (name == QLatin1String("expect-command-enabled")) {
     if (a.at(1) != QLatin1String("true") && a.at(1) != QLatin1String("false")) {
@@ -368,6 +425,41 @@ void TestDriver::runCommandStep(const QString& name, const QStringList& a, int l
         });
       }
     });
+  } else if (name == QLatin1String("expect-parameter-rows")) {
+    // Every row of the parameter in the table, wherever it is shown
+    // (mitcad#3435: under each heading of a grouped view): that many rows,
+    // each one's cell of the column matching.
+    QWidget* window = targetWindow();
+    auto* table = window ? window->findChild<QTreeWidget*>(QStringLiteral("parametersTable")) : nullptr;
+    bool validColumn = false;
+    const int column = a.at(1).toInt(&validColumn);
+    bool validCount = false;
+    const int count = a.at(3).toInt(&validCount);
+    if (!table || !validColumn || column < 0 || column >= table->columnCount() || !validCount || count < 0) {
+      fail(line, QStringLiteral("expect-parameter-rows <name> <column> <regex> <count> requires the parameter table"));
+      return;
+    }
+    QRegularExpression re;
+    if (!regex(a.at(2), re)) return;
+    QStringList texts;
+    bool matching = true;
+    for (QTreeWidgetItemIterator it(table); *it; ++it) {
+      if ((*it)->data(0, Qt::UserRole).toString() != a.at(0)) continue;
+      texts << (*it)->text(column);
+      matching = matching && re.match(texts.last()).hasMatch();
+    }
+    qDebug().noquote() << QStringLiteral("TestDriver: parameter %1 rows: %2 (%3)")
+                              .arg(a.at(0), texts.join(QStringLiteral(" | ")))
+                              .arg(texts.size());
+    if (texts.size() != count || !matching) {
+      fail(line, QStringLiteral("parameter %1 has %2 row(s) with column %3 '%4', expected %5 matching '%6'")
+                     .arg(a.at(0))
+                     .arg(texts.size())
+                     .arg(column)
+                     .arg(texts.join(QStringLiteral(" | ")))
+                     .arg(count)
+                     .arg(a.at(2)));
+    }
   } else if (name == QLatin1String("guide-step") || name == QLatin1String("guide-end")) {
     // A tutorial's guide step shown in the design's window as a tutorial
     // page or live MCP's ui_guide shows it (mitcad#2370), without the

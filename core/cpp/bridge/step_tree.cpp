@@ -71,6 +71,7 @@ void write_step_tree(rust::Str path, const ShapeList& shapes, rust::Slice<const 
       }
       definition.bodies.push_back(std::move(body));
     }
+    definition.body_product = from.body_product;
     for (const TreeInstance& instance : from.instances) {
       definition.instances.push_back(io::StepTree::Instance{instance.definition, placement_of(instance.placement)});
     }

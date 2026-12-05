@@ -444,6 +444,12 @@ fn create_project(command: &Value, control: Option<&Control>) -> Result<Value> {
                 "the project has no designs to move: only designs go to MitCad Cloud",
             ));
         }
+        // A saved version that holds a chat conversation (mitcad#3289) is
+        // refused before anything is made in MitCad Cloud.
+        if part.is_none() && optional(command, "history") == Some("all") {
+            let history = workcopy::local_history(source, &workcopy::scan(source))?;
+            workcopy::refuse_conversations(&history)?;
+        }
     }
     let (project, space) = session::with_api(&service, |api| {
         let parent_resource = api.resource(parent)?;

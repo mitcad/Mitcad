@@ -1,0 +1,10 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The sheet-metal part of the drawing pack's test (mitcad#3493, drawing-pack-test.py), the L of drawing_flat_pattern_view.json: t = 2, r = 3, K = 0.3, a 35 x 20 Face with a 4 mm hole and a 90 degree Flange (F3.b0); no part number and no drawing."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.3}, "reference_side": "back", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [-30, 0], "width": 35, "height": 20},
+  {"cmd": "sketch.add_circle", "sketch": "F2", "center": [-15, 10], "diameter": 4},
+  {"cmd": "add_feature", "def": {"type": "sheet_face", "rules": "F1", "profiles": [{"sketch": "F2", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c2[c1,c3]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 0, "end": 0}}},
+  {"expect": {"feature": "F4", "status": "ok", "bodies": 1}}
+]

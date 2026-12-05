@@ -118,8 +118,12 @@ void onInterrupt(int) { interrupted = true; }
 QString work() { return qEnvironmentVariable("MITCAD_ASSISTANT_TEST_WORK"); }
 
 // The earlier conversation's text block (core/mcp/src/chat/history.rs'
-// preface, mitcad#2927), told apart from the message's own text.
-bool isHandoff(const QString& text) { return text.startsWith(QStringLiteral("MitCad: your earlier session")); }
+// preface, mitcad#2927; a conversation restored from the design file,
+// mitcad#3289), told apart from the message's own text.
+bool isHandoff(const QString& text) {
+  return text.startsWith(QStringLiteral("MitCad: your earlier session")) ||
+         text.startsWith(QStringLiteral("MitCad: this conversation was saved with the design"));
+}
 
 // A message's text blocks: the earlier conversation, the message's text
 // (the first other block) and its context (the last other block).

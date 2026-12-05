@@ -31,3 +31,8 @@ mod shaft_spline_tests;
 mod weld_tests;
 // Casework (mitcad#2604, step 3).
 mod casework_tests;
+// Router Edge (mitcad#2604, step 6).
+mod router_edge_tests;
+// Components in Rectangular, Circular and Path Pattern and Mirror, and
+// fastener sets that follow a pattern of holes (mitcad#3111).
+mod component_pattern_3111_tests;

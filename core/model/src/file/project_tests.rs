@@ -338,7 +338,7 @@ fn init_keeps_what_is_there() {
     );
     assert_eq!(
         std::fs::read_to_string(dir.join(".gitignore")).unwrap(),
-        "build/\n.mitcad/cache/\n.mitcad/local/\n.*.tmp\n"
+        "build/\n.mitcad/cache/\n.mitcad/local/\n.*.tmp\n*.points/\n"
     );
     assert_eq!(
         std::fs::read_to_string(dir.join(".gitattributes")).unwrap(),

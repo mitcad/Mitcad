@@ -320,7 +320,16 @@ fn a_lip_keeps_the_gap_short_of_a_wall_beside_its_end() {
                 [End::Start, End::End]
                     .into_iter()
                     .flat_map(|end| {
-                        walls_beside(state, uid("F9"), panel(0), 1.0, &edge, end, 1.0, 9.0)
+                        walls_beside(
+                            state,
+                            uid("F9"),
+                            panel(0),
+                            1.0,
+                            &edge,
+                            end,
+                            1.0,
+                            &[(&edge, 9.0)],
+                        )
                     })
                     .map(|(keep, _, _)| keep)
                     .collect()
@@ -345,4 +354,141 @@ fn a_lip_keeps_the_gap_short_of_a_wall_beside_its_end() {
     // short of it), or across from neither end: no keep, the lip as it is.
     assert!(keeps(&lip_tray(-1.5)).iter().all(Vec::is_empty));
     assert!(keeps(&lip_tray(60.0)).iter().all(Vec::is_empty));
+}
+
+/// The lines of a wall's outline by their generated slot, each with its
+/// ends in order along it (lower first).
+fn outline(region: &MaterialRegion) -> Vec<(u32, [f64; 2], [f64; 2])> {
+    let mut out: Vec<(u32, [f64; 2], [f64; 2])> = region
+        .loops
+        .iter()
+        .flat_map(|l| &l.edges)
+        .map(|e| {
+            let SheetCurveId::Generated { slot, .. } = e.piece.curve else {
+                panic!("a generated curve: {:?}", e.piece.curve);
+            };
+            let (a, b) = line(e).expect("a line");
+            let (a, b) = if (a[0], a[1]) <= (b[0], b[1]) {
+                (a, b)
+            } else {
+                (b, a)
+            };
+            (slot, a, b)
+        })
+        .collect();
+    out.sort_by_key(|(slot, _, _)| *slot);
+    out
+}
+
+/// A cross-section's wall before a further bend (mitcad#3380): its far end
+/// carries that bend where the bend covers it (`51`), the rest of the end
+/// free on either side (`54`, `57`), as its root carries its own bend
+/// (`53`) with the free root beside it (`55`, `56`); a corner cut that
+/// leaves part of the next bend uncovered is refused in words.
+#[test]
+fn a_walls_far_end_carries_the_next_bend_and_is_free_beside_it() {
+    let region = wall_polygon(
+        uid("F9"),
+        300,
+        6.0,
+        10.0,
+        (-2.0, 12.0),
+        &[],
+        Some((1.0, 9.0)),
+        &[],
+    )
+    .expect("a wall");
+    let lines = outline(&region);
+    let expected: [(u32, [f64; 2], [f64; 2]); 8] = [
+        (350, [0.0, -2.0], [6.0, -2.0]),
+        (351, [6.0, 1.0], [6.0, 9.0]),
+        (352, [0.0, 12.0], [6.0, 12.0]),
+        (353, [0.0, 0.0], [0.0, 10.0]),
+        (354, [6.0, -2.0], [6.0, 1.0]),
+        (355, [0.0, -2.0], [0.0, 0.0]),
+        (356, [0.0, 10.0], [0.0, 12.0]),
+        (357, [6.0, 9.0], [6.0, 12.0]),
+    ];
+    assert_eq!(lines.len(), expected.len(), "{lines:?}");
+    for ((slot, a, b), (want, p, q)) in lines.iter().zip(expected) {
+        assert_eq!(*slot, want, "{lines:?}");
+        let near = |u: [f64; 2], v: [f64; 2]| (u[0] - v[0]).hypot(u[1] - v[1]) < 1e-9;
+        assert!(near(*a, p) && near(*b, q), "{slot}: {lines:?}");
+    }
+    // The last wall of a section keeps its far end whole, `51`.
+    let last = wall_polygon(uid("F9"), 300, 6.0, 10.0, (0.0, 10.0), &[], None, &[]).unwrap();
+    let slots: Vec<u32> = outline(&last).iter().map(|(slot, _, _)| *slot).collect();
+    assert_eq!(slots, [350, 351, 352, 353]);
+    // A corner's line y >= x / 2 - 1 covers the whole root but leaves the
+    // far end from y = 2 only, short of the next bend's 1.
+    let size = 1.25_f64.sqrt();
+    let cut = [-0.5 / size, 1.0 / size, -1.0 / size];
+    let e = wall_polygon(
+        uid("F9"),
+        300,
+        6.0,
+        10.0,
+        (-2.0, 12.0),
+        &[(cut, 58)],
+        Some((1.0, 9.0)),
+        &[],
+    )
+    .expect_err("the next bend uncovered");
+    assert!(
+        e.contains("would not cover the whole of the bend after it"),
+        "{e}"
+    );
+}
+
+/// A cross-section's steps along an edge (mitcad#3380): each later bend
+/// starts at the far end of the wall before it, its axis along the edge,
+/// as a flange's later bends do.
+#[test]
+fn a_sections_later_bend_starts_at_the_far_end_of_the_wall_before_it() {
+    let rules = rules();
+    // Along -x from the origin (e x m the front-to-back normal), the
+    // panel's outward direction -y, its back +z: up 7 at the inner setback
+    // (Outside), then a quarter bend outwards.
+    let frame = PortFrame {
+        origin: [0.0, 0.0, 0.0],
+        m: [0.0, -1.0, 0.0],
+        e: [-1.0, 0.0, 0.0],
+        n: [0.0, 0.0, 1.0],
+        to_operation: Isometry2::IDENTITY,
+        width: 40.0,
+    };
+    let metrics = [
+        BendMetrics::past_half_turn(FRAC_PI_2, None, &rules).unwrap(),
+        BendMetrics::past_half_turn(-FRAC_PI_2, None, &rules).unwrap(),
+    ];
+    let tangent = metrics[0].offset(SheetPosition::Outside).unwrap();
+    let chain = section_chain(&frame, tangent, &metrics, &[7.0, 6.0]).unwrap();
+    assert_eq!(chain.len(), 2);
+    let near = |u: V3, v: V3| norm(sub(u, v)) < 1e-9;
+    // The first bend's centre 2 above the plate's front, 1 inside the
+    // edge; the second's 2 out from the edge's line at the first wall's
+    // top (z = 9).
+    assert!(
+        near(chain[0].cylinder.centre, [0.0, 1.0, 2.0]),
+        "{:?}",
+        chain[0].cylinder.centre
+    );
+    assert!(
+        near(chain[1].cylinder.centre, [0.0, -2.0, 9.0]),
+        "{:?}",
+        chain[1].cylinder.centre
+    );
+    assert!(near(chain[1].cylinder.axis, [-1.0, 0.0, 0.0]));
+    // The lip's front surface at z = 10, running outwards from y = -2.
+    let SheetEmbedding::Plane { front_frame, .. } = &chain[1].moving else {
+        panic!("a planar wall");
+    };
+    assert!(
+        near(front_frame.origin, [0.0, -2.0, 10.0]),
+        "{front_frame:?}"
+    );
+    assert!(
+        near(front_frame.x_axis, [0.0, -1.0, 0.0]),
+        "{front_frame:?}"
+    );
 }

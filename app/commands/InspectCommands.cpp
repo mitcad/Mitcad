@@ -82,6 +82,7 @@
 #include "../framework/PanelTree.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
+#include "../view/OriginPlaneNames.hpp"
 #include "AccessibilityAnalysis.hpp"
 #include "CheckGeometry.hpp"
 #include "CommandSupport.hpp"
@@ -141,8 +142,9 @@ QString xyz(const QJsonValue& value) {
 
 // Measure shows its lengths, areas, volumes and points in the design's
 // unit (mitcad#1165); the log lines for tests stay in mm, as do `xyz` and
-// `n`, which also write directions.
-QString xyzIn(const QJsonValue& value, const QString& unit) {
+// `n`, which also write directions. Lengths follow the design's display
+// (mitcad#3252: fractional inches); points stay decimals of the unit.
+QString xyzIn(const QJsonValue& value, const LengthFormat& unit) {
   const QJsonArray a = value.toArray();
   return QStringLiteral("(%1, %2, %3)")
       .arg(coordinateInUnit(a.at(0).toDouble(), unit), coordinateInUnit(a.at(1).toDouble(), unit),
@@ -151,7 +153,8 @@ QString xyzIn(const QJsonValue& value, const QString& unit) {
 
 // A circle or arc (mitcad#194): its radius with its centre, and the
 // diameter, twice the radius before either is rounded for display.
-void describeCircle(double radius, const QString& centre, QStringList& lines, QStringList& log, const QString& unit) {
+void describeCircle(double radius, const QString& centre, QStringList& lines, QStringList& log,
+                    const LengthFormat& unit) {
   const double diameter = 2.0 * radius;
   lines << QObject::tr("Radius: %1, center %2").arg(lengthInUnit(radius, unit), centre);
   lines << QObject::tr("Diameter: %1").arg(lengthInUnit(diameter, unit));
@@ -159,11 +162,11 @@ void describeCircle(double radius, const QString& centre, QStringList& lines, QS
 }
 
 // What the measure query says of one selection.
-QString describeMeasured(const QJsonObject& item, QStringList& log, const QString& unit) {
+QString describeMeasured(const QJsonObject& item, QStringList& log, const LengthFormat& unit) {
   QStringList lines;
   const QString kind = item.value(QStringLiteral("kind")).toString();
   lines << QStringLiteral("<b>%1</b>").arg(kind);
-  const auto add = [&](const char* key, const QString& label, QString (*shown)(double, const QString&)) {
+  const auto add = [&](const char* key, const QString& label, QString (*shown)(double, const LengthFormat&)) {
     if (item.contains(QLatin1String(key))) {
       const double value = item.value(QLatin1String(key)).toDouble();
       lines << QStringLiteral("%1: %2").arg(label, shown(value, unit));
@@ -238,7 +241,8 @@ void addDimension(BRep_Builder& builder, TopoDS_Compound& drawn, const gp_Pnt& p
 // Δx, Δy and Δz from the first point to the second as rows of their own
 // right under the distance, the pair's first row, always in sight
 // (mitcad#1167).
-void insertDeltaRows(std::vector<Inspection::Value>& values, const gp_Pnt& p, const gp_Pnt& q, const QString& unit) {
+void insertDeltaRows(std::vector<Inspection::Value>& values, const gp_Pnt& p, const gp_Pnt& q,
+                     const LengthFormat& unit) {
   const std::vector<Inspection::Value> deltas{valueRow(QObject::tr("Δx"), lengthInUnit(q.X() - p.X(), unit)),
                                               valueRow(QObject::tr("Δy"), lengthInUnit(q.Y() - p.Y(), unit)),
                                               valueRow(QObject::tr("Δz"), lengthInUnit(q.Z() - p.Z(), unit))};
@@ -250,7 +254,7 @@ void insertDeltaRows(std::vector<Inspection::Value>& values, const gp_Pnt& p, co
 // diameter, Outer diameter and Tube radius (mitcad#3101), Area, Length,
 // Volume, Position, the axis through its point and its direction, as they apply;
 // a circle without an axis its centre.
-std::vector<Inspection::Value> measuredValues(const QJsonObject& item, const QString& unit) {
+std::vector<Inspection::Value> measuredValues(const QJsonObject& item, const LengthFormat& unit) {
   std::vector<Inspection::Value> values;
   const QJsonObject circle = item.value(QStringLiteral("circle")).toObject();
   const bool round = circle.value(QStringLiteral("radius")).isDouble();
@@ -274,7 +278,7 @@ std::vector<Inspection::Value> measuredValues(const QJsonObject& item, const QSt
     values.push_back(valueRow(QObject::tr("Tube radius"),
                               lengthInUnit(torus.value(QStringLiteral("tube_radius")).toDouble(), unit)));
   }
-  const auto add = [&](const char* key, const QString& name, QString (*shown)(double, const QString&)) {
+  const auto add = [&](const char* key, const QString& name, QString (*shown)(double, const LengthFormat&)) {
     if (item.value(QLatin1String(key)).isDouble()) {
       values.push_back(valueRow(name, shown(item.value(QLatin1String(key)).toDouble(), unit)));
     }
@@ -469,7 +473,10 @@ QString pickedName(const SelectionItem& item, const CommandContext& context) {
         return QObject::tr("Origin");
       }
       const QString name = context.featureName(item.owner);
-      return name != item.owner ? name : QStringLiteral("%1 %2").arg(kind, item.owner.toUpper());
+      // An origin plane by the name Preferences gives it (mitcad#3284).
+      return name != item.owner
+                 ? name
+                 : originPlaneLabel(item.owner, QStringLiteral("%1 %2").arg(kind, item.owner.toUpper()));
     }
     default:
       break;
@@ -495,7 +502,7 @@ QString pickedNames(const SelectionItem& first, const SelectionItem* second, con
 // radius and diameter; between two picks the main distance (a plane gap's
 // Distance, else the Minimum distance, mitcad#1979), a plane gap's distinct
 // minimum, the angle and the axis and centre distances.
-QStringList recordValues(const QJsonObject& answer, const QString& unit) {
+QStringList recordValues(const QJsonObject& answer, const LengthFormat& unit) {
   QStringList values;
   const bool pair = answer.contains(QStringLiteral("b"));
   const auto millimetres = [&unit](const QString& label, double value) {
@@ -579,7 +586,7 @@ bool isSketchItem(const SelectionItem& item) {
 
 QString pointText(const gp_Pnt& p) { return QStringLiteral("(%1, %2, %3)").arg(n(p.X()), n(p.Y()), n(p.Z())); }
 // A point as Measure shows it, in the design's unit (mitcad#1165).
-QString pointTextIn(const gp_Pnt& p, const QString& unit) {
+QString pointTextIn(const gp_Pnt& p, const LengthFormat& unit) {
   return QStringLiteral("(%1, %2, %3)")
       .arg(coordinateInUnit(p.X(), unit), coordinateInUnit(p.Y(), unit), coordinateInUnit(p.Z(), unit));
 }
@@ -601,7 +608,8 @@ std::optional<gp_Dir> lineDirection(const TopoDS_Shape& shape) {
 // Measure with sketch geometry (P9): the model measures bodies and datums;
 // sketch curves and points (in sketch mode, or shown sketches) are measured
 // here on the shapes the view shows.
-QString describeShape(const SelectionItem& item, const TopoDS_Shape& shape, QStringList& log, const QString& unit) {
+QString describeShape(const SelectionItem& item, const TopoDS_Shape& shape, QStringList& log,
+                      const LengthFormat& unit) {
   QStringList lines;
   lines << QStringLiteral("<b>%1</b>").arg(SelectionItem::kindText(item.kind));
   if (shape.ShapeType() == TopAbs_VERTEX) {
@@ -628,7 +636,7 @@ QString describeShape(const SelectionItem& item, const TopoDS_Shape& shape, QStr
 // A sketch curve's or point's rows in the panel (mitcad#1010), in the
 // order of a model pick's: Diameter, Radius, Length, Position, a circle's
 // centre.
-std::vector<Inspection::Value> shapeValues(const TopoDS_Shape& shape, const QString& unit) {
+std::vector<Inspection::Value> shapeValues(const TopoDS_Shape& shape, const LengthFormat& unit) {
   std::vector<Inspection::Value> values;
   if (shape.ShapeType() == TopAbs_VERTEX) {
     values.push_back(valueRow(QObject::tr("Position"), pointTextIn(BRep_Tool::Pnt(TopoDS::Vertex(shape)), unit)));
@@ -664,7 +672,7 @@ Inspection measureShapes(const SelectionItem& first, const SelectionItem* second
     result.error = QObject::tr("The selection is not there any more.");
     return result;
   }
-  const QString unit = context.lengthUnit();
+  const LengthFormat unit = context.lengthFormat();
   parts << describeShape(first, a, log, unit);
   // The panel's rows (mitcad#1010): the pair's values, then each pick's.
   result.groups.push_back(pickGroup(1, false, first, context, shapeValues(a, unit)));
@@ -851,8 +859,9 @@ CommandDef measureCommand() {
     const QJsonObject answer = context.queryObject(request);
     QStringList log;
     QStringList parts;
-    // Shown in the design's unit (mitcad#1165); the log stays in mm.
-    const QString unit = context.lengthUnit();
+    // Shown in the design's unit (mitcad#1165) and its display of lengths
+    // (mitcad#3252); the log stays in mm.
+    const LengthFormat unit = context.lengthFormat();
     const auto delta = [&unit](double millimetres) { return coordinateInUnit(millimetres, unit); };
     parts << describeMeasured(answer.value(QStringLiteral("a")).toObject(), log, unit);
     if (answer.contains(QStringLiteral("b"))) {
@@ -926,7 +935,7 @@ CommandDef measureCommand() {
         const gp_Pnt q = pointOf(c);
         const QString deltas = QObject::tr("Δx %1, Δy %2, Δz %3 %4")
                                    .arg(delta(q.X() - p.X()), delta(q.Y() - p.Y()), delta(q.Z() - p.Z()),
-                                        unit.isEmpty() ? QStringLiteral("mm") : unit);
+                                        unit.unit.isEmpty() ? QStringLiteral("mm") : unit.unit);
         lines << deltas;
         lines << QObject::tr("From %1 to %2").arg(xyzIn(a, unit), xyzIn(c, unit));
         result.values.front().tip = QObject::tr("From %1 to %2").arg(xyzIn(a, unit), xyzIn(c, unit));
@@ -1267,9 +1276,15 @@ CommandDef interferenceCommand(const CommandContext& context) {
     for (qsizetype i = 0; i < pairs.size(); ++i) {
       const QJsonObject pair = pairs.at(i).toObject();
       const std::array<QString, 2>& names = labels[static_cast<std::size_t>(i)];
-      const QString volume = n(pair.value(QStringLiteral("volume")).toDouble());
-      rows << QStringLiteral("<tr><td>%1</td><td>%2</td><td align='right'>%3 mm³</td></tr>")
-                  .arg(names[0].toHtmlEscaped(), names[1].toHtmlEscaped(), volume);
+      const double cubicMillimetres = pair.value(QStringLiteral("volume")).toDouble();
+      const QString volume = n(cubicMillimetres);
+      // Shown in the design's length unit (mitcad#3391); the log stays in
+      // mm³, a mm design's row as it was.
+      const QString unit = model.lengthUnit();
+      const QString shownVolume = lengthUnitSize(unit) == 1.0 ? volume + QStringLiteral(" mm³")
+                                                              : volumeInUnit(cubicMillimetres, unit);
+      rows << QStringLiteral("<tr><td>%1</td><td>%2</td><td align='right'>%3</td></tr>")
+                  .arg(names[0].toHtmlEscaped(), names[1].toHtmlEscaped(), shownVolume);
       log << QStringLiteral("%1 x %2: %3").arg(names[0], names[1], volume);
       // Where the two placements meet in the design (mitcad#2685).
       const TopoDS_Shape overlap = model.analysisShape({{QStringLiteral("shape"), QStringLiteral("interference")},
@@ -1489,7 +1504,9 @@ CommandDef sectionCommand() {
     result.laterQuery = {{QStringLiteral("query"), QStringLiteral("section")},
                          {QStringLiteral("plane"), fixed},
                          {QStringLiteral("world"), true}};
-    result.measured = [](const QJsonObject& answer, Inspection& shown) {
+    // The totals in the design's length unit (mitcad#3449); the log in mm.
+    const QString unit = context.lengthUnit();
+    result.measured = [unit](const QJsonObject& answer, Inspection& shown) {
       const double area = answer.value(QStringLiteral("area")).toDouble();
       const double length = answer.value(QStringLiteral("length")).toDouble();
       // A plane past every body shown (mitcad#824): the view is empty or
@@ -1501,7 +1518,9 @@ CommandDef sectionCommand() {
         shown.log = warning;
         return;
       }
-      shown.text = QObject::tr("Section area: %1 mm²<br>Outline length: %2 mm").arg(n(area), n(length));
+      shown.text = QObject::tr("Section area: %1<br>Outline length: %2")
+                       .arg(readoutArea(area, unit, QStringLiteral("%1 mm²").arg(n(area))),
+                            readoutLength(length, unit, QStringLiteral("%1 mm").arg(n(length))));
       shown.log = QStringLiteral("area %1, length %2").arg(n(area), n(length));
     };
     return result;
@@ -1871,13 +1890,13 @@ CommandDef printAnalysisCommand(const CommandContext& model) {
       valueInput(QStringLiteral("angle"), QObject::tr("Angle"), ValueKind::Angle, QStringLiteral("45 deg"))
           .withVisible(overhang)
           .withTooltip(QObject::tr("The steepest overhang the printer makes without support, from the vertical")),
-      checkInput(QStringLiteral("thin_wall"), QObject::tr("Thin walls"), true)
+      checkInput(QStringLiteral("thin_wall"), QObject::tr("Thin Walls"), true)
           .withTooltip(QObject::tr("Walls thinner than the printer can make")),
       valueInput(QStringLiteral("minimum"), QObject::tr("Minimum wall"), ValueKind::Length, QStringLiteral("0.8 mm")).withStepMinimum(0.0, true)
           .withExactDefault()
           .withVisible(thin)
           .withTooltip(QObject::tr("The thinnest wall the printer makes: about twice the line width")),
-      checkInput(QStringLiteral("min_gap"), QObject::tr("Narrow gaps"), true)
+      checkInput(QStringLiteral("min_gap"), QObject::tr("Narrow Gaps"), true)
           .withTooltip(QObject::tr("Bodies printed in place closer than the gap may fuse")),
       valueInput(QStringLiteral("gap"), QObject::tr("Minimum gap"), ValueKind::Length, QStringLiteral("0.3 mm"))
           .withStepMinimum(0.0, true)
@@ -1961,7 +1980,8 @@ CommandDef printAnalysisCommand(const CommandContext& model) {
       return result;
     }
     const BodyNames name = [&context](const QString& uid) { return context.bodyName(uid); };
-    result.text = printAnalysisText(answers, name);
+    // In the design's length unit (mitcad#3449).
+    result.text = printAnalysisText(answers, name, context.lengthUnit());
     result.log = printAnalysisLog(answers, name);
     // Drawn over the bodies (CommandHost::showPrintAnalysis).
     result.printOverlay = printOverlayJson(built.def, answers, QObject::tr("Print Analysis"));
@@ -2081,7 +2101,7 @@ CommandDef draftAnalysisCommand(const CommandContext& model) {
     // classes in the view's (CommandHost::showPrintAnalysis).
     const std::array<QColor, 3> colors = {themeColor(ColorRole::DraftPositive), themeColor(ColorRole::DraftUnder),
                                           themeColor(ColorRole::DraftNegative)};
-    result.text = draftAnalysisText(answer, name, colors);
+    result.text = draftAnalysisText(answer, name, colors, context.lengthUnit()); // mitcad#3449
     result.log = draftAnalysisLog(answer, name);
     result.printOverlay = draftOverlayJson(built.def, answer, QObject::tr("Draft Analysis"));
     return result;
@@ -2242,7 +2262,7 @@ CommandDef pointCloudDeviationCommand() {
     const std::array<QColor, 3> colors = {themeColor(ColorRole::DeviationInside),
                                           themeColor(ColorRole::DeviationNeutral),
                                           themeColor(ColorRole::DeviationOutside)};
-    result.text = pointCloudDeviationText(built.def, answer, body, colors);
+    result.text = pointCloudDeviationText(built.def, answer, body, colors, context.lengthUnit()); // mitcad#3449
     result.log = pointCloudDeviationLog(answer, body);
     result.printOverlay = pointCloudDeviationOverlayJson(built.def, answer, places, QObject::tr("Point Cloud Deviation"));
     return result;
@@ -2373,7 +2393,7 @@ CommandDef minRadiusCommand(const CommandContext& model) {
     const BodyNames name = [&context](const QString& uid) { return context.bodyName(uid); };
     // The swatch in the panel's colour; the view draws the faces in the
     // view's (CommandHost::showPrintAnalysis).
-    result.text = minRadiusAnalysisText(answer, name, themeColor(ColorRole::PrintThin));
+    result.text = minRadiusAnalysisText(answer, name, themeColor(ColorRole::PrintThin), context.lengthUnit());
     result.log = minRadiusAnalysisLog(answer, name);
     result.printOverlay = minRadiusOverlayJson(built.def, answer, QObject::tr("Minimum Radius"));
     return result;
@@ -2474,7 +2494,7 @@ CommandDef continuityAnalysisCommand(const CommandContext& model) {
     // edges in the view's (OcctViewer::setPreviewEdges).
     const std::array<QColor, 4> colors = {themeColor(ColorRole::ContinuityG2), themeColor(ColorRole::ContinuityG1),
                                           themeColor(ColorRole::ContinuityG0), themeColor(ColorRole::ContinuityNone)};
-    result.text = continuityText(answer, colors);
+    result.text = continuityText(answer, colors, context.lengthUnit()); // mitcad#3449
     result.log = continuityLog(answer);
     result.coloredEdges = continuityEdges(answer);
     return result;
@@ -2576,7 +2596,8 @@ Inspection inspectSurface(const Built& built, const CommandContext& context, con
   }
   const BodyNames name = [&context](const QString& uid) { return context.bodyName(uid); };
   const SurfaceColors colors = surfaceColors();
-  result.text = surfaceAnalysisText(answer, name, colors.scale, colors.zebra);
+  // The areas, curvatures and points in the design's length unit (mitcad#3449).
+  result.text = surfaceAnalysisText(answer, name, colors.scale, colors.zebra, context.lengthUnit());
   result.log = surfaceAnalysisLog(answer, name);
   result.printOverlay = surfaceOverlayJson(built.def, answer, title);
   return result;
@@ -3447,10 +3468,13 @@ CommandDef minimumDistanceCommand() {
     // The swatch in the panel's colors; the view draws the line in the
     // view's (CommandHost::showPrintAnalysis).
     const std::array<QColor, 2> colors = {themeColor(ColorRole::PreviewTarget), themeColor(ColorRole::Interference)};
+    // The distance, the closest points and the view's label in the design's
+    // length unit (mitcad#3391).
+    const QString unit = context.lengthUnit();
     result.text = minimumDistanceText(
-        answer, [&context](double millimetres) { return lengthText(millimetres, context); }, colors);
+        answer, [&context](double millimetres) { return lengthText(millimetres, context); }, colors, unit);
     result.log = minimumDistanceLog(answer);
-    result.printOverlay = minimumDistanceOverlayJson(answer, QObject::tr("Minimum Distance"));
+    result.printOverlay = minimumDistanceOverlayJson(answer, QObject::tr("Minimum Distance"), unit);
     return result;
   };
   // OK keeps it (add_analysis, or edit_analysis of the one edited;
@@ -3625,8 +3649,9 @@ CommandDef accessibilityAnalysisCommand(const CommandContext& model) {
     // Analysis' blue, partly in its violet, not in its raspberry.
     const AccessColors colors = {themeColor(ColorRole::DraftPositive), themeColor(ColorRole::DraftNegative),
                                  themeColor(ColorRole::DraftUnder)};
-    result.text = accessibilityAnalysisText(answer, name, colors);
-    accessibilityRows(answer, name, colors, result);
+    const QString unit = context.lengthUnit(); // mitcad#3449
+    result.text = accessibilityAnalysisText(answer, name, colors, unit);
+    accessibilityRows(answer, name, colors, result, unit);
     result.log = accessibilityAnalysisLog(answer, name);
     result.printOverlay = accessibilityOverlayJson(answer, QObject::tr("Accessibility Analysis"));
     return result;
@@ -3776,7 +3801,7 @@ CommandDef thicknessAnalysisCommand(const CommandContext& model) {
     // view's (CommandHost::showPrintAnalysis).
     ThicknessColors colors = thicknessColors(false);
     colors.thin = themeColor(ColorRole::PrintThin);
-    result.text = thicknessAnalysisText(answer, name, colors);
+    result.text = thicknessAnalysisText(answer, name, colors, context.lengthUnit()); // mitcad#3449
     result.log = thicknessAnalysisLog(answer, name);
     result.printOverlay = thicknessOverlayJson(answer, QObject::tr("Thickness Analysis"));
     return result;

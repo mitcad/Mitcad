@@ -11,6 +11,7 @@
 //! | region | `r{<outer boundary segments, sorted>}` | `r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}` |
 //! | face | `<feature>:<role>[(<key>)][#k…]` | `F3:side(c1[c4,c2])`, `F3:end(r{c5})#1` |
 //! | edge | `E{<face>\|<face>}[#k]`, faces sorted | `E{F3:end(r{c5})\|F3:side(c5)}` |
+//! | free curve | `E{<curve>\|<curve>}[#k]`, the pair of the curve's own face-like name (mitcad#3441) | `E{F7:inst1(F7:curve(E{…}))\|F7:inst1(F7:curve(E{…}))}` |
 //! | vertex | `V{<face>\|<face>\|…}[#k]`, faces sorted | `V{F3:end(…)\|F3:side(…)\|F3:side(…)}` |
 //!
 //! - A segment is the piece of a sketch curve in a profile, named by the
@@ -22,6 +23,11 @@
 //!   and `corner(<vertex>)`. New features add roles; the grammar takes any
 //!   lowercase role with an optional key (a segment, region, edge, vertex,
 //!   face or number).
+//! - An edge that bounds no face (a Reference Geometry body's copy of an
+//!   edge, mitcad#3441) has no faces to be named by: the feature that
+//!   makes it gives it a name of its own in a face's form, which
+//!   instances wrap as they wrap faces, and its edge name is the pair of
+//!   that name, as a seam's is the pair of its face.
 //! - A face may carry several names (faces merged by a boolean). When an
 //!   operation splits a face, every piece keeps the name with a suffix `#k`
 //!   in a deterministic geometric order; a reference without the suffix

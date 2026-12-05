@@ -122,7 +122,7 @@ void defaultTests() {
   const SelectionScope project = SelectionScope::project();
   CHECK(project.describe() ==
         QStringLiteral("visible-edges=cross, occluded-edges=empty, faces=square, vertices=square, "
-                       "other-sketch-geometry=cross"));
+                       "other-sketch-geometry=cross, reference-geometry=square"));
   // What the view makes pickable.
   CHECK(sketch.kinds(false) ==
         (SelectKind::SketchCurve | SelectKind::SketchPoint | SelectKind::Profile | SelectKind::Edge));
@@ -130,9 +130,11 @@ void defaultTests() {
   CHECK(sketch.kinds(true).testFlag(SelectKind::Vertex));
   CHECK(sketch.kinds(true).testFlag(SelectKind::Plane));
   CHECK(!sketch.kinds(true).testFlag(SelectKind::Body)); // faces win over bodies
-  // With the curves of Intersection Curves, features (mitcad#1417).
+  // With the curves of Intersection Curves, features (mitcad#1417), and
+  // datums (mitcad#3238).
   CHECK(project.kinds(false) == (SelectKind::Edge | SelectKind::Face | SelectKind::Vertex |
-                                 SelectKind::SketchCurve | SelectKind::SketchPoint | SelectKind::Feature));
+                                 SelectKind::SketchCurve | SelectKind::SketchPoint | SelectKind::Feature |
+                                 kConstructionGeometry));
   CHECK(project.kinds(true) == project.kinds(false));
 }
 
@@ -314,9 +316,15 @@ void projectTests() {
   CHECK(takes(scope, face, click()));
   CHECK(!takes(scope, face, window()));
   CHECK(takes(scope, item(SelectKind::Vertex, QStringLiteral("F1.b0"), QStringLiteral("v")), click()));
+  // Construction planes, axes and points by a click, not a window
+  // (mitcad#3238; the command's input takes only axes and points).
+  for (const SelectKind kind : {SelectKind::Plane, SelectKind::Axis, SelectKind::Point}) {
+    CHECK(filterRowOf(item(kind, QStringLiteral("F5")), kSketch, sketchRow) == FilterRow::ReferenceGeometry);
+    CHECK(takes(scope, item(kind, QStringLiteral("F5")), click()));
+    CHECK(!takes(scope, item(kind, QStringLiteral("F5")), window()));
+  }
   // Nothing else, also with Shift.
-  for (const SelectKind kind : {SelectKind::Body, SelectKind::Plane, SelectKind::Axis, SelectKind::Point,
-                                SelectKind::Component}) {
+  for (const SelectKind kind : {SelectKind::Body, SelectKind::Component}) {
     CHECK(!takes(scope, item(kind, QStringLiteral("F1.b0")), click(true)));
   }
   CHECK(!takes(scope, item(SelectKind::SketchCurve, kSketch, QStringLiteral("c1")), click(true)));
@@ -358,9 +366,12 @@ void intersectTests() {
   CHECK(commandSelectionScope(QStringLiteral("sketch.intersect")).has_value());
   CHECK(commandSelectionScope(QStringLiteral("sketch.intersect"))->name() == QStringLiteral("intersect"));
   CHECK(scope.describe() == QStringLiteral("visible-edges=cross, occluded-edges=empty, faces=square, bodies=square, "
-                                           "other-sketch-geometry=cross"));
+                                           "other-sketch-geometry=cross, reference-geometry=square"));
   CHECK(scope.kinds(false) == (SelectKind::Edge | SelectKind::Face | SelectKind::Body | SelectKind::SketchCurve |
-                               SelectKind::SketchPoint | SelectKind::Feature));
+                               SelectKind::SketchPoint | SelectKind::Feature | kConstructionGeometry));
+  // A construction plane or axis by a click (mitcad#3238).
+  CHECK(takes(scope, item(SelectKind::Plane, QStringLiteral("F5")), click()));
+  CHECK(takes(scope, item(SelectKind::Axis, QStringLiteral("x")), click()));
   // An Intersection Curve's curve (mitcad#1417) in the same row: a click
   // and a window take it; another feature never.
   const SelectionItem curve = featureCurveItem(QStringLiteral("F7"));

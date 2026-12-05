@@ -38,4 +38,21 @@ inline QRectF viewHintRect(const QSizeF& view, const QMargins& insets, const QRe
   return {left + (room - width) / 2.0, top, width, pill.height()};
 }
 
+// The orientation cube's corner moved by the user (mitcad#3347,
+// OcctViewer::movedCubeArea; empty at the default place, where the cards
+// and the insets keep the hint clear of it): a hint or message whose span
+// across meets the corner's and whose top lies within it goes kViewHintGap
+// below the corner.
+inline QRectF belowMovedCube(QRectF place, const QRectF& cube) {
+  if (cube.isEmpty()) {
+    return place;
+  }
+  const bool across = place.left() < cube.right() && place.right() > cube.left();
+  const double bottom = place.top() + std::max(1.0, place.height());
+  if (across && place.top() < cube.bottom() && bottom > cube.top()) {
+    place.moveTop(cube.bottom() + kViewHintGap);
+  }
+  return place;
+}
+
 } // namespace mitcad

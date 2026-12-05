@@ -493,7 +493,8 @@ impl Parameters {
 
 /// The unit of a feature value slot: slots whose name has `angle` in it
 /// (`size.angle`, `extent.angle`, `extent.angle2`, `dimensions[k3].angle`)
-/// or ends in `taper` (`extent.taper`, `side1.taper`) hold angles; counts,
+/// or ends in `taper` (`extent.taper`, `side1.taper`), and a Punch's
+/// `draft`, hold angles; counts (a Punch's `tabs` too),
 /// factors and ratios (`helix.revolutions`, `extent.fraction`,
 /// `start_condition.weight`, `tangency_weight`, `direction1.quantity`,
 /// `scale.factor`, a thread's `starts`) are unitless; everything else
@@ -509,9 +510,12 @@ pub fn slot_unit(slot: &str) -> Unit {
     if slot == "triangles" {
         return Unit::NONE;
     }
-    if field.contains("angle") || field.ends_with("taper") {
+    // A Punch's dimple or collar draft (mitcad#3121, mitcad#3265).
+    if field.contains("angle") || field.ends_with("taper") || slot == "draft" {
         Unit::DEG
     } else if field == "revolutions"
+        // A Punch's knockout tabs (mitcad#3121, mitcad#3265).
+        || slot == "tabs"
         || field == "end_scale"
         || field.starts_with("fraction")
         || field.ends_with("weight")
@@ -564,7 +568,12 @@ pub fn slot_unit(slot: &str) -> Unit {
 pub fn one_turn_slot(feature: &str, slot: &str) -> bool {
     let field = slot.rsplit('.').next().unwrap_or(slot);
     match feature {
-        "move" | "move_face" => slot == "transform.angle",
+        // A rotation, and a Move/Copy frame's turn about its Z axis
+        // (mitcad#3432).
+        "move" | "move_face" => matches!(
+            slot,
+            "transform.angle" | "transform.from_angle" | "transform.to_angle"
+        ),
         "revolve" => matches!(slot, "extent.angle" | "extent.angle1" | "extent.angle2"),
         "draft" => matches!(slot, "angle" | "angle2"),
         "chamfer" => field == "angle",
@@ -793,6 +802,10 @@ mod tests {
         assert_eq!(slot_unit("size.angle"), Unit::DEG);
         assert_eq!(slot_unit("dimensions[k3].angle"), Unit::DEG);
         assert_eq!(slot_unit("extent.distance"), Unit::MM);
+        // A Punch's draft is an angle, its knockout's tabs a count
+        // (mitcad#3265: the panel's 30 deg was refused as no length).
+        assert_eq!(slot_unit("draft"), Unit::DEG);
+        assert_eq!(slot_unit("tabs"), Unit::NONE);
         assert!(fits_slot(Unit::NONE, Unit::MM));
         assert!(fits_slot(Unit::IN, Unit::MM));
         assert!(!fits_slot(Unit::DEG, Unit::MM));

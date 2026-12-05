@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. GitHub #1066's design (mitcad#3031, mitcad#3066; see fillet_letter_reported_fits.json): every edge of the capital A's flat top rounded with 0.25 mm, the radius of the reported preview (the Fillet panel's remembered radius; its face did not end meshing in 78 s). tools/cli/fillet-letter-reported-test.cmake requires the rounding refused in words in the report, with no stand-in result (mitcad#3479); the A, not rounded, is written as BRep all the same."},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b1", "sets": [
+    {"faces": ["F2:end(r{t9.g0.c0})"], "size": {"type": "constant", "radius": 0.25}}]}},
+  {"cmd": "export", "path": "letter-radius.brep", "bodies": ["F2.b1"]}
+]

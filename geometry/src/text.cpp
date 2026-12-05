@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: MIT
+// windows.h comes before every OCCT header: OCCT's Standard_Macro.hxx
+// defines NONLS, which would leave out CP_UTF8 and the code-page conversions.
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 #include "mitcad/geometry/text.hpp"
 
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <stdexcept>
@@ -22,6 +34,12 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_OUTLINE_H
+
+#if defined(__APPLE__)
+#include <cstdlib>
+#include <filesystem>
+#include <system_error>
+#endif
 
 namespace mitcad::geometry {
 
@@ -68,6 +86,207 @@ Font_FTFontParams params(bool italic) {
   return p;
 }
 
+// Fonts installed for the current user only (mitcad#3488). OCCT's font
+// manager lists the machine's fonts: on Windows the registry's list of the
+// machine (HKEY_LOCAL_MACHINE), not the user's own list (HKEY_CURRENT_USER,
+// files in %LOCALAPPDATA%\Microsoft\Windows\Fonts), and on macOS
+// /System/Library/Fonts and /Library/Fonts, not ~/Library/Fonts. The font
+// chooser lists those fonts (the system's font list has them), so they are
+// added to the manager once, before the first lookup. On Linux the manager
+// reads fontconfig's folders, the user's own among them.
+
+#if defined(_WIN32)
+std::string utf8(const std::wstring& text) {
+  if (text.empty()) {
+    return std::string();
+  }
+  const int size = static_cast<int>(text.size());
+  const int n = WideCharToMultiByte(CP_UTF8, 0, text.data(), size, nullptr, 0, nullptr, nullptr);
+  if (n <= 0) {
+    return std::string();
+  }
+  std::string out(static_cast<std::size_t>(n), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, text.data(), size, &out[0], n, nullptr, nullptr);
+  return out;
+}
+
+std::wstring wide(const std::string& text) {
+  if (text.empty()) {
+    return std::wstring();
+  }
+  const int size = static_cast<int>(text.size());
+  const int n = MultiByteToWideChar(CP_UTF8, 0, text.data(), size, nullptr, 0);
+  if (n <= 0) {
+    return std::wstring();
+  }
+  std::wstring out(static_cast<std::size_t>(n), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, text.data(), size, &out[0], n);
+  return out;
+}
+
+// A string with its environment variables expanded (REG_EXPAND_SZ).
+std::wstring expanded(const std::wstring& text) {
+  const DWORD n = ExpandEnvironmentStringsW(text.c_str(), nullptr, 0);
+  if (n == 0) {
+    return text;
+  }
+  std::wstring out(n, L'\0');
+  const DWORD got = ExpandEnvironmentStringsW(text.c_str(), &out[0], n);
+  if (got == 0 || got > n) {
+    return text;
+  }
+  out.resize(got - 1); // without the terminating NUL
+  return out;
+}
+
+// %LOCALAPPDATA%\Microsoft\Windows\Fonts, where the user's own fonts are.
+std::string user_font_folder() {
+  const std::wstring local = expanded(L"%LOCALAPPDATA%");
+  if (local.empty() || local.front() == L'%') {
+    return std::string();
+  }
+  return utf8(local) + "\\Microsoft\\Windows\\Fonts";
+}
+
+// The font files of the current user's list (UTF-8 paths).
+std::vector<std::string> user_font_files() {
+  std::vector<std::string> files;
+  HKEY key = nullptr;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts", 0, KEY_READ,
+                    &key) != ERROR_SUCCESS) {
+    return files;
+  }
+  DWORD count = 0;
+  DWORD longest_name = 0;
+  DWORD longest_data = 0;
+  if (RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &count, &longest_name,
+                       &longest_data, nullptr, nullptr) == ERROR_SUCCESS) {
+    const std::string folder = user_font_folder();
+    std::vector<wchar_t> name(static_cast<std::size_t>(longest_name) + 1);
+    std::vector<wchar_t> data(static_cast<std::size_t>(longest_data) / sizeof(wchar_t) + 2);
+    for (DWORD i = 0; i < count; ++i) {
+      DWORD name_size = static_cast<DWORD>(name.size());
+      DWORD data_size = static_cast<DWORD>((data.size() - 1) * sizeof(wchar_t));
+      DWORD type = 0;
+      if (RegEnumValueW(key, i, name.data(), &name_size, nullptr, &type, reinterpret_cast<LPBYTE>(data.data()),
+                        &data_size) != ERROR_SUCCESS ||
+          (type != REG_SZ && type != REG_EXPAND_SZ)) {
+        continue;
+      }
+      std::wstring value(data.data(), data_size / sizeof(wchar_t));
+      while (!value.empty() && value.back() == L'\0') {
+        value.pop_back();
+      }
+      if (type == REG_EXPAND_SZ) {
+        value = expanded(value);
+      }
+      const std::string path = font_list_entry_path(utf8(value), folder);
+      if (!path.empty()) {
+        files.push_back(path);
+      }
+    }
+  }
+  RegCloseKey(key);
+  return files;
+}
+#elif defined(__APPLE__)
+// The font files in ~/Library/Fonts and its subfolders.
+std::vector<std::string> user_font_files() {
+  std::vector<std::string> files;
+  const char* home = std::getenv("HOME");
+  if (home == nullptr || *home == '\0') {
+    return files;
+  }
+  std::error_code error;
+  const std::filesystem::path folder = std::filesystem::path(home) / "Library" / "Fonts";
+  std::filesystem::recursive_directory_iterator it(folder, error);
+  for (; !error && it != std::filesystem::recursive_directory_iterator(); it.increment(error)) {
+    if (it->is_regular_file(error)) {
+      const std::string path = font_list_entry_path(it->path().string(), std::string());
+      if (!path.empty()) {
+        files.push_back(path);
+      }
+    }
+  }
+  std::sort(files.begin(), files.end());
+  return files;
+}
+#else
+std::vector<std::string> user_font_files() { return {}; }
+#endif
+
+// A form of a UTF-8 path FreeType opens. FreeType reads a file name in
+// the system's code page on Windows, so a name with other characters (a
+// user folder named in another script) goes as its short form there.
+std::string openable_path(const std::string& path) {
+#if defined(_WIN32)
+  const bool ascii = std::all_of(path.begin(), path.end(), [](unsigned char c) { return c < 0x80; });
+  if (ascii) {
+    return path;
+  }
+  const std::wstring name = wide(path);
+  std::wstring candidate = name;
+  const DWORD n = GetShortPathNameW(name.c_str(), nullptr, 0);
+  if (n > 0) {
+    std::wstring short_name(n, L'\0');
+    const DWORD got = GetShortPathNameW(name.c_str(), &short_name[0], n);
+    if (got > 0 && got < n) {
+      short_name.resize(got);
+      candidate = short_name;
+    }
+  }
+  const int size = static_cast<int>(candidate.size());
+  BOOL lossy = FALSE;
+  const int m = WideCharToMultiByte(CP_ACP, 0, candidate.data(), size, nullptr, 0, nullptr, &lossy);
+  if (m <= 0 || lossy) {
+    return path;
+  }
+  std::string out(static_cast<std::size_t>(m), '\0');
+  WideCharToMultiByte(CP_ACP, 0, candidate.data(), size, &out[0], m, nullptr, nullptr);
+  return out;
+#else
+  return path;
+#endif
+}
+
+// Adds font files to the manager; a family the manager has keeps its
+// faces (the machine's font wins over a user's font of the same name and
+// style). The faces keep the files' own paths. Returns the families of
+// the faces added.
+std::vector<std::string> register_files(Font_FontMgr& manager, const std::vector<std::string>& paths) {
+  std::vector<std::string> families;
+  for (const std::string& path : paths) {
+    NCollection_Sequence<occ::handle<Font_SystemFont>> faces;
+    if (!manager.CheckFont(faces, TCollection_AsciiString(openable_path(path).c_str()))) {
+      continue;
+    }
+    const TCollection_AsciiString own(path.c_str());
+    for (const occ::handle<Font_SystemFont>& face : faces) {
+      for (int a = 0; a < Font_FontAspect_NB; ++a) {
+        const auto aspect = static_cast<Font_FontAspect>(a);
+        if (face->HasFontAspect(aspect)) {
+          face->SetFontPath(aspect, own, face->FontFaceId(aspect));
+        }
+      }
+      if (manager.RegisterFont(face, false)) {
+        families.emplace_back(face->FontName().ToCString());
+      }
+    }
+  }
+  return families;
+}
+
+// OCCT's font manager with the current user's fonts added (under
+// font_mutex).
+Font_FontMgr& font_manager() {
+  static const occ::handle<Font_FontMgr> manager = [] {
+    occ::handle<Font_FontMgr> m = Font_FontMgr::GetInstance();
+    register_files(*m, user_font_files());
+    return m;
+  }();
+  return *manager;
+}
+
 // The bundled font from the library's own copy.
 occ::handle<OutlineFont> bundled(bool bold, bool italic) {
   const unsigned char* data = bold ? fonts::droid_sans_bold : fonts::droid_sans;
@@ -86,8 +305,8 @@ occ::handle<OutlineFont> bundled(bool bold, bool italic) {
 occ::handle<OutlineFont> installed(const std::string& family, bool bold, bool italic, std::string& name) {
   Font_FontAspect aspect = bold ? (italic ? Font_FontAspect_BoldItalic : Font_FontAspect_Bold)
                                 : (italic ? Font_FontAspect_Italic : Font_FontAspect_Regular);
-  const occ::handle<Font_SystemFont> found = Font_FontMgr::GetInstance()->FindFont(
-      TCollection_AsciiString(family.c_str()), Font_StrictLevel_Strict, aspect, false);
+  const occ::handle<Font_SystemFont> found =
+      font_manager().FindFont(TCollection_AsciiString(family.c_str()), Font_StrictLevel_Strict, aspect, false);
   if (found.IsNull()) {
     return occ::handle<OutlineFont>();
   }
@@ -95,7 +314,7 @@ occ::handle<OutlineFont> installed(const std::string& family, bool bold, bool it
   int face = 0;
   const TCollection_AsciiString& path = found->FontPathAny(aspect, p.ToSynthesizeItalic, face);
   occ::handle<OutlineFont> font = new OutlineFont();
-  if (path.IsEmpty() || !font->Init(path, p, face)) {
+  if (path.IsEmpty() || !font->Init(TCollection_AsciiString(openable_path(path.ToCString()).c_str()), p, face)) {
     return occ::handle<OutlineFont>();
   }
   name = found->FontName().ToCString();
@@ -108,8 +327,13 @@ std::mutex& font_mutex() {
 }
 
 // Loaded fonts by requested family and style (under font_mutex).
-const Loaded& font_for(const std::string& family, bool bold, bool italic) {
+std::map<std::tuple<std::string, bool, bool>, Loaded>& font_cache() {
   static std::map<std::tuple<std::string, bool, bool>, Loaded> cache;
+  return cache;
+}
+
+const Loaded& font_for(const std::string& family, bool bold, bool italic) {
+  auto& cache = font_cache();
   const auto key = std::make_tuple(lower(family), bold, italic);
   const auto found = cache.find(key);
   if (found != cache.end()) {
@@ -262,8 +486,8 @@ FontFile font_file(const std::string& family, bool bold, bool italic) {
   const std::lock_guard<std::mutex> lock(font_mutex());
   Font_FontAspect aspect = bold ? (italic ? Font_FontAspect_BoldItalic : Font_FontAspect_Bold)
                                 : (italic ? Font_FontAspect_Italic : Font_FontAspect_Regular);
-  const occ::handle<Font_SystemFont> found = Font_FontMgr::GetInstance()->FindFont(
-      TCollection_AsciiString(family.c_str()), Font_StrictLevel_Strict, aspect, false);
+  const occ::handle<Font_SystemFont> found =
+      font_manager().FindFont(TCollection_AsciiString(family.c_str()), Font_StrictLevel_Strict, aspect, false);
   if (found.IsNull()) {
     return result;
   }
@@ -284,7 +508,7 @@ FontFile font_file(const std::string& family, bool bold, bool italic) {
 std::vector<std::string> font_families() {
   const std::lock_guard<std::mutex> lock(font_mutex());
   NCollection_Sequence<occ::handle<TCollection_HAsciiString>> names;
-  Font_FontMgr::GetInstance()->GetAvailableFontsNames(names);
+  font_manager().GetAvailableFontsNames(names);
   std::vector<std::string> families{kBundledFont};
   for (const occ::handle<TCollection_HAsciiString>& name : names) {
     families.emplace_back(name->ToCString());
@@ -295,6 +519,41 @@ std::vector<std::string> font_families() {
                              [](const std::string& a, const std::string& b) { return lower(a) == lower(b); }),
                  families.end());
   return families;
+}
+
+std::vector<std::string> add_installed_font_files(const std::vector<std::string>& paths) {
+  const std::lock_guard<std::mutex> lock(font_mutex());
+  std::vector<std::string> families = register_files(font_manager(), paths);
+  if (!families.empty()) {
+    // A family asked for before may be among them now.
+    auto& cache = font_cache();
+    for (auto it = cache.begin(); it != cache.end();) {
+      it = it->second.fallback ? cache.erase(it) : std::next(it);
+    }
+  }
+  return families;
+}
+
+std::string font_list_entry_path(const std::string& entry, const std::string& folder) {
+  const std::size_t dot = entry.find_last_of('.');
+  const std::size_t separator = entry.find_last_of("/\\");
+  if (dot == std::string::npos || (separator != std::string::npos && dot < separator)) {
+    return std::string();
+  }
+  const std::string extension = lower(entry.substr(dot + 1));
+  if (extension != "ttf" && extension != "otf" && extension != "ttc") {
+    return std::string();
+  }
+  const bool absolute = (!entry.empty() && (entry[0] == '/' || entry[0] == '\\')) ||
+                        (entry.size() > 2 && entry[1] == ':' && (entry[2] == '\\' || entry[2] == '/'));
+  if (absolute) {
+    return entry;
+  }
+  if (folder.empty()) {
+    return std::string();
+  }
+  const char last = folder.back();
+  return last == '\\' || last == '/' ? folder + entry : folder + "\\" + entry;
 }
 
 } // namespace mitcad::geometry

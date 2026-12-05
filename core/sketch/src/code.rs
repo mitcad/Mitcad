@@ -179,5 +179,6 @@ pub fn outline(text: &SketchText, code: &SketchCode) -> Result<TextOutline, Stri
         contours,
         dropped: Vec::new(),
         lines: 0,
+        unmerged: None,
     })
 }

@@ -173,6 +173,26 @@ Version*, as skipping the version would also hide its download when it
 comes out. "Download it from its release page" is said only to an
 installation that announces only, for a release with its download.
 
+**A download published with an earlier release (mitcad#3460):** the
+macOS build of a release can finish after the next release is out, and
+its disk image is then added to the earlier release. A check therefore
+offers the highest release that is newer than the running version, is
+eligible for the channel, and has a download for this build's platform
+(`updateBuildPlatform()`: `macos-arm64` and `macos-x64` are told apart)
+in a validly signed manifest that has not expired: an install candidate.
+A newer release without such a download does not hide an earlier one
+that has it. The offer, its *Release Notes* and its download all come
+from that release's manifest, and the download is verified with it.
+*Skip This Version* skips the offered version. Once the newer release
+has this platform's download, the next check offers it. Without any
+candidate, the check tells the newest release as it is: the check at
+start-up stays quiet, and *Check for Updates* says that it has no
+download for this platform yet, with *Release Notes* and *Later*, or
+that its update information expired. Startup and *Check for Updates*
+make the same choice (`UpdateClient`, with `ReleaseSelection` of
+`core/update`); [Releases on GitHub](#releases-on-github) gives which
+manifests a check reads.
+
 The notice shows every text that comes from the network as plain text:
 an error that carries a server's answer cannot add markup to the bar
 (mitcad#938).
@@ -252,7 +272,11 @@ switches:
 
 A check is one HTTPS request for the manifest. On the pre-release
 channel, a check is two requests: first GitHub's list of releases, then
-the manifest. An installation adds the download. The requests carry the
+the manifest. When the newest release has nothing to install for this
+platform, the check also reads GitHub's list (on the stable channel) and
+the manifests of the earlier releases, up to the first with a download
+for this platform and at most 10 (mitcad#3460). An installation adds the
+download. The requests carry the
 User-Agent `MitCad/<version> (<platform>; <channel>)`, for example
 `MitCad/0.2.0 (windows-x64; stable)`. The requests carry nothing that
 identifies you or the machine:
@@ -286,18 +310,44 @@ The tag is `v<version>`. The version is a semantic version, for example
 - **stable:** MitCad reads
   `https://github.com/mitcad/Mitcad/releases/latest/download/update-manifest.json`.
   GitHub's *latest* release is never a pre-release or a draft. MitCad
-  ignores a pre-release version in it anyway.
+  ignores a pre-release version in it anyway. When that release is newer
+  but has nothing to install for this platform (no download for it, or
+  its manifest expired), MitCad also reads GitHub's list of releases
+  (below) and the manifests of the releases below the latest, the highest
+  version first: only releases that GitHub does not mark as pre-releases
+  and whose version has no pre-release part. If the list cannot be read,
+  the latest release's answer stands. A latest manifest that does not
+  verify is refused, as before.
 - **pre-release:** MitCad reads
   `https://api.github.com/repos/mitcad/Mitcad/releases?per_page=20`.
   This is the REST API, unauthenticated. One request a day stays far
-  below the rate limit. MitCad takes the release with the highest
-  version that is not a draft and has an `update-manifest.json`. Then
-  MitCad gets the manifest of that release and verifies it as on the
-  stable channel.
+  below the rate limit. MitCad takes the releases that are not drafts,
+  have an `update-manifest.json` and are newer than the running version,
+  pre-releases included, and reads their manifests the highest version
+  first, verified as on the stable channel. With no release newer, the
+  highest release's manifest tells that MitCad is up to date.
+
+Either way, MitCad offers the first manifest that is an install
+candidate (mitcad#3460, [Behaviour](#behaviour)): newer than the running
+version on the channel, signed with the release key, valid and not
+expired, with a download for this build's platform. It reads at most 10
+manifests of the list and stops at the first candidate. A manifest of
+the list that cannot be fetched or does not verify is no candidate, and
+the next is read. Without a candidate, it tells the newest release that
+it read, without a download or as expired; the check fails only when no
+manifest could be read at all.
 
 MitCad never offers a version that is not newer than the installed
 version. Thus there are no downgrades. Build metadata (`+...`) does not
 count in the comparison.
+
+A release whose build for one platform comes out after the next release
+gets that download in its own manifest: `mitcad-release manifest` signs
+the release's manifest again with all its assets, the new one included
+([Signing a release](#signing-a-release)), and it replaces that release's
+`update-manifest.json`. GitHub's *latest* release stays the newer one.
+Such a manifest expires like any other ([Manifest expiry](#manifest-expiry));
+an expired one is no candidate.
 
 ## For developers
 
@@ -661,6 +711,14 @@ MitCad at their own server only in a test build
   covers the wrong key, no release key, older and equal versions and
   pre-releases on the stable channel. It also covers skipped versions,
   invalid manifests, GitHub's list of releases and the release tool.
+  `core/update/src/selection_tests.rs` covers the choice among releases
+  (mitcad#3460): a macOS download added to N+1 after N+2 (out for other
+  platforms only) or before it is offered, and N+2 once it has its own;
+  Apple Silicon and Intel builds each take their own disk image, also
+  when the newer release carries only the other one; the stable channel
+  takes releases only, the pre-release channel goes down by version, the
+  running version is the floor, expired and invalid manifests are no
+  candidates, and *Skip This Version* applies to the chosen release.
 - `app.ui-macos-update` (`tools/ui-macos-update-test.sh`, in the macOS
   guest): a local HTTPS manifest and test-owned, ad-hoc signed
   application bundles in a real disk image. The test checks the atomic
@@ -682,7 +740,11 @@ MitCad at their own server only in a test build
   administrator's switch and a build without a release key. It checks
   the notice, what the requests send, skip and later, refused manifests,
   an HTTP redirect, an expired manifest, a release without a download
-  for Linux (mitcad#1390) and the pre-release channel. It checks a per-user
+  for Linux (mitcad#1390), a Linux download published with an earlier
+  release than the newest (mitcad#3460: offered at start-up and by
+  *Check for Updates*, then the newest once it has its download) and the
+  pre-release channel, also with a higher pre-release that has no Linux
+  download. It checks a per-user
   AppImage (a script stands for one) that refuses a tampered download
   and then updates itself after it saves the changed design. It checks a
   read-only AppImage that only announces.
@@ -733,7 +795,7 @@ and in the release presets (`linux-release`, `macos-release`,
 | Variable | Content |
 |---|---|
 | `MITCAD_UPDATE_URL` | the stable channel's manifest instead of GitHub's (HTTPS) |
-| `MITCAD_UPDATE_RELEASES_URL` | the pre-release channel's list of releases |
+| `MITCAD_UPDATE_RELEASES_URL` | the list of releases: the pre-release channel's, and the stable channel's when the latest release has nothing to install (mitcad#3460; without it, a test build reads GitHub's list then) |
 | `MITCAD_UPDATE_TEST_KEY` | a public key trusted besides the built-in one |
 | `MITCAD_UPDATE_TEST_CA` | a PEM certificate the update requests trust besides the system's |
 | `MITCAD_TEST_VERSION` | the version MitCad compares with (the new MitCad an update starts does not get it) |

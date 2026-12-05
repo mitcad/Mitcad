@@ -444,12 +444,12 @@ std::optional<ExportChoice> askExport(QWidget* parent, const QString& stem, int 
   onBed->setObjectName(QStringLiteral("exportOnBed"));
   onBed->setToolTip(QObject::tr("Each piece on its print bed face, else on the face it lies best on"));
   form->addRow(QString(), onBed);
-  auto* centerBox = new QCheckBox(QObject::tr("Center on Plate"));
+  auto* centerBox = new QCheckBox(QObject::tr("Center on plate"));
   centerBox->setObjectName(QStringLiteral("exportCenter"));
   centerBox->setChecked(true);
   centerBox->setToolTip(QObject::tr("The middle of each piece over the middle of the plate"));
   form->addRow(QString(), centerBox);
-  auto* dropBox = new QCheckBox(QObject::tr("Drop to Bed"));
+  auto* dropBox = new QCheckBox(QObject::tr("Drop to bed"));
   dropBox->setObjectName(QStringLiteral("exportDrop"));
   dropBox->setChecked(true);
   dropBox->setToolTip(QObject::tr("The lowest point of each piece onto the bed"));

@@ -15,6 +15,8 @@
 #include <QStringList>
 #include <QVector>
 
+#include "LengthUnits.hpp"
+
 namespace mitcad {
 
 struct DocumentSnapshot;
@@ -261,8 +263,11 @@ QString summarizeText(const Selection& items);
 // The query's mm, mm² and mm³ are shown in the design's length unit `unit`
 // ("in", "cm"; empty or unknown: mm) and its square and cube, converted as
 // Measure converts them (lengthUnitSize), six significant digits
-// (mitcad#2787).
-QString selectionMeasurementText(const QJsonObject& measured, const QString& unit = QString());
+// (mitcad#2787). Lengths follow the design's display of lengths `display`
+// as Measure shows them (mitcad#3252: `122 1/2"`); areas and volumes stay
+// decimals.
+QString selectionMeasurementText(const QJsonObject& measured, const QString& unit = QString(),
+                                 LengthDisplay display = LengthDisplay::Decimal);
 
 // Rich-text owner lines for a body or one of its faces, edges and vertices.
 // Occurrence names include their full assembly path; root bodies omit it.

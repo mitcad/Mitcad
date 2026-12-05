@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 
 #include <QColor>
 #include <QJsonArray>
@@ -210,6 +211,36 @@ void overlayTests() {
   CHECK(none.legend.size() == 1 && none.legend[0].second == QStringLiteral("No face bends"));
 }
 
+// In an inch design (mitcad#3449, GitHub mitcad/Mitcad#1136): the result
+// area and the view's marker and legend in inches; a mm design (its unit
+// "mm" or none) as before, the log always in mm.
+void designUnitTests() {
+  const QColor color(0x11, 0x22, 0x33);
+  const QString text = mitcad::minRadiusAnalysisText(roundedAnswer(), name, color, QStringLiteral("in"));
+  CHECK(text.contains(QStringLiteral("Smallest radius: <b><a href='point:39.4,0.6,10'>0.0787 in</a></b> on Body1")));
+  CHECK(text.contains(QStringLiteral("Radius under 0.1575 in: 1 face(s), 0.09739 in²")));
+  CHECK(!text.contains(QStringLiteral(" mm")));
+  for (const QString& unit : {QStringLiteral("mm"), QString()}) {
+    CHECK(mitcad::minRadiusAnalysisText(roundedAnswer(), name, color, unit)
+              .contains(QStringLiteral("Radius under 4 mm: 1 face(s), 62.8 mm²")));
+  }
+  CHECK(mitcad::minRadiusAnalysisLog(roundedAnswer(), name) ==
+        QStringLiteral("smallest 2.000 mm on Body1, under 4 mm: 1 face(s), 62.8 mm^2"));
+
+  const QColor overhang(0x7e, 0x3f, 0xd0);
+  const QColor thin(0xc2, 0x18, 0x8b);
+  const QJsonObject def = mitcad::minRadiusAnalysisDef(QJsonArray{QStringLiteral("F2.b0")}, QJsonArray(), 4.0);
+  const QJsonObject json = mitcad::minRadiusOverlayJson(def, roundedAnswer(), QStringLiteral("MinRadius1"));
+  const mitcad::PrintOverlay overlay =
+      mitcad::printOverlayOf(mitcad::withDesignUnit(json, QStringLiteral("in")), overhang, thin);
+  CHECK(overlay.thinnestLabel == QStringLiteral("Smallest radius 0.0787 in"));
+  CHECK(overlay.legend.size() == 2 && overlay.legend[1].second == QStringLiteral("Radius under 0.1575 in"));
+  const mitcad::PrintOverlay millimetres =
+      mitcad::printOverlayOf(mitcad::withDesignUnit(json, QStringLiteral("mm")), overhang, thin);
+  CHECK(millimetres.thinnestLabel == QStringLiteral("Smallest radius 2.00 mm"));
+  CHECK(millimetres.legend.size() == 2 && millimetres.legend[1].second == QStringLiteral("Radius under 4 mm"));
+}
+
 } // namespace
 
 int minRadiusAnalysisTests() {
@@ -217,6 +248,7 @@ int minRadiusAnalysisTests() {
   definitionTests();
   answerTests();
   overlayTests();
+  designUnitTests();
   return failures;
 }
 

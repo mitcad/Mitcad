@@ -5,8 +5,9 @@
 # A component's material reaches the slicer (mitcad#1052) through the real
 # UI, on a design of two components, Lid and Box, a box each, and a PETG HF
 # material of the design with its own nozzle and bed temperatures:
-#   1. Material > More... of the Lid's row in the browser (the Material
-#      tool, mitcad#1059) with the Lid picked, PETG HF chosen in its
+#   1. Material > Default Material... of the Lid's row in the browser (the
+#      Material tool, mitcad#1059; More... is for the component's bodies
+#      since mitcad#3365) with the Lid picked, PETG HF chosen in its
 #      picker, OK: the Lid's default material.
 #   2. Send to Slicer, nothing selected: a row per body (mitcad#2008),
 #      the Lid's material by its name, and the Box without one takes it
@@ -81,11 +82,11 @@ ui_start_app --open "$FILE" --no-native-dialogs
 ui_step "fit (F6)"                         ui_key F6
 ui_expect_log "Body F2.b0 in O2 at" "the boxes are in the view"
 
-echo "--- 1. Material > More... of the Lid: PETG HF given by the Material tool"
+echo "--- 1. Material > Default Material... of the Lid: PETG HF given by the Material tool"
 ui_mark
 ui_step "right-click Lid:1"                ui_click_logged "Browser Root/Lid:1" 3
 ui_expect_new "Context menu: " "its menu opened"
-ui_step "choose Material > More..."       ui_menu_choose "Material" "More..."
+ui_step "choose Material > Default Material..." ui_menu_choose "Material" "Default Material..."
 ui_expect_new "Material tool for component C1" "the Material tool for the Lid component"
 ui_expect_new "Panel Material bodies note: 1 component: Default" "the component is the tool's target"
 ui_step "the picker: PETG HF"              ui_picker_choose "Panel Material input material" "Material picker" "PETG HF"

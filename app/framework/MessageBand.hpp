@@ -4,6 +4,7 @@
 #include <functional>
 
 #include <QFrame>
+#include <QJsonArray>
 #include <QObject>
 #include <QPointer>
 #include <QRect>
@@ -48,10 +49,12 @@ public:
   // A message of the status line; `feature`: the uid of the feature it is
   // about (its history row selects it), or empty; `source`: what raised it
   // (MessageEntry::source, mitcad#1621), or empty; `subject`: what an error
-  // is about (MessageEntry::subject, mitcad#2181), or empty. An empty text clears a
-  // message shown in full that is no problem.
+  // is about (MessageEntry::subject, mitcad#2181), or empty; `places`: what a
+  // message about no feature is about (MessageEntry::places, mitcad#3273), or
+  // none. An empty text clears a message shown in full that is no problem.
   void post(const QString& text, NoticeLevel level, const QString& feature = QString(),
-            const QString& source = QString(), const QString& subject = QString());
+            const QString& source = QString(), const QString& subject = QString(),
+            const QJsonArray& places = QJsonArray());
   // A message with a button (mitcad#1416: "<file> changed" with Update, a
   // linked component with Open Linked Design): `action` its label, `run`
   // what it does. Shown in full, it stays until it is closed, its button is
@@ -148,8 +151,10 @@ signals:
   // `feature`, or left it (an empty uid; mitcad#1327: the view paints the
   // places of the feature's notices meanwhile); again when another message
   // takes the hovered one's place, with its feature or an empty uid
-  // (mitcad#1609).
-  void noticeHovered(const QString& feature);
+  // (mitcad#1609). `places`: the places a message about no feature names
+  // itself (MessageEntry::places, mitcad#3273), painted instead; none
+  // otherwise.
+  void noticeHovered(const QString& feature, const QJsonArray& places);
 
 protected:
   void changeEvent(QEvent* event) override;

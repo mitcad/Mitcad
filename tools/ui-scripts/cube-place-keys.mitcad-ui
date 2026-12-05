@@ -1,0 +1,154 @@
+# SPDX-License-Identifier: MIT
+# The orientation cube's corner from the keyboard and the keys around its
+# move (mitcad#3453, after mitcad#3347), Floating, on a sketch with a block
+# (tools/ui-scripts/cube-place-keys.json), the cube's places logged
+# (MITCAD_LOG_ORIENTATION_CUBE=1):
+#   1. Tab from the 3D view reaches the cube's Home button, then its
+#      handle, which shows while it has the keyboard.
+#   2. On the focused handle the arrow keys move the corner 16 px each way
+#      (the snap distance at 100 %) and not past the free area's edge;
+#      Delete and Backspace put it back at the default place.
+#   3. Esc during a drag by the handle puts the corner back where it was;
+#      nothing is saved.
+#   4. Space with the Home button focused and the pointer over the cube:
+#      the button keeps its Space (it is clicked), the cube does not take
+#      it.
+#   5. Space held with the 3D view focused during the sketch's Insert Block
+#      tool moves the corner and does not turn the block's preview; with
+#      the tool's X field focused and the pointer over the cube, Space is
+#      the field's and turns the preview (the tool turns it on its fields'
+#      Space only), and the cube does not take it.
+# Run by tools/ui-cube-place-test.sh (Linux) and
+# cmake/ui-tests/windows/ui-windows-cube-place.cmake (Windows).
+wait-idle 30
+window-resize 1560 900
+command view.iso
+command view.fit
+wait-idle
+
+# 1. Tab from the view: the Home button, then the handle.
+focus-widget modelView
+mark
+key Tab
+expect-widget-property viewHome focus true
+key Tab
+wait-log '^Orientation cube handle has the keyboard$'
+wait-log '^Orientation cube handle at [0-9]+,[0-9]+$'
+expect-widget-property orientationCubeHandle focus true
+screenshot '${MITCAD_TEST_WORK}/cube-place-keys-handle.png'
+
+# 2. The arrow keys, from a place clear of the cards; Delete and Backspace.
+# The place is left of the Command card that the sketch's block brings
+# (300 wide at the upper right once the corner leaves it) and right of the
+# Browser column, near the top: clear of both cards and of the free area's
+# middle on the build VM's 1024x768 screen as on larger ones (a corner
+# below the card stepped down crossed the middle there, one stepped up went
+# under the card).
+mark
+drag-cube top-right 340 40 handle
+wait-log '^Orientation cube moved to top-right 340 40$'
+expect-cube-place top-right 340 40
+expect-widget-property orientationCubeHandle focus true
+key Left
+wait-log '^Orientation cube moved by the keyboard to top-right 356 40$'
+expect-cube-place top-right 356 40
+expect-setting view/cubePlace 'top-right 356 40'
+key Down
+wait-log '^Orientation cube moved by the keyboard to top-right 356 56$'
+expect-cube-place top-right 356 56
+key Up
+wait-log '^Orientation cube moved by the keyboard to top-right 356 40$'
+key Right
+wait-log '^Orientation cube moved by the keyboard to top-right 340 40$'
+expect-cube-place top-right 340 40
+# Up to the top edge, the last step ending flush with it; one more step up
+# leaves it there.
+key Up
+wait-log '^Orientation cube moved by the keyboard to top-right 340 24$'
+key Up
+wait-log '^Orientation cube moved by the keyboard to top-right 340 8$'
+key Up
+wait-log '^Orientation cube moved by the keyboard to top-right 340 0$'
+expect-cube-place top-right 340 0
+mark
+key Up
+wait-idle
+expect-no-log '^Orientation cube moved by the keyboard'
+expect-cube-place top-right 340 0
+mark
+key Delete
+wait-log '^Orientation cube place reset$'
+expect-cube-place top-right 0 0
+expect-setting view/cubePlace 'top-right 0 0'
+key Left
+wait-log '^Orientation cube moved by the keyboard to top-right 16 0$'
+mark
+key Backspace
+wait-log '^Orientation cube place reset$'
+expect-cube-place top-right 0 0
+
+# 3. Esc during a drag by the handle: back where it was, nothing saved.
+mark
+drag-cube bottom-left 0 0 handle cancel
+wait-log '^Orientation cube move started by its handle$'
+wait-log '^Orientation cube move cancelled$'
+wait-idle
+expect-no-log '^Orientation cube moved to '
+expect-cube-place top-right 0 0
+expect-setting view/cubePlace 'top-right 0 0'
+
+# 4. Space with the Home button focused, the pointer over the cube.
+focus-widget modelView
+key Tab
+expect-widget-property viewHome focus true
+pointer-logged move '^Orientation cube top at ' none
+wait-idle
+mark
+key Space
+wait-log '^View home$'
+wait-idle
+expect-no-log '^Orientation cube: Space held$'
+expect-no-log '^Orientation cube move started'
+expect-cube-place top-right 0 0
+
+# 5. Space held over the cube during Insert Block, the view focused.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+mark
+command sketch.insert_block
+wait-log '^Sketch tool Insert Block$'
+focus-widget modelView
+sketch-move 10 12
+wait-idle
+mark
+drag-cube bottom-left 0 0 space
+wait-log '^Orientation cube: Space held$'
+wait-log '^Orientation cube move started by Space$'
+wait-log '^Orientation cube moved to bottom-left 0 0$'
+wait-log '^Orientation cube: Space released$'
+expect-cube-place bottom-left 0 0 kept-clear
+wait-idle
+expect-no-log '^Insert Block turned to '
+expect-no-log '^Inserted block '
+# The tool's X field focused (the tool turns its preview on its fields'
+# Space, never on the view's) and the pointer over the cube: Space stays
+# the field's, the preview turns a quarter, the cube does not take it.
+pointer-logged move '^Orientation cube top at ' none
+wait-idle
+focus-widget sketchField_x
+mark
+key Space
+wait-log '^Insert Block turned to 90°$'
+wait-idle
+expect-no-log '^Orientation cube: Space held$'
+expect-no-log '^Orientation cube move started'
+expect-cube-place bottom-left 0 0 kept-clear
+focus-widget modelView
+key Escape
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL'

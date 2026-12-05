@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# Mouse gestures (mitcad#3225, GitHub mitcad/Mitcad#968) on the demo block,
+# the first of two runs of tools/ui-mouse-gestures-test.sh
+# (mouse-gestures-restored.mitcad-ui runs after the restart): Preferences ›
+# Navigation's Mouse Gestures tab is off and unassigned at first; turned on,
+# Top View to the right and Front View up, the other six directions left
+# unassigned; applied to the view at once and saved.
+wait-idle
+expect-viewport
+mark
+command tools.preferences.navigation
+focus-dialog '^(Preferences|Settings)$'
+navigation-tab 'Mouse Gestures'
+wait-log '^Navigation tab shown: Mouse Gestures$'
+expect-navigation-controls mouse-gestures
+wait-log '^Preferences: mouse gesture up runs view\.front$'
+key Return
+expect-dialog-gone '^(Preferences|Settings)$'
+focus-main
+wait-idle
+expect-setting mouseGestures/enabled true
+expect-setting mouseGestures/right view.top
+expect-setting mouseGestures/up view.front
+expect-never '^(TestDriver: FAIL|OCCT view event failed)'

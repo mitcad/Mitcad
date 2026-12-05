@@ -42,8 +42,11 @@ QString runDraftAnalysis(const QJsonObject& def, const PrintQuery& query, QJsonO
 // The panel's result area: the pull direction and the angle, then per body
 // (and in total, for several) each class' area and share, each after a
 // swatch of its colour (`colors`: towards the pull, needs more draft,
-// against the pull); the legend is the swatches' words.
-QString draftAnalysisText(const QJsonObject& answer, const BodyNames& name, const std::array<QColor, 3>& colors);
+// against the pull); the legend is the swatches' words. The areas in the
+// design's length unit `unit` (mitcad#3449: "0.620001 in²"); an empty unit is
+// mm.
+QString draftAnalysisText(const QJsonObject& answer, const BodyNames& name, const std::array<QColor, 3>& colors,
+                          const QString& unit = QString());
 // The log's words (UI tests): "pull (0, 0, 1), angle 1: Body1 along 400.0
 // mm^2 (16.7 %), under 1600.0 mm^2 (66.7 %), against 400.0 mm^2 (16.7 %)",
 // bodies separated by "; ", with several then "; total …".

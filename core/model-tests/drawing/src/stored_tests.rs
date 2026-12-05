@@ -189,6 +189,7 @@ fn sample() -> Drawing {
         style: None,
         label: None,
         label_offset: None,
+        letter_offsets: [[0.0; 2]; 2],
         subject: Some(Subject::Bodies {
             bodies: vec![mitcad_model_drawing::def::SubjectBody {
                 body: "F2.b0".parse().unwrap(),
@@ -223,6 +224,7 @@ fn sample() -> Drawing {
         style: None,
         label: None,
         label_offset: None,
+        letter_offsets: [[0.0; 2]; 2],
         subject: None,
         breaks: Vec::new(),
         aligned: true,
@@ -252,6 +254,7 @@ fn sample() -> Drawing {
         style: None,
         label: None,
         label_offset: None,
+        letter_offsets: [[0.0; 2]; 2],
         subject: None,
         breaks: Vec::new(),
         aligned: true,
@@ -278,6 +281,7 @@ fn sample() -> Drawing {
         style: None,
         label: None,
         label_offset: None,
+        letter_offsets: [[0.0; 2]; 2],
         subject: None,
         breaks: Vec::new(),
         aligned: true,

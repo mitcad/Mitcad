@@ -60,6 +60,7 @@ int drawingToolsTests() {
                               QStringLiteral("Break"), QStringLiteral("Dimension"), QStringLiteral("Ordinate"),
                               QStringLiteral("Baseline"), QStringLiteral("Model Items"), QStringLiteral("Center Mark"),
                               QStringLiteral("Centerline"), QStringLiteral("Line"), QStringLiteral("Arc"),
+                              QStringLiteral("Hatch"),
                               QStringLiteral("Center Pattern"), QStringLiteral("Edge Extension"),
                               QStringLiteral("Text"), QStringLiteral("Note"), QStringLiteral("Hole Callout"),
                               QStringLiteral("Datum Label"), QStringLiteral("Feature Control Frame"),
@@ -75,9 +76,10 @@ int drawingToolsTests() {
     const bool picking = tool.pick == SheetPick::Picks;
     CHECK(picking == (tool.pickCount != nullptr));
     CHECK(picking == (tool.annotationType != nullptr));
+    // Hatch (mitcad#3323) is drawn by a click as Text is.
     CHECK(tool.iconOnly == (picking || tool.id == QStringLiteral("drawing.text") ||
-                            tool.pick == SheetPick::ViewThenPlace || tool.pick == SheetPick::Segment ||
-                            tool.pick == SheetPick::ArcPoints));
+                            tool.id == QStringLiteral("drawing.hatch") || tool.pick == SheetPick::ViewThenPlace ||
+                            tool.pick == SheetPick::Segment || tool.pick == SheetPick::ArcPoints));
     groups << toolGroup(tool);
   }
   // The bar's groups (mitcad#725): Create, Geometry, Dimensions, Text,
@@ -85,8 +87,8 @@ int drawingToolsTests() {
   // Pattern and Edge Extension (mitcad#729); Dimensions with Model Items
   // (mitcad#1406); Text with Hole Callout after Note (mitcad#2054); Symbols
   // with Weld Symbol and Propose Welds (mitcad#2350); Tables with Bend
-  // Table (mitcad#3124).
-  CHECK(groups.count(0) == 6 && groups.count(1) == 6 && groups.count(2) == 4 && groups.count(3) == 3 &&
+  // Table (mitcad#3124); Geometry with Hatch (mitcad#3323).
+  CHECK(groups.count(0) == 6 && groups.count(1) == 7 && groups.count(2) == 4 && groups.count(3) == 3 &&
         groups.count(4) == 5 && groups.count(5) == 4);
   CHECK(toolGroupName(0) == QStringLiteral("Create") && toolGroupName(1) == QStringLiteral("Geometry") &&
         toolGroupName(2) == QStringLiteral("Dimensions") && toolGroupName(3) == QStringLiteral("Text") &&

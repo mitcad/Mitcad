@@ -8,7 +8,9 @@
 // whatever Lock Rotation says and also with Dominant axis only, and gives
 // its rates again when the target changes; the sheet on Qt's offscreen
 // platform moves by its frames' steps, stops at zero rates and when
-// hidden, takes no turn, and ignores the wheel while the cap is deflected.
+// hidden, takes no turn, and ignores the wheel while the cap is deflected;
+// its frames show the sheet's picture moved, painted again once after the
+// motion (mitcad#3390).
 #include "UnitTests.hpp"
 
 #include <cmath>
@@ -17,12 +19,16 @@
 #include <memory>
 
 #include <QApplication>
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QPoint>
 #include <QPointF>
 #include <QString>
 #include <QStringList>
+#include <QThread>
 #include <QWheelEvent>
 
 #include "drawings/DrawingSheetView.hpp"
@@ -214,14 +220,33 @@ void sheetViewTests() {
   right.panX = 1.0;
   sheet.setSpaceMouseRates(right, SpaceMouseMode::Object);
   CHECK(sheet.spaceMouseMoving());
+  // The sheet painted once; the motion's frames show that picture moved
+  // without painting it again (mitcad#3390).
+  CHECK(!sheet.grab().isNull());
+  const int painted = sheet.sheetPaints();
   sheet.stepSpaceMouse(0.1);
   CHECK(nearly(sheet.toWidget(QPointF()), corner + QPointF(60.0, 0.0), 1e-6) && sheet.zoom() == zoom);
+  CHECK(!sheet.grab().isNull());
+  sheet.stepSpaceMouse(0.05);
+  CHECK(!sheet.grab().isNull());
+  CHECK(sheet.sheetPaints() == painted);
+  CHECK(sheet.motionSteps() == 2);
   // Released: it stops; a later frame of its timer moves nothing.
   sheet.setSpaceMouseRates(SpaceMouseRates(), SpaceMouseMode::Object);
   CHECK(!sheet.spaceMouseMoving());
   const QPointF stopped = sheet.toWidget(QPointF());
   sheet.stepSpaceMouse(0.1);
   CHECK(sheet.toWidget(QPointF()) == stopped);
+  // Painted again where the motion left it, once, after its end.
+  QElapsedTimer settling;
+  settling.start();
+  while (sheet.sheetPaints() == painted && settling.elapsed() < 3000) {
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    QThread::msleep(10);
+    CHECK(!sheet.grab().isNull());
+  }
+  CHECK(sheet.sheetPaints() == painted + 1);
+  CHECK(sheet.motionSteps() == 0);
 
   // Camera mode: a pull toward the user moves the camera closer to the
   // sheet's other side, so the sheet goes smaller, about the middle.

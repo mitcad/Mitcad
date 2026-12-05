@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# Export and Import Settings with the Docked layout's panels (mitcad#3436,
+# follow-up of mitcad#3258), the destination profile again, Docked:
+#   1. The arrangement kept at the last quit restored (the imported one as
+#      the window had it): the Browser and the Command panel at the right,
+#      the Timeline hidden, the Projects panel shown.
+#   2. This computer's own change: the Timeline docked at the left, shown.
+#   3. Import Settings… of ${MITCAD_TEST_WORK}/older.mitcad-settings: the
+#      source profile's file as an older version wrote it (the runner took
+#      out the Docked panels' arrangement and the Projects panel's choice
+#      of the top bar's layouts; the layout group is still listed): nothing
+#      is marked for the next start, the window's panels stay.
+# MitCad then ends and keeps this window's arrangement ("Dock state
+# saved: ...", checked by the runner with the Projects choice in the
+# settings).
+# Run by tools/ui-settings-transfer-docked-test.sh (Linux),
+# tools/ui-windows-settings-transfer-docked-test.ps1 (Windows) and
+# tools/ui-macos-settings-transfer-docked-test.sh (macOS), all Docked.
+expect-ever '^Dock state restored: ' 20
+expect-ever 'View area' 30
+expect-ever '^Projects panel at the start: shown [(]as chosen[)]$' 30
+wait-idle
+sleep 300
+wait-idle
+
+# 1. As kept.
+expect-dock-area browserDock right
+expect-dock-area commandDock right
+expect-dock timelineDock hidden
+expect-dock projectsDock shown
+
+# 2. The Timeline at the left.
+dock-area timelineDock left
+expect-dock-area timelineDock left
+expect-dock timelineDock shown
+wait-idle
+sleep 300
+
+# 3. Import Settings… of the older file.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+button '^Import Settings$' preferencesImportSettings
+focus-dialog '^Choose a Settings File$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/older.mitcad-settings'
+sleep 300
+key Return
+wait-log '^Preferences import settings asked: .*older[.]mitcad-settings: .*\blayout [(][0-9]+[)]'
+focus-dialog '^Import Settings$'
+expect-widget-property settingsGroup_layout checked true
+button '^Import$' settingsTransferAccept
+wait-log '^Preferences: settings imported from .*older[.]mitcad-settings: .*\blayout\b'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+key Escape
+focus-main
+wait-idle
+sleep 300
+expect-dock-area timelineDock left
+expect-dock timelineDock shown
+expect-dock projectsDock shown
+expect-dock-area browserDock right
+expect-never 'TestDriver: FAIL'

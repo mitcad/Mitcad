@@ -64,6 +64,12 @@ WindowManager::~WindowManager() {
     disconnect(this, nullptr, window, nullptr);
     delete window.data();
   }
+  // The designs closed without saving leave no point data (mitcad#3434):
+  // at once, as the process ends.
+  if (!kept.isEmpty()) {
+    const shutdown::Step sweepStep(QStringLiteral("window manager: point data swept"));
+    MainWindow::sweepPointData(true);
+  }
   if (manager == this) manager.clear();
 }
 
@@ -103,6 +109,9 @@ MainWindow* WindowManager::createWindow(bool demo, MainWindow* source, bool sepa
   connect(window, &QObject::destroyed, this, [this] {
     m_windows.removeIf([](const auto& entry) { return entry.isNull(); });
     emit windowsChanged();
+    // Its design and its autosave are gone: point data of a full import
+    // closed without saving goes too (mitcad#3434).
+    MainWindow::sweepPointData(false);
   });
   installWindowMenu(window);
   emit windowAdded(window, sourceGuard, separate);

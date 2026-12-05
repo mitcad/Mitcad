@@ -1,0 +1,11 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. The design of sheet_relief_corner_thick.json reopened (mitcad#3509): the 3 mm Fillet on the relief's corners is still in the sheet's outline, the Flat Pattern and its DXF show the rounded blank, and a new Unfold of the relief flange's bend develops it."},
+  {"expect":{"feature":"F6","status":"ok"}},
+  {"expect":{"feature":"F8","status":"ok","bodies":1,"body":"F3.b0","volume":21809.077284173683}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":7189.581815391354}}},
+  {"cmd":"export_flat_pattern_dxf","body":"F3.b0","path":"sheet_relief_corner_thick_reopen.dxf"},
+  {"expect":{"query":{"query":"dxf_info","path":"sheet_relief_corner_thick_reopen.dxf"},"result":{"unit":"mm","bounds":{"min":[-100.1261056745001,0],"max":[40.126105674500096,60]}}}},
+  {"cmd":"add_feature","def":{"type":"sheet_unfold","body":"F3.b0","stationary":{"feature":"F3","slot":0},"bends":[{"feature":"F5","slot":0}]}},
+  {"expect":{"feature":"F9","status":"ok","bodies":1,"body":"F3.b0","volume":21738.391449467912}}
+]

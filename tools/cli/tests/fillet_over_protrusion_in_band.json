@@ -1,0 +1,16 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3267: a 200 x 100 x 50 block with a pin of diameter 10 (20 high) standing on its top, centred 12 from the front edge; the front top edge rounded with 20. The rounding's contact on the top lies 20 from the edge, past the pin: the pin stands in its band (its foot 7 from the edge). Before, the pin's foot counted as the far edge of a narrow top, and the ways past narrow faces after the kernel's failure could cut the pin by the rounding continued, as they cut a chamfer's (mitcad#3164). Now the top is rounded as if the pin were not there and the pin is joined again whole, its side grown down to meet the rounding (the way over protrusions, mitcad#311): the block less the rounding's section (the corner's square of 20 less its quarter circle) along the edge, plus the pin, plus the material under the pin's foot that the rounding took away (147.384, the rounding's depth over the pin's disc). A second block with the pin standing clear of the band (its foot 45 from the edge) is rounded as before, with its exact volume."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-100.0, -50.0], "length": 200.0, "width": 100.0, "height": 50.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 50.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, -38.0], "diameter": 10.0, "height": 20.0, "operation": "join", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F2", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 1001570.7963267949}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:side0|F1:top}"], "radius": 20.0}},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 984550.0331971439}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-100.0, 200.0], "length": 200.0, "width": 100.0, "height": 50.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 50.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 250.0], "diameter": 10.0, "height": 20.0, "operation": "join", "participants": ["F4.b0"]}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "fillet", "body": "F4.b0", "edges": ["E{F4:side0|F4:top}"], "radius": 20.0}},
+  {"expect": {"feature": "F6", "status": "ok", "bodies": 2}},
+  {"expect": {"body": "F4.b0", "volume": 984402.6493985908}}
+]

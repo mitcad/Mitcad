@@ -476,7 +476,9 @@ std::optional<ProjectPickerResult> pickInProjects(QWidget* parent, const Project
       top->setData(0, kPathRole, QString());
       top->setData(0, kKeyRole, key);
       top->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable);
-      top->setIcon(0, themeIcon(row.kind == ProjectRow::Kind::Cloud ? QStringLiteral("web") : QStringLiteral("home")));
+      // The Projects panel's icons for the kinds (mitcad#3440).
+      top->setIcon(0, themeIcon(row.kind == ProjectRow::Kind::Cloud ? QStringLiteral("remote-open")
+                                                                    : QStringLiteral("home")));
       // A git remote, never "cloud": the word is MitCad Cloud's (mitcad#2336).
       QStringList tip{row.kind == ProjectRow::Kind::Cloud ? Text::tr("Versions also in a git remote")
                                                           : Text::tr("Local project")};

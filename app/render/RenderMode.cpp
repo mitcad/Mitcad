@@ -816,8 +816,10 @@ void RenderMode::placeMessage() {
   }
   // Its width first (the room between the side insets, at most
   // kMessageWidth); its height follows from the wrapped text.
+  // Below a cube moved to the view's top (mitcad#3347).
   const QRectF room =
-      viewHintRect(QSizeF(m_viewer.size()), m_viewer.overlayInsets(), above, QSizeF(kMessageWidth, 0.0));
+      belowMovedCube(viewHintRect(QSizeF(m_viewer.size()), m_viewer.overlayInsets(), above, QSizeF(kMessageWidth, 0.0)),
+                     QRectF(m_viewer.movedCubeArea()));
   const int width = std::max(1, static_cast<int>(room.width()));
   m_message->setFixedWidth(width);
   m_message->adjustSize();

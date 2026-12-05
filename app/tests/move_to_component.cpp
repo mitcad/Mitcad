@@ -220,7 +220,7 @@ int moveToComponentTests() {
   check(exercise([&](QDialog* dialog, QTreeWidget* tree, QPushButton* move) {
     tree->setCurrentItem(target(tree, QStringLiteral("O3")));
     auto* together = dialog->findChild<QCheckBox*>(QStringLiteral("moveTogether"));
-    check(together->isVisible() && !move->isEnabled(), "conflicts require explicit Keep Them Together");
+    check(together->isVisible() && !move->isEnabled(), "conflicts require explicit Keep them together");
     together->click();
     check(move->isEnabled() && dialog->findChild<QPlainTextEdit*>(QStringLiteral("moveDetails"))->toPlainText().contains(
                                   QStringLiteral("Body2")) &&

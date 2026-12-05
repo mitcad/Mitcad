@@ -61,13 +61,29 @@ CodexAgent::CodexAgent(QObject* parent) : ChatAgent(parent) {
       m_process->kill();
     }
   });
-  // The models it offered last, before it runs again.
+  // The models it offered last, before it runs again; with their effort
+  // levels and whether it is the default model (mitcad#3311), when kept.
   for (const QString& entry : QSettings().value(QLatin1String(kModelsKey)).toStringList()) {
     const QStringList parts = entry.split(QLatin1Char('\t'));
     if (!parts.isEmpty() && !parts.first().isEmpty()) {
       m_models.append(Model{parts.first(), parts.size() > 1 ? parts.at(1) : parts.first()});
+      if (parts.size() > 3) {
+        if (parts.at(2) == QStringLiteral("1")) {
+          m_defaultModel = parts.first();
+        }
+        m_efforts.insert(parts.first(), parts.at(3).split(QLatin1Char(','), Qt::SkipEmptyParts));
+      }
     }
   }
+}
+
+QList<ChatAgent::Effort> CodexAgent::efforts(const QString& model) const {
+  // Codex's own names, unchanged (low, medium, high, xhigh, ...).
+  QList<Effort> found;
+  for (const QString& level : m_efforts.value(model.isEmpty() ? m_defaultModel : model)) {
+    found.append(Effort{level, level});
+  }
+  return found;
 }
 
 CodexAgent::~CodexAgent() {
@@ -390,12 +406,17 @@ bool CodexAgent::send(const Message& message, QString* error) {
   return control({{QStringLiteral("op"), QStringLiteral("message")},
                   {QStringLiteral("text"), message.text},
                   {QStringLiteral("context"), message.context},
-                  {QStringLiteral("images"), pictures}},
+                  {QStringLiteral("handoff"), message.handoff},
+                  {QStringLiteral("images"), pictures},
+                  {QStringLiteral("effort"), message.effort},
+                  {QStringLiteral("restore_effort"), message.restoreEffort}},
                  error);
 }
 
 void CodexAgent::setModels(const QJsonArray& listed) {
   QList<Model> found;
+  QHash<QString, QStringList> efforts;
+  QString defaultModel;
   QStringList kept;
   for (const QJsonValue& value : listed) {
     const QJsonObject model = value.toObject();
@@ -405,11 +426,27 @@ void CodexAgent::setModels(const QJsonArray& listed) {
       continue;
     }
     found.append(Model{identifier, label});
-    kept << identifier + QLatin1Char('\t') + label;
+    QStringList levels;
+    for (const QJsonValue& level : model.value(QStringLiteral("efforts")).toArray()) {
+      if (!level.toString().isEmpty()) {
+        levels << level.toString();
+      }
+    }
+    efforts.insert(identifier, levels);
+    const bool isDefault = model.value(QStringLiteral("default")).toBool();
+    if (isDefault) {
+      defaultModel = identifier;
+    }
+    // "id\tname\tdefault\tlevels": the levels are names without commas.
+    kept << QStringList{identifier, label, isDefault ? QStringLiteral("1") : QStringLiteral("0"),
+                        levels.join(QLatin1Char(','))}
+                .join(QLatin1Char('\t'));
   }
   QSettings().setValue(QLatin1String(kModelsKey), kept);
   qInfo().noquote() << QStringLiteral("Chat: Codex offers %1 model(s)").arg(found.size());
   m_models = found;
+  m_efforts = efforts;
+  m_defaultModel = defaultModel;
   emit modelsChanged();
 }
 

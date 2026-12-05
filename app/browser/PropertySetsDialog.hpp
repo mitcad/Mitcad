@@ -48,6 +48,8 @@ struct PropertyTarget {
 // as inherited; editing one sets the occurrence's own value over it. Add
 // and Remove set and remove a property; Types... defines and removes the
 // design's own types. Each change is one model command, one undo step.
+// Property Forms… fills in the properties of a saved form at once
+// (PropertyFormsDialog, mitcad#3247).
 class PropertySetsDialog : public QDialog {
   Q_OBJECT
 
@@ -79,6 +81,8 @@ private:
   void addProperty();
   void removeProperty();
   void editTypes();
+  // Property Forms (mitcad#3247) for the levels shown.
+  void openForms();
   // The print settings the most specific level prints with (mitcad#640,
   // mitcad#655; the `print_settings` query), titled Print settings: Printer
   // and Process with the profile chosen (plain; a click opens a drop-down of
@@ -119,6 +123,7 @@ private:
   QPushButton* m_add = nullptr;
   QPushButton* m_remove = nullptr;
   QPushButton* m_types = nullptr;
+  QPushButton* m_forms = nullptr;
   QPushButton* m_close = nullptr;
   // The levels as the last answer gave them.
   QJsonObject m_answer;

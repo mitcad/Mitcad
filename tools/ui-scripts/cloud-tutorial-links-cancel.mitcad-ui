@@ -26,4 +26,6 @@ expect-ever '^Cloud link: target tutorial, title Extrude a block$'
 expect-never '^Cloud sign-in: shown$'
 expect-never '^Cloud link: course '
 expect-never '^Tutorial: opened'
+# Cancel trusts nothing (mitcad#2679).
+expect-never '^Cloud link: the course is trusted now$'
 expect-never 'TestDriver: FAIL'

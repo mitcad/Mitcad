@@ -131,6 +131,17 @@ QList<ChatAgent::Model> ClaudeCodeAgent::models() const {
   return found;
 }
 
+QList<ChatAgent::Effort> ClaudeCodeAgent::efforts(const QString& model) const {
+  Q_UNUSED(model); // the same levels for every model; Claude Code checks them
+  QList<Effort> found;
+  const QJsonObject answer = chatRequest({{QStringLiteral("op"), QStringLiteral("claude_efforts")}});
+  for (const QJsonValue& value : answer.value(QStringLiteral("efforts")).toArray()) {
+    const QJsonObject level = value.toObject();
+    found.append(Effort{level.value(QStringLiteral("id")).toString(), level.value(QStringLiteral("name")).toString()});
+  }
+  return found;
+}
+
 void ClaudeCodeAgent::setReadiness(Readiness readiness, const QString& detail) {
   if (readiness == m_readiness && detail == m_detail) {
     return;
@@ -295,7 +306,8 @@ bool ClaudeCodeAgent::start(const Start& start, QString* error) {
                                          {QStringLiteral("bridge"), start.bridge},
                                          {QStringLiteral("instance"), start.instance},
                                          {QStringLiteral("chat"), start.chat},
-                                         {QStringLiteral("model"), start.model}});
+                                         {QStringLiteral("model"), start.model},
+                                         {QStringLiteral("effort"), start.effort}});
   if (answer.contains(QStringLiteral("error"))) {
     if (error != nullptr) {
       *error = answer.value(QStringLiteral("error")).toString();

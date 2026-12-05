@@ -61,3 +61,14 @@ mod check_geometry_tests;
 // The bodies within a distance of a placed body, for Show Surrounding
 // Bodies (mitcad#3114).
 mod surrounding_bodies_tests;
+
+// Survey point clouds: full imports kept on disk, reopened without their
+// scan, Terrain Volume and Extract Contours (mitcad#3363).
+mod survey_point_cloud_tests;
+// Annotations scoped to the bodies the model view shows and to the
+// feature being edited (mitcad#3248).
+mod annotation_scope_tests;
+// A survey larger than a memory cap, sampled and whole, with this crate's
+// counting allocator; the one-off acceptance run on a large file, ignored
+// (mitcad#3434).
+mod survey_large_file_tests;

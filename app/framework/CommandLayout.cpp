@@ -852,6 +852,39 @@ void LayoutUserLayer::resetTab(const QString& tab) {
   }
 }
 
+namespace {
+
+// Whether `place` is the group's place or one of its submenus':
+// "SKETCH/CREATE" and "SKETCH/CREATE/Lines" for "SKETCH/CREATE".
+bool inGroupPlace(const QString& place, const QString& group) {
+  return place == group || place.startsWith(group + QLatin1Char('/'));
+}
+
+} // namespace
+
+void LayoutUserLayer::resetGroup(const QString& tab, const QString& group) {
+  const QString place = tab + QLatin1Char('/') + group;
+  // A group move's place is the tab: the group's position stays.
+  changes.erase(std::remove_if(changes.begin(), changes.end(),
+                               [&place](const LayoutChange& change) {
+                                 return change.op != LayoutChange::Op::Group && inGroupPlace(change.place, place);
+                               }),
+                changes.end());
+  for (auto it = submenuButtons.begin(); it != submenuButtons.end();) {
+    it = inGroupPlace(it.key(), place) ? submenuButtons.erase(it) : std::next(it);
+  }
+}
+
+bool LayoutUserLayer::groupChanged(const QString& tab, const QString& group) const {
+  const QString place = tab + QLatin1Char('/') + group;
+  const auto keys = submenuButtons.keys();
+  return std::any_of(changes.begin(), changes.end(),
+                     [&place](const LayoutChange& change) {
+                       return change.op != LayoutChange::Op::Group && inGroupPlace(change.place, place);
+                     }) ||
+         std::any_of(keys.cbegin(), keys.cend(), [&place](const QString& key) { return inGroupPlace(key, place); });
+}
+
 void LayoutUserLayer::setSubmenuButton(const QString& place, SubmenuButton choice) {
   if (choice == SubmenuButton::Default) {
     submenuButtons.remove(place);

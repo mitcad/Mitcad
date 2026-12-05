@@ -68,9 +68,10 @@ double deviationLimit(const QJsonObject& def, const QJsonObject& answer);
 
 // The panel's result area: what was measured, the statistics, the legend's
 // swatches (`colors`: inside, within tolerance, outside) and the worst
-// points.
+// points. The distances and the points in the design's length unit `unit`
+// (mitcad#3449: "RMS: 0.0162 in"); an empty unit is mm.
 QString pointCloudDeviationText(const QJsonObject& def, const QJsonObject& answer, const QString& bodyName,
-                                const std::array<QColor, 3>& colors);
+                                const std::array<QColor, 3>& colors, const QString& unit = QString());
 // The log's words (UI tests): "PointCloud1 to Body1: 120 of 120 points,
 // signed, mean 0.100 mm, mean absolute 0.400 mm, RMS 0.412 mm, max 0.500 mm,
 // within 0.4 mm 60 (50.0 %), outside 60, inside 60, on the faces 0".

@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+# The lent design in a window of its own (mitcad#3411, GitHub
+# mitcad/Mitcad#1150): edit-in-place-tabs.mitcad-ui's fixtures with
+# Preferences › General › Open designs in windows. The part opens in its own
+# window and is edited in place in the holder's, a box added and not
+# finished. In the part's window, with the mouse:
+#   1. Its notice's Show holder.mitcad raises the holder's window with the
+#      pending edit, Finish enabled.
+#   2. Its own tab's ×: Finish's question in the holder; Continue Editing
+#      keeps both windows and the edit.
+#   3. Finish with Discard: the part back in its window, usable again.
+# Run by tools/ui-edit-in-place-tabs-test.sh and
+# tools/ui-macos-edit-in-place-tabs-test.sh (Floating).
+wait-idle
+set-setting documents/openDesignsIn windows
+capture-document-window holder
+expect-model-bodies 2 9000
+
+# The part in a window of its own, then edited in place in the holder.
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/part[.]mitcad$'
+wait-idle
+expect-document-windows 2
+capture-document-window part
+focus-document-window holder
+wait-idle
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: part[.]mitcad from its tab, 1 bodies of the assembly$'
+expect-log '^Edit in Place: part[.]mitcad lent to holder[.]mitcad$'
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[-10,-10],"length":5,"width":5,"height":5,"operation":"new_body"}}'
+expect-model-bodies 3 9125
+expect-document-modified yes
+
+# 1. The part's window: its notice's Show holder.mitcad.
+mark
+focus-document-window part
+expect-document-window-active part
+wait-idle
+expect-command-enabled view.full_screen false
+click-logged '^Message band action Show holder[.]mitcad at '
+wait-log '^Edit in Place: the lent design.s Show went to the window that edits it$'
+expect-document-window-active holder
+wait-idle
+expect-document-modified yes
+expect-model-bodies 3 9125
+expect-command-enabled assemble.finish_edit_in_place true
+
+# 2. The part's own tab's × in its window: Continue Editing keeps it.
+focus-document-window part
+expect-document-window-active part
+wait-idle
+mark
+# (Its window's only tab: every window logs a tab 0, so the press goes to
+# this window's own × directly, which a disabled × would not take.)
+document-tab-close 0
+focus-dialog '^Finish Edit in Place$|^Save the pending changes to part[.]mitcad'
+button '^Continue Editing$'
+focus-main
+wait-idle
+wait-log '^Status warning: part[.]mitcad is edited in place in holder[.]mitcad: finish there first[.]$'
+expect-no-log '^Finish Edit in Place '
+expect-document-windows 2
+focus-document-window holder
+wait-idle
+expect-document-modified yes
+expect-model-bodies 3 9125
+
+# 3. Finish with Discard: the part usable again in its window.
+mark
+command assemble.finish_edit_in_place
+focus-dialog '^Finish Edit in Place$|^Save the pending changes to part[.]mitcad'
+button '^Discard$'
+focus-main
+wait-log '^Edit in Place: part[.]mitcad back in its tab$'
+wait-idle
+focus-document-window part
+expect-document-window-active part
+wait-idle
+expect-model-bodies 1 1000
+expect-command-enabled view.full_screen true
+set-setting documents/openDesignsIn tabs
+quit

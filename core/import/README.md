@@ -186,6 +186,12 @@ mitcad-cli import-f3d part.f3d --time-limit 300 --report report.json
   folder's `lab-queue.txt` and left out, as `f3d.corpus_designs` leaves
   out the designs its corpus folders' queues list (mitcad#2739,
   [the lab queue](../../docs/development.md#the-lab-queue-files-that-fall-back)).
+- `mitcad-cli import-f3d --set name=expression` (repeated, mitcad#3358)
+  changes parameters of the imported design in the order given and
+  recomputes it before it is saved and reported (as `import-fcstd --set`):
+  a parameter change of an imported design in one import command, as the
+  import lab runs them; the document report shows each feature that fails
+  after it.
 - `mitcad-cli import-f3d --own-start-time-scale F` (the command's
   `own_start_time_scale`, `Options::own_start_scale`, mitcad#847) tries
   an item from its own start, the route tried first, F times as long as

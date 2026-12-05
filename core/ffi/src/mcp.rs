@@ -223,6 +223,19 @@ impl LiveMcpSession {
             .unwrap_or_default())
     }
 
+    /// The view's camera (mitcad#3224): the `mitcad://camera` resource,
+    /// given at most once per drawn frame. The notification to send the
+    /// client when it subscribed and the camera changed; empty otherwise.
+    pub fn set_mcp_camera(&mut self, state: &str) -> Result<String, crate::ApiError> {
+        let state = serde_json::from_str(state)
+            .map_err(|error| crate::ApiError(format!("invalid camera JSON: {error}")))?;
+        Ok(self
+            .0
+            .set_camera(state)
+            .map(|notification| notification.to_string())
+            .unwrap_or_default())
+    }
+
     /// Preferences › AI Assistants › Agents may resolve comments (mitcad#1119).
     pub fn set_mcp_comment_policy(&mut self, may_resolve: bool) {
         self.0.set_may_resolve_comments(may_resolve);

@@ -103,7 +103,7 @@ fn a_smooth_spline_continues_an_elliptical_arc_with_its_curvature() {
 }
 
 #[test]
-fn an_elliptical_arc_is_tangent_only_to_curves_that_end_at_its_ends() {
+fn an_elliptical_arc_is_tangent_to_lines_and_splines_only_at_its_ends() {
     let mut s = System::new();
     let c = s.add_point(0.0, 0.0);
     let major = s.add_point(10.0, 0.0);
@@ -117,6 +117,9 @@ fn an_elliptical_arc_is_tangent_only_to_curves_that_end_at_its_ends() {
     let b = s.add_point(12.0, 5.0);
     let line = s.add_line(a, b).unwrap();
     assert!(s.add_constraint(Tangent(line, arc)).is_err());
+    // A circle or circular arc touches an elliptical arc anywhere, also
+    // where it shares no end with it (mitcad#3235); the circle's own
+    // tangency is tested in ellipse_round_tangent_3235.
     let centre = s.add_point(20.0, 0.0);
     let circle = s.add_circle(centre, 10.0).unwrap();
     assert!(s.add_constraint(Tangent(circle, arc)).is_ok());

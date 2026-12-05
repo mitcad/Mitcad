@@ -1051,7 +1051,19 @@ QJsonObject MainWindow::mcpTool(const QString& name, const QJsonObject& argument
     return mcpScreenshot(arguments);
   }
   if (name == QStringLiteral("ui_camera")) {
+    mcpEndNavigationFor(arguments); // a set ends ui_navigate's motion (mitcad#3226)
     return mcpCamera(arguments);
+  }
+  // Scene-aware navigation (mitcad#3224): read-only picks and bounds.
+  if (name == QStringLiteral("ui_pick")) {
+    return mcpPick(arguments);
+  }
+  if (name == QStringLiteral("ui_bounds")) {
+    return mcpBounds(arguments);
+  }
+  // Six axes for the 3D mouse's navigation (mitcad#3226).
+  if (name == QStringLiteral("ui_navigate")) {
+    return mcpNavigate(arguments);
   }
   if (name == QStringLiteral("model_query")) {
     return mcpQuery(arguments.value(QStringLiteral("query")).toObject());

@@ -1185,10 +1185,16 @@ subprocess helper and CEF's runtime.
     before the framework, the helper apps and the module, so that a helper
     signed with the hardened runtime may load them.
   - Where there is none, tutorials of other sources than MitCad's public
-    repository are refused ([docs/tutorials.md](tutorials.md#what-a-page-cannot-do)).
-    A test run allows them with `MITCAD_TEST_UNSANDBOXED_TUTORIALS=1`
-    (honoured only with `MITCAD_TEST_INPUT`; the tutorials' UI tests set
-    it, and check the refusal in a run without it).
+    repository open only from a source the user trusts after a warning
+    (mitcad#2679, [docs/tutorials.md](tutorials.md#trusted-sources));
+    others are refused. The sandbox's state no longer decides trust; the
+    Windows bootstrap process, a separate macOS browser app and Linux
+    packages with an AppArmor profile or the setuid helper are optional
+    hardening. A test run allows sources not trusted with
+    `MITCAD_TEST_UNSANDBOXED_TUTORIALS=1` (honoured only with
+    `MITCAD_TEST_INPUT`; the tutorials' UI tests set it, and check in a
+    run without it that the source is asked about with the warning,
+    refused on Cancel and opened after Trust and Open).
 - **WebGL in software** (`enable-unsafe-swiftshader`, mitcad#2679) only in
   a CEF started for Component from Web; a CEF started for a tutorial has
   none for the rest of the run, and a tutorial of another source is not
@@ -1446,6 +1452,15 @@ merge. These tests now register themselves, each in a file of its own
   enough), and `test_app.cpp` names an entry point that returns failures
   with its count. The application's own sources still go in
   `app/CMakeLists.txt`.
+- **A mitcad-cli test** (`cli.<name>`, mitcad#3439): its `add_test` and
+  properties, with the comment that says what it checks, in
+  `tools/cli/ctests/<name>.cmake` (its script in `tools/cli/tests/`, a
+  `-P` script of its own beside the CMakeLists as before). The end of
+  `tools/cli/CMakeLists.txt` includes every file there, in sorted order,
+  inside its `BUILD_TESTING` block and before the Windows `PATH` setting
+  that every cli test gets; paths in the file are relative to `tools/cli`
+  (`CMAKE_CURRENT_SOURCE_DIR`). The older cli tests stay where they are
+  in the CMakeLists.
 - **A C++ test of a test bundle** (mitcad#2497,
   `cmake/TestBundles.cmake`): the C++ tests that used to be programs of
   their own are linked a few tens at a time into one program per subject,
@@ -1641,7 +1656,13 @@ Qt frontend and absence of an OpenGL context. These tests have the `macos_headle
 label: they do not acquire Aqua's lock, consume a desktop/UI lane or
 inherit old desktop-contention restrictions. Normal memory and CPU
 admission still apply. Each harness owns its settings, files and a virtual
-screen configuration. `MITCAD_MACOS_HEADLESS_TESTS=OFF` at configure time
+screen configuration. Every headless launch runs a byte-identical copy of
+the executable outside the `.app` (`tools/ui-macos-lib.sh`;
+`headless_executable` in `tools/ui_macos_lock.py` for the Python
+harnesses): the bundled executable starts with AppKit's Regular policy,
+can already be active when `main` prohibits activation beside the desktop
+tests, and the app's isolation check then refuses to start
+(`policy=2 active=1`). `MITCAD_MACOS_HEADLESS_TESTS=OFF` at configure time
 runs these same commands and assertions in the normal GUI for comparison.
 The hidden view still logs its laid-out `View area`, so scripts that wait
 for the window's layout run; any pointer step in the view fails there.
@@ -1684,7 +1705,7 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 
 | Variable | Effect |
 |---|---|
-| `MITCAD_LOG_PICKS=1`, `MITCAD_LOG_VOLUMES=1`, `MITCAD_LOG_TIMING=1` | Log pick positions, body volumes after changes, step durations. With `MITCAD_LOG_TIMING` the model also writes, on standard error, each evaluated feature's time (`Timing evaluate F4 SheetFlange1: 85.20 ms`, in the app and `mitcad-cli`; each line written at once, so the app's lines of other threads stay whole, mitcad#2673) and each sheet construction's phases (`Timing sheet chart shape: 9 charts, 58 faces, faces …, sew …, valid …, collisions …, names …, fuse …, apart …, total … ms`, mitcad#2444). With `MITCAD_LOG_TIMING` the 3D view logs each presented frame that drew pointer moves (`Timing pointer to frame: 21.40 ms, drawn after 4.10 ms, 3 move(s)`, mitcad#2997, `app/COMMANDS.md`). |
+| `MITCAD_LOG_PICKS=1`, `MITCAD_LOG_VOLUMES=1`, `MITCAD_LOG_TIMING=1` | Log pick positions, body volumes after changes, step durations. With `MITCAD_LOG_TIMING` the model also writes, on standard error, each evaluated feature's time (`Timing evaluate F4 SheetFlange1: 85.20 ms`, in the app and `mitcad-cli`; each line written at once, so the app's lines of other threads stay whole, mitcad#2673) and each sheet construction's phases (`Timing sheet chart shape: 9 charts, 58 faces, faces …, sew …, valid …, collisions …, names …, fuse …, apart …, total … ms`, mitcad#2444). With `MITCAD_LOG_TIMING` the 3D view logs each presented frame that drew pointer moves (`Timing pointer to frame: 21.40 ms, drawn after 4.10 ms, 3 move(s)`, mitcad#2997, `app/COMMANDS.md`) and, in sketch mode, each time the places the UI tests read are worked out after a frame (`Timing sketch view places: 0.40 ms`; none for a tool preview's frames). |
 | `MITCAD_VIEWPORT_LAYER_UPLOAD=whole` | Diagnostic override (mitcad#2997, `app/view/ViewPaintLayer.hpp`): the view's paint layers (sketch mode's overlay, the dimensions shown) upload their whole picture at every paint instead of the changed rows alone, to compare the two with `MITCAD_LOG_TIMING`'s `Timing pointer to frame` on one build and setup. |
 | `MITCAD_MESH_TRACE=1` | Log the view's display meshings (faces kept, reused, meshed, BRepMesh's phases, the slowest faces, planes the final tier triangulated again after Delabella, mitcad#644) and, on standard error, any meshing a presentation does on the UI thread (mitcad#635; also `test_app_view preview_meshing --bench`). |
 | `MITCAD_SETTINGS_DIR` | Settings as an INI file in this folder. |
@@ -1695,7 +1716,7 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | `MITCAD_TEST_KERNEL_HANG=<seconds>` | Every kernel call that may not return (fillets, chamfers, shells and offsets, sweeps, lofts, modelled threads, healing: `core/ffi/src/kernel/abandon.rs`, mitcad#1922) first waits that long, deaf to any cancel and limit, as a call that does not return; with `MITCAD_KERNEL_TIME_LIMIT=<seconds>` (0: none, 300 by default) it is given up at that limit (mitcad#1917; `cli.kernel_time_limit`, `tools/ui-kernel-cancel-test.sh`). |
 | `MITCAD_TEST_OCCT_OUT_OF_MEMORY=<operation>` | An allocation in that kernel operation (e.g. `extrude`) fails with `std::bad_alloc`: the operation fails "out of memory" (mitcad#80). |
 | `MITCAD_TEST_OCCT_ALLOCATION_FAILS=<operation>` | An allocation of OCCT's collections fails in that kernel operation (e.g. `extrude`) or in the healing of a body built from B-rep data (`heal`), and is caught there as OCCT's checker catches its failures: only OCCT's count of failed allocations tells, and the operation or the body's build fails "out of memory" (mitcad#132). |
-| `MITCAD_DRAWING_TRACE=1` | Print a line per drawing view projected, sheet drawn and view added on standard error, with the phases of the hidden-line removal (`compare` and `parts` also time the other algorithm and each body alone; [performance](performance.md#drawing-views-mitcad962), mitcad#962). |
+| `MITCAD_DRAWING_TRACE=1` | Print a line per drawing view projected, sheet drawn and view added on standard error, with the phases of the hidden-line removal (`compare` and `parts` also time the other algorithm and each body alone, `phases` prints each phase as it ends, for a projection that does not finish; [performance](performance.md#drawing-views-mitcad962), mitcad#962). |
 | `MITCAD_CHECK_INPUTS=1` | Report operations that modify their input shapes ([architecture](architecture.md#geometry-kernel)). |
 | `MITCAD_CLOUD_AVAILABLE=1` | MitCad Cloud available for the run (mitcad#2988, `app/cloud/CloudConsent.hpp`): its commands, the start page card, Send Feedback's offer, the account indicator and its Preferences pages shown; `0` hides them whatever the preference `cloud/available` says. Without it the preference decides (on by default since mitcad#3094; `false` hides the Cloud); a UI test that sets `MITCAD_TEST_CLOUD_ENABLED` has the Cloud available. |
 | `MITCAD_NO_FAR_FEATURES=1` | Booleans on perforated bodies work on the whole body and cut a pattern's copies at once ([architecture](architecture.md#geometry-kernel)), for comparisons. |
@@ -1736,9 +1757,10 @@ file's format and what is left: [tools/testrun/README.md](../tools/testrun/READM
 | `MITCAD_TEST_PRINT_PDF=<file>` | File › Print (mitcad#1089) shows no system print dialog: it prints to this PDF file through `QPrinter` (`printing::askPrinter`, logged `Print dialog skipped (test): printing to <file>`): `tools/ui-paper-print-test.sh`, `app.ui-windows-paper-print`, the print steps of `tools/ui-drawings-test.sh` and `tools/ui-build-test.sh`. |
 | `MITCAD_TEST_BUILD_UPGRADE_REFUSED=1` | `build_upgrade` refuses a design with BUILD connectors of the first placing rule, as a refused edit would: opening such a design still works, with a warning (`cli.build_upgrade_refused`, mitcad#1151). |
 | `MITCAD_TEST_PAINT_LAYER_FAILURE=gl-error\|slow-frame` | The 3D view's overlay layer fails (mitcad#2406, `app/view/ViewPaintLayer.hpp`): `gl-error` reports `GL_OUT_OF_MEMORY` after every texture upload of a paint layer (the BGRA one, then the RGBA one), `slow-frame` counts every upload and draw as taking 5 s; the paint layers (sketch mode's overlay, the dimensions shown outside sketch mode) are then widgets over the view for the session, and every widget paint whose drawing changed logs the pixels it drew (`tools/ui-paint-layer-fallback-test.sh`, `app.ui-windows-paint-layer-fallback`, `app.ui-macos-paint-layer-fallback`). |
-| `MITCAD_TEST_GL_FAILURE=init\|reconnect\|throw` | The 3D view's attach to the graphics card fails (mitcad#2125, `OcctViewer::initializeGL`): `init` its first attach sees a driver that answers no GL version, as after a driver reset; `reconnect` the attaches after it; `throw` makes those throw `Standard_NullObject` where OCCT's `OpenGl_Context::Init` did. While it is set, a move of the view to another window, or a screen change of its window (the TestDriver's `screen-change`, which tells every shown window that its screen changed), counts as Qt making its surface again on every platform; `throw` also makes Component from Web's screen change (`CefView::screenChanged`) throw, which it catches and logs once. It is read at every attach: the TestDriver's `unset-env MITCAD_TEST_GL_FAILURE` (or `set-env NAME VALUE`, for `MITCAD_TEST_*` variables only) ends the failure while the app runs (`tools/ui-gl-failure-test.sh`, `app.ui-windows-gl-failure`). On Linux through EGL, `start` makes the first start's graphics check fail for every EGL context of Qt's (mitcad#2292, `framework/GraphicsStart.hpp`): MitCad then starts again in the same process on X11 with GLX, where the window draws and the 3D view draws in its own EGL context, read back into the window; `start-view` does the same and makes the 3D view's own EGL context fail in every start, so that the window draws and the 3D view says it cannot start (`tools/ui-gl-start-failure-test.sh`). |
+| `MITCAD_TEST_GL_FAILURE=init\|reconnect\|throw\|framebuffer\|lost-context` | The 3D view's attach to the graphics card fails (mitcad#2125, `OcctViewer::initializeGL`): `init` its first attach sees a driver that answers no GL version, as after a driver reset; `reconnect` the attaches after it; `throw` makes those throw `Standard_NullObject` where OCCT's `OpenGl_Context::Init` did. While it is set, a move of the view to another window, or a screen change of its window (the TestDriver's `screen-change`, which tells every shown window that its screen changed), counts as Qt making its surface again on every platform; `throw` also makes Component from Web's screen change (`CefView::screenChanged`) throw, which it catches and logs once. It is read at every attach: the TestDriver's `unset-env MITCAD_TEST_GL_FAILURE` (or `set-env NAME VALUE`, for `MITCAD_TEST_*` variables only) ends the failure while the app runs (`tools/ui-gl-failure-test.sh`, `app.ui-windows-gl-failure`). On Linux through EGL, `start` makes the first start's graphics check fail for every EGL context of Qt's (mitcad#2292, `framework/GraphicsStart.hpp`): MitCad then starts again in the same process on X11 with GLX, where the window draws and the 3D view draws in its own EGL context, read back into the window; `start-view` does the same and makes the 3D view's own EGL context fail in every start, so that the window draws and the 3D view says it cannot start (`tools/ui-gl-start-failure-test.sh`). On Windows (mitcad#3418) `framebuffer` unbinds Qt's framebuffer before each frame's check of it (`OcctViewer::qtFramebufferProblem`), so that the frame fails as one that would not reach the window; `lost-context` releases the thread's context after every attach, as a failing `wglMakeCurrent` inside OCCT does, and Qt's is made current again (`OcctViewer::restoreQtGlContext`; both runs of `app.ui-windows-gl-failure`). |
+| `MITCAD_TEST_GL_RESET=<value>` | A graphics driver reset (mitcad#3319, `OcctViewer::paintView`): each new value, also one set while the app runs with the TestDriver's `set-env MITCAD_TEST_GL_RESET <value>`, makes the 3D view's next frame find its context reset, with the context left working. The view lets go of OCCT's resources (`OpenGl_GraphicDriver::ReleaseContext`), attaches again through `initializeGL`'s reconnect path and logs `Graphics reset detected: simulated by MITCAD_TEST_GL_RESET=<value>; view rebuilt` (`tools/ui-gl-reset-test.sh`, `app.ui-windows-gl-reset`). |
 | `MITCAD_SHELL_TRACE=1` | Shell prints `shell trace:` lines on standard error (mitcad#2050, `geometry/src/shell_cavity.cpp`): why the geometry kernel's offset failed, what the cavity it falls back on found (the plates, thin faces and faces under removed ones), each step of it that failed (an inward offset with its `BRepOffset_Error` code, a thin part or rounding that could not be taken away, a kept face the cavity cut into) and a refused result, for a design whose Shell fails. |
-| `MITCAD_SHELL_DUMP=<folder>` | Shell writes the geometry kernel's thick-solid input and result as `shell-<stamp>-<n>-thick-input.brep` and `shell-<stamp>-<n>-thick-result.brep` (the stamp per process) into the folder (mitcad#2462, `geometry/src/shell_cavity.cpp`), and where it falls back on the cavity, that route's input and its result before the result's check as `…-cavity-input.brep` and `…-cavity-result.brep` (mitcad#2494, `geometry/src/faceops.cpp`), so that a failing or invalid result can be taken apart in DRAW or the OCCT lab; with `MITCAD_SHELL_TRACE` the trace names the files. |
+| `MITCAD_SHELL_DUMP=<folder>` | Shell writes the geometry kernel's thick-solid input and result as `shell-<stamp>-<n>-thick-input.brep` and `shell-<stamp>-<n>-thick-result.brep` (the stamp per process) into the folder (mitcad#2462, `geometry/src/shell_cavity.cpp`), and where it falls back on the cavity, that route's input and its result before the result's check as `…-cavity-input.brep` and `…-cavity-result.brep` (mitcad#2494, `geometry/src/faceops.cpp`), the input of each of the cavity's offsets as `…-cavity-offset-input.brep` and, with `MITCAD_SHELL_TRACE`, an offset that comes out invalid as `…-cavity-offset.brep` (mitcad#2968), so that a failing or invalid result can be taken apart in DRAW or the OCCT lab; with `MITCAD_SHELL_TRACE` the trace names the files. |
 | `MITCAD_TEST_3DXWARE=1` | Windows: the 3DxWare runtime's stand-in (mitcad#2152, `app/platform/windows/SpaceMouse3DxWare.cpp`) loads in place of the installed `siappdll.dll` and reports one device, `Test 3D mouse`, so the 3D mouse's backend asks for MitCad's window at the moment a real driver start does; it opens the device only for a window and sends no events (`app.ui-windows-space-mouse-3dxware`). |
 | `MITCAD_TEST_LINK_SCHEME=<name or folder>` | In a run of a UI test script (`MITCAD_TEST_INPUT`): where the `mitcad://` scheme is checked and registered (mitcad#2450, `app/cloud/LinkScheme.hpp`) instead of the system: on Windows the key `HKEY_CURRENT_USER\Software\MitcadTest\<name>\Classes` (a name of letters, digits, `-` and `_`), on Linux the folders `<folder>/data`, `config`, `data-dirs` and `config-dirs` as the XDG folders, on macOS the file `<folder>/handler` in place of NSWorkspace. It also lets the start ask about the links in a test run (`tools/ui-link-scheme-test.sh`, `app.ui-windows-link-scheme`, `app.ui-macos-link-scheme`). |
 | `MITCAD_TEST_TIME_SCALE=<n>` | A slower machine (mitcad#2683): every ctest timeout (when the build is configured), the corpus children's and the `.f3d` designs' limits, the check script's UI test limit and the tests' own speed checks `n` times as long (a whole number from 1 to 100, default 1); see [A slower machine](#a-slower-machine). |
@@ -2198,7 +2220,10 @@ in the distro only:
   properties, sketches as FreeCAD reads them, expression values). Model
   families: `sketch_*`, `pd_*`, `part_*`, `expr_*`. Script directives:
   `# Mitcad expects: no fallback` (since mitcad#2739 the corpus test
-  holds every file to it; the line stays as the model's statement) and
+  holds every file to it; the line stays as the model's statement),
+  `# Mitcad expects: parametric Ribbon` (objects, comma-separated, that
+  `freecad.corpus` requires to come in parametric, not partial;
+  mitcad#2896) and
   `# Mitcad change: Width = 60 mm` with a FreeCAD-made
   variant `<id>_changed.FCStd` (`variant()` in `_prelude.py`). FreeCAD's
   bundled examples go to `~/fcstd-examples/<version>/`. `enums.py` and
@@ -2239,7 +2264,11 @@ in the distro only:
   `geometry.geometry_check_imported`) reads a single-face surface model
   from `step/` of one of them and checks Check Geometry's findings on it
   and the gap between two placements of it (mitcad#3307); skipped with a
-  message without it.
+  message without it. `tools/cli/mesh-convert-corpus-test.py` (ctest
+  `cli.mesh_convert_corpus`, mitcad#3229) converts six STL files of its
+  `stl/` and `others/` folders with Convert Mesh's Faceted solid at a weld
+  of 0.1 mm and exports them to STEP, or checks that the refusal says why
+  in words; one result line per file.
 - `MITCAD_STEP_REPORTED` (a folder): STEP files of parts from issue
   reports, never committed, named after their report
   (`github-<issue>-…`). `geometry/tests/test_fillet_step_corner.cpp`
@@ -2942,7 +2971,8 @@ The nodes come first (mitcad#2870): this machine runs what cannot go to a
 node and what no node takes now, and the UI tests go to the least busy node
 first; reruns (after a memory limit or a lost node) go alone to idle nodes,
 as many at once as nodes are idle (a UI test that failed beside others runs
-again only on this machine, mitcad#2886);
+again only on this machine, mitcad#2886; a test back from a lost node runs
+here when no idle node takes it, mitcad#3517);
 `MITCAD_CLUSTER_LOCAL_FIRST=1` keeps the old order, this machine first. The
 report gives each host's tests, CPU time and busy share.
 Without the folder or with the switch off nothing changes
@@ -3190,7 +3220,11 @@ runner that saw the other only as load on the nodes.
   ([tools/testrun/README.md](../tools/testrun/README.md#tests-beside-the-build-step)).
   A failed build step stops the early tests (the runner is told and given
   30 seconds, then the group is stopped) and ends the run with `build
-  failed` as before. The corpus step and the UI tests start after the
+  failed` as before. A ctest step whose planning ends after the build step
+  has failed runs no test (they would run an earlier build's binaries),
+  and a stop reaches each process before its children, so the test runner
+  ends before its ssh's and never takes their end for lost nodes
+  (mitcad#3451). The corpus step and the UI tests start after the
   build as before; the rows, their names and the logs are unchanged. A
   release gate (`--release-passed`), a runner that does not build or a
   queue that does not answer start the ctest step after the build step as

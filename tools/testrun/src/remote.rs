@@ -201,11 +201,19 @@ pub enum End {
     /// No result came back: the node or the connection to it was lost, or
     /// the node could not start the command.
     Lost(String),
+    /// ssh ended with exit 255 and said nothing (mitcad#3451): it was
+    /// signalled on this machine (OpenSSH exits 255 without a word on
+    /// SIGTERM), not turned away by the node, which always says why
+    /// ("Connection closed by", "Timeout, server not responding",
+    /// "Permission denied"). The runner keeps the node while its agent
+    /// answers (`runner::cut_keeps_node`).
+    Cut(String),
 }
 
 /// The reply ssh brought back (the node's standard output and error and
 /// ssh's own messages) and ssh's exit status, as an end: the last result
-/// line, else lost with the reply's last line as the reason.
+/// line, else lost with the reply's last line as the reason (cut when ssh
+/// ended with 255 and an empty reply).
 pub fn parse_reply(text: &str, ssh_code: Option<i32>) -> End {
     let answer = text
         .lines()
@@ -240,6 +248,9 @@ pub fn parse_reply(text: &str, ssh_code: Option<i32>) -> End {
                     "no answer from the node ({status}: {})",
                     line.trim()
                 )),
+                None if ssh_code == Some(255) => {
+                    End::Cut(format!("no answer from the node ({status}, nothing said)"))
+                }
                 None => End::Lost(format!("no answer from the node ({status})")),
             }
         }
@@ -596,7 +607,7 @@ pub fn on_node(address: &str, log: &Path, command: &[String]) -> u8 {
                     // Killed by a signal, as a shell reports SIGKILL.
                     None => 137,
                 },
-                End::Lost(reason) => {
+                End::Lost(reason) | End::Cut(reason) => {
                     eprintln!("mitcad-testrun --on-node {address}: {reason}");
                     LOST_EXIT
                 }
@@ -654,7 +665,7 @@ pub fn probe(
                     Some(code) => format!("{program} --version failed on the node (exit {code})"),
                     None => format!("{program} --version was killed on the node"),
                 }),
-                Some(End::Lost(reason)) => Err(reason),
+                Some(End::Lost(reason) | End::Cut(reason)) => Err(reason),
                 None => {
                     remote.abandon();
                     Err(format!("no answer within {} s", wait.as_secs()))
@@ -930,6 +941,28 @@ mod tests {
             panic!("an error is a lost node");
         };
         assert!(reason.contains("cannot start ctest"), "{reason}");
+    }
+
+    #[test]
+    fn a_silent_exit_255_is_a_cut_not_a_lost_node() {
+        // mitcad#3451: ssh given SIGTERM on this machine exits 255 and says
+        // nothing; that is a cut, which the runner does not take for an
+        // unreachable node while the node's agent answers.
+        for reply in ["", "\n", "  \n\n"] {
+            let end = parse_reply(reply, Some(255));
+            let End::Cut(reason) = end else {
+                panic!("{reply:?}: {end:?}");
+            };
+            assert!(reason.contains("ssh exit 255"), "{reason}");
+        }
+        // The node said why: lost.
+        assert!(matches!(
+            parse_reply("Connection closed by 192.0.2.5 port 22\n", Some(255)),
+            End::Lost(_)
+        ));
+        // Another exit or a killed ssh with nothing said: lost as before.
+        assert!(matches!(parse_reply("", Some(1)), End::Lost(_)));
+        assert!(matches!(parse_reply("", None), End::Lost(_)));
     }
 
     #[test]

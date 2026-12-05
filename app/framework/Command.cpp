@@ -111,6 +111,32 @@ QString CommandContext::lengthUnit() const {
   }
 }
 
+LengthFormat CommandContext::lengthFormat() const {
+  LengthFormat format;
+  try {
+    const QJsonObject units =
+        queryObject({{QStringLiteral("query"), QStringLiteral("document")}}).value(QStringLiteral("units")).toObject();
+    format.unit = units.value(QStringLiteral("length")).toString(QStringLiteral("mm"));
+    format.display = lengthDisplayFromName(units.value(QStringLiteral("length_display")).toString());
+  } catch (const std::exception&) {
+    format.unit = QStringLiteral("mm");
+  }
+  return format;
+}
+
+int CommandContext::sketchLengthDecimals() const {
+  try {
+    const int places = queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+                           .value(QStringLiteral("units"))
+                           .toObject()
+                           .value(QStringLiteral("sketch_length_decimals"))
+                           .toInt(4);
+    return std::clamp(places, 0, 12);
+  } catch (const std::exception&) {
+    return 4;
+  }
+}
+
 double CommandContext::unitMillimetres() const {
   static const QHash<QString, double> sizes = {
       {QStringLiteral("mm"), 1.0},     {QStringLiteral("cm"), 10.0},

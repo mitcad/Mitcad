@@ -151,6 +151,12 @@ pub struct Components {
     known: std::collections::HashSet<i64>,
     /// Items whose owning component the decoder gives (mitcad#37).
     owned: std::collections::HashSet<i64>,
+    /// Items the decoder gives the root component as their owner
+    /// (mitcad#3358: a sketch drawn in the design's context on a face of
+    /// a placed component, its frame in the root's coordinates), each with
+    /// the timeline index whose placements move it into another component:
+    /// its first user's (mitcad#86), else its own.
+    in_root: HashMap<i64, i64>,
     /// Occurrences by their object id in the file (`_f3d.object_id` of the
     /// occurrence tree; joint paths name them, mitcad#55).
     occurrences: HashMap<u64, OccurrenceUid>,
@@ -195,6 +201,13 @@ impl Components {
     /// its component is not a guess.
     pub fn is_owned(&self, index: i64) -> bool {
         self.owned.contains(&index)
+    }
+
+    /// For an item the decoder gives the root component as its owner (its
+    /// sketch's frame is then in the root's coordinates): the timeline
+    /// index whose placements move it into another component.
+    pub fn in_root_at(&self, index: i64) -> Option<i64> {
+        self.in_root.get(&index).copied()
     }
 
     /// The component of the file's component object `object`.
@@ -685,6 +698,8 @@ pub(crate) fn assign_items<S: Clone>(
     let mut known: HashMap<i64, ComponentUid> = HashMap::new();
     // The component that owns each item, from the decoder (mitcad#37).
     let mut owners: HashMap<i64, ComponentUid> = HashMap::new();
+    // The items the decoder gives the root as their owner.
+    let mut in_root = std::collections::HashSet::new();
     // Only components whose bodies the history keeps apart own items: the
     // fallbacks put the bodies of the others where their blobs are, and
     // the items go where the bodies are, as without an owner.
@@ -692,6 +707,9 @@ pub(crate) fn assign_items<S: Clone>(
     for (position, item) in items.iter().enumerate() {
         let index = index_of(position);
         let decoded = item.f3d.as_ref().and_then(|f| f.component);
+        if decoded.and_then(|o| components.by_object.get(&o)) == Some(&ComponentUid::ROOT) {
+            in_root.insert(index);
+        }
         let owner = decoded
             .filter(|o| with_history.as_ref().is_none_or(|h| h.contains(o)))
             .and_then(|o| components.by_object.get(&o).copied());
@@ -727,7 +745,7 @@ pub(crate) fn assign_items<S: Clone>(
         }
         if crate::tracing() {
             eprintln!(
-                "import: item {index} {}: changed components {:?}, component {:?}",
+                "import: item {index} {}: changed components {:?}, component {:?}, owner {decoded:?}",
                 item.name().unwrap_or("?"),
                 oracle.item_components(index),
                 known.get(&index)
@@ -758,6 +776,10 @@ pub(crate) fn assign_items<S: Clone>(
             }
         }
     }
+    components.in_root = in_root
+        .into_iter()
+        .map(|i| (i, first_use.get(&i).copied().unwrap_or(i)))
+        .collect();
     // A sketch or construction item whose owner the decoder gives (its
     // geometry is in the owner's coordinates) goes there when no feature
     // uses it, or when its first user's component is placed elsewhere than

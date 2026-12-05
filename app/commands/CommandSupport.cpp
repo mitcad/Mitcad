@@ -490,6 +490,29 @@ std::optional<Selection> profileCurvesItems(const QJsonValue& entries, const Com
   return items;
 }
 
+bool sketchCurvesAlone(const Selection& items) {
+  return !items.isEmpty() && std::all_of(items.begin(), items.end(), [](const SelectionItem& item) {
+    return item.kind == SelectKind::SketchCurve;
+  });
+}
+
+bool sketchesOnOnePlane(const QString& a, const QString& b, const CommandContext& context) {
+  if (a == b) {
+    return true;
+  }
+  // The planar `sketch` query's frames, in the sketches' component; a 3D
+  // sketch has none (frameOf).
+  const auto frame = [&context](const QString& uid) {
+    return frameOf(SelectionItem{SelectKind::Sketch, uid, QString(), QString()}, context);
+  };
+  const std::optional<PlaneFrame> first = frame(a);
+  const std::optional<PlaneFrame> second = frame(b);
+  if (!first || !second || !first->normal.IsParallel(second->normal, 1e-9)) {
+    return false;
+  }
+  return std::abs(gp_Vec(first->origin, second->origin).Dot(gp_Vec(first->normal))) < 1e-6;
+}
+
 // ---------------------------------------------------------------------------
 // Kinds of geometry
 

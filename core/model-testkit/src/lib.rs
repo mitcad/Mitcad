@@ -460,6 +460,9 @@ pub struct MockKernel {
     /// `write_file`, as the tests written before it expect.
     pub step_trees: Cell<bool>,
     pub written_trees: RefCell<Vec<(String, Vec<WrittenDefinition>)>>,
+    /// For each tree in `written_trees`, each definition's
+    /// `body_product` (mitcad#3441).
+    pub written_body_products: RefCell<Vec<Vec<bool>>>,
     /// Silhouettes of curved faces by name (mitcad#1909: dimensions to a
     /// curved outline on a drawing's view): what `face_silhouettes` gives
     /// for the face whatever the direction, on a shape that has the face;
@@ -541,6 +544,19 @@ pub struct MockKernel {
     /// they read as listed.
     pub stored_curves: RefCell<BTreeMap<String, CurveGeometry>>,
     pub stored_surfaces: RefCell<BTreeMap<String, SurfaceGeometry>>,
+    /// Whole outlines of faces by name (mitcad#3337: Panelize's sheet
+    /// parts read a panel's face): what `curves_of` gives for such a face
+    /// on a shape that has it, before `curves`.
+    pub face_outlines: RefCell<BTreeMap<String, Vec<mitcad_model_base::kernel::Curve3>>>,
+    /// With `box_faces`, a box's sides are planes to `face_geometry` too
+    /// and `curves_of` such a side gives the rectangle of the shape's
+    /// bounds on it (mitcad#3337: Panelize's sheet parts read the panel's
+    /// face as a conversion does); after `face_outlines`.
+    pub box_face_outlines: Cell<bool>,
+    /// What `tangent_chains` gives for edges (mitcad#3419: a path
+    /// pattern's Tangent Chain), by edge name; empty: the call is
+    /// unsupported, as before.
+    pub tangent_edge_chains: RefCell<Vec<Vec<String>>>,
 }
 
 /// A definition of a tree `write_step_tree` wrote ([`MockKernel::step_trees`],
@@ -2223,6 +2239,19 @@ impl Kernel for MockKernel {
         })
     }
 
+    // A path pattern's Tangent Chain (mitcad#3419): the chains set.
+    fn tangent_chains(
+        &self,
+        _shape: &MockShape,
+        faces: bool,
+    ) -> Result<Vec<Vec<String>>, KernelError> {
+        let chains = self.tangent_edge_chains.borrow();
+        if faces || chains.is_empty() {
+            return Err(KernelError::Unsupported("tangent chains"));
+        }
+        Ok(chains.clone())
+    }
+
     fn curves_of(
         &self,
         shape: &MockShape,
@@ -2242,6 +2271,22 @@ impl Kernel for MockKernel {
             if let CurveGeometry::Line { start, end } = self.edge_geometry(shape, edge)? {
                 return Ok(vec![mitcad_model_base::kernel::Curve3::Line { start, end }]);
             }
+        }
+        // A face's whole outline (mitcad#3337).
+        if let mitcad_model_base::topo::TopoName::Face(face) = name
+            && let Some(outline) = self.face_outlines.borrow().get(&face.to_string())
+            && shape.has_face(face)
+        {
+            return Ok(outline.clone());
+        }
+        // A box's side: the rectangle of the bounds on it (mitcad#3337).
+        if self.box_faces.get()
+            && self.box_face_outlines.get()
+            && let mitcad_model_base::topo::TopoName::Face(face) = name
+            && shape.has_face(face)
+            && let (Some((axis, high)), Some(bounds)) = (box_side(plain_role(face)), shape.bounds)
+        {
+            return Ok(box_side_outline(&bounds, axis, high));
         }
         // A round face's circles and seam (mitcad#1265).
         if let mitcad_model_base::topo::TopoName::Face(face) = name
@@ -2492,7 +2537,11 @@ impl Kernel for MockKernel {
         if let Some(surface) = self.surfaces.borrow().get(&face.to_string()) {
             return Ok(surface.clone());
         }
-        if !matches!(plain_role(face), "end" | "start" | "end_a" | "end_b") {
+        // A box's side is a plane (mitcad#3337).
+        let box_plane = self.box_faces.get()
+            && self.box_face_outlines.get()
+            && box_side(plain_role(face)).is_some();
+        if !box_plane && !matches!(plain_role(face), "end" | "start" | "end_a" | "end_b") {
             return Err(KernelError::Unsupported("face geometry"));
         }
         let plane = self.face_plane(shape, face)?;
@@ -3825,9 +3874,16 @@ impl Kernel for MockKernel {
 
     fn coil(&self, spec: &CoilSpec) -> Result<MockShape, KernelError> {
         self.call("coil")?;
+        // Flat ends (mitcad#3361), only when there are any.
+        let ends = if spec.ends.iter().all(|a| *a == 0.0) {
+            String::new()
+        } else {
+            let angles: Vec<String> = spec.ends.iter().map(|a| number(*a)).collect();
+            format!(" ends {}", angles.join(" "))
+        };
         self.specs.borrow_mut().push(format!(
             "coil {} at {:?} axis {:?} diameter {} revolutions {} pitch {} angle {} spiral {} \
-             clockwise {} {:?} {:?} size {}",
+             clockwise {} {:?} {:?} size {}{ends}",
             spec.feature,
             spec.frame.origin,
             spec.frame.normal(),
@@ -4010,11 +4066,20 @@ impl Kernel for MockKernel {
                 .map(|i| vec![corners[i], corners[(i + 1) % 4]])
                 .collect::<Vec<_>>()
         };
+        // "Mock Strokes" (mitcad#3465): letters drawn as overlapping strokes,
+        // as some fonts draw them (`stroke_glyph`).
+        let strokes = request.family == "Mock Strokes";
         let glyphs = request
             .text
             .chars()
             .map(|c| {
                 let outer = rect(0.1, 0.0, 0.6, 0.7, true);
+                if strokes && let Some(contours) = stroke_glyph(c) {
+                    return Glyph {
+                        advance: 0.7,
+                        contours,
+                    };
+                }
                 let contours = match c {
                     ' ' | '\n' => Vec::new(),
                     'O' | 'o' | '0' | 'A' | 'a' | 'D' | 'e' | 'P' | 'R' | 'Q' | 'd' | 'b' => {
@@ -4051,8 +4116,8 @@ impl Kernel for MockKernel {
             })
             .collect();
         Ok(FontGlyphs {
-            family: "Mock Sans".to_owned(),
-            fallback: !(request.family.is_empty() || request.family == "Mock Sans"),
+            family: if strokes { "Mock Strokes" } else { "Mock Sans" }.to_owned(),
+            fallback: !(request.family.is_empty() || request.family == "Mock Sans" || strokes),
             ascender: 0.75,
             descender: -0.25,
             cap_height: 0.0,
@@ -4430,6 +4495,9 @@ impl Kernel for MockKernel {
             box_edge_curves: self.box_edge_curves.clone(),
             stored_curves: self.stored_curves.clone(),
             stored_surfaces: self.stored_surfaces.clone(),
+            face_outlines: self.face_outlines.clone(),
+            box_face_outlines: self.box_face_outlines.clone(),
+            tangent_edge_chains: self.tangent_edge_chains.clone(),
             ..MockKernel::default()
         })
     }
@@ -6199,6 +6267,9 @@ impl Kernel for MockKernel {
                 number(end.bulge)
             ));
         }
+        if spec.reverse_pairing {
+            ends.push("reverse pairing".to_string());
+        }
         self.specs.borrow_mut().push(format!(
             "blend_surface({}: {})",
             spec.feature,
@@ -7845,6 +7916,9 @@ impl Kernel for MockKernel {
         self.written_trees
             .borrow_mut()
             .push((path.to_owned(), definitions));
+        self.written_body_products
+            .borrow_mut()
+            .push(tree.definitions.iter().map(|d| d.body_product).collect());
         Ok(())
     }
 
@@ -8719,11 +8793,23 @@ impl Kernel for MockKernel {
 
     // Reference collections (mitcad#3360): copies of edges are a shape
     // without faces, `curves(<count>,<shape>)` with the shape's bounds;
-    // a shape's free curves are the counts its history holds.
-    fn edge_copies(&self, shape: &MockShape, edges: &[EdgeName]) -> Result<MockShape, KernelError> {
+    // a shape's free curves are the counts its history holds. A named
+    // copy (mitcad#3441) is the edge `(<curve>, <curve>)`, the pair of its
+    // own name, which transforms rename as they rename faces.
+    fn edge_copies(
+        &self,
+        shape: &MockShape,
+        edges: &[EdgeName],
+        curves: &[FaceName],
+    ) -> Result<MockShape, KernelError> {
         self.call("edge_copies")?;
         if edges.is_empty() {
             return Err(KernelError::failed("copies of edges: no edges are given"));
+        }
+        if !curves.is_empty() && curves.len() != edges.len() {
+            return Err(KernelError::failed(
+                "copies of edges: a name for each copy is needed",
+            ));
         }
         for edge in edges {
             if self.count_edges(shape, edge) != 1 {
@@ -8735,22 +8821,80 @@ impl Kernel for MockKernel {
         Ok(MockShape {
             history: format!("curves({},{})", edges.len(), shape.history),
             faces: Vec::new(),
-            edges: Vec::new(),
+            edges: curves.iter().map(|c| (c.clone(), c.clone())).collect(),
             bounds: shape.bounds,
             parts: Vec::new(),
         })
     }
 
     fn free_curve_count(&self, shape: &MockShape) -> Result<usize, KernelError> {
-        Ok(shape
-            .history
-            .match_indices("curves(")
-            .filter_map(|(at, tag)| {
-                let rest = &shape.history[at + tag.len()..];
-                rest[..rest.find(',')?].parse::<usize>().ok()
-            })
-            .sum())
+        Ok(mock_free_curve_count(&shape.history))
     }
+
+    // A shape's free curves (mitcad#3475) are its edges `(<c>, <c>)` whose
+    // `<c>` is none of its faces, in edge order; an imported one without a
+    // name of its own is `<F>:import_curve(<k>)` (`read_mock_brep`).
+    fn free_curve_names(&self, shape: &MockShape) -> Result<Vec<Option<FaceName>>, KernelError> {
+        self.call("free_curve_names")?;
+        Ok(mock_free_curves(shape)
+            .into_iter()
+            .map(|i| {
+                let curve = &shape.edges[i].0;
+                (curve.role != MOCK_IMPORTED_CURVE).then(|| curve.clone())
+            })
+            .collect())
+    }
+
+    fn with_free_curve_names(
+        &self,
+        shape: &MockShape,
+        curves: &[Option<FaceName>],
+    ) -> Result<MockShape, KernelError> {
+        self.call("with_free_curve_names")?;
+        let free = mock_free_curves(shape);
+        if free.len() != curves.len() {
+            return Err(KernelError::failed(format!(
+                "names of free curves: the body has {} free curves, {} names are given",
+                free.len(),
+                curves.len()
+            )));
+        }
+        let mut named = shape.clone();
+        for (i, curve) in free.into_iter().zip(curves) {
+            if let Some(curve) = curve {
+                named.edges[i] = (curve.clone(), curve.clone());
+            }
+        }
+        Ok(named)
+    }
+}
+
+/// The role of a mock imported free curve without a name of its own
+/// (mitcad#3475).
+const MOCK_IMPORTED_CURVE: &str = "import_curve";
+
+/// How many free curves the copies of edges in a mock shape's history made
+/// (mitcad#3360): the counts `curves(<count>,…)` holds.
+fn mock_free_curve_count(history: &str) -> usize {
+    history
+        .match_indices("curves(")
+        .filter_map(|(at, tag)| {
+            let rest = &history[at + tag.len()..];
+            rest[..rest.find(',')?].parse::<usize>().ok()
+        })
+        .sum()
+}
+
+/// The indices of a mock shape's free curves (mitcad#3475): its edges
+/// `(<c>, <c>)` whose `<c>` is none of its faces.
+fn mock_free_curves(shape: &MockShape) -> Vec<usize> {
+    shape
+        .edges
+        .iter()
+        .enumerate()
+        .filter(|(_, (a, b))| a == b && !shape.faces.contains(a))
+        .map(|(i, _)| i)
+        .collect()
 }
 
 /// A side of a mock shape's box: its four corners and its outward normal.
@@ -9137,6 +9281,78 @@ fn renamed(
     }
 }
 
+/// A glyph of "Mock Strokes" (mitcad#3465): letters drawn as overlapping
+/// strokes, each stroke a contour, as some fonts draw them (em units, 0.7
+/// em high). `T` a bar and a stem whose top lies on the bar's (clockwise,
+/// as TrueType draws outer contours), `t` two crossing strokes, `e` a
+/// ring with a curved top and a bar across its counter, `R` a stem, a
+/// bowl with a curved side and a counter on the stem's side, and a leg
+/// into the bowl, `A` two legs and a crossbar closing a counter no contour
+/// draws, `B` a stem and two overlapping bowls with their counters, `i` a
+/// stem and a dot apart. None for other characters (the box letters).
+fn stroke_glyph(c: char) -> Option<Vec<Vec<Vec<[f64; 2]>>>> {
+    let polygon = |points: &[[f64; 2]]| -> Vec<Vec<[f64; 2]>> {
+        (0..points.len())
+            .map(|i| vec![points[i], points[(i + 1) % points.len()]])
+            .collect()
+    };
+    let rect = |x0: f64, y0: f64, x1: f64, y1: f64, ccw: bool| {
+        let mut corners = vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+        if !ccw {
+            corners.reverse();
+        }
+        polygon(&corners)
+    };
+    Some(match c {
+        'T' => vec![
+            rect(0.05, 0.6, 0.6, 0.7, false),
+            rect(0.275, 0.0, 0.375, 0.7, false),
+        ],
+        't' => vec![
+            rect(0.25, 0.0, 0.35, 0.7, false),
+            rect(0.1, 0.4, 0.5, 0.5, false),
+        ],
+        'e' => vec![
+            vec![
+                vec![[0.1, 0.0], [0.6, 0.0]],
+                vec![[0.6, 0.0], [0.6, 0.5]],
+                vec![[0.6, 0.5], [0.35, 0.9], [0.1, 0.5]],
+                vec![[0.1, 0.5], [0.1, 0.0]],
+            ],
+            rect(0.2, 0.1, 0.5, 0.55, false),
+            rect(0.15, 0.25, 0.55, 0.35, true),
+        ],
+        'R' => vec![
+            rect(0.1, 0.0, 0.25, 0.7, true),
+            vec![
+                vec![[0.1, 0.35], [0.45, 0.35]],
+                vec![[0.45, 0.35], [0.65, 0.525], [0.45, 0.7]],
+                vec![[0.45, 0.7], [0.1, 0.7]],
+                vec![[0.1, 0.7], [0.1, 0.35]],
+            ],
+            rect(0.25, 0.45, 0.42, 0.6, false),
+            polygon(&[[0.45, 0.0], [0.6, 0.0], [0.42, 0.4], [0.3, 0.4]]),
+        ],
+        'A' => vec![
+            polygon(&[[0.05, 0.0], [0.17, 0.0], [0.4, 0.7], [0.28, 0.7]]),
+            polygon(&[[0.53, 0.0], [0.65, 0.0], [0.42, 0.7], [0.3, 0.7]]),
+            rect(0.2, 0.2, 0.5, 0.3, true),
+        ],
+        'B' => vec![
+            rect(0.1, 0.0, 0.25, 0.7, true),
+            rect(0.1, 0.35, 0.55, 0.7, true),
+            rect(0.3, 0.45, 0.45, 0.6, false),
+            rect(0.1, 0.0, 0.6, 0.38, true),
+            rect(0.3, 0.1, 0.5, 0.28, false),
+        ],
+        'i' => vec![
+            rect(0.25, 0.0, 0.35, 0.5, true),
+            rect(0.25, 0.6, 0.35, 0.7, true),
+        ],
+        _ => return None,
+    })
+}
+
 /// The role a mock face's geometry follows: a derived part's face named
 /// after its source's (`F7:part(F2:end(…))`) is that face's; the end faces
 /// of derived parts are an extrusion's start and end.
@@ -9152,6 +9368,40 @@ fn box_side(role: &str) -> Option<(usize, bool)> {
         "side3" => Some((0, false)),
         _ => None,
     }
+}
+
+/// The rectangle of `bounds` on a box's side across `axis`, on the high or
+/// the low side ([`MockKernel::box_face_outlines`], mitcad#3337): its four
+/// edges as lines, end to end.
+fn box_side_outline(
+    bounds: &BoundingBox,
+    axis: usize,
+    high: bool,
+) -> Vec<mitcad_model_base::kernel::Curve3> {
+    let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+    let corner = |u: f64, v: f64| {
+        let mut p = [0.0; 3];
+        p[axis] = if high {
+            bounds.max[axis]
+        } else {
+            bounds.min[axis]
+        };
+        p[a] = u;
+        p[b] = v;
+        p
+    };
+    let corners = [
+        corner(bounds.min[a], bounds.min[b]),
+        corner(bounds.max[a], bounds.min[b]),
+        corner(bounds.max[a], bounds.max[b]),
+        corner(bounds.min[a], bounds.max[b]),
+    ];
+    (0..4)
+        .map(|i| mitcad_model_base::kernel::Curve3::Line {
+            start: corners[i],
+            end: corners[(i + 1) % 4],
+        })
+        .collect()
 }
 
 /// Where a segment from `from` to `to` crosses the round walls of the tube
@@ -9253,6 +9503,10 @@ fn read_mock_brep(
         .parse()
         .map_err(|_| KernelError::failed("not mock data"))?;
     let face = |i: u32| FaceName::new(feature, "import", Some(RoleKey::Index(first_face + i)));
+    // The free curves the data holds come back without names of their own
+    // (mitcad#3475), each `<F>:import_curve(<k>)` as the pair of itself.
+    let curve = |k: u32| FaceName::new(feature, MOCK_IMPORTED_CURVE, Some(RoleKey::Index(k)));
+    let curves = mock_free_curve_count(history) as u32;
     let shape = MockShape {
         history: format!(
             "import({feature}:{first_face}..{},{history})",
@@ -9261,6 +9515,7 @@ fn read_mock_brep(
         faces: (0..count).map(face).collect(),
         edges: (0..count)
             .map(|i| (face(i), face((i + 1) % count)))
+            .chain((0..curves).map(|k| (curve(k), curve(k))))
             .collect(),
         bounds: Some(BoundingBox {
             min: [0.0; 3],

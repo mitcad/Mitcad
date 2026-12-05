@@ -904,8 +904,8 @@ fn rewrite_references(
             if pattern.source.0.contains(&o)
                 || pattern
                     .target
-                    .occurrence
                     .as_ref()
+                    .and_then(|t| t.occurrence.as_ref())
                     .is_some_and(|p| p.0.contains(&o))
             {
                 blockers.push(format!(

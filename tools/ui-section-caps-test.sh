@@ -27,7 +27,9 @@
 #     3 s: the window takes a new distance while the round at x = 0 runs,
 #     which is told to stop and shows nothing; the blocks are clipped and
 #     meshed at x = 10 on the section worker's thread, shown, and then the
-#     panel's area and length arrive, measured there too. Cancel while the
+#     panel's area and length arrive, measured there too: the measurement
+#     starts behind the clips, before the view draws them, and both delays
+#     are logged by stage (mitcad#3408). Cancel while the
 #     round at x = 12 runs: it ends as cancelled, the blocks are whole
 #     again, nothing of it is shown or measured.
 #   - A section turned about an axis (mitcad#823): YZ turned 45 degrees
@@ -244,6 +246,18 @@ MEASURED=$(line_of "Inspect Section Analysis: area 600, length 180")
 [ "$TYPED" -gt 0 ] && [ "$TYPED" -lt "$READY" ] && [ "$READY" -lt "$CAPS" ] && [ "$CAPS" -lt "$MEASURED" ] ||
   ui_fail "not typed, clipped, shown and measured in this order: $TYPED, $READY, $CAPS, $MEASURED"
 echo "ok   the window took input while the round ran; the numbers came after the view's update"
+# The measurement waits behind the view's round, not for the view's update
+# (mitcad#3408): it starts on the worker before the view draws the clips.
+MSTART=$(line_of "Computing section measure started")
+[ "$MSTART" -gt 0 ] && [ "$MSTART" -lt "$READY" ] ||
+  ui_fail "the measurement did not start before the view drew the clips: $MSTART, $READY"
+echo "$since" | grep -qF "Section latency at $AT10: view shown in " ||
+  ui_fail "no latency line of the view at x = 10"
+echo "$since" | grep -qF "Section latency at $AT10: measurement answered in " ||
+  ui_fail "no latency line of the measurement at x = 10"
+echo "$since" | grep -q 'Section latency at {"plane":{"normal":\[1,0,0\],"origin":\[0,0,0\]}}' &&
+  ui_fail "a latency line of the superseded plane"
+echo "ok   measured beside the view's update, each delay logged by stage"
 
 echo "--- Cancel while a round runs"
 ui_wait_idle

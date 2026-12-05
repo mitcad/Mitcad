@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: MIT
+# Windows: the framebuffer Qt made for the 3D view is not the one bound
+# for the frame (mitcad#3418, GitHub mitcad/Mitcad#1113's blank window):
+# MITCAD_TEST_GL_FAILURE=framebuffer unbinds Qt's framebuffer before the
+# frame's check of it, on first.mitcad (gl-failure.json).
+#   1. The attach succeeds; the first frame finds that OCCT would draw
+#      where the window never shows it: nothing is drawn, the reason in
+#      the log once, the message once. MitCad does not end.
+#   2. Frames meanwhile check again without telling it again.
+#   3. The switch cleared (unset-env): the next frame passes the check and
+#      draws, and the message is not repeated.
+#   4. The design still saves; the harness checks the clean exit and that
+#      no crash report was written.
+# Run by tools/ui-windows-gl-failure-test.ps1 (Windows only).
+wait-idle 60
+
+# 1. The failure told once.
+wait-log '^OpenGL renderer: ' 30
+wait-log '^3D view: no graphics: Qt.s framebuffer for the view is not bound \(framebuffer 0 is, not [0-9]+\)' 30
+wait-log '^Status error: The 3D view lost its connection to the graphics card\. Save your work and restart MitCad\.$' 30
+expect-never '^View composition: '
+expect-never '^OCCT view event failed'
+
+# 2. More frames: checked again, not told again.
+mark
+command view.fit
+wait-idle
+sleep 300
+command view.fit
+wait-idle
+sleep 300
+expect-no-log '^3D view: no graphics: '
+expect-no-log '^Status error: The 3D view lost'
+
+# 3. The switch cleared: the frame passes the check and draws.
+unset-env MITCAD_TEST_GL_FAILURE
+mark
+command view.fit
+wait-log '^View composition: ' 30
+wait-log '^3D view: drawn again after a graphics failure$' 30
+expect-no-log '^Status error: The 3D view lost'
+expect-no-log '^3D view: attached to the graphics card again$'
+
+# 4. The design saves.
+model-command '{"cmd":"add_parameter","name":"afterFailure","unit":"mm","expression":"5 mm"}'
+command file.save
+wait-log '^Saved .*first[.]mitcad$' 30
+expect-never 'TestDriver: FAIL|^OCCT view event failed'
+quit

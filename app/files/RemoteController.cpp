@@ -255,7 +255,7 @@ void RemoteController::registerCommands(CommandRegistry& registry) {
   checkDef.keywords = {QStringLiteral("fetch"), QStringLiteral("remote"), QStringLiteral("newer"),
                        QStringLiteral("git"), QStringLiteral("cloud")};
   registry.add(checkDef);
-  CommandDef browserDef = def("file.remote_browser", tr("Open in Browser"), "remote-open",
+  CommandDef browserDef = def("file.remote_browser", tr("Open in Browser"), "open-in-browser",
                               tr("The project's page: its Git repository's or its MitCad Cloud page"), [this] {
                                 if (m_host.openProjectPage) {
                                   m_host.openProjectPage();

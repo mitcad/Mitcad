@@ -21,6 +21,8 @@ pub mod filter;
 pub mod kd;
 pub mod matching;
 pub mod reconstruct;
+// Terrain contours and volumes of survey points (mitcad#3363).
+pub mod terrain;
 
 #[cfg(test)]
 mod tests;

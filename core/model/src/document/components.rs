@@ -200,11 +200,15 @@ impl DocState {
             .filter(|f| match &f.def {
                 FeatureDef::MoveOccurrence(m) => m.occurrences.contains(&uid),
                 FeatureDef::CapturePosition(c) => c.positions.iter().any(|p| p.occurrence == uid),
-                FeatureDef::PatternAtPoints(_) => self
-                    .assembly
-                    .occurrence(uid)
-                    .and_then(|o| o.pattern.as_ref())
-                    .is_some_and(|p| p.feature == f.uid),
+                // Patterns and mirrors of components too (mitcad#3111).
+                def if matches!(def, FeatureDef::PatternAtPoints(_))
+                    || crate::features::component_pattern::places_components(def) =>
+                {
+                    self.assembly
+                        .occurrence(uid)
+                        .and_then(|o| o.pattern.as_ref())
+                        .is_some_and(|p| p.feature == f.uid)
+                }
                 _ => false,
             })
             .map(|f| f.name.clone())

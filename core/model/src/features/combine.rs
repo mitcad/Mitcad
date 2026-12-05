@@ -27,6 +27,12 @@
 //! it on every side ([`Kernel::offset_solid`]) cut in their place, so the
 //! cavity leaves that gap around each tool; the tools themselves are not
 //! changed.
+//!
+//! A cut may take its targets from a cut scope instead of one target body
+//! (mitcad#3176): the components of an assembly the tools reach, or the
+//! Target Bodies picked one by one, each where it was picked (mitcad#3230:
+//! one cutter through sheet metal and other solids at once). Each target
+//! is cut where it is, a sheet's walls as `sheet_walls` chooses.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -185,7 +191,10 @@ pub struct CombineDef<P = ParamId> {
     /// is cut in its own coordinates: a component placed once in its
     /// definition, one linked or placed more than once machined in this
     /// assembly only (mitcad#2131); the tool bodies are no targets. Only a
-    /// cut takes one.
+    /// cut takes one. An explicit scope that names its `bodies` cuts only
+    /// those, each where it was picked: the Target Bodies of one cutter
+    /// across sheet metal and other solids, in one component or in several
+    /// occurrences (mitcad#3230).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut_scope: Option<super::extrude_scope::CutScope>,
     /// The walls a cut leaves in sheet metal (mitcad#3176, as an Extrude
@@ -294,6 +303,14 @@ impl FeatureInfo for CombineDef {
                 scope.check()?;
                 if self.new_component {
                     return Err(SCOPE_NEW_COMPONENT.to_owned());
+                }
+                // Its Target Bodies (mitcad#3230): no tool is one of them.
+                if scope
+                    .picked_bodies()
+                    .iter()
+                    .any(|picked| self.tools.iter().any(|tool| tool.body == picked.body))
+                {
+                    return Err(TARGET_IS_TOOL.to_owned());
                 }
             }
             (Some(_), Some(_)) => return Err(SCOPE_AND_TARGET.to_owned()),
@@ -832,6 +849,11 @@ pub const SCOPE_AND_TARGET: &str = "a cut across the components of an assembly t
 pub const SCOPE_NEW_COMPONENT: &str = "a cut across the components of an assembly cuts them where they are, so it makes no new component";
 /// Sheet walls on a join or an intersection.
 pub const SHEET_WALLS_CUT_ONLY: &str = "only a cut chooses the walls it leaves in sheet metal";
+
+// A cut of several picked target bodies (mitcad#3230).
+
+/// A tool body among the Target Bodies.
+pub const TARGET_IS_TOOL: &str = "a body cannot be both a target body and a tool body";
 
 // A cut's clearance (mitcad#2928).
 

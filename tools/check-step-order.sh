@@ -102,6 +102,22 @@
 #       number, else 7168 (mitcad#3025: one rustc of mitcad-model takes
 #       about 7 GB; at 3 GiB a job the group took 13.2 GB beside the
 #       build's 19.5 and the check was killed for memory)
+#   step_order_build_failed PHASE_FILE
+#       0 when the build step's state (check-logs/build.phase) says failed:
+#       the ctest step beside it runs no test then, since its tests would
+#       run an earlier build's binaries (mitcad#3451: a runner that started
+#       after the build had failed ran every test without the gate)
+#   step_order_build_gate PHASE_FILE
+#       0 when the test runner is given the build step's state as its
+#       --build-gate: the state says running or failed (a runner gated on
+#       "failed" starts nothing)
+#   step_order_kill_tree PID
+#       stops the process and every process below it, the highest first:
+#       each process's children are listed, then it is stopped, then they
+#       are (mitcad#3451). The test runner is stopped before its ssh's, so
+#       it never reads its own ssh's end (exit 255 with nothing said) as
+#       lost nodes; the lowest first left four sound nodes out of a stopped
+#       check's run
 # Run:
 #   tools/check-step-order.sh --self-test
 #       checks each with its cases and that tools/check-all.sh starts its
@@ -164,6 +180,25 @@ step_order_early_job_mib() {
   else
     echo 7168
   fi
+}
+
+step_order_build_failed() {
+  local word=""
+  read -r word _ 2> /dev/null < "$1"
+  [ "$word" = failed ]
+}
+
+step_order_build_gate() {
+  local word=""
+  read -r word _ 2> /dev/null < "$1"
+  [ "$word" = running ] || [ "$word" = failed ]
+}
+
+step_order_kill_tree() {
+  local child children
+  children=$(pgrep -P "$1" 2> /dev/null)
+  kill "$1" 2> /dev/null
+  for child in $children; do step_order_kill_tree "$child"; done
 }
 
 # The self-test: its scratch files, overwritten by each run, in the folder
@@ -292,6 +327,32 @@ step_order_self_test() {
   out=$(step_order_cargo_jobs 23914 64 "$(step_order_early_job_mib)")
   [ "$out" = 3 ] || fail "early jobs, 23.4G: $out, not 3"
 
+  # A build that has failed runs no ctest; the runner is gated while the
+  # build runs and after it failed (mitcad#3451).
+  phase=$dir/build.phase
+  echo failed > "$phase"
+  step_order_build_failed "$phase" || fail "build failed: \"failed\" lets the ctest step run"
+  step_order_build_gate "$phase" || fail "build gate: \"failed\" runs the tests without the gate"
+  echo running > "$phase"
+  ! step_order_build_failed "$phase" || fail "build failed: \"running\" stops the ctest step"
+  step_order_build_gate "$phase" || fail "build gate: \"running\" runs the tests without the gate"
+  for want in ok none ""; do
+    echo "$want" > "$phase"
+    ! step_order_build_failed "$phase" || fail "build failed: \"$want\" stops the ctest step"
+    ! step_order_build_gate "$phase" || fail "build gate: \"$want\" gates the tests"
+  done
+  ! step_order_build_failed "$dir/no-such-phase" || fail "build failed: no state file stops the ctest step"
+  ! step_order_build_gate "$dir/no-such-phase" || fail "build gate: no state file gates the tests"
+
+  # A stop reaches each process before its children (mitcad#3451): the
+  # tree 1 > (2 > 4, 3), with pgrep and kill stood in for.
+  out=$(
+    pgrep() { case $2 in (1) printf '2\n3\n' ;; (2) echo 4 ;; esac; }
+    kill() { printf '%s ' "$1"; }
+    step_order_kill_tree 1
+  )
+  [ "$out" = "1 2 4 3 " ] || fail "kill tree: stopped in the order \"$out\", not \"1 2 4 3 \""
+
   # The check script decides by these and starts its steps in this order.
   check="$(dirname "${BASH_SOURCE[0]}")/check-all.sh"
   # line text: the number of the first line holding the text.
@@ -308,7 +369,9 @@ step_order_self_test() {
     'beside+=(--built-beside-phase "$CARGO_PHASE")' \
     'while step_order_beside_builds "$CARGO_PHASE" && bg_runs cargo-tests; do' \
     'per=$(step_order_early_job_mib "${MITCAD_CARGO_JOB_MIB:-}")' \
-    'jobs=$(cargo_jobs_default "${RESERVE_MIB:-0}" "$per")'; do
+    'jobs=$(cargo_jobs_default "${RESERVE_MIB:-0}" "$per")' \
+    'step_order_build_failed "$BUILD_PHASE"' 'step_order_build_gate "$BUILD_PHASE"' \
+    'step_order_kill_tree "$pid"'; do
     grep -qF -e "$want" "$check" || fail "check-all.sh does not use $want"
   done
   local early build beside normal ui_plan_after ui_call queued with_build running defined

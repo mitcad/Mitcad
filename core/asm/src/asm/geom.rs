@@ -532,8 +532,10 @@ pub enum AsmSurface {
 /// surface is `S(u, v) = center + (1 + taper v / 2pi + line[0] u) r(v) +
 /// pitch v / 2pi + line[2] u a`. So `u` is the arc length along the line
 /// (whose direction has the radial component `line[0] |major|` and the
-/// axial component `line[2]`) and `v` the helix angle. `line[1]` (a
-/// tangential component, presumably) is 0 in every file seen.
+/// axial component `line[2]`) and `v` the helix angle. `line[1]` is the
+/// tangential component, along `r'(v) = -major sin v + minor cos v`: 0 in
+/// most files, not 0 on the flanks of a screw's modelled thread
+/// (mitcad#3358), whose faces then close on their stored helical edges.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HelixLine {
     /// The three intervals at the start of the definition: the line's

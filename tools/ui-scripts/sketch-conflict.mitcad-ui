@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: MIT
 # A Sketch Fillet refused for conflicting constraints (mitcad#1566), on
 # sketch-conflict.json's Sketch1: the upper line c6 (x 7.23 to 28.13 at y 2) and
-# the left arc c10 (its far point (-7.5, 0)) between two arcs whose centres
+# the left arc c10 (clicked at (-5.3033, 5.3033), 135 degrees about its
+# centre: its radius text covers its far point) between two arcs whose centres
 # are fixed, the lines Equal (k14), the upper one 2 mm from the centre line.
 #   1. The two curves selected (Ctrl adds in a sketch), Sketch Fillet with
 #      its default radius of 2: the preview fails; the panel says in one
@@ -36,7 +37,7 @@ mark
 sketch-click 23.5 2
 expect-selection 1 0
 mark
-sketch-click -7.5 0 ctrl
+sketch-click -5.3033 5.3033 ctrl
 expect-selection 2 0
 mark
 command sketch.fillet

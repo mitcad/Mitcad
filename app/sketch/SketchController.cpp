@@ -40,8 +40,10 @@
 #include "../framework/ParameterField.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/TestSync.hpp"
+#include "HoverReveal.hpp"
 #include "SketchConflict.hpp"
 #include "SketchFieldStyle.hpp"
+#include "SketchLengthText.hpp"
 #include "SketchOverlay.hpp"
 #include "SketchPreferences.hpp"
 #include "SketchTool.hpp"
@@ -978,8 +980,11 @@ SketchController::SketchController(SketchHost& host, OcctViewer& viewer, Command
   // After the frame, which may have moved the camera. The overlay follows
   // the camera in the frame itself (the view draws it, mitcad#2296); the
   // places the UI tests read are logged once the camera rests: not at each
-  // frame of a navigation, but when it ends (navigationFinished) and after
-  // any other frame.
+  // frame of a navigation, but when it ends (navigationFinished), and after
+  // any other frame that changed what they are worked out from
+  // (viewLogInputs, mitcad#2997): not after each frame of a tool's preview,
+  // which laid out every dimension and constraint symbol once more at each
+  // pointer move.
   connect(
       &viewer, &OcctViewer::viewChanged, m_overlay,
       [this] {
@@ -987,7 +992,7 @@ SketchController::SketchController(SketchHost& host, OcctViewer& viewer, Command
           return;
         }
         placeFields();
-        if (!m_viewer.isNavigating()) {
+        if (!m_viewer.isNavigating() && viewLogInputs() != m_viewLogFor) {
           logView();
         }
       },
@@ -1073,6 +1078,30 @@ SketchController::SketchController(SketchHost& host, OcctViewer& viewer, Command
   const int dwell = qEnvironmentVariableIntValue("MITCAD_TEST_DWELL_MS", &dwellSet);
   m_dwellTimer.setInterval(dwellSet && dwell > 0 ? dwell : 400);
   connect(&m_dwellTimer, &QTimer::timeout, this, &SketchController::acquireAtDwell);
+  // The constraints and dimensions of the curve or point the pointer rests
+  // on (mitcad#3205). Not timers the UI tests' sync waits for: a test that
+  // rests the pointer waits for the reveal's log line; MITCAD_TEST_REVEAL_MS
+  // and MITCAD_TEST_REVEAL_LINGER_MS lengthen them for a test's slow steps.
+  m_revealTimer.setSingleShot(true);
+  bool revealSet = false;
+  const int reveal = qEnvironmentVariableIntValue("MITCAD_TEST_REVEAL_MS", &revealSet);
+  m_revealTimer.setInterval(revealSet && reveal > 0 ? reveal : kRevealDelayMs);
+  connect(&m_revealTimer, &QTimer::timeout, this, &SketchController::revealAtRest);
+  m_revealLinger.setSingleShot(true);
+  bool lingerSet = false;
+  const int linger = qEnvironmentVariableIntValue("MITCAD_TEST_REVEAL_LINGER_MS", &lingerSet);
+  m_revealLinger.setInterval(lingerSet && linger > 0 ? linger : kRevealLingerMs);
+  connect(&m_revealLinger, &QTimer::timeout, this, [this] {
+    if (m_revealed.isEmpty() || revealHeld()) {
+      return;
+    }
+    // A value of theirs edited, or a value's text dragged: still shown.
+    if (m_editor || (m_dragging && !m_dragDimension.isEmpty())) {
+      m_revealLinger.start();
+      return;
+    }
+    clearReveal(QStringLiteral("the pointer left"));
+  });
 }
 
 SketchController::~SketchController() {
@@ -1090,6 +1119,7 @@ void SketchController::enter(const QString& uid) {
   m_status.clear();
   m_loggedProjections.clear();
   m_loggedView.clear();
+  m_viewLogFor.clear(); // the first frame logs the places (mitcad#2997)
   m_loggedGlyphs.clear();
   m_loggedSpacings.clear();
   m_loggedPointer.clear();
@@ -1115,9 +1145,11 @@ void SketchController::enter(const QString& uid) {
   // Where the sketch lies in the design, which the overlay shows (mitcad#254).
   const gp_Pnt& origin = m_model.frame.origin;
   const V2 designOrigin = toSketch(m_model.frame, gp_Pnt(0.0, 0.0, 0.0));
+  // With the log's fixed places, whatever the readouts show (mitcad#3401).
+  const auto logged = [this](double mm) { return lengthText(mm, m_unitScale, kLogDecimals); };
   qDebug().noquote() << QStringLiteral("Sketch origin at %1, %2, %3 %4 in the design; the design origin at %5 in the sketch")
-                            .arg(formatLength(origin.X()), formatLength(origin.Y()), formatLength(origin.Z()), m_unit,
-                                 pointerTextAt(designOrigin));
+                            .arg(logged(origin.X()), logged(origin.Y()), logged(origin.Z()), m_unit,
+                                 pointerTextAt(designOrigin, kLogDecimals));
   // What its dimensions show as it opens, for UI tests (the signs of signed
   // distances, mitcad#409).
   if (!m_model.dimensions.empty()) {
@@ -1134,6 +1166,9 @@ void SketchController::enter(const QString& uid) {
 
 void SketchController::leave() {
   closePickList(QStringLiteral("sketch finished")); // mitcad#2957
+  clearReveal(QStringLiteral("the sketch ended")); // mitcad#3205
+  m_pointerAnnotation.clear();
+  m_pointerOut = false;
   stopTool();
   closeEditor();
   // The sketch finished: its errors go with it (mitcad#1621).
@@ -1220,6 +1255,16 @@ void SketchController::reload() {
         m_surfaceAround.reset();
       }
       m_placement = placement;
+      // The hover's reveal (mitcad#3205) follows an edit of the sketch: the
+      // curve or point gone ends it, a constraint or dimension added or
+      // deleted joins or leaves it.
+      if (!m_revealed.isEmpty()) {
+        if (m_model.curve(m_revealed) == nullptr && m_model.point(m_revealed) == nullptr) {
+          clearReveal(QStringLiteral("its curve or point is gone"));
+        } else {
+          m_revealedIds = relatedAnnotations(m_model, m_revealed);
+        }
+      }
       // The plane the view looks at and the pointer meets: moved with the
       // sketch by Redefine Sketch Plane (onto a curved face's carrier plane
       // too, mitcad#1768).
@@ -1236,6 +1281,11 @@ void SketchController::reload() {
     m_revision = QString::number(document.value(QStringLiteral("revision")).toDouble(), 'f', 0);
     m_unit = units.value(QStringLiteral("length")).toString(QStringLiteral("mm"));
     m_unitScale = unitScale(m_unit);
+    // The unit's decimal places (mitcad#3401): the readouts drawn next
+    // show them.
+    m_lengthDecimals = std::clamp(units.value(QStringLiteral("sketch_length_decimals")).toInt(kDefaultLengthDecimals),
+                                  0, kMaxLengthDecimals);
+    m_lengthDisplay = lengthDisplayFromName(units.value(QStringLiteral("length_display")).toString());
   } catch (const std::exception&) {
     // The sketch was just taken back; the main window leaves sketch mode.
   }
@@ -1353,7 +1403,7 @@ void SketchController::logSpacings() {
       text += QStringLiteral(" along %1").arg(direction);
     }
     if (const DimensionData* d = m_model.spacingDimension(k.id)) {
-      text += QStringLiteral(" (spacing %1 = %2)").arg(d->id, formatLength(d->measured));
+      text += QStringLiteral(" (spacing %1 = %2)").arg(d->id, lengthText(d->measured, m_unitScale, kLogDecimals));
     }
     now.insert(k.id, text);
     if (m_loggedSpacings.value(k.id) != text) {
@@ -1385,7 +1435,54 @@ QString SketchController::describeStatus() const {
 
 void SketchController::lookAt() { m_viewer.lookAtSketchPlane(false); }
 
+QString SketchController::viewLogInputs() const {
+  // What logView's lines are worked out from: the camera (a frame with
+  // another one counted by OcctViewer::cameraChanges), the view's place in
+  // the window, its size and pixel ratio, the sketch (its revision), the
+  // overlay shown or hidden since (hide() lets the next edit log its axes
+  // and badge again), and the options that lay out the dimensions' values
+  // and the symbols' rows: Show dimensions and Show constraints, Dimension
+  // text, the unit, the symbol filter and a value dragged to a place of its
+  // own (textOverride). A tool's preview and the pointer's place change
+  // none of them.
+  const QPoint window = m_viewer.mapTo(m_viewer.window(), QPoint(0, 0));
+  QString override;
+  if (m_textOverride) {
+    override = QStringLiteral("%1 %2 %3")
+                   .arg(m_textOverride->first)
+                   .arg(m_textOverride->second.x, 0, 'g', 17)
+                   .arg(m_textOverride->second.y, 0, 'g', 17);
+  }
+  return QStringLiteral("%1|%2,%3|%4x%5|%6|%7|%8|%9")
+      .arg(m_viewer.cameraChanges())
+      .arg(window.x())
+      .arg(window.y())
+      .arg(m_viewer.width())
+      .arg(m_viewer.height())
+      .arg(m_viewer.devicePixelRatioF(), 0, 'g', 6)
+      .arg(m_modelRevision)
+      .arg(m_overlay->showings())
+      .arg(QStringLiteral("%1 %2 %3 %4 %5 %6 %7|%8")
+               .arg(m_showDimensions ? 1 : 0)
+               .arg(m_showConstraints ? 1 : 0)
+               .arg(static_cast<int>(m_dimensionText))
+               .arg(m_unitScale, 0, 'g', 17)
+               .arg(m_symbolFilter.active() ? 1 : 0)
+               .arg(m_symbolFilter.showsProjected() ? 1 : 0)
+               .arg(m_symbolFilter.hiddenTypes().join(QLatin1Char(',')), override));
+}
+
+bool SketchController::viewPlacesPending() const {
+  return isActive() && (m_viewer.isNavigating() || viewLogInputs() != m_viewLogFor);
+}
+
 void SketchController::logView() {
+  // What these places are worked out for (mitcad#2997): the frames after
+  // which it stays the same work out none (the viewChanged connection).
+  m_viewLogFor = viewLogInputs();
+  // MITCAD_LOG_TIMING: "Timing sketch view places: <ms>", one line each
+  // time they are worked out.
+  ScopedTiming timing("sketch view places");
   // Where sketch points are in the window, for UI tests that click at
   // sketch coordinates.
   QStringList places;
@@ -1545,6 +1642,7 @@ void SketchController::logSymbols() {
 
 void SketchController::startTool(std::unique_ptr<SketchTool> tool) {
   closePickList(QStringLiteral("tool started")); // the tool takes the presses (mitcad#2957)
+  clearReveal(QStringLiteral("a tool started")); // mitcad#3205
   stopTool();
   m_tool = std::move(tool);
   m_viewer.setSketchInput(true, m_toolIcons.value(m_tool->name()));
@@ -1894,6 +1992,60 @@ void SketchController::updateConvertAction() {
   if (QAction* action = m_registry.action(QStringLiteral("sketch.profile_boundary"))) {
     action->setEnabled(selectionHasAutomatic());
   }
+  // Freeze Projection likewise (mitcad#3496).
+  if (QAction* action = m_registry.action(QStringLiteral("sketch.freeze_projection"))) {
+    action->setEnabled(selectionHasLinked());
+  }
+}
+
+bool SketchController::selectionHasLinked() const {
+  if (!isActive()) {
+    return false;
+  }
+  return std::any_of(m_host.selection().begin(), m_host.selection().end(), [this](const SelectionItem& item) {
+    return item.owner == m_uid && (item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint) &&
+           m_model.followsSource(item.name);
+  });
+}
+
+bool SketchController::selectionHasAssemblyLinked() const {
+  if (!isActive()) {
+    return false;
+  }
+  return std::any_of(m_host.selection().begin(), m_host.selection().end(), [this](const SelectionItem& item) {
+    return item.owner == m_uid && m_model.assemblyLinked.contains(item.name);
+  });
+}
+
+void SketchController::freezeProjection() {
+  QJsonArray entities;
+  for (const SelectionItem& item : m_host.selection()) {
+    if (item.owner == m_uid && (item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint) &&
+        m_model.followsSource(item.name)) {
+      entities.append(item.name);
+    }
+  }
+  if (entities.isEmpty()) {
+    hint(tr("Freeze Projection: select projected geometry that follows its source first."));
+    return;
+  }
+  SketchOp op(*this);
+  QJsonObject cmd = op.command(QStringLiteral("sketch.freeze_projection"));
+  cmd.insert(QStringLiteral("entities"), entities);
+  QJsonObject result;
+  if (!op.run(cmd, &result)) {
+    const QString reason = op.error();
+    op.rollback();
+    error(tr("Freeze Projection: %1").arg(reason));
+    return;
+  }
+  op.commit();
+  QStringList frozen;
+  for (const QJsonValue& v : result.value(QStringLiteral("frozen")).toArray()) {
+    frozen << v.toString();
+  }
+  qDebug().noquote() << QStringLiteral("Froze projected geometry: %1").arg(frozen.join(QStringLiteral(", ")));
+  updateConvertAction();
 }
 
 bool SketchController::selectionHasAutomatic() const {
@@ -2089,12 +2241,13 @@ static std::optional<QString> withoutSizeFactor(const QString& text, const QStri
 // The value Edit Dimension shows for radius or diameter `d` once its R/Ø
 // switch makes it a diameter (`diameter`) or a radius (mitcad#3213), as
 // `sketch.set_diameter` will set it: a driven one's measure and a plain
-// number scaled, an expression with `2 * (…)` or `0.5 * (…)` in front or
+// number scaled, rounded with `decimals` places as the readouts show it
+// (mitcad#3401), an expression with `2 * (…)` or `0.5 * (…)` in front or
 // without the one a switch put there, a parameter not the sketch's own as
 // `2 * name`. `unitScale` is millimetres per document unit.
-static QString switchedSizeText(const DimensionData& d, bool diameter, bool own, double unitScale) {
+static QString switchedSizeText(const DimensionData& d, bool diameter, bool own, double unitScale, int decimals) {
   const double factor = diameter ? 2.0 : 0.5;
-  const QString scaled = QString::number(d.measured * factor / unitScale, 'g', 10);
+  const QString scaled = lengthText(d.measured * factor, unitScale, decimals);
   if (d.driven) {
     return scaled;
   }
@@ -2125,12 +2278,22 @@ void SketchController::editDimension(const QString& id) {
   const FieldSpec::Kind kind =
       d->type == QStringLiteral("angle") || d->type == QStringLiteral("arc_angle") ? FieldSpec::Kind::Angle
                                                                                    : FieldSpec::Kind::Length;
+  // A measured value (a driven dimension, one without an expression) is
+  // shown as the readouts show it, rounded with the unit's places (degrees
+  // with four); accepted unchanged, it sends the measure with every digit
+  // (mitcad#3401). A stored expression, a number typed with its unit too
+  // (`20 mm`), is shown as it was written: it is the input, exact already.
   QString text = d->expression;
+  QString exact;
   if (text.isEmpty() || d->driven) {
-    text = kind == FieldSpec::Kind::Angle ? QString::number(d->measured * 180.0 / kPi, 'g', 10)
-                                          : QString::number(d->measured / m_unitScale, 'g', 10);
+    text = kind == FieldSpec::Kind::Angle ? exactText(d->measured * 180.0 / kPi) : exactText(d->measured / m_unitScale);
+    exact = text;
   }
   qDebug().noquote() << QStringLiteral("Editing dimension %1 (%2)").arg(id, text);
+  if (!exact.isEmpty()) {
+    text = kind == FieldSpec::Kind::Angle ? angleNumberText(d->measured) : formatLength(d->measured);
+  }
+  const QString rounded = text;
   // A name given to the parameter is part of the text, to be deleted
   // (mitcad#1577); an automatic one stays a label before it.
   const QString named = namedParameter(id);
@@ -2225,6 +2388,9 @@ void SketchController::editDimension(const QString& id) {
       // Up and Down stop where the dimension's kind does (mitcad#1254).
       sketchDimensionStepLimit(d->type, d->signedOffset), !named.isEmpty());
   m_editorDimension = id;
+  if (!exact.isEmpty()) {
+    setEditorExact(rounded, exact);
+  }
   // A radius or diameter: the R/Ø switch (mitcad#3213), whose value shown
   // is what the switch will make of it; switched back, the text it opened
   // with.
@@ -2247,8 +2413,9 @@ void SketchController::editDimension(const QString& id) {
     const DimensionData shown = *d;
     const QString prefix = named.isEmpty() ? QString() : QStringLiteral("%1 = ").arg(named);
     const double scale = m_unitScale;
-    addEditorSizeSwitch(wasDiameter, [shown, text, prefix, own, scale, wasDiameter](bool diameter) {
-      return diameter == wasDiameter ? text : prefix + switchedSizeText(shown, diameter, own, scale);
+    const int decimals = m_lengthDecimals;
+    addEditorSizeSwitch(wasDiameter, [shown, text, prefix, own, scale, decimals, wasDiameter](bool diameter) {
+      return diameter == wasDiameter ? text : prefix + switchedSizeText(shown, diameter, own, scale, decimals);
     });
   }
   // Its own parameter is offered as kept as a user parameter, which a value
@@ -3873,6 +4040,7 @@ void SketchController::setHover(const QString& entity) {
     m_overlay->update();
     // Also where the view never paints (Windows session 0, mitcad#946).
     m_overlay->logHighlights();
+    followReveal(); // a rest on it starts again (mitcad#3205)
   }
 }
 
@@ -3999,6 +4167,7 @@ void SketchController::setPaused(bool paused) {
   if (paused) {
     // A command's panel picks with the view's own list (mitcad#2957).
     closePickList(QStringLiteral("command started"));
+    clearReveal(QStringLiteral("a command started")); // mitcad#3205
   }
   m_paused = paused;
   m_axisPress.clear();
@@ -4225,12 +4394,11 @@ void SketchController::updateCursor(const QPointF& position) {
   setPointerText(pointerTextAt(m_snap.at));
 }
 
-QString SketchController::pointerTextAt(const V2& at) const {
-  const auto coordinate = [this](double mm) {
-    const QString text = formatLength(mm);
-    return text == QStringLiteral("-0.00") ? QStringLiteral("0.00") : text;
-  };
-  return QStringLiteral("x %1, y %2 %3").arg(coordinate(at.x), coordinate(at.y), m_unit);
+QString SketchController::pointerTextAt(const V2& at, int decimals) const {
+  // Never "-0.0000" (lengthText).
+  const int places = decimals >= 0 ? decimals : m_lengthDecimals;
+  return QStringLiteral("x %1, y %2 %3")
+      .arg(lengthText(at.x, m_unitScale, places), lengthText(at.y, m_unitScale, places), m_unit);
 }
 
 void SketchController::setPointerText(const QString& text) {
@@ -4363,6 +4531,10 @@ bool SketchController::viewerEvent(QEvent* event) {
     if (!m_hoverAnnotation.isEmpty()) {
       m_hoverAnnotation.clear();
     }
+    // Out of the view: the hover's reveal ends after its linger, unless the
+    // pointer comes back to it (mitcad#3205).
+    m_pointerOut = true;
+    followReveal();
     m_overlay->update();
     return false;
   case QEvent::MouseMove: {
@@ -4427,6 +4599,11 @@ bool SketchController::viewerEvent(QEvent* event) {
     const bool annotation =
         under.kind == SketchOverlay::Hit::Kind::Dimension || under.kind == SketchOverlay::Hit::Kind::Constraint;
     showDimensionTooltip(annotation ? under.id : QString(), e->position());
+    // A revealed symbol or value under the pointer holds the reveal
+    // (mitcad#3205), whatever the selection filter lets a click take.
+    m_pointerOut = false;
+    m_pointerAnnotation = under.id;
+    followReveal();
     return m_pressed;
   }
   case QEvent::MouseButtonPress: {
@@ -4833,6 +5010,9 @@ void SketchController::startDrag() {
   }
   if (m_dragDimension.isEmpty()) {
     emit geometryDragStarted();
+    // A value's text dragged is an edit of a revealed dimension; a drag of
+    // geometry ends the reveal (mitcad#3205).
+    clearReveal(QStringLiteral("a drag started"));
   }
   // A single point (a curve's end included) snaps as the Line tool's
   // points do (mitcad#1538); a curve or a selection moves as before.
@@ -5684,7 +5864,7 @@ void SketchController::setLive(const QString& id, double value) {
   QString text;
   switch (m_fields[i].spec.kind) {
   case FieldSpec::Kind::Angle:
-    text = QString::number(value * 180.0 / kPi, 'f', 1);
+    text = angleNumberText(value); // four places (mitcad#3401)
     break;
   case FieldSpec::Kind::Count:
     text = QString::number(static_cast<int>(std::lround(value)));
@@ -5693,7 +5873,7 @@ void SketchController::setLive(const QString& id, double value) {
     text = QString::number(value, 'g', 6);
     break;
   case FieldSpec::Kind::Length:
-    text = QString::number(value / m_unitScale, 'f', 2);
+    text = formatLength(value); // the unit's places (mitcad#3401)
     break;
   case FieldSpec::Kind::Text:
     return;
@@ -5953,6 +6133,12 @@ void SketchController::acceptEditor() {
       }
     }
   }
+  // The rounded value it showed, unchanged: the exact number or the
+  // expression it stands for (mitcad#3401), not the rounded one.
+  if (!m_editorExact.isEmpty() && text == m_editorRounded) {
+    qDebug().noquote() << QStringLiteral("Sketch value editor: %1 unchanged, sends %2").arg(text, m_editorExact);
+    text = m_editorExact;
+  }
   QString expression;
   double value = 0.0;
   QString problem;
@@ -6018,6 +6204,11 @@ void SketchController::closeEditor() {
     m_editor = nullptr;
     m_viewer.setFocus();
     qDebug().noquote() << QStringLiteral("Sketch value editor closed");
+    // The hover's reveal held while its value was edited (mitcad#3205):
+    // its linger starts afresh, as if the pointer had just left.
+    if (!m_revealed.isEmpty() && m_revealLinger.isActive()) {
+      m_revealLinger.start();
+    }
     // Closed, or its value taken: its error goes (mitcad#1621).
     m_host.closeMessageSource(kEditorSource);
   }
@@ -6031,6 +6222,8 @@ void SketchController::closeEditor() {
   m_editorDiameter = nullptr;
   m_editorSizeText.clear();
   m_editorSizeApplied = false;
+  m_editorRounded.clear();
+  m_editorExact.clear();
 }
 
 bool SketchController::evaluate(const QString& text, FieldSpec::Kind kind, QString& expression,
@@ -6066,12 +6259,16 @@ bool SketchController::evaluate(const QString& text, FieldSpec::Kind kind, QStri
   }
 }
 
-QString SketchController::formatLength(double mm) const {
-  return QString::number(mm / m_unitScale, 'f', 2);
-}
+QString SketchController::formatLength(double mm) const { return lengthText(mm, m_unitScale, m_lengthDecimals); }
 
-QString SketchController::formatAngle(double radians) const {
-  return QString::number(radians * 180.0 / kPi, 'f', 1) + QStringLiteral("°");
+QString SketchController::formatAngle(double radians) const { return angleNumberText(radians) + QStringLiteral("°"); }
+
+void SketchController::setEditorExact(const QString& rounded, const QString& exact) {
+  if (m_editor == nullptr) {
+    return;
+  }
+  m_editorRounded = rounded.trimmed();
+  m_editorExact = exact.trimmed();
 }
 
 // ---------------------------------------------------------------------------

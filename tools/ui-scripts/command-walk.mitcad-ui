@@ -26,7 +26,7 @@ wait-idle
 
 # Every command but those that end the design, the window or the app, undo
 # its body, or leave it (a folder, a page, a remote).
-walk-commands '.' '^(file[.](exit|quit|close|new|new_design|new_project|recover|sync|check_remote|open_remote|remote_browser|update_web_viewer|web_viewer|create_drawing)|edit[.](undo|redo)|window[.]|help[.](open_log_folder|user_guide)|tools[.]web_search|view[.](rendered|full_screen)$|sketch[.]|drawing[.])'
+walk-commands '.' '^(file[.](exit|quit|close|new|new_design|new_project|recover|sync|check_remote|open_remote|remote_browser|update_web_viewer|web_viewer|create_drawing)|edit[.](undo|redo)|window[.]|help[.](open_log_folder|user_guide)|tools[.]web_search|view[.](rendered|full_screen|turntable)$|sketch[.]|drawing[.])'
 wait-idle
 
 # Rendered is a toggle. Visit it and restore the raster view before the
@@ -39,6 +39,14 @@ wait-idle
 # of the walk runs in the window as it was.
 walk-commands '^view[.]full_screen$'
 walk-commands '^view[.]full_screen$'
+wait-idle
+
+# Turntable is a toggle too (mitcad#3249): on and back. Left on, the view
+# turned on through the rest of the walk, and the clicks at places logged a
+# moment earlier landed where the view had turned since: Create Sketch's
+# click on the XY plane below met the orientation cube (mitcad#3510).
+walk-commands '^view[.]turntable$'
+walk-commands '^view[.]turntable$'
 wait-idle
 
 # The sketch commands, in a sketch on the XY plane, but those that leave it

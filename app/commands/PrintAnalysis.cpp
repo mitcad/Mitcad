@@ -10,6 +10,7 @@
 #include <QSettings>
 #include <QStringList>
 
+#include "../framework/LengthUnits.hpp"
 #include "../framework/UserText.hpp"
 
 namespace mitcad {
@@ -106,13 +107,15 @@ double sharePercent(const QJsonObject& entry) {
   return area > 0.0 ? 100.0 * entry.value(QStringLiteral("overhang_area")).toDouble() / area : 0.0;
 }
 
-// The thinnest wall of an entry as a link that shows where it is.
-QString thinnestText(const QJsonObject& entry) {
+// The thinnest wall of an entry as a link that shows where it is, in the
+// design's length unit (mitcad#3449).
+QString thinnestText(const QJsonObject& entry, const QString& unit) {
   const QJsonValue thinnest = entry.value(QStringLiteral("thinnest"));
   if (!thinnest.isDouble()) {
     return QObject::tr("none measured");
   }
-  const QString value = QStringLiteral("%1 mm").arg(fixed(thinnest.toDouble(), 2));
+  const QString value =
+      readoutLength(thinnest.toDouble(), unit, QStringLiteral("%1 mm").arg(fixed(thinnest.toDouble(), 2)));
   const QJsonArray at = entry.value(QStringLiteral("at")).toArray();
   if (at.size() != 3) {
     return value;
@@ -124,14 +127,15 @@ QString thinnestText(const QJsonObject& entry) {
 
 // The overhang and thickness words of one body, or of the totals.
 void describe(const QJsonObject& overhang, const QJsonObject& thickness, bool overhangs, bool walls,
-              QStringList& lines) {
+              const QString& unit, QStringList& lines) {
   if (overhangs) {
-    lines << QObject::tr("Overhang: %1 mm² (%2 %)")
-                 .arg(fixed(overhang.value(QStringLiteral("overhang_area")).toDouble(), 1),
+    const double area = overhang.value(QStringLiteral("overhang_area")).toDouble();
+    lines << QObject::tr("Overhang: %1 (%2 %)")
+                 .arg(readoutArea(area, unit, QStringLiteral("%1 mm²").arg(fixed(area, 1))),
                       fixed(sharePercent(overhang), 1));
   }
   if (walls) {
-    QString line = QObject::tr("Thinnest wall: %1").arg(thinnestText(thickness));
+    QString line = QObject::tr("Thinnest wall: %1").arg(thinnestText(thickness, unit));
     if (thickness.contains(QStringLiteral("regions"))) {
       line += QObject::tr(", %n thin region(s)", nullptr, thickness.value(QStringLiteral("regions")).toInt());
     }
@@ -163,8 +167,9 @@ QString gapBodies(const QJsonObject& pair, const BodyNames& name, const QString&
 
 // The narrow gaps in the panel's words: each pair's distance as a link to
 // the middle of its closest points.
-void describeGaps(const QJsonObject& answer, const BodyNames& name, QStringList& lines) {
-  const QString gap = plain(answer.value(QStringLiteral("gap")).toDouble());
+void describeGaps(const QJsonObject& answer, const BodyNames& name, const QString& unit, QStringList& lines) {
+  const double gapSize = answer.value(QStringLiteral("gap")).toDouble();
+  const QString gap = readoutLength(gapSize, unit, QStringLiteral("%1 mm").arg(plain(gapSize)));
   const QJsonArray pairs = answer.value(QStringLiteral("pairs")).toArray();
   // Pairs of bodies that touch whose faces could not be measured beside the
   // contact (mitcad#1672): the panel must not say they have no gap.
@@ -176,7 +181,7 @@ void describeGaps(const QJsonObject& answer, const BodyNames& name, QStringList&
       lines << QObject::tr("%1 pairs of touching bodies could not be checked.").arg(unmeasured);
     }
   };
-  lines << QObject::tr("<b>Narrow gaps</b> (under %1 mm)").arg(gap);
+  lines << QObject::tr("<b>Narrow gaps</b> (under %1)").arg(gap);
   if (pairs.isEmpty()) {
     lines << (unmeasured > 0 ? QObject::tr("None found.")
                              : QObject::tr("None: no bodies are closer than the gap where they do not touch."));
@@ -185,7 +190,8 @@ void describeGaps(const QJsonObject& answer, const BodyNames& name, QStringList&
   }
   for (const QJsonValue& value : pairs) {
     const QJsonObject pair = value.toObject();
-    QString distance = QStringLiteral("%1 mm").arg(fixed(pair.value(QStringLiteral("distance")).toDouble(), 2));
+    const double apart = pair.value(QStringLiteral("distance")).toDouble();
+    QString distance = readoutLength(apart, unit, QStringLiteral("%1 mm").arg(fixed(apart, 2)));
     if (const auto points = gapPoints(pair)) {
       const std::array<double, 6>& p = *points;
       distance = QStringLiteral("<a href='point:%1,%2,%3'>%4</a>")
@@ -403,24 +409,24 @@ QString printEstimateLine(const QJsonObject& estimate) {
   return line;
 }
 
-QString printAnalysisText(const PrintAnswers& answers, const BodyNames& name) {
+QString printAnalysisText(const PrintAnswers& answers, const BodyNames& name, const QString& unit) {
   const bool overhangs = !answers.overhangs.isEmpty();
   const bool walls = !answers.thickness.isEmpty();
   QStringList parts;
   const QStringList uids = answeredBodies(answers);
   for (const QString& uid : uids) {
     QStringList lines{QStringLiteral("<b>%1</b>").arg(bodyName(answers, uid, name).toHtmlEscaped())};
-    describe(bodyEntry(answers.overhangs, uid), bodyEntry(answers.thickness, uid), overhangs, walls, lines);
+    describe(bodyEntry(answers.overhangs, uid), bodyEntry(answers.thickness, uid), overhangs, walls, unit, lines);
     parts << lines.join(QStringLiteral("<br>"));
   }
   if (uids.size() > 1) {
     QStringList lines{QStringLiteral("<b>%1</b>").arg(QObject::tr("Total"))};
-    describe(answers.overhangs, answers.thickness, overhangs, walls, lines);
+    describe(answers.overhangs, answers.thickness, overhangs, walls, unit, lines);
     parts << lines.join(QStringLiteral("<br>"));
   }
   if (!answers.minGap.isEmpty()) {
     QStringList lines;
-    describeGaps(answers.minGap, name, lines);
+    describeGaps(answers.minGap, name, unit, lines);
     parts << lines.join(QStringLiteral("<br>"));
   }
   if (!answers.estimate.isEmpty()) {
@@ -437,7 +443,7 @@ QString printAnalysisText(const PrintAnswers& answers, const BodyNames& name) {
     parts << lines.join(QStringLiteral("<br>"));
   }
   if (parts.isEmpty()) {
-    return QObject::tr("Nothing to check: turn on Overhangs, Thin walls, Narrow gaps or Estimate.");
+    return QObject::tr("Nothing to check: turn on Overhangs, Thin Walls, Narrow Gaps or Estimate.");
   }
   return parts.join(QStringLiteral("<br><br>"));
 }
@@ -566,6 +572,14 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
   overlay.deviationColors = deviationColors;
   overlay.unmeasuredColor = unmeasuredColor;
   overlay.title = json.value(QStringLiteral("title")).toString();
+  // The design's length unit the labels and the legend are in
+  // (mitcad#3449, withDesignUnit); none: mm, the words as they were.
+  const QString unit = json.value(QStringLiteral("unit")).toString();
+  overlay.unit = unit;
+  const auto length = [&unit](double millimetres, const QString& millimetreText) {
+    return readoutLength(millimetres, unit, millimetreText);
+  };
+  const auto mm = [](const QString& digits) { return QStringLiteral("%1 mm").arg(digits); };
   const auto flatten = [](const QJsonValue& parts, std::vector<float>& out) {
     for (const QJsonValue& body : parts.toArray()) {
       for (const QJsonValue& value : body.toArray()) {
@@ -588,13 +602,13 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
   const QJsonObject thin = json.value(QStringLiteral("thin_wall")).toObject();
   if (!thin.isEmpty()) {
     flatten(thin.value(QStringLiteral("parts")), overlay.thin);
-    overlay.legend.emplace_back(thinColor, QObject::tr("Thin wall, under %1 mm")
-                                               .arg(plain(thin.value(QStringLiteral("minimum")).toDouble())));
+    const double minimum = thin.value(QStringLiteral("minimum")).toDouble();
+    overlay.legend.emplace_back(thinColor, QObject::tr("Thin wall, under %1").arg(length(minimum, mm(plain(minimum)))));
     const QJsonArray at = thin.value(QStringLiteral("at")).toArray();
     if (thin.value(QStringLiteral("thinnest")).isDouble() && at.size() == 3) {
       overlay.thinnest = std::array<double, 3>{at.at(0).toDouble(), at.at(1).toDouble(), at.at(2).toDouble()};
-      overlay.thinnestLabel =
-          QObject::tr("Thinnest %1 mm").arg(fixed(thin.value(QStringLiteral("thinnest")).toDouble(), 2));
+      const double thinnest = thin.value(QStringLiteral("thinnest")).toDouble();
+      overlay.thinnestLabel = QObject::tr("Thinnest %1").arg(length(thinnest, mm(fixed(thinnest, 2))));
     }
   }
   const QJsonObject gaps = json.value(QStringLiteral("min_gap")).toObject();
@@ -608,8 +622,8 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
         overlay.gaps.push_back(static_cast<float>(coordinate.toDouble()));
       }
     }
-    overlay.legend.emplace_back(gapColor, QObject::tr("Narrow gap, under %1 mm")
-                                              .arg(plain(gaps.value(QStringLiteral("gap")).toDouble())));
+    const double gap = gaps.value(QStringLiteral("gap")).toDouble();
+    overlay.legend.emplace_back(gapColor, QObject::tr("Narrow gap, under %1").arg(length(gap, mm(plain(gap)))));
     // The answer's pairs come the closest first.
     const QJsonArray all = gaps.value(QStringLiteral("pairs")).toArray();
     const QJsonArray first = all.isEmpty() ? QJsonArray() : all.at(0).toArray();
@@ -617,8 +631,8 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
       overlay.narrowest = std::array<double, 3>{(first.at(0).toDouble() + first.at(3).toDouble()) / 2.0,
                                                 (first.at(1).toDouble() + first.at(4).toDouble()) / 2.0,
                                                 (first.at(2).toDouble() + first.at(5).toDouble()) / 2.0};
-      overlay.narrowestLabel =
-          QObject::tr("Gap %1 mm").arg(fixed(gaps.value(QStringLiteral("closest")).toDouble(), 2));
+      const double closest = gaps.value(QStringLiteral("closest")).toDouble();
+      overlay.narrowestLabel = QObject::tr("Gap %1").arg(length(closest, mm(fixed(closest, 2))));
     }
   }
   // Draft Analysis (mitcad#2166): its three classes with their legend.
@@ -672,15 +686,14 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
       overlay.cloudDistances.push_back(static_cast<float>(d));
       overlay.cloudColors.push_back(deviationColor(d, tolerance, limit, deviationColors).rgb());
     }
-    const QString within = fixed(tolerance, 3);
-    const QString reach = fixed(limit, 3);
+    const QString within = length(tolerance, mm(fixed(tolerance, 3)));
+    const QString reach = length(limit, mm(fixed(limit, 3)));
     if (isSigned) {
-      overlay.legend.emplace_back(deviationColors[0], QObject::tr("Inside the material, to −%1 mm").arg(reach));
+      overlay.legend.emplace_back(deviationColors[0], QObject::tr("Inside the material, to −%1").arg(reach));
     }
-    overlay.legend.emplace_back(deviationColors[1], QObject::tr("Within ±%1 mm").arg(within));
-    overlay.legend.emplace_back(deviationColors[2], isSigned
-                                                        ? QObject::tr("Outside the material, to +%1 mm").arg(reach)
-                                                        : QObject::tr("Away from the faces, to %1 mm").arg(reach));
+    overlay.legend.emplace_back(deviationColors[1], QObject::tr("Within ±%1").arg(within));
+    overlay.legend.emplace_back(deviationColors[2], isSigned ? QObject::tr("Outside the material, to +%1").arg(reach)
+                                                             : QObject::tr("Away from the faces, to %1").arg(reach));
     // How many of the cloud's points were measured, when not all were
     // (mitcad#2265): the window draws the others dimmed.
     const int total = deviation.value(QStringLiteral("count")).toInt();
@@ -694,8 +707,9 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
     if (farthest.size() == 3) {
       overlay.thinnest =
           std::array<double, 3>{farthest.at(0).toDouble(), farthest.at(1).toDouble(), farthest.at(2).toDouble()};
-      overlay.thinnestLabel = QObject::tr("Farthest %1 mm")
-                                  .arg(fixed(deviation.value(QStringLiteral("farthest_distance")).toDouble(), 3));
+      const double farthestDistance = deviation.value(QStringLiteral("farthest_distance")).toDouble();
+      overlay.thinnestLabel =
+          QObject::tr("Farthest %1").arg(length(farthestDistance, mm(fixed(farthestDistance, 3))));
     }
   }
   // Minimum Radius (mitcad#2518, MinRadiusAnalysis.hpp): the smallest
@@ -706,8 +720,8 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
     const QJsonArray at = radius.value(QStringLiteral("at")).toArray();
     if (radius.value(QStringLiteral("smallest")).isDouble() && at.size() == 3) {
       overlay.thinnest = std::array<double, 3>{at.at(0).toDouble(), at.at(1).toDouble(), at.at(2).toDouble()};
-      overlay.thinnestLabel =
-          QObject::tr("Smallest radius %1 mm").arg(fixed(radius.value(QStringLiteral("smallest")).toDouble(), 2));
+      const double smallest = radius.value(QStringLiteral("smallest")).toDouble();
+      overlay.thinnestLabel = QObject::tr("Smallest radius %1").arg(length(smallest, mm(fixed(smallest, 2))));
       overlay.legend.emplace_back(thinColor, overlay.thinnestLabel);
     } else {
       overlay.legend.emplace_back(thinColor, QObject::tr("No face bends"));
@@ -715,7 +729,7 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
     const double limit = radius.value(QStringLiteral("limit")).toDouble();
     if (limit > 0.0) {
       flatten(radius.value(QStringLiteral("parts")), overlay.thin);
-      overlay.legend.emplace_back(thinColor, QObject::tr("Radius under %1 mm").arg(plain(limit)));
+      overlay.legend.emplace_back(thinColor, QObject::tr("Radius under %1").arg(length(limit, mm(plain(limit)))));
     }
   }
   // Minimum Distance (mitcad#2519): the line between the closest points,
@@ -733,13 +747,20 @@ PrintOverlay printOverlayOf(const QJsonObject& json, const QColor& overhangColor
     overlay.narrowest = std::array<double, 3>{(line.at(0).toDouble() + line.at(3).toDouble()) / 2.0,
                                               (line.at(1).toDouble() + line.at(4).toDouble()) / 2.0,
                                               (line.at(2).toDouble() + line.at(5).toDouble()) / 2.0};
-    overlay.narrowestLabel =
-        QObject::tr("%1 mm").arg(fixed(distance.value(QStringLiteral("distance")).toDouble(), 2));
+    // In the design's length unit when it is not mm (mitcad#3391,
+    // minimumDistanceOverlayJson's "unit", else the overlay's): "0.1969
+    // in"; a mm design's words as they were ("5.00 mm").
+    const QString lineUnit =
+        distance.value(QStringLiteral("unit")).isString() ? distance.value(QStringLiteral("unit")).toString() : unit;
+    const bool millimetres = millimetreUnit(lineUnit);
+    const double gap = distance.value(QStringLiteral("distance")).toDouble();
+    overlay.narrowestLabel = millimetres ? QObject::tr("%1 mm").arg(fixed(gap, 2)) : lengthInUnit(gap, lineUnit);
     const QJsonValue clearance = distance.value(QStringLiteral("clearance"));
-    const QString words =
-        !clearance.isDouble() ? QObject::tr("Minimum distance")
-        : within              ? QObject::tr("Closer than the clearance, %1 mm").arg(plain(clearance.toDouble()))
-                              : QObject::tr("Minimum distance, clear of %1 mm").arg(plain(clearance.toDouble()));
+    const QString clearanceText = millimetres ? QObject::tr("%1 mm").arg(plain(clearance.toDouble()))
+                                              : lengthInUnit(clearance.toDouble(), lineUnit);
+    const QString words = !clearance.isDouble() ? QObject::tr("Minimum distance")
+                          : within ? QObject::tr("Closer than the clearance, %1").arg(clearanceText)
+                                   : QObject::tr("Minimum distance, clear of %1").arg(clearanceText);
     overlay.legend.emplace_back(overlay.gapColor, words);
   }
   return overlay;
@@ -857,6 +878,15 @@ QString printOverlayLog(const PrintOverlay& overlay) {
       .arg(overlay.overhangColor.name())
       .arg(static_cast<qulonglong>(overlay.thin.size() / 9))
       .arg(overlay.thinColor.name(), fixed(thinArea, 1), marker, overlay.title, legend.join(QStringLiteral(" | ")));
+}
+
+QJsonObject withDesignUnit(const QJsonObject& json, const QString& unit) {
+  if (json.isEmpty() || millimetreUnit(unit)) {
+    return json;
+  }
+  QJsonObject shown = json;
+  shown.insert(QStringLiteral("unit"), unit);
+  return shown;
 }
 
 std::optional<std::array<double, 3>> printLinkPoint(const QString& link) {

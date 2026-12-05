@@ -1235,7 +1235,7 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
                                      on ? QStringLiteral("on") : QStringLiteral("off"));
       // A check's own reaction (InputDef::onChange), as a choice's and an
       // object's: Send to Slicer keeps Center on Plate, Drop to Bed and
-      // Use the open slicer window as soon as they change (mitcad#1162).
+      // Use the Open Slicer Window as soon as they change (mitcad#1162).
       if (slot->def->onChange) {
         slot->def->onChange(m_state, m_host);
       }
@@ -1370,6 +1370,12 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
         // Typing takes over from a drag: nothing provisional of the drag
         // stays (mitcad#636).
         hideDragProxy(QStringLiteral("a value was typed"), true);
+        numericInputAction(key, [action, key, value] { action(key, value); }, true);
+      } else if (slot && slot->def->type == InputDef::Type::Text) {
+        // A text field's edits too, one pending per field (mitcad#3222): an
+        // edit queued while the model computed ran after a later one taken
+        // at once and put the older text back (a formula's closing bracket
+        // lost: the field showed it, the command had not).
         numericInputAction(key, [action, key, value] { action(key, value); }, true);
       } else {
         inputAction([action, key, value] { action(key, value); });
@@ -1785,6 +1791,9 @@ void CommandSession::activate(const QString& key) {
   // Measure's Faces, Edges and Vertices: a body's corner or edge before the
   // sketch point or line on it, but the edited sketch's own (mitcad#869).
   viewer.setSketchesBehind(input != nullptr && input->sketchesBehind, m_host.editedSketch());
+  // Revolve's, Sweep's and Loft's Profiles: a region before a sketch curve
+  // across it (mitcad#3447).
+  viewer.setCurvesBehindProfiles(input != nullptr && input->curvesBehindProfiles);
   // An input that takes sketch profiles: the regions on offer drawn over
   // the bodies and picked before the faces in front of them, also where
   // their plane lies inside a body (mitcad#1222).
@@ -2996,6 +3005,31 @@ void CommandSession::toggleElement(const QString& key, int element) {
   if (m_suspended || (m_presenter && !m_presenter->inputEnabled(key))) { return; }
   if (m_host.modelBusy()) {
     inputAction([this, key, element] { toggleElement(key, element); });
+    return;
+  }
+  // A selection's toggle picks its item, as a click on it in the view
+  // would (InputDef::toggledItem, mitcad#3379: Bend Order's bend lines).
+  if (const auto slot = slotOf(key); slot && slot->def->type == InputDef::Type::Selection) {
+    if (m_done || !slot->def->toggledItem) {
+      return;
+    }
+    std::optional<SelectionItem> item;
+    try {
+      item = slot->def->toggledItem(element, scopeOf(*slot), m_host);
+    } catch (const std::exception&) {
+      item.reset(); // the model could not tell it
+    }
+    if (!item) {
+      return;
+    }
+    if (m_active != key) {
+      activate(key);
+    }
+    qDebug().noquote() << QStringLiteral("%1 %2: toggle %3 picks %4")
+                              .arg(m_def.name, slot->def->label)
+                              .arg(element)
+                              .arg(item->logDescription());
+    picked({*item}, Qt::NoModifier, false, 0);
     return;
   }
   ++m_generation;
@@ -6887,6 +6921,7 @@ void CommandSession::finish(bool committed) {
   viewer.setPlanesBehind(false);
   viewer.setPlanesByDepth(false);
   viewer.setSketchesBehind(false);
+  viewer.setCurvesBehindProfiles(false);
   viewer.setOpeningEdges(false);
   viewer.setProfilesFirst(false);
   viewer.setHandleBoxes({}); // the handles' value boxes went with them

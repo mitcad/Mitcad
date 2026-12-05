@@ -154,6 +154,37 @@ pub struct OriginDirection {
     pub reverse: bool,
 }
 
+impl OriginDirection {
+    /// Fails, in words, when its geometry is gone (mitcad#3388): Replace
+    /// Component found nothing on the replacement that matches it, or a
+    /// linked design read again no longer has its face, and marked it on a
+    /// face no face is ([`crate::topo::FaceName::replaced`]).
+    pub(crate) fn kept(&self) -> Result<(), String> {
+        if marked(&self.geometry) {
+            return Err(
+                "the geometry its direction was along is gone: its component was \
+                        replaced or its file changed, and nothing there matches it; pick a new \
+                        direction in Edit Joint"
+                    .to_owned(),
+            );
+        }
+        Ok(())
+    }
+}
+
+/// Geometry on a face no face is, as Replace Component and a linked
+/// design read again mark what they find no match for (mitcad#3388).
+fn marked(geometry: &GeomRef) -> bool {
+    use crate::topo::{FaceName, REPLACED_ROLE};
+    let marked = |face: &FaceName| face.role == REPLACED_ROLE;
+    match geometry {
+        GeomRef::Face { face, .. } => marked(face),
+        GeomRef::Edge { edge, .. } => edge.faces().iter().any(marked),
+        GeomRef::Vertex { vertex, .. } => vertex.faces().iter().any(marked),
+        _ => false,
+    }
+}
+
 impl JointOrigin {
     pub(crate) fn add_references(&self, references: &mut References) {
         self.geometry.add_to(references);
@@ -202,6 +233,10 @@ fn check_direction(
         GeomRef::Vertex { .. } | GeomRef::SketchPoint { .. } | GeomRef::FixedPoint(_) => true,
         GeomRef::Origin(o) => o.kind() == DatumKind::Point,
         GeomRef::Datum(uid) => datum_kind(&ctx.feature(*uid)?.def) == Some(DatumKind::Point),
+        // A point Replace Component found no match for, marked on a face
+        // no face is (mitcad#3388): the joint keeps its direction and
+        // fails on the point until it is given a new one.
+        GeomRef::Face { .. } => marked(origin),
         _ => false,
     };
     if !on_point {

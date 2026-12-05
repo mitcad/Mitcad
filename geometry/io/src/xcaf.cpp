@@ -395,10 +395,11 @@ struct TreeWriter {
       return false;
     }
     // A named body with free curves (a Reference Geometry collection,
-    // mitcad#3360) alone in a component keeps a product of its own with
-    // its name, placed in the component's, rather than taking the
-    // component's name.
-    if (definition.bodies.size() == 1 && free_curves(definition.bodies.front()) &&
+    // mitcad#3360), or one the definition asks for (a collection of faces,
+    // or of solids and faces, mitcad#3441), alone in a component keeps a
+    // product of its own with its name, placed in the component's, rather
+    // than taking the component's name.
+    if (definition.bodies.size() == 1 && (free_curves(definition.bodies.front()) || definition.body_product) &&
         !trimmed(definition.bodies.front().name).empty()) {
       return false;
     }

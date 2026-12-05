@@ -7,6 +7,7 @@
 //
 //   Claude Code (a choice of the agents found) [New conversation] [...]
 //   Model: [Default model ▾] reported model                the header
+//   Effort: [Default effort ▾] reported level   (mitcad#3311; agents with levels)
 //   the conversation: your messages, the answers (Markdown, streamed),
 //     the tool calls as rows that open to their input and result (failed
 //     ones marked), approval cards (Allow once, Always allow, Deny),
@@ -31,7 +32,8 @@
 // chatAttachSelection, chatAttachComments, chatAttachView, chatSetup,
 // chatNew, chatAllowOnce,
 // chatAlwaysAllow, chatDeny, chatContinue, chatAgentChoice,
-// chatModelChoice, chatToolGroupHead, chatCheckAccount, chatSignInAgain,
+// chatModelChoice, chatEffortChoice, chatEffort, chatEffortRefused,
+// chatEffortDefault, chatToolGroupHead, chatCheckAccount, chatSignInAgain,
 // chatSignInAgainConfirm, chatSignInAgainStart, chatSignInAgainCancel,
 // chatSignInCommands, chatSignInCommandsCopy; Attach Conversation's
 // chatAttachDialog, chatAttachList, chatAttachPreview, chatAttach,
@@ -42,7 +44,10 @@
 // The agent choice lists the agents found on this computer (and the chosen
 // one); choosing another starts a new conversation in it. The model choice
 // offers the agent's default, the models it names (Codex's once it ran) and
-// any name typed in; it is kept per agent.
+// any name typed in; it is kept per agent. The effort choice (mitcad#3311)
+// offers Default effort and the agent's levels for the chosen model
+// (Claude Code's take a typed level too); it is kept per agent and model,
+// and a refused level shows Continue at Default.
 //
 // The AppKit frontend shows the same panel in its Chat card through the
 // presenter bridge (mitcad#1075, MainWindowChat.cpp): its Qt widget stays
@@ -54,7 +59,33 @@
 // framework/EndFollower.hpp): a reply's start and its streamed text as they
 // arrive. Scrolling back holds the place; back at the end, it follows
 // again; a message of the user's own goes to the end.
+//
+// Pictures for the message (mitcad#3312): PNG and JPEG pictures dropped or
+// pasted on the message field, or chosen with Attach Image… (the icon
+// button beside View, chatAttachImage), wait above the field as
+// numbered thumbnails (chatPicture; a click enlarges it, chatPictureRemove
+// removes it) until Send, in their fixed order; attaching sends nothing and
+// changes nothing in the design. A picture over a limit
+// (core/mcp/src/chat/pictures.rs) is refused with the limit named in the
+// line under them (chatPictureNote), and so is a message whose pictures
+// pass one at Send; the draft stays. An agent known to take no pictures
+// asks first (chatPicturesWarning: Send Without Pictures, Cancel). A message
+// with attached pictures that the agent's service refused before any answer
+// comes back to the field with them. Log lines: "Chat picture attached: 1
+// photo.jpg, image/jpeg, 640 x 480", "Chat picture refused: <why>", "Chat
+// picture removed: 1", "Chat picture opened: 1".
+//
+// A thumbnail's context menu (mitcad#3438) adds its picture to the design:
+// Add Comment with Picture… (pictureToComment: Add Comment's panel with the
+// picture among its images) and Insert as Image Reference…
+// (pictureToImageReference: Image Reference's panel with the picture as its
+// Image); the window starts the command, whose OK is its one undo step.
+// Nothing is added without that OK, and the picture stays attached to the
+// message. Log lines: "Chat picture 1 at x,y" (where each thumbnail is, in
+// the window's coordinates, when it moved), "Chat picture to comment: 1
+// photo.jpg", "Chat picture to image reference: 1 photo.jpg".
 
+#include <QByteArray>
 #include <QHash>
 #include <QJsonObject>
 #include <QList>
@@ -63,7 +94,11 @@
 #include <QStringList>
 #include <QWidget>
 
+#include "ChatAgent.hpp"
+
 class QComboBox;
+class QHBoxLayout;
+class QMimeData;
 class QFrame;
 class QKeyEvent;
 class QLabel;
@@ -103,6 +138,10 @@ signals:
   // Its rows, their texts or its state changed: a frontend that presents
   // the hidden panel elsewhere reads it again.
   void contentChanged();
+  // An attached picture to add to the design (mitcad#3438): its file's
+  // bytes and its name, from its thumbnail's menu.
+  void pictureToComment(const QByteArray& bytes, const QString& name);
+  void pictureToImageReference(const QByteArray& bytes, const QString& name);
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
@@ -139,6 +178,41 @@ private:
   void updateState();
   void submit();
   void send(const QString& text);
+  // `withPictures`: the attached pictures and the View's go with it (false:
+  // Send Without Pictures).
+  void send(const QString& text, bool withPictures);
+
+  // A picture attached to the message (mitcad#3312): its file's bytes, what
+  // goes to the agent (its media type read from the data, its name) and its
+  // size in pixels.
+  struct AttachedPicture {
+    QByteArray bytes;
+    ChatAgent::Picture picture;
+    int width = 0;
+    int height = 0;
+  };
+  // Pictures dropped or pasted on the message field: whether `data` holds
+  // any (PNG or JPEG files, or a picture without text), and with `test`
+  // false they are attached.
+  bool takePictures(const QMimeData* data, bool test);
+  void attachImageFiles(); // Attach Image…
+  void addPictureFile(const QString& path);
+  // Attaches `bytes` as the picture `name` when it passes the limits with
+  // the ones before it; else the note under the pictures says why.
+  bool addPicture(const QString& name, const QByteArray& bytes);
+  void removePicture(int index);
+  void showPicture(int index);
+  // A thumbnail's context menu at `global` (mitcad#3438): the picture to
+  // the design as a comment's image or an image reference.
+  void showPictureMenu(int index, const QPoint& global);
+  // "Chat picture 1 at x,y" for each thumbnail shown, when they moved.
+  void logPicturePlaces();
+  // The thumbnails again, in their order.
+  void updatePictures();
+  // The line under the pictures; `problem`: a warning, else information.
+  void setPictureNote(const QString& text, bool problem);
+  // A refused message given back (ChatController::draftReturned).
+  void takeBackDraft(const QString& text, const QList<ChatAgent::Picture>& pictures);
   // Goes to the conversation's end and follows it from now on (a message
   // of the user's own); otherwise the follower keeps the end in view as
   // long as the user has not scrolled back.
@@ -147,12 +221,22 @@ private:
   // The switcher's agents and the model choice's items, when they changed.
   void updateChoices();
   void applyModel();
+  // The effort choice's items for the agent and its model (mitcad#3311).
+  void updateEffortChoice();
+  void applyEffort();
   // Sign in Again's confirmation for the chosen agent (mitcad#1585).
   QString signInAgainText() const;
   // Attach Conversation… (mitcad#3206): the stored conversations no design
   // holds in its recorded place, each with its preview; the chosen one
   // becomes the open design's (its own set aside after a question).
   void attachConversation();
+  // Save Conversation to Model (mitcad#3289): the question that says that
+  // anyone with the file can read the conversation, then the save.
+  void saveConversationToModel();
+  // Restore Saved Conversation… (mitcad#3289): the conversation saved in
+  // the design's file previewed, and restored after a question in place
+  // of the one kept on this computer, which is set aside.
+  void restoreSavedConversation();
 
   ChatController& m_chat;
   QLabel* m_agentName = nullptr;
@@ -162,6 +246,15 @@ private:
   QStringList m_agentItems; // the switcher's agent ids as shown
   QStringList m_agentLabels; // their names and states, as last logged
   QString m_modelItems;     // the model choice's items as shown (agent, ids)
+  // Effort (mitcad#3311): its row, the choice, the reported level and the
+  // choice's items as shown (agent, model, ids); Continue at Default after
+  // a refused level.
+  QWidget* m_effortRow = nullptr;
+  QComboBox* m_effortChoice = nullptr;
+  QLabel* m_effort = nullptr;
+  QString m_effortItems;
+  QFrame* m_effortOffer = nullptr;
+  QLabel* m_effortOfferText = nullptr;
   QToolButton* m_new = nullptr;
   QToolButton* m_more = nullptr;
 
@@ -206,11 +299,23 @@ private:
   QToolButton* m_attachComments = nullptr; // the open comments (mitcad#1119)
   QToolButton* m_attachView = nullptr;
   QPushButton* m_send = nullptr;
+  // The attached pictures (mitcad#3312): Attach Image…, the thumbnails'
+  // scroll area and row, the line under them, the warning before they go
+  // to an agent that takes none.
+  QToolButton* m_attachImage = nullptr;
+  QScrollArea* m_pictureScroll = nullptr;
+  QHBoxLayout* m_pictureRow = nullptr;
+  QLabel* m_pictureNote = nullptr;
+  QFrame* m_picturesWarning = nullptr;
+  QLabel* m_picturesWarningText = nullptr;
+  QList<AttachedPicture> m_pictures;
+  int m_pasted = 0; // pasted pictures named so far
+  QString m_loggedPicturePlaces; // the thumbnails' places as last logged (mitcad#3438)
 
   QTimer* m_poll = nullptr;   // a missing agent looked for again
   QTimer* m_render = nullptr; // streamed answers drawn a few times a second
   QSet<int> m_dirty;
-  QString m_waiting; // the message held by the privacy notice
+  QString m_waiting; // the message held by the privacy notice or the pictures warning
   QString m_setupAction;
   QString m_loggedState;
   QString m_loggedAgent; // the agent whose state m_loggedState is

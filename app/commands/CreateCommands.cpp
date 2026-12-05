@@ -61,6 +61,9 @@ void registerCreateCommands(CommandRegistry& registry, const CommandContext& con
   // Blend Curve (mitcad#3116): its place is the layout's (the Curves
   // submenu, after Isoparametric Curve).
   registry.add(blendCurveCommand(context));
+  // 3D Equation Curve (mitcad#3222): its place is the layout's (the Curves
+  // submenu, after Helix Curve).
+  registry.add(equationCurve3dCommand(context));
 }
 
 } // namespace mitcad

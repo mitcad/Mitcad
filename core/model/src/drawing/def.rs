@@ -145,9 +145,45 @@ pub struct DrawingDefaults {
     /// when left out, so that drawings made before keep their look.
     #[serde(default, skip_serializing_if = "is_default")]
     pub standard: super::Standard,
+    /// The pattern of the center marks and centerlines added by hand
+    /// whose own is Auto (mitcad#3466); long dash dotted (a small
+    /// circle's cross continuous) when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub center_pattern: Option<super::annotate_def::PenPattern>,
+    /// How much further every end of the center marks and centerlines
+    /// added by hand reaches (mitcad#3466), paper mm, signed, added to
+    /// each one's own; 0 (2.5 mm beyond the circle or the line's picks)
+    /// when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub center_reach: Option<f64>,
+    /// How far a section's letter stands behind its arrow on the parent
+    /// view's cutting line (mitcad#3466), paper mm; 1.5 when left out.
+    /// A letter dragged on the sheet keeps its own offset from there.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub letter_gap: Option<f64>,
+    /// New section views cut only along their line (mitcad#3466, Only
+    /// Along the Line), not across the whole plane.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sections_along_line: bool,
+    /// Show Dimension Drag Box (mitcad#3466): a dimension dragged on the
+    /// sheet shows its whole box as well as itself at its new place.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub drag_box: bool,
 }
 
+/// How far a section's letter stands behind its arrow by default, paper
+/// mm (mitcad#3466: [`DrawingDefaults::letter_gap`]).
+pub const LETTER_GAP: f64 = 1.5;
+/// The most a drawing's center reach and letter gap take, paper mm
+/// (mitcad#3466).
+pub const MAX_DEFAULT_REACH: f64 = 100.0;
+
 impl DrawingDefaults {
+    /// How far a section's letter stands behind its arrow (mitcad#3466).
+    pub fn letter_gap(&self) -> f64 {
+        self.letter_gap.unwrap_or(LETTER_GAP)
+    }
+
     /// The letters' height of an item whose own is `own`.
     pub fn text(&self, own: Option<f64>) -> f64 {
         own.or(self.text_height)
@@ -165,6 +201,21 @@ impl DrawingDefaults {
         }
         if let Some(height) = self.text_height {
             super::annotate_def::check_height(height)?;
+        }
+        // The center lines' reach and the letters' gap (mitcad#3466).
+        if let Some(reach) = self.center_reach
+            && !(reach.is_finite() && reach.abs() <= MAX_DEFAULT_REACH)
+        {
+            return Err(format!(
+                "the center lines' extra reach is at most {MAX_DEFAULT_REACH} mm either way"
+            ));
+        }
+        if let Some(gap) = self.letter_gap
+            && !(gap.is_finite() && (0.0..=MAX_DEFAULT_REACH).contains(&gap))
+        {
+            return Err(format!(
+                "a section letter's gap from its arrow is 0 to {MAX_DEFAULT_REACH} mm"
+            ));
         }
         Ok(())
     }
@@ -299,6 +350,13 @@ pub struct DrawingView {
     /// middle of its box.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub label_offset: Option<P2>,
+    /// A section view's two letters on its parent's cutting line moved by
+    /// hand (mitcad#3466): each one's offset from its place behind its own
+    /// arrow, sheet mm, the first at the line's start and the second at
+    /// its end. Zero: behind its arrow, as always. Not a section's: both
+    /// zero.
+    #[serde(default, skip_serializing_if = "no_letter_offsets")]
+    pub letter_offsets: [P2; 2],
     /// What a base view (or a section without a parent) shows; the whole
     /// design (or component) when left out, which only a design file
     /// written before mitcad#1293 has: such a view is pinned to the bodies
@@ -457,6 +515,10 @@ impl LineStyle {
 
 fn is_zero(value: &f64) -> bool {
     *value == 0.0
+}
+
+fn no_letter_offsets(offsets: &[P2; 2]) -> bool {
+    *offsets == [[0.0; 2]; 2]
 }
 
 /// What a view is and where it looks from.
@@ -1112,6 +1174,13 @@ impl Drawing {
                     .flat_map(|a| a.picks.iter_mut())
                     .filter_map(|p| p.occurrence.as_mut()),
             );
+            // A drawn line's or arc's references (mitcad#3323).
+            out.extend(
+                view.sketch
+                    .iter_mut()
+                    .flat_map(|s| s.refs_mut())
+                    .filter_map(|p| p.occurrence.as_mut()),
+            );
             // The lines' styles (mitcad#1546).
             out.extend(view.lines.iter_mut().filter_map(|l| l.occurrence.as_mut()));
         }
@@ -1566,6 +1635,17 @@ impl DrawingSheet {
             {
                 return Err(format!("{at}: only a base view has a subject"));
             }
+            // A section's letters on its parent's line (mitcad#3466).
+            if view.letter_offsets != [[0.0; 2]; 2] {
+                if !matches!(view.kind, ViewKind::Section { .. }) {
+                    return Err(format!(
+                        "{at}: only a section view has letters on a cutting line"
+                    ));
+                }
+                if !view.letter_offsets.iter().flatten().all(|v| v.is_finite()) {
+                    return Err(format!("{at}: a letter's place is two numbers"));
+                }
+            }
             if let Some(explode) = &view.explode {
                 if !matches!(
                     view.kind,
@@ -1705,6 +1785,18 @@ impl DrawingSheet {
             if matches!(item, SketchItem::Text { .. }) {
                 return Err(format!(
                     "text {}: a text on the sheet is one of its notes",
+                    item.id()
+                ));
+            }
+            // What refers to the model, and a hatch, is in a view
+            // (mitcad#3323).
+            if matches!(item, SketchItem::Hatch { .. }) {
+                return Err(format!("hatch {}: a hatch is drawn in a view", item.id()));
+            }
+            if item.refers() {
+                return Err(format!(
+                    "{} {}: only one drawn in a view refers to the model",
+                    item.key(),
                     item.id()
                 ));
             }

@@ -22,6 +22,15 @@
 //! The places the tools take (point pairs, the region, the crop box and
 //! lasso) are in the design's coordinates at the marker, as the
 //! `point_clouds` query's `bounds` are.
+//!
+//! A full import's points are on disk (mitcad#3363,
+//! [`crate::point_cloud_store`]): Align and Reconstruct work on its display
+//! sample ([`PointCloud::working`]), within their own limits of points; a
+//! filter that only crops reads every point a chunk at a time (the chunks
+//! whose box the crop box can keep only) and makes a new full cloud of
+//! those it keeps; outliers and noise, which need each point's
+//! neighbours, work on an even sample of at most [`MAX_POINTS`] points and
+//! make a cloud of those in the design.
 
 use serde_json::{Value, json};
 
@@ -30,6 +39,8 @@ use super::{Document, ModelError, invalid};
 use crate::exchange::{BaseInput, BodyKind, ImportBody, MeshTolerance};
 use crate::ids::{BodyUid, ComponentUid};
 use crate::kernel::Kernel;
+use crate::point_cloud_files::MAX_POINTS;
+use crate::point_cloud_store::{self, StoreWriter};
 use crate::point_cloud_tools::filter::{self, FilterOptions};
 use crate::point_cloud_tools::matching::{
     self, FitError, FitOptions, PointsTarget, Target, TrianglesTarget,
@@ -225,6 +236,9 @@ pub struct CloudFiltered {
     pub radius: usize,
     pub smoothed: usize,
     pub largest_move: f64,
+    /// The points of the even sample a full import's outliers and noise
+    /// were taken from (0: every point was filtered).
+    pub sampled: usize,
 }
 
 impl CloudFiltered {
@@ -238,6 +252,7 @@ impl CloudFiltered {
             "radius": self.radius,
             "smoothed": self.smoothed,
             "largest_move_mm": self.largest_move,
+            "sampled": self.sampled,
         })
     }
 }
@@ -410,7 +425,10 @@ impl<K: Kernel> Document<K> {
         settings: &AlignSettings,
     ) -> Result<Alignment, ModelError> {
         settings.check().map_err(invalid)?;
-        let cloud = &self.state.point_clouds[self.cloud_at(name)?];
+        let working = self.state.point_clouds[self.cloud_at(name)?]
+            .working()
+            .map_err(invalid)?;
+        let cloud: &PointCloud = &working;
         // The cloud's points that take part, in the design.
         let all = self.cloud_design_points(cloud, &(0..cloud.points.len()).collect::<Vec<_>>());
         let inside: Vec<Vec3> = match &settings.region {
@@ -454,7 +472,10 @@ impl<K: Kernel> Document<K> {
                 if other == name {
                     return Err(invalid("a point cloud cannot be aligned to itself"));
                 }
-                let other = &self.state.point_clouds[self.cloud_at(other)?];
+                let other = self.state.point_clouds[self.cloud_at(other)?]
+                    .working()
+                    .map_err(invalid)?;
+                let other: &PointCloud = &other;
                 let points =
                     self.cloud_design_points(other, &(0..other.points.len()).collect::<Vec<_>>());
                 let sample = if shape_wanted {
@@ -615,11 +636,6 @@ impl<K: Kernel> Document<K> {
         settings: &CloudFilter,
     ) -> Result<CloudFiltered, ModelError> {
         let i = self.cloud_at(name)?;
-        let source = &self.state.point_clouds[i];
-        let count = source.points.len();
-        let design = self.cloud_design_points(source, &(0..count).collect::<Vec<_>>());
-        let filtered = filter::filter(&design, &settings.options)
-            .map_err(|e| invalid(format!("{name}: {e}")))?;
         let new_name = match settings
             .name
             .as_deref()
@@ -634,6 +650,57 @@ impl<K: Kernel> Document<K> {
             }
             None => self.free_point_cloud_name(&format!("{name} Filtered")),
         };
+        let stored = &self.state.point_clouds[i];
+        let crop_only = settings.options.statistical.is_none()
+            && settings.options.radius.is_none()
+            && settings.options.smooth.is_none();
+        let (cloud, result) = if stored.is_stored() && crop_only {
+            settings
+                .options
+                .check()
+                .map_err(|e| invalid(format!("{name}: {e}")))?;
+            self.crop_stored_cloud(stored, &settings.options, &new_name)?
+        } else {
+            self.filter_cloud_points(stored, settings, &new_name)?
+        };
+        let hide = !settings.keep_shown;
+        let label = format!("Filter {name}");
+        let kept = self.apply_with(|state| {
+            if hide {
+                state.point_clouds[i].visible = false;
+            }
+            state.point_clouds.push(cloud.clone());
+            Ok((label, (), false))
+        });
+        if let Err(error) = kept {
+            if let Some(data) = &cloud.data {
+                point_cloud_store::discard(data);
+            }
+            return Err(error);
+        }
+        Ok(result)
+    }
+
+    /// A filter of a cloud's points in memory: its own, or an even sample
+    /// of at most [`MAX_POINTS`] of a full import's.
+    fn filter_cloud_points(
+        &self,
+        stored: &PointCloud,
+        settings: &CloudFilter,
+        new_name: &str,
+    ) -> Result<(PointCloud, CloudFiltered), ModelError> {
+        let name = &stored.name;
+        let source = stored.sampled(MAX_POINTS).map_err(invalid)?;
+        let sampled = if stored.is_stored() {
+            source.points.len()
+        } else {
+            0
+        };
+        let source: &PointCloud = &source;
+        let count = source.points.len();
+        let design = self.cloud_design_points(source, &(0..count).collect::<Vec<_>>());
+        let filtered = filter::filter(&design, &settings.options)
+            .map_err(|e| invalid(format!("{name}: {e}")))?;
         // Back into the cloud's own coordinates (before its placement).
         let back = rigid_inverse(&self.point_cloud_transform(source));
         let points: Vec<Vec3> = filtered
@@ -649,7 +716,7 @@ impl<K: Kernel> Document<K> {
                 .collect()
         });
         let mut cloud = PointCloud::from_data(
-            &new_name,
+            new_name,
             &source.file_name,
             CloudData {
                 points,
@@ -662,25 +729,129 @@ impl<K: Kernel> Document<K> {
         cloud.placement = source.placement;
         cloud.check().map_err(invalid)?;
         let result = CloudFiltered {
-            name: new_name,
+            name: new_name.to_owned(),
             count: cloud.points.len(),
-            from: count,
+            from: stored.count(),
             cropped: filtered.cropped,
             statistical: filtered.statistical,
             radius: filtered.radius,
             smoothed: filtered.smoothed,
             largest_move: filtered.largest_move,
+            sampled,
         };
-        let hide = !settings.keep_shown;
-        let label = format!("Filter {name}");
-        self.apply_with(|state| {
-            if hide {
-                state.point_clouds[i].visible = false;
-            }
-            state.point_clouds.push(cloud);
-            Ok((label, (), false))
+        Ok((cloud, result))
+    }
+
+    /// A crop of a full import (mitcad#3363): every point read a chunk at a
+    /// time (only the chunks whose box meets the crop box when the inside
+    /// is kept), the points kept written into a new point data file.
+    fn crop_stored_cloud(
+        &self,
+        source: &PointCloud,
+        options: &FilterOptions,
+        new_name: &str,
+    ) -> Result<(PointCloud, CloudFiltered), ModelError> {
+        let name = &source.name;
+        let crop = filter::Crop::new(options);
+        let transform = self.point_cloud_transform(source);
+        // The crop box into the cloud's own coordinates: the box of its
+        // corners there.
+        let within = options
+            .crop_box
+            .as_ref()
+            .filter(|b| b.keep_inside && options.lasso.is_none())
+            .map(|b| {
+                let back = rigid_inverse(&transform);
+                let mut low = [f64::INFINITY; 3];
+                let mut high = [f64::NEG_INFINITY; 3];
+                for corner in 0..8 {
+                    let p: Vec3 = std::array::from_fn(|k| {
+                        if corner & (1 << k) == 0 {
+                            b.min[k]
+                        } else {
+                            b.max[k]
+                        }
+                    });
+                    let q = back.apply_point(p);
+                    for k in 0..3 {
+                        low[k] = low[k].min(q[k]);
+                        high[k] = high[k].max(q[k]);
+                    }
+                }
+                (low, high)
+            });
+        let mut reader = source.open_data().map_err(invalid)?;
+        let dir = point_cloud_store::data_dir();
+        let display = usize::try_from(reader.info().display_count)
+            .unwrap_or(point_cloud_store::DEFAULT_DISPLAY_POINTS)
+            .clamp(1, point_cloud_store::MAX_DISPLAY_POINTS);
+        let mut writer = StoreWriter::create(&dir, display).map_err(|e| {
+            invalid(format!(
+                "the points cannot be kept: the folder {} cannot be written: {e}",
+                dir.display()
+            ))
         })?;
-        Ok(result)
+        writer.set_colored(source.is_colored());
+        let chunks = reader.info().chunks;
+        let monitor = self.monitor();
+        let mut kept = 0usize;
+        let mut done = 0u64;
+        reader
+            .for_each_chunk(within, |_, chunk| -> Result<bool, ModelError> {
+                if let Some(monitor) = monitor {
+                    // At most the chunk count.
+                    monitor
+                        .enter(
+                            usize::try_from(done).unwrap_or(usize::MAX),
+                            usize::try_from(chunks).unwrap_or(usize::MAX),
+                        )
+                        .map_err(|_| ModelError::Cancelled)?;
+                }
+                done += 1;
+                for (k, p) in chunk.points.iter().enumerate() {
+                    if crop.keeps(transform.apply_point(*p)) {
+                        writer
+                            .push(*p, chunk.colors.get(k).copied())
+                            .map_err(|e| invalid(format!("the points cannot be kept: {e}")))?;
+                        kept += 1;
+                    }
+                }
+                Ok(true)
+            })
+            .map_err(|e| {
+                e.into_stop(|io| invalid(format!("{name}: the points cannot be read: {io}")))
+            })?;
+        if kept == 0 {
+            return Err(invalid(format!("{name}: the crop leaves no point")));
+        }
+        let data = writer.finish().map_err(|e| {
+            invalid(format!(
+                "the points cannot be kept: the folder {} cannot be written: {e}",
+                dir.display()
+            ))
+        })?;
+        let mut cloud = PointCloud::from_stored(new_name, &source.file_name, &data, 0);
+        cloud.occurrence = source.occurrence.clone();
+        cloud.placement = source.placement;
+        if let Err(why) = cloud.check() {
+            point_cloud_store::discard(&data);
+            return Err(invalid(why));
+        }
+        let from = source.count();
+        Ok((
+            cloud,
+            CloudFiltered {
+                name: new_name.to_owned(),
+                count: kept,
+                from,
+                cropped: from - kept.min(from),
+                statistical: 0,
+                radius: 0,
+                smoothed: 0,
+                largest_move: 0.0,
+                sampled: 0,
+            },
+        ))
     }
 
     /// Builds a closed mesh of a cloud as a new mesh body in its component
@@ -693,14 +864,18 @@ impl<K: Kernel> Document<K> {
     ) -> Result<CloudReconstructed, ModelError> {
         reconstruct::check_options(options).map_err(invalid)?;
         let i = self.cloud_at(name)?;
-        let cloud = &self.state.point_clouds[i];
-        // In the component's coordinates: the placement on the points.
-        let placement = cloud.placement;
-        let points: Vec<Vec3> = thinned(cloud.points.len(), MAX_RECONSTRUCT_POINTS)
-            .into_iter()
-            .map(|k| placement.apply_point(cloud.local_point(k)))
-            .collect();
-        let component = self.cloud_component(cloud);
+        let (points, component) = {
+            // A full import's display sample (mitcad#3363).
+            let working = self.state.point_clouds[i].working().map_err(invalid)?;
+            let cloud: &PointCloud = &working;
+            // In the component's coordinates: the placement on the points.
+            let placement = cloud.placement;
+            let points: Vec<Vec3> = thinned(cloud.points.len(), MAX_RECONSTRUCT_POINTS)
+                .into_iter()
+                .map(|k| placement.apply_point(cloud.local_point(k)))
+                .collect();
+            (points, self.cloud_component(cloud))
+        };
         let monitor = self.monitor();
         let mut progress =
             |i: usize, n: usize| monitor.is_none_or(|monitor| monitor.enter(i, n).is_ok());

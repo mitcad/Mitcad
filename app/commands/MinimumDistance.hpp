@@ -54,15 +54,23 @@ using LengthText = std::function<QString(double millimetres)>;
 // The panel's result area: the distance, where it is measured from and to
 // (each body by its name), whether the selections touch, and with a
 // clearance whether they come closer than it, after a swatch of the line's
-// color (`colors`: the distance's, the clearance's).
-QString minimumDistanceText(const QJsonObject& answer, const LengthText& length, const std::array<QColor, 2>& colors);
+// color (`colors`: the distance's, the clearance's). The closest points'
+// coordinates are in the design's length unit `unit` (mitcad#3391,
+// coordinateInUnit: "(0.1969, 0.1969, 0.3937)" in an inch design); an empty
+// unit is mm.
+QString minimumDistanceText(const QJsonObject& answer, const LengthText& length, const std::array<QColor, 2>& colors,
+                            const QString& unit = QString());
 // The log's words (UI tests): "5.000 mm from Body1 (5, 5, 10) to Body2
 // (5, 5, 15)", with " (touching)" after the distance when they touch, and
-// with a clearance "; clearance 6 mm: closer" or "...: clear".
+// with a clearance "; clearance 6 mm: closer" or "...: clear". Always in
+// mm, whatever the design's unit.
 QString minimumDistanceLog(const QJsonObject& answer);
 // What an inspection carries for the view (Inspection::printOverlay): the
 // closest points, the distance, the clearance and whether the selections
-// come closer than it, and the legend's title.
-QJsonObject minimumDistanceOverlayJson(const QJsonObject& answer, const QString& title);
+// come closer than it, and the legend's title. With a design's length unit
+// other than mm, its "unit" (mitcad#3391): the view's label and legend
+// show the distance and the clearance in it (printOverlayOf).
+QJsonObject minimumDistanceOverlayJson(const QJsonObject& answer, const QString& title,
+                                       const QString& unit = QString());
 
 } // namespace mitcad

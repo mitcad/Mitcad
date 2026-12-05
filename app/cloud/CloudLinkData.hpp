@@ -111,5 +111,9 @@ QString cloudOffLessonText();
 QString confirmLessonQuestion(const QString& title);
 QString confirmLessonDetail(const QString& author, const QString& service, const QString& course);
 QString confirmLessonWhat(const QString& course);
+// Whether a lesson's link asks its question (mitcad#2679): when the policy
+// asks, and always for a course the user has not trusted yet, whose
+// question carries the warning (Don't ask again never skips that).
+bool lessonQuestionShown(bool ask, bool courseTrusted);
 
 } // namespace mitcad::links

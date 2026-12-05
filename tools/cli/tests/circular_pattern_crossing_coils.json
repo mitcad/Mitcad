@@ -8,13 +8,13 @@
   {"cmd": "add_feature", "def": {"type": "coil", "at": {"face": "xy", "offset1": 0, "offset2": 0, "offset": 0},
     "diameter": 22, "helix": {"type": "revolutions_and_height", "revolutions": 0.5, "height": 20},
     "section": "triangular_external", "section_size": 1, "operation": "cut", "participants": ["F2.b0"]}},
-  {"expect": {"feature": "Coil1", "status": "ok"}},
+  {"expect": {"feature": "Coil1", "status": "ok", "body": "F2.b0", "volume": 7588.2316, "tolerance": 1e-5}},
   {"cmd": "add_feature", "def": {"type": "coil", "at": {"face": "xy", "offset1": 0, "offset2": 0, "offset": -1},
     "diameter": 22, "helix": {"type": "revolutions_and_height", "revolutions": 0.5, "height": 22}, "clockwise": true,
     "section": "triangular_external", "section_size": 1, "operation": "cut", "participants": ["F2.b0"]}},
-  {"expect": {"feature": "Coil2", "status": "ok"}},
+  {"expect": {"feature": "Coil2", "status": "ok", "body": "F2.b0", "volume": 7574.9716, "tolerance": 1e-5}},
 
-  {"comment": "The reference: Coil1's cutter at the seven other elements (45 degrees apart), then Coil2's, each a coil cut of its own (F5 to F11, F12 to F18)."},
+  {"comment": "The reference: Coil1's cutter at the seven other elements (45 degrees apart), then Coil2's, each a coil cut of its own (F5 to F11, F12 to F18). The volumes are the exact geometry's, within 1e-5 (0.074 mm^3, a quarter of what one crossing removes): at radius r each groove is a parallelogram on the unrolled cylinder (half-width (11.5 - r) / sqrt(3) along the axis), and the area the grooves cover within 0 <= z <= 20 is the sum of their clipped areas less those of the 56 crossings (the grooves of one family never overlap), exact polygon areas; the volume removed is the integral of r times that area from 10.5 to 11 (composite Gauss-Legendre, settled to 1e-6 mm^3): 14.4226 by Coil1, 13.2600 by Coil2, 0.3111 by each crossing, 204.0365 by all sixteen. Each groove's flat side lies on the cylinder r = 10.5, so every crossing is two coil faces on one cylinder (mitcad#2849: built as two approximations of it, rounding decided the crossings, and on arm64 the cuts kept 7.6 to 9.3 mm^3 of groove material). On x86-64 the cut of Coil1's cutter at 270 degrees (F10), whose groove crosses the rod side's seam halfway along (the side has no seam edge after the first groove), lost the section there and removed nothing, until the booleans tried such a cut again on the side turned (seams_turned_from)."},
   {"cmd": "add_feature", "def": {"type": "coil", "at": {"face": "xy", "offset1": 0, "offset2": 0, "offset": 0, "angle": 0.7853981633974483},
     "diameter": 22, "helix": {"type": "revolutions_and_height", "revolutions": 0.5, "height": 20},
     "section": "triangular_external", "section_size": 1, "operation": "cut", "participants": ["F2.b0"]}},
@@ -57,7 +57,7 @@
   {"cmd": "add_feature", "def": {"type": "coil", "at": {"face": "xy", "offset1": 0, "offset2": 0, "offset": -1, "angle": 5.497787143782138},
     "diameter": 22, "helix": {"type": "revolutions_and_height", "revolutions": 0.5, "height": 22}, "clockwise": true,
     "section": "triangular_external", "section_size": 1, "operation": "cut", "participants": ["F2.b0"]}},
-  {"expect": {"feature": "Coil16", "status": "ok", "body": "F2.b0", "keep": "individual"}},
+  {"expect": {"feature": "Coil16", "status": "ok", "body": "F2.b0", "volume": 7398.6177, "tolerance": 1e-5, "keep": "individual"}},
 
   {"comment": "The reference cuts suppressed, the last one first (each suppression then keeps the results before it; the first one first made every later cut again, 91 coil cuts): the rod with the two original grooves."},
   {"cmd": "suppress_feature", "uid": "F18"},
@@ -81,7 +81,7 @@
   {"cmd": "add_feature", "def": {"type": "circular_pattern", "objects": {"type": "features", "features": ["F3", "F4"]},
     "axis": {"type": "origin", "axis": "z"}, "quantity": 8, "angle": 6.283185307179586, "compute": "adjust"}},
   {"expect": {"feature": "CircularPattern1", "status": "ok", "bodies": 1}},
-  {"expect": {"body": "F2.b0", "volume_kept": "individual", "tolerance": 1e-5}},
+  {"expect": {"body": "F2.b0", "volume": 7398.6177, "volume_kept": "individual", "tolerance": 1e-5}},
 
   {"comment": "Identical: the stored cutters moved to the elements; it failed with the union's material-loss guard."},
   {"preview": {"cmd": "edit_feature", "uid": "F19", "def": {"type": "circular_pattern", "objects": {"type": "features", "features": ["F3", "F4"]},
@@ -89,7 +89,7 @@
   {"cmd": "edit_feature", "uid": "F19", "def": {"type": "circular_pattern", "objects": {"type": "features", "features": ["F3", "F4"]},
     "axis": {"type": "origin", "axis": "z"}, "quantity": 8, "angle": 6.283185307179586, "compute": "identical"}},
   {"expect": {"feature": "CircularPattern1", "status": "ok", "bodies": 1}},
-  {"expect": {"body": "F2.b0", "volume_kept": "individual", "tolerance": 1e-5}},
+  {"expect": {"body": "F2.b0", "volume": 7398.6177, "volume_kept": "individual", "tolerance": 1e-5}},
 
   {"comment": "Optimized: as Identical (no fillet or chamfer among the features)."},
   {"preview": {"cmd": "edit_feature", "uid": "F19", "def": {"type": "circular_pattern", "objects": {"type": "features", "features": ["F3", "F4"]},
@@ -97,5 +97,5 @@
   {"cmd": "edit_feature", "uid": "F19", "def": {"type": "circular_pattern", "objects": {"type": "features", "features": ["F3", "F4"]},
     "axis": {"type": "origin", "axis": "z"}, "quantity": 8, "angle": 6.283185307179586, "compute": "optimized"}},
   {"expect": {"feature": "CircularPattern1", "status": "ok", "bodies": 1}},
-  {"expect": {"body": "F2.b0", "volume_kept": "individual", "tolerance": 1e-5}}
+  {"expect": {"body": "F2.b0", "volume": 7398.6177, "volume_kept": "individual", "tolerance": 1e-5}}
 ]

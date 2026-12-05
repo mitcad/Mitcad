@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QStringList>
 
+#include "../framework/LengthUnits.hpp"
 #include "../framework/UserText.hpp"
 
 namespace mitcad {
@@ -58,15 +59,19 @@ QString pullText(const QJsonObject& answer) {
 }
 
 // The classes' lines of one body or of the total.
-void describe(const QJsonObject& entry, double angle, const std::array<QColor, 3>& colors, QStringList& lines) {
+void describe(const QJsonObject& entry, double angle, const std::array<QColor, 3>& colors, const QString& unit,
+              QStringList& lines) {
   const QString words[3] = {
       QObject::tr("Draft %1° or more along the pull").arg(plain(angle)),
       QObject::tr("Needs more draft, under %1°").arg(plain(angle)),
       QObject::tr("Draft %1° or more against the pull").arg(plain(angle)),
   };
   for (int c = 0; c < 3; ++c) {
-    lines << QStringLiteral("<span style='color:%1'>&#9632;</span> %2: %3 mm² (%4 %)")
-                 .arg(colors[static_cast<std::size_t>(c)].name(), words[c], fixed(areaOf(entry, c), 1),
+    // The area in the design's length unit (mitcad#3449).
+    const double area = areaOf(entry, c);
+    lines << QStringLiteral("<span style='color:%1'>&#9632;</span> %2: %3 (%4 %)")
+                 .arg(colors[static_cast<std::size_t>(c)].name(), words[c],
+                      readoutArea(area, unit, QStringLiteral("%1 mm²").arg(fixed(area, 1))),
                       fixed(percentOf(entry, c), 1));
   }
 }
@@ -132,7 +137,8 @@ QString runDraftAnalysis(const QJsonObject& def, const PrintQuery& query, QJsonO
   return error.isString() ? userText(error.toString()) : QString();
 }
 
-QString draftAnalysisText(const QJsonObject& answer, const BodyNames& name, const std::array<QColor, 3>& colors) {
+QString draftAnalysisText(const QJsonObject& answer, const BodyNames& name, const std::array<QColor, 3>& colors,
+                          const QString& unit) {
   const double angle = answer.value(QStringLiteral("angle")).toDouble(kDefaultDraftAngle);
   QStringList parts{QObject::tr("Pulled along %1; a face needs %2° of draft or more.")
                         .arg(pullText(answer), plain(angle))};
@@ -140,12 +146,12 @@ QString draftAnalysisText(const QJsonObject& answer, const BodyNames& name, cons
   for (const QJsonValue& value : bodies) {
     const QJsonObject body = value.toObject();
     QStringList lines{QStringLiteral("<b>%1</b>").arg(nameOf(body, name).toHtmlEscaped())};
-    describe(body, angle, colors, lines);
+    describe(body, angle, colors, unit, lines);
     parts << lines.join(QStringLiteral("<br>"));
   }
   if (bodies.size() > 1) {
     QStringList lines{QStringLiteral("<b>%1</b>").arg(QObject::tr("Total"))};
-    describe(answer, angle, colors, lines);
+    describe(answer, angle, colors, unit, lines);
     parts << lines.join(QStringLiteral("<br>"));
   }
   parts << QObject::tr("<i>Faces hidden behind other parts of a body (undercuts) are not looked for.</i>");

@@ -1252,26 +1252,50 @@ pub(crate) fn planar_constraint(
         K::Equal { a, b } => vec![S::Equal(c(*a)?, c(*b)?)],
         K::Concentric { a, b } => vec![S::Concentric(c(*a)?, c(*b)?)],
         K::Midpoint { point, curve } => vec![S::Midpoint(p(*point)?, c(*curve)?)],
-        K::Symmetric { a, b, axis, radii } => vec![match (a, b) {
-            // Points or curves' midpoints (mitcad#3356).
-            (a, b) if a.is_position() && b.is_position() => S::SymmetricPoints {
-                a: position_id(ids, *a)?,
-                b: position_id(ids, *b)?,
-                axis: c(*axis)?,
-            },
-            (Ref::Curve(a), Ref::Curve(b)) if *radii => S::SymmetricEntities {
-                a: c(*a)?,
-                b: c(*b)?,
-                axis: c(*axis)?,
-            },
-            // The positions only (mitcad#865).
-            (Ref::Curve(a), Ref::Curve(b)) => S::SymmetricCentres {
-                a: c(*a)?,
-                b: c(*b)?,
-                axis: c(*axis)?,
-            },
-            _ => return Err("symmetric entities must be two points or two curves".to_owned()),
-        }],
+        // About a centre point (mitcad#3394): half a turn apart.
+        K::Symmetric { a, b, axis, radii } if axis.is_position() => {
+            let center = position_id(ids, *axis)?;
+            vec![match (a, b) {
+                (a, b) if a.is_position() && b.is_position() => S::Rotated {
+                    center,
+                    a: position_id(ids, *a)?,
+                    b: position_id(ids, *b)?,
+                    angle: std::f64::consts::PI,
+                },
+                (Ref::Curve(a), Ref::Curve(b)) => S::SymmetricAbout {
+                    a: c(*a)?,
+                    b: c(*b)?,
+                    center,
+                    radii: *radii,
+                },
+                _ => return Err("symmetric entities must be two points or two curves".to_owned()),
+            }]
+        }
+        K::Symmetric { a, b, axis, radii } => {
+            let Ref::Curve(axis) = axis else {
+                unreachable!("a position is handled above");
+            };
+            vec![match (a, b) {
+                // Points or curves' midpoints (mitcad#3356).
+                (a, b) if a.is_position() && b.is_position() => S::SymmetricPoints {
+                    a: position_id(ids, *a)?,
+                    b: position_id(ids, *b)?,
+                    axis: c(*axis)?,
+                },
+                (Ref::Curve(a), Ref::Curve(b)) if *radii => S::SymmetricEntities {
+                    a: c(*a)?,
+                    b: c(*b)?,
+                    axis: c(*axis)?,
+                },
+                // The positions only (mitcad#865).
+                (Ref::Curve(a), Ref::Curve(b)) => S::SymmetricCentres {
+                    a: c(*a)?,
+                    b: c(*b)?,
+                    axis: c(*axis)?,
+                },
+                _ => return Err("symmetric entities must be two points or two curves".to_owned()),
+            }]
+        }
         K::EqualSpacing {
             anchors,
             mode,

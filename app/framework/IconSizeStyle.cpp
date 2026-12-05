@@ -298,6 +298,15 @@ int IconSizeStyle::styleHint(StyleHint hint, const QStyleOption* option, const Q
     return 0;
   }
 #endif
+  // An open submenu stays open while the pointer is off every menu
+  // (mitcad#2998, GitHub #997): the submenu's leaving the menus does not
+  // start the menu's timer that closes it (the styles of Windows and Linux
+  // start it; the timer ran out after the menu delay and closed File
+  // under the ☰ menu). Another entry, a command, a key or a click outside
+  // still closes it. The menus read it as they are made.
+  if (hint == SH_Menu_SubMenuDontStartSloppyOnLeave) {
+    return 1;
+  }
   return QProxyStyle::styleHint(hint, option, widget, returnData);
 }
 

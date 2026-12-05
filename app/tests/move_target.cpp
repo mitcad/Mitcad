@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Owner and frame resolution for Move/Copy of placed components
 // (mitcad#2302, mitcad#2724), a parent in another branch than the active
-// component (mitcad#3196), including picks with different owners.
+// component (mitcad#3196), including picks with different owners; an
+// imported plate placed against another component's body (mitcad#3409).
 #include "UnitTests.hpp"
 #include "commands/MoveTarget.hpp"
 
@@ -208,8 +209,58 @@ void otherBranchTargetTests() {
   target = moveTargetOf({QStringLiteral("O5/O9")}, cradle, occurrences);
   CHECK(target.component == cradle && target.parentPath.isEmpty());
   // A point picked on Cradle for the move in Holder: written with its path.
-  CHECK(pickedOccurrenceToWrite(QStringLiteral("O1/O2"), QStringLiteral("C3"), occurrences) ==
+  CHECK(pickedOccurrenceToWrite(QStringLiteral("O1/O2"), QStringLiteral("C3"), QString(), occurrences) ==
         QStringLiteral("O1/O2"));
+}
+
+// The reported case of mitcad#3409 (GitHub #1144), as
+// tools/ui-scripts/move-imported-p2p.mitcad-ui builds it: the root places
+// Stand (C1) twice, O1 and O2; Base (C2, O3) places Cradle (C3, O4); Bay
+// (C4, O5) places the imported plate (C5, O6). With `copy`, the plate is
+// also placed in the root (O7).
+QJsonArray importedPlateTree(bool copy) {
+  QJsonArray tree{node("O1", "C1", 60), node("O2", "C1", 0), node("O3", "C2", 60, QJsonArray{node("O4", "C3", 0)}),
+                  node("O5", "C4", 0, QJsonArray{node("O6", "C5", 0)})};
+  if (copy) {
+    tree.append(node("O7", "C5", 200));
+  }
+  return tree;
+}
+
+void importedPlateTests() {
+  const QJsonArray occurrences = importedPlateTree(false);
+  const QString plate = QStringLiteral("O5/O6");
+  // Components, Bay active: the plate's Browser row moves it in Bay, drawn
+  // at Bay's occurrence; both points keep their occurrences (the plate's
+  // vertex, the vertex of the second Stand), Bay is placed once.
+  MoveTarget target = moveTargetOf({plate}, QStringLiteral("C4"), occurrences);
+  CHECK(target.component == QStringLiteral("C4"));
+  CHECK(target.parentPath == QStringLiteral("O5"));
+  CHECK(!target.mixed);
+  CHECK(frameOccurrenceOf({plate}, target.component, occurrences) == QStringLiteral("O5"));
+  CHECK(pickedOccurrenceToWrite(plate, target.component, QString(), occurrences) == plate);
+  CHECK(pickedOccurrenceToWrite(QStringLiteral("O2"), target.component, QString(), occurrences) ==
+        QStringLiteral("O2"));
+  CHECK(parentOccurrenceToWrite({plate}, target.component, occurrences).isEmpty());
+  // Cradle, in another branch, active: the same move, in Bay.
+  target = moveTargetOf({plate}, QStringLiteral("C3"), occurrences);
+  CHECK(target.component == QStringLiteral("C4"));
+  CHECK(target.parentPath == QStringLiteral("O5"));
+  CHECK(!target.mixed);
+  CHECK(pickedOccurrenceToWrite(plate, target.component, QString(), occurrences) == plate);
+  // Bodies with the plate active: its vertex is its own geometry where the
+  // move is drawn, the target another component's.
+  const QString frame = frameOccurrenceOf({}, QStringLiteral("C5"), occurrences);
+  CHECK(frame == plate);
+  CHECK(!pickedOccurrenceToWrite(plate, QStringLiteral("C5"), frame, occurrences));
+  CHECK(pickedOccurrenceToWrite(QStringLiteral("O1"), QStringLiteral("C5"), frame, occurrences) ==
+        QStringLiteral("O1"));
+  // The plate placed twice: the vertex picked on the copy in the root keeps
+  // that copy, the first one (the frame) still goes without a path.
+  const QJsonArray twice = importedPlateTree(true);
+  CHECK(frameOccurrenceOf({}, QStringLiteral("C5"), twice) == plate);
+  CHECK(pickedOccurrenceToWrite(QStringLiteral("O7"), QStringLiteral("C5"), plate, twice) == QStringLiteral("O7"));
+  CHECK(!pickedOccurrenceToWrite(plate, QStringLiteral("C5"), plate, twice));
 }
 
 void frameTests() {
@@ -240,18 +291,33 @@ void writtenPathTests() {
   // A root-level pick (an empty path) of a move in Common, a component
   // placed deeper than the active root: written with the root path "", so
   // that the model reads it in the design's coordinates.
-  const std::optional<QString> root = pickedOccurrenceToWrite(QString(), QStringLiteral("C3"), occurrences);
+  const std::optional<QString> root = pickedOccurrenceToWrite(QString(), QStringLiteral("C3"), QString(), occurrences);
   CHECK(root.has_value() && root->isEmpty());
+  const std::optional<QString> rootOfBodies =
+      pickedOccurrenceToWrite(QString(), QStringLiteral("C3"), QStringLiteral("O1/O2/O3"), occurrences);
+  CHECK(rootOfBodies.has_value() && rootOfBodies->isEmpty());
   // In the root, root-level geometry is the move's own: no path.
-  CHECK(!pickedOccurrenceToWrite(QString(), QStringLiteral("C0"), occurrences));
-  CHECK(!pickedOccurrenceToWrite(QString(), QString(), occurrences));
-  // Common's own geometry at either of its occurrences: no path.
-  CHECK(!pickedOccurrenceToWrite(QStringLiteral("O1/O2/O5"), QStringLiteral("C3"), occurrences));
-  CHECK(!pickedOccurrenceToWrite(QStringLiteral("O1/O2/O3"), QStringLiteral("C3"), occurrences));
+  CHECK(!pickedOccurrenceToWrite(QString(), QStringLiteral("C0"), QString(), occurrences));
+  CHECK(!pickedOccurrenceToWrite(QString(), QString(), QString(), occurrences));
+  // A move of components in Common: Common's own geometry at either of its
+  // occurrences goes without a path (the moved parts' parent is the frame).
+  CHECK(!pickedOccurrenceToWrite(QStringLiteral("O1/O2/O5"), QStringLiteral("C3"), QString(), occurrences));
+  CHECK(!pickedOccurrenceToWrite(QStringLiteral("O1/O2/O3"), QStringLiteral("C3"), QString(), occurrences));
+  // Bodies of Common, drawn at its first occurrence (mitcad#3409): its own
+  // geometry there without a path, at the second Common with that path, so
+  // that the other points are taken through the copy the pick was shown in.
+  const QString frame = frameOccurrenceOf({}, QStringLiteral("C3"), occurrences);
+  CHECK(frame == QStringLiteral("O1/O2/O3"));
+  CHECK(!pickedOccurrenceToWrite(QStringLiteral("O1/O2/O3"), QStringLiteral("C3"), frame, occurrences));
+  CHECK(pickedOccurrenceToWrite(QStringLiteral("O1/O2/O5"), QStringLiteral("C3"), frame, occurrences) ==
+        QStringLiteral("O1/O2/O5"));
   // Another component's geometry: its path.
-  CHECK(pickedOccurrenceToWrite(QStringLiteral("O7/O8"), QStringLiteral("C3"), occurrences) ==
+  CHECK(pickedOccurrenceToWrite(QStringLiteral("O7/O8"), QStringLiteral("C3"), QString(), occurrences) ==
         QStringLiteral("O7/O8"));
-  CHECK(pickedOccurrenceToWrite(QStringLiteral("O7"), QStringLiteral("C0"), occurrences) == QStringLiteral("O7"));
+  CHECK(pickedOccurrenceToWrite(QStringLiteral("O7/O8"), QStringLiteral("C3"), frame, occurrences) ==
+        QStringLiteral("O7/O8"));
+  CHECK(pickedOccurrenceToWrite(QStringLiteral("O7"), QStringLiteral("C0"), QString(), occurrences) ==
+        QStringLiteral("O7"));
 
   // Logo picked through the second Common, used twice: the move records
   // that Common.
@@ -281,6 +347,7 @@ int moveTargetTests() {
   targetTests();
   ancestorTargetTests();
   otherBranchTargetTests();
+  importedPlateTests();
   frameTests();
   writtenPathTests();
   return failures;

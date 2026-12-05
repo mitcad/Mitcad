@@ -63,3 +63,9 @@ mod sketch_midpoint_picks_3356_tests;
 mod sketch_ellipse_arc_tangent_3235_tests;
 // An arc's sweep as a dimension, also 180 degrees and more (mitcad#3389).
 mod sketch_arc_angle_3389_tests;
+// Symmetry about a centre point: two points or curves a half turn apart
+// (mitcad#3394, GitHub mitcad/Mitcad#1137).
+mod sketch_symmetry_center_3394_tests;
+// Symmetry about a centre point in a sketch converted to a 3D sketch
+// (mitcad#3455).
+mod sketch_symmetry_center_3d_3455_tests;

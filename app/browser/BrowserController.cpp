@@ -14,8 +14,12 @@
 
 #include <QColor>
 #include <QColorDialog>
+#include <QComboBox>
+#include <QDialog>
+#include <QDialogButtonBox>
 #include <QElapsedTimer>
 #include <QEvent>
+#include <QFormLayout>
 #include <QHash>
 #include <QInputDialog>
 #include <QJsonArray>
@@ -35,6 +39,7 @@
 #include "BrowserOrder.hpp"
 #include "BrowserPreferences.hpp"
 #include "../view/ComponentColorsPreference.hpp"
+#include "../view/OriginPlaneNames.hpp"
 #include "BrowserVariants.hpp"
 #include "ComponentOrigin.hpp"
 #include "ConvertToFeatures.hpp"
@@ -61,6 +66,7 @@
 #include "FavoriteParametersCard.hpp"
 #include "ConfigurationsDialog.hpp"
 #include "DesignPropertiesDialog.hpp"
+#include "UnitsDialog.hpp"
 #include "FeatureStatus.hpp"
 #include "FindDialog.hpp"
 #include "ParametersDialog.hpp"
@@ -220,6 +226,31 @@ TransparentTargets transparentTargets(const Selection& items) {
   return targets;
 }
 
+// The targets of the view's Selectable (mitcad#3292): each body of the
+// faces, edges, vertices and bodies in the occurrence that places it there
+// (as a body row's Selectable, mitcad#3244), and the occurrences (paths) of
+// the components other than the root, each once.
+struct SelectableTargets {
+  QVector<QPair<QString, QString>> bodies; // body uid, occurrence path
+  QStringList occurrences;
+  bool isEmpty() const { return bodies.isEmpty() && occurrences.isEmpty(); }
+};
+SelectableTargets selectableTargets(const Selection& items) {
+  SelectableTargets targets;
+  for (const SelectionItem& item : items) {
+    const bool onBody = item.kind == SelectKind::Face || item.kind == SelectKind::Edge ||
+                        item.kind == SelectKind::Vertex || item.kind == SelectKind::Body;
+    const QPair<QString, QString> body{item.owner, item.occurrence};
+    if (onBody && !item.owner.isEmpty() && !targets.bodies.contains(body)) {
+      targets.bodies << body;
+    } else if (item.kind == SelectKind::Component && !item.occurrence.isEmpty() &&
+               !targets.occurrences.contains(item.occurrence)) {
+      targets.occurrences << item.occurrence;
+    }
+  }
+  return targets;
+}
+
 const QStringList kLengthUnits = {QStringLiteral("mm"), QStringLiteral("cm"), QStringLiteral("m"),
                                   QStringLiteral("in"), QStringLiteral("ft")};
 
@@ -334,6 +365,13 @@ BrowserController::BrowserController(DocumentHost& host, QWidget* window)
   connect(&ComponentColorsNotifier::instance(), &ComponentColorsNotifier::changed, this, [this] {
     m_browser->refreshComponentColors();
     m_timeline->refreshComponentColors();
+  });
+  // The origin planes' names (mitcad#3284, Preferences › Display › Origin
+  // planes): every window's Origin rows named anew at once.
+  connect(&OriginPlaneNamesNotifier::instance(), &OriginPlaneNamesNotifier::changed, this, [this] {
+    if (m_shown) {
+      m_browser->rebuild(m_snapshot, m_originShown);
+    }
   });
   m_failures = new QToolButton(window);
   m_failures->setObjectName(QStringLiteral("failuresBadge"));
@@ -1404,6 +1442,27 @@ Selection BrowserController::isolationTargets(const Selection& items) const {
     }
   }
   return targets;
+}
+
+SelectionItem BrowserController::componentIsolationTarget(const Selection& items) const {
+  SelectionItem target;
+  for (const SelectionItem& item : items) {
+    const bool onBody = item.kind == SelectKind::Face || item.kind == SelectKind::Edge ||
+                        item.kind == SelectKind::Vertex || item.kind == SelectKind::Body;
+    // The root's geometry has no occurrence; one of another occurrence
+    // makes the pick ambiguous.
+    if (!onBody || item.owner.isEmpty() || item.occurrence.isEmpty() ||
+        (target.isValid() && target.occurrence != item.occurrence)) {
+      return SelectionItem();
+    }
+    if (!target.isValid()) {
+      target.kind = SelectKind::Component;
+      target.occurrence = item.occurrence;
+      // The component the occurrence places: the body's own.
+      target.owner = m_snapshot.bodies.value(item.owner).component;
+    }
+  }
+  return target;
 }
 
 bool BrowserController::isolateItems(const Selection& items) {
@@ -3009,15 +3068,72 @@ void BrowserController::changeUnits() {
   if (!canChange()) {
     return;
   }
-  bool ok = false;
+  // The design's length unit, which typed bare numbers are read in, its
+  // Sketch length decimal places for each unit (mitcad#3401), and apart
+  // from them how lengths are shown (mitcad#3252): decimals, or fractional
+  // inches in sketch dimensions and Measure.
+  const QStringList displays{lengthDisplayName(LengthDisplay::Decimal),
+                             lengthDisplayName(LengthDisplay::FractionalInches),
+                             lengthDisplayName(LengthDisplay::FeetInches)};
+  // Each unit's places and the display as the model has them now, not as
+  // the Browser's snapshot last took them (mitcad#3401).
+  QString before = m_snapshot.lengthUnit;
+  QString display = lengthDisplayName(m_snapshot.lengthDisplay);
+  QHash<QString, int> saved = m_snapshot.sketchLengthDecimalsByUnit;
+  try {
+    const QJsonObject units = m_host.model()
+                                  .queryObject({{QStringLiteral("query"), QStringLiteral("document")}})
+                                  .value(QStringLiteral("units"))
+                                  .toObject();
+    before = units.value(QStringLiteral("length")).toString(before);
+    display = lengthDisplayName(lengthDisplayFromName(units.value(QStringLiteral("length_display")).toString(display)));
+    const QJsonObject byUnit = units.value(QStringLiteral("sketch_length_decimals_by_unit")).toObject();
+    for (auto it = byUnit.begin(); it != byUnit.end(); ++it) {
+      saved.insert(it.key(), it.value().toInt(UnitsDialog::kDefaultDecimals));
+    }
+  } catch (const std::exception&) {
+    // The model busy: the snapshot's, which the window read last.
+  }
   qDebug().noquote() << QStringLiteral("Units dialog opened: %1 (%2)")
-                            .arg(m_snapshot.lengthUnit, kLengthUnits.join(QStringLiteral(" | ")));
-  const QString unit = dialogItem(m_window, tr("Units"), tr("Design length unit:"), kLengthUnits,
-                                             std::max(0, static_cast<int>(kLengthUnits.indexOf(m_snapshot.lengthUnit))),
-                                             &ok);
-  if (ok && unit != m_snapshot.lengthUnit &&
-      m_host.runModelCommand(cmd("set_units", {{QStringLiteral("length"), unit}}))) {
-    qDebug().noquote() << QStringLiteral("Units: %1").arg(unit);
+                            .arg(before, kLengthUnits.join(QStringLiteral(" | ")));
+  qDebug().noquote() << QStringLiteral("Units dialog display: %1 (%2)")
+                            .arg(display, displays.join(QStringLiteral(" | ")));
+  // Nothing changes before OK; then one set_units for the unit and the
+  // places, one undo step, and set_length_display for another display.
+  UnitsDialog dialog(m_window, kLengthUnits, before, saved, display);
+  prepareModal(&dialog);
+  if (execDialog(&dialog) != QDialog::Accepted) {
+    return;
+  }
+  const QString unit = dialog.unit();
+  const QHash<QString, int> changed = dialog.changedDecimals();
+  const QString chosen = dialog.display();
+  if (unit != before || !changed.isEmpty()) {
+    QJsonObject command = cmd("set_units", {{QStringLiteral("length"), unit}});
+    QJsonObject places;
+    QStringList logged;
+    for (const QString& each : kLengthUnits) {
+      if (changed.contains(each)) {
+        places.insert(each, changed.value(each));
+        logged << QStringLiteral("%1 %2").arg(changed.value(each)).arg(each);
+      }
+    }
+    if (!places.isEmpty()) {
+      command.insert(QStringLiteral("sketch_length_decimals"), places);
+    }
+    if (!m_host.runModelCommand(command)) {
+      return;
+    }
+    if (unit != before) {
+      qDebug().noquote() << QStringLiteral("Units: %1").arg(unit);
+    }
+    if (!logged.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Units: sketch length decimal places %1").arg(logged.join(QStringLiteral(", ")));
+    }
+  }
+  if (chosen != display &&
+      m_host.runModelCommand(cmd("set_length_display", {{QStringLiteral("display"), chosen}}))) {
+    qDebug().noquote() << QStringLiteral("Units display: %1").arg(chosen);
   }
 }
 
@@ -3111,10 +3227,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
   // Transparent (mitcad#1093) on a body's or a component's row: for the
   // body and component rows selected with it (the row alone when it is not
   // selected), checked while all of them are transparent.
-  const auto transparentEntry = [&] {
-    if (!item.isValid()) {
-      return;
-    }
+  const auto rowTargets = [&] {
     Selection items;
     bool listed = false;
     for (const SelectionItem& shown : m_shownItems) {
@@ -3127,6 +3240,13 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     if (!listed) {
       items = {item};
     }
+    return items;
+  };
+  const auto transparentEntry = [&] {
+    if (!item.isValid()) {
+      return;
+    }
+    const Selection items = rowTargets();
     const bool all = allTransparent(items);
     menu.addCheckable(tr("Transparent"), all, [this, items, all] { setTransparent(items, !all); });
   };
@@ -3162,6 +3282,14 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
         m_browser->startRename(node);
       }
     });
+  };
+  // Selectable on a body's or a sketch's row (mitcad#3244, GitHub
+  // mitcad/Mitcad#830): checked while the view picks its geometry in the
+  // row's occurrence; off, the item stays shown and the view skips it. On a
+  // placed component's row (mitcad#3292) for its whole occurrence.
+  const auto selectableEntry = [&] {
+    const bool selectable = !node.unselectable;
+    menu.addCheckable(tr("Selectable"), selectable, [this, node, selectable] { setSelectable(node, !selectable); });
   };
   const auto timelineEntry = [&](const QString& feature) {
     menu.add(QStringLiteral("timeline"), tr("Find in Timeline"), [this, feature] { findInTimeline(feature); });
@@ -3408,6 +3536,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       if (bodiesOf(node.uid) > 1 || (placed != nullptr && !placed->children.isEmpty())) {
         seeThroughEntry(SeeThroughGroup::inOccurrence(node.occurrence));
       }
+      selectableEntry();
       // Flexible (mitcad#1793): an occurrence of a component with joints
       // of its own moves them in its parent, for it alone; one of a
       // component with components in it, joints of its own or not, lets
@@ -3490,12 +3619,12 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     }
     // Last, so that the entries above keep their places (mitcad#220).
     menu.separator();
-    menu.add(QStringLiteral("component"), tr("Design Policy…"), [this, node] { openPolicy(node.uid); });
+    menu.add(QStringLiteral("design-policy"), tr("Design Policy…"), [this, node] { openPolicy(node.uid); });
     // The default material of its bodies (mitcad#640, mitcad#655), picked
     // in Material ▸ or in the window by More… (mitcad#1046).
     menu.addSubmenu(materialMenu(menu.widget(), {}, node.uid), tr("Material"));
     // The component's and the occurrence's properties (mitcad#496).
-    menu.add(QStringLiteral("parameters"), tr("Property Sets…"), [this, node] {
+    menu.add(QStringLiteral("property-sets"), tr("Property Sets…"), [this, node] {
       openPropertySets({QString(), node.occurrence, node.occurrence.isEmpty() ? node.uid : QString()});
     });
     // The options of a library part or a linked design (mitcad#810): its
@@ -3603,7 +3732,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     }
     // The whole design turned by quarter turns (mitcad#502).
     if (root) {
-      menu.add(QStringLiteral("orientation-cube"), tr("Reorient Design…"), [this] { openReorient(); });
+      menu.add(QStringLiteral("reorient-design"), tr("Reorient Design…"), [this] { openReorient(); });
       // A comment for an AI agent on the whole design (mitcad#2010), also
       // in an empty one.
       menu.add(QStringLiteral("comment"), tr("Add Comment…"), [this] {
@@ -3661,6 +3790,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       seeThroughEntry(SeeThroughGroup::siblingsOf(node.uid, node.occurrence));
     }
     isolate();
+    selectableEntry();
     menu.add(QStringLiteral("component"), tr("Create Components from Bodies"),
              [this, node] { componentsFromBodies(node); });
     // The copies among an imported base feature's bodies as occurrences of
@@ -3727,7 +3857,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     // mitcad#1059).
     menu.addSubmenu(materialMenu(menu.widget(), bodies, QString(), materialBound), tr("Material"), materialBound);
     // Its properties, its occurrence's and its component's (mitcad#496).
-    menu.add(QStringLiteral("parameters"), tr("Property Sets…"),
+    menu.add(QStringLiteral("property-sets"), tr("Property Sets…"),
              [this, node] { openPropertySets({node.uid, node.occurrence, QString()}); });
     // A sheet-metal body (mitcad#210): its rules and Flat Pattern.
     if (const QJsonObject sheet = m_snapshot.sheet(node.uid); !sheet.isEmpty()) {
@@ -3811,6 +3941,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
       const bool on = m_snapshot.sketchDimensionsShown(node.uid);
       menu.addCheckable(tr("Show Dimensions"), on, [this, node, on] { setSketchDimensionsShown(node.uid, !on); });
     }
+    selectableEntry();
     renameEntry();
     menu.add(QStringLiteral("delete"), tr("Delete"), [this, node] { deleteNode(node); });
     timelineEntry(node.uid);
@@ -4136,7 +4267,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
   // edited, and Measure, which keeps new ones; Hide or Show as its eye
   // (mitcad#2041).
   case BrowserNode::Type::Measurements:
-    menu.add(QStringLiteral("measure"), tr("Annotations…"), [this] { m_host.openAnnotations(); });
+    menu.add(QStringLiteral("annotations"), tr("Annotations…"), [this] { m_host.openAnnotations(); });
     menu.add(QStringLiteral("measure"), tr("Measure"), [this] {
       if (canChange()) {
         m_host.startCommand(QStringLiteral("inspect.measure"), {}, nullptr);
@@ -4199,6 +4330,17 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     menu.add(QStringLiteral("point-cloud-mesh"), tr("Reconstruct Mesh"), [this, node] {
       if (canChange()) {
         m_host.startPointCloudTool(QStringLiteral("insert.reconstruct_point_cloud"), node.uid);
+      }
+    });
+    // A survey's ground (mitcad#3363).
+    menu.add(QStringLiteral("point-cloud"), tr("Extract Contours"), [this, node] {
+      if (canChange()) {
+        m_host.startPointCloudTool(QStringLiteral("insert.extract_contours"), node.uid);
+      }
+    });
+    menu.add(QStringLiteral("point-cloud"), tr("Terrain Volume"), [this, node] {
+      if (canChange()) {
+        m_host.startPointCloudTool(QStringLiteral("inspect.terrain_volume"), node.uid);
       }
     });
     menu.separator();
@@ -4322,7 +4464,7 @@ void BrowserController::browserMenu(const BrowserNode& node, const QPoint& at) {
     break;
   }
   // A lathe setup's points profile (mitcad#2767): Edit opens Points
-  // Profile on it (Save as a new profile there copies it); its eye's Show
+  // Profile on it (Save as a New Profile there copies it); its eye's Show
   // or Hide; Delete takes it out of the setup with the other selected
   // rows, as the Delete key (mitcad#2817), refused in words while an
   // operation follows it.
@@ -5306,6 +5448,27 @@ void BrowserController::setSketchDimensionsShown(const QString& sketch, bool sho
                                  shown ? QStringLiteral("on") : QStringLiteral("off"));
 }
 
+void BrowserController::setSelectable(const BrowserNode& node, bool selectable) {
+  const bool body = node.type == BrowserNode::Type::Body;
+  // A placed component's row (mitcad#3292): its whole occurrence.
+  const bool occurrence = node.type == BrowserNode::Type::Component && !node.occurrence.isEmpty();
+  if (!body && !occurrence && node.type != BrowserNode::Type::Sketch) {
+    return;
+  }
+  QJsonObject fields{{QStringLiteral("occurrence"), node.occurrence}, {QStringLiteral("selectable"), selectable}};
+  if (!occurrence) {
+    fields.insert(body ? QStringLiteral("body") : QStringLiteral("sketch"), node.uid);
+  }
+  const QJsonObject command = cmd("set_selectable", fields);
+  if (!m_host.runVisibilityCommands(QJsonArray{command}, QString())) {
+    return;
+  }
+  // For the UI tests: "Selectable Root/Bodies/Body1: off".
+  qDebug().noquote() << QStringLiteral("Selectable %1: %2")
+                            .arg(node.path.isEmpty() ? node.name : node.path,
+                                 selectable ? QStringLiteral("on") : QStringLiteral("off"));
+}
+
 void BrowserController::findInBrowser(const SelectionItem& item) {
   if (m_browser->revealItem(item)) {
     qDebug().noquote() << QStringLiteral("Found %1 in the browser").arg(item.logDescription());
@@ -5700,6 +5863,59 @@ void BrowserController::setTransparent(const Selection& items, bool transparent)
   if (m_host.runVisibilityCommands(commands, commands.size() == 1 ? QString() : label)) {
     qDebug().noquote() << QStringLiteral("%1: %2")
                               .arg(transparent ? QStringLiteral("Transparent") : QStringLiteral("Opaque"),
+                                   names.join(QStringLiteral(", ")));
+  }
+}
+
+bool BrowserController::allSelectable(const Selection& items) const {
+  const SelectableTargets targets = selectableTargets(items);
+  if (targets.isEmpty()) {
+    return false;
+  }
+  for (const auto& [uid, path] : targets.bodies) {
+    if (DocumentSnapshot::unselectableHas(m_snapshot.unselectable, uid, path)) {
+      return false;
+    }
+  }
+  for (const QString& path : targets.occurrences) {
+    if (DocumentSnapshot::unselectableOccurrence(m_snapshot.unselectable, path)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void BrowserController::setSelectable(const Selection& items, bool selectable) {
+  const SelectableTargets targets = selectableTargets(items);
+  // Those already so are left out: one undo step for what changes. Each is
+  // the model's set_selectable of a body row or a component row.
+  QJsonArray commands;
+  QStringList names;
+  for (const auto& [uid, path] : targets.bodies) {
+    if (DocumentSnapshot::unselectableHas(m_snapshot.unselectable, uid, path) != selectable) {
+      continue;
+    }
+    commands.append(cmd("set_selectable", {{QStringLiteral("body"), uid},
+                                           {QStringLiteral("occurrence"), path},
+                                           {QStringLiteral("selectable"), selectable}}));
+    names << m_host.model().bodyName(uid);
+  }
+  for (const QString& path : targets.occurrences) {
+    if (DocumentSnapshot::unselectableOccurrence(m_snapshot.unselectable, path) != selectable) {
+      continue;
+    }
+    commands.append(cmd("set_selectable", {{QStringLiteral("occurrence"), path},
+                                           {QStringLiteral("selectable"), selectable}}));
+    const DocumentSnapshot::Occurrence* found = occurrence(path);
+    names << (found != nullptr ? found->name : path);
+  }
+  if (commands.isEmpty()) {
+    return;
+  }
+  const QString label = selectable ? tr("Make Selectable") : tr("Make Unselectable");
+  if (m_host.runVisibilityCommands(commands, commands.size() == 1 ? QString() : label)) {
+    qDebug().noquote() << QStringLiteral("%1: %2")
+                              .arg(selectable ? QStringLiteral("Selectable") : QStringLiteral("Unselectable"),
                                    names.join(QStringLiteral(", ")));
   }
 }

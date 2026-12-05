@@ -121,6 +121,14 @@ fn file_name(name: &str) -> String {
         .collect()
 }
 
+/// Whether a cut ssh (`remote::End::Cut`: exit 255, nothing said) keeps
+/// its node in the run (mitcad#3451): when the node's agent still answers
+/// and the test's ssh was not cut before (a second cut is a lost node, so
+/// that a cut that keeps coming never reruns a test for ever).
+fn cut_keeps_node(agent_answers: bool, cuts_before: u32) -> bool {
+    agent_answers && cuts_before == 0
+}
+
 fn unix_now() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);
     since.map_or(0, |d| d.as_secs())
@@ -137,6 +145,8 @@ enum Proc {
 enum Ended {
     Exit(sys::Exit, sys::Usage),
     Lost(String),
+    /// Its ssh was cut here (`remote::End::Cut`, mitcad#3451).
+    Cut(String),
 }
 
 impl Proc {
@@ -150,6 +160,7 @@ impl Proc {
             Proc::Node(remote) => remote.poll().cloned().map(|end| match end {
                 remote::End::Done { exit, usage } => Ended::Exit(exit, usage),
                 remote::End::Lost(reason) => Ended::Lost(reason),
+                remote::End::Cut(reason) => Ended::Cut(reason),
             }),
         }
     }
@@ -232,6 +243,9 @@ struct Test {
     lost: Option<String>,
     /// How many of its nodes were lost: after two it runs here.
     losses: u32,
+    /// How many times its ssh was cut while its node still answered
+    /// (`cut_keeps_node`, mitcad#3451).
+    cuts: u32,
     /// Its work runs beside the run (`--built-beside`, mitcad#2886):
     /// predicted light, its runs not recorded in its profile.
     built_beside: bool,
@@ -302,13 +316,18 @@ impl Test {
     fn movable(&self) -> Movable {
         let fixture = !self.def.fixtures_setup.is_empty() || !self.def.fixtures_cleanup.is_empty();
         let lost_twice = self.losses >= 2;
-        cluster::movable(
-            &self.prediction,
-            self.def.serial_across(),
-            fixture,
-            lost_twice,
-            self.is_rerun(),
-        )
+        Movable {
+            // Back from a node left out: an idle node, else here
+            // (mitcad#3517).
+            node_lost: self.lost.is_some(),
+            ..cluster::movable(
+                &self.prediction,
+                self.def.serial_across(),
+                fixture,
+                lost_twice,
+                self.is_rerun(),
+            )
+        }
     }
 
     /// The host it runs on (0 here), None while it does not run.
@@ -874,6 +893,7 @@ impl<'o> Runner<'o> {
                 env: Vec::new(),
                 lost: None,
                 losses: 0,
+                cuts: 0,
                 built_beside,
                 crate_run: None,
                 early: false,
@@ -1298,6 +1318,8 @@ impl<'o> Runner<'o> {
     /// A test whose node was lost (no result came back): the node is left
     /// out, the test runs again, alone on an idle node or here (after its
     /// second lost node here, mitcad#2870); its attempt counts for nothing.
+    /// It starts here as soon as no idle node takes it (`Movable::node_lost`,
+    /// mitcad#3517), never waiting only for a node to become idle.
     fn lost(&mut self, i: usize, host: usize, reason: &str) {
         let name = self.host_name(host).unwrap_or_default();
         self.leave_out(host - 1, reason);
@@ -1315,6 +1337,34 @@ impl<'o> Runner<'o> {
         let test = t.def.name.clone();
         println!(
             "  {test}: its node {name} was lost ({reason}); running it again, alone on an idle node or here"
+        );
+    }
+
+    /// A test whose ssh was cut (exit 255 with nothing said,
+    /// `remote::End::Cut`, mitcad#3451): ssh was signalled on this machine
+    /// (a stop of the run's caller reaching ssh before the runner), the
+    /// node did not fail. While the node's agent answers, the node stays in
+    /// the run and the test runs again, its attempt counting for nothing;
+    /// otherwise, or when the same test's ssh is cut a second time, it is a
+    /// lost node (`lost`).
+    fn cut(&mut self, i: usize, host: usize, reason: &str) {
+        let now = Instant::now();
+        let answers = self
+            .cluster
+            .as_ref()
+            .and_then(|c| c.nodes.get(host.wrapping_sub(1)))
+            .is_some_and(|node| node.up() && !node.silent(now));
+        if !cut_keeps_node(answers, self.tests[i].cuts) {
+            self.lost(i, host, reason);
+            return;
+        }
+        let name = self.host_name(host).unwrap_or_default();
+        let t = &mut self.tests[i];
+        t.state = State::Waiting;
+        t.cuts += 1;
+        let test = t.def.name.clone();
+        println!(
+            "  {test}: its ssh to {name} was cut ({reason}) while the node answers; the node stays, running it again"
         );
     }
 
@@ -1510,6 +1560,8 @@ impl<'o> Runner<'o> {
                     Ended::Exit(exit, usage) => self.finish(i, *active, exit, usage),
                     // A test on a node that was lost runs again here.
                     Ended::Lost(reason) => self.lost(i, active.host, &reason),
+                    // An ssh cut here: the node stays while it answers.
+                    Ended::Cut(reason) => self.cut(i, active.host, &reason),
                 }
                 ended = true;
             }
@@ -2021,6 +2073,7 @@ impl<'o> Runner<'o> {
             fixture: m.fixture,
             lost: m.lost,
             rerun: m.rerun,
+            node_lost: m.node_lost,
             here: t.ui && t.again.is_some(),
             host,
             current,
@@ -2773,5 +2826,20 @@ mod tests {
             "core.model.sketch-refs"
         );
         assert_eq!(file_name("a/b c:d"), "a_b_c_d");
+    }
+
+    #[test]
+    fn a_cut_ssh_keeps_an_answering_node_once() {
+        // mitcad#3451: ssh exit 255 with an empty reply while the node's
+        // agent answers: the node stays and the test runs again.
+        let end = remote::parse_reply("", Some(255));
+        assert!(matches!(end, remote::End::Cut(_)), "{end:?}");
+        assert!(cut_keeps_node(true, 0));
+        // The same test cut again, or the agent silent too: a lost node.
+        assert!(!cut_keeps_node(true, 1));
+        assert!(!cut_keeps_node(false, 0));
+        // ssh's own words with exit 255 stay a lost node as before.
+        let end = remote::parse_reply("Timeout, server 192.0.2.5 not responding.\n", Some(255));
+        assert!(matches!(end, remote::End::Lost(_)), "{end:?}");
     }
 }

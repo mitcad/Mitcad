@@ -1,0 +1,8 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. The reported design of GitHub mitcad/Mitcad#1014 saved by sheet_walls_reported.json with Extrude1 (F16) cut Square to Sheet, opened again (mitcad#3376, tools/cli/sheet-walls-reported-test.cmake): the cut keeps its stored choice and the sheet its valid Flat Pattern, the mirrored and patterned parts included (one region, eight bends)."},
+  {"expect":{"query":{"query":"feature","uid":"F16"},"result":{"def":{"operation":"cut","sheet_walls":"square"}}}},
+  {"expect":{"feature":"F16","status":"ok","bodies":1,"body":"F5.b0"}},
+  {"expect":{"query":{"query":"sheet_state","body":"F5.b0"},"result":{"status":"valid"}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F5.b0"},"result":{"diagnostics":[]}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F5.b0"},"result":{"status":"valid","regions":[{}],"bends":[{},{},{},{},{},{},{},{}]}}}
+]

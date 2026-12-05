@@ -916,13 +916,13 @@ CommandDef MainWindow::camPointsProfileCommand() {
       // A copy (mitcad#2767): the rows as they are now become a new
       // profile, the chosen one stays as it was. It and Remove hide each
       // other.
-      checkInput(QStringLiteral("copy"), tr("Save as a new profile"))
+      checkInput(QStringLiteral("copy"), tr("Save as a New Profile"))
           .withTooltip(tr("Keeps the chosen profile as it was and saves these points as a new profile"))
           .withVisible([](const CommandState& state) {
             return state.choice(QStringLiteral("profile")) != QStringLiteral("new") &&
                    !state.checked(QStringLiteral("remove"));
           }),
-      checkInput(QStringLiteral("remove"), tr("Remove this profile"))
+      checkInput(QStringLiteral("remove"), tr("Remove This Profile"))
           .withTooltip(tr("Takes the profile out of the setup"))
           .withVisible([](const CommandState& state) {
             return state.choice(QStringLiteral("profile")) != QStringLiteral("new") &&
@@ -1301,12 +1301,12 @@ CommandDef MainWindow::camTurningCommand(const QString& type) {
                         .withAuto([](const CommandState&, const CommandContext&) { return MainWindow::tr("The machine's"); })
                         .withTooltip(tr("The fastest the spindle turns near the center")));
   if (type != QStringLiteral("turn_thread")) {
-    def.inputs.append(checkInput(QStringLiteral("constant_rpm"), tr("Constant spindle speed"))
+    def.inputs.append(checkInput(QStringLiteral("constant_rpm"), tr("Constant Spindle Speed"))
                           .withTooltip(tr("Turns at a set speed instead of a constant surface speed")));
   }
   // The part's back on the sub-spindle, after the setup's hand-over
   // (mitcad#2319).
-  def.inputs.append(checkInput(QStringLiteral("sub_spindle"), tr("On the sub-spindle"))
+  def.inputs.append(checkInput(QStringLiteral("sub_spindle"), tr("On the Sub-Spindle"))
                         .withTooltip(tr("Turns the part's back after the sub-spindle has taken it over"))
                         .withVisible([](const CommandState& state) { return handsOver(state); }));
   // On the main spindle after the sub-spindle's operations (mitcad#2392):

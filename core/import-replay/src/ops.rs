@@ -70,7 +70,7 @@ type HolePoints = (BodyUid, String, Vec<[f64; 3]>);
 
 /// A piece of material a history state removed: the body it came from,
 /// its centre and its shape.
-type Piece<S> = (BodyUid, [f64; 3], S);
+pub(crate) type Piece<S> = (BodyUid, [f64; 3], S);
 
 /// Definitions to add together, with a note for the report.
 type Defs = (Vec<Value>, Option<String>);
@@ -2767,22 +2767,31 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             // decoded matrix (its translation in cm) as a free move's.
             "MoveFaceFeature" => {
                 let faces = references(get("faces"));
-                let by_body = self.faces_by_body(
+                let found = self.faces_by_body(
                     faces.iter().filter_map(|r| match r {
                         Reference::Face(fp) => Some(&**fp),
                         _ => None,
                     }),
                     "a moved face was not found",
-                )?;
-                if by_body.is_empty() {
-                    return Err("its faces were not decoded".to_owned());
-                }
+                );
                 let m: [[f64; 4]; 4] = get("transform")
                     .and_then(|t| serde_json::from_value(t.clone()).ok())
                     .ok_or("the faces' motion was not decoded")?;
                 let matrix: Vec<[f64; 4]> = (0..3)
                     .map(|r| [m[r][0], m[r][1], m[r][2], mm(m[r][3])])
                     .collect();
+                // One face the file names that its record does not let the
+                // decoder find (no geometry, not in the history's state):
+                // each face of a body the history shows changed, alone, as
+                // a guess the history checks (mitcad#3359).
+                let by_body = match found {
+                    Ok(b) if !b.is_empty() => b,
+                    Err(e) if faces.len() == 1 => {
+                        return self.moved_face_guesses(item, &matrix).ok_or(e);
+                    }
+                    Ok(_) => return Err("its faces were not decoded".to_owned()),
+                    Err(e) => return Err(e),
+                };
                 let mut c = Candidate::new(Value::Null);
                 c.defs = by_body
                     .into_iter()
@@ -2805,6 +2814,47 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             "ReplaceFaceFeature" => self.replace_face(&other),
             other => Err(format!("{other} is not supported yet")),
         }
+    }
+
+    /// A Move Face whose one face the decoder did not find (mitcad#3359):
+    /// each named face of a body of the item's component the history shows
+    /// changed, moved alone by `matrix`, as a guess the history checks.
+    /// None without a history or such a body.
+    fn moved_face_guesses(
+        &mut self,
+        item: &TimelineItem,
+        matrix: &[[f64; 4]],
+    ) -> Option<Vec<Candidate>> {
+        let index = item.index?;
+        if !self.oracle.enabled {
+            return None;
+        }
+        let component = Some(self.component);
+        let changed = self.changed_bodies(index, &[], "move_face", component)?;
+        let kernel = self.doc.kernel();
+        let mut out = Vec::new();
+        for body in crate::body_scope::bodies(self.doc) {
+            if !changed.contains(&body.uid.to_string()) {
+                continue;
+            }
+            crate::tick();
+            let Ok(faces) = kernel.faces(body.shape) else {
+                continue;
+            };
+            for f in faces {
+                let Some(face) = f.names.first().and_then(|n| n.parse::<FaceName>().ok()) else {
+                    continue;
+                };
+                let mut c = Candidate::new(json!({"type": "move_face",
+                    "body": body.uid.to_string(), "faces": [face.to_string()],
+                    "transform": {"type": "free", "matrix": matrix}}))
+                .with_note("the moved face found by the file's history");
+                c.guess = true;
+                c.input_provenance = InputProvenance::Inferred;
+                out.push(c);
+            }
+        }
+        (!out.is_empty()).then_some(out)
     }
 
     /// A path pattern (mitcad#468): its objects, the path's sketch curves
@@ -3633,6 +3683,13 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     /// bodies: each piece with the body it came from, its centre and its
     /// shape.
     fn removed_pieces(&mut self) -> Result<Vec<Piece<K::Shape>>, String> {
+        self.changed_pieces(false)
+    }
+
+    /// [`Importer::removed_pieces`], or with `added` the material the next
+    /// history state has more than the replay's bodies (a join's,
+    /// mitcad#3359).
+    pub(crate) fn changed_pieces(&mut self, added: bool) -> Result<Vec<Piece<K::Shape>>, String> {
         let next = self.oracle.next_index();
         // (Bodies kept within the tolerance as their stored ones, mitcad#285.)
         let stored = self.stored_counterparts();
@@ -3683,7 +3740,11 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             // (Kernel calls in a row, mitcad#82.)
             crate::tick();
             let clock = std::time::Instant::now();
-            let pieces = crate::removed::removed_material(kernel, shape, &state[j].0.shape)?;
+            let pieces = if added {
+                crate::removed::removed_material(kernel, &state[j].0.shape, shape)?
+            } else {
+                crate::removed::removed_material(kernel, shape, &state[j].0.shape)?
+            };
             if crate::tracing() {
                 eprintln!(
                     "import: removed material: {} pieces in {:.2} s",
@@ -3694,7 +3755,12 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             out.extend(pieces.into_iter().map(|(_, c, s)| (uid, c, s)));
         }
         if out.is_empty() {
-            return Err("the history shows no material removed".to_owned());
+            return Err(if added {
+                "the history shows no material added"
+            } else {
+                "the history shows no material removed"
+            }
+            .to_owned());
         }
         Ok(out)
     }

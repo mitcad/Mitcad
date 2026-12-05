@@ -5,7 +5,8 @@
 # mitcad-cli makes: a fixed point p1 at (-20, 0), a circle c2 (centre
 # (45, 30), radius 10), a line c4 from (100, -10) to (120, 10) (its
 # midpoint at (110, 0)), an arc c7 (centre (170, 20), a quarter turn, its
-# radius dimensioned 12: k1) and a point p11 at (250, -10): x intervals
+# radius dimensioned 12: k1, its value at (195, 45), off the arc) and a
+# point p11 at (250, -10): x intervals
 # 65, 65, 60 and 80.
 #   - The five selected (mixed objects), Sketch Dimension (D) opens Equal
 #     Spacing Dimension: horizontal by their spread, the mean interval 67.5
@@ -46,7 +47,7 @@ cat > "$WORK/sketch.json" << 'EOF'
   {"cmd": "sketch.arc", "sketch": "F1", "mode": "center", "center": [170, 20], "start": [182, 20],
    "end": [170, 40]},
   {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "radius", "curve": "c7"},
-   "value": 12},
+   "value": 12, "text": [195, 45]},
   {"cmd": "sketch.add_point", "sketch": "F1", "at": [250, -10]},
   {"expect": {"query": {"query": "sketch", "uid": "F1"},
     "result": {"constraints": [], "dimensions": [{"id": "k1", "type": "radius", "measured": 12}]}}}

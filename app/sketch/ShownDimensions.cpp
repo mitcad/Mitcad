@@ -41,11 +41,13 @@ ShownDimensions::ShownDimensions(OcctViewer& viewer) : QObject(&viewer), m_viewe
 }
 
 void ShownDimensions::setSketches(std::vector<ShownSketch> sketches, double lengthScale, const QString& lengthUnit,
-                                  int textMode) {
+                                  int textMode, int decimals, LengthDisplay display) {
   m_sketches = std::move(sketches);
   m_lengthScale = lengthScale > 0.0 ? lengthScale : 1.0;
   m_lengthUnit = lengthUnit;
   m_textMode = textMode;
+  m_lengthDecimals = decimals;
+  m_lengthDisplay = display;
   QStringList shown;
   for (const ShownSketch& sketch : m_sketches) {
     shown << QStringLiteral("%1 (%2)").arg(sketch.name).arg(sketch.model.dimensions.size());
@@ -91,7 +93,8 @@ std::vector<ShownDimensions::Layout> ShownDimensions::layouts() const {
       Layout layout;
       layout.sketch = s;
       layout.dimension = i;
-      layout.shape = dimensionShape(d, model, proj, SketchOverlay::dimensionText(d, m_lengthScale, m_textMode));
+      layout.shape = dimensionShape(
+          d, model, proj, SketchOverlay::dimensionText(d, m_lengthScale, m_textMode, m_lengthDecimals, m_lengthDisplay));
       if (!layout.shape.valid) {
         continue;
       }
@@ -159,7 +162,8 @@ void ShownDimensions::hover(const QPointF& position, const QPoint& global) {
       continue;
     }
     if (const DimensionData* d = sketch.model.dimension(parts.value(1))) {
-      const QString tip = SketchOverlay::dimensionTooltip(*d, m_lengthScale, m_lengthUnit);
+      const QString tip =
+          SketchOverlay::dimensionTooltip(*d, m_lengthScale, m_lengthUnit, m_lengthDecimals, m_lengthDisplay);
       QToolTip::showText(global, tip, &m_viewer);
       qDebug().noquote() << QStringLiteral("Shown dimension hover: %1 %2: %3").arg(sketch.name, d->id, tip);
     }

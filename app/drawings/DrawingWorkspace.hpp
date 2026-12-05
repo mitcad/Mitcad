@@ -155,6 +155,9 @@ public:
   // Runs a tool by its id ("drawing.base_view"), as its button and its
   // command do.
   void startTool(const QString& id);
+  // The id of the tool on ("drawing.base_view"), empty when none is
+  // (mitcad#3253: a tutorial's guide step reads it).
+  QString toolId() const { return m_tool != nullptr ? m_tool->id : QString(); }
   // A drawing made from the selection (mitcad#2399): the open drawing's
   // Base View shows `choice` (a Shows choice; a "selection:" one is listed
   // as `label` after the whole component) while it stays open. Another
@@ -329,6 +332,11 @@ private:
   void showCornerDots();
   void setTool(const DrawingToolDef* tool);
   void fillPanel();
+  // The sheet panel's Drawing settings after Decimals, Text Height and
+  // Standard (mitcad#3466): Center Line Pattern, Center Line Reach,
+  // Section Letter Gap, New Sections Only Along the Line and Show
+  // Dimension Drag Box.
+  void fillDrawingSettings();
   void fillToolPanel(const DrawingToolDef& tool);
   // A tool without picks (Model Items, mitcad#1406) run from its panel's
   // Apply: on the selected views, none: all the sheet's; then the
@@ -338,6 +346,10 @@ private:
   // An annotation's properties (mitcad#707 phase 2): its value, type,
   // format, tolerance (#702's dialog), text, letter, frame or finish.
   void fillAnnotationPanel(int annotation);
+  // A center mark's or a centerline's ends and pattern (mitcad#3466): a
+  // cross's Left, Right, Top and Bottom Offset, a line's or an arc's Start
+  // and End Offset, Link Ends, Pattern and Use Drawing Settings.
+  void fillCenterLinePanel(int annotation, const QJsonObject& json, bool cross);
   // A hole table's or a parts list's settings (mitcad#707 phase 3): its
   // columns, sort, origin and tags or rows, title.
   void fillTablePanel(int annotation, const QJsonObject& json);
@@ -679,6 +691,9 @@ private:
   QPointF m_snapPoint;
   bool m_snapFree = false;
   QString m_loggedSnap;
+  // The points a Line's or an Arc's clicks snapped to with the model's
+  // picks there, the last few (mitcad#3323): what its points refer to.
+  QVector<SnappedPoint> m_snapped;
 
   QVBoxLayout* m_column = nullptr; // the bar over the sheet and the panel
   std::function<QWidget*(const QString&)> m_ribbonPlace; // setRibbonTools
@@ -745,6 +760,8 @@ private:
   QString m_loggedTabs;
   // A cut sheet is open (mitcad#853): its row instead of the tools'.
   bool m_cutSheet = false;
+  // The sheet panel's Drawing settings open, not folded (mitcad#3466).
+  bool m_drawingSettingsOpen = true;
   bool m_cutLabels = false;
   QString m_cutWarnings;
   // Show Cutting Paths is on (mitcad#2553), and the state last logged.

@@ -318,4 +318,25 @@ bool unfilledProfile(const QJsonObject& row) {
          !row.value(QStringLiteral("outline")).toBool();
 }
 
+void keepCurvesOrProfiles(CommandState& state, const SelectionItem& picked, const QString& command) {
+  if (picked.kind == SelectKind::Face) {
+    return;
+  }
+  const bool curve = picked.kind == SelectKind::SketchCurve;
+  // The other kind: profiles and whole sketches beside a curve, curves
+  // beside a profile.
+  const auto other = [curve](const SelectionItem& item) {
+    return item.kind != SelectKind::Face && (item.kind == SelectKind::SketchCurve) != curve;
+  };
+  Selection& profiles = state.items(QStringLiteral("profiles"));
+  const auto others = std::count_if(profiles.begin(), profiles.end(), other);
+  if (others == 0) {
+    return;
+  }
+  profiles.erase(std::remove_if(profiles.begin(), profiles.end(), other), profiles.end());
+  qDebug().noquote() << QStringLiteral("%1 Profiles: %2 taken, %3 other picks left out")
+                            .arg(command, curve ? QStringLiteral("sketch curve") : QStringLiteral("profile"))
+                            .arg(static_cast<qlonglong>(others));
+}
+
 } // namespace mitcad::cmd

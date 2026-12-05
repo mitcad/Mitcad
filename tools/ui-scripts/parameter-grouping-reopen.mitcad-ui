@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters' grouping kept per design after a restart (mitcad#3255,
+# mitcad#3435): the design opened shows the grouping and the scope it was
+# left with, ${MITCAD_TEST_GROUPING} ("location all" for the first design
+# of parameter-grouping.mitcad-ui, "name user" for the second of
+# parameter-grouping-second.mitcad-ui), its view
+# ${MITCAD_TEST_GROUPED} ("model location (all parameters)", "parameter
+# name (user parameters)"). Run by tools/ui-parameter-grouping-test.sh
+# (Linux), tools/ui-windows-parameter-grouping-test.ps1 (Windows) and
+# tools/ui-macos-parameter-grouping-test.sh (macOS) once per design.
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+wait-log '^Parameters grouping of the design: ${MITCAD_TEST_GROUPING:re}$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters grouped by ${MITCAD_TEST_GROUPED:re}: [^;]*\bwidth\b'
+wait-idle
+expect-widget-property parametersGroupScope enabled true
+expect-widget-property parametersNewGroup enabled false
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MIT
+# A CAM refusal's place painted on hover (mitcad#3273, after mitcad#3079;
+# app/COMMANDS.md "A CAM refusal's place on hover"), the input script of
+# tools/ui-cam-refusal-place-test.sh on tools/ui-scripts/cam-refusal-place.json
+# (a block with a step of the part beyond the end of its top edge; Contour 1
+# outside that edge with a 5 mm tangential extension that would cut into the
+# step):
+#
+#   1. Generate: Contour 1 refused in words; the status line and the
+#      message band say so with no coordinates, the place kept for the view;
+#   2. the pointer over the message band's text paints the place, a point
+#      beside the step where the tool would first cut in; leaving paints
+#      none.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. Generate: refused in words, the place given apart.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Contour 1 failed: The tangential extension runs into the part; make it shorter[.]' 120
+wait-log '^CAM generate failure places: point 4[23][.][0-9]{3},3[1-4][.][0-9]{3},[0-9]+[.][0-9]{3}$' 10
+wait-log '^Status warning: Could not generate every toolpath[.] 1 operation(\(s\))? failed: the Browser marks (it|each) with its reason[.] Contour 1: The tangential extension runs into the part; make it shorter[.]( |$)' 10
+wait-log '^Message band full: warning Could not generate every toolpath[.] 1 operation(\(s\))? failed: the Browser marks (it|each) with its reason[.] Contour 1: The tangential extension runs into the part; make it shorter[.]( |$)' 10
+expect-never '^(Status warning|Message band full|Message band): .*(placed|At work|[0-9][.][0-9]{3})'
+
+# 2. The pointer over the message paints the place, a point beside the
+# step (x 43, y between the edge's end and the step), and leaving it
+# paints none.
+wait-log '^Message band text at ' 10
+mark
+hover-logged '^Message band text at '
+wait-log '^Notice hover highlighted: message band: point 4[23][.][0-9]{3},3[1-4][.][0-9]{3},[0-9]+[.][0-9]{3} [(]1 drawn[)]$' 10
+wait-log '^Notice hover bounds: x 4[23][.][0-9] to 4[23][.][0-9], y 3[1-4][.][0-9] to 3[1-4][.][0-9], ' 10
+screenshot '${MITCAD_TEST_SHOTS}/cam-refusal-place-band.png'
+mark
+leave-widget messageBandText
+wait-log '^Notice hover highlighted: none$' 10
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL|CAM operation refused|CAM setup refused|CAM generate refused'

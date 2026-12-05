@@ -43,7 +43,7 @@ JSON
 MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-panel-rows.mitcad-ui \
   ui_run_app native-panel-rows --ui=native --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/panel-rows.mitcad"
 ui_expect_log '^Panel Send to Slicer input reuse: a check box with its text across the form' \
-  'Use the open slicer window is one check box with its text'
+  'Use the Open Slicer Window is one check box with its text'
 # The captions' column as wide as its widest caption, narrower than the
 # check box's text, which is not in it (the last layout logged).
 column_line=$(grep -E '^Panel Send to Slicer captions column: ' "$UI_LOG_FILE" | tail -n 1)

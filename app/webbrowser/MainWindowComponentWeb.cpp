@@ -423,11 +423,25 @@ void MainWindow::withBrowserComponent(const QString& title, const QString& quest
 }
 
 bool MainWindow::browserMayStartHere(const QString& title) {
-  if (browserwindows::browserMayStart()) {
+  // What Chromium read, from which file, and where the run is are in the
+  // log (browserStartCheck, at each read), not in the words. A version that
+  // could not be read is not an old Windows (mitcad#3346): its own words,
+  // and it is read again at the next try.
+  switch (browserwindows::browserStartCheck()) {
+  case browserwindows::StartCheck::Starts:
     return true;
+  case browserwindows::StartCheck::Unread:
+    qInfo().noquote() << QStringLiteral("%1: the web browser is not started (Windows' version could not be read)")
+                             .arg(title);
+    sheetWarning(this, title,
+                 tr("The web browser could not be started: MitCad could not read the version of Windows, which "
+                    "the browser checks as it starts and without which it would close MitCad. Tutorials and "
+                    "Component from Web are not available until the version can be read; your designs and the "
+                    "rest of MitCad are not affected."));
+    return false;
+  case browserwindows::StartCheck::OlderThan10:
+    break;
   }
-  // What Chromium read is in the log (browserMayStart, once), not in the
-  // words.
   qInfo().noquote() << QStringLiteral("%1: the web browser is not started (Windows reads older than Windows 10)")
                            .arg(title);
   sheetWarning(this, title,

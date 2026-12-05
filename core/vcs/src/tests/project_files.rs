@@ -225,6 +225,47 @@ fn other_files_are_listed_beside_the_designs() {
     assert!(!text.contains("old.bak"), "{text}");
 }
 
+/// A design's point data folder (`<design>.points`, mitcad#3434): left
+/// out of a new project's versions by its `.gitignore`, and out of the
+/// listing also in a project whose `.gitignore` lacks the line; a file
+/// that only ends in `.points` is an ordinary other file.
+#[test]
+fn point_data_folders_stay_out_of_the_project() {
+    let scratch = Scratch::new("files-points");
+    let (repo, _, part) = project(&scratch);
+    repo.commit(std::slice::from_ref(&part), "First", &author())
+        .unwrap();
+    let root = repo.root().to_path_buf();
+    let ignore = fs::read_to_string(root.join(".gitignore")).unwrap();
+    assert!(ignore.lines().any(|line| line == "*.points/"), "{ignore}");
+    // An older project's .gitignore, without the line.
+    let older: String = ignore
+        .lines()
+        .filter(|line| *line != "*.points/")
+        .map(|line| format!("{line}\n"))
+        .collect();
+    fs::write(root.join(".gitignore"), older).unwrap();
+    fs::create_dir_all(root.join("part.points")).unwrap();
+    fs::write(
+        root.join("part.points/0123456789abcdef0123456789abcdef.mcpoints"),
+        b"MCPOINTS",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("site/Survey.points")).unwrap();
+    fs::write(root.join("site/Survey.points/a.mcpoints"), b"MCPOINTS").unwrap();
+    fs::write(root.join("site/notes.points"), b"a file of that name").unwrap();
+    let listed = tree(&repo);
+    assert_eq!(listed_files(&listed), ["site/notes.points"], "{listed}");
+    let folders = listed["folders"].as_array().unwrap();
+    assert!(
+        !folders
+            .iter()
+            .any(|f| f.as_str().unwrap().ends_with(".points")),
+        "{listed}"
+    );
+    assert!(folders.contains(&json!("site")), "{listed}");
+}
+
 #[test]
 fn files_are_added_as_one_version() {
     let scratch = Scratch::new("files-added");

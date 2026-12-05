@@ -156,6 +156,9 @@ for layout in floating docked; do
   echo "ok   Modify sits between Create and Constraints, the options below the groups"
 
   echo "--- 2. The menu opens when the pointer rests on the corner"
+  # The corner where it is now: the palette logs it again whenever the button
+  # moves (mitcad#3403), and the sync waits for that log.
+  ui_sync
   ui_mark
   ui_step "pointer on the Lines corner"    xdotool mousemove $(ui_logged_at "Palette paletteFamily_Lines corner")
   ui_expect_new "Palette family menu Lines (hover): Line | Midpoint Line" "the menu opened on the rest"

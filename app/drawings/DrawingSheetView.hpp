@@ -95,6 +95,10 @@ struct SheetView {
   // Its label's box on the sheet (mm), which a drag moves (mitcad#1909);
   // empty when it writes none.
   QRectF labelBox;
+  // A section's two letters on its parent's cutting line (mitcad#3466),
+  // the line's start's first: their boxes on the sheet (mm), which a drag
+  // moves each on its own; empty when it draws none.
+  QRectF letterBoxes[2];
   QString error;
   QJsonObject json; // all the query says of it
 };
@@ -273,6 +277,14 @@ public:
   // Keep the final callout preview until setSheet replaces it with the
   // settled drawing. Clear it explicitly when the edit fails.
   void setDraggedCallout(const QJsonObject& preview);
+  // Show Dimension Drag Box, the drawing's setting (mitcad#3466): off, a
+  // dimension dragged alone shows only itself where it goes (the model's
+  // preview), without its whole box.
+  void setDragBox(bool shown) { m_dragBox = shown; }
+  // The section letter the last context menu was opened on (mitcad#3466:
+  // Reset Label Position): 0 at the cutting line's start, 1 at its end, -1
+  // for none.
+  int menuLetter() const { return m_menuLetter; }
   // The keyboard modifiers of the last mouse button released: with Shift
   // (or Alt, dragsFreely) a dimension is placed or dragged freely, without
   // its snap.
@@ -335,10 +347,26 @@ public:
 
   // How many times the sheet itself (the paper and the groups' lines,
   // fills and texts) was painted (mitcad#759): it is kept as a picture
-  // painted again only for a new sheet, a zoom, a pan or another size, and
-  // the selection, the hover and the previews are painted over it. For
-  // tests.
+  // painted again only for a new sheet, a fit or another size, and the
+  // selection, the hover and the previews are painted over it. A pan or a
+  // zoom by the mouse, the wheel or a 3D mouse (mitcad#3390) shows that
+  // picture moved and scaled to the sheet's new place: it is painted again
+  // when the zoom has gone past half or twice the picture's
+  // (kPictureRescale), when it no longer covers what is in sight, and
+  // kPictureSettleMs after the motion ends (a drag with the middle button
+  // or a 3D mouse's motion: after it), so that the lines and texts are
+  // crisp at the sheet's own place again. The picture covers the widget
+  // and a third of its size more on each side (kPictureMargin). Logged
+  // "Drawing sheet painted (<why>): <n> shaded areas, <m> pan or zoom
+  // steps since its last paint", <why> one of changed, another size, zoom
+  // resolution, more in sight, motion ended. For tests.
   int sheetPaints() const { return m_sheetPaints; }
+  // The pan and zoom steps (a move of the middle button's drag, a wheel
+  // event, a 3D mouse's frame) since the sheet was last painted.
+  int motionSteps() const { return m_motionSteps; }
+  static constexpr double kPictureRescale = 2.0;
+  static constexpr double kPictureMargin = 1.0 / 3.0;
+  static constexpr int kPictureSettleMs = 250;
 
   // A 3D mouse on the sheet (mitcad#3132, view/SpaceMouseSheet.hpp): the
   // sheet pans and zooms by `rates` (their rotation ignored: the sheet
@@ -371,6 +399,10 @@ signals:
   void detailCircleMoved(int id, QPointF center);
   // A view's label dragged, by this on the sheet (mitcad#1909).
   void viewLabelMoved(int id, QPointF delta);
+  // A section's letter on its parent's cutting line dragged (mitcad#3466):
+  // the section view, which letter (0 at the line's start, 1 at its end)
+  // and by how much on the sheet.
+  void sectionLetterMoved(int id, int end, QPointF delta);
   // An annotation tool's click (SheetPick::Picks) before its placing one:
   // the view under it (0: none) and where it is; the workspace asks the
   // model what it picks.
@@ -456,11 +488,26 @@ private:
   // The point the hover's marks show a click snapping to (the model's
   // answer for the pointer, mitcad#1362), if any.
   std::optional<QPointF> hoverPoint() const;
-  // Paints the paper and the groups' items into the sheet's picture, of
-  // `pixels` at `ratio` device pixels per pixel.
-  void paintSheet(const QSize& pixels, qreal ratio);
+  // Paints the paper and the groups' items into the sheet's picture at
+  // `ratio` device pixels per pixel: the widget and kPictureMargin of its
+  // size more on each side, its corner on a whole device pixel; logs why
+  // (sheetPaints).
+  void paintSheet(qreal ratio, const QString& why);
   // The sheet's picture is painted again before the next paint.
   void sheetMoved();
+  // Only the sheet's transform changed by a pan or a zoom (mitcad#3390):
+  // the next paint shows the picture moved, unless it needs painting
+  // again (sheetPaints).
+  void sheetMotion();
+  // Whether the picture was painted at another zoom or origin than the
+  // sheet has now.
+  bool pictureMoved() const;
+  // Whether the picture, moved to the sheet's place now, covers what of
+  // the sheet's paper, views and annotations is in sight.
+  bool pictureCovers() const;
+  // The picture painted again kPictureSettleMs after the last moved frame,
+  // unless the middle button still pans or a 3D mouse still moves it.
+  void settleLater();
   // Whether what is painted follows the pointer (a tool's rubber band or
   // preview): every move paints again then, else only a change of what is
   // under the pointer does.
@@ -482,6 +529,10 @@ private:
   void logAnnotations();
   // The view whose label is under a sheet point (mitcad#1909), 0 for none.
   int labelAt(const QPointF& sheet) const;
+  // The section view one of whose letters on its parent's cutting line is
+  // under a sheet point (mitcad#3466), 0 for none; `end` gets which (0 at
+  // the line's start, 1 at its end).
+  int letterAt(const QPointF& sheet, int* end) const;
   // "Drawing view <id> label offset x,y" (or "none") when they change.
   void logLabels();
   void resetPicks();
@@ -532,6 +583,21 @@ private:
   QPixmap m_sheetPicture;
   bool m_sheetPainted = false;
   int m_sheetPaints = 0;
+  // The picture's place (mitcad#3390): the zoom and the origin it was
+  // painted at, its top left corner in the widget then (pixels, on a whole
+  // device pixel) and the widget's size; why it is painted next; the pan
+  // and zoom steps since; the timer that paints it again after a motion;
+  // the shaded areas of the sheet (its log) and the box of its paper,
+  // views and annotations (sheet mm: what must stay covered).
+  double m_pictureZoom = 1.0;
+  QPointF m_pictureOrigin;
+  QPointF m_pictureAt;
+  QSize m_pictureSize;
+  QString m_paintWhy = QStringLiteral("changed");
+  int m_motionSteps = 0;
+  QTimer* m_settleTimer = nullptr;
+  int m_shadedAreas = 0;
+  QRectF m_contentBox;
 
   SheetPick m_pick = SheetPick::None;
   bool m_place = false;   // a placing click after the line or circle
@@ -577,7 +643,14 @@ private:
   // with the middle button, out of a view with the projected view's tool,
   // of a selected detail's circle on its parent, of a view's label
   // (mitcad#1909).
-  enum class Drag { None, View, Pan, OutOfView, DetailCircle, Annotation, Label };
+  enum class Drag { None, View, Pan, OutOfView, DetailCircle, Annotation, Label, Letter };
+  // A section letter's drag (Drag::Letter, mitcad#3466): which of its
+  // view's two; the letter a context menu was opened on, -1 for none.
+  int m_dragLetter = 0;
+  int m_menuLetter = -1;
+  // Show Dimension Drag Box (mitcad#3466): a dimension dragged alone shows
+  // its whole box as well as its preview where it goes.
+  bool m_dragBox = false;
   Drag m_drag = Drag::None;
   int m_dragView = 0; // the view, the detail or the annotation dragged
   QPointF m_dragFrom;   // sheet mm (a pan: widget px)

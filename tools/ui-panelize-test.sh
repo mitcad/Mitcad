@@ -3,12 +3,15 @@
 # check-all sources: app/commands/PanelizeCommands.cpp app/commands/ModifyCommands.cpp
 # check-all sources: core/model/src/features/panelize.rs core/model/src/document/panelize.rs tools/cli
 # check-all sources: tools/ui-scripts/panelize.mitcad-ui tools/ui-scripts/panelize.json
+# check-all sources: core/model/src/sheet/folded/convert.rs core/model/src/document/bom_kind.rs app/build/BuildLists.cpp app/drawings/NestFlatPatternsDialog.cpp
 # Panelize (mitcad#2005) through the real UI, the shared steps
 # tools/ui-scripts/panelize.mitcad-ui (also run by
 # tools/ui-windows-panelize-test.ps1 and tools/ui-macos-panelize-test.sh)
 # on the design mitcad-cli makes (tools/ui-scripts/panelize.json): a
 # box made a cabinet of 18 mm panels in three steps (the sides, the back,
-# the top and bottom with Remove Remainder), each panel's volume checked.
+# the top and bottom with Remove Remainder), each panel's volume checked;
+# with Sheet Parts (mitcad#3337) the panels in the Bill of Materials' Sheet
+# Parts tab with their flat sizes, onto a cut sheet and nested.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-panelize-test.sh
@@ -31,5 +34,5 @@ for _ in $(seq 1 3000); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'panelize driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'TestDriver: done' 'the cabinet made of five panels in three steps'
+ui_expect_log 'TestDriver: done' 'the cabinet made of five panels in three steps, listed as sheet parts'
 ui_finish 'UI panelize'

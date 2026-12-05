@@ -1,0 +1,131 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: a guide wholly before its spine's start (or wholly
+past its end) at an end of the spine another blend meets is built in
+order (mitcad#3427).
+
+The case: a cone frustum of 25 to 10 over 50, a round notch (a cylinder of
+radius 1.2, 10 deep) centred on its top's rim, the rim and the notch's edge
+on the top chamfered 2 across the top and 1 down (the stress corpus' cones
+with a notch at the rim, refused as "the distance may be too large for the
+edges"). Any chamfer at least as wide across the top as the notch's radius
+failed: "Geom_BSplineCurve::Segment" in the rim's stripe.
+
+The first deviation: the rim's analytic piece runs on past the spine's
+start (the vertex at the notch) up to where its contact on the cone meets
+the notch's wall, 0.051 beyond it, and the walk before that piece has a
+guide wholly before the spine's start (-30.2 to -0.051). Patch 1120 makes
+such a guide the spine's straight extension at an end no other blend
+meets; here the notch's bevel meets the rim's at that vertex, and the guide
+was built as before: the first edge trimmed from its start to the guide's
+end, a parameter before that start, a trim that ran backwards (Wrefdeb 0
+after Wreffin -0.051). The rim's edge is an arc of a circle, and a
+backwards trim of a periodic curve wraps round its period (Geom_TrimmedCurve):
+nearly the whole circle, squeezed into the guide's range of 0.051. Its
+extension to the guide's start then ended at -0.025, after the guide's
+end, and Segment refused the reversed range.
+
+- ChFi3d_PerformElSpine (ChFi3d_Builder_0.cxx): such a guide (not
+  periodic, at an end another blend meets, the end edge's curve periodic)
+  is built from a stretch of the
+  first edge from the spine's start on (as long as the guide, at most the
+  edge), extended before that start as the spine's ends are (along the
+  edge's own curve where it goes on, else as before), the stretch kept past
+  the guide's end as 0980's stretches before and after a guide are, its
+  parameters the spine's. The same past the spine's end with the last edge.
+  The walk on that guide over the notch finds no section and adds no piece;
+  the corner of the two bevels at the vertex then cuts the analytic piece,
+  as where the contact ends at the vertex. On a curve that is not
+  periodic the backwards trim is swapped into a short stretch that doubles
+  back, and the guide stays as it was: patch 1120's diagonal (a line)
+  chamfered with the two edges beyond it on the earlier chamfer's face,
+  whose corner of two chamfers is built on that guide (the bundle check of
+  a first form of this patch, which built every such guide in order,
+  failed that case: test_chamfer_end_against_chamfer).
+
+Where the notch lies beside the cone's seam the corner of the two bevels
+still fails ("failed intersection of tangency lines on common face"): the
+rim's piece past the seam is a walked piece of 0.05, and the bevels meet
+on the analytic piece before it. The rim chamfered alone (free ends, patch
+1120's straight extension) still fails with 1.2 and is invalid with 2.
+Neither is changed here.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3427.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+index c0534a28..50dfd401 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.cxx
+@@ -8001,6 +8001,61 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+     Wrefdeb -= aPreDeb;
+     Wreffin += aPreFin;
+   }
++  // A guide wholly before the spine's start (or wholly past its end) at an
++  // end of the spine another blend meets (where none does, it is the
++  // spine's straight extension, below), the end edge's curve periodic (a
++  // circle): the first edge's trim from its start to the guide's end, a
++  // parameter before that start, ran backwards, and on a periodic curve
++  // that trim wraps round the period, nearly the whole circle squeezed
++  // into the guide's hair of a range (Wrefdeb after Wreffin). Its extension
++  // to the guide's start then ended after the guide's end, and
++  // Geom_BSplineCurve::Segment refused the reversed range: the rim of a
++  // cone's top chamfered with a round notch's edge there, the chamfer at
++  // least as wide across the top as the notch's radius (mitcad#3427). The
++  // guide is built in order instead: from a stretch of the first edge from
++  // the spine's start on, extended before that start as the spine's ends
++  // are (along the edge's own curve where it goes on), that stretch kept
++  // past the guide's end (as aPreFin's), its parameters the spine's. The
++  // same past the end. (On a curve that is not periodic the backwards trim
++  // is taken the other way round, a short stretch that doubles back, and
++  // the corner at that end cuts what the walk makes there: a chamfer's
++  // diagonal ending against an earlier chamfer with a corner of two
++  // chamfers at its end, patch 1120's, is built on that guide and stays as
++  // it was.)
++  const auto endCurvePeriodic = [&Spine, IsOffset](const int theEdge) {
++    const TopoDS_Edge& anE = IsOffset ? Spine->OffsetEdges(theEdge) : Spine->Edges(theEdge);
++    double             aF = 0., aL = 0.;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(anE, aF, aL);
++    return !aC.IsNull() && aC->IsPeriodic();
++  };
++  bool aWhollyOff = false;
++  if (!periodic && !ES.IsPeriodic() && WF < WL)
++  {
++    if (WL < Spine->FirstParameter(1) + tol && (StraightPastEnds & 1) == 0 && endCurvePeriodic(1))
++    {
++      aWhollyOff = true;
++      IF         = 1;
++      IL         = 1;
++      Wrefdeb    = Spine->FirstParameter(1);
++      Wreffin    = Wrefdeb + std::min(Spine->LastParameter(1) - Spine->FirstParameter(1), WL - WF);
++      nwf        = Wrefdeb;
++      nwl        = Wreffin;
++      aPreDeb    = 0.;
++      aPreFin    = Wreffin - WL;
++    }
++    else if (WF > Spine->LastParameter(nbed) - tol && (StraightPastEnds & 2) == 0 && endCurvePeriodic(nbed))
++    {
++      aWhollyOff = true;
++      IF         = nbed;
++      IL         = nbed;
++      Wreffin    = Spine->LastParameter(nbed);
++      Wrefdeb    = Wreffin - std::min(Spine->LastParameter(nbed) - Spine->FirstParameter(nbed), WL - WF);
++      nwf        = Wrefdeb;
++      nwl        = Wreffin;
++      aPreDeb    = WF - Wrefdeb;
++      aPreFin    = 0.;
++    }
++  }
+   //
+   Spine->D1(WF, PDeb, VrefDeb);
+   Spine->D1(WL, PFin, VrefFin);
+@@ -8290,7 +8345,7 @@ Standard_EXPORT void ChFi3d_PerformElSpine(occ::handle<ChFiDS_ElSpine>& HES,
+   BSpline = Concat.BSplineCurve();
+   // There is a reparametrisation to maximally connect the abscissas of edges.
+   NCollection_Array1<double> BSNoeuds(BSpline->Knots());
+-  if (aPreDeb == 0. && aPreFin == 0.)
++  if ((aPreDeb == 0. && aPreFin == 0.) || aWhollyOff)
+   {
+     BSplCLib::Reparametrize(Wrefdeb, Wreffin, BSNoeuds);
+   }

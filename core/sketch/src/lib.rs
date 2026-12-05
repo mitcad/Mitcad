@@ -164,6 +164,12 @@ mod conic_tests;
 // Equation curves: formulas of the design's parameters kept beside the
 // fit point spline they place (mitcad#2237).
 pub mod equation;
+// Construction planes, axes and points projected into and intersected with
+// a sketch's plane (mitcad#3238).
+pub mod datum_project;
+// Projections of the assembly around a design edited in place, linked to
+// the assembly's file, and Freeze Projection (mitcad#3496).
+pub mod assembly_projection;
 
 /// A refusal or note of a sketch edit that names the sketch's ids
 /// (mitcad#1612, `docs/ui-conventions.md` "What a message says"): `said`
@@ -283,6 +289,20 @@ pub mod origin;
 // (mitcad#3356, GitHub mitcad/Mitcad#1049).
 #[cfg(test)]
 mod midpoint_refs_3356_tests;
+// Symmetry about a centre point: `axis` a point (mitcad#3394, GitHub
+// mitcad/Mitcad#1137).
+#[cfg(test)]
+mod symmetry_center_3394_tests;
+// A glyph's overlapping strokes merged into the outline of the area the
+// font fills, before the profile arrangement (mitcad#3465, GitHub
+// mitcad/Mitcad#1175).
+mod text_overlap;
+#[cfg(test)]
+mod text_overlap_3465_tests;
+// Projected curves far from the sketch's origin stay distinct and new
+// edges there come in (mitcad#3422, GitHub mitcad/Mitcad#1155).
+#[cfg(test)]
+mod project_far_3422_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -1030,13 +1050,19 @@ pub enum ConstraintKind {
     /// the positions (the centres, an arc's end directions), so that it
     /// does not over-constrain the sketch. A point may be the midpoint of a
     /// line or an arc (mitcad#3356).
+    ///
+    /// `axis` a point (`p3`, or a midpoint `c4:mid`) instead of a line
+    /// (mitcad#3394): symmetric about that centre, half a turn apart, the
+    /// centre the middle of the two points (of each pair of the curves'
+    /// defining points: a line's ends as they are nearest, an arc's start
+    /// with the other's start).
     Symmetric {
         #[serde(with = "entity_ref_serde")]
         a: Ref,
         #[serde(with = "entity_ref_serde")]
         b: Ref,
-        #[serde(with = "curve_serde")]
-        axis: EntityUid,
+        #[serde(with = "entity_ref_serde")]
+        axis: Ref,
         #[serde(default = "yes", skip_serializing_if = "is_true")]
         radii: bool,
     },
@@ -1198,7 +1224,7 @@ impl ConstraintKind {
                 refs
             }
             Midpoint { point, curve } => vec![p(*point), c(*curve)],
-            Symmetric { a, b, axis, .. } => vec![*a, *b, c(*axis)],
+            Symmetric { a, b, axis, .. } => vec![*a, *b, *axis],
             EqualSpacing {
                 anchors, direction, ..
             } => anchors
@@ -1885,13 +1911,19 @@ impl<'de> Deserialize<'de> for SketchEntityRef {
 /// sketch (mitcad#904), or the curve of an Intersection Curve
 /// (mitcad#1405). In a definition the first is its name's text, as in
 /// every earlier version, the second the object form of
-/// [`SketchEntityRef`], the third `{"feature": "F5"}`.
+/// [`SketchEntityRef`], the third `{"feature": "F5"}`; a construction
+/// plane, axis or point (mitcad#3238) `{"datum": "F5"}` or `{"datum":
+/// "xy"}`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ProjectionSource {
     Topo(TopoName),
     Sketch(SketchEntityRef),
     /// An Intersection Curve's curve (mitcad#1405); in text `F5/curve`.
     Curve(crate::ids::FeatureUid),
+    /// A construction plane, axis or point (mitcad#3238): its guide line or
+    /// point ([`datum_project::datum_curves`]); in text `F5/datum` or
+    /// `xy/datum`.
+    Datum(datum_project::DatumSource),
 }
 
 impl ProjectionSource {
@@ -1899,14 +1931,14 @@ impl ProjectionSource {
     pub fn topo(&self) -> Option<&TopoName> {
         match self {
             Self::Topo(name) => Some(name),
-            Self::Sketch(_) | Self::Curve(_) => None,
+            Self::Sketch(_) | Self::Curve(_) | Self::Datum(_) => None,
         }
     }
 
     /// The sketch's entity; None for model geometry.
     pub fn sketch(&self) -> Option<&SketchEntityRef> {
         match self {
-            Self::Topo(_) | Self::Curve(_) => None,
+            Self::Topo(_) | Self::Curve(_) | Self::Datum(_) => None,
             Self::Sketch(entity) => Some(entity),
         }
     }
@@ -1916,7 +1948,16 @@ impl ProjectionSource {
     pub fn curve(&self) -> Option<crate::ids::FeatureUid> {
         match self {
             Self::Curve(feature) => Some(*feature),
-            Self::Topo(_) | Self::Sketch(_) => None,
+            Self::Topo(_) | Self::Sketch(_) | Self::Datum(_) => None,
+        }
+    }
+
+    /// The construction plane, axis or point (mitcad#3238); None for other
+    /// sources.
+    pub fn datum(&self) -> Option<datum_project::DatumSource> {
+        match self {
+            Self::Datum(datum) => Some(*datum),
+            Self::Topo(_) | Self::Sketch(_) | Self::Curve(_) => None,
         }
     }
 }
@@ -1945,6 +1986,7 @@ impl fmt::Display for ProjectionSource {
             Self::Topo(name) => name.fmt(f),
             Self::Sketch(entity) => entity.fmt(f),
             Self::Curve(feature) => write!(f, "{feature}/curve"),
+            Self::Datum(datum) => write!(f, "{datum}/datum"),
         }
     }
 }
@@ -1953,12 +1995,19 @@ impl std::str::FromStr for ProjectionSource {
     type Err = String;
 
     /// `F5/c3` a sketch's entity, `F5/curve` an Intersection Curve's curve
-    /// (mitcad#1405), anything else a topological name.
+    /// (mitcad#1405), `F5/datum` or `xy/datum` a construction plane, axis or
+    /// point (mitcad#3238), anything else a topological name.
     fn from_str(text: &str) -> Result<Self, String> {
         if let Some(feature) = text.strip_suffix("/curve")
             && let Ok(feature) = feature.parse::<crate::ids::FeatureUid>()
         {
             return Ok(Self::Curve(feature));
+        }
+        if let Some(datum) = text
+            .strip_suffix("/datum")
+            .and_then(datum_project::DatumSource::parse)
+        {
+            return Ok(Self::Datum(datum));
         }
         if let Ok(entity) = text.parse::<SketchEntityRef>() {
             return Ok(Self::Sketch(entity));
@@ -1979,6 +2028,11 @@ impl Serialize for ProjectionSource {
                 map.insert("feature".to_owned(), Value::String(feature.to_string()));
                 Value::Object(map).serialize(s)
             }
+            Self::Datum(datum) => {
+                let mut map = Map::new();
+                map.insert("datum".to_owned(), Value::String(datum.to_string()));
+                Value::Object(map).serialize(s)
+            }
         }
     }
 }
@@ -1997,6 +2051,17 @@ impl<'de> Deserialize<'de> for ProjectionSource {
                 .parse::<crate::ids::FeatureUid>()
                 .map(Self::Curve)
                 .map_err(D::Error::custom),
+            // A construction plane, axis or point (mitcad#3238).
+            Value::Object(map) if map.len() == 1 && map.contains_key("datum") => map["datum"]
+                .as_str()
+                .and_then(datum_project::DatumSource::parse)
+                .map(Self::Datum)
+                .ok_or_else(|| {
+                    D::Error::custom(
+                        "\"datum\" is a construction feature's uid like \"F5\" or an origin \
+                         datum like \"xy\"",
+                    )
+                }),
             other => SketchEntityRef::from_json(&other)
                 .map(Self::Sketch)
                 .map_err(D::Error::custom),

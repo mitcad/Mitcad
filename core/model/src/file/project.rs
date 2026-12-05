@@ -62,12 +62,15 @@ pub const GITATTRIBUTES: &str = "\
 
 /// The recommended `.gitignore` of a project: what is not part of a
 /// version (caches, per-user state, temporary files of an interrupted
-/// save).
+/// save, and the point data folders of survey scans beside their designs,
+/// `<design>.points`, which can hold gigabytes: mitcad#3434).
 pub const GITIGNORE: &str = "\
 # Mitcad: caches, per-user state and temporary files of interrupted saves.
 .mitcad/cache/
 .mitcad/local/
 .*.tmp
+# Mitcad: the point data of survey scans beside their designs.
+*.points/
 ";
 
 /// Where the B-rep files of version 3 design files are kept, by the

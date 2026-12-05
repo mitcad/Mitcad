@@ -100,10 +100,10 @@ Start-Sleep -Milliseconds 800
 Write-Host '--- Tooltip, the name in the editor, a dimension picked into it'
 Ui-Mark
 Ui-Step 'double-click the height'        { Ui-DoubleClickLogged 'Dimension k6 text' }
-Ui-ExpectNew 'Dimension tooltip k6: d2 = 25.00 mm (Sketch1 height)' 'the pointer over the height shows its tooltip'
+Ui-ExpectNew 'Dimension tooltip k6: d2 = 25.0000 mm (Sketch1 height)' 'the pointer over the height shows its tooltip'
 Ui-ExpectNew 'Sketch value editor at' 'the value editor opened'
 Ui-ExpectNew 'with d2 = 25' 'the editor shows d2 ='
-Ui-ExpectNew 'Sketch value editor tooltip: d2 = 25.00 mm (Sketch1 height)' 'its tooltip says what d2 is'
+Ui-ExpectNew 'Sketch value editor tooltip: d2 = 25.0000 mm (Sketch1 height)' 'its tooltip says what d2 is'
 Ui-Step 'click the width'                { Ui-ClickLogged 'Dimension k5 text' }
 Ui-ExpectNew 'Sketch value editor: inserted d1, now d1' 'the width''s name inserted'
 Ui-Step 'type /2, Enter'                 { Ui-Type '/2'; Start-Sleep -Milliseconds 200; Ui-Key 'Return' }
@@ -114,7 +114,7 @@ Ui-Mark
 
 Ui-Step 'double-click the width'         { Ui-DoubleClickLogged 'Dimension k5 text' }
 Ui-ExpectNew 'with d1 = 40' 'the editor shows d1 ='
-Ui-ExpectNew 'Sketch value editor tooltip: d1 = 40.00 mm (Sketch1 width)' 'its tooltip says what d1 is'
+Ui-ExpectNew 'Sketch value editor tooltip: d1 = 40.0000 mm (Sketch1 width)' 'its tooltip says what d1 is'
 Ui-Step 'type width = 50, Enter'         { Ui-Key 'ctrl+a'; Ui-Type 'width = 50'; Start-Sleep -Milliseconds 200; Ui-Key 'Return' }
 Ui-ExpectNew 'Dimension k5 = width = 50 mm (width)' 'd1 renamed to width and set'
 Ui-Mark
@@ -134,7 +134,7 @@ Ui-Mark
 Ui-Step 'Dimension text: Name'           { Ui-WheelLogged 'Palette paletteDimensionText' -1 }
 Ui-ExpectNew 'Dimension texts: k5 width, k6 d2, k7 (d3)' 'the names shown, the driven one''s reference too'
 Ui-Step 'Dimension text: Name = value'   { Ui-WheelLogged 'Palette paletteDimensionText' -1 }
-Ui-ExpectNew 'Dimension texts: k5 width = 50.00, k6 d2 = fx: 25.00, k7 (d3 = 25.00)' 'names and values shown'
+Ui-ExpectNew 'Dimension texts: k5 width = 50.0000, k6 d2 = fx: 25.0000, k7 (d3 = 25.0000)' 'names and values shown'
 Ui-Step 'finish sketch (Ctrl+Enter)'     { Ui-Key 'ctrl+Return' }
 Ui-ExpectNew 'Sketch finished' 'sketch finished'
 

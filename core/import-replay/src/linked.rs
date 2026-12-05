@@ -381,9 +381,66 @@ pub(crate) fn choices(
                 let (a, b) = (&edges[*a], &edges[*b]);
                 a.body == b.body && a.edge == b.edge && a.path == b.path
             });
+            let candidates = one_wall(candidates, edges, frame);
             Choice { entity, candidates }
         })
         .collect()
+}
+
+/// Edges of one body, seen through one occurrence, that bound one face and
+/// project onto the same curve (`candidates`, the projection rule's): the
+/// face runs along the sketch's normal between them (a wall seen end on,
+/// mitcad#3358: a groove's profile linked to the two ends of a channel's
+/// walls), so they project alike wherever the wall goes, and the curve
+/// follows the one nearest the sketch's plane. Other candidates stay as
+/// they are (edges of several bodies, or of faces apart, are kept fixed).
+fn one_wall(candidates: Vec<usize>, edges: &[EdgeSource], frame: &SketchFrame) -> Vec<usize> {
+    let [first, rest @ ..] = &candidates[..] else {
+        return candidates;
+    };
+    if rest.is_empty() {
+        return candidates;
+    }
+    let source = &edges[*first];
+    if rest
+        .iter()
+        .any(|&k| edges[k].body != source.body || edges[k].path != source.path)
+    {
+        return candidates;
+    }
+    let faces = |k: usize| -> Option<[FaceName; 2]> {
+        match edges[k].edge.parse::<TopoName>().ok()? {
+            TopoName::Edge(e) => Some(e.faces().clone()),
+            _ => None,
+        }
+    };
+    let Some(shared) = faces(*first) else {
+        return candidates;
+    };
+    let mut shared: Vec<FaceName> = shared.into_iter().collect();
+    for &k in rest {
+        let Some(theirs) = faces(k) else {
+            return candidates;
+        };
+        shared.retain(|f| theirs.contains(f));
+    }
+    if shared.is_empty() {
+        return candidates;
+    }
+    let n = geom::normal(frame);
+    let height = |k: usize| -> f64 {
+        let at = match &edges[k].curve {
+            CurveGeometry::Line { start, .. } => *start,
+            CurveGeometry::Circle { center, .. } => *center,
+            CurveGeometry::Other { start, .. } => *start,
+        };
+        geom::dot(geom::sub(at, frame.origin), n).abs()
+    };
+    let nearest = candidates
+        .iter()
+        .copied()
+        .min_by(|a, b| height(*a).total_cmp(&height(*b)));
+    nearest.into_iter().collect()
 }
 
 /// Where a curve follows the coincident copies of one edge in several
@@ -1758,9 +1815,14 @@ pub(crate) fn resolve_chains(
     target: &[OccurrenceUid],
     out: &mut Resolved,
 ) {
+    // New points are numbered after every entity and text: points, curves
+    // and texts share one numbering, and the sketch's texts take the
+    // numbers after its entities (mitcad#3358: a new point had a text's
+    // number, and the sketch was refused).
     let first_new = parts
         .entities
         .iter()
+        .chain(&parts.texts)
         .filter_map(|e| e["id"].as_str()?.get(1..)?.parse::<u32>().ok())
         .max()
         .unwrap_or(0);
@@ -2534,6 +2596,74 @@ mod tests {
         );
     }
 
+    /// mitcad#3358: a groove's profile linked to a channel of another
+    /// component, whose walls run along the sketch's normal: each line
+    /// lies on the projections of both ends of one wall, two edges of one
+    /// body that bound one face. It follows the end nearer the sketch's
+    /// plane (they project alike wherever the wall goes). Two edges of one
+    /// body that share no face stay ambiguous, so does one edge of each of
+    /// two bodies (above).
+    #[test]
+    fn a_curve_on_both_ends_of_one_wall_follows_the_nearer_end() {
+        let point = |id: &str, x: f64, y: f64| json!({"id": id, "type": "point", "at": [x, y], "fixed": true, "reference": true});
+        let mut p = parts(vec![
+            point("p1", 0.0, 30.0),
+            point("p2", 5.0, 30.0),
+            json!({"id": "c3", "type": "line", "start": "p1", "end": "p2",
+                   "fixed": true, "reference": true}),
+            point("p4", 0.0, 40.0),
+            point("p5", 5.0, 40.0),
+            json!({"id": "c6", "type": "line", "start": "p4", "end": "p5",
+                   "fixed": true, "reference": true}),
+        ]);
+        let frame = at(9.5);
+        let edges = vec![
+            // The wall F1:side(c1) between the channel's two ends.
+            line_edge(
+                1,
+                "E{F1:side(c1)|F1:side(c2)}",
+                [0.0, 30.0, 0.0],
+                [5.0, 30.0, 0.0],
+                Some(vec![2]),
+            ),
+            line_edge(
+                1,
+                "E{F1:side(c1)|F1:side(c3)}",
+                [0.0, 30.0, 9.0],
+                [5.0, 30.0, 9.0],
+                Some(vec![2]),
+            ),
+            // Two edges of the body with no face in common.
+            line_edge(
+                1,
+                "E{F1:side(c4)|F1:side(c5)}",
+                [0.0, 40.0, 0.0],
+                [5.0, 40.0, 0.0],
+                Some(vec![2]),
+            ),
+            line_edge(
+                1,
+                "E{F1:side(c6)|F1:side(c7)}",
+                [0.0, 40.0, 9.0],
+                [5.0, 40.0, 9.0],
+                Some(vec![2]),
+            ),
+        ];
+        let c = choices(&p, &frame, &edges);
+        assert_eq!(
+            c.iter().map(|c| c.candidates.clone()).collect::<Vec<_>>(),
+            vec![vec![1], vec![2, 3]]
+        );
+        let r = resolve(&mut p, &frame, &edges, &c, &[], &mut curve_of);
+        assert_eq!(
+            r.projections,
+            vec![
+                json!({"source": "E{F1:side(c1)|F1:side(c3)}", "body": "F1.b0",
+                        "entities": ["p1", "p2", "c3"], "link": {"source": "O2"}})
+            ]
+        );
+    }
+
     #[test]
     fn a_curve_off_its_edge_stays_fixed() {
         let mut p = parts(vec![
@@ -2692,6 +2822,67 @@ mod tests {
         assert_eq!(point_at(&p.entities, "p7"), Some([1.0, 1.0]));
         assert_eq!(point_at(&p.entities, "p9"), Some([3.0, -1.0]));
         assert!(point_at(&p.entities, "p2").is_none());
+    }
+
+    /// The spline above in a sketch with a text, which takes the number
+    /// after the file's entities (mitcad#3358): the new control points are
+    /// numbered after the text, so no point has the text's number.
+    #[test]
+    fn new_points_of_a_linked_spline_take_no_text_s_number() {
+        let point = |id: &str, x: f64, y: f64| json!({"id": id, "type": "point", "at": [x, y], "fixed": true});
+        let mut p = parts(vec![
+            point("p1", 0.0, 0.0),
+            point("p2", 1.0, 1.000002),
+            point("p3", 2.0, 0.0),
+            point("p4", 3.0, -0.999998),
+            point("p5", 4.0, 0.0),
+            json!({"id": "c6", "type": "spline", "degree": 2,
+                   "control": ["p1", "p2", "p3", "p4", "p5"],
+                   "knots": [0, 0, 0, 1, 1, 2, 2, 2], "fixed": true, "reference": true}),
+        ]);
+        p.texts = vec![json!({"id": "t7", "text": "A", "at": [0.0, 5.0], "height": 2.0})];
+        let quadratic = |poles: [[f64; 3]; 3]| Curve3::BSpline {
+            degree: 2,
+            poles: poles.to_vec(),
+            weights: Vec::new(),
+            knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0],
+        };
+        let other = |name: &str| EdgeSource {
+            body: body(1),
+            edge: name.to_owned(),
+            path: None,
+            curve: CurveGeometry::Other {
+                kind: "bspline".to_owned(),
+                start: [0.0; 3],
+                end: [0.0; 3],
+            },
+        };
+        let edges = vec![other("E1"), other("E2")];
+        let mut curves_of = |e: &EdgeSource| -> Option<Vec<Curve3>> {
+            Some(vec![match e.edge.as_str() {
+                "E1" => quadratic([[0.0, 0.0, 0.0], [1.0, 1.0, 0.0], [2.0, 0.0, 0.0]]),
+                _ => quadratic([[4.0, 0.0, 0.0], [3.0, -1.0, 0.0], [2.0, 0.0, 0.0]]),
+            }])
+        };
+        let found = chains(
+            &p,
+            &SketchFrame::XY,
+            &edges,
+            &[],
+            None,
+            0.01,
+            &mut curves_of,
+        );
+        assert_eq!(found.len(), 1);
+        let mut r = Resolved::default();
+        resolve_chains(&mut p, &SketchFrame::XY, &edges, &found, &[], &mut r);
+        assert_eq!(
+            r.projections,
+            vec![json!({"source": "E1", "chain": ["E2"], "body": "F1.b0",
+                        "entities": ["p1", "p8", "p9", "p10", "p5", "c6"]})]
+        );
+        assert!(p.entities.iter().all(|e| e["id"] != "p7"));
+        assert_eq!(point_at(&p.entities, "p8"), Some([1.0, 1.0]));
     }
 
     #[test]

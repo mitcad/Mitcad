@@ -41,6 +41,7 @@ class FindDialog;
 class DocumentHost;
 class ParametersDialog;
 class TimelineWidget;
+struct MaterialTargets;
 
 // What the browser, the timeline, the parameters dialog and the status
 // bar's list of failed features do (U3): their menus and the model commands
@@ -167,6 +168,13 @@ public:
   // then More… (openMaterial: the Material tool). A pick assigns, one undo
   // step, logged "Material assigned from menu: PLA Plastic to 2 bodies".
   // `bound`: a target's material follows an expression, the fx mark.
+  // A component with bodies of its own stands for them (mitcad#3365): the
+  // check mark is their shared material, a pick assigns them (asking
+  // first when they differ or a binding drives one), More… starts the
+  // Material tool with them, and Default Material… sets the component's
+  // default. Under the Assembly policy a linked design's materials are
+  // shown as its source gives them and edited there (Edit in Place, Open
+  // Linked Design).
   QMenu* materialMenu(QWidget* owner, const QStringList& bodies, const QString& component = QString(),
                       bool bound = false);
   // Color ▸ of a component's Browser menu (mitcad#3134, BrowserColorMenu.cpp):
@@ -225,8 +233,10 @@ public:
   // edited fields as one undo step (`set_design_summary`).
   void openDesignProperties();
   // The design's length unit (the browser rows' Change Active Units and
-  // Manage › Design › Units…, mitcad#1982): a choice of units; a new one is
-  // one undo step (`set_units`).
+  // Manage › Design › Units…, mitcad#1982): the Units dialog's Design
+  // length unit and Sketch length decimal places (mitcad#3401,
+  // UnitsDialog); a new unit, new places or both are one undo step
+  // (`set_units`).
   void changeUnits();
   // Find in Browser for an item picked in the view (a face finds its body).
   void findInBrowser(const SelectionItem& item);
@@ -298,6 +308,14 @@ public:
   // Whether isolateItems has a target among the items (the view's context
   // menu offers Isolate then; mitcad#3097).
   bool offersIsolate(const Selection& items) const { return !isolationTargets(items).isEmpty(); }
+  // Isolate Component in the view's context menu (mitcad#3400): the
+  // occurrence that places the bodies of the items, as its Browser row
+  // isolates it (a Component item with the occurrence's full path, its
+  // component as the owner), when every item is a face, edge, vertex or
+  // body and all of them lie in that one placed occurrence; an invalid item
+  // otherwise (the root's geometry, several occurrences, other kinds).
+  // isolateItems({target}) isolates it.
+  SelectionItem componentIsolationTarget(const Selection& items) const;
   // Transparent (mitcad#1093), in the view's and the browser's context
   // menus: the bodies of the faces, edges, vertices and bodies of the items
   // and the occurrences of their components (not the root), each once.
@@ -309,6 +327,19 @@ public:
   static bool offersTransparent(const Selection& items);
   bool allTransparent(const Selection& items) const;
   void setTransparent(const Selection& items, bool transparent);
+  // Selectable in the view's context menu (mitcad#3292), the rows'
+  // Selectable (mitcad#3244) for the selection: each body of the faces,
+  // edges, vertices and bodies in the occurrence it was picked in, and the
+  // selected components' whole occurrences. Checked while the view picks
+  // every target (allSelectable; a new design's are); setSelectable runs
+  // set_selectable for those that change, one undo step (one command as its
+  // own), in any mode as the light bulbs, and logs "Unselectable: Body2,
+  // Part:1" or "Selectable: ...". A body or occurrence inside an occurrence
+  // left out stays out until that one is selectable again; the Browser
+  // still selects them all.
+  static bool offersSelectable(const Selection& items) { return offersTransparent(items); }
+  bool allSelectable(const Selection& items) const;
+  void setSelectable(const Selection& items, bool selectable);
   // The view's context menu Delete submenu (mitcad#494), each one undo
   // step: Delete Body takes the bodies out (a remove_body feature in each
   // body's component), Delete Component deletes the occurrences, and a
@@ -546,6 +577,11 @@ private:
   // in the view outside sketch mode, or no longer; one undo step, display
   // state as a light bulb (in every mode, also in a read-only design).
   void setSketchDimensionsShown(const QString& sketch, bool shown);
+  // Selectable of a body's or a sketch's row (mitcad#3244): the view picks
+  // its geometry in the row's occurrence again, or leaves it out while it
+  // stays shown; one undo step, display state as a light bulb (in every
+  // mode, also while sketching or in a command).
+  void setSelectable(const BrowserNode& node, bool selectable);
   void browserDoubleClicked(const BrowserNode& node);
   // CAM (mitcad#1013): a setup's or an operation's place among its
   // siblings (-1: not found); a setup moved to `index`, an operation moved
@@ -701,6 +737,13 @@ private:
   bool canChange(bool visibilityOnly = false);
   // Material ▸ (mitcad#1046): its entries when it opens, and a pick.
   void fillMaterialMenu(QMenu* submenu, QAction* more, const QStringList& bodies, const QString& component);
+  // What a Material pick on the component (a uid; else the bodies) changes
+  // (mitcad#3365, the `material_targets` query); an invalid answer when it
+  // cannot be read. Under the Assembly policy, the entries of a linked
+  // design's Material ▸: what its source gives, the overrides set here,
+  // Edit in Place and Open Linked Design.
+  MaterialTargets materialTargetsOf(const QStringList& bodies, const QString& component);
+  void fillSourceMaterialMenu(QMenu* submenu, const MaterialTargets& targets);
   // `appearance`: one of the material's appearances (Material ▸ PLA ▸
   // Black, mitcad#1055); empty: as the Materials window's Assign.
   void assignMaterialFromMenu(const LibraryItem& item, const QStringList& bodies, const QString& component,

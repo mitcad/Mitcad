@@ -1,0 +1,13 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3267: a 200 x 100 x 50 block with a pin of diameter 20 (20 high) standing on its top, centred 30 from the front edge, the pin's foot rounded with 5: the top's loop round the pin is the rounding's edge, tangent to the top (not concave), 15 from the front edge. The top's four outer edges chamfered 20: the bevel's band on the top reaches 20 from the edge, past the rounded foot, and the bevel would take away the top under it. Refused in words before the geometry kernel (as for a sharp foot, mitcad#3164), the body kept whole (block, pin and rounded foot)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-100.0, -50.0], "length": 200.0, "width": 100.0, "height": 50.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 50.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, -20.0], "diameter": 20.0, "height": 20.0, "operation": "join", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:top|F2:side0}"], "radius": 5.0}},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "keep": "block and pin"}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "chamfer", "body": "F1.b0", "sets": [{"edges": ["E{F1:side0|F1:top}", "E{F1:side1|F1:top}", "E{F1:side2|F1:top}", "E{F1:side3|F1:top}"], "size": {"type": "equal_distance", "distance": 20.0}}]}},
+  {"expect": {"feature": "F4", "status": "error", "error_contains": "reaches 20.000 mm along face F1:top"}},
+  {"expect": {"feature": "F4", "status": "error", "error_contains": "rises from it 15.000 mm from the edge; the bevel would cut that material away"}},
+  {"expect": {"body": "F1.b0", "volume_kept": "block and pin"}}
+]

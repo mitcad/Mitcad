@@ -14,7 +14,11 @@
 // into one (the last batch of a thread on a hollow body that opens its
 // cavity took the ordinary boolean for that). A translation of the
 // threaded body keeps its edges' and vertices' names as they were, the
-// names a shape worked them out anew would have.
+// names a shape worked them out anew would have. The thread itself works
+// its edges' and vertices' names out once, at its end (its batches and its
+// numbering of the turns carry the faces' names only): the result's are
+// those a shape worked out anew gives, and a piece's place and legacy key
+// come from one measure.
 
 #include <algorithm>
 #include <cmath>
@@ -22,13 +26,16 @@
 #include <limits>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRep_Builder.hxx>
+#include <GProp_GProps.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -36,6 +43,8 @@
 #include <gp_Ax2.hxx>
 
 #include "../src/local_boolean.hpp"
+#include "../src/thread_options.hpp"
+#include "../src/util.hpp"
 #include "bundled_test.hpp"
 #include "check.hpp"
 #include "mitcad/geometry/boolean.hpp"
@@ -269,6 +278,72 @@ void test_translation_keeps_names() {
   CHECK_NEAR(volume(*moved), volume(*body));
 }
 
+// How many of `shape`'s edges' and vertices' names differ from those a
+// shape worked out anew from its faces' names gives (1 more where their
+// counts differ), and how many of its edges have a name.
+std::pair<int, int> names_against_anew(const Shape& shape) {
+  std::vector<Shape::NamedFace> faces;
+  for (int i = 0; i < shape.face_count(); ++i) {
+    faces.push_back({shape.face(i), shape.face_names(i)});
+  }
+  const Shape anew(shape.occt(), faces);
+  int differ = anew.edge_count() == shape.edge_count() && anew.vertex_count() == shape.vertex_count() ? 0 : 1;
+  int named = 0;
+  for (int i = 0; i < shape.edge_count() && i < anew.edge_count(); ++i) {
+    differ += shape.edge_name(i) == anew.edge_name(i) ? 0 : 1;
+    named += shape.edge_name(i).empty() ? 0 : 1;
+  }
+  for (int i = 0; i < shape.vertex_count() && i < anew.vertex_count(); ++i) {
+    differ += shape.vertex_name(i) == anew.vertex_name(i) ? 0 : 1;
+  }
+  return {differ, named};
+}
+
+void test_thread_names_once() {
+  // The thread's batches and its numbering of the turns carry the faces'
+  // names only; the thread's result has its edges' and vertices' names
+  // worked out once at the end (the edges' and vertices' names of a thread
+  // a metre long took 2 to 5 s each time, three times over, mitcad#3167):
+  // the names a shape worked out anew gives, planned and face by face, in
+  // four batches.
+  for (const bool planned : {true, false}) {
+    detail::ThreadOptions options;
+    options.planned = planned;
+    options.batch_turns = 64;
+    const detail::ThreadOptionsScope scope(options);
+    const std::size_t batched = detail::thread_counts().batched_cuts;
+    const ShapePtr body = threaded_rod();
+    const std::size_t later = detail::thread_counts().batched_cuts - batched;
+    const auto [differ, named] = names_against_anew(*body);
+    std::printf("thread rod steps: thread %s in %zu later batches: %d faces, %d edges, %d named, %d names differ\n",
+                planned ? "planned" : "face by face", later, body->face_count(), body->edge_count(), named, differ);
+    CHECK(later >= 3);
+    CHECK(differ == 0);
+    CHECK(named > body->edge_count() / 2);
+    CHECK(!body->find_faces("T:thread(R:side(c1))").empty());
+    if (!planned) {
+      continue;
+    }
+    // The pieces' places from one measure (mitcad#3167): shape_key's and
+    // the faces' own properties.
+    int places = 0;
+    int unlike = 0;
+    for (int i = 0; i < body->face_count(); i += 17) {
+      const detail::ShapePlace place = detail::shape_place(body->face(i));
+      GProp_GProps properties;
+      BRepGProp::SurfaceProperties(body->face(i), properties);
+      const bool same = place.key == detail::shape_key(body->face(i)) &&
+                        place.centre.Distance(properties.CentreOfMass()) <= 0.0 &&
+                        std::abs(place.size - properties.Mass()) <= 0.0;
+      unlike += same ? 0 : 1;
+      ++places;
+    }
+    std::printf("thread rod steps: %d faces measured once, %d unlike\n", places, unlike);
+    CHECK(places > 10);
+    CHECK(unlike == 0);
+  }
+}
+
 } // namespace
 } // namespace test
 
@@ -276,6 +351,7 @@ MITCAD_BUNDLED_TEST(thread_rod_steps) {
   test::guarded("test_hole_cuts", test::test_hole_cuts);
   test::guarded("test_cavity_opened", test::test_cavity_opened);
   test::guarded("test_translation_keeps_names", test::test_translation_keeps_names);
+  test::guarded("test_thread_names_once", test::test_thread_names_once);
   if (test::failures == 0) {
     std::puts("test_thread_rod_steps: all checks passed");
   }

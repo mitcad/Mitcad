@@ -56,6 +56,11 @@ public:
   QString accountName() const override { return QStringLiteral("Claude"); }
   // The aliases --model takes (core/mcp/src/chat/claude.rs).
   QList<Model> models() const override;
+  // Its --effort levels for every model, and a typed one (mitcad#3311); a
+  // new level starts it again on the same conversation.
+  QList<Effort> efforts(const QString& model) const override;
+  bool typedEffort() const override { return true; }
+  bool effortAtStart() const override { return true; }
   QString place() const override { return m_place; }
   QString account() const override { return m_account; }
   QString subscription() const override { return m_subscription; }

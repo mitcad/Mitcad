@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The assembly of the drawing pack's test (mitcad#3493, drawing-pack-test.py): the component Plate (C1), an 80 x 50 x 5 plate (F2.b0) whose part number PL-100 is also the part design's, and the component Spacer (C2), a 20 x 20 x 10 block (F4.b0) placed 5 mm up; no drawing."},
+  {"cmd": "create_component", "name": "Plate"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 80, "height": 50},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F2.b0", "volume": 20000}},
+  {"cmd": "set_property", "owner": "C1", "set": "Identity", "key": "Part number", "value": "PL-100"},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Spacer", "transform": {"translation": [0, 0, 5]}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [10, 10], "width": 20, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"expect": {"feature": "F4", "status": "ok", "body": "F4.b0", "volume": 4000}},
+  {"cmd": "activate_component", "component": "C0"}
+]

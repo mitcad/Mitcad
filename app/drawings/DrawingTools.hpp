@@ -75,6 +75,21 @@ struct ToolPicks {
   QJsonObject camera;
 };
 
+// A click on a view that snapped to a point of the model (mitcad#3323):
+// the view, the snapped point on the sheet (mm) and the model's pick of it
+// (an edge's end, a straight edge's middle, a circle's center).
+struct SnappedPoint {
+  int view = 0;
+  QPointF at;
+  QJsonObject pick;
+};
+
+// A Line's or an Arc's command drawn in a view with what its points refer
+// to (mitcad#3323): each point that snapped to a point of the model on that
+// view keeps its pick (`refs`, one per point, null for the others). The
+// command as it was when none did, or when it is drawn on the sheet.
+QJsonObject withPointRefs(QJsonObject command, const ToolPicks& picks, const QVector<SnappedPoint>& snapped);
+
 // An annotation's tool that picks until a click finds nothing (a baseline
 // or chain of dimensions): its pickCount.
 constexpr int kOpenPicks = -1;
@@ -319,15 +334,23 @@ QJsonObject viewEdit(const QString& drawing, int view, const QString& field, con
 // arc's ("width" and "pattern" since mitcad#1447), and "length" an edge extension's reach beyond its edge (mm,
 // its `line_offset`; empty: 10). "replace" (mitcad#1292) is a dimension's
 // text in place of its value and tolerance (empty: `null`, the measured
-// value again).
+// value again). "angle" (45 or 135) and "spacing" (mm) are a hatch's
+// (mitcad#3323).
 QJsonObject annotationEdit(const QString& drawing, int annotation, const QString& field, const QString& value,
                            const QJsonObject& finish = QJsonObject());
+
+// The angles a Hatch takes, as the model names them (degrees), with their
+// labels (mitcad#3323).
+QList<QPair<QString, QString>> hatchAngleChoices();
 
 // The drawing's own decimals and letters' height (mitcad#729) and its
 // dimensioning standard (mitcad#2047) as the sheet's panel edits them: the
 // edit_drawing command for "decimals" ("auto": none, else 0 to 6),
-// "text_height" (mm; empty: none) or "standard" ("iso", "asme"); empty for
-// a value the field cannot take.
+// "text_height" (mm; empty: none) or "standard" ("iso", "asme"), and its
+// Drawing Settings (mitcad#3466): "center_pattern" ("auto" or empty: none,
+// else a pattern of patternChoices), "center_reach" (-100 to 100 mm) and
+// "letter_gap" (0 to 100 mm; empty: none), "sections_along_line" and
+// "drag_box" ("true", "false"); empty for a value the field cannot take.
 QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, const QString& value);
 
 // The widths and the patterns a line or an arc drawn outside the model

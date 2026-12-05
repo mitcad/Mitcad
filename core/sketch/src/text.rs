@@ -14,6 +14,12 @@
 //!   contour is a composite curve: its pieces (lines and Bézier curves)
 //!   become the edges of profile faces, so an extruded letter has a face
 //!   per piece (`side(t5.g0.c0)#k`).
+//! - A glyph whose contours overlap (strokes drawn over each other, as some
+//!   fonts draw a T or an R) is first merged into the outline of the area
+//!   the font fills (`text_overlap`, mitcad#3465): no edges inside a letter,
+//!   its counters holes of it. Contours the merge leaves whole keep their
+//!   names; a new one is named after the first contour it has pieces of,
+//!   or numbered after the glyph's contours.
 
 use std::collections::BTreeMap;
 
@@ -56,6 +62,11 @@ pub struct TextOutline {
     /// The lines the text was laid out in: its line breaks' and, wrapped
     /// in a frame, the wrap's (mitcad#2029); 0 for a QR code.
     pub lines: usize,
+    /// The contours as the font gives them, before the overlapping strokes
+    /// of a glyph were merged (mitcad#3465): None when no glyph's were. A
+    /// profile reference picked while the strokes cut the letters into
+    /// pieces finds its region by them ([`crate::def::OwnRegions`]).
+    pub unmerged: Option<Vec<PlacedContour>>,
 }
 
 /// A glyph contour that bounds no profile ([`TextOutline::dropped`]): the
@@ -83,6 +94,17 @@ impl TextOutline {
                 })
             })
             .collect()
+    }
+
+    /// The text as laid out before the overlapping strokes of its glyphs
+    /// were merged (mitcad#3465); None when no glyph's were.
+    pub fn before_merge(&self) -> Option<TextOutline> {
+        let unmerged = self.unmerged.as_ref()?;
+        Some(TextOutline {
+            contours: unmerged.clone(),
+            unmerged: None,
+            ..self.clone()
+        })
     }
 }
 
@@ -287,7 +309,7 @@ fn elevate(points: &[P2], degree: usize) -> Vec<P2> {
 }
 
 /// The Bézier control points of a placed piece.
-fn bezier(part: &Curve2) -> Vec<P2> {
+pub(crate) fn bezier(part: &Curve2) -> Vec<P2> {
     match part {
         Curve2::Line { a, b } => vec![*a, *b],
         Curve2::Nurbs(n) => n.control.clone(),
@@ -331,7 +353,7 @@ pub fn composite(parts: &[Curve2]) -> Option<Curve2> {
 }
 
 /// A piece in the sketch from its control points.
-fn piece(points: &[P2]) -> Option<Curve2> {
+pub(crate) fn piece(points: &[P2]) -> Option<Curve2> {
     match points.len() {
         2 => Some(Curve2::Line {
             a: points[0],
@@ -805,7 +827,12 @@ pub fn layout(
     }
     let mut contours = Vec::new();
     let mut dropped = Vec::new();
+    // The contours as the font gives them, kept when a glyph's strokes
+    // were merged (mitcad#3465).
+    let mut unmerged: Vec<PlacedContour> = Vec::new();
+    let mut merged_any = false;
     for (k, place) in placements {
+        let mut glyph_contours: Vec<PlacedContour> = Vec::new();
         for (j, contour) in glyphs.glyphs[k].contours.iter().enumerate() {
             let placed: Vec<Vec<P2>> = contour
                 .iter()
@@ -815,7 +842,7 @@ pub fn layout(
             if let Some(parts) = parts
                 && composite(&parts).is_some()
             {
-                contours.push(PlacedContour {
+                glyph_contours.push(PlacedContour {
                     id: CurveId::Glyph {
                         text: text.id,
                         glyph: k as u32,
@@ -846,6 +873,17 @@ pub fn layout(
                 high,
             });
         }
+        // Overlapping strokes of the glyph merged into the outline of the
+        // area the font fills (mitcad#3465, `text_overlap`).
+        let count = u32::try_from(glyphs.glyphs[k].contours.len()).unwrap_or(u32::MAX);
+        match super::text_overlap::merge(&glyph_contours, count) {
+            Some(merged) => {
+                merged_any = true;
+                contours.extend(merged);
+            }
+            None => contours.extend(glyph_contours.iter().cloned()),
+        }
+        unmerged.extend(glyph_contours);
     }
     Ok(TextOutline {
         id: text.id,
@@ -855,6 +893,7 @@ pub fn layout(
         contours,
         dropped,
         lines: line_count,
+        unmerged: merged_any.then_some(unmerged),
     })
 }
 

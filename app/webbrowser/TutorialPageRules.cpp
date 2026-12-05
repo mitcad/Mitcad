@@ -153,10 +153,11 @@ BrowserIsolation isolationFromInt(int value) {
   return isolation;
 }
 
-TutorialOpening tutorialOpening(bool fromPublicSource, const BrowserIsolation& isolation, bool testAllowsUnsandboxed) {
-  if (fromPublicSource) {
+TutorialOpening tutorialOpening(TutorialTrust trust, const BrowserIsolation& isolation, bool testAllowsUnsandboxed) {
+  if (trust == TutorialTrust::PublicRepository) {
     return TutorialOpening::Allowed;
   }
+  // Refusals that trust does not lift: an old component, WebGL in software.
   if (isolation.sandbox == BrowserSandbox::Unknown) {
     return TutorialOpening::RefusedOldModule;
   }
@@ -166,7 +167,10 @@ TutorialOpening tutorialOpening(bool fromPublicSource, const BrowserIsolation& i
   if (isolation.sandbox == BrowserSandbox::On) {
     return TutorialOpening::Allowed;
   }
-  return testAllowsUnsandboxed ? TutorialOpening::AllowedForTest : TutorialOpening::RefusedNoSandbox;
+  if (trust == TutorialTrust::TrustedByUser) {
+    return TutorialOpening::AllowedTrusted;
+  }
+  return testAllowsUnsandboxed ? TutorialOpening::AllowedForTest : TutorialOpening::RefusedNotTrusted;
 }
 
 bool unsandboxedTutorialsAllowedForTest() {
@@ -177,12 +181,14 @@ QString tutorialOpeningWords(TutorialOpening opening) {
   switch (opening) {
   case TutorialOpening::Allowed:
     return QStringLiteral("allowed");
+  case TutorialOpening::AllowedTrusted:
+    return QStringLiteral("allowed without the sandbox: the user trusts its source");
   case TutorialOpening::AllowedForTest:
     return QStringLiteral("allowed without the sandbox for a test (MITCAD_TEST_UNSANDBOXED_TUTORIALS)");
   case TutorialOpening::RefusedOldModule:
     return QStringLiteral("refused: the web browser component is too old to tell its sandbox");
-  case TutorialOpening::RefusedNoSandbox:
-    return QStringLiteral("refused: the web browser runs without its sandbox here");
+  case TutorialOpening::RefusedNotTrusted:
+    return QStringLiteral("refused: the web browser runs without its sandbox here and the source is not trusted");
   case TutorialOpening::RefusedSoftwareWebgl:
     return QStringLiteral("refused: the web browser runs with WebGL in software in this run");
   }

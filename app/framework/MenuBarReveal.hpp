@@ -63,7 +63,8 @@ void activateFirstEntry(QMenu& menu);
 // actions, made when it opens). Logs "Menu bar button at x,y" (in the
 // window) as it shows or moves, "Context menu: File | Edit | …" as its
 // menu opens and "Context menu File: …" as one of the submenus opens from
-// it (ui_menu_choose).
+// it (ui_menu_choose). An open submenu stays open when the pointer leaves
+// the menu straight from its entry (keepSubmenusOpen, mitcad#3505).
 class MenuBarButton : public QToolButton {
   Q_OBJECT
 

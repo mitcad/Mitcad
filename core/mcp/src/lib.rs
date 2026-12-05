@@ -36,6 +36,9 @@ pub use comments::{COMMENTS_URI, RESOLVE_REFUSED};
 // Guided tutorials (mitcad#2012): ui_guide's resource of the guide step.
 mod ui_guide;
 pub use ui_guide::UI_GUIDE_URI;
+// Scene-aware navigation (mitcad#3224): the camera resource.
+mod camera;
+pub use camera::CAMERA_URI;
 
 // Commands' JSON Schemas on demand through model_reference, with the
 // server's restrictions (mitcad#1897).
@@ -234,6 +237,9 @@ struct Session<B> {
     /// The guide step's state as the application last gave it (live
     /// profile, mitcad#2012): the `mitcad://ui-guide` resource.
     guide_step: Option<Value>,
+    /// The view's camera as the application last gave it (live profile,
+    /// mitcad#3224): the `mitcad://camera` resource.
+    camera: Option<Value>,
 }
 
 impl<B: Backend> Session<B> {
@@ -252,6 +258,7 @@ impl<B: Backend> Session<B> {
             subscriptions: BTreeSet::new(),
             comments: None,
             guide_step: None,
+            camera: None,
         }
     }
 
@@ -404,6 +411,7 @@ impl<B: Backend> Session<B> {
                         if live {
                             resources.push(comments::resource());
                             resources.push(ui_guide::resource());
+                            resources.push(camera::resource());
                         }
                         // The guides mirrored (mitcad#1508).
                         resources.extend(guide::resources());
@@ -420,6 +428,7 @@ impl<B: Backend> Session<B> {
                         if uri != COMMANDS_URI
                             && uri != COMMENTS_URI
                             && uri != UI_GUIDE_URI
+                            && uri != CAMERA_URI
                             && guide::read(uri).is_none()
                         {
                             return Dispatch::response(error(
@@ -429,8 +438,9 @@ impl<B: Backend> Session<B> {
                             ));
                         }
                         // The reference and the guides never change while
-                        // connected; the comments (mitcad#1119) and the
-                        // guide step (mitcad#2012) notify.
+                        // connected; the comments (mitcad#1119), the guide
+                        // step (mitcad#2012) and the camera (mitcad#3224)
+                        // notify.
                         if method == "resources/subscribe" {
                             self.subscriptions.insert(uri.to_owned());
                         } else {
@@ -465,6 +475,10 @@ impl<B: Backend> Session<B> {
                         if live && uri == UI_GUIDE_URI {
                             let state = self.guide_step.clone().unwrap_or_else(ui_guide::idle);
                             return Dispatch::response(success(id, ui_guide::contents(&state)));
+                        }
+                        if live && uri == CAMERA_URI {
+                            let state = self.camera.clone().unwrap_or_else(camera::idle);
+                            return Dispatch::response(success(id, camera::contents(&state)));
                         }
                         if let Some(contents) = guide::read(uri) {
                             return Dispatch::response(success(id, contents));
@@ -765,6 +779,21 @@ impl LiveSession {
         session.guide_step = Some(state);
         (session.phase == Phase::Ready && session.subscriptions.contains(UI_GUIDE_URI))
             .then(|| comments::updated(UI_GUIDE_URI))
+    }
+
+    /// The view's camera (mitcad#3224): what `resources/read` of
+    /// `mitcad://camera` returns from now on. The application gives it at
+    /// most once per drawn frame; when it differs from the last one and the
+    /// client subscribed to the resource, the
+    /// `notifications/resources/updated` message to send it.
+    pub fn set_camera(&mut self, state: Value) -> Option<Value> {
+        let session = &mut self.session;
+        if session.camera.as_ref() == Some(&state) {
+            return None;
+        }
+        session.camera = Some(state);
+        (session.phase == Phase::Ready && session.subscriptions.contains(CAMERA_URI))
+            .then(|| comments::updated(CAMERA_URI))
     }
 
     /// The user's preference Preferences › AI Assistants › Agents may resolve

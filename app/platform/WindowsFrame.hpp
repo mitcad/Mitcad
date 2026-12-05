@@ -2,6 +2,7 @@
 #pragma once
 
 #include <QColor>
+#include <QRect>
 #include <QString>
 #include <QtGlobal>
 
@@ -38,11 +39,24 @@ QString uiFontFamily();
 // False for a window without its native handle.
 bool windowZoomed(const QWidget* window);
 
+// The top-level window as the system has it, in the system's pixels: its
+// whole rectangle (GetWindowRect), its client area on the screen and its
+// monitor's whole area (rcMonitor), for the UI tests'
+// expect-window-covers-screen (mitcad#3392). Qt's frameGeometry() of a
+// full-screen window on Windows is not the window's: Qt does not measure the
+// frame margins again for the frameless full-screen style, and still takes
+// off the invisible resize borders of the framed style the window was made
+// with, so a window covering its 1024 x 768 monitor exactly was told as a
+// frame of 8,0 1008x760 (0.82.0-rc2). False for a window without its native
+// handle.
+bool nativeWindowRects(const QWidget* window, QRect& frame, QRect& client, QRect& monitor);
+
 #else
 
 inline QString applyWindowFrame(QWidget*, const QColor&, const QColor&) { return {}; }
 inline QString uiFontFamily() { return {}; }
 inline bool windowZoomed(const QWidget*) { return false; }
+inline bool nativeWindowRects(const QWidget*, QRect&, QRect&, QRect&) { return false; }
 
 #endif
 

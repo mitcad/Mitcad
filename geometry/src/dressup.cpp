@@ -236,6 +236,49 @@ public:
                            " would leave the body open: the geometry kernel's result is not a closed solid") {}
 };
 
+// A dressup refused outright (mitcad#3479): what the geometry kernel built
+// at the size asked is malformed (refuse_runaway_edges), so no other way
+// of building it may stand in for it, and none is tried. The ways round a
+// failure (the 0.1 % smaller retry, the rings, the body split at edge
+// corners or vanishing points, the edges in groups or passes, the faces
+// beyond continued) catch an attempt's errors and try the next; this one
+// is thrown as a Cancelled, which every one of them passes on as it must a
+// cancel request, so that it ends the whole operation at once. The
+// outermost fillet() or chamfer() gives it as the std::invalid_argument of
+// its words (refusals_in_words); its what() is those words.
+class Refused : public Cancelled {
+public:
+  explicit Refused(std::string text) : m_text(std::move(text)) {}
+  const char* what() const noexcept override { return m_text.c_str(); }
+
+private:
+  std::string m_text;
+};
+
+// Set while a fillet() or chamfer() runs on this thread: the outermost one
+// turns a Refused into the std::invalid_argument of its words, the ones it
+// calls (a body split, a full round's sets, a chamfer's corner tries) pass
+// it on.
+thread_local bool t_dressup_running = false;
+
+// `run` (the outermost fillet() or chamfer() of this thread, run again
+// with t_dressup_running set): its refusal (Refused) as the
+// std::invalid_argument of its words, every other outcome as it comes.
+template <class Run>
+ShapePtr refusals_in_words(Run&& run) {
+  struct Running {
+    Running() { t_dressup_running = true; }
+    ~Running() { t_dressup_running = false; }
+    Running(const Running&) = delete;
+    Running& operator=(const Running&) = delete;
+  } running;
+  try {
+    return run();
+  } catch (const Refused& refused) {
+    throw std::invalid_argument(refused.what());
+  }
+}
+
 // Twice a face's area over the length of its boundary: a strip's width.
 double face_width(const TopoDS_Face& face) {
   GProp_GProps area;
@@ -1034,6 +1077,9 @@ ShapePtr over_edge_corners(const std::string& feature, const Shape& input, const
   };
   try {
     return detail::with_unsplit_names(build(*split->body, on_split), split->names, feature);
+  } catch (const Refused& refused) {
+    // (Refused on the split body: the input as it is not tried, mitcad#3479.)
+    throw Refused(detail::with_unsplit_names(refused.what(), split->names));
   } catch (const Cancelled&) {
     throw;
   } catch (const std::invalid_argument& error) {
@@ -1209,6 +1255,96 @@ void name_after_nearest_edge(BRepFilletAPI_LocalOperation& maker, const std::str
   }
 }
 
+// A dressup's result with an edge whose tolerance ran away (mitcad#3066,
+// GitHub mitcad/Mitcad#1066): the geometry kernel can build a corner where
+// its roundings meet with an edge between two of its pieces that lies far
+// off their faces. A 10 mm capital A 1 mm tall, its top rounded at 0.25 mm
+// (where the roundings of the short arcs at its inner apex meet): an edge
+// 1.4 mm long with a tolerance of 3.8e9 mm, its two faces' areas computed
+// as 1e14 mm2 and the body's volume as -1.5e15 mm3. OCCT's checker accepts
+// it, and the view's meshing then works on those faces without end (the
+// preview waited 78 s for a Cancel; at 0.2 mm the same corner is built
+// right and meshes in milliseconds). Such an edge is one whose tolerance
+// is larger than the whole input (its box's diagonal) and than ten times
+// the input's largest tolerance, which no rounding or bevel of the input
+// needs. The result is refused in words, with a smaller size to try, the
+// faces beside the edge painted: thrown as Refused, which ends the whole
+// operation at once (mitcad#3479; the ways round a failure, the smaller
+// retry, the rings, the split bodies and the passes that catch an
+// attempt's errors, would only stand in for the dressup asked for, and
+// took their time to do so) and reaches the caller as a
+// std::invalid_argument.
+void refuse_runaway_edges(const Shape& result, const Shape& input, const char* role) {
+  double across = 0.0;
+  double limit = 0.0;
+  try {
+    OCC_CATCH_SIGNALS
+    Bnd_Box box;
+    BRepBndLib::Add(input.occt(), box, false);
+    if (box.IsVoid()) {
+      return;
+    }
+    across = std::sqrt(box.SquareExtent());
+    limit = std::max({across, 10.0 * BRep_Tool::MaxTolerance(input.occt(), TopAbs_EDGE),
+                      10.0 * BRep_Tool::MaxTolerance(input.occt(), TopAbs_VERTEX)});
+  } catch (const Standard_Failure&) {
+    return;
+  }
+  ShapeMap edges;
+  TopExp::MapShapes(result.occt(), TopAbs_EDGE, edges);
+  int runaway = 0;
+  double worst = 0.0;
+  TopoDS_Shape worst_edge;
+  for (int i = 1; i <= edges.Extent(); ++i) {
+    const double tolerance = BRep_Tool::Tolerance(TopoDS::Edge(edges(i)));
+    if (tolerance > limit) {
+      ++runaway;
+      if (tolerance > worst) {
+        worst = tolerance;
+        worst_edge = edges(i);
+      }
+    }
+  }
+  if (runaway == 0) {
+    return;
+  }
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+  TopExp::MapShapesAndAncestors(result.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+  std::vector<ErrorPlace> places;
+  std::vector<std::string> beside;
+  const int index = faces_of.FindIndex(worst_edge);
+  if (index > 0) {
+    ShapeMap seen;
+    for (const TopoDS_Shape& face : faces_of(index)) {
+      const int f = result.face_index(face);
+      if (f < 0 || seen.Contains(face) || result.face_names(f).empty()) {
+        continue;
+      }
+      seen.Add(face);
+      places.push_back(face_place(result.face_names(f).front()));
+      beside.push_back(result.face_names(f).front());
+    }
+  }
+  const bool chamfer = std::strcmp(role, "chamfer") == 0;
+  const std::string what = chamfer ? "bevel" : "rounding";
+  const std::string size_word = chamfer ? "distance" : "radius";
+  char numbers[96];
+  std::snprintf(numbers, sizeof numbers, "a tolerance of %.2e mm where the body is %.3f mm across", worst, across);
+  std::string faces_text;
+  for (const std::string& name : beside) {
+    faces_text += (faces_text.empty() ? "; between " : " and ") + name;
+  }
+  const std::string more = runaway > 1 ? " (" + std::to_string(runaway - 1) + " more such edges)" : std::string();
+  throw Refused(
+      std::string(role) + " failed; " +
+      placed_error("at this size the geometry kernel builds the " + what +
+                       " malformed: where the pieces of a corner meet, their edge lies far off their faces. "
+                       "Try a smaller " +
+                       size_word,
+                   "the " + what + " has an edge between two of its pieces with " + numbers + more + faces_text,
+                   places));
+}
+
 // Names the result of a fillet or chamfer: the faces generated from every
 // edge of the contours (the tangent chains included) and their vertices.
 ShapePtr name_result(BRepFilletAPI_LocalOperation& maker, const std::string& feature,
@@ -1255,6 +1391,8 @@ ShapePtr name_result(BRepFilletAPI_LocalOperation& maker, const std::string& fea
   namer.carry_by_surface(body, role);
   name_after_nearest_edge(maker, feature, role, body, namer);
   namer.finish();
+  // An edge far off its faces, refused (mitcad#3066).
+  refuse_runaway_edges(*namer.shape(), body, role);
   // Vertex tolerances OCCT inflated far beyond what the vertices' edges need
   // (detail::inflated_vertices, mitcad#235) are cut down to it: a result
   // valid with them so is the result; one that is not hid a defect at its
@@ -5856,49 +5994,66 @@ void refuse_wider_than_the_body(const char* role, const char* what, const Shape&
 // faces, which cut the material down to slivers by the bevel's plane), with
 // how far the material stands from the edge and how far the bevel reaches
 // along that face; the edge and the material's face painted. Elsewhere
-// nothing.
-void refuse_protrusion_in_band(const Shape& input, const std::vector<int>& owner,
-                               const detail::SectionReach& reach) {
-  std::optional<detail::ProtrusionInBand> in_band;
+// nothing. Since mitcad#3267 also on a curved face and for material whose
+// foot is rounded (tangent to the face); a rounding (fillet) running into
+// such material is refused by the same words (`role` "fillet", `what`
+// "rounding") where it cannot be built over it (over_cutouts, in fillet()),
+// only for material beside a part of the edge (`partial_only`: a wall
+// beyond a narrow ledge all along the edge is the way past narrow faces',
+// mitcad#2352).
+std::optional<detail::ProtrusionInBand> find_protrusion_in_band(const Shape& input, const std::vector<int>& owner,
+                                                                const detail::SectionReach& reach,
+                                                                bool partial_only = false) {
   try {
     OCC_CATCH_SIGNALS
-    in_band = detail::protrusion_in_band(input, owner, reach);
+    return detail::protrusion_in_band(input, owner, reach, partial_only);
   } catch (const Cancelled&) {
     throw;
   } catch (...) {
-    return;
+    return std::nullopt;
   }
-  if (!in_band) {
-    return;
-  }
+}
+
+[[noreturn]] void refuse_protrusion_in_band(const char* role, const char* what, const Shape& input,
+                                            const detail::ProtrusionInBand& in_band) {
   // (In thousandths of a millimetre.)
   const auto mm = [](double value) {
     char text[32];
     std::snprintf(text, sizeof text, "%.3f", value);
     return std::string(text);
   };
-  const std::string clear = mm(in_band->clear);
-  const std::string reaches = mm(in_band->reach);
-  const NameList& wall_names = input.face_names(in_band->wall);
-  const NameList& stood_on = input.face_names(in_band->face);
+  const std::string clear = mm(in_band.clear);
+  const std::string reaches = mm(in_band.reach);
+  const NameList& wall_names = input.face_names(in_band.wall);
+  const NameList& stood_on = input.face_names(in_band.face);
   // (The faces' names for the detail, "an unnamed face" for none.)
   const std::string wall = wall_names.empty() ? std::string() : wall_names.front();
   const std::string face = stood_on.empty() ? std::string() : stood_on.front();
-  std::vector<ErrorPlace> places{edge_place(input.edge_name(in_band->edge))};
+  std::vector<ErrorPlace> places{edge_place(input.edge_name(in_band.edge))};
   if (!wall_names.empty()) {
     places.push_back(face_place(wall_names.front()));
   }
+  const std::string the = std::string("the ") + what;
   throw std::invalid_argument(
-      "chamfer failed; " +
-      placed_error("the bevel runs into material standing on the face beside its edge and would cut it away: "
-                   "that material stands " +
-                       clear + " mm from the edge, nearer than the " + reaches +
-                       " mm the bevel reaches along that face",
-                   "the bevel of " + describe_edge(input, in_band->edge) + " reaches " + reaches + " mm along " +
+      std::string(role) + " failed; " +
+      placed_error(the + " runs into material standing on the face beside its edge and would cut it away: "
+                         "that material stands " +
+                       clear + " mm from the edge, nearer than the " + reaches + " mm " + the +
+                       " reaches along that face",
+                   the + " of " + describe_edge(input, in_band.edge) + " reaches " + reaches + " mm along " +
                        (face.empty() ? std::string("an unnamed face") : "face " + face) + ", where " +
                        (wall.empty() ? std::string("an unnamed face") : "face " + wall) + " rises from it " + clear +
-                       " mm from the edge; the bevel would cut that material away",
+                       " mm from the edge; " + the + " would cut that material away",
                    places));
+}
+
+// The chamfer's refusal (mitcad#3164): where a protrusion stands in a
+// bevel's band, std::invalid_argument in words; elsewhere nothing.
+void refuse_protrusion_in_band(const Shape& input, const std::vector<int>& owner,
+                               const detail::SectionReach& reach) {
+  if (const std::optional<detail::ProtrusionInBand> in_band = find_protrusion_in_band(input, owner, reach)) {
+    refuse_protrusion_in_band("chamfer", "bevel", input, *in_band);
+  }
 }
 
 // How far a dressup reaching `contact` along its faces counts as reaching
@@ -8211,10 +8366,57 @@ ShapePtr groups_apart(const Shape& body, const std::vector<int>& owner, const st
   }
 }
 
+// How far a rounding of constant size reaches along a face of an edge of
+// `body` (`owner`: a set per edge, -1 for none): its contact there,
+// r tan(a / 2), a the smallest angle between the faces' normals at the
+// edge's ends and middle (as largest_contact takes it, the nearest the
+// contact comes); none for sets of other sizes, faces folding back on each
+// other and where the normals cannot be measured (mitcad#3267, for
+// protrusion_in_band). The function refers to its arguments, which must
+// outlive it.
+detail::SectionReach rounding_contact(const Shape& body, const std::vector<FilletSet>& sets,
+                                      const std::vector<int>& owner) {
+  return [&body, &sets, &owner](int e, int) -> double {
+    const int s = e >= 0 && e < static_cast<int>(owner.size()) ? owner[static_cast<std::size_t>(e)] : -1;
+    if (s < 0 || s >= static_cast<int>(sets.size())) {
+      return 0.0;
+    }
+    const FilletSet& set = sets[static_cast<std::size_t>(s)];
+    if (set.size != FilletSize::Constant || !(set.radius > 0.0)) {
+      return 0.0;
+    }
+    const std::array<int, 2> faces = body.edge_faces(e);
+    if (faces[0] < 0 || faces[1] < 0 || faces[0] == faces[1]) {
+      return 0.0;
+    }
+    double smallest = 2.0 * kHalfPi;
+    try {
+      OCC_CATCH_SIGNALS
+      for (const double t : {0.0, 0.5, 1.0}) {
+        smallest = std::min(smallest,
+                            detail::normal_angle(body.edge(e), body.face(faces[0]), body.face(faces[1]), t));
+      }
+    } catch (const Standard_Failure&) {
+      return 0.0;
+    } catch (const std::runtime_error&) {
+      return 0.0;
+    }
+    if (!(smallest > 1.0e-3 && smallest < 2.0 * kHalfPi - 1.0e-3)) {
+      return 0.0;
+    }
+    return set.radius * std::tan(smallest / 2.0);
+  };
+}
+
 } // namespace
 
 ShapePtr fillet(const std::string& feature, const Shape& given, const std::vector<FilletSet>& sets,
                 bool rolling_ball_corners) {
+  // (A refusal ends the whole fillet at once and reaches the caller in
+  // words, mitcad#3479.)
+  if (!t_dressup_running) {
+    return refusals_in_words([&] { return fillet(feature, given, sets, rolling_ball_corners); });
+  }
   // Full rounds (mitcad#2279): each set's radius worked out on the body
   // (full_round.hpp), then rounded as a constant set; the middle faces'
   // names go onto the roundings that take their place.
@@ -8298,6 +8500,8 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
         const VanishingSplitScope scope;
         try {
           rounded = fillet(feature, *split->body, split->sets, rolling_ball_corners);
+        } catch (const Refused& refused) {
+          throw Refused(detail::with_unsplit_names(refused.what(), names));
         } catch (const Cancelled&) {
           throw;
         } catch (const std::invalid_argument& error) {
@@ -8502,6 +8706,65 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
           });
         }, rings);
       };
+      // A boss or pin standing on a face beside a convex edge within the
+      // rounding's contact along that face, sharp-footed or with a rounded
+      // foot, on a flat or curved face (protrusion_in_band.hpp,
+      // mitcad#3267): the rounding takes away the material under its band,
+      // the foot of what stands there with it, so no rounding of that size
+      // ends on the face there. Built as the face rounded as if the
+      // material were not there, the material joined again whole, its faces
+      // grown down to meet the rounding (over_cutouts, mitcad#311), where
+      // the body cleared so has no such material left in a band; else
+      // refused in words, before every other way round a failure (the
+      // narrow faces continued took the material's foot for a narrow face's
+      // far edge and cut the material away by the rounding continued).
+      // Material whose foot lies within the contact all along the edge is
+      // left to those ways: a wall beyond a narrow ledge (a spike's foot
+      // round a block's top, mitcad#2352), onto which the ball rolls; over
+      // it, the ledge's plane continued under the wall left a step or a
+      // sharp edge.
+      if (constant) {
+        const detail::SectionReach contact_on = rounding_contact(input, sets, selected);
+        if (const std::optional<detail::ProtrusionInBand> in_band =
+                find_protrusion_in_band(input, selected, contact_on, true)) {
+          ShapePtr over;
+          try {
+            over = over_cutouts(input, sets, selected,
+                                [&](const Shape& cleared, const std::vector<int>& own) -> ShapePtr {
+                                  // (Every selected edge still there to round: none on the material
+                                  // taken away, such as the foot of the boss itself.)
+                                  for (int e = 0; e < input.edge_count() && e < static_cast<int>(selected.size());
+                                       ++e) {
+                                    if (selected[static_cast<std::size_t>(e)] < 0) {
+                                      continue;
+                                    }
+                                    const std::string& name = input.edge_name(e);
+                                    const std::vector<int> found =
+                                        name.empty() ? std::vector<int>() : cleared.find_edges(name);
+                                    if (std::none_of(found.begin(), found.end(), [&](int i) {
+                                          return i >= 0 && i < static_cast<int>(own.size()) &&
+                                                 own[static_cast<std::size_t>(i)] >= 0;
+                                        })) {
+                                      throw std::runtime_error("a selected edge lies on the material taken away");
+                                    }
+                                  }
+                                  if (find_protrusion_in_band(cleared, own, rounding_contact(cleared, sets, own),
+                                                              true)) {
+                                    throw std::runtime_error("material still stands in the rounding's band");
+                                  }
+                                  return build(cleared, own);
+                                });
+          } catch (const Cancelled&) {
+            throw;
+          } catch (...) {
+            over = nullptr;
+          }
+          if (over) {
+            return over;
+          }
+          refuse_protrusion_in_band("fillet", "rounding", input, *in_band);
+        }
+      }
       // Edges in groups the kernel rounds apart (the copies of a pattern's
       // rounding, at its elements: mitcad#2161): where they do not build at
       // their exact size together, each group on its own, one after
@@ -8737,6 +9000,11 @@ std::string chamfer_context(const Shape& body, const std::vector<ChamferSet>& se
 // the .f3d import tells a failure of the kernel (kernel_failure).
 ShapePtr chamfer(const std::string& feature, const Shape& input, const std::vector<ChamferSet>& sets,
                  ChamferCorner corner) {
+  // (A refusal ends the whole chamfer at once and reaches the caller in
+  // words, mitcad#3479.)
+  if (!t_dressup_running) {
+    return refusals_in_words([&] { return chamfer(feature, input, sets, corner); });
+  }
   // (Edges with a corner inside them, mitcad#2736: bevelled on the body
   // split at the creases there.)
   if (ShapePtr split = over_edge_corners(feature, input, sets,
@@ -8865,10 +9133,10 @@ ShapePtr chamfer_unexplained(const std::string& feature, const Shape& input, con
           return set == nullptr ? 0.0 : set->spec.distance;
         },
         "distance");
-    // A boss or pin standing on a flat face beside a convex edge, within
-    // the bevel's reach along that face: refused in words before the
-    // kernel, never built with it cut away (refuse_protrusion_in_band,
-    // mitcad#3164).
+    // A boss or pin standing on a face beside a convex edge (flat or curved, its
+    // foot sharp or rounded), within the bevel's reach along that face:
+    // refused in words before the kernel, never built with it cut away
+    // (refuse_protrusion_in_band, mitcad#3164, mitcad#3267).
     refuse_protrusion_in_band(input, owner, leg_on);
   }
   const ShapePtr result =
@@ -9061,6 +9329,9 @@ ShapePtr chamfer_unexplained(const std::string& feature, const Shape& input, con
                   try {
                     chamfer_unexplained(feature, input, sets, other);
                     working.emplace_back(corner_name(other));
+                  } catch (const Refused&) {
+                    // (That corner type builds it malformed: not one that
+                    // builds it, and not this chamfer's refusal.)
                   } catch (const Cancelled&) {
                     throw;
                   } catch (...) {

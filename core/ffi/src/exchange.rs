@@ -156,7 +156,8 @@ impl Document {
             }
             found.push(json!({
                 "source": place, "solid": body.solid, "valid": body.valid, "volume": body.volume,
-                "area": body.area, "faces": body.faces, "issues": body.issues
+                "area": body.area, "faces": body.faces, "issues": body.issues,
+                "messages": body.messages
             }));
             inputs.push(BaseInput {
                 source: Some(format!("{file}: {place}")),
@@ -307,6 +308,14 @@ fn summary(report: &Value) -> String {
             },
             body["source"].as_str().unwrap_or_default()
         );
+        // What the converter could not read and the builder rejected, for
+        // a body with issues (mitcad#3358: a stored body that came in as a
+        // sheet).
+        if body["issues"].as_u64().is_some_and(|n| n > 0) {
+            for message in body["messages"].as_array().map_or(&[][..], Vec::as_slice) {
+                text += &format!("    {}\n", message.as_str().unwrap_or_default());
+            }
+        }
     }
     for body in skipped {
         text += &format!(

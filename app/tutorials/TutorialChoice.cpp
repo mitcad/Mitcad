@@ -19,10 +19,12 @@
 #include <QLabel>
 #include <QLocale>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
 #include <QPixmap>
+#include <QPushButton>
 #include <QRegion>
 #include <QResizeEvent>
 #include <QShowEvent>
@@ -624,14 +626,41 @@ void TutorialChoice::addSource() {
     return;
   }
   TutorialSettings settings = TutorialSettings::load();
-  if (!settings.add(url)) {
+  if (settings.lists(url)) {
     m_note->setText(tr("That repository is a source already."));
     m_note->show();
     return;
   }
+  // The warning first (mitcad#2679): an added source is trusted, so its
+  // tutorials open also where the web browser runs without its sandbox.
+  if (!confirmTutorialTrust(this, tr("Add Source"), tr("Add %1 as a source of tutorials?").arg(tutorialSourceName(url)),
+                            tutorialSourceWarning(), tr("Add Source"))) {
+    qInfo().noquote() << QStringLiteral("Tutorials: source not added: %1").arg(url);
+    return;
+  }
+  settings.add(url);
+  settings.trust(url);
   settings.save();
-  qInfo().noquote() << QStringLiteral("Tutorials: source added: %1").arg(url);
+  qInfo().noquote() << QStringLiteral("Tutorials: source added: %1 (trusted)").arg(url);
   fetch({url});
+}
+
+bool confirmTutorialTrust(QWidget* parent, const QString& title, const QString& question, const QString& warning,
+                          const QString& accept) {
+  QMessageBox box(QMessageBox::Warning, title, question, QMessageBox::Cancel, parent);
+  box.setInformativeText(warning);
+  box.setTextFormat(Qt::PlainText);
+  QPushButton* trust = box.addButton(accept, QMessageBox::AcceptRole);
+  // Trust is not given by Return alone.
+  box.setDefaultButton(QMessageBox::Cancel);
+  box.setEscapeButton(QMessageBox::Cancel);
+  qInfo().noquote() << QStringLiteral("Tutorials: trust question: %1").arg(question);
+  prepareModal(&box);
+  execDialog(&box);
+  const bool trusted = box.clickedButton() == trust;
+  qInfo().noquote() << QStringLiteral("Tutorials: trust answer: %1")
+                           .arg(trusted ? QStringLiteral("trusted") : QStringLiteral("cancel"));
+  return trusted;
 }
 
 void TutorialChoice::startTutorial(const ListedTutorial& tutorial, bool over) {

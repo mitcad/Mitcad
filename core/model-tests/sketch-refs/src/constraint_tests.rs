@@ -2,8 +2,9 @@
 //! Assembly constraints (mitcad#148) with the mock kernel: each type with
 //! its flip, offset, limits and lock, several rows solved together and with
 //! joints, degrees of freedom, drags, over-constrained and conflicting
-//! sets named by rows, the static checks, the `constraint_row` query, and
-//! suppress, delete and the design file.
+//! sets named by rows, the static checks, the `constraint_row` query,
+//! suppress, delete and the design file, and centers between two faces on
+//! each side held parallel (mitcad#3495).
 //!
 //! The mock's blocks are 10 x 10 x 5 at their component's origin: the
 //! planar end face's middle is (5, 5, 5) with the normal +Z, the start
@@ -66,15 +67,19 @@ struct Rig {
 }
 
 fn rig() -> Rig {
+    rig_with_pin_at(Transform::translation([100.0, 0.0, 0.0]))
+}
+
+/// The rig with the pin placed at `pin` (turned, for constraints that hold
+/// directions).
+fn rig_with_pin_at(pin: Transform) -> Rig {
     let mut doc = Document::new(MockKernel::default());
     let (_, o1) = doc
         .create_component(Some("Plate"), Transform::IDENTITY, true)
         .unwrap();
     let plate = block_in(&mut doc);
     doc.activate_component(ComponentUid::ROOT).unwrap();
-    let (_, o2) = doc
-        .create_component(Some("Pin"), Transform::translation([100.0, 0.0, 0.0]), true)
-        .unwrap();
+    let (_, o2) = doc.create_component(Some("Pin"), pin, true).unwrap();
     let pin = block_in(&mut doc);
     doc.activate_component(ComponentUid::ROOT).unwrap();
     doc.set_occurrence_grounded(o1, true).unwrap();
@@ -596,4 +601,241 @@ fn suppress_delete_and_the_design_file() {
     rig.run(json!({"cmd": "undo"}));
     assert_eq!(rig.set_json(&uid)["state"], "placed");
     let _ = rig.o1;
+}
+
+// Centers between two faces on each side, held parallel (mitcad#3495): a
+// width that centers an insert in a slot, a box in a box, a pin between
+// two planes, without midplanes.
+
+/// The pin's placement at x = 100, turned about its block's middle by
+/// `about_y` and then `about_z` (radians).
+fn turned_pin(about_y: f64, about_z: f64) -> Transform {
+    let middle = [105.0, 5.0, 2.5];
+    let turn = |axis: Vec3, angle: f64| Transform::rotation(middle, axis, angle).unwrap();
+    turn([0.0, 1.0, 0.0], about_y)
+        .after(&turn([0.0, 0.0, 1.0], about_z))
+        .after(&Transform::translation([100.0, 0.0, 0.0]))
+}
+
+/// The `i`-th side face of `body` made a plane; the reference on its
+/// occurrence.
+fn side_plane(rig: &Rig, body: BodyUid, i: usize, origin: Vec3, normal: Vec3) -> Value {
+    let face = rig.side(body, i, SurfaceGeometry::Plane { origin, normal });
+    let geometry = json!({"body": body, "face": face});
+    if body == rig.plate {
+        rig.on_plate(geometry)
+    } else {
+        rig.on_pin(geometry)
+    }
+}
+
+fn assert_along_x(t: &Transform, local: Vec3) {
+    let v = t.apply_vector(local);
+    assert!((v[0].abs() - 1.0).abs() < 1e-7, "{v:?} is not along x");
+}
+
+#[test]
+fn a_width_center_holds_an_insert_parallel_in_a_slot_it_slides_down() {
+    // The insert (the pin's block, its sides 6 apart) starts turned two
+    // ways; the slot's walls are the plate's sides, 10 apart.
+    let mut rig = rig_with_pin_at(turned_pin(0.3, 0.2));
+    let left = side_plane(&rig, rig.plate, 0, [0.0, 5.0, 2.5], [-1.0, 0.0, 0.0]);
+    let right = side_plane(&rig, rig.plate, 1, [10.0, 5.0, 2.5], [1.0, 0.0, 0.0]);
+    let near = side_plane(&rig, rig.pin, 0, [2.0, 5.0, 2.5], [-1.0, 0.0, 0.0]);
+    let far = side_plane(&rig, rig.pin, 1, [8.0, 5.0, 2.5], [1.0, 0.0, 0.0]);
+    let uid = rig.constrain(json!([{"type": "center", "a": near, "a2": far,
+                                    "b": left, "b2": right, "parallel": true}]));
+    let set = rig.set_json(&uid);
+    assert_eq!(set["state"], "placed", "{set}");
+    assert_eq!(set["rows"][0]["holds"], true, "{set}");
+    // The insert's middle on the slot's middle plane, its sides along the
+    // walls.
+    let placed = rig.placement(rig.o2);
+    let middle = placed.apply_point([5.0, 5.0, 2.5]);
+    assert!((middle[0] - 5.0).abs() < 1e-7, "{middle:?}");
+    assert_along_x(&placed, [1.0, 0.0, 0.0]);
+    // Down the slot, up and down and the turn about the walls' normal stay
+    // free.
+    assert_eq!(rig.pin_dof(), 3);
+    // A drag down the slot moves it there, centred and parallel still.
+    let to = [middle[0], middle[1] + 7.0, middle[2]];
+    rig.run(json!({"cmd": "drag_occurrence", "occurrence": "Pin:1",
+                   "point": middle, "target": to}));
+    let dragged = rig.placement(rig.o2);
+    let moved = dragged.apply_point([5.0, 5.0, 2.5]);
+    assert!((moved[0] - 5.0).abs() < 1e-6, "{moved:?}");
+    assert!((moved[1] - to[1]).abs() < 1e-6, "{moved:?}");
+    assert_along_x(&dragged, [1.0, 0.0, 0.0]);
+    assert_eq!(rig.set_json(&uid)["rows"][0]["holds"], true);
+
+    // Without Parallel the same center leaves the turns free, as a center
+    // always has; the design stores no `parallel` then.
+    let mut def = query(&rig.doc, json!({"query": "feature", "uid": uid}))["def"].clone();
+    assert_eq!(def["rows"][0]["parallel"], true, "{def}");
+    def["rows"][0]["parallel"] = json!(false);
+    rig.run(json!({"cmd": "edit_feature", "uid": uid, "def": def}));
+    let def = query(&rig.doc, json!({"query": "feature", "uid": uid}))["def"].clone();
+    assert!(def["rows"][0].get("parallel").is_none(), "{def}");
+    assert_eq!(rig.pin_dof(), 5);
+}
+
+#[test]
+fn two_width_centers_at_right_angles_center_a_box_in_a_box() {
+    let mut rig = rig_with_pin_at(turned_pin(0.0, 0.25));
+    // The outer box's walls (the plate's sides, 10 x 10) and the inner
+    // box's (the pin's, 4 x 4 about its middle).
+    let walls = [
+        ([0.0, 5.0, 2.5], [-1.0, 0.0, 0.0]),
+        ([10.0, 5.0, 2.5], [1.0, 0.0, 0.0]),
+        ([5.0, 0.0, 2.5], [0.0, -1.0, 0.0]),
+        ([5.0, 10.0, 2.5], [0.0, 1.0, 0.0]),
+    ];
+    let inner = [
+        ([3.0, 5.0, 2.5], [-1.0, 0.0, 0.0]),
+        ([7.0, 5.0, 2.5], [1.0, 0.0, 0.0]),
+        ([5.0, 3.0, 2.5], [0.0, -1.0, 0.0]),
+        ([5.0, 7.0, 2.5], [0.0, 1.0, 0.0]),
+    ];
+    let outer: Vec<Value> = (0..4)
+        .map(|i| side_plane(&rig, rig.plate, i, walls[i].0, walls[i].1))
+        .collect();
+    let boxed: Vec<Value> = (0..4)
+        .map(|i| side_plane(&rig, rig.pin, i, inner[i].0, inner[i].1))
+        .collect();
+    let row = |k: usize| {
+        json!({"type": "center", "a": boxed[k], "a2": boxed[k + 1],
+               "b": outer[k], "b2": outer[k + 1], "parallel": true})
+    };
+    let uid = rig.constrain(json!([row(0), row(2)]));
+    let set = rig.set_json(&uid);
+    assert_eq!(set["state"], "placed", "{set}");
+    assert_eq!(set["rows"][0]["holds"], true, "{set}");
+    assert_eq!(set["rows"][1]["holds"], true, "{set}");
+    let placed = rig.placement(rig.o2);
+    let middle = placed.apply_point([5.0, 5.0, 2.5]);
+    assert!(
+        (middle[0] - 5.0).abs() < 1e-7 && (middle[1] - 5.0).abs() < 1e-7,
+        "{middle:?}"
+    );
+    assert_along_x(&placed, [1.0, 0.0, 0.0]);
+    let y = placed.apply_vector([0.0, 1.0, 0.0]);
+    assert!((y[1].abs() - 1.0).abs() < 1e-7, "{y:?}");
+    // Only up and down stays free.
+    assert_eq!(rig.pin_dof(), 1);
+}
+
+#[test]
+fn a_pin_centers_between_two_planes_along_them() {
+    // The pin's axis as a cylindrical face and as its rim (a circle): the
+    // same axis either way.
+    for rim in [false, true] {
+        let mut rig = rig_with_pin_at(turned_pin(0.3, 0.0));
+        let left = side_plane(&rig, rig.plate, 0, [0.0, 5.0, 2.5], [-1.0, 0.0, 0.0]);
+        let right = side_plane(&rig, rig.plate, 1, [10.0, 5.0, 2.5], [1.0, 0.0, 0.0]);
+        let pin = if rim {
+            let edge = rig.circle(rig.pin, "start", [5.0, 5.0, 0.0], 2.0);
+            rig.on_pin(json!({"body": rig.pin, "edge": edge}))
+        } else {
+            let face = rig.side(
+                rig.pin,
+                0,
+                SurfaceGeometry::Cylinder {
+                    origin: [5.0, 5.0, 0.0],
+                    axis: [0.0, 0.0, 1.0],
+                    radius: 2.0,
+                },
+            );
+            rig.on_pin(json!({"body": rig.pin, "face": face}))
+        };
+        let uid = rig.constrain(json!([{"type": "center", "a": pin, "b": left,
+                                        "b2": right, "parallel": true}]));
+        let set = rig.set_json(&uid);
+        assert_eq!(set["rows"][0]["holds"], true, "rim {rim}: {set}");
+        // The axis in the plane midway between the faces.
+        let placed = rig.placement(rig.o2);
+        assert!(
+            (placed.apply_point([5.0, 5.0, 0.0])[0] - 5.0).abs() < 1e-7,
+            "rim {rim}"
+        );
+        let axis = placed.apply_vector([0.0, 0.0, 1.0]);
+        assert!(axis[0].abs() < 1e-7, "rim {rim}: {axis:?}");
+        // Along the planes, about its axis and about the planes' normal it
+        // still moves.
+        assert_eq!(rig.pin_dof(), 4, "rim {rim}");
+    }
+}
+
+#[test]
+fn a_center_refuses_pairs_that_give_no_parallel_at_their_field() {
+    let mut rig = rig();
+    let left = side_plane(&rig, rig.plate, 0, [0.0, 5.0, 2.5], [-1.0, 0.0, 0.0]);
+    let right = side_plane(&rig, rig.plate, 1, [10.0, 5.0, 2.5], [1.0, 0.0, 0.0]);
+    let floor = side_plane(&rig, rig.plate, 2, [5.0, 0.0, 2.5], [0.0, -1.0, 0.0]);
+    let near = side_plane(&rig, rig.pin, 0, [2.0, 5.0, 2.5], [-1.0, 0.0, 0.0]);
+    let across = side_plane(&rig, rig.pin, 1, [5.0, 8.0, 2.5], [0.0, 1.0, 0.0]);
+    let round = rig.side(
+        rig.pin,
+        2,
+        SurfaceGeometry::Cylinder {
+            origin: [5.0, 5.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            radius: 2.0,
+        },
+    );
+    let round = rig.on_pin(json!({"body": rig.pin, "face": round}));
+    let point = rig.on_pin(json!("origin"));
+    let check = |a: &Value, a2: Option<&Value>, b2: &Value, parallel: bool| {
+        let mut q = json!({"query": "constraint_row", "type": "center", "a": a,
+                           "b": left, "b2": b2, "parallel": parallel});
+        if let Some(a2) = a2 {
+            q["a2"] = a2.clone();
+        }
+        query(&rig.doc, q)
+    };
+    let refused = |answer: Value, reference: &str, words: &str| {
+        assert_eq!(answer["fits"], false, "{answer}");
+        assert_eq!(answer["reference"], reference, "{answer}");
+        assert!(
+            answer["error"].as_str().unwrap().contains(words),
+            "{answer}"
+        );
+    };
+    // A point has no direction; two moving faces across each other, or a
+    // planar and a round one, give none; without Parallel they center as
+    // before.
+    refused(
+        check(&point, None, &right, true),
+        "a",
+        "no direction to hold parallel",
+    );
+    assert_eq!(check(&point, None, &right, false)["fits"], true);
+    refused(
+        check(&near, Some(&across), &right, true),
+        "a2",
+        "the two moving faces of a center are not parallel",
+    );
+    assert_eq!(check(&near, Some(&across), &right, false)["fits"], true);
+    refused(
+        check(&near, Some(&round), &right, true),
+        "a2",
+        "both planar or both cylindrical",
+    );
+    // Faces across each other on the other side, with Parallel or not.
+    refused(
+        check(&near, None, &floor, false),
+        "b2",
+        "the two faces of a center are not parallel",
+    );
+    // At recompute the row is named; Parallel is a center's only.
+    let error = rig.fails(json!({"cmd": "add_constraint_set",
+        "rows": [{"type": "center", "a": near, "a2": across, "b": left, "b2": right,
+                  "parallel": true}]}));
+    assert!(
+        error.contains("row 1 (center): the two moving faces of a center are not parallel"),
+        "{error}"
+    );
+    rig.run(json!({"cmd": "undo"}));
+    let error = rig.refuse(json!({"cmd": "add_constraint_set",
+        "rows": [{"type": "align", "a": near, "b": left, "parallel": true}]}));
+    assert!(error.contains("parallel is for center rows"), "{error}");
 }

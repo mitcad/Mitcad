@@ -176,17 +176,22 @@ policy above:
   tutorial, *By &lt;author&gt;, from MitCad Cloud at &lt;service&gt;* for a
   lesson of a course from MitCad Cloud (told apart by where MitCad
   installed it, never by a file of its package).
-- **Other sources only in the sandbox** (mitcad#2679). The browser runs
-  its pages in Chromium's sandbox where the platform and the system allow
-  it (on Linux: user namespaces, or the setuid helper; on macOS always;
-  not yet on Windows; [The web browser component](development.md#the-web-browser-component)).
-  A tutorial from another source than MitCad's public repository (a
-  lesson of a course from MitCad Cloud too) opens only there, and not in
-  a run whose browser was started for Component from Web (which may draw
-  3D previews in software, SwiftShader); it is refused with a message
-  that says why, before any design is made for it. A browser started for
-  a tutorial draws nothing in software for the rest of the run. MitCad's
-  own tutorials open everywhere.
+- **Other sources in the sandbox or trusted** (mitcad#2679, [Trusted
+  sources](#trusted-sources)). The browser runs its pages in Chromium's
+  sandbox where the system allows it: on Linux with user namespaces or
+  the setuid helper ([The web browser component](development.md#the-web-browser-component)).
+  On Windows, on macOS and on a Linux system that allows neither (the
+  AppImage on many systems) it runs without the sandbox. A tutorial from
+  another source than MitCad's public repository (a lesson of a course
+  from MitCad Cloud too) opens in the sandbox, or without it when the
+  user trusts its source; a source that is not trusted is refused there
+  in words, before any design is made for it. Trust lifts no other
+  refusal: such a tutorial never opens with a web browser component
+  older than the minimum, nor in a run whose browser was started for
+  Component from Web (which may draw 3D previews in software,
+  SwiftShader). A browser started for a tutorial draws nothing in
+  software for the rest of the run. MitCad's own tutorials open
+  everywhere.
 - **No clicks in its name.** MitCad clicks in a page only for the UI
   tests (a test run, for the one link or button the test asked about); a
   page's own console lines in MitCad's form do nothing.
@@ -200,6 +205,48 @@ installed for the next start and a restart offered; when none is
 published, or the check or download fails, the message says so
 ([app/COMMANDS.md](../app/COMMANDS.md), the tutorial pane).
 
+### Trusted sources
+
+What a page can do is limited as above wherever it runs: the bridge
+gives no file access, pictures load only from the tutorial's folder,
+pages stay in it, WebGL and WebRTC are off and the profile is in memory.
+What is left without the sandbox is a flaw in the browser itself,
+reached from the page's script. So where the browser runs without the
+sandbox, a tutorial of another source opens only when the user chose to
+trust its source after a warning (mitcad#2679). The warning says that a
+tutorial runs its author's scripts in MitCad's web browser, that a flaw
+in the browser could let a harmful tutorial reach the computer, and that
+only sources whose authors the user trusts should be added.
+
+A trusted source is one of these:
+
+- **MitCad's public repository**, in any form of its address, always.
+- **A source added through Help › Tutorials… › Sources › Add Source…**:
+  the warning comes before it is added, and adding it trusts it. Trust is
+  kept in the settings (`tutorials/trusted_sources`) per source, by its
+  repository's key as the user entered the address; the address after
+  redirects is not checked. A source added before this rule is listed but
+  not trusted: the first of its tutorials opened without the sandbox asks
+  with the warning once (*Trust and Open* or Cancel). Removing a source
+  removes its trust; added again, it is asked about again.
+- **A course from MitCad Cloud the user confirmed**: its link's question
+  carries the warning while the course is not trusted, also after *Don't
+  ask again for MitCad Cloud links*, and Open trusts it. Trust is kept in
+  the settings (`tutorials/trusted_courses`) per MitCad Cloud service and
+  publication id, never in the course's folder. New versions of a trusted
+  course install without asking, as before; a course's record keeps no
+  stable author id, so a change of its author is not noticed. A course
+  installed before this rule asks once, as an older source does, when one
+  of its lessons opens without the sandbox. A course that Update removes
+  (the service no longer serves it) loses its trust.
+
+A tutorial whose source is neither (its source removed from the list) is
+refused without the sandbox with a message that says how to add its
+source. Where the sandbox is on, tutorials of every source open as
+before, trusted or not. Trust only lets a tutorial open without the
+sandbox: the outward commands stay refused for every source but MitCad's
+public repository.
+
 ## The bridge
 
 The tutorial's own pages get `window.mitcad`. Its calls return promises.
@@ -209,7 +256,7 @@ The tutorial's own pages get `window.mitcad`. Its calls return promises.
 | `mitcad.startStep(step)` | Shows a guide step ([Guide steps](#guide-steps)), replacing one shown. Resolves to the guide's state; rejects with the reason when the step is not valid or names a command MitCad does not have. |
 | `mitcad.endStep()` | Ends the step shown, or releases the hold after a step done with `hold`. |
 | `mitcad.releaseHold()` | Releases the hold after a step done with `hold` ([After a step with hold](#after-a-step-with-hold)); nothing happens when none holds. Resolves to the guide's state. |
-| `mitcad.state()` | `{"guide", "mode", "command", "picked", "design", "modified", "version", "progress", "place"}`: the guide's state, the window's mode (`idle`, `sketch`, `command`, `pick_plane`), the open command's id, the kinds picked, the design's name, whether it has unsaved changes, MitCad's version, the tutorial's progress ([Progress](#progress)) and where the pane is (`left`, `right`, `centre`; [Placement](#placement)). |
+| `mitcad.state()` | `{"guide", "mode", "command", "tool", "picked", "selection", "design", "modified", "version", "progress", "place"}`: the guide's state, the window's mode (`idle`, `sketch`, `command`, `pick_plane`), the open command's id, the interactive tool on by its command id or `selection` ([Tool steps](#tool-steps)), the kinds picked, the curves, points, profiles, faces, edges, vertices and bodies picked as references a step can name ([Exact entity steps](#exact-entity-steps); of the tutorial's own design only), the design's name, whether it has unsaved changes, MitCad's version, the tutorial's progress ([Progress](#progress)) and where the pane is (`left`, `right`, `centre`; [Placement](#placement)). |
 | `mitcad.query(request)` | Reads the design: `{"query": "sketch"}`, `{"query": "feature", "name": "Extrude1"}` or `{"query": "bodies"}` ([Reading the design](#reading-the-design)). Resolves to the answer; rejects with the reason in words. |
 | `mitcad.setProgress(progress)` | Records where the user is: `{"step": 3, "steps": 8}` (`steps` may be left out) or `{"done": true}` ([Progress](#progress)). Resolves to the progress recorded. |
 | `mitcad.place(side)` | Moves the pane: `"left"`, `"right"` or `"centre"` (`"center"` too) ([Placement](#placement)). Resolves to `{"place": <side>}` as the move starts; rejects any other side. |
@@ -255,7 +302,7 @@ the design of the tutorial's window only, and only these three queries:
 
 | Request | Answer |
 |---|---|
-| `{"query": "sketch"}`, `{"query": "sketch", "name": "Sketch1"}` | The open sketch, or the one named (its name in the Browser): `uid`, `name`, `open` (whether it is the open one), `plane` (`"xy"`, `"xz"`, `"yz"`, a construction plane's uid, or `{"face", "body"}` for a sketch on a face), `origin` and `normal` (where its plane is in the design, in mm; `normal` `[0, 0, 1]` for a sketch facing up), `solved`, `error`, `dof` (the degrees of freedom left), `fully_constrained` (true when it solved with none left), `dimensions` (each one's `id`, `type`: `length`, `distance`, `diameter`, `angle`, …, `value` in mm or radians, `driven`, `parameter`: its name such as `d1`), `curves` (the curves that make profiles, counted by type: `{"line": 4}`), `construction_curves` (how many), `profiles` (each closed region's `area` in mm², `centroid` and `perimeter` in mm). |
+| `{"query": "sketch"}`, `{"query": "sketch", "name": "Sketch1"}` | The open sketch, or the one named (its name in the Browser): `uid`, `name`, `open` (whether it is the open one), `plane` (`"xy"`, `"xz"`, `"yz"`, a construction plane's uid, or `{"face", "body"}` for a sketch on a face), `origin` and `normal` (where its plane is in the design, in mm; `normal` `[0, 0, 1]` for a sketch facing up), `solved`, `error`, `dof` (the degrees of freedom left), `fully_constrained` (true when it solved with none left), `dimensions` (each one's `id`, `type`: `length`, `distance`, `diameter`, `angle`, …, `value` in mm or radians, `driven`, `parameter`: its name such as `d1`), `curves` (the curves that make profiles, counted by type: `{"line": 4}`), `construction_curves` (how many), `entities` (each point and curve: `id`, `type`, a point's `at` and a curve's `construction` and `geometry` as solved, in mm and radians: a line's `start` and `end`, a circle's `center` and `radius`, an arc's also `start_angle`, `end_angle`, `start`, `end`; mitcad#3254, for [Exact entity steps](#exact-entity-steps)), `profiles` (each closed region's `area` in mm², `centroid` and `perimeter` in mm, and its `key`). |
 | `{"query": "feature", "name": "Extrude1"}`, `{"query": "feature", "type": "extrude"}`, `{"query": "feature"}` | The feature named (in the timeline), or the last one before the timeline marker, of the `type` when given (`extrude`, `revolve`, `hole`, `fillet`, `sketch`, …): `uid`, `name`, `type`, `suppressed`, `status` (`ok`, `warning`, `error`, `suppressed`, `rolled_back`), `error`, `rolled_back` (after the marker), `operation` (`new_body`, `join`, `cut`, `intersect`, …) and `extent` (an extrude's `{"type": "distance", "distance": 10}`, `{"type": "through_all"}`, …) where the feature has them, and `def`: its definition ([commands.md](../core/model-api/src/commands.md#feature-definitions)) with the values in mm and radians, cut to what a lesson checks (mitcad#2615): numbers, `true` and `false`, short words without spaces or path separators (an operation, an extent's type, a plane, a face's reference) and the objects and lists of them, four levels deep at most; no field of a name, path, file, address, source, link or text. |
 | `{"query": "bodies"}` | The bodies at the timeline marker: `count`, `solids` (how many of them are solids), and `bodies`, each one's `uid`, `name`, `kind` (`solid`, `sheet`, `mesh` or `empty`), `solid`, `volume` (mm³), `visible`, and `component` for a component's body. |
 
@@ -434,8 +481,8 @@ and `Guide: step <id> callout placed beside its target again`.
 |---|---|
 | `id` | The step's name, echoed in its events. Default `step`. |
 | `text` | The callout's text, at most 400 characters. Required. |
-| `target` | One of: `{"command": <id>}` (its button where one is shown; the ids are in [app/COMMANDS.md](../app/COMMANDS.md)), `{"input": <key>}` (an input of the open command's panel, by the key ui_state lists), `{"browser": <name>}` (a Browser row by its name), `{"view": true}` or `{"view": <kind or kinds>}` (the 3D view, picks of those kinds), `{"workspace_selector": true}` (the toolbar's workspace selector), `{"workspace": <name>}` (a workspace by its name: its entry in the selector's list while the list is open, else the selector), `{"tab": <name>}` (a toolbar tab by its name; another workspace's tab: the selector), `{"timeline": true}` (the timeline, a place to point at), `{"plane": <plane>}` (the view, where the plane to sketch on is picked; only that plane takes a sketch during the step, [Sketch input steps](#sketch-input-steps)), `{"field": <key>}` (a drawing tool's value box, such as a rectangle's `width`, while the tool shows it). |
-| `done` | What completes the step, one of: `{"command": <id>}` (the command finished with OK, or an action ran), `{"started": <id>}` (its panel opened), `{"input": <key>, "value": <text>}` (the value typed into the open panel's input, and left for a moment; a length's "mm" may be left out), `{"pick": true}` or `{"pick": <kind or kinds>}` (a new pick of those kinds), `{"mode": <mode>}` (the window is in that mode: `idle`, `pick_plane`, `sketch`, `command`; a sketch opened is `sketch`, a sketch finished `idle`), `{"navigate": <action>}` (the user orbited, panned or zoomed the view: `orbit`, `pan`, `zoom`; see [Navigation steps](#navigation-steps)), `{"opened": "workspace_selector"}` (the selector's list opened), `{"chosen": <workspace>}` (the workspace shown, with the selector's list closed: at once when it is shown already as the step starts, else once the user chose it), `{"activated": <tab>}` (the tab shown: at once when it is shown already), `{"plane": <plane>}` (a sketch made on that plane), `{"point": <place or places, or [x, y]>}` (the next point of a sketch's drawing tool placed there), `{"field": <key>, "value": <text>}` (the value typed into the drawing tool's value box); the last three are in [Sketch input steps](#sketch-input-steps). Optional: a step without `done` stays until the page ends it (`mitcad.endStep()`, a page's Continue), Escape or Leave Tutorial. |
+| `target` | One of: `{"command": <id>}` (its button where one is shown; the ids are in [app/COMMANDS.md](../app/COMMANDS.md)), `{"input": <key>}` (an input of the open command's panel, by the key ui_state lists), `{"browser": <name>}` (a Browser row by its name), `{"view": true}` or `{"view": <kind or kinds>}` (the 3D view, picks of those kinds), `{"workspace_selector": true}` (the toolbar's workspace selector), `{"workspace": <name>}` (a workspace by its name: its entry in the selector's list while the list is open, else the selector), `{"tab": <name>}` (a toolbar tab by its name; another workspace's tab: the selector), `{"timeline": true}` (the timeline, a place to point at), `{"plane": <plane>}` (the view, where the plane to sketch on is picked; only that plane takes a sketch during the step, [Sketch input steps](#sketch-input-steps)), `{"field": <key>}` (a drawing tool's value box, such as a rectangle's `width`, while the tool shows it), `{"entity": <reference>}` (one exact curve, point, profile, face, edge, vertex or body of the design, outlined where the view shows it; [Exact entity steps](#exact-entity-steps)). |
+| `done` | What completes the step, one of: `{"command": <id>}` (the command finished with OK, or an action ran), `{"started": <id>}` (its panel opened), `{"input": <key>, "value": <text>}` (the value typed into the open panel's input, and left for a moment; a length's "mm" may be left out), `{"pick": true}` or `{"pick": <kind or kinds>}` (a new pick of those kinds; with an `entity` target, a fresh pick of that entity), `{"pick": <reference>}` (a fresh pick of that exact entity; [Exact entity steps](#exact-entity-steps)), `{"mode": <mode>}` (the window is in that mode: `idle`, `pick_plane`, `sketch`, `command`; a sketch opened is `sketch`, a sketch finished `idle`), `{"navigate": <action>}` (the user orbited, panned or zoomed the view: `orbit`, `pan`, `zoom`; see [Navigation steps](#navigation-steps)), `{"opened": "workspace_selector"}` (the selector's list opened), `{"chosen": <workspace>}` (the workspace shown, with the selector's list closed: at once when it is shown already as the step starts, else once the user chose it), `{"activated": <tab>}` (the tab shown: at once when it is shown already), `{"plane": <plane>}` (a sketch made on that plane), `{"point": <place or places, or [x, y]>}` (the next point of a sketch's drawing tool placed there), `{"field": <key>, "value": <text>}` (the value typed into the drawing tool's value box); the last three are in [Sketch input steps](#sketch-input-steps). `{"tool_entered": <id>}` (that interactive tool on, by its command id, or `selection`: none on) and `{"tool_left": <id>, "outcome": <outcome>, "in": <mode>}` (that tool off; `outcome` and `in` are optional) are in [Tool steps](#tool-steps). Optional: a step without `done` stays until the page ends it (`mitcad.endStep()`, a page's Continue), Escape or Leave Tutorial. |
 | `allow` | More command ids the step allows. A tutorial from another source than MitCad's public repository cannot name an outward command here or as its target ([What a page cannot do](#what-a-page-cannot-do)). |
 | `navigation` | View navigation: the wheel, the mouse buttons and keys the navigation scheme binds, the orientation cube, and the camera commands (`view.home`, `view.fit`, the standard views, the projection, the arrow keys' turns `view.turn_left`, `view.turn_right`, `view.turn_up`, `view.turn_down`). Default `true`; a `navigate` step needs it. |
 | `hold` | `true`: once the step is done, the input stays held while the page shows what comes next ([After a step with hold](#after-a-step-with-hold)). Default `false`. |
@@ -641,6 +688,147 @@ A MitCad without these refuses such a step ("A step's target takes exactly
 one of …"): a page that catches the refusal can show the step with a
 `mode` done instead.
 
+### Exact entity steps
+
+A pick step on a kind (`{"pick": "sketch_curve"}`) takes any curve: each
+side of a rectangle is a sketch curve. A step can name one exact entity of
+the design instead (mitcad#3254), as its target, its done pick or both: the
+right side of a rectangle, the front face of a cube, the centre point of a
+circle, a body. MitCad outlines it where the view shows it, and the
+outline follows it while the learner orbits, pans or zooms and while the
+model changes; the step is done by a fresh pick of it.
+
+```js
+const sketch = await mitcad.query({query: "sketch"});
+// The rectangle's right side: of its vertical lines, the one farthest right.
+const vertical = sketch.entities.filter(e => e.type === "line" && !e.construction &&
+  Math.abs(e.geometry.start[0] - e.geometry.end[0]) < 1e-6);
+const right = vertical.reduce((a, b) => (b.geometry.start[0] > a.geometry.start[0] ? b : a));
+mitcad.startStep({id: "right", text: "Select the rectangle's right side.",
+                  target: {entity: {sketch: sketch.uid, curve: right.id}}, done: {pick: true}});
+mitcad.on("mismatch", event => showHint(event.got));   // another side picked
+mitcad.on("target_missing", () => offerUndo());        // the side is gone
+```
+
+- **The reference** is the entity's as the model refers to it
+  ([References to geometry](../core/model-api/src/commands.md#references-to-geometry)):
+  `{"sketch": <sketch>, "curve": <id>}`, `{"sketch": <sketch>, "point":
+  <id>}`, `{"sketch": <sketch>, "region": <key>}` (a profile), `{"body":
+  <body>, "face": <name>}`, `{"body": <body>, "edge": <name>}`, `{"body":
+  <body>, "vertex": <name>}` or `{"body": <body>}`, each with
+  `"occurrence": "O1/O4"` for an entity of a component placed in the design
+  (each place of a component placed twice is an entity of its own; without
+  `occurrence`, the place where the design shows the sketch or the body:
+  a new design's sketches and bodies are in a component the design places
+  once, `O1`, and a pick of them says so). The sketch is its uid or its name as the
+  Browser shows it (`Sketch1`), the body its uid (`F2.b0`) or its name
+  (`Body1`); a name is looked up in the occurrence's component first, case
+  does not matter. A page finds the ids with `mitcad.query`: a sketch's
+  `entities` (each point and curve by its id, with where it is) and its
+  profiles' `key`s, a body's `uid` ([Reading the design](#reading-the-design)),
+  face and edge names in a feature's `def`; or from what the learner picked,
+  `mitcad.state().selection`.
+- **Done** with `{"pick": true}` (or the entity's kind) beside an `entity`
+  target, or `{"pick": <reference>}`: a pick of the entity that was not
+  picked as the step started, with a click in the view or the Browser,
+  alone or added to others. A pick of any other entity, of the same kind
+  too, is held as a pick but is a `mismatch` event: the callout says *Not
+  this one. Pick the one the step points at.*, the step stays, and a
+  fresh pick of the entity then completes it. An entity picked already as
+  the step starts is picked again to count (a click elsewhere first).
+- **A missing entity** (never made, deleted, or gone with an undo or an
+  edit) is a `target_missing` event with the step's `entity`, and the
+  guide's state has `"target_missing": true`; the step stays, its callout
+  at the top of the view saying *What this step points at is not in the
+  design.*, so that the page can guide the learner back (an undo, the
+  geometry made again) or show another step. When the design has it again
+  (an undo), `target_found` follows and the outline is back.
+- **Only the tutorial's design.** An entity step is refused once another
+  design is open in the tutorial's window ([What a page cannot
+  do](#what-a-page-cannot-do)); `mitcad.state().selection` lists the
+  picks of the tutorial's own design only.
+
+The log has `Guide: step <id> started: target sketch curve c3 of
+Sketch1, …`, `Guide: step <id> entity at x,y` (the middle of the outline,
+in the top window's coordinates, as it follows the camera), `Guide: step <id>
+pick sketch curve c2 of F1, not its sketch curve c3 of Sketch1`, `Guide:
+step <id> done: sketch curve c3 of Sketch1 picked` and `Guide: step <id>
+target missing: …`. MitCad's UI test `app.ui-*-guide-entity`
+(`tools/ui-scripts/guide-entity.mitcad-ui`) takes a rectangle's right side
+through picks of its other sides, a zoom and turns of the view. A MitCad
+without exact entities refuses such a step ("A step's target takes
+exactly one of …"); a page that catches the refusal can show a kind's pick
+step instead.
+
+### Tool steps
+
+A step can wait for the interactive tool the learner has on (mitcad#3253,
+GitHub mitcad/Mitcad#940): a named tool coming on, or going off. The tool
+on is named by the command id that started it, and `mitcad.state()`'s
+`tool` (and the guide's state, MCP's `ui_guide`) says which it is now:
+
+- a command's panel open: the command's id (`solid.extrude`,
+  `make.split_for_bed`, any workspace's), also over a sketch or over
+  another command (Measure);
+- Create Sketch waiting for its plane: `sketch.create` (`sketch.create_3d`
+  for a 3D sketch);
+- a sketch's drawing or editing tool: its command's id (`sketch.rectangle`,
+  `sketch.circle`, `sketch.dimension`, a 3D sketch's too); an empty text
+  for a tool no command started (one an edit's double-click started,
+  Paste's placement);
+- a drawing's tool: its id (`drawing.base_view`);
+- none of these: `selection`, ordinary selection.
+
+```js
+const steps = [
+  {id: "rectangle", text: "Draw a rectangle.", target: {command: "sketch.rectangle"},
+   done: {tool_entered: "sketch.rectangle"}},
+  {id: "esc", text: "Press Esc to leave the Rectangle tool.", target: {view: true},
+   done: {tool_left: "sketch.rectangle", in: "sketch"}}
+];
+```
+
+- **On**: `{"tool_entered": <id>}` is done when that tool is on: at once
+  when it is on already as the step starts, as a `started` step's panel.
+  `{"tool_entered": "selection"}` waits until no tool is on.
+- **Off**: `{"tool_left": <id>}` is done when that tool goes off: Esc that
+  ends it, a right-click that does, another tool started, a panel's OK or
+  Cancel. Esc that only steps back inside the tool (a rectangle's first
+  corner taken back, a dimension's value box closed) leaves it on, and
+  the step waits. Starting the same tool again from its button is no
+  change. Optional:
+  - `"outcome"`: how it must end: `commit` (a panel's OK), `cancel` (a
+    panel's Cancel or Esc) or `ended` (a tool with no OK and Cancel of its
+    own: a sketch's drawing tools, Create Sketch's wait, a drawing's
+    tools). A tool that ends otherwise (Cancel where the step wants OK) is
+    a `mismatch` event with `got` `{"tool_left": <id>, "outcome":
+    <outcome>}`, the callout says *Canceled. Start it again and finish it
+    with OK.*, and the step waits for the tool to come on and end again.
+    `selection` takes no outcome.
+  - `"in"`: the window's mode once the tool is off (`idle`, `sketch`,
+    `command`, `pick_plane`), checked once the window has settled: `"in":
+    "sketch"` is done by Esc on Rectangle with the sketch still open, not
+    by Finish Sketch (which ends the tool too). Another mode is a
+    `mismatch` with `got` `{"tool_left": <id>, "outcome": <outcome>,
+    "in": <mode>}`, and the step waits.
+- The tool's command is the step's own: it must exist and is allowed
+  during the step, as a `started` step's command.
+- One-shot actions (Fit View) keep `{"command": <id>}`, done when the
+  action ran; a panel's `{"command": <id>}` is still done by its OK only,
+  and `{"started": <id>}` by its panel opening.
+
+The events: `step_done` with `done` `{"tool_entered": "sketch.circle"}` or
+`{"tool_left": "sketch.rectangle", "outcome": "ended", "in": "sketch"}`.
+The log has `Active tool: sketch.rectangle, after selection (ended)` at
+each change of the tool, `Guide: step <id> done: tool sketch.rectangle
+left (ended) in sketch`, `Guide: step <id> tool solid.extrude left
+(cancel), not its commit` and `Guide: step <id> tool sketch.rectangle left
+(ended) in idle, not its sketch`. MitCad's UI test
+`tools/ui-guide-tool-state-test.sh`
+(`tools/ui-scripts/guide-tool-state.mitcad-ui`) takes each of them. A
+MitCad without these refuses such a step ("A step's done takes exactly one
+of …"); its `mitcad.state()` has no `tool`.
+
 ## Events
 
 The events come to `mitcad.on` listeners and, for MCP, in the resource
@@ -649,12 +837,14 @@ id) and `sequence` (one per step started).
 
 | Event | Fields |
 |---|---|
-| `step_done` | `done`: `{"command": <id>, "committed": true}`, `{"started": <id>}`, `{"input": <key>, "value": <text typed>}`, `{"pick": <kind>}`, `{"mode": <mode>}`, `{"navigate": <action>}` (`orbit`, `pan`, `zoom`), `{"opened": "workspace_selector"}`, `{"chosen": <workspace>}`, `{"activated": <tab>}`, `{"plane": <plane>}`, `{"point": <place>, "at": [x, y]}` or `{"field": <key>, "value": <text typed>}`. |
-| `mismatch` | `got`: what the user did that a sketch input step held back ([Sketch input steps](#sketch-input-steps)): `{"plane": <its name>}`, `{"point": <where it snapped>, "at": [x, y]}`, `{"field": <key>, "value": <text typed, or "">}`. |
+| `step_done` | `done`: `{"command": <id>, "committed": true}`, `{"started": <id>}`, `{"input": <key>, "value": <text typed>}`, `{"pick": <kind>}`, `{"pick": <kind>, "entity": <reference>}` (an exact entity, as the step gave it; [Exact entity steps](#exact-entity-steps)), `{"mode": <mode>}`, `{"navigate": <action>}` (`orbit`, `pan`, `zoom`), `{"opened": "workspace_selector"}`, `{"chosen": <workspace>}`, `{"activated": <tab>}`, `{"plane": <plane>}`, `{"point": <place>, "at": [x, y]}`, `{"field": <key>, "value": <text typed>}`, `{"tool_entered": <id>}` or `{"tool_left": <id>, "outcome": <outcome>, "in": <mode>}` ([Tool steps](#tool-steps)). |
+| `mismatch` | `got`: what the user did that a sketch input step held back ([Sketch input steps](#sketch-input-steps)): `{"plane": <its name>}`, `{"point": <where it snapped>, "at": [x, y]}`, `{"field": <key>, "value": <text typed, or "">}`; or another entity picked during an exact entity step, which stays ([Exact entity steps](#exact-entity-steps)): `{"pick": <kind>, "entity": <its reference>}`; or a tool that ended otherwise than a tool step wants ([Tool steps](#tool-steps)): `{"tool_left": <id>, "outcome": <outcome>}` or `{"tool_left": <id>, "outcome": <outcome>, "in": <mode>}`. |
 | `step_left` | `reason`: `escape`, `leave`, `ended` (by the page or MCP), `replaced` (by another step), `closed` (the tutorial closed). Not sent when a hold after a step done ends. |
 | `refused` | `command`: the id of a command the step, or the hold after it, held back. |
 | `held` | A click or the wheel the step held back: `place` (`view`, `browser`, `timeline`, `projects`, `configuration`), `input` (`click`, `double_click`, `wheel`), `button` (`left`, `middle`, `right`, `other`; not for the wheel) and `modifiers` (the keys held: `shift`, `ctrl`, `alt`, `meta`). A held drag is one `held`, at its press; a held wheel at most one a second. |
 | `demonstration_ended` | `reason`: `played` (its plays ended), `stopped` (by the page), `replaced` (by another demonstration), `step` (the step was done or left; before its `step_done` or `step_left`). |
+| `target_missing` | `entity`: the exact entity of the step (as the step gave it) that the design does not have now; the step stays ([Exact entity steps](#exact-entity-steps)). |
+| `target_found` | `entity`: the same entity, in the design again after a `target_missing` (an undo). |
 
 `refused`, `held` and `mismatch` are when a user tried something else: a
 page may show its help at once then, and after a delay of its own while
@@ -829,7 +1019,9 @@ the configured sources as cards in the page's center; the breadcrumb's
 Recent designs leads back to the designs. The public repository
 `https://github.com/mitcad/tutorials.git` is the default source; Sources ›
 Add Source… adds a repository of one's own by its address or folder (a
-private course). The sources are kept in the setting `tutorials/sources`.
+private course), after the warning of [Trusted sources](#trusted-sources):
+an added source is trusted. The sources are kept in the setting
+`tutorials/sources`, the trusted ones in `tutorials/trusted_sources`.
 
 A source is fetched as a library is: a bare clone in the libraries'
 folder, made the first time the tutorials show a source never fetched,

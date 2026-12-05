@@ -208,3 +208,67 @@ fn refusals_say_what_is_wrong_and_leave_the_sheet_as_it_was() {
     negative["extent"] = json!({"type":"offsets","start":-1,"end":0});
     assert!(doc.add_feature(&def(negative), None).is_err());
 }
+
+/// The reported section along a chain of three edges of the plate
+/// (mitcad#3380): `c2` (the section's), then `c1` and `c3` meeting it at
+/// its ends.
+fn on_chain(body: BodyUid, base: FeatureUid, section: FeatureUid) -> Value {
+    let mut d = contour(body, base, section, &["c1", "c4"]);
+    d["boundaries"] = json!([
+        {"panel":{"feature":body.feature,"slot":0},
+         "curve":{"type":"sketch","sketch":base,"segment":"c1[c4,c2]"}},
+        {"panel":{"feature":body.feature,"slot":0},
+         "curve":{"type":"sketch","sketch":base,"segment":"c3[c2,c4]"}}
+    ]);
+    d
+}
+
+/// A section of two lines on several edges is taken (mitcad#3380: every
+/// wall and bend mitred at the corners, checked with OCCT by the CLI
+/// fixture `sheet_contour_flange_edges`), and so is a corner's own miter
+/// (the Corners list), which survives save and reopen; a corner that names
+/// an edge the flange does not have is refused before any geometry.
+#[test]
+fn a_two_line_section_on_several_edges_and_a_corners_own_miter_are_taken() {
+    let (mut doc, body, base, section) = sheet();
+    let uid = doc
+        .add_feature(&def(on_chain(body, base, section)), None)
+        .unwrap()
+        .uid;
+    assert!(accepted(&doc, uid), "{:?}", doc.status(uid));
+    let mut own = on_chain(body, base, section);
+    own["corner_gap"] = json!("1 mm");
+    own["corner_miters"] = json!([{"edges":[0,1],"miter":"earlier_runs_past"}]);
+    doc.edit_feature(uid, &def(own)).unwrap();
+    assert!(accepted(&doc, uid), "{:?}", doc.status(uid));
+    let saved = doc.to_json();
+    assert!(saved.contains("earlier_runs_past"), "{saved}");
+    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
+    reopened.recompute();
+    assert!(accepted(&reopened, uid), "{:?}", reopened.status(uid));
+    let FeatureDef::SheetContourFlange(again) = &reopened.feature(uid).unwrap().def else {
+        panic!("contour flange definition");
+    };
+    assert_eq!(again.boundaries.len(), 2);
+    assert_eq!(again.corner_miters.len(), 1);
+    assert_eq!(again.corner_miters[0].edges, [0, 1]);
+    // The corner gap is a parameter of the feature.
+    let mut slots = Vec::new();
+    again
+        .map_params(&mut |slot, p| {
+            slots.push(slot.to_owned());
+            Ok::<_, ()>(*p)
+        })
+        .unwrap();
+    assert_eq!(slots, ["corner_gap"]);
+    // A corner of edges the flange does not have, or of one edge twice.
+    for edges in [json!([0, 3]), json!([1, 1])] {
+        let mut beyond = on_chain(body, base, section);
+        beyond["corner_miters"] = json!([{"edges":edges,"miter":"bisect"}]);
+        let e = doc.edit_feature(uid, &def(beyond)).expect_err("refused");
+        assert!(
+            e.to_string().contains("names edges it does not have"),
+            "{e}"
+        );
+    }
+}

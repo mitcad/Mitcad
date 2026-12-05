@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Export and Import Settings with the Docked layout's panels (mitcad#3436,
+# follow-up of mitcad#3258), the source profile's start: nothing kept.
+#   1. The Browser docked at the right and the Command panel docked there
+#      again, so that the right side holds the Browser above the Command
+#      panel (an order no default has); the Timeline closed by its title
+#      row's close button; the Projects panel shown (View › Panels ›
+#      Projects).
+#   2. A toolbar customization: Revolve's button removed from the SOLID
+#      tab's Create group (Remove from Toolbar in its row of the group's
+#      menu), the command still in the menu.
+#   3. Export Settings… with the groups checked by default (the layout and
+#      pins groups among them) to ${MITCAD_TEST_WORK}/docked.mitcad-settings:
+#      the window's panels kept for the file as they are now.
+# Run by tools/ui-settings-transfer-docked-test.sh (Linux),
+# tools/ui-windows-settings-transfer-docked-test.ps1 (Windows) and
+# tools/ui-macos-settings-transfer-docked-test.sh (macOS), all Docked.
+expect-ever '^Dock state: none saved, the default arrangement$' 20
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Ribbon SOLID/CREATE at ' 30
+expect-ever '^Ribbon button solid.revolve at ' 30
+wait-idle
+expect-dock-area browserDock left
+expect-dock-area commandDock right
+expect-dock-area timelineDock bottom
+expect-dock projectsDock hidden
+
+# 1. The panels: Browser and Command panel at the right, in that order;
+# the Timeline closed; the Projects panel shown.
+dock-area browserDock right
+expect-dock-area browserDock right
+dock-area commandDock right
+expect-dock-area commandDock right
+wait-idle
+sleep 300
+dock-close timelineDock
+expect-dock timelineDock hidden
+mark
+command view.projects
+wait-log '^Projects panel: shown' 10
+expect-dock projectsDock shown
+expect-dock-area projectsDock left
+expect-dock browserDock shown
+expect-dock commandDock shown
+wait-idle
+sleep 300
+
+# 2. Remove from Toolbar from Revolve's row in Create's menu.
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: .*\bRevolve\b'
+row-menu solid.revolve
+wait-log '^Toolbar menu SOLID/CREATE solid.revolve: .*Remove from Toolbar'
+popup 'Remove from Toolbar'
+wait-log '^Layout: removed the button of solid.revolve from SOLID/CREATE$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon group SOLID/CREATE buttons: '
+expect-no-log '^Ribbon group SOLID/CREATE buttons: .*solid\.revolve'
+wait-idle
+sleep 300
+
+# 3. Export Settings… with the default groups.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+button '^Export Settings$' preferencesExportSettings
+focus-dialog '^Export Settings$'
+expect-widget-property settingsGroup_pins checked true
+expect-widget-property settingsGroup_layout checked true
+button '^Export$' settingsTransferAccept
+focus-dialog '^Save Settings File$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/docked.mitcad-settings'
+sleep 300
+key Return
+# The panels as they are now: the Projects panel at the left, the Browser
+# above the Command panel at the right, the Timeline hidden at the bottom.
+wait-log '^Dock layout kept for the export: (.*, )?projectsDock left, .*\bbrowserDock right, commandDock right(, |$).*\btimelineDock bottom hidden([,;]|$)'
+wait-log '^Preferences: settings exported to .*docked[.]mitcad-settings: .*\bpins\b.*\blayout\b'
+expect-file '${MITCAD_TEST_WORK}/docked.mitcad-settings'
+focus-dialog '^(Preferences|Settings)$'
+key Escape
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

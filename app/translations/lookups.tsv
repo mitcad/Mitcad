@@ -1401,7 +1401,7 @@ QObject	Center Y		-
 QObject	Center Z		-
 QObject	Center distance		-
 QObject	Center of Mass		-
-QObject	Center on Plate		-
+QObject	Center on plate		-
 QObject	Center to Center Slot		-
 QObject	Centered on the side, or its cross-section's center on a slot of the side		-
 QObject	Centered on the side, or its cross-section's center on the slot nearest the click		-
@@ -1498,7 +1498,6 @@ QObject	Constraints		-
 QObject	Construction		-
 QObject	Construction geometry, left out of profiles		-
 QObject	Contact Set		-
-QObject	Contact set		-
 QObject	Content		-
 QObject	Continue		-
 QObject	Continue the curves' free ends to the bodies' faces; an end past a wall is cut back to it		-
@@ -1675,7 +1674,7 @@ QObject	Drive Joint		-
 QObject	Driver		-
 QObject	Driver Gear		-
 QObject	Driver Motion		-
-QObject	Drop to Bed		-
+QObject	Drop to bed		-
 QObject	Duplicate		-
 QObject	Each body becomes a component of its own, where it is		-
 QObject	Each curve colored by the surface's curvature along it		-
@@ -1997,7 +1996,6 @@ QObject	Half of the thickness to each side		-
 QObject	Handedness		-
 QObject	Height		-
 QObject	Helical Teeth		-
-QObject	Helical teeth		-
 QObject	Helix		-
 QObject	Helix Angle		-
 QObject	Helix Curve		-
@@ -2347,7 +2345,7 @@ QObject	Moves the wrapped profiles along the face's axis from where the sketch p
 QObject	Moving		-
 QObject	My library		-
 QObject	Name		-
-QObject	Narrow gaps		-
+QObject	Narrow Gaps		-
 QObject	Near		-
 QObject	Near the end to cut: the ends show A and B; Shift + click applies at once		-
 QObject	Needs more draft, under %1°		-
@@ -2633,7 +2631,7 @@ QObject	Profile Scaling		-
 QObject	Profile Shift		-
 QObject	Profiles		-
 QObject	Profiles (their boundaries) and sketch curves, open or closed, of one sketch		-
-QObject	Profiles of one sketch, or one planar face		-
+QObject	Profiles of one sketch, or one planar face, or sketch curves that close, of one sketch or several		-
 QObject	Profiles of one sketch; a text's letters are profiles too		-
 QObject	Profiles or Edges		-
 QObject	Profiles or one planar face; for a thin extrusion, sketch curves instead		-
@@ -3380,10 +3378,10 @@ QObject	Thickness (mm)		-
 QObject	Thickness Analysis		-
 QObject	Thickness Side		-
 QObject	Thickness Variation		-
+QObject	Thin Walls		-
 QObject	Thin lines from each component back to where the step found it		-
 QObject	Thin lines where faces meet smoothly		-
 QObject	Thin wall, under %1 mm		-
-QObject	Thin walls		-
 QObject	Thin walls along sketch curves, grown along the sketch normal		-
 QObject	Thinnest %1 mm		-
 QObject	Thinnest wall: %1		-
@@ -3651,7 +3649,6 @@ QObject	r(t)		-
 QObject	the sketch is fully constrained		-
 QObject	two circles or arcs		-
 QObject	two curves; pick each near the end where it should be tangent		-
-QObject	two entities and a line		-
 QObject	two lines		-
 QObject	two lines, a line and a circle or arc, or two circles or arcs		-
 QObject	two lines, or two circles or arcs		-
@@ -4034,7 +4031,6 @@ mitcad::BrowserController	Create Sketch		-
 mitcad::BrowserController	Delete		-
 mitcad::BrowserController	Delete Body		-
 mitcad::BrowserController	Design Policy…		-
-mitcad::BrowserController	Design length unit:		-
 mitcad::BrowserController	Edit %1		-
 mitcad::BrowserController	Edit Sketch		-
 mitcad::BrowserController	Export DXF…		-
@@ -4080,7 +4076,6 @@ mitcad::BrowserController	Show When…		-
 mitcad::BrowserController	Show in Timeline Only		-
 mitcad::BrowserController	Transparent		-
 mitcad::BrowserController	Ungroup		-
-mitcad::BrowserController	Units		-
 mitcad::BrowserController	Update with Current View		-
 mitcad::BrowserPanel	%1 of %2: click to pick it		-
 mitcad::BrowserPanel	%1, made by %2		-
@@ -4577,7 +4572,6 @@ mitcad::MainWindow	A&nother File…		-
 mitcad::MainWindow	About &Qt		-
 mitcad::MainWindow	Across the face; around the axis on a curved face		-
 mitcad::MainWindow	Adaptive Clearing		-
-mitcad::MainWindow	Adaptive clearing		-
 mitcad::MainWindow	Add		-
 mitcad::MainWindow	Add Bodies		-
 mitcad::MainWindow	Add Comment		-
@@ -4659,7 +4653,7 @@ mitcad::MainWindow	C Angle		-
 mitcad::MainWindow	Calibrate Image Reference		-
 mitcad::MainWindow	Cancel		-
 mitcad::MainWindow	Cancel Sketch		-
-mitcad::MainWindow	Canned cycle		-
+mitcad::MainWindow	Canned Cycle		-
 mitcad::MainWindow	Capture and Annotate…		-
 mitcad::MainWindow	Center of Mass		-
 mitcad::MainWindow	Center on Plate		-
@@ -4829,7 +4823,7 @@ mitcad::MainWindow	Hide All Sketches		-
 mitcad::MainWindow	Hide/Show		-
 mitcad::MainWindow	Hides the section analysis shown: the bodies whole again		-
 mitcad::MainWindow	Hides the selected items, or shows them when the first is hidden		-
-mitcad::MainWindow	Holding tabs		-
+mitcad::MainWindow	Holding Tabs		-
 mitcad::MainWindow	Hole		-
 mitcad::MainWindow	Hole Callout		-
 mitcad::MainWindow	Holes		-
@@ -4874,8 +4868,8 @@ mitcad::MainWindow	Keyboard Shortcuts…		-
 mitcad::MainWindow	Keys joints' values along steps and plays them back		-
 mitcad::MainWindow	Lathe		-
 mitcad::MainWindow	Lays the sheet-metal components' Flat Patterns out on a cut sheet for cutting		-
+mitcad::MainWindow	Lead In and Out		-
 mitcad::MainWindow	Lead Radius		-
-mitcad::MainWindow	Lead in and out		-
 mitcad::MainWindow	Leave Tutorial		-
 mitcad::MainWindow	Leaves bridges that hold the part in the stock		-
 mitcad::MainWindow	Leaves the sketch and takes back every change made since it was opened		-
@@ -4959,7 +4953,7 @@ mitcad::MainWindow	On		-
 mitcad::MainWindow	On Plane or Normal: the next point moves along the plane's normal		-
 mitcad::MainWindow	On a mill, Auto needs a blind hole with a clear depth		-
 mitcad::MainWindow	On a mill, Auto uses the picked floor or the stock bottom for an outside cutout		-
-mitcad::MainWindow	On the sub-spindle		-
+mitcad::MainWindow	On the Sub-Spindle		-
 mitcad::MainWindow	Opacity %		-
 mitcad::MainWindow	Open		-
 mitcad::MainWindow	Open &Recent		-
@@ -5116,7 +5110,7 @@ mitcad::MainWindow	Save &As…		-
 mitcad::MainWindow	Save &with Description…		-
 mitcad::MainWindow	Save As		-
 mitcad::MainWindow	Save Macro…		-
-mitcad::MainWindow	Save as a new profile		-
+mitcad::MainWindow	Save as a New Profile		-
 mitcad::MainWindow	Save changes to %1?		-
 mitcad::MainWindow	Save to Pro&ject…		-
 mitcad::MainWindow	Save to Project		-

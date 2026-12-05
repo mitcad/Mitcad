@@ -10,7 +10,9 @@
 #      Blue on Body2 assign the material and the appearance, one undo step
 #      each; Body1's menu checks PLA Basic's submenu entry and Plastic -
 #      Black in it (mitcad#1149); the root's Material ▸ PLA
-#      Basic ▸ Translucent Blue sets its default material and appearance.
+#      Basic ▸ Translucent Blue gives both its bodies the material and that
+#      appearance, one undo step (mitcad#3365: a component's Material is
+#      for its bodies; they agree on PLA Basic, so nothing is asked).
 #   2. The Materials window (mitcad#1083): a new FDM plastic with a long
 #      name shows in full in the list at the window's default size; PLA
 #      Basic's Class shows FDM Plastic, fixed by its print settings
@@ -59,7 +61,7 @@ expect-undo-depth ${start} 2
 wait-idle
 mark
 context-menu-logged '^Browser Root at ' 'Material/PLA Basic/Translucent Blue'
-expect-log '^Material assigned from menu: PLA Basic, Translucent Blue to component Root$'
+expect-log '^Material assigned from menu: PLA Basic, Translucent Blue to 2 bodies$'
 expect-undo-depth ${start} 3
 wait-idle
 

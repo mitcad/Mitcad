@@ -786,7 +786,9 @@ void ViewCubeHomeButton::paintEvent(QPaintEvent* /*event*/) {
     painter.drawRoundedRect(capsule, radius, radius);
   }
   painter.setBrush(Qt::NoBrush);
-  painter.setPen(QPen(hovered || isDown() ? kAccent : glass.bevel, 1.0));
+  // The keyboard on it (Tab, mitcad#3453): the focus ring in the accent.
+  const bool focused = hasFocus();
+  painter.setPen(QPen(hovered || isDown() || focused ? kAccent : glass.bevel, focused ? 1.5 : 1.0));
   painter.drawRoundedRect(capsule, radius, radius);
   // The house in the colour of the names.
   const QSize size = iconSize();

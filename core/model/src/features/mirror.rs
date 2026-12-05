@@ -28,7 +28,8 @@ use super::pattern::{
     map_scale_groups, map_scales, none, repeat, scale_elements,
 };
 use super::{
-    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
+    CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, OccurrencePath, References,
+    is_false,
 };
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
@@ -85,6 +86,14 @@ pub struct MirrorDef<P = ParamId> {
     /// As a pattern's `skipped_copies` (mitcad#542).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped_copies: Vec<u32>,
+    /// A mirror of components' plane picked on another occurrence
+    /// (mitcad#3111): the absolute path of the occurrence whose component
+    /// the plane is geometry of. Omitted: the mirror's own component.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub plane_occurrence: Option<OccurrencePath>,
+    /// As a pattern's `context` (mitcad#3111).
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub context: Option<OccurrencePath>,
     #[serde(skip)]
     pub marker: PhantomData<P>,
 }
@@ -129,6 +138,8 @@ impl<P> MirrorDef<P> {
             scales: with(map_scales),
             scale_center: clone,
             skipped_copies: clone,
+            plane_occurrence: clone,
+            context: clone,
             marker: phantom,
         }
     }
@@ -157,7 +168,22 @@ impl FeatureInfo for MirrorDef {
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
-        self.objects.check(ctx)?;
+        // Components (mitcad#3111): each mirrored into an occurrence of the
+        // same component ([`super::component_pattern::mirrored_placement`]).
+        if let PatternObjects::Components { occurrences } = &self.objects {
+            super::component_pattern::check_sources(occurrences)?;
+            super::component_pattern::check_options(
+                self.scale.is_some() || !self.scales.is_empty() || self.scale_center.is_some(),
+                self.combine || self.combine_any,
+                !self.skipped_copies.is_empty(),
+            )?;
+        } else {
+            self.objects.check(ctx)?;
+            super::component_pattern::check_only_components(
+                &self.objects,
+                self.context.is_some() || self.plane_occurrence.is_some(),
+            )?;
+        }
         self.plane.check(ctx, Want::Plane)?;
         check_combine_any(self.combine, self.combine_any)?;
         check_options(
@@ -174,12 +200,33 @@ impl FeatureInfo for MirrorDef {
     }
 
     fn creates_bodies(&self) -> bool {
-        true
+        self.objects.creates_bodies()
     }
 }
 
 impl<K: Kernel> Evaluate<K> for MirrorDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        // Components (mitcad#3111): the plane, also one picked on another
+        // occurrence, in this component's coordinates; one copy each.
+        if let PatternObjects::Components { occurrences } = &self.objects {
+            let frame = super::component_pattern::plane_at(
+                ctx,
+                &self.plane,
+                self.plane_occurrence.as_ref(),
+                self.context.as_ref(),
+            )?;
+            let normal = frame.normal();
+            let reflection =
+                Transform::mirror(frame.origin, normal).ok_or("the mirror plane has no normal")?;
+            ctx.elements = vec![Transform::IDENTITY, reflection];
+            return super::component_pattern::place_copies(
+                ctx,
+                occurrences,
+                self.context.as_ref(),
+                &[([1, 0, 0], reflection)],
+                Some(normal),
+            );
+        }
         let frame = ctx.plane(&self.plane)?;
         let reflection = Transform::mirror(frame.origin, frame.normal())
             .ok_or("the mirror plane has no normal")?;

@@ -124,7 +124,7 @@ struct PrintSettings {
   QString refinement = "high"; // low, medium, high or custom
   double deviation = 0.01;     // custom: mm
   double angle = 8.0;          // custom: degrees
-  // Use the open slicer window (mitcad#1162): a send of a design whose
+  // Use the Open Slicer Window (mitcad#1162): a send of a design whose
   // slicer MitCad started is still open goes to that window.
   bool reuseWindow = true;
 
@@ -133,7 +133,7 @@ struct PrintSettings {
 };
 
 // How a slicer window MitCad started takes a newer file of its design
-// (mitcad#1162, Use the open slicer window):
+// (mitcad#1162, Use the Open Slicer Window):
 // - SingleInstanceSwitch: the slicer started again with --single-instance
 //   hands the file to its running window and exits (PrusaSlicer, UltiMaker
 //   Cura); the first start of the window takes the switch too, so that it

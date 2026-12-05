@@ -122,7 +122,151 @@ QString normalValue(const QString& text) {
   return value;
 }
 
+// An entity's reference keys (mitcad#3254): the owner's, the names' by the
+// kind they name, and the occurrence.
+const QStringList& entityKeys() {
+  static const QStringList keys{QStringLiteral("sketch"), QStringLiteral("curve"),  QStringLiteral("point"),
+                                QStringLiteral("region"), QStringLiteral("body"),   QStringLiteral("face"),
+                                QStringLiteral("edge"),   QStringLiteral("vertex"), QStringLiteral("occurrence")};
+  return keys;
+}
+
+// The reference key of an entity's name by its kind, and back; empty for a
+// body (no name) and for a kind no entity has.
+QString entityNameKey(const QString& kind) {
+  if (kind == QLatin1String("sketch_curve")) {
+    return QStringLiteral("curve");
+  }
+  if (kind == QLatin1String("sketch_point")) {
+    return QStringLiteral("point");
+  }
+  if (kind == QLatin1String("profile")) {
+    return QStringLiteral("region");
+  }
+  if (kind == QLatin1String("face") || kind == QLatin1String("edge") || kind == QLatin1String("vertex")) {
+    return kind;
+  }
+  return QString();
+}
+
+QString entityKind(const QString& nameKey) {
+  if (nameKey == QLatin1String("curve")) {
+    return QStringLiteral("sketch_curve");
+  }
+  if (nameKey == QLatin1String("point")) {
+    return QStringLiteral("sketch_point");
+  }
+  if (nameKey == QLatin1String("region")) {
+    return QStringLiteral("profile");
+  }
+  return nameKey; // face, edge, vertex
+}
+
+bool ofSketch(const QString& kind) {
+  return kind == QLatin1String("sketch_curve") || kind == QLatin1String("sketch_point") ||
+         kind == QLatin1String("profile");
+}
+
 } // namespace
+
+GuideEntity GuideEntity::parse(const QJsonValue& json, QString* error) {
+  const QString usage = QStringLiteral("An entity is {\"sketch\": <sketch>, \"curve\" | \"point\" | \"region\": <id>} "
+                                       "or {\"body\": <body>} with \"face\", \"edge\" or \"vertex\": <name> or none, "
+                                       "and \"occurrence\" where a component places it");
+  if (!json.isObject()) {
+    *error = usage;
+    return GuideEntity();
+  }
+  const QJsonObject object = json.toObject();
+  for (auto it = object.begin(); it != object.end(); ++it) {
+    if (!entityKeys().contains(it.key())) {
+      *error = QStringLiteral("An entity has no field \"%1\"; its fields are %2")
+                   .arg(it.key(), entityKeys().join(QStringLiteral(", ")));
+      return GuideEntity();
+    }
+    const bool empty = it.value().toString().trimmed().isEmpty();
+    if (!it.value().isString() || (it.key() != QLatin1String("occurrence") && empty)) {
+      *error = QStringLiteral("An entity's %1 is a name or an id").arg(it.key());
+      return GuideEntity();
+    }
+  }
+  const bool sketch = object.contains(QStringLiteral("sketch"));
+  const bool body = object.contains(QStringLiteral("body"));
+  if (sketch == body) {
+    *error = usage;
+    return GuideEntity();
+  }
+  const QStringList nameKeys = sketch ? QStringList{QStringLiteral("curve"), QStringLiteral("point"),
+                                                    QStringLiteral("region")}
+                                      : QStringList{QStringLiteral("face"), QStringLiteral("edge"),
+                                                    QStringLiteral("vertex")};
+  QStringList named;
+  for (auto it = object.begin(); it != object.end(); ++it) {
+    if (nameKeys.contains(it.key())) {
+      named << it.key();
+    } else if (it.key() != QLatin1String("occurrence") && it.key() != QLatin1String("sketch") &&
+               it.key() != QLatin1String("body")) {
+      // A body's face with a curve, a sketch's curve with a face.
+      *error = usage;
+      return GuideEntity();
+    }
+  }
+  // A sketch's entity names one curve, point or region; a body's one face,
+  // edge or vertex, or none (the body).
+  if (named.size() > 1 || (sketch && named.isEmpty())) {
+    *error = usage;
+    return GuideEntity();
+  }
+  GuideEntity entity;
+  entity.owner = object.value(sketch ? QStringLiteral("sketch") : QStringLiteral("body")).toString().trimmed();
+  if (named.isEmpty()) {
+    entity.kind = QStringLiteral("body");
+  } else {
+    entity.kind = entityKind(named.first());
+    entity.name = object.value(named.first()).toString().trimmed();
+  }
+  entity.occurrence = object.value(QStringLiteral("occurrence")).toString().trimmed();
+  return entity;
+}
+
+QJsonObject GuideEntity::toJson() const {
+  QJsonObject json{{ofSketch(kind) ? QStringLiteral("sketch") : QStringLiteral("body"), owner}};
+  if (const QString key = entityNameKey(kind); !key.isEmpty()) {
+    json.insert(key, name);
+  }
+  if (!occurrence.isEmpty()) {
+    json.insert(QStringLiteral("occurrence"), occurrence);
+  }
+  return json;
+}
+
+QString GuideEntity::text() const {
+  QString shown = QString(kind).replace(QLatin1Char('_'), QLatin1Char(' '));
+  shown += name.isEmpty() ? QStringLiteral(" %1").arg(owner) : QStringLiteral(" %1 of %2").arg(name, owner);
+  if (!occurrence.isEmpty()) {
+    shown += QStringLiteral(" in %1").arg(occurrence);
+  }
+  return shown;
+}
+
+GuideFreshPick guideFreshPick(const QList<GuideEntity>& before, const QList<GuideEntity>& now,
+                              const GuideEntity& wanted) {
+  GuideFreshPick fresh;
+  for (const GuideEntity& entity : now) {
+    if (before.contains(entity)) {
+      continue; // picked already
+    }
+    if (wanted.isValid() && entity == wanted) {
+      fresh.picked = entity;
+      fresh.matches = true;
+      return fresh;
+    }
+    if (!fresh.picked.isValid()) {
+      fresh.picked = entity;
+    }
+  }
+  return fresh;
+}
 
 const QStringList& guideModes() {
   static const QStringList modes{QStringLiteral("idle"), QStringLiteral("pick_plane"), QStringLiteral("sketch"),
@@ -164,6 +308,11 @@ const QStringList& guideOriginPlanes() {
   static const QStringList planes{QStringLiteral("xy"), QStringLiteral("xz"), QStringLiteral("yz"),
                                   QStringLiteral("face")};
   return planes;
+}
+
+const QStringList& guideToolOutcomes() {
+  static const QStringList outcomes{QStringLiteral("commit"), QStringLiteral("cancel"), QStringLiteral("ended")};
+  return outcomes;
 }
 
 bool guideValueMatches(const QString& typed, const QString& wanted) {
@@ -217,12 +366,20 @@ GuideStep GuideStep::parse(const QJsonObject& json, QString* error) {
       oneOf(targetJson,
             {QStringLiteral("command"), QStringLiteral("input"), QStringLiteral("browser"), QStringLiteral("view"),
              QStringLiteral("workspace_selector"), QStringLiteral("workspace"), QStringLiteral("tab"),
-             QStringLiteral("timeline"), QStringLiteral("plane"), QStringLiteral("field")},
+             QStringLiteral("timeline"), QStringLiteral("plane"), QStringLiteral("field"), QStringLiteral("entity")},
             QStringLiteral("A step's target"), &reason);
   if (targetKey.isEmpty()) {
     return fail(reason);
   }
-  if (targetKey == QLatin1String("view")) {
+  if (targetKey == QLatin1String("entity")) {
+    // An exact entity of the design (mitcad#3254), outlined where it is.
+    step.target = Target::Entity;
+    step.entity = GuideEntity::parse(targetJson.value(targetKey), &reason);
+    if (!step.entity.isValid()) {
+      return fail(QStringLiteral("The target's entity: %1").arg(reason));
+    }
+    step.pickKinds = QStringList{step.entity.kind};
+  } else if (targetKey == QLatin1String("view")) {
     step.target = Target::View;
     if (!readKinds(targetJson.value(targetKey), QStringLiteral("The target's view"), &step.pickKinds, &reason)) {
       return fail(reason);
@@ -282,11 +439,13 @@ GuideStep GuideStep::parse(const QJsonObject& json, QString* error) {
     return fail(QStringLiteral("A step's done is an object"));
   }
   const QJsonObject doneJson = doneValue.toObject();
+  // mitcad#3253: tool_entered, tool_left (with its "outcome" and "in").
   const QString doneKey =
       oneOf(doneJson,
             {QStringLiteral("command"), QStringLiteral("started"), QStringLiteral("input"), QStringLiteral("pick"),
              QStringLiteral("mode"), QStringLiteral("navigate"), QStringLiteral("opened"), QStringLiteral("chosen"),
-             QStringLiteral("activated"), QStringLiteral("plane"), QStringLiteral("point"), QStringLiteral("field")},
+             QStringLiteral("activated"), QStringLiteral("plane"), QStringLiteral("point"), QStringLiteral("field"),
+             QStringLiteral("tool_entered"), QStringLiteral("tool_left")},
             QStringLiteral("A step's done"), &reason);
   if (doneKey.isEmpty()) {
     return fail(reason);
@@ -299,12 +458,33 @@ GuideStep GuideStep::parse(const QJsonObject& json, QString* error) {
     }
   } else if (doneKey == QLatin1String("pick")) {
     step.done = Done::Pick;
-    QStringList kinds;
-    if (!readKinds(doneJson.value(doneKey), QStringLiteral("The done pick"), &kinds, &reason)) {
-      return fail(reason);
+    const QJsonValue pick = doneJson.value(doneKey);
+    if (pick.isObject()) {
+      // A fresh pick of an exact entity (mitcad#3254): the target's, when
+      // it has one, is the same entity.
+      const GuideEntity entity = GuideEntity::parse(pick, &reason);
+      if (!entity.isValid()) {
+        return fail(QStringLiteral("The done pick's entity: %1").arg(reason));
+      }
+      if (step.entity.isValid() && entity != step.entity) {
+        return fail(QStringLiteral("A step's target entity and its done pick are one entity"));
+      }
+      step.entity = entity;
+      step.pickKinds = QStringList{entity.kind};
+    } else {
+      QStringList kinds;
+      if (!readKinds(pick, QStringLiteral("The done pick"), &kinds, &reason)) {
+        return fail(reason);
+      }
+      // An entity target's pick is a fresh pick of it (mitcad#3254): any
+      // kind given is its kind.
+      if (step.entity.isValid() && !kinds.isEmpty() && kinds != QStringList{step.entity.kind}) {
+        return fail(QStringLiteral("A step's target entity is a %1: its done pick is true, \"%1\" or the entity")
+                        .arg(step.entity.kind));
+      }
+      // The view target's kinds and the done pick's are one filter.
+      step.pickKinds = kinds.isEmpty() ? step.pickKinds : kinds;
     }
-    // The view target's kinds and the done pick's are one filter.
-    step.pickKinds = kinds.isEmpty() ? step.pickKinds : kinds;
   } else {
     step.done = doneKey == QLatin1String("command")     ? Done::Finished
                 : doneKey == QLatin1String("started")   ? Done::Started
@@ -315,7 +495,9 @@ GuideStep GuideStep::parse(const QJsonObject& json, QString* error) {
                 : doneKey == QLatin1String("activated") ? Done::Activated
                 : doneKey == QLatin1String("plane")     ? Done::Plane
                 : doneKey == QLatin1String("field")     ? Done::Field
-                                                        : Done::Value;
+                : doneKey == QLatin1String("tool_entered") ? Done::ToolEntered
+                : doneKey == QLatin1String("tool_left")    ? Done::ToolLeft
+                                                           : Done::Value;
     step.doneName = doneJson.value(doneKey).toString().trimmed();
     if (step.doneName.isEmpty()) {
       return fail(QStringLiteral("The done %1 is a name").arg(doneKey));
@@ -351,6 +533,29 @@ GuideStep GuideStep::parse(const QJsonObject& json, QString* error) {
   if (step.done != Done::Value && step.done != Done::Field && doneJson.contains(QStringLiteral("value"))) {
     return fail(QStringLiteral("A done value goes with an input or a field"));
   }
+  // A tool's leaving (mitcad#3253): how it ended and the mode after it.
+  const QJsonValue outcomeJson = doneJson.value(QStringLiteral("outcome"));
+  const QJsonValue inJson = doneJson.value(QStringLiteral("in"));
+  if (step.done != Done::ToolLeft && (!outcomeJson.isUndefined() || !inJson.isUndefined())) {
+    return fail(QStringLiteral("A done outcome or in goes with a tool_left"));
+  }
+  if (step.done == Done::ToolLeft) {
+    if (!outcomeJson.isUndefined()) {
+      step.outcome = outcomeJson.toString().trimmed();
+      if (!guideToolOutcomes().contains(step.outcome)) {
+        return fail(QStringLiteral("The done outcome is one of %1").arg(guideToolOutcomes().join(QStringLiteral(", "))));
+      }
+      if (step.doneName == QLatin1String(kGuideSelectionTool)) {
+        return fail(QStringLiteral("A done tool_left of selection takes no outcome"));
+      }
+    }
+    if (!inJson.isUndefined()) {
+      step.modeAfter = inJson.toString().trimmed();
+      if (!guideModes().contains(step.modeAfter)) {
+        return fail(QStringLiteral("The done in is one of %1").arg(guideModes().join(QStringLiteral(", "))));
+      }
+    }
+  }
   return step;
 }
 
@@ -369,6 +574,7 @@ QJsonObject GuideStep::toJson() const {
   case Target::Timeline: aim.insert(QStringLiteral("timeline"), true); break;
   case Target::Plane: aim.insert(QStringLiteral("plane"), targetName); break;
   case Target::Field: aim.insert(QStringLiteral("field"), targetName); break;
+  case Target::Entity: aim.insert(QStringLiteral("entity"), entity.toJson()); break;
   }
   QJsonObject finished;
   switch (done) {
@@ -381,6 +587,10 @@ QJsonObject GuideStep::toJson() const {
   case Done::Mode: finished.insert(QStringLiteral("mode"), doneName); break;
   case Done::Navigate: finished.insert(QStringLiteral("navigate"), doneName); break;
   case Done::Pick:
+    if (entity.isValid()) {
+      finished.insert(QStringLiteral("pick"), entity.toJson()); // mitcad#3254
+      break;
+    }
     finished.insert(QStringLiteral("pick"),
                     pickKinds.isEmpty() ? QJsonValue(true) : QJsonValue(QJsonArray::fromStringList(pickKinds)));
     break;
@@ -401,6 +611,16 @@ QJsonObject GuideStep::toJson() const {
   case Done::Field:
     finished.insert(QStringLiteral("field"), doneName);
     finished.insert(QStringLiteral("value"), value);
+    break;
+  case Done::ToolEntered: finished.insert(QStringLiteral("tool_entered"), doneName); break;
+  case Done::ToolLeft:
+    finished.insert(QStringLiteral("tool_left"), doneName);
+    if (!outcome.isEmpty()) {
+      finished.insert(QStringLiteral("outcome"), outcome);
+    }
+    if (!modeAfter.isEmpty()) {
+      finished.insert(QStringLiteral("in"), modeAfter);
+    }
     break;
   }
   QJsonObject json{{QStringLiteral("id"), id},
@@ -427,7 +647,17 @@ QStringList GuideStep::commands() const {
   if ((done == Done::Finished || done == Done::Started) && !ids.contains(doneName)) {
     ids << doneName;
   }
+  // A tool's command (mitcad#3253): the learner starts it during the step;
+  // "selection" is no command.
+  if ((done == Done::ToolEntered || done == Done::ToolLeft) && doneName != QLatin1String(kGuideSelectionTool) &&
+      !ids.contains(doneName)) {
+    ids << doneName;
+  }
   return ids;
+}
+
+bool GuideStep::waitsForTool(const QString& tool) const {
+  return (done == Done::ToolEntered || done == Done::ToolLeft) && tool == doneName;
 }
 
 bool GuideStep::allowsCommand(const QString& command) const {

@@ -11,15 +11,19 @@
 
 #include <QDebug>
 #include <QDir>
+#include <QEvent>
+#include <QFrame>
 #include <QLayout>
 #include <QMargins>
 #include <QPixmap>
 #include <QPoint>
 #include <QResizeEvent>
+#include <QScrollArea>
 #include <QShowEvent>
 #include <QSize>
 #include <QStackedWidget>
 #include <QString>
+#include <QStyle>
 #include <QWidget>
 #include <QtGlobal>
 
@@ -64,6 +68,56 @@ protected:
     QWidget::resizeEvent(event);
     if (event->size().width() != event->oldSize().width()) updateGeometry();
   }
+};
+
+// A page of the Preferences dialog in a scroll area of its own (mitcad#3285):
+// the dialog opens no higher than a 1366 x 768 screen shows (mitcad#25,
+// the Preferences tests' 1366 x 690), however many rows its pages gain. Up
+// to setMostHeight the page asks for its own height and shows whole; a
+// page taller than that scrolls up and down, never sideways: it asks for
+// its own width, with room for the scroll bar. The page is laid out at the
+// area's width and takes the area's height when the window is made taller
+// (the pages whose list takes the spare height, mitcad#1394), and the
+// window's minimum is the page's own up to the same limit. The area is the
+// page's area for logPreferencesPageLayout (a child of the dialog's stack).
+class PreferencesPageScroll : public QScrollArea {
+public:
+  explicit PreferencesPageScroll(QWidget* page, QWidget* parent = nullptr) : QScrollArea(parent) {
+    setObjectName(QStringLiteral("preferencesPageScroll"));
+    setFrameShape(QFrame::NoFrame);
+    setWidgetResizable(true);
+    setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    setWidget(page);
+    // The page's own geometry changes (PreferencesPageContent's minimum at
+    // the width it is shown at) reach the viewport, which has no layout:
+    // passed on, so that the window's minimum follows them.
+    viewport()->installEventFilter(this);
+  }
+  // The most height the page asks for; more scrolls.
+  void setMostHeight(int height) {
+    m_mostHeight = std::max(1, height);
+    updateGeometry();
+  }
+  QSize sizeHint() const override { return fitted(widget() != nullptr ? widget()->sizeHint() : QSize(0, 0)); }
+  QSize minimumSizeHint() const override {
+    return fitted(widget() != nullptr ? widget()->minimumSizeHint() : QSize(0, 0));
+  }
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (watched == viewport() && event->type() == QEvent::LayoutRequest) {
+      updateGeometry();
+    }
+    return QScrollArea::eventFilter(watched, event);
+  }
+
+private:
+  QSize fitted(const QSize& page) const {
+    const int bar = style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this);
+    return QSize(std::max(0, page.width()) + bar, std::min(std::max(0, page.height()), m_mostHeight));
+  }
+  int m_mostHeight = QWIDGETSIZE_MAX;
 };
 
 // The inset of a Preferences group whose contents would otherwise run to

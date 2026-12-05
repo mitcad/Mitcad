@@ -127,7 +127,7 @@ ExplodeViewDialog::ExplodeViewDialog(ExplodeViewHost host, const QString& view, 
   layout->addLayout(stepButtons);
 
   auto* options = new QHBoxLayout;
-  m_trails = new QCheckBox(tr("&Trail Lines"), this);
+  m_trails = new QCheckBox(tr("&Trail lines"), this);
   m_trails->setObjectName(QStringLiteral("explodeTrails"));
   m_trails->setToolTip(tr("Thin dashed lines from each moved component back to its place, for every step"));
   m_factor = new QDoubleSpinBox(this);

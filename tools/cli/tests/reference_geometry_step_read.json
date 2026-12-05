@@ -1,0 +1,9 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Reference Geometry written to STEP, read back (mitcad#3444; GitHub mitcad/Mitcad#907): reference_faces.step, which reference_geometry.json wrote (cli.reference_geometry), holds BC_PORT alone, the two 10 x 10 tops of two blocks of two components, which touch along x = 110 at z = 15. It comes into a new design as one body with that name, its two faces as they were."},
+  {"cmd": "import_file", "path": "reference_faces.step"},
+  {"expect": {"bodies": 1}},
+  {"expect": {"body": "BC_PORT", "faces": 2, "area": 200}},
+  {"expect": {"body": "BC_PORT", "bbox": {"min": [100, 0, 15], "max": [120, 10, 15]}, "tolerance": 1e-5}},
+  {"expect": {"query": {"query": "bodies", "properties": true}, "result": [{"name": "BC_PORT", "kind": "sheet", "faces": 2}]}}
+]

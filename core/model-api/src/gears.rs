@@ -137,7 +137,13 @@ impl<K: Kernel> GearsOps<K> for Document<K> {
                         result["centre_distance"] = json!(distance);
                     }
                     result["mate"] = json!(mesh.gear);
-                    if values.kind != GearKind::Rack && mate.kind != GearKind::Rack {
+                    // A hypocycloid disc and its pin ring (mitcad#2607): the
+                    // drive's reduction, the disc's lobes.
+                    if values.kind == GearKind::HypocycloidDisc {
+                        result["ratio"] = json!(values.teeth.round());
+                    } else if mate.kind == GearKind::HypocycloidDisc {
+                        result["ratio"] = json!(mate.teeth.round());
+                    } else if values.kind != GearKind::Rack && mate.kind != GearKind::Rack {
                         result["ratio"] = json!(mate.teeth / values.teeth);
                     }
                     result["pitch_radii"] = json!([ra, rb]);
@@ -170,6 +176,14 @@ impl<K: Kernel> GearsOps<K> for Document<K> {
         let mate_uid = mesh.gear;
         let mate = self.gear_values_of(mate_uid)?;
         gear::mesh_values(&values, &mate).map_err(ApiError)?;
+        // A hypocycloid disc (mitcad#2607): its centre circles its pin
+        // ring's axis, which no joint's turn follows.
+        if values.kind == GearKind::HypocycloidDisc || mate.kind == GearKind::HypocycloidDisc {
+            return Err(ApiError(
+                "a hypocycloid disc is not linked to its pin ring: its centre circles the ring's axis as it turns, which a joint's turn about a fixed axis cannot follow"
+                    .to_owned(),
+            ));
+        }
         let (a, b) = (
             self.gear_joint(mate_uid, mate.kind)?,
             self.gear_joint(gear, values.kind)?,

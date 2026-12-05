@@ -91,6 +91,11 @@ struct LiveServer::State {
     QString commentsDocument;
     // The guide step's state this session was last given (mitcad#2012).
     QByteArray guideGiven;
+    // The camera resource this session was last given and of which design
+    // (mitcad#3224), and the design whose view runs its stream of poses.
+    QByteArray cameraGiven;
+    QString cameraDocument;
+    QPointer<MainWindow> motionWindow;
     // The designs a chat agent made with document_new (mitcad#1266): it
     // may use them beside its own design.
     QList<QPointer<MainWindow>> made;
@@ -168,6 +173,9 @@ struct LiveServer::State {
       // The guide step's state (mitcad#2012), busy or not: it is the
       // window's, not the model's.
       giveGuide(*client, target);
+      // The camera of the design it now uses (mitcad#3224); within one
+      // design the view's frames give it (giveCameras).
+      if (client->cameraDocument != target->mcpDocumentId()) giveCamera(*client, target);
       if (target->modelBusy() || target->viewerWidget()->isPainting()) {
         // Never answer a newly selected design with another design's resource.
         if (client->commentsDocument != target->mcpDocumentId()) {
@@ -227,6 +235,53 @@ struct LiveServer::State {
     }
   }
 
+  // The camera resource (mitcad#3224): the view's camera as its last frame
+  // drew it, scoped to the design the client uses; `own` tells the client
+  // whether its own connection moved it, `client` names the connection that
+  // did. Given at most once per drawn frame (OcctViewer::cameraChanged).
+  void giveCamera(Client& client, MainWindow* target) {
+    QJsonObject state = target->mcpCameraResource();
+    if (state.contains(QStringLiteral("connection"))) {
+      const QString connection = state.take(QStringLiteral("connection")).toString();
+      const auto mover = std::find_if(clients.begin(), clients.end(),
+                                      [&connection](const auto& other) { return other->id == connection; });
+      state.insert(QStringLiteral("own"), connection == client.id);
+      state.insert(QStringLiteral("client"), mover != clients.end() ? QJsonValue((*mover)->displayName.left(80))
+                                                                    : QJsonValue());
+    } else {
+      state.insert(QStringLiteral("own"), false);
+    }
+    const QByteArray text = QJsonDocument(state).toJson(QJsonDocument::Compact);
+    if (client.cameraGiven == text) return;
+    try {
+      const std::string notification(client.session->set_mcp_camera(rust::Str(text.constData(), size_t(text.size()))));
+      client.cameraGiven = text;
+      client.cameraDocument = target->mcpDocumentId();
+      if (!notification.empty()) write(client, QByteArray::fromStdString(notification) + '\n');
+    } catch (const std::exception& failure) {
+      qWarning().noquote() << QStringLiteral("MCP: the camera not given to a client: %1").arg(QString::fromUtf8(failure.what()));
+    }
+  }
+
+  // A frame of `target`'s view drew the camera moved: the clients that use
+  // that design hear of it.
+  void giveCameras(MainWindow* target) {
+    if (!manager) return;
+    for (const auto& client : clients) {
+      if (!client->authenticated || !connected(*client)) continue;
+      MainWindow* used = !client->document.isEmpty() ? manager->windowForDocument(client->document)
+                                                     : documentWindow(*client);
+      if (used == target) giveCamera(*client, target);
+    }
+  }
+
+  // A client's stream of poses ends where it runs (mitcad#3224): it
+  // disconnected, or went on in another design.
+  static void endMotion(Client& client, const QString& why) {
+    if (client.motionWindow) client.motionWindow->viewerWidget()->endCameraMotionOf(client.id, why);
+    client.motionWindow.clear();
+  }
+
   void scheduleComments(int delay) {
     if (commentsPosted || !manager || authenticatedClients() == 0) return;
     commentsPosted = true;
@@ -239,6 +294,11 @@ struct LiveServer::State {
     QObject::connect(&target->documentSession(), &DocumentSession::changed, owner, [this] { scheduleComments(0); });
     // The guide step's events (mitcad#2012) go out as its resource changes.
     QObject::connect(target->guide(), &TutorialGuide::changed, owner, [this] { scheduleComments(0); });
+    // The camera resource follows the view's frames (mitcad#3224).
+    const QPointer<MainWindow> watched(target);
+    QObject::connect(target->viewerWidget(), &OcctViewer::cameraChanged, owner, [this, watched] {
+      if (watched) giveCameras(watched.data());
+    }, Qt::QueuedConnection);
     if (published) target->setMcpListener(endpoint.instance, endpoint.port);
     else if (!unavailable.isEmpty()) target->setMcpUnavailable(unavailable);
   }
@@ -393,10 +453,28 @@ struct LiveServer::State {
         throw std::runtime_error("A chat agent can only access its own document and the documents it made");
       const QString document = target->mcpDocumentId();
       client.runningIn = target;
-      value = target->mcpTool(tool, arguments);
+      // A stream of poses goes on in one design (mitcad#3224): a call in
+      // another one ends it where it ran.
+      if (tool == QLatin1String("ui_camera") && client.motionWindow && client.motionWindow != target)
+        endMotion(client, QStringLiteral("its client went on in another design"));
+      // The calling connection: ui_camera's poses and the camera resource
+      // name it (mitcad#3224).
+      target->setMcpCaller(client.id);
+      try {
+        value = target->mcpTool(tool, arguments);
+      } catch (...) {
+        if (target) target->setMcpCaller(QString());
+        throw;
+      }
       if (!target) {
         client.document = document;
         throw std::runtime_error("The application document window closed during the request");
+      }
+      target->setMcpCaller(QString());
+      if (tool == QLatin1String("ui_camera")) {
+        const OcctViewer* view = target->viewerWidget();
+        client.motionWindow = view->cameraMotionActive() && view->cameraMotionConnection() == client.id
+                                  ? target : QPointer<MainWindow>();
       }
       if (tool == QLatin1String("document_new")) {
         // The agent goes on in the design it made (mitcad#1266): an omitted
@@ -798,6 +876,8 @@ struct LiveServer::State {
       const std::weak_ptr<Client> weak = client;
       QObject::connect(socket, &QTcpSocket::disconnected, owner, [this, socket, weak] {
         socket->deleteLater();
+        // Its stream of poses ends with it (mitcad#3224).
+        if (const std::shared_ptr<Client> gone = weak.lock()) endMotion(*gone, QStringLiteral("its client disconnected"));
         // The chat's agent ended (mitcad#947): its card goes.
         if (const std::shared_ptr<Client> gone = weak.lock(); gone && !gone->chat.isEmpty()) {
           gone->waiting = false;
@@ -836,6 +916,11 @@ LiveServer::LiveServer(WindowManager* manager, QObject* parent)
   connect(manager, &WindowManager::activeWindowChanged, this, [this] {
     // Unbound external clients follow focus; chat clients remain document-bound.
     for (const auto& client : m_state->clients) if (client->chat.isEmpty()) client->document.clear();
+    // Their streams of poses end in a design no longer active (mitcad#3224).
+    for (const auto& client : m_state->clients) {
+      if (client->chat.isEmpty() && client->motionWindow && client->motionWindow != m_state->window())
+        State::endMotion(*client, QStringLiteral("another design became active"));
+    }
     m_state->activated();
     m_state->scheduleComments(0);
   });

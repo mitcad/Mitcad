@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# The origin planes' names after a restart (mitcad#3284), the second part
+# of tools/ui-origin-plane-names-test.sh: MitCad started again on the
+# design origin-plane-names.mitcad-ui ran on, with the names it left (XY Top,
+# XZ cleared, YZ Right).
+#   1. The opened design's Origin rows read Top, XZ and Right; its sketch
+#      F1 is on XZ as it was made (its normal along Y) and the body rebuilt
+#      as before (one body, 1000 mm3, 5 mm deep along Y).
+#   2. A new design's Origin rows read the same.
+expect-ever 'View area'
+wait-idle
+
+# 1. The opened design.
+expect-ever 'Browser arrow Root/Origin at' 30
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/Top at ' 30
+wait-log '^Browser Root/Origin/XZ at ' 30
+wait-log '^Browser Root/Origin/Right at ' 30
+wait-idle
+expect-no-log '^Browser Root/Origin/XY at '
+expect-no-log '^Browser Root/Origin/YZ at '
+expect-model-bodies 1 1000
+capture-model-number depth '{"query":"properties"}' total.bbox.size.1
+expect-near ${depth} 5
+capture-model-number normalX '{"query":"sketch","uid":"F1"}' frame.normal.0
+capture-model-number normalZ '{"query":"sketch","uid":"F1"}' frame.normal.2
+expect-near ${normalX} 0 0 0.000001
+expect-near ${normalZ} 0 0 0.000001
+
+# 2. A new design.
+mark
+command file.new_design
+wait-idle 30
+expect-ever 'Browser arrow Root/Origin at' 30
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/Top at ' 30
+wait-log '^Browser Root/Origin/XZ at ' 30
+wait-log '^Browser Root/Origin/Right at ' 30
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

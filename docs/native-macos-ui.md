@@ -1044,7 +1044,7 @@ tooltip and action (Reset to size), and `labelFor`, `enabled` and
 are a footer that the window keeps under the inputs, which scroll above
 it, as the shared panel's page does.
 A check box whose label is its own text (`InputDef::textBeside`, Send to
-Slicer's Use the open slicer window, mitcad#1162) is an `NSButton` check
+Slicer's Use the Open Slicer Window, mitcad#1162) is an `NSButton` check
 box with that title on a row across the form, with no caption, so that a
 long label does not widen the captions' column and narrow every field
 (mitcad#1354). An inspection's answer with rows (`Inspection::values` and

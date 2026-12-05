@@ -5,13 +5,15 @@
 # Input-driven Windows UI test of Clean Up Projections (mitcad#232) in the
 # build VM (tools/ui-windows-lib.ps1 says how the input is posted):
 #   1. A 40 x 25 block 20 high; a sketch on its front face.
-#   2. Project (P) the front face twice, linked: two projections of the same
-#      four edges.
+#   2. Project (P) the front face twice: linked, then with Projection Link
+#      off, so two projections of the same four edges (the same face
+#      projected linked again comes in no second time, mitcad#3422, and a
+#      fixed copy joins no linked projection's curves).
 #   3. Clean Up Projections (a shortcut of the test's): the panel's preview
 #      lists the repeated curves it removes; OK keeps it, and running it
 #      again has nothing to clean up.
-#   4. Clean Up Stale Projections (mitcad#252, a shortcut of the test's): both
-#      projections follow the face, so nothing is stale.
+#   4. Clean Up Stale Projections (mitcad#252, a shortcut of the test's): the
+#      linked projection follows the face, so nothing is stale.
 #   5. A design (mitcad-cli) whose sketch holds a projection of an earlier
 #      shape of a face (stale): the Sketch Palette offers Clean Up Stale
 #      Projections under its warning, which is a link: a click selects the
@@ -86,12 +88,22 @@ Ui-Step 'pick the front face'            { Ui-ClickPick 'face F2.b0/F2:side(c1[c
 Ui-ExpectNew 'Sketch started on {"body":"F2.b0","face":"F2:side(c1[c4,c2])' 'a sketch on the front face'
 
 Write-Host '--- The front face projected twice'
+# Linked, then a fixed copy: projected linked again, the face's outline is
+# left out whole as already in the sketch (mitcad#3422), so the copy that
+# Clean Up Projections removes comes from a projection with Projection Link
+# off, which joins no linked projection's curves.
 foreach ($time in @('once', 'twice')) {
   Ui-Mark
   Ui-Step "project (P), $time"           { Ui-Key 'p' }
   Ui-ExpectNew 'Pick face F2.b0/F2:side(c1[c4,c2])' 'the front face can be picked'
   Ui-Step 'pick the front face'          { Ui-ClickPick 'face F2.b0/F2:side(c1[c4,c2])' }
   Ui-ExpectNew 'Preview Project: ok' 'projection previewed'
+  if ($time -eq 'twice') {
+    Ui-Mark
+    Ui-Step 'Projection Link off'        { Ui-ClickLogged 'Panel Project input linked' }
+    Ui-ExpectNew 'Project: Projection Link = off' 'a fixed copy'
+    Ui-ExpectNew 'Preview Project: ok' 'the copy previewed'
+  }
   Ui-Step 'OK (Enter)'                   { Ui-Key 'Return' }
   Ui-ExpectNew 'Projected 1 item(s)' "projected $time"
 }

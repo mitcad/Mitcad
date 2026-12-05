@@ -8,7 +8,9 @@
 # history falls back to FreeCAD's stored shape; a file known to fall back is
 # listed in the corpus folder's lab queue and skipped (lab-queue.cmake,
 # mitcad#2739; the reference models' "# Mitcad expects: no fallback" lines
-# now hold for every file). A model whose script has "# Mitcad change: <parameter> =
+# now hold for every file; "# Mitcad expects: parametric <object>, ..."
+# lines name objects that must come in parametric, not partial,
+# mitcad#2896). A model whose script has "# Mitcad change: <parameter> =
 # <expression>" lines and a variant <name>_changed (the same change made
 # in FreeCAD) is imported again with those parameters changed
 # (import-fcstd --set) and compared with the variant's dump. Prints a line
@@ -66,6 +68,30 @@ function(check_file file)
     set(out "\n    falls back (not in the lab queue):${fallbacks}")
   endif()
   set(script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../freecad-export/models/${stem}.py")
+  # The objects the model's script names as parametric ("# Mitcad expects:
+  # parametric <object>, <object>", mitcad#2896): each comes in parametric,
+  # not partial (a helix extrusion whose Helix Curve takes the Part helix's
+  # sizes).
+  if(status EQUAL 0 AND EXISTS "${script}")
+    file(STRINGS "${script}" expected REGEX "^# Mitcad expects: parametric ")
+    set(not_parametric "")
+    foreach(line IN LISTS expected)
+      string(REGEX REPLACE "^# Mitcad expects: parametric +" "" names "${line}")
+      string(REPLACE "," ";" names "${names}")
+      foreach(name IN LISTS names)
+        string(STRIP "${name}" name)
+        if(NOT name STREQUAL "" AND NOT out MATCHES "\n  feature ${name} \\([^)\n]*\\): parametric ")
+          string(REGEX MATCH "\n  feature ${name} \\([^\n]*" line_of "${out}")
+          string(REGEX REPLACE "^\n  " "" line_of "${line_of}")
+          string(APPEND not_parametric "\n    ${name} is not parametric: ${line_of}")
+        endif()
+      endforeach()
+    endforeach()
+    if(not_parametric)
+      set(status 1)
+      set(out "${not_parametric}")
+    endif()
+  endif()
   # The model's parameters changed as its variant has them in FreeCAD
   # ("# Mitcad change: <parameter> = <expression>"): the result against
   # the variant's dump.

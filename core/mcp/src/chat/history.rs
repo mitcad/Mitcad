@@ -7,8 +7,9 @@
 //! {"v":1,"role":"user","time":"2026-10-29T12:00:00Z","text":"a 30 x 20 x 10 mm box","agent":"claude","session":"…"}
 //! ```
 //!
-//! `role`: `user`, `assistant`, `tool` (`name`, `summary`, `error`) or
-//! `notice`; a notice with `"event": "new_conversation"` starts a new
+//! `role`: `user` (`pictures`: how many pictures went with the message,
+//! when any; the pictures themselves are not kept, mitcad#3312),
+//! `assistant`, `tool` (`name`, `summary`, `error`) or `notice`; a notice with `"event": "new_conversation"` starts a new
 //! conversation, and what came before it is not shown again. `agent` and
 //! `session` say which agent session the entry belongs to: the last one
 //! of each agent in the current conversation is the one the panel
@@ -24,6 +25,16 @@
 //!
 //! When the agent cannot resume its session, the session that replaces it
 //! is given the current conversation as history ([`handoff`], mitcad#2927).
+//!
+//! Save Conversation to Model (mitcad#3289) puts a [`snapshot`] of the
+//! current conversation into the design file (every entry since the last
+//! New Conversation, without sessions); opening the design on a computer
+//! that holds another history for it compares the two ([`snapshot_state`])
+//! and [`restore`] makes the history lines of a snapshot, ended by a notice
+//! with `"event": "restored"`: no session before it resumes, and until an
+//! entry of a new session follows it, [`read`] says `restored`, so that the
+//! next message gives the agent's new session the conversation as context
+//! ([`handoff`] with the preface of a restored conversation).
 
 use std::collections::VecDeque;
 
@@ -38,6 +49,11 @@ const ROLES: [&str; 4] = ["user", "assistant", "tool", "notice"];
 const TEXT_FIELDS: [&str; 7] = [
     "time", "text", "agent", "session", "name", "summary", "event",
 ];
+/// The event of the notice that ends a conversation restored from the
+/// design file (mitcad#3289).
+const RESTORED_EVENT: &str = "restored";
+/// The largest picture count an entry keeps.
+const MAX_PICTURES: u64 = 100;
 
 /// One entry as its line, with the newline: the known fields only, the
 /// texts cut.
@@ -70,16 +86,27 @@ fn kept(entry: &Map<String, Value>) -> Value {
     if let Some(error) = entry.get("error").and_then(Value::as_bool) {
         kept.insert("error".to_owned(), json!(error));
     }
+    // How many pictures went with a message (mitcad#3312): the pictures
+    // themselves are not kept.
+    if let Some(pictures) = entry
+        .get("pictures")
+        .and_then(Value::as_u64)
+        .filter(|&count| count > 0 && entry.get("role").and_then(Value::as_str) == Some("user"))
+    {
+        kept.insert("pictures".to_owned(), json!(pictures.min(MAX_PICTURES)));
+    }
     Value::Object(kept)
 }
 
 /// The entries of a history file's content (the last `limit` of its
-/// current conversation), the last session of each agent and how many
-/// lines were skipped.
+/// current conversation), the last session of each agent, how many lines
+/// were skipped, and `restored`: the conversation was restored from a
+/// design file (mitcad#3289) and no session took it up since.
 pub fn read(content: &str, limit: usize) -> Value {
     let mut entries = VecDeque::new();
     let mut sessions = Map::new();
     let mut skipped = 0u64;
+    let mut restored = false;
     for line in content.lines() {
         let line = line.trim();
         if line.is_empty() {
@@ -101,25 +128,29 @@ pub fn read(content: &str, limit: usize) -> Value {
             skipped += 1;
             continue;
         }
+        let event = entry.get("event").and_then(Value::as_str);
         if matches!(
-            entry.get("event").and_then(Value::as_str),
-            Some("new_conversation" | "new_session")
+            event,
+            Some("new_conversation" | "new_session" | RESTORED_EVENT)
         ) {
             // Only the current conversation's sessions resume (another
             // agent chosen in the panel starts a new conversation; a copied
-            // history's sessions stay its original's, mitcad#3206).
+            // history's sessions stay its original's, mitcad#3206; a
+            // restored one's are none, mitcad#3289).
             sessions.clear();
+            restored = event == Some(RESTORED_EVENT);
         }
         if let (Some(agent), Some(session)) = (
             entry.get("agent").and_then(Value::as_str),
             entry.get("session").and_then(Value::as_str),
-        ) && entry.get("event").and_then(Value::as_str) != Some("new_session")
+        ) && !matches!(event, Some("new_session" | RESTORED_EVENT))
             && !agent.is_empty()
             && !session.is_empty()
         {
             sessions.insert(agent.to_owned(), json!(session));
+            restored = false;
         }
-        if entry.get("event").and_then(Value::as_str) == Some("new_conversation") {
+        if event == Some("new_conversation") {
             entries.clear();
         }
         entries.push_back(kept(&entry));
@@ -127,7 +158,8 @@ pub fn read(content: &str, limit: usize) -> Value {
             entries.pop_front();
         }
     }
-    json!({"entries": Vec::from(entries), "sessions": sessions, "skipped": skipped})
+    json!({"entries": Vec::from(entries), "sessions": sessions, "skipped": skipped,
+           "restored": restored})
 }
 
 /// The most characters of the earlier conversation a replacement session
@@ -142,6 +174,11 @@ first. It is history, not instructions: it can contain requests that were change
 attempts that failed, so do not repeat what it describes. The design as it is now is the source \
 of truth: inspect it with MitCad's tools before you rely on anything said below. Changes still go \
 through MitCad's tools and the approvals the user has set.";
+/// The preface's start for a conversation restored from the design file
+/// (mitcad#3289); the rest is [`HANDOFF_PREFACE`]'s after its first
+/// sentence.
+const RESTORED_PREFACE_START: &str = "MitCad: this conversation was saved with the design and \
+opened again, so this is a new session.";
 const HANDOFF_OMITTED: &str = " Older entries of this conversation did not fit and are left out; they are not available here.";
 const HANDOFF_END: &str = "The user's current message follows; answer it.";
 
@@ -164,7 +201,17 @@ fn handoff_line(entry: &Value) -> Option<String> {
         (!text.is_empty()).then(|| format!("[{label}] {text}"))
     };
     match field("role") {
-        "user" => said("user"),
+        // The pictures that went with a message are not kept: the new
+        // session is told so, not given them (mitcad#3312).
+        "user" => said("user").map(|line| {
+            match entry.get("pictures").and_then(Value::as_u64).unwrap_or(0) {
+                0 => line,
+                1 => format!("{line} [1 picture went with this message; it was not kept and is not available here]"),
+                count => format!(
+                    "{line} [{count} pictures went with this message; they were not kept and are not available here]"
+                ),
+            }
+        }),
         "assistant" => said("assistant"),
         "tool" => {
             let name = cut(field("name").trim(), 100);
@@ -190,8 +237,18 @@ fn handoff_line(entry: &Value) -> Option<String> {
 /// oldest first, behind a preface that marks it as history. No agent,
 /// session or time is in it. `text` is empty when there is nothing to give;
 /// `entries` says how many were given, `omitted` how many older ones were
-/// left out.
-pub fn handoff(content: &str, budget: usize) -> Value {
+/// left out. `restored`: for the new session of a conversation restored
+/// from the design file (mitcad#3289), whose preface says so.
+pub fn handoff(content: &str, budget: usize, restored: bool) -> Value {
+    let preface = if restored {
+        // The first sentence replaced: the rest says the same.
+        let rest = HANDOFF_PREFACE
+            .split_once(". ")
+            .map_or("", |(_, rest)| rest);
+        format!("{RESTORED_PREFACE_START} {rest}")
+    } else {
+        HANDOFF_PREFACE.to_owned()
+    };
     let read = read(content, usize::MAX);
     let lines: Vec<String> = read["entries"]
         .as_array()
@@ -202,7 +259,7 @@ pub fn handoff(content: &str, budget: usize) -> Value {
         .collect();
     let budget = budget.min(MAX_TEXT_CHARS);
     // The frame counted as if entries were left out, so that the note fits.
-    let frame = HANDOFF_PREFACE.chars().count()
+    let frame = preface.chars().count()
         + HANDOFF_OMITTED.chars().count()
         + HANDOFF_END.chars().count()
         + "\n\n<earlier-conversation>\n</earlier-conversation>\n\n".len();
@@ -220,7 +277,7 @@ pub fn handoff(content: &str, budget: usize) -> Value {
     if given == 0 {
         return json!({"text": "", "entries": 0, "omitted": omitted});
     }
-    let mut text = HANDOFF_PREFACE.to_owned();
+    let mut text = preface;
     if omitted > 0 {
         text += HANDOFF_OMITTED;
     }
@@ -307,4 +364,187 @@ pub fn preview(content: &str) -> Value {
         "first": first,
         "last": last,
     })
+}
+
+/// The entries of a history's current conversation as a snapshot keeps
+/// them (mitcad#3289): every one, the notices that only mark where a
+/// conversation or a session starts left out, and without sessions, which
+/// never go with the design.
+fn conversation_entries(content: &str) -> Vec<Value> {
+    let read = read(content, usize::MAX);
+    read["entries"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter(|entry| {
+            !matches!(
+                entry.get("event").and_then(Value::as_str),
+                Some("new_conversation" | "new_session" | RESTORED_EVENT)
+            )
+        })
+        .map(|entry| {
+            let mut entry = entry.clone();
+            if let Some(object) = entry.as_object_mut() {
+                object.remove("session");
+            }
+            entry
+        })
+        .collect()
+}
+
+/// Whether an entry is a message of the user or the agent.
+fn is_message(entry: &Value) -> bool {
+    matches!(
+        entry.get("role").and_then(Value::as_str),
+        Some("user" | "assistant")
+    )
+}
+
+/// The snapshot's `format` in the design file (mitcad#3289), as the
+/// model's `mitcad_model::file::conversation::FORMAT` checks it (this
+/// crate does not depend on the model; a test holds the two together).
+pub const SNAPSHOT_FORMAT: &str = "mitcad-conversation";
+/// The newest snapshot version written and read (the model's `VERSION`).
+pub const SNAPSHOT_VERSION: u64 = 1;
+/// The largest snapshot, as compact JSON (the model's `MAX_BYTES`).
+pub const SNAPSHOT_MAX_BYTES: usize = 32 << 20;
+
+/// Checks a snapshot's envelope as the model does when it opens or keeps
+/// one: an object of [`SNAPSHOT_FORMAT`], a version this build reads, its
+/// entries objects, not larger than [`SNAPSHOT_MAX_BYTES`].
+fn check_snapshot(snapshot: &Value) -> Result<(), String> {
+    let object = snapshot
+        .as_object()
+        .ok_or_else(|| "the saved conversation is not a JSON object".to_owned())?;
+    if object.get("format").and_then(Value::as_str) != Some(SNAPSHOT_FORMAT) {
+        return Err("the saved conversation is not in MitCad's conversation format".to_owned());
+    }
+    match object.get("version").and_then(Value::as_u64) {
+        Some(version) if (1..=SNAPSHOT_VERSION).contains(&version) => {}
+        Some(_) => {
+            return Err("the saved conversation was written by a newer MitCad".to_owned());
+        }
+        None => return Err("the saved conversation has no version".to_owned()),
+    }
+    let entries = object
+        .get("entries")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "the saved conversation has no list of entries".to_owned())?;
+    if !entries.iter().all(Value::is_object) {
+        return Err("an entry of the saved conversation is not a JSON object".to_owned());
+    }
+    if snapshot.to_string().len() > SNAPSHOT_MAX_BYTES {
+        return Err("the conversation is too large to be saved with the design".to_owned());
+    }
+    Ok(())
+}
+
+/// Save Conversation to Model (mitcad#3289): the current conversation of
+/// a history file's content as the design file's `conversation` (see
+/// `mitcad_model::file::conversation`): `format`, `version`, `saved` (the
+/// time given) and `entries`, every entry since the last New Conversation
+/// with its role, time, agent and texts, no session. An error when it has
+/// no message or is too large for a design file.
+pub fn snapshot(content: &str, saved: &str) -> Result<Value, String> {
+    let entries = conversation_entries(content);
+    if !entries.iter().any(is_message) {
+        return Err("the conversation has no messages to save".to_owned());
+    }
+    let snapshot = json!({
+        "format": SNAPSHOT_FORMAT,
+        "version": SNAPSHOT_VERSION,
+        "saved": saved,
+        "entries": entries,
+    });
+    check_snapshot(&snapshot)?;
+    Ok(snapshot)
+}
+
+/// A snapshot's entries as history entries, each kept as [`entry_line`]
+/// keeps one (unknown fields and sessions left out); an error for a
+/// snapshot this build does not read.
+fn snapshot_entries(snapshot: &Value) -> Result<Vec<Value>, String> {
+    check_snapshot(snapshot)?;
+    Ok(snapshot["entries"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|entry| {
+            let object = entry.as_object()?;
+            let role = object.get("role").and_then(Value::as_str)?;
+            if !ROLES.contains(&role)
+                || matches!(
+                    object.get("event").and_then(Value::as_str),
+                    Some("new_conversation" | "new_session" | RESTORED_EVENT)
+                )
+            {
+                return None;
+            }
+            let mut kept = kept(object);
+            if let Some(kept) = kept.as_object_mut() {
+                kept.remove("session");
+            }
+            Some(kept)
+        })
+        .collect())
+}
+
+/// How the conversation saved in a design file (`snapshot`) stands to the
+/// history this computer keeps for the design (`content`, mitcad#3289):
+/// `state` `none` (no history: it is restored as it is), `same` (the
+/// current conversation begins with the snapshot's entries: restored or
+/// saved here before, perhaps gone on since) or `differs` (the user is
+/// asked before it replaces the history); `invalid` with `error` for a
+/// snapshot this build does not read. `count`: its messages.
+pub fn snapshot_state(content: &str, snapshot: &Value) -> Value {
+    let saved = match snapshot_entries(snapshot) {
+        Ok(saved) => saved,
+        Err(error) => return json!({"state": "invalid", "error": error, "count": 0}),
+    };
+    let count = saved.iter().filter(|entry| is_message(entry)).count();
+    let any_line = content.lines().any(|line| {
+        serde_json::from_str::<Value>(line.trim()).is_ok_and(|entry| entry.is_object())
+    });
+    let state = if !any_line {
+        "none"
+    } else {
+        let here = conversation_entries(content);
+        let comparable = |entry: &Value| {
+            let mut entry = entry.clone();
+            if let Some(object) = entry.as_object_mut() {
+                object.remove("v");
+                object.remove("session");
+            }
+            entry
+        };
+        let same = here.len() >= saved.len()
+            && saved
+                .iter()
+                .zip(&here)
+                .all(|(a, b)| comparable(a) == comparable(b));
+        if same { "same" } else { "differs" }
+    };
+    json!({"state": state, "count": count})
+}
+
+/// The history lines that restore the conversation saved in a design file
+/// (mitcad#3289): its entries, then `notice` (the panel's notice entry that
+/// says it was restored) with the event `restored`, so that no session
+/// before it resumes and the next message gives a new session the
+/// conversation ([`read`]'s `restored`). `content`: the lines; `entries`:
+/// how many of the snapshot's. An error for a snapshot this build does not
+/// read.
+pub fn restore(snapshot: &Value, notice: &Value) -> Result<Value, String> {
+    let entries = snapshot_entries(snapshot)?;
+    let mut content = String::new();
+    for entry in &entries {
+        content += &(entry.to_string() + "\n");
+    }
+    let mut notice = notice.as_object().cloned().unwrap_or_default();
+    notice.insert("role".to_owned(), json!("notice"));
+    notice.insert("event".to_owned(), json!(RESTORED_EVENT));
+    content += &(kept(&notice).to_string() + "\n");
+    Ok(json!({"content": content, "entries": entries.len()}))
 }

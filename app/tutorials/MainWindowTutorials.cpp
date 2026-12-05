@@ -20,7 +20,10 @@
 // the tutorial comes from (a course from MitCad Cloud by its author and
 // service, mitcad#2401), and a tutorial of another source than the public
 // repository (a course from MitCad Cloud too) shows no outward command and
-// opens only where the browser keeps its pages in a sandbox (mitcad#2679).
+// opens where the browser keeps its pages in a sandbox or, without it, when
+// the user trusts its source (mitcad#2679, docs/tutorials.md "Trusted
+// sources"; a listed source or an installed course not trusted yet is asked
+// about once).
 #include "../MainWindow.hpp"
 #include "../WindowManager.hpp"
 
@@ -303,14 +306,41 @@ bool MainWindow::tutorialMayOpen(const BrowserComponentInfo& component, const QS
     return false;
   }
   const QString id = QFileInfo(folder).fileName();
-  const std::optional<InstalledTutorial> installed = installedTutorial(QFileInfo(folder).absolutePath(), id);
-  // A lesson of a course from MitCad Cloud is another source, whatever
-  // record its package brought (mitcad#2401).
-  const bool fromPublic = !tutorialInCloudStore(tutorialsDirectory(), folder) && installed &&
-                          tutorialFromPublicSource(installed->url);
+  // Whose it is (mitcad#2679, docs/tutorials.md "Trusted sources"). A lesson
+  // of a course from MitCad Cloud is another source, whatever record its
+  // package brought (mitcad#2401): trusted when the user confirmed its
+  // course (by service and publication, in the settings). A source's
+  // tutorial: MitCad's public repository, or a listed source the user
+  // trusts.
+  using tutorialrules::TutorialTrust;
+  TutorialTrust trust = TutorialTrust::NotTrusted;
+  std::optional<CloudLesson> lesson;
+  std::optional<InstalledTutorial> installed;
+  SourceTrust sourceTrust = SourceTrust::Unknown;
+  TutorialSettings settings = TutorialSettings::load();
+  const QString store = tutorialsDirectory();
+  if (tutorialInCloudStore(store, folder)) {
+    for (const CloudLesson& candidate : installedCloudLessons(store)) {
+      if (QFileInfo(candidate.folder) == QFileInfo(folder)) {
+        lesson = candidate;
+        break;
+      }
+    }
+    if (lesson && cloudCourseTrusted(lesson->service, lesson->course)) {
+      trust = TutorialTrust::TrustedByUser;
+    }
+  } else {
+    installed = installedTutorial(QFileInfo(folder).absolutePath(), id);
+    sourceTrust = installed ? tutorialSourceTrust(settings, installed->url) : SourceTrust::Unknown;
+    if (sourceTrust == SourceTrust::PublicRepository) {
+      trust = TutorialTrust::PublicRepository;
+    } else if (sourceTrust == SourceTrust::Trusted) {
+      trust = TutorialTrust::TrustedByUser;
+    }
+  }
   const tutorialrules::BrowserIsolation isolation = loadedTutorialIsolation();
   const tutorialrules::TutorialOpening opening =
-      tutorialrules::tutorialOpening(fromPublic, isolation, tutorialrules::unsandboxedTutorialsAllowedForTest());
+      tutorialrules::tutorialOpening(trust, isolation, tutorialrules::unsandboxedTutorialsAllowedForTest());
   const auto sandboxWords = [](tutorialrules::BrowserSandbox sandbox) {
     switch (sandbox) {
     case tutorialrules::BrowserSandbox::On:
@@ -325,14 +355,17 @@ bool MainWindow::tutorialMayOpen(const BrowserComponentInfo& component, const QS
     return QStringLiteral("unknown");
   };
   qInfo().noquote() << QStringLiteral("Tutorial: %1 from %2, browser sandbox %3%4: %5")
-                           .arg(id, fromPublic ? QStringLiteral("MitCad's public repository")
-                                               : QStringLiteral("another source"),
+                           .arg(id,
+                                trust == TutorialTrust::PublicRepository ? QStringLiteral("MitCad's public repository")
+                                : trust == TutorialTrust::TrustedByUser  ? QStringLiteral("a trusted source")
+                                                                         : QStringLiteral("another source"),
                                 sandboxWords(isolation.sandbox),
                                 isolation.softwareWebgl ? QStringLiteral(", WebGL in software") : QString(),
                                 tutorialrules::tutorialOpeningWords(opening));
   QString reason;
   switch (opening) {
   case tutorialrules::TutorialOpening::Allowed:
+  case tutorialrules::TutorialOpening::AllowedTrusted:
   case tutorialrules::TutorialOpening::AllowedForTest:
     return true;
   case tutorialrules::TutorialOpening::RefusedOldModule:
@@ -342,15 +375,37 @@ bool MainWindow::tutorialMayOpen(const BrowserComponentInfo& component, const QS
                                     tr("This tutorial does not come from MitCad's own tutorials, and this web "
                                        "browser component is too old to show such tutorials safely."));
     return false;
-  case tutorialrules::TutorialOpening::RefusedNoSandbox:
-    reason = isolation.sandbox == tutorialrules::BrowserSandbox::Unavailable
-                 ? tr("This tutorial does not come from MitCad's own tutorials. Such tutorials open only where "
-                      "MitCad's web browser keeps their pages in a sandbox, and this computer does not allow that: "
-                      "it lets programs make no user namespaces and has no sandbox helper installed. MitCad's own "
-                      "tutorials open as before.")
-                 : tr("This tutorial does not come from MitCad's own tutorials. Such tutorials open only where "
-                      "MitCad's web browser keeps their pages in a sandbox, which this version of MitCad cannot do "
-                      "on this operating system yet. MitCad's own tutorials open as before.");
+  case tutorialrules::TutorialOpening::RefusedNotTrusted:
+    // A course or a listed source not trusted yet (one added before
+    // mitcad#2679, a course installed before it): the warning once, and
+    // trusted when the user accepts it.
+    if (lesson) {
+      if (confirmTutorialTrust(this, tr("Tutorials"),
+                               tr("Trust the course “%1” from MitCad Cloud?").arg(lesson->courseTitle),
+                               cloudCourseWarning(), tr("Trust and Open"))) {
+        trustCloudCourse(lesson->service, lesson->course);
+        qInfo().noquote() << QStringLiteral("Tutorial: %1: its course is trusted now").arg(id);
+        return true;
+      }
+      qInfo().noquote() << QStringLiteral("Tutorial: %1 not opened: its course is not trusted").arg(id);
+      return false;
+    }
+    if (installed && sourceTrust == SourceTrust::NotConfirmed) {
+      if (confirmTutorialTrust(this, tr("Tutorials"),
+                               tr("Trust the tutorials from %1?").arg(tutorialSourceName(installed->url)),
+                               tutorialSourceWarning(), tr("Trust and Open"))) {
+        settings.trust(installed->url);
+        settings.save();
+        qInfo().noquote() << QStringLiteral("Tutorial: %1: its source is trusted now").arg(id);
+        return true;
+      }
+      qInfo().noquote() << QStringLiteral("Tutorial: %1 not opened: its source is not trusted").arg(id);
+      return false;
+    }
+    // Neither: a tutorial whose source was removed.
+    reason = tr("This tutorial does not open: it comes neither from MitCad's own tutorials nor from a source you "
+                "trust, and MitCad's web browser cannot keep its pages in a sandbox on this computer. To trust its "
+                "source, add it with Sources › Add Source… in Help › Tutorials….");
     break;
   case tutorialrules::TutorialOpening::RefusedSoftwareWebgl:
     reason = tr("This tutorial does not come from MitCad's own tutorials, and MitCad's web browser already runs "
@@ -771,6 +826,16 @@ bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QSt
   QJsonObject result;
   if (call == QLatin1String("start_step")) {
     const QJsonObject stepJson = args.value(QStringLiteral("step")).toObject();
+    // A step on an exact entity (mitcad#3254) looks into the design: only
+    // the tutorial's own, as the page's queries (mitcad#2615).
+    if (!ownDesign) {
+      QString ignored;
+      if (GuideStep::parse(stepJson, &ignored).entity.isValid()) {
+        *error = QStringLiteral("The tutorial's design is not open in its window any more");
+        qInfo().noquote() << QStringLiteral("Tutorial bridge: the step was refused: %1").arg(*error);
+        return false;
+      }
+    }
     // A tutorial of another source than MitCad's public repository (a
     // course from MitCad Cloud too) shows or allows no command that sends
     // the design or data out, changes MitCad's settings or account, or runs
@@ -804,15 +869,27 @@ bool MainWindow::tutorialBridgeCall(const QString& request, QString* answer, QSt
   } else if (call == QLatin1String("state")) {
     static const char* const modes[] = {"idle", "pick_plane", "sketch", "command"};
     QJsonArray picked;
+    // The picks a step may name as its exact entity (mitcad#3254), as
+    // references; of the tutorial's own design only.
+    QJsonArray selection;
     for (const SelectionItem& item : m_selection) {
       QString kind = SelectionItem::kindName(item.kind);
       kind.replace(QLatin1Char(' '), QLatin1Char('_'));
       picked.append(kind);
+      const GuideEntity entity{kind, item.owner, item.name, item.occurrence};
+      QString ignored;
+      if (ownDesign && GuideEntity::parse(entity.toJson(), &ignored) == entity) {
+        selection.append(entity.toJson());
+      }
     }
     result = {{QStringLiteral("guide"), guide()->state()},
               {QStringLiteral("mode"), QLatin1String(modes[static_cast<int>(m_mode)])},
               {QStringLiteral("command"), m_session ? QJsonValue(m_session->def().id) : QJsonValue()},
+              // The interactive tool on by its command id, "selection" when
+              // none is (mitcad#3253).
+              {QStringLiteral("tool"), guideTool()},
               {QStringLiteral("picked"), picked},
+              {QStringLiteral("selection"), selection},
               {QStringLiteral("design"),
                ownDesign ? QJsonValue(QFileInfo(m_filePath).completeBaseName()) : QJsonValue()},
               {QStringLiteral("modified"), isWindowModified()},

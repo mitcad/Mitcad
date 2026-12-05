@@ -414,7 +414,9 @@ QRectF ManipulatorOverlay::hintRect() const {
   }
   const QSizeF pill = QFontMetricsF(font()).boundingRect(m_hint).adjusted(-14, -7, 14, 7).size();
   const QRectF banner = m_banner && m_banner->isVisible() ? QRectF(m_banner->geometry()) : QRectF();
-  return viewHintRect(QSizeF(m_viewer.size()), m_viewer.overlayInsets(), banner, pill);
+  // Below a cube moved to the view's top (mitcad#3347).
+  return belowMovedCube(viewHintRect(QSizeF(m_viewer.size()), m_viewer.overlayInsets(), banner, pill),
+                        QRectF(m_viewer.movedCubeArea()));
 }
 
 QRectF ManipulatorOverlay::shownHint() const { return isVisible() ? hintRect() : QRectF(); }
@@ -1104,6 +1106,19 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
       painter.setBrush(color);
       painter.drawPolygon(head);
       painter.drawEllipse(drawn.handle, 3.5, 3.5);
+    } else if (m_handles[i].manipulator.kind == Manipulator::Kind::Toggle &&
+               !m_handles[i].manipulator.text.isEmpty()) {
+      // A numbered toggle (Bend Order's bend lines, mitcad#3379): its text
+      // in a dot as large as it needs, filled while it is on.
+      const Manipulator& m = m_handles[i].manipulator;
+      const QRectF text = painter.fontMetrics().boundingRect(m.text);
+      const double radius = std::max(9.0, std::hypot(text.width(), text.height()) / 2.0 + 3.0);
+      painter.setPen(QPen(active ? highlight : kInk, 1.5));
+      painter.setBrush(m.on ? color : QColor(Qt::white));
+      painter.drawEllipse(drawn.handle, radius, radius);
+      painter.setPen(m.on ? QColor(Qt::white) : kInk);
+      painter.drawText(QRectF(drawn.handle - QPointF(radius, radius), QSizeF(2.0 * radius, 2.0 * radius)),
+                       Qt::AlignCenter, m.text);
     } else if (m_handles[i].manipulator.kind == Manipulator::Kind::Toggle) {
       // A pattern's instance (P9): filled while it is made, hollow when
       // suppressed.
@@ -1264,6 +1279,10 @@ void ManipulatorOverlay::logPlaces() {
                 .arg(handle.key)
                 .arg(handle.manipulator.element)
                 .arg(handle.manipulator.on ? QString() : QStringLiteral(" (off)"));
+      // A numbered toggle's text (mitcad#3379): `bends.4 (off) "2"`.
+      if (!handle.manipulator.text.isEmpty()) {
+        key += QStringLiteral(" \"%1\"").arg(handle.manipulator.text);
+      }
     } else if (handle.manipulator.element >= 0) {
       key = QStringLiteral("%1.%2").arg(handle.key).arg(handle.manipulator.element);
     }

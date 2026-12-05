@@ -131,7 +131,7 @@ the corpus' notch is 48).
   one piece, its end on the seam), and the notch wall's cut of that end
   fails ("Failed to get p-curve of edge"). Walking that end on across the
   seam (as above, with no second piece) builds the rim but its end's face
-  comes out invalid; not kept.
+  comes out invalid; not kept. Traced further below.
 - The cylinders (a notch on the top rim beside the seam line, the rim
   rounded with a variable radius, r at the seam to 2r opposite): the rim
   rounded with a constant radius beside the seam builds valid (a cylinder
@@ -145,6 +145,67 @@ the corpus' notch is 48).
   rounded alone is an invalid solid (before this patch too; with both rims
   it is valid). Not traced here.
 
+## The items left after the first merge
+
+A second round (no change to the patch) built each remaining stress item
+of this family in the OCCT lab on the chain with 3304, as the items
+describe them (lab case `3304-seam-items-left-after-the-rim-fix`; the
+items' own MitCad scripts were not run in this round). Of the lab's shared
+set (116 cases) only that case and 3304's first differ from the chain
+without 3304:
+
+| items | body | on the chain with 3304 | with the notch away |
+|---|---|---|---|
+| sphere items of "fillet wider than the face" (fifteen; the constant ones) | spheres of 2, 25 and 1200 cut flat, notch 1e-5 or 2e-5 clear of the seam or 1e-5 over it, the loop rounded 0.16 to 96 | each one valid solid, the volume as away (26.7449 for the sphere of 25 rounded 2, 54.8611 rounded 2.8, 0.0269674 for the sphere of 2 rounded 0.22, 2.95681e6 for the sphere of 1200 rounded 96) | the same |
+| sphere-cap chamfers (four, mitcad#3305's "corner 0.0013 past the seam") | sphere of 25 at z = 15, notch of 2.4 1e-5 clear, 4 across and 2 down; the sphere of 2 and of 1200 in proportion | each one valid solid: 412.257, 0.211021, 4.55903e7 (each failed on the chain without 3304) | 412.257 |
+| large tori of "would leave the body open" | 1500 and 400, notch of 48 1e-5 over the seam, 2e-5 and 1e-4 clear, both rims and the notch's edge rounded 40 | each one valid solid, 7.6648e6 | |
+| small torus over the seam | 1.8 and 0.6, notch of 0.07 1e-5 over, rounded 0.06 | invalid (an inside-out solid, -0.7828) | 0.0206997 |
+| small torus clear of the seam ("cannot join roundings at a vertex") | the same, notch 1e-4 clear, rounded 0.084 | fails | 0.0434495 |
+| tori with the notch wall's edge on the torus rounded (three of the twelve) | 30 and 8, notch of 0.95 1e-5 over or 2e-5 clear, both rims and the wall's edge on the torus from the notch's vertex beside the seam rounded 0.8 | invalid (-15389.7) | 61.1699 |
+| thin tori ("cannot join roundings at a vertex") | 500 and 0.5, notch of 0.06 1e-5 or 2e-5 clear, rounded 0.05 | fails ("an edge met twice", the corner at the outer rim's vertex on the seam) | invalid too (3.98783 taken): not the seam alone |
+
+Their first deviations:
+
+- **The small torus over the seam.** The notch grazes the seam's line: at
+  the seam the notch wall reaches the torus only up to z = 0.0568, and the
+  rim's contact on the torus (z = 0.0667) crosses the seam 1.25e-5 past the
+  rim's end and meets the notch wall 3.7e-5 past the seam. The walk past
+  the seam drags (one point: the piece is shorter than the walk's guide
+  tolerance) and the extension ends where it started, on the seam. The
+  stripe's end on the torus then lies on the seam, not on an edge of the
+  notch wall, so the end corner finds no face at the end holding it
+  (`FindFace`) and goes to PerformMoreThreeCorner, which takes the seam's
+  meridian for a third sharp edge at the notch's vertex and has no p-curve
+  of it on the face it looks at ("Failed to get p-curve of edge", with the
+  rim alone). Needed: the end on the seam taken as the end at the notch
+  wall's edge past the seam (3.7e-5 away, under the walk's tolerance), the
+  sliver of the torus between the seam and that edge under the blend
+  consumed and the seam cut at the contact's crossing, the corner and the
+  end cut then built as for a sphere (above).
+- **The small torus clear of the seam.** The rim is a chain of two edges:
+  the 1e-4 edge from the notch's vertex to the rim's vertex on the seam,
+  and the rest. The walk stops where the contact on the torus crosses the
+  seam, inside that short edge 8e-6 before the chain's end; the stripe's
+  computation then raises "Geom_BSplineSurface: Weights values too small"
+  (status Error). The same short piece past the seam as above.
+- **The notch wall's edge on the torus.** The outer rim's stripe is split
+  at the seam and walked again as one blend across it (WalkedAcrossSeamAtEnd
+  above); the notch wall's rounding runs from the notch's vertex up to the
+  seam at z = 3.40 and on past it in a second piece. Their corner at the
+  notch's vertex is a bevel (PerformTwoCornerbyInter, the notch's edge on
+  the flat face its pivot), the two contacts on the torus meeting 0.6 before
+  the seam. The torus face comes out with a self-intersecting wire and the
+  corner's blend face with a subshape of a bad orientation; with the notch
+  away the same corner builds. Not traced to the crossing edges.
+- **The variable-radius cylinders** (r to 2r): in DRAW the rim with the
+  notch's edge is invalid beside the seam line (a cylinder of 20 with a
+  notch of 2.4, 2.8 to 5.6: -13195.1; of 1.5, 0.21 to 0.42: -5.30978; of
+  0.5, 0.07 to 0.14: -57.2336), with a constant r valid (208.192, 0.0878313,
+  0.00325258). Not traced.
+
+The sphere items with a variable radius (130 to 260 on the sphere of 1200,
+0.22 to 0.44 on the sphere of 2) were not built in DRAW.
+
 ## Reports and tests
 
 - `geometry.port.3304`
@@ -155,6 +216,11 @@ the corpus' notch is 48).
 - `cli.fillet_rim_beside_sphere_and_torus_seam`: the sphere's loop and the
   torus' notch's edge and loop with MitCad's commands, ok, with the
   volumes.
+- `cli.chamfer_rim_beside_sphere_seam`: the sphere of 50's loop
+  chamfered 4 across and 2 down with the notch 1e-5 clear of the seam,
+  with MitCad's commands, ok, taking the lab's 412.257.
 - OCCT lab case `3304-sphere-and-torus-rim-rounded-beside-the-seam`; the
   before/after proof is in
   [opencascade-patch-tests.md](opencascade-patch-tests.md#3304).
+- OCCT lab case `3304-seam-items-left-after-the-rim-fix`: the items of the
+  table above, as they build on the chain with 3304.

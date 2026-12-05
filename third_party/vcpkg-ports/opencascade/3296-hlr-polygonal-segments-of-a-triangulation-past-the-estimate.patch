@@ -1,0 +1,76 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Polygonal hidden-line removal: a face's triangulation that makes more
+segments than the room set aside for them no longer writes past the end of
+the segment array (mitcad#3296, GitHub mitcad/Mitcad#658).
+
+A drawing's Base View of a reported staircase (94 bodies on the quick path)
+crashed the application on Windows; on Linux OCCT's signal handler turned
+the crash into an error ("drawing view: SIGSEGV ... Address d3"). The
+fault was in HLRBRep_PolyAlgo::StoreShell, in the loop that copies a face's
+UV nodes, writing through a node pointer of 0x83: the face's node array,
+read right after HLRAlgo_PolyInternalData::UpdateLinks, held small integers
+(node and triangle numbers, what a segment record holds) instead of
+pointers.
+
+HLRAlgo_PolyInternalData's constructor sets aside 2 + (3 T + N) / 2
+segments for T triangles and N nodes, which holds where every side of a
+triangle is shared by two triangles or lies on a simple boundary loop.
+UpdateLinks, which links the triangles' sides into segments, adds up to
+three segments a triangle and never checked the room: a triangulation
+whose triangles share fewer sides (boundary loops meeting at a node,
+triangles meeting only at a corner, sides repeated) wrote the excess
+segments past the array, into whatever the heap held after it (here the
+node array allocated just after).
+
+- UpdateLinks makes room for a triangle's three segments before it links
+  its sides, growing the segment array to twice its size (or what is
+  needed) in place with NCollection_Array1::Resize, so that the caller's
+  reference to the array (StoreShell's, used after the call) stays valid;
+  no pointer into the array is kept from one triangle to the next. A
+  segment array that is not the data's own is refused
+  (Standard_ProgramError) rather than grown apart from it.
+  Triangulations within the estimate are linked exactly as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3296.
+
+Upstream: new; a bound on an unchecked array, the linking is as it was.
+
+diff --git a/src/ModelingAlgorithms/TKHLR/HLRAlgo/HLRAlgo_PolyInternalData.cxx b/src/ModelingAlgorithms/TKHLR/HLRAlgo/HLRAlgo_PolyInternalData.cxx
+index 14901fa202..3926ff05ff 100644
+--- a/src/ModelingAlgorithms/TKHLR/HLRAlgo/HLRAlgo_PolyInternalData.cxx
++++ b/src/ModelingAlgorithms/TKHLR/HLRAlgo/HLRAlgo_PolyInternalData.cxx
+@@ -21,6 +21,9 @@
+ #include <iomanip>
+ #include <fstream>
+ #include <Standard_Type.hxx>
++#include <Standard_ProgramError.hxx>
++
++#include <algorithm>
+
+ IMPLEMENT_STANDARD_RTTIEXT(HLRAlgo_PolyInternalData, Standard_Transient)
+
+@@ -69,6 +72,21 @@ void HLRAlgo_PolyInternalData::UpdateLinks(
+   bool newSeg = false;
+   for (int i = 1; i <= myNbTData; i++)
+   {
++    // Room for the three segments the triangle can add: the constructor's
++    // estimate holds only where every side is shared or lies on a simple
++    // boundary. The array is grown in place, so the caller's reference to
++    // it stays valid; no pointer into it is kept from one triangle to the
++    // next.
++    if (myNbPISeg + 3 > myMxPISeg)
++    {
++      if (&thePISeg != &myPISeg->ChangeArray1())
++      {
++        throw Standard_ProgramError("HLRAlgo_PolyInternalData::UpdateLinks: not its own segments");
++      }
++      const int aNewMx = std::max(2 * myMxPISeg, myNbPISeg + 3);
++      thePISeg.Resize(0, aNewMx, true);
++      myMxPISeg = aNewMx;
++    }
+     HLRAlgo_TriangleData* TD = &theTData.ChangeValue(i);
+
+     HLRAlgo_PolyInternalNode::NodeIndices& A1 = thePINod.ChangeValue(TD->Node1)->Indices();

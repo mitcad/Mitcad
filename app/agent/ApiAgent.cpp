@@ -369,11 +369,13 @@ QString ApiAgent::privacyNotice() const {
                                             .value(QStringLiteral("local"))
                                             .toBool();
   if (local) {
-    return tr("What you write here, the selection, the open comments and pictures of the view go to %1 at %2, on this "
+    return tr("What you write here, the selection, the open comments, pictures of the view and the pictures you attach go "
+              "to %1 at %2, on this "
               "computer. The model changes this design through MitCad's tools.")
         .arg(name(), base);
   }
-  return tr("What you write here, the selection, the open comments and pictures of the view go to %1 at %2, whose "
+  return tr("What you write here, the selection, the open comments, pictures of the view and the pictures you attach go "
+            "to %1 at %2, whose "
             "terms apply. The model changes this design through MitCad's tools.")
       .arg(name(), base.isEmpty() ? m_preset.url : base);
 }
@@ -514,6 +516,7 @@ bool ApiAgent::send(const Message& message, QString* error) {
   return control({{QStringLiteral("op"), QStringLiteral("message")},
                   {QStringLiteral("text"), message.text},
                   {QStringLiteral("context"), message.context},
+                  {QStringLiteral("handoff"), message.handoff},
                   {QStringLiteral("images"), pictures}},
                  error);
 }

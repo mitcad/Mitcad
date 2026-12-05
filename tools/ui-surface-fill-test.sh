@@ -5,7 +5,8 @@
 # SURFACE group (mitcad#455) through the real UI (commands.md, "Surface
 # modelling"):
 #   - Blend Surface: from a box's top edge along y = 0 to the bottom edge
-#     there of a box 10 above, through the edges: a new surface body.
+#     there of a box 10 above, through the edges: a new surface body
+#     (Reverse Edge Pairing turned on and off again first).
 #   - Boundary Surface: a 10 x 10 square of sketch lines filled (one line,
 #     Chain Selection); two parallel lines spanned as a network.
 #   - Match Surface: a surface wall's face matched to a box's bottom edge
@@ -75,8 +76,14 @@ high=$(edge_of "F3:side0" "F3:bottom")
 ui_step "the high box's bottom edge"       ui_click_pick "$high"
 ui_step "through that edge too"            ui_choose "Panel Blend Surface input to_continuity" -1
 ui_expect_log "Preview Blend Surface: ok" "previewed"
+# Reverse Edge Pairing (mitcad#3464), right below First Edges: on and off
+# again from the same picks; off keeps the automatic pairing.
+ui_step "reverse edge pairing on"          ui_click_logged "Panel Blend Surface input reverse_pairing"
+ui_step "reverse edge pairing off"         ui_click_logged "Panel Blend Surface input reverse_pairing"
+ui_expect_log "Preview Blend Surface: ok" "previewed"
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added blend surface (g0, g0)" "blend surface added"
+grep -q "with reversed edge pairing" "$UI_LOG" && ui_fail "the pairing stayed reversed"
 ui_expect_log "(F10.b0): volume 0.000 mm3" "the blend, a surface"
 
 echo "--- Boundary Surface: a loop and a network"

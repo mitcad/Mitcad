@@ -34,7 +34,6 @@
 #include <BRepBuilderAPI_MakePolygon.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
-#include <BRepGProp.hxx>
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
 #include <BRepOffset_MakeOffset.hxx>
@@ -47,7 +46,6 @@
 #include <Bnd_Box.hxx>
 #include <GC_MakeArcOfCircle.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
-#include <GProp_GProps.hxx>
 #include <Geom2dAPI_Interpolate.hxx>
 #include <Geom2dConvert.hxx>
 #include <Geom2d_BSplineCurve.hxx>
@@ -1522,9 +1520,11 @@ ShapePtr thread_one_face(const Shape& body, const FacePlan& p, const ThreadSpec&
   ShapePtr current = std::make_shared<Shape>(body);
   const auto apply = [&](const std::vector<Step>& steps) {
     for (const Step& step : steps) {
-      // (Grooves of many turns a batch after another, mitcad#2973; the
-      // batches before the last with their faces' names only, the next
-      // batch reading no more.)
+      // (Grooves of many turns a batch after another, mitcad#2973; every
+      // cut with its faces' names only, the next one and modeled_thread's
+      // namer reading no more: the edges' and vertices' names of a thread
+      // a metre long, worked out for the last batch, took 2 to 5 s under
+      // load and were worked out again at the end, mitcad#3167.)
       // (The later batches' tools built kBatchesAhead side by side,
       // mitcad#3081.)
       std::vector<TopoDS_Shape> ahead;
@@ -1557,7 +1557,7 @@ ShapePtr thread_one_face(const Shape& body, const FacePlan& p, const ThreadSpec&
         detail::LocalResult result;
         {
           const Timed timed(booleans_time(trace));
-          result = detail::local_boolean(*current, tool, operation_of(step.stage), step.name, k + 1 == step.batches);
+          result = detail::local_boolean(*current, tool, operation_of(step.stage), step.name, false);
         }
         current = result.shape;
         if (k > 0) {
@@ -1727,12 +1727,12 @@ ShapePtr per_turn_names(const Shape& body, const std::vector<TurnNamed>& threads
           const auto j = static_cast<std::size_t>(k);
           const int i = pieces[j];
           try {
-            GProp_GProps properties;
-            BRepGProp::SurfaceProperties(body.face(i), properties);
-            const gp_Vec centre(thread.origin, properties.CentreOfMass());
+            // (One measure for the place and the legacy key, mitcad#3167.)
+            const detail::ShapePlace measured = detail::shape_place(body.face(i));
+            const gp_Vec centre(thread.origin, measured.centre);
             const double along = centre.Dot(gp_Vec(thread.along));
             const double off = (centre - gp_Vec(thread.along) * along).Magnitude();
-            places[j] = {{along, off, properties.Mass()}, detail::shape_key(body.face(i)), i};
+            places[j] = {{along, off, measured.size}, measured.key, i};
           } catch (...) {
             errors[j] = std::current_exception();
           }
@@ -1781,7 +1781,10 @@ ShapePtr per_turn_names(const Shape& body, const std::vector<TurnNamed>& threads
       namer.add(body.face(i), name);
     }
   }
-  return namer.shape();
+  // (Its faces' names only: on_screw_surfaces and modeled_thread's namer
+  // read no more, and the edges' and vertices' names of a thread a metre
+  // long took seconds to work out, mitcad#3167.)
+  return namer.shape_with_face_names();
 }
 
 // The parameters of the point of surface `s` nearest to `p`, from `seed`
@@ -2067,7 +2070,9 @@ ShapePtr on_screw_surfaces(const Shape& body, const std::vector<std::string>& th
   const TopoDS_Shape result = reshape->Apply(body.occt());
   detail::FaceNamer namer(result);
   namer.carry(*reshape->History(), body);
-  return namer.shape();
+  // (Its faces' names only, as per_turn_names': modeled_thread's namer
+  // works the rest out once, mitcad#3167.)
+  return namer.shape_with_face_names();
 }
 
 
@@ -2541,11 +2546,13 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
     }
     if (!tools.empty()) {
       bool merged = false;
+      // (With their faces' names only: modeled_thread's namer works the
+      // rest out once, mitcad#3167.)
       if (options.merged && tools.size() > 1) {
-        current = detail::local_boolean_all(*current, tools, operation_of(stage), &merged);
+        current = detail::local_boolean_all(*current, tools, operation_of(stage), &merged, false);
       } else {
         for (const detail::NamedTool& tool : tools) {
-          current = detail::local_boolean(*current, tool.shape, operation_of(stage), tool.name).shape;
+          current = detail::local_boolean(*current, tool.shape, operation_of(stage), tool.name, false).shape;
         }
       }
       if (merged) {
@@ -2586,9 +2593,10 @@ std::optional<ShapePtr> thread_planned(const Shape& body, const ThreadSpec& spec
           const Clock::time_point cut = Clock::now();
           detail::LocalResult result;
           {
-            // (The batches before the last with their faces' names only.)
+            // (Every batch with its faces' names only, as in thread_one_face:
+            // modeled_thread's namer works the rest out once, mitcad#3167.)
             const Timed timed(booleans_time(&traces[k]));
-            result = detail::local_boolean(*current, tool, operation_of(stage), step.name, b + 1 == step.batches);
+            result = detail::local_boolean(*current, tool, operation_of(stage), step.name, false);
           }
           current = result.shape;
           ++later;

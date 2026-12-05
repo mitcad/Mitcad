@@ -680,6 +680,23 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // (mitcad#3200, `reference_links.rs`).
     ("detach_reference", Model),
     ("link_reference", Model),
+    // A body's or a sketch's row's Selectable (mitcad#3244): display state.
+    ("set_selectable", Model),
+    // Extract Contours of a point cloud's ground into sketches
+    // (mitcad#3363).
+    ("extract_contours", Model),
+    // Property forms (mitcad#3247, `property_forms.rs`).
+    ("save_property_form", Model),
+    ("remove_property_form", Model),
+    ("apply_property_form", Model),
+    ("import_property_forms", Model),
+    // How the design shows lengths (mitcad#3252).
+    ("set_length_display", Model),
+    // Assembly projections (mitcad#3496): Freeze Projection, and the update
+    // with the curves the assembly's document gave (the application reads
+    // the assembly's file).
+    ("sketch.freeze_projection", Model),
+    ("update_assembly_projections", Model),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1092,6 +1109,18 @@ const QUERIES: &[(&str, ApiClass)] = &[
     ("mesh_triangles", Model),
     // Every parameter's references with their model paths (mitcad#3255).
     ("parameter_locations", Model),
+    // What a Material pick on a component or bodies would change
+    // (mitcad#3365).
+    ("material_targets", Model),
+    // Terrain Volume of a point cloud's ground (mitcad#3363).
+    ("terrain_volume", Model),
+    // Property forms (mitcad#3247).
+    ("property_forms", Model),
+    ("property_form", Model),
+    // Assembly projections (mitcad#3496): a design's, with the files they
+    // are followed to, and their sources in an assembly.
+    ("assembly_projections", FileIo),
+    ("assembly_projection_sources", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

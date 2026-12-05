@@ -11,7 +11,8 @@ triangulated (its surface: plane)", while File > Export to 3MF at Medium
 wrote it.
 
 - `mitcad-cli info --properties --json` gives the body's box, volume and
-  area (the component's coordinates; the exports below are made in them).
+  area (its box along the design's axes; the exports below are made in
+  design coordinates, as the report's 3MF was).
 - Save as Mesh's export (the model's `export` with the body, STL binary in
   mm, refinement High) writes a binary STL: the triangles' count fits the
   file's size, the mesh is closed and each edge is met once each way (two
@@ -103,12 +104,17 @@ def run_cli(cli, arguments, what):
 
 
 def body_properties(cli, design):
-    """The body's entry of `mitcad-cli info --properties --json`."""
+    """The body's entry of `mitcad-cli info --properties --json`: its kind
+    from the report's bodies (the `report` query's `bodies` carry `kind`;
+    the `properties` entries do not), its box, volume and area from the
+    properties (the box where its occurrence places it)."""
     answer = json.loads(run_cli(cli, ["info", design, "--properties", "--json"], "mitcad-cli info"))
+    listed = [b for b in answer["report"]["bodies"] if b["uid"] == BODY]
+    check(len(listed) == 1, f"one entry for {BODY} in the report's bodies")
+    check(listed[0].get("kind") == "solid", f"{BODY} is not a solid: {listed[0].get('kind')}")
     bodies = [b for b in answer["properties"]["bodies"] if b["uid"] == BODY]
     check(len(bodies) == 1, f"one entry for {BODY} in the properties")
     body = bodies[0]
-    check(body.get("kind") == "solid", f"{BODY} is not a solid: {body.get('kind')}")
     for key in ("bbox", "volume", "area"):
         check(key in body, f"{BODY}'s properties have no {key}: {body}")
     print(f"ok   {BODY}: volume {body['volume']:.3f} mm3, area {body['area']:.3f} mm2, "
@@ -240,7 +246,7 @@ def main():
     with open(design, "wb") as f:
         f.write(data)
     body = body_properties(args.cli, design)
-    common = ["--bodies", BODY, "--unit", "mm", "--coordinates", "component"]
+    common = ["--bodies", BODY, "--unit", "mm", "--coordinates", "design"]
 
     high = os.path.join(work, "high.stl")
     run_cli(args.cli, ["export", design, high, "--refinement", "high"] + common, "the STL export at High")

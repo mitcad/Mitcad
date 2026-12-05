@@ -605,6 +605,65 @@ pub(super) enum LookOrigin {
 /// material or an appearance, whichever bodies it shows.
 pub(super) type PartLooks = Option<Vec<SourceLook>>;
 
+/// What a linked design's body takes from its source (mitcad#3365): the
+/// linked component whose design owns it and the material that design
+/// gives it, by its id in this design (None: it gives none).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceMaterial {
+    /// The linked component (read from a file, not a library part) whose
+    /// design makes the body: its own component, or the linked component
+    /// whose design that component is part of (mitcad#2209).
+    pub link: ComponentUid,
+    /// What the source gave it when the link was last read.
+    pub given: Option<String>,
+}
+
+impl<K: Kernel> Document<K> {
+    /// The linked component whose source design owns the geometry of
+    /// `component` (mitcad#3365): the component itself when it is linked
+    /// from a file, else the linked component whose design it is part of
+    /// (mitcad#2209); None for a component of this design and a library
+    /// part, which have no source design to edit.
+    pub fn source_link(&self, component: ComponentUid) -> Option<ComponentUid> {
+        let a = &self.state.assembly;
+        let from_file = |uid: ComponentUid| {
+            a.component(uid)
+                .is_some_and(|c| c.link.is_some() && c.library.is_none())
+        };
+        if from_file(component) {
+            return Some(component);
+        }
+        a.linked_in(component).filter(|uid| from_file(*uid))
+    }
+
+    /// What its source design gives the body `uid` of a linked component
+    /// (mitcad#3365, [`SourceMaterial`]): a linked base feature's body
+    /// records it itself, a derived part's body on its component's link
+    /// (mitcad#1923). None for a body of this design or a library part.
+    pub fn source_material(&self, uid: BodyUid) -> Option<SourceMaterial> {
+        let component = self
+            .body_component(uid)
+            .or_else(|| self.state.entry(uid.feature).map(|f| f.component))?;
+        let link = self.source_link(component)?;
+        let given = match self.state.entry(uid.feature).map(|f| &f.def) {
+            Some(FeatureDef::Base(base)) => base
+                .bodies
+                .iter()
+                .zip(0u32..)
+                .find(|(b, i)| b.number.unwrap_or(*i) == uid.index)
+                .and_then(|(b, _)| b.material.clone()),
+            _ => self
+                .state
+                .assembly
+                .component(component)
+                .and_then(|c| c.link.as_ref())
+                .and_then(|l| l.given.get(uid.index as usize))
+                .and_then(|look| look.material.clone()),
+        };
+        Some(SourceMaterial { link, given })
+    }
+}
+
 /// Whether `source` gives none of its bodies a material or an appearance:
 /// no component of it has a default material, no body a material or an
 /// appearance of its own and no face an appearance (mitcad#2940).

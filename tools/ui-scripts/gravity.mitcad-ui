@@ -20,7 +20,7 @@
 #      step; the marker goes with the panel. Undo takes both back.
 #   6. Let It Hang from the ribbon with the hose selected, a face picked:
 #      its length made longer (applied once the field is left, not while
-#      it is typed) and its end let go (End pinned), dragged; Esc puts it
+#      it is typed) and its end let go (End Pinned), dragged; Esc puts it
 #      back and takes the direction back: no undo step left.
 #   7. Once more: Clear Gravity puts it back and the field asks again; a
 #      face picked again hangs it again; Esc leaves the design as it was.

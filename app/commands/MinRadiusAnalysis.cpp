@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QStringList>
 
+#include "../framework/LengthUnits.hpp"
 #include "../framework/UserText.hpp"
 
 namespace mitcad {
@@ -37,9 +38,10 @@ QString nameOf(const QJsonObject& entry, const QString& nameKey, const BodyNames
 }
 
 // The smallest radius of an entry (the answer or a body) as a link that
-// shows where it is.
-QString smallestText(const QJsonObject& entry) {
-  const QString value = QStringLiteral("%1 mm").arg(fixed(entry.value(QStringLiteral("smallest")).toDouble(), 3));
+// shows where it is, in the design's length unit (mitcad#3449).
+QString smallestText(const QJsonObject& entry, const QString& unit) {
+  const double smallest = entry.value(QStringLiteral("smallest")).toDouble();
+  const QString value = readoutLength(smallest, unit, QStringLiteral("%1 mm").arg(fixed(smallest, 3)));
   const QJsonArray at = entry.value(QStringLiteral("at")).toArray();
   if (at.size() != 3) {
     return value;
@@ -49,11 +51,13 @@ QString smallestText(const QJsonObject& entry) {
            QString::number(at.at(2).toDouble(), 'g', 12), value);
 }
 
-// The faces under the limit of an entry: "1 face, 62.8 mm²".
-QString underText(const QJsonObject& entry) {
+// The faces under the limit of an entry: "1 face, 62.8 mm²" (the area in
+// the design's unit, mitcad#3449).
+QString underText(const QJsonObject& entry, const QString& unit) {
   const int count = entry.value(QStringLiteral("under_count")).toInt();
-  return QObject::tr("%n face(s), %1 mm²", nullptr, count)
-      .arg(fixed(entry.value(QStringLiteral("under_area")).toDouble(), 1));
+  const double area = entry.value(QStringLiteral("under_area")).toDouble();
+  return QObject::tr("%n face(s), %1", nullptr, count)
+      .arg(readoutArea(area, unit, QStringLiteral("%1 mm²").arg(fixed(area, 1))));
 }
 
 } // namespace
@@ -108,20 +112,22 @@ QString runMinRadiusAnalysis(const QJsonObject& def, const PrintQuery& query, QJ
   return error.isString() ? userText(error.toString()) : QString();
 }
 
-QString minRadiusAnalysisText(const QJsonObject& answer, const BodyNames& name, const QColor& color) {
+QString minRadiusAnalysisText(const QJsonObject& answer, const BodyNames& name, const QColor& color,
+                              const QString& unit) {
   const QJsonValue limit = answer.value(QStringLiteral("limit"));
   const bool hasLimit = limit.isDouble() && limit.toDouble() > 0.0;
   QStringList parts;
   if (answer.value(QStringLiteral("smallest")).isDouble()) {
     parts << QObject::tr("Smallest radius: <b>%1</b> on %2")
-                 .arg(smallestText(answer), nameOf(answer, QStringLiteral("body_name"), name).toHtmlEscaped());
+                 .arg(smallestText(answer, unit), nameOf(answer, QStringLiteral("body_name"), name).toHtmlEscaped());
   } else {
     parts << QObject::tr("No face bends: every face analysed is flat.");
   }
   if (hasLimit) {
+    const QString under =
+        readoutLength(limit.toDouble(), unit, QStringLiteral("%1 mm").arg(plain(limit.toDouble())));
     parts << QStringLiteral("<span style='color:%1'>&#9632;</span> %2")
-                 .arg(color.name(),
-                      QObject::tr("Radius under %1 mm: %2").arg(plain(limit.toDouble()), underText(answer)));
+                 .arg(color.name(), QObject::tr("Radius under %1: %2").arg(under, underText(answer, unit)));
   }
   const QJsonArray bodies = answer.value(QStringLiteral("bodies")).toArray();
   if (bodies.size() > 1) {
@@ -130,10 +136,10 @@ QString minRadiusAnalysisText(const QJsonObject& answer, const BodyNames& name, 
       const QJsonObject body = value.toObject();
       QString line = QStringLiteral("<b>%1</b>: ").arg(nameOf(body, QStringLiteral("name"), name).toHtmlEscaped());
       line += body.value(QStringLiteral("smallest")).isDouble()
-                  ? QObject::tr("smallest %1").arg(smallestText(body))
+                  ? QObject::tr("smallest %1").arg(smallestText(body, unit))
                   : QObject::tr("flat");
       if (hasLimit) {
-        line += QStringLiteral(", ") + QObject::tr("under the limit %1").arg(underText(body));
+        line += QStringLiteral(", ") + QObject::tr("under the limit %1").arg(underText(body, unit));
       }
       lines << line;
     }

@@ -257,6 +257,54 @@ void Shape::set_open_edge_names(const std::vector<NamedOpenEdge>& names) {
     std::sort(own.begin(), own.end());
     own.erase(std::unique(own.begin(), own.end()), own.end());
   }
+  name_free_curves();
+}
+
+std::string Shape::free_curve(int i) const {
+  const std::array<int, 2> pair = m_edgeFaces[static_cast<std::size_t>(i)];
+  if (pair[0] >= 0 || pair[1] >= 0) {
+    return std::string();
+  }
+  std::string found;
+  for (const std::string& name : open_edge_names(i)) {
+    const std::string curve = curve_of_name(name);
+    if (curve.empty()) {
+      continue;
+    }
+    // Two own names (two curves an operation made one) name none.
+    if (!found.empty() && found != curve) {
+      return std::string();
+    }
+    found = curve;
+  }
+  return found;
+}
+
+void Shape::name_free_curves() {
+  std::map<std::string, std::vector<int>> groups;
+  for (int i = 0; i < edge_count(); ++i) {
+    const std::array<int, 2> pair = m_edgeFaces[static_cast<std::size_t>(i)];
+    if (pair[0] >= 0 || pair[1] >= 0) {
+      continue;
+    }
+    m_edgeNames[static_cast<std::size_t>(i)].clear();
+    const std::string curve = free_curve(i);
+    if (!curve.empty() && !BRep_Tool::Degenerated(edge(i))) {
+      groups[curve].push_back(i);
+    }
+  }
+  // Numbered as a reference resolves them (edges_between): among the free
+  // curves of the same name, in the geometric edge order.
+  for (const auto& [curve, members] : groups) {
+    if (members.size() == 1) {
+      m_edgeNames[static_cast<std::size_t>(members.front())] = make_edge_name(curve, curve);
+      continue;
+    }
+    const std::vector<int> sorted = sorted_edges(members);
+    for (std::size_t k = 0; k < sorted.size(); ++k) {
+      m_edgeNames[static_cast<std::size_t>(sorted[k])] = make_edge_name(curve, curve, static_cast<int>(k));
+    }
+  }
 }
 
 std::vector<Shape::NamedOpenEdge> Shape::named_open_edges() const {
@@ -675,6 +723,20 @@ std::vector<int> Shape::edges_between(const std::string& a, const std::string& b
     }
     std::sort(candidates.begin(), candidates.end());
     candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+  }
+  // A free curve's name is a pair of its own name (mitcad#3441).
+  if (a == b && has_open_edge_names()) {
+    bool added = false;
+    for (int i = 0; i < edge_count(); ++i) {
+      if (free_curve(i) == a && !BRep_Tool::Degenerated(edge(i))) {
+        candidates.push_back(i);
+        added = true;
+      }
+    }
+    if (added) {
+      std::sort(candidates.begin(), candidates.end());
+      candidates.erase(std::unique(candidates.begin(), candidates.end()), candidates.end());
+    }
   }
   return candidates;
 }

@@ -22,3 +22,6 @@ mod coordinate_system_tests;
 mod cone_tests;
 // Point to Point along one axis only (mitcad#2339).
 mod move_along_tests;
+// Coordinate System to Coordinate System: bodies and curves moved from a
+// frame onto a frame (mitcad#3223).
+mod frame_move_tests;

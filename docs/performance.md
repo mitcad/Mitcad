@@ -482,6 +482,16 @@ algorithm (`part <i> parts=1 faces=… … total=…`, `i` the body's index in
 the `project` line), to show which bodies the time goes to. They combine
 (`compare,parts`).
 
+`MITCAD_DRAWING_TRACE=phases` (mitcad#3296) also prints a line as each
+phase of a projection ends (`drawing-trace: view started`, then `drawing-trace:
+view phase <phase>=<ms> ms` with the phase's notes). A projection that does
+not finish (a crash in the kernel, which OCCT's handlers turn into the error
+`drawing view: SIGSEGV …` without the view's own line) so shows the phase it
+was in: the one after its last phase line, in the order `prepare`, `count`,
+`overlaps`, `split`, then the algorithm's own (`load`, `update`, `hide` of
+the exact one; `mesh`, `update`, `outlines`, `hide` of the quick path) and
+the lines taken from it (`extract`, `contour`, `convert`).
+
 `MITCAD_DRAWING_TRACE=strokes` (mitcad#2539) prints every line of each
 view three times, `drawing-trace: stroke <stage> view=<id> seen=<0|1>
 kind=<kind> source=<body index> points=x,y;…` in the view's millimetres:

@@ -27,15 +27,61 @@ inline constexpr char kPublicTutorials[] = "https://github.com/mitcad/tutorials.
 
 struct TutorialSettings {
   QStringList sources; // in the order the user added them
+  // The sources the user chose to trust after the warning (mitcad#2679,
+  // docs/tutorials.md "Trusted sources"), by their repositoryKey as the
+  // user entered them (settings tutorials/trusted_sources): their tutorials
+  // open where the web browser runs without its sandbox. A source added
+  // before that is not in it until the user confirms the warning once.
+  QStringList trusted;
 
   static TutorialSettings load();
   void save() const;
   // Adds a source unless it or another form of its repository's URL is
-  // listed (repositoryKey); true when added.
+  // listed (repositoryKey); true when added. Not trusted by this.
   bool add(const QString& url);
-  // Removes the source `url`; true when it was listed.
+  // Removes the source `url` and its trust; true when it was listed.
   bool remove(const QString& url);
+  // Whether `url` (in any form of its address) is one of the sources.
+  bool lists(const QString& url) const;
+  // The listed source `url` trusted (after the user confirmed the
+  // warning); false when it is not listed.
+  bool trust(const QString& url);
+  // Whether `url` is a listed source the user trusts.
+  bool trusts(const QString& url) const;
 };
+
+// How far the tutorials of a source are trusted (mitcad#2679,
+// docs/tutorials.md "Trusted sources"), apart from the browser's sandbox:
+// MitCad's public repository (in any form of its address, listed or not); a
+// listed source the user trusts; a listed source not trusted yet (added
+// before trust was asked for: the warning once, when one of its tutorials
+// opens without the sandbox); any other (no longer listed: refused without
+// the sandbox, in words).
+enum class SourceTrust { PublicRepository, Trusted, NotConfirmed, Unknown };
+SourceTrust tutorialSourceTrust(const TutorialSettings& settings, const QString& url);
+
+// A MitCad Cloud service's address as the core keeps it in an installed
+// course's record (core/cloud/src/http.rs Service::parse): without spaces
+// around it and without a trailing slash.
+QString cloudServiceKey(const QString& service);
+// The courses from MitCad Cloud the user confirmed after the warning
+// (mitcad#2679), recorded in the settings (tutorials/trusted_courses) per
+// service and publication id, never in the course's folder: their lessons
+// open where the web browser runs without its sandbox. A course's new
+// versions stay trusted; its removal (Update, when the service no longer
+// serves it) forgets it.
+bool cloudCourseTrusted(const QString& service, const QString& publication);
+void trustCloudCourse(const QString& service, const QString& publication);
+void forgetCloudCourse(const QString& service, const QString& publication);
+// The warning before a source or a course is trusted (mitcad#2679,
+// docs/tutorials.md "Trusted sources"), in words: a tutorial runs its
+// author's scripts in MitCad's web browser, a flaw in the browser could let
+// a harmful one reach the computer, so only sources (courses) whose authors
+// the user trusts. Shown by Add Source, by the first opening of a source's
+// or a course's tutorial that is not trusted yet, and by a MitCad Cloud
+// link's question for a course not trusted yet.
+QString tutorialSourceWarning();
+QString cloudCourseWarning();
 
 // The folder installed tutorials are written to, one folder each by id.
 QString tutorialsDirectory();

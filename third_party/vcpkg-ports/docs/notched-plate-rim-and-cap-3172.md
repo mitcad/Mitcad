@@ -120,6 +120,51 @@ from a seam to the face's boundary at the spine's end, taken as one
 section (the walk's end at the seam carried on to the notch's wall), so
 that the stripe ends at the notch's vertex and its corner is built there.
 
+#### Traced further (mitcad#3443)
+
+The rounding of 0.28 at both places, in the OCCT lab on the chain up to
+port patch 3427:
+
+1. The first wrong point is in `ChFi3d_Builder::ComputeData` (the walk
+   between two faces), not in the walk itself. The last piece's first walk
+   does reach the notch's wall: two sections with 0.00002 (guide 2104.07002
+   to 2104.07005), three with 0.0001 (2104.06986, 2104.06996, 2104.07005),
+   its contact on the side ending on the notch's vertical edge. Having fewer
+   than four sections (`nbptmin`), the piece is walked again with steps a
+   fifth of its length (0.000006 and 0.00004, the guide's tolerance a fifth
+   of that). Every such step lands within the 3d tolerance (0.0001) of the
+   notch's edge, classified on it, and the walk's first step places no point
+   there (it takes only a point outside its face, port patch 1802's rule for
+   the last first step); halved below the guide's tolerance, the walk ends
+   with its start alone: "the walk drags". Tried in the lab: a piece from
+   its start to a restriction whose contacts run no more than four times
+   the 3d tolerance keeps the sections walked (four sections more than the
+   tolerance apart do not fit on it). Both places then walk the piece and
+   the rounding gives one solid, but an invalid one (its shell not closed,
+   a corner patch reaching z = 1.49): not kept in the port.
+2. The next point: port patch 2970's join of the stripe's two ends over the
+   notch (`ChFi3d_Builder::JoinOverNarrowFaceFrom`) fails. Its guide is
+   sampled from the ball centres of the other end's piece, here the sliver
+   from the seam to the notch's wall, which gives no centres past the notch
+   (fewer than four past the first end's). With the notch elsewhere that end
+   piece is the rim from the seam to the notch.
+3. Port patch 3304's merge of a short end piece with the piece before it
+   across the seam (`ChFi3d_Builder::WalkedAcrossSeamAtEnd`), which would
+   make the end piece a few widths long, does not apply, for two reasons:
+   the end piece's stretch along the spine counts its run past the notch's
+   wall (671 mm round the rim, the side's contact unclassified there, kept
+   for the join), and the side's surface is the extrusion of a clamped
+   B-spline, closed but not periodic, while the merge walks on the surface
+   with its period centred away from the seam. Measured only up to where
+   its contact on the side ends, the end piece qualifies (tried in the lab);
+   the surface then stops it.
+
+What is needed: the walk across the seam of a closed, non-periodic side
+surface carried from the end of its parameter range to its start (as the
+merge does by the period on a periodic surface) in the merge and in the
+join's walk and its classification of the contact against the side, and
+the join's guide sampled from the end piece and the piece before it.
+
 ### The spline plate's hollow
 
 With 3172 the top's section with the side's offset is found on both sides
@@ -131,6 +176,42 @@ The same failure shows on a disc plate (a cylinder's side) with the notch
 0.06 from its seam, while away from the seam the disc hollows. Not traced
 further: the loops of the removed top and the side's offset at the seam
 (`BRepOffset_MakeLoops::BuildOnContext`).
+
+#### Traced further (mitcad#3443)
+
+With the notch at the corpus' place (0.0001 from the closing point, walls
+0.2 inward, the top removed) the top has three edges: the long outline
+edge, the 0.0001 edge from the closing point to the notch, and the notch's
+arc. `BRepOffset_Inter3d::ContextIntByInt` gives each its image on the top:
+the long edge the side offset's section from its seam (the seam's offset
+point at (499.80, -0.02)) round to the seam; the short edge a piece from
+that seam point to y = 0.085; the arc the notch's offset (a circle of 0.44),
+which crosses the offset outline at y = -0.166 and 0.643. The side offset's
+seam point lies inside the notch's offset, between the two crossings: the
+short edge's image lies wholly inside the cut-out, and the side's offset
+face changes its topology (its seam no longer reaches the top; it ends at
+the notch floor's offset, z = 0.3, and the face's top runs from one crossing
+round to the other and down the offset notch walls). The offset keeps the
+input's topology, each edge with an image on the top, and the top's inner
+loop is not built. What would be needed: an image of a top edge that lies
+wholly inside another face's offset dropped (an edge vanishing, as the
+offset does for faces beside a removed face, mitcad#2433 and mitcad#2698),
+and the side offset's seam limited at the floor's offset. Not retraced with
+the notch at (0, -110).
+
+## The chamfer at the notch (mitcad#3443)
+
+mitcad#3172 asked which is right: the chamfer of the top loop (0.4 across,
+0.2 down) also bevels the notch's own edge (0.0219 mm3 more than the
+plate's chamfer less the notch), while the rounding runs on over the notch.
+The notch reaches 0.24 in from the outline, so its edge on the top lies
+wholly within what the rim's chamfer takes away, as it does under the
+rounding: the right result is the plate's chamfer less the notch, the
+notch's edge consumed and its walls cut by the chamfer. Making the chamfer
+match needs port patch 2970's join over the notch for chamfers:
+`ChFi3d_Builder::JoinOverNarrowFaces` takes only roundings of constant
+radius (its ends must be of a `ChFiDS_FilSpine` of constant radius). Not
+done yet.
 
 ## Tests
 

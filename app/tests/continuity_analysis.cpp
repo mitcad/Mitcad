@@ -233,12 +233,29 @@ void answerTests() {
   CHECK(mitcad::continuityEdges(QJsonObject()).empty());
 }
 
+// In an inch design (mitcad#3449): the gap tolerance and the edges' gaps
+// in inches; a mm design (its unit "mm") as before, the log always in mm.
+void designUnitTests() {
+  const std::array<QColor, 4> colors = {QColor(QStringLiteral("#00897b")), QColor(QStringLiteral("#2166ac")),
+                                        QColor(QStringLiteral("#7b4fd0")), QColor(QStringLiteral("#b5179e"))};
+  const QString text = mitcad::continuityText(answer(), colors, QStringLiteral("in"));
+  CHECK(text.contains(
+      QStringLiteral("Within a gap of 0.0004 in, an angle of 0.1° and a curvature difference of 2 %.")));
+  CHECK(text.contains(QStringLiteral("Worst: gap 0 in, angle 90.000°, curvature 100.0 %")));
+  CHECK(text.contains(QStringLiteral("Body1, edge 1: G0, gap 0 in, angle 90.000°, curvature 0.0 %")));
+  CHECK(!text.contains(QStringLiteral(" mm")));
+  CHECK(mitcad::continuityText(answer(), colors, QStringLiteral("mm"))
+            .contains(QStringLiteral("Worst: gap 0.0000 mm, angle 90.000°, curvature 100.0 %")));
+  CHECK(mitcad::continuityLog(answer()).contains(QStringLiteral("worst gap 0.0000 mm")));
+}
+
 } // namespace
 
 int continuityAnalysisTests() {
   failures = 0;
   bodiesTests();
   answerTests();
+  designUnitTests();
   return failures;
 }
 MITCAD_UNIT_TEST(continuityAnalysisTests);

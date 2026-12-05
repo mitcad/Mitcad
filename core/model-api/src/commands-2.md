@@ -3132,6 +3132,9 @@ the thickness in the sheet's flat outline, as Corner Round does` (`bevels
 the reason in words. `sheet_reference` on the edge between a panel's wall
 and a bend's side (`E{F6:sheet_bend_side0(…)|F6:sheet_side0(…)}`) answers
 the panel's corner between that wall and its tangent line to the bend.
+Corners away from every bend go the same way without the warning
+(mitcad#3456, [Fillet and Chamfer on sheet corners away from
+bends](commands.md#fillet-and-chamfer-on-sheet-corners-away-from-bends-mitcad3456)).
 
 An ordinary feature that only removes material across one or more folded
 bends (an extrusion cut through both flanges at a bend, a hole reaching a
@@ -3392,7 +3395,8 @@ by a jog: two opposite bends of `|angle|` each (more than 0, at most 90
 degrees, inside radius `radius` or the rule's) and a straight panel between
 them. The two straight boundaries face each other (their panels' material
 on either side, outward directions opposite), cover the same axial interval
-and their panels lie in parallel planes `h` apart. The first bend starts on
+(or overlapping ones with `extend`, mitcad#3266, commands.md "A double
+bend's Extend") and their panels lie in parallel planes `h` apart. The first bend starts on
 the `fixed` boundary (`stationary`, the default, or `moving`), whose panel
 keeps all its material, and turns towards the other panel's plane; with the
 middle radius `rm = r + t/2` the straight between the bends is
@@ -4089,7 +4093,11 @@ included.
 `set_flat_pattern` creates or changes the item; omitted fields keep their
 previous values, and a new item fixes the body's first panel, the panel's own x
 axis and the front side. It fails for a body that has no sheet state at the
-marker or a panel the sheet does not have. Setting the same values again is no
+marker or a panel the sheet does not have. Where the fixed panel's feature
+gives the sheet no panel any more (the sheet made again, such as by Convert
+to Sheet Metal on the body an import's fallback stored, mitcad#3407), the
+item develops from the sheet's first panel, and `set_flat_pattern` without a
+`stationary` fixes that one. Setting the same values again is no
 undo step; each change and `remove_flat_pattern` is one undo step that
 recomputes nothing.
 
@@ -4124,10 +4132,22 @@ build gives `invalid`; a later failure that blocks the sheet gives `blocked`.
 They return `diagnostics` and no `regions`, so nothing can be exported from
 them. For an invalid or blocked sheet the one diagnostic says why in words,
 as a sheet feature on that sheet does (mitcad#1636): the feature that took
-the sheet meaning away by its name, its reason and a pointer to Sheet Cut
-(`this body is no longer sheet metal: Extrude3 changed it in a way its sheet
-metal cannot hold (it adds material where it crosses a bend); to cut across
-bends, use Sheet Cut instead`), or the feature that failed on a blocked
+the sheet meaning away by its name, its reason and what can be done
+(mitcad#3407): a change that only removed material points to Sheet Cut
+(`this body is no longer sheet metal: Extrude2 changed it in a way its sheet
+metal cannot hold (the cut keeps the cutter's walls, …); to cut across
+bends, use Sheet Cut instead`; so does a change without a sheet-metal form,
+such as a Scale), one that added material to the sheet's features that add
+it (`… (it adds material where it crosses a bend); to add material to sheet
+metal, use Face, Flange or Extend instead`), and an import's fallback, the
+body its file stores in place of an item the import could not rebuild (a
+base feature that replaces the body), says so, why that body is no sheet in
+words and that the feature's import note gives the import's reason (`this
+body is no longer sheet metal: the import could not rebuild Flange5 and took
+the body the file stores for it, which its sheet metal cannot hold (the
+file's body adds material outside the sheet's flat faces); the feature's
+import note says why it was not rebuilt; to unfold the finished part,
+convert it with Convert to Sheet Metal`); or the feature that failed on a blocked
 sheet (`this body's sheet metal is blocked: Move1 failed on it`), without
 internal ids; the browser's Flat Pattern row shows it. The sheet's stored
 diagnostics with the features' ids are its `causes` (`feature`, `message`),
@@ -7520,7 +7540,9 @@ sketch's front), `width` along the sketch's normal (against it with
 straight part of line `i` (slot `i`, its curves `g<50+100i>` to
 `g<53+100i>`, `51` at its far end), bend `i` (slot `i`) joins panels `i`
 and `i+1`. Refused: curves that are not lines or do not join, lines in one
-line, and a line not longer than the setbacks of its bends.
+line, and a line not longer than the setbacks of its bends. A centred wall,
+Two Sides and Symmetric widths, several chains and a new component:
+[Contour Flange's options](commands.md#contour-flanges-options-mitcad3317).
 
 The Contour Flange command makes it when no edge is picked; on an edge of
 an existing sheet the same section is a `sheet_contour_flange` on that
@@ -8267,6 +8289,29 @@ an STL file's plate and a torus's mesh through the OCCT kernel; a box
 with a box inside it and two boxes in the same place written to one STL
 file each, converted at a weld of 0.1 mm into a hollow solid and a box
 that export to STEP and read back with their volumes).
+`cli.mesh_convert_corpus` (`tools/cli/mesh-convert-corpus-test.py`,
+mitcad#3229) runs six STL files of OCCT's published test data from
+`MITCAD_OCCT_TEST_DATA` (skipped without it) as a reporter did: each
+imported, converted at a weld of 0.1 mm and exported to STEP; each must
+convert and export a closed shell, or be refused by the conversion with a
+message in words (no ids, numbered faces or points; the kernel's first
+note is the agents' detail only), and the test prints one result line
+per file.
+`cli.mesh_weld_closed_reported` (`tools/cli/mesh-weld-closed-reported-test.py`,
+mitcad#3339) runs the five STL files of a report (GitHub #1119, found by
+content id under `MITCAD_MITCAD_REPORTED`, skipped without them), each
+closed and manifold as read, as Insert Mesh with Convert to solid does:
+imported in mm, converted at 0.01 and 0.1 mm and 0.5 degrees (0.001 mm
+too where one is refused) and merged into one undo step. The two files
+whose nearest-vertex weld opened them must convert at the defaults; a
+conversion must keep the file's volume within twice the weld tolerance
+times its area and its box within twice the tolerance, keep the mesh body
+hidden and come out with one undo; no file may be refused by the weld,
+and any other refusal must be in words. One line per run gives the
+outcome and the stage that refused (weld, orientation, faces, boundary
+build, validity, volume). One of the two, once with one triangle removed
+and once with a closed tent of four triangles on an edge, is refused by
+the weld as open and as not manifold.
 
 ## Patch, Stitch and Thicken
 
@@ -8724,7 +8769,7 @@ it is not changed unless the feature says so.
  "from": {"body": "F2.b0", "openings": [{"opening": {"faces": ["F2:side(c1)"]}, "at": [[10, 0, 5]]}],
           "continuity": "g1", "bulge": 0},
  "to": {"body": "F4.b0", "edges": ["E{F4:bottom|F4:side0}"], "face": "F4:side0", "continuity": "g2"},
- "stitch": false}
+ "stitch": false, "reverse_pairing": false}
 ```
 
 A new surface body of one face `<feature>:blend` bridging the chains
@@ -8739,7 +8784,10 @@ cubic across (quintic with a `g2` end), is fitted through the stations:
 its edges lie within a few micrometres of the chains. With `stitch` the
 blend is sewn onto both bodies within 0.01 mm, into `from`'s body, which
 keeps its id; `to`'s body (when another) is consumed and no new body is
-made.
+made. With `reverse_pairing` (mitcad#3464, default false) two open
+chains meet at the other corners than the automatic pairing gives (the
+pair of ends whose distances add up to less); each end keeps its own
+face and continuity. Closed chains keep their seam matching.
 
 ### boundary_surface
 
@@ -9232,9 +9280,28 @@ simplified at its scale. A fillet or chamfer whose size on the sheet is
 below 0.7 mm (an arc of a smaller radius, the polyline or short lines a
 triangulation made of it, a chamfer's shorter line, between two other
 edges) is drawn as a sharp corner: it is left out with the tangent edges
-that end at it, and the edges on either side are extended to where they
-meet. A tangent edge that lies within 0.7 mm of other edges all along is
-left out, and so is any edge shorter than its pen is wide. A tangent edge
+that end at it and reach no farther than it does (seen end on), and the
+edges on either side are extended to where they meet. A tangent edge
+that runs on from it along the view stays (mitcad#3344: a frame's
+rounded tubes in an oblique view at 1:20 lost every tangent edge along
+them with the rounded corners at their ends), and when it is kept it
+reaches the corner (mitcad#3454): it started where the arc ended, about
+0.3 mm short of the drawn corner at 1:20. Its end there moves onto the
+corner, and every point of it (all its pieces joined end to end, up to an
+arc among them, which stays as it is) by less the farther along it lies,
+down to nothing at its other end: a straight line stays straight, and one
+running on from such a corner at each end is moved onto both (the ctest
+`cli.drawing_frame_tangent_lines`: a frame of rounded tubes at 1:20 and
+1:5, its trace, SVG and PDF). A tangent
+edge that lies
+within 0.7 mm of other edges all along is left out, and so is any edge
+shorter than its pen is wide. The tangent edges that run on from such a
+sharp corner are drawn once where they lie within 0.7 mm of other tangent
+edges all along (the two of a rounding smaller than that, seen from an
+angle): the longest of them are kept first, and one goes where it lies
+that close to tangent edges kept, a seen one by seen ones only. Other
+tangent edges close to one another all stay (a fillet's two where it runs
+out to a point). A tangent edge
 is left out whole, every piece the projection made of it (the lines and
 arcs fitted to a triangulation) within 0.7 mm of an edge, or not at all, and
 only by a seen sharp edge or outline when it is seen: a hidden line never
@@ -9357,14 +9424,14 @@ definition and its placement, `gear_profile.rs` the teeth, the kernel's
 the solids, `api/gears.rs` the query and the command) makes a gear with
 involute or cycloidal teeth from parameters. The application's Gear panel makes them
 ([app/COMMANDS.md](../../../app/COMMANDS-2.md#notes-on-particular-commands)).
-Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal teeth meshing without interference), `features::gear_profile::worm` (a worm and its wheel meshing without interference), `features::gear_profile::lantern` (a lantern gear and its driver meshing without interference at zero backlash, the flank the pins' radius from their path), `features::gear::tests` (a worm's faces a quarter turn at most, mitcad#2937) and `features::gear_tests`,
+Tests: `features::gear_profile`, `features::gear_profile::cycloid` (cycloidal teeth meshing without interference), `features::gear_profile::worm` (a worm and its wheel meshing without interference), `features::gear_profile::lantern` (a lantern gear and its driver meshing without interference at zero backlash, the flank the pins' radius from their path), `features::gear_profile::hypocycloid` (a hypocycloid disc rolling in its pins without interference at zero backlash, the outline the pins' radius from their path, its pin ring clear of the lobes), `features::gear::tests` (a worm's faces a quarter turn at most, mitcad#2937) and `features::gear_tests`,
 `features::seat_tests` (seated on shafts), `tools/cli/tests/gears.json`
 (spur gears) and a script per kind beside it, each in a small model
 (mitcad#2845): `gears_helical`, `gears_internal`, `gears_rack`,
 `gears_bevel`, `gears_bore` (bores, keyways, hubs, seats on shafts),
 `gears_cycloid`, `gears_cycloid_internal`, `gears_cycloid_helical`,
 `gears_worm` (a worm making its wheel), `gears_crown` and `gears_worm_mesh` (a wheel and the worm meshing
-it, apart for their memory, mitcad#2892), `gears_lantern` (mitcad#2607); `tools/cli/tests/gears_link.json`, `tools/ui-gear-test.sh`, `tools/ui-windows-gear-test.ps1`.
+it, apart for their memory, mitcad#2892), `gears_lantern` and `gears_hypocycloid` (mitcad#2607); `tools/cli/tests/gears_link.json`, `tools/ui-gear-test.sh`, `tools/ui-windows-gear-test.ps1`.
 
 ```json
 {"type": "gear", "kind": "helical", "plane": "xy", "center": [0, 0], "module": 2, "teeth": 20,
@@ -9375,7 +9442,7 @@ it, apart for their memory, mitcad#2892), `gears_lantern` (mitcad#2607); `tools/
 
 | Field | Value |
 |---|---|
-| `kind` | `spur`, `helical`, `herringbone`, `ring` (internal), `rack`, `bevel` (straight), `worm`, `worm_wheel`, `crown`, `lantern` (mitcad#2607) |
+| `kind` | `spur`, `helical`, `herringbone`, `ring` (internal), `rack`, `bevel` (straight), `worm`, `worm_wheel`, `crown`, `lantern`, `hypocycloid_disc` (mitcad#2607) |
 | `plane`, `center` | where the gear's axis meets its plane (the plane's normal), in the plane's coordinates; a rack's start. Not with `mesh_with` |
 | `angle` | turns the gear about its axis (tooth 1 centred on the plane's x axis without it; a rack about its start). Not with `mesh_with` |
 | `module`, `teeth` | the normal module (mm) and the number of teeth (a whole number, at least 5; a rack's at least 1) |
@@ -9383,12 +9450,12 @@ it, apart for their memory, mitcad#2892), `gears_lantern` (mitcad#2607); `tools/
 | `face_width` | along the axis (a bevel gear's along its pitch cone, less than half its cone distance) |
 | `helix_angle`, `left_handed` | helical and herringbone gears (needed), helical rings and racks (optional): up to 45 degrees, right-handed unless `left_handed` |
 | `gap` | a herringbone gear's gap between its halves, a groove a quarter module below the roots |
-| `rim` | a ring gear's rim outside its roots, a crown gear's disc below its roots (needed); a lantern gear's discs' thickness (a pin's diameter without it) |
+| `rim` | a ring gear's rim outside its roots, a crown gear's disc below its roots (needed); a lantern gear's discs' thickness (a pin's diameter without it); a hypocycloid disc pair's pin ring's wall outside its pins (a pin's diameter without it; only with `pair`) |
 | `height`, `length` | a rack's height from its back to its tips (needed), its length (at least, and without it, teeth times the pitch) |
-| `shaft_angle`, `mate_teeth`, `pair` | a bevel gear's shaft angle (90 degrees), its mate's teeth (its own) and whether it makes the mate too; a worm's `pair` makes its wheel of `mate_teeth` (needed); a crown gear's `mate_teeth` are its pinion's (needed), its `pair` makes the pinion; a lantern gear's driver's `mate_teeth` are the lantern gear's pins (needed) |
+| `shaft_angle`, `mate_teeth`, `pair` | a bevel gear's shaft angle (90 degrees), its mate's teeth (its own) and whether it makes the mate too; a worm's `pair` makes its wheel of `mate_teeth` (needed); a crown gear's `mate_teeth` are its pinion's (needed), its `pair` makes the pinion; a lantern gear's driver's `mate_teeth` are the lantern gear's pins (needed); a hypocycloid disc's `pair` makes its pin ring of its own |
 | `backlash` | mm at the pitch circle: a tooth is thinner (a ring's space wider) by half of it, so two gears with the same value mesh with it (at most a quarter of the pitch) |
 | `profile_shift` | x in modules, away from the axis (-1 to 0.8; a ring's teeth outwards) |
-| `bore` | `{"type": "plain", "diameter": d}` or `{"type": "thread", "thread": {"designation": "M8x1.25"}}` (the size's minor diameter, its tap drill; `standard` as a thread's): spur, helical, herringbone, bevel, worm, crown and lantern gears, through the gear and its hub |
+| `bore` | `{"type": "plain", "diameter": d}` or `{"type": "thread", "thread": {"designation": "M8x1.25"}}` (the size's minor diameter, its tap drill; `standard` as a thread's): spur, helical, herringbone, bevel, worm, crown and lantern gears and hypocycloid discs, through the gear and its hub |
 | `keyway` | a DIN 6885-1 (form A) keyway in a plain bore of 6 to 230 mm: the hub's width and depth for the bore's diameter, at the gear's `angle` |
 | `hub` | `diameter` (optional, mitcad#656: without it the bore plus a 2 mm wall all round, or half the root diameter without a bore, at least 4 mm), `length`: on the end face (a bevel gear's back) |
 | `mesh_with` | `{"gear": "F3", "angle": <angle>, "position": <length>}`: in the plane of an earlier gear feature of the same component, at their mesh's centre distance in the direction `angle` from its centre (from its plane's x axis), or `position` along a rack from the middle of its teeth, turned so that the teeth engage |
@@ -9398,7 +9465,9 @@ it, apart for their memory, mitcad#2892), `gears_lantern` (mitcad#2607); `tools/
 | `addendum_rolling_diameter`, `dedendum_rolling_diameter` | a cycloid gear's rolling circles (mm, in the transverse section): the circle whose cycloid makes the addendum flanks and the one that makes the dedendum flanks; 7.5 modules each without them (the pitch radius of 15 teeth). Only with `tooth_form: cycloid` |
 | `lead_angle` | a worm's and a worm wheel's lead angle (needed, 1 to 45 degrees; mitcad#2607). A worm's `module` is its axial module (its wheel's transverse module), its `teeth` its starts (1 to 8), its `face_width` its length along its axis; a wheel's helix angle is the lead angle, its hand (`left_handed`) its worm's |
 | `mate_face_width` | a worm pair's wheel's face width (half the worm's outside diameter without it); a crown gear pair's pinion's (the crown's `face_width` and two modules without it) |
-| `pin_diameter` | a lantern gear's pins' diameter and its driver's (the same; half the circular pitch, pi m / 2, without it; mitcad#2607) |
+| `pin_diameter` | a lantern gear's pins' diameter and its driver's (the same; half the circular pitch, pi m / 2, without it; mitcad#2607); a hypocycloid disc's pins' (as a lantern gear's) |
+| `eccentricity` | a hypocycloid disc's centre from its pin ring's (mm; 0.35 modules without it, less than half the module; mitcad#2607) |
+| `output_holes`, `output_circle`, `output_pin_diameter` | a hypocycloid disc's output holes (mitcad#2607): their number (at least 2; none without it or with 0), the diameter of the circle of their centres and the output pins' diameter (each hole the pin and twice the eccentricity across); without them the circle 0.55 of the way out to a module inside the valleys and the pins leaving a hole 0.7 of the room there |
 | `operation`, `participants` | as an extrusion's |
 | `drive` | written by [Gear Drive](commands.md#gear-drive) on a drive's first gear (mitcad#2608): `def` (the drive's definition), `made` (the features it made), `roles` (each made feature's role, `Sun`, `Planet 2 Joint`, `Housing Bore 1`, …, by which `edit_gear_drive` keeps it, mitcad#2827), `contact_set` (its name or null). It changes nothing of the gear; `gear_drive` and `edit_gear_drive` read it |
 
@@ -9489,6 +9558,41 @@ it, apart for their memory, mitcad#2892), `gears_lantern` (mitcad#2607); `tools/
   touch, pins too thick for the driver's teeth (a tooth narrower than the
   top land at its root), fewer than 5 pins, a lantern gear's backlash,
   pressure angle or tooth form, lantern teeth on another kind than spur.
+- **Hypocycloid discs** (`kind: hypocycloid_disc`, mitcad#2607,
+  `gear_profile/hypocycloid.rs`): the disc of a cycloidal drive. It has
+  `teeth` z lobes (at least 5) and rolls in N = z + 1 round pins of
+  `pin_diameter` d on the pin circle (radius R = m N / 2, the pins a
+  circular pitch pi m apart, as a lantern gear's of N pins), its centre the
+  `eccentricity` e from the ring's. As its centre circles the ring's axis
+  once the disc turns back by 1 / z of a turn, so its rolling circle
+  (radius e z) rolls inside the ring's (e N), and relative to the disc a
+  pin's centre traces the curtate epitrochoid R (cos t, sin t) - e (cos N t,
+  sin N t). The outline is the parallel curve of that path inside it at
+  d / 2 and half the backlash (cubic B-splines within 1e-7 mm: `flank_a(k)`
+  from the valley before lobe k to its tip, `flank_b(k)` from its tip on;
+  lobe 1's tip at the gear's `angle`; caps `start` and `end`), swept
+  `face_width` along the axis; its tips lie at R + e - d / 2, its valleys
+  at R - e - d / 2. Every pin touches the disc at once without backlash.
+  `output_holes` (faces `hole(k)`, hole 1 on lobe 1's direction) take
+  output pins on a part turning about the ring's axis; each hole is the
+  output pin and 2 e across, so that the pin rolls round its inside as the
+  disc runs. A bore and a hub (on the end face) stay inside the holes, or
+  a module inside the valleys without them. Its `pair` makes a pin ring of
+  its own (a second solid, as wide as the disc): its centre e from the
+  disc's, back along the valley before lobe 1, which then faces pin 1; the
+  pins' inner halves (`pin(k)`) stand out of its inside (`seat(k)`), which
+  is the pin circle, or clear of the lobes by a quarter module where they
+  reach past it, and its outside (`ring`, caps `ring_start`, `ring_end`)
+  lies `rim` (a pin's diameter without it) outside the pins. Refused in
+  words: an eccentricity of 0 or of half the module or more (the lobes
+  would come to points), pins that touch, pins rounder than the path's
+  tightest convex bend (the outline would cut into itself; the message
+  gives the thickest pins), a pin ring whose pins the lobes pass by more
+  than half a pin's radius, output holes that reach the lobes (a module
+  inside the valleys), the centre or each other, a bore reaching the
+  holes, a hub covering them, a tooth form, pressure angle, profile shift
+  or helix angle, a rim without `pair`, eccentricity or output holes on
+  another kind.
 - **Cycloidal teeth** (`tooth_form: cycloid`, mitcad#2607,
   `gear_profile/cycloid.rs`): the flanks are what a point of a rolling
   circle traces rolling on the pitch circle. An external gear's addendum
@@ -9575,6 +9679,20 @@ it, apart for their memory, mitcad#2892), `gears_lantern` (mitcad#2607); `tools/
   driver not between the discs along the axes warns (`the driver does not
   lie between the lantern gear's discs along their axes: its teeth run
   into a disc`). Gear Pair makes lantern pairs (`tooth_form: lantern`). A
+  hypocycloid disc meshes only with a lantern gear of its module, its
+  lobes and one more as pins and its pin diameter, its pins at least as
+  long between the discs as the disc is wide (mitcad#2607), and not when
+  the disc makes its own pin ring: a disc meshing a lantern gear lies the
+  eccentricity from the lantern's centre in the direction
+  `mesh_with.angle`, a lantern gear meshing a disc the eccentricity from
+  the disc's centre in that direction, in the mate's plane; each turned so
+  that the lobes lie between the pins (the disc turned back by the
+  direction's angle from pin 1 over z, a valley facing pin 1 when its
+  centre lies towards it). Their `centre_distance` is the eccentricity,
+  their `ratio` the disc's lobes (the drive's reduction: the input's turns
+  to one of the disc in fixed pins). They are placed by their mesh alone,
+  `link_gears` does not link them (the disc's centre circles the ring's
+  axis), and Gear Pair does not make them. A
   gear's result keeps its frame as
   the mount `gear` (x, y and the axis as columns).
 - **Joints and links:** gears made as components (`new_component`) turn
@@ -9583,12 +9701,12 @@ it, apart for their memory, mitcad#2892), `gears_lantern` (mitcad#2607); `tools/
 
 | Query | Fields | Result |
 |---|---|---|
-| `gear_values` | `uid` (a gear feature) or `def` (a definition as `add_feature` takes it, without `type`) | `kind`, `module`, `teeth`, `transverse_module`, `pressure_angle`, `circular_pitch`; `bore_diameter` (given, or a seated gear's from its shaft at the timeline marker, with `shaft_diameter` and the `seat` as `seat_frame` gives it); `hub_diameter` (given or worked out) and `computed` (`["hub_diameter"]` when worked out); `pitch_diameter`, `base_diameter`, `outside_diameter`, `root_diameter`, `tooth_thickness` (at the pitch circle), `undercut`, `form_diameter` (where the involute starts), `helix_angle`, `lead` (external gears); a ring's `inside_diameter`, `space_width`; a rack's `pitch_line_length`, `length`; a bevel gear's `pitch_angle`, `cone_distance`, `virtual_teeth`, `mate_teeth`, `mate_pitch_angle`, `shaft_angle`; cycloidal teeth's `tooth_form`, `addendum_rolling_diameter` and `dedendum_rolling_diameter` (listed in `computed` when worked out), without `pressure_angle`, `base_diameter`, `undercut` and `form_diameter`; a worm's `module` (axial), `normal_module`, `axial_pitch` (also `circular_pitch`), `starts`, `lead`, `lead_angle`, `diameter_factor`, `thread_thickness` (axial, at the pitch circle), with its pair `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_face_width` (in `computed` when worked out), `centre_distance` and `ratio`; a worm wheel's `module` (transverse), `normal_module`, `lead_angle` and `helix_angle` (both the lead angle); a crown gear's `pitch_diameter`, `tooth_thickness`, `inside_diameter` and `outside_diameter` (the teeth's ends), `max_face_width` (the longest its pinion allows), `height` (its back to its tips), `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_axis_height` (the pinion's axis above its back), `ratio`, with its pair `mate_face_width` (in `computed` when worked out), without `transverse_module`; a lantern gear's `pins`, `pitch_diameter` (the pins' circle), `pin_diameter`, `inside_diameter` (inside the pins), `outside_diameter` (the discs'), `rim` (the discs' thickness), `length` (its pins and discs along the axis), `pin_diameter` and `rim` in `computed` when worked out, without `transverse_module` and `pressure_angle`; a lantern gear's driver's `tooth_form`, `pitch_diameter`, `outside_diameter`, `root_diameter`, `tooth_thickness` (at the pitch circle), `mate_teeth` (the pins), `mate_pitch_diameter`, `pin_diameter` (in `computed` when worked out), `contact_ratio` (in pitches), without `transverse_module` and `pressure_angle` (mitcad#2607); `section_area` (the transverse section's, without bore and hub); with `mesh_with` `centre_distance` (a crown gear's mesh: `pitch_plane_distance`, the pinion's axis from the crown's pitch plane), `mate`, `ratio`, `pitch_radii`; `error` when the values make no gear |
+| `gear_values` | `uid` (a gear feature) or `def` (a definition as `add_feature` takes it, without `type`) | `kind`, `module`, `teeth`, `transverse_module`, `pressure_angle`, `circular_pitch`; `bore_diameter` (given, or a seated gear's from its shaft at the timeline marker, with `shaft_diameter` and the `seat` as `seat_frame` gives it); `hub_diameter` (given or worked out) and `computed` (`["hub_diameter"]` when worked out); `pitch_diameter`, `base_diameter`, `outside_diameter`, `root_diameter`, `tooth_thickness` (at the pitch circle), `undercut`, `form_diameter` (where the involute starts), `helix_angle`, `lead` (external gears); a ring's `inside_diameter`, `space_width`; a rack's `pitch_line_length`, `length`; a bevel gear's `pitch_angle`, `cone_distance`, `virtual_teeth`, `mate_teeth`, `mate_pitch_angle`, `shaft_angle`; cycloidal teeth's `tooth_form`, `addendum_rolling_diameter` and `dedendum_rolling_diameter` (listed in `computed` when worked out), without `pressure_angle`, `base_diameter`, `undercut` and `form_diameter`; a worm's `module` (axial), `normal_module`, `axial_pitch` (also `circular_pitch`), `starts`, `lead`, `lead_angle`, `diameter_factor`, `thread_thickness` (axial, at the pitch circle), with its pair `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_face_width` (in `computed` when worked out), `centre_distance` and `ratio`; a worm wheel's `module` (transverse), `normal_module`, `lead_angle` and `helix_angle` (both the lead angle); a crown gear's `pitch_diameter`, `tooth_thickness`, `inside_diameter` and `outside_diameter` (the teeth's ends), `max_face_width` (the longest its pinion allows), `height` (its back to its tips), `mate_teeth`, `mate_pitch_diameter`, `mate_outside_diameter`, `mate_axis_height` (the pinion's axis above its back), `ratio`, with its pair `mate_face_width` (in `computed` when worked out), without `transverse_module`; a lantern gear's `pins`, `pitch_diameter` (the pins' circle), `pin_diameter`, `inside_diameter` (inside the pins), `outside_diameter` (the discs'), `rim` (the discs' thickness), `length` (its pins and discs along the axis), `pin_diameter` and `rim` in `computed` when worked out, without `transverse_module` and `pressure_angle`; a lantern gear's driver's `tooth_form`, `pitch_diameter`, `outside_diameter`, `root_diameter`, `tooth_thickness` (at the pitch circle), `mate_teeth` (the pins), `mate_pitch_diameter`, `pin_diameter` (in `computed` when worked out), `contact_ratio` (in pitches), without `transverse_module` and `pressure_angle` (mitcad#2607); a hypocycloid disc's `lobes` (also `teeth`), `pins`, `pin_circle_diameter`, `pin_diameter`, `eccentricity`, `outside_diameter` (its tips'), `root_diameter` (its valleys'), `ratio` (its lobes), with output holes `output_holes`, `output_circle_diameter`, `output_pin_diameter` and `output_hole_diameter`, with its pair `centre_distance` (the eccentricity), `rim` (the ring's wall), `mate_outside_diameter` and `mate_inside_diameter` (the pin ring's), `pin_diameter`, `eccentricity`, `output_circle_diameter`, `output_pin_diameter` and `rim` in `computed` when worked out, without `transverse_module` and `pressure_angle` (mitcad#2607); `section_area` (the transverse section's, without bore and hub); with `mesh_with` `centre_distance` (a crown gear's mesh: `pitch_plane_distance`, the pinion's axis from the crown's pitch plane), `mate`, `ratio`, `pitch_radii`; `error` when the values make no gear |
 | `gear_link` | `gear` | `command`: the `add_motion_link` `link_gears` would run, or `reason` why it cannot |
 
 | Command | Fields | Result |
 |---|---|---|
-| `link_gears` | `gear` (a gear with `mesh_with`), `name` (optional) | as `add_motion_link`: a motion link between the joints the two gears' components' occurrences turn on (a rack's slides on), the mate's joint driving: `gear` (`internal` with a ring) by their pitch radii, or `rack_pinion` by the pinion's; `reverse` when a joint's axis runs against its gear's. Refused when a gear has no such joint, a joint's axis is not along its gear's, or the two are linked already |
+| `link_gears` | `gear` (a gear with `mesh_with`), `name` (optional) | as `add_motion_link`: a motion link between the joints the two gears' components' occurrences turn on (a rack's slides on), the mate's joint driving: `gear` (`internal` with a ring) by their pitch radii, or `rack_pinion` by the pinion's; `reverse` when a joint's axis runs against its gear's. Refused when a gear has no such joint, a joint's axis is not along its gear's, or the two are linked already, and for a hypocycloid disc and its pin ring (mitcad#2607: the disc's centre circles the ring's axis, which no joint's turn follows) |
 
 The `.f3d` and `.solidcraft` imports can map their files' gears onto the
 definition later; it is kept in the design file as it is.

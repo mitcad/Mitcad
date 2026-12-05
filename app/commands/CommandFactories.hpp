@@ -239,4 +239,13 @@ CommandDef caseworkCommand(const CommandContext& context);
 // group, Curves submenu, a 3D curve between the ends of two sketch curves.
 CommandDef blendCurveCommand(const CommandContext& context);
 
+// SweepCommands.cpp (mitcad#3222): 3D Equation Curve in the Solid tab's
+// Create group, Curves submenu, a 3D curve of formulas x(t), y(t), z(t).
+CommandDef equationCurve3dCommand(const CommandContext& context);
+
+// RouterEdgeCommand.cpp (mitcad#2604, step 6): Router Edge in the Solid
+// tab's Modify group beside Fillet and Chamfer, a router bit's profile
+// along edges of a face or a groove along a path on it.
+CommandDef routerEdgeCommand(const CommandContext& context);
+
 } // namespace mitcad::cmd

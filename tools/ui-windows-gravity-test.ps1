@@ -90,7 +90,7 @@ foreach ($chrome in @('docked', 'floating')) {
   Ui-ExpectLog 'Gravity marker: none' "the marker went with the panel ($chrome)"
   Ui-ExpectLog 'Undo: Edit Flex1' "one undo step takes them back ($chrome)"
   Ui-ExpectLog 'Hang length 200.000 mm' "the length changed in the panel ($chrome)"
-  Ui-ExpectLog 'Hang ends pinned free' "End pinned cleared let its end go ($chrome)"
+  Ui-ExpectLog 'Hang ends pinned free' "End Pinned cleared let its end go ($chrome)"
   Ui-ExpectLog 'Hang cancelled: F4 put back' "Esc put it back ($chrome)"
   Ui-ExpectLog 'Let It Hang: 1 direction change(s) taken back' "Esc took the direction back ($chrome)"
   Ui-ExpectLog 'Gravity cleared' "Clear Gravity in the panel cleared the direction ($chrome)"

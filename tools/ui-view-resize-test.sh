@@ -41,6 +41,14 @@
 # tab switch alone does not resize the view). The UI tests start new
 # designs with their origin hidden (MITCAD_NEW_DESIGN_VIEW=0): the test
 # shows each design's origin by its light bulb.
+# Each start ends with the sequence of GitHub mitcad/Mitcad#1124's report
+# (mitcad#3343), twice: Recompute All, Preferences opened and dismissed, the
+# view repainted by pans (pans alone before, the control), then the view's
+# edges drawn and a pick of the XY plane. With GLX the painted frame must
+# not change while the view's own EGL context is current (no "3D view: the
+# frame painted into the window changed ..." warning): Qt then deleted its
+# texture as its own context was made current again after the frame, where
+# the reported session ended in the graphics driver.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-resize-test.sh
@@ -309,6 +317,61 @@ two_tabs() {
   switch_tab "$1" "the first design again, the window as it was"
 }
 
+# preferences_dismissed run: within four seconds no Preferences window is
+# shown any more.
+preferences_dismissed() {
+  for _ in $(seq 1 20); do
+    xdotool search --onlyvisible --name '^Preferences$' > /dev/null 2>&1 || {
+      echo "ok   $1: Preferences closed"
+      return 0
+    }
+    sleep 0.2
+  done
+  ui_fail "$1: Preferences is still shown after Escape"
+}
+
+# preferences_repaints run: the sequence of GitHub mitcad/Mitcad#1124's
+# report (mitcad#3343): Recompute All (the model's recompute), Preferences
+# opened and dismissed, the view repainted by a pan there and back (also
+# the plain repaints without a dialog, the control), twice. With GLX each
+# frame switches to the view's own EGL context and back to Qt's; a session
+# ended in the driver as Qt's context was made current again after the
+# frame, where Qt deleted the texture of the painted frame that had changed
+# meanwhile. The view must not log that the painted frame changed while
+# its own context was current, must still draw to its edges and pick the
+# XY plane where it shows it.
+preferences_repaints() {
+  local i
+  for i in 1 2; do
+    ui_mark
+    ui_step "$1: pan (control, $i)" ui_view_drag 2 50 50 45 55
+    ui_step "$1: pan back (control, $i)" ui_view_drag 2 45 55 50 50
+    expect_since "$1 control $i" "the view rested after the pans" "^Datum origin at "
+    ui_mark
+    ui_step "$1: Recompute All ($i)" ui_command "Recompute All"
+    ui_expect_new "Command search chose manage.recompute_all" "$1: Recompute All chosen ($i)"
+    ui_expect_new "Recompute All: " "$1: the design recomputed ($i)"
+    ui_focus_main
+    ui_mark
+    ui_step "$1: Preferences ($i)" ui_command "Preferences: General"
+    ui_expect_new "Preferences opened: " "$1: Preferences opened ($i)"
+    ui_focus_dialog '^Preferences$'
+    ui_step "$1: close Preferences (Esc, $i)" ui_key Escape
+    preferences_dismissed "$1 ($i)"
+    ui_focus_main
+    ui_mark
+    ui_step "$1: pan after Preferences ($i)" ui_view_drag 2 50 50 45 55
+    ui_step "$1: pan back after Preferences ($i)" ui_view_drag 2 45 55 50 50
+    expect_since "$1 after Preferences $i" "the view rested after the pans" "^Datum origin at "
+    ui_crashed && ui_fail "$1: MitCad ended after Preferences and the repaints ($i)"
+    expect_edges_drawn "$1" "after Preferences and the repaints ($i)"
+    pick_xy "$1" "after Preferences and the repaints ($i)"
+  done
+  grep -q "^3D view: the frame painted into the window changed while the view's own EGL context was current" \
+    "$UI_LOG" && ui_fail "$1: the painted frame changed while Qt's context was not current"
+  echo "ok   $1: recompute, Preferences and repaints without a frame changed in the view's own context"
+}
+
 # run name: one start, the window resized and checked.
 run() {
   local width height screen_width screen_height larger_width larger_height
@@ -340,6 +403,7 @@ run() {
   resize_to "$1" "its first size again" "$width" "$height"
   pick_xy "$1" "its first size again"
   two_tabs "$1" "$larger_width" "$larger_height"
+  preferences_repaints "$1"
   grep -q '^3D view: no graphics: ' "$UI_LOG" && ui_fail "$1: the view logged a graphics failure"
   ui_stop_app
 }
@@ -360,6 +424,7 @@ floating_tabs() {
   two_tabs "$1 floating" \
     $((WIDTH + 300 * UI_SCALE > screen_width - 40 * UI_SCALE ? screen_width - 40 * UI_SCALE : WIDTH + 300 * UI_SCALE)) \
     $((HEIGHT + 150 * UI_SCALE > screen_height - 40 * UI_SCALE ? screen_height - 40 * UI_SCALE : HEIGHT + 150 * UI_SCALE))
+  preferences_repaints "$1 floating"
   grep -q '^3D view: no graphics: ' "$UI_LOG" && ui_fail "$1 floating: the view logged a graphics failure"
   ui_stop_app
 }

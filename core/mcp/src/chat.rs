@@ -25,12 +25,16 @@
 //! | `status` | `subtype`, `text` | another message of the agent (a retry, a compaction) |
 //! | `output` | `text` | a line that is no message of the protocol (logged, not shown) |
 //! | `bridge` | `bridge`, `bridge_error` | MitCad's tools connected or failed after `init` (Codex) |
-//! | `models` | `models` (`id`, `name`, `default`) | the models the agent offers (Codex) |
+//! | `models` | `models` (`id`, `name`, `default`; Codex's `efforts`, `default_effort`) | the models the agent offers (Codex) |
+//! | `efforts` | `efforts` (`id`, `name`), `current` | the effort levels a custom ACP agent offers and the one it reports (mitcad#3311) |
 //! | `write` | `line` | a line for the agent's stdin (Codex's answers and requests; not shown) |
 //! | `end` | `text` | the conversation cannot go on: the process is ended (Codex; not shown) |
 //!
 //! Codex's `init` adds `resume_failed`: the thread to resume was gone and a
-//! new one started.
+//! new one started, and `effort` when the thread reports its reasoning
+//! effort. A `turn_end` of Codex or a custom ACP agent adds
+//! `effort_refused: true` when the agent refused the effort level the
+//! message carried (mitcad#3311, [`effort`]).
 //!
 //! The API agents (phase 2, [`api`]: the Anthropic API, Ollama, LM Studio,
 //! a custom OpenAI-compatible endpoint) run their tool loop in MitCad: their
@@ -39,11 +43,14 @@
 //! request to the model's service), `http_abort` (`id`) and `transcript`
 //! (`session`, `content`: the conversation to keep for resuming); its
 //! `init` adds `resume_failed` too, and a `turn_end` whose model cannot call
-//! tools has the subtype `no_tools`.
+//! tools has the subtype `no_tools`. Its `turn_end` adds `unsent`: the
+//! message was refused before any answer and is not in the conversation
+//! (the panel gives a message with attached pictures back, mitcad#3312).
 //!
 //! A custom command that speaks the Agent Client Protocol (mitcad#1198,
 //! [`acp`]) is driven as Codex is (`start`, `message`, `interrupt`; `write`,
-//! `end`, `models`); its `init` adds `resume_failed`, and its turns end with
+//! `end`, `models`); its `init` adds `resume_failed` and `images` (whether
+//! it takes pictures, mitcad#3312), and its turns end with
 //! the protocol's stop reasons as subtypes (`end_turn`, `cancelled`,
 //! `max_tokens`, `max_turn_requests`, `refusal`).
 //!
@@ -56,6 +63,12 @@
 //! (their `init` then says `handoff: true`); Claude Code's message takes it
 //! as `handoff` (`claude_message`), given by the application when it
 //! retries the message on a new session.
+//!
+//! A conversation restored from the design file (mitcad#3289) goes to the
+//! agent's new session with the next message the user sends: every
+//! agent's `message` (`claude_message`, and Codex's, the custom command's
+//! and the API agents' `message`) takes it as `handoff`, the first text
+//! before the message.
 
 mod account;
 mod acp;
@@ -64,10 +77,13 @@ mod claude;
 mod codex;
 mod groups;
 mod history;
+mod pictures;
 mod policy;
 mod undo;
 // mitcad#3206: the history of a design moved or copied outside MitCad.
 mod history_match;
+// mitcad#3311: the reasoning effort chosen beside the model.
+mod effort;
 
 #[cfg(test)]
 mod acp_tests;
@@ -79,6 +95,9 @@ mod codex_tests;
 mod history_match_tests;
 #[cfg(test)]
 mod tests;
+// mitcad#3289: the conversation saved with a design.
+#[cfg(test)]
+mod history_snapshot_tests;
 
 pub use acp::{ACP_PROTOCOL_VERSION, AcpStream};
 pub use api::ApiStream;
@@ -156,30 +175,21 @@ pub(crate) fn valid_model(model: &str) -> bool {
 }
 
 /// The pictures of a message request (`images`: `media_type`, `data`):
-/// PNG or JPEG, base64.
-pub(crate) fn pictures(request: &Value) -> Result<Vec<(&str, &str)>, String> {
-    let mut found = Vec::new();
-    for image in request
+/// PNG or JPEG, base64, each with its real media type (read from its data)
+/// and within the limits of a message's pictures (mitcad#3312,
+/// [`pictures`](mod@pictures)).
+pub(crate) fn pictures(request: &Value) -> Result<Vec<(&'static str, &str)>, String> {
+    let images = request
         .get("images")
         .and_then(Value::as_array)
         .map(Vec::as_slice)
-        .unwrap_or_default()
-    {
-        let media = text_field(image, "media_type");
-        let data = text_field(image, "data");
-        if !matches!(media, "image/png" | "image/jpeg") {
-            return Err("a picture must be PNG or JPEG".to_owned());
-        }
-        if data.is_empty()
-            || !data
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
-        {
-            return Err("a picture must be base64 data".to_owned());
-        }
-        found.push((media, data));
-    }
-    Ok(found)
+        .unwrap_or_default();
+    let checked = pictures::check(images).map_err(|problem| problem.message())?;
+    Ok(checked
+        .iter()
+        .zip(images)
+        .map(|(picture, image)| (picture.media_type, text_field(image, "data")))
+        .collect())
 }
 
 /// The chat's live instructions and modeling-guide index, from the same
@@ -196,7 +206,7 @@ pub(crate) fn guidance() -> String {
 /// One operation of the chat's logic: `{"op": ..., ...}` in, its answer out.
 ///
 /// - `claude_arguments`: `session`, `resume`, `bridge`, `instance`, `chat`,
-///   `guidance_file`, `model` (optional) → `arguments` (the command line after
+///   `guidance_file`, `model`, `effort` (optional) → `arguments` (the command line after
 ///   the program), `guidance` (the text to write to `guidance_file`)
 /// - `claude_message`: `text`, `context` (optional), `images` (`media_type`,
 ///   `data`) → `line` (one stdin line with its newline)
@@ -233,7 +243,8 @@ pub(crate) fn guidance() -> String {
 ///   `arguments` (its words): the custom agent's command line (mitcad#1198)
 /// - `acp_handshake` → `line`: the setup check's `initialize` request
 /// - `acp_handshake_answer`: `output` (what the command wrote) → `state`
-///   (`waiting`, `ok`, `failed`), `agent` (its name and version), `reason`
+///   (`waiting`, `ok`, `failed`), `agent` (its name and version), `images`
+///   (whether it takes pictures, mitcad#3312), `reason`
 /// - `tool_groups`: `entries` (the panel's: `role`; a call's `name`,
 ///   `summary`, `state` or `error`), `index` (optional) → `groups` (`first`,
 ///   `last`, `count`, `failed`, `running`, `state`, `latest`, `head`) and
@@ -247,6 +258,30 @@ pub(crate) fn guidance() -> String {
 /// - `history_match`: `candidates` (`key`, `state`, `time`) → `action`
 ///   (`move`, `copy`, `ask`, `none`), `key`, `keys`: which stored history a
 ///   design without one at its path continues (mitcad#3206)
+/// - `history_snapshot`: `content` (a history file), `saved` (the time) →
+///   the design file's `conversation`: every entry of the current
+///   conversation, no session (Save Conversation to Model, mitcad#3289)
+/// - `history_snapshot_state`: `content`, `snapshot` → `state` (`none`,
+///   `same`, `differs`, `invalid` with `error`), `count`: how the saved
+///   conversation stands to the history kept here
+/// - `history_restore`: `snapshot`, `notice` (an entry) → `content` (the
+///   history lines that restore it, ended by the notice as `restored`),
+///   `entries`
+/// - `design_conversation` (the conversation saved in a design file's
+///   text) is answered by the bridge (`core/ffi/src/chat.rs`), which reads
+///   design files with the model; this crate does not depend on it
+/// - `history_handoff` takes `restored`: the preface of a conversation
+///   restored from the design file (mitcad#3289)
+/// - `pictures_check`: `images` (`media_type` optional, `data`) → `ok`,
+///   `pictures` (`media_type` read from the data, `width`, `height`,
+///   `bytes`), `bytes`, `limits`; or `ok: false` with `problem`
+///   (`not_picture`, `unreadable`, `too_large`, `too_wide`, `too_many`,
+///   `total_too_large`), `index`, `limit` and the values passed: a message's
+///   pictures against its limits (mitcad#3312)
+/// - `claude_efforts` → `efforts` (`id`, `name`), `typed`: Claude Code's
+///   levels for its `--effort` (another one can be typed; mitcad#3311)
+/// - `effort_refused`: `text` (an agent's error after a message that
+///   carried an effort level) → `refused`: whether it is about the level
 pub fn request(request: &Value) -> Result<Value, String> {
     let op = request
         .get("op")
@@ -294,6 +329,10 @@ pub fn request(request: &Value) -> Result<Value, String> {
                 .get("budget")
                 .and_then(Value::as_u64)
                 .map_or(history::HANDOFF_CHARS, |budget| budget as usize),
+            request
+                .get("restored")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
         )),
         "tool_groups" => Ok(groups::groups(request)),
         "api_presets" => Ok(api::presets()),
@@ -310,6 +349,21 @@ pub fn request(request: &Value) -> Result<Value, String> {
         "units_context" => Ok(json!({"context": units_context(text_field(request, "length"))})),
         "history_preview" => Ok(history::preview(text_field(request, "content"))),
         "history_match" => Ok(history_match::decide(request)),
+        // The conversation saved with a design (mitcad#3289).
+        "history_snapshot" => {
+            history::snapshot(text_field(request, "content"), text_field(request, "saved"))
+        }
+        "history_snapshot_state" => Ok(history::snapshot_state(
+            text_field(request, "content"),
+            request.get("snapshot").unwrap_or(&Value::Null),
+        )),
+        "history_restore" => history::restore(
+            request.get("snapshot").unwrap_or(&Value::Null),
+            request.get("notice").unwrap_or(&Value::Null),
+        ),
+        "pictures_check" => Ok(pictures::check_request(request)),
+        "claude_efforts" => Ok(effort::claude_levels()),
+        "effort_refused" => Ok(effort::refused(request)),
         other => Err(format!("unknown chat op “{}”", crate::echoed(other))),
     }
 }

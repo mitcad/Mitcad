@@ -156,10 +156,10 @@ void stepTests() {
         QStringList({QStringLiteral("a"), QStringLiteral("b")}));
   CHECK(jointHolderInputs(QStringLiteral("assemble.rigid_group")) == QStringList({QStringLiteral("occurrences")}));
   CHECK(jointHolderInputs(QStringLiteral("assemble.constraint")) ==
-        QStringList({QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("b2")}));
+        QStringList({QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("b2"), QStringLiteral("a2")}));
   // Constraint (mitcad#2293): its references, as Constraint Set's rows'.
   CHECK(jointHolderInputs(QStringLiteral("assemble.constraint_one")) ==
-        QStringList({QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("b2")}));
+        QStringList({QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("b2"), QStringLiteral("a2")}));
   CHECK(jointHolderInputs(QStringLiteral("assemble.drive_joint")).isEmpty());
   CHECK(jointHolderInputs(QStringLiteral("solid.extrude")).isEmpty());
 }

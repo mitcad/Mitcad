@@ -52,11 +52,17 @@ public:
     // adapter replaces a session it cannot resume (Codex, a custom
     // command) puts it before the replacement's first message, only then.
     QString handoff;
+    // The effort level (mitcad#3311), for an agent that takes it at its
+    // start (effortAtStart: Claude Code's --effort); empty: Default.
+    QString effort;
   };
 
   struct Picture {
-    QString mediaType; // image/png
+    QString mediaType; // image/png or image/jpeg, as read from the data (mitcad#3312)
     QByteArray base64;
+    // A picture the user attached in the panel (mitcad#3312): its name as
+    // shown (a file's name); empty for the View's picture and a caller's.
+    QString name;
   };
 
   struct Message {
@@ -65,13 +71,28 @@ public:
     QList<Picture> pictures;
     // The earlier conversation, before the text (mitcad#2927): set by the
     // panel when it retries the message on a new session because Claude
-    // Code could not resume the old one; other agents get it with Start.
+    // Code could not resume the old one (other agents get that with
+    // Start), and for every agent with the first message after a
+    // conversation was restored from the design file (mitcad#3289).
     QString handoff;
+    // The effort level for an agent that takes it with each message
+    // (mitcad#3311: Codex's turn, a custom command's thought_level option);
+    // empty: Default. restoreEffort: at Default, an earlier override may
+    // still hold in the agent's session, so its own level is set back.
+    QString effort;
+    bool restoreEffort = false;
   };
 
   // A model the panel offers for Start::model (any other name can be
   // typed): its name for the agent and for people.
   struct Model {
+    QString id;
+    QString name;
+  };
+
+  // An effort level the panel offers (mitcad#3311): its name for the agent
+  // and for people.
+  struct Effort {
     QString id;
     QString name;
   };
@@ -85,6 +106,20 @@ public:
   virtual QString accountName() const = 0;
   // The models it offers; Codex's come from its app server once it ran.
   virtual QList<Model> models() const = 0;
+  // The effort levels it offers for a model (mitcad#3311; empty: its
+  // default model): Claude Code's fixed ones, Codex's from model/list, a
+  // custom command's from its thought_level option once it ran. None: the
+  // panel offers no Effort (the API agents).
+  virtual QList<Effort> efforts(const QString& model) const {
+    Q_UNUSED(model);
+    return {};
+  }
+  // Whether a typed level is taken besides those (Claude Code's).
+  virtual bool typedEffort() const { return false; }
+  // Whether the level goes with its start (Start::effort; a change starts
+  // it again on the same conversation, as a model does) rather than with
+  // each message (Message::effort).
+  virtual bool effortAtStart() const { return false; }
   // Where it was found when several of one kind are (mitcad#1289: a second
   // Claude Code's folder, "~/.local/bin"); empty for the first or only one.
   virtual QString place() const { return QString(); }
@@ -129,10 +164,14 @@ public:
   // The one notice before the first message: what leaves the computer and
   // where to.
   virtual QString privacyNotice() const {
-    return tr("What you write here, the selection, the open comments and pictures of the view go to %1's service, "
-              "whose terms apply. The agent changes this design through MitCad's tools.")
+    return tr("What you write here, the selection, the open comments, pictures of the view and the pictures you attach "
+              "go to %1's service, whose terms apply. The agent changes this design through MitCad's tools.")
         .arg(name());
   }
+  // Whether a message's pictures reach it (mitcad#3312): false only when it
+  // is known to take none (a custom command that said so); the panel then
+  // warns before a message with attached pictures goes.
+  virtual bool takesPictures() const { return true; }
   // How to fix an account failure (the panel's help); empty: the panel's
   // own text for the agent.
   virtual QString accountHelp() const { return QString(); }

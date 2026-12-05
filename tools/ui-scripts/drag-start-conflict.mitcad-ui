@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# A drag that cannot start where the components are shown (mitcad#3345,
+# GitHub mitcad/Mitcad#1126) on drag-start-conflict.json: Base:1
+# (grounded), Stem:1 on it by a limited slider (Joint1, F4) and Cap:1,
+# whose three plane alignments to the stem cannot all hold, so the slider
+# does not hold where the design shows them.
+# The front view:
+#   1. The cap's point pressed and moved a little (the view picks the
+#      stem there, which overlaps the cap in this pose; either drags): the
+#      preview is refused in the status bar, naming Joint1, and both stay
+#      where they are shown.
+#   2. The release: refused too (an error naming Joint1), no undo step,
+#      the stem and the cap where they were, the slider as it was.
+# Run by tools/ui-drag-start-conflict-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+window-resize 1400 990
+wait-idle
+command view.front
+wait-idle
+command view.fit
+wait-idle
+expect-model-text '{"query": "joints"}' joints.0.solved '^false$'
+# Where the view shows the cap before the drag: its volume (113.1 mm3,
+# a cylinder of diameter 6 and height 4) and its bounds in the design.
+capture-shown-body cap F3.b0 O3
+expect-near ${cap_volume} 113.097335529 0 0.0001
+capture-shown-body stem F2.b0 O2
+
+# 1. Pressed and moved a little: refused, both where they are shown.
+capture-undo-depth start
+mark
+pointer-logged move '^Body F3[.]b0 in O3 at ' none 0 0
+pointer-logged press '^Body F3[.]b0 in O3 at ' left
+pointer-logged move '^Body F3[.]b0 in O3 at ' left 0 20
+wait-log '^Drag of (Stem|Cap):1 started' 10
+pointer-logged move '^Body F3[.]b0 in O3 at ' left 0 30
+wait-log '^Drag refused: (Stem|Cap):1 cannot be dragged: .*Joint1' 30
+expect-shown-body F3.b0 O3 ${cap_volume} ${cap_min_x} ${cap_min_y} ${cap_min_z} ${cap_max_x} ${cap_max_y} ${cap_max_z}
+expect-shown-body F2.b0 O2 ${stem_volume} ${stem_min_x} ${stem_min_y} ${stem_min_z} ${stem_max_x} ${stem_max_y} ${stem_max_z}
+
+# 2. The release: refused, nothing changed.
+mark
+pointer-logged release '^Body F3[.]b0 in O3 at ' left 0 30
+wait-log '^Status error: .*(Stem|Cap):1 cannot be dragged: .*Joint1' 30
+wait-idle 30
+expect-no-log '^Dragged (Stem|Cap):1'
+expect-undo-depth ${start} 0
+expect-model-text '{"query": "joints"}' joints.0.solved '^false$'
+expect-shown-body F3.b0 O3 ${cap_volume} ${cap_min_x} ${cap_min_y} ${cap_min_z} ${cap_max_x} ${cap_max_y} ${cap_max_z}
+expect-shown-body F2.b0 O2 ${stem_volume} ${stem_min_x} ${stem_min_y} ${stem_min_z} ${stem_max_x} ${stem_max_y} ${stem_max_z}

@@ -265,7 +265,8 @@ pub(crate) fn writes(
         | D::SpatialSketch(_)
         | D::CoordinateSystem(_)
         | D::BlendCurve(_)
-        | D::ReferenceEdges(_) => Writes::Nothing,
+        | D::ReferenceEdges(_)
+        | D::EquationCurve(_) => Writes::Nothing,
         _ if entry.def.active_cut_scope().is_some() => Writes::All,
         D::Extrude(e) => by_operation(e.operation, &e.participants),
         D::Revolve(r) => by_operation(r.operation, &r.participants),

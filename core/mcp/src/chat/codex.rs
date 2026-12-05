@@ -42,12 +42,25 @@
 //! a new one (`resume_failed`); the earlier conversation the application
 //! gave with `start` (`handoff`, mitcad#2927) then goes as the first input
 //! of its first turn, before the waiting message, once.
+//!
+//! The reasoning effort chosen in the panel (mitcad#3311) goes with each
+//! message's `turn/start` as `effort`, a level `model/list` names in the
+//! model's `supportedReasoningEfforts`, unchanged. A turn's `effort` holds
+//! for the thread's later turns, so Default after an override sends the
+//! thread's own level explicitly: the one a new thread reported
+//! (`reasoningEffort`, from the user's configuration), else the model's
+//! `defaultReasoningEffort`. A failed turn that carried a level and whose
+//! error is about it ends with `effort_refused`.
 
 use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
 
+use super::effort::{refusal, valid_effort};
 use super::{MAX_RESULT_CHARS, MAX_TEXT_CHARS, cut, pictures, text_field, valid_model};
+
+/// The most effort levels kept of one model.
+const MAX_EFFORTS: usize = 16;
 
 /// The oldest Codex the chat starts: the app server's thread and turn
 /// requests (`thread/start` with its `config` overrides, `thread/resume`,
@@ -99,7 +112,20 @@ pub struct CodexStream {
     handoff: String,
     thread: Option<String>,
     // Messages given before the thread was there, as turn/start params.
-    waiting: Vec<Value>,
+    waiting: Vec<Waiting>,
+    // The reasoning effort (mitcad#3311). The thread's own, as a new
+    // thread reports it (the user's configuration): what Default restores.
+    // Each model's default level as `model/list` names it, and the default
+    // model's id, for a resumed thread, whose reported level may be an
+    // earlier override. Whether a turn of this process set a level that
+    // later turns would keep; whether the running turn carried one.
+    thread_effort: String,
+    fresh_thread: bool,
+    thread_model: String,
+    model_efforts: HashMap<String, String>,
+    default_model: String,
+    overridden: bool,
+    effort_in_turn: bool,
     // The running turn: its id once known, whether one was asked for.
     turn: Option<String>,
     turn_asked: bool,
@@ -108,6 +134,15 @@ pub struct CodexStream {
     // Agent messages whose deltas streamed, tool items already shown.
     streamed: Vec<String>,
     tools: Vec<String>,
+}
+
+/// A message waiting for its turn: its `turn/start` params, and the effort
+/// level chosen for it (empty: Default) and whether Default is to restore
+/// the thread's own level explicitly (an earlier override may still hold).
+struct Waiting {
+    params: Value,
+    effort: String,
+    restore: bool,
 }
 
 fn plain_id(value: &str, limit: usize) -> bool {
@@ -236,6 +271,36 @@ fn result_text(result: &Value) -> String {
     }
 }
 
+/// A model's effort levels as `model/list` gives them
+/// (`supportedReasoningEfforts`: objects with `reasoningEffort`, or plain
+/// names), unchanged and in their order.
+fn model_efforts(model: &Value) -> Vec<String> {
+    let mut efforts: Vec<String> = Vec::new();
+    for entry in model
+        .get("supportedReasoningEfforts")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+    {
+        let effort = match entry {
+            Value::String(name) => name.as_str(),
+            Value::Object(_) => entry
+                .get("reasoningEffort")
+                .or_else(|| entry.get("effort"))
+                .and_then(Value::as_str)
+                .unwrap_or_default(),
+            _ => "",
+        };
+        if valid_effort(effort) && !efforts.iter().any(|known| known == effort) {
+            efforts.push(effort.to_owned());
+        }
+        if efforts.len() >= MAX_EFFORTS {
+            break;
+        }
+    }
+    efforts
+}
+
 /// An error's message: `{message}` or a plain string.
 fn error_message(error: &Value) -> String {
     match error {
@@ -256,7 +321,10 @@ impl CodexStream {
     /// A control of the application: `start` (`session` to resume or
     /// empty, `resume`, `bridge`, `instance`, `chat`, `model`, `cwd`,
     /// `handoff`: the earlier conversation for a new thread should the
-    /// resume fail), `message` (`text`, `context`, `images`) or `interrupt`.
+    /// resume fail), `message` (`text`, `context`, `images`, `effort`: the
+    /// level chosen in the panel, empty for Default, and `restore_effort`:
+    /// Default is to restore the thread's own level, mitcad#3311) or
+    /// `interrupt`.
     pub fn control(&mut self, request: &Value) -> Result<Vec<Value>, String> {
         match text_field(request, "op") {
             "start" => self.start(request),
@@ -336,7 +404,14 @@ impl CodexStream {
         if text.is_empty() {
             return Err("a message needs its text".to_owned());
         }
-        let mut input = vec![json!({"type": "text", "text": cut(text, MAX_TEXT_CHARS)})];
+        let mut input = Vec::new();
+        // A restored conversation for the new thread (mitcad#3289), before
+        // the message.
+        let handoff = text_field(request, "handoff").trim();
+        if !handoff.is_empty() {
+            input.push(json!({"type": "text", "text": cut(handoff, MAX_TEXT_CHARS)}));
+        }
+        input.push(json!({"type": "text", "text": cut(text, MAX_TEXT_CHARS)}));
         let context = text_field(request, "context").trim();
         if !context.is_empty() {
             input.push(json!({"type": "text", "text": cut(context, MAX_TEXT_CHARS)}));
@@ -344,13 +419,71 @@ impl CodexStream {
         for (media, data) in pictures(request)? {
             input.push(json!({"type": "image", "url": format!("data:{media};base64,{data}")}));
         }
+        // The effort level chosen in the panel (mitcad#3311), passed on
+        // unchanged; empty: Default.
+        let effort = text_field(request, "effort");
+        if !effort.is_empty() && !valid_effort(effort) {
+            return Err(
+                "the effort level's name has characters an effort level has not".to_owned(),
+            );
+        }
+        let restore = request
+            .get("restore_effort")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
         let mut params = Map::new();
         params.insert("input".to_owned(), Value::Array(input));
         if !self.model.is_empty() {
             params.insert("model".to_owned(), json!(self.model));
         }
-        self.waiting.push(Value::Object(params));
+        self.waiting.push(Waiting {
+            params: Value::Object(params),
+            effort: effort.to_owned(),
+            restore,
+        });
         Ok(self.next_turn())
+    }
+
+    /// The level Default restores (mitcad#3311): the one a new thread of
+    /// this process reported (from the user's configuration), else the
+    /// model's default as `model/list` names it. Empty: not known yet.
+    fn inherited_effort(&self) -> String {
+        if self.fresh_thread && !self.thread_effort.is_empty() {
+            return self.thread_effort.clone();
+        }
+        [&self.model, &self.thread_model, &self.default_model]
+            .into_iter()
+            .filter(|model| !model.is_empty())
+            .find_map(|model| self.model_efforts.get(model.as_str()))
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// The turn's `effort` (mitcad#3311): the chosen level; at Default
+    /// nothing, unless an earlier turn's override may still hold (one of
+    /// this process, or one the application says may hold in a resumed
+    /// thread): then the inherited level explicitly, because a turn without
+    /// `effort` keeps the thread's last one.
+    fn turn_effort(&mut self, effort: &str, restore: bool) -> (Option<String>, Vec<Value>) {
+        if !effort.is_empty() {
+            self.overridden = true;
+            return (Some(effort.to_owned()), Vec::new());
+        }
+        if !restore && !self.overridden {
+            return (None, Vec::new());
+        }
+        let inherited = self.inherited_effort();
+        if inherited.is_empty() {
+            return (
+                None,
+                vec![
+                    json!({"kind": "status", "subtype": "effort_default_unknown",
+                            "text": "the thread's own effort level is not known; the earlier one may still hold"}),
+                ],
+            );
+        }
+        self.overridden = false;
+        (Some(inherited), Vec::new())
     }
 
     /// The next waiting message as a turn, once the thread is there and no
@@ -363,10 +496,19 @@ impl CodexStream {
         if self.turn_asked || self.turn.is_some() || self.waiting.is_empty() {
             return Vec::new();
         }
-        let mut params = self.waiting.remove(0);
+        let Waiting {
+            mut params,
+            effort,
+            restore,
+        } = self.waiting.remove(0);
+        let (effort, mut events) = self.turn_effort(&effort, restore);
+        self.effort_in_turn = effort.is_some();
         let handoff = std::mem::take(&mut self.handoff);
         if let Some(object) = params.as_object_mut() {
             object.insert("threadId".to_owned(), json!(thread));
+            if let Some(effort) = effort {
+                object.insert("effort".to_owned(), json!(effort));
+            }
             if self.resume_failed
                 && !handoff.is_empty()
                 && let Some(Value::Array(input)) = object.get_mut("input")
@@ -376,7 +518,8 @@ impl CodexStream {
         }
         self.turn_asked = true;
         self.last_error.clear();
-        vec![self.request(Asked::Turn, "turn/start", params)]
+        events.push(self.request(Asked::Turn, "turn/start", params));
+        events
     }
 
     fn interrupt(&mut self) -> Vec<Value> {
@@ -408,6 +551,15 @@ impl CodexStream {
             "text": text,
             "session": self.thread.clone().unwrap_or_default(),
         })
+    }
+
+    /// A failed turn that carried an effort level and whose error is about
+    /// it (mitcad#3311): the panel offers to go on at Default, keeping the
+    /// conversation.
+    fn mark_effort_refusal(&mut self, end: &mut Value, text: &str) {
+        if std::mem::take(&mut self.effort_in_turn) && refusal(text) {
+            end["effort_refused"] = json!(true);
+        }
     }
 
     /// The turn's id is known: an interrupt asked meanwhile goes now.
@@ -482,7 +634,20 @@ impl CodexStream {
                     .find_map(Value::as_str)
                     .map(|model| cut(model, 100))
                     .unwrap_or_else(|| self.model.clone());
-                let mut events = vec![json!({
+                // The thread's reasoning effort as Codex reports it
+                // (mitcad#3311): shown dimmed as reported; a new thread's is
+                // the user's own, which Default restores.
+                let effort = [result.get("reasoningEffort"), thread.get("reasoningEffort")]
+                    .into_iter()
+                    .flatten()
+                    .find_map(Value::as_str)
+                    .filter(|effort| valid_effort(effort))
+                    .unwrap_or_default()
+                    .to_owned();
+                self.fresh_thread = asked == Asked::ThreadStart;
+                self.thread_effort = effort.clone();
+                self.thread_model = model.clone();
+                let mut init = json!({
                     "kind": "init",
                     "session": id,
                     "model": model,
@@ -490,7 +655,11 @@ impl CodexStream {
                     "bridge_error": null,
                     "resume_failed": self.resume_failed,
                     "handoff": self.resume_failed && !self.handoff.is_empty(),
-                })];
+                });
+                if !effort.is_empty() {
+                    init["effort"] = json!(effort);
+                }
+                let mut events = vec![init];
                 events.extend(self.next_turn());
                 events
             }
@@ -499,34 +668,64 @@ impl CodexStream {
                 self.turn_known(&turn)
             }
             Asked::Interrupt => Vec::new(),
-            Asked::Models => {
-                let models: Vec<Value> = result
-                    .get("data")
-                    .and_then(Value::as_array)
-                    .map(Vec::as_slice)
-                    .unwrap_or_default()
-                    .iter()
-                    .filter(|model| !model.get("hidden").and_then(Value::as_bool).unwrap_or(false))
-                    .filter_map(|model| {
-                        let id = [model.get("model"), model.get("id")]
-                            .into_iter()
-                            .flatten()
-                            .find_map(Value::as_str)?;
-                        if !valid_model(id) {
-                            return None;
-                        }
-                        let name = model
-                            .get("displayName")
-                            .and_then(Value::as_str)
-                            .unwrap_or(id);
-                        Some(json!({"id": id, "name": cut(name, 100),
-                                    "default": model.get("isDefault").and_then(Value::as_bool).unwrap_or(false)}))
-                    })
-                    .take(50)
-                    .collect();
-                vec![json!({"kind": "models", "models": models})]
-            }
+            Asked::Models => self.models(result),
         }
+    }
+
+    /// `model/list`'s models for the panel: id, name, whether it is the
+    /// default, and its effort levels (`supportedReasoningEfforts`, passed
+    /// on unchanged, mitcad#3311) with its default level, which is kept for
+    /// Default's restore.
+    fn models(&mut self, result: &Value) -> Vec<Value> {
+        let mut models = Vec::new();
+        for model in result
+            .get("data")
+            .and_then(Value::as_array)
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+        {
+            if model
+                .get("hidden")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            let Some(id) = [model.get("model"), model.get("id")]
+                .into_iter()
+                .flatten()
+                .find_map(Value::as_str)
+            else {
+                continue;
+            };
+            if !valid_model(id) || models.len() >= 50 {
+                continue;
+            }
+            let name = model
+                .get("displayName")
+                .and_then(Value::as_str)
+                .unwrap_or(id);
+            let default = model
+                .get("isDefault")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let efforts = model_efforts(model);
+            let default_effort = model
+                .get("defaultReasoningEffort")
+                .and_then(Value::as_str)
+                .filter(|effort| valid_effort(effort))
+                .unwrap_or_default();
+            if !default_effort.is_empty() {
+                self.model_efforts
+                    .insert(id.to_owned(), default_effort.to_owned());
+            }
+            if default {
+                self.default_model = id.to_owned();
+            }
+            models.push(json!({"id": id, "name": cut(name, 100), "default": default,
+                               "efforts": efforts, "default_effort": default_effort}));
+        }
+        vec![json!({"kind": "models", "models": models})]
     }
 
     fn refused(&mut self, asked: Asked, message: &str) -> Vec<Value> {
@@ -547,7 +746,9 @@ impl CodexStream {
             Asked::Turn => {
                 self.turn_asked = false;
                 self.interrupt = false;
-                let mut events = vec![self.turn_end("error", true, cut(message, MAX_TEXT_CHARS))];
+                let mut end = self.turn_end("error", true, cut(message, MAX_TEXT_CHARS));
+                self.mark_effort_refusal(&mut end, message);
+                let mut events = vec![end];
                 events.extend(self.next_turn());
                 events
             }
@@ -604,7 +805,12 @@ impl CodexStream {
                 } else {
                     status
                 };
-                let mut events = vec![self.turn_end(&status, status != "completed", text)];
+                let failed = status == "failed";
+                let mut end = self.turn_end(&status, status != "completed", text.clone());
+                if failed {
+                    self.mark_effort_refusal(&mut end, &text);
+                }
+                let mut events = vec![end];
                 events.extend(self.next_turn());
                 events
             }

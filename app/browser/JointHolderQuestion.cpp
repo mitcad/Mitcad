@@ -78,7 +78,8 @@ QStringList jointHolderInputs(const QString& command) {
     return {QStringLiteral("occurrences")};
   }
   if (command == QLatin1String("assemble.constraint") || command == QLatin1String("assemble.constraint_one")) {
-    return {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("b2")};
+    // A center's second face on each side (mitcad#3495: Second Moving Face).
+    return {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("b2"), QStringLiteral("a2")};
   }
   return {};
 }

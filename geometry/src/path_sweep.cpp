@@ -1911,6 +1911,15 @@ ShapePtr sweep(const SweepSpec& requested) {
         } else if (spec.constant_binormal) {
           mode.kind = PipeMode::Kind::Binormal;
           mode.binormal = *spec.constant_binormal;
+        } else if (mode.kind == PipeMode::Kind::CorrectedFrenet && !range.around) {
+          // (mitcad#3489) Along a smooth path in no plane that runs straight
+          // at a point (a Blend Curve's straight end), where the Frenet
+          // frame is not defined, the frames carried along the swept part
+          // without twisting, as a varied sweep's: the corrected Frenet
+          // frame jumps there and the profile could not be swept.
+          if (const std::optional<PipeMode> carried = detail::carried_mode(Spine(part))) {
+            mode = *carried;
+          }
         }
         const double tolerance = framed ? kFramedTolerance : kPipeTolerance;
         std::vector<detail::SweptProfile> profiles;
@@ -2057,6 +2066,14 @@ ShapePtr pipe(const PipeSpec& spec) {
       if (axis) {
         mode.kind = PipeMode::Kind::Support;
         mode.support = binormal_support(part, *axis, spine);
+      }
+    }
+    // (mitcad#3489) Along a smooth open part in no plane that runs straight
+    // at a point, the frames carried along it without twisting, as a
+    // sweep's.
+    if (!range.around && mode.kind == PipeMode::Kind::CorrectedFrenet) {
+      if (const std::optional<PipeMode> carried = detail::carried_mode(Spine(part))) {
+        mode = *carried;
       }
     }
     const gp_Pnt start = path.point(0.0);
@@ -2715,6 +2732,23 @@ GrowingScrew helix_screw(const HelixSweepSpec& spec, double& turns) {
   return screw;
 }
 
+// The least rise of a rise law over one turn (mitcad#235): how close along
+// the axis a turn comes to the one before it, sampled; infinite for a law
+// of a turn or less. A profile at least as tall passes through the turn
+// beside it. Shared by the helix and the coil (mitcad#3361).
+double least_turn_rise(const RiseLaw& law) {
+  double least = std::numeric_limits<double>::infinity();
+  const int steps = 720;
+  for (int i = 0; i <= steps && law.total() > kTwoPi; ++i) {
+    const double phi = (law.total() - kTwoPi) * i / steps;
+    double a = 0, b = 0, da = 0, db = 0, d2a = 0, d2b = 0;
+    law.at(phi, a, da, d2a);
+    law.at(phi + kTwoPi, b, db, d2b);
+    least = std::min(least, b - a);
+  }
+  return least;
+}
+
 ShapePtr growing_helix(const HelixSweepSpec& spec, const std::vector<detail::SweepFace>& faces) {
   double turns = spec.revolutions;
   GrowingScrew screw = helix_screw(spec, turns);
@@ -2759,17 +2793,7 @@ ShapePtr growing_helix(const HelixSweepSpec& spec, const std::vector<detail::Swe
     double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
     box.Get(x0, y0, z0, x1, y1, z1);
     const double tall = z1 - z0;
-    const RiseLaw& law = *screw.ends;
-    double least = std::numeric_limits<double>::infinity();
-    const int steps = 720;
-    for (int i = 0; i <= steps && law.total() > kTwoPi; ++i) {
-      const double phi = (law.total() - kTwoPi) * i / steps;
-      double a = 0, b = 0, da = 0, db = 0, d2a = 0, d2b = 0;
-      law.at(phi, a, da, d2a);
-      law.at(phi + kTwoPi, b, db, d2b);
-      least = std::min(least, b - a);
-    }
-    if (tall >= least - Precision::Confusion()) {
+    if (tall >= least_turn_rise(*screw.ends) - Precision::Confusion()) {
       pieces = std::max(1, static_cast<int>(std::ceil(turns * 3.0 - 1.0e-9)));
     }
   }
@@ -3354,6 +3378,87 @@ double axial_extent(const std::vector<detail::SweepFace>& faces, const gp_Ax1& a
   return z1 - z0;
 }
 
+// How far a coil's sides that straight edges along its axis sweep may lie
+// from their cylinders, mm: the sweep's approximation (1e-6, screwed_loop)
+// with room to spare.
+constexpr double kCoilExact = 1.0e-5;
+
+// The coil `shape`, `loop` moved by `screw`, with the sides that the loop's
+// straight edges along the axis sweep on their exact cylinders (mitcad#2756):
+// such a side is a patch of the cylinder about the axis through the edge,
+// which the sweep approximates as a B-spline surface. Where the grooves of
+// two coil cuts cross on one cylinder (a knurl: both sections on one
+// diameter), OCCT's booleans met two such approximations lying on each
+// other, and rounding decided each crossing, on arm64 otherwise than on
+// x86-64 (the cuts kept groove material at some of them); the same exact
+// cylinder in both is one surface to them, as a thread's sides are
+// (exact_sides). The sides
+// keep their names, edges and the edges' curves, and their pcurves are
+// lines on the unrolled cylinder (exact_surfaces). Only a screw motion (no
+// growth: a cone's or a spiral's side is no cylinder) of less than a turn
+// (a side winding further would close round its cylinder). Null when there
+// is no such side or it cannot be made exact.
+ShapePtr exact_axial_sides(const Shape& shape, const NamedWire& loop, const GrowingScrew& screw) {
+  const double turned = std::abs(screw.angle) * (screw.to - screw.from);
+  if (screw.growth != 0.0 || screw.ends || turned >= kTwoPi - 1.0e-6) {
+    return nullptr;
+  }
+  const gp_Lin axis(screw.base, screw.axis);
+  std::vector<detail::ExactSurface> sides;
+  for (const auto& [edge, name] : loop.edges) {
+    const BRepAdaptor_Curve curve(edge);
+    if (curve.GetType() != GeomAbs_Line) {
+      continue;
+    }
+    const gp_Pnt p0 = curve.Value(curve.FirstParameter());
+    const gp_Pnt p1 = curve.Value(curve.LastParameter());
+    const gp_Vec along(p0, p1);
+    if (along.Magnitude() <= Precision::Confusion() || !gp_Dir(along).IsParallel(screw.axis, 1.0e-9)) {
+      continue;
+    }
+    // The radius of the edge's ends (equal but for rounding: the same in
+    // every coil of the same diameter and section on the same axis).
+    const double radius = (axis.Distance(p0) + axis.Distance(p1)) / 2.0;
+    if (radius <= Precision::Confusion()) {
+      continue;
+    }
+    // The one face the edge sweeps.
+    int index = -1;
+    int count = 0;
+    for (int i = 0; i < shape.face_count(); ++i) {
+      const NameList& names = shape.face_names(i);
+      if (std::find(names.begin(), names.end(), name) != names.end()) {
+        index = i;
+        ++count;
+      }
+    }
+    if (count != 1) {
+      continue;
+    }
+    // The cylinder's seam opposite the face's middle, through none of it
+    // (it winds less than a turn).
+    const TopoDS_Face& face = shape.face(index);
+    double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    const gp_Pnt middle = BRepAdaptor_Surface(face, false).Value((u0 + u1) / 2.0, (v0 + v1) / 2.0);
+    const gp_Vec offset(screw.base, middle);
+    const gp_Vec radial = offset - gp_Vec(screw.axis) * offset.Dot(gp_Vec(screw.axis));
+    if (radial.Magnitude() <= Precision::Confusion()) {
+      continue;
+    }
+    const gp_Ax3 frame(screw.base, screw.axis, gp_Dir(-radial));
+    sides.push_back({index, new Geom_CylindricalSurface(frame, radius)});
+  }
+  if (sides.empty()) {
+    return nullptr;
+  }
+  ShapePtr exact = detail::exact_surfaces(shape, sides, kCoilExact);
+  if (!exact || !detail::is_valid(exact->occt())) {
+    return nullptr;
+  }
+  return exact;
+}
+
 } // namespace
 
 // A coil: the section lies in the plane through the axis and the start
@@ -3374,6 +3479,21 @@ ShapePtr coil(const CoilSpec& spec) {
   }
   if (spec.spiral && spec.angle != 0.0) {
     throw std::invalid_argument("a spiral coil has no angle");
+  }
+  // Flat ends (mitcad#3361), as the helix's (mitcad#235).
+  bool ends = false;
+  for (const double end : {spec.start_flat, spec.start_transition, spec.end_transition, spec.end_flat}) {
+    detail::require_finite("coil end angle", end);
+    if (end < 0.0) {
+      throw std::invalid_argument("the coil's end angles must not be negative");
+    }
+    ends = ends || end > 0.0;
+  }
+  if (ends && spec.spiral) {
+    throw std::invalid_argument("a spiral coil has no flat ends");
+  }
+  if (spec.start_flat >= kTwoPi - Precision::Angular() || spec.end_flat >= kTwoPi - Precision::Angular()) {
+    throw std::invalid_argument("the coil's flat end must be less than a full turn, or it lies on itself");
   }
   // The section's corners on a circle of radius r about its centre, the
   // first at `angle` from the way out, and how far it reaches out of the
@@ -3420,7 +3540,25 @@ ShapePtr coil(const CoilSpec& spec) {
   if (radius - in <= Precision::Confusion()) {
     throw std::invalid_argument("the coil's section reaches its axis; make the diameter larger");
   }
-  const double rise = spec.spiral ? 0.0 : spec.revolutions * spec.pitch;
+  // With ends the rise follows the rise law: the turns at the full pitch,
+  // and half a pitch per turn of each transition.
+  std::optional<RiseLaw> law;
+  double rise = spec.spiral ? 0.0 : spec.revolutions * spec.pitch;
+  double turns = spec.revolutions;
+  if (ends) {
+    RiseLaw l;
+    l.per_radian = spec.pitch / kTwoPi;
+    l.start_flat = spec.start_flat;
+    l.start_transition = spec.start_transition;
+    l.middle = kTwoPi * spec.revolutions;
+    l.end_transition = spec.end_transition;
+    l.end_flat = spec.end_flat;
+    double dz = 0.0;
+    double d2z = 0.0;
+    l.at(l.total(), rise, dz, d2z);
+    turns = l.total() / kTwoPi;
+    law = l;
+  }
   if (spec.spiral) {
     if (spec.pitch <= out + in) {
       throw std::invalid_argument("the spiral's pitch is smaller than its section, so its turns overlap");
@@ -3441,16 +3579,43 @@ ShapePtr coil(const CoilSpec& spec) {
     screw.base = origin;
     screw.axis = axis;
     screw.out = x;
-    screw.angle = (spec.clockwise ? -1.0 : 1.0) * kTwoPi * spec.revolutions;
+    screw.angle = (spec.clockwise ? -1.0 : 1.0) * kTwoPi * turns;
     screw.rise = rise;
+    // With ends the growth follows the rise (GrowingScrewLaw): a cone's
+    // flat parts keep their radius.
     screw.growth = spec.spiral ? spec.revolutions * spec.pitch : rise * std::tan(spec.angle);
+    screw.ends = law;
     // In the plane through the axis: the way out is the section's x and
     // the axis its y.
     const gp_Dir normal = gp_Dir(gp_Vec(x).Crossed(gp_Vec(axis)));
     const gp_Pnt center = origin.Translated(gp_Vec(x) * radius);
     const NamedWire profile = section(spec.feature, "side", center, normal, x, r, corners, angle);
-    const ShapePtr result = screwed_loop(profile, screw, spec.revolutions, {face_name(spec.feature, "start")},
-                                         {face_name(spec.feature, "end")});
+    // End turns that pass through the turn beside them (a section taller
+    // along the axis than the least rise over a turn, as next to a flat
+    // part) make a solid that passes through itself: it is swept in pieces
+    // of at most a third of a turn, and they are fused (as the helix's,
+    // mitcad#235).
+    int pieces = 1;
+    if (law && 2.0 * along >= least_turn_rise(*law) - Precision::Confusion()) {
+      pieces = std::max(1, static_cast<int>(std::ceil(turns * 3.0 - 1.0e-9)));
+    }
+    std::vector<ShapePtr> parts;
+    for (int p = 0; p < pieces; ++p) {
+      GrowingScrew piece = screw;
+      piece.from = static_cast<double>(p) / pieces;
+      piece.to = static_cast<double>(p + 1) / pieces;
+      parts.push_back(screwed_loop(profile, piece, turns / pieces,
+                                   p == 0 ? NameList{face_name(spec.feature, "start")} : NameList{},
+                                   p == pieces - 1 ? NameList{face_name(spec.feature, "end")} : NameList{}));
+    }
+    ShapePtr result = pieces == 1 ? parts.front() : detail::fused(parts, "the coil");
+    // A coil swept in one piece may put the sides its section's straight
+    // edges along the axis sweep on exact cylinders (0.81.0 on macOS).
+    if (pieces == 1) {
+      if (ShapePtr exact = exact_axial_sides(*result, profile, screw)) {
+        result = exact;
+      }
+    }
     return detail::finished(*result, "the coil");
   });
 }

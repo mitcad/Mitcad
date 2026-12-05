@@ -34,6 +34,8 @@ mod tutorials;
 mod feedback_limits;
 // The Community library: review, placement, the catalogue (mitcad#2776).
 mod libraries;
+// No chat conversation saved with a design is uploaded (mitcad#3289).
+mod conversation;
 
 /// A folder of the test's own under the build folder (never /tmp).
 fn scratch(name: &str) -> PathBuf {

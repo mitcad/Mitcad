@@ -1,0 +1,7 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"A sketch's origin chosen on its plane through the UI (mitcad#3445, follow-up of mitcad#3204): a 40 x 30 x 10 mm block Body1 (F1.b0) from (10, 20, 0) to (50, 50, 10), its top face F1:top away from the design's origin (center (30, 35, 10)), and a 6 mm hole (F2) through it at (44, 26), whose circular edge on the top face has its center at (44, 26, 10). Box faces: side0 at y = 20, side1 at x = 50, side2 at y = 50, side3 at x = 10, so the top face's corner of side0 and side1 is (50, 20, 10), that of side2 and side3 (10, 50, 10)."},
+  {"cmd":"add_feature","def":{"type":"box","plane":"xy","corner":[10,20],"length":40,"width":30,"height":10,"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"cylinder","plane":{"type":"fixed","origin":[0,0,-1],"normal":[0,0,1],"x_axis":[1,0,0]},"center":[44,26],"diameter":6,"height":12,"operation":"cut"}},
+  {"expect":{"instances":1}}
+]

@@ -101,6 +101,24 @@
 //   expect-clear-of-cube <object-name>  wait until that visible widget
 //                           lies clear of the orientation cube's corner
 //                           (mitcad#2071)
+//   drag-cube <anchor> <dx> <dy> [handle|space [cancel]]  move the
+//                           orientation cube's corner (mitcad#3347) toward
+//                           that place
+//                           (top-left|top-right|bottom-left|bottom-right
+//                           and the offset from that corner of the free
+//                           area): the pointer over the corner, a real
+//                           press on its handle (the default) or on the
+//                           corner with Space held, moves, with cancel Esc
+//                           pressed and let go before the release
+//                           (mitcad#3453), the release
+//                           (and Space let go); the drop snaps as a user's
+//   expect-cube-place <anchor> <dx> <dy> [clamped|moved-off|kept-clear]
+//                           wait until the view's place and the saved one
+//                           are that place, the corner shown there (or
+//                           clamped into the free area, or moved off a
+//                           card, or either at its place or moved off), the
+//                           Home button inside it and, away from the
+//                           default place, no card over it
 //   expect-widget-property <object-name> <property> <value>
 //                           a Qt target widget's property as text (a
 //                           size as WxH)
@@ -390,6 +408,12 @@
 //   context-menu-logged <regex> <entry|cancel> a real context-menu event at
 //                           the visible live Qt widget under a logged point;
 //                           choose its actual Qt/AppKit menu entry
+//   dialog-context-menu-logged <regex> <entry|cancel|none>  the same in the
+//                           Qt dialog focus-dialog chose, at its widget
+//                           under the logged point (main-window
+//                           coordinates, as dialog-click-logged); `none`:
+//                           no menu is to open, nothing is chosen (Edit
+//                           Parameters' headings, mitcad#3435)
 //   test-body-highlights none|default|opaque|no-boundaries
 //                           diagnostic overlays for exactly 15 shown bodies;
 //                           fixes navigation in this test process only
@@ -455,6 +479,16 @@
 //                           only, e.g. Shift during a drag (mitcad#1538)
 //   drawing-sheet-pointer press|move|release <x> <y> [mods]  the same
 //                           left-drag events at drawing sheet millimetres
+//   drawing-sheet-drag <x1> <y1> <x2> <y2> [button] [mods]  a drag between
+//                           drawing sheet points (mm) with drag's moves
+//                           between; middle: the sheet's pan (mitcad#3390)
+//   drawing-sheet-wheel <x> <y> <notches> [count]  <count> wheel events of
+//                           <notches> at a drawing sheet point (mm), one
+//                           per tick
+//   drawing-sheet-hold <x> <y>  a left press held still at a drawing sheet
+//                           point (mm) until the sheet logs "Drawing pick
+//                           list at" (at most 3 s), then let go there
+//                           (mitcad#3175)
 //   expect-profiles <count> inspect the actual displayed profile objects
 //   type-in <regex> <text>  reveal/focus the identified panel field, select
 //                           all and type through its actual frontend editor
@@ -886,10 +920,15 @@
 //   dialog-resize <w> <h>   resize the focused Qt dialog in logical pixels
 //   expect-dialog-appearance light|dark inspect its actual palette and scale;
 //                           MITCAD_UI_REQUIRE_RETINA=1 additionally requires 2x
-//   expect-command-search <filter> <current-id|*|-> [disabled|shortcuts]
+//   expect-command-search <filter> <current-id|@N|*|-> [disabled|shortcuts|hint|no-hint]
 //                           check real search rows, enabled selection and native
-//                           shortcut text; * any selected, - none; optional flag
-//                           requires disabled rows or the macOS Command glyph
+//                           shortcut text; @N the N-th row the arrow keys can
+//                           select (@1 the first), * any selected, - none;
+//                           optional flag requires disabled rows, the macOS
+//                           Command glyph, the mode's hint row first or no hint
+//   expect-command-search-order <filter> <id> <id>... the commands are rows
+//                           of the real search that can run, in this order,
+//                           other rows possibly between them
 //   expect-command-icon <id> <icon> [<other-id>] the command's action and
 //                           its ribbon buttons render as app/icons/<icon>.svg
 //                           (menus and the command search take the action's
@@ -897,6 +936,11 @@
 //   click-parameter <name> <column> click the real visible Qt table cell (0..5)
 //   expect-parameter-cell <name> <column> <regex> visible|hidden|refused|absent
 //                           check its actual text, filter visibility and error
+//   expect-parameter-rows <name> <column> <regex> <count>  the parameter's
+//                           rows in the table, wherever shown (under each
+//                           heading of a grouped view, mitcad#3435): that
+//                           many, each one's cell matching; logs
+//                           "TestDriver: parameter <name> rows: ..."
 //   expect-dialog-fits [<w> <h>] the focused Qt dialog's frame within its
 //                           screen's available area (at most w x h), its
 //                           dialog buttons visible outside any scroll area
@@ -914,6 +958,12 @@
 //                           window-resize), within a pixel (mitcad#1710)
 //   expect-window-on-screen the Qt main window's whole frame within the
 //                           primary screen's available area (mitcad#1710)
+//   expect-window-covers-screen the Qt main window in full screen, its
+//                           frame and its own area its screen's whole area
+//                           within a pixel (mitcad#3392; on Windows the
+//                           system's window and client rectangles against
+//                           its monitor's, win::nativeWindowRects); logs "TestDriver:
+//                           window covers its screen: …"
 //   expect-widget-whole <object-name> the one visible Qt widget of that name
 //                           as high as its text needs (else its minimum
 //                           height) and cut by none of its parents (in view
@@ -1166,6 +1216,10 @@ private:
                    QRegularExpressionMatch* match = nullptr) const;
   bool loggedPoint(const QRegularExpression& re, int from, QPoint& out) const;
   bool sketchPoint(double x, double y, QPoint& out) const;
+  // Whether the edited sketch's logged places may be read (mitcad#3510): none
+  // pending (SketchController::viewPlacesPending: a navigation, a wheel's
+  // zoom glide, still going) or `since` waited kSettleLimitMs for them.
+  bool sketchPlacesSettled(const QElapsedTimer& since) const;
   bool drawingSheetPoint(double x, double y, QPoint& out) const;
   bool viewPoint(double xPercent, double yPercent, QPoint& out) const;
 
@@ -1186,13 +1240,20 @@ private:
   void sendMouse(QEvent::Type type, const QPoint& windowPos, Qt::MouseButton button, Qt::MouseButtons buttons,
                  Qt::KeyboardModifiers modifiers);
   void queueClick(const QPoint& at, Qt::MouseButton button, Qt::KeyboardModifiers modifiers, int clicks);
+  // As queueClick on the widget that the logged line names (found by
+  // revealedPanelPlace at `at`), aimed at where it is right before the
+  // move and the first press: the layout can move it after the step read
+  // its place (0.81.0 on macOS).
+  void queueClickFollowing(const QString& logged, const QPoint& at, Qt::MouseButton button,
+                           Qt::KeyboardModifiers modifiers, int clicks);
   void queueDialogClick(const QPoint& at, int clicks);
   // A left drag in the focused dialog from `from` to `to` (top window
   // coordinates), the press's widget getting every move and the release.
   void queueDialogDrag(const QPoint& from, const QPoint& to);
   void queueDrag(const QPoint& from, const QPoint& to, Qt::MouseButton button, Qt::KeyboardModifiers modifiers);
-  // hold-pick (mitcad#1703) and hold-logged: the press held at `at` until the view logs its
-  // pick list after log line `since`, at most `limitMs`, then let go there.
+  // hold-pick (mitcad#1703), hold-logged and drawing-sheet-hold (mitcad#3175): the press held
+  // at `at` until the view (or a drawing's sheet) logs its pick list after log line `since`, at
+  // most `limitMs`, then let go there.
   void queueHoldRelease(const QPoint& at, int since, qint64 limitMs, std::shared_ptr<QElapsedTimer> held);
   void testManipulatorFeedback();
   void showDialogStyleFixture(const QString& kind);
@@ -1221,6 +1282,7 @@ private:
   void testMiddleRightNavigation(const QString& afterTap); // mitcad#3138
   void setViewNavigation(const QString& scheme);
   void testNavigationControls(const QString& mode);
+  void testMouseGestures(); // mitcad#3225
   void testAssistantSetup(const QString& mode);
   void agentMenuChoice(const QString& row, const QString& state);
   void testFormulaBuilder();

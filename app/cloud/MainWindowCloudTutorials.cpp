@@ -22,7 +22,9 @@
 // The Start page tutorials' Sources › Update part (`tutorial_courses_update`,
 // tutorials/TutorialChoice.hpp): each course
 // from this window's service updated when the service has a newer version,
-// removed when it no longer serves it (hidden or deleted).
+// removed when it no longer serves it (hidden or deleted), its trust
+// (mitcad#2679, tutorials/TutorialSources.hpp) forgotten with it; a newer
+// version of a trusted course stays trusted.
 //
 // Logs (ids only, never in what a person reads): "Cloud link: course <id>
 // version <n> installed|updated|unchanged", "Cloud link: course not
@@ -148,10 +150,11 @@ void MainWindow::updateCloudTutorials(const std::function<void(const QString& no
     return;
   }
   const std::function<void(const QString&)> finish = done;
+  const QString service = m_cloud->service();
   m_cloud->runTask({{QStringLiteral("cmd"), QStringLiteral("tutorial_courses_update")},
-                    {QStringLiteral("service"), m_cloud->service()},
+                    {QStringLiteral("service"), service},
                     {QStringLiteral("folder"), tutorialsDirectory()}},
-                   [finish](const QJsonObject& answer) {
+                   [finish, service](const QJsonObject& answer) {
                      if (!cloudErrorClass(answer).isEmpty()) {
                        qInfo().noquote()
                            << QStringLiteral("Tutorials: the courses from MitCad Cloud were not updated: %1")
@@ -172,6 +175,9 @@ void MainWindow::updateCloudTutorials(const std::function<void(const QString& no
                                                 .arg(course.value(QStringLiteral("version")).toInt());
                        if (state == QLatin1String("removed")) {
                          removed << title;
+                         // Its trust goes with it (mitcad#2679): installed
+                         // again, it is asked about again.
+                         forgetCloudCourse(service, course.value(QStringLiteral("publication")).toString());
                        } else if (state == QLatin1String("failed")) {
                          failed << title;
                          signInNeeded = signInNeeded || course.value(QStringLiteral("error"))

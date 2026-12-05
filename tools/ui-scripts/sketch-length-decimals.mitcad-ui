@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: MIT
+# Sketch length decimal places (mitcad#3401), on sketch-length-decimals.json
+# (a design in mm without places of its own: lengths of 12.3456, 12.3457
+# driven, 12 and 12.345678, a radius d1 / 2, a radius 6.17283 and an
+# angle, and a line of 12.345678 without a dimension):
+#   1. Four places by default: the drawn texts tell 12.3456 and 12.3457
+#      apart, 12 reads 12.0000, the expression's radius fx: R6.1728, the
+#      angle four places too; the tooltip and the pointer's place likewise.
+#   2. Edit Dimension shows a stored value as written (12.345678 mm, kept
+#      by Enter) and 7.5 typed over 12 sets 7.5; the driven length shows
+#      its measure with four places; the R/Ø switch shows the diameter
+#      rounded. Sketch Dimension on the free line offers 12.3457 and,
+#      accepted unchanged, keeps 12.345678.
+#   3. The Units dialog (Change Active Units): 6 places for mm alone is one
+#      undo step and the unit stays mm.
+#   4. Inches with 5 places and metres with 2 in the same dialog: one undo
+#      step; opened again it shows 5 for in, 6 for mm and 2 for m as each is
+#      chosen, and Cancel changes nothing. The sketch shows inches with 5.
+#   5. Undo takes the unit and its places back as one step: mm with 6.
+# Run by tools/ui-sketch-length-decimals-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+
+# 1. Four places by default.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Dimension texts: k1 12[.]3456, k2 [(]12[.]3457[)], k3 12[.]0000, k4 12[.]3457, k5 fx: R6[.]1728, k6 R6[.]1728, k7 (45|135)[.]0000°$'
+key F6
+wait-idle
+wait-log '^Dimension k1 text at '
+mark
+sketch-move 6 -4
+wait-log '^Dimension tooltip k1: d[0-9]+ = 12[.]3456 mm'
+mark
+sketch-move 25 50
+wait-log '^Sketch pointer x -?[0-9]+[.][0-9]{4}, y -?[0-9]+[.][0-9]{4} mm$'
+
+# 2. Edit Dimension: a stored value as written, a measure rounded.
+mark
+dblclick-logged '^Dimension k4 text at '
+wait-log '^Editing dimension k4 [(]12[.]345678( mm)?[)]$'
+wait-log '^Sketch value editor at .* with (d[0-9]+ = )?12[.]345678( mm)?$'
+key Return
+capture longest '^Dimension k4 = 12[.]345678(?: mm)? [(](d[0-9]+)[)]$'
+wait-idle
+expect-model-parameter ${longest} 12.345678 model
+mark
+dblclick-logged '^Dimension k3 text at '
+wait-log '^Sketch value editor at .* with (d[0-9]+ = )?12( mm)?$'
+key ctrl+a
+type 7.5
+key Return
+capture whole '^Dimension k3 = 7[.]5(?: mm)? [(](d[0-9]+)[)]$'
+wait-idle
+expect-model-parameter ${whole} 7.5 model
+expect-never 'Sketch value editor: 7[.]5 unchanged'
+mark
+dblclick-logged '^Dimension k2 text at '
+wait-log '^Editing dimension k2 [(]12[.]3457[)]$'
+wait-log '^Sketch value editor at .* with 12[.]3457$'
+key Escape
+wait-log '^Sketch value editor closed$'
+mark
+dblclick-logged '^Dimension k7 text at '
+wait-log '^Sketch value editor at .* with (d[0-9]+ = )?(45|135)([.][0-9]+)?( deg|°)?$'
+key Escape
+wait-log '^Sketch value editor closed$'
+mark
+dblclick-logged '^Dimension k6 text at '
+wait-log '^Sketch value editor at .* with (d[0-9]+ = )?6[.]17283( mm)?$'
+wait-log '^Sketch value editor size switch: radius$'
+key ctrl+d
+wait-log '^Sketch value editor: diameter, now 12[.]3457$'
+key Escape
+wait-log '^Sketch value editor closed$'
+wait-idle
+# Sketch Dimension on the free line: offered rounded, Enter keeps every
+# digit.
+mark
+command sketch.dimension
+wait-log '^Sketch tool Sketch Dimension$'
+sketch-click 6 50
+wait-log '^Sketch Dimension prompt: click where the value goes'
+sketch-click 6 42
+wait-log '^Sketch value editor at .* with 12[.]3457$'
+key Return
+wait-log '^Sketch value editor: 12[.]3457 unchanged, sends 12[.]345678$'
+capture placed '^Added dimension k[0-9]+ length (d[0-9]+) = 12[.]345678 mm$'
+key Escape
+wait-log '^Sketch tool ended: Sketch Dimension$'
+wait-idle
+expect-model-parameter ${placed} 12.345678 model
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+capture-undo-depth edited
+
+# 3. Six places for mm alone: one undo step, still mm.
+mark
+command manage.units
+wait-log '^Units dialog opened: mm \(mm \| cm \| m \| in \| ft\)$'
+wait-log '^Units dialog: sketch length decimal places 4 for mm$'
+focus-dialog '^Units$'
+expect-widget-property unitsSketchDecimals value 4
+focus-widget unitsSketchDecimals
+key ctrl+a
+type 6
+expect-widget-property unitsSketchDecimals value 6
+focus-widget unitsLength
+key Return
+focus-main
+wait-log '^Units: sketch length decimal places 6 mm$'
+expect-no-log '^Units: (mm|cm|m|in|ft)$'
+wait-idle
+expect-undo-depth ${edited} 1
+
+# 4. Inches with 5 and metres with 2, in one step.
+mark
+command manage.units
+wait-log '^Units dialog: sketch length decimal places 6 for mm$'
+focus-dialog '^Units$'
+qt-choice unitsLength in
+wait-log '^Units dialog: sketch length decimal places 4 for in$'
+focus-widget unitsSketchDecimals
+key ctrl+a
+type 5
+qt-choice unitsLength m
+wait-log '^Units dialog: sketch length decimal places 4 for m$'
+focus-widget unitsSketchDecimals
+key ctrl+a
+type 2
+qt-choice unitsLength in
+wait-log '^Units dialog: sketch length decimal places 5 for in$'
+expect-widget-property unitsSketchDecimals value 5
+focus-widget unitsLength
+key Return
+focus-main
+wait-log '^Units: in$'
+wait-log '^Units: sketch length decimal places 2 m, 5 in$'
+wait-idle
+expect-undo-depth ${edited} 2
+# Opened again: each unit's own places; Cancel changes nothing.
+mark
+command manage.units
+wait-log '^Units dialog opened: in '
+wait-log '^Units dialog: sketch length decimal places 5 for in$'
+focus-dialog '^Units$'
+qt-choice unitsLength mm
+wait-log '^Units dialog: sketch length decimal places 6 for mm$'
+qt-choice unitsLength m
+wait-log '^Units dialog: sketch length decimal places 2 for m$'
+qt-choice unitsLength ft
+wait-log '^Units dialog: sketch length decimal places 4 for ft$'
+key Escape
+focus-main
+wait-idle
+expect-no-log '^Units: '
+expect-undo-depth ${edited} 2
+# The sketch in inches with five places.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Dimension texts: k1 0[.]48605, k2 [(]0[.]48605[)], k3 0[.]29528, k4 0[.]48605, k5 fx: R0[.]24302, k6 R0[.]24302, k7 (45|135)[.]0000°, k[0-9]+ 0[.]48605$'
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 5. Undo: mm with its six places again, in one step.
+mark
+command edit.undo
+wait-log '^Undo: Change Units to in$'
+wait-idle
+expect-undo-depth ${edited} 1
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-log '^Dimension texts: k1 12[.]345600, k2 [(]12[.]345700[)], k3 7[.]500000, k4 12[.]345678, k5 fx: R6[.]172800, k6 R6[.]172830, k7 (45|135)[.]0000°, k[0-9]+ 12[.]345678$'
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'TestDriver: FAIL'

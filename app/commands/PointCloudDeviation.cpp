@@ -11,6 +11,7 @@
 #include <QObject>
 #include <QStringList>
 
+#include "../framework/LengthUnits.hpp"
 #include "../framework/UserText.hpp"
 
 namespace mitcad {
@@ -169,7 +170,16 @@ double deviationLimit(const QJsonObject& def, const QJsonObject& answer) {
 }
 
 QString pointCloudDeviationText(const QJsonObject& def, const QJsonObject& answer, const QString& bodyName,
-                                const std::array<QColor, 3>& colors) {
+                                const std::array<QColor, 3>& colors, const QString& unit) {
+  // A length in the design's unit (mitcad#3449); in a mm design "<number> mm"
+  // as it always was.
+  const auto length = [&unit](double millimetres, const QString& digits) {
+    return readoutLength(millimetres, unit, QStringLiteral("%1 mm").arg(digits));
+  };
+  const auto distance = [&answer, &length](const char* key) {
+    const double value = number(answer, key);
+    return length(value, fixed(value, 3));
+  };
   const QString cloud = answer.value(QStringLiteral("cloud")).toString();
   const double tolerance = number(answer, "tolerance");
   const double limit = deviationLimit(def, answer);
@@ -202,14 +212,15 @@ QString pointCloudDeviationText(const QJsonObject& def, const QJsonObject& answe
   }
   QStringList stats;
   if (isSigned) {
-    stats << QObject::tr("Mean: %1 mm").arg(fixed(number(answer, "mean_signed_mm"), 3));
+    stats << QObject::tr("Mean: %1").arg(distance("mean_signed_mm"));
   }
-  stats << QObject::tr("Mean distance: %1 mm").arg(fixed(number(answer, "mean_abs_mm"), 3))
-        << QObject::tr("RMS: %1 mm").arg(fixed(number(answer, "rms_mm"), 3))
-        << QObject::tr("Largest distance: %1 mm").arg(fixed(number(answer, "max_abs_mm"), 3));
+  stats << QObject::tr("Mean distance: %1").arg(distance("mean_abs_mm"))
+        << QObject::tr("RMS: %1").arg(distance("rms_mm"))
+        << QObject::tr("Largest distance: %1").arg(distance("max_abs_mm"));
   const double share = 100.0 * number(answer, "within_tolerance_fraction");
-  stats << QObject::tr("Within ±%1 mm: %2 points (%3 %)")
-               .arg(plain(tolerance))
+  const QString within = length(tolerance, plain(tolerance));
+  stats << QObject::tr("Within ±%1: %2 points (%3 %)")
+               .arg(within)
                .arg(count(answer, "within_tolerance"))
                .arg(fixed(share, 1));
   if (isSigned) {
@@ -225,14 +236,14 @@ QString pointCloudDeviationText(const QJsonObject& def, const QJsonObject& answe
     return QStringLiteral("<span style='color:%1'>&#9632;</span>").arg(color.name());
   };
   QStringList legend;
+  const QString reach = length(limit, fixed(limit, 3));
   if (isSigned) {
-    legend << QStringLiteral("%1 %2").arg(swatch(colors[0]),
-                                          QObject::tr("Inside the material, to −%1 mm").arg(fixed(limit, 3)));
+    legend << QStringLiteral("%1 %2").arg(swatch(colors[0]), QObject::tr("Inside the material, to −%1").arg(reach));
   }
-  legend << QStringLiteral("%1 %2").arg(swatch(colors[1]), QObject::tr("Within ±%1 mm").arg(plain(tolerance)));
+  legend << QStringLiteral("%1 %2").arg(swatch(colors[1]), QObject::tr("Within ±%1").arg(within));
   legend << QStringLiteral("%1 %2").arg(swatch(colors[2]),
-                                        isSigned ? QObject::tr("Outside the material, to +%1 mm").arg(fixed(limit, 3))
-                                                 : QObject::tr("Away from the faces, to %1 mm").arg(fixed(limit, 3)));
+                                        isSigned ? QObject::tr("Outside the material, to +%1").arg(reach)
+                                                 : QObject::tr("Away from the faces, to %1").arg(reach));
   parts << legend.join(QStringLiteral("<br>"));
   // The farthest points, with where the faces are nearest.
   const QJsonArray worst = answer.value(QStringLiteral("worst")).toArray();
@@ -241,9 +252,12 @@ QString pointCloudDeviationText(const QJsonObject& def, const QJsonObject& answe
     for (const QJsonValue& value : worst) {
       const QJsonObject point = value.toObject();
       const QJsonArray at = point.value(QStringLiteral("point")).toArray();
-      lines << QObject::tr("%1 mm at (%2, %3, %4)")
-                   .arg(fixed(point.value(QStringLiteral("distance")).toDouble(), 3),
-                        fixed(at.at(0).toDouble(), 2), fixed(at.at(1).toDouble(), 2), fixed(at.at(2).toDouble(), 2));
+      const double away = point.value(QStringLiteral("distance")).toDouble();
+      const auto coordinate = [&at, &unit](int i) {
+        return readoutCoordinate(at.at(i).toDouble(), unit, fixed(at.at(i).toDouble(), 2));
+      };
+      lines << QObject::tr("%1 at (%2, %3, %4)")
+                   .arg(length(away, fixed(away, 3)), coordinate(0), coordinate(1), coordinate(2));
     }
     parts << lines.join(QStringLiteral("<br>"));
   }

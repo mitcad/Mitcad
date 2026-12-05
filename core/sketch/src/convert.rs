@@ -110,6 +110,8 @@ impl SketchEdit<'_> {
             projection.keep_listed_boundaries();
         }
         self.def.projections.retain(|p| !p.entities.is_empty());
+        // Assembly projections (mitcad#3496) likewise.
+        self.forget_in_assembly_projections(points);
     }
 
     /// Turns the projected entities among `entities` into ordinary sketch
@@ -239,6 +241,8 @@ impl SketchEdit<'_> {
             }
         }
         self.def.projections.retain(|p| !p.entities.is_empty());
+        // A converted entity leaves its assembly projection too (mitcad#3496).
+        self.forget_in_assembly_projections(&converting);
         Ok(out)
     }
 }

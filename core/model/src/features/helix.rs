@@ -104,7 +104,7 @@ fn is_zero(value: &f64) -> bool {
     *value == 0.0
 }
 
-/// A flat end of a helix (mitcad#235), as a coil's: over `transition_angle` (an
+/// A flat end of a helix (mitcad#235), and of a coil (mitcad#3361): over `transition_angle` (an
 /// angle) the pitch changes linearly between the helix's and zero at the
 /// outer end, and over `flat_angle` (an angle) the profiles turn without rising,
 /// beyond the transition. Both come in addition to the helix's turns (its
@@ -118,8 +118,9 @@ pub struct HelixEnd<P = ParamId> {
 }
 
 impl<P> HelixEnd<P> {
-    // Written by hand: the slots take the end (`start.flat_angle`).
-    fn map_params<Q, E>(
+    // Written by hand: the slots take the end (`start.flat_angle`). Also a
+    // coil's ends (mitcad#3361).
+    pub(super) fn map_params<Q, E>(
         &self,
         f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
         side: &str,

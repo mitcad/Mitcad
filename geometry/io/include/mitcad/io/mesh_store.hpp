@@ -47,7 +47,12 @@ std::string triangulation_bytes(const TriangulationCapture& capture);
 // through their shared TShape, or a copy of it when the shape has a TShape
 // of its own there (a copy of the shape need not share it). Returns how
 // many faces (TopExp's, each placement apart) were given one (0 when all
-// had one).
+// had one). A face whose triangulation would not meet a face that had one
+// already along an edge they share (their polygons for it not the same
+// points: mesh.hpp's same_boundary, torn_edges; mitcad#3490: a face shared
+// with a body meshed in another meshing) is left without one and not
+// counted, for the meshing that follows to triangulate it on that face's
+// points.
 // Every face is checked before anything is written: bytes of another
 // shape (other faces, a face on another kind of surface, with other edges
 // or end points 1e-6 mm apart, indices out of range, data cut short) write
@@ -60,7 +65,8 @@ std::size_t restore_triangulations(const TopoDS_Shape& shape, std::string_view d
 // the same faces, edges and placements in new sub-shapes, on the same
 // surfaces and curves) meshed on another thread gives the shape its
 // triangulations and edge polygons, the same handles, with the same checks
-// (another shape's capture writes nothing and throws std::runtime_error).
+// (another shape's capture writes nothing and throws std::runtime_error;
+// a face that would not meet one meshed already is left without one).
 // The shape must be the caller's alone; the capture is only read.
 std::size_t restore_triangulations(const TopoDS_Shape& shape, const TriangulationCapture& capture);
 

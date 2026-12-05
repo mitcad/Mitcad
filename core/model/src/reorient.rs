@@ -715,7 +715,8 @@ fn turn_move(spec: &mut MoveSpec, turn: Turn, negated: &mut Vec<ParamId>) {
         }
         MoveSpec::TranslateAlong { .. }
         | MoveSpec::Rotate { .. }
-        | MoveSpec::PointToPoint { .. } => {}
+        | MoveSpec::PointToPoint { .. }
+        | MoveSpec::FrameToFrame { .. } => {}
     }
 }
 

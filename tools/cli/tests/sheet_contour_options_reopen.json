@@ -1,0 +1,21 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. sheet_contour_options.json saved and opened again (mitcad#3317): the centred wall, Two Sides, Symmetric, two chains, the own bend radius and the new component recompute as saved, with their Flat Patterns."},
+  {"expect":{"bodies":7}},
+  {"expect":{"feature":"F3","status":"ok","body":"F3.b0","volume":6828.3185307179586,"min":[0,-1,0],"max":[41,30,50]}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":3382.7433388230814}}},
+  {"expect":{"feature":"F4","status":"ok","body":"F4.b0","volume":5622.6548245743669,"min":[0,-2,-10],"max":[42,30,30]}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F4.b0"},"result":{"status":"valid","area":2786.1946710584651}}},
+  {"expect":{"feature":"F5","status":"ok","body":"F5.b0","volume":5622.6548245743669,"min":[0,-2,-20],"max":[42,30,20]}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F5.b0"},"result":{"status":"valid","area":2786.1946710584651}}},
+  {"expect":{"feature":"F6","status":"ok","body":"F6.b0","volume":7028.3185307179586}},
+  {"expect":{"body":"F6.b1","volume":6028.3185307179586,"min":[60,-2,0],"max":[92,30,50]}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F6.b1"},"result":{"status":"valid","area":2982.7433388230814}}},
+  {"expect":{"feature":"F7","status":"ok","body":"F7.b0","volume":6942.4777960769380}},
+  {"expect":{"query":{"query":"sheet_state","body":"F7.b0"},"result":{"status":"valid","bends":[{"id":{"feature":"F7","slot":0},"radius":5}]}}},
+  {"comment":"The New Component contour's body with the Flange and the Hem added in its component (mitcad#3430)."},
+  {"expect":{"feature":"F8","status":"ok"}},
+  {"expect":{"query":{"query":"bodies"},"some":{"uid":"F8.b0","component":"C1"}}},
+  {"expect":{"feature":"MadeFlange","status":"ok"}},
+  {"expect":{"feature":"MadeHem","status":"ok","body":"F8.b0","volume":10284.955592153876}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F8.b0"},"result":{"status":"valid","area":5016.814089933347}}}
+]

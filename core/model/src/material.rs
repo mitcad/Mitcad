@@ -120,7 +120,7 @@ pub struct Material {
 /// optional: a value not given is none, never 0. In the model's units
 /// (`crate::material_units`): MPa, °C and µm/(m·°C); the application shows
 /// them in the design's. They are data: no analysis uses them yet.
-#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MaterialProperties {
     /// Young's modulus (the modulus of elasticity), MPa.
@@ -132,6 +132,9 @@ pub struct MaterialProperties {
     /// The yield strength, MPa.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub yield_strength: Option<f64>,
+    /// The (ultimate) tensile strength, MPa (mitcad#3353).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tensile_strength: Option<f64>,
     /// The highest temperature it serves at, °C.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_service_temperature: Option<f64>,
@@ -142,6 +145,83 @@ pub struct MaterialProperties {
     /// simulation studies need it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thermal_conductivity: Option<f64>,
+    /// The stress–strain curve of a tensile test (mitcad#3353): `[strain,
+    /// stress]` points in order, the strain the total strain (no unit), the
+    /// stress the true stress in MPa; the first point is the yield point the
+    /// curve starts from. Empty: not given. The nonlinear studies' plastic
+    /// bodies take the same form ([`STRESS_STRAIN_CURVE`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stress_strain_curve: Vec<[f64; 2]>,
+}
+
+/// The stress–strain curve's place among the properties (mitcad#3353): its
+/// key, name and group; its points are checked by [`check_curve`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CurveDef {
+    pub key: &'static str,
+    pub name: &'static str,
+    pub group: PropertyGroup,
+    /// The names of its two columns: the strain, the stress.
+    pub strain_name: &'static str,
+    pub stress_name: &'static str,
+}
+
+/// The stress–strain curve: shown in Mechanical after the values.
+pub const STRESS_STRAIN_CURVE: CurveDef = CurveDef {
+    key: "stress_strain_curve",
+    name: "Stress–strain curve",
+    group: PropertyGroup::Mechanical,
+    strain_name: "Strain",
+    stress_name: "True stress",
+};
+
+/// The most points a stress–strain curve may have.
+pub const MAX_CURVE_POINTS: usize = 500;
+
+/// Whether a stress–strain curve's points (strain, true stress in MPa) are
+/// valid: at most [`MAX_CURVE_POINTS`], every value a number, the strains 0
+/// or more and growing from point to point, the first stress (the yield
+/// point's) above 0 and the stress never falling. An empty curve is one not
+/// given. Whether its strains grow by more than their stresses over Young's
+/// modulus is the analysis's to check, which knows the modulus it uses.
+pub fn check_curve(points: &[[f64; 2]]) -> Result<(), String> {
+    if points.len() > MAX_CURVE_POINTS {
+        return Err(format!(
+            "The stress–strain curve has more than {MAX_CURVE_POINTS} points"
+        ));
+    }
+    if points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err(
+            "Each strain and stress of the stress–strain curve must be a number".to_owned(),
+        );
+    }
+    if points.iter().any(|[strain, _]| *strain < 0.0) {
+        return Err("A strain of the stress–strain curve is below zero".to_owned());
+    }
+    if let Some([_, stress]) = points.first()
+        && *stress <= 0.0
+    {
+        return Err(
+            "The stress–strain curve must start at its yield point, a stress greater than zero"
+                .to_owned(),
+        );
+    }
+    for pair in points.windows(2) {
+        let ([strain_a, stress_a], [strain_b, stress_b]) = (pair[0], pair[1]);
+        if strain_b <= strain_a {
+            return Err(
+                "The strains of the stress–strain curve must grow from each point to the next"
+                    .to_owned(),
+            );
+        }
+        if stress_b < stress_a {
+            return Err(
+                "The stress of the stress–strain curve falls from one point to the next: a curve that softens is not taken"
+                    .to_owned(),
+            );
+        }
+    }
+    Ok(())
 }
 
 /// The group a material property is shown in.
@@ -180,8 +260,9 @@ pub struct PropertyDef {
 }
 
 /// The material properties in the order they are shown (mitcad#1213):
-/// Mechanical, then Thermal.
-pub static PROPERTY_DEFS: [PropertyDef; 6] = [
+/// Mechanical, then Thermal. The stress–strain curve, a list of points,
+/// is [`STRESS_STRAIN_CURVE`].
+pub static PROPERTY_DEFS: [PropertyDef; 7] = [
     PropertyDef {
         key: "youngs_modulus",
         name: "Young's modulus",
@@ -197,6 +278,12 @@ pub static PROPERTY_DEFS: [PropertyDef; 6] = [
     PropertyDef {
         key: "yield_strength",
         name: "Yield strength",
+        group: PropertyGroup::Mechanical,
+        quantity: Quantity::Stress,
+    },
+    PropertyDef {
+        key: "tensile_strength",
+        name: "Tensile strength",
         group: PropertyGroup::Mechanical,
         quantity: Quantity::Stress,
     },
@@ -237,6 +324,7 @@ impl MaterialProperties {
     /// Whether no value is given.
     pub fn is_empty(&self) -> bool {
         PROPERTY_DEFS.iter().all(|d| self.get(d.key).is_none())
+            && self.stress_strain_curve.is_empty()
     }
 
     /// A value by its key (none for a key it has not, or one not given).
@@ -245,6 +333,7 @@ impl MaterialProperties {
             "youngs_modulus" => self.youngs_modulus,
             "poissons_ratio" => self.poissons_ratio,
             "yield_strength" => self.yield_strength,
+            "tensile_strength" => self.tensile_strength,
             "max_service_temperature" => self.max_service_temperature,
             "thermal_expansion" => self.thermal_expansion,
             "thermal_conductivity" => self.thermal_conductivity,
@@ -258,6 +347,7 @@ impl MaterialProperties {
             "youngs_modulus" => &mut self.youngs_modulus,
             "poissons_ratio" => &mut self.poissons_ratio,
             "yield_strength" => &mut self.yield_strength,
+            "tensile_strength" => &mut self.tensile_strength,
             "max_service_temperature" => &mut self.max_service_temperature,
             "thermal_expansion" => &mut self.thermal_expansion,
             "thermal_conductivity" => &mut self.thermal_conductivity,
@@ -267,10 +357,11 @@ impl MaterialProperties {
         true
     }
 
-    /// Whether the values are valid: Young's modulus, the yield strength
-    /// and the thermal conductivity above 0, Poisson's ratio above -1 and
-    /// at most 0.5, the service temperature above absolute zero, every
-    /// value finite.
+    /// Whether the values are valid: Young's modulus, the yield and the
+    /// tensile strength and the thermal conductivity above 0, Poisson's
+    /// ratio above -1 and at most 0.5, the service temperature above
+    /// absolute zero, every value finite, the stress–strain curve as
+    /// [`check_curve`] takes it.
     pub fn check(&self) -> Result<(), String> {
         for def in &PROPERTY_DEFS {
             let Some(value) = self.get(def.key) else {
@@ -278,7 +369,7 @@ impl MaterialProperties {
             };
             check_property(def, value)?;
         }
-        Ok(())
+        check_curve(&self.stress_strain_curve)
     }
 }
 
@@ -290,7 +381,9 @@ pub fn check_property(def: &PropertyDef, value: f64) -> Result<(), String> {
         return Err(format!("{name} must be a number"));
     }
     match def.key {
-        "youngs_modulus" | "yield_strength" | "thermal_conductivity" if value <= 0.0 => {
+        "youngs_modulus" | "yield_strength" | "tensile_strength" | "thermal_conductivity"
+            if value <= 0.0 =>
+        {
             Err(format!("{name} must be greater than zero, got {value}"))
         }
         "poissons_ratio" if value <= -1.0 || value > 0.5 => Err(format!(
@@ -331,11 +424,17 @@ pub struct PropertiesChange {
     #[serde(default, deserialize_with = "some")]
     pub yield_strength: Option<Option<f64>>,
     #[serde(default, deserialize_with = "some")]
+    pub tensile_strength: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "some")]
     pub max_service_temperature: Option<Option<f64>>,
     #[serde(default, deserialize_with = "some")]
     pub thermal_expansion: Option<Option<f64>>,
     #[serde(default, deserialize_with = "some")]
     pub thermal_conductivity: Option<Option<f64>>,
+    /// The stress–strain curve (mitcad#3353): its points; `null` or an
+    /// empty list takes it away.
+    #[serde(default, deserialize_with = "some")]
+    pub stress_strain_curve: Option<Option<Vec<[f64; 2]>>>,
 }
 
 impl PropertiesChange {
@@ -348,6 +447,9 @@ impl PropertiesChange {
                 change.set(def.key, Some(Some(value)));
             }
         }
+        if !properties.stress_strain_curve.is_empty() {
+            change.stress_strain_curve = Some(Some(properties.stress_strain_curve.clone()));
+        }
         change
     }
 
@@ -358,6 +460,7 @@ impl PropertiesChange {
             "youngs_modulus" => &mut self.youngs_modulus,
             "poissons_ratio" => &mut self.poissons_ratio,
             "yield_strength" => &mut self.yield_strength,
+            "tensile_strength" => &mut self.tensile_strength,
             "max_service_temperature" => &mut self.max_service_temperature,
             "thermal_expansion" => &mut self.thermal_expansion,
             "thermal_conductivity" => &mut self.thermal_conductivity,
@@ -373,6 +476,7 @@ impl PropertiesChange {
             "youngs_modulus" => self.youngs_modulus,
             "poissons_ratio" => self.poissons_ratio,
             "yield_strength" => self.yield_strength,
+            "tensile_strength" => self.tensile_strength,
             "max_service_temperature" => self.max_service_temperature,
             "thermal_expansion" => self.thermal_expansion,
             "thermal_conductivity" => self.thermal_conductivity,
@@ -386,6 +490,9 @@ impl PropertiesChange {
             if let Some(value) = self.get(def.key) {
                 properties.set(def.key, value);
             }
+        }
+        if let Some(curve) = &self.stress_strain_curve {
+            properties.stress_strain_curve = curve.clone().unwrap_or_default();
         }
     }
 }
@@ -1854,5 +1961,83 @@ mod tests {
         let old: Material =
             serde_json::from_value(json!({"id": "x", "name": "X", "density": 1.0})).unwrap();
         assert!(old.properties.is_empty() && old.reference.is_none());
+    }
+
+    /// mitcad#3353: the tensile strength is a value like the yield
+    /// strength; the stress–strain curve a list of points from the yield
+    /// point on, given, replaced and taken away by a change and checked.
+    #[test]
+    fn tensile_strength_and_stress_strain_curve() {
+        let mut m = built_in_material("steel").unwrap().clone();
+        let change: MaterialChange = serde_json::from_value(json!({
+            "properties": {"yield_strength": 250, "tensile_strength": 400,
+                           "stress_strain_curve": [[0.00125, 250], [0.01, 290], [0.05, 360]]}}))
+        .unwrap();
+        change.apply_to(&mut m);
+        m.check().unwrap();
+        assert_eq!(m.properties.get("tensile_strength"), Some(400.0));
+        assert_eq!(
+            m.properties.stress_strain_curve,
+            vec![[0.00125, 250.0], [0.01, 290.0], [0.05, 360.0]]
+        );
+        let text = serde_json::to_value(&m).unwrap();
+        assert_eq!(
+            text["properties"]["stress_strain_curve"],
+            json!([[0.00125, 250.0], [0.01, 290.0], [0.05, 360.0]])
+        );
+        let back: Material = serde_json::from_value(text).unwrap();
+        assert_eq!(back, m);
+        // The change of every value gives the curve too.
+        let mut copy = built_in_material("steel").unwrap().clone();
+        PropertiesChange::giving(&m.properties).apply_to(&mut copy.properties);
+        assert_eq!(copy.properties, m.properties);
+        // A change without the curve keeps it; a new one replaces it; null
+        // or an empty list takes it away, and then nothing is left.
+        let keep: MaterialChange =
+            serde_json::from_value(json!({"properties": {"tensile_strength": 410}})).unwrap();
+        keep.apply_to(&mut m);
+        assert_eq!(m.properties.stress_strain_curve.len(), 3);
+        let replace: MaterialChange =
+            serde_json::from_value(json!({"properties": {"stress_strain_curve": [[0.002, 240]]}}))
+                .unwrap();
+        replace.apply_to(&mut m);
+        assert_eq!(m.properties.stress_strain_curve, vec![[0.002, 240.0]]);
+        m.check().unwrap();
+        for away in [json!(null), json!([])] {
+            let mut gone = m.clone();
+            let change: MaterialChange =
+                serde_json::from_value(json!({"properties": {"stress_strain_curve": away,
+                                      "yield_strength": null, "tensile_strength": null}}))
+                .unwrap();
+            change.apply_to(&mut gone);
+            assert!(gone.properties.is_empty(), "{away}");
+        }
+        // A tensile strength of 0 and curves that are not valid are refused.
+        let mut bad = m.clone();
+        bad.properties.set("tensile_strength", Some(0.0));
+        assert!(bad.check().is_err());
+        for curve in [
+            vec![[0.002, 0.0]],
+            vec![[-0.001, 240.0]],
+            vec![[0.002, 240.0], [0.002, 260.0]],
+            vec![[0.002, 240.0], [0.01, 230.0]],
+            vec![[0.002, f64::NAN]],
+            (0..=MAX_CURVE_POINTS)
+                .map(|i| [i as f64 * 0.001, 240.0])
+                .collect(),
+        ] {
+            assert!(check_curve(&curve).is_err(), "{curve:?}");
+            let mut bad = m.clone();
+            bad.properties.stress_strain_curve = curve;
+            assert!(bad.check().is_err());
+        }
+        // A flat stretch (perfect plasticity) is taken.
+        check_curve(&[[0.002, 240.0], [0.02, 240.0]]).unwrap();
+        assert!(
+            serde_json::from_value::<MaterialChange>(
+                json!({"properties": {"stress_strain_curve": [[0.002]]}})
+            )
+            .is_err()
+        );
     }
 }

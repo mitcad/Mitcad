@@ -239,6 +239,14 @@ ShapeKey edge_key_of(const std::optional<gp_Pnt>& middle, const Measure& m) {
 
 ShapeKey shape_key(const TopoDS_Shape& shape) { return key_of(measure(shape)); }
 
+ShapePlace shape_place(const TopoDS_Shape& shape) {
+  // (Measured, not looked up by its bytes: a face kept there has the same
+  // bytes, so the same measure, and writing a copy of a face of thousands
+  // of new pieces costs more than the lookup saves.)
+  const Measure m = measured(shape);
+  return {m.centre, m.size, key_of(m)};
+}
+
 std::vector<std::size_t> piece_order(const std::vector<TopoDS_Shape>& pieces) {
   std::vector<PlaceKey<10>> keys(pieces.size());
   for (std::size_t i = 0; i < pieces.size(); ++i) {

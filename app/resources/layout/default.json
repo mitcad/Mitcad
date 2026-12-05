@@ -42,7 +42,7 @@
             "-",
             {
               "submenu": "Curves",
-              "entries": ["solid.helix", "solid.intersection_curve", "solid.helix_curve", "solid.isoparametric_curve", "solid.blend_curve"]
+              "entries": ["solid.helix", "solid.intersection_curve", "solid.helix_curve", "solid.equation_curve", "solid.isoparametric_curve", "solid.blend_curve"]
             },
             "-",
             "solid.plastic",
@@ -62,6 +62,7 @@
             {"command": "solid.press_pull", "button": true},
             {"command": "solid.fillet", "button": true},
             {"command": "solid.chamfer", "button": true},
+            "solid.router_edge",
             {"command": "solid.shell", "button": true},
             "solid.draft",
             "-",
@@ -854,6 +855,7 @@
             "sketch.centerline",
             "sketch.convert_projected",
             "sketch.profile_boundary",
+            "sketch.freeze_projection",
             "sketch.create_block",
             "sketch.edit_block",
             "sketch.explode_block",
@@ -879,7 +881,8 @@
             "sketch.constraint.smooth",
             "sketch.equal_spacing",
             {"command": "sketch.auto_constrain", "button": true},
-            "sketch.show_unconstrained"
+            "sketch.show_unconstrained",
+            "sketch.toggle_annotations"
           ]
         },
         {
@@ -946,6 +949,7 @@
             "drawing.centerline",
             "drawing.line",
             "drawing.arc",
+            "drawing.hatch",
             "drawing.center_pattern",
             "drawing.edge_extension"
           ]
@@ -1083,6 +1087,7 @@
             "file.sync",
             "file.remote_browser",
             "file.project_settings",
+            "file.export_drawing_pack",
             "file.close_project"
           ]
         },
@@ -1142,6 +1147,7 @@
             "view.style.shaded",
             "view.style.visible_edges",
             "view.style.hidden_edges",
+            "view.style.translucent",
             "view.style.wireframe",
             "view.style.wireframe_hidden",
             "view.style.wireframe_visible",
@@ -1167,6 +1173,18 @@
           "submenu": "SHOW",
           "icon": "eye",
           "entries": ["view.show_origins", "view.show_construction", "view.show_sketches"]
+        },
+        {
+          "submenu": "BODY CYCLE",
+          "icon": "body",
+          "entries": [
+            "view.cycle_bodies",
+            "view.end_body_cycle",
+            "-",
+            "view.body_cycle_highlight",
+            "view.body_cycle_focused_see_through",
+            "view.body_cycle_others_see_through"
+          ]
         },
         "view.sketches_through",
         "view.selection_through",
@@ -1349,7 +1367,10 @@
     "assemble.edit_options",
     "file.new_design",
     "sketch.toggle_bodies",
-    "sketch.fade_bodies"
+    "sketch.fade_bodies",
+    "insert.extract_contours",
+    "inspect.terrain_volume",
+    "assemble.update_assembly_projections"
   ],
   "optional": [
     "file.render_image",

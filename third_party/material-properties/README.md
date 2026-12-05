@@ -57,8 +57,14 @@ import (`core/model/src/material_exchange.rs`), converting its units.
   recommended nozzle temperature); the midpoints of the extruder and the
   bed ranges are the extruder and the bed temperature. The metals are of the
   class Metal, the printing materials FDM Plastic.
-- The ultimate strength and the elongation are left out: Mitcad's materials
-  have no such properties.
+- The ultimate strength (`ult_str`, psi) is the tensile strength
+  (mitcad#3353), added to the converted file from the source files above.
+  Two entries have none in the source (HY-80 and HY-100); one value is left
+  out because it is below the material's own yield strength, a slip of the
+  source (ASTM A533 Class 3: 10000 psi against a yield strength of 83000
+  psi): those three have no tensile strength, nothing guessed. The
+  elongation is left out: MitCad's materials have no such property. The
+  dataset gives no stress–strain curves, and none are made up.
 - The dataset gives no thermal conductivity. The model adds MitCad's own
   values to its entries when it reads them (mitcad#3333,
   `core/model/data/thermal_conductivity.json`, MIT, each from a public

@@ -7,6 +7,8 @@
 
 #include <QCoreApplication>
 
+#include "SketchLengthText.hpp"
+
 namespace mitcad::sketch {
 namespace {
 
@@ -660,8 +662,9 @@ QString snapConflict(const Xyz& start, const SnapTarget& snap, const SegmentInpu
   return QString();
 }
 
-QString formatLength(double millimetres, double unitMillimetres) {
-  return shown(millimetres / (unitMillimetres > 0.0 ? unitMillimetres : 1.0));
+QString formatLength(double millimetres, double unitMillimetres, int decimals) {
+  // Rounded after the conversion, never "-0.0000" (mitcad#3401).
+  return lengthText(millimetres, unitMillimetres, decimals);
 }
 
 // ---------------------------------------------------------------------------

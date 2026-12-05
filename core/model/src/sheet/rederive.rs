@@ -36,7 +36,8 @@
 //!   (`rederive_words.rs`, mitcad#3117).
 //!
 //! An Extrude cut chooses the walls it leaves (mitcad#3088, its
-//! `sheet_walls`): `square` (the panel's default for a new cut) removes
+//! `sheet_walls`), as a Combine cut (mitcad#3176), a Hole and a Revolve
+//! cut do (mitcad#3377): `square` (the panel's default for a new cut) removes
 //! what the cutter took on either surface of a chart through the whole
 //! thickness, square to the material, and the body becomes the rebuilt
 //! sheet; a cut that does not go through the material is refused, since
@@ -63,6 +64,30 @@ const RECOGNITION: f64 = 1.0e-6;
 pub(super) const NOT_DERIVED: &str = "ordinary modeling replaced this body and the sheet-domain adapter \
                            could not re-derive its material";
 
+/// The adapter's start where the feature added material to the sheet
+/// (mitcad#3407): Sheet Cut cannot do what it did, so the refusal points to
+/// the sheet's own features that add material instead.
+pub(super) const NOT_DERIVED_ADDED: &str = "ordinary modeling added material to this body and the \
+                                            sheet-domain adapter could not re-derive its material";
+
+/// The adapter's start where a history import's fallback put the body its
+/// file stores in place of an item it could not rebuild (a base feature
+/// that replaces bodies, mitcad#3407): the refusal says so, and that the
+/// feature's import note gives the import's reason.
+pub(super) const NOT_DERIVED_STORED: &str = "an import replaced this body with the body its file \
+                                             stores and the sheet-domain adapter could not \
+                                             re-derive its material";
+
+/// The reason of [`NOT_DERIVED_STORED`] where the file's body adds
+/// material that no flat face of the sheet holds (a new wall or bend, as
+/// a flange of the file adds).
+const STORED_ADDS: &str = "the file's body adds material outside the sheet's flat faces";
+
+/// The reason of [`NOT_DERIVED_STORED`] where the re-derived sheet is not
+/// the file's body, in words (the adapter's own reason gives volumes).
+const STORED_DIFFERS: &str =
+    "the file's body is not the sheet's material changed through its thickness";
+
 /// The adapter's reason for added material in a panel's plane that touches
 /// no panel there.
 const TOUCHES_NO_PANEL: &str = "it added material that touches no panel in its plane";
@@ -78,12 +103,15 @@ const REBUILT_DIFFERS: &str = "the result is not the sheet's material changed th
 mod words;
 
 /// The walls a feature's cut leaves in a folded sheet (mitcad#3088): an
-/// Extrude's `sheet_walls`, a Combine's (mitcad#3176); None for every other
-/// feature and for designs saved before it.
+/// Extrude's `sheet_walls`, a Combine's (mitcad#3176), a Hole's and a
+/// Revolve's (mitcad#3377); None for every other feature and for designs
+/// saved before it.
 fn sheet_walls(def: &crate::features::FeatureDef) -> Option<SheetWalls> {
     match def {
         crate::features::FeatureDef::Extrude(d) => d.sheet_walls,
         crate::features::FeatureDef::Combine(d) => d.sheet_walls,
+        crate::features::FeatureDef::Hole(d) => d.sheet_walls,
+        crate::features::FeatureDef::Revolve(d) => d.sheet_walls,
         _ => None,
     }
 }
@@ -195,12 +223,23 @@ pub(crate) fn adapt<K: Kernel>(
                     match dressup_overlay(ctx, body, &shape) {
                         Ok(Some(state)) => SheetChange::Set(state),
                         _ => {
-                            let reason = if joins_material(ctx) {
-                                said_why(ctx, body, &shape, reason)
+                            // What the person can do about it depends on
+                            // what replaced the body (mitcad#3407): an
+                            // import's stored body, added material (no
+                            // Sheet Cut does that) or a change that only
+                            // removed material.
+                            let message = if replaces_bodies(def) {
+                                let reason = stored_reason(ctx, body, &shape, reason);
+                                format!("{NOT_DERIVED_STORED}: {reason}")
+                            } else if joins_material(ctx) {
+                                let reason = said_why(ctx, body, &shape, reason);
+                                format!("{NOT_DERIVED_ADDED}: {reason}")
+                            } else if adds_material(ctx, body, &shape) {
+                                format!("{NOT_DERIVED_ADDED}: {reason}")
                             } else {
-                                reason
+                                format!("{NOT_DERIVED}: {reason}")
                             };
-                            SheetChange::Invalidate(format!("{NOT_DERIVED}: {reason}"))
+                            SheetChange::Invalidate(message)
                         }
                     }
                 };
@@ -316,6 +355,70 @@ fn joins_material<K: Kernel>(ctx: &EvalContext<'_, K>) -> bool {
                 if e.operation == crate::features::Operation::Join
         )
     })
+}
+
+/// Whether the feature is a base feature that replaces bodies: a history
+/// import's fallback, the body its file stores in place of an item the
+/// import could not rebuild (`BaseDef::replaces`, mitcad#3407).
+fn replaces_bodies(def: &crate::features::FeatureDef) -> bool {
+    matches!(def, crate::features::FeatureDef::Base(b) if !b.replaces.is_empty())
+}
+
+/// Whether the feature's result `shape` has material that `body` did not
+/// have before it (mitcad#3407), as the cut across bends checks it: a
+/// piece of the result less the body before it.
+fn adds_material<K: Kernel>(ctx: &mut EvalContext<'_, K>, body: BodyUid, shape: &K::Shape) -> bool {
+    let Ok(before) = ctx.body(body) else {
+        return false;
+    };
+    let volume = |s: &K::Shape| ctx.kernel.mass_properties(s).ok().map(|m| m.volume);
+    let Some(v0) = volume(&before) else {
+        return false;
+    };
+    let least = 1e-9 * v0.abs().max(1.0);
+    ctx.kernel
+        .boolean(crate::kernel::BooleanOp::Cut, &[shape], &before)
+        .is_ok_and(|added| {
+            added
+                .pieces
+                .iter()
+                .any(|p| volume(&p.shape).is_some_and(|v| v > least))
+        })
+}
+
+/// Why the body an import's fallback took from its file (mitcad#3407)
+/// keeps the sheet `body` from being re-derived, in words: material it
+/// adds outside the sheet's flat faces (a flange's new wall and bend; the
+/// Extrude Join's words of [`words::Misfit`], thinner, slanted and the
+/// rest, would describe a wall and bend wrongly: its faces parallel to a
+/// panel lie at any height, its bend's axis along the panel), added
+/// material in a panel's plane that touches no panel, a result that is not
+/// the sheet changed through its thickness, else the adapter's own
+/// `reason`.
+fn stored_reason<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    body: BodyUid,
+    shape: &K::Shape,
+    reason: String,
+) -> String {
+    use words::Misfit;
+    let misfit = match (read(ctx, body), ctx.body(body)) {
+        (Ok((state, rules)), Ok(before)) => {
+            words::added_material(ctx, &state, rules.thickness, &before, shape, &reason)
+        }
+        _ => None,
+    };
+    match misfit {
+        Some(Misfit::TouchesNoPanel) => Misfit::TouchesNoPanel.reason().to_owned(),
+        Some(_) => STORED_ADDS.to_owned(),
+        None if reason.starts_with(
+            "the result is not the sheet's material changed through its thickness",
+        ) =>
+        {
+            STORED_DIFFERS.to_owned()
+        }
+        None => reason,
+    }
 }
 
 /// An Extrude Join the adapter could not take into the sheet `body`

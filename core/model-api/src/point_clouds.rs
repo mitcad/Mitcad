@@ -8,17 +8,21 @@
 //! (mitcad#2516, `mitcad_model::point_cloud_tools`; commands.md "Point
 //! cloud tools"): `align_point_cloud` with its query
 //! `point_cloud_alignment`, `filter_point_cloud` and
-//! `reconstruct_point_cloud`.
+//! `reconstruct_point_cloud`. Survey point clouds (mitcad#3363; commands.md
+//! "Survey point clouds"): `insert_point_cloud`'s `all_points`, streamed
+//! from its path into a point data file, the command `extract_contours`
+//! and the query `terrain_volume`.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::ApiError;
 use super::dispatch::named_enum;
-use mitcad_model::features::OccurrencePath;
+use mitcad_model::features::{OccurrencePath, ProfileRef};
 use mitcad_model::ids::BodyUid;
 use mitcad_model::kernel::Kernel;
-use mitcad_model::point_cloud_files::DEFAULT_MAX_POINTS;
+use mitcad_model::point_cloud_files::{CloudFile, DEFAULT_MAX_POINTS};
+use mitcad_model::point_cloud_store::DEFAULT_DISPLAY_POINTS;
 use mitcad_model::point_cloud_tools::filter::{
     ByRadius, CropBox, CropLasso, FilterOptions, Smooth, Statistical,
 };
@@ -27,9 +31,9 @@ use mitcad_model::point_cloud_tools::reconstruct::{self, ReconstructOptions};
 use mitcad_model::topo::FaceName;
 use mitcad_model::transform::Transform;
 use mitcad_model::{
-    AlignSettings, AlignStart, AlignTarget, CloudFilter, CloudInsert, CloudSource,
+    AlignSettings, AlignStart, AlignTarget, CloudFilter, CloudInsert, CloudSource, ContourRequest,
     DEFAULT_ALIGN_SAMPLES, DEFAULT_DEVIATION_TOLERANCE, DEFAULT_MAX_SAMPLES, DEFAULT_WORST,
-    Document, PointCloudDeviation,
+    Document, PointCloudDeviation, TerrainRequest,
 };
 
 /// A turn about an axis, degrees, counter-clockwise looking against the
@@ -70,6 +74,13 @@ named_enum! {
             unit: Option<String>,
             #[serde(default)]
             max_points: Option<usize>,
+            /// Every valid point and its colour kept, in a point data file
+            /// (mitcad#3363); not with `max_points`.
+            #[serde(default)]
+            all_points: bool,
+            /// The points of a full import's display sample.
+            #[serde(default)]
+            display_points: Option<usize>,
         },
         // Turned (`rotate`) then moved (`translate`, mm) in its component.
         "move_point_cloud" => Move {
@@ -111,7 +122,59 @@ named_enum! {
             #[serde(default = "default_normal_neighbours", rename = "neighbors")]
             neighbours: usize,
         },
+        // Extract Contours of a cloud's ground into sketches (mitcad#3363).
+        "extract_contours" => ExtractContours(Box<ContourFields>),
     }
+}
+
+/// The fields of `extract_contours`.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ContourFields {
+    name: String,
+    interval: f64,
+    cell: f64,
+    #[serde(default)]
+    base: f64,
+    #[serde(default)]
+    tolerance: Option<f64>,
+    #[serde(default)]
+    boundary: Vec<[f64; 2]>,
+    // Closed sketch profiles as the boundary (mitcad#3434).
+    #[serde(default)]
+    profiles: Vec<ProfileRef>,
+}
+
+/// The `terrain_volume` query: a cloud's ground against a datum elevation
+/// inside a boundary (mitcad#3363), a polygon or closed sketch profiles
+/// (mitcad#3434).
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TerrainVolumeQuery {
+    name: String,
+    cell: f64,
+    #[serde(default)]
+    datum: f64,
+    #[serde(default)]
+    boundary: Vec<[f64; 2]>,
+    #[serde(default)]
+    profiles: Vec<ProfileRef>,
+}
+
+/// The `terrain_volume` query's answer.
+pub(crate) fn terrain_volume_json<K: Kernel>(
+    doc: &Document<K>,
+    query: &TerrainVolumeQuery,
+) -> Result<Value, ApiError> {
+    let request = TerrainRequest {
+        cloud: query.name.clone(),
+        cell: query.cell,
+        boundary: query.boundary.clone(),
+        profiles: query.profiles.clone(),
+    };
+    let mut value = doc.terrain_volume(&request, query.datum)?.json();
+    value["name"] = json!(query.name);
+    Ok(value)
 }
 
 fn default_true() -> bool {
@@ -384,13 +447,14 @@ fn unit_scale(unit: Option<&str>) -> Result<f64, ApiError> {
     })
 }
 
-/// The file of an insert: read from `path`, or decoded from `data`.
+/// The file of an insert: its `path`, streamed in batches when it is read
+/// (mitcad#3363), or decoded from `data`.
 fn source(
     path: Option<String>,
     data: Option<String>,
     file_name: Option<String>,
 ) -> Result<CloudSource, ApiError> {
-    let bytes = match (&path, &data) {
+    let file = match (&path, &data) {
         (Some(_), Some(_)) => {
             return Err(ApiError(
                 "give the point cloud's `path` or its `data`, not both".to_owned(),
@@ -402,10 +466,17 @@ fn source(
             ));
         }
         (Some(path), None) => {
-            std::fs::read(path).map_err(|e| ApiError(format!("cannot read {path}: {e}")))?
+            let metadata = std::fs::metadata(path)
+                .map_err(|e| ApiError(format!("cannot read {path}: {e}")))?;
+            if !metadata.is_file() {
+                return Err(ApiError(format!("cannot read {path}: it is no file")));
+            }
+            CloudFile::Path(std::path::PathBuf::from(path))
         }
-        (None, Some(data)) => mitcad_model::internal::base64::decode(data)
-            .map_err(|e| ApiError(format!("the point cloud's data is no base64: {e}")))?,
+        (None, Some(data)) => CloudFile::Bytes(
+            mitcad_model::internal::base64::decode(data)
+                .map_err(|e| ApiError(format!("the point cloud's data is no base64: {e}")))?,
+        ),
     };
     let own = path
         .as_deref()
@@ -413,7 +484,7 @@ fn source(
         .and_then(std::path::Path::file_name)
         .map(|n| n.to_string_lossy().into_owned());
     let file_name = file_name.or(own).unwrap_or_default();
-    Ok(CloudSource { bytes, file_name })
+    Ok(CloudSource { file, file_name })
 }
 
 pub(crate) fn run<K: Kernel>(
@@ -429,13 +500,27 @@ pub(crate) fn run<K: Kernel>(
             occurrence,
             unit,
             max_points,
+            all_points,
+            display_points,
         } => {
+            if all_points && max_points.is_some() {
+                return Err(ApiError(
+                    "give the most points to keep or all points, not both".to_owned(),
+                ));
+            }
+            if !all_points && display_points.is_some() {
+                return Err(ApiError(
+                    "the points shown are a full import's: give them with all_points".to_owned(),
+                ));
+            }
             let source = source(path, data, file_name)?;
             let insert = CloudInsert {
                 name,
                 occurrence,
                 scale: unit_scale(unit.as_deref())?,
                 max_points: max_points.unwrap_or(DEFAULT_MAX_POINTS),
+                all_points,
+                display_points: display_points.unwrap_or(DEFAULT_DISPLAY_POINTS),
             };
             let (name, warnings) = doc.insert_point_cloud(source, insert)?;
             let cloud = doc
@@ -445,8 +530,9 @@ pub(crate) fn run<K: Kernel>(
                 .ok_or_else(|| ApiError(format!("the point cloud {name} was not kept")))?;
             json!({
                 "name": name,
-                "count": cloud.points.len(),
+                "count": cloud.count(),
                 "file_points": cloud.file_points,
+                "stored": cloud.is_stored(),
                 "warnings": warnings,
             })
         }
@@ -509,6 +595,20 @@ pub(crate) fn run<K: Kernel>(
             let options = ReconstructOptions { detail, neighbours };
             doc.reconstruct_point_cloud(&name, &options)?.json()
         }
+        PointCloudCommand::ExtractContours(fields) => {
+            let request = ContourRequest {
+                terrain: TerrainRequest {
+                    cloud: fields.name.clone(),
+                    cell: fields.cell,
+                    boundary: fields.boundary.clone(),
+                    profiles: fields.profiles.clone(),
+                },
+                interval: fields.interval,
+                base: fields.base,
+                tolerance: fields.tolerance,
+            };
+            doc.extract_contours(&request)?.json()
+        }
     })
 }
 
@@ -551,8 +651,12 @@ pub(crate) fn clouds_json<K: Kernel>(doc: &Document<K>) -> Value {
 }
 
 /// The `point_cloud_points` query.
-pub(crate) fn points_json<K: Kernel>(doc: &Document<K>, name: &str) -> Result<Value, ApiError> {
-    Ok(doc.point_cloud_points_json(name)?)
+pub(crate) fn points_json<K: Kernel>(
+    doc: &Document<K>,
+    name: &str,
+    max_points: Option<usize>,
+) -> Result<Value, ApiError> {
+    Ok(doc.point_cloud_points_json(name, max_points)?)
 }
 
 /// The `point_cloud_deviation` query: the statistics, the worst points and,

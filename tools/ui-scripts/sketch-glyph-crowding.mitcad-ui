@@ -12,7 +12,7 @@ wait-idle
 wait-log '^Constraint k14 glyph at [0-9]+,[0-9]+ \(tangent by p1\)$' 10
 wait-log '^Constraint k15 glyph at [0-9]+,[0-9]+ \(coincident by p8\)$' 10
 wait-log '^Dimension k16 text at [0-9]+,[0-9]+$' 10
-expect-sketch-dimension-clear '^3\.00$'
+expect-sketch-dimension-clear '^3\.0000$'
 screenshot-view '${MITCAD_TEST_WORK}/sketch-glyph-crowding.png'
 
 mark
@@ -29,7 +29,7 @@ mark
 wheel-logged '^Dimension k16 text at ' 3
 wait-idle
 wait-log '^Constraint k14 glyph at ' 10
-expect-sketch-dimension-clear '^3\.00$'
+expect-sketch-dimension-clear '^3\.0000$'
 mark
 click-logged '^Constraint k14 glyph at [0-9]+,[0-9]+ \(tangent by p1\)$'
 wait-log '^Selected: 1 constraint \[constraint k14 of F1\]$' 10
@@ -44,7 +44,7 @@ mark
 wheel-logged '^Dimension k16 text at ' -6
 wait-idle
 wait-log '^Constraint k14 glyph at ' 10
-expect-sketch-dimension-clear '^3\.00$'
+expect-sketch-dimension-clear '^3\.0000$'
 screenshot-view '${MITCAD_TEST_WORK}/sketch-glyph-crowding-zoom-out.png'
 mark
 click-logged '^Constraint k14 glyph at [0-9]+,[0-9]+ \(tangent by p1\)$'

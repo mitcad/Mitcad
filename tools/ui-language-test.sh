@@ -22,6 +22,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$here/ui-test-lib.sh"
 trap 'ui_cleanup' EXIT
 export MITCAD_TEST_STEP_MS=100
+export MITCAD_TEST_PREFERENCES_DONE=Escape # closes the Preferences dialog unchanged
 CONF=$XDG_CONFIG_HOME/Mitcad/Mitcad.conf
 
 # run name script [arguments...]: one start of MitCad with the steps of

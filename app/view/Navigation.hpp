@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -13,6 +14,7 @@
 #include <QVector>
 #include <Qt>
 
+#include "MouseGestures.hpp"
 #include "SpaceMouseNavigation.hpp"
 
 namespace mitcad {
@@ -230,6 +232,9 @@ struct NavigationSettings {
   // View › Turntable's speed (mitcad#3249, `view/turntableSpeed`), degrees
   // a second, 1 to 360 (sanitizeTurntableSpeed): a turn in 12 s by default.
   double turntableSpeed = 30.0;
+  // Mouse gestures (mitcad#3225, MouseGestures.hpp, `mouseGestures/…`):
+  // off, no direction assigned, by default.
+  MouseGestureSettings gestures;
 };
 
 // The preset in effect: the settings' one while its scheme is chosen, and
@@ -461,6 +466,27 @@ inline NavigationAction navigationAction(const NavigationSettings& settings, Nav
   return NavigationAction::None;
 }
 
+// The keys of the mouse gestures' right drag in a navigation (mitcad#3225,
+// MouseGestures.hpp): none where the scheme leaves the plain right drag free
+// (Middle Pan and the others that bind no right drag); Ctrl where the right
+// drag moves the camera (Right Orbit, the trackpad schemes) and Ctrl + right
+// drag does not; no gesture at all where the scheme binds both (a Custom
+// table): the camera's drags come first. Ctrl is Command on macOS, as Qt
+// names the keys. Also none while gestures are off or no direction runs a
+// command.
+inline std::optional<Qt::KeyboardModifiers> mouseGestureKeys(const NavigationSettings& settings) {
+  if (!settings.gestures.active()) {
+    return std::nullopt;
+  }
+  for (const Qt::KeyboardModifiers keys : {Qt::KeyboardModifiers(Qt::NoModifier),
+                                           Qt::KeyboardModifiers(Qt::ControlModifier)}) {
+    if (navigationAction(settings, NavigationInput::RightButton, keys) == NavigationAction::None) {
+      return keys;
+    }
+  }
+  return std::nullopt;
+}
+
 // Store only recognized table rows. Loading a duplicate, reserved gesture or
 // unknown enum never installs an extra OCCT gesture from hand-edited settings.
 inline QVector<NavigationBinding> normalizedNavigationBindings(const QVector<NavigationBinding>& source,
@@ -515,6 +541,7 @@ inline void loadNavigationDetails(const QSettings& store, NavigationSettings& se
   settings.preset = navigationPresetFromId(store.value(prefix + QStringLiteral("navigationPreset")).toString());
   settings.preset = navigationPresetInEffect(settings);
   loadSpaceMouseSettings(store, settings.spaceMouse);
+  loadMouseGestureSettings(store, settings.gestures); // mitcad#3225
   QVector<NavigationBinding> bindings;
   const QJsonDocument document = QJsonDocument::fromJson(
       store.value(prefix + QStringLiteral("navigationBindings")).toByteArray());
@@ -568,6 +595,7 @@ inline void saveNavigationDetails(QSettings& store, const NavigationSettings& se
     store.remove(prefix + QStringLiteral("navigationPreset"));
   }
   saveSpaceMouseSettings(store, settings.spaceMouse);
+  saveMouseGestureSettings(store, settings.gestures); // mitcad#3225
   if (settings.customBindings.isEmpty()) {
     store.remove(prefix + QStringLiteral("navigationBindings"));
     return;

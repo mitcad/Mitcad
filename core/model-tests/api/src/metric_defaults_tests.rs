@@ -50,7 +50,9 @@ fn documents_and_expressions_are_millimetres_and_degrees() {
     let mut doc = Document::new(MockKernel::default());
     assert_eq!(
         query(&doc, json!({"query": "document"}))["units"],
-        json!({"length": "mm", "angle": "deg"})
+        json!({"length": "mm", "angle": "deg", "length_display": "decimal",
+               "sketch_length_decimals": 4,
+               "sketch_length_decimals_by_unit": {"um": 4, "mm": 4, "cm": 4, "m": 4, "km": 4, "in": 4, "ft": 4, "yd": 4, "mi": 4, "mil": 4}})
     );
     // Bare numbers are millimetres and degrees.
     let length = query(&doc, json!({"query": "evaluate", "expression": "20"}));

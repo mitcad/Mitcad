@@ -36,7 +36,7 @@ use serde::{Deserialize, Serialize};
 use super::{Document, ModelError, invalid};
 use crate::datum::Vec3;
 use crate::features::OccurrencePath;
-use crate::ids::{BodyUid, FeatureUid};
+use crate::ids::{BodyUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::topo::{EdgeName, FaceName, VertexName};
 
@@ -1048,6 +1048,22 @@ impl Annotation {
     }
 }
 
+/// The bodies the model view shows, by occurrence path from the root
+/// ([`Document::shown_bodies`], mitcad#3248).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShownBodies(BTreeSet<(BodyUid, Vec<OccurrenceUid>)>);
+
+impl ShownBodies {
+    /// Whether `body` is shown at `occurrence` (from the root; empty for
+    /// the root's own bodies), or at any occurrence when none is given.
+    pub fn shows(&self, body: BodyUid, occurrence: Option<&OccurrencePath>) -> bool {
+        match occurrence {
+            Some(path) => self.0.contains(&(body, path.0.clone())),
+            None => self.0.iter().any(|(shown, _)| *shown == body),
+        }
+    }
+}
+
 /// A measurement to add: what [`Document::add_measurement`] takes once the
 /// API has measured it (`model-api/src/measurements.rs`).
 #[derive(Debug, Clone, PartialEq)]
@@ -1093,6 +1109,15 @@ impl<K: Kernel> Document<K> {
         if after.is_empty() {
             return false;
         }
+        !self.annotation_features(annotation).is_disjoint(&after)
+    }
+
+    /// The features an annotation's picks name (mitcad#1756, mitcad#3248):
+    /// those of its picks, its plane's pick and, for a frame under a
+    /// dimension, that dimension's picks ([`MeasurePick::features`]). Empty
+    /// for one on the origin's planes and axes alone. The application shows
+    /// the annotations naming the feature being edited while it is.
+    pub fn annotation_features(&self, annotation: &Annotation) -> BTreeSet<FeatureUid> {
         let mut picks: Vec<&MeasurePick> = vec![&annotation.a];
         picks.extend(annotation.b.as_ref());
         picks.extend(
@@ -1101,18 +1126,79 @@ impl<K: Kernel> Document<K> {
                 .as_ref()
                 .and_then(|plane| plane.pick.as_ref()),
         );
-        if annotation.kind == MeasureKind::Frame
-            && let Some(dimension) = annotation
-                .on
-                .as_deref()
-                .and_then(|on| self.annotation(on).ok())
-        {
+        if let Some(dimension) = self.dimension_stood_under(annotation) {
             picks.push(&dimension.a);
             picks.extend(dimension.b.as_ref());
         }
+        picks.iter().flat_map(|pick| pick.features()).collect()
+    }
+
+    /// The dimension a frame stands under, when it stands under one that
+    /// is there.
+    fn dimension_stood_under(&self, annotation: &Annotation) -> Option<&Annotation> {
+        if annotation.kind != MeasureKind::Frame {
+            return None;
+        }
+        annotation
+            .on
+            .as_deref()
+            .and_then(|on| self.annotation(on).ok())
+    }
+
+    /// The picks an annotation points at or measures (mitcad#3248): its own,
+    /// or a frame's under a dimension that dimension's (its own pick is
+    /// only an anchor then); not its plane's pick, which only turns it.
+    fn annotation_geometry_picks<'a>(&'a self, annotation: &'a Annotation) -> Vec<&'a MeasurePick> {
+        let shown = self.dimension_stood_under(annotation).unwrap_or(annotation);
+        let mut picks: Vec<&MeasurePick> = vec![&shown.a];
+        picks.extend(shown.b.as_ref());
         picks
-            .iter()
-            .any(|pick| !pick.features().is_disjoint(&after))
+    }
+
+    /// The bodies the model view shows (mitcad#3248), as the application
+    /// draws them: each visible body at each occurrence path that places it
+    /// (the root's at the empty path), less what an isolation leaves out;
+    /// a machined occurrence's piece counts as the body it stands for
+    /// (mitcad#2131).
+    pub fn shown_bodies(&self) -> ShownBodies {
+        let isolation = self.isolation();
+        let mut shown = BTreeSet::new();
+        for instance in self.instances() {
+            if !instance.visible
+                || !super::display::isolation_shows(&isolation, instance.body, &instance.path)
+            {
+                continue;
+            }
+            let body = self
+                .result
+                .machined
+                .replaced_by(instance.body)
+                .unwrap_or(instance.body);
+            shown.insert((body, instance.path));
+        }
+        ShownBodies(shown)
+    }
+
+    /// Whether the bodies an annotation's picks are on are shown
+    /// (mitcad#3248): every one of them, each at its pick's occurrence (at
+    /// any occurrence when the pick names none). A dimension between two
+    /// bodies needs both; an annotation on the origin's or a construction
+    /// feature's planes and axes alone names no body and is shown.
+    /// `shown` is [`Document::shown_bodies`], found when first needed.
+    pub fn annotation_geometry_shown(
+        &self,
+        annotation: &Annotation,
+        shown: &mut Option<ShownBodies>,
+    ) -> bool {
+        let picks = self.annotation_geometry_picks(annotation);
+        if picks.iter().all(|pick| pick.body.is_none()) {
+            return true;
+        }
+        let shown = shown.get_or_insert_with(|| self.shown_bodies());
+        picks.iter().all(|pick| {
+            pick.body
+                .is_none_or(|body| shown.shows(body, pick.occurrence.as_ref()))
+        })
     }
 
     pub fn measurement(&self, name: &str) -> Result<&Annotation, ModelError> {

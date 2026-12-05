@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MIT
+# Mouse gestures (mitcad#3225) after the restart, the second run of
+# tools/ui-mouse-gestures-test.sh, on a new design (as
+# navigation-presets-restored.mitcad-ui: its XY plane's place is logged for
+# click-logged, which the demo block's run does not log): the gestures the
+# first run chose are read (on, Top View to the right, Front View up);
+# expect-mouse-gestures drives the view (Middle Pan's right drag, the guide
+# under the pointer, a right click's menu, unassigned, cut-off and
+# unavailable directions, Right Orbit's and Trackpad's Ctrl + right drag, a
+# Custom table's camera drags first, the gestures off); then the script's
+# own right drags run Top View in the 3D view and Front View in an idle
+# sketch on the XY plane.
+wait-idle
+expect-viewport
+expect-mouse-gestures
+wait-idle
+
+# The script's right drag in the 3D view.
+command view.fit
+wait-idle
+mark
+drag 50 50 70 50 right
+wait-log '^Mouse gesture right: view\.top$'
+wait-idle
+
+# In an idle sketch.
+command sketch.create
+click-logged 'Datum xy'
+wait-log '^Ribbon tab shown: SKETCH' 20
+wait-idle
+mark
+drag 50 50 50 30 right
+wait-log '^Mouse gesture up: view\.front$'
+wait-idle
+command sketch.finish
+wait-idle
+expect-never '^(TestDriver: FAIL|OCCT view event failed)'

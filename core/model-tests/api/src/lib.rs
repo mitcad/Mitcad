@@ -155,3 +155,15 @@ mod parameter_uses_3112_tests;
 // Every parameter's references with their model paths: the
 // parameter_locations query (mitcad#3255).
 mod parameter_locations_3255_tests;
+// A body's or a sketch's row's Selectable: the view's picks left out per
+// occurrence, kept as display state (mitcad#3244).
+mod selectable_3244_tests;
+// Fractional inches in dimensions and the design's display of lengths
+// (mitcad#3252).
+mod fractional_inches_3252_tests;
+// The decimal places of sketch lengths by length unit, set with the
+// design's unit by set_units (mitcad#3401).
+mod sketch_length_decimals_3401_tests;
+// Projections of the assembly linked to its file while a design is edited
+// in place, their update, repair and Freeze Projection (mitcad#3496).
+mod assembly_projection_3496_tests;

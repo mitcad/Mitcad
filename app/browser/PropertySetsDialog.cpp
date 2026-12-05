@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "PropertySetsDialog.hpp"
+#include "PropertyFormsDialog.hpp"
 #include "framework/ModelMessages.hpp"
 
 #include <algorithm>
@@ -531,7 +532,7 @@ private:
 
 PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QDialog(parent), m_host(host) {
   setWindowTitle(tr("Property Sets"));
-  setWindowIcon(themeIcon(QStringLiteral("parameters")));
+  setWindowIcon(themeIcon(QStringLiteral("property-sets")));
   resize(720, 480);
   auto* layout = new QVBoxLayout(this);
 
@@ -572,8 +573,11 @@ PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QD
   m_remove = new QPushButton(themeIcon(QStringLiteral("delete")), tr("Remove"));
   m_types = new QPushButton(tr("Types…"));
   m_types->setToolTip(tr("The design's own property types: allowed values, unit, description"));
+  m_forms = new QPushButton(tr("Property Forms…"));
+  m_forms->setObjectName(QStringLiteral("propertySetsForms"));
+  m_forms->setToolTip(tr("Fill in the properties of a saved form at once"));
   m_close = new QPushButton(tr("Close"));
-  for (QPushButton* button : {m_add, m_remove, m_types, m_close}) {
+  for (QPushButton* button : {m_add, m_remove, m_types, m_forms, m_close}) {
     button->setAutoDefault(false);
   }
 #ifdef MITCAD_MAC_UI
@@ -590,12 +594,14 @@ PropertySetsDialog::PropertySetsDialog(DocumentHost& host, QWidget* parent) : QD
   mac::styleListButtons(m_add, m_remove);
   mac::styleListTree(m_table);
   buttons->addButton(m_types, QDialogButtonBox::ActionRole);
+  buttons->addButton(m_forms, QDialogButtonBox::ActionRole);
   buttons->addButton(m_close, QDialogButtonBox::RejectRole);
   layout->addWidget(buttons);
   mac::styleDialogButtons(buttons, m_close);
   mac::styleDialog(this);
 
   connect(m_close, &QPushButton::clicked, this, &QDialog::accept);
+  connect(m_forms, &QPushButton::clicked, this, &PropertySetsDialog::openForms);
   connect(m_add, &QPushButton::clicked, this, &PropertySetsDialog::addProperty);
   connect(m_remove, &QPushButton::clicked, this, &PropertySetsDialog::removeProperty);
   connect(m_types, &QPushButton::clicked, this, &PropertySetsDialog::editTypes);
@@ -1552,6 +1558,14 @@ void PropertySetsDialog::editTypes() {
   refresh();
 }
 
+void PropertySetsDialog::openForms() {
+  PropertyFormsDialog dialog(m_host, m_answer.value(QStringLiteral("levels")).toArray(), this);
+  qDebug().noquote() << "Property Forms dialog opened";
+  prepareModal(&dialog);
+  execDialog(&dialog);
+  refresh();
+}
+
 void PropertySetsDialog::updateButtons() {
   QTreeWidgetItem* item = m_table->currentItem();
   // A standing row (mitcad#2138) has nothing stored to remove.
@@ -1563,6 +1577,7 @@ void PropertySetsDialog::updateButtons() {
                        QStringLiteral("library");
   m_remove->setEnabled(own);
   m_add->setEnabled(!m_answer.value(QStringLiteral("levels")).toArray().isEmpty());
+  m_forms->setEnabled(m_add->isEnabled());
 }
 
 void PropertySetsDialog::logLayout() {
@@ -1618,6 +1633,7 @@ void PropertySetsDialog::logLayout() {
   lines << QStringLiteral("Property sets add at %1").arg(at(m_add, m_add->rect().center()));
   lines << QStringLiteral("Property sets remove at %1").arg(at(m_remove, m_remove->rect().center()));
   lines << QStringLiteral("Property sets types at %1").arg(at(m_types, m_types->rect().center()));
+  lines << QStringLiteral("Property sets forms at %1").arg(at(m_forms, m_forms->rect().center()));
   lines << QStringLiteral("Property sets computed at %1").arg(at(m_computed, QPoint(10, m_computed->height() / 2)));
   lines << QStringLiteral("Property sets close at %1").arg(at(m_close, m_close->rect().center()));
   const QString logged = lines.join(QLatin1Char('\n'));

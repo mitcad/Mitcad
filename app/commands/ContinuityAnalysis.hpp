@@ -52,8 +52,11 @@ QJsonObject continuityQuery(const QJsonArray& bodies, int samples, double gap, d
 // (`colors` in kContinuityClasses' order) and count, the edges not
 // measured, the worst values and the worst edges (at most
 // kContinuityListed), each named by its body and its place in the answer
-// ("Body1, edge 3"), never by its topological name.
-QString continuityText(const QJsonObject& answer, const std::array<QColor, 4>& colors);
+// ("Body1, edge 3"), never by its topological name. The gaps in the
+// design's length unit `unit` (mitcad#3449: "gap 0.0004 in"); an empty
+// unit is mm.
+QString continuityText(const QJsonObject& answer, const std::array<QColor, 4>& colors,
+                       const QString& unit = QString());
 // The log's words (UI tests): "12 edges: g2 0, g1 2, g0 10, none 0,
 // unmeasured 0; worst gap 0.0000 mm, angle 90.000 deg, curvature 100.0 %".
 QString continuityLog(const QJsonObject& answer);

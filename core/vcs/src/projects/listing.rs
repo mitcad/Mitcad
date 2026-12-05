@@ -18,7 +18,7 @@ use gix::bstr::ByteSlice;
 use mitcad_model::file::settings::ProjectSettings;
 use serde_json::{Value, json};
 
-use super::files::{Ignores, is_other_file};
+use super::files::{Ignores, is_other_file, is_point_data_folder};
 use super::inspect::{MAX_DESIGNS, MAX_ENTRIES, remotes_of};
 use super::{MAX_NAME, clean_text, modified, rfc3339};
 use crate::commit::rename_trailers;
@@ -110,6 +110,11 @@ pub(crate) fn walk_from(
                 continue;
             };
             let path = format!("{prefix}{name}");
+            if kind.is_dir() && is_point_data_folder(name) {
+                // A design's point data (mitcad#3434): MitCad's own, as
+                // `.mitcad/` is, never listed.
+                continue;
+            }
             if kind.is_dir() {
                 walked.folders.push(path.clone());
                 // Designs below an ignored folder are still listed, as

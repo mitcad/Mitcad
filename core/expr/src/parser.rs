@@ -421,34 +421,125 @@ impl Parser<'_> {
     }
 
     /// `feet` (a value with the foot mark) and the inches that follow it,
-    /// `3' 6"`, added up (mitcad#1531); `feet` alone when no number with
-    /// the inch mark follows.
+    /// `3' 6"`, added up (mitcad#1531); the inches may be fractional,
+    /// `10' 2 1/2"` or `3' 1/2"` (mitcad#3252); `feet` alone when no number
+    /// with the inch mark follows. A hyphen right after the foot mark joins
+    /// them too, as `.f3d` designs write feet and inches (`0'- 3/4"` is
+    /// 0.75 inches, `10'-2 1/2"` 122.5, mitcad#3252); with a space before
+    /// it, `3' - 6"`, it subtracts.
     fn inches_after_feet(&mut self, feet: Node, start: usize) -> Node {
-        let after = self.tokens.get(self.pos + 1).copied();
-        let (Some(number), Some(mark)) = (self.peek(), after) else {
+        // The foot mark is the token just taken.
+        let mark_end = self.tokens[self.pos - 1].span.end;
+        let joined = self
+            .peek()
+            .is_some_and(|t| t.tok == Tok::Minus && t.span.start == mark_end);
+        let at = self.pos + usize::from(joined);
+        let (number, used) = match self.fraction_literal_at(at) {
+            Some(literal) => literal,
+            None => match self.tokens.get(at).copied() {
+                Some(Token {
+                    tok: Tok::Number(inches),
+                    span,
+                }) => (Node::new(NodeKind::Number(inches), span), 1),
+                _ => return feet,
+            },
+        };
+        let Some(mark) = self.tokens.get(at + used).copied() else {
             return feet;
         };
-        let Tok::Number(inches) = number.tok else {
-            return feet;
-        };
-        if mark.tok != Tok::Ident || !matches!(self.source(mark), "\"" | "''") {
+        if !self.is_inch_mark(mark) {
             return feet;
         }
-        self.pos += 2;
+        self.pos = at + used + 1;
+        let inches_start = number.span.start;
         let inches = Node::new(
             NodeKind::WithUnit {
-                value: Box::new(Node::new(NodeKind::Number(inches), number.span)),
+                value: Box::new(number),
                 unit: Unit::IN,
             },
-            Span::new(number.span.start, mark.span.end),
+            Span::new(inches_start, mark.span.end),
         );
         binary(BinaryOp::Add, feet, inches, self.span_from(start))
+    }
+
+    /// Whether `token` is the inch mark after a number, `"` or `''`.
+    fn is_inch_mark(&self, token: Token) -> bool {
+        token.tok == Tok::Ident && matches!(self.source(token), "\"" | "''")
+    }
+
+    /// The token at `index` when it is a whole number written with digits
+    /// only (`5`, not `5.0`, `1e2` or `1,5`), with its value.
+    fn integer_at(&self, index: usize) -> Option<(f64, Token)> {
+        let token = self.tokens.get(index).copied()?;
+        let Tok::Number(value) = token.tok else {
+            return None;
+        };
+        let digits = self.source(token);
+        (!digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())).then_some((value, token))
+    }
+
+    /// A fraction of whole numbers from the token at `index`, `5/8`: its
+    /// numerator and denominator.
+    fn fraction_at(&self, index: usize) -> Option<((f64, Token), (f64, Token))> {
+        let numerator = self.integer_at(index)?;
+        let slash = self.tokens.get(index + 1)?;
+        if slash.tok != Tok::Slash {
+            return None;
+        }
+        let denominator = self.integer_at(index + 2)?;
+        Some((numerator, denominator))
+    }
+
+    /// The fractional literal from the token at `index` (mitcad#3252) and
+    /// how many tokens it takes: a mixed number, a whole number and a
+    /// fraction of whole numbers with a space between (`1 5/8`), or a
+    /// fraction that the inch mark follows (`5/8"`; the mark is not taken).
+    /// Either is one value, as one number is: `1 5/8 - 7/8` is 0.75 and
+    /// `2 * 5/8"` is 1.25 inches. A fraction without the mark stays a
+    /// division (`5/8`, `1/2 in`), and so does a hyphen (`1-5/8` is
+    /// `1 - 5/8`). A zero denominator keeps the division, which then
+    /// reports the division by zero.
+    fn fraction_literal_at(&self, index: usize) -> Option<(Node, usize)> {
+        let number = |(value, token): (f64, Token)| Node::new(NodeKind::Number(value), token.span);
+        let whole = self.integer_at(index)?;
+        let (whole, (numerator, denominator), used) = match self.fraction_at(index + 1) {
+            Some(fraction) => (Some(whole), fraction, 4),
+            None => {
+                let fraction = self.fraction_at(index)?;
+                let mark = self.tokens.get(index + 3).copied()?;
+                if !self.is_inch_mark(mark) {
+                    return None;
+                }
+                (None, fraction, 3)
+            }
+        };
+        let start = whole.map_or(numerator.1.span.start, |(_, token)| token.span.start);
+        let span = Span::new(start, denominator.1.span.end);
+        if denominator.0 == 0.0 {
+            let quotient = binary(
+                BinaryOp::Div,
+                number(numerator),
+                number(denominator),
+                Span::new(numerator.1.span.start, denominator.1.span.end),
+            );
+            let node = match whole {
+                Some(whole) => binary(BinaryOp::Add, number(whole), quotient, span),
+                None => quotient,
+            };
+            return Some((node, used));
+        }
+        let value = whole.map_or(0.0, |(value, _)| value) + numerator.0 / denominator.0;
+        Some((Node::new(NodeKind::Number(value), span), used))
     }
 
     fn primary(&mut self) -> Result<Node, ParseError> {
         let Some(token) = self.peek() else {
             return Err(self.end_error("a value"));
         };
+        if let Some((literal, used)) = self.fraction_literal_at(self.pos) {
+            self.pos += used;
+            return Ok(literal);
+        }
         self.pos += 1;
         match token.tok {
             Tok::Number(value) => Ok(Node::new(NodeKind::Number(value), token.span)),

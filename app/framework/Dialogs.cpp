@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 #include "Dialogs.hpp"
+#include "MenuSort.hpp"
 #include "ModelMessages.hpp"
 
 #include <utility>
@@ -260,8 +261,27 @@ QAction* execMenu(QMenu* menu, const QPoint& position) {
   const QPointer<QMenu> shown = menu;
   menu->setProperty(kMenuReleased, QVariant());
   shownMenus().append(shown);
-  QAction* chosen = presentMenu(menu, position);
-  shownMenus().removeIf([menu](const QPointer<QMenu>& entry) { return entry.isNull() || entry.data() == menu; });
+  // Sort menus (mitcad#3260): a sortable menu (the view's context menu) is
+  // shown as a sorted copy with the same actions, since its own entries
+  // are often connected to the menu itself; both are released together
+  // (releaseMenusOf), the menu with the entries it owns.
+  QPointer<QMenu> sorted;
+  if (menuSortable(menu) && sortMenus()) {
+    sorted = sortedMenuCopy(menu);
+    if (sorted) {
+      sorted->setProperty(kMenuReleased, QVariant());
+      shownMenus().append(sorted);
+      qDebug().noquote() << QStringLiteral("Menu sorted %1: %2")
+                                .arg(menu->objectName().isEmpty() ? QStringLiteral("context menu") : menu->objectName(),
+                                     menuSortLog(sorted));
+    }
+  }
+  QAction* chosen = presentMenu(sorted ? sorted.data() : menu, position);
+  QMenu* copy = sorted.data();
+  shownMenus().removeIf([menu, copy](const QPointer<QMenu>& entry) {
+    return entry.isNull() || entry.data() == menu || (copy != nullptr && entry.data() == copy);
+  });
+  if (sorted) sorted->deleteLater();
   if (!shown || shown->property(kMenuReleased).toBool()) return nullptr;
   return chosen;
 }

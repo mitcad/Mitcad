@@ -43,7 +43,8 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Creates or changes the Flat Pattern of a sheet-metal body. Without a
-    /// fixed panel it keeps the current one, or takes the body's first panel.
+    /// fixed panel it keeps the current one while that panel's feature gives
+    /// the sheet panels, or takes the body's first panel.
     pub fn set_flat_pattern(
         &mut self,
         body: BodyUid,
@@ -65,7 +66,15 @@ impl<K: Kernel> Document<K> {
                 SheetDomainRef::Bend(_) => None,
             })
             .collect();
-        let stationary = match stationary.or(old.as_ref().map(|d| d.stationary)) {
+        // The current fixed panel is kept while its feature gives the sheet
+        // panels; a sheet made again (Convert to Sheet Metal on the body an
+        // import's fallback stored, mitcad#3407) takes its first panel, as
+        // its Flat Pattern does (`flat::settled`).
+        let kept = old
+            .as_ref()
+            .map(|d| d.stationary)
+            .filter(|p| panels.iter().any(|q| q.feature == p.feature));
+        let stationary = match stationary.or(kept) {
             Some(panel) => panel,
             None => *panels.iter().min().ok_or_else(|| self.no_panel(body))?,
         };
@@ -276,6 +285,10 @@ impl<K: Kernel> Document<K> {
                             .enumerate()
                             .map(|(i, bend)| json!({"number": i + 1, "bend": bend}))
                             .collect::<Vec<_>>(),
+                        // The automatic order also while one is set: what
+                        // Bend Order's Automatic Order numbers the bends in
+                        // view before OK (mitcad#3379).
+                        "automatic": bend_order::of_pattern(pattern, &[]),
                     });
                     value
                 }
@@ -753,8 +766,30 @@ impl<K: Kernel> Document<K> {
         {
             return (process, "rules");
         }
+        if let Some(process) = self.panel_rules_process(rules) {
+            return (process, "material");
+        }
         self.component_process(entry.component)
             .map_or((SheetProcess::Metal, "default"), |p| (p, "material"))
+    }
+
+    /// The profile of a Panelize's sheet rules (mitcad#3337): the one its
+    /// panels' own material gives (they take the material of the body they
+    /// are cut from), if any.
+    fn panel_rules_process(&self, rules: FeatureUid) -> Option<SheetProcess> {
+        let (panelize, count) = self.features().find_map(|f| match &f.def {
+            FeatureDef::Panelize(def) if def.rules == Some(rules) => Some((f.uid, def.faces.len())),
+            _ => None,
+        })?;
+        (0..count).find_map(|i| {
+            let body = crate::features::panelize::panel_body(panelize, i);
+            match self.body_material(body, None) {
+                (material, super::MaterialSource::Body) => {
+                    crate::material::material_sheet_process(material)
+                }
+                _ => None,
+            }
+        })
     }
 
     /// The profile a component's material class gives, if any.

@@ -273,11 +273,12 @@ std::optional<Xyz> Sketch3dController::shapeHover(const Xyz& at) const {
 
 QString Sketch3dController::shapeMeasured(const QString& id) const {
   const double unitMm = millimetres();
+  const int places = lengthDecimals();
   if (id == QStringLiteral("sides")) {
     return QString::number(sides());
   }
   if (id == QStringLiteral("text_height")) {
-    return formatLength(kDefaultTextHeight, unitMm);
+    return formatLength(kDefaultTextHeight, unitMm, places);
   }
   if (!m_hoverAt || m_pending.empty()) {
     return QString();
@@ -286,14 +287,14 @@ QString Sketch3dController::shapeMeasured(const QString& id) const {
   const Xyz first = m_pending.front().at;
   const Xyz at = *m_hoverAt;
   if (id == QStringLiteral("radius")) {
-    return formatLength(distance(first, ontoPlane(at, first, plane)), unitMm);
+    return formatLength(distance(first, ontoPlane(at, first, plane)), unitMm, places);
   }
   if (id == QStringLiteral("diameter") || id == QStringLiteral("major") ||
       (id == QStringLiteral("length") && m_tool == Sketch3dTool::PolygonEdge)) {
-    return formatLength(distance(first, ontoPlane(at, first, plane)), unitMm);
+    return formatLength(distance(first, ontoPlane(at, first, plane)), unitMm, places);
   }
   if (id == QStringLiteral("minor") && m_pending.size() == 2) {
-    return formatLength(ellipseMinor(first, m_pending[1].at, at, plane), unitMm);
+    return formatLength(ellipseMinor(first, m_pending[1].at, at, plane), unitMm, places);
   }
   if (isRectangle(m_tool)) {
     std::vector<Xyz> clicks;
@@ -308,13 +309,13 @@ QString Sketch3dController::shapeMeasured(const QString& id) const {
       const double width = turned ? distance((*corners)[0], (*corners)[3]) : distance((*corners)[0], (*corners)[1]);
       const double height = turned ? distance((*corners)[0], (*corners)[1]) : distance((*corners)[1], (*corners)[2]);
       if (id == QStringLiteral("width")) {
-        return formatLength(width, unitMm);
+        return formatLength(width, unitMm, places);
       }
       if (id == QStringLiteral("height")) {
-        return formatLength(height, unitMm);
+        return formatLength(height, unitMm, places);
       }
     } else if (id == QStringLiteral("width") && m_pending.size() == 1) {
-      return formatLength(distance(first, ontoPlane(at, first, plane)), unitMm);
+      return formatLength(distance(first, ontoPlane(at, first, plane)), unitMm, places);
     }
   }
   return QString();

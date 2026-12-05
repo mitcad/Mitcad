@@ -158,6 +158,7 @@ fn a_punch_draws_its_forms_at_its_points_in_the_chart() {
         flat: PunchFlat::Footprint,
         clearance: 4.0,
         thickness: T,
+        outline: Vec::new(),
     };
     let drawn = punch.drawn().unwrap();
     assert_eq!(drawn.len(), 8);
@@ -222,4 +223,68 @@ fn sizes_that_make_no_form_are_refused_in_words() {
         draft: 1.6,
     };
     assert!(flared.check(T).unwrap_err().contains("draft"));
+}
+
+/// A form of the user's own (mitcad#3265): its footprint is its box, its
+/// mark a cross of half its reach, and formed it draws the outline the
+/// punch keeps (its footprint while it has none).
+#[test]
+fn a_form_of_a_component_draws_its_outline_or_its_box() {
+    let shape = PunchShape::Component {
+        tool: crate::ids::BodyUid::new(crate::ids::FeatureUid(20), 0),
+        cutter: None,
+        min: [-6.0, -4.0],
+        max: [6.0, 4.0],
+    };
+    assert_eq!(shape.form(), PunchForm::Component);
+    assert!(shape.check(T).is_ok());
+    assert!((shape.reach(T).unwrap() - 52f64.sqrt()).abs() < 1e-12);
+    let footprint = shape.footprint(T).unwrap();
+    assert_eq!(footprint.len(), 4);
+    assert!(footprint.contains(&SegmentGeometry::Line {
+        start: [6.0, -4.0],
+        end: [6.0, 4.0]
+    }));
+    let mut punch = SheetPunch {
+        panel: PanelId {
+            feature: crate::ids::FeatureUid(3),
+            slot: 0,
+        },
+        side: SheetReferenceSide::Front,
+        points: vec![[20.0, 20.0]],
+        u_axis: [1.0, 0.0],
+        v_axis: [0.0, 1.0],
+        shape,
+        flat: PunchFlat::Formed,
+        clearance: 4.0,
+        thickness: T,
+        outline: Vec::new(),
+    };
+    // No outline: the box.
+    assert_eq!(punch.drawn().unwrap().len(), 4);
+    punch.outline = vec![SegmentGeometry::Circle {
+        center: [0.0, 0.0],
+        radius: 5.0,
+        start: 0.0,
+    }];
+    assert_eq!(
+        punch.drawn().unwrap(),
+        vec![SegmentGeometry::Circle {
+            center: [20.0, 20.0],
+            radius: 5.0,
+            start: 0.0,
+        }]
+    );
+    // The footprint and the mark do not draw the outline.
+    punch.flat = PunchFlat::Footprint;
+    assert_eq!(punch.drawn().unwrap().len(), 4);
+    punch.flat = PunchFlat::Mark;
+    assert_eq!(punch.drawn().unwrap().len(), 2);
+    let empty = PunchShape::Component {
+        tool: crate::ids::BodyUid::new(crate::ids::FeatureUid(20), 0),
+        cutter: None,
+        min: [1.0, -4.0],
+        max: [1.0, 4.0],
+    };
+    assert!(empty.check(T).unwrap_err().contains("covers nothing"));
 }

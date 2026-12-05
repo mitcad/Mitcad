@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: MIT
+# Sort menus alphabetically (mitcad#3260, GitHub mitcad/Mitcad#1001), first
+# run, on part.mitcad (a 20 mm cube, opened by the runner) in the Floating
+# layout:
+#   1. With the preference off (the default) the SOLID CREATE menu and the
+#      cube's face's context menu in their configured order: no "Menu
+#      sorted" line.
+#   2. Preferences › General › Sort menus alphabetically turned on: every
+#      window's toolbar made again.
+#   3. The SOLID CREATE menu sorted within its sections, its submenus too;
+#      Cylinder, moved within the primitives' section, starts Cylinder.
+#   4. The face's context menu sorted, Solid and its selection-dependent
+#      More too; Solid › Fillet, moved, starts Fillet on the face.
+#   5. In a sketch the Rectangles split button's arrow shows its variants
+#      from A to Z, and the button itself still starts 2-Point Rectangle.
+# The runner (tools/ui-sort-menus-test.sh) checks the logged orders.
+expect-ever 'View area'
+wait-idle
+expect-document-windows 1
+command view.fit
+wait-idle
+
+# 1. The configured order.
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: Create Sketch [|] - [|] Extrude [|] Revolve [|] '
+key Escape
+wait-idle
+mark
+click 50 50 right
+wait-log '^Context menu: Solid [|] '
+wait-log '^Context menu Solid More: '
+key Escape
+wait-idle
+expect-no-log '^Menu sorted '
+
+# 2. The preference turned on.
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property sortMenus checked false
+button '^Sort menus alphabetically$' sortMenus
+key Return
+wait-log '^Preferences: sort menus on$' 10
+focus-main
+wait-log '^Ribbon groups made again from the layout$' 10
+wait-idle
+expect-setting menus/sort true
+
+# 3. The SOLID CREATE menu from A to Z; a moved entry runs its own command.
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Menu sorted SOLID/CREATE: Create Sketch [|] - [|] Emboss [|] Extrude [|] Loft [|] Revolve [|] Rib [|] Sweep [|] Web [|] - [|] '
+wait-log '^Ribbon menu SOLID/CREATE: Create Sketch [|] - [|] Emboss [|] Extrude [|] '
+popup Cylinder
+wait-log '^Command Cylinder started' 10
+key Escape
+wait-log '^Command Cylinder cancelled' 10
+wait-idle
+
+# 4. The face's context menu from A to Z; a moved entry runs its own command.
+mark
+click 50 50 right
+wait-log '^Context menu Solid More: '
+wait-log '^Menu sorted context menu: '
+popup 'Solid/Fillet'
+wait-log '^Command Fillet started' 10
+key Escape
+wait-log '^Command Fillet cancelled' 10
+wait-idle
+
+# 5. A split button keeps its own command. The cube stands over XY's
+# logged place, so the click starts the sketch on the cube's face there;
+# any plane will do.
+mark
+command sketch.create
+expect-log 'Datum xy at '
+click-logged '^Datum xy at '
+wait-log '^Sketch started on ' 10
+wait-idle
+mark
+click-logged '^Ribbon split SKETCH/CREATE/Rectangles arrow at '
+wait-log '^Ribbon menu SKETCH/CREATE/Rectangles: 2-Point Rectangle [|] 2-Point Rounded Rectangle [|] 3-Point Rectangle [|] Center Rectangle [|] Center Rounded Rectangle$'
+key Escape
+wait-idle
+mark
+click-logged '^Ribbon split SKETCH/CREATE/Rectangles at '
+wait-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Ribbon menu SKETCH/CREATE/Rectangles: '
+expect-no-log '^Ribbon variant chosen '
+key Escape
+wait-idle
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

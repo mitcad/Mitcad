@@ -279,6 +279,31 @@ void saveWindowPlace(const QWidget* window) {
   qInfo().noquote() << QStringLiteral("Window place saved: %1").arg(windowPlaceDescription(place));
 }
 
+RestoredStates restoredStates(const WindowPlace& place, bool fullScreenBeforeShow) {
+  Qt::WindowStates state;
+  if (place.maximized) {
+    state |= Qt::WindowMaximized;
+  }
+  if (place.fullScreen) {
+    state |= Qt::WindowFullScreen;
+  }
+  RestoredStates result;
+  if (place.fullScreen && fullScreenBeforeShow) {
+    result.beforeShow = state;
+  } else {
+    result.afterShow = state;
+  }
+  return result;
+}
+
+bool fullScreenBeforeShow() {
+#ifdef Q_OS_WIN
+  return true;
+#else
+  return false;
+#endif
+}
+
 void restoreWindowPlace(QWidget* window) {
   if (window == nullptr || !window->isWindow()) {
     return;
@@ -297,19 +322,14 @@ void restoreWindowPlace(QWidget* window) {
   WindowPlace restored = saved;
   restored.geometry = innerOf(fitted, frame);
   window->setGeometry(restored.geometry);
-  window->setWindowState(window->windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized));
-  // Maximized or full screen only once the window has shown at its normal
-  // place: a window first shown maximized on Windows took the maximized
-  // frame as its normal one, and leaving maximized kept it there.
-  Qt::WindowStates state;
-  if (saved.maximized) {
-    state |= Qt::WindowMaximized;
-  }
-  if (saved.fullScreen) {
-    state |= Qt::WindowFullScreen;
-  }
-  if (state != Qt::WindowStates()) {
-    new StateAfterShow(window, state);
+  const Qt::WindowStates others =
+      window->windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized);
+  // Maximized only once the window has shown at its normal place; full
+  // screen on Windows before the show, at that place (restoredStates).
+  const RestoredStates states = restoredStates(saved, fullScreenBeforeShow());
+  window->setWindowState(others | states.beforeShow);
+  if (states.afterShow != Qt::WindowStates()) {
+    new StateAfterShow(window, states.afterShow);
   }
   QString detail = windowPlaceDescription(restored);
   if (fitted != kept) {

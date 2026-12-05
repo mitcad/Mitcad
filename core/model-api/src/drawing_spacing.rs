@@ -406,5 +406,15 @@ fn snap_moved<K: Kernel>(
         }
         None => annotate::moved(&mut placed, &seen, &frame, None, to),
     }
-    Ok(answer("move", to, &placed, &seen, &frame, snap.zip(from)))
+    let mut value = answer("move", to, &placed, &seen, &frame, snap.zip(from));
+    // The dimension itself where it goes, snapped or free (mitcad#3466):
+    // the sheet draws it there in place of its whole box while it is
+    // dragged.
+    if let Some((laid, _, _)) = doc.placed_layout(drawing, si, &view, &placed) {
+        value["preview"] = json!({
+            "group": group_json(&laid.group),
+            "box": bounds_json(&laid.bounds),
+        });
+    }
+    Ok(value)
 }

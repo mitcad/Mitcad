@@ -167,7 +167,36 @@ pub fn lay_out_sketch(item: &SketchItem, map: &ViewMap, text: f64) -> Laid {
                 );
             }
         }
+        // Its area is found in its view and laid out by `lay_out_hatch`
+        // (mitcad#3323).
+        SketchItem::Hatch { .. } => {}
     }
+    let bounds = group_bounds(&g);
+    Laid { group: g, bounds }
+}
+
+/// A hatch drawn in a view laid out on the sheet (mitcad#3323): its area's
+/// loops (view coordinates; the outline and its holes, even-odd) hatched
+/// through the view's map at its angle and spacing (paper mm), as section
+/// hatching is, in its group (`sketch`, `A<id>`).
+pub fn lay_out_hatch(
+    id: u32,
+    loops: &[Vec<P2>],
+    map: &ViewMap,
+    angle: super::hatching::HatchAngle,
+    spacing: f64,
+) -> Laid {
+    let mut g = Group::new("sketch");
+    g.id = Some(format!("A{id}"));
+    let on_sheet: Vec<Vec<P2>> = loops
+        .iter()
+        .map(|l| l.iter().map(|p| map.at(*p)).collect())
+        .collect();
+    super::hatching::draw(
+        &mut g,
+        &on_sheet,
+        super::hatching::HatchPattern { angle, spacing },
+    );
     let bounds = group_bounds(&g);
     Laid { group: g, bounds }
 }
@@ -1110,7 +1139,9 @@ pub fn lay_out(
         AnnotationType::Radius | AnnotationType::Diameter => {
             round(&mut g, annotation, &seen[0], frame, &words())?
         }
-        AnnotationType::CenterMark => match seen[0] {
+        // As always unless its ends or its pattern were set by hand
+        // (mitcad#3466).
+        AnnotationType::CenterMark if is_plain_center(annotation) => match seen[0] {
             Seen::Circle {
                 center,
                 radius,
@@ -1126,7 +1157,38 @@ pub fn lay_out(
                 );
             }
         },
-        AnnotationType::Centerline => centerline_of(&mut g, seen, frame)?,
+        AnnotationType::CenterMark => match seen[0] {
+            Seen::Circle {
+                center,
+                radius,
+                end_on: true,
+                ..
+            } => center_mark_reaching(
+                &mut g,
+                frame.at(center),
+                radius * frame.map.scale,
+                &annotation.reach,
+                annotation.pattern,
+            )?,
+            Seen::Axis { a, b, .. } => centerline_reaching(
+                &mut g,
+                frame.at(a),
+                frame.at(b),
+                0.0,
+                0.0,
+                annotation.reach.start,
+                annotation.reach.end,
+                annotation.pattern,
+            )?,
+            _ => {
+                return Err(
+                    "a center mark is of a circle seen end on, or of a round face seen from \
+                     the side"
+                        .to_owned(),
+                );
+            }
+        },
+        AnnotationType::Centerline => centerline_of(&mut g, annotation, seen, frame)?,
         AnnotationType::CenterPattern => center_pattern(&mut g, seen, frame)?,
         AnnotationType::EdgeExtension => edge_extension(&mut g, annotation, seen, frame)?,
         AnnotationType::Note => {
@@ -2005,6 +2067,101 @@ pub fn center_mark(g: &mut Group, center: P2, radius: f64) {
     }
 }
 
+/// The shortest a center mark's arm or a centerline is drawn once its ends
+/// are moved by hand (mitcad#3466), paper mm: shorter, it is refused.
+pub const MIN_CENTER_LINE: f64 = 0.1;
+
+/// The pen of a center mark's or a centerline's lines added by hand
+/// (mitcad#3466): its own pattern, narrow, else `auto` (long dash dotted,
+/// a small circle's cross continuous).
+fn center_pen(pattern: Option<PenPattern>, auto: Pen) -> Pen {
+    pattern.map_or(auto, |p| sketch_pen(SketchPen::new(PenWidth::Thin, p)))
+}
+
+/// A center mark added by hand on a circle (sheet; mitcad#3466): crossed
+/// centre lines as [`center_mark`] draws them, each arm run on further or
+/// stopped short by its own reach (paper mm), in its own pattern. Why not,
+/// when an arm would end at or behind the centre.
+pub fn center_mark_reaching(
+    g: &mut Group,
+    center: P2,
+    radius: f64,
+    reach: &CenterReach,
+    pattern: Option<PenPattern>,
+) -> Result<(), String> {
+    let pen = center_pen(pattern, if radius >= 4.0 { Pen::Chain } else { Pen::Thin });
+    let mut arms = Vec::with_capacity(4);
+    // In the order `center_mark` draws them.
+    for arm in [MarkArm::Right, MarkArm::Left, MarkArm::Up, MarkArm::Down] {
+        let length = radius + CENTER_BEYOND + reach.arm(arm);
+        if length < MIN_CENTER_LINE {
+            return Err(
+                "a center mark's arm is shortened past its center: give it a longer reach"
+                    .to_owned(),
+            );
+        }
+        arms.push(add2(center, mul2(arm.direction(), length)));
+    }
+    for tip in arms {
+        g.line(pen, center, tip);
+    }
+    Ok(())
+}
+
+/// A centre line's two ends (in any coordinates) from `a` to `b`, run on
+/// beyond `a` by `before` and beyond `b` by `after` (negative: stopped
+/// short; mitcad#3466). Why not, when its ends would meet or cross, or
+/// `a` and `b` are one point.
+pub fn run_on_ends(
+    a: P2,
+    b: P2,
+    before: f64,
+    after: f64,
+    shortest: f64,
+) -> Result<(P2, P2), String> {
+    let d =
+        vec2::unit(sub2(b, a)).ok_or_else(|| "a centerline's two ends are one point".to_owned())?;
+    let from = sub2(a, mul2(d, before));
+    let to = add2(b, mul2(d, after));
+    if dot2(sub2(to, from), d) < shortest {
+        return Err(
+            "a centerline's ends are moved past one another: give its ends a longer reach"
+                .to_owned(),
+        );
+    }
+    Ok((from, to))
+}
+
+/// A centreline added by hand from `a` to `b` (sheet; mitcad#3466): as
+/// [`centerline`] draws it, each end run on further or stopped short by
+/// its reach (`start` at `a`, `end` at `b`, paper mm), in its own
+/// pattern.
+#[allow(clippy::too_many_arguments)]
+pub fn centerline_reaching(
+    g: &mut Group,
+    a: P2,
+    b: P2,
+    ra: f64,
+    rb: f64,
+    start: f64,
+    end: f64,
+    pattern: Option<PenPattern>,
+) -> Result<(), String> {
+    let (from, to) = run_on_ends(
+        a,
+        b,
+        ra + CENTER_BEYOND + start,
+        rb + CENTER_BEYOND + end,
+        MIN_CENTER_LINE,
+    )?;
+    let pen = center_pen(pattern, Pen::Chain);
+    // From the middle out: the lines cross the middle on a dash.
+    let middle = mid(from, to);
+    g.line(pen, middle, from);
+    g.line(pen, middle, to);
+    Ok(())
+}
+
 /// A centreline from `a` to `b` (sheet), run on beyond each end by the
 /// circle's radius there (`ra`, `rb`) and a little more.
 pub fn centerline(g: &mut Group, a: P2, b: P2, ra: f64, rb: f64) {
@@ -2017,7 +2174,18 @@ pub fn centerline(g: &mut Group, a: P2, b: P2, ra: f64, rb: f64) {
     g.line(Pen::Chain, middle, to);
 }
 
-fn centerline_of(g: &mut Group, seen: &[Seen], frame: &Frame<'_>) -> Result<(), String> {
+/// Whether a center mark or a centerline is drawn as always: its ends and
+/// its pattern not set by hand (mitcad#3466).
+fn is_plain_center(annotation: &ViewAnnotation) -> bool {
+    annotation.reach.is_zero() && annotation.pattern.is_none()
+}
+
+fn centerline_of(
+    g: &mut Group,
+    annotation: &ViewAnnotation,
+    seen: &[Seen],
+    frame: &Frame<'_>,
+) -> Result<(), String> {
     let scale = frame.map.scale;
     let rim = |s: &Seen| match *s {
         Seen::Circle {
@@ -2027,11 +2195,21 @@ fn centerline_of(g: &mut Group, seen: &[Seen], frame: &Frame<'_>) -> Result<(), 
         } => radius * scale,
         _ => 0.0,
     };
-    match seen {
-        [Seen::Axis { a, b, .. }] => {
-            centerline(g, frame.at(*a), frame.at(*b), 0.0, 0.0);
+    // Its line from `a` to `b` (sheet): as always, else with its ends and
+    // its pattern set by hand (mitcad#3466).
+    let plain = is_plain_center(annotation);
+    let reach = annotation.reach;
+    let pattern = annotation.pattern;
+    let line = |g: &mut Group, a: P2, b: P2, ra: f64, rb: f64| {
+        if plain {
+            centerline(g, a, b, ra, rb);
             Ok(())
+        } else {
+            centerline_reaching(g, a, b, ra, rb, reach.start, reach.end, pattern)
         }
+    };
+    match seen {
+        [Seen::Axis { a, b, .. }] => line(g, frame.at(*a), frame.at(*b), 0.0, 0.0),
         [one] => Err(format!(
             "a centerline of one pick is a round face's axis, not a {}",
             match one {
@@ -2054,14 +2232,13 @@ fn centerline_of(g: &mut Group, seen: &[Seen], frame: &Frame<'_>) -> Result<(), 
                 .collect();
             let low = ts.iter().copied().fold(f64::INFINITY, f64::min);
             let high = ts.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-            centerline(
+            line(
                 g,
                 frame.at(add2(o, mul2(d, low))),
                 frame.at(add2(o, mul2(d, high))),
                 0.0,
                 0.0,
-            );
-            Ok(())
+            )
         }
         [
             Seen::Circle {
@@ -2082,8 +2259,15 @@ fn centerline_of(g: &mut Group, seen: &[Seen], frame: &Frame<'_>) -> Result<(), 
             && (ra - rb).abs() > 1e-9
             && (arc_a.is_some() || arc_b.is_some()) =>
         {
-            slot_centerline(g, *center, *ra, *rb, [*arc_a, *arc_b], frame);
-            Ok(())
+            slot_centerline(
+                g,
+                *center,
+                *ra,
+                *rb,
+                [*arc_a, *arc_b],
+                frame,
+                (&reach, pattern),
+            )
         }
         [p, q] => {
             let (a, b) = (frame.at(p.point()), frame.at(q.point()));
@@ -2094,8 +2278,7 @@ fn centerline_of(g: &mut Group, seen: &[Seen], frame: &Frame<'_>) -> Result<(), 
                         .to_owned(),
                 );
             }
-            centerline(g, a, b, rim(p), rim(q));
-            Ok(())
+            line(g, a, b, rim(p), rim(q))
         }
         _ => Err("a centerline takes one or two picks".to_owned()),
     }
@@ -2107,7 +2290,10 @@ fn centerline_of(g: &mut Group, seen: &[Seen], frame: &Frame<'_>) -> Result<(), 
 /// centres of the slot's ends, from one end's centre to the other's and
 /// run on beyond each by the ends' radius and a little more, as a
 /// centreline through two circles is; long-dash dotted. The sides' ranges
-/// taken together.
+/// taken together. Its ends run on further or stopped short by its reach
+/// (mitcad#3466: `start` at the arc's counter-clockwise start, `end` at its
+/// end, paper mm along the arc; none on a whole circle), in its own
+/// pattern; why not, when its ends would meet or pass one another.
 fn slot_centerline(
     g: &mut Group,
     center: P2,
@@ -2115,8 +2301,28 @@ fn slot_centerline(
     rb: f64,
     arcs: [Option<(f64, f64)>; 2],
     frame: &Frame<'_>,
-) {
-    let (start, end) = match arcs {
+    (reach, pattern): (&CenterReach, Option<PenPattern>),
+) -> Result<(), String> {
+    let (start, end) = slot_span(arcs);
+    // The view's map onto the sheet scales and moves: its angles stay.
+    let scale = frame.map.scale;
+    let radius = (ra + rb) / 2.0 * scale;
+    let ends = (ra - rb).abs() / 2.0 * scale;
+    let (from, to) = slot_arc_ends(start, end, radius, ends, reach.start, reach.end)?;
+    g.items.push(Item::Arc {
+        pen: center_pen(pattern, Pen::Chain),
+        center: frame.at(center),
+        radius,
+        start: from,
+        end: to,
+    });
+    Ok(())
+}
+
+/// A curved slot's sides' ranges of angles taken together (mitcad#1272):
+/// none for a whole circle.
+fn slot_span(arcs: [Option<(f64, f64)>; 2]) -> (f64, f64) {
+    match arcs {
         [Some((s1, e1)), Some((s2, e2))] => {
             // The second range turned to lie about the first one's start.
             let shift = TAU * ((s1 - s2) / TAU).round();
@@ -2126,24 +2332,36 @@ fn slot_centerline(
         }
         [Some(range), None] | [None, Some(range)] => range,
         [None, None] => (0.0, TAU),
-    };
-    // The view's map onto the sheet scales and moves: its angles stay.
-    let scale = frame.map.scale;
-    let radius = (ra + rb) / 2.0 * scale;
-    let ends = (ra - rb).abs() / 2.0 * scale;
-    let beyond = if end - start >= TAU - 1e-9 {
-        0.0
-    } else {
-        (ends + CENTER_BEYOND) / radius.max(1e-9)
-    };
-    let from = start - beyond;
-    g.items.push(Item::Arc {
-        pen: Pen::Chain,
-        center: frame.at(center),
-        radius,
-        start: from,
-        end: (end + beyond).min(from + TAU),
-    });
+    }
+}
+
+/// A curved slot's centre arc's angles from `start` to `end` (its ends'
+/// centres) on a circle of `radius`, run on beyond each by the ends'
+/// radius `ends` and 2.5 more, and further by `more_start` and `more_end`
+/// (mitcad#3466; negative: stopped short), all in the circle's units; at
+/// most once round. A whole circle stays whole. Why not, when the ends
+/// would meet or pass one another.
+pub fn slot_arc_ends(
+    start: f64,
+    end: f64,
+    radius: f64,
+    ends: f64,
+    more_start: f64,
+    more_end: f64,
+) -> Result<(f64, f64), String> {
+    if end - start >= TAU - 1e-9 {
+        return Ok((start, end.min(start + TAU)));
+    }
+    let radius = radius.max(1e-9);
+    let from = start - (ends + CENTER_BEYOND + more_start) / radius;
+    let to = end + (ends + CENTER_BEYOND + more_end) / radius;
+    if (to - from) * radius < MIN_CENTER_LINE {
+        return Err(
+            "a centerline's arc is shortened past its other end: give its ends a longer reach"
+                .to_owned(),
+        );
+    }
+    Ok((from, to.min(from + TAU)))
 }
 
 /// Where a circle's centre is on the sheet and its radius there: a circle
@@ -2252,6 +2470,15 @@ pub fn pattern_span(centres: &[P2], center: P2) -> Option<(f64, f64)> {
 /// `beyond` more. None where it draws no straight line (a curved slot's
 /// arc, picks it refuses).
 pub fn centerline_ends(seen: &[Seen], beyond: f64) -> Option<(P2, P2)> {
+    centerline_ends_reaching(seen, beyond, [0.0, 0.0])
+}
+
+/// The line a centreline annotation draws with its ends moved by hand
+/// (mitcad#3466), as [`centerline_ends`] finds it: its first end run on
+/// `more[0]` further and its second `more[1]` (negative: stopped short),
+/// in the picks' coordinates. None also where its ends would meet or
+/// pass one another (the sheet refuses to draw it).
+pub fn centerline_ends_reaching(seen: &[Seen], beyond: f64, more: [f64; 2]) -> Option<(P2, P2)> {
     let rim = |s: &Seen| match *s {
         Seen::Circle {
             radius,
@@ -2261,8 +2488,11 @@ pub fn centerline_ends(seen: &[Seen], beyond: f64) -> Option<(P2, P2)> {
         _ => 0.0,
     };
     let run_on = |a: P2, b: P2, ra: f64, rb: f64| {
-        let d = vec2::unit(sub2(b, a))?;
-        Some((sub2(a, mul2(d, ra + beyond)), add2(b, mul2(d, rb + beyond))))
+        if more == [0.0, 0.0] {
+            let d = vec2::unit(sub2(b, a))?;
+            return Some((sub2(a, mul2(d, ra + beyond)), add2(b, mul2(d, rb + beyond))));
+        }
+        run_on_ends(a, b, ra + beyond + more[0], rb + beyond + more[1], 0.0).ok()
     };
     match seen {
         [Seen::Axis { a, b, .. }] => run_on(*a, *b, 0.0, 0.0),
@@ -4449,6 +4679,7 @@ mod tests {
             from: [0.0, 0.0],
             to: [10.0, 0.0],
             pen: SketchPen::from(SketchPenName::Thick),
+            refs: Vec::new(),
         };
         line.check().unwrap();
         // In a view at 2:1 placed at (100, 50).
@@ -4467,6 +4698,7 @@ mod tests {
             start: 0.0,
             end: PI,
             pen: SketchPen::default(),
+            refs: Vec::new(),
         };
         arc.check().unwrap();
         let laid = lay_out_sketch(&arc, &map, DIMENSION_TEXT);
@@ -4498,6 +4730,7 @@ mod tests {
             from: [1.0, 1.0],
             to: [1.0, 1.0],
             pen: SketchPen::default(),
+            refs: Vec::new(),
         };
         assert!(short.check().unwrap_err().contains("length"));
         let backwards = SketchItem::Arc {
@@ -4507,6 +4740,7 @@ mod tests {
             start: 1.0,
             end: 0.5,
             pen: SketchPen::default(),
+            refs: Vec::new(),
         };
         assert!(backwards.check().is_err());
         // Its file form: the pen left out when thin.
@@ -4566,6 +4800,7 @@ mod tests {
             from: [0.0, 0.0],
             to: [10.0, 0.0],
             pen: SketchPen::new(PenWidth::Thin, PenPattern::Dashed),
+            refs: Vec::new(),
         };
         let value = serde_json::to_value(&hidden).unwrap();
         assert_eq!(value["pen"], "hidden", "{value}");
@@ -4576,6 +4811,7 @@ mod tests {
             from: [0.0, 0.0],
             to: [10.0, 0.0],
             pen: SketchPen::new(PenWidth::Thick, PenPattern::Dashed),
+            refs: Vec::new(),
         };
         let value = serde_json::to_value(&thick_dashed).unwrap();
         assert!(value.get("pen").is_none(), "{value}");

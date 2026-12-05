@@ -557,7 +557,13 @@ void problemTests() {
   SnapTarget onCurve = target(SnapKind::OnCurve, 0.0);
   onCurve.at = {3, 3, 3};
   CHECK(snapConflict({10, 0, 0}, onCurve, dx, std::nullopt).isEmpty());
-  CHECK(formatLength(25.4, 25.4) == QStringLiteral("1.00"));
+  CHECK(formatLength(25.4, 25.4, 2) == QStringLiteral("1.00"));
+  // The unit's places, rounded after the conversion, never "-0.0000"
+  // (mitcad#3401).
+  CHECK(formatLength(25.4, 25.4, 4) == QStringLiteral("1.0000"));
+  CHECK(formatLength(12.3456, 1.0, 4) == QStringLiteral("12.3456"));
+  CHECK(formatLength(12.34567, 1.0, 4) == QStringLiteral("12.3457"));
+  CHECK(formatLength(-0.00001, 1.0, 4) == QStringLiteral("0.0000"));
 }
 
 void arcTests() {

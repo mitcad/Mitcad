@@ -737,6 +737,127 @@ PipeMode perpendicular_mode(const Spine& spine, const Path& path) {
 
 namespace {
 
+// (mitcad#3489) How far (radians) the curves of a spine may turn where
+// they meet for frames carried along it: within the mitres' least turn
+// (port patch 1662), where the pipe shell builds no corner.
+constexpr double kCarriedKink = 1.0e-4;
+
+// (mitcad#3489) The points along each curve of a spine where its
+// curvature is looked at (its ends among them).
+constexpr int kCurvatureStations = 16;
+
+// (mitcad#3489) A curvature this small beside the curve's greatest
+// counts as none, as a curve whose greatest curvature times its length is
+// this small runs straight all along (OCCT takes it as a line).
+constexpr double kStraightRatio = 1.0e-6;
+
+// The spans of the B-spline and Bézier curves of a wire.
+int curve_spans(const TopoDS_Wire& wire) {
+  int spans = 0;
+  for (TopExp_Explorer e(wire, TopAbs_EDGE); e.More(); e.Next()) {
+    const BRepAdaptor_Curve curve(TopoDS::Edge(e.Current()));
+    if (curve.GetType() == GeomAbs_BSplineCurve) {
+      spans += curve.NbKnots() - 1;
+    } else if (curve.GetType() == GeomAbs_BezierCurve) {
+      spans += 1;
+    }
+  }
+  return spans;
+}
+
+} // namespace
+
+bool frenet_undefined(const Spine& spine) {
+  for (int i = 0; i < spine.edge_count(); ++i) {
+    const double length = spine.edge_length(i);
+    if (spine.edge_straight(i) || spine.edge_circle(i) || length <= Precision::Confusion()) {
+      continue;
+    }
+    double most = 0.0;
+    double least = std::numeric_limits<double>::infinity();
+    for (int k = 0; k <= kCurvatureStations; ++k) {
+      const std::optional<std::pair<double, gp_Dir>> bend =
+          spine.edge_bend(i, length * static_cast<double>(k) / kCurvatureStations);
+      const double curvature = bend ? bend->first : 0.0;
+      most = std::max(most, curvature);
+      least = std::min(least, curvature);
+    }
+    if (most * length > kStraightRatio && least <= kStraightRatio * most) {
+      return true;
+    }
+  }
+  return false;
+}
+
+std::optional<PipeMode> carried_mode(const Spine& spine) {
+  const double length = spine.length();
+  if (spine.closed() || length <= Precision::Confusion() || spine.plane_normal()) {
+    return std::nullopt;
+  }
+  const int edges = spine.edge_count();
+  for (int i = 0; i + 1 < edges; ++i) {
+    if (spine.edge_tangent(i, spine.edge_length(i)).Angle(spine.edge_tangent(i + 1, 0.0)) > kCarriedKink) {
+      return std::nullopt;
+    }
+  }
+  if (!frenet_undefined(spine)) {
+    return std::nullopt;
+  }
+  // Stations along each curve, about 64 along the spine, and the greatest
+  // curvature met there.
+  std::vector<double> stations;
+  double tightest = 0.0;
+  const double apart = 1.0e-9 * std::max(1.0, length);
+  for (int i = 0; i < edges; ++i) {
+    const double start = spine.edge_start(i);
+    const double piece = spine.edge_length(i);
+    const int steps = std::clamp(static_cast<int>(std::ceil(64.0 * piece / length)), 4, 64);
+    for (int k = 0; k <= steps; ++k) {
+      const double local = piece * static_cast<double>(k) / steps;
+      if (const std::optional<std::pair<double, gp_Dir>> bend = spine.edge_bend(i, local)) {
+        tightest = std::max(tightest, bend->first);
+      }
+      const double s = std::min(length, start + local);
+      if (stations.empty() || s > stations.back() + apart) {
+        stations.push_back(s);
+      }
+    }
+  }
+  if (stations.size() < 2) {
+    return std::nullopt;
+  }
+  // The curve beside the spine through the frames' normals, nearer to it
+  // than a quarter of its tightest bend's radius, so that each plane square
+  // to the spine meets it once beside the spine's point.
+  double beside = 0.05 * length;
+  if (tightest > 0.0) {
+    beside = std::min(beside, 0.25 / tightest);
+  }
+  const std::vector<gp_Ax3> frames = follow_frames(spine, 0.0, any_normal(spine.tangent(0.0)), stations);
+  NCollection_Array1<gp_Pnt> points(1, static_cast<int>(frames.size()));
+  NCollection_Array1<double> parameters(1, static_cast<int>(frames.size()));
+  for (std::size_t i = 0; i < frames.size(); ++i) {
+    points.SetValue(static_cast<int>(i) + 1,
+                    frames[i].Location().Translated(gp_Vec(frames[i].XDirection()) * beside));
+    parameters.SetValue(static_cast<int>(i) + 1, stations[i]);
+  }
+  // Within a millionth of a radian of the frames.
+  GeomAPI_PointsToBSpline fit(points, parameters, 3, 8, GeomAbs_C2, std::max(1.0e-7, 1.0e-6 * beside));
+  if (!fit.IsDone() || fit.Curve().IsNull()) {
+    throw std::runtime_error("the frames along the path could not be built");
+  }
+  PipeMode mode;
+  mode.kind = PipeMode::Kind::Carried;
+  mode.auxiliary = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(fit.Curve()).Edge()).Wire();
+  mode.curvilinear = false;
+  // (Along an auxiliary curve OCCT approximates the swept surfaces in at
+  // most 30 pieces by default; the frames' law follows the curve's spans.)
+  mode.max_segments = std::max(30, 4 * (curve_spans(spine.wire()) + fit.Curve()->NbKnots() - 1));
+  return mode;
+}
+
+namespace {
+
 // The curve on the face's surface that the 3D curve lies on within
 // `tolerance` over [first, last] (same parameters), or none.
 occ::handle<Geom2d_Curve> curve_on(const TopoDS_Face& face, const occ::handle<Geom_Curve>& curve, double first,
@@ -1020,6 +1141,13 @@ void set_mode(BRepOffsetAPI_MakePipeShell& pipe, const PipeMode& mode) {
   case PipeMode::Kind::ClosedCircularFrenet:
     pipe.SetMode(true);
     break;
+  case PipeMode::Kind::Carried:
+    // (mitcad#3489) The carried frames' normals, by the plane rule.
+    pipe.SetMode(mode.auxiliary, false, BRepFill_NoContact);
+    break;
+  }
+  if (mode.max_segments > 0) {
+    pipe.SetMaxSegments(mode.max_segments);
   }
 }
 

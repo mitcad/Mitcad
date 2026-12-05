@@ -8,6 +8,9 @@
 #   2. Show on Toolbar ▸ Revolve, from Create's caption (the way back also
 #      where a group menu's rows have no row menu): its button again.
 #   3. Remove from Toolbar from Revolve's row in Create's menu.
+#   3b. Reset This Group from Create's caption (mitcad#3291): Create as
+#      the default has it, Inspect still after Modify, Modify's Sweep and
+#      Draft's pin in Modify kept.
 #   4. Preferences › Display › Restore Default Layout: Sweep in Create only,
 #      Revolve's button back, Inspect after Construct again.
 # Preferences is a dialog on Windows and Linux and the Settings window on
@@ -84,6 +87,34 @@ wait-log '^Ribbon group SOLID/CREATE buttons: '
 expect-no-log '^Ribbon group SOLID/CREATE buttons: .*solid\.revolve'
 wait-idle
 sleep 300
+
+# 3b. Reset This Group from Create's caption (mitcad#3291): Revolve's
+# button back and Draft (added to Create) gone from Create; Inspect stays
+# after Modify, Sweep in Modify and Draft pinned in Modify.
+mark
+context-menu-logged '^Ribbon SOLID/CREATE at ' 'Reset This Group'
+wait-log '^Ribbon caption menu SOLID/CREATE: .*Reset This Group'
+wait-log '^Toolbar group reset: SOLID/CREATE \(0 pins cleared\)$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon groups of SOLID: CREATE, MODIFY, INSPECT, ASSEMBLE, CONSTRUCT, '
+wait-log '^Ribbon group SOLID/CREATE buttons: .*solid\.revolve'
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: .*\bSweep\b'
+expect-no-log '^Ribbon menu SOLID/CREATE: .*\bDraft\b'
+key Escape
+wait-idle
+mark
+click-logged '^Ribbon SOLID/MODIFY at '
+wait-log '^Ribbon menu SOLID/MODIFY: .*\bSweep\b'
+row-menu solid.draft
+wait-log '^Toolbar menu SOLID/MODIFY solid.draft: Unpin from Toolbar'
+key Escape
+wait-idle
+key Escape
+wait-idle
 
 # 4. Restore Default Layout.
 mark

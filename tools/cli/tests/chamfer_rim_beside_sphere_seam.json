@@ -1,0 +1,10 @@
+[
+{"comment": "SPDX-License-Identifier: MIT"},
+{"comment": "mitcad#3304 (port patch 3304, the stress items traced in mitcad#3305): a sphere of 50 cut flat at z = 15, a notch of 4.8, 20 deep, centred on the flat face's rim with its near side 1e-5 from the sphere's seam, and the flat face's outer loop (the rim and the notch's edge) chamfered 4 across the flat face and 2 down. The corner of the rim's and the notch's bevels at the notch's vertex beside the seam failed before patch 3304. The chamfer takes 412.257 from the 58295.3613 of the body, as with the notch away from the seam."},
+{"cmd": "add_feature", "uid": "F1", "def": {"type": "sphere", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 50.0, "operation": "new_body"}},
+{"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 15.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-26.0, -26.0], "length": 52.0, "width": 52.0, "height": 25.0, "operation": "cut", "participants": ["F1.b0"]}},
+{"cmd": "add_feature", "uid": "F3", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, -5.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [19.85617151995277, 2.394254073864446], "diameter": 4.8, "height": 20.0, "operation": "cut", "participants": ["F1.b0"]}},
+{"expect": {"feature": "F3", "status": "ok", "body": "F1.b0", "volume": 58295.3613, "tolerance": 1e-06}},
+{"cmd": "add_feature", "uid": "F4", "def": {"type": "chamfer", "body": "F1.b0", "sets": [{"edges": ["E{F1:side0|F2:bottom}", "E{F2:bottom|F3:side0}"], "size": {"type": "two_distances", "distance1": 4.0, "distance2": 2.0}, "reference_face": "F2:bottom"}]}},
+{"expect": {"feature": "F4", "status": "ok", "body": "F1.b0", "volume": 57883.1043, "tolerance": 1e-06}}
+]

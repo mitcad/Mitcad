@@ -126,9 +126,11 @@ QString titleOf(const QJsonObject& analysis) {
 }
 
 // The shown analysis' numbers in the log's words and its overlay, or its
-// error: a Print Analysis' queries or a Draft Analysis' one.
+// error: a Print Analysis' queries or a Draft Analysis' one. `unit`: the
+// design's length unit, a Minimum Distance's label is shown in
+// (mitcad#3391).
 Inspection analyseShown(const QJsonObject& shown, const QString& name, const BodyNames& bodyName,
-                        const PrintQuery& query) {
+                        const PrintQuery& query, const QString& unit) {
   Inspection result;
   // Thickness Analysis (mitcad#2639): its colored faces and markers.
   if (isThickness(shown)) {
@@ -155,7 +157,7 @@ Inspection analyseShown(const QJsonObject& shown, const QString& name, const Bod
     result.error = runMinimumDistance(shown, query, answer);
     if (result.error.isEmpty()) {
       result.log = minimumDistanceLog(answer);
-      result.printOverlay = minimumDistanceOverlayJson(answer, name);
+      result.printOverlay = minimumDistanceOverlayJson(answer, name, unit);
     }
     return result;
   }
@@ -235,7 +237,11 @@ void MainWindow::showPrintAnalysis(const QJsonObject& overlay) {
   showPrintOverlay(overlay);
 }
 
-void MainWindow::showPrintOverlay(const QJsonObject& overlay) {
+void MainWindow::showPrintOverlay(const QJsonObject& computed) {
+  // The labels, the legend and the hover's words in the design's length
+  // unit (mitcad#3449); a unit change computes the shown analysis again
+  // (followPrintAnalysis' key) and the open panel's.
+  const QJsonObject overlay = withDesignUnit(computed, lengthUnit());
   // Overhangs, walls too thin to print and narrow gaps (mitcad#1519) are
   // categories with a legend, not warnings or errors: violet, magenta and
   // teal for the view's background,
@@ -281,7 +287,9 @@ void MainWindow::followPrintAnalysis() {
   // them computes it again.
   QByteArray key;
   if (drawn) {
-    key = compactJson(shown) + m_snapshot.key;
+    // The design's length unit too: the labels and the legend are shown in
+    // it (mitcad#3391, mitcad#3449).
+    key = compactJson(shown) + m_snapshot.key + m_snapshot.lengthUnit.toUtf8();
     QJsonArray uids = shown.value(QStringLiteral("bodies")).toArray();
     // A deviation's one body (mitcad#2240).
     if (shown.value(QStringLiteral("body")).isString()) {
@@ -376,15 +384,19 @@ void MainWindow::computePrintAnalysis(quint64 generation) {
                         : isThickness(shown) ? tr("Thickness analysis %1").arg(name) // mitcad#2639
                                              : tr("Print analysis of %1").arg(name);
 
+  const QString unit = m_snapshot.lengthUnit; // mitcad#3391
   if (asynchronousCommands()) {
     // The native window: the whole analysis as one job on the model's
     // worker, which the progress cancels.
     const bool started = modelInspectionAsync(
         titleOf(shown), this,
-        [shown, name, bodyName](const Document& document) {
-          return analyseShown(shown, name, bodyName, [&document](const QJsonObject& request, bool) {
-            return parseObject(document.query(rustStr(compactJson(request))));
-          });
+        [shown, name, bodyName, unit](const Document& document) {
+          return analyseShown(
+              shown, name, bodyName,
+              [&document](const QJsonObject& request, bool) {
+                return parseObject(document.query(rustStr(compactJson(request))));
+              },
+              unit);
         },
         [this, generation, kind, name](const Inspection& result, const CommandHost::AsyncResult& outcome) {
           if (generation != m_printGeneration) {
@@ -405,9 +417,12 @@ void MainWindow::computePrintAnalysis(quint64 generation) {
 
   Inspection result;
   try {
-    result = analyseShown(shown, name, bodyName, [this, &stage](const QJsonObject& request, bool slow) {
-      return slow ? jobQuery(request, stage) : queryObject(request);
-    });
+    result = analyseShown(
+        shown, name, bodyName,
+        [this, &stage](const QJsonObject& request, bool slow) {
+          return slow ? jobQuery(request, stage) : queryObject(request);
+        },
+        unit);
   } catch (const ComputationCancelled&) {
     if (generation == m_printGeneration) {
       showPrintOverlay(QJsonObject());

@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A detached reference whose source is deleted (mitcad#3444): the design reference_geometry_reopened.json saved (cli.reference_geometry_reopened), both references detached. Detached, they refer to nothing, so Box2 (F2, C's block) can be deleted; ReferenceFaces1, ReferenceEdges1 and Pipe1 keep their shapes. Link to Source of ReferenceFaces1 is then refused, the last step: cli.reference_geometry_source_deleted passes on the refusal as mitcad-cli prints it, its detail for agents naming the lost source, source 1 (body F2.b0) (PASS_REGULAR_EXPRESSION in tools/cli/CMakeLists.txt); the words for a person, what to select again, are checked by the UI test's message band."},
+  {"cmd": "delete_feature", "uid": "F2"},
+  {"expect": {"query": {"query": "timeline"}, "result": {"features": [
+    {"uid": "F1"}, {"uid": "F3", "source_link": "detached"},
+    {"uid": "F4", "source_link": "detached"}, {"uid": "F5"}]}}},
+  {"expect": {"feature": "ReferenceFaces1", "status": "ok", "body": "BC_PORT", "faces": 2, "edges": 8, "area": 240}},
+  {"expect": {"feature": "ReferenceEdges1", "status": "ok"}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F5.b0", "volume": 62.83185307179586, "tolerance": 1e-4}},
+  {"cmd": "link_reference", "feature": "F3"}
+]

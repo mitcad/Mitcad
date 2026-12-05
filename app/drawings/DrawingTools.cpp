@@ -137,8 +137,11 @@ QJsonObject sectionView(const QString& drawing, int sheet, const ToolPicks& pick
   }
   command.insert(QStringLiteral("flip"), yes(optionValue(tool, options, QStringLiteral("flip"))));
   command.insert(QStringLiteral("hatch"), yes(optionValue(tool, options, QStringLiteral("hatch"))));
-  // Only along the two clicks (mitcad#2479); the whole plane otherwise.
-  command.insert(QStringLiteral("bounded"), yes(optionValue(tool, options, QStringLiteral("bounded"))));
+  // Only along the two clicks (mitcad#2479); the whole plane otherwise. A
+  // half section (mitcad#3466) is such a cut from an outside edge to the
+  // symmetry axis: its one side cut, the other as it is.
+  command.insert(QStringLiteral("bounded"), yes(optionValue(tool, options, QStringLiteral("bounded"))) ||
+                                                yes(optionValue(tool, options, QStringLiteral("half"))));
   const QString letter = optionValue(tool, options, QStringLiteral("letter")).trimmed();
   if (!letter.isEmpty()) {
     command.insert(QStringLiteral("letter"), letter);
@@ -373,6 +376,27 @@ QJsonObject sketchArc(const QString& drawing, int sheet, const ToolPicks& picks,
   command.insert(QStringLiteral("width"), toolOption("drawing.arc", options, "width"));
   command.insert(QStringLiteral("pattern"), toolOption("drawing.arc", options, "pattern"));
   return command;
+}
+
+// A hatch of the closed area clicked in a view (mitcad#3323), at its angle
+// and spacing; nothing outside a view or with a spacing that is no size.
+QJsonObject hatchArea(const QString& drawing, int /*sheet*/, const ToolPicks& picks,
+                      const QHash<QString, QString>& options) {
+  if (picks.points.isEmpty() || picks.view <= 0) {
+    return {};
+  }
+  bool number = false;
+  const double spacing = toolOption("drawing.hatch", options, "spacing").trimmed().toDouble(&number);
+  if (!number || !(spacing > 0.0)) {
+    return {};
+  }
+  return {{QStringLiteral("cmd"), QStringLiteral("add_drawing_annotation")},
+          {QStringLiteral("drawing"), drawing},
+          {QStringLiteral("type"), QStringLiteral("hatch")},
+          {QStringLiteral("view"), picks.view},
+          {QStringLiteral("at"), point(picks.points.first())},
+          {QStringLiteral("angle"), toolOption("drawing.hatch", options, "angle").toInt()},
+          {QStringLiteral("spacing"), spacing}};
 }
 
 QString centerPatternType(const QHash<QString, QString>& /*options*/) { return QStringLiteral("center_pattern"); }
@@ -733,6 +757,15 @@ void addAnnotationTools(QVector<DrawingToolDef>& tools) {
                  choice(QStringLiteral("width"), Text::tr("Width"), widthChoices(), QStringLiteral("thin")),
                  choice(QStringLiteral("pattern"), Text::tr("Pattern"), patternChoices(), QStringLiteral("continuous"))},
                 &sketchArc, false, QString(), nullptr, nullptr, true});
+  // A closed area of a view hatched (mitcad#3323): section hatching's
+  // angle and spacing by default.
+  tools.append({QStringLiteral("drawing.hatch"), Text::tr("Hatch"), QStringLiteral("drawing-hatch"),
+                Text::tr("Hatches a closed area of a view"), SheetPick::Point,
+                Text::tr("Click inside a closed area of a view"),
+                {choice(QStringLiteral("angle"), Text::tr("Angle"), hatchAngleChoices(), QStringLiteral("45")),
+                 ToolOption{QStringLiteral("spacing"), Text::tr("Spacing (mm)"), ToolOption::Kind::Text, {},
+                            QStringLiteral("2.5")}},
+                &hatchArea, false, QString(), nullptr, nullptr, true});
   tools.append({QStringLiteral("drawing.center_pattern"), Text::tr("Center Pattern"), QStringLiteral("circular-pattern"),
                 Text::tr("Marks every hole of a pattern from one of them"), SheetPick::Picks,
                 Text::tr("Click one hole of the pattern, seen end on"), {}, &centerPattern, false, QString(), &onePick,
@@ -851,7 +884,10 @@ QVector<DrawingToolDef> makeTools() {
                 {text(QStringLiteral("letter"), Text::tr("Letter")), check(QStringLiteral("hatch"), Text::tr("Hatching"), true),
                  check(QStringLiteral("flip"), Text::tr("Look the Other Way"), false),
                  // A section limited to its line (mitcad#2479).
-                 check(QStringLiteral("bounded"), Text::tr("Only Along the Line"), false)},
+                 check(QStringLiteral("bounded"), Text::tr("Only Along the Line"), false),
+                 // A half section (mitcad#3466): Only Along the Line from
+                 // an outside edge to the symmetry axis.
+                 check(QStringLiteral("half"), Text::tr("Half Section"), false)},
                 &sectionView, true, Text::tr("Click where the section view goes"), nullptr, nullptr, false});
   tools.append({QStringLiteral("drawing.detail_view"), Text::tr("Detail View"), QStringLiteral("drawing-detail-view"),
                 Text::tr("Enlarges a circle of a view"), SheetPick::Circle,
@@ -892,7 +928,8 @@ int toolGroup(const DrawingToolDef& tool) {
   const QString& id = tool.id;
   if (id == QStringLiteral("drawing.center_mark") || id == QStringLiteral("drawing.centerline") ||
       id == QStringLiteral("drawing.line") || id == QStringLiteral("drawing.arc") ||
-      id == QStringLiteral("drawing.center_pattern") || id == QStringLiteral("drawing.edge_extension")) {
+      id == QStringLiteral("drawing.hatch") || id == QStringLiteral("drawing.center_pattern") ||
+      id == QStringLiteral("drawing.edge_extension")) {
     return 1;
   }
   if (id == QStringLiteral("drawing.dimension") || id == QStringLiteral("drawing.ordinate") ||
@@ -959,6 +996,9 @@ QStringList toolKeywords(const QString& id) {
     out << QStringLiteral("sheet metal") << QStringLiteral("bend order") << QStringLiteral("flat pattern");
   } else if (id == QStringLiteral("drawing.line") || id == QStringLiteral("drawing.arc")) {
     out << QStringLiteral("sketch");
+  } else if (id == QStringLiteral("drawing.hatch")) {
+    // mitcad#3323.
+    out << QStringLiteral("hatch fill") << QStringLiteral("area") << QStringLiteral("sketch");
   } else if (id == QStringLiteral("drawing.center_pattern")) {
     out << QStringLiteral("bolt circle") << QStringLiteral("centered pattern");
   } else if (id == QStringLiteral("drawing.edge_extension")) {
@@ -1532,6 +1572,14 @@ QJsonObject annotationEdit(const QString& drawing, int annotation, const QString
       return {};
     }
     command.insert(QStringLiteral("line_offset"), length);
+  } else if (field == QStringLiteral("angle") || field == QStringLiteral("spacing")) {
+    // A hatch's angle, degrees, and spacing, mm (mitcad#3323).
+    bool number = false;
+    const double chosen = value.trimmed().toDouble(&number);
+    if (!number || !(chosen > 0.0)) {
+      return {};
+    }
+    command.insert(field, chosen);
   } else if (field == QStringLiteral("columns")) {
     // A table's columns, in order: none would leave the type's own.
     QJsonArray columns;
@@ -1599,6 +1647,9 @@ QString annotationName(const QString& type) {
   if (type == QStringLiteral("arc")) {
     return Text::tr("Arc");
   }
+  if (type == QStringLiteral("hatch")) {
+    return Text::tr("Hatch");
+  }
   if (type == QStringLiteral("center_pattern")) {
     return Text::tr("Center Pattern");
   }
@@ -1651,6 +1702,43 @@ QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, co
     command.insert(field, text);
     return command;
   }
+  // Drawing Settings (mitcad#3466): the center lines' pattern (empty or
+  // "auto": the default), their extra reach and the section letters' gap
+  // (empty: the default), and the two switches.
+  if (field == QStringLiteral("center_pattern")) {
+    if (text.isEmpty() || text == QStringLiteral("auto")) {
+      command.insert(field, QJsonValue(QJsonValue::Null));
+      return command;
+    }
+    for (const auto& choice : patternChoices()) {
+      if (choice.first == text) {
+        command.insert(field, text);
+        return command;
+      }
+    }
+    return {};
+  }
+  if (field == QStringLiteral("center_reach") || field == QStringLiteral("letter_gap")) {
+    if (text.isEmpty()) {
+      command.insert(field, QJsonValue(QJsonValue::Null));
+      return command;
+    }
+    bool number = false;
+    const double value = text.toDouble(&number);
+    const bool gap = field == QStringLiteral("letter_gap");
+    if (!number || !std::isfinite(value) || value > 100.0 || value < (gap ? 0.0 : -100.0)) {
+      return {};
+    }
+    command.insert(field, value);
+    return command;
+  }
+  if (field == QStringLiteral("sections_along_line") || field == QStringLiteral("drag_box")) {
+    if (text != QStringLiteral("true") && text != QStringLiteral("false")) {
+      return {};
+    }
+    command.insert(field, text == QStringLiteral("true"));
+    return command;
+  }
   return {};
 }
 
@@ -1666,6 +1754,38 @@ QList<QPair<QString, QString>> patternChoices() {
           {QStringLiteral("chain"), Text::tr("Center Line")},
           // ISO 128 type 05, the phantom line (mitcad#1546).
           {QStringLiteral("phantom"), Text::tr("Long Dash Double Dot")}};
+}
+
+QList<QPair<QString, QString>> hatchAngleChoices() {
+  // As Edit Hatching names them (mitcad#3135).
+  return {{QStringLiteral("45"), Text::tr("45°")}, {QStringLiteral("135"), Text::tr("135°")}};
+}
+
+QJsonObject withPointRefs(QJsonObject command, const ToolPicks& picks, const QVector<SnappedPoint>& snapped) {
+  const QString type = command.value(QStringLiteral("type")).toString();
+  const int view = command.value(QStringLiteral("view")).toInt();
+  if ((type != QStringLiteral("line") && type != QStringLiteral("arc")) || view <= 0) {
+    return command;
+  }
+  QJsonArray refs;
+  bool any = false;
+  for (const QPointF& point : picks.points) {
+    // The snap of this click: on the view the item is drawn in, at the
+    // point the click took.
+    QJsonValue ref(QJsonValue::Null);
+    for (auto it = snapped.crbegin(); it != snapped.crend(); ++it) {
+      if (it->view == view && std::hypot(it->at.x() - point.x(), it->at.y() - point.y()) < 1e-9) {
+        ref = it->pick;
+        any = true;
+        break;
+      }
+    }
+    refs.append(ref);
+  }
+  if (any) {
+    command.insert(QStringLiteral("refs"), refs);
+  }
+  return command;
 }
 
 QStringList projectionLines(const QJsonArray& projections) {

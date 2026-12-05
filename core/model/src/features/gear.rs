@@ -49,6 +49,17 @@
 //! `tooth_form: lantern`, the lantern's pins as its `mate_teeth` and their
 //! `pin_diameter`: its flanks are the envelope of the pins' paths. The two
 //! mesh on parallel axes as external gears do.
+//!
+//! `kind: hypocycloid_disc` (mitcad#2607, `gear_profile/hypocycloid.rs`)
+//! makes the disc of a cycloidal drive: `teeth` lobes that roll in a ring
+//! of `teeth + 1` pins of `pin_diameter` on the pin circle of the module's
+//! pitch, its centre the `eccentricity` from the ring's; `output_holes` on
+//! the `output_circle` take output pins of `output_pin_diameter` (the holes
+//! twice the eccentricity wider). `pair` also makes a pin ring of its own
+//! (the pins' inner halves standing out of a ring `rim` thick outside
+//! them); a lantern gear of the disc's module, pins and pin diameter is the
+//! other pin ring: Mesh With places either the eccentricity from the other
+//! in the direction `mesh_with.angle`, turned to engage.
 
 use std::f64::consts::{PI, TAU};
 
@@ -59,6 +70,7 @@ use mitcad_vec3::{add_scaled, combine};
 use super::extrude::{Operation, apply_operation, check_participants, participant_bodies};
 use super::gear_profile::crown::{self, Crown};
 use super::gear_profile::cycloid::{self, Cycloid};
+use super::gear_profile::hypocycloid::{self, Disc, Holes};
 use super::gear_profile::lantern::{self, Driver, Lantern};
 use super::gear_profile::worm::Worm;
 use super::gear_profile::{
@@ -100,6 +112,9 @@ pub enum GearKind {
     Crown,
     /// Pins between two discs (mitcad#2607, `gear_profile/lantern.rs`).
     Lantern,
+    /// A cycloidal drive's disc (mitcad#2607,
+    /// `gear_profile/hypocycloid.rs`).
+    HypocycloidDisc,
 }
 
 impl GearKind {
@@ -115,6 +130,7 @@ impl GearKind {
             Self::WormWheel => "worm wheel",
             Self::Crown => "crown gear",
             Self::Lantern => "lantern gear",
+            Self::HypocycloidDisc => "hypocycloid disc",
         }
     }
 
@@ -313,6 +329,19 @@ pub struct GearDef<P = ParamId> {
     /// half the circular pitch without it.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub pin_diameter: Option<P>,
+    /// A hypocycloid disc's eccentricity (mitcad#2607):
+    /// [`hypocycloid::ECCENTRICITY`] modules without it.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub eccentricity: Option<P>,
+    /// A hypocycloid disc's output holes (mitcad#2607): their number (none
+    /// without it), the diameter of their circle and of the output pins
+    /// (worked out without them, [`hypocycloid::default_holes`]).
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub output_holes: Option<P>,
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub output_circle: Option<P>,
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub output_pin_diameter: Option<P>,
 }
 
 fn is_origin(center: &[f64; 2]) -> bool {
@@ -348,6 +377,10 @@ impl<P> GearDef<P> {
         let lead_angle = option("lead_angle", &self.lead_angle)?;
         let mate_face_width = option("mate_face_width", &self.mate_face_width)?;
         let pin_diameter = option("pin_diameter", &self.pin_diameter)?;
+        let eccentricity = option("eccentricity", &self.eccentricity)?;
+        let output_holes = option("output_holes", &self.output_holes)?;
+        let output_circle = option("output_circle", &self.output_circle)?;
+        let output_pin_diameter = option("output_pin_diameter", &self.output_pin_diameter)?;
         let seat = match &self.seat {
             None => None,
             Some(seat) => Some(seat.map_params("seat.", &mut *f)?),
@@ -422,6 +455,10 @@ impl<P> GearDef<P> {
             lead_angle,
             mate_face_width,
             pin_diameter,
+            eccentricity,
+            output_holes,
+            output_circle,
+            output_pin_diameter,
         })
     }
 }
@@ -622,6 +659,50 @@ impl GearDef<f64> {
         }
     }
 
+    /// A hypocycloid disc's values (mitcad#2607): its lobes are its
+    /// `teeth`, its pins' diameter and eccentricity given or the defaults.
+    pub fn disc(&self) -> Disc {
+        Disc {
+            module: self.module,
+            lobes: self.teeth,
+            pin_diameter: self.pins_diameter(),
+            eccentricity: self
+                .eccentricity
+                .unwrap_or_else(|| hypocycloid::default_eccentricity(self.module)),
+            backlash: self.backlash.unwrap_or(0.0),
+        }
+    }
+
+    /// The wall outside the pins of a hypocycloid disc's pin ring of its
+    /// own (mitcad#2607): its `rim`, or a pin's diameter.
+    pub fn ring_wall(&self) -> f64 {
+        self.rim.unwrap_or_else(|| self.pins_diameter())
+    }
+
+    /// A hypocycloid disc's output holes (mitcad#2607), none without
+    /// `output_holes` (or with none); their circle and pins given or worked
+    /// out.
+    pub fn holes(&self) -> Option<Holes> {
+        let count = self.output_holes.filter(|n| *n != 0.0)?;
+        Some(hypocycloid::default_holes(
+            &self.disc(),
+            count,
+            self.output_circle,
+            self.output_pin_diameter,
+        ))
+    }
+
+    /// The radius a bore and a hub must stay inside on a hypocycloid disc
+    /// (mitcad#2607): inside its output holes, or a module inside its
+    /// valleys.
+    fn disc_inner(&self) -> f64 {
+        let disc = self.disc();
+        match self.holes() {
+            Some(holes) => holes.inner_radius(disc.eccentricity),
+            None => disc.root_radius() - self.module,
+        }
+    }
+
     /// An external gear's outline in its form, tooth 1 centred at `phase`.
     fn external_teeth(&self, phase: f64) -> Result<Vec<NamedSegment>, String> {
         if self.is_cycloid() {
@@ -664,13 +745,13 @@ impl GearDef<f64> {
     /// roots (mitcad#656, [`hub_diameter`]).
     pub fn hub_diameter(&self) -> f64 {
         let given = self.hub.as_ref().and_then(|hub| hub.diameter);
-        given.unwrap_or_else(|| {
-            hub_diameter(
-                self.bore_diameter().ok().flatten(),
-                2.0 * self.root_radius(),
-                None,
-            )
-        })
+        // A hypocycloid disc's within its output holes (mitcad#2607).
+        let root = if self.kind == GearKind::HypocycloidDisc && self.holes().is_some() {
+            self.disc_inner()
+        } else {
+            self.root_radius()
+        };
+        given.unwrap_or_else(|| hub_diameter(self.bore_diameter().ok().flatten(), 2.0 * root, None))
     }
 
     /// The teeth's root radius: a lantern gear's inside its pins, a
@@ -678,6 +759,8 @@ impl GearDef<f64> {
     fn root_radius(&self) -> f64 {
         if self.kind == GearKind::Lantern {
             self.lantern().inner_radius()
+        } else if self.kind == GearKind::HypocycloidDisc {
+            self.disc().root_radius()
         } else if self.is_lantern_driver() {
             self.driver()
                 .shape()
@@ -695,7 +778,7 @@ impl GearDef<f64> {
         let bored = self.kind.external()
             || matches!(
                 self.kind,
-                GearKind::Bevel | GearKind::Crown | GearKind::Lantern
+                GearKind::Bevel | GearKind::Crown | GearKind::Lantern | GearKind::HypocycloidDisc
             )
             || self.kind.worm_pair();
         if (self.seat.is_some() || self.at.is_some())
@@ -734,6 +817,8 @@ impl GearDef<f64> {
                     .map_or(tooth.root_radius(), |l| l.inner)
                     - tooth.module
             }
+            // Inside a hypocycloid disc's output holes (mitcad#2607).
+            GearKind::HypocycloidDisc => self.disc_inner(),
             // Inside the pins, or the driver's roots, less a module
             // (mitcad#2607).
             _ => self.root_radius() - tooth.module,
@@ -755,12 +840,21 @@ impl GearDef<f64> {
         };
         positive(self.module, "module")?;
         positive(self.face_width, "face width")?;
+        // A hypocycloid disc's teeth are its lobes (mitcad#2607).
+        let disc = kind == GearKind::HypocycloidDisc;
         if (self.teeth - self.teeth.round()).abs() > 1.0e-9 {
             return Err(mitcad_model_base::internal::parameters::count_error(
-                format!(
-                    "the {name}'s number of teeth must be whole, got {}",
-                    self.teeth
-                ),
+                if disc {
+                    format!(
+                        "the hypocycloid disc's number of lobes must be whole, got {}",
+                        self.teeth
+                    )
+                } else {
+                    format!(
+                        "the {name}'s number of teeth must be whole, got {}",
+                        self.teeth
+                    )
+                },
                 self.teeth,
             ));
         }
@@ -782,7 +876,11 @@ impl GearDef<f64> {
             Some(_)
                 if matches!(
                     kind,
-                    GearKind::Spur | GearKind::Bevel | GearKind::Crown | GearKind::Lantern
+                    GearKind::Spur
+                        | GearKind::Bevel
+                        | GearKind::Crown
+                        | GearKind::Lantern
+                        | GearKind::HypocycloidDisc
                 ) =>
             {
                 return Err(format!("a {name} has no helix angle (a helical gear has)"));
@@ -842,6 +940,16 @@ impl GearDef<f64> {
                 positive(rim, "discs' thickness")?;
             }
             (GearKind::Lantern, None) => {}
+            // A hypocycloid disc's pin ring of its own (mitcad#2607).
+            (GearKind::HypocycloidDisc, Some(rim)) if self.pair => {
+                positive(rim, "pin ring's wall")?;
+            }
+            (GearKind::HypocycloidDisc, Some(_)) => {
+                return Err(
+                    "a hypocycloid disc takes a rim only for the pin ring its pair makes"
+                        .to_owned(),
+                );
+            }
             (_, Some(_)) => not(true, "rim")?,
             _ => {}
         }
@@ -860,7 +968,7 @@ impl GearDef<f64> {
             !bevel && !worm && !crown && !driver && self.mate_teeth.is_some(),
             "mate",
         )?;
-        not(!bevel && !worm && !crown && self.pair, "pair")?;
+        not(!bevel && !worm && !crown && !disc && self.pair, "pair")?;
         if crown && self.mate_teeth.is_none() {
             return Err("a crown gear needs its pinion's number of teeth".to_owned());
         }
@@ -874,7 +982,9 @@ impl GearDef<f64> {
             not(self.bore.is_some(), "bore")?;
             not(self.hub.is_some(), "hub")?;
         }
-        if self.pair && (self.bore.is_some() || self.hub.is_some()) {
+        // A hypocycloid disc's bore and hub are its own beside its pin ring
+        // (mitcad#2607).
+        if self.pair && !disc && (self.bore.is_some() || self.hub.is_some()) {
             return Err(format!(
                 "a {name} making its mate takes no bore or hub (make the two one by one)"
             ));
@@ -894,6 +1004,9 @@ impl GearDef<f64> {
         // Cycloidal teeth (mitcad#2607): shaped by their rolling circles.
         let cycloidal = self.is_cycloid();
         if cycloidal {
+            if disc {
+                return Err("a hypocycloid disc has lobes: it takes no tooth form".to_owned());
+            }
             if kind == GearKind::Bevel {
                 return Err(
                     "a bevel gear has involute teeth: cycloidal teeth are for spur, helical, herringbone and ring gears and racks"
@@ -945,9 +1058,40 @@ impl GearDef<f64> {
             if self.profile_shift.is_some_and(|x| x != 0.0) {
                 return Err(format!("a {what} has no profile shift"));
             }
-        } else if self.pin_diameter.is_some() {
+        } else if self.pin_diameter.is_some() && !disc {
             return Err(format!(
-                "a {name} has no pin diameter (a lantern gear and its driver have)"
+                "a {name} has no pin diameter (a lantern gear, its driver and a hypocycloid disc have)"
+            ));
+        }
+        // A hypocycloid disc (mitcad#2607): lobes shaped by its pins and
+        // its eccentricity, output holes.
+        if disc {
+            if self.tooth_form != ToothForm::Involute {
+                return Err("a hypocycloid disc has lobes: it takes no tooth form".to_owned());
+            }
+            if self.pressure_angle.is_some() {
+                return Err(
+                    "a hypocycloid disc has no pressure angle: its pins and its eccentricity shape its lobes"
+                        .to_owned(),
+                );
+            }
+            if self.profile_shift.is_some_and(|x| x != 0.0) {
+                return Err("a hypocycloid disc has no profile shift".to_owned());
+            }
+            if self.output_holes.is_none_or(|n| n == 0.0)
+                && (self.output_circle.is_some() || self.output_pin_diameter.is_some())
+            {
+                return Err(
+                    "the output holes' circle and pins need the number of output holes".to_owned(),
+                );
+            }
+        } else if self.eccentricity.is_some()
+            || self.output_holes.is_some()
+            || self.output_circle.is_some()
+            || self.output_pin_diameter.is_some()
+        {
+            return Err(format!(
+                "a {name} has no eccentricity or output holes (a hypocycloid disc has)"
             ));
         }
         if lantern && self.backlash.is_some_and(|b| b != 0.0) {
@@ -1036,6 +1180,16 @@ impl GearDef<f64> {
                 }
             }
             GearKind::Lantern => self.lantern().check()?,
+            GearKind::HypocycloidDisc => {
+                let disc = self.disc();
+                disc.check()?;
+                if let Some(holes) = self.holes() {
+                    holes.check(&disc)?;
+                }
+                if self.pair {
+                    disc.check_ring()?;
+                }
+            }
             _ if driver => {
                 let pins = self.mate_teeth.unwrap_or(f64::NAN);
                 if (pins - pins.round()).abs() > 1.0e-9 || pins < gear_profile::MIN_TEETH {
@@ -1065,10 +1219,18 @@ impl GearDef<f64> {
                 reach += depth;
             }
             if reach >= limit {
-                return Err(format!(
-                    "the bore reaches the teeth: it must stay within {:.4} mm of the axis",
-                    limit
-                ));
+                // A hypocycloid disc's output holes (mitcad#2607).
+                return Err(if disc && self.holes().is_some() {
+                    format!(
+                        "the bore reaches the output holes: it must stay within {:.4} mm of the axis",
+                        limit
+                    )
+                } else {
+                    format!(
+                        "the bore reaches the teeth: it must stay within {:.4} mm of the axis",
+                        limit
+                    )
+                });
             }
         }
         if let Some(hub) = &self.hub {
@@ -1077,6 +1239,14 @@ impl GearDef<f64> {
             positive(hub.length, "hub length")?;
             if bore.is_some_and(|d| d >= diameter) {
                 return Err("the hub must be wider than the bore".to_owned());
+            }
+            // A hub on a hypocycloid disc leaves its output holes open
+            // (mitcad#2607).
+            if disc && self.holes().is_some() && diameter / 2.0 >= limit {
+                return Err(format!(
+                    "the hub covers the output holes: it must be less than {} mm across",
+                    mm(2.0 * limit)
+                ));
             }
         }
         Ok(())
@@ -1110,6 +1280,10 @@ pub struct Placement {
 /// pinion's axis to the rack's reference line) and the radii a motion link
 /// couples (the pitch radii; a rack's none).
 pub fn mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, f64, f64), String> {
+    // A hypocycloid disc and its pin ring (mitcad#2607).
+    if new.kind == GearKind::HypocycloidDisc || mate.kind == GearKind::HypocycloidDisc {
+        return disc_mesh_values(new, mate);
+    }
     // A lantern gear and its driver (mitcad#2607).
     if new.kind == GearKind::Lantern
         || mate.kind == GearKind::Lantern
@@ -1302,6 +1476,107 @@ fn lantern_mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, 
     }
     let (ra, rb) = (new.tooth().pitch_radius(), mate.tooth().pitch_radius());
     Ok((r + big, ra, rb))
+}
+
+/// The values of a hypocycloid disc's mesh with the lantern gear that is
+/// its pin ring (mitcad#2607): the eccentricity between their axes, and
+/// the radii of the circles that roll on each other (e z and e N, as an
+/// internal pair's pitch circles). The lantern gear has the disc's module,
+/// its lobes and one more as pins, their diameter, and room between its
+/// discs for the disc's face width.
+fn disc_mesh_values(new: &GearDef<f64>, mate: &GearDef<f64>) -> Result<(f64, f64, f64), String> {
+    use GearKind::*;
+    let (disc, ring) = match (new.kind, mate.kind) {
+        (HypocycloidDisc, HypocycloidDisc) => {
+            return Err(
+                "two hypocycloid discs do not mesh: a hypocycloid disc rolls in a lantern gear's pins"
+                    .to_owned(),
+            );
+        }
+        (HypocycloidDisc, Lantern) => (new, mate),
+        (Lantern, HypocycloidDisc) => (mate, new),
+        _ => {
+            return Err(
+                "a hypocycloid disc meshes only with a lantern gear, the ring of pins it rolls in"
+                    .to_owned(),
+            );
+        }
+    };
+    if disc.pair {
+        return Err(
+            "the hypocycloid disc makes a pin ring of its own: a lantern gear meshes with a disc without its pair"
+                .to_owned(),
+        );
+    }
+    let d = disc.disc();
+    if (ring.module - disc.module).abs() > 1.0e-9 * disc.module {
+        return Err(format!(
+            "a hypocycloid disc and a lantern gear of different modules do not mesh ({} and {} mm)",
+            mm(disc.module),
+            mm(ring.module)
+        ));
+    }
+    let pins = ring.teeth.round();
+    if (pins - d.pins()).abs() > 0.5 {
+        return Err(format!(
+            "a hypocycloid disc of {} lobes rolls in {} pins, the lantern gear has {pins}",
+            d.lobes.round(),
+            d.pins()
+        ));
+    }
+    let (made, has) = (d.pin_diameter, ring.pins_diameter());
+    if (made - has).abs() > 1.0e-9 * has.max(1.0) {
+        return Err(format!(
+            "the disc's lobes are made for pins of {} mm, the lantern gear's pins are {} mm across",
+            mm(made),
+            mm(has)
+        ));
+    }
+    if disc.face_width > ring.face_width + 1.0e-9 {
+        return Err(format!(
+            "the disc must be no wider than the lantern gear's pins are long between its discs ({} mm), got {} mm",
+            mm(ring.face_width),
+            mm(disc.face_width)
+        ));
+    }
+    let e = d.eccentricity;
+    let radius = |g: &GearDef<f64>| e * g.teeth.round();
+    Ok((e, radius(new), radius(mate)))
+}
+
+/// Where a hypocycloid disc meshing its pin ring (a lantern gear) lies
+/// (mitcad#2607): the eccentricity from the ring's centre in the direction
+/// `theta` (from the ring's plane's x axis), in the ring's plane, turned so
+/// that its lobes lie between the pins.
+fn disc_by_ring(disc: &GearDef<f64>, at: Placement, theta: f64) -> Placement {
+    let f = at.frame;
+    let d = disc.disc();
+    let u = combine(f.x_axis, theta.cos(), f.y_axis, theta.sin());
+    Placement {
+        frame: SketchFrame {
+            origin: add_scaled(f.origin, u, d.eccentricity),
+            ..f
+        },
+        phase: hypocycloid::disc_phase(&d, at.phase, theta),
+    }
+}
+
+/// Where the lantern gear that is a hypocycloid disc's pin ring lies
+/// (mitcad#2607): the eccentricity from the disc's centre in the direction
+/// `theta` (from the disc's plane's x axis), turned so that the disc's
+/// lobes lie between its pins.
+fn ring_by_disc(disc: &GearDef<f64>, at: Placement, theta: f64) -> Placement {
+    let f = at.frame;
+    let d = disc.disc();
+    let u = combine(f.x_axis, theta.cos(), f.y_axis, theta.sin());
+    // The crank: from the ring's centre to the disc's.
+    Placement {
+        frame: SketchFrame {
+            origin: add_scaled(f.origin, u, d.eccentricity),
+            ..f
+        },
+        phase: hypocycloid::pins_phase(&d, at.phase, theta + PI),
+    }
 }
 
 /// The values of a worm's mesh with its wheel (mitcad#2607): the centre
@@ -1600,6 +1875,15 @@ pub(crate) fn placement<K: Kernel>(
         let placed = pinion_by_crown(&gear, &mate, at, theta)?;
         return Ok((gear, placed));
     }
+    // A hypocycloid disc and its pin ring, a lantern gear, the eccentricity
+    // apart (mitcad#2607).
+    if gear.kind == HypocycloidDisc {
+        let placed = disc_by_ring(&gear, at, theta);
+        return Ok((gear, placed));
+    }
+    if mate.kind == HypocycloidDisc {
+        return Ok((gear, ring_by_disc(&mate, at, theta)));
+    }
     let placed = match (gear.kind, mate.kind) {
         (Rack, _) => {
             // The rack along the mate's tangent, its tips towards it.
@@ -1823,6 +2107,14 @@ fn mesh_phase<K: Kernel>(
     if gear.kind.worm_pair() || mate.kind.worm_pair() {
         return Err(
             "a worm and its wheel are placed by their mesh alone, or made together with the worm: leave out the placement"
+                .to_owned(),
+        );
+    }
+    // A hypocycloid disc and its pin ring (mitcad#2607): their axes lie the
+    // eccentricity apart, the disc's turned by where its centre lies.
+    if gear.kind == HypocycloidDisc || mate.kind == HypocycloidDisc {
+        return Err(
+            "a hypocycloid disc and the lantern gear it rolls in are placed by their mesh alone: leave out the placement"
                 .to_owned(),
         );
     }
@@ -2277,6 +2569,30 @@ fn gear_solid<K: Kernel>(
             shapes.extend(pins.iter());
             (unite(ctx, &shapes)?, -rim, b + rim)
         }
+        // A hypocycloid disc (mitcad#2607): its lobes swept straight, its
+        // output holes through it (hole 1 on lobe 1).
+        GearKind::HypocycloidDisc => {
+            let disc = gear.disc();
+            let mut loops = vec![disc.outline(at.phase)?];
+            if let Some(holes) = gear.holes() {
+                holes.check(&disc)?;
+                loops.extend(holes.loops(disc.eccentricity, at.phase));
+            }
+            let solid = sweep(
+                ctx,
+                frame,
+                &loops,
+                0.0,
+                0.0,
+                &[GearStep {
+                    length: b,
+                    twist: 0.0,
+                    shift: 0.0,
+                }],
+                ("start", "end"),
+            )?;
+            (solid, 0.0, b)
+        }
     };
     let mut low = low;
     let mut high = high;
@@ -2327,7 +2643,51 @@ fn gear_solid<K: Kernel>(
         )?;
         solid = cut(ctx, &solid, &tool)?;
     }
+    // A hypocycloid disc's pair (mitcad#2607): its pin ring of its own, after
+    // the disc's bore and hub.
+    if gear.kind == GearKind::HypocycloidDisc && gear.pair {
+        let ring = disc_ring(ctx, gear, at)?;
+        solid = ctx
+            .kernel
+            .compound(&[solid, ring])
+            .map_err(|e| e.to_string())?;
+    }
     Ok(solid)
+}
+
+/// The pin ring of its own a hypocycloid disc's pair makes (mitcad#2607):
+/// its centre the eccentricity from the disc's, back along the valley
+/// before lobe 1, which faces pin 1; the pins' inner halves standing out of
+/// a ring `rim` (a pin's diameter without it) outside the pin circle, as
+/// wide as the disc.
+fn disc_ring<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    gear: &GearDef<f64>,
+    at: Placement,
+) -> Result<K::Shape, String> {
+    let d = gear.disc();
+    let f = at.frame;
+    let crank = at.phase - PI / d.lobes.round();
+    let u = combine(f.x_axis, crank.cos(), f.y_axis, crank.sin());
+    let frame = SketchFrame {
+        origin: add_scaled(f.origin, u, -d.eccentricity),
+        ..f
+    };
+    let inside = d.ring_inside(hypocycloid::pins_phase(&d, at.phase, crank))?;
+    let outside = d.pitch_radius() + d.pin_radius() + gear.ring_wall();
+    sweep(
+        ctx,
+        frame,
+        &[circle("ring", outside), inside],
+        0.0,
+        0.0,
+        &[GearStep {
+            length: gear.face_width,
+            twist: 0.0,
+            shift: 0.0,
+        }],
+        ("ring_start", "ring_end"),
+    )
 }
 
 /// A crown gear's solid (mitcad#2607): a disc of the teeth's outer radius,
@@ -2725,6 +3085,28 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
     if lantern && gear.rim.is_none() {
         computed.push("rim");
     }
+    // A hypocycloid disc's pins, eccentricity and output holes, its pair's
+    // ring's wall (mitcad#2607).
+    let disc = gear.kind == GearKind::HypocycloidDisc;
+    if disc {
+        if gear.pin_diameter.is_none() {
+            computed.push("pin_diameter");
+        }
+        if gear.eccentricity.is_none() {
+            computed.push("eccentricity");
+        }
+        if gear.holes().is_some() {
+            if gear.output_circle.is_none() {
+                computed.push("output_circle_diameter");
+            }
+            if gear.output_pin_diameter.is_none() {
+                computed.push("output_pin_diameter");
+            }
+        }
+        if gear.pair && gear.rim.is_none() {
+            computed.push("rim");
+        }
+    }
     if !computed.is_empty() {
         map.insert("computed".into(), json!(computed));
     }
@@ -2894,6 +3276,45 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
                 json!(gear.face_width + 2.0 * gear.disc_thickness()),
             );
         }
+        // A hypocycloid disc (mitcad#2607): its lobes and pins, the
+        // eccentricity, the drive's reduction (the input's turns to one of
+        // the disc in fixed pins), its output holes and its pair's ring.
+        GearKind::HypocycloidDisc => {
+            let d = gear.disc();
+            map.remove("transverse_module");
+            map.remove("pressure_angle");
+            map.insert("lobes".into(), json!(d.lobes));
+            map.insert("pins".into(), json!(d.pins()));
+            map.insert("pin_circle_diameter".into(), json!(2.0 * d.pitch_radius()));
+            map.insert("pin_diameter".into(), json!(d.pin_diameter));
+            map.insert("eccentricity".into(), json!(d.eccentricity));
+            map.insert("outside_diameter".into(), json!(2.0 * d.tip_radius()));
+            map.insert("root_diameter".into(), json!(2.0 * d.root_radius()));
+            map.insert("ratio".into(), json!(d.lobes));
+            if let Some(holes) = gear.holes() {
+                map.insert("output_holes".into(), json!(holes.count));
+                map.insert(
+                    "output_circle_diameter".into(),
+                    json!(2.0 * holes.circle_radius),
+                );
+                map.insert("output_pin_diameter".into(), json!(holes.pin_diameter));
+                map.insert(
+                    "output_hole_diameter".into(),
+                    json!(2.0 * holes.hole_radius(d.eccentricity)),
+                );
+            }
+            if gear.pair {
+                map.insert("centre_distance".into(), json!(d.eccentricity));
+                map.insert("rim".into(), json!(gear.ring_wall()));
+                map.insert(
+                    "mate_outside_diameter".into(),
+                    json!(2.0 * (d.pitch_radius() + d.pin_radius() + gear.ring_wall())),
+                );
+                if d.check().is_ok() {
+                    map.insert("mate_inside_diameter".into(), json!(2.0 * d.seat_radius()));
+                }
+            }
+        }
         // A lantern gear's driver (mitcad#2607): its teeth's extent, the
         // pins it is made for and how long a pin stays in contact.
         _ if gear.is_lantern_driver() => {
@@ -2959,6 +3380,17 @@ pub fn derived_values(gear: &GearDef<f64>) -> serde_json::Value {
             PI * outside * outside - gear_profile::loop_area(&o)
         }),
         GearKind::Bevel | GearKind::Crown | GearKind::Lantern => None,
+        // A hypocycloid disc's less its output holes (mitcad#2607).
+        GearKind::HypocycloidDisc => {
+            let d = gear.disc();
+            d.outline(0.0).ok().map(|o| {
+                let holes = gear.holes().map_or(0.0, |h| {
+                    let r = h.hole_radius(d.eccentricity);
+                    h.count.round() * PI * r * r
+                });
+                gear_profile::loop_area(&o) - holes
+            })
+        }
         GearKind::Worm => gear
             .worm()
             .outline(0.0)

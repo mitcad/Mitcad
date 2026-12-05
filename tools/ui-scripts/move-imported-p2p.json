@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The host design of tools/ui-scripts/move-imported-p2p.mitcad-ui (mitcad#3409), written by mitcad-cli. The root places Stand (C1) twice: Stand:1 (O1) 60 mm along X and Stand:2 (O2) 60 mm along Y; Stand's body F1.b0 is a 20 x 20 x 10 box, (60, 0, 0) to (80, 20, 10) at Stand:1 and (0, 60, 0) to (20, 80, 10) at Stand:2, its corner V{F1:side0|F1:side1|F1:top} (20, 0, 10) in Stand at (80, 0, 10) and (20, 60, 10). Base:1 (C2, O3, at (60, -80, 0)) places Cradle:1 (C3, O4), a branch of its own, with a 10 x 10 x 5 box F2.b0. Bay:1 (C4, O5) is placed 40 mm along -Y, with a 10 x 10 x 5 box F3.b0 at (-60, -40, 0), away from the rest; Bay is the active component, so the .f3d the test imports is placed in Bay."},
+  {"cmd": "create_component", "name": "Stand", "transform": {"translation": [60, 0, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 20, "width": 20, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "copy_occurrence", "occurrence": "O1", "transform": {"translation": [0, 60, 0]}},
+  {"cmd": "create_component", "name": "Base", "transform": {"translation": [60, -80, 0]}},
+  {"cmd": "create_component", "name": "Cradle"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "Bay", "transform": {"translation": [0, -40, 0]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [-60, 0],
+    "length": 10, "width": 10, "height": 5, "operation": "new_body"}}
+]

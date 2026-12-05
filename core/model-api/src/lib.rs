@@ -323,6 +323,22 @@ mod reference_links;
 // Every parameter's references with their model paths: the
 // parameter_locations query (mitcad#3255).
 mod parameter_locations;
+// What a Material pick on a component or bodies would change: the
+// material_targets query (mitcad#3365).
+mod material_targets;
+// Lines and arcs drawn in a view that follow their snaps, and hatches of
+// a view's closed areas (mitcad#3323).
+mod drawing_view_sketch;
+// Property forms: save_property_form, remove_property_form,
+// apply_property_form, import_property_forms and the property_forms and
+// property_form queries (mitcad#3247).
+mod property_forms;
+// How the design shows lengths: set_length_display (mitcad#3252).
+mod length_display;
+// Export Drawing Pack: what a design offers a pack, its items written by
+// their single exports' commands, and the files' names (mitcad#3493).
+mod pack;
+pub use pack::{export_pack_items, file_name_part, pack_file_names, pack_items};
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -772,6 +788,10 @@ named_enum! {
         },
         "set_units" => SetUnits {
             length: String,
+            // The decimal places of sketch lengths by length unit, 0 to 12
+            // each (mitcad#3401), set in the same undo step.
+            #[serde(default)]
+            sketch_length_decimals: Option<std::collections::BTreeMap<String, u8>>,
         },
         "rename_parameter" => RenameParameter {
             name: String,
@@ -949,6 +969,18 @@ named_enum! {
         "set_sketch_dimensions_shown" => SetSketchDimensionsShown {
             sketch: FeatureUid,
             shown: bool,
+        },
+        // A body's or a sketch's row's Selectable (mitcad#3244,
+        // `document/selectable.rs`): picked in the view or not, in one
+        // occurrence.
+        "set_selectable" => SetSelectable {
+            #[serde(default)]
+            body: Option<BodyUid>,
+            #[serde(default)]
+            sketch: Option<FeatureUid>,
+            #[serde(default)]
+            occurrence: String,
+            selectable: bool,
         },
         // A body drawn see-through (mitcad#1093).
         "set_body_transparent" => SetBodyTransparent {
@@ -1766,6 +1798,9 @@ named_enum! {
         "point_clouds" => PointClouds,
         "point_cloud_points" => PointCloudPoints {
             name: String,
+            // At most this many, every n-th (mitcad#3363).
+            #[serde(default)]
+            max_points: Option<usize>,
         },
         "point_cloud_deviation" => PointCloudDeviation(Box<point_clouds::DeviationQuery>),
         // A point file for Insert Points (mitcad#2232, `sketch.rs`).
@@ -1933,6 +1968,33 @@ named_enum! {
         // Every parameter's references with their model paths, for Edit
         // Parameters' grouping (mitcad#3255, `parameter_locations.rs`).
         "parameter_locations" => ParameterLocations,
+        // What a Material pick on a component or bodies would change
+        // (mitcad#3365, `material_targets.rs`).
+        "material_targets" => MaterialTargets(material_targets::MaterialTargetsQuery),
+        // Terrain Volume of a point cloud's ground (mitcad#3363,
+        // `point_clouds.rs`).
+        "terrain_volume" => TerrainVolume(Box<point_clouds::TerrainVolumeQuery>),
+        // Property forms: the design's and one filled in for an owner
+        // (mitcad#3247, `property_forms.rs`).
+        "property_forms" => PropertyForms(property_forms::PropertyFormsQuery),
+        "property_form" => PropertyForm(property_forms::PropertyFormQuery),
+        // Assembly projections (mitcad#3496): a design's by the assembly
+        // file they are linked to, with what each needs from it, and their
+        // sources as the assembly's document gives them.
+        "assembly_projections" => AssemblyProjections {
+            /// The design's folder; left out: the one it was read from.
+            #[serde(default)]
+            base: Option<String>,
+            /// The design's file, which the assembly must link.
+            #[serde(default)]
+            design: Option<String>,
+        },
+        "assembly_projection_sources" => AssemblyProjectionSources {
+            requests: Vec<mitcad_model::AssemblyProjectionRequest>,
+            /// A repair: the placements must have the names they had.
+            #[serde(default)]
+            check_names: bool,
+        },
     }
 }
 
@@ -2047,7 +2109,18 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                     "undo": self.undo_label(),
                     "redo": self.redo_label(),
                     "units": {"length": context.default_length_unit.symbol(),
-                              "angle": context.default_angle_unit.symbol()},
+                              "angle": context.default_angle_unit.symbol(),
+                              // How lengths are shown (mitcad#3252).
+                              "length_display": self.length_display().name(),
+                              // The decimal places of sketch lengths in the
+                              // design's unit and in each unit (mitcad#3401).
+                              "sketch_length_decimals":
+                                  self.sketch_length_decimals(context.default_length_unit),
+                              "sketch_length_decimals_by_unit": mitcad_model::expr::LengthUnit::ALL
+                                  .iter()
+                                  .map(|unit| (unit.symbol().to_owned(),
+                                               json!(self.sketch_length_decimals(*unit))))
+                                  .collect::<serde_json::Map<String, Value>>()},
                     "warnings": self.load_warnings(),
                     "undo_depth": self.undo_depth(),
                     // The Origin folder and Isolate (P9); only isolated
@@ -2099,6 +2172,12 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                 let sketch_dimensions = self.sketches_with_dimensions_shown();
                 if !sketch_dimensions.is_empty() {
                     value["display"]["sketch_dimensions"] = json!(sketch_dimensions);
+                }
+                // The bodies and sketches the view does not pick, each in
+                // one occurrence (mitcad#3244), while there are any.
+                let unselectable = self.unselectable();
+                if !unselectable.is_empty() {
+                    value["display"]["unselectable"] = json!(unselectable);
                 }
                 // A hybrid assembly allowed without asking (mitcad#171).
                 if self.hybrid_assembly() {
@@ -2817,7 +2896,9 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::PrintServiceCheck(query) => print_service::query(self, &query)?,
             // Point clouds and Point Cloud Deviation (mitcad#2240).
             Query::PointClouds => point_clouds::clouds_json(self),
-            Query::PointCloudPoints { name } => point_clouds::points_json(self, &name)?,
+            Query::PointCloudPoints { name, max_points } => {
+                point_clouds::points_json(self, &name, max_points)?
+            }
             Query::PointCloudDeviation(query) => point_clouds::deviation_json(self, *query)?,
             // A point file for Insert Points (mitcad#2232).
             Query::PointsInfo { path } => sketch::points_info_json(&path)?,
@@ -2932,6 +3013,30 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
             Query::MeshTriangles(query) => self.mesh_triangles_json(&query)?,
             // The parameters by model location (mitcad#3255).
             Query::ParameterLocations => parameter_locations::parameter_locations_json(self),
+            // What a Material pick would change (mitcad#3365).
+            Query::MaterialTargets(query) => material_targets::material_targets_json(self, &query)?,
+            // Terrain Volume (mitcad#3363).
+            Query::TerrainVolume(query) => point_clouds::terrain_volume_json(self, &query)?,
+            // Property forms (mitcad#3247).
+            Query::PropertyForms(query) => property_forms::property_forms_json(self, &query)?,
+            Query::PropertyForm(query) => property_forms::property_form_json(self, &query)?,
+            // Assembly projections (mitcad#3496).
+            Query::AssemblyProjections { base, design } => {
+                let lists = self.assembly_projections(
+                    base.as_deref().map(std::path::Path::new),
+                    design.as_deref().map(std::path::Path::new),
+                );
+                json!({ "assemblies": lists })
+            }
+            Query::AssemblyProjectionSources {
+                mut requests,
+                check_names,
+            } => {
+                for request in &mut requests {
+                    request.check_names |= check_names;
+                }
+                json!({ "sources": self.assembly_projection_sources(&requests) })
+            }
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -3691,13 +3796,24 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 }
                 answer
             }
-            Command::SetUnits { length } => {
-                let unit = parse_unit(&length)?;
-                let length = match (unit.length(), unit.angle()) {
-                    (Some((length, 1)), None) => length,
-                    _ => return Err(ApiError(format!("“{length}” is not a length unit"))),
+            Command::SetUnits {
+                length,
+                sketch_length_decimals,
+            } => {
+                let length_unit = |text: &str| {
+                    let unit = parse_unit(text)?;
+                    match (unit.length(), unit.angle()) {
+                        (Some((length, 1)), None) => Ok(length),
+                        _ => Err(ApiError(format!("“{text}” is not a length unit"))),
+                    }
                 };
-                let changed = self.set_units(length)?;
+                let length = length_unit(&length)?;
+                let decimals = sketch_length_decimals
+                    .unwrap_or_default()
+                    .iter()
+                    .map(|(unit, places)| Ok((length_unit(unit)?, *places)))
+                    .collect::<Result<Vec<_>, ApiError>>()?;
+                let changed = self.set_units_and_sketch_decimals(length, &decimals)?;
                 json!({"changed": changed})
             }
             Command::RenameParameter { name, new_name } => {
@@ -4096,6 +4212,20 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
             }
             Command::SetSketchDimensionsShown { sketch, shown } => {
                 self.set_sketch_dimensions_shown(sketch, shown)?;
+                json!({})
+            }
+            Command::SetSelectable {
+                body,
+                sketch,
+                occurrence,
+                selectable,
+            } => {
+                let item = mitcad_model::Unselectable {
+                    body,
+                    sketch,
+                    occurrence,
+                };
+                self.set_selectable(item, selectable)?;
                 json!({})
             }
             // A body's folder in its component's Bodies folder (mitcad#1802).
@@ -4778,6 +4908,11 @@ fn preview_json(report: &PreviewReport) -> Value {
     // dots; null for one the model has no place of.
     if !report.element_points.is_empty() {
         value["element_points"] = json!(report.element_points);
+    }
+    // Where a path pattern's copies run along its path (mitcad#3419): the
+    // panel's Start Point, its arrow, the run's ends and the first bend.
+    if let Some(run) = &report.path_run {
+        value["path_run"] = json!(run);
     }
     // Occurrences placed elsewhere (joints, moves of occurrences; mitcad#55):
     // paths of uids from the root and their placements in the design.

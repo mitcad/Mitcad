@@ -349,6 +349,7 @@ pub fn roughing(op: &Roughing3dOp, surface: &Surface, tool: &Tool) -> Result<Too
                 cutting: op.cutting,
                 entry: op.entry,
                 adaptive: op.adaptive,
+                finish: Default::default(),
             };
             // The loops are spaced for the tool's diameter: the levels are
             // rough, the tool taken as its cylinder (a bull nose's floor

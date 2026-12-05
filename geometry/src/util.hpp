@@ -226,6 +226,18 @@ void build(Algorithm& algorithm) {
 using ShapeKey = std::array<long long, 6>;
 ShapeKey shape_key(const TopoDS_Shape& shape);
 
+// A shape's centre of mass, its size (volume, area or length) and its
+// shape_key, from one measure (mitcad#3167: a modelled thread's 16 000
+// pieces each had their surface integral taken for their places and again
+// for shape_key, after a copy of each was written to look it up). The same
+// values shape_key and the shape's own properties give.
+struct ShapePlace {
+  gp_Pnt centre;
+  double size = 0.0;
+  ShapeKey key{};
+};
+ShapePlace shape_place(const TopoDS_Shape& shape);
+
 // A point in the middle of an edge (by parameter), as a sort key.
 ShapeKey edge_key(const TopoDS_Shape& edge);
 

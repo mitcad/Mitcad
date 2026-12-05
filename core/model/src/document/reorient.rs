@@ -1032,6 +1032,7 @@ fn add_base_move(
         bodies,
         transform: crate::features::moves::MoveSpec::Free { matrix },
         copy: false,
+        curves: Vec::new(),
     });
     // In at the base feature's place, the marker kept after the features
     // it was after.

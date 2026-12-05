@@ -86,6 +86,9 @@ mod work_axes;
 // The part's bodies cut at a Contour's depths, for its leads and
 // tangential extension (mitcad#3079).
 mod contour_part;
+// A Pocket's Stock Contours: its areas read against the setup's part,
+// open where the part drops away (GitHub #1109).
+mod stock_contours;
 
 /// A setup's work coordinates and stock at the timeline marker.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -267,18 +270,12 @@ fn run<T: DeserializeOwned>(
 /// the person reads the message, the place is painted, and the detail for
 /// agents says where it is in work coordinates.
 fn run_placed<T: DeserializeOwned>(
-    mut value: Value,
+    value: Value,
     extra: &Map<String, Value>,
     frame: Option<&WorkFrame>,
     compute: impl FnOnce(&T) -> Result<Toolpath, CamError>,
 ) -> Result<Toolpath, String> {
-    if let Value::Object(map) = &mut value {
-        for (key, option) in extra {
-            map.insert(key.clone(), option.clone());
-        }
-    }
-    let op: T = serde_json::from_value(value)
-        .map_err(|_| "The operation's values cannot be read.".to_owned())?;
+    let op: T = read(value, extra)?;
     compute(&op).map_err(|e| match (e.at, frame) {
         (Some(at), Some(frame)) => {
             let detail = format!(
@@ -293,6 +290,16 @@ fn run_placed<T: DeserializeOwned>(
         }
         _ => e.message,
     })
+}
+
+/// An engine operation read from its JSON with the extra options.
+fn read<T: DeserializeOwned>(mut value: Value, extra: &Map<String, Value>) -> Result<T, String> {
+    if let Value::Object(map) = &mut value {
+        for (key, option) in extra {
+            map.insert(key.clone(), option.clone());
+        }
+    }
+    serde_json::from_value(value).map_err(|_| "The operation's values cannot be read.".to_owned())
 }
 
 /// The operation before `op` in its setup that cut with the tool a rest
@@ -600,6 +607,10 @@ const NO_KIND: &str = "An operation needs its kind: Facing, Contour, Pocket, Ada
 /// the engine's own words).
 const MAX_ENGAGEMENT: &str =
     "The maximum engagement must be more than 0 and less than 180 degrees.";
+
+/// Adaptive clearing's Optimal Load out of its range.
+const OPTIMAL_LOAD: &str =
+    "The Optimal Load must be more than 0 and less than the tool's diameter.";
 
 /// How far the meshes the 3-axis operations machine may be from the
 /// bodies' surfaces (mm): the toolpaths follow the meshes.
@@ -1187,6 +1198,23 @@ impl<K: Kernel> Document<K> {
                 json!({"angle": angle(&ramp.angle)?, "max_stepdown": max_stepdown, "feed": feed}),
             );
         }
+        // Its depths (Finishing Stepdowns, Finish Only at Final
+        // Depth, Order by Depth); left out unused, as the finishing.
+        if let Some(stepdowns) = &op.finishing_stepdowns {
+            out.insert(
+                "finishing_stepdowns".to_owned(),
+                json!({"count": stepdowns.count, "stepdown": length(&stepdowns.stepdown)?}),
+            );
+        }
+        if op.finish_only_at_final_depth {
+            out.insert("finish_at_final_depth".to_owned(), json!(true));
+        }
+        if op.order_by_depth {
+            out.insert("order_by_depth".to_owned(), json!(true));
+        }
+        if op.order_by_step {
+            out.insert("order_by_step".to_owned(), json!(true));
+        }
         Ok(out)
     }
 
@@ -1470,6 +1498,24 @@ impl<K: Kernel> Document<K> {
         let heights = json!({"clearance": clearance, "retract": retract});
         let cutting = json!({"spindle_rpm": rpm, "feed": feed, "plunge_feed": plunge});
         let depths = |bottom: f64| json!({"top": top, "bottom": bottom, "step_down": step_down});
+        // Axial (floor) Stock to Leave: the bottom raised by it; left out,
+        // the bottom as it is.
+        let axial = self.cam_value(&op.axial_stock_to_leave, Length)?;
+        if axial.is_some_and(|a| !(a.is_finite() && a >= 0.0)) {
+            return Err("The Axial (floor) Stock to Leave must be zero or more.".to_owned());
+        }
+        let floor = |bottom: f64| -> Result<f64, String> {
+            let Some(a) = axial else {
+                return Ok(bottom);
+            };
+            if bottom + a >= top - 1e-9 {
+                return Err(
+                    "The Axial (floor) Stock to Leave leaves nothing to cut: it reaches the top."
+                        .to_owned(),
+                );
+            }
+            Ok(bottom + a)
+        };
         let extra = self.cam_engine_options(op, tool.diameter)?;
         let mut resolved_bottom = None;
         let on_mill = machine.machine.lathe.is_none();
@@ -1523,6 +1569,7 @@ impl<K: Kernel> Document<K> {
                 }
                 let bottom =
                     resolve_bottom(&|| self.cam_contour_bottom(op, sf, source, *side, top))?;
+                let bottom = floor(bottom)?;
                 // The leads and the extension beside an open outline cut
                 // outside are checked against the part's bodies at the
                 // cut's depths (mitcad#3079), a refusal with its place.
@@ -1549,20 +1596,78 @@ impl<K: Kernel> Document<K> {
                 )?
             }
             OperationKind::Pocket | OperationKind::Adaptive { .. } | OperationKind::Rest { .. } => {
-                if outlines.regions.is_empty() {
+                // Open chains of edges or sketch curves: open pockets, open
+                // between their ends (a Pocket's or Adaptive Clearing's,
+                // with Stock Contours).
+                let open_chains: Vec<(Contour, f64)> = outlines
+                    .contours
+                    .iter()
+                    .filter(|(c, _)| !c.closed)
+                    .cloned()
+                    .collect();
+                if !open_chains.is_empty() {
+                    if !matches!(
+                        op.kind,
+                        OperationKind::Pocket | OperationKind::Adaptive { .. }
+                    ) {
+                        return Err(
+                            "Rest Machining clears closed areas: pick faces, sketch profiles or closed chains."
+                                .to_owned(),
+                        );
+                    }
+                    if !op.stock_contours {
+                        return Err(
+                            "An open chain of edges or sketch curves is an open pocket, cleared from outside the stock: tick Stock Contours."
+                                .to_owned(),
+                        );
+                    }
+                }
+                if outlines.regions.is_empty() && open_chains.is_empty() {
                     return Err(
                         "The operation has no region to clear: pick faces or sketch profiles."
                             .to_owned(),
                     );
                 }
+                let stock_offset = self.cam_value(&op.stock_offset, Length)?;
                 let mut all = Toolpath::default();
-                for (region, z) in &outlines.regions {
-                    let bottom = match bottom_given.or_else(|| region_auto_bottom(*z, top)) {
-                        Some(bottom) => bottom,
-                        None => {
-                            return Err("The operation has no depth: set its bottom.".to_owned());
-                        }
-                    };
+                // A Pocket's Order by Depth: its pockets gathered and cut
+                // level by level after the loop.
+                let mut by_depth: Vec<PocketOp> = Vec::new();
+                // A Pocket's Stock Contours: the islands of every picked
+                // area in one region, cleared round out to the stock.
+                let bottom_of = |z: f64| -> Result<f64, String> {
+                    match bottom_given.or_else(|| region_auto_bottom(z, top)) {
+                        Some(bottom) => floor(bottom),
+                        None => Err("The operation has no depth: set its bottom.".to_owned()),
+                    }
+                };
+                let areas: Vec<(Region, f64, bool)> = if matches!(
+                    op.kind,
+                    OperationKind::Pocket | OperationKind::Adaptive { .. }
+                ) && op.stock_contours
+                {
+                    self.stock_contours_areas(
+                        setup,
+                        sf,
+                        &outlines.regions,
+                        &open_chains,
+                        &bottom_of,
+                        tool.diameter / 2.0 + stock_offset.unwrap_or(0.0),
+                        op.extension_method.unwrap_or_default(),
+                    )?
+                    .into_iter()
+                    .map(|a| (a.region, a.z, a.open))
+                    .collect()
+                } else {
+                    outlines
+                        .regions
+                        .iter()
+                        .map(|(r, z)| (r.clone(), *z, false))
+                        .collect()
+                };
+                for (region, z, stock_contours) in &areas {
+                    let (z, stock_contours) = (*z, *stock_contours);
+                    let bottom = bottom_of(z)?;
                     // The stepover only spaces a pocket's offset loops:
                     // adaptive clearing and rest machining have none, and
                     // one an older design saved with them is not used
@@ -1571,11 +1676,29 @@ impl<K: Kernel> Document<K> {
                                        "direction": op.direction, "depths": depths(bottom),
                                        "heights": heights, "stock_to_leave": stock_to_leave,
                                        "cutting": cutting});
+                    let mut value = value;
+                    if stock_contours {
+                        value["stock_contours"] = json!([
+                            [sf.stock_min[0], sf.stock_min[1]],
+                            [sf.stock_max[0], sf.stock_max[1]]
+                        ]);
+                        if let Some(offset) = stock_offset {
+                            value["stock_offset"] = json!(offset);
+                        }
+                    }
                     let path = match &op.kind {
+                        OperationKind::Pocket if op.order_by_depth => {
+                            let mut value = value;
+                            value["stepover"] = json!(stepover);
+                            by_depth.push(read::<PocketOp>(value, &extra)?);
+                            Toolpath::default()
+                        }
+                        // A refusal about a place (Stock Contours with no
+                        // way in from outside the stock) shows it.
                         OperationKind::Pocket => {
                             let mut value = value;
                             value["stepover"] = json!(stepover);
-                            run::<PocketOp>(value, &extra, |o| {
+                            run_placed::<PocketOp>(value, &extra, Some(&sf.frame), |o| {
                                 engine::ops::pocket(o, &engine_tool)
                             })?
                         }
@@ -1583,7 +1706,14 @@ impl<K: Kernel> Document<K> {
                         // `adaptive` option (phase 2, part b): its maximum
                         // engagement, the engine's 45 degrees when left out
                         // (mitcad#2824).
-                        OperationKind::Adaptive { max_engagement } => {
+                        OperationKind::Adaptive {
+                            max_engagement,
+                            optimal_load,
+                            transition_type,
+                            min_cutting_radius,
+                            no_engagement_feed,
+                            lift_height,
+                        } => {
                             let mut value = value;
                             let mut adaptive = json!({});
                             if let Some(degrees) =
@@ -1591,8 +1721,38 @@ impl<K: Kernel> Document<K> {
                             {
                                 adaptive["max_engagement"] = json!(degrees);
                             }
+                            // Optimal Load: the width of a straight
+                            // cut, so the arc `acos(1 - 2 load / D)`.
+                            if let Some(load) = self.cam_value(optimal_load, ValueKind::Length)? {
+                                let cos = 1.0 - 2.0 * load / tool.diameter;
+                                if !(load > 0.0 && cos > -1.0 && cos < 1.0) {
+                                    return Err(OPTIMAL_LOAD.to_owned());
+                                }
+                                adaptive["max_engagement"] = json!(cos.acos().to_degrees());
+                            }
+                            if let Some(transition) = transition_type {
+                                adaptive["transition_type"] = json!(transition);
+                            }
+                            // Minimum Cutting Radius.
+                            if let Some(mm) =
+                                self.cam_value(min_cutting_radius, ValueKind::Length)?
+                            {
+                                adaptive["min_cutting_radius"] = json!(mm);
+                            }
+                            // No-Engagement Feedrate.
+                            if let Some(feed) =
+                                self.cam_value(no_engagement_feed, ValueKind::Length)?
+                            {
+                                adaptive["no_engagement_feed"] = json!(feed);
+                            }
+                            // Lift Height.
+                            if let Some(mm) = self.cam_value(lift_height, ValueKind::Length)? {
+                                adaptive["lift_height"] = json!(mm);
+                            }
                             value["adaptive"] = adaptive;
-                            run::<PocketOp>(value, &extra, |o| {
+                            // A refusal about a place (Stock Contours
+                            // coming down onto uncut stock) shows it.
+                            run_placed::<PocketOp>(value, &extra, Some(&sf.frame), |o| {
                                 engine::ops::pocket(o, &engine_tool)
                             })?
                         }
@@ -1628,6 +1788,11 @@ impl<K: Kernel> Document<K> {
                         }
                         _ => unreachable!("a clearing operation"),
                     };
+                    all.moves.extend(path.moves);
+                }
+                if !by_depth.is_empty() {
+                    let path = engine::ops::pockets_by_depth(&by_depth, &engine_tool)
+                        .map_err(|e| e.message)?;
                     all.moves.extend(path.moves);
                 }
                 all
@@ -2302,17 +2467,76 @@ impl<K: Kernel> Document<K> {
         for (value, kind) in op.values() {
             value.evaluate(self.parameters(), kind).map_err(invalid)?;
         }
-        // Adaptive clearing's maximum engagement (mitcad#2824), as its
-        // generation takes it.
+        // Stock Contours' Stock Offset: not below 0.
+        if let Some(offset) = &op.stock_offset {
+            let mm = offset
+                .evaluate(self.parameters(), ValueKind::Length)
+                .map_err(invalid)?;
+            if !(mm.is_finite() && mm >= 0.0) {
+                return Err(invalid("The Stock Offset must be zero or more."));
+            }
+        }
+        // Adaptive clearing's maximum engagement (mitcad#2824) or its
+        // Optimal Load, as its generation takes them.
         if let OperationKind::Adaptive {
-            max_engagement: Some(engagement),
+            max_engagement,
+            optimal_load,
+            min_cutting_radius,
+            no_engagement_feed,
+            lift_height,
+            ..
         } = &op.kind
         {
-            let degrees = engagement
-                .evaluate(self.parameters(), ValueKind::Angle)
-                .map_err(invalid)?;
-            if !(degrees.is_finite() && degrees > 0.0 && degrees < 180.0) {
-                return Err(invalid(MAX_ENGAGEMENT));
+            if let Some(lift) = lift_height {
+                let mm = lift
+                    .evaluate(self.parameters(), ValueKind::Length)
+                    .map_err(invalid)?;
+                if !(mm.is_finite() && mm >= 0.0) {
+                    return Err(invalid("The Lift Height must be zero or more."));
+                }
+            }
+            if let Some(feed) = no_engagement_feed {
+                let mm = feed
+                    .evaluate(self.parameters(), ValueKind::Length)
+                    .map_err(invalid)?;
+                if !(mm.is_finite() && mm > 0.0) {
+                    return Err(invalid("The No-Engagement Feedrate must be more than 0."));
+                }
+            }
+            if let Some(radius) = min_cutting_radius {
+                let mm = radius
+                    .evaluate(self.parameters(), ValueKind::Length)
+                    .map_err(invalid)?;
+                if !(mm.is_finite() && mm >= 0.0) {
+                    return Err(invalid("The Minimum Cutting Radius must be zero or more."));
+                }
+            }
+            if max_engagement.is_some() && optimal_load.is_some() {
+                return Err(invalid(
+                    "Set the Optimal Load or the Maximum Engagement, not both.",
+                ));
+            }
+            if let Some(engagement) = max_engagement {
+                let degrees = engagement
+                    .evaluate(self.parameters(), ValueKind::Angle)
+                    .map_err(invalid)?;
+                if !(degrees.is_finite() && degrees > 0.0 && degrees < 180.0) {
+                    return Err(invalid(MAX_ENGAGEMENT));
+                }
+            }
+            if let Some(load) = optimal_load {
+                let mm = load
+                    .evaluate(self.parameters(), ValueKind::Length)
+                    .map_err(invalid)?;
+                let diameter = setup
+                    .machine
+                    .as_deref()
+                    .and_then(|m| cam.machine(m))
+                    .and_then(|m| m.tools.get(op.tool))
+                    .map(|t| t.diameter);
+                if !(mm.is_finite() && mm > 0.0 && diameter.is_none_or(|d| mm < d)) {
+                    return Err(invalid(OPTIMAL_LOAD));
+                }
             }
         }
         if let Some(Entry::Helix { .. } | Entry::Ramp { .. }) = &op.entry
@@ -2335,9 +2559,14 @@ impl<K: Kernel> Document<K> {
             || op.finish_feedrate.is_some()
             || op.repeat_finishing_pass
             || op.finishing_overlap.is_some();
-        if finishing && !matches!(op.kind, OperationKind::Contour { .. }) {
+        if finishing
+            && !matches!(
+                op.kind,
+                OperationKind::Contour { .. } | OperationKind::Pocket
+            )
+        {
             return Err(invalid(
-                "Finishing passes, the finish feedrate, the repeated finishing pass and the finishing overlap are for contours.",
+                "Finishing passes, the finish feedrate, the repeated finishing pass and the finishing overlap are for contours and pockets.",
             ));
         }
         if op
@@ -2345,7 +2574,54 @@ impl<K: Kernel> Document<K> {
             .as_ref()
             .is_some_and(|p| !(1..=100).contains(&p.count))
         {
-            return Err(invalid("A contour has 1 to 100 finishing passes."));
+            return Err(invalid("An operation has 1 to 100 finishing passes."));
+        }
+        let depths = op.finishing_stepdowns.is_some() || op.order_by_depth;
+        if depths
+            && !matches!(
+                op.kind,
+                OperationKind::Contour { .. } | OperationKind::Pocket
+            )
+        {
+            return Err(invalid(
+                "Finishing stepdowns and Order by Depth are for contours and pockets.",
+            ));
+        }
+        if op.finish_only_at_final_depth && !matches!(op.kind, OperationKind::Contour { .. }) {
+            return Err(invalid("Finish Only at Final Depth is for contours."));
+        }
+        if op.order_by_step && !matches!(op.kind, OperationKind::Pocket) {
+            return Err(invalid("Order by Step is for pockets."));
+        }
+        if (op.stock_contours || op.extension_method.is_some() || op.stock_offset.is_some())
+            && !matches!(
+                op.kind,
+                OperationKind::Pocket | OperationKind::Adaptive { .. }
+            )
+        {
+            return Err(invalid(
+                "Stock Contours is for pockets and Adaptive Clearing.",
+            ));
+        }
+        if op.axial_stock_to_leave.is_some()
+            && !matches!(
+                op.kind,
+                OperationKind::Contour { .. }
+                    | OperationKind::Pocket
+                    | OperationKind::Adaptive { .. }
+                    | OperationKind::Rest { .. }
+            )
+        {
+            return Err(invalid(
+                "Axial (floor) Stock to Leave is for contours, pockets, adaptive clearing and rest machining.",
+            ));
+        }
+        if op
+            .finishing_stepdowns
+            .as_ref()
+            .is_some_and(|f| f.count > 100)
+        {
+            return Err(invalid("An operation has 0 to 100 finishing stepdowns."));
         }
         Ok(())
     }
@@ -2559,6 +2835,7 @@ impl<K: Kernel> Document<K> {
             cutting: Default::default(),
             stepover: None,
             stock_to_leave: None,
+            axial_stock_to_leave: None,
             direction: Default::default(),
             spindle: Default::default(),
             coolant: Default::default(),
@@ -2571,6 +2848,13 @@ impl<K: Kernel> Document<K> {
             repeat_finishing_pass: false,
             finishing_overlap: None,
             contour_ramp: None,
+            finishing_stepdowns: None,
+            finish_only_at_final_depth: false,
+            order_by_depth: false,
+            order_by_step: false,
+            stock_contours: false,
+            extension_method: None,
+            stock_offset: None,
             flipped_outlines: Vec::new(),
             suppressed: false,
             generated: None,

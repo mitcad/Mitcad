@@ -40,7 +40,8 @@ QVector<CloudLesson> installedCloudLessons(const QString& root) {
     lesson.course = publication;
     lesson.courseTitle = course.value(QStringLiteral("title")).toString();
     lesson.author = course.value(QStringLiteral("author")).toString();
-    lesson.serviceHost = hostOf(course.value(QStringLiteral("service")).toString());
+    lesson.service = course.value(QStringLiteral("service")).toString();
+    lesson.serviceHost = hostOf(lesson.service);
     for (const QJsonValue& entry : course.value(QStringLiteral("tutorials")).toArray()) {
       lesson.tutorial = entry.toObject();
       lesson.folder = lesson.tutorial.value(QStringLiteral("folder")).toString();

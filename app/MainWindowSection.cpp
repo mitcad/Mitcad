@@ -14,6 +14,7 @@
 // model job runs beside the rounds instead of stopping them.
 #include "MainWindow.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <optional>
 #include <thread>
@@ -33,6 +34,7 @@
 
 #include <Message_ProgressIndicator.hxx>
 #include <Message_ProgressScope.hxx>
+#include <OSD_Parallel.hxx>
 #include <Standard_Failure.hxx>
 #include <TopoDS_Shape.hxx>
 
@@ -47,6 +49,7 @@
 #include "framework/SectionPreview.hpp"
 #include "framework/SectionWorker.hpp"
 #include "mitcad/geometry/cancel.hpp"
+#include "mitcad/geometry/guard.hpp"
 #include "mitcad/io/mesh.hpp"
 #include "view/ViewTessellation.hpp"
 
@@ -83,11 +86,64 @@ QString textOf(const rust::String& text) {
   return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
 }
 
+// When a round's stages ended (mitcad#3408), in ms since the plane changed
+// (a view round) or the measurement was asked for; -1 when not timed (a
+// feature preview's round, or a round that only catches up).
+struct LatencyMarks {
+  QElapsedTimer since;
+  qint64 waited = -1;   // its preparation began on the UI thread
+  qint64 prepared = -1; // posted to the section worker
+  qint64 started = -1;  // its work began on the worker
+  qint64 worked = -1;   // its work ended
+  qint64 mark() const { return since.isValid() ? since.elapsed() : -1; }
+};
+
+// Its work's end, however it ends.
+struct WorkEnd {
+  LatencyMarks* marks;
+  ~WorkEnd() { marks->worked = marks->mark(); }
+};
+
+QString planeText(const QJsonValue& plane) {
+  return QString::fromUtf8(compactJson(QJsonObject{{QStringLiteral("plane"), plane}}));
+}
+
+// "Section latency at {plane}: view shown in 640 ms (...)": the time from
+// the plane's change to the view's update, by stage (mitcad#3408).
+QString viewLatency(const QJsonValue& plane, const LatencyMarks& m, qint64 landed, qint64 shown) {
+  return QStringLiteral("Section latency at %1: view shown in %2 ms (waited %3 ms, UI preparation %4 ms, "
+                        "worker queue %5 ms, clips, meshes and caps %6 ms, back to the UI thread %7 ms, "
+                        "redraw %8 ms)")
+      .arg(planeText(plane))
+      .arg(shown)
+      .arg(m.waited)
+      .arg(m.prepared - m.waited)
+      .arg(m.started - m.prepared)
+      .arg(m.worked - m.started)
+      .arg(landed - m.worked)
+      .arg(shown - landed);
+}
+
+// "Section latency at {plane}: measurement answered in 900 ms (...)": the
+// time from the panel's request to its numbers, by stage (mitcad#3408).
+QString measureLatency(const QJsonValue& plane, const LatencyMarks& m, qint64 answered) {
+  return QStringLiteral("Section latency at %1: measurement answered in %2 ms (waited %3 ms, UI preparation "
+                        "%4 ms, worker queue %5 ms, measuring %6 ms, back to the UI thread %7 ms)")
+      .arg(planeText(plane))
+      .arg(answered)
+      .arg(m.waited)
+      .arg(m.prepared - m.waited)
+      .arg(m.started - m.prepared)
+      .arg(m.worked - m.started)
+      .arg(answered - m.worked);
+}
+
 // What a measurement round computes.
 struct MeasureRound {
   std::optional<rust::Box<PreparedQuery>> prepared;
   QByteArray answer;
   QString error;
+  LatencyMarks latency;
 };
 
 } // namespace
@@ -106,6 +162,7 @@ struct MainWindow::SectionRound {
   bool withCaps = false;
   std::vector<TopLoc_Location> placements;
   std::vector<std::shared_ptr<const SectionCaps>> caps;
+  LatencyMarks latency; // a View round's for its plane's change (mitcad#3408)
 };
 
 namespace {
@@ -119,6 +176,8 @@ namespace {
 // (mitcad#943).
 template <class Round>
 void clipForView(Round& round, const QJsonValue& plane, const geometry::CancelSource& stop, const QString& what) {
+  round.latency.started = round.latency.mark();
+  const WorkEnd end{&round.latency};
   for (int waited = 0; waited < testSectionDelay() && !stop.cancel_requested(); waited += 10) {
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
   }
@@ -190,21 +249,34 @@ void clipForView(Round& round, const QJsonValue& plane, const geometry::CancelSo
   capsClock.start();
   const gp_Ax3 axes(origin, normal);
   round.caps.assign(round.sources.size(), nullptr);
+  // Each body's caps on a core of its own (mitcad#3408), as its clip: each
+  // task reads only its body's clip and kept copy, and writes its own slot.
+  // A crash inside OCCT is the body's error (geometry::run_operation): no
+  // caps, which the view then works out as it draws them.
+  const std::size_t count = std::min({round.sources.size(), round.clipped.size(), round.placements.size()});
+  OSD_Parallel::For(
+      0, static_cast<int>(count),
+      [&round, &inputs, &stop, &axes](int at) {
+        const auto i = static_cast<std::size_t>(at);
+        if (stop.cancel_requested() || !round.clipped[i] || !inputs[i]) {
+          return;
+        }
+        try {
+          geometry::run_operation("section caps", [&] {
+            round.caps[i] = sectionCapsOf(round.clipped[i]->occt(), inputs[i]->occt(), round.placements[i], axes);
+          });
+        } catch (const Standard_Failure&) {
+        } catch (const std::exception&) {
+        } catch (...) {
+        }
+      },
+      count < 2);
+  if (stop.cancel_requested()) {
+    return;
+  }
   int capped = 0;
-  for (std::size_t i = 0; i < round.sources.size() && i < round.clipped.size(); ++i) {
-    if (stop.cancel_requested()) {
-      return;
-    }
-    if (!round.clipped[i] || !inputs[i] || i >= round.placements.size()) {
-      continue;
-    }
-    try {
-      round.caps[i] = sectionCapsOf(round.clipped[i]->occt(), inputs[i]->occt(), round.placements[i], axes);
-      capped += round.caps[i]->faces.empty() ? 0 : 1;
-    } catch (const Standard_Failure&) {
-      // None: the view works them out as it draws them.
-    } catch (const std::exception&) {
-    }
+  for (const std::shared_ptr<const SectionCaps>& caps : round.caps) {
+    capped += caps && !caps->faces.empty() ? 1 : 0;
   }
   qDebug().noquote() << QStringLiteral("Section round caps at %1 %2: %3 bodies with caps in %4 ms")
                             .arg(QString::fromUtf8(compactJson(QJsonObject{{QStringLiteral("plane"), plane}})),
@@ -297,6 +369,11 @@ bool MainWindow::startSectionRound() {
   if (m_sectionWorker == nullptr || m_section.isNull() || modelBusy() || cutPlane() != m_section) {
     return false; // whole, or cut at the sketch's plane (Hide Above Sketch): as before
   }
+  // Timed from the plane's change until the view shows it (mitcad#3408);
+  // a round that only catches up (a body changed or shown) is not.
+  auto round = std::make_shared<SectionRound>();
+  round->latency.since = m_sectionState.planeChanged;
+  round->latency.waited = round->latency.mark();
   SectionTargets cut;
   std::vector<BodyDisplay> bodies;
   try {
@@ -306,7 +383,6 @@ bool MainWindow::startSectionRound() {
   }
   // The bodies the clips kept for this plane do not have.
   const bool samePlane = m_sectionState.plane == cut.plane;
-  auto round = std::make_shared<SectionRound>();
   round->withCaps = true;
   QJsonArray targets;
   for (std::size_t i = 0; i < cut.which.size(); ++i) {
@@ -339,12 +415,23 @@ bool MainWindow::startSectionRound() {
     return false;
   }
   const QJsonValue plane = cut.plane;
-  m_sectionWorker->start(
+  round->latency.prepared = round->latency.mark();
+  const SectionWorker::Stopped stopped = m_sectionWorker->start(
       SectionWorker::Kind::View, QStringLiteral("view"),
       [round, plane](const geometry::CancelSource& stop) {
         clipForView(*round, plane, stop, QStringLiteral("Section clips"));
       },
       [this, round, plane](const QString& error) { showSectionRound(*round, plane, error); });
+  // A measurement of this plane that the round stopped or replaced is
+  // posted again behind it (mitcad#3408); one of an older plane waits for
+  // the panel's newer request, which replaces it.
+  std::optional<SectionMeasurement>& waiting = m_sectionState.measurement;
+  if (stopped.measure && waiting && waiting->posted) {
+    waiting->posted = false;
+  }
+  if (waiting && !waiting->posted && waiting->query.value(QStringLiteral("plane")) == plane) {
+    measureIfWaiting();
+  }
   return true;
 }
 
@@ -365,6 +452,7 @@ void MainWindow::showSectionRound(const SectionRound& round, const QJsonValue& p
   if (plane != cutPlane()) {
     return; // shown another way since (whole, or the sketch's plane)
   }
+  const qint64 landed = round.latency.mark();
   if (!error.isEmpty() || round.clipped.size() != round.sources.size()) {
     const QString why = error.isEmpty() ? QStringLiteral("no clips") : error;
     qWarning().noquote() << QStringLiteral("Section: not clipped off the UI thread: %1").arg(why);
@@ -393,14 +481,28 @@ void MainWindow::showSectionRound(const SectionRound& round, const QJsonValue& p
                               .arg(QString::fromUtf8(compactJson(QJsonObject{{QStringLiteral("plane"), plane}})))
                               .arg(round.sources.size());
   }
+  // The time from the plane's change to the view's update, by stage
+  // (mitcad#3408), once per change of the plane.
+  const LatencyMarks marks = round.latency;
+  const auto shown = [this, marks, landed, plane] {
+    if (marks.since.isValid() && m_sectionState.planeChanged.isValid() && marks.since == m_sectionState.planeChanged &&
+        plane == m_section) {
+      m_sectionState.planeChanged.invalidate();
+      qDebug().noquote() << viewLatency(plane, marks, landed, marks.mark());
+    }
+  };
   // A model job that does not stop the round (mitcad#3086) may still run:
   // the bodies are shown from the kept clips once it is done. A body it
   // changed has another shape than the clip's and gets a round of its own.
   if (modelBusy()) {
-    m_documentSession->whenIdle(this, [this] { showBodies(); });
+    m_documentSession->whenIdle(this, [this, shown] {
+      showBodies();
+      shown();
+    });
     return;
   }
   showBodies(); // from the kept clips, then the measurement
+  shown();
 }
 
 void MainWindow::catchUpSection() {
@@ -526,6 +628,7 @@ void MainWindow::measureLater(const QJsonObject& query, QObject* context, Measur
   measurement.query = query;
   measurement.context = context;
   measurement.done = std::move(done);
+  measurement.asked.start(); // for its latency line (mitcad#3408)
   // One posted for an older request is stopped by this one's round.
   state.measurement = std::move(measurement);
   measureIfWaiting();
@@ -540,14 +643,21 @@ void MainWindow::measureIfWaiting() {
     waiting.reset(); // its panel is gone, or the section it measures
     return;
   }
-  if (m_sectionWorker->busyWith(SectionWorker::Kind::View) || m_sectionState.pending) {
-    return; // after the view's update (showBodies asks again)
+  // Behind the View round that runs or waits (mitcad#3408): the worker
+  // measures as soon as the clips are made, while the view draws them, and
+  // the numbers still come after the view's update. Without one, clips
+  // still missing wait for the round that brings them (catchUpSection),
+  // and the view's update asks again (showBodies).
+  if (!m_sectionWorker->busyWith(SectionWorker::Kind::View) && m_sectionState.pending) {
+    return;
   }
   if (modelBusy()) {
     m_documentSession->whenIdle(this, [this] { measureIfWaiting(); });
     return;
   }
   auto round = std::make_shared<MeasureRound>();
+  round->latency.since = waiting->asked;
+  round->latency.waited = round->latency.mark();
   try {
     round->prepared.emplace(idleDocument().prepare_query(rustStr(compactJson(waiting->query))));
   } catch (const std::exception& e) {
@@ -561,9 +671,13 @@ void MainWindow::measureIfWaiting() {
   waiting->posted = true;
   waiting->revision = documentRevision();
   const quint64 id = waiting->id;
+  const QJsonValue plane = waiting->query.value(QStringLiteral("plane"));
+  round->latency.prepared = round->latency.mark();
   m_sectionWorker->start(
       SectionWorker::Kind::Measure, QStringLiteral("measure"),
       [round](const geometry::CancelSource&) {
+        round->latency.started = round->latency.mark();
+        const WorkEnd end{&round->latency};
         try {
           const rust::String answer = (*round->prepared)->run();
           round->answer = QByteArray(answer.data(), static_cast<qsizetype>(answer.size()));
@@ -573,11 +687,11 @@ void MainWindow::measureIfWaiting() {
         round->prepared.reset();
         qDebug().noquote() << QStringLiteral("Section measured %1").arg(threadOfWork());
       },
-      [this, round, id](const QString& error) {
+      [this, round, id, plane](const QString& error) {
         // A model job does not stop the round (mitcad#3086): its answer is
         // given once the job is done, or measured again when the job
         // changed the design.
-        const auto answer = [this, round, id, error] {
+        const auto answer = [this, round, id, plane, error] {
           std::optional<SectionMeasurement>& current = m_sectionState.measurement;
           if (!current || current->id != id) {
             return; // a newer request
@@ -593,6 +707,8 @@ void MainWindow::measureIfWaiting() {
             return;
           }
           const QString failure = error.isEmpty() ? round->error : error;
+          // The time from the panel's request to its numbers (mitcad#3408).
+          qDebug().noquote() << measureLatency(plane, round->latency, round->latency.mark());
           measured.done(failure.isEmpty() ? QJsonDocument::fromJson(round->answer).object() : QJsonObject(),
                         failure);
         };

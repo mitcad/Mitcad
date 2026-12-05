@@ -56,7 +56,8 @@ SectionWorker::~SectionWorker() {
   delete m_thread;
 }
 
-void SectionWorker::start(Kind kind, const QString& label, Work work, Done done) {
+SectionWorker::Stopped SectionWorker::start(Kind kind, const QString& label, Work work, Done done) {
+  Stopped stopped;
   Round round;
   round.id = ++m_ids;
   round.kind = kind;
@@ -64,9 +65,10 @@ void SectionWorker::start(Kind kind, const QString& label, Work work, Done done)
   round.work = std::move(work);
   round.done = std::move(done);
   round.stop = std::make_shared<geometry::CancelFlag>();
-  const auto replace = [](std::optional<Round>& waiting) {
+  const auto replace = [&stopped](std::optional<Round>& waiting) {
     if (waiting) {
       qDebug().noquote() << QStringLiteral("Section round %1 replaced").arg(waiting->label);
+      stoppedOf(stopped, waiting->kind) = true;
       waiting.reset();
     }
   };
@@ -90,9 +92,11 @@ void SectionWorker::start(Kind kind, const QString& label, Work work, Done done)
                                              (kind == Kind::View || m_current->kind == Kind::Measure));
   if (stops && !m_current->stop->cancel_requested()) {
     m_current->stop->cancel();
+    stoppedOf(stopped, m_current->kind) = true;
     qDebug().noquote() << QStringLiteral("Section round %1 superseded").arg(m_current->label);
   }
   postNext();
+  return stopped;
 }
 
 SectionWorker::Stopped SectionWorker::stop() {
@@ -217,10 +221,14 @@ void SectionWorker::finished(std::uint64_t id, const QString& error) {
   // Superseded while it ran, or after: its result is not shown.
   const bool cancelled = round.stop->cancel_requested();
   ended(round, cancelled);
+  // The next round first (mitcad#3408): the panel's measurement waiting
+  // behind a View round runs on the worker while this round's result is
+  // drawn on the UI thread, instead of after it. Its own end is a later
+  // queued call, so the results still arrive in the rounds' order.
+  postNext();
   if (!cancelled && round.done) {
     round.done(error);
   }
-  postNext();
 }
 
 void SectionWorker::ended(const Current& round, bool cancelled) const {

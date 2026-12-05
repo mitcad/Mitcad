@@ -138,6 +138,7 @@ fn an_inserted_cut_cuts_only_the_copied_design() {
         TargetScope::Explicit {
             included: vec![target(link), target(root), target(washer)],
             excluded_bodies: Vec::new(),
+            bodies: Vec::new(),
         }
     );
     let uid = cut.uid;

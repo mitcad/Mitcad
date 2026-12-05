@@ -25,11 +25,18 @@
 //! unary          = ( "-" | "+" ) unary | power ;
 //! power          = postfix [ "^" unary ] ;
 //! postfix        = primary [ unit_suffix ]
-//!                | number "'" number inch_mark ;  (feet and inches)
+//!                | number "'" [ "-" ] inches inch_mark ;  (feet and inches;
+//!                                         the "-" right after the "'")
+//! inches         = number | mixed | fraction ;
+//! mixed          = digits fraction ;  (one value, mitcad#3252)
+//! fraction       = digits "/" digits ;  (one value only in `mixed`,
+//!                                         before an inch_mark or as inches)
 //! unit_suffix    = ( unit | mark ) [ "^" [ "+" | "-" ] digits ] ;
 //! mark           = inch_mark | "'" ;  (only right after a number, see below)
 //! inch_mark      = '"' | "''" ;
 //! primary        = number
+//!                | mixed
+//!                | fraction  (only before an inch_mark)
 //!                | text
 //!                | constant [ "(" ")" ]
 //!                | name
@@ -121,6 +128,24 @@
 //! (`2 * 3' 6"` is 84 inches). Only a number takes a mark; anywhere else a
 //! quote starts a text, so `'Width'`, `"mm"` and `value(x; "in")` read as
 //! before. Printing writes the unit names (`0.875 in`).
+//!
+//! Fractional inches (mitcad#3252): a mixed number, a whole number and a
+//! fraction of whole numbers with a space between, is one value: `1 5/8`
+//! is 1.625, `1 5/8"` and `1 5/8 in` are 1.625 inches. A fraction of whole
+//! numbers that the inch mark follows is one value too, `5/8"` is 0.625
+//! inches, and either can be the inches after feet: `10' 2 1/2"` is 122.5
+//! inches, `3' 1/2"` 36.5. In formulas they bind as one number does:
+//! `1 5/8 - 7/8` is 0.75, `(1 1/2)/2` is 0.75, `2 * 5/8"` is 1.25 inches.
+//! Everything else reads as before: a fraction without the inch mark is a
+//! division (`5/8`, `1/2 in` is one over two inches), decimals make no
+//! mixed number (`1.5 1/2` is an error), and a hyphen subtracts (`1-5/8`
+//! is `1 - 5/8`), except right after a foot mark with no space before it,
+//! where it joins the inches that follow, as `.f3d` designs write feet and
+//! inches and store their values: `0'- 3/4"` is 0.75 inches,
+//! `10'-2 1/2"` 122.5, `3'-6"` 42 (`3' - 6"` and `3'-6` subtract). A zero
+//! denominator is a division by zero. Printing
+//! writes the value as a decimal (`1.625 in`); a parameter keeps the text
+//! as typed.
 //!
 //! # Units and dimensions
 //!

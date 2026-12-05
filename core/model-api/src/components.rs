@@ -405,6 +405,23 @@ named_enum! {
             #[serde(default)]
             color: Option<u8>,
         },
+        // Update Assembly Projections and their repair (mitcad#3496,
+        // `assembly_projections.rs`): the entities of the projections
+        // linked to `assembly` moved to the curves its document gave
+        // (`assembly_projection_sources`), one undo step.
+        "update_assembly_projections" => UpdateAssemblyProjections {
+            /// The assembly's path as the projections record it.
+            assembly: String,
+            /// The file the assembly's document was read from; with
+            /// `repair`, the file that takes its place.
+            file: String,
+            #[serde(default)]
+            repair: bool,
+            sources: Vec<mitcad_model::AssemblyProjectionSource>,
+            /// The design's folder; left out: the design file's.
+            #[serde(default)]
+            base: Option<String>,
+        },
     }
 }
 
@@ -1230,6 +1247,23 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
                 let uid = self.component_ref(&component)?;
                 self.set_component_color(uid, color)?;
                 json!({"component": uid, "color": color})
+            }
+            ComponentCommand::UpdateAssemblyProjections {
+                assembly,
+                file,
+                repair,
+                sources,
+                base,
+            } => {
+                let base = base.map(PathBuf::from);
+                let done = self.update_assembly_projections(
+                    &assembly,
+                    Path::new(&file),
+                    repair,
+                    &sources,
+                    base.as_deref(),
+                )?;
+                serde_json::to_value(&done).map_err(|e| ApiError(e.to_string()))?
             }
         })
     }

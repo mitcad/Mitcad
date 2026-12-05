@@ -40,7 +40,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::cleanup::{remap_dimension, reverse_angle_ray};
 use super::edit::SketchEdit;
-use super::geometry::{Curve2, Nurbs, P2, angle_after, cross, dist, norm, sub};
+use super::geometry::{Curve2, Nurbs, P2, angle_after, cross, dist, sub};
 use super::modify::remap;
 use super::project::{self, ProjectionFollow};
 use super::{ConstraintKind, ConstraintUid, DimensionKind, Entity, EntityIndex, EntityKind, Ref};
@@ -628,11 +628,8 @@ impl Plan {
             .collect();
         let lay = Lay::between(&old_spread, &new_spread);
         let near = 0.1 * lay.size;
-        let mut extent = 1.0_f64;
-        for p in &new_spread {
-            extent = extent.max(norm(*p));
-        }
-        let same = 1e-6 * extent;
+        // Of the size of the new outline wherever it lies (mitcad#3422).
+        let same = project::tolerance(1e-6, new_spread.iter().copied());
         let mut plan = Plan {
             curve_to: BTreeMap::new(),
             point_to: BTreeMap::new(),

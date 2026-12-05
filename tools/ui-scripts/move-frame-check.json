@@ -1,0 +1,9 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"The design tools/ui-scripts/move-frame.mitcad-ui saved after MoveSmall's edit flipped the target frame's Z (mitcad#3223) and gave it an angle of 90 deg and an offset of 2 mm (mitcad#3432): the definition keeps both frames, the target with flip_z; its X runs along -Y and its Y along -X, its origin 2 mm down at (40, 30, 18), so the small block lies at x 40..50, y 30..40, z 18..23."},
+  {"expect":{"query":{"query":"feature","uid":"F4"},"result":{"name":"MoveSmall","def":{"transform":{"type":"frame_to_frame",
+    "from":{"origin":{"body":"F2.b0","vertex":"V{F2:side1|F2:side2|F2:top}"},"z_axis":{"body":"F2.b0","face":"F2:top"}},
+    "to":{"coordinate_system":"F3","flip_z":true}}}}}},
+  {"expect":{"feature":"MoveSmall","status":"ok"}},
+  {"expect":{"body":"F2.b0","bbox":{"min":[40,30,18],"max":[50,40,23]},"tolerance":0.01}}
+]

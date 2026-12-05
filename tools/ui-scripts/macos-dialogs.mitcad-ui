@@ -8,20 +8,24 @@ expect-dialog-appearance '${MITCAD_TEST_COLOR_SCHEME}'
 expect-command-search '' '*' shortcuts
 screenshot-dialog '${MITCAD_DIALOG_SHOTS}/search-${MITCAD_TEST_COLOR_SCHEME}.png'
 
-# Exact, keyword and fuzzy matches remain navigable in their displayed order.
-# Fit Surface's prefix precedes Annotations' keyword and the axis fuzzy match.
+# Exact, prefix, keyword and fuzzy matches in their ranking's order: Fit,
+# Fit Surface's prefix, Annotations' fit keyword, the axis command's letters
+# in order. Other commands may match between them (Preferences: Sketch's fit
+# keyword did in 0.81.0), so the arrow keys' walk counts the rows it passes
+# (@N) instead of naming them.
 type fit
+expect-command-search-order fit view.fit solid.mesh_fit_surface view.annotations construct.axis_normal_face
 expect-command-search fit view.fit disabled
 key Down
-expect-command-search fit solid.mesh_fit_surface disabled
+expect-command-search fit @2 disabled
 key Down
-expect-command-search fit view.annotations disabled
+expect-command-search fit @3 disabled
 key Down
-expect-command-search fit construct.axis_normal_face disabled
+expect-command-search fit @4 disabled
 key Up
-expect-command-search fit view.annotations disabled
+expect-command-search fit @3 disabled
 key Up
-expect-command-search fit solid.mesh_fit_surface disabled
+expect-command-search fit @2 disabled
 key Up
 expect-command-search fit view.fit disabled
 mark

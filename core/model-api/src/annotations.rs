@@ -35,7 +35,8 @@ use mitcad_model::kernel::Kernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{
     Annotation, AnnotationFormat, AnnotationPlane, Characteristic, DatumNeed, Document,
-    GeometricTolerance, MeasureKind, MeasurePick, TEXT_HEIGHTS, Tolerance, automatic_text_height,
+    GeometricTolerance, MeasureKind, MeasurePick, ShownBodies, TEXT_HEIGHTS, Tolerance,
+    automatic_text_height,
 };
 
 const X: Vec3 = [1.0, 0.0, 0.0];
@@ -1624,10 +1625,25 @@ impl<K: Kernel> AnnotationsLocal<K> for Document<K> {
         // Frames under dimensions last: they stand at their dimension's
         // text as it was laid out.
         let under = |a: &Annotation| a.kind == MeasureKind::Frame && a.on.is_some();
+        // The bodies the model view shows, once one is asked about.
+        let mut shown: Option<ShownBodies> = None;
         for pass in [false, true] {
             for (value, annotation) in values.iter_mut().zip(annotations.iter().copied()) {
                 if under(annotation) == pass {
                     *value = self.annotation_json(annotation, units, measure_hidden, &mut laid);
+                    // What the model view scopes it by (mitcad#3248): the
+                    // features its picks name (the application shows those
+                    // of the feature being edited while it is), and
+                    // whether the bodies it points at are hidden there.
+                    value["features"] = json!(
+                        self.annotation_features(annotation)
+                            .iter()
+                            .map(ToString::to_string)
+                            .collect::<Vec<_>>()
+                    );
+                    if !self.annotation_geometry_shown(annotation, &mut shown) {
+                        value["geometry_hidden"] = json!(true);
+                    }
                     // A broken annotation is a warning about it
                     // (mitcad#1040); `error` keeps the reason. One whose
                     // picks are on features after the timeline marker is

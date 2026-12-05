@@ -27,6 +27,15 @@
 //! standing surface's curve and its offset. The louver's and the lance's
 //! corners are sharp (the offset of a corner a mitre); the dimple's bends
 //! are round, as a bead's (`bead.rs`).
+//!
+//! **Forms of the user's own** (mitcad#3265, [`PunchShape::Component`]):
+//! a component's tool body, standing on its XY plane and rising along its
+//! Z axis, is the form's outside in its frame (`u` its X, `v` its Y, `w`
+//! its Z), pressed into the sheet with the sheet's thickness as a dimple
+//! is; an optional cutting body is cut as it is
+//! (`folded/punch.rs` `component_tools`). The shape keeps the bodies and
+//! the box the form covers on its face; the punch keeps the outline the
+//! Flat Pattern draws of it ([`SheetPunch::outline`]).
 
 use std::f64::consts::{FRAC_PI_2, TAU};
 
@@ -34,6 +43,7 @@ use serde::{Deserialize, Serialize};
 
 use super::bead::{Piece, add2, cross2, left2, right_half, rounded, scale2, sub2, unit2};
 use super::{Isometry2, PanelId, SheetReferenceSide};
+use crate::ids::BodyUid;
 use crate::profile::SegmentGeometry;
 
 /// The forms of the built-in library.
@@ -46,6 +56,8 @@ pub enum PunchForm {
     Knockout,
     Lance,
     FlangedHole,
+    /// A form of the user's own: a component's tool body (mitcad#3265).
+    Component,
 }
 
 /// How the Flat Pattern (and its DXF) draws a punch's forms.
@@ -104,6 +116,18 @@ pub enum PunchShape {
         height: f64,
         draft: f64,
     },
+    /// A form of the user's own (mitcad#3265): the tool body pressed in
+    /// and the cutting body cut, bodies of a component read in that
+    /// component's coordinates, and the box the form covers on its face in
+    /// its frame (`min`, `max`: the tool's box grown by the thickness and
+    /// the cutting body's box, `u` and `v`), its footprint.
+    Component {
+        tool: BodyUid,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cutter: Option<BodyUid>,
+        min: [f64; 2],
+        max: [f64; 2],
+    },
 }
 
 /// A punch as the sheet keeps it ([`super::SheetOverlayKind::Punch`]).
@@ -125,6 +149,13 @@ pub struct SheetPunch {
     /// How far every form keeps clear of the panel's bends.
     pub clearance: f64,
     pub thickness: f64,
+    /// A form of the user's own (mitcad#3265): its outline on the face in
+    /// its frame (where the tool body meets the face, and the cutting
+    /// body's cut), which the Flat Pattern draws as the form formed; empty
+    /// for the built-in forms, and when the outline could not be read (the
+    /// footprint is drawn then).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outline: Vec<SegmentGeometry>,
 }
 
 /// A louver's and a lance's ends: their run along the length per height
@@ -169,6 +200,7 @@ impl PunchShape {
             PunchShape::Knockout { .. } => PunchForm::Knockout,
             PunchShape::Lance { .. } => PunchForm::Lance,
             PunchShape::FlangedHole { .. } => PunchForm::FlangedHole,
+            PunchShape::Component { .. } => PunchForm::Component,
         }
     }
 
@@ -217,6 +249,13 @@ impl PunchShape {
                     return Err("a flanged hole needs a diameter and a height above zero".into());
                 }
                 check_draft(draft)
+            }
+            PunchShape::Component { min, max, .. } => {
+                if (0..2).all(|k| min[k].is_finite() && max[k].is_finite() && max[k] > min[k]) {
+                    Ok(())
+                } else {
+                    Err(COMPONENT_EMPTY.into())
+                }
             }
         }
     }
@@ -343,6 +382,11 @@ impl PunchShape {
             PunchShape::Dimple { .. } => self.dimple(t)?.half,
             PunchShape::Knockout { diameter, slot, .. } => diameter / 2.0 + slot,
             PunchShape::FlangedHole { .. } => self.collar(t)?.reach,
+            PunchShape::Component { min, max, .. } => {
+                let u = min[0].abs().max(max[0].abs());
+                let v = min[1].abs().max(max[1].abs());
+                u.hypot(v)
+            }
         })
     }
 
@@ -381,6 +425,7 @@ impl PunchShape {
             PunchShape::Dimple { .. }
             | PunchShape::Knockout { .. }
             | PunchShape::FlangedHole { .. } => vec![circle(self.reach(t)?)],
+            PunchShape::Component { min, max, .. } => box_outline(min, max),
         })
     }
 
@@ -426,6 +471,9 @@ impl PunchShape {
                 let collar = self.collar(t)?;
                 vec![circle(collar.base), circle(diameter / 2.0)]
             }
+            // Its outline is the punch's (`SheetPunch::drawn`); the
+            // footprint where there is none.
+            PunchShape::Component { .. } => self.footprint(t)?,
         })
     }
 
@@ -478,6 +526,10 @@ impl Collar {
 
 /// What went wrong where a form's own construction cannot go on.
 pub(crate) const UNMADE: &str = "the punched form could not be made";
+
+/// A form of a component that covers nothing on its face.
+pub(crate) const COMPONENT_EMPTY: &str = "the form's tool body covers nothing on the face: model it standing on its component's XY \
+     plane, rising along its Z axis";
 
 /// How high a louver's opening must at least be.
 const OPENING: f64 = 0.01;
@@ -647,7 +699,12 @@ fn offset_below(points: &[[f64; 2]], t: f64) -> Option<Vec<[f64; 2]>> {
 }
 
 fn rectangle(l: f64, w: f64) -> Vec<SegmentGeometry> {
-    let corners = [[-l, -w], [l, -w], [l, w], [-l, w]];
+    box_outline([-l, -w], [l, w])
+}
+
+/// The outline of the box from `min` to `max`, counter-clockwise.
+fn box_outline(min: [f64; 2], max: [f64; 2]) -> Vec<SegmentGeometry> {
+    let corners = [min, [max[0], min[1]], max, [min[0], max[1]]];
     (0..4)
         .map(|i| SegmentGeometry::Line {
             start: corners[i],
@@ -689,9 +746,15 @@ impl SheetPunch {
         Ok(out)
     }
 
-    /// What the Flat Pattern draws of the punch, in the panel's chart.
+    /// What the Flat Pattern draws of the punch, in the panel's chart: a
+    /// form of a component formed is its outline, when it has one.
     pub(crate) fn drawn(&self) -> Result<Vec<SegmentGeometry>, String> {
-        let local = self.shape.drawn(self.flat, self.thickness)?;
+        let local = match (&self.shape, self.flat) {
+            (PunchShape::Component { .. }, PunchFlat::Formed) if !self.outline.is_empty() => {
+                self.outline.clone()
+            }
+            _ => self.shape.drawn(self.flat, self.thickness)?,
+        };
         let mut out = Vec::new();
         for p in &self.points {
             let map = self.frame_at(*p);

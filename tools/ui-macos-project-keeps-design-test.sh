@@ -19,7 +19,10 @@ fi
 ui_init "$1" "${3:-ui-macos-project-keeps-design}"
 UI_TIMEOUT=180
 # Outside any git checkout (mitcad#1574).
-work=$(mktemp -d "${TMPDIR:-/tmp}/mitcad-ui-project-keeps-design.XXXXXX")
+# macOS sets TMPDIR with a trailing slash: without it stripped the folder
+# has a // that MitCad logs as one /, and the logged paths never match.
+tmp=${TMPDIR:-/tmp}
+work=$(mktemp -d "${tmp%/}/mitcad-ui-project-keeps-design.XXXXXX")
 trap 'rm -rf -- "${work:?}"' EXIT
 export GIT_CONFIG_GLOBAL=$work/gitconfig
 export GIT_CONFIG_NOSYSTEM=1

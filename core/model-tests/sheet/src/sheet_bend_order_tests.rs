@@ -303,7 +303,7 @@ fn an_order_is_saved_with_the_flat_pattern_and_changes_nothing_it_is_made_of() {
     let never = query(&doc, json!({"query": "flat_pattern", "body": "F3.b0"}));
     assert_eq!(
         never["bend_order"],
-        json!({"set": false, "bends": []}),
+        json!({"set": false, "bends": [], "automatic": []}),
         "{never}"
     );
     assert!(never["settings"].get("bend_order").is_none(), "{never}");
@@ -322,7 +322,7 @@ fn an_order_is_saved_with_the_flat_pattern_and_changes_nothing_it_is_made_of() {
     let set = query(&opened, json!({"query": "flat_pattern", "body": "F3.b0"}));
     assert_eq!(
         set["bend_order"],
-        json!({"set": true, "bends": []}),
+        json!({"set": true, "bends": [], "automatic": []}),
         "{set}"
     );
     assert_eq!(

@@ -72,7 +72,7 @@ SOLID_CREATE="Create Sketch | - | Extrude | Revolve | Sweep | Loft | Rib | Web |
 SOLID_CREATE="$SOLID_CREATE | - | Hole | Cell Grid | Thread"
 SOLID_CREATE="$SOLID_CREATE | - | Box | Cylinder | Cone | Sphere | Torus | Coil | Pipe"
 SOLID_CREATE="$SOLID_CREATE | - | Pattern > [$SOLID_PATTERNS] | Mirror | Thicken | Midsurface | Boundary Fill"
-SOLID_CREATE="$SOLID_CREATE | - | Curves > [Helix | Intersection Curve | Helix Curve | Isoparametric Curve | Blend Curve]"
+SOLID_CREATE="$SOLID_CREATE | - | Curves > [Helix | Intersection Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve]"
 SOLID_CREATE="$SOLID_CREATE | - | Plastic Feature | Envelope | Form | Flex"
 SOLID_CREATE="$SOLID_CREATE | - | Machine Elements > [Gear | Gear Pair | Pulley | Belt Drive | Bearing"
 

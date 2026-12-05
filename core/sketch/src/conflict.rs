@@ -598,7 +598,11 @@ impl Context<'_> {
                 }
             }
             K::Symmetric { a, b, axis, .. } => {
-                let about = noun(self.entity(Ref::Curve(*axis))).0;
+                // A line, or a centre point (mitcad#3394).
+                let about = match axis {
+                    Ref::Mid(_) => format!("the midpoint of {}", noun(self.entity(*axis)).0),
+                    _ => noun(self.entity(*axis)).0,
+                };
                 return format!(
                     "the {name} between {} about {about}",
                     self.things(&[*a, *b])
@@ -1333,13 +1337,23 @@ mod tests {
                 ConstraintKind::Symmetric {
                     a: Ref::Point(EntityUid(1)),
                     b: Ref::Point(EntityUid(2)),
-                    axis: EntityUid(6),
+                    axis: Ref::Curve(EntityUid(6)),
                     radii: true,
                 },
             ),
             Constraint::new(
                 ConstraintUid(2),
                 ConstraintKind::Horizontal { line: EntityUid(3) },
+            ),
+            // About a centre point (mitcad#3394).
+            Constraint::new(
+                ConstraintUid(4),
+                ConstraintKind::Symmetric {
+                    a: Ref::Point(EntityUid(2)),
+                    b: Ref::Point(EntityUid(5)),
+                    axis: Ref::Point(EntityUid(1)),
+                    radii: true,
+                },
             ),
         ];
         let kind = super::super::DimensionKind::Radius {
@@ -1366,6 +1380,16 @@ mod tests {
         assert_eq!(
             one.agent_text(),
             "the Symmetry between two points about a line partly repeats the others; it still \
+             removes one degree of freedom"
+        );
+        let centre = FeatureError::from_text(&partly(&ctx, ConstraintUid(4), 1).unwrap());
+        assert_eq!(
+            centre.message,
+            "the Symmetry partly repeats the others; it still removes one degree of freedom"
+        );
+        assert_eq!(
+            centre.agent_text(),
+            "the Symmetry between two points about a point partly repeats the others; it still \
              removes one degree of freedom"
         );
         let two = FeatureError::from_text(&partly(&ctx, ConstraintUid(3), 2).unwrap());

@@ -58,6 +58,7 @@
 #include "CommandRegistry.hpp"
 #include "CubeNest.hpp"
 #include "Icons.hpp"
+#include "MenuSort.hpp"
 #include "PlaceWatcher.hpp"
 #include "QuickAccess.hpp"
 #include "RibbonLabels.hpp"
@@ -1780,6 +1781,10 @@ public:
     setMouseTracking(true);
     // The ⋮ follows the active row; QMenu repaints only the rows.
     connect(this, &QMenu::hovered, this, [this] { update(); });
+    // Sort menus (mitcad#3260): its entries from A to Z within each section
+    // as it opens, before its logs; its plain submenus (the Selection
+    // Filters) likewise as they open.
+    sortMenuWhenShown(this, path);
   }
 
 protected:
@@ -2443,6 +2448,10 @@ void Ribbon::build() {
   // The user's layout changed (moved, added, hidden, imported, restored,
   // mitcad#1951): the groups made again from the layout held in memory.
   connect(&CommandLayoutStore::instance(), &CommandLayoutStore::changed, this, [this] { rebuild(); });
+  // Sort menus turned on or off (mitcad#3260): the menus, which sort
+  // themselves where they are as they open, made again in the layout's
+  // order; the native toolbar's snapshot follows the new ones.
+  connect(&MenuSortNotifier::instance(), &MenuSortNotifier::sortMenusChanged, this, [this] { rebuild(); });
 }
 
 void Ribbon::resolveLayout() {
@@ -3029,6 +3038,14 @@ void Ribbon::resetToolbar(const QString& tab) {
   LayoutUserLayer layer = CommandLayoutStore::instance().userLayer();
   layer.resetTab(tab);
   qDebug().noquote() << QStringLiteral("Toolbar reset: %1").arg(tab);
+  CommandLayoutStore::instance().setUserLayer(layer);
+}
+
+void Ribbon::resetGroup(const QString& tab, const QString& group) {
+  LayoutUserLayer layer = CommandLayoutStore::instance().userLayer();
+  layer.resetGroup(tab, group);
+  const int unpinned = m_pins.clearGroup(&layer, tab, group);
+  qDebug().noquote() << QStringLiteral("Toolbar group reset: %1 (%2 pins cleared)").arg(key(tab, group)).arg(unpinned);
   CommandLayoutStore::instance().setUserLayer(layer);
 }
 
@@ -4099,6 +4116,14 @@ void Ribbon::showCaptionMenu(const QString& tab, const QString& group, const QPo
   }
   QAction* showAction = menu->addMenu(showMenu);
   showAction->setEnabled(!removedIds.isEmpty());
+  // Reset This Group (mitcad#3291, GitHub #1006): this group as the
+  // default has it, its pins cleared; its place and the other groups stay.
+  QAction* resetGroupAction = menu->addAction(tr("Reset This Group"));
+  resetGroupAction->setEnabled(store.userLayer().groupChanged(tab, group) || !m_pins.pins(tab, group).isEmpty());
+  connect(resetGroupAction, &QAction::triggered, this, [this, tab, group] {
+    closePopups();
+    TestSync::singleShot(0, this, [this, tab, group] { resetGroup(tab, group); });
+  });
   menu->addSeparator();
   addToolbarEntries(menu, tab);
   qDebug().noquote() << QStringLiteral("Ribbon caption menu %1: %2").arg(place, menuEntries(menu));

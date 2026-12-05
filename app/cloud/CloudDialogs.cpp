@@ -358,7 +358,7 @@ public:
       m_spaces->addItem(item);
     }
     m_shared = answer.value(QStringLiteral("shared")).toArray();
-    auto* shared = new QListWidgetItem(themeIcon(QStringLiteral("web")),
+    auto* shared = new QListWidgetItem(themeIcon(QStringLiteral("remote-open")),
                                        Text::tr("Shared with you (%1)").arg(m_shared.size()));
     shared->setData(kKindRole, QStringLiteral("shared"));
     shared->setData(kNameRole, Text::tr("Shared with you"));

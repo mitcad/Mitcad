@@ -8,23 +8,31 @@
 // deviation draws the measured points (MainWindowPrintAnalysis.cpp) and
 // the window the others, dimmed (mitcad#2265). The point cloud tools
 // (mitcad#2516, commands/PointCloudTools.cpp) are registered here too.
+// All Points (mitcad#3363) streams every point of a survey scan into a
+// point data file the model keeps beside the design; the view draws its
+// display sample, and Extract Contours and Terrain Volume read every point.
 #include "MainWindow.hpp"
 
 #include <cmath>
 #include <exception>
+#include <string>
 #include <utility>
 #include <vector>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QMetaObject>
+#include <QThreadPool>
 #include <QtLogging>
 #include <QtMath>
 
 #include "commands/CommandSupport.hpp"
 #include "commands/PointCloudTools.hpp"
+#include "framework/AppSettings.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/DialogFolders.hpp"
 #include "framework/Dialogs.hpp"
@@ -79,7 +87,8 @@ void keepNames(CommandState& state, const CommandContext& context) {
 } // namespace
 
 void MainWindow::registerPointCloudCommands() {
-  // Insert > Point Cloud: the file, its unit and the most points kept.
+  // Insert > Point Cloud: the file, its unit and the most points kept, or
+  // all of them (mitcad#3363).
   CommandDef insert;
   insert.id = kInsertCloudId;
   insert.name = tr("Point Cloud");
@@ -112,7 +121,10 @@ void MainWindow::registerPointCloudCommands() {
       choiceInput(QStringLiteral("unit"), tr("Unit"), unitChoices(), QStringLiteral("mm"))
           .withTooltip(tr("The length unit the file's numbers are in: point cloud files do not say")),
       valueInput(QStringLiteral("max_points"), tr("Most Points"), ValueKind::Unitless, QStringLiteral("2000000"))
-          .withTooltip(tr("A file with more points is thinned evenly to this many, with a warning")),
+          .withTooltip(tr("A file with more points is thinned evenly to this many, with a warning"))
+          .withEnabled([](const CommandState& state) { return !state.checked(QStringLiteral("all_points")); }),
+      checkInput(QStringLiteral("all_points"), tr("All Points"), false)
+          .withTooltip(tr("Keeps every point and its color on disk beside the design, for contours and volumes")),
   };
   insert.build = [](const CommandState& state, const CommandContext&) -> Built {
     const QString file = state.text(QStringLiteral("file")).trimmed();
@@ -122,20 +134,25 @@ void MainWindow::registerPointCloudCommands() {
     if (!QFileInfo(file).isFile()) {
       return Built::failure(tr("There is no file %1.").arg(file), QStringLiteral("file"));
     }
-    const double most = state.value(QStringLiteral("max_points"));
-    if (!(most >= 1.0 && most <= 20000000.0)) {
-      return Built::failure(tr("Most Points: from 1 to 20000000."), QStringLiteral("max_points"));
+    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("insert_point_cloud")},
+                        {QStringLiteral("path"), QFileInfo(file).absoluteFilePath()},
+                        {QStringLiteral("unit"), state.choice(QStringLiteral("unit"))}};
+    if (state.checked(QStringLiteral("all_points"))) {
+      command.insert(QStringLiteral("all_points"), true);
+    } else {
+      const double most = state.value(QStringLiteral("max_points"));
+      if (!(most >= 1.0 && most <= 20000000.0)) {
+        return Built::failure(tr("Most Points: from 1 to 20000000."), QStringLiteral("max_points"));
+      }
+      command.insert(QStringLiteral("max_points"), static_cast<qint64>(std::llround(most)));
     }
-    const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("insert_point_cloud")},
-                              {QStringLiteral("path"), QFileInfo(file).absoluteFilePath()},
-                              {QStringLiteral("unit"), state.choice(QStringLiteral("unit"))},
-                              {QStringLiteral("max_points"), static_cast<qint64>(std::llround(most))}};
     // One command: its undo step is the model's ("Insert PointCloud1").
     return Built::of({{QStringLiteral("commands"), QJsonArray{command}}});
   };
   insert.describe = [](const CommandState& state, const CommandContext&) {
-    return QStringLiteral("Inserted point cloud from %1")
-        .arg(QFileInfo(state.text(QStringLiteral("file")).trimmed()).fileName());
+    return QStringLiteral("Inserted point cloud from %1%2")
+        .arg(QFileInfo(state.text(QStringLiteral("file")).trimmed()).fileName(),
+             state.checked(QStringLiteral("all_points")) ? QStringLiteral(", all points") : QString());
   };
   m_registry->add(insert);
 
@@ -200,6 +217,9 @@ void MainWindow::registerPointCloudCommands() {
   m_registry->add(pointCloudAlignCommand(*this, chosen));
   m_registry->add(pointCloudFilterCommand(chosen));
   m_registry->add(pointCloudReconstructCommand(chosen));
+  // A survey's ground (mitcad#3363).
+  m_registry->add(pointCloudContoursCommand(chosen));
+  m_registry->add(pointCloudTerrainVolumeCommand(chosen));
 }
 
 void MainWindow::startPointCloudTool(const QString& command, const QString& name) {
@@ -275,6 +295,38 @@ void MainWindow::drawPointClouds() {
     drawn.push_back(m_pointCloudPoints.value(name));
   }
   m_viewer->setPointClouds(drawn);
+}
+
+void MainWindow::sweepPointData(bool wait) {
+  // The point data folder swept of what no design needs (mitcad#3434): the
+  // model keeps every file a design of this or another MitCad holds, and
+  // those the recovery folder's autosaved designs name.
+  const std::string recovery = recoveryDirectory().toStdString();
+  const auto sweep = [recovery] {
+    const QJsonObject swept = parseObject(sweep_point_data(rust::Str(recovery.data(), recovery.size())));
+    const qsizetype removed = swept.value(QStringLiteral("removed")).toArray().size();
+    if (removed == 0) {
+      return QString();
+    }
+    return QStringLiteral("Point data swept: %1 file(s), %2 MB removed")
+        .arg(removed)
+        .arg(swept.value(QStringLiteral("bytes")).toDouble() / (1024.0 * 1024.0), 0, 'f', 1);
+  };
+  if (wait) {
+    if (const QString line = sweep(); !line.isEmpty()) {
+      qInfo().noquote() << line;
+    }
+    return;
+  }
+  QThreadPool::globalInstance()->start([sweep] {
+    const QString line = sweep();
+    if (line.isEmpty() || QCoreApplication::instance() == nullptr) {
+      return;
+    }
+    // Logged on the UI thread, where the log's readers are.
+    QMetaObject::invokeMethod(
+        QCoreApplication::instance(), [line] { qInfo().noquote() << line; }, Qt::QueuedConnection);
+  });
 }
 
 } // namespace mitcad

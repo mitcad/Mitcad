@@ -132,8 +132,8 @@ pub use annotations::normalized_color;
 pub use annotations::{
     AUTO_COLOR, Annotation, AnnotationFormat, AnnotationPlane, Characteristic, DatumNeed,
     GeometricTolerance, MAX_DECIMALS, MaterialCondition, MeasureKind, MeasurePick, Measurement,
-    NewMeasurement, OLD_DEFAULT_COLORS, TEXT_HEIGHTS, Tolerance, automatic_text_height,
-    check_text_height, datum_letter,
+    NewMeasurement, OLD_DEFAULT_COLORS, ShownBodies, TEXT_HEIGHTS, Tolerance,
+    automatic_text_height, check_text_height, datum_letter,
 };
 pub(crate) use annotations::{
     check_format, check_frame, check_tolerance, read_old_defaults, settle_frames,
@@ -212,6 +212,10 @@ pub use comments::{
     CommentSketchItem, CommentStatus, CommentTarget, CommentTargetKind, MAX_COMMENT_IMAGE,
     attachment_number, comment_number,
 };
+// Bodies and sketches the view does not pick, each in one occurrence
+// (mitcad#3244).
+mod selectable;
+pub use selectable::Unselectable;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
@@ -465,6 +469,16 @@ pub struct DocState {
     /// Properties and drawings' title blocks (mitcad#3189); none for the
     /// automatic ones.
     pub(crate) physical_decimals: Option<u8>,
+    /// The design's property forms (mitcad#3247), in the order they were
+    /// saved: named fields that fill in typed properties.
+    pub(crate) property_forms: Vec<PropertyForm>,
+    /// How the design shows lengths (mitcad#3252): decimals of its unit by
+    /// default.
+    pub(crate) length_display: LengthDisplay,
+    /// The decimal places sketch lengths are shown with, by the length unit
+    /// they are shown in (its symbol: `mm`, `in`, …), for the units that
+    /// have a choice of their own (mitcad#3401); the others show 4.
+    pub(crate) sketch_length_decimals: BTreeMap<String, u8>,
 }
 
 impl Default for DocState {
@@ -526,6 +540,9 @@ impl Default for DocState {
             construction_sets: Vec::new(),
             purchased_items: Vec::new(),
             physical_decimals: None,
+            property_forms: Vec::new(),
+            length_display: LengthDisplay::Decimal,
+            sketch_length_decimals: BTreeMap::new(),
         }
     }
 }
@@ -602,6 +619,20 @@ impl DocState {
             for drawing in &mut state.drawing_book.drawings {
                 if let Some(source) = &mut drawing.source {
                     rebase_path(source);
+                }
+            }
+            // Assembly projections record their assembly's file the same
+            // way (mitcad#3496).
+            for feature in &mut state.features {
+                let linked = matches!(&feature.def, FeatureDef::Sketch(def)
+                    if !def.assembly_projections.is_empty());
+                if !linked {
+                    continue;
+                }
+                if let FeatureDef::Sketch(def) = &mut Arc::make_mut(feature).def {
+                    for projection in &mut def.assembly_projections {
+                        rebase_path(&mut projection.assembly);
+                    }
                 }
             }
         }
@@ -1341,6 +1372,8 @@ impl DocState {
         users.extend(self.cam.parameter_users(&name));
         // The form's conditions and formulas (mitcad#2691).
         users.extend(self.form_users(&name));
+        // The formulas of 3D Equation Curves (mitcad#3222).
+        users.extend(self.equation_curve_users(&name));
         users
     }
 
@@ -1459,7 +1492,7 @@ impl DocState {
         self.check_values(&entry.def)?;
         self.insert_resolved(entry)?;
         // A Panelize's panels: materials, components (mitcad#2005).
-        self.sync_panels(uid)?;
+        self.sync_panels(uid, None)?;
         Ok(Added {
             uid,
             name,
@@ -1644,7 +1677,7 @@ impl DocState {
         }
         self.sync_made_component(uid)?;
         // A Panelize's panels: materials, components (mitcad#2005).
-        self.sync_panels(uid)?;
+        self.sync_panels(uid, Some(&old.def))?;
         self.release_params(uid);
         Ok((created, kept))
     }
@@ -1664,6 +1697,11 @@ pub(crate) fn check_components(
     }
     if let FeatureDef::PatternAtPoints(def) = &entry.def {
         return def.check_components(assembly, features, entry);
+    }
+    // Patterns and mirrors of components: references picked on other
+    // occurrences, a pattern followed (mitcad#3111).
+    if crate::features::component_pattern::repeats_components(&entry.def) {
+        return crate::features::component_pattern::check_components(assembly, features, entry);
     }
     // A move's points and axes may be picked in occurrences (mitcad#699).
     if let Some(spec) = entry.def.move_spec() {
@@ -1955,6 +1993,10 @@ pub struct PreviewReport {
     /// middle of its copy as built, or of the originals moved there (a
     /// suppressed element); None where the originals have no box.
     pub element_points: Vec<Option<[f64; 3]>>,
+    /// Where a path pattern's copies run along its path (mitcad#3419): its
+    /// Start Point, the way the copies go, each element's point on the
+    /// path and where the path first bends.
+    pub path_run: Option<crate::features::pattern::PathRun>,
     pub anchor: Option<crate::features::point_pattern::PatternAnchor>,
     /// Where a sweep's profile lies on its path (mitcad#795).
     pub sweep_place: Option<crate::features::sweep::SweepPlace>,
@@ -2101,6 +2143,10 @@ pub struct Document<K: Kernel> {
     /// state, like the statistics; a save given a new one changes it
     /// through a shared reference ([`Document::save_file_previewed`]).
     design_preview: RwLock<Option<crate::file::DesignPreview>>,
+    /// The conversation saved with a single-file design (mitcad#3289):
+    /// beside the state like the preview; set through a shared reference
+    /// ([`Document::set_design_conversation`]).
+    design_conversation: RwLock<Option<serde_json::Value>>,
     /// The Flex item that hangs (mitcad#1713): runtime only, never saved
     /// or undone ([`Document::flex_hang`]).
     hang_session: std::sync::Mutex<Option<flex_hang::HangSession<K::Shape>>>,
@@ -2118,6 +2164,10 @@ pub struct Document<K: Kernel> {
     /// `document/edit_in_place.rs`). Runtime context only.
     in_place: Option<edit_in_place::InPlaceMode>,
     in_place_checkpoint: Option<CommandCheckpoint>,
+    /// Where the assembly's bodies shown around the design edited in place
+    /// are in the holder, for projections linked to it (mitcad#3496).
+    /// Runtime context only.
+    in_place_links: Option<Arc<edit_in_place::InPlaceLinks<K::Shape>>>,
     /// Whether a planar sketch hides when a feature first uses it
     /// (mitcad#2393, [`Document::set_hide_used_sketches`]): the user's
     /// preference, on by default. Runtime context only: never saved or
@@ -2188,12 +2238,14 @@ impl<K: Kernel> Document<K> {
             statistics: RwLock::new(crate::file::KeptStatistics::new_design()),
             unknown_fields: RwLock::new(Default::default()),
             design_preview: RwLock::new(None),
+            design_conversation: RwLock::new(None),
             hang_session: Default::default(),
             sketch_step_kind: None,
             recorded_sketch_step: None,
             sketch_step_changes: Vec::new(),
             slicer_folders: None,
             in_place: None,
+            in_place_links: None,
             in_place_checkpoint: None,
             hide_used_sketches: true,
         }
@@ -2272,6 +2324,26 @@ impl<K: Kernel> Document<K> {
             .design_preview
             .write()
             .unwrap_or_else(|e| e.into_inner()) = preview;
+    }
+
+    /// The conversation a design file gave (mitcad#3289).
+    pub(crate) fn with_conversation(self, conversation: Option<serde_json::Value>) -> Self {
+        self.set_kept_conversation(conversation);
+        self
+    }
+
+    pub(crate) fn kept_conversation(&self) -> Option<serde_json::Value> {
+        self.design_conversation
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    pub(crate) fn set_kept_conversation(&self, conversation: Option<serde_json::Value>) {
+        *self
+            .design_conversation
+            .write()
+            .unwrap_or_else(|e| e.into_inner()) = conversation;
     }
 
     pub(crate) fn source_directory(&self) -> Option<PathBuf> {
@@ -2626,12 +2698,14 @@ impl<K: Kernel> Document<K> {
             statistics: RwLock::new(self.kept_statistics()),
             unknown_fields: RwLock::new(self.kept_unknown_fields()),
             design_preview: RwLock::new(self.kept_design_preview()),
+            design_conversation: RwLock::new(self.kept_conversation()),
             hang_session: Default::default(),
             sketch_step_kind: None,
             recorded_sketch_step: None,
             sketch_step_changes: Vec::new(),
             slicer_folders: self.slicer_folders.clone(),
             in_place: self.in_place.clone(),
+            in_place_links: self.in_place_links.clone(),
             in_place_checkpoint: None,
             hide_used_sketches: self.hide_used_sketches,
         })
@@ -3432,6 +3506,11 @@ impl<K: Kernel> Document<K> {
         if next.parameters != self.state.parameters {
             next.lead_followed_edits(&self.state, &self.result)?;
         }
+        // The copies of patterns and mirrors of components follow the
+        // quantities' parameters (after the configurations' cascade and the
+        // bindings above), their sources and the patterns they follow,
+        // whatever the edit changed (mitcad#3111).
+        recompute |= next.sync_component_patterns();
         let mut result = if recompute {
             Some(self.compute_after(&next)?)
         } else {
@@ -3684,6 +3763,10 @@ impl<K: Kernel> Document<K> {
     /// make the command fail, unless `with_dependents` deletes them too.
     /// Returns the deleted features in timeline order.
     ///
+    /// A Panelize takes the sheet rules of its Sheet Parts with it unless
+    /// another feature uses them (mitcad#3471,
+    /// `DocState::panel_rules_going`), in the same undo step.
+    ///
     /// A joint that goes as a dependent (one on a face, an edge or a frame
     /// of what goes) leaves what it placed where it is (mitcad#1820), as
     /// `build_remove` and `delete_occurrence` do (mitcad#1811); a free part
@@ -3736,7 +3819,10 @@ impl<K: Kernel> Document<K> {
                     dependents: state.names_of(&dependents),
                 });
             }
-            let removed: BTreeSet<FeatureUid> = dependents.iter().copied().chain([uid]).collect();
+            let mut removed: BTreeSet<FeatureUid> =
+                dependents.iter().copied().chain([uid]).collect();
+            // A Panelize's sheet rules go with it (mitcad#3471).
+            removed.extend(state.panel_rules_going(&removed));
             let order = state.remove_features(&removed);
             // What the joints that went with it placed stays where it is
             // (mitcad#1820).
@@ -4228,22 +4314,11 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Changes the document's default length unit; bare numbers in
-    /// expressions are read in it (the document units).
+    /// expressions are read in it (the document units). With the sketch
+    /// lengths' decimal places too:
+    /// [`Document::set_units_and_sketch_decimals`] (mitcad#3401).
     pub fn set_units(&mut self, length: LengthUnit) -> Result<Vec<String>, ModelError> {
-        let mut context = self.state.parameters.context();
-        if context.default_length_unit == length {
-            return Ok(Vec::new());
-        }
-        context.default_length_unit = length;
-        self.apply_with(|state| {
-            let changed = state.parameters.set_context(context)?;
-            let names = changed
-                .iter()
-                .map(|id| state.parameters.name(*id))
-                .collect::<Vec<_>>();
-            let recompute = !changed.is_empty();
-            Ok((format!("Change Units to {length}"), names, recompute))
-        })
+        self.set_units_and_sketch_decimals(length, &[])
     }
 
     /// Starts an empty sketch at the marker.
@@ -5840,6 +5915,10 @@ impl<K: Kernel> Document<K> {
                 .and_then(|r| r.output.as_ref())
                 .map(|o| o.element_points.clone())
                 .unwrap_or_default(),
+            path_run: result
+                .result(uid)
+                .and_then(|r| r.output.as_ref())
+                .and_then(|o| o.path_run.clone()),
             anchor: result
                 .result(uid)
                 .and_then(|r| r.output.as_ref())
@@ -6232,6 +6311,9 @@ pub use convert_derived::{CONVERT_LABEL, ConvertedPart};
 // component that links it, followed when the link is read again
 // (mitcad#1921).
 mod linked_looks;
+// What a linked design's body takes from its source, for a Material edit
+// sent to the source (mitcad#3365).
+pub use linked_looks::SourceMaterial;
 // Acknowledged warnings: a feature's warning the user has seen, no longer
 // shown as one until it changes (mitcad#1935).
 mod acknowledged_warnings;
@@ -6312,7 +6394,14 @@ pub use explode::{ExplodePart, ExplodePlacements, ExplodeState, ExplodeTrail, Re
 // Edit in Place: a linked component edited inside the assembly that holds
 // it, saved to its design's file (mitcad#2321).
 mod edit_in_place;
-pub use edit_in_place::{InPlaceContext, InPlaceMode};
+pub use edit_in_place::{InPlaceContext, InPlaceMode, InPlaceSource};
+// Projections of the assembly around a design edited in place, linked to
+// the assembly's file and updated from it (mitcad#3496).
+mod assembly_projections;
+pub use assembly_projections::{
+    AssemblyProjectionList, AssemblyProjectionRequest, AssemblyProjectionSource,
+    AssemblyProjectionsUpdated,
+};
 // The drawing book: drawings of the design and of its linked designs
 // printed as one job (mitcad#2448).
 mod drawing_book;
@@ -6485,3 +6574,28 @@ mod reference_links;
 // Parameters' grouping by model location or by parameter (mitcad#3255).
 mod parameter_locations;
 pub use parameter_locations::{ModelPlace, ModelPlaceKind, ParameterLocation};
+// Extract Contours and Terrain Volume of survey point clouds (mitcad#3363).
+mod point_cloud_terrain;
+pub use point_cloud_terrain::{ContourRequest, ContoursMade, TerrainRequest, TerrainVolume};
+
+// Property forms: named, reusable fields that fill in typed properties on
+// components and occurrences (mitcad#3247).
+mod property_forms;
+pub(crate) use property_forms::checked_forms;
+pub use property_forms::{FieldProblem, FormEditor, PropertyForm, PropertyFormField};
+
+// Construction planes, axes and points projected into and intersected with
+// a sketch's plane (mitcad#3238).
+mod datum_projections;
+
+// How the design shows lengths: decimals, fractional inches or feet and
+// fractional inches (mitcad#3252).
+mod length_display;
+pub use length_display::LengthDisplay;
+
+// The decimal places sketch lengths are shown with, one choice for each
+// length unit of the design (mitcad#3401).
+mod sketch_length_decimals;
+pub(crate) use sketch_length_decimals::{
+    MAX_SKETCH_LENGTH_DECIMALS, check_sketch_length_decimals, sketch_decimals_unit,
+};

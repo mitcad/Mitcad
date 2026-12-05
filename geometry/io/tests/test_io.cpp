@@ -42,6 +42,8 @@
 #include <BRepMesh_Context.hxx>
 #include <BRepMesh_FaceChecker.hxx>
 #include <BRepMesh_MeshAlgoFactory.hxx>
+#include <BRepMesh_ShapeTool.hxx>
+#include <BRepBuilderAPI_Transform.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <BRepTools.hxx>
 #include <BRepBndLib.hxx>
@@ -3930,6 +3932,176 @@ void test_step_tree_design_sheets(const std::string& dir) {
   CHECK(pair.Location().IsIdentity() && two_shells.Location().IsIdentity());
 }
 
+// A cylinder meshed coarsely, one of its end faces without a triangulation
+// (mitcad#3490): the faces a body shares with the body before a feature,
+// meshed for the view, beside the faces the feature made anew.
+struct TornCylinder {
+  TopoDS_Shape shape;
+  TopoDS_Face end; // left without a triangulation
+};
+
+TornCylinder cylinder_without_end(const mitcad::io::MeshOptions& options) {
+  TornCylinder made;
+  made.shape = BRepPrimAPI_MakeCylinder(10.0, 30.0).Shape();
+  CHECK(mitcad::io::mesh_in_place(made.shape, options));
+  CHECK(mitcad::io::torn_edges(made.shape) == 0);
+  for (TopExp_Explorer it(made.shape, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    if (BRepAdaptor_Surface(face).GetType() == GeomAbs_Plane) {
+      made.end = face;
+      break;
+    }
+  }
+  CHECK(!made.end.IsNull());
+  BRepMesh_ShapeTool::NullifyFace(made.end);
+  CHECK(!mitcad::io::has_triangulation(made.shape));
+  return made;
+}
+
+// A face kept with its triangulation must meet its edges as the meshing
+// cuts them (mitcad#3490, cloud report #1190: a Circular Pattern's fins
+// joined to a revolved base showed gaps at their roots, a render and the
+// exported mesh solid). A coarsely meshed cylinder's end face takes a
+// finely meshed copy's triangulation (reuse_triangulations, as a face a
+// command left as it was takes the shown body's): the end's polygon for
+// its circle is then finer than the side's, both within the coarse
+// deviation, and the edge between them is torn. BRepMesh takes the edge's
+// points from the finer polygon and kept the side as it was, with its
+// coarse boundary along the circle; the side is triangulated again now, on
+// the end's points, and the faces meet.
+void test_kept_face_meets_its_edges() {
+  using mitcad::io::MeshOptions;
+  const double degree = std::atan(1.0) / 45.0;
+  const MeshOptions coarse{0.1, 20.0 * degree, false, 20000, false, false};
+  const MeshOptions fine{0.002, 5.0 * degree, false, 20000, false, false};
+  const TornCylinder cylinder = cylinder_without_end(coarse);
+  const TopoDS_Shape donor = BRepBuilderAPI_Copy(cylinder.shape, false, false).Shape();
+  CHECK(mitcad::io::mesh_in_place(donor, fine));
+  CHECK(mitcad::io::reuse_triangulations(cylinder.shape, {donor}) == 1);
+  CHECK(mitcad::io::has_triangulation(cylinder.shape));
+  const std::size_t before = mitcad::io::torn_edges(cylinder.shape);
+  CHECK(before == 1);
+  mitcad::io::MeshReport report;
+  CHECK(mitcad::io::mesh_in_place(cylinder.shape, coarse, Message_ProgressRange(), &report));
+  const std::size_t after = mitcad::io::torn_edges(cylinder.shape);
+  std::printf("Kept face beside a finer one: %zu torn edges before the meshing, %zu after; %s\n", before, after,
+              report.line().c_str());
+  CHECK(after == 0);
+  CHECK(report.torn == 1 && report.meshed == 1 && report.kept == 2);
+  CHECK(mitcad::io::has_triangulation(cylinder.shape));
+  // A meshing again keeps every face: they meet now.
+  mitcad::io::MeshReport again;
+  CHECK(mitcad::io::mesh_in_place(cylinder.shape, coarse, Message_ProgressRange(), &again));
+  CHECK(again.torn == 0 && again.meshed == 0 && again.kept == 3);
+  CHECK(mitcad::io::torn_edges(cylinder.shape) == 0);
+  // The boundary helpers themselves.
+  const std::vector<gp_Pnt> line{gp_Pnt(0, 0, 0), gp_Pnt(1, 0, 0), gp_Pnt(2, 0, 0)};
+  const std::vector<gp_Pnt> back{gp_Pnt(2, 0, 0), gp_Pnt(1, 0, 0), gp_Pnt(0, 0, 0)};
+  const std::vector<gp_Pnt> moved{gp_Pnt(0, 0, 0), gp_Pnt(1, 1e-5, 0), gp_Pnt(2, 0, 0)};
+  CHECK(mitcad::io::same_boundary(line, line) && mitcad::io::same_boundary(line, back));
+  CHECK(!mitcad::io::same_boundary(line, moved));
+  CHECK(!mitcad::io::same_boundary(line, {gp_Pnt(0, 0, 0), gp_Pnt(2, 0, 0)}));
+  CHECK(!mitcad::io::same_boundary({}, {}));
+}
+
+// Stored display meshes given to a shape some of whose faces have their
+// own (mitcad#3490: a body sharing faces with one meshed before, giveRemeshed
+// and the meshing beside an open's recompute): a face whose stored polygon
+// would not meet such a face's along their edge is left without a
+// triangulation, and the meshing that follows triangulates it on that
+// face's points. One stored from the same meshing as the face beside it
+// meets it and is given.
+void test_restore_meets_meshed_faces() {
+  using mitcad::io::MeshOptions;
+  const double degree = std::atan(1.0) / 45.0;
+  const MeshOptions coarse{0.1, 20.0 * degree, false, 20000, false, false};
+  const MeshOptions fine{0.002, 5.0 * degree, false, 20000, false, false};
+  for (const bool bytes : {true, false}) {
+    const TornCylinder cylinder = cylinder_without_end(coarse);
+    const TopoDS_Shape donor = BRepBuilderAPI_Copy(cylinder.shape, false, false).Shape();
+    CHECK(mitcad::io::mesh_in_place(donor, fine));
+    const std::size_t given = bytes ? mitcad::io::restore_triangulations(cylinder.shape,
+                                                                         mitcad::io::triangulation_bytes(donor))
+                                    : mitcad::io::restore_triangulations(cylinder.shape,
+                                                                         *mitcad::io::capture_triangulations(donor));
+    CHECK(given == 0);
+    CHECK(!mitcad::io::has_triangulation(cylinder.shape));
+    CHECK(mitcad::io::torn_edges(cylinder.shape) == 0);
+    mitcad::io::MeshReport report;
+    CHECK(mitcad::io::mesh_in_place(cylinder.shape, coarse, Message_ProgressRange(), &report));
+    std::printf("Restore beside a coarser face (%s): %zu faces given; %s\n", bytes ? "bytes" : "capture", given,
+                report.line().c_str());
+    CHECK(report.meshed == 1 && report.kept == 2 && report.torn == 0);
+    CHECK(mitcad::io::has_triangulation(cylinder.shape));
+    CHECK(mitcad::io::torn_edges(cylinder.shape) == 0);
+  }
+  // Stored from a meshing like the one the faces beside it have: given.
+  const TornCylinder cylinder = cylinder_without_end(coarse);
+  const TopoDS_Shape twin = BRepBuilderAPI_Copy(cylinder.shape, false, false).Shape();
+  CHECK(mitcad::io::mesh_in_place(twin, coarse));
+  CHECK(mitcad::io::restore_triangulations(cylinder.shape, mitcad::io::triangulation_bytes(twin)) == 1);
+  CHECK(mitcad::io::has_triangulation(cylinder.shape));
+  CHECK(mitcad::io::torn_edges(cylinder.shape) == 0);
+}
+
+// A hub revolved from a rectangle with thin fins revolved beside it and
+// joined round it (mitcad#3490, the shape of cloud report #1190's design:
+// Revolve, Revolve joined, Circular Pattern joined), meshed as the view
+// meshes a command's result: the body with its first fin meshed and shown,
+// then the body with every fin given that body's triangulations of the
+// faces the pattern left as they were and meshed in place. Its faces meet
+// along every edge, the fins' roots included, as a fresh meshing's do.
+void test_joined_fins_meet_base() {
+  using mitcad::io::MeshOptions;
+  const double degree = std::atan(1.0) / 45.0;
+  MeshOptions view{0.01, 12.0 * degree, false, 20000, true, true};
+  view.size_deviation = 1e-3;
+  view.size_deviation_max = 0.5;
+  view.interior_angle = 15.0 * degree;
+  view.hold_face_triangles = true;
+  view.small_circle_segments = 12;
+  const gp_Ax1 axis(gp_Pnt(0, 0, 0), gp::DZ());
+  const auto revolved = [&axis](double inner, double outer, double low, double high, double angle) {
+    BRepBuilderAPI_MakePolygon profile(gp_Pnt(inner, 0, low), gp_Pnt(outer, 0, low), gp_Pnt(outer, 0, high),
+                                       gp_Pnt(inner, 0, high), true);
+    return BRepPrimAPI_MakeRevol(BRepBuilderAPI_MakeFace(profile.Wire(), true).Face(), axis, angle).Shape();
+  };
+  const TopoDS_Shape hub = revolved(5.0, 20.0, 0.0, 10.0, 8.0 * std::atan(1.0));
+  const TopoDS_Shape fin = revolved(20.0, 45.0, 2.0, 8.0, 4.0 * degree);
+  BRepAlgoAPI_Fuse first(hub, fin);
+  CHECK(first.IsDone());
+  if (!first.IsDone()) {
+    return;
+  }
+  const TopoDS_Shape before = first.Shape();
+  CHECK(mitcad::io::mesh_in_place(before, view));
+  CHECK(mitcad::io::torn_edges(before) == 0);
+  TopoDS_Shape joined = before;
+  for (int i = 1; i < 6; ++i) {
+    gp_Trsf turn;
+    turn.SetRotation(axis, i * 60.0 * degree);
+    BRepAlgoAPI_Fuse next(joined, BRepBuilderAPI_Transform(fin, turn, true).Shape());
+    CHECK(next.IsDone());
+    if (!next.IsDone()) {
+      return;
+    }
+    joined = next.Shape();
+  }
+  CHECK(count(joined, TopAbs_SOLID) == 1);
+  const std::size_t reused = mitcad::io::reuse_triangulations(joined, {before});
+  mitcad::io::MeshReport report;
+  CHECK(mitcad::io::mesh_in_place(joined, view, Message_ProgressRange(), &report));
+  const std::size_t torn = mitcad::io::torn_edges(joined);
+  std::printf("Fins joined round a hub: %zu faces reused, %zu torn edges after the meshing; %s\n", reused, torn,
+              report.line().c_str());
+  CHECK(mitcad::io::has_triangulation(joined));
+  CHECK(torn == 0);
+  const TopoDS_Shape fresh = BRepBuilderAPI_Copy(joined, false, false).Shape();
+  CHECK(mitcad::io::mesh_in_place(fresh, view));
+  CHECK(mitcad::io::has_triangulation(fresh));
+  CHECK(mitcad::io::torn_edges(fresh) == 0);
+}
+
 // The cases by group (mitcad#2845): each ctest geometry.io.<group> runs one
 // group in a process of its own, so that no single test holds the memory of
 // every format's cases (the whole file needed about 4 GB at its peak; the
@@ -3985,6 +4157,9 @@ const IoCase kIoCases[] = {
     {"step", [](const std::string& dir) { test_step_tree_design_sheets(dir); }},
     {"mesh", [](const std::string&) { test_close_edges_of_one_wire(); }},
     {"mesh_stopped", [](const std::string&) { test_overdue_face(); }},
+    {"mesh_reuse", [](const std::string&) { test_kept_face_meets_its_edges(); }},
+    {"mesh_reuse", [](const std::string&) { test_restore_meets_meshed_faces(); }},
+    {"mesh_reuse", [](const std::string&) { test_joined_fins_meet_base(); }},
 };
 
 } // namespace

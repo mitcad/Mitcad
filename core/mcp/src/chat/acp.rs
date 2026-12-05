@@ -22,6 +22,14 @@
 //! become the panel's choice, and a chosen one is set with
 //! `session/set_config_option` before the first prompt.
 //!
+//! The reasoning effort (mitcad#3311) is the agent's effort selector, when
+//! it has one (a `configOptions` entry of the category `thought_level`): its
+//! values and current value go to the panel (`efforts`), and the level a
+//! message carries is set with `session/set_config_option` before its
+//! prompt; Default sets the session's own value back once MitCad set
+//! another. A refused level ends the message's turn with `effort_refused`,
+//! the session going on.
+//!
 //! A session that cannot be loaded (the agent cannot load sessions, or
 //! refuses `session/load`) is replaced by a new one (`resume_failed`); the
 //! earlier conversation the application gave with `start` (`handoff`,
@@ -38,6 +46,7 @@ use std::collections::HashMap;
 
 use serde_json::{Map, Value, json};
 
+use super::effort::valid_effort;
 use super::{MAX_RESULT_CHARS, MAX_TEXT_CHARS, cut, pictures, text_field, valid_model};
 
 /// The version of the Agent Client Protocol MitCad speaks.
@@ -56,6 +65,7 @@ enum Asked {
     LoadSession,
     Prompt,
     SetModel,
+    SetEffort,
 }
 
 /// A tool call shown in the panel: its name and server, whether its input
@@ -92,6 +102,17 @@ pub struct AcpStream {
     configuring: bool,
     model_option: Option<String>,
     current_model: String,
+    // The agent's effort selector (mitcad#3311, a `configOptions` entry of
+    // the category `thought_level`): its id, its current value, the value
+    // the session had before MitCad set one (what Default restores), the
+    // level the latest message asked for (empty: Default) and the one last
+    // set, so that a value the agent does not take is not set again and
+    // again.
+    effort_option: Option<String>,
+    current_effort: String,
+    own_effort: Option<String>,
+    wanted_effort: String,
+    effort_set: Option<String>,
     // Messages given before the session was there, as prompt blocks.
     waiting: Vec<Vec<Value>>,
     // The running prompt's request id; whether it was cancelled.
@@ -139,6 +160,32 @@ fn session_id(value: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'))
 }
 
+/// The `select` configuration option of a category (`model`,
+/// `thought_level`).
+fn selector<'a>(options: &'a [Value], category: &str) -> Option<&'a Value> {
+    options.iter().find(|option| {
+        option.get("category").and_then(Value::as_str) == Some(category)
+            && option.get("type").and_then(Value::as_str) == Some("select")
+    })
+}
+
+/// A select option's values: ungrouped, or groups of them.
+fn select_values(selector: &Value) -> Vec<&Value> {
+    let mut values = Vec::new();
+    for entry in selector
+        .get("options")
+        .and_then(Value::as_array)
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+    {
+        match entry.get("options").and_then(Value::as_array) {
+            Some(grouped) => values.extend(grouped.iter()),
+            None => values.push(entry),
+        }
+    }
+    values
+}
+
 /// An error's message: `{message}` or a plain string.
 fn error_message(error: &Value) -> String {
     match error {
@@ -179,8 +226,8 @@ pub fn handshake() -> Value {
 }
 
 /// What a command wrote after the handshake's line (its whole lines):
-/// `state` `waiting` (no answer yet), `ok` (`agent`: its name and version) or `failed`
-/// (`reason`). A line that is not JSON fails it: the protocol's output
+/// `state` `waiting` (no answer yet), `ok` (`agent`: its name and version;
+/// `images`: whether it takes pictures) or `failed` (`reason`). A line that is not JSON fails it: the protocol's output
 /// holds its messages only.
 pub fn handshake_answer(output: &str) -> Value {
     // Only whole lines: the rest is still being written.
@@ -219,7 +266,13 @@ pub fn handshake_answer(output: &str) -> Value {
                 format!("{agent} {version}")
             };
         }
-        return json!({"state": "ok", "agent": agent});
+        // Whether it takes pictures (mitcad#3312): the panel warns before a
+        // message with pictures goes to an agent that takes none.
+        let images = result
+            .pointer("/agentCapabilities/promptCapabilities/image")
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        return json!({"state": "ok", "agent": agent, "images": images});
     }
     json!({"state": "waiting"})
 }
@@ -405,7 +458,9 @@ impl AcpStream {
     /// A control of the application: `start` (`session` to resume or
     /// empty, `resume`, `bridge`, `instance`, `chat`, `model`, `cwd`,
     /// `handoff`: the earlier conversation for a new session should the
-    /// load fail), `message` (`text`, `context`, `images`) or `interrupt`.
+    /// load fail), `message` (`text`, `context`, `images`, `effort`: the
+    /// level chosen in the panel, empty for Default, mitcad#3311) or
+    /// `interrupt`.
     pub fn control(&mut self, request: &Value) -> Result<Vec<Value>, String> {
         match text_field(request, "op") {
             "start" => self.start(request),
@@ -482,7 +537,14 @@ impl AcpStream {
         if text.is_empty() {
             return Err("a message needs its text".to_owned());
         }
-        let mut prompt = vec![json!({"type": "text", "text": cut(text, MAX_TEXT_CHARS)})];
+        let mut prompt = Vec::new();
+        // A restored conversation for the new session (mitcad#3289), before
+        // the message.
+        let handoff = text_field(request, "handoff").trim();
+        if !handoff.is_empty() {
+            prompt.push(json!({"type": "text", "text": cut(handoff, MAX_TEXT_CHARS)}));
+        }
+        prompt.push(json!({"type": "text", "text": cut(text, MAX_TEXT_CHARS)}));
         let context = text_field(request, "context").trim();
         if !context.is_empty() {
             prompt.push(json!({"type": "text", "text": cut(context, MAX_TEXT_CHARS)}));
@@ -490,8 +552,54 @@ impl AcpStream {
         for (media, data) in pictures(request)? {
             prompt.push(json!({"type": "image", "mimeType": media, "data": data}));
         }
+        // The effort level chosen in the panel (mitcad#3311): one of the
+        // agent's own values; empty: Default.
+        let effort = text_field(request, "effort");
+        if !effort.is_empty() && !valid_effort(effort) {
+            return Err(
+                "the effort level's name has characters an effort level has not".to_owned(),
+            );
+        }
+        if effort != self.wanted_effort {
+            self.wanted_effort = effort.to_owned();
+            self.effort_set = None;
+        }
         self.waiting.push(prompt);
         Ok(self.next_prompt())
+    }
+
+    /// The chosen effort level set through the agent's effort selector
+    /// before the next prompt (mitcad#3311): the chosen one, or at Default
+    /// the session's own one back once MitCad set another. None when it
+    /// holds already or was just set; a level without a selector is only
+    /// said for the log.
+    fn choose_effort(&mut self) -> Vec<Value> {
+        let target = if self.wanted_effort.is_empty() {
+            self.own_effort.clone().unwrap_or_default()
+        } else {
+            self.wanted_effort.clone()
+        };
+        if target.is_empty()
+            || target == self.current_effort
+            || self.effort_set.as_deref() == Some(target.as_str())
+        {
+            return Vec::new();
+        }
+        let (Some(option), Some(session)) = (self.effort_option.clone(), self.session.clone())
+        else {
+            self.effort_set = Some(target);
+            return vec![status(
+                "effort_unsupported",
+                "the agent has no effort selector; it uses its own effort",
+            )];
+        };
+        if self.own_effort.is_none() {
+            self.own_effort = Some(self.current_effort.clone());
+        }
+        self.configuring = true;
+        self.effort_set = Some(target.clone());
+        let params = json!({"sessionId": session, "configId": option, "value": target});
+        vec![self.request(Asked::SetEffort, "session/set_config_option", params)]
     }
 
     /// The next waiting message as a prompt, once the session is there, its
@@ -505,12 +613,16 @@ impl AcpStream {
         if self.loading || self.configuring || self.prompt.is_some() || self.waiting.is_empty() {
             return Vec::new();
         }
+        let mut events = self.choose_effort();
+        if self.configuring {
+            // The prompt waits for the effort level's answer.
+            return events;
+        }
         let mut prompt = self.waiting.remove(0);
         let handoff = std::mem::take(&mut self.handoff);
         if self.resume_failed && !handoff.is_empty() {
             prompt.insert(0, json!({"type": "text", "text": handoff}));
         }
-        let mut events = Vec::new();
         if !self.images {
             let before = prompt.len();
             prompt.retain(|block| block["type"] != "image");
@@ -592,8 +704,14 @@ impl AcpStream {
             Asked::NewSession => self.session_started(result, false),
             Asked::LoadSession => self.session_started(result, true),
             Asked::Prompt => self.prompt_ended(result),
-            Asked::SetModel => {
+            Asked::SetModel | Asked::SetEffort => {
                 self.configuring = false;
+                if asked == Asked::SetEffort
+                    && let Some(set) = self.effort_set.clone()
+                {
+                    // Taken: the agent's answer may name it, else it holds.
+                    self.current_effort = set;
+                }
                 let mut events = self.config_options(result);
                 events.extend(self.next_prompt());
                 events
@@ -668,6 +786,7 @@ impl AcpStream {
             "bridge_error": null,
             "resume_failed": self.resume_failed,
             "handoff": self.resume_failed && !self.handoff.is_empty(),
+            "images": self.images,
         })];
         events.extend(models);
         events.extend(self.choose_model());
@@ -681,10 +800,13 @@ impl AcpStream {
         let Some(options) = result.get("configOptions").and_then(Value::as_array) else {
             return Vec::new();
         };
-        let Some(selector) = options.iter().find(|option| {
-            option.get("category").and_then(Value::as_str) == Some("model")
-                && option.get("type").and_then(Value::as_str) == Some("select")
-        }) else {
+        let mut events = self.model_options(options);
+        events.extend(self.effort_options(options));
+        events
+    }
+
+    fn model_options(&mut self, options: &[Value]) -> Vec<Value> {
+        let Some(selector) = selector(options, "model") else {
             return Vec::new();
         };
         let id = string_of(selector, "id", 100);
@@ -694,28 +816,54 @@ impl AcpStream {
         self.model_option = Some(id);
         self.current_model = string_of(selector, "currentValue", 100);
         let mut models = Vec::new();
-        for entry in selector
-            .get("options")
-            .and_then(Value::as_array)
-            .map(Vec::as_slice)
-            .unwrap_or_default()
-        {
-            // Ungrouped options, or groups of them.
-            let grouped = entry.get("options").and_then(Value::as_array);
-            for option in grouped.map_or(std::slice::from_ref(entry), Vec::as_slice) {
-                let value = option
-                    .get("value")
-                    .and_then(Value::as_str)
-                    .unwrap_or_default();
-                if !valid_model(value) || models.len() >= 50 {
-                    continue;
-                }
-                let name = option.get("name").and_then(Value::as_str).unwrap_or(value);
-                models.push(json!({"id": value, "name": cut(name, 100),
-                                   "default": value == self.current_model}));
+        for option in select_values(selector) {
+            let value = option
+                .get("value")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if !valid_model(value) || models.len() >= 50 {
+                continue;
             }
+            let name = option.get("name").and_then(Value::as_str).unwrap_or(value);
+            models.push(json!({"id": value, "name": cut(name, 100),
+                               "default": value == self.current_model}));
         }
         vec![json!({"kind": "models", "models": models})]
+    }
+
+    /// The agent's effort selector (`configOptions`, the category
+    /// `thought_level`, mitcad#3311): its levels for the panel and the one it
+    /// reports, whenever the agent tells its options; an empty list without
+    /// one (an agent or a model without levels).
+    fn effort_options(&mut self, options: &[Value]) -> Vec<Value> {
+        let found = selector(options, "thought_level")
+            .map(|selector| (selector, string_of(selector, "id", 100)))
+            .filter(|(_, id)| !id.is_empty());
+        let Some((selector, id)) = found else {
+            self.effort_option = None;
+            self.current_effort.clear();
+            return vec![json!({"kind": "efforts", "efforts": [], "current": ""})];
+        };
+        self.effort_option = Some(id);
+        let current = string_of(selector, "currentValue", 100);
+        self.current_effort = if valid_effort(&current) {
+            current
+        } else {
+            String::new()
+        };
+        let mut efforts = Vec::new();
+        for option in select_values(selector) {
+            let value = option
+                .get("value")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
+            if !valid_effort(value) || efforts.len() >= 16 {
+                continue;
+            }
+            let name = option.get("name").and_then(Value::as_str).unwrap_or(value);
+            efforts.push(json!({"id": value, "name": cut(name, 100)}));
+        }
+        vec![json!({"kind": "efforts", "efforts": efforts, "current": self.current_effort})]
     }
 
     /// The chosen model set through the agent's model selector before the
@@ -789,6 +937,22 @@ impl AcpStream {
             Asked::SetModel => {
                 self.configuring = false;
                 let mut events = vec![status("model_failed", message)];
+                events.extend(self.next_prompt());
+                events
+            }
+            Asked::SetEffort => {
+                // The level is refused (mitcad#3311): the message waiting
+                // for it is not sent; its turn ends so that the panel offers
+                // to go on at Default, in the same session.
+                self.configuring = false;
+                let mut events = Vec::new();
+                if !self.waiting.is_empty() {
+                    self.waiting.remove(0);
+                    let mut end =
+                        self.turn_end("effort_refused", true, cut(message, MAX_TEXT_CHARS));
+                    end["effort_refused"] = json!(true);
+                    events.push(end);
+                }
                 events.extend(self.next_prompt());
                 events
             }

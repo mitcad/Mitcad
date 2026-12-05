@@ -1,0 +1,101 @@
+# SPDX-License-Identifier: MIT
+# The Punch command (mitcad#3121, mitcad#3265; app/COMMANDS.md "Punch"), on
+# sheet-punch.json (the 120 x 80 plate F3.b0, 1 thick, its top face on XY;
+# Sketch2 F4 with the points p1 to p4 on that face; the component Boss with
+# a round boss and a pin; the plate's Flat Pattern, not shown):
+#   1. Punch on the top face at the four points, Form Dimple (12 across,
+#      3 deep); OK adds F9 (SheetPunch1).
+#   2. Show Flat Pattern: the plate flat, each dimple drawn formed (its lip
+#      and the edge of its top: 8 curves).
+#   3. SheetPunch1 opens in Punch; Flat Pattern Footprint: the dimples'
+#      lips (4 curves).
+#   4. Flat Pattern Center Mark: a cross at each point (8 lines).
+#   5. Form From Component (Boss, its first body pressed in, its second cut
+#      through) and Flat Pattern Formed: the bosses' outlines.
+# Run by tools/ui-sheet-punch-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+
+# 1. A new Punch: the top face, then the four sketch points; a dimple.
+mark
+command sheet.punch
+wait-log '^Command Punch started' 30
+wait-log '^Pick places:' 30
+wait-idle
+expect-choice-text form '^Louver$'
+click-pick 'face F3[.]b0/[^ ]*sheet_(front|back)[(]0[)]'
+wait-log '^Sketch entity F4/p4 at ' 30
+wait-idle
+click-logged '^Sketch entity F4/p1 at '
+click-logged '^Sketch entity F4/p2 at '
+click-logged '^Sketch entity F4/p3 at '
+click-logged '^Sketch entity F4/p4 at '
+wait-idle
+mark
+qt-choice input_form 'Dimple'
+wait-log '^Preview Punch: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added dimple punch at 4 point[(]s[)], flat pattern formed$' 60
+wait-log '^Added Punch as F9$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+
+# 2. The plate shown flat: the dimples formed.
+mark
+command sheet.show_flat
+wait-log '^Flat pattern of .* shown$' 60
+wait-log '^Flat pattern forms shown: 8 curves [(]formed 1[)]$' 60
+wait-idle
+
+# 3. Footprints.
+mark
+dblclick-logged '^Timeline SheetPunch1 at '
+wait-log '^Editing F9 with Punch$' 30
+wait-idle
+expect-choice-text form '^Dimple$'
+expect-choice-text flat '^Formed$'
+qt-choice input_flat 'Footprint'
+wait-log '^Preview Punch: ok' 60
+wait-idle
+button '^OK$'
+wait-log '^Edited F9' 60
+wait-log '^Flat pattern forms shown: 4 curves [(]footprint 1[)]$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+
+# 4. Center marks.
+mark
+dblclick-logged '^Timeline SheetPunch1 at '
+wait-log '^Editing F9 with Punch$' 30
+wait-idle
+qt-choice input_flat 'Center Mark'
+wait-log '^Preview Punch: ok' 60
+wait-idle
+button '^OK$'
+wait-log '^Edited F9' 60
+wait-log '^Flat pattern forms shown: 8 curves [(]mark 1[)]$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+
+# 5. A form of the component Boss, drawn formed.
+mark
+dblclick-logged '^Timeline SheetPunch1 at '
+wait-log '^Editing F9 with Punch$' 30
+wait-idle
+qt-choice input_form 'From Component'
+wait-log '^Preview Punch: ok' 60
+wait-idle
+qt-choice input_flat 'Formed'
+wait-log '^Preview Punch: ok' 60
+wait-idle
+button '^OK$'
+wait-log '^Edited F9' 60
+wait-log '^Flat pattern forms shown: [1-9][0-9]* curves [(]formed 1[)]$' 60
+wait-idle
+expect-never 'Failed features: [^n]'

@@ -18,7 +18,7 @@
 
 use super::geom_ref::{GeomRef, Want};
 use super::sheet::{Relief, warn_legacy_bend_relief};
-use super::sheet_folded::{SheetMiter, boundary_ref, map_relief};
+use super::sheet_folded::{SheetMiter, SheetMiterCorner, boundary_ref, map_relief};
 use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::Kernel;
@@ -58,9 +58,10 @@ pub struct SheetContourFlangeDef<P = ParamId> {
     pub body: BodyUid,
     /// The straight free edge the section starts on.
     pub boundary: BoundaryRef,
-    /// Further straight free edges connected to it at their ends, mitred
-    /// where they meet as a flange's on several edges are (a section of
-    /// one line; each edge whole).
+    /// Further straight free edges connected to it at their ends (a chain
+    /// or a loop), mitred where they meet as a flange's on several edges
+    /// are, every wall and bend of the section (mitcad#3380); each edge
+    /// whole.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub boundaries: Vec<BoundaryRef>,
     /// The sketch of the cross-section.
@@ -85,6 +86,11 @@ pub struct SheetContourFlangeDef<P = ParamId> {
     /// How the walls meet at the corners of several edges; none: `bisect`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub miter: Option<SheetMiter>,
+    /// Corners whose walls meet otherwise than `miter` says (the Corners
+    /// list, mitcad#3380), each by the indices of its two edges (0 is
+    /// `boundary`, 1 the first of `boundaries`), as a flange's.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub corner_miters: Vec<SheetMiterCorner>,
 }
 
 impl<P> SheetContourFlangeDef<P> {
@@ -134,6 +140,7 @@ impl<P> SheetContourFlangeDef<P> {
                 .map(|p| f("corner_gap", p))
                 .transpose()?,
             miter: self.miter,
+            corner_miters: self.corner_miters.clone(),
         })
     }
 
@@ -195,6 +202,16 @@ impl FeatureInfo for SheetContourFlangeDef {
         for (i, edge) in edges.iter().enumerate() {
             if edges[..i].contains(edge) {
                 return Err("The contour flange's edges include the same edge twice.".into());
+            }
+        }
+        for corner in &self.corner_miters {
+            let [a, b] = corner.edges;
+            if a == b || a as usize >= edges.len() || b as usize >= edges.len() {
+                return Err(
+                    "A corner of the contour flange names edges it does not have; a corner is \
+                     two different edges of the flange."
+                        .into(),
+                );
             }
         }
         for limit in self.limits() {

@@ -452,6 +452,18 @@ pub use reference_geometry::{
 // their sketch plane before the solid is built (mitcad#3211).
 pub mod profile_offset;
 pub use profile_offset::ProfileOffset;
+// Components in Rectangular, Circular and Path Pattern and Mirror, and sets
+// of components that follow a pattern of holes (mitcad#3111).
+pub mod component_pattern;
+pub use component_pattern::FollowPattern;
+// 3D Equation Curve: a feature curve of formulas x(t), y(t), z(t) in a
+// frame, without a sketch (mitcad#3222).
+pub mod equation_curve;
+pub use equation_curve::EquationCurveDef;
+// Router Edge: a router bit's profile along edges of a face or along a
+// path on it (mitcad#2604, step 6).
+pub mod router_edge;
+pub use router_edge::{RouterEdgeDef, RouterEnds};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -694,6 +706,10 @@ feature_types! {
     KeepPieces(KeepPiecesDef),
     // Reference Faces and Reference Edges (mitcad#3200).
     ReferenceFaces(ReferenceFacesDef), ReferenceEdges(ReferenceEdgesDef),
+    // 3D Equation Curve (mitcad#3222).
+    EquationCurve(EquationCurveDef),
+    // Router Edge (mitcad#2604, step 6).
+    RouterEdge(RouterEdgeDef),
 }
 
 /// Brings a feature definition in an earlier form up to date before it is
@@ -789,8 +805,8 @@ impl FeatureDef {
     /// Whether the feature makes a 3D curve ([`FeatureOutput::curve`]) that
     /// later features take as a path, project or grow from: an Intersection
     /// Curve (mitcad#1405), a Helix Curve (mitcad#1777), an Isoparametric
-    /// Curve (mitcad#2522), a Blend Curve (mitcad#3116) or a Reference Edges
-    /// (mitcad#3200).
+    /// Curve (mitcad#2522), a Blend Curve (mitcad#3116), a Reference Edges
+    /// (mitcad#3200) or a 3D Equation Curve (mitcad#3222).
     pub fn makes_curve(&self) -> bool {
         matches!(
             self,
@@ -799,7 +815,10 @@ impl FeatureDef {
                 | FeatureDef::IsoparametricCurve(_)
                 | FeatureDef::BlendCurve(_)
                 | FeatureDef::ReferenceEdges(_)
+                | FeatureDef::EquationCurve(_)
         ) || self.cosmetic_weld()
+            // A Move of curves (mitcad#3223): the moved curves are its own.
+            || matches!(self, FeatureDef::Move(m) if !m.curves.is_empty())
     }
 
     /// Whether it is a weld whose bead is cosmetic: its runs drawn as
@@ -1335,6 +1354,9 @@ pub struct EvalContext<'a, K: Kernel> {
     /// [`Self::elements`] (mitcad#3050: its panel's dots): None where the
     /// originals have no box to place one by.
     pub(crate) element_points: Vec<Option<[f64; 3]>>,
+    /// Where a path pattern's copies run along its path (mitcad#3419): its
+    /// panel's Start Point, run and bend markers.
+    pub(crate) path_run: Option<pattern::PathRun>,
     /// What a Kerf Cuts feature's evaluation found (mitcad/Mitcad#964): kept with
     /// its result also when the cut failed (the layout and the board).
     pub(crate) kerf_cuts: Option<kerf_cuts::KerfCutsOutput>,
@@ -1374,6 +1396,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             copy_boxes: BTreeMap::new(),
             faces_box: None,
             element_points: Vec::new(),
+            path_run: None,
             kerf_cuts: None,
         }
     }

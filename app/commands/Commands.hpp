@@ -194,7 +194,7 @@ struct LetItHangHooks {
   std::function<void(bool committed)> ended;
 };
 CommandDef letItHangCommand(const CommandContext& context, LetItHangHooks hooks);
-// The panel's Start pinned and End pinned set (a click on an end's handle
+// The panel's Start Pinned and End Pinned set (a click on an end's handle
 // in the view); false when they were so already.
 bool setLetItHangEnds(CommandState& state, bool start, bool end);
 

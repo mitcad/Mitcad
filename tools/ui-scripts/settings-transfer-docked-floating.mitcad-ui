@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# Export and Import Settings with the Docked layout's panels (mitcad#3436,
+# follow-up of mitcad#3258), the destination profile started once in the
+# Floating layout after the import: the Projects panel shown as the
+# imported choice has it, the one choice of both layouts under the top bar
+# (projects/panelTopBar, mitcad#1990, mitcad#2082).
+# Run by tools/ui-settings-transfer-docked-test.sh (Linux),
+# tools/ui-windows-settings-transfer-docked-test.ps1 (Windows) and
+# tools/ui-macos-settings-transfer-docked-test.sh (macOS).
+expect-ever 'View area' 30
+expect-ever '^Projects panel at the start: shown [(]as chosen[)]$' 30
+wait-idle
+expect-setting projects/panelTopBar true
+expect-never 'TestDriver: FAIL'

@@ -9,7 +9,17 @@
 //! sheet keeps its thickness, stays a sheet, and its Flat Pattern draws
 //! the forms as `flat` says: formed, their footprints, or a mark at each
 //! point (`sheet/punch.rs`, `sheet/folded/punch.rs`).
+//!
+//! mitcad#3265: the form may be one of the user's own, `component`: the
+//! tool body (`tool`) of a component, a library part with options as a
+//! rule, read in that component's coordinates (standing on its XY plane,
+//! rising along its Z axis), and its optional cutting body (`cutter`); its
+//! sizes are the component's options. Vertices of bodies of the punch's
+//! component lying on the panel (`vertices`) are points too; a punch of
+//! vertices only needs no sketch, its angle then turned from the face's
+//! own x axis.
 
+use super::geom_ref::{GeomRef, Want};
 use super::hole::SketchPoint;
 use super::mapping::map_params;
 use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
@@ -30,12 +40,27 @@ pub const DEFAULT_TABS: u32 = 2;
 #[serde(deny_unknown_fields, bound(deserialize = "P: Deserialize<'de>"))]
 pub struct SheetPunchDef<P = ParamId> {
     pub body: BodyUid,
-    /// A sketch on a flat face of the sheet (its front or back surface).
-    pub sketch: FeatureUid,
+    /// A sketch on a flat face of the sheet (its front or back surface);
+    /// left out only when the points are all `vertices` (mitcad#3265).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sketch: Option<FeatureUid>,
     /// Its points (`"p3"`) or the centres of its circles and arcs
     /// (`"c5"`): one form at each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub points: Vec<SketchPoint>,
+    /// Vertices of bodies of the punch's component lying on the panel's
+    /// front or back surface (`{"body", "vertex"}`, mitcad#3265): one form
+    /// at each too, after the sketch's points.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub vertices: Vec<GeomRef>,
     pub form: PunchForm,
+    /// A form of the user's own (`form: "component"`, mitcad#3265): the
+    /// component's body pressed into the sheet, the form's outside.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool: Option<BodyUid>,
+    /// Its body cut through the sheet as it is, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cutter: Option<BodyUid>,
     /// A louver's or a lance's length (along its `u` axis).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length: Option<P>,
@@ -108,7 +133,10 @@ impl<P> SheetPunchDef<P> {
             body: copy,
             sketch: copy,
             points: clone,
+            vertices: clone,
             form: copy,
+            tool: copy,
+            cutter: copy,
             length: option,
             width: option,
             height: option,
@@ -185,6 +213,13 @@ fn sizes_of(
             &["diameter", "height"],
             "a flanged hole takes a diameter, a height and a draft",
         ),
+        // Its sizes are its component's options (mitcad#3265).
+        PunchForm::Component => (
+            &[],
+            &[],
+            "a form of a component takes its sizes from the component's options, not from the \
+             punch",
+        ),
     }
 }
 
@@ -224,6 +259,14 @@ impl SheetPunchDef<f64> {
                 height: or0(self.height),
                 draft: self.draft.unwrap_or(0.0),
             },
+            // Its box is measured from its bodies when it is pressed
+            // (`folded/punch.rs`); `check` makes sure it has a tool.
+            PunchForm::Component => PunchShape::Component {
+                tool: self.tool.unwrap_or(self.body),
+                cutter: self.cutter,
+                min: [0.0; 2],
+                max: [0.0; 2],
+            },
         }
     }
 }
@@ -232,14 +275,61 @@ impl FeatureInfo for SheetPunchDef {
     fn references(&self) -> References {
         let mut r = References::default();
         r.body(self.body);
-        r.features.insert(self.sketch);
+        if let Some(sketch) = self.sketch {
+            r.features.insert(sketch);
+        }
+        for vertex in &self.vertices {
+            vertex.add_to(&mut r);
+        }
+        for body in self.tool.iter().chain(&self.cutter) {
+            r.body(*body);
+        }
         r
     }
     fn check(&self, c: &CheckContext<'_>) -> Result<(), String> {
         c.body(self.body)?;
-        c.sketch(self.sketch)?;
-        if self.points.is_empty() {
-            return Err("a punch needs at least one point of a sketch".into());
+        if let Some(sketch) = self.sketch {
+            c.sketch(sketch)?;
+        }
+        if self.points.is_empty() && self.vertices.is_empty() {
+            return Err("a punch needs at least one point of a sketch or vertex".into());
+        }
+        if !self.points.is_empty() && self.sketch.is_none() {
+            return Err("a punch's sketch points need their sketch".into());
+        }
+        for (i, vertex) in self.vertices.iter().enumerate() {
+            if !matches!(vertex, GeomRef::Vertex { .. }) {
+                return Err("a punch's points are sketch points or vertices".into());
+            }
+            if self.vertices[..i].contains(vertex) {
+                return Err("a point of the punch is listed more than once".into());
+            }
+            vertex
+                .check(c, Want::Point)
+                .map_err(|_| "a vertex of the punch is not in the design before it".to_owned())?;
+        }
+        match (self.form, self.tool, self.cutter) {
+            (PunchForm::Component, None, _) => {
+                return Err("a form of a component needs the component's tool body".into());
+            }
+            (PunchForm::Component, Some(tool), cutter) => {
+                for body in std::iter::once(tool).chain(cutter) {
+                    if body == self.body {
+                        return Err(
+                            "the sheet cannot be the form's own tool or cutting body".into()
+                        );
+                    }
+                    c.body(body).map_err(|_| {
+                        "the form's tool or cutting body is not in the design before the punch"
+                            .to_owned()
+                    })?;
+                }
+                if cutter == Some(tool) {
+                    return Err("the form's tool body cannot be its cutting body too".into());
+                }
+            }
+            (_, None, None) => {}
+            _ => return Err("only a form of a component has a tool or cutting body".into()),
         }
         for (i, point) in self.points.iter().enumerate() {
             if self.points[..i].contains(point) {

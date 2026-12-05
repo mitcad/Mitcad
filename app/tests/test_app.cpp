@@ -1022,7 +1022,7 @@ void printTests() {
     CHECK(!mitcad::slicerTakesPlates(Slicer{}, QString()));
   }
 
-  // Use the open slicer window (mitcad#1162): how each slicer's window
+  // Use the Open Slicer Window (mitcad#1162): how each slicer's window
   // takes a newer file, and the command line that hands it over.
   if (found.size() == 6) {
     using mitcad::SlicerHandOver;
@@ -3158,6 +3158,19 @@ void selectionEntryTests() {
   CHECK(mitcad::selectionMeasurementText(QJsonObject{{QStringLiteral("area"), 0.000025}})
             .contains(QStringLiteral("2.5e-05 mm²")));
   CHECK(mitcad::selectionMeasurementText(QJsonObject()).isEmpty());
+  {
+    // With a fractional display of lengths (mitcad#3252): lengths as
+    // Measure shows them, the area still in the unit.
+    const QString fractional = mitcad::selectionMeasurementText(
+        QJsonObject{{QStringLiteral("length"), 3111.5},
+                    {QStringLiteral("area"), 1290.32},
+                    {QStringLiteral("circle"), QJsonObject{{QStringLiteral("radius"), 20.6375}}}},
+        QStringLiteral("in"), mitcad::LengthDisplay::FeetInches);
+    CHECK(fractional.contains(QStringLiteral("Length: <b>10' 2 1/2\"</b>")));
+    CHECK(fractional.contains(QStringLiteral("Radius: <b>13/16\"</b>")));
+    CHECK(fractional.contains(QStringLiteral("Diameter: <b>1 5/8\"</b>")));
+    CHECK(fractional.contains(QString::fromUtf8("Area: <b>2 in²</b>")));
+  }
   {
     // In the design's unit (mitcad#2787): a 1 in radius circular edge is
     // radius 1 in, diameter 2 in, about 6.283 in round, as Measure shows

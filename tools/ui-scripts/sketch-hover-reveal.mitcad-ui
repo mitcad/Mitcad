@@ -1,0 +1,209 @@
+# SPDX-License-Identifier: MIT
+# The constraints and dimensions of the sketch curve or point the pointer
+# rests on (mitcad#3205, GitHub mitcad/Mitcad#782), and Hide/Show
+# Constraints and Dimensions (A in sketches), on sketch-hover-reveal.json
+# (Sketch1: the lines c5 and c8 with Horizontal k11 on c5 and Parallel k12
+# between them, the lone point p9, the lengths k13 of c5 and k14 of c8 and
+# the vertical distance k15 from c5's end p3 to p9; two fixed points' Fix
+# symbols frame the fit):
+#   1. Both shown. A quick pass over c5 and c8 reveals nothing; a rest on c5
+#      highlights k11, k12 (the relation c5 shares with c8) and k13 only,
+#      everything else drawn as before; leaving it ends that.
+#   2. Points: a rest on p9 and on c5's end p3 reveals k15, the distance
+#      the two points share, and nothing of c5's own.
+#   3. Constraints hidden by the palette: a rest on c5 draws its three
+#      symbols, no other symbol; the palette's boxes stay as they were.
+#   4. A hides both. A quick pass reveals nothing; a rest on c8 draws only
+#      k12 (both its symbols) and k14. The pointer goes on to k14's value:
+#      it stays, a click selects it and a double-click edits it; an A typed
+#      into the value field is text. Off it, the reveal ends.
+#   5. A in all four starting states: both hidden, constraints hidden,
+#      dimensions hidden show both; both shown hide both; the palette's
+#      boxes follow.
+#   6. The reveal ends as a tool starts, as a drag of geometry starts and as
+#      the sketch is finished; outside sketches A is not this command.
+# The rest is 1.5 s and the linger 5 s here (MITCAD_TEST_REVEAL_MS,
+# MITCAD_TEST_REVEAL_LINGER_MS), so that the steps of a loaded machine are
+# still a quick pass and a click on a revealed value comes in time. The
+# pointer stays within x -40..40 mm, y -30..30 mm, the view's fit. Run by
+# tools/ui-sketch-hover-reveal-test.sh.
+expect-ever 'View area'
+wait-idle
+expect-ever '^Timeline Sketch1 at '
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)' 30
+key F6
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+capture-undo-depth baseline
+
+# 1. Both shown: a quick pass reveals nothing, a rest on c5 its own.
+mark
+sketch-move -12 0
+sketch-move -12 15
+sketch-move 30 -22
+sleep 2500
+expect-no-log '^Sketch hover reveals '
+mark
+sketch-move -12 0
+wait-log '^Sketch hover reveals c5: constraints k11 k12; dimensions k13; hidden kinds shown: none$' 10
+wait-log '^Sketch hover reveal drawn for c5: 3 dimension\(s\), 5 constraint symbol\(s\); highlighted k11 k12 k13$' 10
+screenshot '${MITCAD_TEST_WORK}/sketch-hover-reveal-c5.png'
+sketch-move 30 -22
+wait-log '^Sketch hover reveal of c5 ended \(the pointer left\)$' 10
+wait-log '^Sketch hover reveal drawn: none$' 10
+wait-idle
+
+# 2. Points: the distance p9 and p3 share, nothing of c5's own.
+mark
+sketch-move 0 -15
+wait-log '^Sketch hover reveals p9: constraints none; dimensions k15; hidden kinds shown: none$' 10
+wait-log '^Sketch hover reveal drawn for p9: 3 dimension\(s\), 5 constraint symbol\(s\); highlighted k15$' 10
+mark
+sketch-move -20 0
+wait-log '^Sketch hover reveals p3: constraints none; dimensions k15; hidden kinds shown: none$' 10
+wait-log '^Sketch hover reveal drawn for p3: 3 dimension\(s\), 5 constraint symbol\(s\); highlighted k15$' 10
+sketch-move 30 -22
+wait-log '^Sketch hover reveal of p3 ended \(the pointer left\)$' 10
+wait-idle
+
+# 3. Constraints hidden: c5's own symbols drawn, no other one.
+mark
+button '^Show constraints$' paletteConstraints
+wait-idle
+expect-widget-property paletteConstraints checked false
+mark
+sketch-move -12 0
+wait-log '^Sketch hover reveals c5: constraints k11 k12; dimensions k13; hidden kinds shown: constraints$' 10
+wait-log '^Sketch hover reveal drawn for c5: 3 dimension\(s\), 3 constraint symbol\(s\); highlighted k11 k12 k13$' 10
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked false
+sketch-move 30 -22
+wait-log '^Sketch hover reveal of c5 ended \(the pointer left\)$' 10
+wait-log '^Sketch hover reveal drawn: none$' 10
+expect-widget-property paletteConstraints checked false
+mark
+button '^Show constraints$' paletteConstraints
+wait-idle
+expect-widget-property paletteConstraints checked true
+
+# 4. A hides both; a rest on c8 draws only its own, which stay reachable.
+mark
+key a
+wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-idle
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked false
+mark
+sketch-move -12 15
+sketch-move -12 0
+sketch-move 30 -22
+sleep 2500
+expect-no-log '^Sketch hover reveals '
+mark
+sketch-move -12 15
+wait-log '^Sketch hover reveals c8: constraints k12; dimensions k14; hidden kinds shown: constraints dimensions$' 10
+wait-log '^Sketch hover reveal drawn for c8: 1 dimension\(s\), 2 constraint symbol\(s\); highlighted k12 k14$' 10
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked false
+# On to k14's value: it stays, and a click selects it.
+mark
+hover-logged '^Dimension k14 text at '
+click-logged '^Dimension k14 text at '
+wait-log '^Selected: 1 [a-z ]+ \[[a-z ]+ k14 of F1\]$' 10
+expect-no-log '^Sketch hover reveal of c8 ended'
+# A double-click edits it; A typed into the field is text, not the command.
+mark
+dblclick-logged '^Dimension k14 text at '
+wait-log '^Editing dimension k14 \(40' 10
+wait-log '^Sketch value editor at ' 10
+key ctrl+a
+type 4
+key a
+key Backspace
+type 5
+key Return
+wait-log '^Dimension k14 = 45 ' 10
+expect-no-log '^Sketch dimensions and constraints (shown|hidden)$'
+expect-no-log '^Sketch hover reveal of c8 ended'
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked false
+expect-undo-depth ${baseline} 1
+# Off it: the reveal ends, the selection stays.
+sketch-move 30 -22
+wait-log '^Sketch hover reveal of c8 ended \(the pointer left\)$' 10
+wait-log '^Sketch hover reveal drawn: none$' 10
+key Escape
+wait-idle
+
+# 5. A from all four states; the palette's boxes follow.
+mark
+key a
+wait-log '^Sketch dimensions and constraints shown$' 10
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+mark
+button '^Show constraints$' paletteConstraints
+wait-idle
+expect-widget-property paletteConstraints checked false
+key a
+wait-log '^Sketch dimensions and constraints shown$' 10
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+mark
+button '^Show dimensions$' paletteDimensions
+wait-idle
+expect-widget-property paletteDimensions checked false
+key a
+wait-log '^Sketch dimensions and constraints shown$' 10
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+mark
+key a
+wait-log '^Sketch dimensions and constraints hidden$' 10
+wait-idle
+expect-widget-property paletteDimensions checked false
+expect-widget-property paletteConstraints checked false
+mark
+key a
+wait-log '^Sketch dimensions and constraints shown$' 10
+wait-idle
+expect-widget-property paletteDimensions checked true
+expect-widget-property paletteConstraints checked true
+
+# 6. A tool, a drag of geometry and Finish Sketch end the reveal.
+mark
+sketch-move -12 15
+wait-log '^Sketch hover reveals c8: ' 10
+key l
+wait-log '^Sketch hover reveal of c8 ended \(a tool started\)$' 10
+wait-log '^Sketch tool Line' 10
+key Escape
+wait-log '^Sketch tool ended: Line' 10
+wait-idle
+mark
+sketch-move 30 -22
+sketch-move -12 0
+wait-log '^Sketch hover reveals c5: ' 10
+sketch-drag -12 0 -12 -4
+wait-log '^Sketch hover reveal of c5 ended \(a drag started\)$' 10
+wait-idle
+# c8, which the drag of c5 left where it was.
+mark
+sketch-move 30 -22
+sketch-move -12 15
+wait-log '^Sketch hover reveals c8: ' 10
+command sketch.finish
+wait-log '^Sketch hover reveal of c8 ended \(the sketch ended\)$' 10
+wait-log '^Sketch finished$' 10
+wait-idle
+mark
+key a
+wait-idle
+expect-no-log '^Sketch dimensions and constraints (shown|hidden)$'
+expect-never 'Recompute failed|TestDriver: FAIL'

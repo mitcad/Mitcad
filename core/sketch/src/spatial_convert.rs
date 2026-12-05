@@ -195,6 +195,14 @@ fn linked(projection: &Projection) -> Result<Linked, String> {
                 link: link.clone(),
             }))
         }
+        // A construction plane's, axis's or point's guide (mitcad#3238).
+        (ProjectionSource::Datum(_), _) => {
+            return Err(format!(
+                "{} is a construction plane's, axis's or point's guide, which a 3D sketch does \
+                 not keep linked (it keeps edges, vertices and sketch entities one by one)",
+                named()
+            ));
+        }
         (ProjectionSource::Curve(feature), _) => {
             let feature = *feature;
             SourceKind::Curve(Box::new(move |at| SpatialSource::Curve {

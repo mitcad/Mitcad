@@ -1305,6 +1305,7 @@ void Sketch3dPalette::buildItems() {
   const Sketch3dModel& model = m_c.model();
   const QString unit = m_c.unit();
   const double millimetres = m_c.millimetres();
+  const int decimals = m_c.lengthDecimals();
   // Each row in words; the log and the agents read it with the ids
   // (mitcad#1652).
   QStringList lines;
@@ -1313,8 +1314,8 @@ void Sketch3dPalette::buildItems() {
   for (const Sketch3dItem& item : model.items) {
     const QString line = itemText(model, item, unit, millimetres);
     lines << line;
-    words << itemWords(model, item, unit, millimetres, m_c.sourceNames());
-    signature += QStringLiteral("%1|%2|%3|%4\n").arg(line, words.last(), itemValueText(item, millimetres),
+    words << itemWords(model, item, unit, millimetres, decimals, m_c.sourceNames());
+    signature += QStringLiteral("%1|%2|%3|%4\n").arg(line, words.last(), itemValueText(item, millimetres, decimals),
                                                      itemParameter(item));
   }
   m_itemsBox->setVisible(!model.items.empty());
@@ -1356,7 +1357,7 @@ void Sketch3dPalette::buildItems() {
     m_itemsGrid->addWidget(text, row, 0, 1, 4);
     m_editPlaces.insert(QStringLiteral("item %1 text").arg(id), text);
     if (item.dimension) {
-      const QString value = itemValueText(item, millimetres);
+      const QString value = itemValueText(item, millimetres, decimals);
       // The field being typed in is the same widget again: its text, its
       // cursor and the keyboard stay; one not typed in yet shows the value.
       const bool reused = id == typing;
@@ -1764,7 +1765,8 @@ QJsonArray Sketch3dPalette::listState() const {
     rows.append(QJsonObject{
         {QStringLiteral("id"), item.id},
         {QStringLiteral("kind"), item.dimension ? QStringLiteral("dimension") : QStringLiteral("relation")},
-        {QStringLiteral("text"), itemWords(model, item, m_c.unit(), m_c.millimetres(), m_c.sourceNames())},
+        {QStringLiteral("text"),
+         itemWords(model, item, m_c.unit(), m_c.millimetres(), m_c.lengthDecimals(), m_c.sourceNames())},
         {QStringLiteral("detail"), itemText(model, item, m_c.unit(), m_c.millimetres())}});
   }
   for (const Sketch3dReference& reference : model.references) {

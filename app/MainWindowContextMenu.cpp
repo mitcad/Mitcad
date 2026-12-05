@@ -29,6 +29,7 @@
 #include "build/BuildModel.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/Icons.hpp"
+#include "framework/MenuSort.hpp"
 #include "framework/Ribbon.hpp"
 #include "framework/CommandLayout.hpp"
 #include "mitcad/geometry/import.hpp"
@@ -177,6 +178,8 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   if (const CommandDef* last = m_registry->find(m_lastCommand); last && isAvailable(*last)) {
     const QString id = last->id;
     addCall(last->icon, tr("Repeat %1").arg(last->name), [this, id] { repeatCommand(id); });
+    // First also in a sorted menu (mitcad#3260).
+    pinMenuEntry(menu.actions().constLast());
     menu.addSeparator();
   }
   // Isolate and Unisolate (mitcad#3097, GitHub mitcad/Mitcad#965): the
@@ -185,6 +188,11 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   // unisolate); Isolate when the selection has a body or an occurrence to
   // isolate (the body of a face, edge or vertex, in the occurrence picked),
   // Unisolate while something is isolated, also over empty space.
+  // Isolate Component (mitcad#3400) right after Isolate: the occurrence the
+  // picked faces, edges, vertices or bodies lie in, as its Browser row's
+  // Isolate (BrowserController::componentIsolationTarget, its full path),
+  // offered when they all lie in one placed occurrence; not for the root's
+  // geometry.
   const auto addIsolation = [this, &addCall](const Selection& items) {
     if (m_controller == nullptr) {
       return;
@@ -192,6 +200,10 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
     if (const CommandDef* def = m_registry->find(QStringLiteral("view.isolate"));
         def != nullptr && !items.isEmpty() && m_controller->offersIsolate(items)) {
       addCall(def->icon, def->name, [this, items] { m_controller->isolateItems(items); });
+      if (const SelectionItem component = m_controller->componentIsolationTarget(items); component.isValid()) {
+        addCall(def->icon, tr("Isolate Component"),
+                [this, component] { m_controller->isolateItems(Selection{component}); });
+      }
     }
     if (const CommandDef* def = m_registry->find(QStringLiteral("view.unisolate"));
         def != nullptr && !m_isolation.isEmpty()) {
@@ -408,7 +420,7 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   // The properties of the first item's body, occurrence and component
   // (mitcad#496).
   if (const PropertyTarget target = propertyTarget(first); !target.isEmpty()) {
-    addCall(QStringLiteral("parameters"), tr("Property Sets…"),
+    addCall(QStringLiteral("property-sets"), tr("Property Sets…"),
             [this, target] { m_controller->openPropertySets(target); });
   }
   // The face that lies on the print bed (mitcad#731): a planar face of a
@@ -554,6 +566,23 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
       qDebug().noquote() << "Context menu checked: Transparent";
     }
   }
+  // Selectable (mitcad#3292): the rows' Selectable (mitcad#3244) for the
+  // selected bodies (in the occurrence they were picked in) and components,
+  // checked while the view picks all of them. Unchecked, the view's picking
+  // passes them by (the Browser still selects them, and its row's entry or
+  // this one, on a selection made there, picks them again).
+  if (BrowserController::offersSelectable(selection)) {
+    const bool all = m_controller->allSelectable(selection);
+    QAction* action = new QAction(tr("Selectable"), &menu);
+    action->setCheckable(true);
+    action->setChecked(all);
+    connect(action, &QAction::triggered, &menu,
+            [this, selection, all] { m_controller->setSelectable(selection, !all); });
+    add(action);
+    if (all) {
+      qDebug().noquote() << "Context menu checked: Selectable";
+    }
+  }
   addIsolation(selection);
   // Show Surrounding Bodies (mitcad#3114): the toggle of the body occurrence
   // right-clicked, none over empty space.
@@ -670,6 +699,10 @@ void MainWindow::fillModelContextMenu(QMenu& menu, QStringList& entries, const S
   if (m_inPlaceHolder) {
     add(m_registry->action(QStringLiteral("assemble.finish_edit_in_place")));
   }
+  // Projections of assemblies linked to their files (mitcad#3496).
+  if (m_inPlaceHolder || hasAssemblyProjections()) {
+    add(m_registry->action(QStringLiteral("assemble.update_assembly_projections")));
+  }
 }
 
 void MainWindow::deleteBuildParts(const QStringList& components, bool sets) {
@@ -757,6 +790,7 @@ void MainWindow::addSketchRepeat(QMenu& menu, QStringList& entries) {
     repeatCommand(id);
   });
   menu.addAction(action);
+  pinMenuEntry(action); // first also in a sorted menu (mitcad#3260)
   entries << action->text().remove(QLatin1Char('&'));
   menu.addSeparator();
 }

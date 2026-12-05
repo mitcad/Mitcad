@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# The design window's kept full screen (mitcad#3392), a start with any kept
+# place: the window made normal, resized to 900 x 600 and moved 70, 50 from
+# its screen's available area's top left, then full screen; kept so when
+# MitCad ends after the script.
+# Run by tools/ui-windows-window-place-test.ps1.
+expect-ever '^Window place restored: ' 10
+wait-idle
+window-state normal
+expect-window-state normal
+window-resize 900 600
+window-move 70 50
+sleep 300
+wait-idle
+expect-window-place 70 50 900 600
+window-state fullscreen
+expect-window-state fullscreen
+sleep 300
+wait-idle

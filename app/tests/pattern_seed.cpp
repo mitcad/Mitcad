@@ -4,7 +4,8 @@
 // the preview's `element_points`, not at the middle of the picked feature's
 // faces, which for an extrusion joined half outside a block took in the
 // block's faces it shares; the picked middle only while no preview reports
-// a place. And the element points themselves (mitcad#3050).
+// a place. And the element points themselves (mitcad#3050), and a Pattern
+// on Path's run along its path (mitcad#3419).
 #include "UnitTests.hpp"
 #include "commands/PatternPlaces.hpp"
 
@@ -89,12 +90,58 @@ void elementPoints() {
   CHECK(mitcad::cmd::elementPointsOf(QJsonObject()).empty());
 }
 
+// A Pattern on Path's run (mitcad#3419) as the model reports it along a
+// rounded outline flipped (core/model-tests' path_run_3419_tests): Start
+// Point 10 mm along the bottom run, the copies going back towards the left
+// half circle, which bends 10 mm on.
+void pathRun() {
+  const QJsonObject run{{QStringLiteral("start"), xyz(10, 0, 20)},
+                        {QStringLiteral("direction"), xyz(-1, 0, 0)},
+                        {QStringLiteral("start_length"), 10.0},
+                        {QStringLiteral("length"), 142.83},
+                        {QStringLiteral("closed"), true},
+                        {QStringLiteral("points"), QJsonArray{xyz(10, 0, 20), xyz(6, 0, 20)}},
+                        {QStringLiteral("end"), xyz(-8, 4, 20)},
+                        {QStringLiteral("bend"), QJsonObject{{QStringLiteral("distance"), 10.0},
+                                                             {QStringLiteral("point"), xyz(0, 0, 20)}}}};
+  const auto places = mitcad::cmd::pathRunOf(QJsonObject{{QStringLiteral("path_run"), run}});
+  CHECK(places.has_value());
+  if (places) {
+    CHECK(places->start.Distance(gp_Pnt(10, 0, 20)) < 1e-9);
+    CHECK(places->direction && places->direction->IsParallel(gp_Dir(-1, 0, 0), 1e-9) &&
+          places->direction->X() < 0);
+    CHECK(at(places->end, -8, 4, 20));
+    CHECK(!places->back);
+    CHECK(at(places->bend, 0, 0, 20));
+  }
+  // A single element: its end is its start, no end shown; a bend at the
+  // start (the path turns there) is none either.
+  QJsonObject alone = run;
+  alone.insert(QStringLiteral("end"), xyz(10, 0, 20));
+  alone.insert(QStringLiteral("bend"), QJsonObject{{QStringLiteral("distance"), 0.0},
+                                                   {QStringLiteral("point"), xyz(10, 0, 20)}});
+  const auto one = mitcad::cmd::pathRunOf(QJsonObject{{QStringLiteral("path_run"), alone}});
+  CHECK(one && !one->end && !one->bend && one->direction);
+  // A symmetric run's other end; no bend reported (straight to the end).
+  QJsonObject both = run;
+  both.insert(QStringLiteral("back"), xyz(18, 0, 20));
+  both.remove(QStringLiteral("bend"));
+  const auto symmetric = mitcad::cmd::pathRunOf(QJsonObject{{QStringLiteral("path_run"), both}});
+  CHECK(symmetric && at(symmetric->back, 18, 0, 20) && !symmetric->bend);
+  // No run: other patterns' previews, or one without a start.
+  CHECK(!mitcad::cmd::pathRunOf(joinedPreview()));
+  QJsonObject startless = run;
+  startless.remove(QStringLiteral("start"));
+  CHECK(!mitcad::cmd::pathRunOf(QJsonObject{{QStringLiteral("path_run"), startless}}));
+}
+
 } // namespace
 
 int patternSeedTests() {
   seedFromThePreview();
   seedBeforeAPreview();
   elementPoints();
+  pathRun();
   return failures;
 }
 MITCAD_UNIT_TEST(patternSeedTests);

@@ -8,7 +8,9 @@
 # real UI, in an inch design of one box with a material of its own, Shop
 # steel. My library is the test's own folder (MITCAD_PRINT_LIBRARY_DIR).
 #   1. Edit Materials: Shop steel's Young's modulus typed in psi, the
-#      design's unit, shown in psi again and kept in MPa (the saved file).
+#      design's unit, shown in psi again and kept in MPa (the saved file);
+#      its tensile strength typed and a point of its stress-strain curve
+#      added in the curve's table (mitcad#3353), saved in MPa.
 #   2. New > Browse Material Dataset...: the dataset searched for "6061
 #      t6", Aluminum 6061, T6 picked, its values shown in psi and lb/in3,
 #      created in This design with its values and source, and saved.
@@ -75,6 +77,9 @@ ui_expect_new "Material selected: Shop steel (design)" "Shop steel is selected"
 ui_expect_new "Materials properties: Shop steel: Young's modulus not given | Poisson's ratio not given | Yield strength not given" \
   "its values are not given, never 0"
 ui_expect_new "Materials property youngs_modulus at " "Young's modulus has its field"
+# The places are logged when they change, so here, before the next mark.
+ui_expect_new "Materials property tensile_strength at " "Tensile strength has its field"
+ui_expect_new "Materials curve add at " "the stress-strain curve has Add Point"
 ui_mark
 ui_step "Young's modulus 30000000"         ui_click_logged "Materials property youngs_modulus"
 ui_key ctrl+a
@@ -83,6 +88,23 @@ ui_step "Enter"                            ui_key Return
 ui_expect_new "Material Shop steel (design) youngs_modulus = 30000000 psi" "typed in psi"
 ui_expect_new "Materials properties: Shop steel: Young's modulus 30000000 psi | Poisson's ratio not given" \
   "shown in psi again"
+
+echo "--- 1b. Tensile strength and a stress-strain curve point (mitcad#3353)"
+ui_mark
+ui_step "Tensile strength 58000"           ui_click_logged "Materials property tensile_strength"
+ui_key ctrl+a
+xdotool type --delay 40 "58000"
+ui_step "Enter"                            ui_key Return
+ui_expect_new "Material Shop steel (design) tensile_strength = 58000 psi" "the tensile strength typed in psi"
+ui_mark
+ui_step "Add Point"                        ui_click_logged "Materials curve add"
+xdotool type --delay 40 "0.0012"
+ui_step "Tab to the true stress"           ui_key Tab
+xdotool type --delay 40 "36000"
+ui_step "Enter"                            ui_key Return
+ui_expect_new "Material Shop steel (design) stress_strain_curve = 0.0012 36000 psi" \
+  "the point saved when both of its values are given, the stress in psi"
+ui_expect_new "Stress–strain curve 0.0012 36000 psi" "the curve shown in psi"
 
 echo "--- 2. Browse Material Dataset...: Aluminum 6061, T6 into This design"
 ui_mark
@@ -98,14 +120,14 @@ ui_expect_new "Material dataset search: 6061 t6, 1 shown" "the search finds the 
 ui_expect_new "Material dataset item Aluminum 6061, T6 at " "Aluminum 6061, T6 is listed"
 ui_mark
 ui_step "Aluminum 6061, T6"                ui_click_logged "Material dataset item Aluminum 6061, T6"
-ui_expect_new "Material dataset selected: Aluminum 6061, T6: Density: 0.098 lb/in³ | Young's modulus: 10300000 psi | Poisson's ratio: 0.33 | Yield strength: 35000 psi" \
+ui_expect_new "Material dataset selected: Aluminum 6061, T6: Density: 0.098 lb/in³ | Young's modulus: 10300000 psi | Poisson's ratio: 0.33 | Yield strength: 35000 psi | Tensile strength: 38000 psi" \
   "its values in the design's units"
 ui_mark
 ui_step "Create (Enter)"                   ui_key Return
 ui_expect_new "Materials dataset menu: This design" "Create asks where, This design first"
 ui_step "This design"                      ui_key Down Return
 ui_expect_new "Material created from the dataset: Aluminum 6061, T6 (aluminum/6061/t6) as " "made in the design"
-ui_expect_new "Materials properties: Aluminum 6061, T6: Young's modulus 10300000 psi | Poisson's ratio 0.33 | Yield strength 35000 psi" \
+ui_expect_new "Materials properties: Aluminum 6061, T6: Young's modulus 10300000 psi | Poisson's ratio 0.33 | Yield strength 35000 psi | Tensile strength 38000 psi" \
   "its values filled in, in psi"
 ui_expect_new "Materials source: material-properties dataset, 6061, T6" "its source and grade kept"
 ui_focus_main
@@ -117,6 +139,11 @@ saved_material "Shop steel" '.properties.youngs_modulus | . * 10 | round' '20684
 saved_material "Aluminum 6061, T6" '[.reference.material, .reference.grade, .class]' '["6061","T6","metal"]' \
   "the dataset's material saved with its source and grade"
 saved_material "Aluminum 6061, T6" '.properties.yield_strength | round' '241' "its yield strength in MPa"
+# mitcad#3353: 58 000 psi is 399.9 MPa, 36 000 psi 248.2 MPa; 38 000 psi 262 MPa.
+saved_material "Shop steel" '.properties.tensile_strength | round' '400' "Shop steel's tensile strength kept in MPa"
+saved_material "Shop steel" '.properties.stress_strain_curve | map([.[0], (.[1] | round)])' '[[0.0012,248]]' \
+  "Shop steel's curve kept with its stress in MPa"
+saved_material "Aluminum 6061, T6" '.properties.tensile_strength | round' '262' "its tensile strength in MPa"
 
 echo "--- 3. Import...: a CSV, one invalid row reported"
 ui_mark

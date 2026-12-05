@@ -13,7 +13,7 @@
 #   2. Sketch Dimension: p1, then the x axis: 12.00 offered, 30 typed: the
 #      x axis made for the pick, p1 at 30 mm from it (7 DOF).
 #   3. Sketch Dimension: the line, then the x axis, the value between
-#      them: 26.57 offered, 25 typed: the line at 25 degrees (6 DOF).
+#      them: 26.5651 offered, 25 typed: the line at 25 degrees (6 DOF).
 #   4. Coincident (Shift+F5 in the test's settings): p5, then the y axis:
 #      the y axis made, p5 on it (5 DOF); undo takes both back, redo makes
 #      them again.
@@ -119,7 +119,7 @@ Ui-Step 'pick the line'                  { Ui-SketchClick 55 12.5 }
 Ui-Step 'pick the x axis'                { Ui-SketchClick 8 0 }
 Ui-Step 'place the value between them'   { Ui-SketchClick 45 3 }
 Ui-ExpectNew 'Sketch value editor at' 'the value editor opened'
-Ui-ExpectNew ' with 26.57' 'the angle between them offered'
+Ui-ExpectNew ' with 26.5651' 'the angle between them offered'
 Ui-Step 'type 25, Enter'                 { Ui-Key 'ctrl+a'; Ui-Type '25'; Start-Sleep -Milliseconds 200; Ui-Key 'Return' }
 Ui-ExpectNew 'Added dimension k' 'a driving dimension'
 Ui-ExpectNew ': 25.00 deg, the arc from 25.0 to 0.0 deg' 'the line turned to 25 degrees'

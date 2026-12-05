@@ -10,8 +10,13 @@ void MainWindow::setDocumentVisible(bool visible) {
   // Shown again (its tab chosen, mitcad#2471): the datums' pick places are
   // logged anew once the view rests, also where they stayed, since the
   // last ones logged may be another design's.
-  if (visible && m_viewer && !m_viewer->documentVisible()) m_loggedDatumPlaces.clear();
+  const bool shownAgain = visible && m_viewer && !m_viewer->documentVisible();
+  if (shownAgain) m_loggedDatumPlaces.clear();
   if (m_viewer) m_viewer->setDocumentVisible(visible);
+  // A design lent to Edit in Place (mitcad#3411): its notice with the
+  // Show action each time its tab is chosen, also after the action or
+  // another message took it from the band.
+  if (shownAgain && m_inPlaceBorrower) showLentNotice();
 }
 void MainWindow::minimizeDocumentWindow() {
 #ifdef MITCAD_MAC_UI

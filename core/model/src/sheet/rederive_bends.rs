@@ -23,10 +23,11 @@
 //! the material, a panel's walls not normal to it) is refused with a reason,
 //! and the sheet meaning is lost as before.
 //!
-//! An Extrude cut that chooses its walls (mitcad#3088, `sheet_walls`):
-//! `square` also removes what each flat face lost on its back surface (in a
-//! bend the front's loss, as above; each surface's loss must meet the
-//! other's: a through-cut), and the rebuilt sheet is the body wherever it
+//! A cut that chooses its walls (mitcad#3088, `sheet_walls`: an Extrude, a
+//! Combine, a Hole or a Revolve cut, mitcad#3377): `square` also removes
+//! what each flat face and each bend lost on its back surface (each
+//! surface's loss must meet the other's: a through-cut; where one holds
+//! the other, that one alone), and the rebuilt sheet is the body wherever it
 //! differs from the feature's result, flat faces included, without a
 //! warning; `cutter` keeps the feature's result and refuses any rebuild
 //! that differs from it.
@@ -116,8 +117,13 @@ pub(super) fn across_bends<K: Kernel>(
     }
     if square {
         // Square (mitcad#3088): each surface's loss meets the other's (a
-        // through-cut). In a bend the cut is made from its front surface's
-        // loss, as for every cut across a bend (mitcad#1628).
+        // through-cut), and what either lost goes, in a bend as on a flat
+        // face (mitcad#3377): a cutter square to the face beside a bend
+        // takes more of the bend's inner surface than of its outer one, and
+        // the front's loss alone left a sliver of the back inside the
+        // cutter. (Both surfaces' footprints are in the bend's developed
+        // coordinates, the angle times the neutral radius, so one point of
+        // the chart is one radial line through the thickness.)
         let mut squared = Vec::new();
         for bend in &touched {
             let domain = SheetDomainRef::Bend(*bend);
@@ -129,7 +135,10 @@ pub(super) fn across_bends<K: Kernel>(
             };
             let (front, back) = (of(lost.as_slice()), of(lost_back.as_slice()));
             super::through_both(ctx, domain, &front, &back, &mut slot)?;
-            squared.push((domain, front));
+            squared.push((
+                domain,
+                super::square_loss(ctx, domain, front, back, &mut slot)?,
+            ));
         }
         // Only bends are in the lists so far.
         lost = squared;

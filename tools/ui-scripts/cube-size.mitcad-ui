@@ -28,7 +28,7 @@ expect-ever '^Orientation cube front at ' 30
 mark
 pointer-logged press '^Orientation cube front at ' right
 pointer-logged release '^Orientation cube front at ' right
-wait-log '^Context menu: Home \| Camera \| Cube Size \| Set Current View as Home \| Reset Home \| Fit$'
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$'
 wait-log '^Context menu Cube Size: 75 % \| 100 % \| 125 % \| 150 %$'
 popup 'Cube Size/75 %'
 wait-log '^Orientation cube size 75 %$'

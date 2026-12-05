@@ -61,6 +61,7 @@
 #include "../OcctViewer.hpp"
 #include "../commands/PrintAnalysis.hpp"
 #include "../commands/ThicknessAnalysis.hpp"
+#include "../framework/LengthUnits.hpp"
 
 namespace mitcad {
 namespace {
@@ -628,6 +629,7 @@ void OcctViewer::setPrintOverlay(const PrintOverlay& overlay) {
   }
   m_deviationPlaces = overlay.cloudPoints;
   m_deviationDistances = overlay.cloudDistances;
+  m_printUnit = overlay.unit; // mitcad#3449
   // Thickness Analysis' pieces and their walls (mitcad#2639), for the
   // hover's words (thicknessToolTip).
   if (overlay.thicknessValues.empty()) {
@@ -931,7 +933,11 @@ bool OcctViewer::deviationToolTip(const QPoint& at, const QPoint& global) {
   }
   const double d = m_deviationDistances[*found];
   const QString side = d > 0.0 ? tr("outside") : d < 0.0 ? tr("inside") : tr("on the faces");
-  const QString tip = tr("Distance %1 mm (%2)").arg(QString::number(std::abs(d), 'f', 3), side);
+  // In the design's length unit (mitcad#3449); a mm design's words as
+  // they were.
+  const QString distance =
+      readoutLength(std::abs(d), m_printUnit, QStringLiteral("%1 mm").arg(QString::number(std::abs(d), 'f', 3)));
+  const QString tip = tr("Distance %1 (%2)").arg(distance, side);
   // For UI tests: what the hover says.
   qDebug().noquote() << QStringLiteral("Deviation hover: %1").arg(tip);
   QToolTip::showText(global, tip, this);
@@ -954,7 +960,9 @@ bool OcctViewer::thicknessToolTip(const QPoint& at, const QPoint& global) {
   if (!wall) {
     return false;
   }
-  const QString tip = tr("Wall thickness %1 mm").arg(QString::number(*wall, 'f', 3));
+  const QString tip = tr("Wall thickness %1")
+                          .arg(readoutLength(*wall, m_printUnit,
+                                             QStringLiteral("%1 mm").arg(QString::number(*wall, 'f', 3))));
   // For UI tests: what the hover says.
   qDebug().noquote() << QStringLiteral("Thickness hover: %1").arg(tip);
   QToolTip::showText(global, tip, this);

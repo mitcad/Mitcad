@@ -471,6 +471,11 @@ The live catalogue has these tools:
 - `document_open`
 - The application's own tools `ui_state`, `ui_log`, `ui_screenshot`,
   `ui_select`, `ui_command` and `ui_camera`
+- `ui_pick` and `ui_bounds` (what lies under points of the view and the
+  box of what it shows, read-only, mitcad#3224;
+  [Scene-aware navigation](#scene-aware-navigation))
+- `ui_navigate` (six axes that move the view as a 3D mouse does,
+  mitcad#3226; [Navigating with six axes](#navigating-with-six-axes))
 - `ui_guide` (a guide step shown to the user, mitcad#2012;
   [Guided tutorials](#guided-tutorials))
 - `document_new` (a new design beside the open ones, mitcad#1266)
@@ -889,15 +894,18 @@ A new bridge can connect again to the same document. `--workspace`,
 | `document_save` | `document`. Optional `path`. Optional `overwrite` (default false). | `document`, `path`, `saved`, `status`, `state`. `status` is the text of the status bar, with the recorded version. Refer to the text below the table. |
 | `document_open` | `path`. Optional `discard` (default false). | `document` (the new handle), `path`, `name`, `state`, `busy`, `editable`, `opened`, `replaced` (the old handle). Refer to the text below the table. |
 | `document_new` | Optional `name`, `folder`. | `document` (the new design's handle), `path` (null for an untitled design), `name`, `state`, `busy`, `editable`, `created`, `previous` (the calling design's handle, still valid), `recorded` (true when a project recorded it), `note` when the current project's folder could not be used. Refer to the text below the table. |
-| `ui_state` | `{}` | `document`, `name`, `path`, `modified`, `read_only`, `read_only_reason`, `mode`, `busy`, `editable`, `active_component`, `undo`, `redo`, `undo_depth`, `selection`, `hint`, `hint_is_error`, `status_line`, `status_line_is_error`, `agents`, `sketch`, `command`, `comments` (`open`: the number of open comments), `app`, `dialog` (the open dialog's `title` and `recovery_at_start`, or null), `blocked_reason` (when not `editable`). Refer to the text below the table. |
+| `ui_state` | `{}` | `document`, `name`, `path`, `modified`, `read_only`, `read_only_reason`, `mode`, `busy`, `editable`, `active_component`, `undo`, `redo`, `undo_depth`, `selection`, `hint`, `hint_is_error`, `status_line`, `status_line_is_error`, `agents`, `sketch`, `command`, `comments` (`open`: the number of open comments), `app`, `dialog` (the open dialog's `title` and `recovery_at_start`, or null), `blocked_reason` (when not `editable`), `view_locked` (`rotation` or null). In a 2D sketch, `sketch.plane` (`origin`, `normal`, `x_axis`, `y_axis`) and `sketch.rotation_locked`. Refer to the text below the table and [Scene-aware navigation](#scene-aware-navigation). |
 | `ui_log` | `since` (a sequence number). `limit` (default 200, at most 2000). | `lines`, `next`, `dropped`. Refer to the text below the table. |
 | `ui_screenshot` | `window` (default false). `max_size` (default 1280, 64 to 4096). `max_bytes` (the encoded image's bytes, 4096 to 5 MiB; default 5 MiB inline, none for a file). `format` (`png` default, `jpeg`), `quality` (JPEG, default 90). `width` and `height`, or `aspect`. `path`, `overwrite`. | An MCP image block, after the text: `format`, `mime_type`, `of`, `width`, `height`, `full_width`, `full_height`, `bytes`, `downscaled_for_bytes`, `max_bytes`; of the window, `windows`. With `path`, also `path` and no image. Refer to the text below the table. |
 | `ui_select` | `document`. `items` (entities) or `comment` (a comment's id). `reveal` (`none`, `pan` default, `fit`). | `document`, `selected`, `selection`, `view` (`none`, `pan`, `zoom`), `camera`. With a command panel open, also `picked`, `into_command` and `command`. With `comment`, also `comment`. Refer to the text below the table. |
 | `ui_command` | `document`. `id` or `edit`. `inputs`. `finish` (`ok` default, `cancel`, `keep_open`). Or `search` alone (words, `""` for all) to list the commands. | `document`, `command`, `panel`, `committed`, `open`, `mode`, `sketch`, `undo`, `previews`, `log`, `hint`. For a `view.*` command, also `camera`. A listing: `document`, `mode`, `search`, `commands` (`id`, `name`, `kind`, `agents`, `why`, `available`), `count`, `total`, and `note` when there was nothing to finish. Refer to the text below the table. |
-| `ui_guide` | `action` (`start`, `end`, `state` default). `step` with `start` ([docs/tutorials.md](tutorials.md#guide-steps)). | `active`, `holding`, `sequence`, `step`, `last_event`, `target_shown` while active, `document`. Refer to [Guided tutorials](#guided-tutorials). |
+| `ui_guide` | `action` (`start`, `end`, `state` default). `step` with `start` ([docs/tutorials.md](tutorials.md#guide-steps)). | `active`, `holding`, `tool` (the interactive tool on, mitcad#3253), `sequence`, `step`, `last_event`, `target_shown` while active, `document`. Refer to [Guided tutorials](#guided-tutorials). |
 | `cloud_publish_suggest` | Optional `title`, `description`, `tags` (at most 8), `category` (one of the gallery's), `extra_categories` (at most 3). | `form` (`add_card`, `project_card`), `filled` (the fields filled), the values filled (`title`, `description`, `tags`, `category`), `extra_categories`, `published` (always false), `note`, `document`. Refer to [Publish suggestions](#publish-suggestions). |
 | `feedback_refine` | `summary`, `what`, `why`, `how` (required, not empty; 200 and 2000 characters). Optional `existing` (at most 5: `name`, `where`, `tried`, optional `enough` and `missing`) and `replaces_user_text`. | `form` (`send_feedback`), `filled`, `summary`, `description`, `existing` (their number), `user_text_kept`, `sent` (always false), `note`, `document`. Refer to [Refined wishes](#refined-wishes). |
-| `ui_camera` | `eye`, `target`, `up`, `height`, `fov`, `projection`. `box`, `frame` (`none` default, `shown`, `selection`) or `comment` (a comment's id), optional `aspect` with them. | `camera`, `framed` (`none`, `box`, `shown`, `selection`, `comment`), `changed`, `aspect` when given, `comment` with it. Refer to the text below the table. |
+| `ui_camera` | `eye`, `target`, `up`, `height`, `fov`, `projection`. `box`, `frame` (`none` default, `shown`, `selection`) or `comment` (a comment's id), optional `aspect` with them. Or `motion` (`move`, `end`) with only `eye`, `target`, `up`, `height`. | `camera`, `framed` (`none`, `box`, `shown`, `selection`, `comment`), `changed`, `revision`, `viewport` (`aspect`, `view_size`, `cursor`, `focused`), `aspect` when given, `comment` with it. A `move`: `motion`, `pose`, `applied_pose`, `coalesced`, `revision`, a compact `camera`; an `end`: also `streamed`, `submitted`, `drawn`, `frames`. Refer to the text below the table and [Scene-aware navigation](#scene-aware-navigation). |
+| `ui_pick` | Optional `at` (a list of `"cursor"`, `"center"` or `[x, y]` from -1 to 1; default `["cursor"]`, at most 64), `first` (default true), `selection` (default false). | `document`, `at` (the points used, null for a pointer outside the view), `picks` (per point null, a hit, or with `first: false` the hits near to far: `point`, `normal`, `uid`, `occurrence`, `bbox`, `distance`), `first`, `selection`. Refer to [Scene-aware navigation](#scene-aware-navigation). |
+| `ui_bounds` | Optional `of` (`shown` default, `selection`). | `document`, `of`, `bounds` (`min`, `max`, `size`, `center`, or null), `count`. Refer to [Scene-aware navigation](#scene-aware-navigation). |
+| `ui_navigate` | `axes`: six numbers from -1 to 1 (translation x, y, z and rotation x, y, z in the view's frame); all zero stops the motion. | `navigating`, `moving`, `rotation_locked`, `timeout_ms` (100), `revision`, a compact `camera` (`eye`, `target`, `up`, `height`, `projection`). The motion stops at zero axes or when no call comes for 100 ms. Refer to [Navigating with six axes](#navigating-with-six-axes). |
 
 **`document_save`** without `path` saves to the document's own path, as
 File > Save does. In a project with versions, it uses the version and
@@ -1159,7 +1167,9 @@ outcome of the preview and its warnings. `log` holds every line that the
 command logged. For a `view.*` command, `camera` is as the camera of
 `ui_camera`, with the animation of the view ended.
 
-**`ui_camera`** without arguments reads the camera. `eye`, `target` and
+**`ui_camera`** without arguments reads the camera: where the view is
+going, without ending an animation or making a pending fit (mitcad#3224).
+`eye`, `target` and
 `up` are each `[x, y, z]` in mm. `height` is the mm of the model shown
 at the target, from top to bottom. `fov` is the vertical field of view
 of the perspective, 1 to 170 degrees. `projection` is `orthographic`,
@@ -1390,8 +1400,11 @@ names it: a command id at its button, an input of the open panel by its
 key (as `ui_state`'s `command.inputs` lists them), a Browser row by its
 name, the view with the kinds of picks it takes, the toolbar's workspace
 selector, a workspace or a tab by its name, or the timeline (mitcad#2370),
-the plane to sketch on or a drawing tool's value box (mitcad#2440);
-never pixels. MitCad
+the plane to sketch on or a drawing tool's value box (mitcad#2440), or
+one exact entity of the design by its reference (`{"entity": {"sketch":
+"F1", "curve": "c3"}}`, a face, an edge, a vertex, a profile or a body,
+outlined where the view shows it and waited for with `{"pick": true}`,
+mitcad#3254); never pixels. MitCad
 outlines the target and shows the step's text beside it. Until the step
 is done, the commands it does not allow are refused (from the user's
 keys, buttons, menus and the command search, and from `ui_command`, whose
@@ -1399,6 +1412,12 @@ error then says so), and the window's other input is held back with a
 short note. View navigation stays free unless the step says
 `"navigation": false`. Escape with no command open and Leave Tutorial end
 it.
+
+The tool's description says what a step does; the step's fields and the
+forms of its `target` and `done` are in the `step` input's schema, each
+field with its own description and type (mitcad#3406). A new kind of
+target or of being done goes into that schema, not into the description,
+which keeps room within its 2,048 characters.
 
 ```json
 {"name": "ui_guide", "arguments": {"action": "start", "step": {"id": "extrude", "text": "Open Extrude.", "target": {"command": "solid.extrude"}, "done": {"started": "solid.extrude"}}}}
@@ -1413,7 +1432,9 @@ it.
   callout hidden, until the next `start`, an `end` or Leave Tutorial
   ([After a step with hold](tutorials.md#after-a-step-with-hold),
   mitcad#2368); `holding` says whether one is on.
-- The result is the guide's state: `active`, `holding`, `sequence` (one per step
+- The result is the guide's state: `active`, `holding`, `tool` (the
+  interactive tool on by its command id, `selection` when none is;
+  [Tool steps](tutorials.md#tool-steps), mitcad#3253), `sequence` (one per step
   started), `step` (as given, with its defaults), `last_event` and, while
   active, `target_shown` (whether its target is on the screen now),
   `target` (its rectangle in the design window's pixels, while shown) and
@@ -1429,9 +1450,20 @@ it.
   "at": [x, y]}`, `{"field": <key>, "value": <text>}`: a sketch made on
   the step's plane, a drawing tool's point placed where it snapped, a
   value typed into a drawing tool's value box, mitcad#2440; a step without
-  `done` is shown until it is ended), `{"event": "mismatch", "got": …}`
+  `done` is shown until it is ended; `{"pick": <kind>, "entity":
+  <reference>}`: a fresh pick of a step's exact entity, mitcad#3254;
+  `{"tool_entered": <id>}`, `{"tool_left": <id>, "outcome": <outcome>,
+  "in": <mode>}`: the interactive tool on, or off with how it ended and
+  the window's mode after it, mitcad#3253),
+  `{"event": "mismatch", "got": …}`
   (sketch input such a step held back: another plane, another place,
-  another value; [Sketch input steps](tutorials.md#sketch-input-steps)),
+  another value; [Sketch input steps](tutorials.md#sketch-input-steps);
+  another entity picked during an exact entity step, which stays;
+  a tool that ended otherwise than a `tool_left` step wants, [Tool
+  steps](tutorials.md#tool-steps)),
+  `{"event": "target_missing" | "target_found", "entity": …}` (the step's
+  exact entity gone from the design, and back; [Exact entity
+  steps](tutorials.md#exact-entity-steps)),
   `{"event":
   "step_left", "reason": …}` (`escape`, `leave`, `ended`, `replaced`,
   `closed`), `{"event": "refused", "command": <id>}`, `{"event": "held",
@@ -2270,6 +2302,11 @@ characters:
 | The folders of save, open, new and export | `document_save`, `document_open`, `document_new`, `model_export`, `ui_screenshot`, `model_render`, `document_list` |
 | Handles that become invalid, no imports or closing, what Disconnect leaves | `document_list` |
 
+A tool whose input has many forms keeps them in its input schema's
+field descriptions instead: `ui_guide`'s step targets and ways of being
+done are in its `step` schema, and its description stays at most 1,536
+characters (a unit test), so new forms fit (mitcad#3406).
+
 A unit test in `mitcad-mcp` fails when either server's instructions, as
 the client decodes them, are longer than 2,000 characters, when a tool
 description is longer than 2,048, when the kept rules are out of order,
@@ -2757,6 +2794,29 @@ computations can still use much time and memory.
   `--no-recovery`, `document_list` gives the reason, and queries work;
   after Later commands run again; File › Recover Designs' question is
   named without the start-up's hint.
+- [tools/ui-mcp-navigation-test.sh](../tools/ui-mcp-navigation-test.sh)
+  (Xvfb, the flow [tools/ui-mcp-navigation.py](../tools/ui-mcp-navigation.py),
+  the pointer moved with xdotool) covers scene-aware navigation
+  (mitcad#3224): a known point picked on a cube and its box, the pointer in
+  the view and outside it, a turned and moved occurrence, every hit along
+  a line and a selection-only pick past the body in front, `ui_bounds` of
+  what is shown, of the selection and with isolation, `ui_state` in a sketch
+  (its plane, the rotation lock reported and freed) and the reads in a sketch
+  and with a command panel open, 1000 moves in about a second that reach
+  the last pose without a backlog, one notification for `view.fit` with
+  `cause: "command"`, and the design and its undo history unchanged. The
+  coalescing of poses (at most one per frame, the last one winning) is the
+  `app.unit` test `latest_pose`, without a clock.
+- [tools/ui-mcp-navigate-test.sh](../tools/ui-mcp-navigate-test.sh)
+  (Xvfb, the flow [tools/ui-mcp-navigate.py](../tools/ui-mcp-navigate.py))
+  covers `ui_navigate` (mitcad#3226): a stream of calls turns the view,
+  which settles by itself once the calls stop (100 ms), with the camera
+  resource naming the connection; all axes zero stop it at once; a
+  `ui_camera` set ends it; in a sketch a turn holds still and a pan moves;
+  the design and its undo history unchanged; the log says why each motion
+  ended. The `app.unit` test `space_mouse_navigate` covers the controller:
+  the settings and the locks, the 3D mouse off, the stop at zero axes and
+  after the timeout, the device taking over and its reach kept.
 - The unit tests of the folder rules are in `app.unit`.
 - The unit tests of the classification are in `core.model`, and those of
   the live catalogue are in `core.mcp`.
@@ -2777,3 +2837,182 @@ Both profiles return up to three modeling hints with `model_command`
 about features that call added or edited. They share the review's rules
 and guide links. Set `"hints": false` beside `command` to omit them and
 avoid the review query, independently of the timeline response mode.
+
+## Scene-aware navigation
+
+The live server lets another process drive the 3D view of the open
+design smoothly and with knowledge of what it shows (mitcad#3224, GitHub
+mitcad/Mitcad#934): a trackball's or another controller's bridge
+process, a script or an agent that orbits about the geometry under the
+pointer or the selection while the user keeps the mouse for picking and
+sketching. Nothing here changes the design, the undo history, the
+selection or the hover; every call works in a sketch and with a command
+panel open, as `ui_state` does.
+
+### Coordinates
+
+Points of the view are given in its **normalized coordinates**: the
+middle of the view is `[0, 0]`, its lower left corner `[-1, -1]` and its
+upper right corner `[1, 1]`, whatever its size and aspect. Model points,
+normals and boxes are in the design's coordinates (the root's, with each
+occurrence placed), lengths in mm.
+
+`ui_camera`'s replies carry `viewport`:
+
+- `aspect`: the view's width over its height; `view_size`: its pixels.
+- `cursor`: the pointer in normalized coordinates, never clamped; null
+  while it is outside the view or over another window.
+- `focused`: whether this design's window is the active one.
+
+### Picks and bounds
+
+`ui_pick` casts the line of sight through each point of `at` against the
+shown bodies as placed: the bodies `frame: "shown"` frames (only the
+isolated ones while the design isolates some), not previews, ghosts,
+datums, sketches or the grid. The cast is exact on the bodies' faces and
+does not go through the view's picking, so the picking rules of a sketch
+or a command, the selection and the hover play no part and stay as they
+are. In a perspective view only what lies in front of the eye is hit.
+`"cursor"` is the pointer (its entries in `at` and `picks` are null while
+it is outside the view), `"center"` the middle.
+
+Each hit: `point`; `normal`, the face's, out of the material; `uid`, the
+body; `occurrence`, the path of its occurrence (empty in the root);
+`bbox`, the body's box as placed (`min`, `max`, `size`, `center`);
+`distance`, from the eye along the view direction. With `first` (the
+default) each point gives its nearest hit or null; with `first: false`
+every face the line crosses, near to far, or null. `selection: true` takes
+only the selected bodies (a body selected, or one of its faces, edges or
+vertices): the other bodies neither hit nor hide them, so the selection is
+found behind what is in front of it; with nothing selected every point
+misses.
+
+`ui_bounds` gives the box of the shown bodies as placed (`of: "shown"`,
+the default; as `ui_pick` takes them) or of the selected entities (`of:
+"selection"`, read while the model is idle): `bounds` with `min`, `max`,
+`size` and `center`, or null when there is nothing, and `count`, the
+bodies or entities it took. The box is the faces' own (a plane face's
+corners exactly), without tolerances.
+
+### The sketch plane and the rotation lock
+
+In a 2D sketch `ui_state`'s `sketch` has `plane`: its `origin`, `normal`,
+`x_axis` and `y_axis` in the design's coordinates, where the view shows
+its component, and `rotation_locked`. `view_locked` is `"rotation"` while
+Lock Rotation is in force (in a sketch until Lock Rotation frees it for
+that sketch, elsewhere while Preferences' Lock rotation is on), else null.
+It is reported only: `ui_camera` does not keep to it, so a controller that
+should only pan and zoom in a sketch reads it and sends poses that do not
+turn the view.
+
+### Streaming poses
+
+A single `ui_camera` set (without `motion`) works as before: it applies
+at once and settles the view. For continuous navigation a client streams
+poses instead:
+
+- `{"motion": "move", "eye": …, "target": …, "up": …, "height": …}`
+  (any of the four; the others come from the pose before) queues the pose
+  for the view's next drawn frame. A frame applies only the latest pose
+  queued since the frame before, at once and without an animation: poses
+  sent faster than the view draws never build a backlog. The first move
+  stops a camera animation and View › Turntable; while the stream runs the
+  view moves as during a 3D mouse motion, so Perspective with
+  Orthographic Faces stays perspective (outside a 2D sketch).
+- The reply comes at once and is compact: `pose`, this pose's number in
+  the stream (1, 2, …); `applied_pose`, the number of the last pose a
+  frame applied; `coalesced`, how many poses were replaced before a frame
+  took them; `revision`, the camera resource's revision as of the last
+  drawn frame; `camera` (`eye`, `target`, `up`, `height`, `projection`)
+  as the view now shows it, which is the pose of `applied_pose`, not yet
+  this one. A move acknowledges that the pose is queued, not that it is
+  drawn: a pose replaced before a frame (coalesced) is never drawn, and
+  `applied_pose` in a later reply, or the camera resource, tells which one
+  was.
+- `{"motion": "end"}`, optionally with a final pose, applies the pose
+  still queued (or the final one) at once, ends the stream and settles the
+  view: Perspective with Orthographic Faces takes the projection its
+  direction gives again and the layout grid is laid for the view. Its
+  reply has the full `camera`, `viewport`, the stream's `submitted`,
+  `drawn`, `coalesced` and `frames`, and `streamed` (false when no stream
+  ran; a final pose is then applied as a single set). The application logs
+  `MCP camera motion ended (ended by its client): 1000 pose(s), 58 drawn in
+  60 frame(s), 942 replaced before a frame` (debug).
+- The stream also ends, keeping what it applied, when its connection
+  closes, when the connection calls `ui_camera` in another design, when
+  another design becomes the active one, and before a single set. A move
+  of another connection takes the stream over: the latest pose wins.
+
+With `motion`, `fov`, `projection`, `box`, `frame`, `comment` and
+`aspect` are refused: give them in a call without `motion`.
+
+### The camera resource
+
+`mitcad://camera` (subscribable) is the view's camera of the design the
+connection uses, as its last drawn frame showed it: `camera` as
+`ui_camera`'s, `revision` (one more for each drawn frame whose camera
+differs from the frame before), `cause` (what moved it: `mouse` for the
+user's navigation with the mouse, trackpad, keys, orientation cube or a 3D
+mouse; `command` for a view command, a fit or an animation; `projection`
+for a projection change; `resize` for the view's new size; `mcp` for a
+`ui_camera` call), `own` (true when this connection's call moved it),
+`client` (with `mcp`, the name of the connection that did), `motion`
+(whether a stream runs) and `document`. A subscribed client gets
+`notifications/resources/updated` at most once per drawn frame, and only
+when the camera changed: a stream of a thousand moves notifies once per
+frame that applied one, and a `view.fit` (which `ui_command` settles)
+notifies once with `cause: "command"`. The resource follows the design
+the connection uses; when it uses another one, the resource is that
+design's camera.
+
+### Navigating with six axes
+
+`ui_navigate` (mitcad#3226) moves the view as a 3D mouse's cap would, for
+a controller that produces deflections rather than poses (a trackball, a
+gamepad, a script). Its `axes` are six numbers from -1 to 1, a full
+deflection being 1: translation x, y, z and rotation x, y, z, in the view's
+frame (x to the right, y up, z toward the user). They go to the 3D mouse's
+own navigation as a device's axes do, with the 3D mouse settings of
+Preferences:
+
+- the speed, the Navigation mode (in Object mode the model follows the
+  axes: translation x moves it right, y up, z brings it closer; rotation x
+  tilts its top toward the user, y turns it counter-clockwise seen from
+  above, z rolls it counter-clockwise as the user sees it; Camera and Fly
+  turn them round), Lock horizon, the axes switched off or reversed, the
+  cross-talk filter or Dominant axis only, and the dead zone;
+- Lock rotation, and the rotation of a 2D sketch, locked until Lock
+  Rotation frees it for that sketch, as `ui_state`'s `view_locked` reports
+  it: a locked turn does not move the view (`moving: false`), the pan and
+  the zoom still do. On a drawing's sheet only the pan and the zoom move it.
+
+The axes are compared on their full scale; the device's learned reach is
+its own. Preferences' switch that turns the 3D mouse off is the device's:
+`ui_navigate` moves the view while it is off.
+
+The view moves smoothly, a step per drawn frame for the time since the
+frame before, while calls come; each call replaces the axes. The motion
+stops when all axes are zero (at once: the reply's camera is where the
+view stays) or when no call comes for 100 ms (`timeout_ms`), as the cap let
+go, so a client sends its axes again well within that, for example 30 to
+60 calls a second, and a client that stops or disconnects leaves the view
+still within 100 ms. A `ui_camera` call that sets the camera (anything but
+a read) ends the motion first; so does another design becoming the active
+one, and the device's cap moved takes over (its cap at rest does not stop
+the motion). The motion ends as a 3D mouse's motion ends: Perspective with
+Orthographic Faces takes the projection its direction gives again.
+
+The reply comes at once: `navigating` (the motion runs and goes on until it
+stops as above), `moving` (whether the settings let the axes move the view:
+false when every axis given is locked, switched off or in the dead zone),
+`rotation_locked`, `timeout_ms`, `revision` (the camera resource's as of the
+last drawn frame) and the compact `camera` as the view now shows it.
+
+Each drawn frame of the motion moves the camera once, so the camera
+resource notifies at most once per frame, with `cause: "mcp"` and `own:
+true` for the connection whose calls move it. The application logs (debug)
+`Navigation input ended: no input for 100 ms` (`all axes zero`, `the camera
+was set`, `another design became active`), then the 3D mouse's own `3D
+mouse axes: …` and `3D mouse motion: …` lines. Nothing but the view
+changes: the design, the undo history, the selection and the hover stay as
+they are.

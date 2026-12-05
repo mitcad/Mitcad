@@ -23,6 +23,7 @@
 #include "GlyphRows.hpp"
 #include "PointMarkers.hpp"
 #include "SketchController.hpp"
+#include "SketchLengthText.hpp"
 #include "SketchPreferences.hpp"
 #include "SketchTool.hpp"
 #include "SymbolFilter.hpp"
@@ -229,7 +230,12 @@ struct Resolver {
 bool plainNumber(const QString& expression) {
   static const QRegularExpression number(
       QStringLiteral(R"(^\s*[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?\s*(mm|cm|m|um|in|ft|deg|rad|°)?\s*$)"));
-  return expression.isEmpty() || number.match(expression).hasMatch();
+  // A fractional inch literal is one number too (mitcad#3252): `1 5/8"`,
+  // `1 5/8`, `5/8"`, `10' 2 1/2"`, `10'-2 1/2"`; a fraction without the
+  // inch mark is a division.
+  static const QRegularExpression fractional(QStringLiteral(
+      R"re(^\s*[-+]?(\d+\s*'-?\s*)?(\d+\s+\d+/\d+|\d+/\d+\s*(?="|'')|\d+(\.\d*)?)\s*("|''|in)?\s*$)re"));
+  return expression.isEmpty() || number.match(expression).hasMatch() || fractional.match(expression).hasMatch();
 }
 
 // The two points a linear dimension measures between, and its direction.
@@ -971,6 +977,7 @@ SketchOverlay::SketchOverlay(SketchController& controller, OcctViewer& view)
 
 void SketchOverlay::show() {
   m_showViewportSize = showViewportSize(); // mitcad#3234: as saved now
+  ++m_showings;
   m_layer->setShown(true);
 }
 
@@ -978,6 +985,7 @@ void SketchOverlay::hide() {
   if (!m_layer->isShown()) {
     return;
   }
+  ++m_showings;
   m_layer->setShown(false);
   m_loggedAxes.clear(); // the next sketch edit logs its axes again
   m_loggedHighlights.clear(); // and its highlights
@@ -988,6 +996,8 @@ void SketchOverlay::hide() {
   m_behind.clear();
   m_badgeRoom = 0;
   m_view.setBadgeWidth(0); // no badge: the status pill may use the corner
+  m_badgeArea = QRect();
+  m_view.setBadgeArea(QRect()); // nor does a moved cube keep off it (mitcad#3347)
 }
 
 bool SketchOverlay::isVisible() const { return m_layer->isShown(); }
@@ -1048,14 +1058,61 @@ void SketchOverlay::logThrough(int dimensions, int glyphs) {
   }
 }
 
+bool SketchOverlay::glyphRevealed(const Glyph& g) const {
+  // A fixed entity's Fix symbol by the entity, any other by its constraint.
+  return m_c.annotationRevealed(g.constraint.isEmpty() ? g.entity : g.constraint);
+}
+
+bool SketchOverlay::glyphShown(const Glyph& g) const {
+  return m_c.showConstraints() || glyphRevealed(g);
+}
+
+bool SketchOverlay::dimensionShown(const QString& id) const {
+  return m_c.showDimensions() || m_c.annotationRevealed(id);
+}
+
+void SketchOverlay::logRevealDrawn(int dimensions, int glyphs, const QStringList& highlighted) {
+  QString line;
+  if (!m_c.revealedEntity().isEmpty()) {
+    // In the ids' order ("k2" before "k10"), "fix" for a Fix symbol.
+    QStringList ids = highlighted;
+    std::sort(ids.begin(), ids.end(), [](const QString& a, const QString& b) {
+      return a.size() != b.size() ? a.size() < b.size() : a < b;
+    });
+    // Named by its curve or point: two that show the same are two lines.
+    line = QStringLiteral("for %1: %2 dimension(s), %3 constraint symbol(s); highlighted %4")
+               .arg(m_c.revealedEntity())
+               .arg(dimensions)
+               .arg(glyphs)
+               .arg(ids.isEmpty() ? QStringLiteral("none") : ids.join(QLatin1Char(' ')));
+  } else if (m_loggedRevealDrawn.isEmpty()) {
+    return; // nothing revealed, and nothing logged since the last reveal
+  } else {
+    line = QStringLiteral("none");
+  }
+  if (line != m_loggedRevealDrawn) {
+    m_loggedRevealDrawn = line == QStringLiteral("none") ? QString() : line;
+    // "Sketch hover reveal drawn for c5: ...", "Sketch hover reveal drawn: none".
+    qDebug().noquote() << QStringLiteral("Sketch hover reveal drawn%1%2")
+                              .arg(line == QStringLiteral("none") ? QStringLiteral(": ") : QStringLiteral(" "), line);
+  }
+}
+
 void SketchOverlay::logDimensionHalos() {
+  if (!m_c.isActive() || !m_c.showDimensions()) {
+    return;
+  }
+  logDimensionHaloCount(dimensions().size());
+}
+
+void SketchOverlay::logDimensionHaloCount(std::size_t count) {
   if (!m_c.isActive() || !m_c.showDimensions()) {
     return;
   }
   // How many dimensions have a halo, and its tone.
   const QColor halo = m_c.viewer().sketchHaloColor();
   const QString line = QStringLiteral("%1 %2")
-                           .arg(dimensions().size())
+                           .arg(count)
                            .arg(halo.lightnessF() < 0.5 ? QStringLiteral("dark") : QStringLiteral("light"));
   if (line != m_loggedDimensionHalos) {
     m_loggedDimensionHalos = line;
@@ -1111,26 +1168,36 @@ Projection SketchOverlay::projection() const {
 
 namespace {
 
-// As SketchController::formatLength and formatAngle write them.
-QString lengthText(double mm, double lengthScale) {
-  return QString::number(mm / (lengthScale > 0.0 ? lengthScale : 1.0), 'f', 2);
+// As SketchController::formatLength and formatAngle write them: the unit's
+// decimal places (mitcad#3401), or with a fractional display of lengths
+// (mitcad#3252) as `2 1/2"`; angles in degrees with four places.
+QString shownLength(double mm, double lengthScale, int decimals, LengthDisplay display) {
+  const QString fractional = fractionalLengthText(mm, display);
+  if (!fractional.isEmpty()) {
+    return fractional;
+  }
+  return lengthText(mm, lengthScale, decimals);
 }
-QString angleText(double radians) { return QString::number(radians * 180.0 / kPi, 'f', 1) + QStringLiteral("°"); }
+QString angleText(double radians) { return angleNumberText(radians) + QStringLiteral("°"); }
 
 } // namespace
 
 QString SketchOverlay::dimensionText(const DimensionData& d) const {
-  return dimensionText(d, m_c.lengthScale(), static_cast<int>(m_c.dimensionTextMode()));
+  return dimensionText(d, m_c.lengthScale(), static_cast<int>(m_c.dimensionTextMode()), m_c.lengthDecimals(),
+                       m_c.lengthDisplay());
 }
 
 QString SketchOverlay::dimensionTooltip(const DimensionData& d) const {
-  return dimensionTooltip(d, m_c.lengthScale(), m_c.lengthUnit());
+  return dimensionTooltip(d, m_c.lengthScale(), m_c.lengthUnit(), m_c.lengthDecimals(), m_c.lengthDisplay());
 }
 
-QString SketchOverlay::dimensionText(const DimensionData& d, double lengthScale, int textMode) {
+QString SketchOverlay::dimensionText(const DimensionData& d, double lengthScale, int textMode, int decimals,
+                                     LengthDisplay display) {
   // An arc's sweep is an angle too (mitcad#3389).
   const bool angle = d.type == QStringLiteral("angle") || d.type == QStringLiteral("arc_angle");
-  QString value = angle ? angleText(d.measured) : lengthText(d.measured, lengthScale);
+  // Rounded after the unit's conversion; a value that rounds to zero is
+  // "0.0000", never "-0.0000", and a signed one "+0.0000" (mitcad#3401).
+  QString value = angle ? angleText(d.measured) : shownLength(d.measured, lengthScale, decimals, display);
   if (d.type == QStringLiteral("radius")) {
     value = QStringLiteral("R") + value;
   } else if (d.type == QStringLiteral("diameter") || d.type == QStringLiteral("linear_diameter")) {
@@ -1160,10 +1227,15 @@ QString SketchOverlay::dimensionText(const DimensionData& d, double lengthScale,
   return d.driven ? QStringLiteral("(%1)").arg(value) : value;
 }
 
-QString SketchOverlay::dimensionTooltip(const DimensionData& d, double lengthScale, const QString& lengthUnit) {
+QString SketchOverlay::dimensionTooltip(const DimensionData& d, double lengthScale, const QString& lengthUnit,
+                                        int decimals, LengthDisplay display) {
   const bool angle = d.type == QStringLiteral("angle") || d.type == QStringLiteral("arc_angle");
+  // A fractional value has its inch mark (mitcad#3252), a decimal the unit.
+  const QString fractional = angle ? QString() : fractionalLengthText(d.measured, display);
   const QString value =
-      angle ? angleText(d.measured) : QStringLiteral("%1 %2").arg(lengthText(d.measured, lengthScale), lengthUnit);
+      angle                  ? angleText(d.measured)
+      : !fractional.isEmpty() ? fractional
+                              : QStringLiteral("%1 %2").arg(lengthText(d.measured, lengthScale, decimals), lengthUnit);
   QString text = d.parameter.isEmpty() ? QString() : d.parameter + QStringLiteral(" = ");
   if (d.driven) {
     // A reference's comment already says it (mitcad#231).
@@ -1357,9 +1429,14 @@ std::vector<SketchOverlay::Glyph> SketchOverlay::glyphEntries() const {
     if (t == QStringLiteral("coincident") || t == QStringLiteral("midpoint")) {
       add(k.id, QStringList{k.json.value(QStringLiteral("point")).toString()}, t, off);
     } else if (t == QStringLiteral("symmetric")) {
-      add(k.id,
-          QStringList{k.json.value(QStringLiteral("a")).toString(), k.json.value(QStringLiteral("b")).toString()},
-          t, off);
+      QStringList at{k.json.value(QStringLiteral("a")).toString(), k.json.value(QStringLiteral("b")).toString()};
+      // About a center point (mitcad#3394): its symbol at the center too,
+      // so that the center shows; a line to mirror about shows none.
+      const QString about = k.json.value(QStringLiteral("axis")).toString();
+      if (model.point(about) != nullptr || model.isMidpoint(about)) {
+        at << about;
+      }
+      add(k.id, at, t, off);
     } else if ((t == QStringLiteral("tangent") || t == QStringLiteral("smooth")) &&
                !k.json.value(QStringLiteral("at")).toString().isEmpty()) {
       // Beside the point it applies at (mitcad#783): a curve tangent at
@@ -1409,6 +1486,10 @@ std::map<QString, int> SketchOverlay::shownSymbols() const {
 }
 
 std::vector<SketchOverlay::Glyph> SketchOverlay::glyphs() const {
+  return glyphs(m_c.showDimensions() ? dimensions() : std::vector<DimensionLayout>{});
+}
+
+std::vector<SketchOverlay::Glyph> SketchOverlay::glyphs(const std::vector<DimensionLayout>& shownDimensions) const {
   const SketchModel& model = m_c.model();
   std::vector<Glyph> all = glyphEntries();
   // The Sketch Palette's symbol filter (mitcad#3239): the types it leaves
@@ -1419,11 +1500,13 @@ std::vector<SketchOverlay::Glyph> SketchOverlay::glyphs() const {
             all.end());
 
   std::vector<QRectF> dimensionRects;
-  if (m_c.showDimensions()) {
-    for (const DimensionLayout& d : dimensions()) {
-      // The dimension hit box grows by two pixels and a symbol's by one.
-      dimensionRects.push_back(d.textRect.adjusted(-3.5, -3.5, 3.5, 3.5));
-    }
+  // Not those the hover reveals (mitcad#3205): the symbols drawn stay
+  // where they were while the hover shows a hidden dimension
+  // (`shownDimensions` holds none while Show dimensions is off).
+  dimensionRects.reserve(shownDimensions.size());
+  for (const DimensionLayout& d : shownDimensions) {
+    // The dimension hit box grows by two pixels and a symbol's by one.
+    dimensionRects.push_back(d.textRect.adjusted(-3.5, -3.5, 3.5, 3.5));
   }
   // Every curve as the rows keep clear of it (mitcad#1594), its own
   // included; an axis's line runs across the view and is left out.
@@ -1561,18 +1644,20 @@ SketchOverlay::Hit SketchOverlay::hitTest(const QPointF& position) const {
   if (!m_c.isActive()) {
     return hit;
   }
-  if (m_c.showDimensions()) {
+  // A hidden kind's ones too while the hover reveals them (mitcad#3205).
+  const bool revealing = !m_c.revealedEntity().isEmpty();
+  if (m_c.showDimensions() || revealing) {
     for (const DimensionLayout& d : dimensions()) {
-      if (d.textRect.adjusted(-2, -2, 2, 2).contains(position)) {
+      if (dimensionShown(d.id) && d.textRect.adjusted(-2, -2, 2, 2).contains(position)) {
         hit.kind = Hit::Kind::Dimension;
         hit.id = d.id;
         return hit;
       }
     }
   }
-  if (m_c.showConstraints()) {
+  if (m_c.showConstraints() || revealing) {
     for (const Glyph& g : glyphs()) {
-      if (g.rect.adjusted(-1, -1, 1, 1).contains(position)) {
+      if (glyphShown(g) && g.rect.adjusted(-1, -1, 1, 1).contains(position)) {
         hit.kind = g.constraint.isEmpty() ? Hit::Kind::Fixed : Hit::Kind::Constraint;
         hit.id = g.constraint.isEmpty() ? g.entity : g.constraint;
         return hit;
@@ -1590,9 +1675,11 @@ std::vector<SketchOverlay::Hit> SketchOverlay::hitsIn(const QRectF& area, bool c
   const auto held = [&area, crossing](const QRectF& rect) {
     return crossing ? area.intersects(rect) : area.contains(rect);
   };
-  if (m_c.showDimensions()) {
+  // A hidden kind's ones too while the hover reveals them (mitcad#3205).
+  const bool revealing = !m_c.revealedEntity().isEmpty();
+  if (m_c.showDimensions() || revealing) {
     for (const DimensionLayout& d : dimensions()) {
-      if (held(d.textRect)) {
+      if (dimensionShown(d.id) && held(d.textRect)) {
         Hit hit;
         hit.kind = Hit::Kind::Dimension;
         hit.id = d.id;
@@ -1600,9 +1687,9 @@ std::vector<SketchOverlay::Hit> SketchOverlay::hitsIn(const QRectF& area, bool c
       }
     }
   }
-  if (m_c.showConstraints()) {
+  if (m_c.showConstraints() || revealing) {
     for (const Glyph& g : glyphs()) {
-      if (held(g.rect)) {
+      if (glyphShown(g) && held(g.rect)) {
         Hit hit;
         hit.kind = g.constraint.isEmpty() ? Hit::Kind::Fixed : Hit::Kind::Constraint;
         hit.id = g.constraint.isEmpty() ? g.entity : g.constraint;
@@ -2436,7 +2523,33 @@ void SketchOverlay::paint(QPainter& painter) {
   // hovered or conflicting one as before.
   int dimmedDimensions = 0;
   int dimmedGlyphs = 0;
-  const std::vector<Glyph> constraintGlyphs = m_c.showConstraints() ? glyphs() : std::vector<Glyph>{};
+  // The constraints and dimensions of the curve or point the pointer rests
+  // on (mitcad#3205): highlighted in the hover's colour, and drawn also
+  // where Show constraints or Show dimensions hides their kind; the others
+  // as those settings say. Laid out as when all are shown, so that a
+  // revealed symbol is where it always is.
+  const bool revealing = !m_c.revealedEntity().isEmpty();
+  // The dimensions laid out once for this paint (mitcad#2997): their
+  // drawing, the rows of symbols that keep clear of them (all of them while
+  // Show dimensions is on, none while it is off, as glyphs() takes them)
+  // and the halos' line take the same layout, not one each at every
+  // pointer move of a tool's preview.
+  std::vector<DimensionLayout> layouts =
+      m_c.showDimensions() || revealing ? dimensions() : std::vector<DimensionLayout>{};
+  const std::vector<DimensionLayout> noDimensions;
+  std::vector<Glyph> constraintGlyphs = m_c.showConstraints() || revealing
+                                            ? glyphs(m_c.showDimensions() ? layouts : noDimensions)
+                                            : std::vector<Glyph>{};
+  constraintGlyphs.erase(std::remove_if(constraintGlyphs.begin(), constraintGlyphs.end(),
+                                        [this](const Glyph& g) { return !glyphShown(g); }),
+                         constraintGlyphs.end());
+  QStringList revealedDrawn;
+  const auto noteRevealed = [&revealedDrawn](const QString& id) {
+    if (!revealedDrawn.contains(id)) {
+      revealedDrawn << id;
+    }
+  };
+  int dimensionsDrawn = 0;
   // A distant row keeps a dotted leader to its point or curve. Paint it
   // below the dimension labels and symbols so their text and ink stay clear.
   painter.setPen(QPen(kGuideColor, 1.0, Qt::DotLine));
@@ -2445,14 +2558,17 @@ void SketchOverlay::paint(QPainter& painter) {
       painter.drawLine(*g.leader);
     }
   }
-  if (m_c.showDimensions()) {
+  if (m_c.showDimensions() || revealing) {
     const bool dark = m_c.viewer().backgroundDark();
-    const std::vector<DimensionLayout> layouts = dimensions();
+    layouts.erase(std::remove_if(layouts.begin(), layouts.end(),
+                                 [this](const DimensionLayout& layout) { return !dimensionShown(layout.id); }),
+                  layouts.end());
+    dimensionsDrawn = static_cast<int>(layouts.size());
     std::vector<bool> dimmed;
     dimmed.reserve(layouts.size());
     for (const DimensionLayout& layout : layouts) {
       const bool marked = isSelected(QStringLiteral("dimension"), layout.id) || hover == layout.id ||
-                          conflicts.contains(layout.id);
+                          conflicts.contains(layout.id) || m_c.annotationRevealed(layout.id);
       dimmed.push_back(!marked && behindBodies(QStringLiteral("dimension ") + layout.id, layout.textRect.center()));
       dimmedDimensions += dimmed.back() ? 1 : 0;
     }
@@ -2465,7 +2581,7 @@ void SketchOverlay::paint(QPainter& painter) {
     }
     painter.setOpacity(1.0);
     if (!navigating) {
-      logDimensionHalos();
+      logDimensionHaloCount(layouts.size());
     }
     for (std::size_t i = 0; i < layouts.size(); ++i) {
       const DimensionLayout& layout = layouts[i];
@@ -2474,7 +2590,11 @@ void SketchOverlay::paint(QPainter& painter) {
       const bool driven = d != nullptr && d->driven;
       const bool inactive = d != nullptr && !d->active;
       const bool conflicted = conflicts.contains(layout.id);
-      const bool hovered = hover == layout.id || (conflicted && conflictHovered);
+      const bool revealed = m_c.annotationRevealed(layout.id);
+      if (revealed) {
+        noteRevealed(layout.id);
+      }
+      const bool hovered = hover == layout.id || (conflicted && conflictHovered) || revealed;
       const bool marked = selected || hovered || conflicted;
       painter.setOpacity(dimmed[i] ? kThroughOpacity : 1.0);
       const QColor color = selected ? selectedColor()
@@ -2492,13 +2612,17 @@ void SketchOverlay::paint(QPainter& painter) {
     painter.setOpacity(1.0);
   }
   logInactive();
-  if (m_c.showConstraints()) {
+  if (!constraintGlyphs.empty()) {
     for (const Glyph& g : constraintGlyphs) {
       const bool selected = g.constraint.isEmpty() ? isSelected(QStringLiteral("fix"), g.entity)
                                                    : isSelected(QStringLiteral("constraint"), g.constraint);
       const bool conflicted = !g.constraint.isEmpty() && conflicts.contains(g.constraint);
+      const bool revealed = glyphRevealed(g);
+      if (revealed) {
+        noteRevealed(g.constraint.isEmpty() ? QStringLiteral("fix") : g.constraint);
+      }
       const bool hovered = (g.constraint.isEmpty() ? hover == g.entity : hover == g.constraint) ||
-                           (conflicted && conflictHovered);
+                           (conflicted && conflictHovered) || revealed;
       const bool dimmed =
           !selected && !hovered && !conflicted &&
           behindBodies(QStringLiteral("glyph %1 %2 %3").arg(g.constraint, g.entity, g.type), g.rect.center());
@@ -2511,6 +2635,7 @@ void SketchOverlay::paint(QPainter& painter) {
   // Found again once the camera rests (m_sightTimer), which paints again.
   if (!navigating) {
     logThrough(dimmedDimensions, dimmedGlyphs);
+    logRevealDrawn(dimensionsDrawn, static_cast<int>(constraintGlyphs.size()), revealedDrawn);
   }
   // Equal spacings' chains (mitcad#221), numbered in the order the model
   // keeps: a selected or hovered one's, and the one an Equal Spacing panel
@@ -2524,7 +2649,8 @@ void SketchOverlay::paint(QPainter& painter) {
     }
     const bool mine = !previewSet.isEmpty() && QSet<QString>(k.refs.begin(), k.refs.end()) == previewSet;
     previewShown = previewShown || mine;
-    const bool marked = m_c.showConstraints() && (isSelected(QStringLiteral("constraint"), k.id) || hover == k.id);
+    const bool marked = (m_c.showConstraints() || m_c.annotationRevealed(k.id)) &&
+                        (isSelected(QStringLiteral("constraint"), k.id) || hover == k.id);
     if (mine || marked) {
       paintChain(painter, k.refs, mine ? kPreviewColor : selectedColor());
     }
@@ -2590,6 +2716,19 @@ void SketchOverlay::paint(QPainter& painter) {
         },
         Qt::QueuedConnection);
   }
+  // The block a moved orientation cube keeps off (mitcad#3347), the same way.
+  const QRect badgeArea = layout.badge.united(layout.place).united(layout.sizePlace).toAlignedRect();
+  if (badgeArea != m_badgeArea) {
+    m_badgeArea = badgeArea;
+    QMetaObject::invokeMethod(
+        this,
+        [this] {
+          if (isVisible()) {
+            m_view.setBadgeArea(m_badgeArea);
+          }
+        },
+        Qt::QueuedConnection);
+  }
   painter.setPen(QPen(layout.color.lighter(160), 1.0));
   painter.setBrush(labelBox(220));
   painter.drawRoundedRect(layout.badge, 4, 4);
@@ -2639,11 +2778,15 @@ SketchOverlay::BadgeLayout SketchOverlay::badgeLayout() const {
   const QString pointer = m_c.pointerText();
   out.pointer = pointer;
   // The pointer's place in the sketch's coordinates (mitcad#254), above the
-  // badge, at least as wide as a place of three digits so that it does not
-  // jump as the pointer moves.
+  // badge, at least as wide as a place of three digits with the unit's
+  // decimal places (mitcad#3401) so that it does not jump as the pointer
+  // moves.
+  const int places = m_c.lengthDecimals();
+  const QString digits =
+      QStringLiteral("-000") + (places > 0 ? QStringLiteral(".") + QString(places, QLatin1Char('0')) : QString());
   const qreal pointerWidth =
       std::max(metrics.horizontalAdvance(pointer),
-               metrics.horizontalAdvance(QStringLiteral("x -000.00, y -000.00 ") + m_c.lengthUnit())) +
+               metrics.horizontalAdvance(QStringLiteral("x %1, y %1 ").arg(digits) + m_c.lengthUnit())) +
       14.0;
   const qreal badgeWidth = metrics.horizontalAdvance(status) + 14.0;
   const qreal rowHeight = metrics.height() + 6.0;
@@ -2656,7 +2799,10 @@ SketchOverlay::BadgeLayout SketchOverlay::badgeLayout() const {
     const QSizeF extent = m_view.visibleSize();
     if (std::isfinite(extent.width()) && std::isfinite(extent.height()) && extent.width() > 0.0 &&
         extent.height() > 0.0) {
-      size = viewportSizeText(m_c.formatLength(extent.width()), m_c.formatLength(extent.height()));
+      // The view's size, not a length of the sketch: two places whatever
+      // Sketch length decimal places says (mitcad#3401).
+      size = viewportSizeText(lengthText(extent.width(), m_c.lengthScale(), 2),
+                              lengthText(extent.height(), m_c.lengthScale(), 2));
       sizeWidth = std::max(metrics.horizontalAdvance(size),
                            metrics.horizontalAdvance(
                                viewportSizeText(QStringLiteral("0000.00"), QStringLiteral("0000.00")))) +
@@ -2753,6 +2899,8 @@ void SketchOverlay::placeBadge() {
   const BadgeLayout layout = badgeLayout();
   m_badgeRoom = layout.room;
   m_view.setBadgeWidth(layout.room);
+  m_badgeArea = layout.badge.united(layout.place).united(layout.sizePlace).toAlignedRect();
+  m_view.setBadgeArea(m_badgeArea); // a moved cube keeps off it (mitcad#3347)
   logBadge(layout.status, layout.badge.toAlignedRect(), layout.place.toAlignedRect());
   logViewportSize(layout);
 }

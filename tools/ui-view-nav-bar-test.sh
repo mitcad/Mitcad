@@ -16,7 +16,8 @@
 #      (through the command search) turns the bar's button on again.
 #      Layout Grid likewise.
 #   3. Visual Style: the bar's drop-down lists the styles, Wireframe chosen
-#      there is the View menu's style; Wireframe with Visible Edges Only
+#      there is the View menu's style; Translucent (mitcad#3256) likewise;
+#      Wireframe with Visible Edges Only
 #      (mitcad#2155) likewise, and still the style after a restart; the View
 #      menu's Shaded with Visible Edges Only is the bar's check again.
 #   4. Fit in the bar fits the view.
@@ -111,11 +112,18 @@ round() {
   echo "--- Visual Style"
   ui_mark
   ui_step "Visual Style (bar)"             ui_click_logged "Navigation bar Visual Style"
-  ui_expect_new "Context menu: Shaded | Shaded with Visible Edges Only | Shaded with Hidden Edges | Wireframe | Wireframe with Hidden Edges | Wireframe with Visible Edges Only" \
+  ui_expect_new "Context menu: Shaded | Shaded with Visible Edges Only | Shaded with Hidden Edges | Translucent | Wireframe | Wireframe with Hidden Edges | Wireframe with Visible Edges Only" \
     "$layout: the bar's drop-down lists the styles"
   ui_step "Wireframe (drop-down)"          ui_menu_choose "Wireframe"
   ui_expect_new "Visual style Wireframe" "$layout: Wireframe from the bar"
   states on on "Wireframe" "$layout: the View menu's style is Wireframe"
+  # Translucent (mitcad#3256), after the shaded styles.
+  ui_mark
+  ui_step "Visual Style (bar)"             ui_click_logged "Navigation bar Visual Style"
+  ui_expect_new "Context menu: Shaded | " "$layout: the bar's drop-down for Translucent"
+  ui_step "Translucent (drop-down)"        ui_menu_choose "Translucent"
+  ui_expect_new "Visual style Translucent" "$layout: Translucent from the bar"
+  states on on "Translucent" "$layout: the View menu's style is Translucent"
   # The sixth style (mitcad#2155), last in the list, kept after a restart.
   ui_mark
   ui_step "Visual Style (bar)"             ui_click_logged "Navigation bar Visual Style"

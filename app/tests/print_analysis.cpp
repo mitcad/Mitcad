@@ -8,6 +8,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -249,7 +250,7 @@ void overlayTests() {
                        "marker Thinnest 0.50 mm at (20, 10, 20.5); legend Print1: #c08000 Overhang, angle 45° | "
                        "#d02020 Thin wall, under 0.8 mm"));
 
-  // Thin walls off: no thin triangles, no marker, one legend row.
+  // Thin Walls off: no thin triangles, no marker, one legend row.
   PrintAnalysisSettings noWalls;
   noWalls.thinWall = false;
   const mitcad::PrintOverlay overhangsOnly = mitcad::printOverlayOf(
@@ -379,6 +380,60 @@ void gapTests() {
   CHECK(clearOverlay.gaps.empty() && !clearOverlay.narrowest && clearOverlay.legend.size() == 1);
 }
 
+// In an inch design (mitcad#3449, GitHub mitcad/Mitcad#1136): the result
+// area's overhang area, thinnest wall and narrow gaps, and the view's
+// markers and legend, in inches; a mm design (its unit "mm" or none) as
+// before, the log always in mm.
+void designUnitTests() {
+  PrintAnswers answers;
+  answers.overhangs = overhangAnswer();
+  answers.thickness = thicknessAnswer();
+  answers.minGap = gapAnswer(true);
+  const QString text = mitcad::printAnalysisText(answers, name, QStringLiteral("in"));
+  CHECK(text.contains(QStringLiteral("Overhang: 0.639376 in² (6.2 %)")));
+  CHECK(text.contains(QStringLiteral("href='point:20,10,20.5'>0.0197 in</a>")));
+  CHECK(text.contains(QStringLiteral("Narrow gaps</b> (under 0.0118 in)")));
+  CHECK(text.contains(QStringLiteral("Body1 and Body2: <a href='point:20.1,10,10'>0.0079 in</a>")));
+  CHECK(!text.contains(QStringLiteral("mm")));
+  for (const QString& unit : {QStringLiteral("mm"), QString()}) {
+    const QString millimetres = mitcad::printAnalysisText(answers, name, unit);
+    CHECK(millimetres.contains(QStringLiteral("Overhang: 412.5 mm² (6.2 %)")));
+    CHECK(millimetres.contains(QStringLiteral("0.50 mm</a>")));
+    CHECK(millimetres.contains(QStringLiteral("Narrow gaps</b> (under 0.3 mm)")));
+    CHECK(millimetres.contains(QStringLiteral("<a href='point:20.1,10,10'>0.20 mm</a>")));
+  }
+  CHECK(mitcad::printAnalysisLog(answers, name).startsWith(QStringLiteral("Body1 overhang 412.5 mm^2")));
+
+  // The view: the window adds the design's unit to the overlay it shows
+  // (withDesignUnit).
+  const QJsonArray two{QStringLiteral("F2.b0"), QStringLiteral("F4.b0")};
+  const QJsonObject def = PrintAnalysisSettings().def(two, QJsonValue());
+  const QJsonObject json = mitcad::printOverlayJson(def, answers, QStringLiteral("Print1"));
+  const QColor overhang(0x7e, 0x3f, 0xd0);
+  const QColor thin(0xc2, 0x18, 0x8b);
+  const QColor gap(0x00, 0x89, 0x7b);
+  const mitcad::PrintOverlay overlay =
+      mitcad::printOverlayOf(mitcad::withDesignUnit(json, QStringLiteral("in")), overhang, thin, gap);
+  CHECK(overlay.unit == QStringLiteral("in"));
+  CHECK(overlay.thinnestLabel == QStringLiteral("Thinnest 0.0197 in"));
+  CHECK(overlay.narrowestLabel == QStringLiteral("Gap 0.0079 in"));
+  CHECK(overlay.legend.size() == 3);
+  if (overlay.legend.size() == 3) {
+    CHECK(overlay.legend[0].second == QStringLiteral("Overhang, angle 45°"));
+    CHECK(overlay.legend[1].second == QStringLiteral("Thin wall, under 0.0315 in"));
+    CHECK(overlay.legend[2].second == QStringLiteral("Narrow gap, under 0.0118 in"));
+  }
+  const mitcad::PrintOverlay millimetres =
+      mitcad::printOverlayOf(mitcad::withDesignUnit(json, QStringLiteral("mm")), overhang, thin, gap);
+  CHECK(millimetres.unit.isEmpty());
+  CHECK(millimetres.thinnestLabel == QStringLiteral("Thinnest 0.50 mm"));
+  CHECK(millimetres.narrowestLabel == QStringLiteral("Gap 0.20 mm"));
+  CHECK(millimetres.legend.size() == 3 && millimetres.legend[1].second == QStringLiteral("Thin wall, under 0.8 mm"));
+  CHECK(millimetres.legend.size() == 3 && millimetres.legend[2].second == QStringLiteral("Narrow gap, under 0.3 mm"));
+  // An empty overlay stays empty.
+  CHECK(mitcad::withDesignUnit(QJsonObject(), QStringLiteral("in")).isEmpty());
+}
+
 } // namespace
 
 int printAnalysisTests() {
@@ -388,6 +443,7 @@ int printAnalysisTests() {
   answerTests();
   overlayTests();
   gapTests();
+  designUnitTests();
   return failures;
 }
 MITCAD_UNIT_TEST(printAnalysisTests);

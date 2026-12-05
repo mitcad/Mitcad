@@ -66,11 +66,14 @@ impl<K: Kernel> Document<K> {
 
     /// The curves of the Intersection Curves (mitcad#1405) and Helix Curves
     /// (mitcad#1777) before the marker, in timeline order, with their names.
+    /// A curve a Move before the marker moved without a copy (mitcad#3223)
+    /// is not listed: it is drawn where the Move put it, as the Move's own.
     pub fn feature_curves(&self) -> Vec<FeatureCurveView> {
+        let moved: Vec<FeatureUid> = self.moved_curves();
         self.state
             .features
             .iter()
-            .filter(|entry| entry.def.makes_curve())
+            .filter(|entry| entry.def.makes_curve() && !moved.contains(&entry.uid))
             .filter_map(|entry| {
                 Some(FeatureCurveView {
                     uid: entry.uid,
@@ -78,6 +81,23 @@ impl<K: Kernel> Document<K> {
                     curve: self.feature_curve(entry.uid)?,
                 })
             })
+            .collect()
+    }
+
+    /// The curve features that Moves before the marker moved without a
+    /// copy, where those Moves made their curves (mitcad#3223).
+    fn moved_curves(&self) -> Vec<FeatureUid> {
+        self.state
+            .features
+            .iter()
+            .filter_map(|entry| match &entry.def {
+                crate::features::FeatureDef::Move(m) if !m.copy && !m.curves.is_empty() => {
+                    self.feature_curve(entry.uid).map(|_| &m.curves)
+                }
+                _ => None,
+            })
+            .flatten()
+            .copied()
             .collect()
     }
 

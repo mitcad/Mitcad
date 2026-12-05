@@ -35,6 +35,7 @@
 
 #include "../commands/CurvatureComb.hpp"
 #include "../framework/CommandSession.hpp"
+#include "../framework/LengthUnits.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/ValueStep.hpp"
 #include "AutoConstraint.hpp"
@@ -123,6 +124,10 @@ public:
   // The occurrence whose placement sketch mode edits; own-component body
   // preselection must come from this occurrence as well.
   virtual QString sketchOccurrence(const QString& /*uid*/) const { return QString(); }
+  // While the design is edited in place (mitcad#2321): the occurrence that
+  // shows the assembly around it, whose picks Project can link to the
+  // assembly's file (Link to Assembly, mitcad#3496); empty otherwise.
+  virtual QString inPlaceOccurrence() const { return QString(); }
   // A query that may take long read off the UI thread (mitcad#1656: the
   // Dimension tool's body geometry out of the plane in a large assembly):
   // `read` gets the answer (on the model's worker), then `done` runs on
@@ -346,6 +351,12 @@ public:
   void enter(const QString& uid);
   void leave();
   bool isActive() const { return !m_uid.isEmpty(); }
+  // Whether the places logged last ("Sketch view …", "Dimension … text at")
+  // are behind the view (mitcad#3510): the view navigates, a wheel's zoom
+  // glide included (they are logged once it ends), or a frame changed what
+  // they are worked out from and they are not logged yet. UI tests that
+  // click at sketch points wait for them.
+  bool viewPlacesPending() const;
   const QString& uid() const { return m_uid; }
   const SketchModel& model() const { return m_model; }
   // Reads the sketch again after the model changed.
@@ -429,6 +440,14 @@ public:
   // any (the command is enabled only then).
   void toggleProfileBoundary();
   bool selectionHasAutomatic() const;
+  // Freeze Projection (mitcad#3496): the linked projections and assembly
+  // projections of the selected curves and points no longer follow their
+  // sources; their geometry stays where it is, fixed, as one undo step.
+  // Whether the selection holds geometry that follows a source, and
+  // geometry of an assembly projection (Update Assembly Projections).
+  void freezeProjection();
+  bool selectionHasLinked() const;
+  bool selectionHasAssemblyLinked() const;
   void toggleFixed();
   void editDimension(const QString& id);
   // A horizontal or vertical distance made signed or unsigned, its point
@@ -748,6 +767,23 @@ public:
   void setPicked(const QStringList& entities);
   const QStringList& picked() const { return m_picked; }
   QString hoverAnnotation() const { return m_hoverAnnotation; }
+  // The constraints and dimensions of the curve or point the pointer rests
+  // on (mitcad#3205, GitHub mitcad/Mitcad#782, HoverReveal.hpp): after
+  // kRevealDelayMs over the same curve or point with no tool, they are
+  // highlighted, and those Show dimensions or Show constraints hides are
+  // drawn and picked as if shown, until the pointer has left both the
+  // curve or point and them for kRevealLingerMs (not while a value of
+  // theirs is edited), another curve or point takes over, a drag of
+  // geometry, a tool or a command starts, or the sketch ends. The two
+  // settings stay as they are. Empty when nothing is shown so.
+  const QString& revealedEntity() const { return m_revealed; }
+  // Whether the constraint or dimension `id`, or a fixed point's or
+  // curve's Fix symbol by the entity's id, is among them.
+  bool annotationRevealed(const QString& id) const { return !id.isEmpty() && m_revealedIds.contains(id); }
+  // Show dimensions and Show constraints together (mitcad#3205, the
+  // command sketch.toggle_annotations): both on when either is off, else
+  // both off; the Sketch Palette's boxes follow.
+  void toggleAnnotations();
   // The constraints and dimensions that block a refused edit (mitcad#1566,
   // SketchConflict.hpp), painted in the view while its message shows:
   // their symbols and values and the curves and points they are on, in the
@@ -848,9 +884,22 @@ public:
   // its value, or the reason it is invalid.
   bool evaluate(const QString& text, FieldSpec::Kind kind, QString& expression, double& value,
                 QString& problem) const;
+  // A length or angle as the sketch's readouts show it (mitcad#3401): in
+  // the design's unit with its decimal places, in degrees with four.
   QString formatLength(double mm) const;
   QString formatAngle(double radians) const;
+  // The decimal places of lengths in the design's unit (the Units
+  // dialog's Sketch length decimal places).
+  int lengthDecimals() const { return m_lengthDecimals; }
+  // The open value editor shows `rounded` for `exact` (mitcad#3401): the
+  // value it opened with, or the one an R/Ø switch showed. Accepted with
+  // that text unchanged (after a `name = ` it shows), it sends `exact`, the
+  // number with every digit or the expression it stood for.
+  void setEditorExact(const QString& rounded, const QString& exact);
   const QString& lengthUnit() const { return m_unit; }
+  // How the design shows lengths (mitcad#3252): the dimensions' values in
+  // fractional inches or decimals of the unit.
+  LengthDisplay lengthDisplay() const { return m_lengthDisplay; }
   // Millimetres per document length unit.
   double lengthScale() const { return m_unitScale; }
   // Millimetres per length unit of this symbol (mm, cm, m, in, ft, um),
@@ -1140,9 +1189,20 @@ private:
   SketchModel m_model;
   QString m_unit = QStringLiteral("mm");
   double m_unitScale = 1.0; // mm per unit
+  int m_lengthDecimals = 4; // the unit's decimal places (mitcad#3401)
+  // The open editor's rounded text and what it stands for (setEditorExact).
+  QString m_editorRounded;
+  QString m_editorExact;
+  LengthDisplay m_lengthDisplay = LengthDisplay::Decimal;
   QString m_status;         // last logged status
   QString m_loggedProjections; // the linked projections last logged
   QString m_loggedView;     // last logged view placement
+  // What logView's places were last worked out for (viewLogInputs,
+  // mitcad#2997): a frame after which it is the same (a tool's preview
+  // following the pointer, the pointer's place, a hover) lays out no
+  // dimension or symbol for them.
+  QString m_viewLogFor;
+  QString viewLogInputs() const;
   QString m_loggedGlyphs;   // the inactive constraints' symbol places last logged
   // The blocking items of refused edits by source (setConflict), the
   // sources whose message the pointer is over, and the line last logged.
@@ -1225,7 +1285,9 @@ private:
   // A left press on a field the view took (fieldMouse()), until its release.
   QPointer<QWidget> m_fieldPress;
   QTimer m_pointerTimer;
-  QString pointerTextAt(const V2& at) const;
+  // "x 1.0000, y -2.5000 mm": with the unit's decimal places, or with
+  // `decimals` places when given (a log line's fixed ones).
+  QString pointerTextAt(const V2& at, int decimals = -1) const;
   void setPointerText(const QString& text);
   void logPointer();
   // Lines acquired for their extensions (mitcad#2035): resting the pointer
@@ -1249,6 +1311,29 @@ private:
   bool m_cancelBlock = false;
   QStringList m_picked;
   QString m_hoverAnnotation;
+  // The hover's reveal (mitcad#3205): the curve or point resting under the
+  // pointer (m_revealTimer runs for it), the one whose constraints and
+  // dimensions are shown and their ids (relatedAnnotations), the
+  // annotation under the pointer (any kind the overlay draws, whatever the
+  // selection filter), whether the pointer left the view, and the linger
+  // that ends the reveal once the pointer is on neither.
+  QString m_revealCandidate;
+  QString m_revealed;
+  QSet<QString> m_revealedIds;
+  QString m_pointerAnnotation;
+  bool m_pointerOut = false;
+  QTimer m_revealTimer;
+  QTimer m_revealLinger;
+  // Starts or stops the timers from the hover, the annotation under the
+  // pointer and the state of tools and drags.
+  void followReveal();
+  // The rest is over: the candidate's annotations shown.
+  void revealAtRest();
+  // Whether the pointer still holds the reveal: in the view, over its
+  // curve or point or one of its annotations.
+  bool revealHeld() const;
+  // The reveal ended, for `why` (the log's reason).
+  void clearReveal(const QString& why);
 
   // A press on geometry: a click (selection) or the start of a drag.
   bool m_pressed = false;

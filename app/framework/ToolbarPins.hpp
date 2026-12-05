@@ -104,6 +104,16 @@ public:
   bool carry(LayoutUserLayer* layer, const QString& tab, const QString& id, const QString& from, const QString& to,
              bool keep) const;
 
+  // Reset This Group (mitcad#3291, GitHub #1006): the tab's pins carried
+  // into `layer`, the layer about to be set with the group's changes
+  // dropped (LayoutUserLayer::resetGroup), without the group's pins and
+  // with every other pin written with its group (the reset may give a
+  // command another home: a command moved out of the group is back in it,
+  // and its pin in the group it went to stays there). Nothing is saved here
+  // (the layer is); the next load() writes the pins short again where that
+  // keeps their groups. Returns how many pins were taken out.
+  int clearGroup(LayoutUserLayer* layer, const QString& tab, const QString& group) const;
+
 private:
   // A pin: the command and the group it is pinned in (empty: the command
   // is on no tab, or the pins were made without a `resolve`).

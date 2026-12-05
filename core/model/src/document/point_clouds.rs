@@ -17,6 +17,17 @@
 //! undo step (`DocState::follow`, mitcad#2265), so the cloud stays where
 //! it is in the design.
 //!
+//! A cloud inserted with All Points (mitcad#3363) keeps every point of its
+//! scan on disk in a point data file of its own
+//! ([`crate::point_cloud_store`]): the design file records the file
+//! ([`PointCloud::data`]) instead of the points, which are read a chunk at a
+//! time by the operations that need them all (Extract Contours, Terrain
+//! Volume, a crop by Filter Point Cloud) and through the file's display
+//! sample by the view and the sampled tools ([`PointCloud::working`]), so
+//! no operation holds the whole scan in memory. The file is read in the
+//! cloud's component before its placement, as an embedded cloud's points
+//! are.
+//!
 //! Point Cloud Deviation ([`PointCloudDeviation`], an analysis kept in the
 //! document as Draft Analysis is) measures each sampled point's distance
 //! from a body's faces (`Kernel::boundary_distances`, or
@@ -24,6 +35,7 @@
 //! `Kernel::points_inside` for a body that encloses a volume: negative
 //! inside the material, positive outside. It changes nothing in the design.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -34,14 +46,15 @@ use crate::exchange::BodyKind;
 use crate::features::OccurrencePath;
 use crate::ids::{BodyUid, ComponentUid};
 use crate::kernel::{Kernel, KernelError};
-use crate::point_cloud_files::{self, CloudRead, MAX_POINTS};
+use crate::point_cloud_files::{self, CloudFile, CloudRead, Keep, MAX_POINTS, ReadError};
+use crate::point_cloud_store::{self, StoreReader, StoreWriter, StoredPoints};
 use crate::topo::FaceName;
 use crate::transform::Transform;
 
 type Vec3 = [f64; 3];
 
 /// The largest coordinate (mm) of a cloud's origin and of a point from it.
-pub const MAX_COORD: f64 = 1e9;
+pub use crate::point_cloud_files::MAX_COORD;
 /// The tolerance of a deviation when none is given, mm.
 pub const DEFAULT_DEVIATION_TOLERANCE: f64 = 0.1;
 /// The points a deviation samples when no number is given.
@@ -54,6 +67,9 @@ pub const DEFAULT_WORST: usize = 10;
 pub const ON_BOUNDARY: f64 = 1e-6;
 /// Points measured per kernel call: progress and a cancel between calls.
 const CHUNK: usize = 4096;
+/// What an insert's progress counts (mitcad#3434): the megabytes of the
+/// file read, of all (a text file's twice: it is read twice).
+pub const READ_PROGRESS: &str = "Megabytes read";
 
 /// The points of a cloud from its origin, mm: x, y, z single precision,
 /// shared by the copies of the document's state that undo keeps (base64 of
@@ -243,11 +259,17 @@ pub struct PointCloud {
     /// The points the file held (more than kept when it was thinned).
     #[serde(default)]
     pub file_points: usize,
-    /// The points from `origin`, mm.
+    /// The points from `origin`, mm (none when they are in a point data
+    /// file, `data`).
+    #[serde(default, skip_serializing_if = "CloudPoints::is_empty")]
     pub points: CloudPoints,
     /// The file's colour of each point, when it has them.
     #[serde(default, skip_serializing_if = "CloudColors::is_empty")]
     pub colors: CloudColors,
+    /// The point data file that holds every point of a full import
+    /// (mitcad#3363), instead of `points` and `colors`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub data: Option<StoredPoints>,
 }
 
 /// Points for a new cloud, mm, in its component's coordinates.
@@ -317,7 +339,171 @@ impl PointCloud {
             },
             points: CloudPoints::new(points),
             colors: data.colors.map(CloudColors::new).unwrap_or_default(),
+            data: None,
         })
+    }
+
+    /// A cloud of the points of a point data file just written
+    /// (mitcad#3363), its origin the middle of their box, shown, not moved,
+    /// in the root.
+    pub fn from_stored(
+        name: &str,
+        file_name: &str,
+        stored: &StoredPoints,
+        file_points: usize,
+    ) -> Self {
+        let count = usize::try_from(stored.count).unwrap_or(usize::MAX);
+        Self {
+            name: name.to_owned(),
+            visible: true,
+            occurrence: None,
+            placement: Transform::IDENTITY,
+            origin: stored.origin(),
+            file_name: file_name.to_owned(),
+            file_points: if file_points == 0 { count } else { file_points },
+            points: CloudPoints::default(),
+            colors: CloudColors::default(),
+            data: Some(stored.clone()),
+        }
+    }
+
+    /// The points it keeps: in the design, or in its point data file.
+    pub fn count(&self) -> usize {
+        match &self.data {
+            Some(data) => usize::try_from(data.count).unwrap_or(usize::MAX),
+            None => self.points.len(),
+        }
+    }
+
+    /// Whether its points have colours.
+    pub fn is_colored(&self) -> bool {
+        match &self.data {
+            Some(data) => data.colored,
+            None => !self.colors.is_empty(),
+        }
+    }
+
+    /// Whether its points are in a point data file (a full import).
+    pub fn is_stored(&self) -> bool {
+        self.data.is_some()
+    }
+
+    /// Whether its points are in a point data file that is not found.
+    pub fn data_missing(&self) -> bool {
+        self.data
+            .as_ref()
+            .is_some_and(|data| point_cloud_store::locate(data).is_none())
+    }
+
+    /// Its point data file, opened, its header checked against the
+    /// design's record; refused in words when it is missing or damaged.
+    pub fn open_data(&self) -> Result<StoreReader, String> {
+        let Some(data) = &self.data else {
+            return Err(format!(
+                "the point cloud {} keeps its points in the design",
+                self.name
+            ));
+        };
+        let path = point_cloud_store::locate(data).ok_or_else(|| {
+            format!(
+                "the points of point cloud {} are missing: the folder of the design's points \
+                 (its name and .points) is not beside the design file",
+                self.name
+            )
+        })?;
+        let reader = StoreReader::open(&path).map_err(|e| {
+            format!(
+                "the points of point cloud {} cannot be read: {e}",
+                self.name
+            )
+        })?;
+        let info = reader.info();
+        if info.count != data.count || info.colored != data.colored {
+            return Err(format!(
+                "the points of point cloud {} cannot be read: the point data file is not the one \
+                 the design names",
+                self.name
+            ));
+        }
+        Ok(reader)
+    }
+
+    /// The points the view draws and the sampled tools work on (Align
+    /// Point Cloud, Point Cloud Deviation, Reconstruct Mesh): the cloud
+    /// itself when its points are in the design; of a cloud whose points
+    /// are in a point data file, its display sample as a cloud of the same
+    /// name, origin, component and placement (mitcad#3363).
+    pub fn working(&self) -> Result<Cow<'_, PointCloud>, String> {
+        if self.data.is_none() {
+            return Ok(Cow::Borrowed(self));
+        }
+        let mut reader = self.open_data()?;
+        let (points, colors) = reader.display().map_err(|e| {
+            format!(
+                "the points of point cloud {} cannot be read: {e}",
+                self.name
+            )
+        })?;
+        // The sample is from the file's origin, which is the cloud's.
+        let from = reader.info().origin();
+        let shift: [f64; 3] = std::array::from_fn(|k| from[k] - self.origin[k]);
+        let points = if shift == [0.0; 3] {
+            points
+        } else {
+            points
+                .iter()
+                .map(|p| std::array::from_fn(|k| (f64::from(p[k]) + shift[k]) as f32))
+                .collect()
+        };
+        Ok(Cow::Owned(PointCloud {
+            points: CloudPoints::new(points),
+            colors: CloudColors::new(colors),
+            data: None,
+            ..self.clone()
+        }))
+    }
+
+    /// At most `max` of its points, evenly (every n-th), as a cloud of the
+    /// same name, component and placement whose points are in memory: the
+    /// cloud itself when it has no more; of a point data file, read chunk
+    /// by chunk.
+    pub fn sampled(&self, max: usize) -> Result<Cow<'_, PointCloud>, String> {
+        if self.data.is_none() && self.points.len() <= max {
+            return Ok(Cow::Borrowed(self));
+        }
+        let (points, colors) = if self.data.is_some() {
+            let mut reader = self.open_data()?;
+            let (points, colors, _) = reader.sample(max).map_err(|e| {
+                format!(
+                    "the points of point cloud {} cannot be read: {e}",
+                    self.name
+                )
+            })?;
+            (points, colors)
+        } else {
+            let indices = crate::point_cloud_tools::thinned(self.points.len(), max);
+            let points = indices.iter().map(|&i| self.local_point(i)).collect();
+            let colors = if self.colors.is_empty() {
+                Vec::new()
+            } else {
+                indices.iter().map(|&i| self.colors.as_slice()[i]).collect()
+            };
+            (points, colors)
+        };
+        let colored = !colors.is_empty();
+        let mut cloud = PointCloud::from_data(
+            &self.name,
+            &self.file_name,
+            CloudData {
+                points,
+                colors: colored.then_some(colors),
+                file_points: self.file_points,
+            },
+        )?;
+        cloud.visible = self.visible;
+        cloud.occurrence = self.occurrence.clone();
+        cloud.placement = self.placement;
+        Ok(Cow::Owned(cloud))
     }
 
     /// Why the cloud cannot be kept, if it cannot.
@@ -326,11 +512,23 @@ impl PointCloud {
             return Err("the point cloud needs a name".to_owned());
         }
         let bad = |what: &str| Err(format!("{}: {what}", self.name));
-        if self.points.is_empty() {
-            return bad("the point cloud has no points");
-        }
-        if !self.colors.is_empty() && self.colors.len() != self.points.len() {
-            return bad("its colours do not match its points");
+        match &self.data {
+            None => {
+                if self.points.is_empty() {
+                    return bad("the point cloud has no points");
+                }
+                if !self.colors.is_empty() && self.colors.len() != self.points.len() {
+                    return bad("its colours do not match its points");
+                }
+            }
+            Some(data) => {
+                if !self.points.is_empty() || !self.colors.is_empty() {
+                    return bad("its points are both in the design and in a point data file");
+                }
+                if let Err(why) = data.check() {
+                    return bad(&why);
+                }
+            }
         }
         if !self
             .origin
@@ -346,7 +544,9 @@ impl PointCloud {
     }
 
     /// The `i`-th point in its component's coordinates before the
-    /// placement (the origin plus the point).
+    /// placement (the origin plus the point), of the points kept in the
+    /// design (none of a cloud whose points are in a point data file: read
+    /// them through [`PointCloud::open_data`] or [`PointCloud::working`]).
     pub fn local_point(&self, i: usize) -> Vec3 {
         let p = self.points.as_slice()[i];
         std::array::from_fn(|k| self.origin[k] + f64::from(p[k]))
@@ -354,6 +554,12 @@ impl PointCloud {
 
     /// The lowest and highest coordinates of the points from the origin.
     fn box_from_origin(&self) -> ([f64; 3], [f64; 3]) {
+        if let Some(data) = &self.data {
+            return (
+                std::array::from_fn(|k| data.low[k] - self.origin[k]),
+                std::array::from_fn(|k| data.high[k] - self.origin[k]),
+            );
+        }
         let mut low = [f64::INFINITY; 3];
         let mut high = [f64::NEG_INFINITY; 3];
         for p in self.points.as_slice() {
@@ -380,10 +586,10 @@ pub(super) fn rigid_inverse(t: &Transform) -> Transform {
     }
 }
 
-/// An insert's file and settings.
+/// An insert's file: its path, read in batches (mitcad#3363), or its bytes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CloudSource {
-    pub bytes: Vec<u8>,
+    pub file: CloudFile,
     /// Its name (no path), which also tells CSV from XYZ text.
     pub file_name: String,
 }
@@ -398,6 +604,12 @@ pub struct CloudInsert {
     pub scale: f64,
     /// The most points kept; more are thinned evenly.
     pub max_points: usize,
+    /// Every valid point and its colour kept, in a point data file
+    /// (mitcad#3363); `max_points` is then not used.
+    pub all_points: bool,
+    /// The points of the display sample of a full import, which the view
+    /// draws and the sampled tools work on.
+    pub display_points: usize,
 }
 
 impl Default for CloudInsert {
@@ -407,6 +619,8 @@ impl Default for CloudInsert {
             occurrence: None,
             scale: 1.0,
             max_points: point_cloud_files::DEFAULT_MAX_POINTS,
+            all_points: false,
+            display_points: point_cloud_store::DEFAULT_DISPLAY_POINTS,
         }
     }
 }
@@ -694,32 +908,129 @@ impl<K: Kernel> Document<K> {
     /// active component's first occurrence without one, the root when the
     /// root is active). Returns its name and the reader's warnings
     /// (thinning, unreadable points).
+    ///
+    /// The file is streamed in batches (mitcad#3363): thinned to the most
+    /// points asked for while it is read, or with `all_points` every valid
+    /// point and its colour written into a point data file
+    /// ([`crate::point_cloud_store`]) that the cloud keeps. The progress
+    /// goes to the model job's monitor, whose cancel (or memory guard)
+    /// stops the read; a cancelled or refused insert leaves the design as it
+    /// was and removes the data it wrote.
     pub fn insert_point_cloud(
         &mut self,
         source: CloudSource,
         insert: CloudInsert,
     ) -> Result<(String, Vec<String>), ModelError> {
-        let read = point_cloud_files::read_point_cloud(
-            &source.bytes,
-            &source.file_name,
-            insert.scale,
-            insert.max_points,
-        )
-        .map_err(|e| invalid(format!("{}: {e}", source.file_name)))?;
-        let warnings = read.warnings.clone();
+        // The name and the component are checked before the file is read:
+        // a survey scan of gigabytes is not read for a name that is taken.
+        let name = match insert
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+        {
+            Some(name) => {
+                if self.cloud_index(name).is_ok() {
+                    return Err(invalid(format!("a point cloud {name} exists")));
+                }
+                name.to_owned()
+            }
+            None => self.free_cloud_name(),
+        };
         // Where new things go: the active component's first occurrence.
         let occurrence = insert
             .occurrence
+            .clone()
             .or_else(|| self.component_cloud_occurrence(self.active_component()));
-        let name = self.add_point_cloud(
-            insert.name.as_deref(),
+        self.check_cloud_occurrence(occurrence.as_ref())
+            .map_err(|e| invalid(format!("the point cloud's component: {e}")))?;
+        let monitor = self.monitor().cloned();
+        // The progress in megabytes of the file read (mitcad#3434: the
+        // application's progress shows "Megabytes read (120 of 10240)",
+        // not a feature's count), with Cancel between the batches. A
+        // test's job delay waits at each batch, so that a UI test sees the
+        // progress and cancels it.
+        if let Some(monitor) = &monitor {
+            monitor.evaluating(READ_PROGRESS);
+        }
+        let mut progress = |done: u64, total: u64| {
+            monitor.as_ref().is_none_or(|monitor| {
+                monitor.test_pause();
+                let total_mb = usize::try_from(total.div_ceil(1 << 20))
+                    .unwrap_or(usize::MAX)
+                    .max(1);
+                let done_mb = usize::try_from(done.min(total) >> 20).unwrap_or(usize::MAX);
+                monitor.enter(done_mb.min(total_mb), total_mb).is_ok()
+            })
+        };
+        let file_name = source.file_name.clone();
+        let failed = |e: ReadError| match e {
+            ReadError::Cancelled => ModelError::Cancelled,
+            ReadError::Invalid(why) => invalid(format!("{file_name}: {why}")),
+        };
+        if !insert.all_points {
+            let read = point_cloud_files::read_cloud_file(
+                &source.file,
+                &source.file_name,
+                insert.scale,
+                Keep::Most(insert.max_points),
+                &mut progress,
+            )
+            .map_err(failed)?;
+            let warnings = read.warnings.clone();
+            let name = self.add_point_cloud(
+                Some(&name),
+                &source.file_name,
+                CloudData::from(read),
+                occurrence,
+                Transform::IDENTITY,
+                true,
+            )?;
+            return Ok((name, warnings));
+        }
+        if !(1..=point_cloud_store::MAX_DISPLAY_POINTS).contains(&insert.display_points) {
+            return Err(invalid(format!(
+                "the points shown of a point cloud must be from 1 to {}, got {}",
+                point_cloud_store::MAX_DISPLAY_POINTS,
+                insert.display_points
+            )));
+        }
+        let dir = point_cloud_store::data_dir();
+        let mut writer = StoreWriter::create(&dir, insert.display_points).map_err(|e| {
+            invalid(format!(
+                "the points cannot be kept: the folder {} cannot be written: {e}",
+                dir.display()
+            ))
+        })?;
+        let read = point_cloud_files::read_cloud_file(
+            &source.file,
             &source.file_name,
-            CloudData::from(read),
-            occurrence,
-            Transform::IDENTITY,
-            true,
-        )?;
-        Ok((name, warnings))
+            insert.scale,
+            Keep::All(&mut writer),
+            &mut progress,
+        )
+        .map_err(failed)?;
+        let stored = writer.finish().map_err(|e| {
+            invalid(format!(
+                "the points cannot be kept: the folder {} cannot be written: {e}",
+                dir.display()
+            ))
+        })?;
+        let mut cloud =
+            PointCloud::from_stored(&name, &source.file_name, &stored, read.file_points);
+        cloud.occurrence = occurrence.filter(|o| !o.is_empty());
+        let label = format!("Insert {name}");
+        let kept = cloud.check().map_err(invalid).and_then(|()| {
+            self.apply_with(|state| {
+                state.point_clouds.push(cloud);
+                Ok((label, (), false))
+            })
+        });
+        if let Err(error) = kept {
+            point_cloud_store::discard(&stored);
+            return Err(error);
+        }
+        Ok((name, read.warnings))
     }
 
     /// Adds a point cloud of the points given (in the occurrence's
@@ -896,26 +1207,8 @@ impl<K: Kernel> Document<K> {
                 .point_clouds
                 .iter()
                 .map(|cloud| {
-                    let transform = self.point_cloud_transform(cloud);
-                    let (low, high) = cloud.box_from_origin();
-                    let mut min = [f64::INFINITY; 3];
-                    let mut max = [f64::NEG_INFINITY; 3];
-                    for corner in 0..8 {
-                        let local: Vec3 = std::array::from_fn(|k| {
-                            cloud.origin[k]
-                                + if corner & (1 << k) == 0 {
-                                    low[k]
-                                } else {
-                                    high[k]
-                                }
-                        });
-                        let at = transform.apply_point(local);
-                        for k in 0..3 {
-                            min[k] = min[k].min(at[k]);
-                            max[k] = max[k].max(at[k]);
-                        }
-                    }
-                    json!({
+                    let (min, max) = self.point_cloud_bounds(cloud);
+                    let mut value = json!({
                         "name": cloud.name,
                         "visible": cloud.visible,
                         "occurrence": cloud.occurrence,
@@ -923,30 +1216,100 @@ impl<K: Kernel> Document<K> {
                         "origin": cloud.origin,
                         "file_name": cloud.file_name,
                         "file_points": cloud.file_points,
-                        "count": cloud.points.len(),
-                        "colored": !cloud.colors.is_empty(),
+                        "count": cloud.count(),
+                        "colored": cloud.is_colored(),
                         "bounds": [min, max],
-                    })
+                    });
+                    // A full import's points on disk (mitcad#3363).
+                    if cloud.is_stored() {
+                        value["stored"] = json!(true);
+                        if cloud.data_missing() {
+                            value["missing"] = json!(true);
+                        }
+                    }
+                    value
                 })
                 .collect(),
         )
+    }
+
+    /// The box of a cloud in the design at the marker: the box of its
+    /// box's corners.
+    pub fn point_cloud_bounds(&self, cloud: &PointCloud) -> (Vec3, Vec3) {
+        let transform = self.point_cloud_transform(cloud);
+        let (low, high) = cloud.box_from_origin();
+        let mut min = [f64::INFINITY; 3];
+        let mut max = [f64::NEG_INFINITY; 3];
+        for corner in 0..8 {
+            let local: Vec3 = std::array::from_fn(|k| {
+                cloud.origin[k]
+                    + if corner & (1 << k) == 0 {
+                        low[k]
+                    } else {
+                        high[k]
+                    }
+            });
+            let at = transform.apply_point(local);
+            for k in 0..3 {
+                min[k] = min[k].min(at[k]);
+                max[k] = max[k].max(at[k]);
+            }
+        }
+        (min, max)
     }
 
     /// The `point_cloud_points` query: a cloud's points for drawing, base64
     /// of little-endian floats from its origin, with the transform that
     /// takes them into the design (`linear`, row by row, and `translation`,
     /// which includes the origin), and its colours (bytes, base64) when it
-    /// has them.
-    pub fn point_cloud_points_json(&self, name: &str) -> Result<Value, ModelError> {
+    /// has them. Of a full import (mitcad#3363) they are its display
+    /// sample; `max_points` thins them further (every n-th, `step`).
+    /// `count` is the points given, `cloud_count` the points the cloud
+    /// keeps.
+    pub fn point_cloud_points_json(
+        &self,
+        name: &str,
+        max_points: Option<usize>,
+    ) -> Result<Value, ModelError> {
         let cloud = &self.state.point_clouds[self.cloud_index(name)?];
-        let transform = self.point_cloud_transform(cloud);
+        if max_points == Some(0) {
+            return Err(invalid("the points to draw must be at least 1"));
+        }
+        let working = cloud.working().map_err(invalid)?;
+        let transform = self.point_cloud_transform(&working);
+        let count = working.points.len();
+        let step = max_points.map_or(1, |max| point_cloud_files::thinning_step(count, max));
+        let (points, colors) = if step == 1 {
+            (working.points.base64(), working.colors.base64())
+        } else {
+            let points: Vec<[f32; 3]> = working
+                .points
+                .as_slice()
+                .iter()
+                .step_by(step)
+                .copied()
+                .collect();
+            let colors: Vec<[u8; 3]> = working
+                .colors
+                .as_slice()
+                .iter()
+                .step_by(step)
+                .copied()
+                .collect();
+            (
+                CloudPoints::new(points).base64(),
+                CloudColors::new(colors).base64(),
+            )
+        };
         Ok(json!({
             "name": cloud.name,
-            "count": cloud.points.len(),
+            "count": count.div_ceil(step),
+            "cloud_count": cloud.count(),
+            "step": step,
             "linear": transform.linear,
-            "translation": transform.apply_point(cloud.origin),
-            "points": cloud.points.base64(),
-            "colors": if cloud.colors.is_empty() { Value::Null } else { json!(cloud.colors.base64()) },
+            "translation": transform.apply_point(working.origin),
+            "points": points,
+            "colors": if working.colors.is_empty() { Value::Null } else { json!(colors) },
         }))
     }
 
@@ -977,7 +1340,12 @@ impl<K: Kernel> Document<K> {
     ) -> Result<Deviation, ModelError> {
         def.check().map_err(invalid)?;
         self.point_cloud_deviation_check(def).map_err(invalid)?;
-        let cloud = &self.state.point_clouds[self.cloud_index(&def.cloud)?];
+        // A full import is measured on its display sample (mitcad#3363):
+        // what the view draws, at most the most points a deviation samples.
+        let working = self.state.point_clouds[self.cloud_index(&def.cloud)?]
+            .working()
+            .map_err(invalid)?;
+        let cloud: &PointCloud = &working;
         let shape = self
             .body_shape(def.body)
             .ok_or_else(|| invalid(format!("body {} does not exist", def.body)))?;

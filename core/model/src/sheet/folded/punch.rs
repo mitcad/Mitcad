@@ -39,18 +39,48 @@
 //! gives the punch to the moving panel ([`folded_punches`]). A rebuild
 //! that brings a bend near a form, or changes another volume than the
 //! punch did, is refused in words.
+//!
+//! **Points of vertices** (mitcad#3265): a vertex of a body of the
+//! punch's component that lies on a panel's front or back surface (within
+//! [`ON_FACE`]) and on its material is a point as a sketch point is. With
+//! sketch points, every vertex must lie on the sketch's panel; with
+//! vertices only, the first one decides the panel and the surface the
+//! forms stand on (`direction: out`), and the angle turns the forms from
+//! the face's own x axis (the frame a sketch made on the face gets,
+//! [`DatumPlane::on_plane`]), or from the sketch's when one lies on it.
+//!
+//! **A form of a component** (mitcad#3265, [`component_tools`]): its tool
+//! body `T`, read in its component's coordinates (the form's frame: its X
+//! `u`, its Y `v`, its Z `w`), is the form's outside standing on the face.
+//! Kept a thickness thick as a dimple is: the joined tool is `T` (less
+//! what reaches below the sheet's middle); the cut tool is the region
+//! under `T`'s surface moved a thickness into the material, made as the
+//! box `B'` (from `w = -t`) less the air above the face outside `T` grown
+//! by the thickness on every side ([`Kernel::offset_solid`] of `B - T`,
+//! `B` from `w = 0`): the face's plane goes to `w = -t`, `T`'s surface a
+//! thickness into it, its corners kept sharp. The cutting body is cut as
+//! it is. Both are made once and placed at every point
+//! ([`Kernel::transform_shape`]): the joined tool's faces at the `k`-th
+//! point (from 1) are `<punch>:inst<2k-1>(<face>)`, the cut tool's
+//! `<punch>:inst<2k>(<face>)`. The form's box on the face (its footprint,
+//! for the checks) is the tool's box grown by the thickness with the
+//! cutting body's; its outline (the Flat Pattern's formed drawing) is
+//! where the tool meets the face (a section [`OUTLINE_LIFT`] above it)
+//! and where the cutting body crosses the sheet's middle.
 
 use std::f64::consts::TAU;
 
 use super::bead::{edge_points, in_material, joined, loops, region, single};
 use super::*;
+use crate::datum::DatumPlane;
 use crate::features::hole::SketchPoint;
 use crate::features::sheet_punch::{PunchDirection, SheetPunchDef};
-use crate::kernel::{Axis, BooleanOp, ExtrudeSpec, RevolveSpec};
+use crate::kernel::{Axis, BooleanOp, Curve3, ExtrudeSpec, RevolveSpec};
 use crate::profile::ProfileRegion;
 use crate::sheet::bead::{Piece, left2, scale2, segment_distance, segments, unit2};
 use crate::sheet::punch::{PunchShape, PunchSide, SheetPunch, knockout_slots};
 use crate::sketch::geometry::Curve2;
+use crate::transform::{Instance, Transform};
 use mitcad_vec3::{add, cross, dot, scale, sub};
 
 const NOT_ON_FACE: &str = "a punch's sketch must lie on a flat face of the sheet, with its \
@@ -70,8 +100,29 @@ const IN_THE_WAY: &str = "other material of the sheet lies in the way of a punch
 
 const GONE: &str = "a punch's flat face is no longer a face of the sheet";
 
+const VERTEX_NOT_ON_FACE: &str = "a punch's vertices must lie on a flat face of the sheet, on its \
+                                  material";
+
+const VERTEX_GONE: &str = "a vertex of the punch is no longer on its body";
+
+const FORM_GONE: &str = "the form's tool or cutting body is no longer in its component at the \
+                         punch";
+
+const TOOL_ABOVE: &str = "the form's tool body does not reach its component's XY plane: model it \
+                          standing on that plane, rising along its Z axis";
+
+const TOOL_UNMADE: &str = "the form's tool body could not be pressed into the sheet: make it one \
+                           solid standing on its component's XY plane";
+
 /// How near a free edge may come to a form's footprint.
 const EDGE_BAND: f64 = 0.01;
+
+/// How far a vertex may lie from a panel's surface and still be on it, mm.
+pub(crate) const ON_FACE: f64 = 1e-5;
+
+/// How far above the face a form of a component's outline is taken, mm: a
+/// section in the face's own plane would run along the tool's base.
+pub(crate) const OUTLINE_LIFT: f64 = 1e-4;
 
 /// The punch feature: the forms built on the sheet's current body and kept
 /// in its state.
@@ -82,10 +133,23 @@ pub(crate) fn punch<K: Kernel>(
     let (mut state, rules) = read(ctx, d.body)?;
     let t = rules.thickness;
     let shape = d.shape(t, rules.bend_radius);
-    shape.check(t)?;
-    let sketch = ctx.sketch(d.sketch)?;
+    // A form of a component is measured from its bodies below.
+    if !matches!(shape, PunchShape::Component { .. }) {
+        shape.check(t)?;
+    }
+    let sketch = match d.sketch {
+        Some(sketch) => Some(ctx.sketch(sketch)?),
+        None => None,
+    };
+    let mut vertices = Vec::with_capacity(d.vertices.len());
+    for vertex in &d.vertices {
+        vertices.push(ctx.point(vertex).map_err(|_| VERTEX_GONE.to_owned())?);
+    }
     let mut points = Vec::with_capacity(d.points.len());
     for point in &d.points {
+        let Some(sketch) = &sketch else {
+            return Err("a punch's sketch points need their sketch".into());
+        };
         points.push(match point {
             SketchPoint::At(uv) => *uv,
             SketchPoint::Center(curve) => match sketch.solved.curves.get(curve) {
@@ -104,20 +168,23 @@ pub(crate) fn punch<K: Kernel>(
                 .ok_or("a point of the punch is no longer in its sketch")?,
         });
     }
-    let (panel, sketch_side, map) = on_panel(&state, &sketch.frame, t, &points)?;
+    let frame_of_sketch = sketch.as_ref().map(|s| s.frame);
+    let placed = place(&state, frame_of_sketch.as_ref(), t, &points, &vertices)?;
+    let panel = placed.panel;
     let patch = chart(&state, panel)?;
     let (frame, parity) = plane(patch)?;
     // The side the forms stand out of: the sketch's for `out`.
-    let side = match (d.direction, sketch_side) {
+    let side = match (d.direction, placed.side) {
         (PunchDirection::Out, s) => s,
         (PunchDirection::In, SheetReferenceSide::Front) => SheetReferenceSide::Back,
         (PunchDirection::In, SheetReferenceSide::Back) => SheetReferenceSide::Front,
     };
     let angle = d.angle.unwrap_or(0.0);
     let along = [angle.cos(), angle.sin()];
+    let (x_axis, y_axis) = placed.axes;
     let u_axis = unit2([
-        map.x_axis[0] * along[0] + map.y_axis[0] * along[1],
-        map.x_axis[1] * along[0] + map.y_axis[1] * along[1],
+        x_axis[0] * along[0] + y_axis[0] * along[1],
+        x_axis[1] * along[0] + y_axis[1] * along[1],
     ]);
     // `v` a quarter turn counter-clockwise from `u` seen from the standing
     // side: `w x u` in 3D.
@@ -130,28 +197,157 @@ pub(crate) fn punch<K: Kernel>(
         scale2(left, -1.0)
     };
     let clearance = d.clearance.unwrap_or(2.0 * t + rules.bend_radius);
-    let punch = SheetPunch {
+    let uid = ctx.uid;
+    let mut punch = SheetPunch {
         panel,
         side,
-        points: points.iter().map(|p| map.point(*p)).collect(),
+        points: placed.points,
         u_axis,
         v_axis,
         shape,
         flat: d.flat,
         clearance,
         thickness: t,
+        outline: Vec::new(),
     };
+    // A form of a component: its box and outline from its bodies.
+    if let PunchShape::Component { tool, cutter, .. } = punch.shape {
+        let made = component_tools(ctx, tool, cutter, t, uid)?;
+        punch.shape = PunchShape::Component {
+            tool,
+            cutter,
+            min: made.min,
+            max: made.max,
+        };
+        punch.outline = made.outline;
+        punch.shape.check(t)?;
+    }
     check_clear(&state, &punch, None)?;
     let before = ctx.body(d.body)?;
-    let press = pressed(ctx, &state, &punch, ctx.uid, before)?;
+    let press = pressed(ctx, &state, &punch, uid, before)?;
     state.overlays.push(SheetOverlay {
-        feature: ctx.uid,
+        feature: uid,
         kind: SheetOverlayKind::Punch(punch),
         removed: press.change,
     });
     let mut output = FeatureOutput::default();
     finish(&mut output, state, &rules, press.shape)?;
     Ok(output)
+}
+
+/// Where a punch's points lie ([`place`]): the panel, the surface the
+/// sketch (or the first vertex) lies on, the axes the angle turns from in
+/// the panel's chart (the sketch's x and y, or the face's own) and the
+/// points in the chart, the sketch's first.
+struct Placed {
+    panel: PanelId,
+    side: SheetReferenceSide,
+    axes: ([f64; 2], [f64; 2]),
+    points: Vec<[f64; 2]>,
+}
+
+/// The panel of a punch's sketch points ([`on_panel`]) or, without any,
+/// of its first vertex ([`on_panel_at`]), and every point in its chart:
+/// each vertex must lie on that panel's front or back surface and on its
+/// material.
+fn place(
+    state: &SheetState,
+    sketch: Option<&SketchFrame>,
+    thickness: f64,
+    sketch_points: &[[f64; 2]],
+    vertices: &[[f64; 3]],
+) -> Result<Placed, String> {
+    let (panel, side, axes, mut points) = match sketch {
+        Some(frame) if !sketch_points.is_empty() => {
+            let (panel, side, map) = on_panel(state, frame, thickness, sketch_points)?;
+            let points = sketch_points.iter().map(|p| map.point(*p)).collect();
+            (panel, side, (map.x_axis, map.y_axis), points)
+        }
+        _ => {
+            let (panel, side) = on_panel_at(state, thickness, vertices)?;
+            let patch = chart(state, panel)?;
+            let (frame, parity) = plane(patch)?;
+            // The sketch's axes when it lies on the face, else the face's
+            // own frame's.
+            let axes = match sketch
+                .and_then(|s| super::cut::sketch_surface_map(*s, frame, parity, thickness))
+            {
+                Some(map) => (map.x_axis, map.y_axis),
+                None => {
+                    let normal = out_of(frame, parity, side);
+                    let own = DatumPlane::on_plane(frame.origin, normal);
+                    let in_chart = |a: [f64; 3]| [dot(a, frame.x_axis), dot(a, frame.y_axis)];
+                    (in_chart(own.x_axis), in_chart(own.y_axis))
+                }
+            };
+            (panel, side, axes, Vec::new())
+        }
+    };
+    let patch = chart(state, panel)?;
+    let (frame, parity) = plane(patch)?;
+    let polygons = loops(&patch.regions)?;
+    for vertex in vertices {
+        let Some((_, at)) = on_surface(frame, parity, thickness, *vertex) else {
+            return Err(VERTEX_NOT_ON_FACE.into());
+        };
+        if !in_material(&polygons, at) {
+            return Err(OFF_FACE.into());
+        }
+        points.push(at);
+    }
+    Ok(Placed {
+        panel,
+        side,
+        axes,
+        points,
+    })
+}
+
+/// Where a point lies on a panel whose chart's frame is `frame`: the
+/// surface it is on (within [`ON_FACE`]) and its place in the chart; None
+/// off both surfaces.
+fn on_surface(
+    frame: SketchFrame,
+    parity: MaterialParity,
+    thickness: f64,
+    point: [f64; 3],
+) -> Option<(SheetReferenceSide, [f64; 2])> {
+    let d = sub(point, frame.origin);
+    // From the front towards the back.
+    let depth = dot(d, frame.normal()) * parity.sign();
+    let side = if depth.abs() <= ON_FACE {
+        SheetReferenceSide::Front
+    } else if (depth - thickness).abs() <= ON_FACE {
+        SheetReferenceSide::Back
+    } else {
+        return None;
+    };
+    Some((side, [dot(d, frame.x_axis), dot(d, frame.y_axis)]))
+}
+
+/// The panel whose front or back surface and material hold the first
+/// vertex, and that surface.
+fn on_panel_at(
+    state: &SheetState,
+    thickness: f64,
+    vertices: &[[f64; 3]],
+) -> Result<(PanelId, SheetReferenceSide), String> {
+    let first = vertices.first().ok_or(VERTEX_NOT_ON_FACE)?;
+    for patch in &state.charts {
+        let SheetDomainRef::Panel(panel) = patch.domain else {
+            continue;
+        };
+        let Ok((frame, parity)) = plane(patch) else {
+            continue;
+        };
+        let Some((side, at)) = on_surface(frame, parity, thickness, *first) else {
+            continue;
+        };
+        if in_material(&loops(&patch.regions)?, at) {
+            return Ok((panel, side));
+        }
+    }
+    Err(VERTEX_NOT_ON_FACE.into())
 }
 
 /// The panel whose front or back surface holds the sketch and whose
@@ -364,11 +560,22 @@ fn common<K: Kernel>(
 /// The tools of a punch in its panel's current place: the one joined (none
 /// for knockouts) and the one cut.
 fn tools<K: Kernel>(
-    ctx: &EvalContext<'_, K>,
+    ctx: &mut EvalContext<'_, K>,
     patch: &SheetPatch,
     punch: &SheetPunch,
     feature: FeatureUid,
 ) -> Result<(Option<K::Shape>, K::Shape), String> {
+    // A form of a component: made once in its frame, placed at each point.
+    let made = match punch.shape {
+        PunchShape::Component { tool, cutter, .. } => Some(component_tools(
+            ctx,
+            tool,
+            cutter,
+            punch.thickness,
+            feature,
+        )?),
+        _ => None,
+    };
     let k = ctx.kernel;
     let kernel = |e: crate::kernel::KernelError| e.to_string();
     let t = punch.thickness;
@@ -510,6 +717,34 @@ fn tools<K: Kernel>(
                 joins.push(turned(&l, &wall)?);
                 cuts.push(turned(&l, &hole)?);
             }
+            PunchShape::Component { .. } => {
+                let made = made.as_ref().ok_or(UNMADE)?;
+                let place = Transform::between_frames(
+                    &SketchFrame {
+                        origin: [0.0; 3],
+                        x_axis: [1.0, 0.0, 0.0],
+                        y_axis: [0.0, 1.0, 0.0],
+                    },
+                    &SketchFrame {
+                        origin: l.origin,
+                        x_axis: l.u,
+                        y_axis: l.v,
+                    },
+                );
+                let k_th = i as u32 + 1;
+                joins.push(
+                    k.transform_shape(
+                        &made.join,
+                        &place,
+                        Some(Instance::new(feature, 2 * k_th - 1)),
+                    )
+                    .map_err(kernel)?,
+                );
+                cuts.push(
+                    k.transform_shape(&made.cut, &place, Some(Instance::new(feature, 2 * k_th)))
+                        .map_err(kernel)?,
+                );
+            }
             PunchShape::Knockout { .. } => {
                 for (j, slot) in knockout_slots(&punch.shape)?.iter().enumerate() {
                     // Its last line closes the loop.
@@ -563,7 +798,7 @@ fn same_change(change: f64, expected: f64, before: f64) -> bool {
 /// The punch's forms pressed into `shape` (the sheet in its current
 /// place).
 fn pressed<K: Kernel>(
-    ctx: &EvalContext<'_, K>,
+    ctx: &mut EvalContext<'_, K>,
     state: &SheetState,
     punch: &SheetPunch,
     feature: FeatureUid,
@@ -607,7 +842,7 @@ fn pressed<K: Kernel>(
 /// its face's bends and edges, changing the volume it changed when it was
 /// made.
 pub(crate) fn remade<K: Kernel>(
-    ctx: &EvalContext<'_, K>,
+    ctx: &mut EvalContext<'_, K>,
     state: &SheetState,
     overlay: &SheetOverlay,
     punch: &SheetPunch,
@@ -619,6 +854,249 @@ pub(crate) fn remade<K: Kernel>(
         return Err(IN_THE_WAY.into());
     }
     Ok(press.shape)
+}
+
+/// A form of a component made in its frame (its component's coordinates):
+/// the tool joined, the tool cut ([`component_tools`]), the box it covers
+/// on the face and its outline there.
+pub(crate) struct Made<S> {
+    pub join: S,
+    pub cut: S,
+    pub min: [f64; 2],
+    pub max: [f64; 2],
+    pub outline: Vec<SegmentGeometry>,
+}
+
+/// A body of a form of a component, in its own component's coordinates at
+/// the punch's point of the timeline.
+fn component_body<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    body: BodyUid,
+) -> Result<K::Shape, String> {
+    let found = match ctx.env.owners.get(&body).copied() {
+        Some(component) => ctx.body_in(component, body),
+        None => ctx.body(body),
+    };
+    found.map_err(|_| FORM_GONE.to_owned())
+}
+
+/// A form of a component (see the module's documentation): the tool body
+/// `T` joined (less what reaches below the sheet's middle), the region
+/// under its surface moved a thickness `t` into the material cut, with
+/// the cutting body; the box the form covers on its face (the tool's grown
+/// by the thickness, with the cutting body's) and its outline.
+pub(crate) fn component_tools<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    tool: BodyUid,
+    cutter: Option<BodyUid>,
+    t: f64,
+    feature: FeatureUid,
+) -> Result<Made<K::Shape>, String> {
+    let tool = component_body(ctx, tool)?;
+    let cutter = match cutter {
+        Some(cutter) => Some(component_body(ctx, cutter)?),
+        None => None,
+    };
+    let k = ctx.kernel;
+    // What the kernel says is not for a person: the form's words.
+    let failed = |_: crate::kernel::KernelError| TOOL_UNMADE.to_owned();
+    let bounds = k
+        .bounding_box(&tool)
+        .map_err(failed)?
+        .ok_or(crate::sheet::punch::COMPONENT_EMPTY)?;
+    if bounds.min[2] > ON_FACE {
+        return Err(TOOL_ABOVE.into());
+    }
+    if bounds.max[2] <= ON_FACE {
+        return Err(crate::sheet::punch::COMPONENT_EMPTY.into());
+    }
+    let e = t / 2.0;
+    let reach = (0..2)
+        .map(|i| bounds.min[i].abs().max(bounds.max[i].abs()))
+        .fold(0.0, f64::max);
+    // Boxes about the form, wider than it and its offset, and higher.
+    let r = reach + 2.0 * t + 1.0;
+    let h = bounds.max[2] + 2.0 * t + 1.0;
+    let frame = SketchFrame {
+        origin: [0.0; 3],
+        x_axis: [1.0, 0.0, 0.0],
+        y_axis: [0.0, 1.0, 0.0],
+    };
+    let square = |base: u32| -> Result<ProfileRegion, String> {
+        let corners = [[-r, -r], [r, -r], [r, r], [-r, r]];
+        let pieces: Vec<Piece> = (0..3)
+            .map(|i| Piece::Line {
+                a: corners[i],
+                b: corners[i + 1],
+            })
+            .collect();
+        region(&pieces, &[], base)
+    };
+    let boxed = |base: u32, low: f64, high: f64| -> Result<K::Shape, String> {
+        let square = square(base)?;
+        k.extrude(&ExtrudeSpec {
+            feature,
+            frame,
+            regions: std::slice::from_ref(&square),
+            direction: [0.0, 0.0, 1.0],
+            start: low,
+            end: high,
+        })
+        .map_err(failed)
+    };
+    // Joined: the tool, down to the sheet's middle at most.
+    let above = boxed(900_000, -e, h)?;
+    let join = single(
+        k.boolean(BooleanOp::Intersect, &[&tool], &above)
+            .map_err(failed)?,
+        TOOL_UNMADE,
+    )?;
+    // Cut: the box from the other surface's plane less the air outside
+    // the tool grown by the thickness.
+    let air = boxed(900_100, 0.0, h)?;
+    let outside = single(
+        k.boolean(BooleanOp::Cut, &[&air], &tool).map_err(failed)?,
+        TOOL_UNMADE,
+    )?;
+    let grown = k.offset_solid(feature, &outside, t).map_err(failed)?;
+    let under = boxed(900_200, -t, h)?;
+    let inside = single(
+        k.boolean(BooleanOp::Cut, &[&under], &grown)
+            .map_err(failed)?,
+        TOOL_UNMADE,
+    )?;
+    let cut = match &cutter {
+        Some(cutter) => k.unite(&[&inside, cutter]).map_err(failed)?,
+        None => inside,
+    };
+    // Its box on the face.
+    let mut min = [bounds.min[0] - t, bounds.min[1] - t];
+    let mut max = [bounds.max[0] + t, bounds.max[1] + t];
+    if let Some(cutter) = &cutter
+        && let Some(b) = k.bounding_box(cutter).map_err(failed)?
+    {
+        min = [min[0].min(b.min[0]), min[1].min(b.min[1])];
+        max = [max[0].max(b.max[0]), max[1].max(b.max[1])];
+    }
+    // Its outline: where the tool meets the face and the cutting body the
+    // sheet's middle; a section that cannot be read leaves the footprint
+    // to be drawn.
+    let mut outline = Vec::new();
+    for (shape, w) in [(Some(&tool), OUTLINE_LIFT), (cutter.as_ref(), -e)] {
+        let Some(shape) = shape else {
+            continue;
+        };
+        let at = DatumPlane::from_normal([0.0, 0.0, w], [0.0, 0.0, 1.0], Some([1.0, 0.0, 0.0]));
+        if let Ok(curves) = k.section_curves(shape, None, &at) {
+            for curve in curves {
+                outline.extend(flat_pieces(&curve.curve));
+            }
+        }
+    }
+    Ok(Made {
+        join,
+        cut,
+        min,
+        max,
+        outline,
+    })
+}
+
+/// A section curve in the plane of a form's frame as lines, arcs and
+/// circles of its `u` and `v`: a circle or an arc as it is, any other
+/// curve as lines through points along it.
+fn flat_pieces(curve: &Curve3) -> Vec<SegmentGeometry> {
+    use mitcad_model_base::curves::{bspline_point, conic_point};
+    let xy = |p: [f64; 3]| [p[0], p[1]];
+    let polyline = |points: Vec<[f64; 3]>| -> Vec<SegmentGeometry> {
+        points
+            .windows(2)
+            .map(|p| SegmentGeometry::Line {
+                start: xy(p[0]),
+                end: xy(p[1]),
+            })
+            .collect()
+    };
+    // Points along a curve: enough for a drawing.
+    const STEPS: usize = 48;
+    match curve {
+        Curve3::Point(_) | Curve3::Helix { .. } => Vec::new(),
+        Curve3::Line { start, end } => vec![SegmentGeometry::Line {
+            start: xy(*start),
+            end: xy(*end),
+        }],
+        Curve3::Conic {
+            center,
+            normal,
+            x_axis,
+            major,
+            minor,
+            start,
+            end,
+            closed,
+        } if (major - minor).abs() <= 1e-9 * major.max(1.0) && normal[2].abs() > 1.0 - 1e-9 => {
+            // Seen from +w: counter-clockwise when its normal points along
+            // it.
+            let turn = normal[2].signum();
+            let base = x_axis[1].atan2(x_axis[0]);
+            if *closed {
+                vec![SegmentGeometry::Circle {
+                    center: xy(*center),
+                    radius: *major,
+                    start: base + turn * start,
+                }]
+            } else {
+                let (a, b) = (base + turn * start, base + turn * end);
+                let (start_angle, end_angle) = if turn > 0.0 { (a, b) } else { (b, a) };
+                vec![SegmentGeometry::Arc {
+                    center: xy(*center),
+                    radius: *major,
+                    start_angle,
+                    end_angle,
+                }]
+            }
+        }
+        Curve3::Conic {
+            center,
+            normal,
+            x_axis,
+            major,
+            minor,
+            start,
+            end,
+            closed,
+        } => {
+            let (from, to) = if *closed { (0.0, TAU) } else { (*start, *end) };
+            polyline(
+                (0..=STEPS)
+                    .map(|i| {
+                        let s = from + (to - from) * i as f64 / STEPS as f64;
+                        conic_point(*center, *normal, *x_axis, (*major, *minor), s)
+                    })
+                    .collect(),
+            )
+        }
+        Curve3::BSpline {
+            degree,
+            poles,
+            weights,
+            knots,
+        } => {
+            let p = *degree as usize;
+            if poles.len() <= p || knots.len() != poles.len() + p + 1 {
+                return Vec::new();
+            }
+            let (from, to) = (knots[p], knots[poles.len()]);
+            polyline(
+                (0..=STEPS)
+                    .map(|i| {
+                        let s = from + (to - from) * i as f64 / STEPS as f64;
+                        bspline_point(p, poles, weights, knots, s)
+                    })
+                    .collect(),
+            )
+        }
+    }
 }
 
 /// A Fold of `panel` along a line: its punches whose forms all lie on the

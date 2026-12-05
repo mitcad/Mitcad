@@ -50,3 +50,8 @@ mod sheet_bend_order_tests;
 mod sheet_walls_tests;
 // Corner Seam and Rip on an existing sheet (mitcad#3123).
 mod sheet_seam_tests;
+// Contour Flange's centred wall, Two Sides and Symmetric widths, several
+// chains and New Component (mitcad#3317).
+mod sheet_contour_options_tests;
+// Punch's forms of components and vertices as points (mitcad#3265).
+mod sheet_punch_form_tests;

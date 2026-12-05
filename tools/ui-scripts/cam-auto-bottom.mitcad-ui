@@ -14,7 +14,7 @@
 #   3. Generate: its message names each depth, Saved contour still at the
 #      stock's bottom (a warning);
 #   4. Saved contour edited: Bottom shows its stock bottom, Auto (-10 mm),
-#      with the opt-in Use picks to resolve Bottom; OK without it keeps
+#      with the opt-in Use Picks to Resolve Bottom; OK without it keeps
 #      -10 at Generate;
 #   5. edited again with the opt-in: Auto (-4 mm), and Generate cuts it to
 #      the floor.

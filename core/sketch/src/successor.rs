@@ -41,8 +41,8 @@ use std::collections::BTreeSet;
 use std::f64::consts::TAU;
 
 use super::geometry::dot as dot2;
-use super::geometry::{Curve2, P2, add, angle_after, cross, dist, norm, scale, sub, unit};
-use super::project::{Projected, distinct, project};
+use super::geometry::{Curve2, P2, add, angle_after, cross, dist, scale, sub, unit};
+use super::project::{Projected, distinct, project, tolerance};
 use super::{Entity, EntityKind, Ref};
 use crate::def::SketchDef;
 use crate::ids::EntityUid;
@@ -350,17 +350,19 @@ pub fn follow(
     if pieces.is_empty() {
         return none();
     }
-    let mut size = 1.0_f64;
-    for e in old {
-        if let EntityKind::Point { at } = e.kind {
-            size = size.max(norm(at));
-        }
-    }
-    for p in &pieces {
-        let (lo, hi) = p.curve.bounds();
-        size = size.max(norm(lo)).max(norm(hi));
-    }
-    let tol = MATCH * size;
+    // Of the size of the geometry wherever it lies (mitcad#3422).
+    let tol = tolerance(
+        MATCH,
+        old.iter()
+            .filter_map(|e| match e.kind {
+                EntityKind::Point { at } => Some(at),
+                _ => None,
+            })
+            .chain(pieces.iter().flat_map(|p| {
+                let (lo, hi) = p.curve.bounds();
+                [lo, hi]
+            })),
+    );
     let Some(carrier) = Carrier::of(&pieces, tol) else {
         return Outcome::Open(listed);
     };

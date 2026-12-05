@@ -225,6 +225,20 @@ public:
   // submenus' button choices) and the tab's pins dropped. Other tabs and
   // menus keep their settings.
   void resetTab(const QString& tab);
+  // Reset This Group of one toolbar group (mitcad#3291, GitHub #1006):
+  // every change of the group's place and its submenus ("SKETCH/CREATE",
+  // "SKETCH/CREATE/Lines": commands hidden, added and ordered, buttons
+  // switched) and its submenus' button choices dropped, so that the group
+  // has the default's entries and buttons again. The group keeps its place
+  // among the tab's groups and its visibility, and every other place keeps
+  // its changes, also the other end of a move or copy between groups: a
+  // command moved out of the group is back in it and stays in the group it
+  // went to as well; one moved in from another group leaves it and stays
+  // out of the group it came from. The group's pins are the caller's
+  // (ToolbarPins::clearGroup).
+  void resetGroup(const QString& tab, const QString& group);
+  // Whether resetGroup would change the layer (the pins aside).
+  bool groupChanged(const QString& tab, const QString& group) const;
 
   // Remove from Toolbar and Show on Toolbar (mitcad#1991): the command's
   // button at the place switched as `on` says, kept as a change only where

@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MIT
+# Coordinate System to Coordinate System (mitcad#3223), the input script
+# of tools/ui-move-frame-test.sh, on the design tools/ui-scripts/move-frame.json
+# makes: a block with TopFrame at its top corner, and a small block that
+# MoveSmall takes from a frame at its own top corner onto TopFrame.
+#   1. MoveSmall's edit shows both frames: the start frame a point with its
+#      Z and X axes, the target frame TopFrame picked whole (its axes
+#      hidden), and the flips of each.
+#   2. Flip Target Z, then a Target Angle of 90 deg and a Target Offset of
+#      2 mm (mitcad#3432): each preview is ok, and OK keeps them; the
+#      wrapper checks the saved design with move-frame-check.json: the
+#      target frame has flip_z, an offset and an angle, and the small block
+#      lies beside the big one's top corner, turned and 2 mm lower.
+wait-idle
+key F6
+wait-idle
+
+# --- 1. The edit: the frames' inputs.
+mark
+dblclick-logged '^Timeline MoveSmall at '
+wait-log '^Editing F4 with Move/Copy$'
+wait-log '^Panel Move/Copy input to_flip_z at [0-9-]+,[0-9-]+$'
+expect-log '^Panel Move/Copy input from_frame at [0-9-]+,[0-9-]+$'
+expect-log '^Panel Move/Copy input from_z at [0-9-]+,[0-9-]+$'
+expect-log '^Panel Move/Copy input from_x at [0-9-]+,[0-9-]+$'
+expect-log '^Panel Move/Copy input from_flip_z at [0-9-]+,[0-9-]+$'
+expect-log '^Panel Move/Copy input to_frame at [0-9-]+,[0-9-]+$'
+expect-log '^Panel Move/Copy input to_z at .*\(hidden\)$'
+expect-log '^Panel Move/Copy input to_x at .*\(hidden\)$'
+expect-log '^Panel Move/Copy input from_offset at [0-9-]+,[0-9-]+$'
+expect-log '^Panel Move/Copy input from_angle at [0-9-]+,[0-9-]+$'
+expect-log '^Panel Move/Copy input to_offset at [0-9-]+,[0-9-]+$'
+expect-log '^Panel Move/Copy input to_angle at [0-9-]+,[0-9-]+$'
+wait-idle
+
+# --- 2. Flip Target Z, the target frame's angle and offset, then OK.
+mark
+click-logged '^Panel Move/Copy input to_flip_z at '
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+type-in '^Panel Move/Copy input to_angle at ' '90 deg'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+type-in '^Panel Move/Copy input to_offset at ' '2 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+expect-no-log '^Panel Move/Copy error: '
+screenshot-view '${MITCAD_TEST_WORK}/move-frame.png'
+mark
+key Return
+wait-log '^Edited F4$'
+wait-idle
+
+command file.save
+wait-log '^Saved '
+expect-never 'Recompute failed|TestDriver: FAIL'

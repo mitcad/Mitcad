@@ -219,6 +219,61 @@ fn is_design(path: &str) -> bool {
         .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("mitcad"))
 }
 
+/// Refuses a project's saved history when a saved version of a design
+/// holds a chat conversation (mitcad#3289): versions are not changed to
+/// take it out, as the version history's push refuses them too, so none
+/// goes.
+pub(crate) fn refuse_conversations<'a>(
+    history: impl IntoIterator<Item = &'a (String, Vec<Saved>)>,
+) -> Result<()> {
+    let holds = history.into_iter().any(|(path, saved)| {
+        is_design(path)
+            && saved.iter().any(|version| {
+                mitcad_model::file::conversation::has_conversation(&String::from_utf8_lossy(
+                    &version.content,
+                ))
+            })
+    });
+    if holds {
+        return Err(CloudError::invalid(
+            "Nothing was uploaded: a saved version of the project holds a chat conversation that \
+             was saved in a design file, and versions are never changed afterwards to take it out.",
+        ));
+    }
+    Ok(())
+}
+
+/// A design file's `data` as MitCad Cloud gets it (mitcad#3289): without
+/// the chat conversation a single-file design may have saved with it (a
+/// design copied into the project's folder), the folder's file `full`
+/// written so too, so that it matches the version uploaded. A conversation
+/// that cannot be taken out (the text is no JSON object) keeps the file
+/// from being uploaded.
+fn without_conversation(path: &str, full: &Path, data: Vec<u8>) -> Result<Vec<u8>> {
+    use mitcad_model::file::conversation;
+    let Ok(text) = std::str::from_utf8(&data) else {
+        return Ok(data);
+    };
+    if !is_design(path) || !conversation::has_conversation(text) {
+        return Ok(data);
+    }
+    let clean = conversation::without_conversation(text)
+        .ok_or_else(|| {
+            CloudError::invalid(format!(
+                "{path} has a chat conversation saved in it that cannot be taken out, so it is \
+                 not uploaded"
+            ))
+        })?
+        .into_bytes();
+    write_atomically(full, &clean).map_err(|e| {
+        CloudError::io(
+            &format!("cannot write {path} without the chat conversation saved in it"),
+            &e,
+        )
+    })?;
+    Ok(clean)
+}
+
 /// Whether a project path is one of the project's files on the service:
 /// relative, `/`-separated, no `..`, and not the B-rep store (its files go
 /// as blob references), per-user state, caches, git or a temporary file.
@@ -439,6 +494,8 @@ impl WorkingCopy {
             let full = self.path_of(&path)?;
             let data =
                 fs::read(&full).map_err(|e| CloudError::io(&format!("cannot read {path}"), &e))?;
+            // A project's file holds no saved conversation (mitcad#3289).
+            let data = without_conversation(&path, &full, data)?;
             let sha = sha256_hex(&data);
             let size = data.len() as u64;
             if let Some(waiting) = self.state.queue.iter_mut().find(|w| w.path == path) {
@@ -767,6 +824,9 @@ impl WorkingCopy {
         }
         let data =
             fs::read(&full).map_err(|e| CloudError::io(&format!("cannot read {path}"), &e))?;
+        // Changed since it was queued: still no saved conversation goes
+        // (mitcad#3289).
+        let data = without_conversation(&path, &full, data)?;
         let content = sha256_hex(&data);
         let references = self.references(&path, &data)?;
         // The file: created at its first upload.
@@ -1595,6 +1655,7 @@ impl WorkingCopy {
             .iter()
             .filter(|(path, _)| is_moved_path(path))
             .collect();
+        refuse_conversations(history.iter().copied())?;
         let total: usize = history.iter().map(|(_, saved)| saved.len()).sum();
         for (path, saved) in history {
             let file = match api.create_resource(&project, "file", path) {

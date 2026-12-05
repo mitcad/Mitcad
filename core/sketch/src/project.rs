@@ -85,7 +85,11 @@ pub fn project(curves: &[Curve3], frame: &SketchFrame) -> Vec<Projected> {
             Curve3::Point(p) => out.push(Projected::Point(to_sketch(frame, *p))),
             Curve3::Line { start, end } => {
                 let (a, b) = (to_sketch(frame, *start), to_sketch(frame, *end));
-                if dist(a, b) <= 1e-9 * (1.0 + norm(a)) {
+                // Seen end on: shorter than SAME of its own length (within
+                // 1e-7 rad of the view direction), wherever it lies; not a
+                // share of its distance from the origin, which made lines
+                // shorter than 0.2 mm points 215 km from it (mitcad#3422).
+                if dist(a, b) <= SAME * (1.0 + distance(*start, *end)) + FLOAT * norm(a) {
                     out.push(Projected::Point(a));
                 } else {
                     out.push(Projected::Curve(Curve2::Line { a, b }));
@@ -259,7 +263,12 @@ fn edge_on(spline: &Curve2) -> Option<Curve2> {
     }
     let u = scale(sub(far, first), 1.0 / size);
     let off = |p: P2| super::geometry::cross(sub(p, first), u).abs();
-    if n.control.iter().any(|p| off(*p) > 1e-9 * size) {
+    // (Plus the floating-point allowance of poles far from the origin,
+    // mitcad#3422.)
+    if n.control
+        .iter()
+        .any(|p| off(*p) > 1e-9 * size + FLOAT * norm(first))
+    {
         return None;
     }
     // The extreme parameters along the line: sampled, then narrowed.
@@ -294,18 +303,26 @@ fn edge_on(spline: &Curve2) -> Option<Curve2> {
 }
 
 /// Entities for projected primitives: fixed reference geometry, with
-/// coinciding ends sharing a point. `next` gives fresh ids.
+/// coinciding ends sharing a point. `next` gives fresh ids. Ends coincide
+/// within 1e-9 of the size of the largest curve, plus the floating-point
+/// allowance ([`FLOAT`]) of geometry far from the sketch's origin, where
+/// the ends of curves that meet differ by more than that (mitcad#3422).
 pub fn entities(projected: &[Projected], next: &mut dyn FnMut() -> EntityUid) -> Vec<Entity> {
     let mut out: Vec<Entity> = Vec::new();
     let mut points: Vec<(P2, EntityUid)> = Vec::new();
     let mut size = 1.0_f64;
+    let mut far = 0.0_f64;
     for p in projected {
-        if let Projected::Curve(c) = p {
-            let (lo, hi) = c.bounds();
-            size = size.max(dist(lo, hi));
+        match p {
+            Projected::Curve(c) => {
+                let (lo, hi) = c.bounds();
+                size = size.max(dist(lo, hi));
+                far = far.max(norm(lo)).max(norm(hi));
+            }
+            Projected::Point(at) => far = far.max(norm(*at)),
         }
     }
-    let tol = 1e-9 * size;
+    let tol = 1e-9 * size + FLOAT * far;
     // Points are made through `point`, curve ids through `next`.
     let ids = std::cell::RefCell::new(next);
     let mut point = |out: &mut Vec<Entity>, at: P2, shared: bool| -> EntityUid {
@@ -489,13 +506,16 @@ pub fn joinable(
 /// A join that would make three curves of the outline's kind end at one
 /// point is not made (a face beside a face projected before keeps its own
 /// line on the edge they share, so that each outline stays a chain for
-/// Chain Selection). For a linked projection (`linked`), whose points
+/// Chain Selection). The curves left out in step 2 are weighed together,
+/// so that an outline projected again is left out whole (mitcad#3422).
+/// For a linked projection (`linked`), whose points
 /// another projection may move elsewhere when the model changes, a point
 /// of an arc is never shared with another projection: a line takes either
 /// place and stays a line, an arc would no longer fit its centre. Centres
 /// and inner control points stay the curve's own. The tolerance is half of
 /// what following the projection allows ([`SAME`] of the size of its
-/// geometry), so that a joined point never tears it.
+/// geometry wherever it lies, [`tolerance`], mitcad#3422), so that a
+/// joined point never tears it.
 ///
 /// The outline's kind is that of the new curves (mitcad#2786): projected
 /// as construction geometry, they are left out only for a construction
@@ -516,11 +536,7 @@ pub fn join_existing(
             _ => None,
         })
         .collect();
-    let mut size = 1.0_f64;
-    for p in fresh_points.values() {
-        size = size.max(norm(*p));
-    }
-    let tol = 0.5 * SAME * size;
+    let tol = 0.5 * tolerance(SAME, fresh_points.values().copied());
     let ends_of = |e: &Entity| -> Vec<EntityUid> {
         e.kind.ends().map(|(s, t)| vec![s, t]).unwrap_or_default()
     };
@@ -616,7 +632,10 @@ pub fn join_existing(
     let fresh_at = |id: EntityUid| fresh_points.get(&id).copied();
     let old_at = |id: EntityUid| index.point(id);
     let mut out = Joined::default();
-    let mut dropped: BTreeSet<EntityUid> = BTreeSet::new();
+    // Each new curve with its twin in the sketch and the points it would
+    // end on there.
+    type Pairs = Vec<(EntityUid, EntityUid)>;
+    let mut twins: Vec<(EntityUid, EntityUid, Pairs)> = Vec::new();
     for e in fresh.iter().filter(|e| !e.is_point()) {
         let twin = def
             .entities
@@ -637,23 +656,43 @@ pub fn join_existing(
             .enumerate()
             .map(|(k, p)| (*p, if back { xp[n - 1 - k] } else { xp[k] }))
             .collect();
-        // The other new curves would end on the sketch's points instead.
-        let mut gone = dropped.clone();
-        gone.insert(e.id);
-        let fits = pairs.iter().all(|(p, o)| {
-            let on = ending(*p, &map, &gone);
-            on.is_empty()
-                || (old_degree(*o) + on.len() <= 2
-                    && (!linked || (!old_bound.contains(o) && !on.iter().any(|c| bound(c)))))
+        twins.push((e.id, x.id, pairs));
+    }
+    // The twins left out together: each where the other new curves (those
+    // not left out with it) would end on the sketch's points instead
+    // without three of the outline's kind at one. A whole outline projected
+    // again goes as one (mitcad#3422: one curve at a time, each counted its
+    // neighbours, twins too, and none went); a twin that does not fit stays,
+    // and the others are weighed again without it.
+    let mut going: BTreeSet<EntityUid> = twins.iter().map(|t| t.0).collect();
+    loop {
+        let stays = twins.iter().find(|(id, _, pairs)| {
+            going.contains(id)
+                && !pairs.iter().all(|(p, o)| {
+                    let on = ending(*p, &map, &going);
+                    on.is_empty()
+                        || (old_degree(*o) + on.len() <= 2
+                            && (!linked
+                                || (!old_bound.contains(o) && !on.iter().any(|c| bound(c)))))
+                })
         });
-        if !fits {
+        match stays {
+            Some((id, _, _)) => {
+                going.remove(id);
+            }
+            None => break,
+        }
+    }
+    let mut dropped: BTreeSet<EntityUid> = BTreeSet::new();
+    for (id, kept, pairs) in twins {
+        if !going.contains(&id) {
             continue;
         }
         for (p, o) in pairs {
             map.insert(p, o);
         }
-        dropped.insert(e.id);
-        out.same.push((e.id, x.id));
+        dropped.insert(id);
+        out.same.push((id, kept));
     }
     // 3. Ends and loose points on the sketch's.
     let old_anchors: Vec<(EntityUid, P2)> = def
@@ -1743,6 +1782,35 @@ pub(crate) const SAME: f64 = 1e-7;
 /// as an imported projection's numbers come from the file.
 const MATCH: f64 = 1e-6;
 
+/// The floating-point allowance of coordinates far from the sketch's
+/// origin, relative to their distance from it: many times what rounding
+/// leaves of a number that size, and far below any size a design draws
+/// (2 µm at 200 km).
+pub(crate) const FLOAT: f64 = 1e-11;
+
+/// How far apart points of one projection may be and still be the same:
+/// `relative` (such as [`SAME`] or [`MATCH`]) of the size of the geometry
+/// (the diagonal of the box around `points`, at least 1), plus [`FLOAT`] of
+/// how far it lies from the sketch's origin. Not a share of the distance
+/// from the origin: that made a 10 mm rectangle 215 km from it one line,
+/// and new edges of a body there the same as those already projected
+/// (mitcad#3422).
+pub(crate) fn tolerance(relative: f64, points: impl IntoIterator<Item = P2>) -> f64 {
+    let mut lo = [f64::INFINITY; 2];
+    let mut hi = [f64::NEG_INFINITY; 2];
+    let mut far = 0.0_f64;
+    for p in points {
+        if !(p[0].is_finite() && p[1].is_finite()) {
+            continue;
+        }
+        lo = [lo[0].min(p[0]), lo[1].min(p[1])];
+        hi = [hi[0].max(p[0]), hi[1].max(p[1])];
+        far = far.max(norm(p));
+    }
+    let size = if lo[0] <= hi[0] { dist(lo, hi) } else { 0.0 };
+    relative * size.max(1.0) + FLOAT * far
+}
+
 /// The curves of a projection that match none of `fresh` (entities made
 /// from its source's current curves), where `def` has them (mitcad#252).
 fn stale_curves(def: &SketchDef, projection: &Projection, fresh: &[Entity]) -> Vec<EntityUid> {
@@ -1757,16 +1825,16 @@ fn stale_curves(def: &SketchDef, projection: &Projection, fresh: &[Entity]) -> V
         .collect();
     let fresh_at = |id: EntityUid| fresh_points.get(&id).copied();
     let old = linked_entities(def, projection);
-    let mut size = 1.0_f64;
-    for p in fresh_points.values() {
-        size = size.max(norm(*p));
-    }
-    for e in &old {
-        if let EntityKind::Point { at } = e.kind {
-            size = size.max(norm(at));
-        }
-    }
-    let tol = MATCH * size;
+    let tol = tolerance(
+        MATCH,
+        fresh_points
+            .values()
+            .copied()
+            .chain(old.iter().filter_map(|e| match e.kind {
+                EntityKind::Point { at } => Some(at),
+                _ => None,
+            })),
+    );
     old.iter()
         .filter(|e| !e.is_point())
         .filter(|e| {
@@ -1781,16 +1849,20 @@ fn stale_curves(def: &SketchDef, projection: &Projection, fresh: &[Entity]) -> V
 
 /// The projected primitives without repeats: a curve or point the same as
 /// an earlier one (a seam edge a face lists twice, edges seen edge on that
-/// project onto one line) is left out (mitcad#232).
+/// project onto one line) is left out (mitcad#232). Within [`SAME`] of the
+/// size of the projected geometry, wherever it lies ([`tolerance`],
+/// mitcad#3422).
 pub fn distinct(projected: Vec<Projected>) -> Vec<Projected> {
-    let mut size = 1.0_f64;
-    for p in &projected {
-        if let Projected::Curve(c) = p {
-            let (lo, hi) = c.bounds();
-            size = size.max(norm(lo)).max(norm(hi));
-        }
-    }
-    let tol = SAME * size;
+    let tol = tolerance(
+        SAME,
+        projected.iter().flat_map(|p| match p {
+            Projected::Curve(c) => {
+                let (lo, hi) = c.bounds();
+                vec![lo, hi]
+            }
+            Projected::Point(at) => vec![*at],
+        }),
+    );
     let mut out: Vec<Projected> = Vec::new();
     for p in projected {
         if !out.iter().any(|o| same_projected(o, &p, tol)) {
@@ -2016,13 +2088,11 @@ fn split_like(
         let to = angle_after(from, (e[1] - c[1]).atan2(e[0] - c[0]));
         Some((c, dist(c, s), from, to - from))
     };
-    let mut size = 1.0_f64;
-    for e in old {
-        for p in anchors(&e.kind, old_at).map(|a| a.0).unwrap_or_default() {
-            size = size.max(norm(p));
-        }
-    }
-    let tol = MATCH * size;
+    let tol = tolerance(
+        MATCH,
+        old.iter()
+            .flat_map(|e| anchors(&e.kind, old_at).map(|a| a.0).unwrap_or_default()),
+    );
     // How many of the projection's curves end on each point: a run joins
     // only where nothing else does.
     let mut uses: BTreeMap<EntityUid, usize> = BTreeMap::new();
@@ -2230,15 +2300,15 @@ fn pair_once(
         }
         None => tries.push(nearest),
     }
-    // What counts as the same, by the size of the projection's geometry.
-    let mut size = 1.0_f64;
-    for e in &olds {
-        for p in anchors(&e.kind, old_at).map(|a| a.0).unwrap_or_default() {
-            size = size.max(norm(p));
-        }
-    }
+    // What counts as the same, by the size of the projection's geometry
+    // (wherever it lies, mitcad#3422).
+    let tol = tolerance(
+        SAME,
+        olds.iter()
+            .flat_map(|e| anchors(&e.kind, old_at).map(|a| a.0).unwrap_or_default()),
+    );
     for (k, pairs) in tries.into_iter().enumerate() {
-        let out = settle_pairs(&olds, old_at, &news, &fresh_at, pairs, &cost, size);
+        let out = settle_pairs(&olds, old_at, &news, &fresh_at, pairs, &cost, tol);
         // The other pairing only when everything follows with it.
         if !out.kept && (k == 0 || out.unfollowed.is_empty()) {
             return out;
@@ -2250,7 +2320,7 @@ fn pair_once(
     if kinds(&olds) == kinds(&news)
         && let Some(pairs) = aligned_pairs(&olds, old_at, &news, &fresh_at)
     {
-        let out = settle_pairs(&olds, old_at, &news, &fresh_at, pairs, &cost, size);
+        let out = settle_pairs(&olds, old_at, &news, &fresh_at, pairs, &cost, tol);
         if !out.kept && out.unfollowed.is_empty() && out.unmatched == 0 {
             return out;
         }
@@ -2350,8 +2420,9 @@ fn aligned_pairs(
 /// The kinds a pairing of a projection's entities (`olds`) with fresh ones
 /// (`news`) gives them, with the repeats of a paired entity (a curve
 /// projected twice) following its fresh one, or `kept` when the pairs tear
-/// the points its arcs share (mitcad#249). `size` is the size of the
-/// projection's geometry.
+/// the points its arcs share (mitcad#249). `tol` is how far apart two
+/// places may be and still be the same ([`SAME`] of the size of the
+/// projection's geometry, [`tolerance`]).
 fn settle_pairs(
     olds: &[Entity],
     old_at: &dyn Fn(EntityUid) -> Option<P2>,
@@ -2359,7 +2430,7 @@ fn settle_pairs(
     fresh_at: &dyn Fn(EntityUid) -> Option<P2>,
     mut pairs: Vec<Pair>,
     cost: &dyn Fn(usize, usize) -> Option<(f64, bool)>,
-    size: f64,
+    tol: f64,
 ) -> Pairing {
     // Repeats of a paired entity follow its fresh one.
     let paired: Vec<(usize, usize)> = pairs.iter().map(|p| (p.0, p.1)).collect();
@@ -2368,8 +2439,7 @@ fn settle_pairs(
             continue;
         }
         let twin = paired.iter().find(|(k, _)| {
-            unlikeness(&olds[i].kind, old_at, &olds[*k].kind, old_at)
-                .is_some_and(|(c, _)| c <= SAME * size)
+            unlikeness(&olds[i].kind, old_at, &olds[*k].kind, old_at).is_some_and(|(c, _)| c <= tol)
         });
         if let Some(&(_, j)) = twin
             && let Some((c, back)) = cost(i, j)
@@ -2382,7 +2452,6 @@ fn settle_pairs(
     // A point of an arc the pairs would put in two places tears the
     // projection's joints: the arc's centre and ends would no longer fit
     // (mitcad#249). Lines take either place and stay lines.
-    let tol = SAME * size;
     let bound = |kind: &EntityKind| {
         matches!(
             kind,
@@ -2812,6 +2881,11 @@ fn drop_loose_points(def: &mut SketchDef, loose: &BTreeSet<EntityUid>) {
     for p in &mut def.projections {
         p.entities.retain(|r| !gone.contains(&r.uid()));
     }
+    // Assembly projections (mitcad#3496) likewise.
+    for p in &mut def.assembly_projections {
+        p.entities.retain(|r| !gone.contains(&r.uid()));
+    }
+    def.assembly_projections.retain(|p| !p.entities.is_empty());
 }
 
 /// The entities of a projection with the points they use, in order:

@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. A frame of rounded tubes with a diagonal brace and its drawing (mitcad#3454, follow-up of mitcad#3344), run by drawing-frame-tangent-lines-test.py on tests/drawing_frame_tangent_parts.json opened: its source S1 is a 40 x 40 tube, 600 mm by default, its four long edges rounded R8. Two posts 600 apart standing on the XY plane (x -20 to 20 and 580 to 620), two rails between them 1 mm clear of each (x 21 to 579, 100 and 460 up), and a brace at 45 degrees inside the frame, 300 long from (100, 0, 180), all placed with Profile on the Build tab."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "length": 600},
+  {"expect": {"feature": "F1", "status": "ok"}},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [600, 0, 0]}, "length": 600},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [21, 0, 100], "direction": [1, 0, 0]}, "length": 558},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [21, 0, 460], "direction": [1, 0, 0]}, "length": 558},
+  {"cmd": "build_place", "part": {"source": "S1"},
+   "at": {"point": [100, 0, 180], "direction": [0.7071067811865476, 0, 0.7071067811865476]}, "length": 300},
+
+  {"comment": "A drawing D1 on A2: a front view (from -Y) at 1:20 with Tangent Edges, Hidden Edges off and Shaded off, and a projected view from its upper right corner (an isometric view) with Tangent Edges, Hidden Edges off and Shaded on, as reported."},
+  {"cmd": "add_drawing", "size": "A2"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [150, 250],
+   "scale": "1:20", "style": {"hidden_lines": false, "tangent_edges": true, "shaded": false}},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1, "side": "above_right",
+   "at": [420, 250], "style": {"hidden_lines": false, "tangent_edges": true, "shaded": true}}
+]

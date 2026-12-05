@@ -64,6 +64,7 @@
 #include "print/ProfilePickerRows.hpp"
 #include "print/SlicerMaterialRows.hpp"
 #include "view/AnnotationDialogs.hpp"
+#include "view/HitPoints.hpp"
 
 namespace mitcad {
 namespace {
@@ -139,6 +140,20 @@ void MainWindow::registerAnnotateCommands() {
     def.acceptPreview = [this](const QJsonObject& asked) { return previewAnnotation(asked); };
     return def;
   };
+  // A leader's pick (mitcad#3410): clicked again, the same face, edge,
+  // vertex or body keeps its place in the input and takes the new click's
+  // point (moveHitPoint), so that the arrow moves there, or gets the point
+  // a pick made without one lacked, with the text typed kept; ✕ clears
+  // the input.
+  const auto leaderInput = [](InputDef input) {
+    input.withOnPick([](const SelectionItem& picked, CommandState& state, const CommandContext&) {
+      if (moveHitPoint(state.items(QStringLiteral("a")), picked)) {
+        qDebug().noquote() << QStringLiteral("Leader pick %1: its point taken from the click")
+                                  .arg(picked.logDescription());
+      }
+    });
+    return input;
+  };
   // The panel's picks complete: the annotation of `kind` with the
   // command's own fields `extra`; else why not (the panel's message).
   const auto leaderPick = [](const CommandState& state, bool feature, const QString& why, const QString& kind,
@@ -183,7 +198,7 @@ void MainWindow::registerAnnotateCommands() {
   CommandDef note = annotate("make.note", tr("Note"), "drawing-note",
                              tr("Adds a note with an arrow to the face, edge or vertex picked"),
                              {QStringLiteral("note"), QStringLiteral("leader"), QStringLiteral("text")});
-  note.inputs = {selectionInput(QStringLiteral("a"), tr("Pick"), picks | SelectKind::Body, 1, 1),
+  note.inputs = {leaderInput(selectionInput(QStringLiteral("a"), tr("Pick"), picks | SelectKind::Body, 1, 1)),
                  textInput(QStringLiteral("text"), tr("Text"))};
   // A blank or whitespace-only Text is input still to come, not a failure
   // (mitcad#2796): the panel asks for it as a hint, previews nothing and
@@ -220,7 +235,7 @@ void MainWindow::registerAnnotateCommands() {
   CommandDef datum = annotate("make.datum_label", tr("Datum Label"), "drawing-datum",
                               tr("Adds a datum label on the face, edge, axis or plane picked"),
                               {QStringLiteral("datum"), QStringLiteral("gd&t"), QStringLiteral("letter")});
-  datum.inputs = {selectionInput(QStringLiteral("a"), tr("Pick"), features, 1, 1),
+  datum.inputs = {leaderInput(selectionInput(QStringLiteral("a"), tr("Pick"), features, 1, 1)),
                   textInput(QStringLiteral("letter"), tr("Letter"))
                       .withTooltip(tr("Empty: the next free letter"))};
   datum.build = [leaderPick, datumLetter](const CommandState& state, const CommandContext&) {
@@ -240,7 +255,7 @@ void MainWindow::registerAnnotateCommands() {
                               {QStringLiteral("frame"), QStringLiteral("gd&t"), QStringLiteral("tolerance"),
                                QStringLiteral("flatness"), QStringLiteral("position")});
   frame.inputs = {
-      selectionInput(QStringLiteral("a"), tr("Pick"), features, 1, 1),
+      leaderInput(selectionInput(QStringLiteral("a"), tr("Pick"), features, 1, 1)),
       noteInput(
           QStringLiteral("tolerance"),
           [frameChosen](const CommandState&) {
@@ -285,7 +300,8 @@ void MainWindow::registerAnnotateCommands() {
                                 tr("Adds a hole callout on the hole picked, written from the hole"),
                                 {QStringLiteral("hole"), QStringLiteral("callout"), QStringLiteral("thread"),
                                  QStringLiteral("counterbore")});
-  callout.inputs = {selectionInput(QStringLiteral("a"), tr("Hole"), SelectKind::Face | SelectKind::Edge, 1, 1)};
+  callout.inputs = {
+      leaderInput(selectionInput(QStringLiteral("a"), tr("Hole"), SelectKind::Face | SelectKind::Edge, 1, 1))};
   callout.build = [leaderPick](const CommandState& state, const CommandContext&) {
     return leaderPick(state, true, tr("Pick the hole: its round face or edge."), QStringLiteral("hole_callout"),
                       QJsonObject());
@@ -300,7 +316,7 @@ void MainWindow::registerAnnotateCommands() {
   CommandDef material = annotate("make.material_note", tr("Material Note"), "material",
                                  tr("Adds a note of the body's material, which follows it"),
                                  {QStringLiteral("material"), QStringLiteral("note"), QStringLiteral("material note")});
-  material.inputs = {selectionInput(QStringLiteral("a"), tr("Body"), onBodies, 1, 1)};
+  material.inputs = {leaderInput(selectionInput(QStringLiteral("a"), tr("Body"), onBodies, 1, 1))};
   material.build = [leaderPick](const CommandState& state, const CommandContext&) {
     return leaderPick(state, false, tr("Pick the body: a face, edge or vertex of it, or the body where clicked."),
                       QStringLiteral("material"), QJsonObject());
@@ -314,7 +330,7 @@ void MainWindow::registerAnnotateCommands() {
                                 tr("Adds a note of the body's printer, process and own print settings"),
                                 {QStringLiteral("process"), QStringLiteral("print settings"), QStringLiteral("printer"),
                                  QStringLiteral("note"), QStringLiteral("3d print")});
-  process.inputs = {selectionInput(QStringLiteral("a"), tr("Body"), onBodies, 1, 1)};
+  process.inputs = {leaderInput(selectionInput(QStringLiteral("a"), tr("Body"), onBodies, 1, 1))};
   process.build = [leaderPick](const CommandState& state, const CommandContext&) {
     return leaderPick(state, false, tr("Pick the body: a face, edge or vertex of it, or the body where clicked."),
                       QStringLiteral("process_note"), QJsonObject());

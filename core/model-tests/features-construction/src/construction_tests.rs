@@ -74,6 +74,13 @@ pub(crate) struct GeoShape {
     prisms: Vec<Arc<Prism>>,
 }
 
+impl GeoShape {
+    /// The shape's bounds (the mock's), for the tests of other modules.
+    pub(crate) fn bounds(&self) -> Option<BoundingBox> {
+        self.mock.bounds
+    }
+}
+
 /// The mock kernel plus geometry: faces, edges and vertices of extruded
 /// rectangles and circles (before booleans change them), and physical
 /// properties from bounding boxes.

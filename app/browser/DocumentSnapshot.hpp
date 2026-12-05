@@ -96,11 +96,12 @@ struct DocumentSnapshot {
     // A feature whose output is a 3D curve that paths, Project and the view
     // take: an Intersection Curve (mitcad#1405), a Helix Curve
     // (mitcad#1777), an Isoparametric Curve (mitcad#2522), a Blend Curve
-    // (mitcad#3116) or a Reference Edges (mitcad#3200).
+    // (mitcad#3116), a Reference Edges (mitcad#3200) or a 3D Equation
+    // Curve (mitcad#3222).
     static bool makesCurve(const QString& featureType) {
       return featureType == QStringLiteral("intersection_curve") || featureType == QStringLiteral("helix_curve") ||
              featureType == QStringLiteral("isoparametric_curve") || featureType == QStringLiteral("blend_curve") ||
-             featureType == QStringLiteral("reference_edges");
+             featureType == QStringLiteral("reference_edges") || featureType == QStringLiteral("equation_curve");
     }
     bool makesCurve() const { return makesCurve(type); }
     // Construction planes, axes and points, the curve features
@@ -270,6 +271,13 @@ struct DocumentSnapshot {
   QVector<Occurrence> occurrences; // placed in the root
   QHash<QString, Body> bodies;
   QString lengthUnit = QStringLiteral("mm");
+  // How the design shows lengths (mitcad#3252).
+  LengthDisplay lengthDisplay = LengthDisplay::Decimal;
+  // The decimal places sketch lengths are shown with in `lengthUnit`, and
+  // in each length unit by its symbol (mitcad#3401: the Units dialog's
+  // Sketch length decimal places; 4 for a unit without a choice).
+  int sketchLengthDecimals = 4;
+  QHash<QString, int> sketchLengthDecimalsByUnit;
   // Shown sketches and construction features, by uid: the model's `visible`
   // (what the user set, else a sketch while no feature uses it and
   // construction geometry always).
@@ -362,6 +370,19 @@ struct DocumentSnapshot {
   // isolation, not only reached through a parent, a child or a body
   // (mitcad#3243: its Browser row's isolated marker). False for the root.
   static bool isolationTargets(const Selection& isolation, const QString& occurrence);
+  // Saved in the document too (mitcad#3244, the `document` query's
+  // display.unselectable): the bodies (kind Body, owner the body's uid) and
+  // sketches (kind Sketch, owner the sketch's uid) whose Selectable is off,
+  // each in the occurrence that places it (empty for the root's): the view
+  // does not pick their geometry there. Whether `owner` (a body's or a
+  // sketch's uid) is one of them at `occurrence`.
+  // A component row's Selectable (mitcad#3292) adds a whole occurrence:
+  // kind Component, no owner, its path as the occurrence; all it places is
+  // left out, the occurrences inside it too.
+  Selection unselectable;
+  static bool unselectableHas(const Selection& unselectable, const QString& owner, const QString& occurrence);
+  // Whether the occurrence (a path, not the root) is one left out whole.
+  static bool unselectableOccurrence(const Selection& unselectable, const QString& occurrence);
   // View › Show of the whole design (mitcad#1287): the kinds shown, from the
   // `document` query's display.show (everything while it has none). The
   // light bulbs (featureShown, originShown) stay as they are.

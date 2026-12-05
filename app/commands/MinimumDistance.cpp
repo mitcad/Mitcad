@@ -7,6 +7,7 @@
 #include <QObject>
 #include <QStringList>
 
+#include "../framework/LengthUnits.hpp"
 #include "../framework/UserText.hpp"
 
 namespace mitcad {
@@ -37,6 +38,18 @@ QString pointText(const QJsonValue& value) {
     return QStringLiteral("(?)");
   }
   const auto coordinate = [&point](int i) { return plain(std::round(point.at(i).toDouble() * 1e3) / 1e3); };
+  return QStringLiteral("(%1, %2, %3)").arg(coordinate(0), coordinate(1), coordinate(2));
+}
+
+// A point of the answer in the design's length unit (mitcad#3391), as
+// Measure shows a position: "(0.1969, 0.1969, 0.3937)" in an inch design;
+// in mm (or an empty unit) pointText's words, rounded to a micrometre.
+QString pointInUnit(const QJsonValue& value, const QString& unit) {
+  const QJsonArray point = value.toArray();
+  if (lengthUnitSize(unit) == 1.0 || point.size() != 3) {
+    return pointText(value);
+  }
+  const auto coordinate = [&point, &unit](int i) { return coordinateInUnit(point.at(i).toDouble(), unit); };
   return QStringLiteral("(%1, %2, %3)").arg(coordinate(0), coordinate(1), coordinate(2));
 }
 
@@ -144,14 +157,15 @@ QString runMinimumDistance(const QJsonObject& def, const PrintQuery& query, QJso
   return error.isString() ? userText(error.toString()) : QString();
 }
 
-QString minimumDistanceText(const QJsonObject& answer, const LengthText& length, const std::array<QColor, 2>& colors) {
+QString minimumDistanceText(const QJsonObject& answer, const LengthText& length, const std::array<QColor, 2>& colors,
+                            const QString& unit) {
   const double distance = answer.value(QStringLiteral("distance")).toDouble();
   const QJsonArray points = answer.value(QStringLiteral("points")).toArray();
   const QJsonObject first = answer.value(QStringLiteral("first")).toObject();
   const QJsonObject second = answer.value(QStringLiteral("second")).toObject();
   QStringList lines{QObject::tr("<b>Minimum distance: %1</b>").arg(length(distance))};
-  lines << QObject::tr("From %1 at %2").arg(bodyOf(first).toHtmlEscaped(), pointText(points.at(0)));
-  lines << QObject::tr("To %1 at %2").arg(bodyOf(second).toHtmlEscaped(), pointText(points.at(1)));
+  lines << QObject::tr("From %1 at %2").arg(bodyOf(first).toHtmlEscaped(), pointInUnit(points.at(0), unit));
+  lines << QObject::tr("To %1 at %2").arg(bodyOf(second).toHtmlEscaped(), pointInUnit(points.at(1), unit));
   if (answer.value(QStringLiteral("inside")).toBool()) {
     lines << QObject::tr("One selection lies inside the other.");
   } else if (answer.value(QStringLiteral("touching")).toBool()) {
@@ -187,7 +201,7 @@ QString minimumDistanceLog(const QJsonObject& answer) {
   return line;
 }
 
-QJsonObject minimumDistanceOverlayJson(const QJsonObject& answer, const QString& title) {
+QJsonObject minimumDistanceOverlayJson(const QJsonObject& answer, const QString& title, const QString& unit) {
   QJsonArray line;
   for (const QJsonValue& point : answer.value(QStringLiteral("points")).toArray()) {
     for (const QJsonValue& coordinate : point.toArray()) {
@@ -199,6 +213,11 @@ QJsonObject minimumDistanceOverlayJson(const QJsonObject& answer, const QString&
                        {QStringLiteral("within"), closer(answer)}};
   if (hasClearance(answer)) {
     distance.insert(QStringLiteral("clearance"), answer.value(QStringLiteral("clearance")).toDouble());
+  }
+  // The design's length unit (mitcad#3391); a mm design's overlay stays as
+  // it was.
+  if (lengthUnitSize(unit) != 1.0) {
+    distance.insert(QStringLiteral("unit"), unit);
   }
   return {{QStringLiteral("minimum_distance"), distance}, {QStringLiteral("title"), title}};
 }

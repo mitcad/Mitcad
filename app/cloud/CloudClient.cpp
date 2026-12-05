@@ -75,7 +75,13 @@ QString cloudWorkingCopyFolder(const QString& space, const QString& project, con
                        folderName(project);
   for (int n = 1; n < 1000; ++n) {
     const QString folder = n == 1 ? base : QStringLiteral("%1 %2").arg(base).arg(n);
-    if (!QFileInfo::exists(folder) || QDir(folder).isEmpty()) {
+    // Empty with its hidden entries counted: a working copy of a project
+    // without designs holds only its .mitcad folder, which QDir's default
+    // filter skips on macOS and Linux, so an earlier project's copy was
+    // taken for a free folder and the new project refused as not empty
+    // (0.80.0's macOS gate, start-groups line 161).
+    if (!QFileInfo::exists(folder) ||
+        QDir(folder).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot | QDir::Hidden | QDir::System)) {
       return folder;
     }
     // The same project's working copy is opened again.

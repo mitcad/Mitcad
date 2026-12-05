@@ -1304,9 +1304,12 @@ impl ThreadDef {
                 diameter > minor - 2.0 * radial
             };
             if self.modeled && !fits {
-                return Err(format!(
-                    "thread {} does not fit face {} of diameter {diameter}",
-                    data.designation, found
+                return Err(modeled_misfit(
+                    &thread_name(data),
+                    cylinder.internal,
+                    diameter,
+                    (major, minor),
+                    ctx.env.params.context().default_length_unit,
                 ));
             }
             // The ends asked for that the thread reaches; the kernel
@@ -1666,6 +1669,39 @@ fn thread_name(data: &ThreadData) -> String {
         format!("custom {}", data.designation)
     } else {
         data.designation.clone()
+    }
+}
+
+/// Why a modelled thread of size `name` cannot be made on a face of
+/// `diameter` (mm), in words (mitcad#3358: a hole made wider by a
+/// parameter keeps its thread's size, which no longer fits): an internal
+/// thread's hole not narrower than its major diameter, an external
+/// thread's shaft not thicker than its minor diameter (the radial
+/// clearance moves both limits outwards). The thread's size is its own
+/// and does not follow the face; the lengths in `unit`.
+pub(crate) fn modeled_misfit(
+    name: &str,
+    internal: bool,
+    diameter: f64,
+    (major, minor): (f64, f64),
+    unit: crate::expr::LengthUnit,
+) -> String {
+    // (Whole sentences, so that each translates as one.)
+    let diameter = length_text(diameter, unit);
+    if internal {
+        format!(
+            "the thread's size {name} does not fit its hole: the hole is Ø{diameter}, not \
+             narrower than the size's major diameter Ø{}; the size does not follow the hole, so \
+             choose one that fits",
+            length_text(major, unit)
+        )
+    } else {
+        format!(
+            "the thread's size {name} does not fit its shaft: the shaft is Ø{diameter}, not \
+             thicker than the size's minor diameter Ø{}; the size does not follow the shaft, so \
+             choose one that fits",
+            length_text(minor, unit)
+        )
     }
 }
 

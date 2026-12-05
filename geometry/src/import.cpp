@@ -5,6 +5,8 @@
 #include <memory>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
+#include <vector>
 
 #include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
@@ -83,6 +85,9 @@ ShapePtr compound(const std::vector<const Shape*>& shapes) {
   TopoDS_Compound result;
   builder.MakeCompound(result);
   std::vector<Shape::NamedFace> named;
+  // The edges' open names too: the free curves' own names among them
+  // (mitcad#3441).
+  std::vector<Shape::NamedOpenEdge> edges;
   for (const Shape* shape : shapes) {
     builder.Add(result, shape->occt());
     for (int i = 0; i < shape->face_count(); ++i) {
@@ -90,8 +95,15 @@ ShapePtr compound(const std::vector<const Shape*>& shapes) {
         named.push_back({shape->face(i), shape->face_names(i)});
       }
     }
+    for (Shape::NamedOpenEdge& edge : shape->named_open_edges()) {
+      edges.push_back(std::move(edge));
+    }
   }
-  return std::make_shared<Shape>(result, named);
+  auto made = std::make_shared<Shape>(result, named);
+  if (!edges.empty()) {
+    made->set_open_edge_names(edges);
+  }
+  return made;
 }
 
 BodyKind body_kind(const TopoDS_Shape& shape) {

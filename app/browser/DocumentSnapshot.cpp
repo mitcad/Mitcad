@@ -147,6 +147,13 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   const QJsonObject document = model.queryObject({{QStringLiteral("query"), QStringLiteral("document")}});
   const QJsonObject units = document.value(QStringLiteral("units")).toObject();
   snapshot.lengthUnit = units.value(QStringLiteral("length")).toString(QStringLiteral("mm"));
+  snapshot.lengthDisplay = lengthDisplayFromName(units.value(QStringLiteral("length_display")).toString());
+  // The decimal places of sketch lengths (mitcad#3401).
+  snapshot.sketchLengthDecimals = units.value(QStringLiteral("sketch_length_decimals")).toInt(4);
+  const QJsonObject byUnit = units.value(QStringLiteral("sketch_length_decimals_by_unit")).toObject();
+  for (auto it = byUnit.begin(); it != byUnit.end(); ++it) {
+    snapshot.sketchLengthDecimalsByUnit.insert(it.key(), it.value().toInt(4));
+  }
   snapshot.namedViews = model.queryArray(QStringLiteral("named_views"));
   snapshot.analyses = model.queryArray(QStringLiteral("analyses"));
   snapshot.joints = model.queryObject({{QStringLiteral("query"), QStringLiteral("joints")}});
@@ -253,7 +260,29 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     }
     snapshot.isolation.append(item);
   }
-  snapshot.key = QJsonDocument(QJsonArray{timeline, components, bodies, profiles, snapshot.lengthUnit,
+  // The bodies and sketches the view does not pick, each in one occurrence
+  // (mitcad#3244); `display` is in the key already.
+  for (const QJsonValue& value : display.value(QStringLiteral("unselectable")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    SelectionItem item;
+    item.occurrence = entry.value(QStringLiteral("occurrence")).toString();
+    if (entry.contains(QStringLiteral("body"))) {
+      item.kind = SelectKind::Body;
+      item.owner = entry.value(QStringLiteral("body")).toString();
+    } else if (!entry.contains(QStringLiteral("sketch"))) {
+      // A whole occurrence (mitcad#3292, a component row's Selectable):
+      // all it places, no owner.
+      item.kind = SelectKind::Component;
+    } else {
+      item.kind = SelectKind::Sketch;
+      item.owner = entry.value(QStringLiteral("sketch")).toString();
+    }
+    snapshot.unselectable.append(item);
+  }
+  // The units' whole answer: the unit, the display of lengths (mitcad#3252)
+  // and the sketch length decimal places (mitcad#3401), so that a change of
+  // the display or of the places alone is a new snapshot for the Browser too.
+  snapshot.key = QJsonDocument(QJsonArray{timeline, components, bodies, profiles, units,
                                           snapshot.namedViews, display, snapshot.analyses, snapshot.joints,
                                           snapshot.sheets, snapshot.motionStudies, snapshot.contactSets,
                                           snapshot.measurements, snapshot.drawings, snapshot.imageReferences,
@@ -497,6 +526,20 @@ bool DocumentSnapshot::isolationTargets(const Selection& isolation, const QStrin
   return std::any_of(isolation.begin(), isolation.end(), [&](const SelectionItem& item) {
     return item.kind == SelectKind::Component && item.occurrence == occurrence;
   });
+}
+
+bool DocumentSnapshot::unselectableHas(const Selection& unselectable, const QString& owner,
+                                       const QString& occurrence) {
+  return std::any_of(unselectable.begin(), unselectable.end(), [&](const SelectionItem& item) {
+    return item.kind != SelectKind::Component && item.owner == owner && item.occurrence == occurrence;
+  });
+}
+
+bool DocumentSnapshot::unselectableOccurrence(const Selection& unselectable, const QString& occurrence) {
+  return !occurrence.isEmpty() &&
+         std::any_of(unselectable.begin(), unselectable.end(), [&](const SelectionItem& item) {
+           return item.kind == SelectKind::Component && item.occurrence == occurrence;
+         });
 }
 
 QString DocumentSnapshot::folderKey(Folder folder) {
@@ -900,6 +943,7 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("helix_curve"), QStringLiteral("helix")},
       {QStringLiteral("isoparametric_curve"), QStringLiteral("isoparametric-curve")},
       {QStringLiteral("blend_curve"), QStringLiteral("blend-curve")},
+      {QStringLiteral("equation_curve"), QStringLiteral("equation-curve")},
       {QStringLiteral("reference_faces"), QStringLiteral("link")},
       {QStringLiteral("reference_edges"), QStringLiteral("link")},
       {QStringLiteral("base"), QStringLiteral("base-feature")},
@@ -1031,6 +1075,8 @@ QString featureIcon(const QString& type) {
       {QStringLiteral("sheet_rip"), QStringLiteral("sheet-rip")},
       // Split Body's Separate Pieces (mitcad#3208).
       {QStringLiteral("keep_pieces"), QStringLiteral("split")},
+      // Router Edge (mitcad#2604, step 6).
+      {QStringLiteral("router_edge"), QStringLiteral("router_edge")},
   };
   return icons.value(type, QStringLiteral("feature"));
 }

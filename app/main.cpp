@@ -855,7 +855,12 @@ int runApplication(int argc, char* argv[]) {
         {"edit.invert_selection", ""},
         // Hide/Show Bodies in a sketch and over its panels (mitcad#3236);
         // Fade Bodies has no key.
-        {"sketch.toggle_bodies", "V"},                        {"sketch.fade_bodies", ""}};
+        {"sketch.toggle_bodies", "V"},                        {"sketch.fade_bodies", ""},
+        // Show dimensions and Show constraints together (mitcad#3205), in
+        // sketches only: A (V is Hide/Show Bodies there).
+        {"sketch.toggle_annotations", "A"},
+        // Cycle Bodies in the 3D view (mitcad#3251); End Cycle has no key.
+        {"view.cycle_bodies", "N"},                           {"view.end_body_cycle", ""}};
     bool expectedKeys = true;
     for (const auto& entry : expected) {
       const QString id = QString::fromLatin1(entry[0]);
@@ -865,7 +870,7 @@ int runApplication(int argc, char* argv[]) {
         qCritical().noquote() << QStringLiteral("%1 has the default key '%2', expected %3").arg(id, key, wanted);
         expectedKeys = false;
       }
-      if (id.startsWith(QLatin1String("sketch.constraint.")) &&
+      if ((id.startsWith(QLatin1String("sketch.constraint.")) || id == QLatin1String("sketch.toggle_annotations")) &&
           registry->shortcutContexts(id) != unsigned(mitcad::SketchShortcutContext)) {
         qCritical().noquote() << QStringLiteral("%1 has a key outside sketches").arg(id);
         expectedKeys = false;
@@ -1015,6 +1020,10 @@ int runApplication(int argc, char* argv[]) {
   if (!parser.isSet(noRecoveryOption) && !parser.isSet(screenshotOption)) {
     QTimer::singleShot(0, &window, [&window] { window.recoverAtStart(); });
   }
+  // The point data of full imports that earlier runs closed without saving
+  // or left behind (mitcad#3434), in the background; what the recovery
+  // folder's autosaved designs name stays.
+  QTimer::singleShot(0, &window, [] { mitcad::MainWindow::sweepPointData(false); });
 
   // The library sources with Auto-update are fetched in the background a
   // moment after the window shows (mitcad#576): no dialog, nothing waits

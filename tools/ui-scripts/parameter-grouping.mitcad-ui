@@ -1,0 +1,338 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters grouped by model location or by parameter name
+# (mitcad#3255), the walk-through of mitcad#3435, on parameter-grouping.json
+# (the user parameters width, depth, base, gap and free, width and base in
+# the group Pegs; width shared by both placements of Peg's Sketch1, Plate's
+# Sketch2 and Extrude2 and the plane Datum; base used only in gap's
+# formula; depth, gap and free unused):
+#   1. The default is No grouping: the plain table with the group Pegs.
+#   2. Group by model location, user parameters: a heading per place, the
+#      formulas, Not Used; width under each of its places; New Group…
+#      disabled.
+#   3. All parameters: one section, Parameters, the model parameters under
+#      their features' places too.
+#   4. Group by parameter name, all and then user parameters: each
+#      parameter's uses under it, a model parameter of the peg's sketch
+#      under both placements; No uses offers no navigation.
+#   5. Sorted by Name ascending and descending: the parameters and their
+#      uses, and the location headings and their parameters, in that
+#      order; then back to the creation order.
+#   6. Find in Browser and Find in Timeline from a heading's names: the
+#      parent component, each placement of the shared Peg, a sketch in the
+#      second placement, a body (its creating feature in the timeline), a
+#      sketch behind a component filter and a feature in a folded timeline
+#      group; a formula's and Not Used's headings offer nothing.
+#   7. Sketch2 open with Edit Parameters: width edited in the table changes
+#      its other rows, depth and the sketch; the dimension's reference
+#      replaced in the sketch (width * 2 -> base * 16) and removed (80 mm)
+#      moves the rows of both groupings without reopening the window.
+#   8. A user parameter added from the grouped view goes under Not Used.
+#   9. No grouping again: the user's group Pegs as it was; the design is
+#      left grouped by model location, all parameters, for the restart.
+# Run by tools/ui-parameter-grouping-test.sh (Linux),
+# tools/ui-windows-parameter-grouping-test.ps1 (Windows) and
+# tools/ui-macos-parameter-grouping-test.sh (macOS), then
+# parameter-grouping-second.mitcad-ui and parameter-grouping-reopen.mitcad-ui.
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+set peg1 'Sketch1 – Extrude1 – Pin – Peg:1 – Asm:1'
+set peg2 'Sketch1 – Extrude1 – Pin – Peg:2 – Frame:1'
+set plate 'Sketch2 – Extrude2 – Plate – Plate:1'
+
+# 1. The default: No grouping, the plain table.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+wait-log '^Parameters grouping of the design: none user$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Pegs[]] width, base [[]User Parameters[]] depth, gap, free [[]Model Parameters[]] '
+wait-log '^Parameters grouping at '
+wait-idle
+expect-no-log '^Parameters grouped by '
+expect-widget-property parametersGroupScope enabled false
+expect-widget-property parametersNewGroup enabled true
+
+# 2. Group by model location, user parameters.
+mark
+focus-widget parametersGrouping
+key Down
+wait-log '^Parameters grouping: location user [(]from the grouping list[)]$'
+wait-log '^Parameters grouped by model location [(]user parameters[)]: [[]Datum[]] width; [[]${peg1:re}[]] width; [[]${peg2:re}[]] width; [[]${plate:re}[]] width; [[]Formula of depth[]] width; [[]Formula of gap[]] base; [[]Not Used[]] depth, gap, free$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Datum[]] width [[]'
+wait-idle
+expect-parameter-rows width 2 '^40$' 5
+expect-parameter-rows base 2 '^5$' 1
+expect-widget-property parametersGroupScope enabled true
+expect-widget-property parametersNewGroup enabled false
+
+# 3. All parameters: one section, the model parameters under their places.
+mark
+focus-widget parametersGroupScope
+key Down
+wait-log '^Parameters grouping: location all [(]from the scope list[)]$'
+# Datum and Sketch1's width hold width itself; the model parameters are
+# Sketch1's height (d1), Extrude1's distance (d2), Sketch2's width and
+# height (d3 = width * 2, d4) and Extrude2's distance (d5 = width / 8).
+wait-log '^Parameters grouped by model location [(]all parameters[)]: [[]Datum[]] width; [[]${peg1:re}[]] width, d1, d2; [[]${peg2:re}[]] width, d1, d2; [[]${plate:re}[]] width, d3, d4, d5; [[]Formula of depth[]] width; [[]Formula of gap[]] base; [[]Not Used[]] depth, gap, free$'
+wait-log '^Parameters order: [[]Parameters[]] [[]Datum[]] '
+wait-idle
+expect-no-log '^Parameters order: .*[[]Model Parameters[]]'
+
+# 4. Group by parameter name: all parameters, then user parameters.
+mark
+focus-widget parametersGrouping
+key Down
+wait-log '^Parameters grouping: name all [(]from the grouping list[)]$'
+wait-log '^Parameters grouped by parameter name [(]all parameters[)]: width: Datum [|] ${peg1:re} [|] ${peg2:re} [|] ${plate:re} [|] Formula of depth; depth: no uses; base: Formula of gap; gap: no uses; free: no uses; d1: ${peg1:re} [|] ${peg2:re}; d2: ${peg1:re} [|] ${peg2:re}; d3: ${plate:re}; d4: ${plate:re}; d5: ${plate:re}$'
+wait-idle
+mark
+focus-widget parametersGroupScope
+key Up
+wait-log '^Parameters grouping: name user [(]from the scope list[)]$'
+wait-log '^Parameters grouped by parameter name [(]user parameters[)]: width: Datum [|] ${peg1:re} [|] ${peg2:re} [|] ${plate:re} [|] Formula of depth; depth: no uses; base: Formula of gap; gap: no uses; free: no uses$'
+wait-log '^Parameters heading No uses at '
+wait-idle
+expect-parameter-rows width 2 '^40$' 1
+# A row without a model place offers no navigation.
+mark
+dialog-context-menu-logged '^Parameters heading No uses at ' none
+wait-log '^Context menu on No uses: none$'
+wait-idle
+expect-no-qt-popup
+mark
+dialog-context-menu-logged '^Parameters heading Formula of gap at ' none
+wait-log '^Context menu on Formula of gap: none$'
+wait-idle
+expect-no-qt-popup
+
+# 5. Sorted by Name: ascending, descending (by name, then by location),
+# then the creation order again.
+mark
+dialog-click-logged '^Parameters header name at '
+wait-log '^Parameters sorted by name ascending$'
+wait-log '^Parameters grouped by parameter name [(]user parameters[)]: base: Formula of gap; depth: no uses; free: no uses; gap: no uses; width: Datum [|] ${peg1:re} [|] ${peg2:re} [|] ${plate:re} [|] Formula of depth$'
+wait-idle
+mark
+dialog-click-logged '^Parameters header name at '
+wait-log '^Parameters sorted by name descending$'
+wait-log '^Parameters grouped by parameter name [(]user parameters[)]: width: ${plate:re} [|] ${peg2:re} [|] ${peg1:re} [|] Datum [|] Formula of depth; gap: no uses; free: no uses; depth: no uses; base: Formula of gap$'
+wait-idle
+mark
+focus-widget parametersGrouping
+key Up
+wait-log '^Parameters grouping: location user [(]from the grouping list[)]$'
+wait-log '^Parameters grouped by model location [(]user parameters[)]: [[]${plate:re}[]] width; [[]${peg2:re}[]] width; [[]${peg1:re}[]] width; [[]Datum[]] width; [[]Formula of gap[]] base; [[]Formula of depth[]] width; [[]Not Used[]] gap, free, depth$'
+wait-idle
+mark
+dialog-click-logged '^Parameters header name at '
+wait-log '^Parameters sorted in creation order$'
+wait-log '^Parameters grouped by model location [(]user parameters[)]: [[]Datum[]] width; [[]${peg1:re}[]] width; [[]${peg2:re}[]] width; [[]${plate:re}[]] width; [[]Formula of depth[]] width; [[]Formula of gap[]] base; [[]Not Used[]] depth, gap, free$'
+wait-log '^Parameters heading ${peg2:re} name Peg:2 at '
+expect-setting parameters/sort none
+wait-idle
+
+# 6. Find in Browser and Find in Timeline from a heading's names.
+# The parent component of the first placement.
+mark
+dialog-context-menu-logged '^Parameters heading ${peg1:re} name Asm:1 at ' 'Find in Browser'
+wait-log '^Context menu on Asm:1: Find in Browser, Find in Timeline$'
+wait-log '^Found Asm:1 in the browser from the parameters [(]O[0-9]+[)]$'
+wait-log '^Browser selected: Root/Asm:1$'
+wait-idle
+mark
+dialog-context-menu-logged '^Parameters heading ${peg1:re} name Asm:1 at ' 'Find in Timeline'
+wait-log '^Timeline filtered to Asm:1 from the parameters$'
+wait-idle
+# Each placement of the shared component, by its own occurrence.
+mark
+dialog-context-menu-logged '^Parameters heading ${peg1:re} name Peg:1 at ' 'Find in Browser'
+wait-log '^Found Peg:1 in the browser from the parameters [(]O[0-9]+/O[0-9]+[)]$'
+wait-log '^Browser selected: Root/Asm:1/Peg:1$'
+wait-idle
+mark
+dialog-context-menu-logged '^Parameters heading ${peg2:re} name Peg:2 at ' 'Find in Browser'
+wait-log '^Found Peg:2 in the browser from the parameters [(]O[0-9]+/O[0-9]+[)]$'
+wait-log '^Browser selected: Root/Frame:1/Peg:2$'
+wait-idle
+# The sketch in the second placement: its rows there, none of the first's.
+mark
+dialog-context-menu-logged '^Parameters heading ${peg2:re} name Sketch1 at ' 'Find in Browser'
+wait-log '^Found Sketch1 in the browser from the parameters [(]O[0-9]+/O[0-9]+[)]$'
+wait-log '^Browser selected: Root/Frame:1/Peg:2/[^,]*Sketch1(, Root/Frame:1/Peg:2/[^,]*)*$'
+wait-idle
+# A body: its row in that placement, its creating feature in the timeline.
+mark
+dialog-context-menu-logged '^Parameters heading ${peg1:re} name Pin at ' 'Find in Browser'
+wait-log '^Found Pin in the browser from the parameters [(]O[0-9]+/O[0-9]+[)]$'
+wait-log '^Browser selected: Root/Asm:1/Peg:1/Bodies/Pin$'
+wait-idle
+mark
+dialog-context-menu-logged '^Parameters heading ${peg1:re} name Pin at ' 'Find in Timeline'
+wait-log '^Found F2 in the timeline$'
+wait-idle
+# A sketch the timeline's component filter hides: the filter is cleared.
+mark
+dialog-context-menu-logged '^Parameters heading ${plate:re} name Plate:1 at ' 'Find in Timeline'
+wait-log '^Timeline filtered to Plate:1 from the parameters$'
+wait-idle
+mark
+dialog-context-menu-logged '^Parameters heading ${peg2:re} name Sketch1 at ' 'Find in Timeline'
+wait-log '^Timeline filter cleared to show Sketch1$'
+wait-log '^Found F1 in the timeline$'
+wait-idle
+# A feature in a folded timeline group: the group opens.
+mark
+focus-main
+click-logged '^Timeline group Peg body at '
+wait-log '^Timeline group Peg body collapsed$'
+wait-idle
+mark
+focus-dialog '^Parameters$'
+dialog-context-menu-logged '^Parameters heading ${peg2:re} name Extrude1 at ' 'Find in Timeline'
+wait-log '^Timeline group Peg body expanded$'
+wait-log '^Found F2 in the timeline$'
+wait-idle
+# Rows without a model place offer nothing.
+mark
+dialog-context-menu-logged '^Parameters heading Formula of depth at ' none
+wait-log '^Context menu on Formula of depth: none$'
+wait-idle
+expect-no-qt-popup
+mark
+dialog-context-menu-logged '^Parameters heading Not Used at ' none
+wait-log '^Context menu on Not Used: none$'
+wait-idle
+expect-no-qt-popup
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+
+# 7. Sketch2 open, then Edit Parameters, grouped by model location as it
+# was left.
+mark
+dblclick-logged '^Timeline Sketch2 at '
+wait-log '^Editing sketch F3 [(]Sketch2[)]'
+key F6
+wait-idle
+wait-log '^Dimension k5 text at '
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+wait-log '^Parameters during sketch Sketch2'
+focus-dialog '^Parameters$'
+wait-log '^Parameters grouped by model location [(]user parameters[)]: .*[[]Sketch2 – Extrude2( – Plate)? – Plate:1[]] width; [[]Formula of depth[]] width; [[]Formula of gap[]] base; [[]Not Used[]] depth, gap, free$'
+wait-idle
+# The shared value edited under its first heading: its other rows, depth
+# and the sketch follow.
+mark
+click-parameter width 2
+key F2
+wait-log '^Editing parameter width expression$'
+key ctrl+a
+type '45 mm'
+key Return
+wait-log '^Parameter width expression: 45 mm = '
+wait-log '^Sketch Sketch2 dimensions after the parameter change: .*\bd[0-9]+ 90[.]000\b'
+wait-idle
+expect-parameter-rows width 2 '^45$' 5
+expect-parameter-cell depth 3 '^22[.,]5' visible
+# The dimension's reference replaced in the sketch: base takes width's
+# place there, in both groupings, the window left open.
+mark
+focus-main
+dblclick-logged '^Dimension k5 text at '
+wait-log '^Sketch value editor at .* with d[0-9]+ = width [*] 2$'
+key ctrl+a
+type 'base * 16'
+key Return
+wait-log '^Dimension k5 = base [*] 16 [(]d[0-9]+[)]$'
+wait-log '^Parameters grouped by model location [(]user parameters[)]: .*[[]Sketch2 – Extrude2( – Plate)? – Plate:1[]] width, base; [[]Formula of depth[]] width; [[]Formula of gap[]] base; [[]Not Used[]] depth, gap, free$'
+wait-idle
+mark
+focus-dialog '^Parameters$'
+focus-widget parametersGrouping
+key Down
+wait-log '^Parameters grouping: name user [(]from the grouping list[)]$'
+wait-log '^Parameters grouped by parameter name [(]user parameters[)]: .*; base: Sketch2 – Extrude2( – Plate)? – Plate:1 [|] Formula of gap; gap: no uses; free: no uses$'
+wait-idle
+mark
+key Up
+wait-log '^Parameters grouping: location user [(]from the grouping list[)]$'
+wait-idle
+# The reference removed (a plain value): base is back under gap's formula
+# alone, in both groupings.
+mark
+focus-main
+dblclick-logged '^Dimension k5 text at '
+wait-log '^Sketch value editor at .* with d[0-9]+ = base [*] 16$'
+key ctrl+a
+type '80 mm'
+key Return
+wait-log '^Dimension k5 = 80 mm [(]d[0-9]+[)]$'
+wait-log '^Parameters grouped by model location [(]user parameters[)]: .*[[]Sketch2 – Extrude2( – Plate)? – Plate:1[]] width; [[]Formula of depth[]] width; [[]Formula of gap[]] base; [[]Not Used[]] depth, gap, free$'
+wait-idle
+mark
+focus-dialog '^Parameters$'
+focus-widget parametersGrouping
+key Down
+wait-log '^Parameters grouping: name user [(]from the grouping list[)]$'
+wait-log '^Parameters grouped by parameter name [(]user parameters[)]: .*; base: Formula of gap; gap: no uses; free: no uses$'
+wait-idle
+mark
+key Up
+wait-log '^Parameters grouping: location user [(]from the grouping list[)]$'
+wait-idle
+button '^OK$'
+focus-main
+wait-log '^Parameters closed: back to Sketch2$'
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 8. A user parameter added from the grouped view: under Not Used.
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters grouped by model location [(]user parameters[)]: '
+wait-log '^Parameters add parameter at '
+wait-idle
+mark
+dialog-click-logged '^Parameters add parameter at '
+wait-log '^Editing new parameter name$'
+type extra
+key Tab
+wait-log '^Editing new parameter expression$'
+type 7
+key Return
+wait-log '^Created user parameter extra = 7 mm [(]mm[)] in the new row$'
+wait-log '^Parameters grouped by model location [(]user parameters[)]: .*; [[]Not Used[]] depth, gap, free, extra$'
+wait-idle
+key Escape
+focus-dialog '^Parameters$'
+wait-idle
+
+# 9. No grouping again: the user's own group as it was.
+mark
+focus-widget parametersGrouping
+key Up
+wait-log '^Parameters grouping: none user [(]from the grouping list[)]$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Pegs[]] width, base [[]User Parameters[]] depth, gap, free, extra [[]Model Parameters[]] '
+wait-idle
+expect-widget-property parametersNewGroup enabled true
+# Left grouped by model location, all parameters (the restart's check).
+mark
+focus-widget parametersGrouping
+key Down
+wait-log '^Parameters grouping: location user [(]from the grouping list[)]$'
+wait-idle
+focus-widget parametersGroupScope
+key Down
+wait-log '^Parameters grouping: location all [(]from the scope list[)]$'
+wait-idle
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

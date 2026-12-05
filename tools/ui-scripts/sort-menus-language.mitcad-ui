@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: MIT
+# Sort menus alphabetically (mitcad#3260), second run, after a restart in
+# another interface language (the runner starts it with --language=fi):
+# the preference is still on, and the SOLID CREATE menu and the cube's
+# face's context menu (Solid and its More) are sorted by their translated
+# labels as they open. The runner (tools/ui-sort-menus-test.sh) checks the
+# logged orders in the language's collation.
+expect-ever 'View area'
+wait-idle
+expect-setting menus/sort true
+command view.fit
+wait-idle
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Menu sorted SOLID/CREATE: '
+wait-log '^Ribbon menu SOLID/CREATE: '
+key Escape
+wait-idle
+mark
+click 50 50 right
+wait-log '^Menu sorted context menu: '
+key Escape
+wait-idle
+expect-never 'TestDriver: FAIL'

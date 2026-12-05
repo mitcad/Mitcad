@@ -636,6 +636,81 @@ fn a_symmetric_rectangular_pattern_keeps_the_originals_in_the_middle() {
     assert_eq!(at(&s, "p1"), [0.0, 0.0]);
 }
 
+/// A honeycomb's pattern (mitcad#3359): rows 60° apart, symmetric in both
+/// directions, the second of an even count, and most instances suppressed
+/// in the file, so that the decoder could not tell the originals from the
+/// copies (no `createdEntities`). The originals come first in the
+/// entities; the copies present are matched to their instances, the
+/// others are MitCad's skipped instances, and the second direction is
+/// MitCad's `direction2`.
+#[test]
+fn a_rectangular_pattern_with_suppressed_instances_at_sixty_degrees() {
+    let s3 = 3f64.sqrt();
+    let curves = vec![
+        gcircle("c0", "p0", 0.5),
+        gcircle("c1", "p1", 0.5),
+        gcircle("c2", "p2", 0.5),
+        gcircle("c3", "p3", 0.5),
+    ];
+    let params = vec![
+        json!({"name": "d6", "expression": "3", "value": 3.0, "unit": ""}),
+        json!({"name": "d7", "expression": "2", "value": 2.0, "unit": ""}),
+        json!({"name": "d8", "expression": "20 mm", "value": 2.0, "unit": "mm"}),
+        json!({"name": "d9", "expression": "20 mm", "value": 2.0, "unit": "mm"}),
+    ];
+    // The instances (one, two) present besides the originals: (1, 0),
+    // (-1, 1) and (0, 1), 20 mm apart along x and along 60°.
+    let constraints = json!([{"id": "k0", "type": "RectangularPatternConstraint",
+        "refs": {"entities": ["c0", "c1", "c2", "c3"]},
+        "props": {"quantityOne": param("d6", "3", 3.0, ""),
+                  "quantityTwo": param("d7", "2", 2.0, ""),
+                  "distanceOne": param("d8", "20 mm", 2.0, "mm"),
+                  "distanceTwo": param("d9", "20 mm", 2.0, "mm"),
+                  "directionOne": [1.0, 0.0, 0.0], "directionTwo": [0.5, s3 / 2.0, 0.0],
+                  "flags": [0, 1, 1]}}]);
+    let points = vec![
+        gfixed("p0", 0.0, 0.0),
+        gpoint("p1", 2.0, 0.0),
+        gpoint("p2", -1.0, s3),
+        gpoint("p3", 1.0, s3),
+    ];
+    let dump = group_sketch_dump(params, points, curves, constraints, json!([]));
+    let mut doc = Document::new(MockKernel::default());
+    let report = import(&mut doc, &dump);
+    assert_parametric(&report);
+    let s = sketch_query(&doc);
+    let pattern = &s["patterns"][0];
+    assert_eq!(pattern["type"], json!("rectangular"), "{s}");
+    // The originals: the first of the entities, the circle at the origin.
+    assert_eq!(pattern["entities"].as_array().map(Vec::len), Some(1), "{s}");
+    // The second direction's two instances: MitCad's three, symmetric,
+    // with the one the file does not have left out.
+    assert_eq!(pattern["count"], json!([3, 3]), "{s}");
+    assert_eq!(pattern["symmetric"], json!([true, true]), "{s}");
+    let d2 = pattern["direction2"]
+        .as_array()
+        .expect("a second direction");
+    assert!((d2[0].as_f64().unwrap() - 0.5).abs() < 1e-12, "{s}");
+    assert!((d2[1].as_f64().unwrap() - s3 / 2.0).abs() < 1e-12, "{s}");
+    assert_eq!(pattern["copies"].as_array().unwrap().len(), 3, "{s}");
+    assert_eq!(
+        pattern["skipped"],
+        json!([[0, 0], [0, 1], [1, 0], [2, 0], [2, 2]]),
+        "{s}"
+    );
+    // A new second spacing moves the copies along 60°.
+    let up = point_at(&s, [10.0, 10.0 * s3]);
+    let right = point_at(&s, [20.0, 0.0]);
+    doc.set_parameter_expression("d9", "30 mm", None).unwrap();
+    let s = sketch_query(&doc);
+    let (u, r) = (at(&s, &up), at(&s, &right));
+    assert!(
+        (u[0] - 15.0).abs() < 1e-6 && (u[1] - 15.0 * s3).abs() < 1e-6,
+        "{u:?}"
+    );
+    assert!((r[0] - 20.0).abs() < 1e-6 && r[1].abs() < 1e-6, "{r:?}");
+}
+
 #[test]
 fn offsets_keep_their_distance() {
     // A fixed 40 x 20 mm rectangle and its offset 5 mm inside (distance

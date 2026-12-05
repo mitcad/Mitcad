@@ -1,0 +1,20 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-length-decimals.mitcad-ui (mitcad#3401), in mm with no decimal places of its own (as a design saved before): Sketch1 on XY holds four lines along X from x = 0: c1 12.3456 long at y = 0 (its length k1 = 12.3456, d1, its value at (6, -4)), c4 12.3457 long at y = 10 (a driven length k2 at (6, 6)), c7 12 long at y = 20 (k3 = 12, d2, at (6, 16)) and c10 12.345678 long at y = 30 (k4 = 12.345678, d3, at (6, 26)); a circle c13 about (30, 0) whose radius k5 is d1 / 2 (d4, an expression, at (40, -8)); a circle c15 about (30, 30) whose radius k6 is 6.17283 (d5, at (40, 40)); and a line c17 from (45, 0) to (55, 10) whose angle k7 to c1 is measured (d6, at (60, 4)); and a line c20 12.345678 long at y = 50 without a dimension, for Sketch Dimension to offer its length."},
+  {"cmd": "sketch.create", "plane": "xy"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [12.3456, 0]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 10], "end": [12.3457, 10]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 20], "end": [12, 20]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 30], "end": [12.345678, 30]},
+  {"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [30, 0], "radius": 6.1728},
+  {"cmd": "sketch.circle", "sketch": "F1", "mode": "center", "center": [30, 30], "radius": 6.17283},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [45, 0], "end": [55, 10]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c1"}, "value": 12.3456, "text": [6, -4]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c4"}, "driven": true, "text": [6, 6]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c7"}, "value": 12, "text": [6, 16]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "length", "line": "c10"}, "value": 12.345678, "text": [6, 26]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "radius", "curve": "c13"}, "value": "d1 / 2", "text": [40, -8]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "radius", "curve": "c15"}, "value": 6.17283, "text": [40, 40]},
+  {"cmd": "sketch.add_dimension", "sketch": "F1", "dimension": {"type": "angle", "a": "c1", "b": "c17", "reverse_a": false, "reverse_b": false}, "text": [60, 4]},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 50], "end": [12.345678, 50]}
+]

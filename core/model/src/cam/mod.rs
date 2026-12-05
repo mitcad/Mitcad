@@ -193,6 +193,11 @@ pub enum ToolKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tip_radius: Option<f64>,
     },
+    /// A woodworking router bit (mitcad#2604): its profile and sizes
+    /// (`mitcad_cam::RouterBit`, angles in degrees). The tool's diameter
+    /// is the bit's cutting diameter and its flute length the bit's
+    /// cutting length.
+    Router { bit: engine::RouterBit },
 }
 
 fn sixty() -> f64 {
@@ -226,6 +231,7 @@ impl ToolKind {
             ToolKind::Grooving { .. } => "grooving tool",
             ToolKind::Parting { .. } => "parting tool",
             ToolKind::Threading { .. } => "threading tool",
+            ToolKind::Router { bit } => bit.profile.words(),
         }
     }
 
@@ -259,6 +265,13 @@ impl ToolKind {
                 angle,
                 tip_diameter,
             } => json!({"kind": "v_bit", "angle": angle, "tip_diameter": tip_diameter}),
+            // A straight router bit cuts as a flat end mill; the other
+            // profiles are no milling operation's tools yet
+            // ([`CamTool::engine`]).
+            ToolKind::Router { bit } if bit.profile == engine::RouterProfile::Straight => {
+                json!({"kind": "flat_end_mill"})
+            }
+            ToolKind::Router { .. } => Value::Null,
             // Lathe tools are not milling tools ([`CamTool::engine`]).
             ToolKind::Turning { .. }
             | ToolKind::Boring { .. }
@@ -385,6 +398,10 @@ fn short(value: f64) -> String {
 impl CamTool {
     /// `6 mm flat end mill`.
     pub fn default_name(&self) -> String {
+        // A router bit by its profile's size: `6 mm roundover bit`.
+        if let ToolKind::Router { bit } = &self.shape {
+            return bit.default_name();
+        }
         format!("{} mm {}", short(self.diameter), self.shape.words())
     }
 
@@ -488,6 +505,18 @@ impl CamTool {
                     return Err(format!("Tool {n}'s tip radius must be zero or more."));
                 }
             }
+            // A router bit (mitcad#2604): its profile, and the tool's
+            // diameter its cutting diameter.
+            ToolKind::Router { ref bit } => {
+                bit.check().map_err(|e| format!("Tool {n}: {e}"))?;
+                let cutting = bit.cutting_diameter();
+                if (self.diameter - cutting).abs() > 1e-6 {
+                    return Err(format!(
+                        "Tool {n}'s diameter must be its router bit's cutting diameter, {} mm.",
+                        short(cutting)
+                    ));
+                }
+            }
         }
         if self.shape.is_turning() && n > 99 {
             return Err(format!(
@@ -523,6 +552,15 @@ impl CamTool {
         if self.shape.is_turning() {
             return Err(format!(
                 "Tool {} is a lathe tool, not a milling tool.",
+                self.number
+            ));
+        }
+        // Router bits other than straight ones (mitcad#2604).
+        if let ToolKind::Router { bit } = &self.shape
+            && bit.profile != engine::RouterProfile::Straight
+        {
+            return Err(format!(
+                "Tool {} is a shaped router bit, which the milling operations do not cut with yet.",
                 self.number
             ));
         }
@@ -1526,6 +1564,15 @@ pub struct ContourRamp {
     pub feed: Option<CamValue>,
 }
 
+/// Finishing Stepdowns on a Contour: the last `count` depths
+/// (Finishing Stepdowns) `stepdown` apart (Finishing Stepdown), the
+/// depths above them even at the step down.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FinishingStepdowns {
+    pub count: u32,
+    pub stepdown: CamValue,
+}
+
 /// What an operation does.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -1554,11 +1601,38 @@ pub enum OperationKind {
     },
     /// Constant-engagement clearing of a region: the tool's arc in the
     /// material at most `max_engagement` (degrees, more than 0 and less
-    /// than 180; 45 when left out, mitcad#2824). It has no stepover: a
-    /// `stepover` an older design saved with it is kept and not used.
+    /// than 180; 45 when left out, mitcad#2824), or set as
+    /// Optimal Load, `optimal_load` (mm): the width of a straight cut
+    /// with that arc, `D/2 (1 - cos angle)` for a tool of diameter `D`
+    /// (more than 0 and less than `D`; not with `max_engagement`). It has
+    /// no stepover: a `stepover` an older design saved with it is kept
+    /// and not used.
     Adaptive {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_engagement: Option<CamValue>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        optimal_load: Option<CamValue>,
+        /// Transition Type: how the tool goes from cut to cut
+        /// where it stays down; left out, the straight line older designs
+        /// cut.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        transition_type: Option<TransitionType>,
+        /// Minimum Cutting Radius (mm, 0 or more): the smallest
+        /// radius the tool's center turns in an inside corner, leaving the
+        /// corners' material for another operation; left out, the tool
+        /// goes fully into the corners as older designs cut.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_cutting_radius: Option<CamValue>,
+        /// No-Engagement Feedrate (a length per minute, more
+        /// than 0): the feed of the ways from cut to cut where the tool
+        /// stays down and cuts nothing; left out, the cutting feed.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        no_engagement_feed: Option<CamValue>,
+        /// Lift Height (a length, 0 or more): how far the tool
+        /// lifts off the floor on the ways from cut to cut that cut
+        /// nothing; left out, it stays at the floor.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        lift_height: Option<CamValue>,
     },
     /// What earlier cutting left in a region: by `source`, what the bigger
     /// tool `from_tool` (its number) could not reach (the default, what
@@ -1875,6 +1949,30 @@ impl CamInput {
     }
 }
 
+/// Extension Method for an open pocket (Stock Contours): its
+/// open side's ends run out past the stock along the walls' ends
+/// (`tangent`), straight to the nearest side of the stock
+/// (`closest_boundary`), or square to the open side (`parallel`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExtensionMethod {
+    #[default]
+    Tangent,
+    ClosestBoundary,
+    Parallel,
+}
+
+/// Transition Type for adaptive clearing: from cut to cut where
+/// the tool stays down in a straight line (`straight_line`, what older
+/// designs cut) or in arcs tangent to both cuts (`smooth`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionType {
+    #[default]
+    StraightLine,
+    Smooth,
+}
+
 /// An operation of a setup.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CamOperation {
@@ -1902,6 +2000,10 @@ pub struct CamOperation {
     pub stepover: Option<CamValue>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock_to_leave: Option<CamValue>,
+    /// Axial (floor) Stock to Leave: a Contour, Pocket,
+    /// Adaptive or Rest stops this far above its bottom; 0 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axial_stock_to_leave: Option<CamValue>,
     #[serde(default)]
     pub direction: Direction,
     #[serde(default)]
@@ -1936,6 +2038,36 @@ pub struct CamOperation {
     /// A Contour's ramp down the contour (mitcad#3017).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contour_ramp: Option<ContourRamp>,
+    /// A Contour's Finishing Stepdowns; none: every depth
+    /// at the step down.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finishing_stepdowns: Option<FinishingStepdowns>,
+    /// A Contour's Finish Only at Final Depth: the last
+    /// finishing pass once, at the bottom.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub finish_only_at_final_depth: bool,
+    /// A Contour's Order by Depth: every pass at one depth
+    /// before the next depth.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub order_by_depth: bool,
+    /// A Pocket's Order by Step: the roughing at every
+    /// depth, then each finishing pass down through every depth.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub order_by_step: bool,
+    /// A Pocket's Stock Contours: the picked areas' outer
+    /// outlines open, the ground round their islands cleared out to the
+    /// setup's stock from outside it in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stock_contours: bool,
+    /// Stock Contours' Extension Method: how an open
+    /// pocket's open side runs out past the stock; Tangent when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extension_method: Option<ExtensionMethod>,
+    /// Stock Contours' Stock Offset: how much farther
+    /// outside the stock the tool comes down and the outermost cuts
+    /// start; 0 when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_offset: Option<CamValue>,
     /// A Contour's outlines cut on the other side of their line from its
     /// Side (mitcad#3018), by number from 1 in the order
     /// `cam_contour_outlines` gives them; ascending, each once. Not used on
@@ -2040,6 +2172,8 @@ impl CamOperation {
             (&self.cutting.plunge_feed, Length),
             (&self.stepover, Length),
             (&self.stock_to_leave, Length),
+            (&self.axial_stock_to_leave, Length),
+            (&self.stock_offset, Length),
         ] {
             if let Some(value) = value {
                 out.push((value, kind));
@@ -2081,16 +2215,31 @@ impl CamOperation {
                 out.push((value, Length));
             }
         }
+        if let Some(stepdowns) = &self.finishing_stepdowns {
+            out.push((&stepdowns.stepdown, Length));
+        }
         // The 3-axis operations' angles.
         match &self.kind {
             OperationKind::RasterFinish { angle, slope } => {
                 out.extend([angle, slope].into_iter().flatten().map(|v| (v, Angle)));
             }
             OperationKind::WaterlineFinish { slope: Some(slope) } => out.push((slope, Angle)),
-            // Adaptive clearing's maximum engagement (mitcad#2824).
+            // Adaptive clearing's maximum engagement (mitcad#2824) or
+            // Optimal Load.
             OperationKind::Adaptive {
-                max_engagement: Some(engagement),
-            } => out.push((engagement, Angle)),
+                max_engagement,
+                optimal_load,
+                min_cutting_radius,
+                no_engagement_feed,
+                lift_height,
+                ..
+            } => {
+                out.extend(lift_height.iter().map(|v| (v, Length)));
+                out.extend(max_engagement.iter().map(|v| (v, Angle)));
+                out.extend(optimal_load.iter().map(|v| (v, Length)));
+                out.extend(min_cutting_radius.iter().map(|v| (v, Length)));
+                out.extend(no_engagement_feed.iter().map(|v| (v, Length)));
+            }
             _ => {}
         }
         // Turning (mitcad#1869).
@@ -2164,6 +2313,8 @@ impl CamOperation {
             (&mut self.cutting.plunge_feed, Length),
             (&mut self.stepover, Length),
             (&mut self.stock_to_leave, Length),
+            (&mut self.axial_stock_to_leave, Length),
+            (&mut self.stock_offset, Length),
         ] {
             if let Some(value) = value {
                 out.push((value, kind));
@@ -2207,15 +2358,30 @@ impl CamOperation {
                 out.push((value, Length));
             }
         }
+        if let Some(stepdowns) = &mut self.finishing_stepdowns {
+            out.push((&mut stepdowns.stepdown, Length));
+        }
         match &mut self.kind {
             OperationKind::RasterFinish { angle, slope } => {
                 out.extend([angle, slope].into_iter().flatten().map(|v| (v, Angle)));
             }
             OperationKind::WaterlineFinish { slope: Some(slope) } => out.push((slope, Angle)),
-            // Adaptive clearing's maximum engagement (mitcad#2824).
+            // Adaptive clearing's maximum engagement (mitcad#2824) or
+            // Optimal Load.
             OperationKind::Adaptive {
-                max_engagement: Some(engagement),
-            } => out.push((engagement, Angle)),
+                max_engagement,
+                optimal_load,
+                min_cutting_radius,
+                no_engagement_feed,
+                lift_height,
+                ..
+            } => {
+                out.extend(lift_height.iter_mut().map(|v| (v, Length)));
+                out.extend(max_engagement.iter_mut().map(|v| (v, Angle)));
+                out.extend(optimal_load.iter_mut().map(|v| (v, Length)));
+                out.extend(min_cutting_radius.iter_mut().map(|v| (v, Length)));
+                out.extend(no_engagement_feed.iter_mut().map(|v| (v, Length)));
+            }
             // Turning (mitcad#1869).
             OperationKind::TurnGroove { z_from, z_to, .. } => {
                 out.extend([z_from, z_to].into_iter().flatten().map(|v| (v, Length)));
@@ -2965,6 +3131,8 @@ pub struct CamOperationInput {
     pub stepover: Option<Option<CamValue>>,
     #[serde(default, deserialize_with = "double")]
     pub stock_to_leave: Option<Option<CamValue>>,
+    #[serde(default, deserialize_with = "double")]
+    pub axial_stock_to_leave: Option<Option<CamValue>>,
     #[serde(default)]
     pub direction: Option<Direction>,
     #[serde(default)]
@@ -2990,6 +3158,20 @@ pub struct CamOperationInput {
     /// A Contour's ramp down the contour (mitcad#3017); null: none.
     #[serde(default, deserialize_with = "double")]
     pub contour_ramp: Option<Option<ContourRamp>>,
+    #[serde(default, deserialize_with = "double")]
+    pub finishing_stepdowns: Option<Option<FinishingStepdowns>>,
+    #[serde(default)]
+    pub finish_only_at_final_depth: Option<bool>,
+    #[serde(default)]
+    pub order_by_depth: Option<bool>,
+    #[serde(default)]
+    pub order_by_step: Option<bool>,
+    #[serde(default)]
+    pub stock_contours: Option<bool>,
+    #[serde(default, deserialize_with = "double")]
+    pub extension_method: Option<Option<ExtensionMethod>>,
+    #[serde(default, deserialize_with = "double")]
+    pub stock_offset: Option<Option<CamValue>>,
     /// A Contour's flipped outlines (mitcad#3018), numbered in the order
     /// of the operation's outlines after the edit; empty: none.
     #[serde(default)]
@@ -3044,6 +3226,9 @@ impl CamOperationInput {
         if let Some(stock) = self.stock_to_leave {
             op.stock_to_leave = stock;
         }
+        if let Some(stock) = self.axial_stock_to_leave {
+            op.axial_stock_to_leave = stock;
+        }
         if let Some(direction) = self.direction {
             op.direction = direction;
         }
@@ -3084,6 +3269,27 @@ impl CamOperationInput {
             flipped.sort_unstable();
             flipped.dedup();
             op.flipped_outlines = flipped;
+        }
+        if let Some(stepdowns) = self.finishing_stepdowns {
+            op.finishing_stepdowns = stepdowns;
+        }
+        if let Some(final_depth) = self.finish_only_at_final_depth {
+            op.finish_only_at_final_depth = final_depth;
+        }
+        if let Some(by_depth) = self.order_by_depth {
+            op.order_by_depth = by_depth;
+        }
+        if let Some(by_step) = self.order_by_step {
+            op.order_by_step = by_step;
+        }
+        if let Some(stock_contours) = self.stock_contours {
+            op.stock_contours = stock_contours;
+        }
+        if let Some(method) = self.extension_method {
+            op.extension_method = method;
+        }
+        if let Some(offset) = self.stock_offset {
+            op.stock_offset = offset;
         }
         if let Some(suppressed) = self.suppressed {
             op.suppressed = suppressed;
@@ -3223,6 +3429,23 @@ pub enum ToolShapeInput {
         #[serde(default)]
         tip_radius: Option<CamValue>,
     },
+    /// A router bit (mitcad#2604): a straight, dovetail or chamfer bit's
+    /// diameter is the tool's, its cutting length the tool's flute length;
+    /// a roundover's, cove's, ogee's or bead's diameter follows from its
+    /// radius and bearing.
+    Router {
+        profile: engine::RouterProfile,
+        #[serde(default)]
+        radius: Option<CamValue>,
+        #[serde(default)]
+        angle: Option<CamValue>,
+        #[serde(default)]
+        quirk: Option<CamValue>,
+        #[serde(default)]
+        bearing: Option<CamValue>,
+        #[serde(default)]
+        points: Vec<[f64; 2]>,
+    },
 }
 
 /// A tool's default speeds and feeds as values (feeds a length per
@@ -3294,17 +3517,79 @@ impl CamToolInput {
                 inside: *inside,
                 tip_radius: opt_length(tip_radius)?,
             },
+            ToolShapeInput::Router {
+                profile,
+                radius,
+                angle: a,
+                quirk,
+                bearing,
+                points,
+            } => {
+                // A dovetail's usual side angle, a chamfer's 45 degrees.
+                let default_angle = match profile {
+                    engine::RouterProfile::Dovetail => 14.0,
+                    _ => 45.0,
+                };
+                let uses_angle = matches!(
+                    profile,
+                    engine::RouterProfile::Dovetail | engine::RouterProfile::Chamfer
+                );
+                ToolKind::Router {
+                    bit: engine::RouterBit {
+                        profile: *profile,
+                        radius: opt_length(radius)?.unwrap_or(0.0),
+                        angle: if uses_angle {
+                            angle(a, default_angle)?
+                        } else {
+                            0.0
+                        },
+                        quirk: opt_length(quirk)?.unwrap_or(0.0),
+                        bearing: opt_length(bearing)?.unwrap_or(0.0),
+                        points: points.clone(),
+                        ..engine::RouterBit::default()
+                    },
+                }
+            }
         };
-        let (shape, insert) = self.resolve_insert(params, shape)?;
-        let diameter = length(&self.diameter)?;
-        // A lathe tool's flute length is the deepest it cuts.
-        let flute_default = match shape {
+        let (mut shape, insert) = self.resolve_insert(params, shape)?;
+        let mut diameter = length(&self.diameter)?;
+        // A straight, dovetail or chamfer router bit is as wide as the tool
+        // (mitcad#2604).
+        if let ToolKind::Router { bit } = &mut shape
+            && matches!(
+                bit.profile,
+                engine::RouterProfile::Straight
+                    | engine::RouterProfile::Dovetail
+                    | engine::RouterProfile::Chamfer
+            )
+        {
+            bit.diameter = diameter;
+        }
+        // A lathe tool's flute length is the deepest it cuts; a router
+        // bit's the height of its profile (a straight bit's three
+        // diameters, a dovetail's one).
+        let flute_default = match &shape {
             ToolKind::Turning { .. } | ToolKind::Boring { .. } | ToolKind::Threading { .. } => 4.0,
             ToolKind::Grooving { .. } => 5.0,
             ToolKind::Parting { .. } => 25.0,
+            ToolKind::Router { bit } => match bit.profile {
+                engine::RouterProfile::Straight => diameter * 3.0,
+                engine::RouterProfile::Dovetail => diameter,
+                _ => bit.profile_height(),
+            },
             _ => diameter * 3.0,
         };
         let flute_length = opt_length(&self.flute_length)?.unwrap_or(flute_default);
+        if let ToolKind::Router { bit } = &mut shape {
+            bit.length = flute_length;
+            // A profile sized by its radius or points: a diameter of zero
+            // is the bit's cutting diameter.
+            if diameter == 0.0
+                && (bit.profile.sized_by_radius() || bit.profile == engine::RouterProfile::Custom)
+            {
+                diameter = bit.cutting_diameter();
+            }
+        }
         let tool_length = opt_length(&self.length)?.unwrap_or(flute_length + 5.0);
         let cutting = match &self.cutting {
             Some(c) => Some(Cutting {

@@ -342,6 +342,10 @@ void shippedDefaultTests() {
   CHECK(layout.unplaced.contains(QStringLiteral("insert.align_point_cloud")));
   CHECK(layout.unplaced.contains(QStringLiteral("insert.filter_point_cloud")));
   CHECK(layout.unplaced.contains(QStringLiteral("insert.reconstruct_point_cloud")));
+  // A survey's ground from a cloud's row and the command search
+  // (mitcad#3363).
+  CHECK(layout.unplaced.contains(QStringLiteral("insert.extract_contours")));
+  CHECK(layout.unplaced.contains(QStringLiteral("inspect.terrain_volume")));
   // Minimum Radius after Point Cloud Deviation (mitcad#2518).
   CHECK(home("inspect.min_radius") == QStringLiteral("SOLID/INSPECT"));
   // The surface quality analyses in the Inspect group after Minimum Distance
@@ -433,6 +437,13 @@ void shippedDefaultTests() {
   // (mitcad#2864): the history whatever the message band shows.
   CHECK(layout.placesOf(QStringLiteral("view.message_history")) == QStringList{QStringLiteral("menu/VIEW")});
   CHECK(idsOf(layout.entries(QStringLiteral("menu/VIEW"))).endsWith(QStringLiteral("view.message_history")));
+  // View › Body Cycle (mitcad#3251): Cycle Bodies, End Cycle and the step
+  // choice, there alone.
+  CHECK(idsOf(layout.entries(QStringLiteral("menu/VIEW/BODY CYCLE"))) ==
+        (QStringList{QStringLiteral("view.cycle_bodies"), QStringLiteral("view.end_body_cycle"),
+                     QStringLiteral("view.body_cycle_highlight"), QStringLiteral("view.body_cycle_focused_see_through"),
+                     QStringLiteral("view.body_cycle_others_see_through")}));
+  CHECK(layout.placesOf(QStringLiteral("view.cycle_bodies")) == QStringList{QStringLiteral("menu/VIEW/BODY CYCLE")});
   // The extras the code provides, by key.
   CHECK(layout.extraKeys() ==
         (QStringList{QStringLiteral("solid.selection"), QStringLiteral("sketch.selection"),
@@ -937,7 +948,8 @@ void fileMenuTests() {
   CHECK(shape(layout.entries(QStringLiteral("menu/FILE"))) ==
         QStringLiteral("file.new_with_preset, file.new_project, file.open, {recent}, file.close, -, file.save, "
                        "file.save_as, file.save_version, file.version_history, file.design_properties, -, "
-                       "[PROJECT: file.sync, file.remote_browser, file.project_settings, file.close_project], "
+                       "[PROJECT: file.sync, file.remote_browser, file.project_settings, file.export_drawing_pack, "
+                       "file.close_project], "
                        "[SHARE: cloud.publish_design, file.web_viewer, file.update_web_viewer], -, file.import, "
                        "file.export, file.print, file.drawing_book, -, file.exit"));
   for (const char* id :

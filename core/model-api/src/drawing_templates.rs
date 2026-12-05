@@ -25,8 +25,9 @@
 //! `size`, `units`, `projection`, `revision` (the latest one's letter, `-`
 //! before the first); `param:Name` the value of the design's parameter
 //! `Name` (mitcad#2483, as the sheet's notes show it:
-//! [`DrawingTemplatesOps::parameter_text`]; the reference itself when the
-//! design has no such parameter); any other name is a property of the
+//! [`DrawingTemplatesOps::parameter_text`], an area or a volume with the
+//! design's decimals of physical quantities, mitcad#3370; the reference
+//! itself when the design has no such parameter); any other name is a property of the
 //! drawing's component (`Key` or `Set/Key`), empty when it has none (a
 //! mass, area or volume number with the design's decimals, mitcad#3189).
 
@@ -38,10 +39,11 @@ use serde_json::{Value, json};
 use super::ApiError;
 use super::prelude::*;
 use mitcad_model::drawing::parameter_text;
-use mitcad_model::expr::DEFAULT_DECIMALS;
+use mitcad_model::expr::{DEFAULT_DECIMALS, Dims};
 use mitcad_model::ids::ComponentUid;
 use mitcad_model::internal::fingerprint::Fingerprint;
 use mitcad_model::kernel::Kernel;
+use mitcad_model::properties::fixed_decimals;
 use mitcad_model::{Document, SUMMARY_SET};
 use mitcad_model_drawing::compose::TitleInfo;
 use mitcad_model_drawing::def::{Drawing, DrawingSheet};
@@ -569,9 +571,33 @@ trait DrawingTemplatesLocal<K: Kernel> {
     /// occurrence places it: their volumes (kept by shape version) times
     /// their materials' densities; empty when none can be measured.
     fn shown_mass(&self, drawing: &Drawing) -> String;
+
+    /// A parameter's value as a title block shows it (mitcad#3370): an
+    /// area or a volume with exactly the design's decimals of physical
+    /// quantities when it has them, rounded in the parameter's unit;
+    /// every other parameter, and every parameter with the automatic
+    /// texts, as [`DrawingTemplatesOps::parameter_text`] gives it. None
+    /// when the design has no such parameter.
+    fn title_parameter_text(&self, name: &str) -> Option<String>;
 }
 
 impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
+    fn title_parameter_text(&self, name: &str) -> Option<String> {
+        let parameters = self.parameters();
+        let parameter = parameters.get(parameters.find(name)?)?;
+        let unit = parameter.unit();
+        match self.physical_decimals() {
+            // An area or a volume always has a length unit (`mm^3`).
+            Some(decimals)
+                if !parameter.is_text() && matches!(unit.dims(), Dims::AREA | Dims::VOLUME) =>
+            {
+                let number = fixed_decimals(parameter.value_in_unit(), usize::from(decimals));
+                Some(format!("{number} {unit}"))
+            }
+            _ => self.parameter_text(name),
+        }
+    }
+
     fn title_value(&self, c: &TitleContext<'_>, key: &str) -> String {
         let sheet = &c.drawing.sheets[c.si];
         let block = &sheet.title_block;
@@ -639,10 +665,11 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
                 .filter(|v| !v.trim().is_empty())
                 .unwrap_or_else(|| self.shown_mass(c.drawing)),
             // A parameter's value (mitcad#2483), its reference as written
-            // when the design has no such parameter.
+            // when the design has no such parameter; an area or a volume
+            // with the design's decimals (mitcad#3370).
             other if parameter_text::referenced(other).is_some() => {
                 let name = parameter_text::referenced(other).unwrap_or_default();
-                self.parameter_text(name)
+                self.title_parameter_text(name)
                     .unwrap_or_else(|| parameter_text::reference(name))
             }
             other => property(other).unwrap_or_default(),

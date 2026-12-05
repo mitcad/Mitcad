@@ -13,7 +13,9 @@
 // framed; moving away clears them. While a job computes the model they are
 // kept and drawn once it has ended (mitcad#1600). A message shown in place
 // of the hovered one in the message band or the status line gives its own
-// feature's places, or none (mitcad#1609).
+// feature's places, or none (mitcad#1609). A message about no feature may
+// name its places itself (mitcad#3273: a CAM operation's refusal, the point
+// where the tool would first cut into the part; hoverMessagePlaces).
 // Logged for the UI tests, when what is painted changes, with where it is
 // drawn in the design's coordinates:
 //   Notice hover highlighted: panel: face F3:fillet(E{…}) of F1.b0, point 1.000,2.000,3.000 (2 drawn)
@@ -216,6 +218,17 @@ void MainWindow::sketchConflict(const QStringList& items, bool hovered) {
 void MainWindow::previewNoticePlaces(const QString& source, const QString& feature) {
   const DocumentSnapshot::Feature* found = feature.isEmpty() ? nullptr : m_snapshot.feature(feature);
   hoverNoticePlaces(source, found != nullptr ? found->places : QJsonArray(), {});
+}
+
+void MainWindow::hoverMessagePlaces(const QString& source, const QString& feature, const QJsonArray& places) {
+  // A message about no feature that names its places itself (mitcad#3273:
+  // a CAM operation's refusal, the point where the tool would first cut
+  // into the part, in the design's coordinates).
+  if (!places.isEmpty()) {
+    hoverNoticePlaces(source, places, {});
+    return;
+  }
+  previewNoticePlaces(source, feature);
 }
 
 std::vector<HighlightDisplay> MainWindow::noticeHighlights() const {
@@ -424,8 +437,8 @@ void MainWindow::installNoticeHover() {
 void MainWindow::updateStatusNoticeHover() {
   // Also when another message takes the hovered one's place (mitcad#1609):
   // the new one's feature, or none.
-  if (m_statusNoticeHover.update(m_statusHovered, m_statusFeature)) {
-    previewNoticePlaces(QStringLiteral("status line"), m_statusNoticeHover.feature());
+  if (m_statusNoticeHover.update(m_statusHovered, m_statusFeature, m_statusPlaces)) {
+    hoverMessagePlaces(QStringLiteral("status line"), m_statusNoticeHover.feature(), m_statusNoticeHover.places());
   }
 }
 

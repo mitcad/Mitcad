@@ -325,6 +325,13 @@ public:
   // Instances of the design's sketch blocks (mitcad#2110).
   std::vector<BlockInstanceData> blocks;
   std::vector<ProjectionData> projections;
+  // The entities of projections of an assembly linked to its file (the
+  // `sketch` query's `assembly_projections`, mitcad#3496): Freeze Projection
+  // and Update Assembly Projections take them.
+  QStringList assemblyLinked;
+  // Whether the curve or point `id` follows a source: listed by a linked
+  // projection or an assembly projection (Freeze Projection, mitcad#3496).
+  bool followsSource(const QString& id) const;
   // Endpoint ids sharing a source point, used only to order Offset chains.
   QHash<QString, QString> offsetPointAliases;
   std::vector<QStringList> conflicts;

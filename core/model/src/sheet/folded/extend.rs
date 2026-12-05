@@ -91,7 +91,31 @@ fn overlap<K: Kernel>(
     strip: &MaterialRegion,
     length: f64,
 ) -> Result<(), String> {
-    let before = ctx.body(d.body)?;
+    let volume = length * d.distance * rules.thickness;
+    if runs_into(ctx, d.body, rules, patch, strip, volume)? {
+        return Err(
+            "the extended edge would run into other material of the sheet; extend it by less, \
+             or pick another edge"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
+/// Whether the region `strip` of `patch`'s chart, built alone as the sheet
+/// builds its panels, overlaps the body `body` by more than a millionth of
+/// `volume` (the strip's; touching along an edge is no overlap). Without
+/// the kernel's interference query, no (also for a double bend's Extend,
+/// mitcad#3266).
+pub(super) fn runs_into<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    body: crate::ids::BodyUid,
+    rules: &crate::features::sheet::SheetRulesDef<f64>,
+    patch: &SheetPatch,
+    strip: &MaterialRegion,
+    volume: f64,
+) -> Result<bool, String> {
+    let before = ctx.body(body)?;
     let alone = SheetPatch {
         domain: patch.domain,
         regions: vec![strip.clone()],
@@ -114,17 +138,12 @@ fn overlap<K: Kernel>(
     };
     // Touching along the edge is no overlap; a millionth of the strip's
     // volume is the kernel's noise.
-    let volume = length * d.distance * rules.thickness;
     match ctx
         .kernel
         .interferences(&[&before, &solid.shape], 1e-6 * volume)
     {
-        Ok(found) if !found.is_empty() => Err(
-            "the extended edge would run into other material of the sheet; extend it by less, \
-             or pick another edge"
-                .into(),
-        ),
-        Ok(_) | Err(KernelError::Unsupported(_)) => Ok(()),
+        Ok(found) => Ok(!found.is_empty()),
+        Err(KernelError::Unsupported(_)) => Ok(false),
         Err(e) => Err(e.to_string()),
     }
 }

@@ -393,6 +393,13 @@ pub enum CoilPosition {
 /// cone). A `spiral` lies in the frame's plane and grows `pitch` in radius
 /// per turn. The section is at right angles to the helix.
 ///
+/// `ends` (radians, all zero for none; mitcad#3361): the start's flat part
+/// and transition, the end's transition and flat part, as a helix's
+/// [`HelixSpec::ends`]: the section turns without rising over a flat part
+/// (the start's on the frame's plane), the pitch changes linearly over a
+/// transition, both in addition to `revolutions`; a cone's growth follows
+/// the rise. Not for a spiral.
+///
 /// Faces: `side<i>` for the section's edges, caps `start` and `end`.
 #[derive(Debug, Clone, Copy)]
 pub struct CoilSpec {
@@ -407,6 +414,7 @@ pub struct CoilSpec {
     pub section: CoilSection,
     pub position: CoilPosition,
     pub size: f64,
+    pub ends: [f64; 4],
 }
 
 /// Where the thickness of a rib or a web lies: both ways from its curves,

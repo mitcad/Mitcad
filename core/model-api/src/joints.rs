@@ -12,7 +12,7 @@ use super::{ApiError, add_feature_notices};
 use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
 use mitcad_model::assembly::matrix_rows;
-use mitcad_model::constraints::RowReference;
+use mitcad_model::constraints::{RowReference, RowTypeCheck};
 use mitcad_model::datum::Vec3;
 use mitcad_model::features::{
     AsBuiltJointDef, ConstraintRow, ConstraintSetDef, ConstraintType, Coupling, FeatureDef,
@@ -287,6 +287,9 @@ pub(crate) struct ConstraintRowQuery {
     /// A type to check the references against.
     #[serde(default, rename = "type")]
     kind: Option<ConstraintType>,
+    /// A center's check holds the sides parallel (mitcad#3495).
+    #[serde(default)]
+    parallel: bool,
     /// The component the paths start in (the active one when left out).
     #[serde(default)]
     component: Option<String>,
@@ -677,7 +680,10 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
                 &query.b.row_reference(),
                 a2.as_ref(),
                 b2.as_ref(),
-                query.kind,
+                query.kind.map(|kind| RowTypeCheck {
+                    kind,
+                    parallel: query.parallel,
+                }),
             )
             .map_err(ApiError)?;
         let types: Vec<&str> = row
@@ -695,7 +701,10 @@ impl<K: Kernel> JointsCrateOps<K> for Document<K> {
         if let Some(fits) = row.fits {
             value["fits"] = json!(fits.is_ok());
             if let Err(e) = fits {
-                value["error"] = json!(e);
+                value["error"] = json!(e.message);
+                if let Some(reference) = e.reference {
+                    value["reference"] = json!(reference);
+                }
             }
         }
         Ok(value)

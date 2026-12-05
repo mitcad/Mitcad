@@ -4,6 +4,7 @@
 // the selection's code (test_drag_proxy) link Command.cpp alone.
 #include "framework/Command.hpp"
 #include "framework/Selection.hpp"
+#include "view/OriginPlaneNames.hpp"
 
 #include <exception>
 
@@ -69,7 +70,10 @@ QString CommandContext::itemText(const SelectionItem& item) const {
         return QCoreApplication::translate("Selection", "Origin");
       }
       if (origin.contains(item.owner)) {
-        return QCoreApplication::translate("Selection", "Origin %1").arg(item.owner.toUpper());
+        // An origin plane by the name Preferences gives it (mitcad#3284),
+        // as its Browser row; the built-in "Origin XY" without one.
+        return originPlaneLabel(item.owner,
+                                QCoreApplication::translate("Selection", "Origin %1").arg(item.owner.toUpper()));
       }
       return named(featureName(item.owner), item.owner);
     case SelectKind::Sketch:

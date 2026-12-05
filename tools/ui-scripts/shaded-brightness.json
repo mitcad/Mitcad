@@ -1,0 +1,5 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/shaded-brightness.mitcad-ui and shaded-brightness-restart.mitcad-ui (mitcad#3285): Box F1 (Body1, body F1.b0, 30 x 30 x 10 at the origin) in the default appearance; from the isometric corner its top (15, 15, 10), front (15, 0, 5) and right (30, 15, 5) faces are in sight. All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0], "length": 30, "width": 30, "height": 10, "operation": "new_body"}}
+]

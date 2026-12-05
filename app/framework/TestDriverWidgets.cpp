@@ -190,6 +190,10 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // window offers its tests where input cannot reach, such as a link on
     // the component browser's page (mitcad#1579).
     {"invoke-widget", 2, 3, TestDriver::kInputOfTarget},
+    // The orientation cube's corner moved by its handle or with Space held,
+    // and its place checked (mitcad#3347).
+    {"drag-cube", 3, 5, TestDriver::kInputOfMain},
+    {"expect-cube-place", 3, 4, TestDriver::kIdle},
 };
 
 } // namespace
@@ -754,6 +758,156 @@ void TestDriver::runWidgetStep(const QString& name, const QStringList& a, int li
       if (matches) qDebug().noquote() << "TestDriver:" << m_waitDetail;
       return matches;
     }, 6, QStringLiteral("dialog did not adopt the %1 appearance at the required scale").arg(a.at(0)));
+  } else if (name == QLatin1String("drag-cube") || name == QLatin1String("expect-cube-place")) {
+    // The orientation cube's place (mitcad#3347): <anchor> <dx> <dy>.
+    CubePlace wanted;
+    bool dxRead = false;
+    bool dyRead = false;
+    wanted.dx = a.at(1).toInt(&dxRead);
+    wanted.dy = a.at(2).toInt(&dyRead);
+    const QString option = a.size() > 3 ? a.at(3) : QString();
+    const bool drag = name == QLatin1String("drag-cube");
+    const bool optionRead = option.isEmpty() ||
+                            (drag ? option == QLatin1String("handle") || option == QLatin1String("space")
+                                  : option == QLatin1String("clamped") || option == QLatin1String("moved-off") ||
+                                        option == QLatin1String("kept-clear"));
+    // A drag ended by Esc before its release (mitcad#3453): the corner goes
+    // back where it was.
+    const bool cancel = drag && a.size() > 4 && a.at(4) == QLatin1String("cancel");
+    const bool endRead = a.size() <= 4 || cancel;
+    if (!cubeAnchorFromName(a.at(0), wanted.anchor) || !dxRead || !dyRead || wanted.dx < 0 || wanted.dy < 0 ||
+        !optionRead || !endRead || (cancel && option.isEmpty())) {
+      fail(line, drag ? QStringLiteral("drag-cube top-left|top-right|bottom-left|bottom-right <dx> <dy> "
+                                       "[handle|space [cancel]]")
+                      : QStringLiteral("expect-cube-place top-left|top-right|bottom-left|bottom-right <dx> <dy> "
+                                       "[clamped|moved-off|kept-clear]"));
+      return;
+    }
+    auto* window = qobject_cast<MainWindow*>(m_main.data());
+    QWidget* top = topWindow();
+    if (window == nullptr || top == nullptr) {
+      fail(line, QStringLiteral("no main window"));
+      return;
+    }
+    if (drag) {
+      // Grabbed at the handle's middle, or with Space at the corner's
+      // middle; moved by as much as the square must move to the place. Both
+      // measured when the drag begins, not when its line is read: the free
+      // area can change in between (a hint fading frees the message band's
+      // row and moves a corner placed at the bottom, 0.82.0-rc2 on Windows).
+      struct CubeDrag {
+        QPoint from;
+        QPoint to;
+        int steps = 8;
+      };
+      const auto points = std::make_shared<CubeDrag>();
+      const bool space = option == QLatin1String("space");
+      const KeyPress spaceKey{Qt::Key_Space, Qt::NoModifier, QStringLiteral(" ")};
+      queue([this, points, space, wanted] {
+        auto* main = qobject_cast<MainWindow*>(m_main.data());
+        QWidget* shownTop = topWindow();
+        if (main == nullptr || shownTop == nullptr) {
+          return;
+        }
+        OcctViewer& view = main->viewer();
+        const QRect square = view.overlayCubeArea();
+        const QPoint grab = space ? square.center() : view.cubeHandle()->geometry().center();
+        const QRect target = cubeSquareAt(wanted, view.cubeRoom(), square.width());
+        points->from = shownTop->mapFromGlobal(view.mapToGlobal(grab));
+        points->to = points->from + (target.topLeft() - square.topLeft());
+        sendMouse(QEvent::MouseMove, points->from, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+      });
+      queue([] {}); // the handle shows for the pointer over the corner
+      if (space) {
+        queue([this, spaceKey] { sendKeyHalf(spaceKey, true); });
+      }
+      queue([this, points] {
+        sendMouse(QEvent::MouseButtonPress, points->from, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+      });
+      for (int i = 1; i <= points->steps; ++i) {
+        queue([this, points, i] {
+          const QPoint at = points->from + (points->to - points->from) * i / points->steps;
+          sendMouse(QEvent::MouseMove, at, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+        });
+      }
+      if (cancel) {
+        const KeyPress escape{Qt::Key_Escape, Qt::NoModifier, QString()};
+        queue([this, escape] { sendKeyHalf(escape, true); });
+        queue([this, escape] { sendKeyHalf(escape, false); });
+      }
+      queue([this, points] {
+        sendMouse(QEvent::MouseButtonRelease, points->to, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+      });
+      if (space) {
+        queue([this, spaceKey] { sendKeyHalf(spaceKey, false); });
+      }
+      return;
+    }
+    const bool clamped = option == QLatin1String("clamped");
+    const bool movedOff = option == QLatin1String("moved-off");
+    const bool keptClear = option == QLatin1String("kept-clear");
+    const QString text = a.mid(0, 3).join(QLatin1Char(' '));
+    whenReady(
+        [this, wanted, clamped, movedOff, keptClear] {
+          auto* main = qobject_cast<MainWindow*>(m_main.data());
+          if (main == nullptr) {
+            m_waitDetail = QStringLiteral("no main window");
+            return false;
+          }
+          OcctViewer& view = main->viewer();
+          const QRect square = view.overlayCubeArea();
+          const CubePlacement& shown = view.cubePlacement();
+          const bool placed = view.cubePlace() == wanted && savedCubePlace() == wanted && !view.cubeMoving();
+          bool where = !shown.noRoom;
+          if (clamped) {
+            where = where && shown.clamped;
+          } else if (movedOff) {
+            where = where && !shown.movedOff.isEmpty();
+          } else if (keptClear) {
+            // At its place, or moved off a card that a design's content
+            // sizes (the Browser column): under no card either way (below).
+            where = where && !shown.clamped;
+          } else {
+            where = where && !shown.clamped && shown.movedOff.isEmpty() &&
+                    (wanted.isDefault() || square == cubeSquareAt(wanted, view.cubeRoom(), square.width()));
+          }
+          // The Home button goes with the corner; a moved corner is under
+          // no card and covers none.
+          QWidget* home = namedWidget(&view, QStringLiteral("viewHome"));
+          const bool homeInside = home == nullptr || home->isHidden() || square.contains(home->geometry());
+          QString under;
+          if (!wanted.isDefault()) {
+            for (const QRect& card : view.coveredRects()) {
+              if (card.intersects(square)) {
+                under = QStringLiteral(", under a card at %1,%2 %3x%4")
+                            .arg(card.x())
+                            .arg(card.y())
+                            .arg(card.width())
+                            .arg(card.height());
+                break;
+              }
+            }
+          }
+          const CubePlace saved = savedCubePlace();
+          m_waitDetail = QStringLiteral("place %1, saved %2, shown %3,%4 %5x%6 in %7,%8 %9x%10%11%12%13%14%15")
+                             .arg(cubePlaceText(view.cubePlace()), cubePlaceText(saved))
+                             .arg(square.x())
+                             .arg(square.y())
+                             .arg(square.width())
+                             .arg(square.height())
+                             .arg(view.cubeRoom().x())
+                             .arg(view.cubeRoom().y())
+                             .arg(view.cubeRoom().width())
+                             .arg(view.cubeRoom().height())
+                             .arg(shown.clamped ? QStringLiteral(", clamped") : QString())
+                             .arg(shown.movedOff.isEmpty() ? QString() : QStringLiteral(", moved off ") + shown.movedOff)
+                             .arg(shown.noRoom ? QStringLiteral(", no room") : QString())
+                             .arg(homeInside ? QString() : QStringLiteral(", the Home button outside it"))
+                             .arg(under);
+          return placed && where && homeInside && under.isEmpty();
+        },
+        6, QStringLiteral("the orientation cube is not at %1").arg(text),
+        [this] { qDebug().noquote() << QStringLiteral("TestDriver: cube place: %1").arg(m_waitDetail); });
   }
 }
 

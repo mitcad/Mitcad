@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3394: Sketch1 on XY for Symmetry about a center point: two fixed points that frame the view (-40, -30) and (40, 30); the free line c5 from p3 (10, 5) to p4 (25, 15) and the free line c8 from p6 (-11, -4) to p7 (-26, -16), about opposite it through the origin; the free circles c10 about p9 (15, -15), radius 3, and c12 about p11 (-16, 14), radius 3.5; the free circle c14 about p13 (2, -20), radius 2. No point at the origin."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-40, -30], "fixed": true},
+      {"id": "p2", "type": "point", "at": [40, 30], "fixed": true},
+      {"id": "p3", "type": "point", "at": [10, 5]},
+      {"id": "p4", "type": "point", "at": [25, 15]},
+      {"id": "c5", "type": "line", "start": "p3", "end": "p4"},
+      {"id": "p6", "type": "point", "at": [-11, -4]},
+      {"id": "p7", "type": "point", "at": [-26, -16]},
+      {"id": "c8", "type": "line", "start": "p6", "end": "p7"},
+      {"id": "p9", "type": "point", "at": [15, -15]},
+      {"id": "c10", "type": "circle", "center": "p9", "radius": 3},
+      {"id": "p11", "type": "point", "at": [-16, 14]},
+      {"id": "c12", "type": "circle", "center": "p11", "radius": 3.5},
+      {"id": "p13", "type": "point", "at": [2, -20]},
+      {"id": "c14", "type": "circle", "center": "p13", "radius": 2}]}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "constraints": []}}}
+]

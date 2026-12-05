@@ -1,0 +1,24 @@
+[
+  {"comment": "3D Equation Curve (mitcad#3222). The parameters r = 10 mm, p = 5 mm (the pitch) and n = 6 (the turns)."},
+  {"cmd": "add_parameter", "name": "r", "expression": "10 mm"},
+  {"cmd": "add_parameter", "name": "p", "expression": "5 mm"},
+  {"cmd": "add_parameter", "name": "n", "expression": "6"},
+
+  {"comment": "EquationCurve1 (F1): a helical spring with flat ends as one curve, t in turns from 0 to n, radius r, its pitch rising from 0 to p over the first turn and falling back to 0 over the last: p (n - 1) = 25 high."},
+  {"cmd": "add_feature", "def": {"type": "equation_curve", "x": "r*cos(2*PI*t)", "y": "r*sin(2*PI*t)",
+    "z": "p*if(t < 1, t/2 - sin(PI*t)/(2*PI), if(t > n - 1, n - 1 - ((n - t)/2 - sin(PI*(n - t))/(2*PI)), t - 1/2))",
+    "start": 0, "end": "n"}},
+  {"expect": {"feature": "EquationCurve1", "status": "ok"}},
+  {"expect": {"query": {"query": "feature_curves"}, "result": [{"name": "EquationCurve1"}]}},
+
+  {"comment": "Pipe1 (F2), a 2 mm circle swept along it: a valid solid of V = pi 1^2 L, L the spring's length (the integral over the 6 turns of sqrt((2 pi r)^2 + z'^2), 377.9347 mm), from z = -1 to 26 within 11 of the axis."},
+  {"cmd": "add_feature", "def": {"type": "pipe", "path": {"feature": "F1"}, "size": 2, "operation": "new_body"}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F2.b0", "volume": 1187.3167930481654, "tolerance": 2e-3}},
+  {"expect": {"body": "F2.b0", "bbox": {"min": [-11, -11, -1], "max": [11, 11, 26]}, "tolerance": 0.05}},
+
+  {"comment": "The pitch to 4 mm: the curve is made again 20 high, and the pipe along it (L = 377.5953 mm)."},
+  {"cmd": "set_parameter", "name": "p", "expression": "4 mm"},
+  {"expect": {"feature": "EquationCurve1", "status": "ok"}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F2.b0", "volume": 1186.2506889957651, "tolerance": 2e-3}},
+  {"expect": {"body": "F2.b0", "bbox": {"min": [-11, -11, -1], "max": [11, 11, 21]}, "tolerance": 0.05}}
+]

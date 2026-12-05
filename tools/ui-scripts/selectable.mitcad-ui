@@ -1,0 +1,246 @@
+# SPDX-License-Identifier: MIT
+# Selectable of a body's and a sketch's Browser row (mitcad#3244, GitHub
+# mitcad/Mitcad#830), on the design of tools/ui-scripts/selectable.json:
+# Plate (F2.b0) with Tower (F3.b0) standing through its middle, Peg placed
+# twice (Peg:1, O1; Peg:2, O2), the reference sketches Upper (F4, a line at
+# y 70) and Lower (F5, a line at y -70) and the empty sketch Trace (F6).
+# Seen from above, Tower lies over Plate.
+#   1. A click on Tower selects Tower's face.
+#   2. Tower's row, Selectable off: Tower stays shown, its row has the
+#      unselectable marker left of its eye (the eyes in one line); a click
+#      on Tower now selects Plate's face under it; a window from empty
+#      space around Tower takes nothing of it.
+#   3. Editing Trace: Shift, which widens the sketch's filter to faces,
+#      takes Plate's face under Tower, nothing of Tower.
+#   4. Upper's row, Selectable off: Project and Intersect skip Upper's line
+#      and still take Lower's.
+#   5. Upper and Tower selectable again from their rows: Project takes
+#      Upper's line again, Shift takes Tower's face again; after Finish
+#      Sketch a click on Tower selects it.
+#   6. Peg:1's body, Selectable off: Peg:1's body is skipped, Peg:2's (the
+#      same body in the other occurrence) is still selected by a click.
+#   7. Preferences › Display › Browser Show eye: Right: the marker left of
+#      the eye in the column, before the name; then back to Classic.
+# Run in the Floating and the Docked layout by tools/ui-selectable-test.sh.
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+sleep 300
+expect-ever '^Browser Root/Bodies/Tower at ' 30
+expect-ever '^Browser Root/Sketches/Upper at '
+expect-never '^Browser unselectable marker '
+
+# 1. Tower selectable, as every item is at first.
+mark
+click-logged '^Body F3[.]b0 at '
+wait-log '^Selected: 1 .*of F3[.]b0\]$'
+wait-idle
+key Escape
+wait-idle
+
+# 2. Tower's Selectable off: shown, marked, skipped by clicks and windows.
+mark
+context-menu-logged '^Browser Root/Bodies/Tower at ' 'Selectable'
+wait-log '^Selectable Root/Bodies/Tower: off$'
+wait-log '^Browser unselectable marker Root/Bodies/Tower: shown$'
+wait-log '^Unselectable in the view: F3[.]b0$'
+wait-idle
+sleep 300
+expect-no-log '^Browser unselectable marker Root/Bodies/Plate: shown$'
+expect-no-log '^Visibility '
+capture marker '^Browser unselectable marker Root/Bodies/Tower at ([0-9]+),'
+capture towerEye '^Browser eye Root/Bodies/Tower at ([0-9]+),'
+capture plateEye '^Browser eye Root/Bodies/Plate at ([0-9]+),'
+expect-less ${marker} ${towerEye}
+expect-near ${towerEye} ${plateEye} 0 0.5
+# Plate's face under Tower now.
+mark
+click-logged '^Body F3[.]b0 at '
+wait-log '^Selected: 1 .*of F2[.]b0\]$'
+wait-idle
+expect-no-log '^Selected: .*of F3[.]b0'
+# A window around Tower replaces that selection: nothing of Tower in it.
+# It starts in empty space (x -65, y 60: left of Plate, below Upper's line,
+# beside Peg:2), as a drag that starts on Plate is a drag of the body, and
+# goes 400 px right and down, past Tower's far corner (10, -10) at any
+# scale the fit gives in either layout.
+mark
+drag-view-point -65,60,0 400 400
+wait-log '^Selected: '
+wait-idle
+expect-no-log '^Selected: .*F3[.]b0'
+key Escape
+wait-idle
+
+# 3. Editing Trace: Shift widens the filter to faces; Plate's face under
+#    Tower, nothing of Tower.
+mark
+dblclick-logged '^Timeline Trace at '
+wait-log '^Editing sketch F6 \(Trace\)' 30
+wait-idle
+command view.top
+wait-idle
+mark
+# At (5, 5) on Tower's top face: (0, 0) is the sketch's own origin point,
+# which a click there takes first.
+sketch-click 5 5 left shift
+wait-log '^Selected: .*of F2[.]b0'
+wait-idle
+expect-no-log '^Selected: .*of F3[.]b0'
+key Escape
+wait-idle
+
+# 4. Upper's Selectable off: Project and Intersect take Lower's line only.
+mark
+context-menu-logged '^Browser Root/Sketches/Upper at ' 'Selectable'
+wait-log '^Selectable Root/Sketches/Upper: off$'
+wait-log '^Browser unselectable marker Root/Sketches/Upper: shown$'
+wait-log '^Unselectable in the view: F3[.]b0, F4$'
+wait-idle
+# The row's right-click selected Upper in the Browser (a Browser pick, which
+# Selectable leaves alone); cleared, so that Project does not start with it.
+focus-widget modelView
+key Escape
+wait-log '^Selected: nothing$'
+wait-idle
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-click 0 70
+wait-idle
+sleep 300
+expect-no-log '^Project Geometry: [1-9]'
+sketch-click 0 -70
+wait-log '^Project Geometry: 1 ' 10
+wait-idle
+key Escape
+wait-log '^Command Project cancelled'
+wait-idle
+mark
+command sketch.intersect
+wait-log '^Command Intersect started' 10
+wait-idle
+sketch-click 0 70
+wait-idle
+sleep 300
+expect-no-log '^Intersect Geometry: [1-9]'
+sketch-click 0 -70
+wait-log '^Intersect Geometry: 1 ' 10
+wait-idle
+key Escape
+wait-log '^Command Intersect cancelled'
+wait-idle
+
+# 5. Selectable again from the rows: the normal filters apply again.
+mark
+context-menu-logged '^Browser Root/Sketches/Upper at ' 'Selectable'
+wait-log '^Selectable Root/Sketches/Upper: on$'
+wait-log '^Browser unselectable marker Root/Sketches/Upper: hidden$'
+wait-log '^Unselectable in the view: F3[.]b0$'
+wait-idle
+focus-widget modelView
+key Escape
+wait-log '^Selected: nothing$'
+wait-idle
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+sketch-click 0 70
+wait-log '^Project Geometry: 1 ' 10
+wait-idle
+key Escape
+wait-log '^Command Project cancelled'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Bodies/Tower at ' 'Selectable'
+wait-log '^Selectable Root/Bodies/Tower: on$'
+wait-log '^Browser unselectable marker Root/Bodies/Tower: hidden$'
+wait-log '^Unselectable in the view: none$'
+wait-idle
+focus-widget modelView
+key Escape
+wait-log '^Selected: nothing$'
+wait-idle
+# Shift's wider filter takes Tower's face again.
+mark
+sketch-click 5 5 left shift
+wait-log '^Selected: .*of F3[.]b0'
+wait-idle
+key Escape
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+mark
+click-logged '^Body F3[.]b0 at '
+wait-log '^Selected: 1 .*of F3[.]b0\]$'
+wait-idle
+key Escape
+wait-idle
+
+# 6. One occurrence: Peg:1's body skipped, Peg:2's still selected.
+# The design's rows fit the Browser, so it opens unfolded: Peg:1's body
+# row has a place already (an arrow's click would fold it).
+expect-ever '^Browser Root/Peg:1/Bodies/Body[0-9]+ at '
+mark
+context-menu-logged '^Browser Root/Peg:1/Bodies/Body[0-9]+ at ' 'Selectable'
+wait-log '^Selectable Root/Peg:1/Bodies/Body[0-9]+: off$'
+wait-log '^Browser unselectable marker Root/Peg:1/Bodies/Body[0-9]+: shown$'
+wait-log '^Unselectable in the view: F1[.]b0 in O1$'
+wait-idle
+expect-no-log '^Browser unselectable marker Root/Peg:2'
+focus-widget modelView
+key Escape
+wait-log '^Selected: nothing$'
+wait-idle
+mark
+click-logged '^Body F1[.]b0 in O1 at '
+wait-idle
+sleep 300
+expect-no-log '^Selected: .*of F1[.]b0 in O1'
+mark
+click-logged '^Body F1[.]b0 in O2 at '
+wait-log '^Selected: 1 .*of F1[.]b0 in O2\]$'
+wait-idle
+key Escape
+wait-idle
+
+# 7. The eye on the right: the marker left of it in the column.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice browserEyePlace 'Right'
+key Return
+wait-log '^Preferences: browser show eye right$'
+focus-main
+wait-log '^Browser controls: activate classic, eye right$'
+wait-idle
+sleep 500
+capture markerLeft '^Browser unselectable marker Root/Peg:1/Bodies/Body[0-9]+ spans ([0-9]+)-'
+capture markerRight '^Browser unselectable marker Root/Peg:1/Bodies/Body[0-9]+ spans [0-9]+-([0-9]+), eye '
+capture eyeLeft '^Browser unselectable marker Root/Peg:1/Bodies/Body[0-9]+ spans [^,]+, eye ([0-9]+)-'
+capture nameRight '^Browser unselectable marker Root/Peg:1/Bodies/Body[0-9]+ spans [^,]+, eye [^,]+, name [0-9]+-([0-9]+)$'
+expect-less ${markerRight} ${eyeLeft}
+expect-less ${nameRight} ${markerLeft}
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice browserEyePlace 'Classic'
+key Return
+wait-log '^Preferences: browser show eye classic$'
+focus-main
+wait-log '^Browser controls: activate classic, eye classic$'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

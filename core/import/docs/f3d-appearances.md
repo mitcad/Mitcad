@@ -260,6 +260,41 @@ light bulb alone (the same design saved with its Sketches folder shown and
 hidden), as the light bulbs of the sketch classes were settled. Until then
 the sketches the package's documents show come in shown.
 
+**What the stored previews show (mitcad#2966).** Each document of a
+package keeps the preview the source application drew when it was saved
+(`Previews/small.png`, 256 pixels, and for some `big.png`, 1024 pixels).
+Those previews draw the sketches the document shows (the gear sketches
+below in the colour of fixed sketch curves, also where a body is in
+front of them). They are the only record of what the package looks like
+in its own application, so the 30 shown sketches were compared with
+them (import of the release 0.81.0 in the import lab):
+
+- **14 are shown in the file too.** The two planetary gearboxes keep, in
+  seven gear documents each (five 11-tooth gears and two ring gears), one
+  sketch of three curves on the gear's middle plane: a small circle and
+  dashed pitch circles. The top design's 1024-pixel preview draws them at
+  both wheel housings: six small circles in a large dashed circle each,
+  exactly that layout. Two gear documents' own previews draw their
+  sketch too. These are the circles at the wheel housings in the
+  reporter's view of the import, and they come in as the file has them.
+- **16 are not settled.** They are five sketches of the base plate's
+  document (an older sketch class, 16: its light bulb byte is 1 for these
+  five and 0 for its other 26 sketches), one of three curves each of the
+  gearbox shell and its lid, and one of a single curve of an older wheel
+  document, each placed twice in the package. The top design's preview
+  draws no curve where they lie (around the electronics board and the
+  side plate), which suggests that the file hides them, but it does not
+  settle it: the gear sketches show faded through the bodies in front of
+  them, and the base plate's curves would be dark and faint over the dark
+  plates there; in their documents' 256-pixel previews curves of their
+  size cannot be told from the bodies' own edges. For sketch class 16 the
+  byte is known to be 0 for hidden sketches only: no API reference dump
+  has a shown sketch of that class.
+
+So the reference pair is still needed for these 16 (the same design
+saved with its Sketches folder shown and hidden, or with one class 16
+sketch shown and hidden); the gear sketches need no change.
+
 ### Light bulbs of sketch classes 15 to 17 (mitcad#2449)
 
 That package's documents are older: of their sketches, 150 in 33

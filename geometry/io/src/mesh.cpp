@@ -72,6 +72,7 @@
 #include <Standard_Failure.hxx>
 #include <Standard_NumericError.hxx>
 #include <Standard_OutOfMemory.hxx>
+#include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopExp.hxx>
@@ -575,7 +576,8 @@ constexpr int kSeparationRounds = 4;
 // third as finely again, at most kSeparationRounds times. Curves that touch
 // are left as BRepMesh has them. After BRepMesh's healer, before the faces'
 // deviations are set: the faces at an edge discretized again take its new
-// polygon as their boundary.
+// polygon as their boundary (one with a triangulation from before too: it
+// is triangulated again, outdate_torn_faces, mitcad#3490).
 void separate_close_wires(const occ::handle<IMeshData_Model>& model, const IMeshTools_Parameters& parameters) {
   if (model.IsNull()) {
     return;
@@ -1617,6 +1619,94 @@ private:
   MeshSharedPtr m_shared;
 };
 
+// Whether a face's triangulation from before the meshing meets the face's
+// edges as the meshing has cut them in the end (mitcad#3490): its polygon
+// for each edge of its wires lies on the edge's points (same_boundary). A
+// face without a triangulation does; so does an edge that is degenerate,
+// failed or without points, which the meshing does not draw a boundary
+// from. A polygon missing for an edge does not.
+bool meets_its_edges(const IMeshData::IFaceHandle& face) {
+  TopLoc_Location location;
+  const occ::handle<Poly_Triangulation>& triangulation = BRep_Tool::Triangulation(face->GetFace(), location);
+  if (triangulation.IsNull()) {
+    return true;
+  }
+  for (int w = 0; w < face->WiresNb(); ++w) {
+    const IMeshData::IWireHandle& wire = face->GetWire(w);
+    for (int e = 0; e < wire->EdgesNb(); ++e) {
+      const IMeshData::IEdgePtr& edge = wire->GetEdge(e);
+      if (edge->GetDegenerated() || edge->IsSet(IMeshData_Failure)) {
+        continue;
+      }
+      const IMeshData::ICurveHandle& curve = edge->GetCurve();
+      const int count = curve->ParametersNb();
+      if (count < 2) {
+        continue;
+      }
+      const TopoDS_Edge oriented = TopoDS::Edge(edge->GetEdge().Oriented(wire->GetEdgeOrientation(e)));
+      const occ::handle<Poly_PolygonOnTriangulation>& polygon =
+          BRep_Tool::PolygonOnTriangulation(oriented, triangulation, location);
+      if (polygon.IsNull()) {
+        return false;
+      }
+      std::vector<gp_Pnt> cut;
+      cut.reserve(static_cast<std::size_t>(count));
+      for (int i = 0; i < count; ++i) {
+        cut.push_back(curve->GetPoint(i));
+      }
+      if (!same_boundary(polygon_points(*triangulation, *polygon, location), cut)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// The faces a meshing would keep with the triangulations they have but
+// whose boundary is not their edges' points as the meshing has cut them in
+// the end (meets_its_edges, mitcad#3490), marked outdated: BRepMesh's
+// pre-processor then drops their triangulations and polygons, and they are
+// triangulated on those points, as their neighbours are. BRepMesh outdates
+// a face only when its polygon for an edge misses the edge's deviation or
+// the edge was outdated before its healer, and takes an edge's points from
+// the finest polygon its faces have; but its healer cuts the edges of a
+// face whose wires cross more finely (its amplification) or takes points
+// out at a cusp after that, separate_close_wires cuts edges again after
+// the healer, and a face may bring a triangulation from another meshing (a
+// face the shape shares with a body meshed before, reuse_triangulations)
+// beside a neighbour whose polygon for the edge is finer. Such a face was
+// kept, its neighbours meshed anew along the edge's points, and the view
+// showed a gap along the edge: a committed Circular Pattern's fins joined
+// to a revolved base, the faces the body shared with the body before the
+// pattern kept beside the base face meshed anew (cloud report #1190). Run
+// after everything that cuts the edges (the healer, separate_close_wires),
+// before the pre-processor. Each task writes only its own face's status;
+// a face whose check throws is left to BRepMesh. How many were marked.
+std::size_t outdate_torn_faces(const occ::handle<IMeshData_Model>& model, const IMeshTools_Parameters& parameters) {
+  if (model.IsNull()) {
+    return 0;
+  }
+  std::vector<char> torn(static_cast<std::size_t>(model->FacesNb()), 0);
+  OSD_Parallel::For(
+      0, model->FacesNb(),
+      [&model, &torn](int i) {
+        const IMeshData::IFaceHandle& face = model->GetFace(i);
+        if (face->IsSet(IMeshData_Outdated) || face->IsSet(IMeshData_Failure)) {
+          return;
+        }
+        try {
+          if (!meets_its_edges(face)) {
+            face->SetStatus(IMeshData_Outdated);
+            torn[static_cast<std::size_t>(i)] = 1;
+          }
+        } catch (const Standard_Failure&) {
+          // As BRepMesh has the face.
+        }
+      },
+      !parameters.InParallel || model->FacesNb() < 8);
+  return static_cast<std::size_t>(std::count(torn.begin(), torn.end(), 1));
+}
+
 // BRepMesh's own context, with small circles' edges cut by their size when
 // the options say so (widen_small_circle_edges, mitcad#879), the edges of
 // large cylinders and cones discretized at their faces' floor
@@ -1633,7 +1723,9 @@ private:
 // MeshOptions::size_deviation) records `linear_deflection` in the
 // triangulations of the faces it made at that deviation (not those a floor
 // or their edges made coarser). With a report, each phase is timed and so
-// is each face (MeshReport).
+// is each face (MeshReport). A face whose triangulation from before is not
+// on its edges' points as cut in the end is triangulated again
+// (outdate_torn_faces, mitcad#3490).
 class BoundedContext : public BRepMesh_Context {
 public:
   BoundedContext(const MeshOptions& options, MeshReport* report)
@@ -1672,6 +1764,11 @@ public:
     }
     const occ::handle<IMeshData_Model>& model = GetModel();
     separate_close_wires(model, GetParameters());
+    // (Every edge is cut as it will be: the faces kept must meet them.)
+    const std::size_t torn = outdate_torn_faces(model, GetParameters());
+    if (m_report != nullptr) {
+      m_report->torn += torn;
+    }
     m_floored.assign(model.IsNull() ? 0 : static_cast<std::size_t>(model->FacesNb()), 0);
     if (m_faceTriangles == 0 || model.IsNull()) {
       add(&MeshReport::heal, start);
@@ -2040,6 +2137,9 @@ std::string MeshReport::line() const {
   if (overdue > 0) {
     out += "; overdue " + std::to_string(overdue);
   }
+  if (torn > 0) {
+    out += "; torn " + std::to_string(torn);
+  }
   return out;
 }
 
@@ -2183,6 +2283,89 @@ bool has_triangulation(const TopoDS_Shape& shape) {
     }
   }
   return true;
+}
+
+std::vector<gp_Pnt> polygon_points(const Poly_Triangulation& triangulation, const Poly_PolygonOnTriangulation& polygon,
+                                   const TopLoc_Location& location) {
+  std::vector<gp_Pnt> points;
+  points.reserve(static_cast<std::size_t>(std::max(0, polygon.NbNodes())));
+  const bool placed = !location.IsIdentity();
+  const gp_Trsf placement = placed ? location.Transformation() : gp_Trsf();
+  for (int i = 1; i <= polygon.NbNodes(); ++i) {
+    const int node = polygon.Node(i);
+    if (node < 1 || node > triangulation.NbNodes()) {
+      // Not a polygon on this triangulation: no boundary of it.
+      return {};
+    }
+    const gp_Pnt point = triangulation.Node(node);
+    points.push_back(placed ? point.Transformed(placement) : point);
+  }
+  return points;
+}
+
+bool same_boundary(const std::vector<gp_Pnt>& a, const std::vector<gp_Pnt>& b) {
+  if (a.size() != b.size() || a.empty()) {
+    return false;
+  }
+  const std::size_t n = a.size();
+  const auto along = [&a, &b, n](bool reversed) {
+    for (std::size_t i = 0; i < n; ++i) {
+      if (!(a[i].Distance(b[reversed ? n - 1 - i : i]) <= kBoundaryTolerance)) {
+        return false;
+      }
+    }
+    return true;
+  };
+  return along(false) || along(true);
+}
+
+std::size_t torn_edges(const TopoDS_Shape& shape) {
+  if (shape.IsNull()) {
+    return 0;
+  }
+  // Each edge's boundaries on the triangulations of the faces it bounds.
+  NCollection_DataMap<TopoDS_Shape, std::size_t, TopTools_ShapeMapHasher> index;
+  std::vector<std::vector<std::vector<gp_Pnt>>> boundaries;
+  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> faces;
+  TopExp::MapShapes(shape, TopAbs_FACE, faces);
+  for (int f = 1; f <= faces.Extent(); ++f) {
+    const TopoDS_Face& face = TopoDS::Face(faces(f));
+    TopLoc_Location location;
+    const occ::handle<Poly_Triangulation>& triangulation = BRep_Tool::Triangulation(face, location);
+    if (triangulation.IsNull()) {
+      continue;
+    }
+    std::vector<TopoDS_Shape> seen; // a seam's second use is the same boundary
+    for (TopExp_Explorer it(face, TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      if (BRep_Tool::Degenerated(edge) ||
+          std::any_of(seen.begin(), seen.end(), [&edge](const TopoDS_Shape& known) { return known.IsSame(edge); })) {
+        continue;
+      }
+      seen.push_back(edge);
+      const occ::handle<Poly_PolygonOnTriangulation>& polygon =
+          BRep_Tool::PolygonOnTriangulation(edge, triangulation, location);
+      if (polygon.IsNull()) {
+        continue;
+      }
+      const std::size_t* at = index.Seek(edge);
+      if (at == nullptr) {
+        at = index.Bound(edge, boundaries.size());
+        boundaries.emplace_back();
+      }
+      boundaries[*at].push_back(polygon_points(*triangulation, *polygon, location));
+    }
+  }
+  std::size_t torn = 0;
+  for (const std::vector<std::vector<gp_Pnt>>& edge : boundaries) {
+    for (std::size_t i = 1; i < edge.size(); ++i) {
+      if (!same_boundary(edge.front(), edge[i])) {
+        ++torn;
+        break;
+      }
+    }
+  }
+  return torn;
 }
 
 namespace {

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <utility>
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -23,32 +24,59 @@ namespace mitcad {
 namespace {
 
 constexpr char kSourcesKey[] = "tutorials/sources";
+// The trusted sources' repository keys and the trusted courses
+// (mitcad#2679).
+constexpr char kTrustedSourcesKey[] = "tutorials/trusted_sources";
+constexpr char kTrustedCoursesKey[] = "tutorials/trusted_courses";
 // tutorials/progress/<id> (mitcad#2346).
 constexpr char kProgressKey[] = "tutorials/progress/";
+
+// A setting's JSON array of strings, each once, without empty ones.
+QStringList stringList(const QSettings& settings, const char* key) {
+  QStringList strings;
+  const QJsonArray list = QJsonDocument::fromJson(settings.value(QLatin1String(key)).toString().toUtf8()).array();
+  for (const QJsonValue& value : list) {
+    const QString text = value.toString().trimmed();
+    if (!text.isEmpty() && !strings.contains(text)) {
+      strings << text;
+    }
+  }
+  return strings;
+}
+
+QString compactJson(const QJsonArray& array) {
+  return QString::fromUtf8(QJsonDocument(array).toJson(QJsonDocument::Compact));
+}
+
+// The trusted courses as the settings keep them: {"service", "publication"}.
+QJsonArray trustedCourses() {
+  return QJsonDocument::fromJson(QSettings().value(QLatin1String(kTrustedCoursesKey)).toString().toUtf8()).array();
+}
+
+bool sameCourse(const QJsonValue& value, const QString& service, const QString& publication) {
+  const QJsonObject course = value.toObject();
+  return course.value(QStringLiteral("service")).toString() == service &&
+         course.value(QStringLiteral("publication")).toString() == publication;
+}
 
 } // namespace
 
 TutorialSettings TutorialSettings::load() {
   QSettings settings;
   TutorialSettings loaded;
+  loaded.trusted = stringList(settings, kTrustedSourcesKey);
   if (!settings.contains(QLatin1String(kSourcesKey))) {
     loaded.sources = {QString::fromLatin1(kPublicTutorials)};
     return loaded;
   }
-  const QJsonArray list =
-      QJsonDocument::fromJson(settings.value(QLatin1String(kSourcesKey)).toString().toUtf8()).array();
-  for (const QJsonValue& value : list) {
-    const QString url = value.toString().trimmed();
-    if (!url.isEmpty() && !loaded.sources.contains(url)) {
-      loaded.sources << url;
-    }
-  }
+  loaded.sources = stringList(settings, kSourcesKey);
   return loaded;
 }
 
 void TutorialSettings::save() const {
-  QSettings().setValue(QLatin1String(kSourcesKey),
-                       QString::fromUtf8(QJsonDocument(QJsonArray::fromStringList(sources)).toJson(QJsonDocument::Compact)));
+  QSettings settings;
+  settings.setValue(QLatin1String(kSourcesKey), compactJson(QJsonArray::fromStringList(sources)));
+  settings.setValue(QLatin1String(kTrustedSourcesKey), compactJson(QJsonArray::fromStringList(trusted)));
 }
 
 bool TutorialSettings::add(const QString& url) {
@@ -64,7 +92,102 @@ bool TutorialSettings::add(const QString& url) {
   return true;
 }
 
-bool TutorialSettings::remove(const QString& url) { return sources.removeAll(url) > 0; }
+bool TutorialSettings::remove(const QString& url) {
+  if (sources.removeAll(url) == 0) {
+    return false;
+  }
+  // Its trust goes with it (mitcad#2679): added again, it is asked about
+  // again.
+  if (!lists(url)) {
+    trusted.removeAll(repositoryKey(url));
+  }
+  return true;
+}
+
+bool TutorialSettings::lists(const QString& url) const {
+  if (url.trimmed().isEmpty()) {
+    return false;
+  }
+  const QString key = repositoryKey(url);
+  return std::any_of(sources.begin(), sources.end(), [&key](const QString& s) { return repositoryKey(s) == key; });
+}
+
+bool TutorialSettings::trust(const QString& url) {
+  if (!lists(url)) {
+    return false;
+  }
+  const QString key = repositoryKey(url);
+  if (!trusted.contains(key)) {
+    trusted << key;
+  }
+  return true;
+}
+
+bool TutorialSettings::trusts(const QString& url) const { return lists(url) && trusted.contains(repositoryKey(url)); }
+
+SourceTrust tutorialSourceTrust(const TutorialSettings& settings, const QString& url) {
+  if (tutorialFromPublicSource(url)) {
+    return SourceTrust::PublicRepository;
+  }
+  if (settings.trusts(url)) {
+    return SourceTrust::Trusted;
+  }
+  return settings.lists(url) ? SourceTrust::NotConfirmed : SourceTrust::Unknown;
+}
+
+QString cloudServiceKey(const QString& service) {
+  QString key = service.trimmed();
+  while (key.endsWith(QLatin1Char('/'))) {
+    key.chop(1);
+  }
+  return key;
+}
+
+bool cloudCourseTrusted(const QString& service, const QString& publication) {
+  const QString key = cloudServiceKey(service);
+  if (key.isEmpty() || publication.isEmpty()) {
+    return false;
+  }
+  const QJsonArray courses = trustedCourses();
+  return std::any_of(courses.begin(), courses.end(),
+                     [&](const QJsonValue& value) { return sameCourse(value, key, publication); });
+}
+
+void trustCloudCourse(const QString& service, const QString& publication) {
+  const QString key = cloudServiceKey(service);
+  if (key.isEmpty() || publication.isEmpty() || cloudCourseTrusted(key, publication)) {
+    return;
+  }
+  QJsonArray courses = trustedCourses();
+  courses.append(QJsonObject{{QStringLiteral("service"), key}, {QStringLiteral("publication"), publication}});
+  QSettings().setValue(QLatin1String(kTrustedCoursesKey), compactJson(courses));
+}
+
+void forgetCloudCourse(const QString& service, const QString& publication) {
+  const QString key = cloudServiceKey(service);
+  const QJsonArray courses = trustedCourses();
+  QJsonArray kept;
+  for (const QJsonValue& value : courses) {
+    if (!sameCourse(value, key, publication)) {
+      kept.append(value);
+    }
+  }
+  if (kept.size() != courses.size()) {
+    QSettings().setValue(QLatin1String(kTrustedCoursesKey), compactJson(kept));
+  }
+}
+
+QString tutorialSourceWarning() {
+  return QCoreApplication::translate(
+      "Tutorials", "A tutorial runs its author's scripts in MitCad's web browser. A flaw in the browser could let a "
+                   "harmful tutorial reach your computer, so add only sources whose authors you trust.");
+}
+
+QString cloudCourseWarning() {
+  return QCoreApplication::translate(
+      "Tutorials", "A lesson runs its author's scripts in MitCad's web browser. A flaw in the browser could let a "
+                   "harmful lesson reach your computer, so open only courses whose authors you trust.");
+}
 
 QString tutorialsDirectory() {
   const QString given = qEnvironmentVariable("MITCAD_TUTORIALS_DIR");

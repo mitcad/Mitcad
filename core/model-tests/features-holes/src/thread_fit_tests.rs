@@ -190,3 +190,56 @@ fn a_hole_far_from_the_threads_minor_diameter_warns_even_when_cosmetic() {
     );
     assert!(warnings(&doc, uid).is_empty(), "{:?}", warnings(&doc, uid));
 }
+
+/// A modelled thread whose hole a parameter made wider than its size
+/// (mitcad#3358: a screw's diameter raised from 12 to 14 mm under an M12
+/// thread): the thread fails, and its message says in words that its size
+/// is its own and no longer fits the hole.
+#[test]
+fn a_modelled_thread_in_a_hole_wider_than_its_size_says_so_in_words() {
+    // A Ø10.2 hole (M12x1.75's tap drill) of the parameter screw_d in a
+    // Ø30 rod (Sketch1 F1, Extrude1 F2, Hole1 F3), tapped M12x1.75.
+    let mut doc = Document::new(MockKernel::default());
+    command(
+        &mut doc,
+        json!({"cmd": "add_parameter", "name": "screw_d", "expression": "10.2 mm"}),
+    );
+    command(&mut doc, json!({"cmd": "sketch.create"}));
+    command(
+        &mut doc,
+        json!({"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 30}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "extrude",
+               "profiles": [{"sketch": "F1", "region": "r{c1}"}],
+               "extent": {"type": "distance", "distance": 9}, "operation": "new_body"}}),
+    );
+    command(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "hole",
+               "placement": {"type": "plane", "plane": "xy", "points": [[0, 0, 0]]},
+               "diameter": "screw_d", "flip": true,
+               "extent": {"type": "distance", "depth": 9}}}),
+    );
+    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
+    doc.kernel().tube_bore.set(Some(10.2 / 2.0));
+    let uid = add_thread(
+        &mut doc,
+        BORE,
+        json!({"designation": "M12x1.75", "class": "6H"}),
+        true,
+    );
+    // The hole made Ø14: the thread's size stays M12x1.75.
+    doc.set_parameter("screw_d", 14.0).unwrap();
+    assert_eq!(status(&doc, 3), FeatureStatus::Ok);
+    let FeatureStatus::Failed(error) = status(&doc, uid) else {
+        panic!("the thread was made: {:?}", status(&doc, uid));
+    };
+    assert_eq!(
+        error.message,
+        "the thread's size M12x1.75 does not fit its hole: the hole is Ø14 mm, not narrower than \
+         the size's major diameter Ø12 mm; the size does not follow the hole, so choose one that \
+         fits"
+    );
+}

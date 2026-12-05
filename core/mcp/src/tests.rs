@@ -664,6 +664,9 @@ fn live_catalog_has_only_supported_tools_and_live_handles() {
             "ui_select",
             "ui_command",
             "ui_camera",
+            "ui_pick",
+            "ui_bounds",
+            "ui_navigate",
             "ui_guide",
             "document_new",
             "cloud_publish_suggest",
@@ -969,6 +972,40 @@ fn live_ui_tools_validate_their_arguments_before_the_application_runs_them() {
         ("ui_camera", json!({"projection": "fisheye"})),
         ("ui_camera", json!({"box": {"min": [0, 0, 0]}})),
         ("ui_camera", json!({"frame": "all"})),
+        // Scene-aware navigation (mitcad#3224).
+        ("ui_camera", json!({"motion": "glide", "height": 10})),
+        ("ui_camera", json!({"motion": "move"})),
+        (
+            "ui_camera",
+            json!({"motion": "move", "height": 10, "fov": 30}),
+        ),
+        ("ui_camera", json!({"motion": "end", "frame": "shown"})),
+        (
+            "ui_camera",
+            json!({"motion": "move", "eye": [0, 0, 1], "projection": "perspective"}),
+        ),
+        ("ui_pick", json!({"at": []})),
+        ("ui_pick", json!({"at": ["pointer"]})),
+        ("ui_pick", json!({"at": [[0.5]]})),
+        ("ui_pick", json!({"at": [[1.5, 0]]})),
+        ("ui_pick", json!({"at": [[0, "a"]]})),
+        ("ui_pick", json!({"at": [{"x": 0, "y": 0}]})),
+        ("ui_pick", json!({"first": "yes"})),
+        ("ui_pick", json!({"selection": 1})),
+        ("ui_pick", json!({"at": vec![json!("center"); 65]})),
+        ("ui_bounds", json!({"of": "all"})),
+        ("ui_bounds", json!({"of": "shown", "x": 1})),
+        // ui_navigate's six axes (mitcad#3226).
+        ("ui_navigate", json!({})),
+        ("ui_navigate", json!({"axes": [0, 0, 0, 0, 0]})),
+        ("ui_navigate", json!({"axes": [0, 0, 0, 0, 0, 0, 0]})),
+        ("ui_navigate", json!({"axes": [1.5, 0, 0, 0, 0, 0]})),
+        ("ui_navigate", json!({"axes": [0, 0, 0, 0, 0, -1.01]})),
+        ("ui_navigate", json!({"axes": [0, "a", 0, 0, 0, 0]})),
+        (
+            "ui_navigate",
+            json!({"axes": [0, 0, 0, 0, 0, 0], "speed": 2}),
+        ),
     ] {
         let response =
             live_response(session.prepare(call(name, arguments.clone())).unwrap()).unwrap();
@@ -1031,6 +1068,30 @@ fn live_ui_tools_validate_their_arguments_before_the_application_runs_them() {
             json!({"box": {"min": [0, 0, 0], "max": [10, 10, 10]}, "frame": "none"}),
         ),
         ("ui_camera", json!({"frame": "selection"})),
+        // Scene-aware navigation (mitcad#3224).
+        (
+            "ui_camera",
+            json!({"motion": "move", "eye": [100, -100, 80], "target": [0, 0, 0], "up": [0, 0, 1], "height": 90}),
+        ),
+        ("ui_camera", json!({"motion": "move", "height": 40})),
+        ("ui_camera", json!({"motion": "end"})),
+        ("ui_camera", json!({"motion": "end", "target": [1, 2, 3]})),
+        ("ui_pick", json!({})),
+        (
+            "ui_pick",
+            json!({"at": ["cursor", "center", [-1, 1], [0.25, -0.5]], "first": false, "selection": true}),
+        ),
+        ("ui_bounds", json!({})),
+        (
+            "ui_bounds",
+            json!({"of": "selection", "document": "live-1"}),
+        ),
+        ("ui_navigate", json!({"axes": [0.5, 0, -0.25, 0, 1, 0]})),
+        ("ui_navigate", json!({"axes": [-1, -1, -1, -1, -1, -1]})),
+        (
+            "ui_navigate",
+            json!({"axes": [0, 0, 0, 0, 0, 0], "document": "live-1"}),
+        ),
     ] {
         assert!(matches!(
             session.prepare(call(name, arguments.clone())).unwrap(),
@@ -2190,10 +2251,14 @@ fn live_comments_resource_is_listed_and_read_from_the_application() {
         .iter()
         .map(|resource| resource["uri"].as_str().unwrap())
         .collect();
-    // The guide step (mitcad#2012), then the guides (mitcad#1508).
-    assert_eq!(uris[..3], [COMMANDS_URI, COMMENTS_URI, UI_GUIDE_URI]);
+    // The guide step (mitcad#2012), the camera (mitcad#3224), then the
+    // guides (mitcad#1508).
+    assert_eq!(
+        uris[..4],
+        [COMMANDS_URI, COMMENTS_URI, UI_GUIDE_URI, CAMERA_URI]
+    );
     assert!(
-        uris[3..]
+        uris[4..]
             .iter()
             .all(|uri| uri.starts_with("mitcad://guide/"))
     );
@@ -2403,6 +2468,173 @@ fn live_ui_guide_resource_is_listed_read_and_notified() {
         }))
     );
     assert_eq!(read(&mut session, 6), done);
+}
+
+#[test]
+fn live_camera_resource_is_listed_read_and_notified_once_per_given_frame() {
+    // Scene-aware navigation (mitcad#3224): the application gives the
+    // camera at most once per drawn frame; a subscribed client hears of
+    // each change, never of the same camera again.
+    let mut session = ready_live();
+    let response = live_response(
+        session
+            .prepare(request(json!(3), "resources/list", json!({})))
+            .unwrap(),
+    )
+    .unwrap();
+    let row = response["result"]["resources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|resource| resource["uri"] == CAMERA_URI)
+        .unwrap()
+        .clone();
+    assert_eq!(row["mimeType"], "application/json");
+    assert!(
+        row["description"]
+            .as_str()
+            .unwrap()
+            .contains("at most one notification per drawn frame")
+    );
+    let read = |session: &mut LiveSession, id: i64| {
+        let response = live_response(
+            session
+                .prepare(request(
+                    json!(id),
+                    "resources/read",
+                    json!({"uri": CAMERA_URI}),
+                ))
+                .unwrap(),
+        )
+        .unwrap();
+        serde_json::from_str::<Value>(response["result"]["contents"][0]["text"].as_str().unwrap())
+            .unwrap()
+    };
+    // Before the application gives one: no camera.
+    assert_eq!(
+        read(&mut session, 4),
+        json!({"revision": 0, "camera": null})
+    );
+    // Not subscribed: a change sends nothing, but it is read.
+    let first = json!({"revision": 1, "cause": "command", "own": false, "motion": false,
+                       "camera": {"target": [0, 0, 0], "height": 100}, "document": "live-1"});
+    assert!(session.set_camera(first.clone()).is_none());
+    assert_eq!(read(&mut session, 5), first);
+    let response = live_response(
+        session
+            .prepare(request(
+                json!(6),
+                "resources/subscribe",
+                json!({"uri": CAMERA_URI}),
+            ))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(response, json!({"jsonrpc": "2.0", "id": 6, "result": {}}));
+    // The same camera again: nothing; the next frame's: one notification.
+    assert!(session.set_camera(first).is_none());
+    let moved = json!({"revision": 2, "cause": "mcp", "own": true, "client": "trackball", "motion": true,
+                       "camera": {"target": [5, 0, 0], "height": 100}, "document": "live-1"});
+    assert_eq!(
+        session.set_camera(moved.clone()),
+        Some(json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/resources/updated",
+            "params": {"uri": CAMERA_URI}
+        }))
+    );
+    assert_eq!(read(&mut session, 7), moved);
+    // Unsubscribed: quiet again.
+    live_response(
+        session
+            .prepare(request(
+                json!(8),
+                "resources/unsubscribe",
+                json!({"uri": CAMERA_URI}),
+            ))
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(
+        session
+            .set_camera(json!({"revision": 3, "cause": "mouse", "own": false}))
+            .is_none()
+    );
+}
+
+#[test]
+fn live_navigation_tools_are_read_only_and_described() {
+    // ui_pick and ui_bounds (mitcad#3224) only read; ui_camera describes
+    // its viewport and stream, ui_state the sketch plane and the lock.
+    let mut session = ready_live();
+    let response = live_response(
+        session
+            .prepare(request(json!(3), "tools/list", json!({})))
+            .unwrap(),
+    )
+    .unwrap();
+    let tools = response["result"]["tools"].as_array().unwrap();
+    let find = |name: &str| tools.iter().find(|tool| tool["name"] == name).unwrap();
+    for name in ["ui_pick", "ui_bounds"] {
+        assert_eq!(find(name)["annotations"]["readOnlyHint"], true, "{name}");
+        assert_eq!(
+            find(name)["annotations"]["destructiveHint"],
+            false,
+            "{name}"
+        );
+    }
+    let camera = find("ui_camera")["description"].as_str().unwrap();
+    assert!(
+        camera.contains("viewport") && camera.contains("motion") && camera.contains("applied_pose")
+    );
+    let state = find("ui_state")["description"].as_str().unwrap();
+    assert!(state.contains("sketch.plane") && state.contains("view_locked"));
+    assert_eq!(
+        find("ui_camera")["inputSchema"]["properties"]["motion"]["enum"],
+        json!(["move", "end"])
+    );
+}
+
+#[test]
+fn live_navigate_takes_six_axes_and_describes_its_stop() {
+    // ui_navigate (mitcad#3226): six axes from -1 to 1, the view only, a
+    // read for a chat agent's policy; its description names the stop at
+    // zero axes and after 100 ms without a call.
+    let mut session = ready_live();
+    let response = live_response(
+        session
+            .prepare(request(json!(3), "tools/list", json!({})))
+            .unwrap(),
+    )
+    .unwrap();
+    let tools = response["result"]["tools"].as_array().unwrap();
+    let navigate = tools
+        .iter()
+        .find(|tool| tool["name"] == "ui_navigate")
+        .unwrap();
+    let axes = &navigate["inputSchema"]["properties"]["axes"];
+    assert_eq!(axes["minItems"], 6);
+    assert_eq!(axes["maxItems"], 6);
+    assert_eq!(axes["items"]["minimum"], -1);
+    assert_eq!(axes["items"]["maximum"], 1);
+    assert_eq!(navigate["inputSchema"]["required"], json!(["axes"]));
+    assert_eq!(navigate["annotations"]["destructiveHint"], false);
+    let description = navigate["description"].as_str().unwrap();
+    assert!(
+        description.contains("100 ms")
+            && description.contains("all axes zero")
+            && description.contains("Lock rotation")
+            && description.contains("speed")
+    );
+}
+
+#[test]
+fn headless_lists_no_ui_navigate() {
+    let names: Vec<String> = crate::catalog::tools()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(!names.iter().any(|name| name == "ui_navigate"));
 }
 
 #[test]
@@ -3770,4 +4002,99 @@ fn an_answer_over_the_frame_says_to_read_the_faces_or_edges_in_pages() {
     assert_eq!(result["result_omitted"], true);
     let error = result["error"].as_str().unwrap();
     assert!(error.contains("offset and limit"), "{error}");
+}
+
+#[test]
+fn ui_guide_keeps_the_step_forms_in_its_schema_and_room_in_its_description() {
+    // The step's target and done forms live in the step's schema
+    // (mitcad#3406): the description stays short enough for more targets
+    // and ways of being done to come in the schema (a quarter of the limit
+    // kept free for the few words a new form adds here).
+    let tools = catalog::live_tools();
+    let guide = tools
+        .iter()
+        .find(|tool| tool["name"] == "ui_guide")
+        .unwrap();
+    let description = guide["description"].as_str().unwrap();
+    assert!(
+        description.chars().count() <= catalog::DESCRIPTION_CHARS - 512,
+        "ui_guide's description is {} characters",
+        description.chars().count()
+    );
+    for phrase in [
+        "never by pixels",
+        "action start shows step",
+        "hold: true",
+        "mitcad://ui-guide (subscribe instead of polling)",
+        "last_event",
+        "an exact entity of the design",
+        "target_missing",
+    ] {
+        assert!(description.contains(phrase), "no {phrase:?}");
+    }
+    let step = &guide["inputSchema"]["properties"]["step"];
+    assert_eq!(step["type"], "object");
+    let fields = step["properties"].as_object().unwrap();
+    for field in [
+        "id",
+        "text",
+        "target",
+        "done",
+        "allow",
+        "navigation",
+        "hold",
+    ] {
+        let described = fields[field]["description"].as_str().unwrap_or_default();
+        assert!(!described.is_empty(), "step.{field} has no description");
+    }
+    let target = fields["target"]["description"].as_str().unwrap();
+    for key in [
+        "command:",
+        "input:",
+        "browser:",
+        "view:",
+        "workspace_selector:",
+        "workspace:",
+        "tab:",
+        "timeline:",
+        "plane:",
+        "field:",
+        "entity:",
+    ] {
+        assert!(target.contains(key), "target: no {key}");
+    }
+    let done = fields["done"]["description"].as_str().unwrap();
+    for key in [
+        "command:",
+        "started:",
+        "input:",
+        "pick:",
+        "mode:",
+        "navigate:",
+        "opened:",
+        "chosen:",
+        "activated:",
+        "plane:",
+        "point:",
+        "field:",
+        // mitcad#3253
+        "tool_entered:",
+        "tool_left:",
+        "Without done",
+    ] {
+        assert!(done.contains(key), "done: no {key}");
+    }
+    // The application reads the forms and says what is wrong; the schema
+    // refuses only a step of the wrong type.
+    assert!(catalog::validate(&json!({"text": "x", "allow": "view.fit"}), step, "step").is_err());
+    assert!(
+        catalog::validate(
+            &json!({"text": "x", "target": {"command": "solid.extrude"},
+                    "done": {"started": "solid.extrude"}, "allow": ["view.fit"],
+                    "navigation": true, "hold": false}),
+            step,
+            "step"
+        )
+        .is_ok()
+    );
 }

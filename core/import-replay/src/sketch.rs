@@ -1506,6 +1506,31 @@ pub fn reference_points(
     out
 }
 
+/// Whether a constraint or dimension of a definition ties the sketch to
+/// projections of the model's edges only (mitcad#3327): it names reference
+/// (linked) curves, directly or by their points, and every one of them is
+/// among `projected`, the curves the import made projections that follow
+/// the replay's edges. A reference curve that follows no edge (kept as fixed
+/// geometry, as the file stores it) is not checked against the model, so a
+/// constraint on it the file does not meet says nothing of the model.
+pub fn names_projected(item: &Value, entities: &[Value], projected: &HashSet<String>) -> bool {
+    let mut named = Vec::new();
+    named_entities(item, &mut named);
+    let mut tied = Vec::new();
+    for e in entities
+        .iter()
+        .filter(|e| e["reference"] == true && e["type"] != "point")
+    {
+        let Some(id) = e["id"].as_str() else { continue };
+        let mut points = Vec::new();
+        named_entities(e, &mut points);
+        if named.iter().any(|n| n == id || points.contains(n)) {
+            tied.push(id);
+        }
+    }
+    !tied.is_empty() && tied.iter().all(|id| projected.contains(*id))
+}
+
 /// The ids of the points of reference (linked) curves that hold the
 /// sketch's own curves: a point a constraint or dimension ties to an own
 /// curve (not reference, not a point) or to one of its points, such as
@@ -1594,6 +1619,41 @@ mod reference_slack_tests {
     use super::*;
     use serde_json::json;
     use std::collections::BTreeMap;
+
+    /// mitcad#3327: a constraint the file does not meet is the file's
+    /// state only where every reference curve it names (directly or by a
+    /// point) follows an edge of the model as a projection.
+    #[test]
+    fn a_constraint_ties_the_sketch_to_projections_only_where_its_curves_are_projected() {
+        let entities = vec![
+            json!({"id": "p1", "type": "point", "at": [10.0, 0.0]}),
+            json!({"id": "p2", "type": "point", "at": [10.0, 30.0]}),
+            json!({"id": "p3", "type": "point", "at": [10.0, 25.0]}),
+            json!({"id": "p4", "type": "point", "at": [0.0, 0.0]}),
+            json!({"id": "p5", "type": "point", "at": [0.0, 30.0]}),
+            json!({"id": "c6", "type": "line", "start": "p1", "end": "p2",
+                   "reference": true, "fixed": true}),
+            json!({"id": "c7", "type": "line", "start": "p4", "end": "p5",
+                   "reference": true, "fixed": true}),
+            json!({"id": "c8", "type": "line", "start": "p3", "end": "p4"}),
+        ];
+        let projected: HashSet<String> = ["c6".to_owned()].into();
+        let midpoint = json!({"id": "k0", "type": "midpoint", "point": "p3", "curve": "c6"});
+        assert!(names_projected(&midpoint, &entities, &projected));
+        // By a point of the projected curve.
+        let on_end = json!({"id": "k1", "type": "horizontal_points", "a": "p3", "b": "p2"});
+        assert!(names_projected(&on_end, &entities, &projected));
+        // A reference curve that follows no edge, alone or beside a
+        // projected one.
+        let on_fixed = json!({"id": "k2", "type": "midpoint", "point": "p3", "curve": "c7"});
+        assert!(!names_projected(&on_fixed, &entities, &projected));
+        let both = json!({"id": "k3", "type": "parallel", "a": "c6", "b": "c7"});
+        assert!(!names_projected(&both, &entities, &projected));
+        // Only the sketch's own geometry.
+        let own = json!({"id": "k4", "type": "vertical", "line": "c8"});
+        assert!(!names_projected(&own, &entities, &projected));
+        assert!(!names_projected(&midpoint, &entities, &HashSet::new()));
+    }
 
     #[test]
     fn points_tied_to_reference_curves_may_move_a_little() {

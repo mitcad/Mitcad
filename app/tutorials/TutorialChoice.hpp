@@ -19,7 +19,9 @@
 // context menu has Start Over while it is in progress. The sources are
 // fetched the first time the list shows one never fetched, and on Update;
 // a picture is read from the fetched source (`tutorial_picture`) into
-// <tutorials folder>/.pictures, once per version.
+// <tutorials folder>/.pictures, once per version. Add Source shows the
+// warning of mitcad#2679 (confirmTutorialTrust) before the source is added;
+// a source added so is trusted (docs/tutorials.md "Trusted sources").
 //
 // The courses from MitCad Cloud (mitcad#2401) are listed after the
 // sources' tutorials: each lesson of the courses installed in the tutorial
@@ -34,7 +36,8 @@
 // Logged for the UI tests: "Tutorials: listed <id> (<title>) from <url>:
 // <progress words>" (TutorialProgress::words) for each card ("from MitCad
 // Cloud course <course id>: <progress words>" for a lesson), "Tutorials:
-// language <code|all>", "Tutorials: source added: <url>", "Tutorials:
+// language <code|all>", "Tutorials: source added: <url> (trusted)",
+// "Tutorials: source not added: <url>" (the warning cancelled), "Tutorials:
 // chosen <id> (start|continue|start again|start over)", "Tutorials: none
 // listed (<why>)"; places "Start page tutorial <id> at x,y" and "Start page
 // tutorials back at x,y" (debug). The Start button of a card is
@@ -128,5 +131,15 @@ private:
   QStringList m_loggedPlaces;
   bool m_placesQueued = false;
 };
+
+// The warning before a tutorial source or a course from MitCad Cloud is
+// trusted (mitcad#2679, docs/tutorials.md "Trusted sources"): a Warning
+// dialog titled `title` with `question` and the warning `warning`
+// (tutorialSourceWarning, cloudCourseWarning) under it, Cancel its default
+// and `accept` the button that trusts. True when the user chose `accept`.
+// Logged "Tutorials: trust question: <question>" and "Tutorials: trust
+// answer: trusted|cancel".
+bool confirmTutorialTrust(QWidget* parent, const QString& title, const QString& question, const QString& warning,
+                          const QString& accept);
 
 } // namespace mitcad

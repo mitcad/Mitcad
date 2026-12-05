@@ -88,10 +88,16 @@ pub(crate) fn corner_chamfer<K: Kernel>(
 }
 
 /// An ordinary Fillet or Chamfer on a valid sheet (mitcad#1765) whose edges
-/// are all thickness edges at corners of its panels, one of them at least
-/// beside a bend: the corners are rounded or bevelled as Corner Round and
-/// Corner Chamfer do, in the developed outline, so that the body stays a
-/// sheet whose flat pattern has them; the feature warns that it did so.
+/// are all thickness edges at corners of its panels: the corners are rounded
+/// or bevelled as Corner Round and Corner Chamfer do, in the developed
+/// outline, so that the body stays a sheet whose flat pattern has them.
+/// With a corner beside a bend the feature warns that it did so (the bend's
+/// side is trimmed with the panel's) and a corner it cannot trim fails with
+/// Corner Round's reason. Corners away from bends (mitcad#3456: the corners
+/// at the back of a flange's relief) are taken when both sides of each are
+/// straight free boundaries of its panel (no seam or bend joined to them):
+/// the result is the ordinary feature's own shape, so it does not warn,
+/// and a corner it cannot trim fails with the limit in words.
 /// None where that does not apply: the ordinary feature and the
 /// sheet-domain adapter then go on as before.
 pub(crate) fn dressup_corners<K: Kernel>(
@@ -114,6 +120,8 @@ pub(crate) fn dressup_corners<K: Kernel>(
     };
     let mut corners = Vec::with_capacity(edges.len());
     let mut beside = false;
+    // Every corner between two straight boundaries no port joins.
+    let mut free = true;
     for (index, (name, size)) in edges.iter().enumerate() {
         let Ok(curve) = ctx.kernel.edge_geometry(shape, name) else {
             return Ok(None);
@@ -130,14 +138,25 @@ pub(crate) fn dressup_corners<K: Kernel>(
             return Ok(None);
         };
         beside |= tangent_to_bend(&state, &corner);
+        free &= found["straight"].as_bool() == Some(true) && !on_port(&state, &corner);
         corners.push((corner, index as u32 * 4, *size));
     }
-    if !beside {
+    if !beside && !free {
         return Ok(None);
+    }
+    let name = ctx.feature_name(ctx.uid);
+    if !beside {
+        // Away from bends: the ordinary feature's shape, in the outline.
+        let thickness = rules.thickness;
+        return match apply_all(ctx, &mut state, thickness, corners)
+            .and_then(|()| publish(ctx, state, &rules, None))
+        {
+            Ok(output) => Ok(Some(output)),
+            Err(reason) => Err(corner_limit(&name, edges[0].1, &reason)),
+        };
     }
     apply_all(ctx, &mut state, rules.thickness, corners)?;
     let output = publish(ctx, state, &rules, None)?;
-    let name = ctx.feature_name(ctx.uid);
     ctx.warn(match edges[0].1 {
         CornerSize::Round(_) => format!(
             "{name} rounds a corner beside a bend: rounded through the thickness in the sheet's \
@@ -179,6 +198,67 @@ fn tangent_to_bend(state: &SheetState, c: &SheetCorner) -> bool {
                 })
         })
     })
+}
+
+/// Whether a side of the corner is a side of a port (a seam or a bend's
+/// tangent line), or cannot be found: such a corner away from bends is left
+/// to the ordinary feature (mitcad#3456).
+fn on_port(state: &SheetState, c: &SheetCorner) -> bool {
+    let own = SheetDomainRef::Panel(c.panel);
+    [
+        (&c.incoming, c.incoming_piece),
+        (&c.outgoing, c.outgoing_piece),
+    ]
+    .into_iter()
+    .any(|(curve, piece)| {
+        let reference = BoundaryRef {
+            panel: c.panel,
+            curve: curve.clone(),
+            piece,
+            range: None,
+        };
+        let Ok(edge) = boundary(state, &reference) else {
+            return true;
+        };
+        state.joins.iter().any(|port| {
+            [&port.first, &port.second]
+                .iter()
+                .any(|side| side.boundary.domain == own && side.boundary.piece == edge.piece)
+        })
+    })
+}
+
+/// Why an ordinary Fillet or Chamfer `name` could not round or bevel the
+/// corners of a sheet away from its bends (mitcad#3456), in words: the
+/// corner trim's `reason`, a round or bevel larger than the corner's sides
+/// as the limit it is.
+fn corner_limit(name: &str, size: CornerSize, reason: &str) -> String {
+    let round = matches!(size, CornerSize::Round(_));
+    if reason.starts_with("sheet corner exceeds its adjacent material boundaries") {
+        return if round {
+            format!(
+                "{name} cannot round a corner of the sheet through its thickness: the round is \
+                 larger than the sides of the corner allow; make it smaller."
+            )
+        } else {
+            format!(
+                "{name} cannot bevel a corner of the sheet through its thickness: the chamfer is \
+                 longer than the sides of the corner allow; make it smaller."
+            )
+        };
+    }
+    if reason == "sheet corner is degenerate" {
+        return if round {
+            format!("{name} cannot round a corner of the sheet: its two sides run on in one line.")
+        } else {
+            format!("{name} cannot bevel a corner of the sheet: its two sides run on in one line.")
+        };
+    }
+    if round {
+        format!("{name} cannot round a corner of the sheet through its thickness: {reason}")
+    } else {
+        format!("{name} cannot bevel a corner of the sheet through its thickness: {reason}")
+    }
 }
 
 /// Each corner with the first slot of its tool's curves and its size.

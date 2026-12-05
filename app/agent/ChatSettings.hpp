@@ -4,7 +4,8 @@
 // The chat panel's settings (mitcad#947), Preferences › AI Assistants ›
 // Chat, in the user's settings (chat/...): the agent (the last used one),
 // the approval mode, whether the history is kept; what the user allowed
-// always, per agent; the model chosen in the panel, per agent; whether the
+// always, per agent; the model chosen in the panel, per agent, and the
+// effort level, per agent and model (mitcad#3311); whether the
 // one privacy notice was shown, per agent. Plain Qt Core.
 
 #include <QObject>
@@ -47,6 +48,12 @@ void resetAlwaysAllowed();
 // the agent's default.
 QString chatModel(const QString& agent);
 void setChatModel(const QString& agent, const QString& model);
+
+// The reasoning effort chosen in the panel for an agent and one of its
+// models (mitcad#3311, chat/effort/<agent>/<model, percent-encoded; ~default
+// for the agent's default model>); empty: Default, the agent's own.
+QString chatEffort(const QString& agent, const QString& model);
+void setChatEffort(const QString& agent, const QString& model, const QString& effort);
 
 // The one notice that the message, the selection and pictures of the view
 // go to the agent's service, shown before the first message to an agent.

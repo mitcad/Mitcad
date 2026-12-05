@@ -1,0 +1,8 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. -->
+<!-- Orthographic (mitcad#3440): Perspective's plane and lines drawn with parallel edges, the camera without depth; the standard views keep the orientation cube. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M3 6 H21 V18 H3 Z" fill="#dbe7f7"/>
+  <path d="M3 12 H21" stroke="#e07b1a"/>
+  <path d="M9 6 V18 M15 6 V18"/>
+</svg>

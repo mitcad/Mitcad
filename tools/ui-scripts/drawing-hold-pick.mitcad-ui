@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# A drawing dimension picks only what the view draws; a held press lists
+# the rest (mitcad#3175, GitHub mitcad/Mitcad#1098) on drawing-hold-pick.json:
+# a board with a plain hole of 6 through it 25.4 mm (1 in) from its long
+# edge, in Drawing1's top view at 1:2, the hole's centre at sheet
+# (145, 147.7), its rim 1.5 mm from it on the paper (its automatic centre
+# mark on).
+#   1. Dimension: the long edge (its middle, (50, 0), is the first pick's
+#      point), then a press held still on the hole's rim below its centre:
+#      the list names the hole's centre and the rim point on the line from
+#      the first pick in words ("Center of Hole1", "Rim point of Hole1"; the
+#      seam's point too where the seam lies within reach); the rim point
+#      chosen, placed left of the board: 22.609, to the rim point at
+#      (41.099, 22.609).
+#   2. The long edge again, then a plain click as near the hole's centre as
+#      the rim point on the other side, on the line from the first pick
+#      (the report's click): the centre or the circle, never a rim point or
+#      the seam's; placed right of the board: 25.4, the centre's distance.
+# Run by tools/ui-drawing-hold-pick-test.sh (Linux).
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-idle
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+
+# 1. The long edge below the hole, then held on the rim below the centre:
+#    the list, the rim point on the line from the first pick chosen.
+mark
+drawing-sheet-click 145 135
+wait-log '^Drawing picked line [(]1[)]'
+wait-idle
+mark
+drawing-sheet-hold 145 146.2
+wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*Center of Hole1'
+wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*(Rim|Seam) point of Hole1'
+expect-no-log '^Drawing picked [a-z ]+ [(]2[)]'
+screenshot '${MITCAD_TEST_WORK}/drawing-hold-pick-list.png'
+click-logged '^Drawing pick list row [0-9]+ Rim point of Hole1 at '
+wait-log '^Drawing pick list chose [0-9]+ Rim point of Hole1: .*"extreme"'
+wait-log '^Drawing picked point [(]2[)]'
+wait-idle
+drawing-sheet-click 110 140
+wait-log '^Drawing annotations drawn: 1 = 22[.]609$'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 2. The long edge left of the hole, then a click beside the hole's centre
+#    (0.76 from it) as near the rim point at sheet (144.45, 149.10) on the
+#    line from the first pick (0.74 from it): the centre (or the circle),
+#    25.4.
+mark
+drawing-sheet-click 130 135
+wait-log '^Drawing picked line [(]1[)]'
+wait-idle
+mark
+drawing-sheet-click 144.7 148.4
+wait-log '^Drawing picked (point|circle|center line) [(]2[)]'
+expect-no-log '^Drawing picked .*"extreme"'
+expect-no-log '^Drawing picked .*"point":"(start|end)"'
+wait-idle
+drawing-sheet-click 190 145
+wait-log '^Drawing annotations drawn: 1 = 22[.]609 [|] 2 = 25[.]40*$'
+expect-no-log '^Drawing command refused'
+wait-idle
+key Escape
+wait-idle
+expect-never 'Recompute failed'

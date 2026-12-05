@@ -132,7 +132,8 @@ fn the_start_gives_codex_the_bridge_only_and_its_own_tools_off() {
     assert_eq!(
         models,
         vec![json!({"kind": "models", "models": [
-            {"id": "gpt-test", "name": "GPT test", "default": true}]})]
+            {"id": "gpt-test", "name": "GPT test", "default": true, "efforts": [],
+             "default_effort": "medium"}]})]
     );
 }
 
@@ -198,10 +199,11 @@ fn the_start_checks_what_goes_on_the_bridge_command() {
 fn a_message_before_the_thread_waits_and_goes_as_a_turn() {
     let mut stream = CodexStream::default();
     start(&mut stream, json!({"model": "gpt-test"}));
+    let png = super::pictures::test_png(4, 3, 0);
     let early = stream
         .control(&json!({"op": "message", "text": " a 30 x 20 x 10 mm box ",
                          "context": "Selected: face F2",
-                         "images": [{"media_type": "image/png", "data": "iVBORw0KGgo="}]}))
+                         "images": [{"media_type": "image/png", "data": png}]}))
         .unwrap();
     assert!(early.is_empty());
     feed(&mut stream, initialized());
@@ -221,7 +223,7 @@ fn a_message_before_the_thread_waits_and_goes_as_a_turn() {
         json!([
             {"type": "text", "text": "a 30 x 20 x 10 mm box"},
             {"type": "text", "text": "Selected: face F2"},
-            {"type": "image", "url": "data:image/png;base64,iVBORw0KGgo="}
+            {"type": "image", "url": format!("data:image/png;base64,{png}")}
         ])
     );
     assert!(
@@ -749,10 +751,11 @@ fn a_new_thread_after_a_failed_resume_gets_the_earlier_conversation_once() {
     );
     let sent = written(&feed(&mut gone, initialized()));
     assert_eq!(sent[1]["method"], "thread/resume");
+    let png = super::pictures::test_png(4, 3, 0);
     let waiting = gone
         .control(
             &json!({"op": "message", "text": "make it 40 mm", "context": "Selected: face F2",
-                         "images": [{"media_type": "image/png", "data": "iVBORw0KGgo="}]}),
+                         "images": [{"media_type": "image/png", "data": png}]}),
         )
         .unwrap();
     assert!(waiting.is_empty());
@@ -779,7 +782,7 @@ fn a_new_thread_after_a_failed_resume_gets_the_earlier_conversation_once() {
             {"type": "text", "text": handoff},
             {"type": "text", "text": "make it 40 mm"},
             {"type": "text", "text": "Selected: face F2"},
-            {"type": "image", "url": "data:image/png;base64,iVBORw0KGgo="}
+            {"type": "image", "url": format!("data:image/png;base64,{png}")}
         ])
     );
     feed(
@@ -838,4 +841,212 @@ fn a_new_thread_after_a_failed_resume_gets_the_earlier_conversation_once() {
         written(&events)[0]["params"]["input"],
         json!([{"type": "text", "text": "make it 40 mm"}])
     );
+}
+
+#[test]
+fn a_message_gives_a_restored_conversation_before_its_text() {
+    // mitcad#3289: the conversation restored from the design file goes to
+    // the new thread with the message, first; the next message alone.
+    let mut stream = ready();
+    let handoff = "MitCad: this conversation was saved with the design … [user] a box …";
+    let turn = written(
+        &stream
+            .control(&json!({"op": "message", "text": "make it 40 mm", "handoff": handoff}))
+            .unwrap(),
+    );
+    assert_eq!(
+        turn[0]["params"]["input"],
+        json!([
+            {"type": "text", "text": handoff},
+            {"type": "text", "text": "make it 40 mm"}
+        ])
+    );
+}
+
+/// `model/list`'s answer (request 2) with effort levels (mitcad#3311).
+fn list_models(stream: &mut CodexStream) -> Vec<Value> {
+    feed(
+        stream,
+        json!({"id": 2, "result": {"data": [
+            {"id": "m1", "model": "gpt-test", "displayName": "GPT test", "isDefault": true,
+             "hidden": false, "defaultReasoningEffort": "medium",
+             "supportedReasoningEfforts": [
+                {"reasoningEffort": "low", "description": "Fast"},
+                {"reasoningEffort": "medium", "description": "Balanced"},
+                {"reasoningEffort": "high", "description": "Deep"},
+                {"reasoningEffort": "xhigh", "description": "Deeper"},
+                {"reasoningEffort": "--bad", "description": ""},
+                {"reasoningEffort": "high", "description": "again"}]},
+            {"id": "m2", "model": "gpt-mini", "displayName": "GPT mini", "isDefault": false,
+             "hidden": false, "defaultReasoningEffort": "low",
+             "supportedReasoningEfforts": ["minimal", "low"]}], "nextCursor": null}}),
+    )
+}
+
+/// A message given: its `turn/start` request.
+fn turn(stream: &mut CodexStream, control: Value) -> Value {
+    let events = stream.control(&control).unwrap();
+    let sent = written(&events);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["method"], "turn/start");
+    sent[0].clone()
+}
+
+fn complete(stream: &mut CodexStream) -> Vec<Value> {
+    feed(
+        stream,
+        json!({"method": "turn/completed", "params": {"turn": {"id": "turn_x", "status": "completed"}}}),
+    )
+}
+
+#[test]
+fn codex_models_carry_their_effort_levels_unchanged() {
+    let mut stream = ready();
+    let models = list_models(&mut stream);
+    assert_eq!(models[0]["kind"], "models");
+    let listed = models[0]["models"].as_array().unwrap();
+    assert_eq!(listed[0]["id"], "gpt-test");
+    assert_eq!(
+        listed[0]["efforts"],
+        json!(["low", "medium", "high", "xhigh"])
+    );
+    assert_eq!(listed[0]["default_effort"], "medium");
+    assert_eq!(listed[1]["efforts"], json!(["minimal", "low"]));
+    assert_eq!(listed[1]["default_effort"], "low");
+}
+
+#[test]
+fn the_chosen_effort_goes_with_the_turn_and_default_restores_the_threads_own() {
+    let mut stream = ready();
+    list_models(&mut stream);
+    // Default without an earlier override: no `effort`, Codex's own.
+    let plain = turn(&mut stream, json!({"op": "message", "text": "a box"}));
+    assert!(plain["params"].get("effort").is_none());
+    complete(&mut stream);
+    // A chosen level, passed on unchanged.
+    let high = turn(
+        &mut stream,
+        json!({"op": "message", "text": "a loft", "effort": "high"}),
+    );
+    assert_eq!(high["params"]["effort"], "high");
+    assert_eq!(high["params"]["threadId"], "thr_1");
+    complete(&mut stream);
+    // Default after it: the thread's own level explicitly (the new thread
+    // reported none, so the model's default), as an omitted `effort` would
+    // keep `high`.
+    let back = turn(&mut stream, json!({"op": "message", "text": "a hole"}));
+    assert_eq!(back["params"]["effort"], "medium");
+    complete(&mut stream);
+    // Restored once: Default is Codex's own again.
+    let after = turn(&mut stream, json!({"op": "message", "text": "a fillet"}));
+    assert!(after["params"].get("effort").is_none());
+    complete(&mut stream);
+    assert!(
+        stream
+            .control(&json!({"op": "message", "text": "x", "effort": "--high"}))
+            .is_err()
+    );
+    assert!(
+        stream
+            .control(&json!({"op": "message", "text": "x", "effort": "a b"}))
+            .is_err()
+    );
+}
+
+#[test]
+fn default_restores_the_level_a_new_thread_reported() {
+    let mut stream = CodexStream::default();
+    start(&mut stream, json!({"model": "gpt-mini"}));
+    feed(&mut stream, initialized());
+    let init = feed(
+        &mut stream,
+        json!({"id": 1, "result": {"thread": {"id": "thr_1"}, "model": "gpt-mini",
+                                   "reasoningEffort": "high"}}),
+    );
+    // Reported, so shown dimmed as reported.
+    assert_eq!(init[0]["effort"], "high");
+    list_models(&mut stream);
+    let low = turn(
+        &mut stream,
+        json!({"op": "message", "text": "a box", "effort": "minimal"}),
+    );
+    assert_eq!(low["params"]["effort"], "minimal");
+    assert_eq!(low["params"]["model"], "gpt-mini");
+    complete(&mut stream);
+    // The user's own level (the configuration's), not the model's default.
+    let back = turn(&mut stream, json!({"op": "message", "text": "a hole"}));
+    assert_eq!(back["params"]["effort"], "high");
+}
+
+#[test]
+fn a_resumed_thread_restores_the_models_default_when_asked() {
+    // The application says an earlier override may hold (a level was
+    // chosen before Default): the resumed thread's reported level may be
+    // that override, so the model's default is restored.
+    let mut stream = CodexStream::default();
+    start(&mut stream, json!({"resume": true, "session": "thr_old"}));
+    feed(&mut stream, initialized());
+    let init = feed(
+        &mut stream,
+        json!({"id": 1, "result": {"thread": {"id": "thr_old"}, "model": "gpt-test",
+                                   "reasoningEffort": "xhigh"}}),
+    );
+    assert_eq!(init[0]["effort"], "xhigh");
+    // Before model/list answered, the level to restore is not known.
+    let early = stream
+        .control(&json!({"op": "message", "text": "a box", "restore_effort": true}))
+        .unwrap();
+    assert_eq!(shown(&early)[0]["subtype"], "effort_default_unknown");
+    assert!(written(&early)[0]["params"].get("effort").is_none());
+    complete(&mut stream);
+    list_models(&mut stream);
+    let back = turn(
+        &mut stream,
+        json!({"op": "message", "text": "a hole", "restore_effort": true}),
+    );
+    assert_eq!(back["params"]["effort"], "medium");
+}
+
+#[test]
+fn a_refused_effort_level_ends_the_turn_as_a_refusal_in_the_same_thread() {
+    let mut stream = ready();
+    list_models(&mut stream);
+    let refused = turn(
+        &mut stream,
+        json!({"op": "message", "text": "a box", "effort": "xhigh"}),
+    );
+    let end = feed(
+        &mut stream,
+        json!({"id": refused["id"], "error": {"code": -32600,
+               "message": "Unsupported value: 'reasoning.effort' does not support 'xhigh' with this model."}}),
+    );
+    assert_eq!(end[0]["kind"], "turn_end");
+    assert_eq!(end[0]["error"], true);
+    assert_eq!(end[0]["effort_refused"], true);
+    assert_eq!(end[0]["session"], "thr_1");
+
+    // A turn that failed on its level.
+    turn(
+        &mut stream,
+        json!({"op": "message", "text": "a box", "effort": "high"}),
+    );
+    let failed = feed(
+        &mut stream,
+        json!({"method": "turn/completed", "params": {"turn": {"id": "turn_2", "status": "failed",
+               "error": {"message": "This model does not support the reasoning effort high."}}}}),
+    );
+    assert_eq!(failed[0]["effort_refused"], true);
+    // Default restores (a level of its own), then a turn without one.
+    turn(&mut stream, json!({"op": "message", "text": "a box"}));
+    complete(&mut stream);
+    let plain = turn(&mut stream, json!({"op": "message", "text": "a box"}));
+    assert!(plain["params"].get("effort").is_none());
+    // A failure of a turn without a level is never taken for a refusal.
+    let other = feed(
+        &mut stream,
+        json!({"method": "turn/completed", "params": {"turn": {"id": "turn_4", "status": "failed",
+               "error": {"message": "reasoning took too long"}}}}),
+    );
+    assert_eq!(other[0]["error"], true);
+    assert!(other[0].get("effort_refused").is_none());
 }

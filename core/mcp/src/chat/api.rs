@@ -410,6 +410,9 @@ struct Turn {
     start: usize,
     rounds: u32,
     answered: bool,
+    /// The message carried pictures (mitcad#3312): a refusal before any
+    /// answer says so.
+    pictures: bool,
     answer: Option<Answer>,
     calls: Vec<Call>,
 }
@@ -659,6 +662,9 @@ impl ApiStream {
             return Err("a message needs its text".to_owned());
         }
         let context = text_field(request, "context").trim();
+        // A restored conversation for the new session (mitcad#3289): the
+        // first text of the message.
+        let handoff = text_field(request, "handoff").trim();
         let images = pictures(request)?;
         let content = match self.provider {
             Provider::Anthropic => {
@@ -667,6 +673,9 @@ impl ApiStream {
                     blocks.push(json!({"type": "image",
                         "source": {"type": "base64", "media_type": media, "data": data}}));
                 }
+                if !handoff.is_empty() {
+                    blocks.push(json!({"type": "text", "text": cut(handoff, MAX_TEXT_CHARS)}));
+                }
                 blocks.push(json!({"type": "text", "text": cut(text, MAX_TEXT_CHARS)}));
                 if !context.is_empty() {
                     blocks.push(json!({"type": "text", "text": cut(context, MAX_TEXT_CHARS)}));
@@ -674,7 +683,11 @@ impl ApiStream {
                 Value::Array(blocks)
             }
             Provider::OpenAi => {
-                let mut parts = vec![json!({"type": "text", "text": cut(text, MAX_TEXT_CHARS)})];
+                let mut parts = Vec::new();
+                if !handoff.is_empty() {
+                    parts.push(json!({"type": "text", "text": cut(handoff, MAX_TEXT_CHARS)}));
+                }
+                parts.push(json!({"type": "text", "text": cut(text, MAX_TEXT_CHARS)}));
                 if !context.is_empty() {
                     parts.push(json!({"type": "text", "text": cut(context, MAX_TEXT_CHARS)}));
                 }
@@ -702,9 +715,18 @@ impl ApiStream {
     /// first request.
     fn begin(&mut self, content: Value) -> Vec<Value> {
         let start = self.messages.len();
+        let pictures = content.as_array().is_some_and(|blocks| {
+            blocks.iter().any(|block| {
+                matches!(
+                    block.get("type").and_then(Value::as_str),
+                    Some("image" | "image_url")
+                )
+            })
+        });
         self.push_user(content);
         self.turn = Some(Turn {
             start,
+            pictures,
             ..Turn::default()
         });
         vec![self.request()]
@@ -960,7 +982,7 @@ impl ApiStream {
             return events;
         }
         let account = account::classify(&json!({"status": status, "error": details}), message);
-        let text = match (status, message.is_empty()) {
+        let mut text = match (status, message.is_empty()) {
             (0, _) => message.to_owned(),
             (_, true) => format!("{} refused the request (HTTP {status}).", self.name),
             (_, false) => format!(
@@ -968,6 +990,21 @@ impl ApiStream {
                 self.name
             ),
         };
+        // A message with pictures refused before any answer (mitcad#3312):
+        // a custom endpoint or a model that reads no pictures says so only
+        // now.
+        if account.is_none()
+            && (400..500).contains(&status)
+            && self
+                .turn
+                .as_ref()
+                .is_some_and(|turn| turn.pictures && !turn.answered)
+        {
+            if !text.ends_with('.') {
+                text.push('.');
+            }
+            text += " The message had pictures, which this model or service may not take.";
+        }
         match account {
             Some(account) => {
                 let mut events = vec![json!({"kind": "account_error", "account": account,
@@ -989,12 +1026,16 @@ impl ApiStream {
     /// conversation again (it is written again or differently); the
     /// conversation is given to keep.
     fn finish(&mut self, subtype: &str, error: bool, text: String) -> Vec<Value> {
+        // `unsent` (mitcad#3312): the message was refused before any answer
+        // and is not in the conversation; the panel can give it back.
+        let mut unsent = false;
         if let Some(turn) = self.turn.take()
             && error
             && !turn.answered
             && turn.start <= self.messages.len()
         {
             self.messages.truncate(turn.start);
+            unsent = true;
         }
         let mut events = vec![json!({
             "kind": "turn_end",
@@ -1002,6 +1043,7 @@ impl ApiStream {
             "subtype": subtype,
             "text": cut(&text, MAX_TEXT_CHARS),
             "session": self.session,
+            "unsent": unsent,
         })];
         events.extend(self.transcript());
         events
@@ -1731,8 +1773,9 @@ fn openai_event(answer: &mut Answer, data: &str) -> Vec<Value> {
     events
 }
 
-/// A kept conversation without its pictures (a view's picture is large and
-/// was of that moment).
+/// A kept conversation without its pictures (the View's picture, the
+/// user's attached pictures and pictures in tool results: large, and of
+/// that moment; mitcad#3312).
 fn without_pictures(message: &Value) -> Value {
     fn strip(value: &Value) -> Value {
         match value {
@@ -1741,7 +1784,7 @@ fn without_pictures(message: &Value) -> Value {
                     .iter()
                     .map(|item| match item.get("type").and_then(Value::as_str) {
                         Some("image") | Some("image_url") => {
-                            json!({"type": "text", "text": "[a picture of the view, not kept]"})
+                            json!({"type": "text", "text": "[a picture, not kept]"})
                         }
                         _ => strip(item),
                     })

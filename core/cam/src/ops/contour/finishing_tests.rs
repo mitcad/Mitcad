@@ -37,6 +37,9 @@ fn op(side: Side) -> ContourOp {
         finish_feed: None,
         repeat_finishing: false,
         finishing_overlap: 0.0,
+        finishing_stepdowns: None,
+        finish_at_final_depth: false,
+        order_by_depth: false,
     }
 }
 
@@ -597,4 +600,159 @@ fn ramping_down_the_wall_pass_goes_down_at_the_ramp_feed_and_finishes_at_the_bot
     assert!(!laps.is_empty());
     assert!(laps.iter().all(|(feed, _)| *feed == 250.0), "{laps:?}");
     assert!((length_at_feed(&p, -6.0, 400.0) - wall_lap).abs() < 1e-6);
+}
+
+/// The depths the left side of the rectangle is cut at, in cutting order,
+/// with how far out (X) each: (x, z) where the tool runs down its side.
+fn left_side_order(p: &Toolpath) -> Vec<(f64, f64)> {
+    let mut out: Vec<(f64, f64)> = Vec::new();
+    let mut at = [0.0, 0.0, 100.0];
+    for m in &p.moves {
+        let to = m.to();
+        if !matches!(m, Move::Rapid { .. })
+            && (at[2] - to[2]).abs() < 1e-9
+            && (at[0] - to[0]).abs() < 1e-9
+            && to[0] < 0.0
+            && out.last() != Some(&(to[0], to[2]))
+        {
+            out.push((to[0], to[2]));
+        }
+        at = to;
+    }
+    out
+}
+
+fn cut_depths(p: &Toolpath) -> Vec<f64> {
+    let mut zs: Vec<f64> = left_side_order(p).iter().map(|c| c.1).collect();
+    zs.sort_by(|a, b| b.total_cmp(a));
+    zs.dedup_by(|a, b| (*a - *b).abs() < 1e-9);
+    zs
+}
+
+#[test]
+fn finishing_stepdowns_cut_the_last_depths_finer_and_the_rest_evenly() {
+    let mut o = op(Side::Outside);
+    o.finishing_stepdowns = Some(FinishingStepdowns {
+        count: 2,
+        stepdown: 0.5,
+    });
+    let p = contour(&o, &tool()).unwrap();
+    // 6 deep at a 3 mm step down: 5 mm in two even steps, then 0.5 twice.
+    let zs = cut_depths(&p);
+    let want = [-2.5, -5.0, -5.5, -6.0];
+    assert_eq!(zs.len(), want.len(), "{zs:?}");
+    for (z, w) in zs.iter().zip(want) {
+        assert!((z - w).abs() < 1e-9, "{zs:?}");
+    }
+    // As deep as the cut: all of it at the finishing stepdown.
+    o.finishing_stepdowns = Some(FinishingStepdowns {
+        count: 4,
+        stepdown: 1.5,
+    });
+    let zs = cut_depths(&contour(&o, &tool()).unwrap());
+    assert_eq!(zs.len(), 4, "{zs:?}");
+    // None, or none of them: as before.
+    o.finishing_stepdowns = Some(FinishingStepdowns {
+        count: 0,
+        stepdown: 0.5,
+    });
+    assert_eq!(
+        contour(&o, &tool()).unwrap(),
+        contour(&op(Side::Outside), &tool()).unwrap()
+    );
+}
+
+#[test]
+fn finish_only_at_final_depth_cuts_the_wall_once_at_the_bottom() {
+    let mut o = op(Side::Outside);
+    o.finishing = Some(FinishingPasses {
+        passes: 2,
+        stepover: 1.0,
+    });
+    o.finish_at_final_depth = true;
+    let p = contour(&o, &tool()).unwrap();
+    // The pass 1 mm out at both depths, then the wall (X -3) once, at the
+    // bottom.
+    let order = left_side_order(&p);
+    assert_eq!(
+        order,
+        vec![(-4.0, -3.0), (-4.0, -6.0), (-3.0, -6.0)],
+        "{order:?}"
+    );
+    // One pass only: nothing would cut the depths above.
+    let mut o = op(Side::Outside);
+    o.finish_at_final_depth = true;
+    let e = contour(&o, &tool()).unwrap_err();
+    assert!(e.to_string().contains("multiple finishing passes"), "{e}");
+}
+
+#[test]
+fn order_by_depth_cuts_every_pass_at_a_depth_before_going_deeper() {
+    let mut o = op(Side::Outside);
+    o.finishing = Some(FinishingPasses {
+        passes: 2,
+        stepover: 1.0,
+    });
+    let by_step = left_side_order(&contour(&o, &tool()).unwrap());
+    assert_eq!(
+        by_step,
+        vec![(-4.0, -3.0), (-4.0, -6.0), (-3.0, -3.0), (-3.0, -6.0)],
+        "{by_step:?}"
+    );
+    o.order_by_depth = true;
+    let by_depth = left_side_order(&contour(&o, &tool()).unwrap());
+    assert_eq!(
+        by_depth,
+        vec![(-4.0, -3.0), (-3.0, -3.0), (-4.0, -6.0), (-3.0, -6.0)],
+        "{by_depth:?}"
+    );
+    // With the final pass only at the bottom: it comes last, from the top.
+    o.finish_at_final_depth = true;
+    let p = contour(&o, &tool()).unwrap();
+    assert_eq!(
+        left_side_order(&p),
+        vec![(-4.0, -3.0), (-4.0, -6.0), (-3.0, -6.0)]
+    );
+}
+
+#[test]
+fn bad_finishing_stepdowns_are_refused_in_words() {
+    for (count, stepdown, words) in [
+        (2, 0.0, "finishing stepdown must be more than zero"),
+        (5, 1.5, "go deeper than the cut"),
+        (101, 0.01, "0 to 100 finishing stepdowns"),
+    ] {
+        let mut o = op(Side::Outside);
+        o.finishing_stepdowns = Some(FinishingStepdowns { count, stepdown });
+        let e = contour(&o, &tool()).unwrap_err();
+        assert!(e.to_string().contains(words), "{e}");
+    }
+}
+
+#[test]
+fn the_depth_settings_are_refused_with_the_ramp_down_the_contour() {
+    for set in 0..3 {
+        let mut o = op(Side::Outside);
+        o.ramp = Some(ContourRamp {
+            angle: 2.0,
+            max_stepdown: None,
+            feed: None,
+        });
+        o.finishing = Some(FinishingPasses {
+            passes: 2,
+            stepover: 1.0,
+        });
+        match set {
+            0 => {
+                o.finishing_stepdowns = Some(FinishingStepdowns {
+                    count: 1,
+                    stepdown: 0.5,
+                })
+            }
+            1 => o.finish_at_final_depth = true,
+            _ => o.order_by_depth = true,
+        }
+        let e = contour(&o, &tool()).unwrap_err();
+        assert!(e.to_string().contains("passes at set depths"), "{e}");
+    }
 }

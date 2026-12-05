@@ -30,7 +30,8 @@ int MessageLog::lifetime(NoticeLevel level) {
 }
 
 bool MessageLog::add(const QString& text, NoticeLevel level, const QString& feature, const QDateTime& time,
-                     const QString& action, const QString& source, const QString& subject) {
+                     const QString& action, const QString& source, const QString& subject,
+                     const QJsonArray& places) {
   // A message with a button waits for its answer (mitcad#1416): a hint, a
   // progress line or a cleared status line does not take it away.
   const bool waiting = m_full && !m_full->action.isEmpty() &&
@@ -50,9 +51,10 @@ bool MessageLog::add(const QString& text, NoticeLevel level, const QString& feat
     same.source = source; // the newest one's (mitcad#1621)
     same.subject = subject; // and refused again (mitcad#2181)
     same.resolved = false;
+    same.places = places; // where it is now (mitcad#3273)
     ++same.count;
   } else {
-    m_entries.push_front({time, level, text, feature, 1, action, source, subject, false});
+    m_entries.push_front({time, level, text, feature, 1, action, source, subject, false, places});
     while (static_cast<int>(m_entries.size()) > kMaxEntries) {
       m_entries.pop_back();
     }

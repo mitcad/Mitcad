@@ -56,3 +56,10 @@ mod pick_list_tests;
 // Diameter, radius and angle picks on edges and faces stored as splines
 // (mitcad#3178: a folded sheet's).
 mod sheet_pick_tests;
+// A plain click takes only what the view draws; a held press lists the
+// rest (mitcad#3175).
+mod click_drawn_tests;
+// A section's letters dragged on their parent's cutting line, a half
+// section along the line, and new sections cut along their line by the
+// drawing's settings (mitcad#3466).
+mod section_letter_tests;

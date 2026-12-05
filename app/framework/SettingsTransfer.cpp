@@ -64,6 +64,7 @@ const SettingsRule kRules[] = {
     {"view/turnStep", "navigation", PathKind::None},
     {"view/keepZoomOnFaces", "navigation", PathKind::None},
     {"view/turntableSpeed", "navigation", PathKind::None}, // View › Turntable (mitcad#3249)
+    {"mouseGestures/", "navigation", PathKind::None},      // the mouse gestures (mitcad#3225)
 
     // Folders and programs on this machine (off by default).
     {"textures/folders", "folders", PathKind::Folders},
@@ -94,6 +95,7 @@ const SettingsRule kRules[] = {
     {"browser/sketchButtonClick", "preferences", PathKind::None},
     {"extrude/startOperation", "preferences", PathKind::None},
     {"panels/defaultDistance", "preferences", PathKind::None}, // mitcad#3245
+    {"menus/sort", "preferences", PathKind::None},             // mitcad#3260
     // Display.
     {"view/perspective", "preferences", PathKind::None},
     {"view/orthographicFaces", "preferences", PathKind::None}, // mitcad#2473
@@ -120,6 +122,7 @@ const SettingsRule kRules[] = {
     {"view/originStyle", "preferences", PathKind::None},
     {"view/originSize", "preferences", PathKind::None},
     {"view/originSizeMm", "preferences", PathKind::None},
+    {"view/originPlaneNames/", "preferences", PathKind::None}, // mitcad#3284
     {"render/device", "preferences", PathKind::None},
     {"appearance/", "preferences", PathKind::None},
     {"quickAccess/visible", "preferences", PathKind::None},
@@ -135,6 +138,8 @@ const SettingsRule kRules[] = {
     {"view/highContrastPointer", "preferences", PathKind::None},        // mitcad#3368
     {"view/hiddenEdgeStyle", "preferences", PathKind::None},            // mitcad#3313
     {"view/clickAddsToSelection", "preferences", PathKind::None},       // mitcad#3242
+    {"view/cubePlace", "preferences", PathKind::None},                  // mitcad#3347
+    {"view/darkShadedBrightness", "preferences", PathKind::None},       // mitcad#3285
     // The View menu.
     {"view/style", "preferences", PathKind::None},
     {"view/componentColors", "preferences", PathKind::None},
@@ -168,6 +173,7 @@ const SettingsRule kRules[] = {
     {"chat/history", "preferences", PathKind::None},
     {"chat/off", "preferences", PathKind::None},
     {"chat/model/", "preferences", PathKind::None},
+    {"chat/effort/", "preferences", PathKind::None},
     {"chat/api/", "preferences", PathKind::None},
     {"chat/acp/enabled", "preferences", PathKind::None},
     {"chat/acp/arguments", "preferences", PathKind::None},

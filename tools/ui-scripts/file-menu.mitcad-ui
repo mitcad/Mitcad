@@ -12,8 +12,9 @@
 #      mitcad#2634).
 #   2. A MitCad Cloud project: signed in, a box published as the project
 #      Hook (Publish Design to MitCad Cloud…); File › Project is "Project:
-#      Hook (MitCad Cloud)" with Sync, Open in Browser, Project Settings and
-#      Close Project. Sync gets the newer versions and retries the uploads;
+#      Hook (MitCad Cloud)" with Sync, Open in Browser, Project Settings,
+#      Export Drawing Pack (mitcad#3493) and Close Project. Sync gets the
+#      newer versions and retries the uploads;
 #      Open in Browser opens the project's page; Close Project leaves no
 #      project. Save with Description is on in the project.
 #   3. A Local project: plate.mitcad of Rama opened; File › Project is
@@ -70,7 +71,7 @@ wait-log '^Project menu: Project: Hook \(MitCad Cloud\)$' 30
 wait-idle
 mark
 menu 'File/Design Properties'
-wait-log '^File menu: .* [|] Design Properties [|] - [|] Project: Hook \(MitCad Cloud\) > \[Sync [|] Open in Browser [|] Project Settings [|] Close Project\] [|] Share > \[Publish Design to MitCad Cloud [|] Web Viewer [|] Update Web Viewer\] [|] - [|] Import [|] Export'
+wait-log '^File menu: .* [|] Design Properties [|] - [|] Project: Hook \(MitCad Cloud\) > \[Sync [|] Open in Browser [|] Project Settings [|] Export Drawing Pack [|] Close Project\] [|] Share > \[Publish Design to MitCad Cloud [|] Web Viewer [|] Update Web Viewer\] [|] - [|] Import [|] Export'
 focus-dialog '^Design Properties$'
 key Escape
 focus-main
@@ -102,7 +103,7 @@ wait-log '^Project menu: Project: Rama \(Local\)$' 30
 wait-idle
 mark
 menu 'File/Design Properties'
-wait-log '^File menu: .* [|] Design Properties [|] - [|] Project: Rama \(Local\) > \[Sync [|] Open in Browser [|] Project Settings [|] Close Project\] [|] Share > '
+wait-log '^File menu: .* [|] Design Properties [|] - [|] Project: Rama \(Local\) > \[Sync [|] Open in Browser [|] Project Settings [|] Export Drawing Pack [|] Close Project\] [|] Share > '
 focus-dialog '^Design Properties$'
 key Escape
 focus-main

@@ -102,6 +102,10 @@ pub struct ConstraintRow<P = ParamId> {
     /// An insert holds its turn about the axis (`angle`).
     #[serde(default, skip_serializing_if = "is_false")]
     pub lock_rotation: bool,
+    /// A center also holds a parallel to b (mitcad#3495): planar faces'
+    /// normals along each other, an axis along the planes or b's axis.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub parallel: bool,
 }
 
 impl<P> ConstraintRow<P> {
@@ -143,6 +147,7 @@ impl<P> ConstraintRow<P> {
             flip: self.flip,
             limits,
             lock_rotation: self.lock_rotation,
+            parallel: self.parallel,
         })
     }
 
@@ -174,6 +179,9 @@ impl<P> ConstraintRow<P> {
         }
         if self.lock_rotation && !kind.is_insert() {
             return Err("lock_rotation is for insert rows".to_owned());
+        }
+        if self.parallel && kind != T::Center {
+            return Err("parallel is for center rows".to_owned());
         }
         if self.limits.is_some() && !matches!(kind, T::Align | T::Angle) {
             return Err("limits are for align and angle rows".to_owned());

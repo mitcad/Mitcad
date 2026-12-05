@@ -153,6 +153,9 @@ pub mod ffi {
         section: u8,
         position: u8,
         size: f64,
+        /// The start's flat and transition, the end's transition and flat
+        /// (radians; mitcad#3361).
+        ends: [f64; 4],
     }
 
     /// `geometry::HelixSweepSpec` without the profiles (FreeCAD's
@@ -631,6 +634,7 @@ pub fn coil(spec: &CoilSpec) -> Result<SharedPtr<Shape>, KernelError> {
             CoilPosition::Outside => 2,
         },
         size: spec.size,
+        ends: spec.ends,
     };
     // A coil's helical sweep has no progress range either (mitcad#1922).
     let feature = spec.feature.to_string();

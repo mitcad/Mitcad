@@ -263,6 +263,7 @@ void ResultRows::set(const Inspection& result) {
     header->setAutoRaise(true);
     header->setCheckable(true);
     header->setFocusPolicy(Qt::NoFocus);
+    header->setProperty(kResultPlaceProperty, QStringLiteral("Panel %1 result group %2").arg(m_command).arg(index + 1));
     QFont bold = header->font();
     bold.setBold(true);
     header->setFont(bold);
@@ -330,6 +331,10 @@ void ResultRows::addRows(QVBoxLayout* column, const std::vector<Inspection::Valu
     row.name = lineLabel(value.name);
     row.text = lineLabel(value.value);
     row.text->setObjectName(QStringLiteral("commandResultValue"));
+    // The name its place is logged under (places()): the UI tests' driver
+    // finds the row by it to scroll it into the panel's view before the
+    // pointer goes there (0.80.0 on macOS).
+    row.text->setProperty(kResultPlaceProperty, QStringLiteral("Panel %1 result %2").arg(m_command, row.key));
     if (value.main) {
       // The main value in a larger type (a font in points or in pixels).
       QFont font = row.text->font();

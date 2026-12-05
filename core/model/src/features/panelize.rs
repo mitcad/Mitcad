@@ -17,21 +17,35 @@
 //! component's axes (−X Left, +X Right, −Y Front, +Y Back, −Z Bottom, +Z
 //! Top; otherwise `Panel <n>`) and take the body's material.
 //!
+//! With `sheet_parts` (mitcad#3337) each panel is a sheet part of one
+//! panel: rebuilt from its face as a sheet of the `rules` the document adds
+//! before the Panelize (thickness the Panelize's, the process left to the
+//! material), with its sheet state, so that the sheet list, cut sheets and
+//! nesting take it with its flat size along its own edges. A panel that is
+//! no flat plate of the thickness behind its face (a slanted wall) stays a
+//! plain body, with a warning in words.
+//!
 //! The slabs are the geometry kernel's: an extrusion of a body face
 //! ([`Kernel::extrude_face`]) and booleans, so no kernel family of its own.
+
+use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 use super::face_refs::{add_faces, check_faces, kernel_error, require_faces};
 use super::mapping::map_params;
+use super::sheet_contour::rules_of;
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References,
     is_false,
 };
-use crate::ids::BodyUid;
+use crate::ids::ComponentUid;
+use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::{BooleanOp, FaceExtrudeSpec, Kernel, PlacedPair};
 use crate::notice::NoticePlace;
 use crate::parameters::ParamId;
+use crate::sheet::SheetChange;
+use crate::sheet::folded::{PanelPlate, panel_plate};
 use crate::topo::FaceName;
 use crate::transform::Transform;
 
@@ -66,6 +80,17 @@ pub struct PanelizeDef<P = ParamId> {
     /// The body left after this step is removed.
     #[serde(default, skip_serializing_if = "is_false")]
     pub remove_remainder: bool,
+    /// Each panel a sheet part of one panel (mitcad#3337): listed with its
+    /// dimensions in the sheet list, on cut sheets and in nesting. Off
+    /// when left out, so that saved designs stay as they were.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub sheet_parts: bool,
+    /// The sheet rules of the panels with `sheet_parts`: a `sheet_rules`
+    /// feature the document adds right before the Panelize, its thickness
+    /// the Panelize's (`document/panelize.rs`); kept by an edit that
+    /// leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rules: Option<FeatureUid>,
 }
 
 impl<P> PanelizeDef<P> {
@@ -79,12 +104,14 @@ impl<P> PanelizeDef<P> {
             thickness: param,
             result: copy,
             remove_remainder: copy,
+            sheet_parts: copy,
+            rules: copy,
         }
     }
 }
 
 /// The body of the i-th face's panel.
-pub fn panel_body(feature: crate::ids::FeatureUid, index: usize) -> BodyUid {
+pub fn panel_body(feature: FeatureUid, index: usize) -> BodyUid {
     BodyUid::new(feature, index as u32)
 }
 
@@ -105,6 +132,72 @@ pub fn panel_name(normal: Option<[f64; 3]>, index: usize) -> String {
         .unwrap_or_else(|| format!("Panel {}", index + 1))
 }
 
+/// Whether a sheet state is a valid sheet part of a Panelize (mitcad#3337):
+/// its panel is one a feature `is_panelize` names made.
+pub(crate) fn is_panel_sheet(
+    state: &crate::sheet::SheetState,
+    is_panelize: &dyn Fn(FeatureUid) -> bool,
+) -> bool {
+    state.status() == "valid"
+        && state.charts.iter().any(|chart| match chart.domain {
+            crate::sheet::SheetDomainRef::Panel(id) => is_panelize(id.feature),
+            crate::sheet::SheetDomainRef::Bend(_) => false,
+        })
+}
+
+/// The warning of a feature after which a Panelize's sheet part `body` is
+/// no longer one (mitcad#3337), `after` its sheet state then: none while
+/// it is still valid (a hole cut through it keeps it a sheet part).
+pub(crate) fn left_sheet_list(
+    body: BodyUid,
+    after: Option<&crate::sheet::SheetState>,
+) -> Option<String> {
+    let raw = match after {
+        None => "its sheet state was removed".to_owned(),
+        Some(state) => state.invalidated.as_ref()?.message.clone(),
+    };
+    let reason = crate::sheet::user_reason(&raw);
+    Some(crate::notice::said(
+        format!(
+            "a panel made as a sheet part is no longer one and has left the sheet list: {reason}"
+        ),
+        format!("sheet part {body} has left the sheet list: {raw}"),
+    ))
+}
+
+/// Why a Panelize's sheet rules give its sheet parts nothing (mitcad#3471),
+/// in words: the rules failed (with their own reason) or are suppressed;
+/// the rules' id only in the detail. `raw`: what reading them said. The
+/// rules' result is a read, so that the cache does not give a failure of
+/// one cause for another (failed rules then suppressed ones read no rules
+/// either way).
+fn rules_unavailable<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    rules: FeatureUid,
+    raw: &str,
+) -> String {
+    let result = ctx.env.result_of(rules);
+    let version = result.and_then(|r| r.output.as_ref()).map(|o| o.version);
+    ctx.reads
+        .push(crate::recompute::Read::Output(rules, version));
+    match result.map(|r| &r.status) {
+        Some(crate::recompute::FeatureStatus::Failed(error)) => crate::notice::said_around(
+            |reason| format!("the sheet rules of its sheet parts failed: {reason}"),
+            &format!("sheet rules {rules} failed: "),
+            &error.text(),
+        ),
+        Some(crate::recompute::FeatureStatus::Suppressed) => crate::notice::said(
+            "the sheet rules of its sheet parts are suppressed: unsuppress them, or turn Sheet \
+             Parts off",
+            format!("sheet rules {rules} are suppressed"),
+        ),
+        _ => crate::notice::said(
+            "the sheet rules of its sheet parts are not available before it in the timeline",
+            raw,
+        ),
+    }
+}
+
 fn check_thickness(thickness: f64) -> Result<(), String> {
     if thickness > 0.0 && thickness.is_finite() {
         Ok(())
@@ -121,11 +214,19 @@ impl FeatureInfo for PanelizeDef {
         let mut references = References::default();
         references.body(self.body);
         add_faces(&mut references, &self.faces);
+        if let Some(rules) = self.rules {
+            references.features.insert(rules);
+        }
         references
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
         ctx.body(self.body)?;
+        if let Some(rules) = self.rules
+            && !matches!(ctx.feature(rules)?.def, super::FeatureDef::SheetRules(_))
+        {
+            return Err(format!("{rules} is not a sheet rules feature"));
+        }
         check_faces(ctx, &self.faces, "faces to panelize")
     }
 
@@ -236,6 +337,51 @@ impl<K: Kernel> Evaluate<K> for PanelizeDef {
                 ));
             }
         }
+        // Each panel a sheet part of one panel (mitcad#3337) with its sheet
+        // state; one that cannot be stays a plain body, and says why.
+        let mut sheets = BTreeMap::new();
+        if self.sheet_parts
+            && let Some(rules_uid) = self.rules
+        {
+            let (rules, rules_version) =
+                rules_of(ctx, rules_uid).map_err(|raw| rules_unavailable(ctx, rules_uid, &raw))?;
+            let owner = ctx
+                .env
+                .owners
+                .get(&self.body)
+                .copied()
+                .unwrap_or(ComponentUid::ROOT);
+            for (i, panel) in panels.iter_mut().enumerate() {
+                let body = panel_body(ctx.uid, i);
+                let plate = PanelPlate {
+                    source: &shape,
+                    face: &faces[i],
+                    slab: &*panel,
+                    panel: body,
+                    slot: u32::try_from(i).map_err(|_| "too many panels in one step")?,
+                    owner,
+                    rules: rules_uid,
+                    rules_version: rules_version.clone(),
+                };
+                match panel_plate(ctx, plate, &rules) {
+                    Ok((sheet, state)) => {
+                        *panel = sheet;
+                        sheets.insert(body, SheetChange::Set(state));
+                    }
+                    Err(error) => {
+                        let key = &self.faces[i];
+                        let message = crate::notice::said_around(
+                            |reason| {
+                                format!("a panel stays a plain body, not a sheet part: {reason}")
+                            },
+                            &format!("panel {body} of face {key} stays a plain body: "),
+                            &error,
+                        );
+                        ctx.warn_at(message, vec![place(key)]);
+                    }
+                }
+            }
+        }
         let mut changes = Vec::with_capacity(panels.len() + 1);
         if self.remove_remainder {
             changes.push(BodyChange::Remove(self.body));
@@ -267,6 +413,7 @@ impl<K: Kernel> Evaluate<K> for PanelizeDef {
         }
         Ok(FeatureOutput {
             changes,
+            sheets,
             ..FeatureOutput::default()
         })
     }

@@ -94,7 +94,7 @@ QString exportStartPlates(bool hasPlates, const QString& dialect);
 // `designUnit`: the design's length unit, a DXF file's first (mitcad#1408).
 // A 3MF file (mitcad#1679) offers the design's print plates of `plates`
 // (all in one file, a file per plate, one plate, or the bodies without
-// plates), the slicer, On the print bed, Center on Plate and Drop to Bed.
+// plates), the slicer, On the print bed, Center on plate and Drop to bed.
 // `frames` (uid, name): the design's coordinate systems, which Coordinates
 // offers beside the design's and the components' (mitcad#1775).
 // `others` (command id, type's text): the other kinds of file Export…

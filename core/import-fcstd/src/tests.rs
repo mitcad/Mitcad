@@ -9690,3 +9690,78 @@ fn freecad_0_21_growing_helices_take_its_construction() {
         );
     }
 }
+
+#[test]
+fn a_symmetry_about_a_point_is_the_symmetry_about_a_center() {
+    // (mitcad#3455) FreeCAD's Symmetric of two points about a third point
+    // is MitCad's Symmetry about a center: no construction line, no
+    // Midpoint. Two lines' ends a half turn apart about the origin, and two
+    // points about a sketch point.
+    let sketch = format!(
+        "{}{}{}",
+        placement([0.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0.0),
+        geometry(&[
+            segment([2.0, 1.0], [6.0, 4.0], false),
+            segment([-6.0, -4.0], [-2.0, -1.0], false),
+            sketch_point([10.0, 0.0], false),
+            sketch_point([14.0, 2.0], false),
+            sketch_point([6.0, -2.0], false),
+        ]),
+        constraints(&[
+            constrain(14, 0.0, &[(0, 1), (1, 2), (-1, 1)], "", true),
+            constrain(14, 0.0, &[(0, 2), (1, 1), (-1, 1)], "", true),
+            constrain(14, 0.0, &[(3, 1), (4, 1), (2, 1)], "", true),
+        ])
+    );
+    let xml = document(&[("Sketcher::SketchObject", "Turned", sketch)]);
+    let (doc, report) = import_with(
+        fcstd(&xml, None, &[]),
+        Vec::new(),
+        MockKernel::default(),
+        false,
+    );
+    let s = &report.sketches[0];
+    assert_eq!(s.outcome, ObjectOutcome::Parametric, "{s:?}");
+    assert!(s.dropped.is_empty(), "{:?}", s.dropped);
+    let def = sketch_def(&doc, &report, "Turned");
+    let entities = def["entities"].as_array().unwrap();
+    assert!(
+        entities.iter().all(|e| e["construction"] != true),
+        "no helper line: {entities:?}"
+    );
+    let id_at = |at: [f64; 2]| -> serde_json::Value {
+        let close = |e: &serde_json::Value, key: &str| {
+            e[key].as_array().is_some_and(|v| {
+                (v[0].as_f64().unwrap() - at[0]).abs() < 1e-9
+                    && (v[1].as_f64().unwrap() - at[1]).abs() < 1e-9
+            })
+        };
+        entities
+            .iter()
+            .find(|e| e["type"] == "point" && close(e, "at"))
+            .map(|e| e["id"].clone())
+            .unwrap_or_else(|| panic!("no point at {at:?}: {entities:?}"))
+    };
+    let root = id_at([0.0, 0.0]);
+    let constraints = def["constraints"].as_array().unwrap();
+    assert!(
+        constraints.iter().all(|c| c["type"] != "midpoint"),
+        "{constraints:?}"
+    );
+    let symmetric: Vec<&serde_json::Value> = constraints
+        .iter()
+        .filter(|c| c["type"] == "symmetric")
+        .collect();
+    assert_eq!(symmetric.len(), 3, "{constraints:?}");
+    // About the origin's point, then about the sketch point.
+    assert_eq!(symmetric[0]["axis"], root, "{:?}", symmetric[0]);
+    assert_eq!(symmetric[1]["axis"], root, "{:?}", symmetric[1]);
+    assert_eq!(
+        symmetric[2]["axis"],
+        id_at([10.0, 0.0]),
+        "{:?}",
+        symmetric[2]
+    );
+    assert_eq!(symmetric[2]["a"], id_at([14.0, 2.0]), "{:?}", symmetric[2]);
+    assert_eq!(symmetric[2]["b"], id_at([6.0, -2.0]), "{:?}", symmetric[2]);
+}

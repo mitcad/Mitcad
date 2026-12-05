@@ -2,8 +2,11 @@
 // A drawing's sheet (mitcad#707) on Qt's offscreen platform: a wheel zoom
 // or a pan kept when the model's next answer brings a sheet of the same
 // size, the whole sheet fitted for another size (mitcad#751); the sheet
-// itself painted from its picture while the pointer only moves over it,
-// painted again for a zoom (mitcad#759); a section's line's and a break's
+// itself painted from its picture while the pointer only moves over it
+// (mitcad#759), shown moved and scaled while the wheel zooms and the
+// middle button pans, painted again when the motion ends, for the zoom's
+// resolution, for what comes into sight and for a new sheet (mitcad#3390);
+// a section's line's and a break's
 // clicks snapped to points, a section's second to 45 degrees, Shift as
 // clicked (mitcad#1362); the hover's and the picks' marks as wide as the
 // line they mark at two zooms (mitcad#1618); hidden-edge dashes painted
@@ -16,11 +19,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <initializer_list>
 #include <optional>
 
 #include <QApplication>
 #include <QColor>
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QThread>
 #include <QImage>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -93,6 +101,40 @@ void mouse(QWidget& widget, QEvent::Type type, const QPointF& at, Qt::MouseButto
            Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
   QMouseEvent event(type, at, widget.mapToGlobal(at), button, buttons, modifiers);
   QApplication::sendEvent(&widget, &event);
+}
+
+// Runs the event loop (the sheet's timers) until `done`, 3 s at most.
+bool waitUntil(const std::function<bool()>& done) {
+  QElapsedTimer clock;
+  clock.start();
+  while (!done()) {
+    if (clock.elapsed() > 3000) {
+      return false;
+    }
+    QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+    QThread::msleep(10);
+  }
+  return true;
+}
+
+// How many pixels of two pictures of a size differ by more than
+// `tolerance` in a channel; all of them for pictures of other sizes.
+int differentPixels(const QImage& a, const QImage& b, int tolerance) {
+  if (a.size() != b.size()) {
+    return a.width() * a.height();
+  }
+  int count = 0;
+  for (int y = 0; y < a.height(); ++y) {
+    for (int x = 0; x < a.width(); ++x) {
+      const QRgb p = a.pixel(x, y);
+      const QRgb q = b.pixel(x, y);
+      if (std::abs(qRed(p) - qRed(q)) > tolerance || std::abs(qGreen(p) - qGreen(q)) > tolerance ||
+          std::abs(qBlue(p) - qBlue(q)) > tolerance) {
+        ++count;
+      }
+    }
+  }
+  return count;
 }
 
 bool closeTo(const QPointF& a, const QPointF& b) { return std::abs(a.x() - b.x()) < 1e-6 && std::abs(a.y() - b.y()) < 1e-6; }
@@ -402,11 +444,70 @@ int drawingSheetViewTests() {
     CHECK(!hovered.isNull());
   }
   CHECK(sheet.sheetPaints() == painted);
-  // A zoom paints it again, once.
+  // A zoom by the wheel and a pan with the middle button show the picture
+  // moved and scaled, without painting the sheet again (mitcad#3390)...
   wheel(sheet, QPointF(400.0, 300.0), -1);
   const QPixmap after = sheet.grab();
   CHECK(!after.isNull());
+  CHECK(sheet.sheetPaints() == painted);
+  mouse(sheet, QEvent::MouseButtonPress, QPointF(300.0, 300.0), Qt::MiddleButton, Qt::MiddleButton);
+  for (int step = 1; step <= 4; ++step) {
+    mouse(sheet, QEvent::MouseMove, QPointF(300.0 + 10.0 * step, 300.0 + 5.0 * step), Qt::NoButton,
+          Qt::MiddleButton);
+    CHECK(!sheet.grab().isNull());
+  }
+  mouse(sheet, QEvent::MouseButtonRelease, QPointF(340.0, 320.0), Qt::MiddleButton, Qt::NoButton);
+  CHECK(sheet.sheetPaints() == painted);
+  CHECK(sheet.motionSteps() == 5);
+  // ...where the sheet is now: the square dark, the paper white beside it.
+  const QImage moved = sheet.grab().toImage();
+  CHECK(qGray(moved.pixel(sheet.toWidget(QPointF(55.0, 40.0)).toPoint())) < 64);
+  CHECK(qGray(moved.pixel(sheet.toWidget(QPointF(200.0, 150.0)).toPoint())) > 192);
+  // Shown (grabbed) until the sheet was painted again since `before`.
+  const auto paintedSince = [&sheet](int before) {
+    return [&sheet, before] {
+      const QPixmap shown = sheet.grab();
+      return !shown.isNull() && sheet.sheetPaints() > before;
+    };
+  };
+  // The motion ended: painted again once, at its own place, as the moved
+  // picture showed it (the zoom of a notch blurs the lines a little).
+  CHECK(waitUntil(paintedSince(painted)));
   CHECK(sheet.sheetPaints() == painted + 1);
+  CHECK(sheet.motionSteps() == 0);
+  const QImage settled = sheet.grab().toImage();
+  CHECK(sheet.sheetPaints() == painted + 1);
+  CHECK(qGray(settled.pixel(sheet.toWidget(QPointF(55.0, 40.0)).toPoint())) < 64);
+  CHECK(qGray(settled.pixel(sheet.toWidget(QPointF(200.0, 150.0)).toPoint())) > 192);
+  CHECK(differentPixels(moved, settled, 96) < moved.width() * moved.height() / 200);
+  // A pan alone by whole pixels shows exactly what painting the sheet
+  // there gives.
+  const int beforePan = sheet.sheetPaints();
+  mouse(sheet, QEvent::MouseButtonPress, QPointF(300.0, 300.0), Qt::MiddleButton, Qt::MiddleButton);
+  mouse(sheet, QEvent::MouseMove, QPointF(330.0, 280.0), Qt::NoButton, Qt::MiddleButton);
+  mouse(sheet, QEvent::MouseButtonRelease, QPointF(330.0, 280.0), Qt::MiddleButton, Qt::NoButton);
+  const QImage pannedPicture = sheet.grab().toImage();
+  CHECK(sheet.sheetPaints() == beforePan);
+  CHECK(waitUntil(paintedSince(beforePan)));
+  CHECK(differentPixels(pannedPicture, sheet.grab().toImage(), 8) == 0);
+  // A zoom past twice the picture's paints it again at once, for the
+  // zoom's resolution; a pan that brings what the picture lacks into sight
+  // too.
+  const int beforeZoom = sheet.sheetPaints();
+  wheel(sheet, QPointF(400.0, 300.0), 6); // 1.15^6: 2.3 times
+  CHECK(!sheet.grab().isNull());
+  CHECK(sheet.sheetPaints() == beforeZoom + 1);
+  mouse(sheet, QEvent::MouseButtonPress, QPointF(700.0, 500.0), Qt::MiddleButton, Qt::MiddleButton);
+  mouse(sheet, QEvent::MouseMove, QPointF(100.0, 100.0), Qt::NoButton, Qt::MiddleButton);
+  CHECK(!sheet.grab().isNull());
+  CHECK(sheet.sheetPaints() == beforeZoom + 2);
+  mouse(sheet, QEvent::MouseButtonRelease, QPointF(100.0, 100.0), Qt::MiddleButton, Qt::NoButton);
+  // A new sheet of the same size (a view edited) paints it again.
+  const int beforeEdit = sheet.sheetPaints();
+  sheet.setSheet(sheetOf(420.0, 297.0));
+  CHECK(!sheet.grab().isNull());
+  CHECK(sheet.sheetPaints() == beforeEdit + 1);
+  sheet.fit();
 
   // Corner dots (mitcad#1338): a filled dot at each corner given, on the
   // screen only, gone when they are cleared; the corner under the pointer

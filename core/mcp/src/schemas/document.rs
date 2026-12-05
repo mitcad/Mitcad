@@ -76,6 +76,8 @@ pub(super) const COMMANDS: &[&str] = &[
     // (mitcad#3200).
     "detach_reference",
     "link_reference",
+    // A body's or a sketch's row's Selectable (mitcad#3244).
+    "set_selectable",
 ];
 
 /// A selection set's member (mitcad#2192): a body, a feature, or an
@@ -442,12 +444,13 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "set_marker", "position": 2}]
         }),
         "set_units" => json!({
-            "description": "Sets the design's length unit. Result: changed (the parameters whose values changed).",
+            "description": "Sets the design's length unit and, optionally, the decimal places sketch lengths are shown with in each length unit (4 for a unit without a choice of its own; only the displayed texts change, never values). One undo step. Result: changed (the parameters whose values changed).",
             "properties": {
-                "length": {"type": "string", "minLength": 1, "description": "A length unit: mm, cm, m, in, ft"}
+                "length": {"type": "string", "minLength": 1, "description": "A length unit: mm, cm, m, in, ft"},
+                "sketch_length_decimals": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 12}, "description": "Decimal places by length unit, e.g. {\"mm\": 4, \"in\": 5}"}
             },
             "required": ["length"],
-            "examples": [{"cmd": "set_units", "length": "mm"}]
+            "examples": [{"cmd": "set_units", "length": "mm"}, {"cmd": "set_units", "length": "in", "sketch_length_decimals": {"in": 5}}]
         }),
         "rename_parameter" => json!({
             "description": "Renames a parameter; the expressions that use it follow.",
@@ -940,6 +943,19 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             },
             "required": ["feature"],
             "examples": [{"cmd": "link_reference", "feature": "F5"}]
+        }),
+        "set_selectable" => json!({
+            "description": "Selectable of a body's or a sketch's row (mitcad#3244): whether the view picks the item's geometry in one occurrence; it stays shown as its light bulb says. With neither body nor sketch, a whole occurrence (a component row's Selectable, mitcad#3292): everything it places, the occurrences inside it too, in that occurrence alone. One undo step unless nothing changes.",
+            "properties": {
+                "body": body("The body; or give sketch, or neither for a whole occurrence"),
+                "sketch": feature_uid("The sketch; or give body, or neither for a whole occurrence"),
+                "occurrence": text("The occurrence that places it, by its path from the root (O1/O4); \"\" or left out for the root's; the occurrence itself when neither body nor sketch is given"),
+                "selectable": {"type": "boolean", "description": "Picked in the view or not"}
+            },
+            "required": ["selectable"],
+            "examples": [{"cmd": "set_selectable", "body": "F2.b0", "selectable": false},
+                         {"cmd": "set_selectable", "sketch": "F1", "occurrence": "O1", "selectable": true},
+                         {"cmd": "set_selectable", "occurrence": "O1", "selectable": false}]
         }),
         _ => return None,
     };

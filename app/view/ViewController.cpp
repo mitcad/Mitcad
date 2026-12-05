@@ -36,6 +36,7 @@
 #include <QFontComboBox>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QHash>
 #include <QHeaderView>
 #include <QJsonArray>
 #include <QKeyCombination>
@@ -92,6 +93,7 @@
 #include "../framework/CachePreferences.hpp"
 #include "../framework/InterfaceSize.hpp"
 #include "../framework/MenuBarReveal.hpp"
+#include "../framework/MenuSort.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/CommandRegistry.hpp"
@@ -104,6 +106,7 @@
 #include "../framework/PreferencesSearch.hpp"
 #include "../framework/CommandSearch.hpp"
 #include "../framework/CompactView.hpp"
+#include "CubePlace.hpp"
 #include "../framework/SettingsWindow.hpp"
 #include "../framework/StartupPreferences.hpp"
 #include "../framework/Theme.hpp"
@@ -153,6 +156,7 @@
 // General: show the version in the view (mitcad#1209).
 #include "VersionWatermark.hpp"
 #include "OriginPreference.hpp"
+#include "OriginPlaneNames.hpp"
 #include "SelectionLook.hpp"
 #include "ConstrainedCurveLook.hpp"
 #include "ComponentColorsPreference.hpp"
@@ -162,6 +166,7 @@
 #include "PointerPreference.hpp"
 #include "HiddenEdgeStylePreference.hpp"
 #include "ClickSelection.hpp"
+#include "ShadedBrightnessPreference.hpp"
 // General: the operation a new Extrude starts with (mitcad#2164).
 #include "../framework/ExtrudeStartPreference.hpp"
 #include "../framework/DefaultDistance.hpp"
@@ -175,14 +180,21 @@ struct StyleEntry {
   VisualStyle style;
   const char* id;
   const char* name;
+  const char* tooltip = nullptr; // none: the name says it
 };
 
+// In the navigation bar's order; View › Visual Style's is the command
+// layout's (app/resources/layout/default.json).
 const StyleEntry kStyles[] = {
     {VisualStyle::Shaded, "view.style.shaded", QT_TRANSLATE_NOOP("View", "Shaded")},
     {VisualStyle::ShadedVisibleEdges, "view.style.visible_edges",
      QT_TRANSLATE_NOOP("View", "Shaded with Visible Edges Only")},
     {VisualStyle::ShadedHiddenEdges, "view.style.hidden_edges",
      QT_TRANSLATE_NOOP("View", "Shaded with Hidden Edges")},
+    // mitcad#3256: every visible body drawn as the bodies outside the active
+    // component are, without activating an empty component for it.
+    {VisualStyle::Translucent, "view.style.translucent", QT_TRANSLATE_NOOP("View", "Translucent"),
+     QT_TRANSLATE_NOOP("View", "Shows the visible bodies faint in their own colors, so that what lies inside them shows")},
     {VisualStyle::Wireframe, "view.style.wireframe", QT_TRANSLATE_NOOP("View", "Wireframe")},
     {VisualStyle::WireframeHiddenEdges, "view.style.wireframe_hidden",
      QT_TRANSLATE_NOOP("View", "Wireframe with Hidden Edges")},
@@ -363,7 +375,8 @@ const PreferencePage kAllPreferencePages[] = {
      "quick_access_toolbar quick-access toolbar theme dark light mode colour color scheme "
      "menu_bar menus hamburger origin_planes origin planes axes size screen model millimetres corner centred "
      "font text_size icon_size interface_size style toolbar_labels selection_color line_width corners dots "
-     "drawings small_circles circles boost navigation_bar"},
+     "drawings small_circles circles boost navigation_bar "
+     "plane_names names labels xy xz yz"},
     {"cache", QT_TRANSLATE_NOOP("View", "Cache"), "results memory disk diagnostics clear folder computed"},
     // Git remotes (the key stays "cloud" for the kept page; MitCad Cloud is
     // its own page, mitcad_cloud).
@@ -571,6 +584,66 @@ QVector<QPair<QString, QString>> mouseRows(const NavigationSettings& settings) {
           {wheel, QObject::tr("Zoom")}};
 }
 
+// Preferences › Display › Origin planes › Names… (mitcad#3284): a field per
+// origin plane, its built-in label as the placeholder; true and `names` as
+// typed when OK closes it. Its own small dialog, as the Display page has no
+// height for a row more (Preferences fits a 1366 x 768 screen).
+bool editOriginPlaneNames(QWidget* parent, OriginPlaneNames& names) {
+  QDialog dialog(parent);
+  dialog.setObjectName(QStringLiteral("originPlaneNamesDialog"));
+  dialog.setWindowTitle(ViewController::tr("Origin Plane Names"));
+  auto* layout = new QVBoxLayout(&dialog);
+  auto* note = new QLabel(ViewController::tr("The Browser and the commands show these names instead of the "
+                                             "built-in labels in every design. An empty field keeps the "
+                                             "built-in label."));
+  note->setWordWrap(true);
+  layout->addWidget(note);
+  auto* form = new QFormLayout;
+  struct Field {
+    const char* uid;
+    const char* builtIn;
+    QLineEdit* edit;
+  };
+  Field fields[] = {{"xy", "XY", nullptr}, {"xz", "XZ", nullptr}, {"yz", "YZ", nullptr}};
+  for (Field& field : fields) {
+    const QString uid = QString::fromLatin1(field.uid);
+    const QString builtIn = QString::fromLatin1(field.builtIn);
+    field.edit = new QLineEdit(names.of(uid));
+    field.edit->setObjectName(QStringLiteral("originPlaneName_") + uid);
+    field.edit->setPlaceholderText(builtIn);
+    field.edit->setMaxLength(kOriginPlaneNameMaxLength);
+    field.edit->setClearButtonEnabled(true);
+    field.edit->setToolTip(ViewController::tr("A name of your own for the %1 origin plane").arg(builtIn));
+    field.edit->setMinimumWidth(field.edit->fontMetrics().averageCharWidth() * 24);
+    QLabel* label = nullptr;
+    if (uid == QLatin1String("xy")) {
+      label = new QLabel(ViewController::tr("&XY plane:"));
+    } else if (uid == QLatin1String("xz")) {
+      label = new QLabel(ViewController::tr("X&Z plane:"));
+    } else {
+      label = new QLabel(ViewController::tr("&YZ plane:"));
+    }
+    label->setBuddy(field.edit);
+    form->addRow(label, field.edit);
+  }
+  layout->addLayout(form);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+  QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
+  QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+  layout->addWidget(buttons);
+  qDebug().noquote() << QStringLiteral("Origin plane names dialog opened: %1").arg(names.describe());
+  prepareModal(&dialog);
+  if (execDialog(&dialog) != QDialog::Accepted) {
+    qDebug().noquote() << QStringLiteral("Origin plane names dialog cancelled");
+    return false;
+  }
+  for (const Field& field : fields) {
+    names.set(QString::fromLatin1(field.uid), field.edit->text());
+  }
+  qDebug().noquote() << QStringLiteral("Origin plane names dialog accepted: %1").arg(names.describe());
+  return true;
+}
+
 } // namespace
 
 QString visualStyleName(VisualStyle style) {
@@ -596,7 +669,7 @@ ViewSettings ViewSettings::load(const QSettings& store) {
     return store.value(kGroup + QLatin1String(key), fallback).toBool();
   };
   s.style = static_cast<VisualStyle>(
-      std::clamp(number("style", int(s.style)), 0, int(VisualStyle::WireframeVisibleEdges)));
+      std::clamp(number("style", int(s.style)), 0, int(VisualStyle::Translucent)));
   s.perspective = flag("perspective", s.perspective);
   // Perspective with Orthographic Faces (mitcad#2473): only with perspective.
   s.orthographicFaces = s.perspective && flag("orthographicFaces", s.orthographicFaces);
@@ -780,11 +853,18 @@ ViewController::ViewController(OcctViewer& viewer, CommandRegistry& registry, Do
   // itself (mitcad#3249); queued, as the view stops it while it draws.
   connect(&m_viewer, &OcctViewer::turntableChanged, this, [this](bool) { followTurntable(); },
           Qt::QueuedConnection);
+  // Preferences' Brightness in Dark (mitcad#3285): every open window's view
+  // lit with the level saved in any of them while the theme is dark.
+  connect(&ShadedBrightnessNotifier::instance(), &ShadedBrightnessNotifier::changed, this,
+          [this] { applyShadedBrightness(); });
   // The automatic background (Follow System) follows the theme while
   // MitCad runs: the Theme preference, the system's light and dark modes
   // (mitcad#2145). The view hears of it more than once for one change (its
   // own palette and the application's): only a change of colours redraws.
+  // The shaded bodies' brightness follows the theme whatever the
+  // background (mitcad#3285): the dark theme's level, or the standard one.
   connect(&m_viewer, &OcctViewer::themeChanged, this, [this] {
+    applyShadedBrightness();
     if (m_settings.background != ViewSettings::Background::Automatic) {
       return;
     }
@@ -890,7 +970,7 @@ void ViewController::registerCommands() {
   if (QCoreApplication::instance() != nullptr) {
     QCoreApplication::instance()->installEventFilter(this);
   }
-  add("view.orthographic", tr("Orthographic"), "orientation-cube", [this] { setPerspective(false); },
+  add("view.orthographic", tr("Orthographic"), "orthographic", [this] { setPerspective(false); },
       {QStringLiteral("camera"), QStringLiteral("parallel")});
   add("view.perspective", tr("Perspective"), "perspective", [this] { setPerspective(true); },
       {QStringLiteral("camera")});
@@ -902,8 +982,13 @@ void ViewController::registerCommands() {
       tr("Shows the view in perspective, orthographic while it looks straight at a face"));
   for (const StyleEntry& entry : kStyles) {
     const VisualStyle style = entry.style;
+    QStringList keywords = {QStringLiteral("visual style"), QStringLiteral("display")};
+    if (style == VisualStyle::Translucent) {
+      keywords << QStringLiteral("transparent") << QStringLiteral("see-through") << QStringLiteral("ghost");
+    }
     add(entry.id, QCoreApplication::translate("View", entry.name), "visual-style",
-        [this, style] { setStyle(style); }, {QStringLiteral("visual style"), QStringLiteral("display")});
+        [this, style] { setStyle(style); }, keywords,
+        entry.tooltip != nullptr ? QCoreApplication::translate("View", entry.tooltip) : QString());
   }
   if (m_render != nullptr) {
     add("view.rendered", tr("Rendered"), "visual-style", [this] { setRendered(!m_render->isEnabled()); },
@@ -994,7 +1079,7 @@ void ViewController::registerCommands() {
        QStringLiteral("rotate"), QStringLiteral("orbit"), QStringLiteral("360")},
       tr("Saves a video or PNG frames of the camera turning about the model"));
   // The Annotations window (mitcad#702, MainWindowAnnotations.cpp).
-  add("view.annotations", tr("Annotations…"), "measure", [this] { m_host.openAnnotations(); },
+  add("view.annotations", tr("Annotations…"), "annotations", [this] { m_host.openAnnotations(); },
       {QStringLiteral("annotation"), QStringLiteral("dimension"), QStringLiteral("measurement"),
        QStringLiteral("tolerance"), QStringLiteral("note"), QStringLiteral("leader"), QStringLiteral("fit")},
       tr("Lists, filters and edits the dimensions and notes kept in the design"));
@@ -1179,9 +1264,17 @@ void ViewController::apply() {
   m_viewer.setTransparentLevel(savedTransparency()); // mitcad#3250
   m_viewer.setHighContrastPointer(savedHighContrastPointer()); // mitcad#3368
   m_viewer.setHiddenEdgeStyle(savedHiddenEdgeStyle());         // mitcad#3313
+  applyShadedBrightness();                            // mitcad#3285
   m_viewer.setSketchesThroughBodies(m_settings.sketchesThroughBodies); // mitcad#1931
   m_viewer.setSelectionThroughBodies(m_settings.selectionThroughBodies); // mitcad#1956
   syncChecks();
+}
+
+void ViewController::applyShadedBrightness() { applyShadedBrightness(savedDarkShadedBrightness()); }
+
+void ViewController::applyShadedBrightness(int darkLevel) {
+  // The theme of MitCad's window, as the Follow System background reads it.
+  m_viewer.setShadedBrightness(shadedBrightnessFor(isDarkTheme(), darkLevel));
 }
 
 void ViewController::syncChecks() {
@@ -1521,6 +1614,17 @@ void ViewController::showOrientationCubeMenu(const QPoint& globalPosition) {
     connect(choice, &QAction::triggered, this, [this, percent] { setCubeSize(percent); });
     sizeEntries << choice->text();
   }
+  // The cube's place back to the upper right corner (mitcad#3347), while it
+  // is elsewhere; saved at once, every window follows.
+  QAction* resetPlace = menu.addAction(tr("Reset Cube Position"));
+  resetPlace->setObjectName(QStringLiteral("resetCubePosition"));
+  resetPlace->setEnabled(!m_viewer.cubePlace().isDefault());
+  connect(resetPlace, &QAction::triggered, this, [] {
+    if (saveCubePlace(CubePlace{})) {
+      qDebug().noquote() << "Orientation cube place reset";
+    }
+  });
+  entries << resetPlace->text();
   for (const char* id : {"view.set_home", "view.reset_home", "view.fit"}) {
     addId(id);
   }
@@ -2085,6 +2189,28 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(askActivate, &QCheckBox::toggled, host, saving(applyAskActivate));
   } else {
     connect(dialog.get(), &QDialog::accepted, askActivate, applyAskActivate);
+  }
+  // Sort menus (mitcad#3260, GitHub mitcad/Mitcad#1001; framework/MenuSort):
+  // off by default, the toolbar's group menus and the view's context menu
+  // in their layout's order; on, from A to Z within each section. Saved
+  // when the dialog is accepted, at once in the Settings window; every
+  // window's toolbar makes its menus again.
+  auto* sortMenusBox = new QCheckBox(tr("Sort &menus alphabetically"));
+  sortMenusBox->setObjectName(QStringLiteral("sortMenus"));
+  sortMenusBox->setChecked(sortMenus());
+  sortMenusBox->setToolTip(tr("Lists the entries of toolbar menus and the view's context menu from A to Z within "
+                              "each section"));
+  control(generalForm, sortMenusBox);
+  const auto applySortMenus = [sortMenusBox] {
+    const bool on = sortMenusBox->isChecked();
+    if (saveSortMenus(on)) {
+      qDebug().noquote() << QStringLiteral("Preferences: sort menus %1").arg(onOff(on));
+    }
+  };
+  if (window != nullptr) {
+    connect(sortMenusBox, &QCheckBox::toggled, host, saving(applySortMenus));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, sortMenusBox, applySortMenus);
   }
   // MitCad's version over the view's lower right (mitcad#1209); the
   // window title keeps it either way. Saved when the dialog is accepted, at
@@ -2859,7 +2985,34 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   // The 3D Mouse tab's driver hint (mitcad#1981): whether the vendor's
   // driver runs now.
   spaceMouseStatus().vendorDriver = spaceMouseVendorDriverRunning();
-  auto* navigation = new NavigationPreferences(m_settings.navigation, navigationSchemes, nullptr, buttonCommands);
+  // The commands a mouse gesture's direction can run (mitcad#3225): those
+  // Keyboard Shortcuts lists (the ones with a context of keys), by name; a
+  // name two commands share also says its contexts, as that dialog does.
+  // Whether one runs is decided at the release (MainWindow's hooks).
+  QVector<QPair<QString, QString>> gestureCommands;
+  {
+    QHash<QString, int> named;
+    std::vector<const CommandDef*> listed;
+    for (const auto& def : m_registry.commands()) {
+      if (shortcutContextList(m_registry.shortcutContexts(def->id)).isEmpty()) {
+        continue;
+      }
+      listed.push_back(def.get());
+      ++named[def->name];
+    }
+    for (const CommandDef* def : listed) {
+      const QString contexts = shortcutContextName(m_registry.shortcutContexts(def->id));
+      gestureCommands.append({def->id, named.value(def->name) > 1 && !contexts.isEmpty()
+                                           ? tr("%1 (%2)").arg(def->name, contexts)
+                                           : def->name});
+    }
+    std::stable_sort(gestureCommands.begin(), gestureCommands.end(),
+                     [](const QPair<QString, QString>& a, const QPair<QString, QString>& b) {
+                       return QString::localeAwareCompare(a.second, b.second) < 0;
+                     });
+  }
+  auto* navigation =
+      new NavigationPreferences(m_settings.navigation, navigationSchemes, nullptr, buttonCommands, gestureCommands);
   navigationLayout->addWidget(navigation);
   // Lock Rotation's toggle and a device's default button change the 3D
   // mouse's settings outside the tab (mitcad#1910): its Lock rotation and
@@ -2902,7 +3055,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   // toolbar, R Rows at most, S Style, T Theme, U the menu bar, V navigation
   // bar, W Always show corners, X Text size, Y Anaglyph 3D, Z Corner dot
   // size; only J is free, the labels without one (Size, Label height,
-  // Compact view, Default transparency) have no free letter.
+  // Compact view, Default transparency, Brightness in Dark) have no free
+  // letter.
   QWidget* displayBox = section(tr("Display"));
   auto* display = new QFormLayout(displayBox);
   auto* camera = new QComboBox;
@@ -2946,6 +3100,23 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   cameraRow->addSpacing(6);
   cameraRow->addWidget(cubeSizeLabel);
   cameraRow->addWidget(cubeSize);
+  // The cube's place back to the upper right corner (mitcad#3347), as the
+  // cube's menu's Reset Cube Position: at once, every window follows;
+  // enabled while the cube is elsewhere. No mnemonic: no letter of its
+  // label is free on the page.
+  auto* resetCubePlace = new QPushButton(tr("Reset Position"));
+  resetCubePlace->setObjectName(QStringLiteral("preferencesCubeResetPosition"));
+  resetCubePlace->setToolTip(tr("Puts the orientation cube back in the view's upper right corner"));
+  resetCubePlace->setEnabled(!savedCubePlace().isDefault());
+  connect(&CubePlaceNotifier::instance(), &CubePlaceNotifier::cubePlaceChanged, resetCubePlace,
+          [resetCubePlace] { resetCubePlace->setEnabled(!savedCubePlace().isDefault()); });
+  connect(resetCubePlace, &QPushButton::clicked, host, [] {
+    if (saveCubePlace(CubePlace{})) {
+      qDebug().noquote() << "Preferences: orientation cube position reset";
+    }
+  });
+  cameraRow->addSpacing(6);
+  cameraRow->addWidget(resetCubePlace);
   // The height of the cube's face names (mitcad#3131, GitHub
   // mitcad/Mitcad#1075) after its size: taller letters, not a larger cube;
   // 100 % (the default) draws them as before. As Size: the view takes a
@@ -2983,14 +3154,15 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   compactView->setChecked(savedCompactView());
   // Its tooltip says when it moves anything (mitcad#3290, GitHub
   // mitcad/Mitcad#1117): in the Floating layout's toolbar panel under the
-  // top bar (MainWindow::createFloatingPanels), when the tab row has room;
+  // top bar (MainWindow::createFloatingPanels), when the tab row has room
+  // and the cube is at its default place, the upper right (mitcad#3347);
   // in another layout (Docked, the macOS bar of MITCAD_MAC_UI) that it has
   // no effect there. The setting itself is kept either way, for the
   // Floating layout.
   const bool compactViewApplies = chromeStyle() == ChromeStyle::Floating && floatingTopCards();
   compactView->setToolTip(
       compactViewApplies
-          ? tr("Moves Command Search left and the orientation cube up beside the tabs when the tab row has room")
+          ? tr("Moves Command Search left and the cube up by the tabs, with room and the cube at the upper right")
           : tr("Only the Floating layout moves Command Search and the orientation cube; this layout keeps them"));
   if (window != nullptr) {
     // macOS sizes a check box a few pixels short of its text (as control()).
@@ -3533,6 +3705,44 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   themeChoice->setCurrentIndex(themeChoice->findData(themeChoiceName(themePreference())));
   themeChoice->setToolTip(tr("The colors of MitCad's panels, cards and dialogs: the desktop's, or always light or "
                              "dark"));
+  // Brightness in Dark (mitcad#3285, GitHub mitcad/Mitcad#1114,
+  // view/ShadedBrightnessPreference.hpp): how brightly the 3D view lights
+  // the shaded bodies while the theme is dark (Dark, or System on a dark
+  // desktop), 40 to 100 % of the light theme's lighting, 75 % by default.
+  // On the Theme row it belongs to, so that the page grows no taller (it
+  // fits a 1366 x 768 screen). The view takes a change at once while
+  // the theme is dark (put back when the dialog is cancelled); saved when
+  // the dialog is accepted, at once in the Settings window, and every open
+  // window lit with it (ShadedBrightnessNotifier). No mnemonic: no letter
+  // of its label is free on this page.
+  auto* darkBrightness = new QSpinBox;
+  darkBrightness->setObjectName(QStringLiteral("preferencesDarkBrightness"));
+  darkBrightness->setRange(kMinShadedBrightness, kMaxShadedBrightness);
+  darkBrightness->setSingleStep(5);
+  darkBrightness->setSuffix(tr(" %"));
+  darkBrightness->setValue(savedDarkShadedBrightness());
+  // A typed value is taken when it is complete, not at each digit.
+  darkBrightness->setKeyboardTracking(false);
+  darkBrightness->setToolTip(
+      tr("How brightly the 3D view lights shaded bodies in the dark theme; 100 % is the light theme's"));
+  themeChoice->ensurePolished();
+  darkBrightness->ensurePolished();
+  darkBrightness->setMaximumHeight(
+      std::max(themeChoice->sizeHint().height(), themeChoice->minimumSizeHint().height()));
+  auto* darkBrightnessLabel = new QLabel(tr("Brightness in Dark:"));
+  darkBrightnessLabel->setBuddy(darkBrightness);
+  connect(darkBrightness, &QSpinBox::valueChanged, host, [this](int percent) { applyShadedBrightness(percent); });
+  const auto applyDarkBrightness = [darkBrightness] {
+    const int percent = darkBrightness->value();
+    if (saveDarkShadedBrightness(percent)) {
+      qDebug().noquote() << QStringLiteral("Preferences: brightness in dark %1%").arg(percent);
+    }
+  };
+  if (window != nullptr) {
+    connect(darkBrightness, &QSpinBox::valueChanged, host, saving(applyDarkBrightness));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, darkBrightness, applyDarkBrightness);
+  }
   // The size of the whole UI (mitcad#1495, GitHub mitcad/Mitcad#194): Qt's
   // scale factor at the next start (framework/InterfaceSize). Saved when
   // the dialog is accepted, at once in the Settings window.
@@ -3554,6 +3764,9 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   interfaceSizeLabel->setBuddy(interfaceSize);
   auto* interfaceSizeRow = new QHBoxLayout;
   interfaceSizeRow->addWidget(themeChoice);
+  interfaceSizeRow->addSpacing(12);
+  interfaceSizeRow->addWidget(darkBrightnessLabel);
+  interfaceSizeRow->addWidget(darkBrightness);
   interfaceSizeRow->addSpacing(12);
   interfaceSizeRow->addWidget(interfaceSizeLabel);
   interfaceSizeRow->addWidget(interfaceSize);
@@ -4456,6 +4669,37 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   // Alt+P, so that Rows at most can take Alt+R (mitcad#3068).
   auto* originLabel = new QLabel(tr("Origin &planes:"));
   originLabel->setBuddy(originSize);
+  // The origin planes' names (mitcad#3284, GitHub mitcad/Mitcad#1088): a
+  // name of the user's own for XY, XZ and YZ, which the Browser and the
+  // commands show in every design; typed in a small dialog of their own
+  // (editOriginPlaneNames). Saved when Preferences is accepted, at once in
+  // the Settings window; every open window's Browser names its Origin rows
+  // anew (OriginPlaneNamesNotifier). No shortcut letter: the page has none
+  // free for it.
+  const auto chosenPlaneNames = std::make_shared<OriginPlaneNames>(savedOriginPlaneNames());
+  auto* originNames = new QPushButton(tr("Names…"));
+  originNames->setObjectName(QStringLiteral("originPlaneNames"));
+  originNames->setToolTip(tr("Names of your own for the XY, XZ and YZ origin planes"));
+  const auto applyPlaneNames = [chosenPlaneNames] {
+    if (saveOriginPlaneNames(*chosenPlaneNames)) {
+      qDebug().noquote() << QStringLiteral("Preferences: origin plane names %1").arg(chosenPlaneNames->describe());
+    }
+  };
+  connect(originNames, &QPushButton::clicked, host,
+          [host, chosenPlaneNames, applyPlaneNames, saved, live = window != nullptr] {
+            OriginPlaneNames typed = *chosenPlaneNames;
+            if (!editOriginPlaneNames(host, typed)) {
+              return;
+            }
+            *chosenPlaneNames = typed;
+            if (live) {
+              applyPlaneNames();
+              saved();
+            }
+          });
+  if (window == nullptr) {
+    connect(dialog.get(), &QDialog::accepted, originNames, applyPlaneNames);
+  }
   // On the Small circles row (above).
   smallCirclesRow->addSpacing(12);
   smallCirclesRow->addWidget(originLabel);
@@ -4464,6 +4708,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   smallCirclesRow->addSpacing(8);
   smallCirclesRow->addWidget(originStyleLabel);
   smallCirclesRow->addWidget(originStyle);
+  smallCirclesRow->addSpacing(8);
+  smallCirclesRow->addWidget(originNames);
   smallCirclesRow->addStretch(1);
   connect(originSize, &QComboBox::currentIndexChanged, originMillimetres, [originSize, originMillimetres] {
     originMillimetres->setEnabled(originSize->currentData().toString() == originSizeId(OriginSize::Model));
@@ -5037,7 +5283,8 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     const bool fills = pageFills(entry.id);
     contentLayout->addWidget(groups.value(QLatin1String(entry.id)), fills ? 1 : 0);
     if (!fills) contentLayout->addStretch(1);
-    stack->addWidget(content);
+    // In a scroll area of its own (mitcad#3285), limited below.
+    stack->addWidget(new PreferencesPageScroll(content));
     auto* item = new QListWidgetItem(QCoreApplication::translate("View", entry.name), pages);
     item->setData(Qt::UserRole, QLatin1String(entry.id));
     search->addPage(content, QCoreApplication::translate("View", entry.name), pageKeywords(entry));
@@ -5119,6 +5366,24 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
                        pages->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, pages) +
                        pages->fontMetrics().averageCharWidth());
   pages->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  // The pages no higher than lets the window open within what a 1366 x 768
+  // screen shows below a title bar and above a taskbar, 690 pixels
+  // (mitcad#25; mitcad#3285: the rows the pages gained made it 700 high): a
+  // taller page scrolls (PreferencesPageScroll) instead of growing the
+  // window. What the window needs besides the page (the margins, the
+  // buttons) is what it asks for beyond the stack's height.
+  {
+    constexpr int kFitHeight = 690;
+    const int around = std::max(0, dialog->sizeHint().height() - stack->sizeHint().height());
+    for (int row = 0; row < stack->count(); ++row) {
+      if (auto* scroll = dynamic_cast<PreferencesPageScroll*>(stack->widget(row))) {
+        scroll->setMostHeight(kFitHeight - around);
+      }
+    }
+    stack->updateGeometry();
+    layout->invalidate();
+    layout->activate();
+  }
   // The size the window opens at: the largest page's, so that it keeps its
   // size between pages (UI tests check that it fits a 1366 x 768 screen).
   const QSize size = dialog->sizeHint();
@@ -5251,6 +5516,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     applyFocalLengths(m_settings.focalLength, m_settings.anaglyphFocalLength); // mitcad#1717
     m_viewer.setCubeScale(m_settings.cubeSize); // mitcad#2071
     m_viewer.setCubeLabelHeight(m_settings.cubeLabelHeight); // mitcad#3131
+    applyShadedBrightness(); // the saved Brightness in Dark (mitcad#3285)
     return;
   }
   (*commit)();

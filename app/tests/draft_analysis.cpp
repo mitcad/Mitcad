@@ -209,6 +209,18 @@ void overlayTests() {
   CHECK(mitcad::printOverlayOf(QJsonObject(), overhang, thin, gap, colors).isEmpty());
 }
 
+// In an inch design (mitcad#3449): the classes' areas in square inches; a
+// mm design (its unit "mm") as before.
+void designUnitTests() {
+  const std::array<QColor, 3> colors = {QColor(0x11, 0x22, 0x33), QColor(0x44, 0x55, 0x66), QColor(0x77, 0x88, 0x99)};
+  const QString text = mitcad::draftAnalysisText(cubeAnswer(), name, colors, QStringLiteral("in"));
+  CHECK(text.contains(QStringLiteral("Draft 1° or more along the pull: 0.620001 in² (16.7 %)")));
+  CHECK(text.contains(QStringLiteral("Needs more draft, under 1°: 2.480005 in² (66.7 %)")));
+  CHECK(!text.contains(QStringLiteral("mm")));
+  CHECK(mitcad::draftAnalysisText(cubeAnswer(), name, colors, QStringLiteral("mm"))
+            .contains(QStringLiteral("Needs more draft, under 1°: 1600.0 mm² (66.7 %)")));
+}
+
 } // namespace
 
 int draftAnalysisTests() {
@@ -216,6 +228,7 @@ int draftAnalysisTests() {
   definitionTests();
   answerTests();
   overlayTests();
+  designUnitTests();
   return failures;
 }
 MITCAD_UNIT_TEST(draftAnalysisTests);

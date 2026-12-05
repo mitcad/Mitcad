@@ -38,3 +38,6 @@ mod sketch_offset_points_2278_tests;
 // Offset's Direction: Two Sides and Symmetric offsets of lines, open chains
 // and closed loops, edited as a pair from either side (mitcad#3215).
 mod sketch_offset_sides_3215_tests;
+// Edit Offset's Direction between One Side and a Two Sides or Symmetric
+// pair, both ways, in one undo step (mitcad#3374).
+mod sketch_offset_switch_sides_3374_tests;

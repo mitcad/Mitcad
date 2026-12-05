@@ -1055,3 +1055,85 @@ fn a_network_failure_names_the_sketches_of_its_curves() {
         "{error}"
     );
 }
+
+/// Whether the blend `uid`'s stored definition reverses its edge pairing.
+fn reverses_pairing(doc: &Document<MockKernel>, uid: FeatureUid) -> bool {
+    match &doc.feature(uid).expect("the blend").def {
+        mitcad_model::features::FeatureDef::BlendSurface(blend) => blend.reverse_pairing,
+        _ => panic!("{uid} is not a blend"),
+    }
+}
+
+/// The last blend the kernel was asked for.
+fn last_blend(doc: &Document<MockKernel>) -> String {
+    specs(doc, "blend_surface").pop().expect("a blend")
+}
+
+#[test]
+fn a_blend_keeps_its_reversed_edge_pairing_through_preview_edit_undo_and_reopen() {
+    // mitcad#3464 (GitHub mitcad/Mitcad#1165): Reverse Edge Pairing meets
+    // the other corners of two open chains; off by default and in older
+    // definitions, which keep the automatic pairing.
+    let (mut b, walls) = block_and_walls();
+    let names = faces(&b.doc, walls);
+    let top = top_edge(b.extrude, 1, &b.region, 0).to_string();
+    let opening = json!({"opening": {"faces": [names[0]]}});
+    let automatic = json!({"type": "blend_surface",
+        "from": {"body": b.body, "edges": [top], "face": format!("F2:end({})", b.region)},
+        "to": {"body": walls, "openings": [opening]}});
+    let mut reversed = automatic.clone();
+    reversed["reverse_pairing"] = json!(true);
+    // Both pairings preview from the same picks.
+    b.doc.preview_add(&def(automatic.clone()), None).unwrap();
+    assert!(!last_blend(&b.doc).contains("reverse pairing"));
+    b.doc.clear_preview();
+    b.doc.preview_add(&def(reversed.clone()), None).unwrap();
+    assert!(last_blend(&b.doc).ends_with(", reverse pairing)"));
+    b.doc.clear_preview();
+    // Added reversed: the kernel is asked for the other corners.
+    let uid = add(&mut b.doc, reversed.clone());
+    ok(&b.doc, uid);
+    // (Committing the previewed feature may reuse the preview's result.)
+    assert!(
+        last_blend(&b.doc).ends_with(
+            ": 1 edges, 0 openings, g1 bulge 0, 0 edges, 1 openings, g1 bulge 0, reverse pairing)"
+        ),
+        "{}",
+        last_blend(&b.doc)
+    );
+    assert!(reverses_pairing(&b.doc, uid));
+    // Saved and reopened, it stays reversed.
+    // (The file is written formatted: its compact text is checked.)
+    let saved = b.doc.to_json();
+    let text = serde_json::from_str::<Value>(&saved).unwrap().to_string();
+    assert!(text.contains("\"reverse_pairing\":true"), "{text}");
+    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
+    loaded.recompute();
+    ok(&loaded, uid);
+    assert!(reverses_pairing(&loaded, uid));
+    assert!(last_blend(&loaded).ends_with(", reverse pairing)"));
+    // Edited back to the automatic pairing; undo brings the reversed one
+    // back, redo the automatic one.
+    b.doc.edit_feature(uid, &def(automatic.clone())).unwrap();
+    ok(&b.doc, uid);
+    assert!(!reverses_pairing(&b.doc, uid));
+    // (The edit may reuse the automatic preview's cached result, so the
+    // kernel is checked on a reopened copy, which recomputes from scratch.)
+    let mut edited = Document::from_json(&b.doc.to_json(), MockKernel::default()).unwrap();
+    edited.recompute();
+    ok(&edited, uid);
+    assert!(!reverses_pairing(&edited, uid));
+    assert_eq!(
+        last_blend(&edited),
+        "blend_surface(F4: 1 edges, 0 openings, g1 bulge 0, 0 edges, 1 openings, g1 bulge 0)"
+    );
+    b.doc.undo();
+    assert!(reverses_pairing(&b.doc, uid));
+    b.doc.redo();
+    assert!(!reverses_pairing(&b.doc, uid));
+    // An older definition without the field reads as the automatic pairing.
+    let mitcad_model::features::FeatureDef::BlendSurface(older) = def(automatic) else {
+        panic!("not a blend");
+    };
+    assert!(!older.reverse_pairing);
+}

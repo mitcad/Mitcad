@@ -139,7 +139,9 @@ struct DimensionLabel {
   Xyz at{};
   bool driven = false;
 };
-std::vector<DimensionLabel> dimensionLabels(const Sketch3dModel& model, const QString& unit, double millimetres);
+// Lengths with `decimals` places, angles with four (mitcad#3401).
+std::vector<DimensionLabel> dimensionLabels(const Sketch3dModel& model, const QString& unit, double millimetres,
+                                            int decimals);
 
 // The commands of an edit (one undo step), or why the selection takes
 // none (`problem`, translated).
@@ -211,14 +213,16 @@ std::vector<Xyz> bsplinePoints(int degree, const std::vector<double>& knots, con
 // driven", "k1 Coincident p2, p5", with In plane and redundant.
 QString itemText(const Sketch3dModel& model, const Sketch3dItem& item, const QString& unit, double millimetres);
 // The same as the palette's list shows it, in words (mitcad#1652,
-// translated): "Length 1 on Line 1: 40.00 mm", "Offset 1, Delta Z from
-// Point 2 to Point 4: 25.00 mm; driven", "Coincident 1 on Point 2, Point
+// translated), lengths with `decimals` places and angles with four
+// (mitcad#3401): "Length 1 on Line 1: 40.0000 mm", "Offset 1, Delta Z from
+// Point 2 to Point 4: 25.0000 mm; driven", "Coincident 1 on Point 2, Point
 // 5; redundant", "Attachment 1 on Point 1; linked to the origin". No ids.
 QString itemWords(const Sketch3dModel& model, const Sketch3dItem& item, const QString& unit, double millimetres,
-                  const SourceNames& names = {});
+                  int decimals, const SourceNames& names = {});
 // A dimension's field text: its expression, or its measurement when
-// driven; and its parameter's name.
-QString itemValueText(const Sketch3dItem& item, double millimetres);
+// driven (lengths with `decimals` places, angles with four); and its
+// parameter's name.
+QString itemValueText(const Sketch3dItem& item, double millimetres, int decimals);
 QString itemParameter(const Sketch3dItem& item);
 // A linked reference's line for agents and the log (English, with the ids):
 // id and source, body, occurrence, mode, status, users.

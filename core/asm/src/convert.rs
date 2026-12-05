@@ -2060,9 +2060,13 @@ pub fn helix_line_surface(
     ranges: &[[Option<f64>; 2]; 2],
     options: &Options,
 ) -> Result<Surface, GeomError> {
-    if h.line[1].abs() > 1e-12 {
+    // A tangential component turns the helix of each point of the line
+    // (mitcad#3358: the flanks of a screw's modelled thread); on a tapered
+    // helix where it grows along is not known.
+    let tangential = h.line[1].abs() > 1e-12;
+    if tangential && h.taper.abs() > 1e-12 {
         return Err(GeomError(
-            "helix_spl_line with a tangential line component".into(),
+            "a helical sweep of a line that turns along a tapered helix".into(),
         ));
     }
     let bounded = |r: [Option<f64>; 2]| match r {
@@ -2085,17 +2089,31 @@ pub fn helix_line_surface(
         .or_else(|| brep::helix_spans(turns, MAX_HELIX_CURVE_SPANS))
         .unwrap_or(MAX_HELIX_CURVE_SPANS);
     // At u along the line: the helix scaled by 1 + line[0] u, moved by
-    // line[2] u along the axis.
+    // line[2] u along the axis. A tangential component adds line[1] u
+    // r'(v), with r'(v) = -major sin v + minor cos v the helix's direction
+    // of turning: (1 + line[0] u) r(v) + line[1] u r'(v) is the helix of
+    // the major axis (1 + line[0] u) major + line[1] u minor and the minor
+    // axis (1 + line[0] u) minor - line[1] u major, still linear in u.
     let at = |u: f64| {
+        let (major, minor, scale) = if tangential {
+            let (s, k) = (1.0 + h.line[0] * u, h.line[1] * u);
+            (
+                brep::add(brep::scale(h.major, s), brep::scale(h.minor, k)),
+                brep::sub(brep::scale(h.minor, s), brep::scale(h.major, k)),
+                1.0,
+            )
+        } else {
+            (h.major, h.minor, 1.0 + h.line[0] * u)
+        };
         Curve::Helix(Helix {
             center: brep::scale(
                 brep::add(h.center, brep::scale(axis, h.line[2] * u)),
                 options.scale,
             ),
-            major: brep::scale(h.major, options.scale),
-            minor: brep::scale(h.minor, options.scale),
+            major: brep::scale(major, options.scale),
+            minor: brep::scale(minor, options.scale),
             pitch: brep::scale(h.pitch, options.scale),
-            scale: 1.0 + h.line[0] * u,
+            scale,
             growth: h.taper,
             range: [v0, v1],
             spans,
@@ -3829,6 +3847,72 @@ mod tests {
         // The rulings are the flank: 0.208 cm long.
         let v = 0.5 * (v0 + v1);
         assert!((brep::dist(from.eval(v), to.eval(v)) - 2.08).abs() < 1e-9);
+    }
+
+    /// A flank whose line has a tangential component (mitcad#3358: the
+    /// flanks of a screw's modelled thread, two faces of which were not
+    /// read, so the stored screw came in as an open sheet): each helix of
+    /// the ruled surface is the point `center + (1 + line[0] u) r(v) +
+    /// line[1] u r'(v) + pitch v / 2 pi + line[2] u axis`, with `r'(v) =
+    /// -major sin v + minor cos v`. On a tapered helix it is not read.
+    #[test]
+    fn builds_thread_flanks_with_a_tangential_line_component() {
+        let (l0, l1, l2) = (0.6, 0.48, -0.64);
+        let mut h = HelixLine {
+            ranges: [
+                [Some(0.0), Some(0.2)],
+                [Some(0.0), Some(20.0)],
+                [Some(0.0), Some(20.0)],
+            ],
+            center: [0.1, -0.2, 0.3],
+            major: [0.0, 0.0, 1.0],
+            minor: [0.0, 1.0, 0.0],
+            pitch: [-0.5, 0.0, 0.0],
+            taper: 0.0,
+            axis: [-1.0, 0.0, 0.0],
+            line: [l0, l1, l2],
+        };
+        let face = [[Some(0.0), Some(0.2)], [Some(1.0), Some(7.0)]];
+        let Surface::Ruled {
+            from: Curve::Helix(from),
+            to: Curve::Helix(to),
+        } = helix_line_surface(&h, &face, &Options::default()).unwrap()
+        else {
+            panic!("expected a ruled surface of helices")
+        };
+        assert_eq!((to.range, to.spans), (from.range, from.spans));
+        let [v0, v1] = from.range;
+        let tau = std::f64::consts::TAU;
+        let (u0, u1) = (-0.004, 0.204);
+        for k in 0..=100 {
+            let v = v0 + (v1 - v0) * f64::from(k) / 100.0;
+            let (s, c) = v.sin_cos();
+            let r = brep::add(brep::scale(h.major, c), brep::scale(h.minor, s));
+            let dr = brep::add(brep::scale(h.major, -s), brep::scale(h.minor, c));
+            for (helix, u) in [(&from, u0), (&to, u1)] {
+                // Centimetres in the file, millimetres out.
+                let want = brep::scale(
+                    brep::add(
+                        brep::add(
+                            brep::add(h.center, brep::scale(r, 1.0 + l0 * u)),
+                            brep::scale(dr, l1 * u),
+                        ),
+                        brep::add(brep::scale(h.pitch, v / tau), brep::scale(h.axis, l2 * u)),
+                    ),
+                    10.0,
+                );
+                assert!(brep::dist(helix.eval(v), want) < 1e-9, "{v} {u}");
+                assert!(brep::dist(helix.bspline(helix.spans).eval(v), want) < 1e-7);
+            }
+        }
+        // The rulings are the line: (l0, l1, l2) has unit length here, so
+        // 0.208 cm long.
+        let v = 0.5 * (v0 + v1);
+        assert!((brep::dist(from.eval(v), to.eval(v)) - 2.08).abs() < 1e-9);
+        // Tapered: where the tangential part grows along is not known.
+        h.taper = 0.1;
+        let e = helix_line_surface(&h, &face, &Options::default()).unwrap_err();
+        assert!(e.0.contains("tapered"), "{e:?}");
     }
 
     #[test]

@@ -11,6 +11,7 @@
 #include <cstdio>
 
 #include <QString>
+#include <QStringList>
 
 namespace {
 
@@ -54,11 +55,84 @@ void startsTests() {
   CHECK(!version::chromiumStarts(version::FileVersion{}));
 }
 
+// An unread version and one older than Windows 10 are two refusals
+// (mitcad#3346), each with its own words.
+void startCheckTests() {
+  using version::StartCheck;
+  CHECK(version::startCheck(version::parseVersion(QStringLiteral("10.0.26100.9974"))) == StartCheck::Starts);
+  CHECK(version::startCheck(version::parseVersion(QStringLiteral("10"))) == StartCheck::Starts);
+  CHECK(version::startCheck(version::parseVersion(QStringLiteral("6.3.9600.0"))) == StartCheck::OlderThan10);
+  CHECK(version::startCheck(version::parseVersion(QStringLiteral("0.0.0.0"))) == StartCheck::OlderThan10);
+  CHECK(version::startCheck(version::FileVersion{}) == StartCheck::Unread);
+  // The tests' "unread" (MITCAD_TEST_WEB_WINDOWS_VERSION) is the unread
+  // refusal, not an old Windows.
+  CHECK(version::startCheck(version::parseVersion(QStringLiteral("unread"))) == StartCheck::Unread);
+}
+
+// Each file tried, as the log says it.
+void tryTextTests() {
+  CHECK(version::tryText(QStringLiteral("kernelbase.dll"), version::parseVersion(QStringLiteral("10.0.22621.6060")),
+                         0) == QStringLiteral("kernelbase.dll: 10.0.22621.6060"));
+  CHECK(version::tryText(QStringLiteral("kernelbase.dll"), version::FileVersion{}, 1813) ==
+        QStringLiteral("kernelbase.dll: unread (error 1813)"));
+  CHECK(version::tryText(QStringLiteral("kernel32.dll"), version::FileVersion{}, 0) ==
+        QStringLiteral("kernel32.dll: unread (error 0)"));
+}
+
+// A version read is kept for the run; an unread one is read again at the
+// next try (mitcad#3346: a tutorial started again after a refusal reads
+// anew), and kept from the first read on.
+void cacheTests() {
+  int calls = 0;
+  version::VersionCache cache([&calls] {
+    ++calls;
+    version::VersionRead made;
+    if (calls >= 3) {
+      made.version = version::parseVersion(QStringLiteral("10.0.26100.1"));
+      made.source = QStringLiteral("kernelbase.dll");
+    }
+    made.tries << QStringLiteral("try %1").arg(calls);
+    return made;
+  });
+  bool fresh = false;
+  CHECK(!cache.read(&fresh).version.read);
+  CHECK(fresh);
+  CHECK(!cache.read(&fresh).version.read);
+  CHECK(fresh);
+  CHECK(cache.reads() == 2);
+  const version::VersionRead& read = cache.read(&fresh);
+  CHECK(fresh);
+  CHECK(read.version.read && read.version.build == 26100);
+  CHECK(read.source == QStringLiteral("kernelbase.dll"));
+  CHECK(read.tries == QStringList{QStringLiteral("try 3")});
+  CHECK(cache.read(&fresh).version.read);
+  CHECK(!fresh);
+  CHECK(cache.read().version.read);
+  CHECK(cache.reads() == 3);
+  CHECK(calls == 3);
+
+  // A version older than Windows 10 is a version read: kept too.
+  int oldCalls = 0;
+  version::VersionCache old([&oldCalls] {
+    ++oldCalls;
+    version::VersionRead made;
+    made.version = version::parseVersion(QStringLiteral("6.2.9200.16384"));
+    return made;
+  });
+  CHECK(version::startCheck(old.read().version) == version::StartCheck::OlderThan10);
+  CHECK(version::startCheck(old.read().version) == version::StartCheck::OlderThan10);
+  CHECK(old.reads() == 1);
+  CHECK(oldCalls == 1);
+}
+
 } // namespace
 
 int browserWindowsVersionTests() {
   parseTests();
   startsTests();
+  startCheckTests();
+  tryTextTests();
+  cacheTests();
   return failures;
 }
 MITCAD_UNIT_TEST(browserWindowsVersionTests);

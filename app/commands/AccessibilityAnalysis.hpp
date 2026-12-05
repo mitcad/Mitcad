@@ -58,16 +58,20 @@ using AccessColors = std::array<QColor, 3>;
 // The panel's result area as text (the panel's state for live MCP, and a
 // panel without rows): where the tool comes from and its radius, then per
 // body (and in total, for several) each class after a swatch of its color
-// with its area (mm²) and share (%).
-QString accessibilityAnalysisText(const QJsonObject& answer, const BodyNames& name, const AccessColors& colors);
+// with its area and share (%). The areas, the plane's point and the tool's
+// radius in the design's length unit `unit` (mitcad#3449: "0.620001 in²"); an
+// empty unit is mm.
+QString accessibilityAnalysisText(const QJsonObject& answer, const BodyNames& name, const AccessColors& colors,
+                                  const QString& unit = QString());
 // The result's rows (Inspection::values and groups): the three classes in
 // total, each with its swatch, its area and share, its faces painted while
 // the pointer is over the row and a click that shows them; then per body
 // with faces not reached a group of those faces ("Face 3": "partly, 25 %
 // reached" or "not accessible"), at most kAccessibilityFaceRows of them,
-// each painted while hovered and shown when clicked.
+// each painted while hovered and shown when clicked. The areas in the
+// design's length unit `unit` (mitcad#3449); an empty unit is mm.
 void accessibilityRows(const QJsonObject& answer, const BodyNames& name, const AccessColors& colors,
-                       Inspection& result);
+                       Inspection& result, const QString& unit = QString());
 // The log's words (UI tests): "direction (0, 0, 1), tool radius 0 mm, 1
 // obstacle(s): Body1 accessible 400.0 mm^2 (16.7 %), partly 0.0 mm^2 (0.0
 // %), not 2000.0 mm^2 (83.3 %)" ("plane (0, 0, 15) normal (0, 0, 1), …"

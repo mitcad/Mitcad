@@ -65,14 +65,19 @@ QString runSurfaceAnalysis(const QJsonObject& def, const PrintQuery& query, QJso
 // way and staying there beyond; the flat one for none.
 QColor curvatureColor(std::optional<double> value, double limit, const std::array<QColor, 3>& colors);
 // A curvature in words: "0.2 1/mm (radius 5 mm)", "0.04 1/mm²"; the radius
-// for a curvature in 1/mm that is not zero.
-QString curvatureText(double value, const QString& unit);
+// for a curvature in 1/mm that is not zero. In a design whose length unit
+// `designUnit` is not mm, in that unit (mitcad#3449): "5.08 1/in (radius
+// 0.1969 in)", "25.81 1/in²".
+QString curvatureText(double value, const QString& unit, const QString& designUnit = QString());
 
 // The panel's result area per type: the settings in a sentence, then per
 // body its numbers; a Zebra's and a Curvature Map's after swatches of their
 // colors (`scale`: the curvature scale's three, `zebra`: dark and light).
+// The stripes' areas, the curvatures and the points in the design's length
+// unit `designUnit` (mitcad#3449: "Dark stripes: 1.240002 in²"); an empty
+// unit is mm.
 QString surfaceAnalysisText(const QJsonObject& answer, const BodyNames& name, const std::array<QColor, 3>& scale,
-                            const std::array<QColor, 2>& zebra);
+                            const std::array<QColor, 2>& zebra, const QString& designUnit = QString());
 // The log's words (UI tests), per type:
 //   zebra "direction (0, 0, 1), 3 stripes, width 0.5: Body1 dark 800.0
 //     mm^2 (4 triangles), light 1600.0 mm^2 (8 triangles)";

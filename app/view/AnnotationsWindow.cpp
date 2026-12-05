@@ -120,7 +120,7 @@ QTableWidgetItem* cell(const QString& text) {
 
 AnnotationsWindow::AnnotationsWindow(QWidget* parent) : QDialog(parent) {
   setWindowTitle(tr("Annotations"));
-  setWindowIcon(themeIcon(QStringLiteral("measure")));
+  setWindowIcon(themeIcon(QStringLiteral("annotations")));
   setObjectName(QStringLiteral("annotationsWindow"));
   resize(760, 420);
   auto* layout = new QVBoxLayout(this);

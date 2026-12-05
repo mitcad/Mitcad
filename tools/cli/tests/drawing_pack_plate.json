@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. The part of the drawing pack's test (mitcad#3493, drawing-pack-test.py): an 80 x 50 x 5 plate (F2.b0) whose design has the part number PL-100, and a drawing (D1) with its front view at 1:1."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 80, "height": 50},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
+  {"expect": {"feature": "F2", "status": "ok", "bodies": 1, "body": "F2.b0", "volume": 20000}},
+  {"cmd": "set_property", "owner": "C0", "set": "Identity", "key": "Part number", "value": "PL-100"},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [150, 150], "scale": "1:1"}
+]

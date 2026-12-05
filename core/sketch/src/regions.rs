@@ -415,7 +415,7 @@ pub fn own_area_regions(own: &[RegionCurve], automatic: &[RegionCurve]) -> OwnAr
 /// across the area along both axes, the one farthest from its boundary, so
 /// that the sampling of another outline along the same curves does not put
 /// it on the wrong side. None for an area with no inside.
-fn deep_point(outline: &[P2], holes: &[Vec<P2>], centroid: P2) -> Option<P2> {
+pub(crate) fn deep_point(outline: &[P2], holes: &[Vec<P2>], centroid: P2) -> Option<P2> {
     let rings: Vec<&[P2]> = std::iter::once(outline)
         .chain(holes.iter().map(Vec::as_slice))
         .collect();

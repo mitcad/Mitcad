@@ -13,12 +13,16 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QDir>
 #include <QDockWidget>
 #include <QEvent>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QFrame>
 #include <QGuiApplication>
 #include <QHBoxLayout>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeySequence>
 #include <QLayout>
@@ -28,6 +32,7 @@
 #include <QScrollBar>
 #include <QSettings>
 #include <QSize>
+#include <QStandardPaths>
 #include <QStringList>
 #include <QTabBar>
 #include <QTimer>
@@ -37,8 +42,10 @@
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/Command.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/Dialogs.hpp"
 #include "../framework/FloatingLayout.hpp"
 #include "../framework/GlassCard.hpp"
+#include "../framework/Json.hpp"
 #include "../framework/PlaceWatcher.hpp"
 #include "../framework/Ribbon.hpp"
 #include "../framework/TitleBar.hpp"
@@ -203,7 +210,13 @@ void MainWindow::askChat(const QString& text, const QString& context, bool attac
     setChatShown(true);
     m_chatAskOpened = true;
   }
-  m_chat->send(text, false, attachView, false, context, pictures);
+  // The caller's pictures, unnamed; their media type is read from their
+  // data when the message goes (mitcad#3312).
+  QList<agent::ChatAgent::Picture> given;
+  for (const QByteArray& picture : pictures) {
+    given.append(agent::ChatAgent::Picture{QStringLiteral("image/png"), picture, QString()});
+  }
+  m_chat->send(text, false, attachView, false, context, given);
 }
 
 void MainWindow::endChatAsk(const QString& form) {
@@ -306,6 +319,10 @@ void MainWindow::createChat() {
   // The unit of the design's lengths (mitcad#1452), the snapshot's while
   // a job computes the model.
   host.lengthUnit = [this] { return this->lengthUnit(); };
+  // The conversation saved in the design file (mitcad#3289).
+  host.saveConversation = [this](const QJsonObject& snapshot, QString* where, QString* error) {
+    return saveConversationToModel(snapshot, where, error);
+  };
   // The open comments (mitcad#1119), shortened to what the agent needs:
   // the full comment is in mitcad://comments.
   host.comments = [this]() -> QJsonArray {
@@ -382,6 +399,11 @@ void MainWindow::createChat() {
           [this] { trigger(QStringLiteral("help.connect_assistant")); });
   connect(m_chatPanel, &agent::ChatPanel::preferencesRequested, this,
           [this] { trigger(QStringLiteral("tools.preferences.agents")); });
+  // An attached picture added to the design from its thumbnail (mitcad#3438).
+  connect(m_chatPanel, &agent::ChatPanel::pictureToComment, this,
+          [this](const QByteArray& bytes, const QString& name) { addChatPictureToComment(bytes, name); });
+  connect(m_chatPanel, &agent::ChatPanel::pictureToImageReference, this,
+          [this](const QByteArray& bytes, const QString& name) { addChatPictureAsImageReference(bytes, name); });
   if (m_nativeUi) {
     // The AppKit window's Chat card presents the panel through the bridge
     // (createNativeChat, once that window is made); its Qt widget stays
@@ -539,6 +561,79 @@ void MainWindow::createNativeChat() {
   connect(m_chatPanel, &agent::ChatPanel::contentChanged, refresh, qOverload<>(&QTimer::start));
 }
 #endif
+
+bool MainWindow::saveConversationToModel(const QJsonObject& snapshot, QString* where, QString* error) {
+  if (m_filePath.isEmpty()) {
+    *error = tr("Save the design first, then save its conversation with it.");
+    return false;
+  }
+  if (modelBusy()) {
+    *error = tr("The design is still being computed. Save the conversation again when it is done.");
+    return false;
+  }
+  const QByteArray json = QJsonDocument(snapshot).toJson(QJsonDocument::Compact);
+  const rust::String root = find_project(rustStr(m_filePath.toUtf8()));
+  if (root.empty()) {
+    // A single-file design: its own file, written by Save with the design.
+    const rust::String before = m_document->design_conversation();
+    try {
+      m_document->set_design_conversation(rustStr(json));
+    } catch (const std::exception& e) {
+      *error = tr("The conversation could not be saved: %1").arg(errorText(e));
+      return false;
+    }
+    if (!save()) {
+      // Canceled or failed (Save said why): the design keeps what it had.
+      try {
+        m_document->set_design_conversation(rust::Str(before.data(), before.size()));
+      } catch (const std::exception& e) {
+        qWarning().noquote() << QStringLiteral("Chat: the design's saved conversation was not put back: %1")
+                                    .arg(modelText(e));
+      }
+      return false;
+    }
+    *where = m_filePath;
+    return true;
+  }
+  // A design in a project: a single-file copy outside it, so that no
+  // project version holds the conversation.
+  const QString suffix = QStringLiteral("mitcad");
+  QString folder = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+  if (folder.isEmpty() || !find_project(rustStr(QDir(folder).filePath(QStringLiteral("x.mitcad")).toUtf8())).empty()) {
+    folder = QDir::homePath();
+  }
+  QString path = QDir(folder).filePath(
+      tr("%1 with conversation").arg(QFileInfo(m_filePath).completeBaseName()) + QLatin1Char('.') + suffix);
+  for (;;) {
+    QFileDialog dialog(this, tr("Save Conversation to Model"), QFileInfo(path).absolutePath(),
+                       tr("MitCad designs (*.%1)").arg(suffix));
+    prepareFileDialog(&dialog);
+    dialog.setAcceptMode(QFileDialog::AcceptSave);
+    dialog.setDefaultSuffix(suffix);
+    dialog.selectFile(QFileInfo(path).fileName());
+    if (execDialog(&dialog) != QDialog::Accepted || dialog.selectedFiles().isEmpty()) {
+      return false;
+    }
+    path = dialog.selectedFiles().constFirst();
+    if (find_project(rustStr(path.toUtf8())).empty()) {
+      break;
+    }
+    sheetWarning(this, tr("Save Conversation to Model"),
+                 tr("Choose a place outside projects: a design in a project never holds its conversation, so that "
+                    "no project version and nothing sent from the project holds it."));
+  }
+  try {
+    m_document->save_design_copy_with_conversation(rustStr(m_filePath.toUtf8()), rustStr(path.toUtf8()),
+                                                   rustStr(json));
+  } catch (const std::exception& e) {
+    *error = tr("Could not save %1:\n%2").arg(QDir::toNativeSeparators(path), errorText(e));
+    return false;
+  }
+  qInfo().noquote() << QStringLiteral("Chat: a copy of the design with its conversation saved as %1")
+                           .arg(QDir::toNativeSeparators(path));
+  *where = path;
+  return true;
+}
 
 void MainWindow::noteChatDocument() {
   if (m_chat != nullptr) {

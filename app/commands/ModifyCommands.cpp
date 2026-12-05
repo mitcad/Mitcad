@@ -52,6 +52,9 @@ void registerModifyCommands(CommandRegistry& registry, const CommandContext& con
   // Joinery.
   registry.add(dogboneCommand(context));      // mitcad#1011
   registry.add(mortiseTenonCommand(context)); // mitcad#1012
+  // Router Edge (mitcad#2604, step 6), placed beside Fillet and Chamfer by
+  // the layout.
+  registry.add(routerEdgeCommand(context));
   // The look: the Material tool (mitcad#1059), Appearance, then the main
   // window's Edit Appearances; its Edit Parameters and Configurations are
   // the last section, "parameters".

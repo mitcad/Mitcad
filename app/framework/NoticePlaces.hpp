@@ -46,24 +46,31 @@ QString noticeHoverText(const QString& source, const QJsonArray& places, int dra
 // (mitcad#1609): the message band's text or stub and the Docked status
 // line remember the feature they last gave, so that a message shown in
 // place of the hovered one (undo, another feature's warning, a job that
-// ends) gives its own feature, or none, without the pointer moving.
+// ends) gives its own feature, or none, without the pointer moving. A
+// message about no feature may carry its places itself (mitcad#3273: a
+// CAM operation's refusal, MessageEntry::places): those are given then.
 class NoticeHover {
 public:
   // The pointer is over the message (`over`), which is about `shown` (a
-  // feature's uid; empty for none). True when the feature whose places
-  // are painted changed: feature() is then to be given (empty: none).
-  bool update(bool over, const QString& shown) {
+  // feature's uid; empty for none) or names `places` itself. True when
+  // what is painted changed: feature() and places() are then to be given
+  // (places() when it has any, else feature(); both empty: none).
+  bool update(bool over, const QString& shown, const QJsonArray& places = QJsonArray()) {
     const QString next = over ? shown : QString();
-    if (next == m_feature) {
+    const QJsonArray nextPlaces = over ? places : QJsonArray();
+    if (next == m_feature && nextPlaces == m_places) {
       return false;
     }
     m_feature = next;
+    m_places = nextPlaces;
     return true;
   }
   const QString& feature() const { return m_feature; }
+  const QJsonArray& places() const { return m_places; }
 
 private:
   QString m_feature;
+  QJsonArray m_places;
 };
 
 } // namespace mitcad

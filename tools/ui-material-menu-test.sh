@@ -15,7 +15,10 @@
 #     into the design and assigns it to both, one undo step.
 #   - Body1's menu then checks Shop PETG; Body1 and Body3 together, of
 #     different materials, check nothing.
-#   - The root's Material ▸ sets its default material.
+#   - The root's Material ▸ is for its bodies (mitcad#3365): of different
+#     materials, so a question lists them first; Assign to All gives all
+#     three Acme PETG, one undo step, the default untouched. Material ▸
+#     Default Material… starts the Material tool for the root's default.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-material-menu-test.sh
@@ -177,11 +180,39 @@ ui_step "Escape (close the submenu)"       ui_key Escape
 ui_step "Escape (close the menu)"          ui_key Escape
 ui_step "Escape (clear the selection)"     ui_key Escape
 
-echo "--- The root's default material"
+echo "--- The root's Material is for its bodies: mixed, so asked first (mitcad#3365)"
 ui_mark
 ui_step "right-click Root"                 ui_click_logged "Browser Root" 3
 ui_step "Material > Acme PETG"             ui_menu_choose "Material" "Acme PETG"
-ui_expect_new "Material assigned from menu: Acme PETG to component Root" "the root's default is Acme PETG"
+ui_expect_new "Context menu Material: Steel | Acme PETG | Shop PETG | More… | Default Material…" \
+  "the design's materials, More… and Default Material…"
+ui_expect_new "Context menu Material checked: none" "Shop PETG and no material: nothing checked"
+ui_expect_new "Material for component Root asks: Shop PETG (2 bodies), No material (1 body)" \
+  "the bodies differ: what they are made of is shown first"
+ui_focus_dialog "$(ui_title_regex "Material")"
+ui_mark
+ui_step "Assign to All (Alt+A)"            ui_key alt+a
+ui_expect_new "Material assigned from menu: Acme PETG to 3 bodies" "every body of the root gets it"
+ui_focus_main
+save
+expect_file '[.bodies[] | .material]' '["acme_petg","acme_petg","acme_petg"]' "the three bodies are Acme PETG"
+expect_file '.component_materials // []' '[]' "the root's default is not set by it"
+ui_mark
+ui_step "undo"                             ui_key ctrl+z
+ui_expect_new "Undo: Material" "one undo step takes the three back"
+save
+expect_file '(.bodies[0].material == .bodies[1].material) and (.bodies[0].material != null) and (.bodies[2].material == null)' \
+  'true' "Body1 and Body2 are Shop PETG again, Body3 has none"
+
+echo "--- Default Material… sets the root's default material"
+ui_mark
+ui_step "right-click Root"                 ui_click_logged "Browser Root" 3
+ui_step "Material > Default Material..."   ui_menu_choose "Material" "Default Material..."
+ui_expect_new "Material tool for component C0" "the Material tool for the root's default"
+ui_step "the picker: Acme PETG"            ui_picker_choose "Panel Material input material" "Material picker" "Acme PETG"
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Default material of Root: acme_petg" "the root's default is Acme PETG"
 save
 expect_file '.component_materials' '[{"component":"C0","material":"acme_petg"}]' "the file keeps the root's default"
 

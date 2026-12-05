@@ -55,6 +55,10 @@ TIMEOUT = 60
 FRAME_LIMIT = 8 * 1024 * 1024
 LIVE_TOOLS = {"document_list", "model_query", "model_command", "document_save", "document_open", "ui_state", "ui_log",
               "ui_screenshot", "ui_select", "ui_command", "ui_camera", "ui_guide", "model_export", "model_reference",
+              # Scene-aware navigation's picks and bounds (mitcad#3224).
+              "ui_pick", "ui_bounds",
+              # Six axes for the 3D mouse's navigation (mitcad#3226).
+              "ui_navigate",
               "document_new", "model_render",
               # Suggest with AI's fill of MitCad Cloud's publish form (mitcad#2609).
               "cloud_publish_suggest",

@@ -7,7 +7,9 @@
 // compares them byte-wise and parses the edge and vertex forms:
 //
 //   face    <feature>:<role>[(<key>)][#k...]   e.g. F3:side(c1[c4,c2])
-//   edge    E{<face A>|<face B>}[#k]           A <= B; A == B for a seam
+//   edge    E{<face A>|<face B>}[#k]           A <= B; A == B for a seam,
+//                                              and for a free curve its own
+//                                              name twice (mitcad#3441)
 //   vertex  V{<face>|<face>|...}[#k]           sorted
 //
 // A face that an operation splits keeps its name on every piece with a "#k"
@@ -44,6 +46,17 @@ std::string make_open_edge_name(const std::string& face, const std::string& segm
 // wraps an original face without rewriting its source keys. This is not a
 // FeatureUid replacement map; copied definitions are remapped by the model.
 std::string rename_open_edge_name(const std::string& name, const std::string& rename);
+
+// A free curve's own name (mitcad#3441): an edge that bounds no face, such
+// as a Reference Geometry body's copy of an edge, has no faces to be named
+// by, so it carries a name of its own among its open edge names,
+// "C{<curve>}", <curve> a face-like name ("F9:curve(E{...})") that
+// instances wrap as they wrap faces ("F9:inst1(F9:curve(E{...}))"). The
+// edge's canonical name is then "E{<curve>|<curve>}" (a pair of the same
+// name, as a seam's), numbered "#k" when several free curves have one name.
+std::string make_curve_name(const std::string& curve);
+// The <curve> of a free curve's own name; empty for any other name.
+std::string curve_of_name(const std::string& name);
 
 // The parts of an edge (`kind` 'E') or vertex ('V') reference.
 struct CompositeName {

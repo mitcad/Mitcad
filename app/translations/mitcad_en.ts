@@ -371,13 +371,6 @@
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n face(s), %1 mm²</source>
-        <translation>
-            <numerusform>%n face, %1 mm²</numerusform>
-            <numerusform>%n faces, %1 mm²</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
         <source>The best fit settled in %n round(s).</source>
         <translation>
             <numerusform>The best fit settled in %n round.</numerusform>
@@ -392,17 +385,24 @@
         </translation>
     </message>
     <message numerus="yes">
+        <source>Area measured: %1 in %n cell(s)</source>
+        <translation>
+            <numerusform>Area measured: %1 in %n cell</numerusform>
+            <numerusform>Area measured: %1 in %n cells</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cell(s) inside the boundary have no points and are left out.</source>
+        <translation>
+            <numerusform>%n cell inside the boundary has no points and is left out.</numerusform>
+            <numerusform>%n cells inside the boundary have no points and are left out.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
         <source>OK adds %n axis(es), one through each face.</source>
         <translation>
             <numerusform>OK adds %n axis, one through each face.</numerusform>
             <numerusform>OK adds %n axes, one through each face.</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%1 mm² in %n region(s)</source>
-        <translation>
-            <numerusform>%1 mm² in %n region</numerusform>
-            <numerusform>%1 mm² in %n regions</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -452,6 +452,20 @@
         <translation>
             <numerusform>%n cut of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</numerusform>
             <numerusform>%n cuts of %1 at %2 centers · %3 wood between · kerfs %4 open at %5°</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n face(s), %1</source>
+        <translation>
+            <numerusform>%n face, %1</numerusform>
+            <numerusform>%n faces, %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 in %n region(s)</source>
+        <translation>
+            <numerusform>%1 in %n region</numerusform>
+            <numerusform>%1 in %n regions</numerusform>
         </translation>
     </message>
 </context>
@@ -1082,6 +1096,30 @@
     </message>
 </context>
 <context>
+    <name>mitcad::DrawingPackDialog</name>
+    <message numerus="yes">
+        <source>%n file name(s) are taken: choose what to do with them under If Taken.</source>
+        <translation>
+            <numerusform>%n file name is taken: choose what to do with it under If Taken.</numerusform>
+            <numerusform>%n file names are taken: choose what to do with them under If Taken.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %n file(s) into the folder.</source>
+        <translation>
+            <numerusform>Wrote %n file into the folder.</numerusform>
+            <numerusform>Wrote %n files into the folder.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) failed: Retry Failed writes them again.</source>
+        <translation>
+            <numerusform>%n file failed: Retry Failed writes it again.</numerusform>
+            <numerusform>%n files failed: Retry Failed writes them again.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::LibraryAutoUpdate</name>
     <message numerus="yes">
         <source>Libraries not updated: %n source(s) could not be fetched</source>
@@ -1427,6 +1465,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>Showing %n hidden body within 1 mm of this body.</numerusform>
             <numerusform>Showing %n hidden bodies within 1 mm of this body.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n file(s) of the drawing pack to %1.</source>
+        <translation>
+            <numerusform>Exported %n file of the drawing pack to %1.</numerusform>
+            <numerusform>Exported %n files of the drawing pack to %1.</numerusform>
         </translation>
     </message>
 </context>
@@ -1786,9 +1831,37 @@ What is not sent within %n seconds is sent the next time the project opens.</num
             <numerusform>%n waiting messages were not sent.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>A message may carry at most %n picture(s), the picture of the view included.</source>
+        <translation>
+            <numerusform>A message may carry at most %n picture, the picture of the view included.</numerusform>
+            <numerusform>A message may carry at most %n pictures, the picture of the view included.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>A message may carry at most %n picture(s).</source>
+        <translation>
+            <numerusform>A message may carry at most %n picture.</numerusform>
+            <numerusform>A message may carry at most %n pictures.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>mitcad::agent::ChatPanel</name>
+    <message numerus="yes">
+        <source>%1 takes no pictures: the %n attached picture(s) would not reach it.</source>
+        <translation>
+            <numerusform>%1 takes no pictures: the %n attached picture would not reach it.</numerusform>
+            <numerusform>%1 takes no pictures: the %n attached pictures would not reach it.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n picture(s) went with this message; the history does not keep them.</source>
+        <translation>
+            <numerusform>%n picture went with this message; the history does not keep it.</numerusform>
+            <numerusform>%n pictures went with this message; the history does not keep them.</numerusform>
+        </translation>
+    </message>
     <message numerus="yes">
         <source>%1 is working; %n message(s) waiting.</source>
         <translation>
@@ -1808,6 +1881,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n more message.</numerusform>
             <numerusform>%n more messages.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This design holds a conversation saved with it on %1, %n message(s) from %2 to %3.</source>
+        <translation>
+            <numerusform>This design holds a conversation saved with it on %1, %n message from %2 to %3.</numerusform>
+            <numerusform>This design holds a conversation saved with it on %1, %n messages from %2 to %3.</numerusform>
         </translation>
     </message>
 </context>

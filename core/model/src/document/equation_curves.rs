@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Equation curves of sketches (mitcad#2237, `mitcad_sketch::equation`)
-//! name the design's parameters in their formulas by text: a renamed
-//! parameter is renamed in them too, in the undo step of the rename, as
-//! the bindings' expressions follow it.
+//! and 3D Equation Curves (mitcad#3222, `features::equation_curve`) name
+//! the design's parameters in their formulas by text: a renamed parameter
+//! is renamed in them too, in the undo step of the rename, as the
+//! bindings' expressions follow it. A 3D Equation Curve's formulas use the
+//! parameters they name, so these are not deleted under them.
 
 use std::sync::Arc;
 
@@ -18,16 +20,36 @@ impl DocState {
                     .equations
                     .iter()
                     .any(|q| q.parameter_names().contains(old)),
+                FeatureDef::EquationCurve(def) => def.parameter_names().contains(old),
                 _ => false,
             };
             if !uses {
                 continue;
             }
-            if let FeatureDef::Sketch(def) = &mut Arc::make_mut(&mut self.features[i]).def {
-                for q in &mut def.equations {
-                    q.rename_parameter(old, new);
+            match &mut Arc::make_mut(&mut self.features[i]).def {
+                FeatureDef::Sketch(def) => {
+                    for q in &mut def.equations {
+                        q.rename_parameter(old, new);
+                    }
                 }
+                FeatureDef::EquationCurve(def) => {
+                    def.rename_parameter(old, new);
+                }
+                _ => {}
             }
         }
+    }
+
+    /// The 3D Equation Curves whose formulas or range name the parameter
+    /// `name` (mitcad#3222): what keeps it from being deleted.
+    pub(crate) fn equation_curve_users(&self, name: &str) -> Vec<String> {
+        self.features
+            .iter()
+            .filter(|f| match &f.def {
+                FeatureDef::EquationCurve(def) => def.parameter_names().contains(name),
+                _ => false,
+            })
+            .map(|f| f.name.clone())
+            .collect()
     }
 }

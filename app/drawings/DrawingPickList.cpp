@@ -5,8 +5,10 @@
 // edges, corners, circles and round faces within the click's reach that
 // the tool takes there, as the model gives them (`drawing_pick` with
 // `choices`), in the 3D view's pick list (view/PickList), so that an edge
-// or a corner lying on another body's can be picked. A row taken is the
-// click's pick, so it goes on as a click on it would.
+// or a corner lying on another body's can be picked; and the points a
+// plain click never takes because the view does not draw them (mitcad#3175:
+// a hole's centre without a centre mark, its rim points, its seam). A row
+// taken is the click's pick, so it goes on as a click on it would.
 #include "DrawingWorkspace.hpp"
 
 #include <exception>
@@ -89,8 +91,13 @@ bool DrawingWorkspace::openPickList(int view, const QPointF& at, const QPoint& p
       listed.append(choice);
     }
   }
-  if (listed.size() < 2) {
-    return false; // one reference or none: the release picks as a click
+  // One reference or none: the release picks as a click. One that a click
+  // does not take (mitcad#3175: a point the view does not draw, a hole's
+  // seam or rim point, where nothing drawn is within reach) is listed, as
+  // the list is the only way to it.
+  const bool clickTakesNothing = !answer.value(QStringLiteral("pick")).isObject();
+  if (listed.isEmpty() || (listed.size() < 2 && !clickTakesNothing)) {
+    return false;
   }
   // The press is the list's now; the hover's marks give way to the rows'.
   m_hoverTimer->stop();

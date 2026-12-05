@@ -4,6 +4,7 @@
 # check-all sources: core/model/src/features/sweep.rs
 # check-all sources: core/model/src/features/pipe.rs
 # check-all sources: core/model/src/features/rib.rs geometry/src/rib.cpp
+# check-all sources: core/model/src/features/coil.rs
 # Sweep, Pipe, Loft, Coil, Rib and Web (U4) through the real UI, with the
 # volumes the model reports (tools/cli/tests/f3_*.json):
 #   - Sweep: a 10 mm circle on YZ along a 75 mm line through it, 50 mm
@@ -19,7 +20,10 @@
 #     with a Direction start condition (the squares' sketches, hidden since
 #     the first loft uses them, shown with their light bulbs), edited to
 #     weight 2; and through a rail along one corner.
-#   - Coil: 3 turns of pitch 10 round a 40 mm diameter, placed by a click.
+#   - Coil: 3 turns of pitch 10 round a 40 mm diameter, placed by a click;
+#     edited (mitcad#3361): its flat-end inputs hidden for Spiral, a Flat
+#     Start and a Start Transition of 90 deg typed in the panel give 3.5
+#     turns' volume, saved in its `start` and shown again on an edit.
 #   - Rib and Web on the bracket of ui_rib (the Rib panel with Extend Ends,
 #     End Offset and Direction, mitcad#1746; the Web panel with Extend
 #     Ends, mitcad#1968); then a 2 mm square swept
@@ -347,6 +351,45 @@ ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added coil (New Body), diameter 40" "coil added"
 # ui_coil: pi 2^2 * 3 * 2 pi 20 (the section in the plane through the axis).
 ui_expect_volume "New body Body6 (F14.b0): volume \([0-9.]*\) mm3" 4737.410096881198 "coil" 1e-5
+
+echo "--- Coil's flat ends (mitcad#3361): a flat start typed in the panel"
+ui_mark
+ui_step "double-click Coil1"               ui_double_click_logged "Timeline Coil1"
+ui_expect_new "Editing F14 with Coil" "editing Coil1"
+expect_row Coil flat_start shown "Flat Start shown for a helical coil"
+# The drop-down moves from the entry chosen: Revolution and Pitch is the
+# second of four, Spiral the last.
+ui_mark
+ui_step "Spiral"                           ui_choose "Panel Coil input type" 2
+ui_expect_new "Coil: Type = Spiral" "Spiral chosen"
+expect_row Coil flat_start hidden "Flat Start hidden for a spiral"
+expect_row Coil flat_end hidden "Flat End hidden for a spiral"
+ui_mark
+ui_step "Revolution and Pitch again"       ui_choose "Panel Coil input type" -2
+ui_expect_new "Coil: Type = Revolution and Pitch" "Revolution and Pitch chosen again"
+expect_row Coil flat_start shown "Flat Start shown again"
+ui_step "flat start 90"                    ui_type_in "Panel Coil input flat_start" "90"
+ui_expect_new "Coil Flat Start: 90 = 90 deg" "the flat start typed"
+ui_step "start transition 90"              ui_type_in "Panel Coil input start_transition" "90"
+ui_expect_new "Coil Start Transition: 90 = 90 deg" "the start transition typed"
+ui_expect_new "Preview Coil: ok" "previewed with the flat start"
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Edited F14" "Coil1 edited"
+# 3 turns and 90 + 90 deg of start: 3.5 turns, pi 2^2 * 3.5 * 2 pi 20.
+ui_expect_volume "Body Body6 (F14.b0): volume [0-9.]* -> \([0-9.]*\) mm3" 5526.978464610041 \
+  "3.5 turns with the flat start" 1e-5
+ui_mark
+ui_key ctrl+s
+ui_expect_new "Saved $WORK/sweeps.mitcad" "saved"
+expect_file "$WORK/sweeps.mitcad" \
+  '[[next(p["expression"].split()[0] for p in doc["parameters"] if p["name"] == f["start"][k]) for k in ("flat_angle", "transition_angle")] + [("end" in f)] for f in doc["features"] if f["type"] == "coil"]' \
+  "[['90', '90', False]]" "the start saved, no end"
+ui_mark
+ui_step "double-click Coil1"               ui_double_click_logged "Timeline Coil1"
+ui_expect_new "Editing F14 with Coil" "editing Coil1 again"
+ui_expect_new "Coil Flat Start: 90 deg" "its flat start back"
+ui_expect_new "Coil Start Transition: 90 deg" "its start transition back"
+ui_step "cancel (Escape)"                  ui_key Escape
 [ -n "$SHOT" ] && ui_capture "$SHOT"
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 ui_stop_app

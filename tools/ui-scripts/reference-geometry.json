@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Reference Geometry and Reference Edges UI test (mitcad#3444, tools/ui-reference-geometry-test.sh): two blocks 10 x 10 x 5 in two components that touch, A (O1) at (100, 0, 10) with Box1 (F1) and C (O2) at (110, 0, 10) with Box2 (F2), C's length the parameter lc. Their tops meet along x = 110 at z = 15, and their edges E{side0|top} lie end to end on the line y = 0, z = 15. The root is active."},
+  {"cmd": "add_parameter", "name": "lc", "value": 10},
+  {"cmd": "create_component", "name": "A", "transform": {"translation": [100, 0, 10]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"cmd": "create_component", "name": "C", "transform": {"translation": [110, 0, 10]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": "lc", "width": 10, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "C0"},
+  {"expect": {"bodies": 2, "total_volume": 1000}}
+]

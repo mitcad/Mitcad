@@ -140,6 +140,9 @@ pub struct Entry {
     pub fixture: bool,
     pub lost: bool,
     pub rerun: bool,
+    /// A rerun after its node was left out (`cluster::Movable::node_lost`,
+    /// mitcad#3517): an idle node first, else the machine of the runs.
+    pub node_lost: bool,
     /// Only the machine of the runs: a UI rerun (after failing among the
     /// others; mitcad#2886). A UI entry with a room below the cap may go
     /// to a node since mitcad#2953 (`Entry::node_candidate`).
@@ -227,6 +230,7 @@ impl Entry {
             lost: self.lost,
             rerun: self.rerun,
             memory: self.memory,
+            node_lost: self.node_lost,
         }
     }
 
@@ -2447,6 +2451,60 @@ mod tests {
         older.ready.clear();
         let placed = decide(&[older, newer], &[]);
         assert_eq!(names(&placed, 1).len(), 1);
+    }
+
+    #[test]
+    fn a_rerun_from_a_left_out_node_starts_here_while_other_checks_keep_the_nodes_busy() {
+        // mitcad#3517: the older check's last test came back from a node
+        // that was left out (node-b, no longer among its hosts); the newer
+        // check keeps node-a busy with entries of its own. The rerun waited
+        // for an idle node, which never came, and the older check's run
+        // slept with nothing running.
+        let nodes = vec![node("node-a", 14, 20)];
+        let mut older = ask(
+            "bundle-1",
+            100,
+            "ctest",
+            vec![Entry {
+                rerun: true,
+                node_lost: true,
+                ..entry("core.doctests", 2, 120.0)
+            }],
+        );
+        older.hosts = vec!["node-a".to_owned()];
+        let mut newer = ask(
+            "bundle-2",
+            200,
+            "ctest",
+            (0..20)
+                .map(|i| entry(&format!("new.{i}"), 1, 60.0))
+                .collect(),
+        );
+        newer.running.push(Entry {
+            host: Some("node-a".to_owned()),
+            ..entry("new.running", 1, 600.0)
+        });
+        let placed = decide(&[older.clone(), newer.clone()], &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("core.doctests".to_owned(), LOCAL.to_owned())],
+            "{placed:?}"
+        );
+        // Another rerun (after its memory limit) keeps waiting for an idle
+        // node, as before.
+        older.ready[0].node_lost = false;
+        let placed = decide(&[older.clone(), newer.clone()], &nodes);
+        assert!(names(&placed, 0).is_empty(), "{placed:?}");
+        // With node-a idle the rerun goes there first, alone.
+        older.ready[0].node_lost = true;
+        newer.running.clear();
+        newer.ready.clear();
+        let placed = decide(&[older, newer], &nodes);
+        assert_eq!(
+            names(&placed, 0),
+            vec![("core.doctests".to_owned(), "node-a".to_owned())],
+            "{placed:?}"
+        );
     }
 
     #[test]

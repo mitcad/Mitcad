@@ -84,7 +84,7 @@ for chrome in docked floating; do
   ui_expect_log 'Gravity marker: none' "the marker went with the panel ($chrome)"
   ui_expect_log 'Undo: Edit Flex1' "one undo step takes them back ($chrome)"
   ui_expect_log 'Hang length 200.000 mm' "the length changed in the panel ($chrome)"
-  ui_expect_log 'Hang ends pinned free' "End pinned cleared let its end go ($chrome)"
+  ui_expect_log 'Hang ends pinned free' "End Pinned cleared let its end go ($chrome)"
   ui_expect_log 'Hang cancelled: F4 put back' "Esc put it back ($chrome)"
   ui_expect_log 'Let It Hang: 1 direction change(s) taken back' "Esc took the direction back ($chrome)"
   ui_expect_log 'Gravity cleared' "Clear Gravity in the panel cleared the direction ($chrome)"

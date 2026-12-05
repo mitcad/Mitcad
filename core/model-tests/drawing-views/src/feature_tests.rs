@@ -1147,7 +1147,7 @@ fn a_drawn_lines_width_and_pattern_combine_and_old_pens_read_as_before() {
         .iter()
         .filter_map(|item| match item {
             SketchItem::Line { pen, .. } | SketchItem::Arc { pen, .. } => Some(*pen),
-            SketchItem::Text { .. } => None,
+            SketchItem::Text { .. } | SketchItem::Hatch { .. } => None,
         })
         .collect();
     assert_eq!(

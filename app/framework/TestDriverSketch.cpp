@@ -126,6 +126,7 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"sketch-move", 2, 2, TestDriver::kInputOfMain},
     {"drawing-sheet-click", 2, 4, TestDriver::kInputOfMain}, // mitcad#1841
     {"drawing-sheet-pointer", 3, 4, TestDriver::kInputOfMain},
+    {"drawing-sheet-hold", 2, 2, TestDriver::kInputOfMain}, // mitcad#3175
     {"expect-sketch-field-dimension", 3, 3, TestDriver::kIdle},
     {"expect-sketch-dimension-clear", 1, 1, TestDriver::kIdle},
     {"expect-sketch-dimensions-apart", 1, 1, TestDriver::kIdle},
@@ -139,12 +140,33 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-sketch-highlights-on-curves", 1, 1, TestDriver::kIdle},
     {"expect-sketch-point-markers", 2, 2, TestDriver::kIdle},
     {"expect-sketch-dimension-reach", 2, 2, TestDriver::kIdle}, // mitcad#2809
+    // A drag and the wheel at drawing sheet points (mitcad#3390).
+    {"drawing-sheet-drag", 4, 6, TestDriver::kInputOfMain},
+    {"drawing-sheet-wheel", 3, 4, TestDriver::kInputOfMain},
 };
 
 } // namespace
 
 const TestDriver::StepArea TestDriver::kSketchSteps{
     kStepSpecs, std::size(kStepSpecs), &TestDriver::runSketchStep};
+
+// The sketch's places are logged once the view rests (SketchController::
+// logView): after a wheel's zoom glide (mitcad#3367) and the navigation's
+// quiet time, which outlast a step or two. A click worked out from the
+// places logged before the zoom lands where the sketch was (mitcad#3510).
+// At most as long as a logged place waits for the sync (kSettleLimitMs): a
+// view that keeps turning (Turntable) reads what is logged then.
+bool TestDriver::sketchPlacesSettled(const QElapsedTimer& since) const {
+  if (since.elapsed() >= kSettleLimitMs) {
+    return true;
+  }
+  auto* window = qobject_cast<MainWindow*>(m_main.data());
+  if (window == nullptr) {
+    return true;
+  }
+  const auto* controller = window->findChild<sketch::SketchController*>();
+  return controller == nullptr || !controller->viewPlacesPending();
+}
 
 void TestDriver::runSketchStep(const QString& name, const QStringList& a, int line) {
   QWidget* mainWindow = m_main.data();
@@ -317,10 +339,12 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
     }
     const QString id = a.at(0);
     const auto at = std::make_shared<QPoint>();
+    const auto settle = std::make_shared<QElapsedTimer>();
+    settle->start();
     whenReady(
-        [this, id, at] {
+        [this, id, at, settle] {
           auto* window = qobject_cast<MainWindow*>(m_main.data());
-          if (!window || window->modelBusy()) return false;
+          if (!window || window->modelBusy() || !sketchPlacesSettled(*settle)) return false;
           auto* controller = window->findChild<sketch::SketchController*>();
           if (!controller || !controller->isActive()) return false;
           const sketch::CurveData* curve = controller->model().curve(id);
@@ -345,10 +369,12 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
       return;
     }
     const auto at = std::make_shared<QPoint>();
+    const auto settle = std::make_shared<QElapsedTimer>();
+    settle->start();
     whenReady(
-        [this, re, at] {
+        [this, re, at, settle] {
           auto* window = qobject_cast<MainWindow*>(m_main.data());
-          if (!window || window->modelBusy()) return false;
+          if (!window || window->modelBusy() || !sketchPlacesSettled(*settle)) return false;
           auto* controller = window->findChild<sketch::SketchController*>();
           if (!controller || !controller->isActive()) return false;
           for (const sketch::TextData& text : controller->model().texts) {
@@ -516,6 +542,28 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
       auto* view = qobject_cast<OcctViewer*>(viewer());
       return view && view->profileCount() == static_cast<std::size_t>(count);
     }, 6, QStringLiteral("expected %1 displayed profiles").arg(count));
+  } else if (name == QLatin1String("drawing-sheet-hold")) {
+    // A left press held still at a drawing sheet's point (mm) until the
+    // sheet's pick list opens, then let go there (mitcad#3175), as
+    // hold-logged holds one at a logged place.
+    double x = 0;
+    double y = 0;
+    if (!toNumber(a.at(0), x) || !toNumber(a.at(1), y)) {
+      fail(line, QStringLiteral("drawing-sheet-hold <x> <y>")); return;
+    }
+    const auto at = std::make_shared<QPoint>();
+    whenReady([this, x, y, at] { return drawingSheetPoint(x, y, *at); }, 6,
+              QStringLiteral("the app logged no drawing sheet view"),
+              [this, at] {
+      sendMouse(QEvent::MouseMove, *at, Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+      const int since = lineCount();
+      const auto held = std::make_shared<QElapsedTimer>();
+      queue([this, at, held] {
+        held->start();
+        sendMouse(QEvent::MouseButtonPress, *at, Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+      });
+      queueHoldRelease(*at, since, 3000, held);
+    }, mainWindow);
   } else if (name == QLatin1String("sketch-pointer") || name == QLatin1String("drawing-sheet-pointer")) {
     const bool sheet = name == QLatin1String("drawing-sheet-pointer");
     const QString phase = a.at(0);
@@ -571,12 +619,15 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
     const double y1 = c[1];
     const double x2 = c[2];
     const double y2 = c[3];
+    // The sketch's places as the view rests (mitcad#3510).
+    const auto settle = std::make_shared<QElapsedTimer>();
+    settle->start();
     whenReady(
-        [this, sheet, drag, x1, y1, x2, y2, from, to] {
+        [this, sheet, drag, x1, y1, x2, y2, from, to, settle] {
           if (sheet) {
             return drawingSheetPoint(x1, y1, *from);
           }
-          return sketchPoint(x1, y1, *from) && (!drag || sketchPoint(x2, y2, *to));
+          return sketchPlacesSettled(*settle) && sketchPoint(x1, y1, *from) && (!drag || sketchPoint(x2, y2, *to));
         },
         6, sheet ? QStringLiteral("the app logged no drawing sheet view") : QStringLiteral("the app logged no sketch view"),
         [this, drag, move, clicks, from, to, button, modifiers] {
@@ -589,6 +640,56 @@ void TestDriver::runSketchStep(const QString& name, const QStringList& a, int li
           }
         },
         mainWindow);
+  } else if (name == QLatin1String("drawing-sheet-drag")) {
+    // A drag between two drawing sheet points (mm), with the moves between
+    // that `drag` gives (MITCAD_TEST_DRAG_STEPS), by any button: the
+    // middle button's pans the sheet (mitcad#3390).
+    double c[4] = {0, 0, 0, 0};
+    for (int i = 0; i < 4; ++i) {
+      if (!toNumber(a.at(i), c[i])) {
+        fail(line, QStringLiteral("'%1' is not a sheet coordinate").arg(a.at(i)));
+        return;
+      }
+    }
+    Qt::MouseButton button = Qt::LeftButton;
+    Qt::KeyboardModifiers modifiers;
+    QString error;
+    if (!parseMouseOptions(a, 4, button, modifiers, error)) {
+      fail(line, error);
+      return;
+    }
+    const auto from = std::make_shared<QPoint>();
+    const auto to = std::make_shared<QPoint>();
+    const double x1 = c[0];
+    const double y1 = c[1];
+    const double x2 = c[2];
+    const double y2 = c[3];
+    whenReady([this, x1, y1, x2, y2, from, to] {
+      return drawingSheetPoint(x1, y1, *from) && drawingSheetPoint(x2, y2, *to);
+    }, 6, QStringLiteral("the app logged no drawing sheet view"), [this, from, to, button, modifiers] {
+      queueDrag(*from, *to, button, modifiers);
+    }, mainWindow);
+  } else if (name == QLatin1String("drawing-sheet-wheel")) {
+    // <count> wheel events of <notches> at a drawing sheet point (mm), one
+    // per tick (mitcad#3390), as wheel-burst gives them over the 3D view.
+    double x = 0;
+    double y = 0;
+    double notches = 0;
+    double count = 1;
+    if (!toNumber(a.at(0), x) || !toNumber(a.at(1), y) || !toNumber(a.at(2), notches) ||
+        (a.size() > 3 && (!toNumber(a.at(3), count) || count < 1))) {
+      fail(line, QStringLiteral("drawing-sheet-wheel <x> <y> <notches> [count]"));
+      return;
+    }
+    const auto at = std::make_shared<QPoint>();
+    whenReady([this, x, y, at] { return drawingSheetPoint(x, y, *at); }, 6,
+              QStringLiteral("the app logged no drawing sheet view"), [this, at, notches, count] {
+      const QPoint point = *at;
+      queue([this, point] { sendMouse(QEvent::MouseMove, point, Qt::NoButton, Qt::NoButton, Qt::NoModifier); });
+      for (int i = 0; i < qRound(count); ++i) {
+        queue([this, point, notches] { sendWheel(point, qRound(notches), Qt::NoModifier); });
+      }
+    }, mainWindow);
 
     // --- Commands, menus and buttons
   }

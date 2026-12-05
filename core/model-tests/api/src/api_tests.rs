@@ -263,7 +263,10 @@ fn commands_build_a_part_and_queries_describe_it() {
     assert_eq!(
         query(&doc, json!({"query": "document"})),
         json!({"features": 2, "marker": 2, "bodies": 1, "undo": "Add Extrude1", "redo": null,
-               "units": {"length": "mm", "angle": "deg"}, "warnings": [], "undo_depth": 3,
+               "units": {"length": "mm", "angle": "deg", "length_display": "decimal",
+                         "sketch_length_decimals": 4,
+                         "sketch_length_decimals_by_unit": {"um": 4, "mm": 4, "cm": 4, "m": 4, "km": 4, "in": 4, "ft": 4, "yd": 4, "mi": 4, "mil": 4}},
+               "warnings": [], "undo_depth": 3,
                "display": {"origin": false, "isolated": []}, "revision": 3, "modified": true})
     );
 
@@ -404,7 +407,9 @@ fn parameters_take_expressions_and_units() {
     command(&mut doc, json!({"cmd": "set_units", "length": "in"}));
     assert_eq!(
         query(&doc, json!({"query": "document"}))["units"],
-        json!({"length": "in", "angle": "deg"})
+        json!({"length": "in", "angle": "deg", "length_display": "decimal",
+               "sketch_length_decimals": 4,
+               "sketch_length_decimals_by_unit": {"um": 4, "mm": 4, "cm": 4, "m": 4, "km": 4, "in": 4, "ft": 4, "yd": 4, "mi": 4, "mil": 4}})
     );
     command(
         &mut doc,

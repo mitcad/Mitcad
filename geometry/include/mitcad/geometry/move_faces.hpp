@@ -34,6 +34,13 @@ namespace mitcad::geometry {
 // joins a coplanar face holds both faces' names), the other faces keep
 // theirs, and a new face that continues none (an overhang's underside) is
 // "<feature>:step(<face>)".
+//
+// Where neither the rebuild nor a feature moved whole or stretched works,
+// the regions the faces enclose with the faces around them move with them
+// (mitcad#3469), so that the topology may change: a hole's wall and
+// chamfer moved away from a flat that cut into the hole leave the wall a
+// whole round and the flat a small face below it
+// (detail::move_through_region, replace.hpp).
 ShapePtr move_faces_rigidly(const std::string& feature, const Shape& body,
                             const std::vector<std::string>& faces, const gp_Trsf& motion);
 

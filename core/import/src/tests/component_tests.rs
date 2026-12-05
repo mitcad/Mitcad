@@ -8,6 +8,9 @@ use mitcad_model_api::DocumentApi;
 #[derive(Default)]
 struct ComponentHistory {
     items: HashMap<i64, Vec<u64>>,
+    /// The components whose bodies a history blob of their own holds
+    /// (None: every component's).
+    with_history: Option<std::collections::HashSet<u64>>,
 }
 
 impl StoredGeometry<MockShape> for ComponentHistory {
@@ -25,6 +28,10 @@ impl StoredGeometry<MockShape> for ComponentHistory {
 
     fn item_components(&mut self, index: i64) -> Option<Vec<u64>> {
         self.items.get(&index).cloned()
+    }
+
+    fn history_components(&mut self) -> Option<std::collections::HashSet<u64>> {
+        self.with_history.clone()
     }
 }
 
@@ -1047,4 +1054,46 @@ fn a_linked_plane_goes_into_the_items_component() {
     let mut unlinked = plane.clone();
     unlinked.as_object_mut().unwrap().remove("links");
     assert_eq!(def_component(&doc, &unlinked, b), a);
+}
+
+/// A sketch of the root that the history does not keep as the root's
+/// (the root holds no bodies of its own, so the decoder's owner is
+/// dropped) follows Plate's extrusion into Plate, its frame moved from the
+/// root's coordinates into Plate's by Plate's placement (mitcad#3358: the
+/// texts drawn in a design's context on faces of two moved components came
+/// in 0.7 mm off those faces, and their cuts missed the bodies). One
+/// sketch, no copy: its linked curves can follow their edges.
+#[test]
+fn a_root_sketch_put_into_a_placed_component_moves_into_its_coordinates() {
+    let run = |sketch_owner: u64| {
+        let mut geometry = ComponentHistory {
+            items: HashMap::from([(1, vec![10])]),
+            with_history: Some(std::collections::HashSet::from([10])),
+        };
+        let mut doc = Document::new(MockKernel::default());
+        let report = import_design(
+            &mut doc,
+            &owned_dump(sketch_owner, 10),
+            &mut geometry,
+            &Options::default(),
+        );
+        assert_eq!(
+            report.items[1].outcome,
+            Outcome::Parametric,
+            "{}",
+            report.text()
+        );
+        let sketches = doc
+            .features()
+            .filter(|f| matches!(f.def, FeatureDef::Sketch(_)))
+            .count();
+        assert_eq!(sketches, 1, "{}", report.text());
+        let plate = doc.assembly().components[0].uid;
+        let (x, component) = extruded_sketch(&doc, &report);
+        (x, component == plate)
+    };
+    // The root's sketch: 5 cm back along X, Plate's placement.
+    assert_eq!(run(3), (-50.0, true));
+    // Plate's own sketch stays where the file has it.
+    assert_eq!(run(10), (0.0, true));
 }

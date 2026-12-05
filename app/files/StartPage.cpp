@@ -1331,7 +1331,8 @@ StartPage::StartPage(OcctViewer* viewer, Host host) : QWidget(viewer), m_viewer(
   };
   resourceTile(QStringLiteral("library"), tr("Component Libraries"), tr("Standard components to place"),
               QStringLiteral("insert.library_component"));
-  resourceTile(QStringLiteral("web"), tr("User Guide"), tr("Tools and workflows"), QStringLiteral("help.user_guide"));
+  resourceTile(QStringLiteral("user-guide"), tr("User Guide"), tr("Tools and workflows"),
+               QStringLiteral("help.user_guide"));
   // The tutorials to start, shown in the centre (mitcad#2346).
   if (m_host.tutorials) {
     resourceTile(QStringLiteral("tutorial"), tr("Tutorials"), tr("Learn step by step in a design"),
@@ -1439,6 +1440,26 @@ void StartPage::showPage() {
     }
   }
   qInfo().noquote() << QStringLiteral("Start page shown");
+  // Where it is in the window, over which view, at which scale
+  // (mitcad#2975): a page that does not show at a fractional display scale
+  // is told from one that is not where the view is.
+  if (const QWidget* top = window()) {
+    const QPoint at = mapTo(top, QPoint(0, 0));
+    const QPoint viewAt = m_viewer->mapTo(top, QPoint(0, 0));
+    qInfo().noquote() << QStringLiteral("Start page geometry: %1,%2 %3x%4 over the view at %5,%6 %7x%8, "
+                                        "window %9x%10, scale %11")
+                             .arg(at.x())
+                             .arg(at.y())
+                             .arg(width())
+                             .arg(height())
+                             .arg(viewAt.x())
+                             .arg(viewAt.y())
+                             .arg(m_viewer->width())
+                             .arg(m_viewer->height())
+                             .arg(top->width())
+                             .arg(top->height())
+                             .arg(devicePixelRatioF());
+  }
   setFocus(Qt::OtherFocusReason);
   logPlaces();
 }

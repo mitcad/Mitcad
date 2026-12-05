@@ -6,7 +6,8 @@
 // left column's native-column-split and expect-native-card-height
 // (mitcad#1020); expect-widget-whole for a Qt widget shown whole
 // (mitcad#1590); expect-window-place and expect-window-on-screen for the
-// design window's kept place (mitcad#1710); expect-texts-whole for every
+// design window's kept place (mitcad#1710) and expect-window-covers-screen
+// for a restored full screen (mitcad#3392); expect-texts-whole for every
 // text of a dialog or a panel shown whole (mitcad#2851);
 // expect-mnemonics-unique for a dialog's shortcut letters each on one
 // label or button (mitcad#3068).
@@ -44,6 +45,7 @@
 #include <QtLogging>
 
 #include "../platform/NativeTestInput.hpp"
+#include "../platform/WindowsFrame.hpp"
 #include "PickerComboBox.hpp"
 
 namespace mitcad {
@@ -457,6 +459,57 @@ bool TestDriver::runWindowFitStep(const QString& name, const QStringList& a, int
     }, 6, QStringLiteral("the main window is not wholly within the primary screen's available area"));
     return true;
   }
+  if (name == QLatin1String("expect-window-covers-screen")) {
+    // A restored full screen (mitcad#3392): the window and its own area are
+    // its screen's whole area, within a pixel (a scaled screen's logical
+    // size is rounded).
+    if (mac::test::active()) {
+      fail(line, QStringLiteral("expect-window-covers-screen requires a Qt main window"));
+      return true;
+    }
+    whenReady([this] {
+      const QWidget* top = topWindow();
+      const QScreen* screen = top != nullptr ? top->screen() : nullptr;
+      if (top == nullptr || !top->isVisible() || screen == nullptr) {
+        m_waitDetail = QStringLiteral("no shown main window");
+        return false;
+      }
+      const auto text = [](const QRect& rect) {
+        return QStringLiteral("%1,%2 %3x%4").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height());
+      };
+      const auto sameWithinPixel = [](const QRect& a, const QRect& b) {
+        return std::abs(a.left() - b.left()) <= 1 && std::abs(a.top() - b.top()) <= 1 &&
+               std::abs(a.right() - b.right()) <= 1 && std::abs(a.bottom() - b.bottom()) <= 1;
+      };
+      const QRect whole = screen->geometry();
+      const QRect frame = top->frameGeometry();
+      const QRect own = top->geometry();
+      m_waitDetail = QStringLiteral("%1, frame %2, its own area %3 on the screen %4")
+                         .arg(top->isFullScreen() ? QStringLiteral("full screen") : QStringLiteral("not full screen"),
+                              text(frame), text(own), text(whole));
+      bool covers = top->isFullScreen() && sameWithinPixel(own, whole);
+      // On Windows the frame as the system has it: Qt's frameGeometry() of a
+      // full-screen window there keeps the framed style's margins less its
+      // invisible resize borders (win::nativeWindowRects), so it is checked
+      // by the window's own and client rectangles against its monitor's, in
+      // the system's pixels (no scale rounding). Elsewhere Qt's frame.
+      QRect nativeFrame;
+      QRect nativeClient;
+      QRect nativeMonitor;
+      if (win::nativeWindowRects(top, nativeFrame, nativeClient, nativeMonitor)) {
+        m_waitDetail += QStringLiteral("; the system's window %1, its client area %2 on the monitor %3")
+                            .arg(text(nativeFrame), text(nativeClient), text(nativeMonitor));
+        covers = covers && sameWithinPixel(nativeFrame, nativeMonitor) && sameWithinPixel(nativeClient, nativeMonitor);
+      } else {
+        covers = covers && sameWithinPixel(frame, whole);
+      }
+      if (covers) {
+        qInfo().noquote() << QStringLiteral("TestDriver: window covers its screen: %1").arg(m_waitDetail);
+      }
+      return covers;
+    }, 6, QStringLiteral("the main window does not cover its screen exactly in full screen"));
+    return true;
+  }
   if (name == QLatin1String("fit-main-frame") || name == QLatin1String("expect-main-frame")) {
     int width = 0;
     int height = 0;
@@ -722,6 +775,8 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-texts-whole", 0, 1, TestDriver::kIdle},
     // Each shortcut letter of a dialog on one label or button (mitcad#3068, TestDriverWindowFit.cpp).
     {"expect-mnemonics-unique", 0, 0, TestDriver::kIdle},
+    // A restored full screen covering its screen (mitcad#3392, TestDriverWindowFit.cpp).
+    {"expect-window-covers-screen", 0, 0, TestDriver::kIdle},
 };
 
 } // namespace

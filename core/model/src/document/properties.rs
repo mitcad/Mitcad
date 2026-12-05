@@ -162,7 +162,7 @@ impl<K: Kernel> Document<K> {
     }
 
     /// Why an owner cannot take properties, if it cannot.
-    fn check_property_owner(&self, owner: PropertyOwner) -> Result<(), ModelError> {
+    pub(crate) fn check_property_owner(&self, owner: PropertyOwner) -> Result<(), ModelError> {
         let there = self.state.property_owner_kept(owner)
             && match owner {
                 PropertyOwner::Body(b) => {
@@ -193,7 +193,7 @@ impl<K: Kernel> Document<K> {
     /// A value given for a type: in `unit` when one is given (a quantity's
     /// number or text without its own unit), else as [`parse_value`] reads
     /// it.
-    fn property_value_of(
+    pub(crate) fn property_value_of(
         &self,
         ty: &str,
         input: &Value,
@@ -1195,6 +1195,20 @@ impl<K: Kernel> Document<K> {
         self.component_property_of(component, Some(row), key)
     }
 
+    /// [`Document::component_property_text`] as a drawing's parts list
+    /// shows it (mitcad#3370): a mass, area or volume number (its Mass
+    /// column) with the design's decimals of physical quantities when it
+    /// has them, as a title block shows it; a stored text (a weighed note)
+    /// and other values as they are.
+    pub fn component_property_text_for_list(
+        &self,
+        component: ComponentUid,
+        row: &PartsListRow,
+        key: &str,
+    ) -> Option<String> {
+        self.component_property_with(component, Some(row), key, self.physical_decimals())
+    }
+
     /// A mass in kilograms as the design's properties write it (its mass
     /// unit), for a drawing's title block (mitcad#707 phase 4): with the
     /// design's decimals of physical quantities when it has them
@@ -1218,10 +1232,7 @@ impl<K: Kernel> Document<K> {
         component: ComponentUid,
         key: &str,
     ) -> Option<String> {
-        let (set, name) = set_and_key(key);
-        let computed = set.is_none_or(|s| same_name(s, COMPUTED_SET))
-            && COMPUTED_KEYS.iter().any(|k| same_name(k, name));
-        self.component_level_text_with(component, None, key, computed, self.physical_decimals())
+        self.component_property_with(component, None, key, self.physical_decimals())
     }
 
     /// [`Document::component_stored_property`] as a drawing's title block
@@ -1245,10 +1256,22 @@ impl<K: Kernel> Document<K> {
         row: Option<&PartsListRow>,
         key: &str,
     ) -> Option<String> {
+        self.component_property_with(component, row, key, None)
+    }
+
+    /// [`Document::component_property_of`] with a mass, area or volume
+    /// number given `decimals` (none: its text as the queries give it).
+    fn component_property_with(
+        &self,
+        component: ComponentUid,
+        row: Option<&PartsListRow>,
+        key: &str,
+        decimals: Option<u8>,
+    ) -> Option<String> {
         let (set, name) = set_and_key(key);
         let computed = set.is_none_or(|s| same_name(s, COMPUTED_SET))
             && COMPUTED_KEYS.iter().any(|k| same_name(k, name));
-        self.component_level_text(component, row, key, computed)
+        self.component_level_text_with(component, row, key, computed, decimals)
     }
 
     /// The text of a component's own property, `Key` or `Set/Key`: stored

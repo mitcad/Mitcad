@@ -41,6 +41,8 @@
 #include "mesh_compare.hpp"
 // glTF files written as File > Export writes them (mitcad#2210).
 #include "gltf.hpp"
+// Export Drawing Pack without a window (mitcad#3493).
+#include "pack.hpp"
 // A mixed installation at start-up (mitcad#1454).
 #include "framework/UserText.hpp"
 #include "update/InstallationCheck.hpp"
@@ -137,6 +139,7 @@ const char* const kUsage = R"(usage:
                         [--geometric-tolerance <mm>] [--retry-bodies keep|replace]
                         [--accept-deviations all|none|<index>,...]
                         [--own-start-time-scale <factor>] [--count-items]
+                        [--set <name>=<expression>]...
       Imports an .f3d or .f3z design with its timeline: parameters,
       sketches and features replayed as MitCad features, checked against
       the file's ASM history; an item that cannot be replayed becomes a
@@ -188,6 +191,11 @@ const char* const kUsage = R"(usage:
       of each document it refers to that it imports, once each, with each
       design's count ({"items", "designs": [{"file", "design", "items"}]}),
       the total the application's progress dialog counts against.
+      --set changes a parameter of the imported design (repeated: in the
+      order given) and recomputes it before it is saved and reported, as
+      an edit after the import does (mitcad#3358); the import report is
+      the import's, the document report shows each feature that fails
+      after the change.
   mitcad-cli import-f3d <file.f3d> --bodies-only [--history] [--owners] [--save <out.mitcad>] [--json]
       Imports the bodies of an .f3d or .f3z file without their
       history: one base feature per body, built from the file's B-rep data.
@@ -593,7 +601,7 @@ int fail(const std::string& message) {
 int usage(const std::string& problem) {
   std::cerr << "mitcad-cli: " << problem << "\n"
             << kUsage << mitcad::cli::kLibraryUsage << mitcad::cli::kProjectsUsage << mitcad::cli::kLiveUsage
-            << mitcad::cli::kMeshCompareUsage << mitcad::cli::kCloudUsage << kExitStatus;
+            << mitcad::cli::kMeshCompareUsage << mitcad::cli::kCloudUsage << mitcad::cli::kPackUsage << kExitStatus;
   return 2;
 }
 
@@ -1714,6 +1722,10 @@ int run(int argc, char* argv[]) {
     // MitCad Cloud projects (mitcad#1957).
     if (mode == "cloud") {
       return mitcad::cli::cloud(args);
+    }
+    // Export Drawing Pack without a window (mitcad#3493).
+    if (mode == "pack") {
+      return mitcad::cli::pack(args);
     }
   } catch (const rust::Error& error) {
     return fail(error.what());

@@ -177,6 +177,15 @@ enum class CoilPosition { Inside, OnCenter, Outside };
 // its radial extent on the diameter (centred on it, or touching it from
 // inside or outside). `size` is the circle's diameter, the square's side
 // or the triangle's height. Faces side<i>, start and end.
+//
+// Flat ends (mitcad#3361; radians, none by default, not for a spiral), as
+// HelixSweepSpec's: over a `*_transition` the pitch changes linearly
+// between zero at the outer end and the full pitch, and over a `*_flat`
+// the section turns without rising, at the start on the frame's plane;
+// they come in addition to the `revolutions` at the full pitch. A cone's
+// growth follows the rise, so the flat parts keep their radius. A flat
+// part of a full turn or more fails; end turns that pass through the turn
+// beside them are swept in pieces and fused.
 struct CoilSpec {
   std::string feature;
   Frame frame;
@@ -189,6 +198,10 @@ struct CoilSpec {
   CoilSection section = CoilSection::Circular;
   CoilPosition position = CoilPosition::OnCenter;
   double size = 0.0;
+  double start_flat = 0.0;
+  double start_transition = 0.0;
+  double end_transition = 0.0;
+  double end_flat = 0.0;
 };
 
 ShapePtr coil(const CoilSpec& spec);

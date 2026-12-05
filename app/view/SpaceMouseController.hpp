@@ -220,6 +220,34 @@ public:
   // and moves the one shown at once.
   void targetChanged();
 
+  // Another program's six axes in place of the device's (live MCP's
+  // ui_navigate, mitcad#3226): each -1 to 1 on the device's full scale and
+  // in the view's frame, as motion() takes them, through the same mapping
+  // (the speed, the Navigation mode, Lock horizon, the axes switched off
+  // and reversed, the cross-talk filter or Dominant axis only, Lock
+  // rotation and a sketch's locked rotation) to the same rates, and so to
+  // the same motion of the view. Unlike the device's input it moves the
+  // view while Preferences has the 3D mouse off (that switch is the
+  // device's), compares its axes on the full scale (the device's learned
+  // reach is left as it is), and leaves the wheel alone (the wheel guard is
+  // for a driver that emulates the wheel from the cap). The motion goes on
+  // only while the input comes: it stops when all axes are zero, when no
+  // input came for kNavigateTimeoutMs, when the device moves (the device
+  // takes over; its cap at rest does not stop it) and when the design stops
+  // being the active one; it ends as a 3D mouse's motion ends. Logs (debug)
+  // "Navigation input ended: <why>" (`all axes zero`, `no input for 100
+  // ms`, `the camera was set`, ...).
+  static constexpr int kNavigateTimeoutMs = 100;
+  void navigate(const SpaceMouseAxes& axes);
+  // Ends a motion navigate() runs, `why` in the log; nothing without one.
+  void stopNavigating(const QString& why);
+  // Whether navigate()'s input moves the view now (its motion runs until it
+  // stops), and whether the rates last given move the view at all (the
+  // settings may hold every axis given: a locked rotation, an axis switched
+  // off, a deflection in the dead zone).
+  bool navigating() const { return m_navigated; }
+  bool moving() const { return m_moving; }
+
 private:
   friend class SpaceMouseConnection;
   void apply();
@@ -257,6 +285,15 @@ private:
   // the next hold due (mitcad#2642).
   SpaceMouseKeyGestures m_keys;
   QTimer* m_keyTimer = nullptr;
+  // navigate()'s input moves the view (mitcad#3226): its own mapping memory
+  // (the full scale as its reach, the device's learned one untouched), the
+  // timer that stops it when no input comes, and whether the rates last
+  // given move the view.
+  void input(const SpaceMouseAxes& axes, bool device, bool navigated);
+  bool m_navigated = false;
+  SpaceMouseMemory m_navigateMemory;
+  QTimer* m_navigateTimer = nullptr;
+  bool m_moving = false;
 };
 
 } // namespace mitcad

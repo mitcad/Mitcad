@@ -255,6 +255,8 @@ drawings::DrawingWorkspace* MainWindow::drawingWorkspace() {
     });
     // The tool on shows checked on the ribbon's DRAWING tab (mitcad#1008).
     connect(m_drawingWorkspace, &drawings::DrawingWorkspace::toolChanged, this, [this](const QString& active) {
+      // A tutorial's guide step hears of it too (mitcad#3253).
+      noteGuideToolLater();
       for (const drawings::DrawingToolDef& tool : drawings::drawingTools()) {
         if (QAction* action = m_registry->action(tool.id)) {
           action->setCheckable(true);

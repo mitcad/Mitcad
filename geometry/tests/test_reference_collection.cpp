@@ -17,7 +17,21 @@
 //   volume, its face's area and its curve's length, where they were.
 // - A collection of two faces and one of curves only, each written alone
 //   and with the design: the name and the geometry kept.
+// - mitcad#3441: a collection of faces only, and one of a solid and a
+//   face, alone in a component whose definition asks for it, is a product
+//   named after the body (read back by that name); not asked for, the
+//   component's part takes the component's name as before. A copy of an
+//   edge named after its feature and the edge is "E{<curve>|<curve>}", a
+//   name a transform with an instance's name, a compound and a stored
+//   shape carry, and by which find_edges and curves_of (a path's and
+//   Project's reading) find the one curve where it is.
+// - mitcad#3475: the curves' own names read (free_curve_names) and set
+//   again (with_free_curve_names) on the collection's B-rep data read
+//   back, as a detached reference keeps them: found where they were, the
+//   faces' names as they are; not one name per curve, or a name twice,
+//   refused.
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -37,6 +51,7 @@
 #include <IFSelect_ReturnStatus.hxx>
 #include <STEPControl_Reader.hxx>
 #include <TopAbs_ShapeEnum.hxx>
+#include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Edge.hxx>
@@ -47,8 +62,12 @@
 #include "check.hpp"
 #include "mitcad/geometry/edge_copies.hpp"
 #include "mitcad/geometry/import.hpp"
+#include "mitcad/geometry/naming.hpp"
+#include "mitcad/geometry/persist.hpp"
 #include "mitcad/geometry/primitive.hpp"
 #include "mitcad/geometry/shape.hpp"
+#include "mitcad/geometry/sketch_ref.hpp"
+#include "mitcad/geometry/transform.hpp"
 #include "mitcad/io/step.hpp"
 
 namespace test {
@@ -261,6 +280,170 @@ void check_written(const std::string& dir, const std::string& stem, const mitcad
   check_loose(read_back(alone), expected, alone + " (OCCT's reader)");
 }
 
+// The edges of the shape the name resolves to, and their curves as a path
+// and Project read them (curves_of): one line from `from` to `to`.
+void check_line(const Shape& shape, const std::string& name, const gp_Pnt& from, const gp_Pnt& to,
+                const std::string& what) {
+  const std::vector<int> found = shape.find_edges(name);
+  CHECK(found.size() == 1);
+  const std::vector<mitcad::geometry::ModelCurve> curves = mitcad::geometry::curves_of(shape, name);
+  const bool line = curves.size() == 1 && curves.front().kind == mitcad::geometry::ModelCurveKind::Line;
+  const bool placed = line && ((curves.front().start.Distance(from) < 1e-9 && curves.front().end.Distance(to) < 1e-9) ||
+                               (curves.front().start.Distance(to) < 1e-9 && curves.front().end.Distance(from) < 1e-9));
+  if (found.size() != 1 || !placed) {
+    std::fprintf(stderr, "%s: %s finds %zu edges, %zu curves\n", what.c_str(), name.c_str(), found.size(),
+                 curves.size());
+  }
+  CHECK(placed);
+}
+
+// Free curves' own names (mitcad#3441): a copy of a block's edge named
+// after its feature and the edge is "E{<curve>|<curve>}"; the name is
+// carried by a transform with an instance's name (moved and in place), a
+// compound beside a solid and a face, and a stored shape read back, and a
+// path and Project find the curve by it, where it is now.
+void check_curve_names(const Shape& block, const Shape& solid, const Shape& face) {
+  using mitcad::geometry::make_edge_name;
+  const std::vector<int> lines = block.find_edges("E{F1:side0|F1:top}");
+  CHECK(lines.size() == 1);
+  if (lines.size() != 1) {
+    return;
+  }
+  const std::string edge = block.edge_name(lines.front());
+  const TopoDS_Edge& source = block.edge(lines.front());
+  const gp_Pnt from = BRep_Tool::Pnt(TopExp::FirstVertex(source));
+  const gp_Pnt to = BRep_Tool::Pnt(TopExp::LastVertex(source));
+  const std::string curve = "F9:curve(" + edge + ")";
+  const ShapePtr copy = mitcad::geometry::edge_copies(block, {edge}, {curve});
+  CHECK(copy->edge_count() == 1);
+  CHECK(copy->edge_name(0) == make_edge_name(curve, curve));
+  check_line(*copy, make_edge_name(curve, curve), from, to, "the copy");
+  // Without names, as before: a free curve without a name.
+  const ShapePtr unnamed = mitcad::geometry::edge_copies(block, {edge});
+  CHECK(unnamed->edge_name(0).empty());
+  // A name for each copy, each its own.
+  bool refused = false;
+  try {
+    mitcad::geometry::edge_copies(block, {edge}, {curve, curve});
+  } catch (const std::exception&) {
+    refused = true;
+  }
+  CHECK(refused);
+
+  // In place in the feature's own component (an instance's name only),
+  // and moved by another component's occurrence.
+  const std::string inst1 = "F9:inst1(" + curve + ")";
+  const ShapePtr in_place = mitcad::geometry::transform_shape(*copy, mitcad::geometry::Affine{}, "F9:inst1");
+  check_line(*in_place, make_edge_name(inst1, inst1), from, to, "in place");
+  mitcad::geometry::Affine up;
+  up.translation = {0, 0, 20};
+  const std::string inst2 = "F9:inst2(" + curve + ")";
+  const ShapePtr moved = mitcad::geometry::transform_shape(*copy, up, "F9:inst2");
+  const gp_Pnt from_up(from.X(), from.Y(), from.Z() + 20);
+  const gp_Pnt to_up(to.X(), to.Y(), to.Z() + 20);
+  check_line(*moved, make_edge_name(inst2, inst2), from_up, to_up, "moved");
+  CHECK(moved->find_edges(make_edge_name(inst1, inst1)).empty());
+
+  // One body with a solid and a face: both curves keep their names.
+  const ShapePtr collection = mitcad::geometry::compound({&solid, &face, in_place.get(), moved.get()});
+  CHECK(mitcad::geometry::free_curve_count(*collection) == 2);
+  check_line(*collection, make_edge_name(inst1, inst1), from, to, "the collection");
+  check_line(*collection, make_edge_name(inst2, inst2), from_up, to_up, "the collection");
+  // The faces' edges keep the names they had.
+  for (int i = 0; i < solid.edge_count(); ++i) {
+    if (!solid.edge_name(i).empty()) {
+      CHECK(collection->find_edges(solid.edge_name(i)).size() == 1);
+    }
+  }
+
+  // Stored and read back (a design's results saved with it).
+  const ShapePtr stored = mitcad::geometry::deserialize_shape(mitcad::geometry::serialize_shape(*collection));
+  check_line(*stored, make_edge_name(inst1, inst1), from, to, "read back");
+  check_line(*stored, make_edge_name(inst2, inst2), from_up, to_up, "read back");
+
+  // Kept as a detached reference keeps it (mitcad#3475): its B-rep data
+  // read back has the curves without names; their names, read before, set
+  // again name them as they were, the faces as they are.
+  const std::vector<std::string> kept = mitcad::geometry::free_curve_names(*collection);
+  CHECK(kept.size() == 2);
+  if (kept.size() != 2) {
+    return;
+  }
+  CHECK(std::find(kept.begin(), kept.end(), inst1) != kept.end());
+  CHECK(std::find(kept.begin(), kept.end(), inst2) != kept.end());
+  const std::string data = mitcad::geometry::brep_data(collection->occt());
+  const ShapePtr read =
+      mitcad::geometry::import_body(mitcad::geometry::read_brep_data(data.data(), data.size()), "F9", 0);
+  CHECK(read->find_edges(make_edge_name(inst1, inst1)).empty());
+  CHECK(mitcad::geometry::free_curve_names(*read) == std::vector<std::string>(2));
+  const ShapePtr named = mitcad::geometry::with_free_curve_names(*read, kept);
+  check_line(*named, make_edge_name(inst1, inst1), from, to, "detached");
+  check_line(*named, make_edge_name(inst2, inst2), from_up, to_up, "detached");
+  CHECK(mitcad::geometry::free_curve_names(*named) == kept);
+  CHECK(named->face_count() == read->face_count());
+  for (int i = 0; i < read->face_count() && i < named->face_count(); ++i) {
+    CHECK(named->face_names(i) == read->face_names(i));
+  }
+  // The shape it was given is left as it was.
+  CHECK(read->find_edges(make_edge_name(inst1, inst1)).empty());
+  // Not one name per curve, or one name twice: refused in words.
+  bool few = false;
+  try {
+    mitcad::geometry::with_free_curve_names(*read, {inst1});
+  } catch (const std::exception&) {
+    few = true;
+  }
+  CHECK(few);
+  bool twice = false;
+  try {
+    mitcad::geometry::with_free_curve_names(*read, {inst1, inst1});
+  } catch (const std::exception&) {
+    twice = true;
+  }
+  CHECK(twice);
+  // An empty name leaves that curve without one.
+  const ShapePtr one = mitcad::geometry::with_free_curve_names(*read, {kept[0], std::string()});
+  CHECK(one->find_edges(make_edge_name(kept[0], kept[0])).size() == 1);
+  CHECK(mitcad::geometry::free_curve_names(*one)[1].empty());
+}
+
+// A collection of faces only (or of a solid and faces) alone in a
+// component (mitcad#3441): asked for, a product of its own named after the
+// body, in the component's; not asked for, the component's part is named
+// after the component, as an ordinary body alone in a component is.
+void check_body_product(const std::string& dir, const mitcad::io::Body& collection,
+                        const std::vector<mitcad::io::Body>& sources) {
+  for (const bool asked : {true, false}) {
+    mitcad::io::StepTree placed;
+    placed.definitions.resize(2);
+    placed.definitions[0].bodies = sources;
+    placed.definitions[0].instances = {mitcad::io::StepTree::Instance{1, mitcad::io::Placement{}}};
+    placed.definitions[1].name = "Ports";
+    placed.definitions[1].bodies = {collection};
+    placed.definitions[1].body_product = asked;
+    const std::string path = dir + "/faces-component" + (asked ? "" : "-ordinary") + ".step";
+    mitcad::io::write_step_tree(path, placed);
+    const std::string text = read_text(path);
+    const std::size_t own = occurrences(text, "PRODUCT('" + collection.name + "'");
+    const std::size_t component = occurrences(text, "PRODUCT('Ports'");
+    if (own != (asked ? 1U : 0U) || component != 1) {
+      std::fprintf(stderr, "%s: %zu products named %s, %zu named Ports\n", path.c_str(), own,
+                   collection.name.c_str(), component);
+    }
+    CHECK(own == (asked ? 1U : 0U));
+    CHECK(component == 1);
+    if (asked) {
+      // Read back by its name, with its faces.
+      const std::vector<mitcad::io::Body> read = mitcad::io::read_step(path);
+      const mitcad::io::Body* body = named(read, collection.name);
+      CHECK(body != nullptr);
+      if (body != nullptr) {
+        CHECK_NEAR(loose(body->shape).face_area, loose(collection.shape).face_area);
+      }
+    }
+  }
+}
+
 int run(const std::string& dir) {
   using mitcad::geometry::PrimitiveKind;
   std::filesystem::create_directories(dir);
@@ -314,7 +497,14 @@ int run(const std::string& dir) {
     const ShapePtr faces = mitcad::geometry::compound({&block_top, &top_copy});
     check_written(dir, "faces", mitcad::io::Body{"BC_002", faces->occt(), {}, {}, {}}, sources,
                   Expected{0, 0.0, 200.0, 0, 0.0}, false, true, false);
+    check_body_product(dir, mitcad::io::Body{"BC_002", faces->occt(), {}, {}, {}}, sources);
   }
+  // A solid and a face, no curves, alone in a component too.
+  const ShapePtr solid_and_face = mitcad::geometry::compound({&block_copy, &top_copy});
+  check_body_product(dir, mitcad::io::Body{"BC_004", solid_and_face->occt(), {}, {}, {}}, sources);
+
+  // The curves' own names (mitcad#3441).
+  check_curve_names(*block, *block, top_copy);
 
   // Curves only: the circle and a line of the block, apart.
   const ShapePtr line_copy = mitcad::geometry::edge_copies(*block, {line});

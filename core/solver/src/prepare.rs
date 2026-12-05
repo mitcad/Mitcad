@@ -1817,6 +1817,83 @@ fn constraint_equations(
                 });
             }
         }
+        // Symmetry about a point (mitcad#3394): half turns, exact (cos -1,
+        // sin 0).
+        SymmetricAbout {
+            a,
+            b: e2,
+            center,
+            radii,
+        } => {
+            let o = center.index();
+            // `q` the half-turn image of `p`.
+            let half = |b: &mut Builder, p: usize, q: usize| {
+                for axis in 0..2 {
+                    b.push(z, |v, x| EqKind::Turned {
+                        c: x.p(v, o),
+                        p: x.p(v, p),
+                        q: x.p(v, q),
+                        cos: -1.0,
+                        sin: 0.0,
+                        axis,
+                    });
+                }
+            };
+            // The direction from `cq` to `q` that from `cp` to `p` turned
+            // by half a turn: the oriented angle from `p - cp` to
+            // `-(q - cq)` is zero (mitcad#3455). Wrapped, it has no root at
+            // the opposite direction, where a cross product of the two
+            // vanishes too, so a large drag cannot flip the arc's end.
+            let half_dir = |b: &mut Builder, cp: usize, p: usize, cq: usize, q: usize| {
+                b.push(z, |v, x| EqKind::Angle {
+                    a1: x.p(v, cp),
+                    a2: x.p(v, p),
+                    b1: x.p(v, cq),
+                    b2: x.p(v, q),
+                    flip: -1.0,
+                    sigma: 1.0,
+                })
+            };
+            match (ent(a).clone(), ent(e2).clone()) {
+                (EntityData::Line { p1, p2 }, EntityData::Line { p1: q1, p2: q2 }) => {
+                    let (m1, m2) = if rec.swap { (q2, q1) } else { (q1, q2) };
+                    half(b, p1, m1);
+                    half(b, p2, m2);
+                }
+                (EntityData::Circle { c: c1, .. }, EntityData::Circle { c: c2, .. }) => {
+                    half(b, c1, c2);
+                    if radii {
+                        b.push(z, |v, x| EqKind::RadDiff {
+                            a: x.rad(v, a.index()),
+                            b: x.rad(v, e2.index()),
+                        });
+                    }
+                }
+                (
+                    EntityData::Arc {
+                        c: c1,
+                        s: s1,
+                        e: f1,
+                    },
+                    EntityData::Arc {
+                        c: c2,
+                        s: s2,
+                        e: f2,
+                    },
+                ) => {
+                    // A half turn keeps an arc's direction: start <-> start.
+                    half(b, c1, c2);
+                    if radii {
+                        // The end of `b` is on its circle already.
+                        half(b, s1, s2);
+                    } else {
+                        half_dir(b, c1, s1, c2, s2);
+                    }
+                    half_dir(b, c1, f1, c2, f2);
+                }
+                _ => {}
+            }
+        }
     }
 }
 

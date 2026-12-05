@@ -1,0 +1,32 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A CAM refusal's place painted on hover (mitcad#3273, after mitcad#3079): a 40 x 30 block 10 high (F2.b0) with its top edge along x = 40 from y = 0 to 30, and a step of the part, a second block 20 x 16 x 10 (F4.b0) from x = 40 to 60 and y = 34 to 50, beyond that edge's end; a router with a 6 mm flat end mill; Setup 1 on it, its stock the bodies' box (work Z 0 at their top); Contour 1 outside the edge down to the bodies' bottom with a 5 mm tangential extension, which runs on to y = 35 and would cut into the step."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [40, 34], "width": 20, "height": 16},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "cam_machine_put", "machine": {
+    "id": "router",
+    "machine": {
+      "name": "Bench router",
+      "controller": "grbl",
+      "travel": {"min": [0, 0, -120], "max": [600, 400, 0]},
+      "spindle": {"min_rpm": 8000, "max_rpm": 24000, "spin_up_seconds": 2, "nose_diameter": 50, "nose_length": 80},
+      "max_feed": 5000,
+      "rapid_feed": 6000,
+      "tool_changer": {"kind": "manual"}
+    },
+    "tools": {"tools": [
+      {"number": 1, "name": "6 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 6,
+       "flute_length": 25, "length": 30, "cutting": {"spindle_rpm": 18000, "feed": 1200, "plunge_feed": 300}}
+    ]}
+  }},
+  {"cmd": "cam_setup_add", "setup": {"machine": "router"}},
+  {"cmd": "cam_operation_add", "setup": 1, "operation": {"kind": {"type": "contour", "side": "outside"}, "tool": 1,
+    "inputs": [{"kind": "edges", "body": "F2.b0", "edges": ["E{F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})|F2:side(c2[c1,c3])}"]}],
+    "depths": {"bottom": -10}, "tangential_extension": 5}}
+]

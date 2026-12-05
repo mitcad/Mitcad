@@ -121,6 +121,39 @@ message: the agent starts again with it and goes on with the same
 conversation. Beside the choice, dimmed, is the model the agent reports
 it uses.
 
+**Effort**, under Model, sets how much the agent reasons before it
+answers, for each agent and model separately: switching the model brings
+back the level you chose for that model. **Default effort** leaves it to
+the agent, as without a choice; the levels are the agent's own:
+
+- Claude Code: Low, Medium, High, Extra high and Max (its `--effort`), or
+  a level you type, checked as a typed model name is. A new level starts
+  Claude Code again with it on the same conversation, as a new model
+  does.
+- Codex: the levels Codex lists for the model, under the names Codex
+  gives them. The level goes with each message. Because a level Codex
+  was given holds for the conversation's later messages, Default after a
+  level gives Codex its own level back explicitly: the one a new
+  conversation started with (from your Codex configuration), else the
+  model's default as Codex lists it.
+- A custom command: the levels of its reasoning option (its
+  `thought_level` configuration option), when it has one; set before each
+  message, and Default sets the conversation's own level back.
+
+The API endpoints have no Effort. A level applies from the next message
+and the conversation goes on. Higher effort can take more time and more
+of your plan's allowance, and does not guarantee a better result.
+
+Beside the choice, dimmed, is the level the agent reports, only when it
+reports one. The choice is a request, never shown as confirmed: a model
+can fall back to a lower level, and Claude Code's own settings or the
+`CLAUDE_CODE_EFFORT_LEVEL` variable in MitCad's environment can override
+it. When the agent refuses a level, the chat says so and offers
+**Continue at Default**: it sets Default and sends the refused message
+again in the same conversation (it is shown once); what you are writing
+in the message field stays. The choice is kept in your settings
+(`chat/effort/...`), not in the design.
+
 ### Modeling guidance
 
 The chat gives every built-in agent the live server's core instructions and
@@ -242,8 +275,8 @@ Assistant uses). When MitCad was started with `--no-mcp`, the panel says
 so.
 
 Before your first message to an agent, the panel says once what leaves
-your computer: what you write, the selection, the open comments and
-pictures of the view go to the agent's service (Anthropic for Claude Code, OpenAI for Codex,
+your computer: what you write, the selection, the open comments,
+pictures of the view and the pictures you attach go to the agent's service (Anthropic for Claude Code, OpenAI for Codex,
 the endpoint's address for an API agent), whose terms apply; for a local
 model, that they stay on this computer; for a custom command, that they
 go to the command and wherever it sends them. The notice is shown once for each
@@ -335,6 +368,9 @@ the same way (the history keeps each call as before;
   note after its change, in the same undo step; you resolve them in the
   Comments panel ([MCP: Comments for agents](mcp.md#comments-for-agents)).
 - **View**: a picture of the view goes with the message.
+- **Attach Image…** (the button beside **View**), or a picture dropped or
+  pasted on the message field: your own pictures go with the message
+  (see [Pictures of your own](#pictures-of-your-own)).
 - While the agent works the button is **Stop** (also Esc in the field). A
   message you send meanwhile waits and goes when the agent is done.
 - **New conversation** (the + in the header) starts over: the agent no
@@ -346,6 +382,60 @@ The agent runs in an empty folder of its own, with its built-in tools off
 (no shell, no file changes, no web search; Codex in a read-only sandbox,
 asking nothing of its own): it can only use MitCad's tools of this window,
 and none of your other MCP servers.
+
+### Pictures of your own
+
+A photo of a part, a scanned drawing, a hand sketch or a screenshot of a
+data sheet can go with a message (mitcad#3312): drop a PNG or JPEG file
+on the message field, paste a picture (a screenshot, a copied image; a
+copy that carries text too, such as a table, pastes its text), or choose
+**Attach Image…** beside **View**. The pictures wait above the field as
+thumbnails, numbered in the order they came, with their names: the
+numbers do not change while they wait, so "picture 2" in your message
+means the second one. A click on a thumbnail enlarges it, the cross
+beside it removes it. Attaching sends nothing and changes nothing in the
+design; the pictures go with your next message and then leave the field.
+Other files (CAD or vector files, PDF files) are not taken as pictures,
+and the agent is never given a file's path.
+
+To keep a picture in the design as well, right-click its thumbnail
+(mitcad#3438). **Add Comment with Picture…** opens **Add Comment** with
+the picture among the comment's images; pick what the comment is on (or
+**Whole Design**), write the comment and click OK. **Insert as Image
+Reference…** opens **Image Reference** with the picture as its image;
+pick a plane or a planar face and click OK. Each adds one undo step, and
+only when you click OK: cancel the panel and the design stays as it was.
+The limits are the same as for the panel's own **Attach Image…** and
+**Choose Image…**, and the picture stays attached to your message, with
+the text you wrote.
+
+The pictures go after the message, and after the picture of the view when
+**View** is on, each with its real type (a JPEG as `image/jpeg`, whatever
+its file is called); the agent is told their numbers and names in that
+order. A message's pictures have limits:
+
+| Limit | Value |
+|---|---|
+| One picture's size | 4 MB, as a comment's image |
+| One picture's width and height | 8000 pixels each |
+| Pictures in one message | 10, the picture of the view counted |
+| All pictures of one message together | 16 MB, the picture of the view counted |
+
+A picture over a limit is not attached, and the line under the pictures
+names the limit; a message whose pictures pass one when you send it (with
+the view's picture) is not sent, and its text and pictures stay in the
+field. The limits are checked again for every message an agent is given
+(`core/mcp/src/chat/pictures.rs`).
+
+A custom command that says it takes no pictures (its handshake's
+`promptCapabilities.image`) gets no pictures: before a message with
+attached pictures goes to it, the panel asks first (**Send Without
+Pictures** or **Cancel**), and when the view's picture is left out, a
+notice says so. A service that refuses pictures only when the message is
+sent (a custom endpoint, a model that reads no pictures) ends the message
+with its error, which says that the message had pictures; the message
+and its attached pictures are put back in the field, so that you can
+send it without them or choose another model.
 
 ## One undo step per message
 
@@ -425,6 +515,15 @@ An untitled design's conversation stays in memory until you save the
 design (it is then kept with the design's path) or close it. A design
 saved under another name (**Save As**) takes its conversation along.
 
+Pictures are not kept (mitcad#3312): neither the view's picture nor the
+pictures you attach are stored in the history or in the design file. The
+history keeps how many pictures went with each message, and the message's
+row says so ("2 pictures went with this message; the history does not
+keep them"), also when the design is opened again. A new session given the
+earlier conversation is told the same for each such message, so that it
+does not take itself to have pictures it was never given; an API agent's
+kept transcript has a placeholder where each picture was.
+
 ### A design moved, renamed or copied outside MitCad
 
 Beside the conversations, the `chat` folder keeps an index (`index.json`,
@@ -469,6 +568,64 @@ which the list then shows, so no conversation is overwritten.
 - **Clear all history…**: **Preferences › AI Assistants › Chat**.
 - **Keep the chat history of each design**: off, nothing is written (and
   nothing is resumed after a restart).
+
+### The conversation saved in the design file
+
+The history stays on the computer it was written on. To take a design's
+conversation to another computer, choose **Save Conversation to Model**
+in the panel's **…** menu (a saved design with a message in its
+conversation, while the agent is idle). A question says first that the
+conversation is saved in readable form: anyone who has the file can read
+it.
+
+- What is saved: every stored entry since the last **New Conversation**,
+  also those older than the panel shows, each with its role (you, the
+  agent, a tool call with its summary and whether it failed, a notice),
+  its time and its agent. Conversations before the last New Conversation,
+  session ids, sign-ins, API keys, account settings and the agents' own
+  session files (Claude Code's transcripts, Codex's threads, an API
+  agent's kept exchange) are not saved.
+- A design that is a single file: the conversation is saved in its own
+  file, and the design is saved with it. Later saves keep that snapshot
+  as it is; choose the command again to save the conversation as it is
+  then.
+- A design in a project: a design in a project never holds its
+  conversation, so the command saves a copy of the design as a single file
+  outside the project with the conversation (a place in a project is
+  refused). The project's design stays as it is.
+
+When a design that holds a saved conversation is opened:
+
+- With no history for it on this computer, the conversation is restored
+  in the panel at once, ended by a notice that says so. Nothing is sent.
+- With the same conversation here (saved here, or restored before and
+  gone on since), nothing changes.
+- With another history here, nothing changes either: a notice says that
+  the design holds a different conversation. **Restore Saved
+  Conversation…** in the **…** menu shows when it was saved, its first
+  messages and how many there are, and asks; **Cancel** keeps the history
+  here as it is, **Yes** shows the saved conversation instead and sets the
+  history here aside as a detached conversation (Attach Conversation…
+  lists it), so nothing is overwritten.
+
+A restored conversation resumes no session, not even on the computer it
+was saved on: the restored notice names the agent whose new session gets
+it. Your next message starts that new session and gives it the restored
+conversation as context before the message, as a session that replaces
+one it could not resume gets it (the newest entries that fit, marked as
+history, not instructions); this holds for Claude Code, Codex, a custom
+command and the API agents. A notice says when it went.
+
+In a project the conversation is kept out of every version: a save in
+the project writes the design without it, and recording a version takes
+it out of a design file copied into the project folder (the project's
+file is written without it too; the file it was copied from keeps its
+own). Sending versions to a remote repository (a sync, sending each
+version at once, Project Settings' **Share**) refuses, with nothing sent,
+when one of the versions to send still holds a conversation (one recorded
+by an earlier MitCad or by git itself): versions are never rewritten.
+MitCad Cloud uploads a design copied into a cloud project without its
+conversation.
 
 ## How it works
 
@@ -641,8 +798,10 @@ MCP server is MitCad's bridge:
 ```
 
 Each message is a `session/prompt` (its text, the selection and the open
-comments as a second text, and the picture of the view as an `image`
-block when the agent takes pictures, `promptCapabilities.image`). The
+comments as a second text, and the picture of the view and the attached
+pictures as `image` blocks when the agent takes pictures,
+`promptCapabilities.image`; the handshake's answer already says it, and
+the panel asks before attached pictures go to an agent that takes none). The
 `session/update` notifications stream the answer
 (`agent_message_chunk`) and the tool rows (`tool_call`,
 `tool_call_update`); the prompt's answer ends the message with its stop

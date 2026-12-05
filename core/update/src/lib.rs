@@ -715,9 +715,11 @@ pub fn sign_file(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Channel {
     /// Releases only (GitHub's latest release, which is never a
-    /// pre-release); a pre-release version in a manifest is ignored.
+    /// pre-release, and the releases below it that are not marked
+    /// pre-releases, [`release_candidates`]); a pre-release version in a
+    /// manifest is ignored.
     Stable,
-    /// Pre-releases too: the newest release of GitHub's list.
+    /// Pre-releases too: the releases of GitHub's list by version.
     Prerelease,
 }
 
@@ -825,8 +827,36 @@ pub fn check_on(
     today: i64,
 ) -> Result<String> {
     let manifest = Manifest::read(manifest, &TrustedKeys::parse(keys)?)?;
-    let newer = offered(&manifest, current, channel, skipped)?;
+    Ok(offer_of(&manifest, current, platform, channel, skipped, today)?.json)
+}
+
+/// What one verified manifest offers (the JSON of [`check`]), and what it
+/// means for choosing among releases ([`ReleaseSelection`]).
+pub(crate) struct ManifestOffer {
+    pub(crate) json: String,
+    /// A version newer than `current` on the channel, expired or not, with
+    /// or without a download for the platform.
+    pub(crate) newer: bool,
+    /// An install candidate (mitcad#3460): newer on the channel (skipped
+    /// or not), not expired, with a download for the platform.
+    pub(crate) candidate: bool,
+}
+
+pub(crate) fn offer_of(
+    manifest: &Manifest,
+    current: &str,
+    platform: &str,
+    channel: Channel,
+    skipped: &str,
+    today: i64,
+) -> Result<ManifestOffer> {
+    let newer = offered(manifest, current, channel, skipped)?;
     let expired = newer != Status::Current && manifest.expired_on(today);
+    let asset = if platform.is_empty() {
+        None
+    } else {
+        manifest.assets.get(platform)
+    };
     let offer = Offer {
         status: if expired { Status::Current } else { newer },
         version: &manifest.version,
@@ -835,9 +865,13 @@ pub fn check_on(
         expired,
         notes: &manifest.notes,
         prerelease: !manifest.release_version().pre.is_empty(),
-        asset: manifest.assets.get(platform),
+        asset,
     };
-    Ok(serde_json::to_string(&offer).expect("an offer is JSON"))
+    Ok(ManifestOffer {
+        json: serde_json::to_string(&offer).expect("an offer is JSON"),
+        newer: newer != Status::Current,
+        candidate: newer != Status::Current && !expired && asset.is_some(),
+    })
 }
 
 /// The application's check of a download (`update_verify_download`): the
@@ -925,16 +959,26 @@ pub fn verify_browser_download(
     Manifest::read(manifest, &keys)?.verify_browser_file(platform, abi, version, path, &keys)
 }
 
-/// The pre-release channel's manifest: from GitHub's list of releases
-/// (`GET /repos/{owner}/{repo}/releases`), the `update-manifest.json` of
-/// the release with the highest version that is not a draft. Its address
-/// only; the manifest itself is what is verified.
-pub fn prerelease_manifest_url(releases: &[u8]) -> Result<String> {
+/// A release of GitHub's list that has an update manifest: its version (the
+/// tag's), whether GitHub marks it a pre-release, and its manifest's
+/// address.
+struct ListedRelease {
+    version: Version,
+    prerelease: bool,
+    manifest_url: String,
+}
+
+/// The releases of GitHub's list (`GET /repos/{owner}/{repo}/releases`)
+/// that are not drafts, have a version for a tag and an
+/// `update-manifest.json` at an HTTPS address, in the list's order.
+fn listed_releases(releases: &[u8]) -> Result<Vec<ListedRelease>> {
     #[derive(Deserialize)]
     struct Release {
         tag_name: String,
         #[serde(default)]
         draft: bool,
+        #[serde(default)]
+        prerelease: bool,
         #[serde(default)]
         assets: Vec<ReleaseAsset>,
     }
@@ -946,21 +990,38 @@ pub fn prerelease_manifest_url(releases: &[u8]) -> Result<String> {
     let releases: Vec<Release> = serde_json::from_slice(releases).map_err(|e| {
         UpdateError::Manifest(format!("the list of releases is not GitHub's ({e})"))
     })?;
-    releases
-        .iter()
+    Ok(releases
+        .into_iter()
         .filter(|release| !release.draft)
         .filter_map(|release| {
             let version = parse_version(&release.tag_name).ok()?;
             let asset = release
                 .assets
-                .iter()
+                .into_iter()
                 .find(|asset| asset.name == MANIFEST_ASSET && https(&asset.browser_download_url))?;
-            Some((version, &asset.browser_download_url))
+            Some(ListedRelease {
+                version,
+                prerelease: release.prerelease,
+                manifest_url: asset.browser_download_url,
+            })
         })
-        .max_by(|a, b| a.0.cmp_precedence(&b.0))
-        .map(|(_, url)| url.clone())
+        .collect())
+}
+
+/// The pre-release channel's manifest: from GitHub's list of releases
+/// (`GET /repos/{owner}/{repo}/releases`), the `update-manifest.json` of
+/// the release with the highest version that is not a draft. Its address
+/// only; the manifest itself is what is verified.
+pub fn prerelease_manifest_url(releases: &[u8]) -> Result<String> {
+    listed_releases(releases)?
+        .into_iter()
+        .max_by(|a, b| a.version.cmp_precedence(&b.version))
+        .map(|release| release.manifest_url)
         .ok_or_else(|| UpdateError::Manifest("no release has an update manifest".into()))
 }
+
+mod selection;
+pub use selection::{MAX_CANDIDATES, ReleaseSelection, release_candidates};
 
 #[cfg(test)]
 mod tests;

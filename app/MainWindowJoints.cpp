@@ -407,7 +407,16 @@ void MainWindow::queryDragPreview() {
         m_drag->querying = false;
         // Refused or given up: the bodies stay where the last move put them.
         if (!cancelled && error.isEmpty()) {
+          m_drag->refused.clear();
           showDragAnswer(answer);
+        } else if (!cancelled && error != m_drag->refused) {
+          // Refused (mitcad#3345: joints that do not hold where the
+          // components are shown keep a drag from starting there): said
+          // once as a refused drag is, the components where they are.
+          m_drag->refused = error;
+          showHint(error);
+          m_dragHint.clear();
+          qDebug().noquote() << QStringLiteral("Drag refused: %1").arg(error);
         }
         queryDragPreview();
       });

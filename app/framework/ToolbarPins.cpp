@@ -260,6 +260,27 @@ bool ToolbarPins::carry(LayoutUserLayer* layer, const QString& tab, const QStrin
   return pinned;
 }
 
+int ToolbarPins::clearGroup(LayoutUserLayer* layer, const QString& tab, const QString& group) const {
+  if (layer == nullptr) {
+    return 0;
+  }
+  int removed = 0;
+  QStringList list;
+  for (const Pin& each : m_pins.value(tab)) {
+    if (!group.isEmpty() && each.group == group) {
+      ++removed;
+      continue;
+    }
+    list.append(entry(each.id, each.group));
+  }
+  if (list.isEmpty()) {
+    layer->pins.remove(tab);
+  } else {
+    layer->pins.insert(tab, list);
+  }
+  return removed;
+}
+
 QString ToolbarPins::homeGroup(const QString& tab, const QString& id) const {
   if (!m_resolve) {
     return QString();

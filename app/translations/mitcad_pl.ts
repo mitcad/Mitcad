@@ -2,6 +2,57 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="pl" sourcelanguage="en">
 <context>
+    <name></name>
+    <message>
+        <source>No material</source>
+        <translation>Brak materiału</translation>
+    </message>
+    <message>
+        <source>%1 (1 body)</source>
+        <translation>%1 (1 bryła)</translation>
+    </message>
+    <message>
+        <source>%1 (%2 bodies)</source>
+        <translation>%1 (bryły: %2)</translation>
+    </message>
+    <message>
+        <source>The bodies of this component are made of different materials.</source>
+        <translation>Bryły tego komponentu są wykonane z różnych materiałów.</translation>
+    </message>
+    <message>
+        <source>A material binding drives bodies of this component.</source>
+        <translation>Powiązanie materiału steruje bryłami tego komponentu.</translation>
+    </message>
+    <message>
+        <source>Now: %1.</source>
+        <translation>Obecnie: %1.</translation>
+    </message>
+    <message>
+        <source>Assigning %1 replaces the material of 1 of the %2 bodies.</source>
+        <translation>Przypisanie materiału %1 zastępuje materiał brył: 1 z %2.</translation>
+    </message>
+    <message>
+        <source>Assigning %1 replaces the material of %2 of the %3 bodies.</source>
+        <translation>Przypisanie materiału %1 zastępuje materiał brył: %2 z %3.</translation>
+    </message>
+    <message>
+        <source>It removes 1 material binding.</source>
+        <translation>Usuwa to 1 powiązanie materiału.</translation>
+    </message>
+    <message>
+        <source>It removes %1 material bindings.</source>
+        <translation>Usuwa to powiązania materiału: %1.</translation>
+    </message>
+    <message>
+        <source>Hidden bodies are assigned too.</source>
+        <translation>Ukryte bryły również otrzymują ten materiał.</translation>
+    </message>
+    <message>
+        <source>Choose Bodies… lets you pick which bodies get it.</source>
+        <translation>Polecenie Wybierz bryły… pozwala wskazać, które bryły go otrzymają.</translation>
+    </message>
+</context>
+<context>
     <name>Annotations</name>
     <message>
         <source>Distance</source>
@@ -505,6 +556,14 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Oś X i oś Y</translation>
     </message>
     <message>
+        <source>Closest boundary</source>
+        <translation>Najbliższa granica</translation>
+    </message>
+    <message>
+        <source>Straight line</source>
+        <translation>Linia prosta</translation>
+    </message>
+    <message>
         <source>G54</source>
         <translation>G54</translation>
     </message>
@@ -685,8 +744,44 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Cofnięcie</translation>
     </message>
     <message>
+        <source>A Path</source>
+        <translation>Ścieżka</translation>
+    </message>
+    <message>
+        <source>Roundover</source>
+        <translation>Zaokrąglenie</translation>
+    </message>
+    <message>
+        <source>Cove</source>
+        <translation>Wklęsły</translation>
+    </message>
+    <message>
+        <source>Ogee</source>
+        <translation>Esownica</translation>
+    </message>
+    <message>
+        <source>Bead</source>
+        <translation>Wałek</translation>
+    </message>
+    <message>
         <source>Chamfer</source>
         <translation>Faza</translation>
+    </message>
+    <message>
+        <source>Through</source>
+        <translation>Na wskroś</translation>
+    </message>
+    <message>
+        <source>Stopped</source>
+        <translation>Zatrzymany</translation>
+    </message>
+    <message>
+        <source>Stopped at Start</source>
+        <translation>Zatrzymany na początku</translation>
+    </message>
+    <message>
+        <source>Stopped at End</source>
+        <translation>Zatrzymany na końcu</translation>
     </message>
     <message>
         <source>Miter</source>
@@ -1519,6 +1614,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Components</source>
         <translation>Komponenty</translation>
+    </message>
+    <message>
+        <source>Coordinate System to Coordinate System</source>
+        <translation>Z układu współrzędnych do układu współrzędnych</translation>
     </message>
     <message>
         <source>Free Move</source>
@@ -2565,6 +2664,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Koło napędzające koła cewkowego</translation>
     </message>
     <message>
+        <source>Hypocycloid Disc</source>
+        <translation>Tarcza hipocykloidalna</translation>
+    </message>
+    <message>
         <source>Legacy Tear Slot</source>
         <translation>Szczelina rozdarcia (starsza)</translation>
     </message>
@@ -2621,6 +2724,14 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Szczelina spawalnicza</translation>
     </message>
     <message>
+        <source>Aligned</source>
+        <translation>Wyrównany</translation>
+    </message>
+    <message>
+        <source>From Material</source>
+        <translation>Z materiału</translation>
+    </message>
+    <message>
         <source>Bend Table</source>
         <translation>Tabela gięć</translation>
     </message>
@@ -2675,6 +2786,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Neutral Radius</source>
         <translation>Promień neutralny</translation>
+    </message>
+    <message>
+        <source>From Component</source>
+        <translation>Z komponentu</translation>
     </message>
     <message>
         <source>Louver</source>
@@ -3285,6 +3400,14 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Usuń wewnątrz prostopadłościanu</translation>
     </message>
     <message>
+        <source>Whole Cloud</source>
+        <translation>Cała chmura</translation>
+    </message>
+    <message>
+        <source>Sketch Profiles</source>
+        <translation>Profile szkicu</translation>
+    </message>
+    <message>
         <source>No plates yet</source>
         <translation>Brak płyt</translation>
     </message>
@@ -3371,6 +3494,22 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Grid</source>
         <translation>Siatka</translation>
+    </message>
+    <message>
+        <source>Directions</source>
+        <translation>Kierunki</translation>
+    </message>
+    <message>
+        <source>Axis</source>
+        <translation>Oś</translation>
+    </message>
+    <message>
+        <source>Path</source>
+        <translation>Ścieżka</translation>
+    </message>
+    <message>
+        <source>Follow Pattern</source>
+        <translation>Według szyku</translation>
     </message>
     <message>
         <source>Triangles</source>
@@ -4422,6 +4561,22 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Kliknij środek łuku, jego początek, a następnie koniec (przeciwnie do ruchu wskazówek zegara)</translation>
     </message>
     <message>
+        <source>Hatch</source>
+        <translation>Kreskowanie</translation>
+    </message>
+    <message>
+        <source>Hatches a closed area of a view</source>
+        <translation>Kreskuje zamknięty obszar widoku</translation>
+    </message>
+    <message>
+        <source>Click inside a closed area of a view</source>
+        <translation>Kliknij wewnątrz zamkniętego obszaru widoku</translation>
+    </message>
+    <message>
+        <source>Spacing (mm)</source>
+        <translation>Rozstaw (mm)</translation>
+    </message>
+    <message>
         <source>Center Pattern</source>
         <translation>Szyk znaczników środka</translation>
     </message>
@@ -4700,6 +4855,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Look the Other Way</source>
         <translation>Patrz w przeciwną stronę</translation>
+    </message>
+    <message>
+        <source>Half Section</source>
+        <translation>Półprzekrój</translation>
     </message>
     <message>
         <source>Click where the section view goes</source>
@@ -5008,6 +5167,14 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>%1 Drawing</source>
         <translation>%1 – rysunek</translation>
+    </message>
+    <message>
+        <source>45°</source>
+        <translation>45°</translation>
+    </message>
+    <message>
+        <source>135°</source>
+        <translation>135°</translation>
     </message>
     <message>
         <source>No Weld</source>
@@ -5844,6 +6011,41 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Found in %1: %2.</source>
         <translation>Znaleziono w %1: %2.</translation>
+    </message>
+</context>
+<context>
+    <name>MouseGestures</name>
+    <message>
+        <source>Right</source>
+        <translation>W prawo</translation>
+    </message>
+    <message>
+        <source>Up right</source>
+        <translation>W prawo w górę</translation>
+    </message>
+    <message>
+        <source>Up</source>
+        <translation>W górę</translation>
+    </message>
+    <message>
+        <source>Up left</source>
+        <translation>W lewo w górę</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>W lewo</translation>
+    </message>
+    <message>
+        <source>Down left</source>
+        <translation>W lewo w dół</translation>
+    </message>
+    <message>
+        <source>Down</source>
+        <translation>W dół</translation>
+    </message>
+    <message>
+        <source>Down right</source>
+        <translation>W prawo w dół</translation>
     </message>
 </context>
 <context>
@@ -10763,7 +10965,7 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Liczby zębów kół po kolei, np. 20, 40, 30</translation>
     </message>
     <message>
-        <source>Compound stages</source>
+        <source>Compound Stages</source>
         <translation>Stopnie złożone</translation>
     </message>
     <message>
@@ -10823,10 +11025,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Więcej, niż ma zębnik</translation>
     </message>
     <message>
-        <source>Helical teeth</source>
-        <translation>Zęby skośne</translation>
-    </message>
-    <message>
         <source>The hands are set so that every mesh works</source>
         <translation>Kierunki linii zęba są dobrane tak, aby każde zazębienie działało</translation>
     </message>
@@ -10865,10 +11063,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Crown Bore</source>
         <translation>Otwór koła koronowego</translation>
-    </message>
-    <message>
-        <source>Contact set</source>
-        <translation>Zestaw kontaktów</translation>
     </message>
     <message>
         <source>Motions stop where the teeth would pass through each other</source>
@@ -11391,8 +11585,8 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Obraca profile szkicu wokół osi, tworząc bryłę</translation>
     </message>
     <message>
-        <source>Profiles of one sketch, or one planar face</source>
-        <translation>Profile jednego szkicu lub jedna płaska ściana</translation>
+        <source>Profiles of one sketch, or one planar face, or sketch curves that close, of one sketch or several</source>
+        <translation>Profile jednego szkicu, jedna płaska ściana lub zamykające się krzywe szkicu z jednego lub kilku szkiców</translation>
     </message>
     <message>
         <source>Axis</source>
@@ -12675,6 +12869,14 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Kołki</translation>
     </message>
     <message>
+        <source>Lobes</source>
+        <translation>Garby</translation>
+    </message>
+    <message>
+        <source>Eccentricity</source>
+        <translation>Mimośród</translation>
+    </message>
+    <message>
         <source>Disc Thickness</source>
         <translation>Grubość tarczy</translation>
     </message>
@@ -12689,6 +12891,18 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Profile Shift</source>
         <translation>Przesunięcie zarysu</translation>
+    </message>
+    <message>
+        <source>Output Holes</source>
+        <translation>Otwory wyjściowe</translation>
+    </message>
+    <message>
+        <source>Hole Circle</source>
+        <translation>Okrąg otworów</translation>
+    </message>
+    <message>
+        <source>Output Pin Diameter</source>
+        <translation>Średnica kołka wyjściowego</translation>
     </message>
     <message>
         <source>Bore and hub</source>
@@ -12735,6 +12949,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>średnica podziałowa %1</translation>
     </message>
     <message>
+        <source>pin circle %1</source>
+        <translation>okrąg kołków %1</translation>
+    </message>
+    <message>
         <source>outside %1</source>
         <translation>średnica wierzchołków %1</translation>
     </message>
@@ -12765,6 +12983,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>ratio %1</source>
         <translation>przełożenie %1</translation>
+    </message>
+    <message>
+        <source>output holes %1</source>
+        <translation>otwory wyjściowe %1</translation>
     </message>
     <message>
         <source>contact ratio %1</source>
@@ -12823,16 +13045,16 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Jak szybko element przestaje się kołysać, od 0 do 1; 0,5 daje lekkie kołysanie</translation>
     </message>
     <message>
-        <source>Start pinned</source>
+        <source>Start Pinned</source>
         <translation>Początek przypięty</translation>
+    </message>
+    <message>
+        <source>End Pinned</source>
+        <translation>Koniec przypięty</translation>
     </message>
     <message>
         <source>The item&apos;s first node stays where it is</source>
         <translation>Pierwszy węzeł elementu pozostaje na miejscu</translation>
-    </message>
-    <message>
-        <source>End pinned</source>
-        <translation>Koniec przypięty</translation>
     </message>
     <message>
         <source>The item&apos;s last node stays where it is</source>
@@ -13343,6 +13565,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Bryły wycinane przez otwory; brak: każda bryła, do której sięgają</translation>
     </message>
     <message>
+        <source>Across a bend or a leaning face: walls square to the sheet, or the hole&apos;s own</source>
+        <translation>Przez gięcie lub pochyłą ścianę: ściany prostopadłe do blachy albo własne ściany otworu</translation>
+    </message>
+    <message>
         <source>Pick a shaft or a hole of the active component</source>
         <translation>Wskaż wałek lub otwór aktywnego komponentu</translation>
     </message>
@@ -13651,10 +13877,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Pole przekroju: …&lt;br&gt;Długość obrysu: …</translation>
     </message>
     <message>
-        <source>Section area: %1 mm²&lt;br&gt;Outline length: %2 mm</source>
-        <translation>Pole przekroju: %1 mm²&lt;br&gt;Długość obrysu: %2 mm</translation>
-    </message>
-    <message>
         <source>Select a plane.</source>
         <translation>Zaznacz płaszczyznę.</translation>
     </message>
@@ -13759,10 +13981,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Najbardziej stromy nawis, jaki drukarka wykonuje bez podpór, mierzony od pionu</translation>
     </message>
     <message>
-        <source>Thin walls</source>
-        <translation>Cienkie ścianki</translation>
-    </message>
-    <message>
         <source>Walls thinner than the printer can make</source>
         <translation>Ścianki cieńsze, niż drukarka może wykonać</translation>
     </message>
@@ -13773,10 +13991,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>The thinnest wall the printer makes: about twice the line width</source>
         <translation>Najcieńsza ścianka, jaką wykonuje drukarka: około dwukrotności szerokości linii</translation>
-    </message>
-    <message>
-        <source>Narrow gaps</source>
-        <translation>Wąskie szczeliny</translation>
     </message>
     <message>
         <source>Bodies printed in place closer than the gap may fuse</source>
@@ -14331,6 +14545,18 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Geometria 1 jest wyśrodkowana między geometrią 2 a tą ścianą</translation>
     </message>
     <message>
+        <source>Second Moving Face</source>
+        <translation>Druga ruchoma ściana</translation>
+    </message>
+    <message>
+        <source>The middle of geometry 1 and this face is what is centered</source>
+        <translation>Wyśrodkowany zostaje środek między geometrią 1 a tą ścianą</translation>
+    </message>
+    <message>
+        <source>Also holds geometry 1 parallel to geometry 2; the other motions stay free</source>
+        <translation>Utrzymuje też geometrię 1 równolegle do geometrii 2; pozostałe ruchy pozostają swobodne</translation>
+    </message>
+    <message>
         <source>Along geometry 2&apos;s normal or axis</source>
         <translation>Wzdłuż normalnej lub osi geometrii 2</translation>
     </message>
@@ -14627,10 +14853,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Ostatnie</translation>
     </message>
     <message>
-        <source>Varies with an option</source>
-        <translation>Zależy od opcji</translation>
-    </message>
-    <message>
         <source>A material for each value of an option</source>
         <translation>Materiał dla każdej wartości opcji</translation>
     </message>
@@ -14673,6 +14895,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>No appearance of its own</source>
         <translation>Brak własnego wyglądu</translation>
+    </message>
+    <message>
+        <source>Varies with an Option</source>
+        <translation>Zależy od opcji</translation>
     </message>
     <message>
         <source>For the values set to As above</source>
@@ -14743,7 +14969,7 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Biblioteka materiałów…</translation>
     </message>
     <message>
-        <source>Keep appearances set by hand</source>
+        <source>Keep Appearances Set by Hand</source>
         <translation>Zachowaj wygląd ustawiony ręcznie</translation>
     </message>
     <message>
@@ -14757,6 +14983,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Pick bodies or components.</source>
         <translation>Wskaż bryły lub komponenty.</translation>
+    </message>
+    <message>
+        <source>A linked design&apos;s material is set in that design: use Edit in Place or Open Linked Design.</source>
+        <translation>Materiał powiązanego modelu ustawia się w tym modelu: użyj polecenia Edytuj w miejscu lub Otwórz powiązany model.</translation>
     </message>
     <message>
         <source>A component&apos;s default material cannot vary with an option: pick its bodies.</source>
@@ -15187,8 +15417,36 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Druga strona płaszczyzny lub drugi koniec otworu</translation>
     </message>
     <message>
+        <source>Create Copy copies only bodies of the active component, and this body belongs to another component.</source>
+        <translation>Utwórz kopię kopiuje tylko bryły aktywnego komponentu, a ta bryła należy do innego komponentu.</translation>
+    </message>
+    <message>
+        <source>To copy it, activate its component first (Activate Component).</source>
+        <translation>Aby ją skopiować, najpierw aktywuj jej komponent (Aktywuj komponent).</translation>
+    </message>
+    <message>
+        <source>Its component is linked from another file and changes only in that file.</source>
+        <translation>Jej komponent jest połączony z innego pliku i zmienia się tylko w tamtym pliku.</translation>
+    </message>
+    <message>
+        <source>To move the whole component instead, turn Create Copy off.</source>
+        <translation>Aby zamiast tego przesunąć cały komponent, wyłącz Utwórz kopię.</translation>
+    </message>
+    <message>
+        <source>Missing body</source>
+        <translation>Brakująca bryła</translation>
+    </message>
+    <message>
         <source>%1 leaves %2: it is also gone from %3.</source>
         <translation>%1 opuszcza komponent %2: znika także z wystąpień: %3.</translation>
+    </message>
+    <message>
+        <source>Select the start frame: a coordinate system or a point.</source>
+        <translation>Zaznacz układ początkowy: układ współrzędnych lub punkt.</translation>
+    </message>
+    <message>
+        <source>Select the target frame: a coordinate system or a point.</source>
+        <translation>Zaznacz układ docelowy: układ współrzędnych lub punkt.</translation>
     </message>
     <message>
         <source>Select what moves.</source>
@@ -15235,6 +15493,74 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Z</translation>
     </message>
     <message>
+        <source>A coordinate system, or the point where the frame is: a vertex, a point or a circle&apos;s center</source>
+        <translation>Układ współrzędnych lub punkt, w którym leży układ: wierzchołek, punkt lub środek okręgu</translation>
+    </message>
+    <message>
+        <source>Turn the frame&apos;s Z axis round</source>
+        <translation>Odwróć oś Z układu</translation>
+    </message>
+    <message>
+        <source>Turn the frame&apos;s X axis round</source>
+        <translation>Odwróć oś X układu</translation>
+    </message>
+    <message>
+        <source>Moves the frame along its Z axis</source>
+        <translation>Przesuwa układ wzdłuż jego osi Z</translation>
+    </message>
+    <message>
+        <source>Turns the frame&apos;s X and Y axes about its Z axis</source>
+        <translation>Obraca osie X i Y układu wokół jego osi Z</translation>
+    </message>
+    <message>
+        <source>Start Frame</source>
+        <translation>Układ początkowy</translation>
+    </message>
+    <message>
+        <source>Start Z Axis</source>
+        <translation>Oś Z układu początkowego</translation>
+    </message>
+    <message>
+        <source>Start X Axis</source>
+        <translation>Oś X układu początkowego</translation>
+    </message>
+    <message>
+        <source>Flip Start Z</source>
+        <translation>Odwróć Z układu początkowego</translation>
+    </message>
+    <message>
+        <source>Flip Start X</source>
+        <translation>Odwróć X układu początkowego</translation>
+    </message>
+    <message>
+        <source>Target Frame</source>
+        <translation>Układ docelowy</translation>
+    </message>
+    <message>
+        <source>Target Z Axis</source>
+        <translation>Oś Z układu docelowego</translation>
+    </message>
+    <message>
+        <source>Target X Axis</source>
+        <translation>Oś X układu docelowego</translation>
+    </message>
+    <message>
+        <source>Flip Target Z</source>
+        <translation>Odwróć Z układu docelowego</translation>
+    </message>
+    <message>
+        <source>Flip Target X</source>
+        <translation>Odwróć X układu docelowego</translation>
+    </message>
+    <message>
+        <source>Target Offset</source>
+        <translation>Odsunięcie układu docelowego</translation>
+    </message>
+    <message>
+        <source>Target Angle</source>
+        <translation>Kąt układu docelowego</translation>
+    </message>
+    <message>
         <source>Pivot</source>
         <translation>Punkt obrotu</translation>
     </message>
@@ -15245,6 +15571,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Moves or copies bodies, or moves components</source>
         <translation>Przesuwa lub kopiuje bryły albo przesuwa komponenty</translation>
+    </message>
+    <message>
+        <source>Bodies, or the curves of features such as a helix curve</source>
+        <translation>Bryły lub krzywe operacji, np. krzywej helisy</translation>
     </message>
     <message>
         <source>Components in the browser, or a body a component&apos;s occurrence places</source>
@@ -15295,12 +15625,20 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Obraca wokół osi lub normalnej celu</translation>
     </message>
     <message>
-        <source>Targets</source>
-        <translation>Cele</translation>
+        <source>A target body cannot be a tool too.</source>
+        <translation>Bryła docelowa nie może być jednocześnie narzędziem.</translation>
     </message>
     <message>
-        <source>One body, or the components of the assembly the tools reach, each cut where it is</source>
-        <translation>Jedna bryła albo komponenty złożenia, do których sięgają narzędzia, każdy wycinany w swoim miejscu</translation>
+        <source>A target body is no longer placed in the design. Pick it again.</source>
+        <translation>Bryła docelowa nie jest już umieszczona w modelu. Wskaż ją ponownie.</translation>
+    </message>
+    <message>
+        <source>Target Bodies</source>
+        <translation>Bryły docelowe</translation>
+    </message>
+    <message>
+        <source>Targets</source>
+        <translation>Cele</translation>
     </message>
     <message>
         <source>The gap the cut leaves around the tool bodies on every side</source>
@@ -15359,6 +15697,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Bryła docelowa</translation>
     </message>
     <message>
+        <source>One body, bodies picked one by one, or the components the tools reach, each cut where it is</source>
+        <translation>Jedna bryła, bryły wskazane pojedynczo lub komponenty, do których sięgają narzędzia; każdy element cięty tam, gdzie się znajduje</translation>
+    </message>
+    <message>
         <source>New Component</source>
         <translation>Nowy komponent</translation>
     </message>
@@ -15397,6 +15739,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Removes what is left of the body after this step</source>
         <translation>Usuwa to, co pozostało z bryły po tym kroku</translation>
+    </message>
+    <message>
+        <source>Makes each panel a sheet part with its flat size, for the sheet list and nesting</source>
+        <translation>Tworzy z każdego panelu część arkuszową z wymiarami rozwinięcia, do listy części arkuszowych i rozmieszczania</translation>
     </message>
     <message>
         <source>One Direction: copies along the direction; Symmetric: on both sides of the original</source>
@@ -15445,6 +15791,22 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Adjust computes each copy where it is; Identical moves the original&apos;s result</source>
         <translation>Dopasuj oblicza każdą kopię w jej miejscu; Identyczny przenosi wynik oryginału</translation>
+    </message>
+    <message>
+        <source>Follow Pattern: a copy at every instance of an existing pattern, such as a pattern of holes</source>
+        <translation>Według szyku: kopia w każdym wystąpieniu istniejącego szyku, np. szyku otworów</translation>
+    </message>
+    <message>
+        <source>Pattern to Follow</source>
+        <translation>Szyk do naśladowania</translation>
+    </message>
+    <message>
+        <source>A pattern in the timeline, or a face of one of its copies</source>
+        <translation>Szyk na osi czasu lub ściana jednej z jego kopii</translation>
+    </message>
+    <message>
+        <source>Select the pattern the components follow.</source>
+        <translation>Wybierz szyk, według którego rozmieszczane są komponenty.</translation>
     </message>
     <message>
         <source>Copies left out, by number (2, 5): click the dots in the view</source>
@@ -15609,6 +15971,14 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Also take the edges that continue the selected ones smoothly</source>
         <translation>Uwzględnij także krawędzie, które płynnie przedłużają zaznaczone</translation>
+    </message>
+    <message>
+        <source>End of run</source>
+        <translation>Koniec szyku</translation>
+    </message>
+    <message>
+        <source>First bend</source>
+        <translation>Pierwsze załamanie</translation>
     </message>
     <message>
         <source>Mirror</source>
@@ -15935,10 +16305,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>brak pomiaru</translation>
     </message>
     <message>
-        <source>Overhang: %1 mm² (%2 %)</source>
-        <translation>Nawis: %1 mm² (%2 %)</translation>
-    </message>
-    <message>
         <source>Thinnest wall: %1</source>
         <translation>Najcieńsza ścianka: %1</translation>
     </message>
@@ -15959,8 +16325,12 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Nie udało się sprawdzić par stykających się brył (liczba par: %1).</translation>
     </message>
     <message>
-        <source>&lt;b&gt;Narrow gaps&lt;/b&gt; (under %1 mm)</source>
-        <translation>&lt;b&gt;Wąskie szczeliny&lt;/b&gt; (poniżej %1 mm)</translation>
+        <source>Overhang: %1 (%2 %)</source>
+        <translation>Nawis: %1 (%2 %)</translation>
+    </message>
+    <message>
+        <source>&lt;b&gt;Narrow gaps&lt;/b&gt; (under %1)</source>
+        <translation>&lt;b&gt;Wąskie szczeliny&lt;/b&gt; (poniżej %1)</translation>
     </message>
     <message>
         <source>None found.</source>
@@ -15973,6 +16343,46 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source> and </source>
         <translation> i </translation>
+    </message>
+    <message>
+        <source>Nothing to check: turn on Overhangs, Thin Walls, Narrow Gaps or Estimate.</source>
+        <translation>Nie ma nic do sprawdzenia: włącz Nawisy, Cienkie ścianki, Wąskie szczeliny lub Szacunek.</translation>
+    </message>
+    <message>
+        <source>Thin wall, under %1</source>
+        <translation>Cienka ścianka, poniżej %1</translation>
+    </message>
+    <message>
+        <source>Thinnest %1</source>
+        <translation>Najcieńsza %1</translation>
+    </message>
+    <message>
+        <source>Narrow gap, under %1</source>
+        <translation>Wąska szczelina, poniżej %1</translation>
+    </message>
+    <message>
+        <source>Gap %1</source>
+        <translation>Szczelina %1</translation>
+    </message>
+    <message>
+        <source>Farthest %1</source>
+        <translation>Najdalszy %1</translation>
+    </message>
+    <message>
+        <source>Smallest radius %1</source>
+        <translation>Najmniejszy promień %1</translation>
+    </message>
+    <message>
+        <source>Radius under %1</source>
+        <translation>Promień poniżej %1</translation>
+    </message>
+    <message>
+        <source>Closer than the clearance, %1</source>
+        <translation>Bliżej niż luz, %1</translation>
+    </message>
+    <message>
+        <source>Minimum distance, clear of %1</source>
+        <translation>Najmniejsza odległość, poza luzem %1</translation>
     </message>
     <message>
         <source>Total</source>
@@ -15991,28 +16401,8 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>&lt;i&gt;To tylko szacunek: decydują ustawienia slicera.&lt;/i&gt;</translation>
     </message>
     <message>
-        <source>Nothing to check: turn on Overhangs, Thin walls, Narrow gaps or Estimate.</source>
-        <translation>Nie ma nic do sprawdzenia: włącz Nawisy, Cienkie ścianki, Wąskie szczeliny lub Szacunek.</translation>
-    </message>
-    <message>
         <source>Overhang, angle %1°</source>
         <translation>Nawis, kąt %1°</translation>
-    </message>
-    <message>
-        <source>Thin wall, under %1 mm</source>
-        <translation>Cienka ścianka, poniżej %1 mm</translation>
-    </message>
-    <message>
-        <source>Thinnest %1 mm</source>
-        <translation>Najcieńsza %1 mm</translation>
-    </message>
-    <message>
-        <source>Narrow gap, under %1 mm</source>
-        <translation>Wąska szczelina, poniżej %1 mm</translation>
-    </message>
-    <message>
-        <source>Gap %1 mm</source>
-        <translation>Szczelina %1 mm</translation>
     </message>
     <message>
         <source>Profiles holds a face, which is extruded alone: click the face to remove it first, or clear Profiles.</source>
@@ -16217,10 +16607,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Process</source>
         <translation>Proces</translation>
-    </message>
-    <message>
-        <source>Metal folds with bend allowances, board at creases; laser sheet is joined</source>
-        <translation>Metal gnie się z naddatkiem na gięcie, tektura na bigach; arkusz cięty laserem jest łączony</translation>
     </message>
     <message>
         <source>The default inside radius of bends</source>
@@ -16627,6 +17013,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Krawędzie gięcia</translation>
     </message>
     <message>
+        <source>From the part&apos;s material, else metal; metal folds, board creases, laser sheet joins</source>
+        <translation>Z materiału części, w przeciwnym razie metal; metal się gnie, tekturę się biguje, arkusze do lasera się łączy</translation>
+    </message>
+    <message>
         <source>New Body: a sheet of its own; Join: added to the sheet picked as the target</source>
         <translation>Nowa bryła: osobna blacha; Dodaj: dołączona do blachy wskazanej jako cel</translation>
     </message>
@@ -16717,6 +17107,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Fix Edges keeps both faces whole; Full Radius joins them by two bends alone</source>
         <translation>Zachowaj krawędzie pozostawia obie ściany w całości; Pełny promień łączy je wyłącznie dwoma gięciami</translation>
+    </message>
+    <message>
+        <source>Extends the shorter face when the two edges have different lengths</source>
+        <translation>Wydłuża krótszą ścianę, gdy dwie krawędzie mają różne długości</translation>
     </message>
     <message>
         <source>A double bend joins two sheets: select an edge of each.</source>
@@ -16979,10 +17373,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Numeruje gięcia w kolejności ich wykonywania na prasie krawędziowej</translation>
     </message>
     <message>
-        <source>Faces of the bends in the order they are made; the other bends keep their order</source>
-        <translation>Ściany gięć w kolejności ich wykonywania; pozostałe gięcia zachowują swoją kolejność</translation>
-    </message>
-    <message>
         <source>First Number</source>
         <translation>Pierwszy numer</translation>
     </message>
@@ -17135,12 +17525,68 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Umieszcza żaluzje, wytłoczenia, otwory wybijane i inne kształty w punktach szkicu na ścianie</translation>
     </message>
     <message>
-        <source>Sketch points on a flat face, or circles and arcs (their centers)</source>
-        <translation>Punkty szkicu na płaskiej ścianie lub okręgi i łuki (ich środki)</translation>
+        <source>Sketch points on a flat face, circles and arcs (their centers), or vertices on it</source>
+        <translation>Punkty szkicu na płaskiej ścianie, okręgi i łuki (ich środki) lub wierzchołki na niej</translation>
+    </message>
+    <message>
+        <source>The form&apos;s length turned from the sketch&apos;s x axis (or the face&apos;s)</source>
+        <translation>Długość kształtu obrócona względem osi x szkicu (lub ściany)</translation>
+    </message>
+    <message>
+        <source>Lines of one sketch, in the order they run; without an edge, each chain apart makes a sheet</source>
+        <translation>Linie jednego szkicu w kolejności przebiegu; bez krawędzi każdy osobny łańcuch tworzy blachę</translation>
+    </message>
+    <message>
+        <source>Side 1: right of the lines as they run, seen from the sketch&apos;s front; Center: half on each side</source>
+        <translation>Strona 1: na prawo od linii w kierunku ich przebiegu, patrząc od przodu szkicu; Środek: po połowie z każdej strony</translation>
+    </message>
+    <message>
+        <source>Which way the sheet runs from the sketch&apos;s plane</source>
+        <translation>W którą stronę biegnie blacha od płaszczyzny szkicu</translation>
+    </message>
+    <message>
+        <source>How far the sheet runs along the sketch&apos;s normal; Symmetric: its whole width</source>
+        <translation>Jak daleko biegnie blacha wzdłuż normalnej szkicu; Symetryczny: cała jej szerokość</translation>
+    </message>
+    <message>
+        <source>How far the sheet runs the other way</source>
+        <translation>Jak daleko biegnie blacha w drugą stronę</translation>
+    </message>
+    <message>
+        <source>New Component: the sheet in a new component of the active one</source>
+        <translation>Nowy komponent: blacha w nowym komponencie aktywnego komponentu</translation>
+    </message>
+    <message>
+        <source>Select lines of one sketch: all chains of a section lie in its plane.</source>
+        <translation>Zaznacz linie jednego szkicu: wszystkie łańcuchy przekroju leżą w jego płaszczyźnie.</translation>
     </message>
     <message>
         <source>The form placed at every point</source>
         <translation>Kształt umieszczany w każdym punkcie</translation>
+    </message>
+    <message>
+        <source>Faces of the bends, or their dots on a sheet shown flat, in the order they are made</source>
+        <translation>Ściany gięć lub ich punkty na blasze pokazanej płasko, w kolejności ich wykonywania</translation>
+    </message>
+    <message>
+        <source>Select faces of bends, or the dots on the bend lines of a sheet shown flat.</source>
+        <translation>Zaznacz ściany gięć lub punkty na liniach gięcia blachy pokazanej płasko.</translation>
+    </message>
+    <message>
+        <source>Its first body is pressed in, its second, if any, cut through</source>
+        <translation>Pierwsza bryła jest wciskana, druga, jeśli istnieje, przecina na wylot</translation>
+    </message>
+    <message>
+        <source>Insert a component whose first body is the form, standing on its XY plane.</source>
+        <translation>Wstaw komponent, którego pierwsza bryła jest kształtem stojącym na jego płaszczyźnie XY.</translation>
+    </message>
+    <message>
+        <source>Its sizes are the component&apos;s own.</source>
+        <translation>Jego wymiary są wymiarami komponentu.</translation>
+    </message>
+    <message>
+        <source>Its options: %1. Edit Options of the component changes them.</source>
+        <translation>Jego opcje: %1. Zmienia je polecenie Edytuj opcje komponentu.</translation>
     </message>
     <message>
         <source>Along the form, at its angle</source>
@@ -17215,10 +17661,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Kształt wystaje ze ściany szkicu lub z przeciwnej strony</translation>
     </message>
     <message>
-        <source>The form&apos;s length turned from the sketch&apos;s x axis</source>
-        <translation>Obrót długości kształtu względem osi x szkicu</translation>
-    </message>
-    <message>
         <source>Off: the dimple&apos;s bends have the rules&apos; bend radius</source>
         <translation>Wył.: gięcia wytłoczenia mają promień gięcia z reguł</translation>
     </message>
@@ -17239,16 +17681,16 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Sposób rysowania kształtów na rozwinięciu i w jego pliku DXF</translation>
     </message>
     <message>
+        <source>Insert a component whose first body is the form.</source>
+        <translation>Wstaw komponent, którego pierwsza bryła jest kształtem.</translation>
+    </message>
+    <message>
         <source>Contour Flange</source>
         <translation>Kołnierz konturowy</translation>
     </message>
     <message>
         <source>Walls and bends along a sketched section, on a sheet&apos;s edge or as a new sheet</source>
         <translation>Ścianki i gięcia wzdłuż narysowanego przekroju, na krawędzi blachy lub jako nowa blacha</translation>
-    </message>
-    <message>
-        <source>Lines of one sketch joined end to end, picked in the order they run</source>
-        <translation>Linie jednego szkicu połączone koniec z końcem, wskazywane w kolejności ich przebiegu</translation>
     </message>
     <message>
         <source>Straight edges of a sheet; the section starts on the first, at right angles to it</source>
@@ -17273,18 +17715,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Off: the width runs towards the edge&apos;s farther end from the point</source>
         <translation>Wyłączone: szerokość biegnie w stronę końca krawędzi dalszego od punktu</translation>
-    </message>
-    <message>
-        <source>How far the sheet runs along the sketch&apos;s normal</source>
-        <translation>Jak daleko blacha sięga wzdłuż normalnej szkicu</translation>
-    </message>
-    <message>
-        <source>Off: the material lies right of the lines as they run, seen from the sketch&apos;s front</source>
-        <translation>Wyłączone: materiał leży na prawo od linii w kierunku ich przebiegu, patrząc od przodu szkicu</translation>
-    </message>
-    <message>
-        <source>Select lines of one sketch for the section.</source>
-        <translation>Zaznacz linie jednego szkicu dla przekroju.</translation>
     </message>
     <message>
         <source>This contour flange is a sheet of its own; add a new one to put a section on an edge.</source>
@@ -17883,10 +18313,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Rzutuj</translation>
     </message>
     <message>
-        <source>Body edges, faces and vertices, and other sketches&apos; curves, onto the plane</source>
-        <translation>Krawędzie, ściany i wierzchołki brył oraz krzywe innych szkiców – na płaszczyznę</translation>
-    </message>
-    <message>
         <source>Projection Link</source>
         <translation>Powiązanie rzutu</translation>
     </message>
@@ -17895,12 +18321,16 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Rzut podąża za źródłem, gdy model się zmienia</translation>
     </message>
     <message>
-        <source>Intersect</source>
-        <translation>Przecięcie</translation>
+        <source>Link to Assembly</source>
+        <translation>Powiąż ze złożeniem</translation>
     </message>
     <message>
-        <source>Where the sketch plane cuts bodies, faces, edges and other sketches&apos; curves</source>
-        <translation>Miejsca, w których płaszczyzna szkicu przecina bryły, ściany, krawędzie i krzywe innych szkiców</translation>
+        <source>Geometry from the assembly stays linked to the assembly&apos;s file</source>
+        <translation>Geometria ze złożenia pozostaje powiązana z plikiem złożenia</translation>
+    </message>
+    <message>
+        <source>Intersect</source>
+        <translation>Przecięcie</translation>
     </message>
     <message>
         <source>The curves follow the design when it changes</source>
@@ -17953,6 +18383,14 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>The edge on the curve that takes the place of the gone source; the pointer over a row shows it</source>
         <translation>Krawędź na krzywej zastępująca usunięte źródło; najechanie wskaźnikiem na wiersz pokazuje ją</translation>
+    </message>
+    <message>
+        <source>Freeze Projection</source>
+        <translation>Zamroź rzut</translation>
+    </message>
+    <message>
+        <source>Fixes the selected linked geometry where it is; it stops following its source</source>
+        <translation>Blokuje wybraną powiązaną geometrię w miejscu, w którym jest; przestaje ona podążać za źródłem</translation>
     </message>
     <message>
         <source>Sketch Fillet</source>
@@ -18591,8 +19029,24 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Przygasza bryły podczas szkicowania lub pokazuje je ponownie jak zwykle</translation>
     </message>
     <message>
+        <source>Hide/Show Constraints and Dimensions</source>
+        <translation>Ukryj/pokaż wiązania i wymiary</translation>
+    </message>
+    <message>
+        <source>Shows the constraints and dimensions when either is hidden, else hides both</source>
+        <translation>Pokazuje wiązania i wymiary, gdy któreś z nich są ukryte, w przeciwnym razie ukrywa oba</translation>
+    </message>
+    <message>
         <source>Construction</source>
         <translation>Konstrukcja</translation>
+    </message>
+    <message>
+        <source>Edges, faces, vertices, sketch curves, axes and points onto the plane</source>
+        <translation>Krawędzie, ściany, wierzchołki, krzywe szkiców, osie i punkty – na płaszczyznę</translation>
+    </message>
+    <message>
+        <source>Where the sketch plane cuts bodies, faces, edges, curves, planes and axes</source>
+        <translation>Miejsca, w których płaszczyzna szkicu przecina bryły, ściany, krawędzie, krzywe, płaszczyzny i osie</translation>
     </message>
     <message>
         <source>Turns the selected curves into construction geometry and back; with nothing selected, new geometry is construction geometry</source>
@@ -19227,6 +19681,14 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Pierwsza</translation>
     </message>
     <message>
+        <source>Reverse Edge Pairing</source>
+        <translation>Odwróć parowanie krawędzi</translation>
+    </message>
+    <message>
+        <source>Join the edges&apos; other ends, to untwist the blend</source>
+        <translation>Połącz drugie końce krawędzi, aby usunąć skręcenie przejścia</translation>
+    </message>
+    <message>
         <source>Second</source>
         <translation>Druga</translation>
     </message>
@@ -19411,6 +19873,10 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Przeciąga profile wzdłuż ścieżki, opcjonalnie prowadząc je szyną lub powierzchnią</translation>
     </message>
     <message>
+        <source>Profiles of one sketch, or sketch curves that close, of one sketch or several</source>
+        <translation>Profile jednego szkicu lub zamykające się krzywe szkicu z jednego lub kilku szkiców</translation>
+    </message>
+    <message>
         <source>Guide Rail</source>
         <translation>Szyna prowadząca</translation>
     </message>
@@ -19495,10 +19961,6 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Bryła przechodząca kolejno przez przekroje: profile, ściany oraz punkty na końcach</translation>
     </message>
     <message>
-        <source>Sections in the order the loft goes through them; points only first or last</source>
-        <translation>Przekroje w kolejności, w jakiej przechodzi przez nie wyciągnięcie złożone; punkty tylko jako pierwszy lub ostatni</translation>
-    </message>
-    <message>
         <source>Guide Type</source>
         <translation>Typ prowadzenia</translation>
     </message>
@@ -19517,6 +19979,38 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Open sketch curves of one sketch, or a flat intersection curve</source>
         <translation>Otwarte krzywe jednego szkicu lub płaska krzywa przecięcia</translation>
+    </message>
+    <message>
+        <source>3D Equation Curve</source>
+        <translation>Krzywa 3D z równania</translation>
+    </message>
+    <message>
+        <source>A 3D curve of formulas x(t), y(t) and z(t), a path for Sweep and Pipe</source>
+        <translation>Krzywa 3D z formuł x(t), y(t) i z(t), ścieżka dla Przeciągnięcia i Rury</translation>
+    </message>
+    <message>
+        <source>A formula of t and the parameters, giving a length; angles in radians</source>
+        <translation>Formuła zmiennej t i parametrów dająca długość; kąty w radianach</translation>
+    </message>
+    <message>
+        <source>z(t)</source>
+        <translation>z(t)</translation>
+    </message>
+    <message>
+        <source>What t is in the formulas and the range: a plain number, a length or an angle</source>
+        <translation>Czym jest t w formułach i zakresie: zwykłą liczbą, długością czy kątem</translation>
+    </message>
+    <message>
+        <source>Where t starts, a length</source>
+        <translation>Gdzie zaczyna się t, długość</translation>
+    </message>
+    <message>
+        <source>The frame of x, y and z: a plane, a Coordinate System or a planar face; the origin when none</source>
+        <translation>Układ odniesienia x, y i z: płaszczyzna, Układ współrzędnych lub płaska ściana; początek układu, gdy brak</translation>
+    </message>
+    <message>
+        <source>Type the formula %1(t).</source>
+        <translation>Wpisz formułę %1(t).</translation>
     </message>
     <message>
         <source>Thickness Side</source>
@@ -19581,6 +20075,22 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>A cone: positive widens the coil as it rises</source>
         <translation>Stożek: wartość dodatnia rozszerza zwój w miarę wznoszenia</translation>
+    </message>
+    <message>
+        <source>How far the coil turns on the plane without rising, before the start transition</source>
+        <translation>O ile obraca się zwój na płaszczyźnie bez wznoszenia, przed przejściem początkowym</translation>
+    </message>
+    <message>
+        <source>How far the coil turns while its pitch grows from zero to the pitch</source>
+        <translation>O ile obraca się zwój, gdy jego skok rośnie od zera do wartości skoku</translation>
+    </message>
+    <message>
+        <source>How far the coil turns while its pitch falls from the pitch to zero</source>
+        <translation>O ile obraca się zwój, gdy jego skok maleje od wartości skoku do zera</translation>
+    </message>
+    <message>
+        <source>How far the coil turns without rising at its end, after the end transition</source>
+        <translation>O ile obraca się zwój bez wznoszenia na końcu, po przejściu końcowym</translation>
     </message>
     <message>
         <source>Section Position</source>
@@ -19653,6 +20163,14 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Flat End</source>
         <translation>Płaski koniec</translation>
+    </message>
+    <message>
+        <source>Sections in order; curves picked together on one plane are one section; points first or last</source>
+        <translation>Przekroje w kolejności; krzywe wybrane razem na jednej płaszczyźnie są jednym przekrojem; punkty jako pierwsze lub ostatnie</translation>
+    </message>
+    <message>
+        <source>Select the next section: a profile, a face, a point, or sketch curves on another plane.</source>
+        <translation>Zaznacz następny przekrój: profil, ścianę, punkt lub krzywe szkicu na innej płaszczyźnie.</translation>
     </message>
     <message>
         <source>How far the helix turns without rising at its end, after the end transition</source>
@@ -20179,16 +20697,8 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
         <translation>Każdy element na swojej ścianie przylegającej do stołu, w przeciwnym razie na ścianie, na której leży najlepiej</translation>
     </message>
     <message>
-        <source>Center on Plate</source>
-        <translation>Wyśrodkuj na płycie</translation>
-    </message>
-    <message>
         <source>The middle of each piece over the middle of the plate</source>
         <translation>Środek każdego elementu nad środkiem płyty</translation>
-    </message>
-    <message>
-        <source>Drop to Bed</source>
-        <translation>Opuść na stół</translation>
     </message>
     <message>
         <source>The lowest point of each piece onto the bed</source>
@@ -20213,6 +20723,14 @@ Sprawdź połączenie z internetem i ponownie otwórz samouczek.</translation>
     <message>
         <source>Visible bodies (%1)</source>
         <translation>Widoczne bryły (%1)</translation>
+    </message>
+    <message>
+        <source>Center on plate</source>
+        <translation>Wyśrodkuj na płycie</translation>
+    </message>
+    <message>
+        <source>Drop to bed</source>
+        <translation>Opuść na stół</translation>
     </message>
     <message>
         <source>The next window asks where the file goes.</source>
@@ -23015,8 +23533,16 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>wskaż punkt</translation>
     </message>
     <message>
-        <source>pick a line to mirror about</source>
-        <translation>wskaż linię odbicia</translation>
+        <source>pick a line to mirror about or a point as the center</source>
+        <translation>wskaż linię odbicia lub punkt jako środek</translation>
+    </message>
+    <message>
+        <source>a line to mirror about or a point as the center</source>
+        <translation>linia odbicia lub punkt jako środek</translation>
+    </message>
+    <message>
+        <source>two entities, then a line or a center point</source>
+        <translation>dwa elementy, potem linia lub punkt środkowy</translation>
     </message>
     <message>
         <source>pick a curve of the first one&apos;s kind</source>
@@ -23073,10 +23599,6 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
     <message>
         <source>a point and a line or arc</source>
         <translation>punkt oraz linia lub łuk</translation>
-    </message>
-    <message>
-        <source>two entities and a line</source>
-        <translation>dwa elementy i linia</translation>
     </message>
     <message>
         <source>an entity</source>
@@ -24860,24 +25382,44 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>Nie można zmierzyć %1 pkt.</translation>
     </message>
     <message>
-        <source>Mean: %1 mm</source>
-        <translation>Średnia: %1 mm</translation>
+        <source>Mean: %1</source>
+        <translation>Średnia: %1</translation>
     </message>
     <message>
-        <source>Mean distance: %1 mm</source>
-        <translation>Średnia odległość: %1 mm</translation>
+        <source>Mean distance: %1</source>
+        <translation>Średnia odległość: %1</translation>
     </message>
     <message>
-        <source>RMS: %1 mm</source>
-        <translation>RMS: %1 mm</translation>
+        <source>RMS: %1</source>
+        <translation>RMS: %1</translation>
     </message>
     <message>
-        <source>Largest distance: %1 mm</source>
-        <translation>Największa odległość: %1 mm</translation>
+        <source>Largest distance: %1</source>
+        <translation>Największa odległość: %1</translation>
     </message>
     <message>
-        <source>Within ±%1 mm: %2 points (%3 %)</source>
-        <translation>W granicach ±%1 mm: %2 pkt (%3 %)</translation>
+        <source>Within ±%1: %2 points (%3 %)</source>
+        <translation>W granicach ±%1: %2 pkt (%3 %)</translation>
+    </message>
+    <message>
+        <source>Inside the material, to −%1</source>
+        <translation>Wewnątrz materiału, do −%1</translation>
+    </message>
+    <message>
+        <source>Within ±%1</source>
+        <translation>W granicach ±%1</translation>
+    </message>
+    <message>
+        <source>Outside the material, to +%1</source>
+        <translation>Na zewnątrz materiału, do +%1</translation>
+    </message>
+    <message>
+        <source>Away from the faces, to %1</source>
+        <translation>Z dala od ścian, do %1</translation>
+    </message>
+    <message>
+        <source>%1 at (%2, %3, %4)</source>
+        <translation>%1 w punkcie (%2, %3, %4)</translation>
     </message>
     <message>
         <source>Outside the material: %1 points</source>
@@ -24896,36 +25438,12 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>&lt;i&gt;Zmierzono bez znaku: odległości nie odróżniają wnętrza od zewnętrza.&lt;/i&gt;</translation>
     </message>
     <message>
-        <source>Inside the material, to −%1 mm</source>
-        <translation>Wewnątrz materiału, do −%1 mm</translation>
-    </message>
-    <message>
-        <source>Within ±%1 mm</source>
-        <translation>W granicach ±%1 mm</translation>
-    </message>
-    <message>
-        <source>Outside the material, to +%1 mm</source>
-        <translation>Na zewnątrz materiału, do +%1 mm</translation>
-    </message>
-    <message>
-        <source>Away from the faces, to %1 mm</source>
-        <translation>Z dala od ścian, do %1 mm</translation>
-    </message>
-    <message>
         <source>Farthest points</source>
         <translation>Najdalsze punkty</translation>
     </message>
     <message>
-        <source>%1 mm at (%2, %3, %4)</source>
-        <translation>%1 mm w punkcie (%2, %3, %4)</translation>
-    </message>
-    <message>
         <source>Measured %1 of %2 points; the others dimmed</source>
         <translation>Zmierzono %1 z %2 pkt; pozostałe przyciemnione</translation>
-    </message>
-    <message>
-        <source>Farthest %1 mm</source>
-        <translation>Najdalszy %1 mm</translation>
     </message>
     <message>
         <source>Tuck</source>
@@ -25140,8 +25658,8 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>bez styku</translation>
     </message>
     <message>
-        <source>Within a gap of %1 mm, an angle of %2° and a curvature difference of %3 %.</source>
-        <translation>W granicach szczeliny %1 mm, kąta %2° i różnicy krzywizny %3 %.</translation>
+        <source>Within a gap of %1, an angle of %2° and a curvature difference of %3 %.</source>
+        <translation>W granicach szczeliny %1, kąta %2° i różnicy krzywizny %3 %.</translation>
     </message>
     <message>
         <source>G2, curvature continuous</source>
@@ -25168,12 +25686,12 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         </translation>
     </message>
     <message>
-        <source>%1, edge %2: %3, gap %4 mm, angle %5°, curvature %6 %</source>
-        <translation>%1, krawędź %2: %3, szczelina %4 mm, kąt %5°, krzywizna %6 %</translation>
+        <source>%1, edge %2: %3, gap %4, angle %5°, curvature %6 %</source>
+        <translation>%1, krawędź %2: %3, szczelina %4, kąt %5°, krzywizna %6 %</translation>
     </message>
     <message>
-        <source>Worst: gap %1 mm, angle %2°, curvature %3 %</source>
-        <translation>Najgorsze: szczelina %1 mm, kąt %2°, krzywizna %3 %</translation>
+        <source>Worst: gap %1, angle %2°, curvature %3 %</source>
+        <translation>Najgorsze: szczelina %1, kąt %2°, krzywizna %3 %</translation>
     </message>
     <message>
         <source>Worst edges</source>
@@ -25392,6 +25910,10 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>Gdzie bryły się nakładają i o ile; OK zachowuje sprawdzenie do ponownego uruchomienia</translation>
     </message>
     <message>
+        <source>Section area: %1&lt;br&gt;Outline length: %2</source>
+        <translation>Pole przekroju: %1&lt;br&gt;Długość obrysu: %2</translation>
+    </message>
+    <message>
         <source>Measuring the curvature</source>
         <translation>Pomiar krzywizny</translation>
     </message>
@@ -25402,6 +25924,14 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
     <message>
         <source>Analyzing the faces</source>
         <translation>Analiza ścian</translation>
+    </message>
+    <message>
+        <source>Thin Walls</source>
+        <translation>Cienkie ścianki</translation>
+    </message>
+    <message>
+        <source>Narrow Gaps</source>
+        <translation>Wąskie szczeliny</translation>
     </message>
     <message>
         <source>Select the bodies or the faces.</source>
@@ -25859,14 +26389,6 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <source>Closes each piece where it was cut, so that a closed mesh stays closed</source>
         <translation>Zamyka każdy kawałek w miejscu przecięcia, aby zamknięta siatka pozostała zamknięta</translation>
     </message>
-    <message numerus="yes">
-        <source>%n face(s), %1 mm²</source>
-        <translation>
-            <numerusform>%n ściana, %1 mm²</numerusform>
-            <numerusform>%n ściany, %1 mm²</numerusform>
-            <numerusform>%n ścian, %1 mm²</numerusform>
-        </translation>
-    </message>
     <message>
         <source>Smallest radius: &lt;b&gt;%1&lt;/b&gt; on %2</source>
         <translation>Najmniejszy promień: &lt;b&gt;%1&lt;/b&gt; na: %2</translation>
@@ -25875,9 +26397,17 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <source>No face bends: every face analysed is flat.</source>
         <translation>Żadna ściana nie jest zakrzywiona: każda analizowana ściana jest płaska.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n face(s), %1</source>
+        <translation>
+            <numerusform>%n ściana, %1</numerusform>
+            <numerusform>%n ściany, %1</numerusform>
+            <numerusform>%n ścian, %1</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>Radius under %1 mm: %2</source>
-        <translation>Promień poniżej %1 mm: %2</translation>
+        <source>Radius under %1: %2</source>
+        <translation>Promień poniżej %1: %2</translation>
     </message>
     <message>
         <source>smallest %1</source>
@@ -26308,24 +26838,144 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>Sąsiedzi normalnych: liczba całkowita od 3 do 100.</translation>
     </message>
     <message>
-        <source>Smallest radius %1 mm</source>
-        <translation>Najmniejszy promień %1 mm</translation>
+        <source>Analysis Cell</source>
+        <translation>Komórka analizy</translation>
+    </message>
+    <message>
+        <source>The ground&apos;s grid size: a smaller cell follows more detail and takes longer</source>
+        <translation>Rozmiar siatki terenu: mniejsza komórka oddaje więcej szczegółów i trwa dłużej</translation>
+    </message>
+    <message>
+        <source>Where the rectangle ends along this axis of the design</source>
+        <translation>Gdzie prostokąt kończy się wzdłuż tej osi modelu</translation>
+    </message>
+    <message>
+        <source>Where the rectangle starts along this axis of the design</source>
+        <translation>Gdzie prostokąt zaczyna się wzdłuż tej osi modelu</translation>
+    </message>
+    <message>
+        <source>The area taken: the whole cloud, a rectangle on XY, or closed sketch profiles seen from above</source>
+        <translation>Brany obszar: cała chmura, prostokąt na XY lub zamknięte profile szkicu widziane z góry</translation>
+    </message>
+    <message>
+        <source>Closed sketch profiles: the ground inside them, seen from above, is taken</source>
+        <translation>Zamknięte profile szkicu: brany jest teren wewnątrz nich, widziany z góry</translation>
+    </message>
+    <message>
+        <source>Select closed sketch profiles for the boundary.</source>
+        <translation>Wybierz zamknięte profile szkicu dla granicy.</translation>
+    </message>
+    <message>
+        <source>Datum Elevation: enter a length.</source>
+        <translation>Rzędna odniesienia: wpisz długość.</translation>
+    </message>
+    <message>
+        <source>Analysis Cell: more than zero.</source>
+        <translation>Komórka analizy: więcej niż zero.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n cell(s) inside the boundary have no points and are left out.</source>
+        <translation>
+            <numerusform>%n komórka wewnątrz granicy nie ma punktów i jest pomijana.</numerusform>
+            <numerusform>%n komórki wewnątrz granicy nie mają punktów i są pomijane.</numerusform>
+            <numerusform>%n komórek wewnątrz granicy nie ma punktów i jest pomijanych.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>X To: beyond X From.</source>
+        <translation>X do: większe niż X od.</translation>
+    </message>
+    <message>
+        <source>Y To: beyond Y From.</source>
+        <translation>Y do: większe niż Y od.</translation>
+    </message>
+    <message>
+        <source>Measuring the ground</source>
+        <translation>Pomiar terenu</translation>
+    </message>
+    <message>
+        <source>Extract Contours</source>
+        <translation>Wyodrębnij warstwice</translation>
+    </message>
+    <message>
+        <source>Makes sketches of a point cloud&apos;s elevation contours at an interval</source>
+        <translation>Tworzy szkice warstwic chmury punktów w zadanym cięciu</translation>
+    </message>
+    <message>
+        <source>The surveyed ground to draw the contours of</source>
+        <translation>Pomierzony teren, którego warstwice są rysowane</translation>
+    </message>
+    <message>
+        <source>Interval</source>
+        <translation>Cięcie</translation>
+    </message>
+    <message>
+        <source>The height between neighboring contours</source>
+        <translation>Różnica wysokości między sąsiednimi warstwicami</translation>
+    </message>
+    <message>
+        <source>Base Elevation</source>
+        <translation>Rzędna bazowa</translation>
+    </message>
+    <message>
+        <source>An elevation the contours pass through</source>
+        <translation>Rzędna, przez którą przechodzą warstwice</translation>
+    </message>
+    <message>
+        <source>Interval: more than zero.</source>
+        <translation>Cięcie: więcej niż zero.</translation>
+    </message>
+    <message>
+        <source>Base Elevation: enter a length.</source>
+        <translation>Rzędna bazowa: wpisz długość.</translation>
+    </message>
+    <message>
+        <source>Terrain Volume</source>
+        <translation>Objętość terenu</translation>
+    </message>
+    <message>
+        <source>Measures a point cloud&apos;s ground volume above and below a datum elevation</source>
+        <translation>Mierzy objętość terenu chmury punktów powyżej i poniżej rzędnej odniesienia</translation>
+    </message>
+    <message>
+        <source>The surveyed ground to measure</source>
+        <translation>Pomierzony teren do zmierzenia</translation>
+    </message>
+    <message>
+        <source>Datum Elevation</source>
+        <translation>Rzędna odniesienia</translation>
+    </message>
+    <message>
+        <source>The elevation the volumes above and below are measured from</source>
+        <translation>Rzędna, od której mierzone są objętości powyżej i poniżej</translation>
+    </message>
+    <message>
+        <source>Boundary</source>
+        <translation>Granica</translation>
+    </message>
+    <message>
+        <source>Above the datum (cut): %1</source>
+        <translation>Powyżej odniesienia (wykop): %1</translation>
+    </message>
+    <message>
+        <source>Below the datum (fill): %1</source>
+        <translation>Poniżej odniesienia (nasyp): %1</translation>
+    </message>
+    <message>
+        <source>Net: %1</source>
+        <translation>Bilans: %1</translation>
+    </message>
+    <message numerus="yes">
+        <source>Area measured: %1 in %n cell(s)</source>
+        <translation>
+            <numerusform>Zmierzony obszar: %1 w %n komórce</numerusform>
+            <numerusform>Zmierzony obszar: %1 w %n komórkach</numerusform>
+            <numerusform>Zmierzony obszar: %1 w %n komórkach</numerusform>
+        </translation>
     </message>
     <message>
         <source>No face bends</source>
         <translation>Żadna ściana nie jest zakrzywiona</translation>
-    </message>
-    <message>
-        <source>Radius under %1 mm</source>
-        <translation>Promień poniżej %1 mm</translation>
-    </message>
-    <message>
-        <source>Closer than the clearance, %1 mm</source>
-        <translation>Bliżej niż luz, %1 mm</translation>
-    </message>
-    <message>
-        <source>Minimum distance, clear of %1 mm</source>
-        <translation>Najmniejsza odległość, poza luzem %1 mm</translation>
     </message>
     <message>
         <source>Used where two bends meet: at Flange corners and by Corner Relief</source>
@@ -26632,20 +27282,20 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>Krzywizna Gaussa</translation>
     </message>
     <message>
-        <source>%1 (radius %2 mm)</source>
-        <translation>%1 (promień %2 mm)</translation>
-    </message>
-    <message>
         <source>Stripes from %1: %2 over the half turn, %3 % of each dark.</source>
         <translation>Pasy z kierunku %1: %2 na pół obrotu, ciemna część każdego: %3 %.</translation>
     </message>
     <message>
-        <source>Dark stripes: %1 mm²</source>
-        <translation>Ciemne pasy: %1 mm²</translation>
+        <source>%1 (radius %2)</source>
+        <translation>%1 (promień %2)</translation>
     </message>
     <message>
-        <source>Light stripes: %1 mm²</source>
-        <translation>Jasne pasy: %1 mm²</translation>
+        <source>Dark stripes: %1</source>
+        <translation>Ciemne pasy: %1</translation>
+    </message>
+    <message>
+        <source>Light stripes: %1</source>
+        <translation>Jasne pasy: %1</translation>
     </message>
     <message>
         <source>&lt;i&gt;Stripes that jump where faces meet show an edge (G0), a kink shows faces that are only tangent (G1), and stripes that run on smoothly show curvature continuous faces (G2).&lt;/i&gt;</source>
@@ -27288,8 +27938,8 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>Dostępność z płaszczyzny przez %1, prostopadle do niej</translation>
     </message>
     <message>
-        <source>by a tool of radius %1 mm</source>
-        <translation>narzędziem o promieniu %1 mm</translation>
+        <source>by a tool of radius %1</source>
+        <translation>narzędziem o promieniu %1</translation>
     </message>
     <message>
         <source>by a ray</source>
@@ -27328,8 +27978,8 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>niedostępna</translation>
     </message>
     <message>
-        <source>%1 mm²; click to show the face</source>
-        <translation>%1 mm²; kliknij, aby pokazać ścianę</translation>
+        <source>%1; click to show the face</source>
+        <translation>%1; kliknij, aby pokazać ścianę</translation>
     </message>
     <message>
         <source>More faces</source>
@@ -27572,11 +28222,11 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>(domyślnie)</translation>
     </message>
     <message numerus="yes">
-        <source>%1 mm² in %n region(s)</source>
+        <source>%1 in %n region(s)</source>
         <translation>
-            <numerusform>%1 mm² w %n obszarze</numerusform>
-            <numerusform>%1 mm² w %n obszarach</numerusform>
-            <numerusform>%1 mm² w %n obszarach</numerusform>
+            <numerusform>%1 w %n obszarze</numerusform>
+            <numerusform>%1 w %n obszarach</numerusform>
+            <numerusform>%1 w %n obszarach</numerusform>
         </translation>
     </message>
     <message>
@@ -27592,20 +28242,28 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>Najgrubsza ścianka: &lt;b&gt;%1&lt;/b&gt; na %2</translation>
     </message>
     <message>
-        <source>Under %1 mm%2: %3</source>
-        <translation>Poniżej %1 mm%2: %3</translation>
+        <source>Under %1%2: %3</source>
+        <translation>Poniżej %1%2: %3</translation>
     </message>
     <message>
-        <source>Over %1 mm%2: %3</source>
-        <translation>Powyżej %1 mm%2: %3</translation>
+        <source>Over %1%2: %3</source>
+        <translation>Powyżej %1%2: %3</translation>
+    </message>
+    <message>
+        <source>The colors run from %1 to %2.</source>
+        <translation>Kolory zmieniają się od %1 do %2.</translation>
+    </message>
+    <message>
+        <source>Thickest %1</source>
+        <translation>Najgrubsza %1</translation>
+    </message>
+    <message>
+        <source>Over %1</source>
+        <translation>Powyżej %1</translation>
     </message>
     <message>
         <source>No maximum: set one, or give the Plastic Rules a largest thickness.</source>
         <translation>Brak maksimum: ustaw je lub podaj największą grubość w Regułach tworzyw sztucznych.</translation>
-    </message>
-    <message>
-        <source>The colors run from %1 mm to %2 mm.</source>
-        <translation>Kolory zmieniają się od %1 mm do %2 mm.</translation>
     </message>
     <message>
         <source>from %1 to %2</source>
@@ -27618,18 +28276,6 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
     <message>
         <source>&lt;i&gt;The wall behind each face: a ray along the face&apos;s inward normal to where it leaves the material. On flat and gently curved walls that is the wall&apos;s thickness; at sharp corners and across a narrow face such as a rim it reads longer than the largest ball that fits.&lt;/i&gt;</source>
         <translation>&lt;i&gt;Ścianka za każdą ścianą: promień wzdłuż normalnej wewnętrznej ściany do miejsca, w którym opuszcza materiał. Na płaskich i łagodnie zakrzywionych ściankach jest to grubość ścianki; w ostrych narożach i w poprzek wąskiej ściany, np. obrzeża, odczyt jest dłuższy niż największa mieszcząca się kula.&lt;/i&gt;</translation>
-    </message>
-    <message>
-        <source>Thickest %1 mm</source>
-        <translation>Najgrubsza %1 mm</translation>
-    </message>
-    <message>
-        <source>Under %1 mm</source>
-        <translation>Poniżej %1 mm</translation>
-    </message>
-    <message>
-        <source>Over %1 mm</source>
-        <translation>Powyżej %1 mm</translation>
     </message>
     <message>
         <source>A fillet, groove, spot or stake weld between two parts, its bead in the model</source>
@@ -28374,6 +29020,82 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
     <message>
         <source>The origin of %1 is that component&apos;s own: activate %1 to use it, or pick the active component&apos;s origin.</source>
         <translation>Początek układu %1 należy do tego komponentu: aktywuj %1, aby go użyć, lub wskaż początek układu aktywnego komponentu.</translation>
+    </message>
+    <message>
+        <source>Router Edge</source>
+        <translation>Frezowanie krawędzi</translation>
+    </message>
+    <message>
+        <source>A router bit&apos;s profile along edges of a face, or a groove along a path on it</source>
+        <translation>Profil frezu wzdłuż krawędzi ściany albo rowek wzdłuż ścieżki na niej</translation>
+    </message>
+    <message>
+        <source>The planar face the router sits on: the bit&apos;s axis is square to it</source>
+        <translation>Płaska ściana, na której opiera się frezarka: oś frezu jest do niej prostopadła</translation>
+    </message>
+    <message>
+        <source>Edges: the bearing runs along them. A Path: the bit&apos;s center follows sketch curves</source>
+        <translation>Krawędzie: łożysko prowadzi się wzdłuż nich. Ścieżka: środek frezu podąża za krzywymi szkicu</translation>
+    </message>
+    <message>
+        <source>Straight or round edges of the face</source>
+        <translation>Proste lub okrągłe krawędzie ściany</translation>
+    </message>
+    <message>
+        <source>Sketch lines and arcs in a plane parallel to the face</source>
+        <translation>Linie i łuki szkicu w płaszczyźnie równoległej do ściany</translation>
+    </message>
+    <message>
+        <source>The bit&apos;s largest cutting diameter</source>
+        <translation>Największa średnica skrawania frezu</translation>
+    </message>
+    <message>
+        <source>The dovetail&apos;s sides from the bit&apos;s axis</source>
+        <translation>Boki jaskółczego ogona względem osi frezu</translation>
+    </message>
+    <message>
+        <source>The chamfer&apos;s side from the bit&apos;s axis</source>
+        <translation>Bok fazy względem osi frezu</translation>
+    </message>
+    <message>
+        <source>Quirk</source>
+        <translation>Uskok</translation>
+    </message>
+    <message>
+        <source>The step into both faces beside the bead</source>
+        <translation>Uskok w obu ścianach obok wałka</translation>
+    </message>
+    <message>
+        <source>Cutting Length</source>
+        <translation>Długość ostrzy</translation>
+    </message>
+    <message>
+        <source>Bearing Diameter</source>
+        <translation>Średnica łożyska</translation>
+    </message>
+    <message>
+        <source>The bearing that runs along the side below the edge; 0: none</source>
+        <translation>Łożysko prowadzone po boku pod krawędzią; 0: brak</translation>
+    </message>
+    <message>
+        <source>How deep the bit goes below the face</source>
+        <translation>Jak głęboko frez wchodzi pod ścianę</translation>
+    </message>
+    <message>
+        <source>Through: the cut runs out of the body. Stopped: it ends with the bit&apos;s round</source>
+        <translation>Na wskroś: cięcie wychodzi poza bryłę. Zatrzymany: kończy się zaokrągleniem frezu</translation>
+    </message>
+    <message>
+        <source>Select the sketch curves the bit follows.</source>
+        <translation>Zaznacz krzywe szkicu, po których porusza się frez.</translation>
+    </message>
+    <message>
+        <source>Select edges of the face.</source>
+        <translation>Zaznacz krawędzie ściany.</translation>
+    </message>
+    <message>
+        <source>Select edges of the face&apos;s body.</source>
+        <translation>Zaznacz krawędzie bryły tej ściany.</translation>
     </message>
 </context>
 <context>
@@ -30635,6 +31357,60 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
     </message>
 </context>
 <context>
+    <name>Tutorials</name>
+    <message>
+        <source>A tutorial runs its author&apos;s scripts in MitCad&apos;s web browser. A flaw in the browser could let a harmful tutorial reach your computer, so add only sources whose authors you trust.</source>
+        <translation>Samouczek uruchamia skrypty swojego autora w przeglądarce internetowej MitCad. Luka w przeglądarce mogłaby pozwolić szkodliwemu samouczkowi dotrzeć do komputera, dlatego dodawaj tylko źródła, których autorom ufasz.</translation>
+    </message>
+    <message>
+        <source>A lesson runs its author&apos;s scripts in MitCad&apos;s web browser. A flaw in the browser could let a harmful lesson reach your computer, so open only courses whose authors you trust.</source>
+        <translation>Lekcja uruchamia skrypty swojego autora w przeglądarce internetowej MitCad. Luka w przeglądarce mogłaby pozwolić szkodliwej lekcji dotrzeć do komputera, dlatego otwieraj tylko kursy, których autorom ufasz.</translation>
+    </message>
+</context>
+<context>
+    <name>UnitsDialog</name>
+    <message>
+        <source>Units</source>
+        <translation>Jednostki</translation>
+    </message>
+    <message>
+        <source>The unit the design&apos;s lengths are shown and typed in</source>
+        <translation>Jednostka, w której długości modelu są pokazywane i wpisywane</translation>
+    </message>
+    <message>
+        <source>Design length &amp;unit:</source>
+        <translation>&amp;Jednostka długości modelu:</translation>
+    </message>
+    <message>
+        <source>How many decimal places sketch lengths show in this unit</source>
+        <translation>Ile miejsc dziesiętnych pokazują długości szkicu w tej jednostce</translation>
+    </message>
+    <message>
+        <source>Sketch length &amp;decimal places:</source>
+        <translation>&amp;Miejsca dziesiętne długości szkicu:</translation>
+    </message>
+    <message>
+        <source>Decimals of the unit</source>
+        <translation>Dziesiętne części jednostki</translation>
+    </message>
+    <message>
+        <source>Fractional inches (1 5/8&quot;)</source>
+        <translation>Cale w ułamkach (1 5/8&quot;)</translation>
+    </message>
+    <message>
+        <source>Feet and fractional inches (10&apos; 2 1/2&quot;)</source>
+        <translation>Stopy i cale w ułamkach (10&apos; 2 1/2&quot;)</translation>
+    </message>
+    <message>
+        <source>How sketch dimensions and Measure show lengths, fractions to 1/64 inch</source>
+        <translation>Jak wymiary szkicu i Zmierz pokazują długości, ułamki do 1/64 cala</translation>
+    </message>
+    <message>
+        <source>Show lengths &amp;as:</source>
+        <translation>Pokazuj długości j&amp;ako:</translation>
+    </message>
+</context>
+<context>
     <name>Update</name>
     <message>
         <source>The release gives no SHA-256 of the installer.</source>
@@ -30979,6 +31755,14 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
     <message>
         <source>Shaded with Hidden Edges</source>
         <translation>Cieniowanie z ukrytymi krawędziami</translation>
+    </message>
+    <message>
+        <source>Translucent</source>
+        <translation>Półprzezroczysty</translation>
+    </message>
+    <message>
+        <source>Shows the visible bodies faint in their own colors, so that what lies inside them shows</source>
+        <translation>Pokazuje widoczne bryły blado w ich własnych kolorach, tak aby było widać, co znajduje się w ich wnętrzu</translation>
     </message>
     <message>
         <source>Wireframe</source>
@@ -33237,14 +34021,6 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>Wklej %1</translation>
     </message>
     <message>
-        <source>Units</source>
-        <translation>Jednostki</translation>
-    </message>
-    <message>
-        <source>Design length unit:</source>
-        <translation>Jednostka długości modelu:</translation>
-    </message>
-    <message>
         <source>Open</source>
         <translation>Otwórz</translation>
     </message>
@@ -33283,6 +34059,10 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
     <message>
         <source>Unisolate</source>
         <translation>Wyłącz izolację</translation>
+    </message>
+    <message>
+        <source>Selectable</source>
+        <translation>Możliwość zaznaczania</translation>
     </message>
     <message>
         <source>Find in Timeline</source>
@@ -33647,6 +34427,14 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>Wstaw obraz referencyjny</translation>
     </message>
     <message>
+        <source>Extract Contours</source>
+        <translation>Wyodrębnij warstwice</translation>
+    </message>
+    <message>
+        <source>Terrain Volume</source>
+        <translation>Objętość terenu</translation>
+    </message>
+    <message>
         <source>Edit Image Reference</source>
         <translation>Edytuj obraz referencyjny</translation>
     </message>
@@ -33935,6 +34723,34 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>Więcej…</translation>
     </message>
     <message>
+        <source>Default Material…</source>
+        <translation>Materiał domyślny…</translation>
+    </message>
+    <message>
+        <source>No material</source>
+        <translation>Brak materiału</translation>
+    </message>
+    <message>
+        <source>Set here instead: %1 (1 body)</source>
+        <translation>Ustaw tutaj zamiast tego: %1 (1 bryła)</translation>
+    </message>
+    <message>
+        <source>Set here instead: %1 (%2 bodies)</source>
+        <translation>Ustaw tutaj zamiast tego: %1 (bryły: %2)</translation>
+    </message>
+    <message>
+        <source>Set in the linked design, which cannot be opened here</source>
+        <translation>Ustawiony w powiązanym modelu, którego nie można tu otworzyć</translation>
+    </message>
+    <message>
+        <source>Assign to &amp;All</source>
+        <translation>Przypisz &amp;wszystkim</translation>
+    </message>
+    <message>
+        <source>&amp;Choose Bodies…</source>
+        <translation>Wybierz &amp;bryły…</translation>
+    </message>
+    <message>
         <source>selection set %1</source>
         <translation>zestaw zaznaczeń %1</translation>
     </message>
@@ -34163,6 +34979,14 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>Ukryj zaznaczenie</translation>
     </message>
     <message>
+        <source>Make Selectable</source>
+        <translation>Ustaw jako możliwe do zaznaczenia</translation>
+    </message>
+    <message>
+        <source>Make Unselectable</source>
+        <translation>Ustaw jako niemożliwe do zaznaczenia</translation>
+    </message>
+    <message>
         <source>Select the component to replace, in the Browser or the view.</source>
         <translation>Zaznacz komponent do zastąpienia w Przeglądarce lub w widoku.</translation>
     </message>
@@ -34324,6 +35148,10 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
     <message>
         <source>%1, made by %2</source>
         <translation>%1, utworzone przez: %2</translation>
+    </message>
+    <message>
+        <source>Not selectable in the view</source>
+        <translation>Brak możliwości zaznaczania w widoku</translation>
     </message>
     <message>
         <source>Isolated component</source>
@@ -35875,6 +36703,42 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
         <translation>Płytka w oprawce względem punktu sterowanego, Z w prawo i X w górę</translation>
     </message>
     <message>
+        <source>Router bit</source>
+        <translation>Frez do frezarki ręcznej</translation>
+    </message>
+    <message>
+        <source>Straight</source>
+        <translation>Prosty</translation>
+    </message>
+    <message>
+        <source>Dovetail</source>
+        <translation>Jaskółczy ogon</translation>
+    </message>
+    <message>
+        <source>Chamfer</source>
+        <translation>Faza</translation>
+    </message>
+    <message>
+        <source>Roundover</source>
+        <translation>Zaokrąglenie</translation>
+    </message>
+    <message>
+        <source>Cove</source>
+        <translation>Wklęsły</translation>
+    </message>
+    <message>
+        <source>Ogee</source>
+        <translation>Esownica</translation>
+    </message>
+    <message>
+        <source>Bead</source>
+        <translation>Wałek</translation>
+    </message>
+    <message>
+        <source>Custom</source>
+        <translation>Niestandardowy</translation>
+    </message>
+    <message>
         <source>This project&apos;s library</source>
         <translation>Biblioteka tego projektu</translation>
     </message>
@@ -36009,6 +36873,46 @@ Po zachowaniu ich razem komponenty otrzymają: %2</translation>
     <message>
         <source>Clears the typed angles, hand and nose radius so that the codes&apos; values apply</source>
         <translation>Czyści wpisane kąty, wykonanie i promień naroża, aby obowiązywały wartości z kodów</translation>
+    </message>
+    <message>
+        <source>The shape the bit cuts</source>
+        <translation>Kształt, który wycina frez</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+    <message>
+        <source>A roundover&apos;s, cove&apos;s, ogee&apos;s or bead&apos;s radius</source>
+        <translation>Promień zaokrąglenia, profilu wklęsłego, esownicy lub wałka</translation>
+    </message>
+    <message>
+        <source>Profile Radius</source>
+        <translation>Promień profilu</translation>
+    </message>
+    <message>
+        <source>A dovetail&apos;s or chamfer&apos;s side from the axis; empty: 14 or 45 degrees</source>
+        <translation>Bok jaskółczego ogona lub fazy względem osi; puste: 14 lub 45 stopni</translation>
+    </message>
+    <message>
+        <source>Side Angle</source>
+        <translation>Kąt boku</translation>
+    </message>
+    <message>
+        <source>A bead&apos;s step into the faces beside its round</source>
+        <translation>Uskok wałka w ścianach obok jego zaokrąglenia</translation>
+    </message>
+    <message>
+        <source>Quirk</source>
+        <translation>Uskok</translation>
+    </message>
+    <message>
+        <source>The bearing&apos;s diameter; 0 for a bit without one</source>
+        <translation>Średnica łożyska; 0 dla frezu bez łożyska</translation>
+    </message>
+    <message>
+        <source>Bearing Diameter</source>
+        <translation>Średnica łożyska</translation>
     </message>
     <message>
         <source>Type an insert code, a holder code or the angles</source>
@@ -39521,6 +40425,319 @@ Kliknięcie: %2</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::DrawingPackDialog</name>
+    <message>
+        <source>STEP</source>
+        <translation>STEP</translation>
+    </message>
+    <message>
+        <source>3MF</source>
+        <translation>3MF</translation>
+    </message>
+    <message>
+        <source>Drawing PDFs</source>
+        <translation>PDF rysunków</translation>
+    </message>
+    <message>
+        <source>Face DXFs</source>
+        <translation>DXF ścian</translation>
+    </message>
+    <message>
+        <source>Flat Pattern DXFs</source>
+        <translation>DXF rozwinięć</translation>
+    </message>
+    <message>
+        <source>drawing PDF</source>
+        <translation>PDF rysunku</translation>
+    </message>
+    <message>
+        <source>face DXF</source>
+        <translation>DXF ściany</translation>
+    </message>
+    <message>
+        <source>Flat Pattern DXF</source>
+        <translation>DXF rozwinięcia</translation>
+    </message>
+    <message>
+        <source>The bodies as a STEP file, as Export writes them</source>
+        <translation>Bryły jako plik STEP, tak jak zapisuje je polecenie Eksportuj</translation>
+    </message>
+    <message>
+        <source>The bodies as a 3MF file in the view&apos;s colors, as Export writes them</source>
+        <translation>Bryły jako plik 3MF w kolorach widoku, tak jak zapisuje je polecenie Eksportuj</translation>
+    </message>
+    <message>
+        <source>Each drawing as a PDF file, as the drawing&apos;s Export writes it</source>
+        <translation>Każdy rysunek jako plik PDF, tak jak zapisuje go eksport rysunku</translation>
+    </message>
+    <message>
+        <source>Each planar face picked in the design&apos;s window as a DXF outline</source>
+        <translation>Każda płaska ściana wskazana w oknie modelu jako kontur DXF</translation>
+    </message>
+    <message>
+        <source>Each sheet-metal body&apos;s Flat Pattern as a DXF file</source>
+        <translation>Rozwinięcie każdej bryły z blachy jako plik DXF</translation>
+    </message>
+    <message>
+        <source>Export Drawing Pack</source>
+        <translation>Eksportuj pakiet rysunków</translation>
+    </message>
+    <message>
+        <source>The folder the pack&apos;s files are written to</source>
+        <translation>Folder, do którego zapisywane są pliki pakietu</translation>
+    </message>
+    <message>
+        <source>C&amp;hoose…</source>
+        <translation>&amp;Wybierz…</translation>
+    </message>
+    <message>
+        <source>Chooses the folder in the system&apos;s dialog</source>
+        <translation>Wybiera folder w systemowym oknie dialogowym</translation>
+    </message>
+    <message>
+        <source>&amp;Folder:</source>
+        <translation>&amp;Folder:</translation>
+    </message>
+    <message>
+        <source>A pack number, such as DP-0042</source>
+        <translation>Numer pakietu, np. DP-0042</translation>
+    </message>
+    <message>
+        <source>Put before every file&apos;s name, with the date and time when checked</source>
+        <translation>Wstawiany przed nazwą każdego pliku, razem z datą i godziną, jeśli zaznaczono</translation>
+    </message>
+    <message>
+        <source>Pack &amp;prefix:</source>
+        <translation>&amp;Prefiks pakietu:</translation>
+    </message>
+    <message>
+        <source>Add the &amp;date and time: %1</source>
+        <translation>Dodaj &amp;datę i godzinę: %1</translation>
+    </message>
+    <message>
+        <source>One date and time for the whole pack, after the prefix</source>
+        <translation>Jedna data i godzina dla całego pakietu, po prefiksie</translation>
+    </message>
+    <message>
+        <source>AP214</source>
+        <translation>AP214</translation>
+    </message>
+    <message>
+        <source>AP242</source>
+        <translation>AP242</translation>
+    </message>
+    <message>
+        <source>The STEP files&apos; schema, in millimeters</source>
+        <translation>Schemat plików STEP, w milimetrach</translation>
+    </message>
+    <message>
+        <source>&amp;STEP schema:</source>
+        <translation>Schemat &amp;STEP:</translation>
+    </message>
+    <message>
+        <source>Low</source>
+        <translation>Niska</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Średnia</translation>
+    </message>
+    <message>
+        <source>High</source>
+        <translation>Wysoka</translation>
+    </message>
+    <message>
+        <source>How finely the 3MF files&apos; triangles follow the bodies</source>
+        <translation>Jak dokładnie trójkąty plików 3MF odwzorowują bryły</translation>
+    </message>
+    <message>
+        <source>3MF &amp;refinement:</source>
+        <translation>&amp;Dokładność 3MF:</translation>
+    </message>
+    <message>
+        <source>Design</source>
+        <translation>Model</translation>
+    </message>
+    <message>
+        <source>Version</source>
+        <translation>Wersja</translation>
+    </message>
+    <message>
+        <source>Check a design to read it, then what to export of it, its components and bodies</source>
+        <translation>Zaznacz model, aby go odczytać, a następnie to, co wyeksportować z niego, jego komponentów i brył</translation>
+    </message>
+    <message>
+        <source>Open with unsaved changes: its saved file is exported</source>
+        <translation>Otwarty z niezapisanymi zmianami: eksportowany jest jego zapisany plik</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Plik</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>Źródło</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Stan</translation>
+    </message>
+    <message>
+        <source>If Taken</source>
+        <translation>Gdy nazwa zajęta</translation>
+    </message>
+    <message>
+        <source>The files the pack writes, named before anything is written</source>
+        <translation>Pliki zapisywane przez pakiet, nazwane przed zapisaniem czegokolwiek</translation>
+    </message>
+    <message>
+        <source>Re&amp;try Failed</source>
+        <translation>Ponów &amp;nieudane</translation>
+    </message>
+    <message>
+        <source>Writes the files that failed again; the written ones stay as they are</source>
+        <translation>Ponownie zapisuje pliki, których nie udało się zapisać; zapisane pozostają bez zmian</translation>
+    </message>
+    <message>
+        <source>&amp;Export</source>
+        <translation>&amp;Eksportuj</translation>
+    </message>
+    <message>
+        <source>Saved file</source>
+        <translation>Zapisany plik</translation>
+    </message>
+    <message>
+        <source>The saved file, or a saved version, that the pack exports</source>
+        <translation>Zapisany plik lub zapisana wersja, którą eksportuje pakiet</translation>
+    </message>
+    <message>
+        <source>No planar face picked: select them in the design&apos;s window, then open Export Drawing Pack…</source>
+        <translation>Nie wskazano płaskiej ściany: zaznacz ściany w oknie modelu, a następnie otwórz Eksportuj pakiet rysunków…</translation>
+    </message>
+    <message>
+        <source>Part number %1</source>
+        <translation>Numer części: %1</translation>
+    </message>
+    <message>
+        <source>%1: %2 (%3)</source>
+        <extracomment>Export Drawing Pack&apos;s Files list: %1 the design file, %2 the item, %3 the kind of file.</extracomment>
+        <translation>%1: %2 (%3)</translation>
+    </message>
+    <message>
+        <source>Ready</source>
+        <translation>Gotowy</translation>
+    </message>
+    <message>
+        <source>Name taken: a number is added</source>
+        <translation>Nazwa zajęta: zostanie dodany numer</translation>
+    </message>
+    <message>
+        <source>Replaces the file in the folder</source>
+        <translation>Zastępuje plik w folderze</translation>
+    </message>
+    <message>
+        <source>Name taken: skipped</source>
+        <translation>Nazwa zajęta: pominięty</translation>
+    </message>
+    <message>
+        <source>A file of this name is in the folder</source>
+        <translation>W folderze jest plik o tej nazwie</translation>
+    </message>
+    <message>
+        <source>The pack has this name twice</source>
+        <translation>Pakiet zawiera tę nazwę dwukrotnie</translation>
+    </message>
+    <message>
+        <source>Written</source>
+        <translation>Zapisany</translation>
+    </message>
+    <message>
+        <source>Failed: %1</source>
+        <translation>Niepowodzenie: %1</translation>
+    </message>
+    <message>
+        <source>Skipped</source>
+        <translation>Pominięty</translation>
+    </message>
+    <message>
+        <source>Not chosen</source>
+        <translation>Nie wybrano</translation>
+    </message>
+    <message>
+        <source>Add a number</source>
+        <translation>Dodaj numer</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>Pomiń</translation>
+    </message>
+    <message>
+        <source>Replace</source>
+        <translation>Zastąp</translation>
+    </message>
+    <message>
+        <source>What happens to this file, whose name is taken</source>
+        <translation>Co stanie się z tym plikiem, którego nazwa jest zajęta</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file name(s) are taken: choose what to do with them under If Taken.</source>
+        <translation>
+            <numerusform>%n nazwa pliku jest zajęta: wybierz, co z nią zrobić, w kolumnie Gdy nazwa zajęta.</numerusform>
+            <numerusform>%n nazwy plików są zajęte: wybierz, co z nimi zrobić, w kolumnie Gdy nazwa zajęta.</numerusform>
+            <numerusform>%n nazw plików jest zajętych: wybierz, co z nimi zrobić, w kolumnie Gdy nazwa zajęta.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Choose the folder the pack is written to.</source>
+        <translation>Wybierz folder, do którego zostanie zapisany pakiet.</translation>
+    </message>
+    <message>
+        <source>Check the designs to export, then what to export of them.</source>
+        <translation>Zaznacz modele do wyeksportowania, a następnie to, co z nich wyeksportować.</translation>
+    </message>
+    <message>
+        <source>Open with unsaved changes: %1. Their saved files are exported.</source>
+        <translation>Otwarte z niezapisanymi zmianami: %1. Eksportowane są ich zapisane pliki.</translation>
+    </message>
+    <message>
+        <source>The pack is written; Retry Failed writes the files that failed</source>
+        <translation>Pakiet jest zapisany; Ponów nieudane zapisuje pliki, których nie udało się zapisać</translation>
+    </message>
+    <message>
+        <source>Writes the pack&apos;s files into the folder</source>
+        <translation>Zapisuje pliki pakietu w folderze</translation>
+    </message>
+    <message>
+        <source>Could not make the folder %1.</source>
+        <translation>Nie można utworzyć folderu %1.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Wrote %n file(s) into the folder.</source>
+        <translation>
+            <numerusform>Zapisano %n plik w folderze.</numerusform>
+            <numerusform>Zapisano %n pliki w folderze.</numerusform>
+            <numerusform>Zapisano %n plików w folderze.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Stopped. %1 Retry Failed writes the others.</source>
+        <translation>Zatrzymano. %1 Ponów nieudane zapisze pozostałe.</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <extracomment>Export Drawing Pack&apos;s message after a run: %1 the files written, %2 the files that failed.</extracomment>
+        <translation>%1 %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n file(s) failed: Retry Failed writes them again.</source>
+        <translation>
+            <numerusform>Nie udało się zapisać %n pliku: Ponów nieudane zapisze go ponownie.</numerusform>
+            <numerusform>Nie udało się zapisać %n plików: Ponów nieudane zapisze je ponownie.</numerusform>
+            <numerusform>Nie udało się zapisać %n plików: Ponów nieudane zapisze je ponownie.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
     <name>mitcad::EditOptionsPanel</name>
     <message>
         <source>The options of %1, shared by all of its occurrences. Choose a value, or give an expression of this design&apos;s parameters: the component then follows them.</source>
@@ -39662,7 +40879,7 @@ Kliknięcie: %2</translation>
         <translation>W &amp;dół</translation>
     </message>
     <message>
-        <source>&amp;Trail Lines</source>
+        <source>&amp;Trail lines</source>
         <translation>&amp;Linie śladu</translation>
     </message>
     <message>
@@ -42478,6 +43695,10 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>&amp;Udostępnij</translation>
     </message>
     <message>
+        <source>Body Cycle</source>
+        <translation>Przeglądanie brył</translation>
+    </message>
+    <message>
         <source>About &amp;Qt</source>
         <translation>O &amp;Qt</translation>
     </message>
@@ -43224,6 +44445,14 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Pokazuje lub ukrywa pinezki komentarzy w widoku</translation>
     </message>
     <message>
+        <source>The picture cannot go on a comment: %1.</source>
+        <translation>Nie można dodać obrazu do komentarza: %1.</translation>
+    </message>
+    <message>
+        <source>Finish or cancel the open command first, then add the picture.</source>
+        <translation>Najpierw zakończ lub anuluj otwarte polecenie, a następnie dodaj obraz.</translation>
+    </message>
+    <message>
         <source>Resolve %1</source>
         <translation>Rozwiąż %1</translation>
     </message>
@@ -43262,6 +44491,10 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
     <message>
         <source>Repeat %1</source>
         <translation>Powtórz %1</translation>
+    </message>
+    <message>
+        <source>Isolate Component</source>
+        <translation>Izoluj komponent</translation>
     </message>
     <message>
         <source>More</source>
@@ -43390,6 +44623,10 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
     <message>
         <source>Transparent</source>
         <translation>Przezroczysty</translation>
+    </message>
+    <message>
+        <source>Selectable</source>
+        <translation>Możliwość zaznaczania</translation>
     </message>
     <message>
         <source>Find in Browser</source>
@@ -43628,6 +44865,10 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Odległość %1 nie jest długością: %2</translation>
     </message>
     <message>
+        <source>The picture could not be kept for Image Reference: %1</source>
+        <translation>Nie udało się zachować obrazu dla obrazu referencyjnego: %1</translation>
+    </message>
+    <message>
         <source>Waiting for a test</source>
         <translation>Oczekiwanie na test</translation>
     </message>
@@ -43805,6 +45046,7 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
     </message>
     <message>
         <source>%1 %2</source>
+        <extracomment>Export Drawing Pack&apos;s Version column: %1 the version&apos;s date, %2 its description.</extracomment>
         <translation>%1 %2</translation>
     </message>
     <message>
@@ -44366,6 +45608,30 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>%1 (%2, panel rozmowy)</translation>
     </message>
     <message>
+        <source>Save the design first, then save its conversation with it.</source>
+        <translation>Najpierw zapisz model, a potem zapisz z nim jego rozmowę.</translation>
+    </message>
+    <message>
+        <source>The design is still being computed. Save the conversation again when it is done.</source>
+        <translation>Model jest jeszcze obliczany. Zapisz rozmowę ponownie, gdy obliczenia się zakończą.</translation>
+    </message>
+    <message>
+        <source>The conversation could not be saved: %1</source>
+        <translation>Nie można zapisać rozmowy: %1</translation>
+    </message>
+    <message>
+        <source>%1 with conversation</source>
+        <translation>%1 z rozmową</translation>
+    </message>
+    <message>
+        <source>Save Conversation to Model</source>
+        <translation>Zapisz rozmowę w modelu</translation>
+    </message>
+    <message>
+        <source>Choose a place outside projects: a design in a project never holds its conversation, so that no project version and nothing sent from the project holds it.</source>
+        <translation>Wybierz miejsce poza projektami: model w projekcie nigdy nie zawiera swojej rozmowy, aby nie zawierała jej żadna wersja projektu ani nic, co zostanie wysłane z projektu.</translation>
+    </message>
+    <message>
         <source>Configuration</source>
         <translation>Konfiguracja</translation>
     </message>
@@ -44682,6 +45948,10 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Maszyna z narzędziami; Maszyny i narzędzia… dodaje nową</translation>
     </message>
     <message>
+        <source>Set the Work Zero&apos;s Machine Position</source>
+        <translation>Ustaw pozycję maszynową punktu zerowego przedmiotu</translation>
+    </message>
+    <message>
         <source>Controller</source>
         <translation>Sterownik</translation>
     </message>
@@ -44692,6 +45962,22 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
     <message>
         <source>Program Units</source>
         <translation>Jednostki programu</translation>
+    </message>
+    <message>
+        <source>Probe the Work Zero First</source>
+        <translation>Najpierw zmierz punkt zerowy sondą</translation>
+    </message>
+    <message>
+        <source>Spun Target</source>
+        <translation>Cel obrotowy</translation>
+    </message>
+    <message>
+        <source>Hand Over to the Sub-Spindle</source>
+        <translation>Przekaż na przeciwwrzeciono</translation>
+    </message>
+    <message>
+        <source>On the Sub-Spindle</source>
+        <translation>Na przeciwwrzecionie</translation>
     </message>
     <message>
         <source>Rest From</source>
@@ -44726,10 +46012,6 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Na frezarce opcja Auto wymaga otworu nieprzelotowego o jednoznacznej głębokości</translation>
     </message>
     <message>
-        <source>Use picks to resolve Bottom</source>
-        <translation>Użyj wskazań, aby wyznaczyć Dno</translation>
-    </message>
-    <message>
         <source>Lets Auto find the depth from the selected geometry</source>
         <translation>Pozwala opcji Auto wyznaczyć głębokość na podstawie zaznaczonej geometrii</translation>
     </message>
@@ -44744,6 +46026,58 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
     <message>
         <source>The largest arc of the tool&apos;s edge in the material; empty: 45°</source>
         <translation>Największy łuk krawędzi narzędzia w materiale; puste: 45°</translation>
+    </message>
+    <message>
+        <source>Ramp Down the Contour</source>
+        <translation>Zejście po rampie wzdłuż konturu</translation>
+    </message>
+    <message>
+        <source>Lead In and Out</source>
+        <translation>Najazd i odjazd</translation>
+    </message>
+    <message>
+        <source>Holding Tabs</source>
+        <translation>Mostki mocujące</translation>
+    </message>
+    <message>
+        <source>Cuts the walls in passes of their own after the roughing, the last at the wall</source>
+        <translation>Obrabia ściany osobnymi przejściami po obróbce zgrubnej, ostatnie przy ścianie</translation>
+    </message>
+    <message>
+        <source>Runs the last pass round the wall twice (a spring pass)</source>
+        <translation>Wykonuje ostatnie przejście wokół ściany dwa razy (przejście wyrównujące)</translation>
+    </message>
+    <message>
+        <source>How far the last pass runs on past its start round the wall; empty: none</source>
+        <translation>Jak daleko ostatnie przejście biegnie za swój początek wokół ściany; puste: brak</translation>
+    </message>
+    <message>
+        <source>Finish Only at Final Depth</source>
+        <translation>Wykańczanie tylko na głębokości końcowej</translation>
+    </message>
+    <message>
+        <source>The last finishing pass once, at the bottom; the passes before it at every depth</source>
+        <translation>Ostatnie przejście wykańczające raz, na dnie; poprzednie przejścia na każdej głębokości</translation>
+    </message>
+    <message>
+        <source>Order by Depth</source>
+        <translation>Kolejność według głębokości</translation>
+    </message>
+    <message>
+        <source>Every pass at one depth before the next depth; off: each pass down through all its depths</source>
+        <translation>Wszystkie przejścia na jednej głębokości przed następną głębokością; wyłączone: każde przejście w dół przez wszystkie swoje głębokości</translation>
+    </message>
+    <message>
+        <source>Order by Step</source>
+        <translation>Kolejność według etapów</translation>
+    </message>
+    <message>
+        <source>Peck Drilling</source>
+        <translation>Wiercenie z wycofywaniem</translation>
+    </message>
+    <message>
+        <source>Canned Cycle</source>
+        <translation>Cykl stały</translation>
     </message>
     <message>
         <source>Could not generate every toolpath.</source>
@@ -44796,10 +46130,6 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
     <message>
         <source>The units of the written program</source>
         <translation>Jednostki zapisanego programu</translation>
-    </message>
-    <message>
-        <source>Probe the work zero first</source>
-        <translation>Najpierw zmierz punkt zerowy sondą</translation>
     </message>
     <message>
         <source>The program starts by probing the work zero on the stock</source>
@@ -44878,6 +46208,14 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Bryły, których powierzchnie są obrabiane; brak: bryły zamocowania</translation>
     </message>
     <message>
+        <source>Clears the area out to the stock round bosses and into open pockets, from outside the stock</source>
+        <translation>Oczyszcza obszar aż do półfabrykatu wokół występów i w otwartych kieszeniach, wchodząc z zewnątrz</translation>
+    </message>
+    <message>
+        <source>How an open side runs out past the stock: along the walls, to the nearest side, or square to it</source>
+        <translation>Jak otwarta strona wychodzi poza półfabrykat: wzdłuż ścian, do najbliższego boku lub prostopadle</translation>
+    </message>
+    <message>
         <source>Side</source>
         <translation>Strona</translation>
     </message>
@@ -44896,10 +46234,6 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
     <message>
         <source>Bigger Tool</source>
         <translation>Większe narzędzie</translation>
-    </message>
-    <message>
-        <source>Adaptive clearing</source>
-        <translation>Obróbka zgrubna adaptacyjna</translation>
     </message>
     <message>
         <source>Clears each level keeping the tool&apos;s engagement even</source>
@@ -44930,6 +46264,10 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Głębokości</translation>
     </message>
     <message>
+        <source>Use Picks to Resolve Bottom</source>
+        <translation>Użyj wskazań, aby wyznaczyć Dno</translation>
+    </message>
+    <message>
         <source>The deepest pass; empty: the flutes or the diameter</source>
         <translation>Najgłębsze przejście; puste: długość ostrzy lub średnica</translation>
     </message>
@@ -44940,6 +46278,10 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
     <message>
         <source>The height between levels; empty: a tenth of the diameter</source>
         <translation>Wysokość między poziomami; puste: jedna dziesiąta średnicy</translation>
+    </message>
+    <message>
+        <source>How many depths at the bottom are cut at the Finishing Stepdown; empty: none</source>
+        <translation>Ile dolnych głębokości jest obrabianych z Wykańczającym krokiem w dół; puste: żadna</translation>
     </message>
     <message>
         <source>Heights</source>
@@ -45010,16 +46352,8 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Puste: jedna czwarta średnicy narzędzia</translation>
     </message>
     <message>
-        <source>Lead in and out</source>
-        <translation>Najazd i odjazd</translation>
-    </message>
-    <message>
         <source>Arcs into and out of the wall</source>
         <translation>Łuki wejścia w ścianę i wyjścia z niej</translation>
-    </message>
-    <message>
-        <source>Holding tabs</source>
-        <translation>Mostki mocujące</translation>
     </message>
     <message>
         <source>Tabs</source>
@@ -45030,8 +46364,12 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Pozostawia mostki, które utrzymują część w półfabrykacie</translation>
     </message>
     <message>
-        <source>Peck drilling</source>
-        <translation>Wiercenie z wycofywaniem</translation>
+        <source>The roughing at every depth before the finishing passes; off: each depth finished before the next</source>
+        <translation>Obróbka zgrubna na każdej głębokości przed przejściami wykańczającymi; wyłączone: każda głębokość gotowa przed następną</translation>
+    </message>
+    <message>
+        <source>Several pockets cut level by level; off: each pocket to its bottom before the next</source>
+        <translation>Kilka kieszeni obrabianych poziom po poziomie; wyłączone: każda kieszeń do dna przed następną</translation>
     </message>
     <message>
         <source>Drilling</source>
@@ -45040,10 +46378,6 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
     <message>
         <source>Back out to clear the chips after each step down</source>
         <translation>Wycofuj, aby usunąć wióry po każdym kroku w dół</translation>
-    </message>
-    <message>
-        <source>Canned cycle</source>
-        <translation>Cykl stały</translation>
     </message>
     <message>
         <source>Writes the controller&apos;s drilling cycle where its G-code has one</source>
@@ -45414,16 +46748,8 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Punkt %1</translation>
     </message>
     <message>
-        <source>Save as a new profile</source>
-        <translation>Zapisz jako nowy profil</translation>
-    </message>
-    <message>
         <source>Keeps the chosen profile as it was and saves these points as a new profile</source>
         <translation>Zachowuje wybrany profil bez zmian i zapisuje te punkty jako nowy profil</translation>
-    </message>
-    <message>
-        <source>Remove this profile</source>
-        <translation>Usuń ten profil</translation>
     </message>
     <message>
         <source>Takes the profile out of the setup</source>
@@ -45550,6 +46876,14 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Gdzie zaczyna się gwint, od strony czoła; puste: na podstawie ściany</translation>
     </message>
     <message>
+        <source>Save as a New Profile</source>
+        <translation>Zapisz jako nowy profil</translation>
+    </message>
+    <message>
+        <source>Remove This Profile</source>
+        <translation>Usuń ten profil</translation>
+    </message>
+    <message>
         <source>Where the thread ends, towards the chuck; empty: from the face</source>
         <translation>Gdzie kończy się gwint, od strony uchwytu; puste: na podstawie ściany</translation>
     </message>
@@ -45564,10 +46898,6 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
     <message>
         <source>The fastest the spindle turns near the center</source>
         <translation>Największa prędkość obrotowa wrzeciona w pobliżu osi</translation>
-    </message>
-    <message>
-        <source>Constant spindle speed</source>
-        <translation>Stała prędkość obrotowa wrzeciona</translation>
     </message>
     <message>
         <source>Turns at a set speed instead of a constant surface speed</source>
@@ -46056,6 +47386,10 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Zam&amp;knij projekt</translation>
     </message>
     <message>
+        <source>&amp;Export Drawing Pack…</source>
+        <translation>Eksportuj &amp;pakiet rysunków…</translation>
+    </message>
+    <message>
         <source>&amp;Publish Design to MitCad Cloud…</source>
         <translation>&amp;Opublikuj model w MitCad Cloud…</translation>
     </message>
@@ -46198,8 +47532,40 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
         <translation>Modele MitCad (*.mitcad)</translation>
     </message>
     <message>
+        <source>Export Drawing Pack…</source>
+        <translation>Eksportuj pakiet rysunków…</translation>
+    </message>
+    <message>
+        <source>Writes chosen designs&apos; STEP, 3MF, drawing PDF and DXF files into one folder</source>
+        <translation>Zapisuje pliki STEP, 3MF, PDF rysunków i DXF wybranych modeli w jednym folderze</translation>
+    </message>
+    <message>
+        <source>Export Drawing Pack is for an open project.</source>
+        <translation>Eksportuj pakiet rysunków działa dla otwartego projektu.</translation>
+    </message>
+    <message>
+        <source>The project %1 has no designs to export.</source>
+        <translation>Projekt %1 nie ma modeli do wyeksportowania.</translation>
+    </message>
+    <message>
         <source>Could not read %1: %2</source>
         <translation>Nie można odczytać %1: %2</translation>
+    </message>
+    <message>
+        <source>Writing the files of %1</source>
+        <translation>Zapisywanie plików %1</translation>
+    </message>
+    <message>
+        <source>Export Drawing Pack</source>
+        <translation>Eksportuj pakiet rysunków</translation>
+    </message>
+    <message numerus="yes">
+        <source>Exported %n file(s) of the drawing pack to %1.</source>
+        <translation>
+            <numerusform>Wyeksportowano %n plik pakietu rysunków do %1.</numerusform>
+            <numerusform>Wyeksportowano %n pliki pakietu rysunków do %1.</numerusform>
+            <numerusform>Wyeksportowano %n plików pakietu rysunków do %1.</numerusform>
+        </translation>
     </message>
     <message>
         <source>Choose Parts</source>
@@ -46532,6 +47898,10 @@ To, czego nie uda się wysłać w ciągu %n sekund, zostanie wysłane przy nast�
     <message>
         <source>Could not open the link: %1</source>
         <translation>Nie można otworzyć łącza: %1</translation>
+    </message>
+    <message>
+        <source>Warning: %1</source>
+        <translation>Ostrzeżenie: %1</translation>
     </message>
     <message>
         <source>&amp;Don&apos;t ask again for MitCad Cloud links</source>
@@ -46994,7 +48364,7 @@ Wstawia zapisany model.</translation>
         <translation>Program slicera</translation>
     </message>
     <message>
-        <source>Use the open slicer window</source>
+        <source>Use the Open Slicer Window</source>
         <translation>Użyj otwartego okna slicera</translation>
     </message>
     <message>
@@ -47858,6 +49228,22 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Samouczki są wyświetlane we wbudowanej przeglądarce internetowej MitCad (Chromium Embedded Framework %1), do pobrania: %2. Pobrać ją teraz?</translation>
     </message>
     <message>
+        <source>Trust the course “%1” from MitCad Cloud?</source>
+        <translation>Zaufać kursowi „%1” z MitCad Cloud?</translation>
+    </message>
+    <message>
+        <source>Trust and Open</source>
+        <translation>Zaufaj i otwórz</translation>
+    </message>
+    <message>
+        <source>Trust the tutorials from %1?</source>
+        <translation>Zaufać samouczkom z %1?</translation>
+    </message>
+    <message>
+        <source>This tutorial does not open: it comes neither from MitCad&apos;s own tutorials nor from a source you trust, and MitCad&apos;s web browser cannot keep its pages in a sandbox on this computer. To trust its source, add it with Sources › Add Source… in Help › Tutorials….</source>
+        <translation>Ten samouczek się nie otworzy: nie pochodzi ani z samouczków MitCad, ani ze źródła, któremu ufasz, a przeglądarka internetowa MitCad nie może na tym komputerze trzymać jego stron w piaskownicy. Aby zaufać jego źródłu, dodaj je przez Źródła › Dodaj źródło… w Pomoc › Samouczki….</translation>
+    </message>
+    <message>
         <source>The web browser could not be loaded:
 %1</source>
         <translation>Nie można wczytać przeglądarki internetowej:
@@ -47978,6 +49364,10 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
     <message>
         <source>Component from Web needs MitCad&apos;s web browser component (the Chromium Embedded Framework %1), a download of %2. Download it now?</source>
         <translation>Komponent z internetu wymaga wbudowanej przeglądarki internetowej MitCad (Chromium Embedded Framework %1), do pobrania: %2. Pobrać ją teraz?</translation>
+    </message>
+    <message>
+        <source>The web browser could not be started: MitCad could not read the version of Windows, which the browser checks as it starts and without which it would close MitCad. Tutorials and Component from Web are not available until the version can be read; your designs and the rest of MitCad are not affected.</source>
+        <translation>Nie można uruchomić przeglądarki internetowej: MitCad nie mógł odczytać wersji systemu Windows, którą przeglądarka sprawdza przy uruchamianiu i bez której zamknęłaby MitCad. Samouczki i Komponent z sieci są niedostępne, dopóki nie da się odczytać wersji; nie ma to wpływu na Twoje modele ani na resztę MitCad.</translation>
     </message>
     <message>
         <source>The web browser could not be started: Windows gives its version as older than Windows 10, and the browser needs Windows 10 or newer. Tutorials and Component from Web are not available; your designs and the rest of MitCad are not affected.</source>
@@ -48252,6 +49642,14 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
     <message>
         <source>A file with more points is thinned evenly to this many, with a warning</source>
         <translation>Plik z większą liczbą punktów jest równomiernie przerzedzany do tej liczby, z ostrzeżeniem</translation>
+    </message>
+    <message>
+        <source>All Points</source>
+        <translation>Wszystkie punkty</translation>
+    </message>
+    <message>
+        <source>Keeps every point and its color on disk beside the design, for contours and volumes</source>
+        <translation>Przechowuje każdy punkt i jego kolor na dysku obok modelu, do warstwic i objętości</translation>
     </message>
     <message>
         <source>Choose a point cloud file.</source>
@@ -48842,6 +50240,34 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Maksymalny kąt opasania musi być większy niż 0° i mniejszy niż 180°.</translation>
     </message>
     <message>
+        <source>Optimal Load</source>
+        <translation>Optymalne obciążenie</translation>
+    </message>
+    <message>
+        <source>Minimum Cutting Radius</source>
+        <translation>Minimalny promień skrawania</translation>
+    </message>
+    <message>
+        <source>No-Engagement Feedrate</source>
+        <translation>Posuw bez skrawania</translation>
+    </message>
+    <message>
+        <source>Lift Height</source>
+        <translation>Wysokość podniesienia</translation>
+    </message>
+    <message>
+        <source>Radial (wall) Stock to Leave</source>
+        <translation>Naddatek promieniowy (ściany)</translation>
+    </message>
+    <message>
+        <source>Axial (floor) Stock to Leave</source>
+        <translation>Naddatek osiowy (dno)</translation>
+    </message>
+    <message>
+        <source>Stock Offset</source>
+        <translation>Odsunięcie od półfabrykatu</translation>
+    </message>
+    <message>
         <source>Tangential Extension</source>
         <translation>Wydłużenie styczne</translation>
     </message>
@@ -48856,6 +50282,14 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
     <message>
         <source>Finishing Overlap</source>
         <translation>Zakładka wykańczania</translation>
+    </message>
+    <message>
+        <source>Finishing Stepdowns</source>
+        <translation>Wykańczające kroki w dół</translation>
+    </message>
+    <message>
+        <source>Finishing Stepdown</source>
+        <translation>Wykańczający krok w dół</translation>
     </message>
     <message>
         <source>Ramping Angle</source>
@@ -49480,10 +50914,6 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Oś Y w przeciwną stronę; oś, która z niej wynika, obraca się wraz z nią</translation>
     </message>
     <message>
-        <source>Set the work zero&apos;s machine position</source>
-        <translation>Ustaw pozycję maszynową punktu zerowego przedmiotu</translation>
-    </message>
-    <message>
         <source>Uses the work zero&apos;s machine coordinates to check travel and keep-out zones</source>
         <translation>Używa współrzędnych maszynowych punktu zerowego przedmiotu do sprawdzania zakresu ruchu i stref zakazanych</translation>
     </message>
@@ -49512,16 +50942,8 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Współrzędna Z punktu zerowego przedmiotu na maszynie</translation>
     </message>
     <message>
-        <source>Spun target</source>
-        <translation>Cel obrotowy</translation>
-    </message>
-    <message>
         <source>Turns to the bodies spun about the axis, leaving features at any angle for milling</source>
         <translation>Toczy do brył obróconych wokół osi, pozostawiając elementy pod dowolnym kątem do frezowania</translation>
-    </message>
-    <message>
-        <source>Hand over to the sub-spindle</source>
-        <translation>Przekaż na przeciwwrzeciono</translation>
     </message>
     <message>
         <source>The sub-spindle grips the part before it is parted off and turns its back</source>
@@ -49584,6 +51006,10 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Nie można jeszcze obrobić %1: %2</translation>
     </message>
     <message>
+        <source>Planar faces, sketch profiles, or chains of edges or sketch curves round the areas cleared</source>
+        <translation>Płaskie ściany, profile szkicu lub łańcuchy krawędzi albo krzywych szkicu wokół obrabianych obszarów</translation>
+    </message>
+    <message>
         <source>Live Tool</source>
         <translation>Narzędzie napędzane</translation>
     </message>
@@ -49604,16 +51030,24 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Pochylenie narzędzia względem osi wrzeciona: 0 na czole, 90 w poprzek, wartości pośrednie z głowicą B</translation>
     </message>
     <message>
-        <source>On the sub-spindle</source>
-        <translation>Na przeciwwrzecionie</translation>
-    </message>
-    <message>
         <source>Cuts the part&apos;s back after the sub-spindle has taken it over</source>
         <translation>Obrabia tył części po przejęciu jej przez przeciwwrzeciono</translation>
     </message>
     <message>
         <source>On the main spindle after the sub-spindle&apos;s operations: Generate refuses it.</source>
         <translation>Na wrzecionie głównym po zabiegach przeciwwrzeciona: Generuj go odrzuca.</translation>
+    </message>
+    <message>
+        <source>Stock Contours</source>
+        <translation>Kontury półfabrykatu</translation>
+    </message>
+    <message>
+        <source>Extension Method</source>
+        <translation>Metoda przedłużenia</translation>
+    </message>
+    <message>
+        <source>How much farther outside the stock the tool comes down and the cuts start</source>
+        <translation>Jak daleko poza półfabrykatem narzędzie zjeżdża w dół i zaczyna skrawanie</translation>
     </message>
     <message>
         <source>The selected sketch text was left out. %1</source>
@@ -49636,12 +51070,48 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Gdzie zaczyna się skrawanie, w osi Z przedmiotu (na średnicy: średnica); puste: góra półfabrykatu</translation>
     </message>
     <message>
+        <source>How deep each of the bottom finishing depths is</source>
+        <translation>Głębokość każdego z dolnych poziomów wykańczających</translation>
+    </message>
+    <message>
         <source>Feeds and speeds</source>
         <translation>Posuwy i prędkości</translation>
     </message>
     <message>
-        <source>Ramp down the contour</source>
-        <translation>Zejście po rampie wzdłuż konturu</translation>
+        <source>from Maximum Engagement</source>
+        <translation>z maksymalnego kąta opasania</translation>
+    </message>
+    <message>
+        <source>The width of a straight cut the tool&apos;s load is kept to, in place of Maximum Engagement</source>
+        <translation>Szerokość prostego skrawania, do której ograniczane jest obciążenie narzędzia, zamiast parametru Maksymalny kąt opasania</translation>
+    </message>
+    <message>
+        <source>The tightest turn of the tool in an inside corner; the corner is left for Rest Machining</source>
+        <translation>Najciaśniejszy zakręt narzędzia w narożu wewnętrznym; naroże zostaje dla zabiegu Obróbka resztek</translation>
+    </message>
+    <message>
+        <source>Transition Type</source>
+        <translation>Typ przejścia</translation>
+    </message>
+    <message>
+        <source>How the tool goes from one cut to the next where it stays down</source>
+        <translation>Jak narzędzie przechodzi od jednego skrawania do następnego, gdy pozostaje na dole</translation>
+    </message>
+    <message>
+        <source>cutting feed</source>
+        <translation>posuw roboczy</translation>
+    </message>
+    <message>
+        <source>The feed of the moves between cuts that the simulation shows cut nothing</source>
+        <translation>Posuw ruchów między skrawaniami, które według symulacji niczego nie skrawają</translation>
+    </message>
+    <message>
+        <source>How far the tool lifts off the floor on the moves between cuts that cut nothing</source>
+        <translation>Jak wysoko narzędzie podnosi się nad dno podczas ruchów między skrawaniami, które niczego nie skrawają</translation>
+    </message>
+    <message>
+        <source>Material left on the floor: the bottom is cut this much higher; empty: none</source>
+        <translation>Materiał pozostawiony na dnie: dno jest obrabiane o tyle wyżej; puste: brak</translation>
     </message>
     <message>
         <source>Goes down all the way along each outline, then once round level at the bottom</source>
@@ -49680,6 +51150,10 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Łączna liczba przejść, ostatnie przy ścianie</translation>
     </message>
     <message>
+        <source>The finishing passes round the walls, the last at the wall</source>
+        <translation>Przejścia wykańczające wokół ścian, ostatnie przy ścianie</translation>
+    </message>
+    <message>
         <source>The distance between the finishing passes</source>
         <translation>Odległość między przejściami wykańczającymi</translation>
     </message>
@@ -49690,14 +51164,6 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
     <message>
         <source>Repeat Finishing Pass</source>
         <translation>Powtórz przejście wykańczające</translation>
-    </message>
-    <message>
-        <source>Runs the last pass round a closed outline twice (a spring pass)</source>
-        <translation>Wykonuje ostatnie przejście dwukrotnie wokół zamkniętego obrysu (przejście jałowe)</translation>
-    </message>
-    <message>
-        <source>How far the last pass runs on past its start round a closed outline; empty: none</source>
-        <translation>Jak daleko ostatnie przejście biegnie za swój początek wokół zamkniętego obrysu; puste: wcale</translation>
     </message>
     <message>
         <source>Operations</source>
@@ -49800,6 +51266,10 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Głębokość nacinania gwintu na promieniu; puste: według normy gwintu lub skoku</translation>
     </message>
     <message>
+        <source>Constant Spindle Speed</source>
+        <translation>Stała prędkość obrotowa wrzeciona</translation>
+    </message>
+    <message>
         <source>Turns the part&apos;s back after the sub-spindle has taken it over</source>
         <translation>Toczy tył części po przejęciu jej przez przeciwwrzeciono</translation>
     </message>
@@ -49876,10 +51346,6 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>%1 zmienił się podczas otwierania. Otwórz ponownie połączony model.</translation>
     </message>
     <message>
-        <source>Editing shared source %1. Saving it affects other assemblies that link it. Geometry picked from this assembly is fixed at its current position.</source>
-        <translation>Edytowane jest współdzielone źródło %1. Jego zapisanie wpłynie na inne złożenia, które się do niego odwołują. Geometria wskazana z tego złożenia jest ustalona w bieżącym położeniu.</translation>
-    </message>
-    <message>
         <source>Edit in Place of %1 finished.</source>
         <translation>Zakończono edycję w miejscu: %1.</translation>
     </message>
@@ -49904,12 +51370,68 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Do zapisania współdzielonego źródła wymagane jest prawo zapisu do %1.</translation>
     </message>
     <message>
+        <source>Show %1</source>
+        <translation>Pokaż %1</translation>
+    </message>
+    <message>
+        <source>Shows the design that edits this one in place, with its pending changes</source>
+        <translation>Pokazuje model, który edytuje ten w miejscu, z jego oczekującymi zmianami</translation>
+    </message>
+    <message>
         <source>Discarded the pending edits to %1.</source>
         <translation>Odrzucono oczekujące zmiany w %1.</translation>
     </message>
     <message>
         <source>Finish</source>
         <translation>Wykończenie</translation>
+    </message>
+    <message>
+        <source>Update Assembly Projections</source>
+        <translation>Aktualizuj rzuty złożenia</translation>
+    </message>
+    <message>
+        <source>Moves projections linked to an assembly to where their sources are now</source>
+        <translation>Przesuwa rzuty powiązane ze złożeniem tam, gdzie teraz są ich źródła</translation>
+    </message>
+    <message>
+        <source>Save the design first: the assemblies of its projections are found from its folder.</source>
+        <translation>Najpierw zapisz model: złożenia jego rzutów są wyszukiwane w jego folderze.</translation>
+    </message>
+    <message>
+        <source>This design has no projections linked to an assembly.</source>
+        <translation>Ten model nie ma rzutów powiązanych ze złożeniem.</translation>
+    </message>
+    <message>
+        <source>Repair Assembly Projections</source>
+        <translation>Napraw rzuty złożenia</translation>
+    </message>
+    <message>
+        <source>The assembly %1 cannot be read: %2
+
+Choose its file to repair the projections?</source>
+        <translation>Nie można odczytać złożenia %1: %2
+
+Wybrać jego plik, aby naprawić rzuty?</translation>
+    </message>
+    <message>
+        <source>Projections linked to %1 keep their last geometry.</source>
+        <translation>Rzuty powiązane z %1 zachowują ostatnią geometrię.</translation>
+    </message>
+    <message>
+        <source>Choose the Assembly</source>
+        <translation>Wybierz złożenie</translation>
+    </message>
+    <message>
+        <source>reading it was canceled</source>
+        <translation>odczyt został anulowany</translation>
+    </message>
+    <message>
+        <source>%1 could not be read: %2</source>
+        <translation>Nie udało się odczytać %1: %2</translation>
+    </message>
+    <message>
+        <source>Editing shared source %1. Saving it affects other assemblies that link it. Geometry picked from this assembly is fixed at its current position, unless Project links it with Link to Assembly.</source>
+        <translation>Edytujesz współdzielony model źródłowy %1. Jego zapisanie wpłynie na inne złożenia, które go wstawiają jako powiązany. Geometria wybrana z tego złożenia jest blokowana w bieżącym położeniu, chyba że Rzutuj powiąże ją opcją Powiąż ze złożeniem.</translation>
     </message>
     <message>
         <source>Save the pending changes to %1?</source>
@@ -50148,14 +51670,6 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
             <numerusform>Nie znaleziono %n z jego plików.</numerusform>
             <numerusform>Nie znaleziono %n z jego plików.</numerusform>
         </translation>
-    </message>
-    <message>
-        <source>This tutorial does not come from MitCad&apos;s own tutorials. Such tutorials open only where MitCad&apos;s web browser keeps their pages in a sandbox, and this computer does not allow that: it lets programs make no user namespaces and has no sandbox helper installed. MitCad&apos;s own tutorials open as before.</source>
-        <translation>Ten samouczek nie pochodzi z własnych samouczków MitCad. Takie samouczki otwierają się tylko wtedy, gdy przeglądarka internetowa MitCad może uruchamiać ich strony w piaskownicy, a ten komputer na to nie pozwala: nie zezwala programom na tworzenie przestrzeni nazw użytkownika i nie ma zainstalowanego programu pomocniczego piaskownicy. Własne samouczki MitCad otwierają się tak jak wcześniej.</translation>
-    </message>
-    <message>
-        <source>This tutorial does not come from MitCad&apos;s own tutorials. Such tutorials open only where MitCad&apos;s web browser keeps their pages in a sandbox, which this version of MitCad cannot do on this operating system yet. MitCad&apos;s own tutorials open as before.</source>
-        <translation>Ten samouczek nie pochodzi z własnych samouczków MitCad. Takie samouczki otwierają się tylko wtedy, gdy przeglądarka internetowa MitCad może uruchamiać ich strony w piaskownicy, czego ta wersja MitCad nie potrafi jeszcze w tym systemie operacyjnym. Własne samouczki MitCad otwierają się tak jak wcześniej.</translation>
     </message>
     <message>
         <source>This tutorial does not come from MitCad&apos;s own tutorials, and MitCad&apos;s web browser already runs for Component from Web, drawing 3D previews in software, which such tutorials are not shown with. Start MitCad again and open the tutorial before Component from Web.</source>
@@ -50521,6 +52035,58 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
             <numerusform>Pokazano %n ukrytych brył w promieniu 1 mm od tej bryły.</numerusform>
         </translation>
     </message>
+    <message>
+        <source>Cycle Bodies</source>
+        <translation>Przeglądaj bryły</translation>
+    </message>
+    <message>
+        <source>Selects the next shown body in turn and reveals it in the Browser</source>
+        <translation>Zaznacza kolejną widoczną bryłę i odsłania ją w Przeglądarce</translation>
+    </message>
+    <message>
+        <source>End Cycle</source>
+        <translation>Zakończ przeglądanie</translation>
+    </message>
+    <message>
+        <source>Ends Cycle Bodies and takes back its highlight, looks and opened Browser rows</source>
+        <translation>Kończy polecenie Przeglądaj bryły i cofa jego podświetlenie, wygląd oraz rozwinięte wiersze Przeglądarki</translation>
+    </message>
+    <message>
+        <source>Cycle Bodies is not running</source>
+        <translation>Polecenie Przeglądaj bryły nie jest uruchomione</translation>
+    </message>
+    <message>
+        <source>Highlight Only</source>
+        <translation>Tylko podświetlenie</translation>
+    </message>
+    <message>
+        <source>Focused See-Through</source>
+        <translation>Bieżąca bryła przezroczysta</translation>
+    </message>
+    <message>
+        <source>Others See-Through</source>
+        <translation>Inne bryły przezroczyste</translation>
+    </message>
+    <message>
+        <source>Cycle Bodies selects each body in turn and changes no look</source>
+        <translation>Przeglądaj bryły zaznacza kolejno każdą bryłę i nie zmienia wyglądu</translation>
+    </message>
+    <message>
+        <source>Cycle Bodies draws the body in turn see-through</source>
+        <translation>Przeglądaj bryły rysuje bieżącą bryłę jako przezroczystą</translation>
+    </message>
+    <message>
+        <source>Cycle Bodies draws every other shown body see-through and the body in turn opaque</source>
+        <translation>Przeglądaj bryły rysuje wszystkie inne widoczne bryły jako przezroczyste, a bieżącą jako nieprzezroczystą</translation>
+    </message>
+    <message>
+        <source>No bodies are shown to cycle through.</source>
+        <translation>Nie ma widocznych brył do przeglądania.</translation>
+    </message>
+    <message>
+        <source>Cycle Bodies ended.</source>
+        <translation>Zakończono przeglądanie brył.</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MakeBodyCard</name>
@@ -50790,6 +52356,26 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Drukowanie</translation>
     </message>
     <message>
+        <source>Add Point</source>
+        <translation>Dodaj punkt</translation>
+    </message>
+    <message>
+        <source>Add a point after the current one</source>
+        <translation>Dodaj punkt za bieżącym</translation>
+    </message>
+    <message>
+        <source>Remove Point</source>
+        <translation>Usuń punkt</translation>
+    </message>
+    <message>
+        <source>Remove the current point</source>
+        <translation>Usuń bieżący punkt</translation>
+    </message>
+    <message>
+        <source>Stress–strain curve: use a number for the strain and the true stress of point %1.</source>
+        <translation>Krzywa naprężenie–odkształcenie: podaj liczbę jako odkształcenie i naprężenie rzeczywiste punktu %1.</translation>
+    </message>
+    <message>
         <source>Source: %1</source>
         <translation>Źródło: %1</translation>
     </message>
@@ -50955,8 +52541,16 @@ Usunąć mimo to? Te zmiany zostaną utracone.</translation>
         <translation>Granica plastyczności</translation>
     </message>
     <message>
+        <source>Tensile strength</source>
+        <translation>Wytrzymałość na rozciąganie</translation>
+    </message>
+    <message>
         <source>Maximum service temperature</source>
         <translation>Maksymalna temperatura pracy</translation>
+    </message>
+    <message>
+        <source>Stress–strain curve</source>
+        <translation>Krzywa naprężenie–odkształcenie</translation>
     </message>
     <message>
         <source>Coefficient of thermal expansion</source>
@@ -51361,6 +52955,13 @@ Kliknij, aby zobaczyć komunikaty z tej sesji.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::MouseGestureGuide</name>
+    <message>
+        <source>%1 is not available now</source>
+        <translation>%1 jest teraz niedostępne</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::MoveOccurrenceDialog</name>
     <message>
         <source>Move to Component</source>
@@ -51474,10 +53075,6 @@ Kliknij, aby zobaczyć komunikaty z tej sesji.</translation>
         <translation>Utwórz &amp;nowy</translation>
     </message>
     <message>
-        <source>Move &amp;Only the Bodies (a Body Transfer on the Timeline)</source>
-        <translation>Przenieś &amp;tylko bryły (przeniesienie brył na osi czasu)</translation>
-    </message>
-    <message>
         <source>Moves only the bodies into an existing component at the timeline marker</source>
         <translation>Przenosi tylko bryły do istniejącego komponentu w miejscu znacznika osi czasu</translation>
     </message>
@@ -51502,7 +53099,11 @@ Kliknij, aby zobaczyć komunikaty z tej sesji.</translation>
         <translation>Co zostanie przeniesione:</translation>
     </message>
     <message>
-        <source>&amp;Keep Them Together</source>
+        <source>Move &amp;only the bodies (a Body Transfer on the Timeline)</source>
+        <translation>Przenieś &amp;tylko bryły (przeniesienie brył na osi czasu)</translation>
+    </message>
+    <message>
+        <source>&amp;Keep them together</source>
         <translation>&amp;Zachowaj je razem</translation>
     </message>
     <message>
@@ -51538,7 +53139,7 @@ Kliknij, aby zobaczyć komunikaty z tej sesji.</translation>
         <translation>Zaznacz komponent nadrzędny dla nowego komponentu.</translation>
     </message>
     <message>
-        <source>Keep Them Together includes the connected bodies and their features.</source>
+        <source>Keep them together includes the connected bodies and their features.</source>
         <translation>Zachowaj razem obejmuje połączone bryły i ich operacje.</translation>
     </message>
     <message>
@@ -51680,6 +53281,10 @@ Kliknij, aby zobaczyć komunikaty z tej sesji.</translation>
         <translation>Płynne przejścia widoku</translation>
     </message>
     <message>
+        <source>View turns, fits and the mouse wheel&apos;s zoom glide instead of jumping</source>
+        <translation>Obroty widoku, dopasowania i powiększanie kółkiem myszy przebiegają płynnie zamiast skokowo</translation>
+    </message>
+    <message>
         <source>Reverse horizontal pan</source>
         <translation>Odwróć przesuwanie w poziomie</translation>
     </message>
@@ -51714,6 +53319,42 @@ Kliknij, aby zobaczyć komunikaty z tej sesji.</translation>
     <message>
         <source>3D Mouse</source>
         <translation>Mysz 3D</translation>
+    </message>
+    <message>
+        <source>Mouse Gestures</source>
+        <translation>Gesty myszy</translation>
+    </message>
+    <message>
+        <source>Run commands with right-drag gestures</source>
+        <translation>Uruchamiaj polecenia gestami przeciągania prawym przyciskiem</translation>
+    </message>
+    <message>
+        <source>A right drag released in a direction runs its command; a right click still opens the menu</source>
+        <translation>Przeciągnięcie prawym przyciskiem puszczone w danym kierunku uruchamia jego polecenie; kliknięcie prawym przyciskiem nadal otwiera menu</translation>
+    </message>
+    <message>
+        <source>%1:</source>
+        <translation>%1:</translation>
+    </message>
+    <message>
+        <source>Command of the gesture %1</source>
+        <translation>Polecenie gestu %1</translation>
+    </message>
+    <message>
+        <source>Hold the right button, drag toward a direction and release it</source>
+        <translation>Przytrzymaj prawy przycisk, przeciągnij w danym kierunku i puść go</translation>
+    </message>
+    <message>
+        <source>No gesture in this navigation: %1 and %2 both move the view. Set one of them to None in the bindings to use gestures.</source>
+        <translation>Brak gestu w tej nawigacji: zarówno %1, jak i %2 poruszają widokiem. Ustaw jeden z nich na Brak w powiązaniach, aby używać gestów.</translation>
+    </message>
+    <message>
+        <source>Gesture: %1</source>
+        <translation>Gest: %1</translation>
+    </message>
+    <message>
+        <source>Gesture: %1 (%2 moves the view in this navigation)</source>
+        <translation>Gest: %1 (%2 porusza widokiem w tej nawigacji)</translation>
     </message>
     <message>
         <source> (reserved)</source>
@@ -51958,6 +53599,10 @@ Kliknij, aby zobaczyć komunikaty z tej sesji.</translation>
         <translation>Obróć widok o 90 stopni w lewo</translation>
     </message>
     <message>
+        <source>The graphics driver restarted; MitCad redrew its window.</source>
+        <translation>Sterownik grafiki uruchomił się ponownie; MitCad przerysował swoje okno.</translation>
+    </message>
+    <message>
         <source>The 3D view lost its connection to the graphics card. Save your work and restart MitCad.</source>
         <translation>Widok 3D utracił połączenie z kartą graficzną. Zapisz swoją pracę i uruchom ponownie MitCad.</translation>
     </message>
@@ -51978,12 +53623,20 @@ Kliknij, aby zobaczyć komunikaty z tej sesji.</translation>
         <translation>na ścianach</translation>
     </message>
     <message>
-        <source>Distance %1 mm (%2)</source>
-        <translation>Odległość %1 mm (%2)</translation>
+        <source>Distance %1 (%2)</source>
+        <translation>Odległość %1 (%2)</translation>
     </message>
     <message>
-        <source>Wall thickness %1 mm</source>
-        <translation>Grubość ścianki %1 mm</translation>
+        <source>Wall thickness %1</source>
+        <translation>Grubość ścianki %1</translation>
+    </message>
+    <message>
+        <source>Drag to move the orientation cube; when focused, the arrow keys move it and Delete resets it</source>
+        <translation>Przeciągnij, aby przesunąć kostkę orientacji; gdy ma fokus, klawisze strzałek ją przesuwają, a Delete przywraca</translation>
+    </message>
+    <message>
+        <source>Move the orientation cube</source>
+        <translation>Przesuń kostkę orientacji</translation>
     </message>
 </context>
 <context>
@@ -54007,6 +55660,244 @@ Kliknij, aby zobaczyć komunikaty z tej sesji.</translation>
     </message>
 </context>
 <context>
+    <name>mitcad::PropertyFormEditor</name>
+    <message>
+        <source>Text</source>
+        <translation>Tekst</translation>
+    </message>
+    <message>
+        <source>Number</source>
+        <translation>Liczba</translation>
+    </message>
+    <message>
+        <source>Yes/No</source>
+        <translation>Tak/nie</translation>
+    </message>
+    <message>
+        <source>Choice</source>
+        <translation>Wybór</translation>
+    </message>
+    <message>
+        <source>New Property Form</source>
+        <translation>Nowy formularz właściwości</translation>
+    </message>
+    <message>
+        <source>Edit Property Form</source>
+        <translation>Edytuj formularz właściwości</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Nazwa</translation>
+    </message>
+    <message>
+        <source>New property</source>
+        <translation>Nowa właściwość</translation>
+    </message>
+    <message>
+        <source>The property a new field writes: one the levels have, or a new one</source>
+        <translation>Właściwość zapisywana przez nowe pole: istniejąca na poziomach lub nowa</translation>
+    </message>
+    <message>
+        <source>Property</source>
+        <translation>Właściwość</translation>
+    </message>
+    <message>
+        <source>Set</source>
+        <translation>Zestaw</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Klucz</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>Etykieta</translation>
+    </message>
+    <message>
+        <source>Editor</source>
+        <translation>Edytor</translation>
+    </message>
+    <message>
+        <source>Choices</source>
+        <translation>Opcje</translation>
+    </message>
+    <message>
+        <source>Default</source>
+        <translation>Domyślna</translation>
+    </message>
+    <message>
+        <source>Required</source>
+        <translation>Wymagane</translation>
+    </message>
+    <message>
+        <source>Choices are separated by commas. A yes/no default is yes or no.</source>
+        <translation>Opcje rozdziela się przecinkami. Wartość domyślna pola tak/nie to tak lub nie.</translation>
+    </message>
+    <message>
+        <source>Add Field</source>
+        <translation>Dodaj pole</translation>
+    </message>
+    <message>
+        <source>Add a field for the property chosen above</source>
+        <translation>Dodaj pole dla właściwości wybranej powyżej</translation>
+    </message>
+    <message>
+        <source>Remove Field</source>
+        <translation>Usuń pole</translation>
+    </message>
+    <message>
+        <source>Move Up</source>
+        <translation>Przesuń w górę</translation>
+    </message>
+    <message>
+        <source>Move Down</source>
+        <translation>Przesuń w dół</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Zapisz</translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PropertyFormsDialog</name>
+    <message>
+        <source>Property Forms</source>
+        <translation>Formularze właściwości</translation>
+    </message>
+    <message>
+        <source>The form to fill in</source>
+        <translation>Formularz do wypełnienia</translation>
+    </message>
+    <message>
+        <source>New…</source>
+        <translation>Nowy…</translation>
+    </message>
+    <message>
+        <source>Define a new form: its fields, their editors, defaults and required fields</source>
+        <translation>Zdefiniuj nowy formularz: jego pola, ich edytory, wartości domyślne i pola wymagane</translation>
+    </message>
+    <message>
+        <source>Edit…</source>
+        <translation>Edytuj…</translation>
+    </message>
+    <message>
+        <source>Change the chosen form&apos;s fields</source>
+        <translation>Zmień pola wybranego formularza</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Usuń</translation>
+    </message>
+    <message>
+        <source>Remove the chosen form; the values it filled in stay</source>
+        <translation>Usuń wybrany formularz; wypełnione nim wartości pozostają</translation>
+    </message>
+    <message>
+        <source>Form</source>
+        <translation>Formularz</translation>
+    </message>
+    <message>
+        <source>Where the values are set: the component, the occurrence or the body</source>
+        <translation>Gdzie ustawiane są wartości: komponent, wystąpienie lub bryła</translation>
+    </message>
+    <message>
+        <source>Component %1</source>
+        <translation>Komponent %1</translation>
+    </message>
+    <message>
+        <source>Occurrence %1</source>
+        <translation>Wystąpienie %1</translation>
+    </message>
+    <message>
+        <source>Body %1</source>
+        <translation>Bryła %1</translation>
+    </message>
+    <message>
+        <source>Apply to</source>
+        <translation>Zastosuj do</translation>
+    </message>
+    <message>
+        <source>The design has no property forms yet. New… defines one, Import… reads one from a file.</source>
+        <translation>Model nie ma jeszcze formularzy właściwości. Nowy… definiuje formularz, Importuj… wczytuje go z pliku.</translation>
+    </message>
+    <message>
+        <source>Import…</source>
+        <translation>Importuj…</translation>
+    </message>
+    <message>
+        <source>Read forms from a forms file, such as one exported from another design</source>
+        <translation>Wczytaj formularze z pliku formularzy, np. wyeksportowanego z innego modelu</translation>
+    </message>
+    <message>
+        <source>Export…</source>
+        <translation>Eksportuj…</translation>
+    </message>
+    <message>
+        <source>Write the design&apos;s forms to a file that other designs import</source>
+        <translation>Zapisz formularze modelu do pliku, który importują inne modele</translation>
+    </message>
+    <message>
+        <source>Apply</source>
+        <translation>Zastosuj</translation>
+    </message>
+    <message>
+        <source>Check every field and set the values together, as one undo step</source>
+        <translation>Sprawdź każde pole i ustaw wartości razem, jako jeden krok cofania</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Anuluj</translation>
+    </message>
+    <message>
+        <source>Yes</source>
+        <translation>Tak</translation>
+    </message>
+    <message>
+        <source>No</source>
+        <translation>Nie</translation>
+    </message>
+    <message>
+        <source>A number</source>
+        <translation>Liczba</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (wymagane)</translation>
+    </message>
+    <message>
+        <source>Nothing was set: correct the fields marked.</source>
+        <translation>Nic nie ustawiono: popraw zaznaczone pola.</translation>
+    </message>
+    <message>
+        <source>Import Property Forms</source>
+        <translation>Importuj formularze właściwości</translation>
+    </message>
+    <message>
+        <source>Property forms (*.json);;All files (*)</source>
+        <translation>Formularze właściwości (*.json);;Wszystkie pliki (*)</translation>
+    </message>
+    <message>
+        <source>Could not read %1: %2</source>
+        <translation>Nie można odczytać %1: %2</translation>
+    </message>
+    <message>
+        <source>Could not import %1: %2</source>
+        <translation>Nie można zaimportować %1: %2</translation>
+    </message>
+    <message>
+        <source>Export Property Forms</source>
+        <translation>Eksportuj formularze właściwości</translation>
+    </message>
+    <message>
+        <source>Property forms (*.json)</source>
+        <translation>Formularze właściwości (*.json)</translation>
+    </message>
+    <message>
+        <source>Could not write %1: %2</source>
+        <translation>Nie można zapisać %1: %2</translation>
+    </message>
+</context>
+<context>
     <name>mitcad::PropertySetsDialog</name>
     <message>
         <source>Property Sets</source>
@@ -54055,6 +55946,14 @@ Kliknij, aby zobaczyć komunikaty z tej sesji.</translation>
     <message>
         <source>The design&apos;s own property types: allowed values, unit, description</source>
         <translation>Własne typy właściwości modelu: dozwolone wartości, jednostka, opis</translation>
+    </message>
+    <message>
+        <source>Property Forms…</source>
+        <translation>Formularze właściwości…</translation>
+    </message>
+    <message>
+        <source>Fill in the properties of a saved form at once</source>
+        <translation>Wypełnij od razu właściwości z zapisanego formularza</translation>
     </message>
     <message>
         <source>Close</source>
@@ -57118,6 +59017,10 @@ To, co nie zostanie wysłane w ciągu %n sekund, zostanie wysłane przy następn
         <translation>Przesuń grupę w prawo</translation>
     </message>
     <message>
+        <source>Reset This Group</source>
+        <translation>Resetuj tę grupę</translation>
+    </message>
+    <message>
         <source>Make</source>
         <translation>Wytwarzanie</translation>
     </message>
@@ -59954,6 +61857,10 @@ To, co nie zostanie wysłane w ciągu %n sekund, zostanie wysłane przy następn
         <source>That repository is a source already.</source>
         <translation>To repozytorium jest już źródłem.</translation>
     </message>
+    <message>
+        <source>Add %1 as a source of tutorials?</source>
+        <translation>Dodać %1 jako źródło samouczków?</translation>
+    </message>
 </context>
 <context>
     <name>mitcad::TutorialGuide</name>
@@ -59964,6 +61871,26 @@ To, co nie zostanie wysłane w ciągu %n sekund, zostanie wysłane przy następn
     <message>
         <source>%1 is not part of this step.</source>
         <translation>%1 nie należy do tego kroku.</translation>
+    </message>
+    <message>
+        <source>Canceled. Start it again and finish it with OK.</source>
+        <translation>Anulowano. Uruchom ponownie i zakończ przyciskiem OK.</translation>
+    </message>
+    <message>
+        <source>Not this way. End it as the step says.</source>
+        <translation>Nie w ten sposób. Zakończ tak, jak podaje krok.</translation>
+    </message>
+    <message>
+        <source>What this step points at is not in the design.</source>
+        <translation>Elementu wskazanego w tym kroku nie ma w modelu.</translation>
+    </message>
+    <message>
+        <source>Not this one. Pick the one the step points at.</source>
+        <translation>Nie ten. Wskaż element, na który wskazuje krok.</translation>
+    </message>
+    <message>
+        <source>Not this way. End only the tool, as the step says.</source>
+        <translation>Nie w ten sposób. Zakończ tylko narzędzie, jak podaje krok.</translation>
     </message>
     <message>
         <source>Held back during this tutorial step.</source>
@@ -60015,6 +61942,10 @@ To, co nie zostanie wysłane w ciągu %n sekund, zostanie wysłane przy następn
     <message>
         <source>The list of releases could not be read: %1.</source>
         <translation>Nie można odczytać listy wydań: %1.</translation>
+    </message>
+    <message>
+        <source>No release&apos;s update information could be read.</source>
+        <translation>Nie udało się odczytać informacji o aktualizacji żadnej wersji.</translation>
     </message>
     <message>
         <source>The update manifest was refused: %1.</source>
@@ -60770,6 +62701,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>%1 %</translation>
     </message>
     <message>
+        <source>Reset Cube Position</source>
+        <translation>Resetuj położenie kostki</translation>
+    </message>
+    <message>
         <source>Grid Settings</source>
         <translation>Ustawienia siatki</translation>
     </message>
@@ -60832,6 +62767,18 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Recovery folder:</source>
         <translation>Folder odzyskiwania:</translation>
+    </message>
+    <message>
+        <source>Reset Position</source>
+        <translation>Resetuj położenie</translation>
+    </message>
+    <message>
+        <source>Puts the orientation cube back in the view&apos;s upper right corner</source>
+        <translation>Przywraca kostkę orientacji do prawego górnego rogu widoku</translation>
+    </message>
+    <message>
+        <source>Moves Command Search left and the cube up by the tabs, with room and the cube at the upper right</source>
+        <translation>Przesuwa Wyszukiwanie poleceń w lewo, a kostkę w górę obok kart, gdy jest miejsce, a kostka jest w prawym górnym rogu</translation>
     </message>
     <message>
         <source> mm</source>
@@ -61166,6 +63113,30 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Cienka</translation>
     </message>
     <message>
+        <source>Origin Plane Names</source>
+        <translation>Nazwy płaszczyzn początkowych</translation>
+    </message>
+    <message>
+        <source>The Browser and the commands show these names instead of the built-in labels in every design. An empty field keeps the built-in label.</source>
+        <translation>Przeglądarka i polecenia pokazują te nazwy zamiast wbudowanych etykiet w każdym modelu. Puste pole zachowuje wbudowaną etykietę.</translation>
+    </message>
+    <message>
+        <source>A name of your own for the %1 origin plane</source>
+        <translation>Własna nazwa płaszczyzny początkowej %1</translation>
+    </message>
+    <message>
+        <source>&amp;XY plane:</source>
+        <translation>Płaszczyzna &amp;XY:</translation>
+    </message>
+    <message>
+        <source>X&amp;Z plane:</source>
+        <translation>Płaszczyzna X&amp;Z:</translation>
+    </message>
+    <message>
+        <source>&amp;YZ plane:</source>
+        <translation>Płaszczyzna &amp;YZ:</translation>
+    </message>
+    <message>
         <source>Turns the view about the design&apos;s Z axis until you click again or move the view</source>
         <translation>Obraca widok wokół osi Z modelu, aż klikniesz ponownie lub poruszysz widokiem</translation>
     </message>
@@ -61176,6 +63147,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>Outside sketches, a click adds to the selection or removes from it; Esc or empty space clears it</source>
         <translation>Poza szkicami kliknięcie dodaje do zaznaczenia lub z niego usuwa; Esc lub kliknięcie w pustym miejscu je czyści</translation>
+    </message>
+    <message>
+        <source>Sort &amp;menus alphabetically</source>
+        <translation>Sortuj &amp;menu alfabetycznie</translation>
+    </message>
+    <message>
+        <source>Lists the entries of toolbar menus and the view&apos;s context menu from A to Z within each section</source>
+        <translation>Układa pozycje menu paska narzędzi i menu kontekstowego widoku od A do Z w każdej sekcji</translation>
     </message>
     <message>
         <source>Hide pla&amp;nes while sketching</source>
@@ -61238,12 +63217,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Edytor szkicu 2D pokazuje szerokość i wysokość obszaru widoku</translation>
     </message>
     <message>
-        <source>Makes the names on the orientation cube&apos;s faces taller, not wider; Size sets the cube&apos;s size</source>
-        <translation>Sprawia, że nazwy na ścianach kostki orientacji są wyższe, a nie szersze; Rozmiar ustawia rozmiar kostki</translation>
+        <source>%1 (%2)</source>
+        <translation>%1 (%2)</translation>
     </message>
     <message>
-        <source>Moves Command Search left and the orientation cube up beside the tabs when the tab row has room</source>
-        <translation>Przesuwa Wyszukiwanie poleceń w lewo, a kostkę orientacji w górę obok kart, gdy w wierszu kart jest miejsce</translation>
+        <source>Makes the names on the orientation cube&apos;s faces taller, not wider; Size sets the cube&apos;s size</source>
+        <translation>Sprawia, że nazwy na ścianach kostki orientacji są wyższe, a nie szersze; Rozmiar ustawia rozmiar kostki</translation>
     </message>
     <message>
         <source>Only the Floating layout moves Command Search and the orientation cube; this layout keeps them</source>
@@ -61408,6 +63387,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>The colors of MitCad&apos;s panels, cards and dialogs: the desktop&apos;s, or always light or dark</source>
         <translation>Kolory paneli, kart i okien dialogowych MitCad: zgodne z pulpitem albo zawsze jasne lub ciemne</translation>
+    </message>
+    <message>
+        <source>How brightly the 3D view lights shaded bodies in the dark theme; 100 % is the light theme&apos;s</source>
+        <translation>Jak jasno widok 3D oświetla cieniowane bryły w ciemnym motywie; 100 % to jasność jasnego motywu</translation>
+    </message>
+    <message>
+        <source>Brightness in Dark:</source>
+        <translation>Jasność w ciemnym motywie:</translation>
     </message>
     <message>
         <source>%1%</source>
@@ -61736,6 +63723,14 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>&amp;Style:</source>
         <translation>&amp;Styl:</translation>
+    </message>
+    <message>
+        <source>Names…</source>
+        <translation>Nazwy…</translation>
+    </message>
+    <message>
+        <source>Names of your own for the XY, XZ and YZ origin planes</source>
+        <translation>Własne nazwy płaszczyzn początkowych XY, XZ i YZ</translation>
     </message>
     <message>
         <source>Puts the settings of this page, or of all pages, back to their defaults</source>
@@ -62454,8 +64449,8 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>%1 nie odpowiedział na uzgadnianie Agent Client Protocol: %2.</translation>
     </message>
     <message>
-        <source>What you write here, the selection, the open comments and pictures of the view go to the custom command %1, and to wherever it sends them. The agent changes this design through MitCad&apos;s tools.</source>
-        <translation>To, co tu wpiszesz, zaznaczenie, otwarte komentarze i obrazy widoku trafiają do polecenia niestandardowego %1 i dalej tam, dokąd je ono wyśle. Agent zmienia ten model za pomocą narzędzi MitCad.</translation>
+        <source>What you write here, the selection, the open comments, pictures of the view and the pictures you attach go to the custom command %1, and to wherever it sends them. The agent changes this design through MitCad&apos;s tools.</source>
+        <translation>To, co tu wpiszesz, zaznaczenie, otwarte komentarze, obrazy widoku i załączone przez ciebie obrazy trafiają do polecenia niestandardowego %1 i dalej tam, dokąd je ono wyśle. Agent zmienia ten model za pomocą narzędzi MitCad.</translation>
     </message>
     <message>
         <source>Sign in again with the custom command&apos;s own tools, in a terminal, using an account allowed to use it; MitCad does not sign in for it. Ask your administrator about access, or check billing and wait for a credit or rate limit to reset. Then choose Check again. The check sends one short request without your design or conversation; account usage may apply. New Conversation (+) starts a fresh process.</source>
@@ -62517,12 +64512,12 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>%1 wymaga klucza API.</translation>
     </message>
     <message>
-        <source>What you write here, the selection, the open comments and pictures of the view go to %1 at %2, on this computer. The model changes this design through MitCad&apos;s tools.</source>
-        <translation>To, co tu wpiszesz, zaznaczenie, otwarte komentarze i obrazy widoku trafiają do %1 pod adresem %2, na tym komputerze. Model językowy zmienia ten model za pomocą narzędzi MitCad.</translation>
+        <source>What you write here, the selection, the open comments, pictures of the view and the pictures you attach go to %1 at %2, on this computer. The model changes this design through MitCad&apos;s tools.</source>
+        <translation>To, co tu wpiszesz, zaznaczenie, otwarte komentarze, obrazy widoku i załączone przez ciebie obrazy trafiają do %1 pod adresem %2, na tym komputerze. Model językowy zmienia ten model za pomocą narzędzi MitCad.</translation>
     </message>
     <message>
-        <source>What you write here, the selection, the open comments and pictures of the view go to %1 at %2, whose terms apply. The model changes this design through MitCad&apos;s tools.</source>
-        <translation>To, co tu wpiszesz, zaznaczenie, otwarte komentarze i obrazy widoku trafiają do %1 pod adresem %2, na warunkach tej usługi. Model językowy zmienia ten model za pomocą narzędzi MitCad.</translation>
+        <source>What you write here, the selection, the open comments, pictures of the view and the pictures you attach go to %1 at %2, whose terms apply. The model changes this design through MitCad&apos;s tools.</source>
+        <translation>To, co tu wpiszesz, zaznaczenie, otwarte komentarze, obrazy widoku i załączone przez ciebie obrazy trafiają do %1 pod adresem %2, na warunkach tej usługi. Model językowy zmienia ten model za pomocą narzędzi MitCad.</translation>
     </message>
     <message>
         <source>Enter a valid API key for %1 in Preferences › AI Assistants › Chat (Key…), check the account&apos;s billing, or wait for a rate limit to reset. Then choose Check again. The check sends one short request without your design or conversation; account usage may apply.</source>
@@ -62584,8 +64579,8 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Zaloguj się do %1</translation>
     </message>
     <message>
-        <source>What you write here, the selection, the open comments and pictures of the view go to %1&apos;s service, whose terms apply. The agent changes this design through MitCad&apos;s tools.</source>
-        <translation>To, co tu wpiszesz, zaznaczenie, otwarte komentarze i obrazy widoku trafiają do usługi %1, na jej warunkach. Agent zmienia ten model za pomocą narzędzi MitCad.</translation>
+        <source>What you write here, the selection, the open comments, pictures of the view and the pictures you attach go to %1&apos;s service, whose terms apply. The agent changes this design through MitCad&apos;s tools.</source>
+        <translation>To, co tu wpiszesz, zaznaczenie, otwarte komentarze, obrazy widoku i załączone przez ciebie obrazy trafiają do usługi %1, na jej warunkach. Agent zmienia ten model za pomocą narzędzi MitCad.</translation>
     </message>
 </context>
 <context>
@@ -62651,6 +64646,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>znaleziono</translation>
     </message>
     <message>
+        <source>%1 did not accept the effort level %2. The conversation and your message are kept: Continue at Default sends the message again at the agent&apos;s own level.</source>
+        <translation>%1 nie przyjął poziomu wysiłku %2. Rozmowa i twoja wiadomość zostają zachowane: Kontynuuj z domyślnym wysyła wiadomość ponownie na własnym poziomie agenta.</translation>
+    </message>
+    <message>
         <source>MitCad&apos;s listener for assistants is not running.</source>
         <translation>Usługa nasłuchująca MitCad dla asystentów nie działa.</translation>
     </message>
@@ -62699,6 +64698,38 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>%1 nie mógł kontynuować wcześniejszej rozmowy; rozpoczęto nową z wcześniejszymi wiadomościami jako kontekstem.</translation>
     </message>
     <message>
+        <source>This design holds a saved conversation, but it could not be restored: MitCad&apos;s chat folder could not be written.</source>
+        <translation>Ten model zawiera zapisaną rozmowę, ale nie można jej przywrócić: nie udało się zapisać w folderze czatu MitCad.</translation>
+    </message>
+    <message>
+        <source>This design holds a conversation saved with it that differs from the one kept on this computer. Nothing was changed. To see it and restore it, choose Restore Saved Conversation… in the … menu.</source>
+        <translation>Ten model zawiera zapisaną z nim rozmowę, która różni się od rozmowy przechowywanej na tym komputerze. Niczego nie zmieniono. Aby ją zobaczyć i przywrócić, wybierz Przywróć zapisaną rozmowę… w menu „…”.</translation>
+    </message>
+    <message>
+        <source>This design holds a saved conversation that this MitCad cannot read, so it was not restored.</source>
+        <translation>Ten model zawiera zapisaną rozmowę, której ta wersja MitCad nie potrafi odczytać, więc nie została przywrócona.</translation>
+    </message>
+    <message>
+        <source>This conversation was saved with the design and is restored here. Nothing was sent. Your next message starts a new session of %1, which gets this conversation as context.</source>
+        <translation>Ta rozmowa została zapisana z modelem i jest tu przywrócona. Nic nie zostało wysłane. Twoja następna wiadomość rozpocznie nową sesję %1, która otrzyma tę rozmowę jako kontekst.</translation>
+    </message>
+    <message>
+        <source>The conversation cannot be saved now: the design needs to be saved, the chat history on, the agent idle, and the conversation needs a message.</source>
+        <translation>Nie można teraz zapisać rozmowy: model musi być zapisany, historia rozmów włączona, agent bezczynny, a rozmowa musi zawierać wiadomość.</translation>
+    </message>
+    <message>
+        <source>The conversation could not be saved: %1</source>
+        <translation>Nie można zapisać rozmowy: %1</translation>
+    </message>
+    <message>
+        <source>The conversation was saved in the design file. Anyone who has the file can read it.</source>
+        <translation>Rozmowa została zapisana w pliku modelu. Każdy, kto ma ten plik, może ją przeczytać.</translation>
+    </message>
+    <message>
+        <source>The conversation was saved in a copy of the design outside the project, %1. Anyone who has that file can read it.</source>
+        <translation>Rozmowa została zapisana w kopii modelu poza projektem: %1. Każdy, kto ma ten plik, może ją przeczytać.</translation>
+    </message>
+    <message>
         <source>This design is a copy of another one. Its conversation was copied, and the agent starts a new session for this copy.</source>
         <translation>Ten model jest kopią innego. Jego rozmowa została skopiowana, a agent rozpoczyna nową sesję dla tej kopii.</translation>
     </message>
@@ -62709,6 +64740,46 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>An earlier conversation may belong to this design, but its former place cannot be checked or more than one conversation fits. Nothing was moved. To see them and attach one, choose Attach Conversation… in the … menu.</source>
         <translation>Wcześniejsza rozmowa może należeć do tego modelu, ale nie można sprawdzić jej dawnego miejsca albo pasuje więcej niż jedna rozmowa. Niczego nie przeniesiono. Aby je zobaczyć i dołączyć jedną z nich, wybierz Dołącz rozmowę… w menu „…”.</translation>
+    </message>
+    <message>
+        <source>The picture is %1&#xa0;MB; a picture may be at most %2&#xa0;MB.</source>
+        <translation>Obraz ma %1&#xa0;MB; obraz może mieć najwyżej %2&#xa0;MB.</translation>
+    </message>
+    <message>
+        <source>The picture is %1&#xa0;×&#xa0;%2&#xa0;pixels; a picture may be at most %3&#xa0;pixels wide and high.</source>
+        <translation>Obraz ma %1&#xa0;×&#xa0;%2&#xa0;pikseli; obraz może mieć najwyżej %3&#xa0;pikseli szerokości i wysokości.</translation>
+    </message>
+    <message numerus="yes">
+        <source>A message may carry at most %n picture(s), the picture of the view included.</source>
+        <translation>
+            <numerusform>Wiadomość może zawierać najwyżej %n obraz, wliczając obraz widoku.</numerusform>
+            <numerusform>Wiadomość może zawierać najwyżej %n obrazy, wliczając obraz widoku.</numerusform>
+            <numerusform>Wiadomość może zawierać najwyżej %n obrazów, wliczając obraz widoku.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>A message may carry at most %n picture(s).</source>
+        <translation>
+            <numerusform>Wiadomość może zawierać najwyżej %n obraz.</numerusform>
+            <numerusform>Wiadomość może zawierać najwyżej %n obrazy.</numerusform>
+            <numerusform>Wiadomość może zawierać najwyżej %n obrazów.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>The pictures of a message may be at most %1&#xa0;MB together, the picture of the view included; these are %2&#xa0;MB.</source>
+        <translation>Obrazy wiadomości mogą mieć łącznie najwyżej %1&#xa0;MB, wliczając obraz widoku; te mają %2&#xa0;MB.</translation>
+    </message>
+    <message>
+        <source>The pictures of a message may be at most %1&#xa0;MB together; these are %2&#xa0;MB.</source>
+        <translation>Obrazy wiadomości mogą mieć łącznie najwyżej %1&#xa0;MB; te mają %2&#xa0;MB.</translation>
+    </message>
+    <message>
+        <source>Only PNG and JPEG pictures can be attached.</source>
+        <translation>Można załączać tylko obrazy PNG i JPEG.</translation>
+    </message>
+    <message>
+        <source>The picture cannot be read: it is not a complete PNG or JPEG image.</source>
+        <translation>Nie można odczytać obrazu: nie jest to kompletny obraz PNG ani JPEG.</translation>
     </message>
     <message>
         <source>%1 is off: check it under Outgoing connections in the assistant menu.</source>
@@ -62727,6 +64798,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>%1 nie mógł kontynuować wcześniejszej rozmowy; rozpoczęto nową.</translation>
     </message>
     <message>
+        <source>The restored conversation went to %1 with this message, as the context of its new session.</source>
+        <translation>Przywrócona rozmowa została wysłana do %1 wraz z tą wiadomością jako kontekst nowej sesji.</translation>
+    </message>
+    <message>
         <source>MitCad&apos;s tools did not start in %1: %2</source>
         <translation>Narzędzia MitCad nie uruchomiły się w %1: %2</translation>
     </message>
@@ -62741,6 +64816,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
     <message>
         <source>%1 ended the message with an error (%2).</source>
         <translation>%1 zakończył wiadomość błędem (%2).</translation>
+    </message>
+    <message>
+        <source>%1 takes no pictures: the message went without them.</source>
+        <translation>%1 nie przyjmuje obrazów: wiadomość poszła bez nich.</translation>
     </message>
     <message>
         <source>The agent ended before the account check finished.</source>
@@ -62766,6 +64845,10 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Model językowy używany przez agenta; nazwę można wpisać</translation>
     </message>
     <message>
+        <source>Higher effort can take more time and allowance and does not guarantee a better result</source>
+        <translation>Większy wysiłek może zająć więcej czasu i limitu i nie gwarantuje lepszego wyniku</translation>
+    </message>
+    <message>
         <source>New Conversation</source>
         <translation>Nowa rozmowa</translation>
     </message>
@@ -62786,12 +64869,28 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Dołącz rozmowę…</translation>
     </message>
     <message>
+        <source>Save Conversation to Model</source>
+        <translation>Zapisz rozmowę w modelu</translation>
+    </message>
+    <message>
+        <source>Restore Saved Conversation…</source>
+        <translation>Przywróć zapisaną rozmowę…</translation>
+    </message>
+    <message>
         <source>Chat Preferences…</source>
         <translation>Preferencje rozmowy…</translation>
     </message>
     <message>
         <source>Model:</source>
         <translation>Model językowy:</translation>
+    </message>
+    <message>
+        <source>Effort:</source>
+        <translation>Wysiłek:</translation>
+    </message>
+    <message>
+        <source>Continue at Default</source>
+        <translation>Kontynuuj z domyślnym</translation>
     </message>
     <message>
         <source>Open Claude Desktop</source>
@@ -62870,8 +64969,72 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <translation>Obraz widoku jest wysyłany z wiadomością</translation>
     </message>
     <message>
+        <source>Attach Image…</source>
+        <translation>Załącz obraz…</translation>
+    </message>
+    <message>
+        <source>Attach a PNG or JPEG picture to the message</source>
+        <translation>Załącz do wiadomości obraz PNG lub JPEG</translation>
+    </message>
+    <message>
         <source>Send</source>
         <translation>Wyślij</translation>
+    </message>
+    <message>
+        <source>Send Without Pictures</source>
+        <translation>Wyślij bez obrazów</translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 takes no pictures: the %n attached picture(s) would not reach it.</source>
+        <translation>
+            <numerusform>%1 nie przyjmuje obrazów: %n załączony obraz by do niego nie dotarł.</numerusform>
+            <numerusform>%1 nie przyjmuje obrazów: %n załączone obrazy by do niego nie dotarły.</numerusform>
+            <numerusform>%1 nie przyjmuje obrazów: %n załączonych obrazów by do niego nie dotarło.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Attach Image</source>
+        <translation>Załącz obraz</translation>
+    </message>
+    <message>
+        <source>PNG and JPEG images (*.png *.jpg *.jpeg)</source>
+        <translation>Obrazy PNG i JPEG (*.png *.jpg *.jpeg)</translation>
+    </message>
+    <message>
+        <source>Could not attach the picture. %1</source>
+        <translation>Nie udało się załączyć obrazu. %1</translation>
+    </message>
+    <message>
+        <source>Could not read the picture&apos;s file: %1</source>
+        <translation>Nie udało się odczytać pliku obrazu: %1</translation>
+    </message>
+    <message>
+        <source>Picture %1</source>
+        <translation>Obraz %1</translation>
+    </message>
+    <message>
+        <source>Picture %1: %2, %3&#xa0;×&#xa0;%4&#xa0;pixels</source>
+        <translation>Obraz %1: %2, %3&#xa0;×&#xa0;%4&#xa0;pikseli</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Usuń</translation>
+    </message>
+    <message>
+        <source>Remove picture %1 from the message</source>
+        <translation>Usuń obraz %1 z wiadomości</translation>
+    </message>
+    <message>
+        <source>Add Comment with Picture…</source>
+        <translation>Dodaj komentarz z obrazem…</translation>
+    </message>
+    <message>
+        <source>Insert as Image Reference…</source>
+        <translation>Wstaw jako obraz referencyjny…</translation>
+    </message>
+    <message>
+        <source>The message and its pictures are back in the message field.</source>
+        <translation>Wiadomość i jej obrazy wróciły do pola wiadomości.</translation>
     </message>
     <message>
         <source>Allow once</source>
@@ -62969,9 +65132,21 @@ The height of the orientation cube&apos;s face names in percent, e.g. &quot;110 
         <source>No longer asked.</source>
         <translation>Nie będzie już pytań.</translation>
     </message>
+    <message numerus="yes">
+        <source>%n picture(s) went with this message; the history does not keep them.</source>
+        <translation>
+            <numerusform>%n obraz został wysłany z tą wiadomością; historia go nie przechowuje.</numerusform>
+            <numerusform>%n obrazy zostały wysłane z tą wiadomością; historia ich nie przechowuje.</numerusform>
+            <numerusform>%n obrazów zostało wysłanych z tą wiadomością; historia ich nie przechowuje.</numerusform>
+        </translation>
+    </message>
     <message>
         <source>Default model</source>
         <translation>Domyślny model językowy</translation>
+    </message>
+    <message>
+        <source>Default effort</source>
+        <translation>Domyślny wysiłek</translation>
     </message>
     <message>
         <source>Sign in Again opens a terminal window that runs:
@@ -62992,6 +65167,10 @@ Wylogowanie wylogowuje też inne programy Codex na tym komputerze, które korzys
     <message>
         <source>The model %1 reported</source>
         <translation>Model językowy zgłoszony przez %1</translation>
+    </message>
+    <message>
+        <source>The effort level %1 reported</source>
+        <translation>Poziom wysiłku zgłoszony przez %1</translation>
     </message>
     <message>
         <source>Checking %1&apos;s sign-in and account access…</source>
@@ -63114,6 +65293,10 @@ Wylogowanie wylogowuje też inne programy Codex na tym komputerze, które korzys
         <translation>Zatrzymaj</translation>
     </message>
     <message>
+        <source>%1 did not accept the effort level %2.</source>
+        <translation>%1 nie przyjął poziomu wysiłku %2.</translation>
+    </message>
+    <message>
         <source>Its design is no longer at %1.</source>
         <translation>Jej model nie znajduje się już w lokalizacji %1.</translation>
     </message>
@@ -63196,6 +65379,34 @@ Wylogowanie wylogowuje też inne programy Codex na tym komputerze, które korzys
     <message>
         <source>Could not attach the conversation: its file in MitCad&apos;s chat folder could not be moved.</source>
         <translation>Nie można dołączyć rozmowy: nie udało się przenieść jej pliku w folderze czatu MitCad.</translation>
+    </message>
+    <message>
+        <source>The conversation since the last New Conversation is saved in the design file in readable form, with the time and the agent of each message: anyone who has the file can read it. Sign-ins, keys, account settings and the agents&apos; own session files are not saved. A design in a project is saved as a copy outside the project, so that no project version holds the conversation. Save it?</source>
+        <translation>Rozmowa od ostatniego użycia Nowa rozmowa zostanie zapisana w pliku modelu w czytelnej postaci, z czasem i agentem każdej wiadomości: każdy, kto ma ten plik, może ją przeczytać. Dane logowania, klucze, ustawienia konta i własne pliki sesji agentów nie są zapisywane. Model w projekcie zostanie zapisany jako kopia poza projektem, aby żadna wersja projektu nie zawierała rozmowy. Zapisać ją?</translation>
+    </message>
+    <message>
+        <source>an unknown time</source>
+        <translation>nieznany</translation>
+    </message>
+    <message numerus="yes">
+        <source>This design holds a conversation saved with it on %1, %n message(s) from %2 to %3.</source>
+        <translation>
+            <numerusform>Ten model zawiera zapisaną z nim rozmowę (czas zapisu: %1): %n wiadomość, czas pierwszej: %2, ostatniej: %3.</numerusform>
+            <numerusform>Ten model zawiera zapisaną z nim rozmowę (czas zapisu: %1): %n wiadomości, czas pierwszej: %2, ostatniej: %3.</numerusform>
+            <numerusform>Ten model zawiera zapisaną z nim rozmowę (czas zapisu: %1): %n wiadomości, czas pierwszej: %2, ostatniej: %3.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Restoring it shows it in place of the conversation kept on this computer for this design, which is set aside: Attach Conversation… lists it. Nothing is sent now. Your next message starts a new session of %1, which gets the restored conversation as context. Restore it?</source>
+        <translation>Przywrócenie pokaże ją w miejsce rozmowy przechowywanej na tym komputerze dla tego modelu, która zostanie odłożona (widoczna w Dołącz rozmowę…). Nic nie zostanie teraz wysłane. Twoja następna wiadomość rozpocznie nową sesję %1, która otrzyma przywróconą rozmowę jako kontekst. Przywrócić ją?</translation>
+    </message>
+    <message>
+        <source>Restore Saved Conversation</source>
+        <translation>Przywróć zapisaną rozmowę</translation>
+    </message>
+    <message>
+        <source>Could not restore the conversation: MitCad&apos;s chat folder could not be written.</source>
+        <translation>Nie można przywrócić rozmowy: nie udało się zapisać w folderze czatu MitCad.</translation>
     </message>
 </context>
 <context>
@@ -64324,6 +66535,82 @@ Wylogowanie wylogowuje też inne programy Codex na tym komputerze, które korzys
         <translation>Pokazuje</translation>
     </message>
     <message>
+        <source>Seam of %1</source>
+        <translation>%1: szew</translation>
+    </message>
+    <message>
+        <source>Seam point of %1</source>
+        <translation>%1: punkt szwu</translation>
+    </message>
+    <message>
+        <source>Rim point of %1</source>
+        <translation>%1: punkt brzegu</translation>
+    </message>
+    <message>
+        <source>Half section: click an outside edge of a view, then its symmetry axis (Shift: no snap)</source>
+        <translation>Półprzekrój: kliknij zewnętrzną krawędź widoku, a następnie jego oś symetrii (Shift: bez przyciągania)</translation>
+    </message>
+    <message>
+        <source>Drawing settings</source>
+        <translation>Ustawienia rysunku</translation>
+    </message>
+    <message>
+        <source>Shows or hides what every sheet of the drawing takes by default</source>
+        <translation>Pokazuje lub ukrywa to, co każdy arkusz rysunku przyjmuje domyślnie</translation>
+    </message>
+    <message>
+        <source>Auto</source>
+        <translation>Auto</translation>
+    </message>
+    <message>
+        <source>The pattern of the center marks and centerlines added by hand without their own</source>
+        <translation>Rodzaj linii znaczników środka i osi dodanych ręcznie, które nie mają własnego</translation>
+    </message>
+    <message>
+        <source>Center Line Pattern</source>
+        <translation>Rodzaj linii osi</translation>
+    </message>
+    <message>
+        <source>How much further every end of the center marks and centerlines added by hand reaches, mm</source>
+        <translation>O ile dalej sięga każdy koniec znaczników środka i osi dodanych ręcznie, mm</translation>
+    </message>
+    <message>
+        <source>A center line&apos;s extra reach is from -100 to 100 mm.</source>
+        <translation>Dodatkowe wydłużenie osi wynosi od -100 do 100 mm.</translation>
+    </message>
+    <message>
+        <source>Center Line Reach (mm)</source>
+        <translation>Wydłużenie osi (mm)</translation>
+    </message>
+    <message>
+        <source>How far a section&apos;s letter stands behind its arrow on the cutting line, mm</source>
+        <translation>Jak daleko za swoją strzałką na linii przekroju stoi litera przekroju, mm</translation>
+    </message>
+    <message>
+        <source>A section letter&apos;s gap is from 0 to 100 mm.</source>
+        <translation>Odstęp litery przekroju wynosi od 0 do 100 mm.</translation>
+    </message>
+    <message>
+        <source>Section Letter Gap (mm)</source>
+        <translation>Odstęp liter przekroju (mm)</translation>
+    </message>
+    <message>
+        <source>New section views cut only along their line, not across the whole view</source>
+        <translation>Nowe przekroje tną tylko wzdłuż swojej linii, a nie przez cały widok</translation>
+    </message>
+    <message>
+        <source>New Sections Only Along the Line</source>
+        <translation>Nowe przekroje tylko wzdłuż linii</translation>
+    </message>
+    <message>
+        <source>A dimension being dragged shows its whole box as well as itself</source>
+        <translation>Przeciągany wymiar pokazuje oprócz siebie całą swoją ramkę</translation>
+    </message>
+    <message>
+        <source>Show Dimension Drag Box</source>
+        <translation>Pokaż ramkę przeciągania wymiaru</translation>
+    </message>
+    <message>
         <source>Hidden: it and its annotations are not on the sheet.</source>
         <translation>Ukryty: ten element i jego adnotacje nie są widoczne na arkuszu.</translation>
     </message>
@@ -64584,6 +66871,10 @@ Wylogowanie wylogowuje też inne programy Codex na tym komputerze, które korzys
         <translation>Szyk</translation>
     </message>
     <message>
+        <source>Spacing (mm)</source>
+        <translation>Rozstaw (mm)</translation>
+    </message>
+    <message>
         <source>Length (mm)</source>
         <translation>Długość (mm)</translation>
     </message>
@@ -64598,6 +66889,58 @@ Wylogowanie wylogowuje też inne programy Codex na tym komputerze, które korzys
     <message>
         <source>Delete</source>
         <translation>Usuń</translation>
+    </message>
+    <message>
+        <source>Left Offset (mm)</source>
+        <translation>Odsunięcie z lewej (mm)</translation>
+    </message>
+    <message>
+        <source>Right Offset (mm)</source>
+        <translation>Odsunięcie z prawej (mm)</translation>
+    </message>
+    <message>
+        <source>Top Offset (mm)</source>
+        <translation>Odsunięcie u góry (mm)</translation>
+    </message>
+    <message>
+        <source>Bottom Offset (mm)</source>
+        <translation>Odsunięcie u dołu (mm)</translation>
+    </message>
+    <message>
+        <source>Start Offset (mm)</source>
+        <translation>Odsunięcie początku (mm)</translation>
+    </message>
+    <message>
+        <source>End Offset (mm)</source>
+        <translation>Odsunięcie końca (mm)</translation>
+    </message>
+    <message>
+        <source>How far this end runs on beyond its default end, or stops short of it when negative</source>
+        <translation>Jak daleko ten koniec wychodzi poza swój domyślny koniec, a przy wartości ujemnej kończy się przed nim</translation>
+    </message>
+    <message>
+        <source>An offset is a length in millimeters, not %1.</source>
+        <translation>Odsunięcie to długość w milimetrach, a nie %1.</translation>
+    </message>
+    <message>
+        <source>An edit of one end moves the opposite end by as much</source>
+        <translation>Zmiana jednego końca przesuwa przeciwny koniec o tyle samo</translation>
+    </message>
+    <message>
+        <source>Link Ends</source>
+        <translation>Połącz końce</translation>
+    </message>
+    <message>
+        <source>Use Drawing Settings</source>
+        <translation>Użyj ustawień rysunku</translation>
+    </message>
+    <message>
+        <source>Set every end and the pattern back to the drawing&apos;s</source>
+        <translation>Przywraca każdy koniec i rodzaj linii do ustawień rysunku</translation>
+    </message>
+    <message>
+        <source>It already follows the drawing&apos;s settings</source>
+        <translation>Już stosuje ustawienia rysunku</translation>
     </message>
     <message>
         <source>A table shows one column at least.</source>
@@ -68410,6 +70753,14 @@ Wylogowanie wylogowuje też inne programy Codex na tym komputerze, które korzys
         <translation>Oś: najpierw zaznacz linie szkicu.</translation>
     </message>
     <message>
+        <source>Freeze Projection: select projected geometry that follows its source first.</source>
+        <translation>Zamroź rzut: najpierw wybierz rzutowaną geometrię, która podąża za źródłem.</translation>
+    </message>
+    <message>
+        <source>Freeze Projection: %1</source>
+        <translation>Zamroź rzut: %1</translation>
+    </message>
+    <message>
         <source>Remove Name %1</source>
         <translation>Usuń nazwę %1</translation>
     </message>
@@ -68800,6 +71151,10 @@ Akceptuj zachowuje go bez nich; Anuluj go wycofuje.</translation>
     <message>
         <source>Intersect</source>
         <translation>Część wspólna</translation>
+    </message>
+    <message>
+        <source>Freeze Projection</source>
+        <translation>Zamroź rzut</translation>
     </message>
     <message>
         <source>Sketch Dimension</source>

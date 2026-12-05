@@ -55,6 +55,9 @@ mod library_installed;
 mod library_manager;
 // Library designs of several parts (mitcad#2909).
 mod library_parts;
+// No chat conversation saved with a design enters or leaves the version
+// history (mitcad#3289).
+mod conversation_3289;
 
 /// A fresh folder in the temporary directory, removed afterwards.
 struct Scratch(PathBuf);

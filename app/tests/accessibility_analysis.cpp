@@ -256,6 +256,39 @@ void overlayTests() {
              .accessibility);
 }
 
+// In an inch design (mitcad#3449): the tool's radius, the plane's point,
+// the classes' areas and the face rows' areas in inches; a mm design (its
+// unit "mm") as before, the log always in mm.
+void designUnitTests() {
+  const QString inch = QStringLiteral("in");
+  const mitcad::AccessColors colors = {QColor(0x2b, 0x8c, 0xbe), QColor(0x7b, 0x5c, 0xc4), QColor(0xc2, 0x18, 0x5b)};
+  const QJsonObject answer = cubeAnswer();
+  const QString text = mitcad::accessibilityAnalysisText(answer, name, colors, inch);
+  CHECK(text.contains(QStringLiteral("Reached from the direction (0, 0, 1), by a tool of radius 0.0787 in.")));
+  CHECK(text.contains(QStringLiteral("Accessible: 0.620001 in² (33.3 %)")));
+  CHECK(!text.contains(QStringLiteral("mm")));
+  QJsonObject plane = answer;
+  plane.remove(QStringLiteral("direction"));
+  plane.insert(QStringLiteral("plane"),
+               QJsonObject{{QStringLiteral("origin"), xyz(0.0, 0.0, 15.0)}, {QStringLiteral("normal"), xyz(0.0, 0.0, 1.0)}});
+  CHECK(mitcad::accessibilityAnalysisText(plane, name, colors, inch)
+            .contains(QStringLiteral("Reached from the plane through (0, 0, 0.5906), square to it")));
+  CHECK(mitcad::accessibilityAnalysisText(plane, name, colors, QStringLiteral("mm"))
+            .contains(QStringLiteral("Reached from the plane through (0, 0, 15), square to it, by a tool of radius 2 "
+                                     "mm.")));
+  mitcad::Inspection result;
+  mitcad::accessibilityRows(answer, name, colors, result, inch);
+  CHECK(result.values.size() == 3 && result.values[0].value == QStringLiteral("0.620001 in² (33.3 %)"));
+  CHECK(result.groups.size() == 1 && result.groups[0].values.size() == 2 &&
+        result.groups[0].values[0].tip == QStringLiteral("0.620001 in²; click to show the face"));
+  mitcad::Inspection millimetres;
+  mitcad::accessibilityRows(answer, name, colors, millimetres, QStringLiteral("mm"));
+  CHECK(millimetres.values.size() == 3 && millimetres.values[0].value == QStringLiteral("400.0 mm² (33.3 %)"));
+  CHECK(millimetres.groups.size() == 1 && millimetres.groups[0].values.size() == 2 &&
+        millimetres.groups[0].values[0].tip == QStringLiteral("400.0 mm²; click to show the face"));
+  CHECK(mitcad::accessibilityAnalysisLog(answer, name).contains(QStringLiteral("tool radius 2 mm")));
+}
+
 } // namespace
 
 int accessibilityAnalysisTests() {
@@ -263,6 +296,7 @@ int accessibilityAnalysisTests() {
   definitionTests();
   answerTests();
   overlayTests();
+  designUnitTests();
   return failures;
 }
 MITCAD_UNIT_TEST(accessibilityAnalysisTests);

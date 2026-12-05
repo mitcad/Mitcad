@@ -142,15 +142,20 @@ std::vector<NamedWire> face_loops(const TopoDS_Face& face,
 // plane square to the spine, or with `curvilinear` (mitcad#539) at the same
 // fraction of its length as the spine's point. `Frenet` (mitcad#539): the
 // spine's Frenet frame. `ClosedCircularFrenet` also checks the surface fit
-// for a circular section on a closed spatial spline.
+// for a circular section on a closed spatial spline. `Carried`
+// (mitcad#3489): the frames carried along the spine without twisting
+// (`carried_mode`), turned by the plane rule towards `auxiliary`, the curve
+// beside the spine through them. `max_segments` (none: 0) bounds how many
+// pieces approximate the swept surfaces at least (OCCT's default: 30).
 struct PipeMode {
-  enum class Kind { CorrectedFrenet, Binormal, Fixed, Support, Auxiliary, Frenet, ClosedCircularFrenet };
+  enum class Kind { CorrectedFrenet, Binormal, Fixed, Support, Auxiliary, Frenet, ClosedCircularFrenet, Carried };
   Kind kind = Kind::CorrectedFrenet;
   gp_Dir binormal;
   gp_Ax2 fixed;
   TopoDS_Shape support;
   TopoDS_Wire auxiliary;
   bool curvilinear = false;
+  int max_segments = 0;
 };
 
 // A copy of the wire whose edges each carry their curve on the first of
@@ -182,6 +187,24 @@ PipeMode perpendicular_mode(const Spine& spine);
 // helix's axis as the fixed binormal, so the section turns with the helix
 // about its axis (a screw motion) and keeps its angle to the axis.
 PipeMode perpendicular_mode(const Spine& spine, const Path& path);
+
+// (mitcad#3489) Whether a curve of the spine (not a line or a circle) runs
+// straight at a point while it bends elsewhere: its curvature vanishes
+// there (at an end of a Blend Curve that starts straight, along a line or
+// at a Tangent end of one of degree 5), where the Frenet frame is not
+// defined. OCCT's frame there (from the fourth derivative where the second
+// vanishes) is turned from the frame just beside it, so the corrected
+// Frenet frame jumps and the swept surfaces cannot be approximated.
+bool frenet_undefined(const Spine& spine);
+
+// (mitcad#3489) The mode that keeps a section at its angle to an open,
+// smooth spine in no plane whose Frenet frame is not defined somewhere
+// (`frenet_undefined`): the frames carried along it without twisting
+// (`follow_frames`, which need no curvature, as a varied sweep's), passed
+// to the pipe shell as a curve beside the spine through the frames'
+// normals (`PipeMode::Kind::Carried`). None for any other spine (its
+// perpendicular mode is as it was).
+std::optional<PipeMode> carried_mode(const Spine& spine);
 
 // Sets the pipe shell's mode (its trihedron) to `mode` (mitcad#543: shared
 // by sweeps and lofts along a centre line). Throws for a `Support` the

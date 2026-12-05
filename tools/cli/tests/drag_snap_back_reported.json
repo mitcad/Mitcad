@@ -1,0 +1,15 @@
+[
+  {"comment": "The reported three-cylinder design of GitHub mitcad/Mitcad#1126 (mitcad#3345, mitcad#3473), opened by drag-snap-back-reported-test.cmake: the reporter's file and the design drag_start_conflict_reported.json rebuilds. The slider does not hold where the plane alignments leave the stem, so a drag cannot start where the components are shown: the preview without travel and the one 1 mm down are refused naming the slider, and so is the release, with no undo step and every occurrence where it was. Before, the preview without travel turned the stem over and moved the cap from 5.584 mm to 1.6 mm, and a release that succeeded came back where it started."},
+  {"expect": {"occurrence": "Cap:1", "body": "Body3", "center": [0, 0, 5.58407960199005], "tolerance": 1e-4}},
+  {"expect": {"query": {"query": "joints"}, "result": {"joints": [{"name": "Joint1", "solved": false}]}}},
+  {"expect": {"query": {"query": "joint_drag", "occurrence": "Cap:1",
+    "point": [1, 0, 7.58407960199005], "target": [1, 0, 7.58407960199005]},
+    "error_contains": "Cap:1 cannot be dragged"}},
+  {"expect": {"query": {"query": "joint_drag", "occurrence": "Cap:1",
+    "point": [1, 0, 7.58407960199005], "target": [1, 0, 6.58407960199005]},
+    "error_contains": "Joint1"}},
+  {"expect": {"command": {"cmd": "drag_occurrence", "occurrence": "Cap:1",
+    "point": [1, 0, 7.58407960199005], "target": [1, 0, 6.58407960199005]},
+    "error_contains": "Joint1"}},
+  {"expect": {"occurrence": "Cap:1", "body": "Body3", "center": [0, 0, 5.58407960199005], "tolerance": 1e-4}}
+]

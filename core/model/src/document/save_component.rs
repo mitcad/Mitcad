@@ -28,7 +28,10 @@
 //!   its own, as those bodies are now;
 //! - a move's points and axes and a point pattern's points picked on
 //!   other components (mitcad#1069) become fixed points and axes where
-//!   the feature last found them, in its component's coordinates;
+//!   the feature last found them, in its component's coordinates; a
+//!   Move/Copy frame's (mitcad#3432) only where they are outside, its
+//!   references inside staying parametric (mitcad#3450), the frame fixed
+//!   whole when nothing of it is inside;
 //! - an assembly cut of other components drops those targets, and joints
 //!   of other components to it stay in this design.
 //!
@@ -65,7 +68,7 @@ use crate::exchange::ImportBody;
 use crate::features::construction::{AxisDefinition, PlaneDefinition, PointDefinition};
 use crate::features::extrude_scope::TargetScope;
 use crate::features::geom_ref::GeomRef;
-use crate::features::moves::{MotionBasis, MoveSpec};
+use crate::features::moves::{MotionBasis, MoveFrame, MoveSpec};
 use crate::features::{
     BaseDef, FeatureDef, FeatureEntry, FrameDef, OccurrencePath, PatternObjects, RemoveBodyDef,
     SketchPlane,
@@ -644,7 +647,11 @@ impl<K: Kernel> Document<K> {
                     TargetScope::Explicit {
                         included,
                         excluded_bodies,
+                        bodies,
                     } => {
+                        // The bodies it cuts by name (mitcad#3230) go with
+                        // their occurrences.
+                        bodies.retain(|b| !is_outside(&b.occurrence.0));
                         included.retain(|t| {
                             let kept = !is_outside(&t.occurrence.0);
                             if !kept {
@@ -806,6 +813,112 @@ impl<K: Kernel> Document<K> {
         // The picked geometry as this design names it (the frozen copy's
         // definition may name frozen bodies already).
         let original = self.state.entry(entry.uid).map(|e| &e.def);
+        // Coordinate System to Coordinate System's frames (mitcad#3432): a
+        // frame with geometry picked outside becomes a fixed frame, whole,
+        // where it is at the timeline marker, when nothing of it stays
+        // inside (a coordinate system picked whole, or a point and axes
+        // all outside); its offset and angle stay. A frame of a point and
+        // axes partly inside keeps those parametric, and only what is
+        // outside is fixed (mitcad#3450): the point where it is, an axis
+        // as the direction it gives the frame now.
+        if let Some(MoveSpec::FrameToFrame { from, to }) = def.move_spec_mut() {
+            let picked = match original.and_then(FeatureDef::move_spec) {
+                Some(MoveSpec::FrameToFrame { from, to }) => vec![from, to],
+                _ => Vec::new(),
+            };
+            for (k, frame) in [from, to].into_iter().enumerate() {
+                let any_outside = frame
+                    .placed_references()
+                    .into_iter()
+                    .any(|(_, path)| path.is_some_and(outside));
+                if !any_outside {
+                    continue;
+                }
+                let any_inside = frame
+                    .placed_references()
+                    .into_iter()
+                    .any(|(_, path)| !path.is_some_and(outside));
+                let picked = picked.get(k).copied();
+                if frame.coordinate_system.is_none() && any_inside {
+                    let parts =
+                        picked.and_then(|picked| self.frame_parts_now(picked, entry.component));
+                    let origin = parts.map(|(origin, _, _)| origin);
+                    let axis = |direction: Option<[f64; 3]>| {
+                        Some(GeomRef::FixedAxis {
+                            origin: origin?,
+                            direction: direction?,
+                        })
+                    };
+                    let slots = [
+                        (
+                            &mut frame.origin,
+                            &mut frame.origin_occurrence,
+                            CutKind::Point,
+                            origin.map(GeomRef::FixedPoint),
+                        ),
+                        (
+                            &mut frame.z_axis,
+                            &mut frame.z_axis_occurrence,
+                            CutKind::Axis,
+                            axis(parts.and_then(|(_, z, _)| z)),
+                        ),
+                        (
+                            &mut frame.x_axis,
+                            &mut frame.x_axis_occurrence,
+                            CutKind::Axis,
+                            axis(parts.and_then(|(_, _, x)| x)),
+                        ),
+                    ];
+                    for (reference, occurrence, kind, fixed) in slots {
+                        if reference.is_none() {
+                            continue;
+                        }
+                        let Some(at) = occurrence.clone().filter(|p| outside(p)) else {
+                            continue;
+                        };
+                        let frozen = fixed.is_some();
+                        if let Some(fixed) = fixed {
+                            *reference = Some(fixed);
+                            *occurrence = None;
+                        }
+                        note(references, entry, kind, a.path_name(&at.0), frozen);
+                    }
+                    continue;
+                }
+                let paths: Vec<(CutKind, OccurrencePath)> = [
+                    (
+                        &frame.coordinate_system,
+                        &frame.coordinate_system_occurrence,
+                        CutKind::Point,
+                    ),
+                    (&frame.origin, &frame.origin_occurrence, CutKind::Point),
+                    (&frame.z_axis, &frame.z_axis_occurrence, CutKind::Axis),
+                    (&frame.x_axis, &frame.x_axis_occurrence, CutKind::Axis),
+                ]
+                .into_iter()
+                .filter(|(reference, _, _)| reference.is_some())
+                .filter_map(|(_, path, kind)| {
+                    path.as_ref()
+                        .filter(|p| outside(p))
+                        .map(|p| (kind, p.clone()))
+                })
+                .collect();
+                let fixed = picked.and_then(|picked| self.frame_now(picked, entry.component));
+                let frozen = fixed.is_some();
+                if let Some(fixed) = fixed {
+                    *frame = MoveFrame {
+                        coordinate_system: Some(fixed),
+                        offset: frame.offset.take(),
+                        angle: frame.angle.take(),
+                        ..MoveFrame::default()
+                    };
+                }
+                for (kind, at) in &paths {
+                    note(references, entry, *kind, a.path_name(&at.0), frozen);
+                }
+            }
+            return;
+        }
         if let Some(spec) = def.move_spec_mut() {
             let axes = matches!(
                 spec,
@@ -942,6 +1055,105 @@ impl<K: Kernel> Document<K> {
             let p = self.resolve_point(reference).ok()?;
             Some(GeomRef::FixedPoint(transform.apply_point(p)))
         }
+    }
+
+    /// A Coordinate System to Coordinate System frame (mitcad#3432) as it
+    /// is at the timeline marker, its references where their occurrences
+    /// place them, in `component`'s coordinates (as [`Self::placed_now`]):
+    /// a fixed plane with its X, after the flips, before the offset and
+    /// the angle.
+    fn frame_now(&self, frame: &MoveFrame, component: ComponentUid) -> Option<GeomRef> {
+        let from = self.transforms_into(component)?;
+        let (origin, x, z) = match (&frame.coordinate_system, &frame.origin) {
+            (Some(whole), _) => {
+                let t = from(frame.coordinate_system_occurrence.as_ref())?;
+                let plane = self.resolve_plane(whole).ok()?;
+                let z = t.apply_vector(plane.normal());
+                let x = t.apply_vector(plane.x_axis);
+                (
+                    t.apply_point(plane.origin),
+                    if frame.flip_x {
+                        mitcad_vec3::scale(x, -1.0)
+                    } else {
+                        x
+                    },
+                    if frame.flip_z {
+                        mitcad_vec3::scale(z, -1.0)
+                    } else {
+                        z
+                    },
+                )
+            }
+            (None, Some(_)) => {
+                let (origin, z, x) = self.frame_parts_now(frame, component)?;
+                crate::features::coordinate_system::frame_of(
+                    origin,
+                    z,
+                    x,
+                    frame.flip_z,
+                    frame.flip_x,
+                )
+                .ok()?
+            }
+            (None, None) => return None,
+        };
+        Some(GeomRef::FixedPlane {
+            origin,
+            normal: z,
+            x_axis: Some(x),
+        })
+    }
+
+    /// A Coordinate System to Coordinate System frame defined from a point
+    /// and axes (mitcad#3432) as it is at the timeline marker, in
+    /// `component`'s coordinates (as [`Self::frame_now`]): its point and
+    /// the unit directions its Z and X axes give (a straight edge pointing
+    /// away from the point), before the flips; `None` for an axis left out.
+    /// Save as Component fixes the parts of it picked outside the saved
+    /// component from these (mitcad#3450).
+    fn frame_parts_now(&self, frame: &MoveFrame, component: ComponentUid) -> Option<FrameParts> {
+        let from = self.transforms_into(component)?;
+        let t = from(frame.origin_occurrence.as_ref())?;
+        let origin = t.apply_point(self.resolve_point(frame.origin.as_ref()?).ok()?);
+        let direction = |axis: &Option<GeomRef>, at: &Option<OccurrencePath>| {
+            let Some(axis) = axis else {
+                return Some(None);
+            };
+            let t = from(at.as_ref())?;
+            let near = inverse(&t).apply_point(origin);
+            let d = crate::features::coordinate_system::direction(&mut self.resolver(), axis, near)
+                .ok()?;
+            Some(Some(t.apply_vector(d)))
+        };
+        let z = direction(&frame.z_axis, &frame.z_axis_occurrence)?;
+        let x = direction(&frame.x_axis, &frame.x_axis_occurrence)?;
+        Some((origin, z, x))
+    }
+
+    /// From where an occurrence path (absolute, from the root) places
+    /// geometry into `component`'s coordinates (where its first occurrence
+    /// places it, as [`Self::placed_now`]); geometry of the component
+    /// itself (no path) as it is. `None` when the component or a path is
+    /// not placed.
+    fn transforms_into(
+        &self,
+        component: ComponentUid,
+    ) -> Option<impl Fn(Option<&OccurrencePath>) -> Option<Transform> + '_> {
+        let a = &self.state.assembly;
+        let placed = move |path: &[OccurrenceUid]| {
+            path.iter().try_fold(Transform::IDENTITY, |t, o| {
+                Some(t.after(&self.placement(*o)?))
+            })
+        };
+        let own = crate::links::first_path(a, component, None).ok()?;
+        let into = inverse(&placed(own.as_slice())?);
+        Some(move |path: Option<&OccurrencePath>| match path {
+            None => Some(Transform::IDENTITY),
+            Some(at) => {
+                crate::joints::path_component(a, ComponentUid::ROOT, &at.0).ok()?;
+                Some(into.after(&placed(at.0.as_slice())?))
+            }
+        })
     }
 
     /// The bodies a feature of another component made in the component
@@ -1882,6 +2094,10 @@ fn clear_seat_link(def: &mut FeatureDef) {
         seat.link = None;
     }
 }
+
+/// A Move/Copy frame's point and the unit directions of its Z and X axes
+/// (`None` for one left out), from [`Document::frame_parts_now`].
+type FrameParts = ([f64; 3], Option<[f64; 3]>, Option<[f64; 3]>);
 
 fn note(
     references: &mut Vec<CutReference>,

@@ -88,7 +88,7 @@ command sketch.line
 wait-log '^Sketch tool Line'
 wait-idle
 sketch-move 30.3 35.3
-wait-log '^Sketch pointer x 30\.00, y 3[45]\.[0-9]+ mm$'
+wait-log '^Sketch pointer x 30\.0000, y 3[45]\.[0-9]+ mm$'
 key Escape
 wait-log '^Sketch tool ended: Line'
 wait-idle

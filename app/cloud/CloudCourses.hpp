@@ -27,6 +27,9 @@ struct CloudLesson {
   QString courseTitle;
   QString author;
   QString serviceHost;
+  // The service's address as the course's record keeps it (the key of the
+  // course's trust, mitcad#2679).
+  QString service;
   // The lesson's installed folder and its first page.
   QString folder;
   QString page;

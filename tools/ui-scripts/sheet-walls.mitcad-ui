@@ -1,0 +1,234 @@
+# SPDX-License-Identifier: MIT
+# Sheet Walls of an Extrude cut, Targets and Sheet Walls of a Combine Cut
+# (mitcad#3376, after mitcad#3088 and mitcad#3176; app/COMMANDS.md "Sheet
+# Walls of an Extrude cut" and "Combine: a Cut across an assembly's
+# components, and Sheet Walls"), on sheet-walls.json: the sheet components
+# Base (F3.b0 in O1) and Web (F5.b0 in O2) placed in the root, the root's
+# Form sphere Cutter (F6.b0) through Base and Web's foot, and the root's
+# bracket F8.b0 with a 70 degree flange and Extrude1 (F11), a circle cut
+# across its face, bend and flange, saved before Sheet Walls (no sheet).
+#   1. A new Extrude: Sheet Walls hidden for New Body; for Cut shown with
+#      Square to Sheet and two options (Square in Bends Only is not
+#      offered), its tooltip saying what they keep. Escape.
+#   2. Extrude1 edited: Square in Bends Only, three options; Square to
+#      Sheet previewed without a warning, OK: the cut stores `square`, the
+#      bracket is a valid sheet with a valid Flat Pattern holding the hole.
+#   3. Extrude1 opened again: Square to Sheet, two options; Cutter's Walls
+#      previewed with the warning that says why, OK: `cutter`, the Flat
+#      Pattern refused.
+#   4. Extrude1 opened again: Cutter's Walls as stored; Escape.
+#   5. A new Combine: Targets and Sheet Walls hidden for Join; for Cut
+#      Targets One Body (three options) beside Target Body and Sheet Walls
+#      Square to Sheet (two options); Targets Components hides Target Body
+#      and New Component and shows the Affected components; Cutter picked
+#      in the Browser as the tool, previewed, OK: Combine1 (F12) stores no
+#      target, an automatic scope and `square`; Base and Web stay valid
+#      sheets, Base's Flat Pattern with the hole, Web's with its notched
+#      outline.
+#   6. Combine1 opened again: Components and Square to Sheet as stored;
+#      Cutter's Walls previewed with the warning, OK: `cutter`, Base no
+#      longer sheet metal.
+#   7. Combine1 opened again: Components and Cutter's Walls as stored;
+#      Targets One Body brings Target Body and New Component back and
+#      hides the Affected components; Escape keeps the combine as it was.
+# Run by tools/ui-sheet-walls-test.sh (Linux) and
+# tools/ui-windows-sheet-walls-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+# The Browser folded by Collapse All, the root's Bodies folder opened for
+# Cutter's row, as browser-folders.mitcad-ui does.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bodies at '
+wait-log '^Browser Root/Bodies/Cutter at ' 30
+wait-idle
+
+# 1. A new Extrude: the row only for a cut.
+mark
+command solid.extrude
+wait-log '^Command Extrude started' 30
+wait-idle 30
+qt-choice input_operation 'New Body'
+wait-idle 30
+expect-widget-property input_sheet_walls visible false
+mark
+qt-choice input_operation 'Cut'
+wait-log '^Extrude: Operation = Cut$' 30
+wait-idle 30
+expect-widget-property input_sheet_walls visible true
+expect-choice-text sheet_walls '^Square to Sheet$'
+expect-widget-property input_sheet_walls count 2
+expect-widget-property input_sheet_walls toolTip "Walls square to the sheet's faces, keeping its Flat Pattern, or the cutter's own walls"
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle 30
+
+# 2. Extrude1, saved before the choice: Square to Sheet.
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F11 with Extrude' 20
+wait-idle 60
+expect-widget-property input_sheet_walls visible true
+expect-choice-text sheet_walls '^Square in Bends Only$'
+expect-widget-property input_sheet_walls count 3
+mark
+qt-choice input_sheet_walls 'Square to Sheet'
+wait-log '^Extrude: Sheet Walls = Square to Sheet$' 30
+wait-log '^Preview Extrude: ok' 60
+wait-idle 60
+expect-no-log '^Preview Extrude: .*(warning|failed)'
+mark
+button '^OK$'
+wait-log '^Edited F11$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.sheet_walls' '^square$'
+expect-model-text '{"query":"sheet_state","body":"F8.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"flat_pattern","body":"F8.b0"}' 'status' '^valid$'
+# The outline and the hole: two loops.
+expect-model-text '{"query":"flat_pattern","body":"F8.b0"}' 'regions.0.loops.1' '^[{]'
+expect-model-text '{"query":"flat_pattern","body":"F8.b0"}' 'regions.0.loops.2' '^null$'
+
+# 3. Opened again: the stored choice, the old one no longer offered;
+# Cutter's Walls.
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F11 with Extrude' 20
+wait-idle 60
+expect-choice-text sheet_walls '^Square to Sheet$'
+expect-widget-property input_sheet_walls count 2
+mark
+qt-choice input_sheet_walls "Cutter's Walls"
+wait-log "^Extrude: Sheet Walls = Cutter's Walls$" 30
+wait-log "^Preview Extrude: ok, warning: .*the cut keeps the cutter's walls" 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F11$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.sheet_walls' '^cutter$'
+expect-model-text '{"query":"sheet_state","body":"F8.b0"}' 'status' '^invalid$'
+expect-model-text '{"query":"flat_pattern","body":"F8.b0"}' 'status' '^invalid$'
+
+# 4. Opened again: Cutter's Walls as stored.
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log '^Editing F11 with Extrude' 20
+wait-idle 60
+expect-choice-text sheet_walls "^Cutter's Walls$"
+expect-widget-property input_sheet_walls count 2
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle 30
+expect-model-text '{"query":"feature","uid":"F11"}' 'def.sheet_walls' '^cutter$'
+
+# 5. A new Combine: Targets and Sheet Walls for a cut.
+mark
+command solid.combine
+wait-log '^Command Combine started' 30
+wait-idle 30
+expect-widget-property input_targets visible false
+expect-widget-property input_sheet_walls visible false
+mark
+qt-choice input_operation 'Cut'
+wait-log '^Combine: Operation = Cut$' 30
+wait-idle 30
+expect-widget-property input_targets visible true
+expect-choice-text targets '^One Body$'
+expect-widget-property input_targets count 3
+expect-widget-property input_target visible true
+expect-widget-property input_new_component visible true
+expect-widget-property input_cut_scope visible false
+expect-widget-property input_sheet_walls visible true
+expect-choice-text sheet_walls '^Square to Sheet$'
+expect-widget-property input_sheet_walls count 2
+expect-widget-property input_sheet_walls toolTip "Walls square to the sheet's faces, keeping its Flat Pattern, or the tools' own walls"
+mark
+qt-choice input_targets 'Components'
+wait-log '^Combine: Targets = Components$' 30
+wait-log '^Panel Combine input tools at [0-9]+,[0-9]+$' 30
+wait-idle 30
+expect-widget-property input_target visible false
+expect-widget-property input_new_component visible false
+expect-widget-property input_cut_scope visible true
+expect-widget-property input_sheet_walls visible true
+# Cutter as the tool, picked in the Browser.
+mark
+click-logged '^Panel Combine input tools at [0-9]+,[0-9]+$'
+wait-idle
+click-logged '^Browser Root/Bodies/Cutter at '
+wait-log '^Combine Tool Bodies: 1 body' 30
+wait-log '^Preview Combine: ok' 60
+wait-idle 60
+expect-no-log '^Preview Combine: .*(warning|failed)'
+mark
+button '^OK$'
+wait-log '^Added Combine as F12$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.operation' '^cut$'
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.target' '^null$'
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.cut_scope.targets.type' '^automatic$'
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.sheet_walls' '^square$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"sheet_state","body":"F5.b0"}' 'status' '^valid$'
+# Base's Flat Pattern with the hole, Web's notched outline alone.
+expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'regions.0.loops.1' '^[{]'
+expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'regions.0.loops.2' '^null$'
+expect-model-text '{"query":"flat_pattern","body":"F5.b0"}' 'status' '^valid$'
+expect-model-text '{"query":"flat_pattern","body":"F5.b0"}' 'regions.0.loops.1' '^null$'
+
+# 6. Combine1 opened again: its stored choices; Cutter's Walls.
+mark
+dblclick-logged '^Timeline Combine1 at '
+wait-log '^Editing F12 with Combine' 20
+wait-idle 60
+expect-choice-text targets '^Components$'
+expect-widget-property input_target visible false
+expect-widget-property input_cut_scope visible true
+expect-choice-text sheet_walls '^Square to Sheet$'
+expect-widget-property input_sheet_walls count 2
+mark
+qt-choice input_sheet_walls "Cutter's Walls"
+wait-log "^Combine: Sheet Walls = Cutter's Walls$" 30
+wait-log "^Preview Combine: ok, warning: .*the cut keeps the cutter's walls" 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F12$' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.sheet_walls' '^cutter$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^invalid$'
+expect-model-text '{"query":"flat_pattern","body":"F3.b0"}' 'status' '^invalid$'
+
+# 7. Opened again: Components and Cutter's Walls as stored; One Body
+# brings the Target Body back.
+mark
+dblclick-logged '^Timeline Combine1 at '
+wait-log '^Editing F12 with Combine' 20
+wait-idle 60
+expect-choice-text targets '^Components$'
+expect-choice-text sheet_walls "^Cutter's Walls$"
+expect-widget-property input_sheet_walls count 2
+mark
+qt-choice input_targets 'One Body'
+wait-log '^Combine: Targets = One Body$' 30
+wait-idle 30
+expect-widget-property input_target visible true
+expect-widget-property input_new_component visible true
+expect-widget-property input_cut_scope visible false
+mark
+key Escape
+wait-log '^Command Combine cancelled' 20
+wait-idle 30
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.cut_scope.targets.type' '^automatic$'
+expect-model-text '{"query":"feature","uid":"F12"}' 'def.sheet_walls' '^cutter$'

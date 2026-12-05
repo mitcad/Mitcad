@@ -946,6 +946,30 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
         "parameter_locations",
         "Lists every parameter's direct uses with the model paths of each dimension and field use: the sketch, feature, body and component placements from child to parent, then the formulas and other uses. Nothing changes.",
     ),
+    // What a Material pick would change (mitcad#3365).
+    (
+        "material_targets",
+        "Lists the bodies a component owns (hidden ones too) or the bodies given, with each one's material, its binding and, for a linked design's body, what the source gives and any override; says whether they agree and whether linked materials are edited in their source. Nothing changes.",
+    ),
+    // Terrain Volume of a point cloud's ground (mitcad#3363).
+    (
+        "terrain_volume",
+        "Measures the volumes of a point cloud's ground above and below a datum elevation inside a boundary, from every point the cloud keeps collected into a height grid of the given cell, with the area measured. Nothing changes.",
+    ),
+    // Property forms (mitcad#3247).
+    (
+        "property_forms",
+        "Lists the design's property forms with their fields in order, and the text of a forms file with them that another design reads with import_property_forms.",
+    ),
+    (
+        "property_form",
+        "Gives a property form's fields filled in for a component, occurrence or body: its values, else the defaults; with values, the problems that keep them from being applied, by field.",
+    ),
+    // Assembly projections (mitcad#3496).
+    (
+        "assembly_projection_sources",
+        "Gives, in an assembly, the current curves of the sources that a design's assembly projections were made from, in the design's coordinates, or why each cannot be given; update_assembly_projections takes them.",
+    ),
 ];
 
 /// A query's purpose, when the catalog has one.

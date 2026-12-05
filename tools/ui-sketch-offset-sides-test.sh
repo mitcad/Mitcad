@@ -6,7 +6,10 @@
 # tools/ui-scripts/sketch-offset-sides.mitcad-ui: a line offset Two Sides
 # previews both sides (3 mm below, 5 mm above) and Symmetric 3 mm on each,
 # OK keeps the pair, and Edit Offset picked by the other side opens the pair
-# from that side and changes the other side's distance only.
+# from that side and changes the other side's distance only; Edit Offset's
+# Direction then makes the pair One Side and that offset Symmetric again
+# (mitcad#3374). tools/ui-macos-sketch-offset-sides-test.sh runs the same
+# script on macOS.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-offset-sides-test.sh
@@ -32,5 +35,5 @@ for _ in $(seq 1 1200); do
 done
 kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail 'sketch Offset Direction driver timed out'; exit 1; }
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
-ui_expect_log 'TestDriver: done' 'Offset previews and keeps both sides, Edit Offset opens the pair from either side'
+ui_expect_log 'TestDriver: done' 'Offset previews and keeps both sides, Edit Offset opens the pair from either side and switches its Direction'
 ui_finish 'UI sketch Offset to both sides'

@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: MIT
+# The document tabs while a design is lent to Edit in Place (mitcad#3411,
+# GitHub mitcad/Mitcad#1150), on the fixtures of edit-in-place.mitcad-ui
+# (holder.mitcad holding a plate of its own and linking part.mitcad, a cube),
+# the designs in tabs of one window, the window
+# ${MITCAD_TEST_WINDOW_WIDTH} x ${MITCAD_TEST_WINDOW_HEIGHT}. The part is
+# open in its own tab and edited in place in the holder, a box added and not
+# finished. Then, with the mouse only, clicked where the tabs log their
+# places by index ("Document tab 1 at x,y", "Document tab close 1 at x,y";
+# the holder's tab is 0, the part's 1):
+#   1. The part's own tab: it shows, its commands disabled, its notice with
+#      Show holder.mitcad.
+#   2. The holder's tab: it shows again with the pending edit, Finish
+#      enabled (the way back that the disabled tab row took away).
+#   3. The notice's Show holder.mitcad: the same holder, the edit intact.
+#   4. The part's ×: Finish's question in the holder; Continue Editing keeps
+#      both tabs and the edit, the part saying why with the same action.
+#   5. The holder's ×: the same question; Continue Editing keeps it open.
+#   6. The tabs still switch with the mouse, and Ctrl+Tab still goes from
+#      the part to the holder.
+#   7. Finish with Discard: the part back in its tab, its commands enabled
+#      and its notice gone.
+# Run by tools/ui-edit-in-place-tabs-test.sh (and its macOS twin
+# tools/ui-macos-edit-in-place-tabs-test.sh) in the Floating and the Docked
+# layout at a normal and a narrow width.
+wait-idle
+window-resize ${MITCAD_TEST_WINDOW_WIDTH} ${MITCAD_TEST_WINDOW_HEIGHT}
+wait-idle
+capture-document-window holder
+expect-model-bodies 2 9000
+
+# The part in a tab of its own, then edited in place in the holder.
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Open Linked Design'
+wait-log '^Open Linked Design: .*/part[.]mitcad$'
+wait-idle
+expect-document-windows 2
+capture-document-window part
+focus-document-window holder
+wait-idle
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: part[.]mitcad from its tab, 1 bodies of the assembly$'
+expect-log '^Edit in Place: part[.]mitcad lent to holder[.]mitcad$'
+expect-log '^Edit in Place: the lent design.s window has [0-9]+ controls disabled, [1-9] kept$'
+wait-idle
+model-command '{"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[-10,-10],"length":5,"width":5,"height":5,"operation":"new_body"}}'
+expect-model-bodies 3 9125
+expect-document-modified yes
+wait-idle
+
+# 1. The part's own tab: the lent design, nothing of it usable but its
+# notice's action.
+mark
+click-logged '^Document tab 1 at '
+expect-document-tab-selected part
+wait-idle
+wait-log '^Message band action Show holder[.]mitcad at '
+expect-command-enabled view.full_screen false
+expect-command-enabled file.save false
+screenshot '${MITCAD_TEST_WORK}/tabs-1-part-lent-${MITCAD_TEST_RUN}.png'
+
+# 2. The holder's tab, with the mouse: back to the pending edit.
+mark
+click-logged '^Document tab 0 at '
+expect-document-tab-selected holder
+wait-idle
+expect-document-modified yes
+expect-model-bodies 3 9125
+expect-command-enabled assemble.finish_edit_in_place true
+expect-no-log '^Finish Edit in Place '
+
+# 3. The part again, and its notice's Show holder.mitcad.
+mark
+click-logged '^Document tab 1 at '
+expect-document-tab-selected part
+wait-idle
+mark
+click-logged '^Message band action Show holder[.]mitcad at '
+wait-log '^Message band action Show holder[.]mitcad pressed: '
+wait-log '^Edit in Place: the lent design.s Show went to the window that edits it$'
+expect-document-tab-selected holder
+wait-idle
+expect-document-modified yes
+expect-model-bodies 3 9125
+expect-command-enabled assemble.finish_edit_in_place true
+expect-no-log '^Finish Edit in Place '
+
+# 4. The part's ×: Finish's question; Continue Editing keeps everything.
+mark
+click-logged '^Document tab close 1 at '
+focus-dialog '^Finish Edit in Place$|^Save the pending changes to part[.]mitcad'
+button '^Continue Editing$'
+focus-main
+wait-idle
+wait-log '^Status warning: part[.]mitcad is edited in place in holder[.]mitcad: finish there first[.]$'
+expect-no-log '^Finish Edit in Place '
+expect-document-windows 2
+focus-document-window holder
+wait-idle
+expect-document-modified yes
+expect-model-bodies 3 9125
+
+# 5. The holder's ×: the same question; Continue Editing keeps it open.
+mark
+click-logged '^Document tab close 0 at '
+focus-dialog '^Finish Edit in Place$|^Save the pending changes to part[.]mitcad'
+button '^Continue Editing$'
+focus-main
+wait-idle
+expect-no-log '^Finish Edit in Place '
+expect-document-windows 2
+expect-document-tab-selected holder
+expect-document-modified yes
+expect-model-bodies 3 9125
+
+# 6. The tabs still switch with the mouse; Ctrl+Tab still works too.
+mark
+click-logged '^Document tab 1 at '
+expect-document-tab-selected part
+wait-idle
+key ctrl+Tab
+expect-document-tab-selected holder
+wait-idle
+expect-model-bodies 3 9125
+
+# 7. Finish with Discard: the part back in its tab, usable again, its
+# notice and action gone.
+mark
+command assemble.finish_edit_in_place
+focus-dialog '^Finish Edit in Place$|^Save the pending changes to part[.]mitcad'
+button '^Discard$'
+focus-main
+wait-log '^Edit in Place: part[.]mitcad back in its tab$'
+wait-idle
+expect-model-bodies 2 9000
+mark
+click-logged '^Document tab 1 at '
+expect-document-tab-selected part
+wait-idle
+expect-model-bodies 1 1000
+expect-command-enabled view.full_screen true
+expect-no-log '^Message band action Show holder[.]mitcad'
+screenshot '${MITCAD_TEST_WORK}/tabs-7-part-back-${MITCAD_TEST_RUN}.png'
+quit

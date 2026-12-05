@@ -23,16 +23,18 @@
 //!   corners, so that no corner loads it more than a straight side.
 //!
 //! Between cuts the tool stays down at the feed where the straight way
-//! runs through what is cleared, and goes up to the retract height
-//! where it does not. Each path is measured afterwards ([`engagement`])
+//! runs through what is cleared (with Transition Type Smooth,
+//! a way in arcs tangent to both cuts where one keeps clear of the walls
+//! within the limit), and goes up to the retract height where it does
+//! not. Each path is measured afterwards ([`engagement`])
 //! and made again with a smaller step if any stretch of a tool radius
 //! is above the limit.
 
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, HashMap, VecDeque};
-use std::f64::consts::PI;
+use std::f64::consts::{PI, TAU};
 
-use cavalier_contours::shape_algorithms::ShapeOffsetOptions;
+use cavalier_contours::shape_algorithms::{Shape, ShapeOffsetOptions};
 use serde::{Deserialize, Serialize};
 
 use super::contour::shape_loops;
@@ -55,6 +57,53 @@ pub struct Adaptive {
     /// (a cut of about 15 % of the diameter on a straight wall).
     #[serde(default = "default_engagement")]
     pub max_engagement: f64,
+    /// How the tool goes from one cut to the next at the floor
+    /// (Transition Type): a straight line by default (what older designs
+    /// cut), or a smooth way in arcs tangent to both cuts.
+    #[serde(default, skip_serializing_if = "TransitionType::is_straight_line")]
+    pub transition_type: TransitionType,
+    /// The smallest radius the tool's center turns in an inside corner
+    /// (Minimum Cutting Radius, mm): every inside corner of the
+    /// fronts' area and of the wall loops becomes an arc at least this
+    /// large, leaving material in the corners for another operation.
+    /// 0 (the default, left out of the file) goes fully into the corners.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub min_cutting_radius: f64,
+    /// The feed (mm/min) of the ways from cut to cut where the tool stays
+    /// down and cuts nothing (No-Engagement Feedrate): a way is
+    /// given it only when the simulated material, as cut up to there,
+    /// leaves the tool clear all along it. Left out, the cutting feed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_engagement_feed: Option<f64>,
+    /// How far the tool lifts off the floor on the ways from cut to cut
+    /// that cut nothing (Lift Height, mm): up at the end of the
+    /// cut, over, and down at the plunge feed at the next cut's start.
+    /// 0 (the default, left out of the file) stays at the floor.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub lift_height: f64,
+}
+
+fn is_zero(v: &f64) -> bool {
+    *v == 0.0
+}
+
+/// Transition Type, as far as adaptive clearing has it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionType {
+    /// Straight from the end of a cut to the start of the next.
+    #[default]
+    StraightLine,
+    /// An arc on from the end of a cut, a straight line, and an arc into
+    /// the next, each arc tangent to its cut (a lead out and a lead in):
+    /// no sharp turn where the tool stays down.
+    Smooth,
+}
+
+impl TransitionType {
+    fn is_straight_line(&self) -> bool {
+        *self == TransitionType::StraightLine
+    }
 }
 
 fn default_engagement() -> f64 {
@@ -65,6 +114,10 @@ impl Default for Adaptive {
     fn default() -> Self {
         Adaptive {
             max_engagement: default_engagement(),
+            transition_type: TransitionType::default(),
+            min_cutting_radius: 0.0,
+            no_engagement_feed: None,
+            lift_height: 0.0,
         }
     }
 }
@@ -77,6 +130,22 @@ impl Adaptive {
         {
             return Err(CamError::new(
                 "The maximum engagement must be more than 0 and less than 180 degrees.",
+            ));
+        }
+        if self
+            .no_engagement_feed
+            .is_some_and(|f| !(f.is_finite() && f > 0.0))
+        {
+            return Err(CamError::new(
+                "The no-engagement feedrate must be more than 0.",
+            ));
+        }
+        if !(self.lift_height.is_finite() && self.lift_height >= 0.0) {
+            return Err(CamError::new("The lift height must be 0 or more."));
+        }
+        if !(self.min_cutting_radius.is_finite() && self.min_cutting_radius >= 0.0) {
+            return Err(CamError::new(
+                "The minimum cutting radius must be 0 or more.",
             ));
         }
         Ok(())
@@ -100,10 +169,15 @@ const MAX_NODES: usize = 6_000_000;
 const SOFT_NODES: f64 = 1_500_000.0;
 /// A value no distance reaches: outside the area.
 const BIG: f64 = 1e18;
+/// Stock Contours' refusal where a way down would land on uncut stock
+/// (the place goes with it, never into the words).
+const DOWN_ONTO_STOCK: &str = "Stock Contours: the tool would come down onto uncut stock in this \
+area. Clear it with a Pocket instead.";
 
 /// The highest engagement (degrees) of the cuts of `path` at the floor
 /// `z` through `material`, the material each stretch of one tool radius
-/// removes taken as a straight cut's. The material starts whole; the
+/// removes taken as a straight cut's (a stretch ends where the tool goes
+/// up: it never spans a lift). The material starts whole; the
 /// moves down to the floor (plunges, ramps, helixes) clear what is under
 /// them without being measured. `None` when the material is too large to
 /// measure on a grid of a fortieth of the radius.
@@ -154,6 +228,8 @@ struct Sim {
     peak: f64,
     /// The index of the move being fed.
     moves: usize,
+    /// The material removed so far (mm²).
+    removed: f64,
 }
 
 /// A state of a [`Sim`] to go back to.
@@ -194,6 +270,7 @@ impl Sim {
             trace: Vec::new(),
             peak: 0.0,
             moves: 0,
+            removed: 0.0,
         };
         let mat: Vec<bool> = (0..nx * ny)
             .map(|n| area.contains(sim.center(n % nx, n / nx)))
@@ -240,6 +317,10 @@ impl Sim {
     /// it (a plunge, a ramp, a helix) only clears what is under it.
     fn feed(&mut self, from: [f64; 3], m: &Move) {
         if matches!(m, Move::Rapid { .. }) {
+            // Up out of the cut: a stretch never spans a lift.
+            self.window.clear();
+            self.wl = 0.0;
+            self.wa = 0.0;
             return;
         }
         let (z, radius) = (self.z, self.radius);
@@ -247,6 +328,12 @@ impl Sim {
         let floor = (from[2] - z).abs() < 1e-6 && (to[2] - z).abs() < 1e-6;
         let descent = to[2] < from[2] - 1e-9 && to[2] >= z - 1e-6;
         if !(floor || descent) {
+            // Up off the floor (Lift Height): a stretch never spans it.
+            if (from[2] - z).abs() < 1e-6 && to[2] > z + 1e-6 {
+                self.window.clear();
+                self.wl = 0.0;
+                self.wa = 0.0;
+            }
             return;
         }
         let step = radius / 8.0;
@@ -262,6 +349,7 @@ impl Sim {
                     prev[1] + (q2[1] - prev[1]) * t,
                 ];
                 let removed = self.clear(p);
+                self.removed += removed;
                 if floor {
                     let l = len / n as f64;
                     self.window.push_back((l, removed));
@@ -295,6 +383,23 @@ impl Sim {
             at = Some(m.to());
         }
         at
+    }
+
+    /// Whether material is left under the tool (a little inside its
+    /// edge) at `p`.
+    fn material_under(&self, p: [f64; 2]) -> bool {
+        self.material_within(p, self.radius - 2.0 * self.hm)
+    }
+
+    /// Whether any material is left within `reach` of `p`.
+    fn material_within(&self, p: [f64; 2], reach: f64) -> bool {
+        let i0 = ((p[0] - reach - self.x0) / self.hm).floor().max(0.0) as usize;
+        let j0 = ((p[1] - reach - self.y0) / self.hm).floor().max(0.0) as usize;
+        let i1 = (((p[0] + reach - self.x0) / self.hm).ceil().max(0.0) as usize).min(self.nx);
+        let j1 = (((p[1] + reach - self.y0) / self.hm).ceil().max(0.0) as usize).min(self.ny);
+        (j0..j1).any(|j| {
+            (i0..i1).any(|i| self.mat[j * self.nx + i] && dist2(self.center(i, j), p) < reach)
+        })
     }
 
     fn checkpoint(&mut self) -> Checkpoint {
@@ -360,12 +465,24 @@ struct Cuts<'a> {
 
 /// The runs at every level.
 fn emit(runs: &[Run], levels: &[f64], top: f64, c: &Cuts) -> Toolpath {
+    emit_with(runs, levels, top, c, &|_| (c.cutting.feed, 0.0))
+}
+
+/// The runs at every level, the way from cut to cut where the tool stays
+/// down of run `i` at the feed and lifted by the height `link(i)` gives.
+fn emit_with(
+    runs: &[Run],
+    levels: &[f64],
+    top: f64,
+    c: &Cuts,
+    link: &dyn Fn(usize) -> (f64, f64),
+) -> Toolpath {
     let mut b = PathBuilder::new();
     let mut entered = false;
     for (li, &z) in levels.iter().enumerate() {
         let top = if li == 0 { top } else { levels[li - 1] };
-        for run in runs {
-            emit_run(&mut b, run, top, z, entered, c);
+        for (i, run) in runs.iter().enumerate() {
+            emit_run(&mut b, run, top, z, entered, c, link(i));
             entered = true;
         }
     }
@@ -377,7 +494,15 @@ fn emit(runs: &[Run], levels: &[f64], top: f64, c: &Cuts) -> Toolpath {
 
 /// One run at the floor `z` (the level above at `top`): the way to its
 /// start, then its cut.
-fn emit_run(b: &mut PathBuilder, run: &Run, top: f64, z: f64, entered: bool, c: &Cuts) {
+fn emit_run(
+    b: &mut PathBuilder,
+    run: &Run,
+    top: f64,
+    z: f64,
+    entered: bool,
+    c: &Cuts,
+    (link_feed, lift): (f64, f64),
+) {
     let s = run.start;
     let plunge = c.cutting.plunge_feed;
     let hop = if entered {
@@ -396,14 +521,32 @@ fn emit_run(b: &mut PathBuilder, run: &Run, top: f64, z: f64, entered: bool, c: 
             b.rapid([s[0], s[1], c.heights.retract]);
             enter(b, &c.entry, &run.path, top, z, plunge, c.space);
         }
-        Link::Feed => {
-            run.via.cut(b, z, z, c.cutting.feed);
-            b.line([s[0], s[1], z], c.cutting.feed);
-        }
-        Link::Lift => {
-            b.retract_to(s, c.heights.retract);
+        Link::Feed if lift > 0.0 => {
+            // Up off the floor, over, and down onto the next cut's start.
+            if let Some(at) = b.at() {
+                b.line([at[0], at[1], z + lift], link_feed);
+            }
+            run.via.cut(b, z + lift, z + lift, link_feed);
+            b.line([s[0], s[1], z + lift], link_feed);
             b.line([s[0], s[1], z], plunge);
         }
+        Link::Feed => {
+            run.via.cut(b, z, z, link_feed);
+            b.line([s[0], s[1], z], link_feed);
+        }
+        Link::Lift => match run.via.start() {
+            // Down beside the start, on ground cut, and in at the feed.
+            Some(at) => {
+                b.retract_to(at, c.heights.retract);
+                b.line([at[0], at[1], z], plunge);
+                run.via.cut(b, z, z, c.cutting.feed);
+                b.line([s[0], s[1], z], c.cutting.feed);
+            }
+            None => {
+                b.retract_to(s, c.heights.retract);
+                b.line([s[0], s[1], z], plunge);
+            }
+        },
     }
     run.path.cut(b, z, z, c.cutting.feed);
 }
@@ -881,7 +1024,55 @@ fn advance(body: &[[f64; 2]], k: usize, dist: f64) -> usize {
 /// which the checks inside the way allow for; with `clear` less than
 /// `step`, as in 3D roughing's room, the checks keep as far from a sharp
 /// corner as half a step past it reaches).
-fn way_clear(region: &Region, clear: f64, a: [f64; 2], b: [f64; 2], step: f64) -> bool {
+/// With a Minimum Cutting Radius, the area the tool's center may go: within
+/// `radius` of the `core` (the region kept the walls' offset plus the
+/// radius from them), so that every inside corner is an arc of `radius`.
+struct Rounded {
+    core: Vec<Contour>,
+    area: Area,
+    radius: f64,
+}
+
+impl Rounded {
+    /// How far the tool's center at `p` may still go before it leaves the
+    /// rounded area (negative outside it).
+    fn room(&self, p: [f64; 2]) -> f64 {
+        let d = path::distance_to(&self.core, p);
+        if self.area.contains(p) {
+            self.radius + d
+        } else {
+            self.radius - d
+        }
+    }
+}
+
+/// The offset `by` of a pocket's `shape` in from its walls, its inside
+/// corners rounded to `round` (the shape offset `by + round` in, then
+/// `round` back out).
+fn rounded_offset(
+    shape: &Shape<f64>,
+    by: f64,
+    round: f64,
+    options: &ShapeOffsetOptions<f64>,
+) -> Shape<f64> {
+    if round <= 0.0 {
+        return shape.parallel_offset(by, options);
+    }
+    let core = shape.parallel_offset(by + round, options);
+    if is_empty(&core) {
+        return core;
+    }
+    core.parallel_offset(-round, options)
+}
+
+fn way_clear(
+    region: &Region,
+    clear: f64,
+    round: Option<&Rounded>,
+    a: [f64; 2],
+    b: [f64; 2],
+    step: f64,
+) -> bool {
     let n = ((dist2(a, b) / step).ceil() as usize).max(1);
     let between = (clear + step * step / (4.0 * clear.max(step)))
         .max((clear * clear + step * step / 4.0).sqrt());
@@ -893,8 +1084,171 @@ fn way_clear(region: &Region, clear: f64, a: [f64; 2], b: [f64; 2], step: f64) -
         } else {
             between
         };
-        path::inside_region(region, p) && path::region_distance(region, p) >= need
+        path::inside_region(region, p)
+            && path::region_distance(region, p) >= need
+            && round.is_none_or(|rd| rd.room(p) >= need - clear)
     })
+}
+
+/// Whether the tool's center keeps `clear` inside the region all along
+/// `way` (checked every `step`).
+fn path_clear(region: &Region, clear: f64, round: Option<&Rounded>, way: &Path, step: f64) -> bool {
+    way.samples(step).into_iter().all(|p| {
+        path::inside_region(region, p)
+            && path::region_distance(region, p) >= clear - 1e-6
+            && round.is_none_or(|rd| rd.room(p) >= -1e-6)
+    })
+}
+
+/// The shortest way from `a` going along `ta` to `b` going along `tb` (unit
+/// tangents) in an arc of `radius`, a straight line and an arc of
+/// `radius`, each arc turning either way (a Dubins path), neither arc
+/// going round more than a little over half a turn; none when no such
+/// way joins them.
+fn smooth_way(a: [f64; 2], ta: [f64; 2], b: [f64; 2], tb: [f64; 2], radius: f64) -> Option<Path> {
+    let left = |t: [f64; 2]| [-t[1], t[0]];
+    let mut best: Option<(f64, Path)> = None;
+    for sa in [1.0, -1.0] {
+        for sb in [1.0, -1.0] {
+            let na = left(ta);
+            let nb = left(tb);
+            let ca = [a[0] + sa * radius * na[0], a[1] + sa * radius * na[1]];
+            let cb = [b[0] + sb * radius * nb[0], b[1] + sb * radius * nb[1]];
+            let d = [cb[0] - ca[0], cb[1] - ca[1]];
+            let l = d[0].hypot(d[1]);
+            // The direction of the straight line between the circles.
+            let u = if sa == sb {
+                if l < 1e-9 {
+                    continue;
+                }
+                [d[0] / l, d[1] / l]
+            } else {
+                if l < 2.0 * radius + 1e-9 {
+                    continue;
+                }
+                let theta = d[1].atan2(d[0]) + (2.0 * sa * radius / l).asin();
+                [theta.cos(), theta.sin()]
+            };
+            let nu = left(u);
+            let qa = [ca[0] - sa * radius * nu[0], ca[1] - sa * radius * nu[1]];
+            let qb = [cb[0] - sb * radius * nu[0], cb[1] - sb * radius * nu[1]];
+            let turns = |from: [f64; 2], to: [f64; 2], c: [f64; 2], ccw: bool| {
+                dist2(from, to) > 1e-9
+                    && crate::toolpath::arc_sweep(from, to, c, ccw).abs() > 0.6 * TAU
+            };
+            if turns(a, qa, ca, sa > 0.0) || turns(qb, b, cb, sb > 0.0) {
+                continue;
+            }
+            let mut way = Path::default();
+            if dist2(a, qa) > 1e-9 {
+                way.arc(a, qa, ca, sa > 0.0);
+            }
+            way.line(qa, qb);
+            if dist2(qb, b) > 1e-9 {
+                way.arc(qb, b, cb, sb > 0.0);
+            }
+            let len = way.length();
+            if best.as_ref().is_none_or(|(l, _)| len < *l) {
+                best = Some((len, way));
+            }
+        }
+    }
+    best.map(|(_, way)| way)
+}
+
+/// Where `path` comes down to the floor `z` onto `material` a tool of
+/// `radius` has not cut yet there (a little inside its edge), if it does.
+fn down_onto_material(path: &Toolpath, material: &Region, radius: f64, z: f64) -> Option<[f64; 2]> {
+    let mut sim = Sim::new(material, radius, z, false)?;
+    let mut at: Option<[f64; 3]> = None;
+    for m in &path.moves {
+        let to = m.to();
+        if let Some(from) = at {
+            if to[2] < from[2] - 1e-9
+                && (to[2] - z).abs() < 1e-9
+                && sim.material_under([to[0], to[1]])
+            {
+                return Some([to[0], to[1]]);
+            }
+            sim.feed(from, m);
+        }
+        at = Some(to);
+    }
+    None
+}
+
+/// The nearest point to `start` (within the tool's radius `r`) where the
+/// tool comes down clear of the material left on `sim`, inside the walls'
+/// room (`wall` from `region`'s outlines, the rounded area when given) and
+/// with the straight way from it to `start` inside it too.
+fn landing(
+    sim: &Sim,
+    start: [f64; 2],
+    r: f64,
+    region: &Region,
+    wall: f64,
+    round: Option<&Rounded>,
+    step: f64,
+) -> Option<[f64; 2]> {
+    for k in 1..=16 {
+        let d = r * f64::from(k) / 16.0;
+        for a in 0..32 {
+            let t = TAU * f64::from(a) / 32.0;
+            let p = [start[0] + d * t.cos(), start[1] + d * t.sin()];
+            if path::inside_region(region, p)
+                && path::region_distance(region, p) >= wall - 1e-6
+                && round.is_none_or(|rd| rd.room(p) >= -1e-6)
+                && !sim.material_within(p, r)
+                && way_clear(region, wall, round, p, start, step)
+            {
+                return Some(p);
+            }
+        }
+    }
+    None
+}
+
+/// Which runs' ways from the cut before (where the tool stays down) cut
+/// nothing: the first level emitted with each run's way marked by its
+/// feed (`-(i + 1)`) and replayed on the material, a way kept when no
+/// move of it removes any (at the simulation's grid, a fortieth of the
+/// radius, the resolution the engagement is measured at). The levels
+/// below repeat the same runs on the same region, so they cut as the
+/// first does.
+fn quiet_links(
+    runs: &[Run],
+    z: f64,
+    top: f64,
+    c: &Cuts,
+    material: &Region,
+    radius: f64,
+) -> Vec<bool> {
+    let mut quiet = vec![false; runs.len()];
+    let Some(mut sim) = Sim::new(material, radius, z, false) else {
+        return quiet;
+    };
+    let path = emit_with(runs, &[z], top, c, &|i| (-((i + 1) as f64), 0.0));
+    let mut link = vec![false; runs.len()];
+    let mut cuts = vec![false; runs.len()];
+    let mut at: Option<[f64; 3]> = None;
+    for m in &path.moves {
+        if let Some(from) = at {
+            let before = sim.removed;
+            sim.feed(from, m);
+            if let Move::Line { feed, .. } | Move::Arc { feed, .. } = *m
+                && feed < 0.0
+            {
+                let i = (-feed) as usize - 1;
+                link[i] = true;
+                cuts[i] |= sim.removed > before;
+            }
+        }
+        at = Some(m.to());
+    }
+    for i in 0..runs.len() {
+        quiet[i] = link[i] && !cuts[i];
+    }
+    quiet
 }
 
 /// Where an adaptive pocket's plan is measured: its first level (`z`,
@@ -904,6 +1258,9 @@ struct Floor<'a> {
     top: f64,
     z: f64,
     limit: f64,
+    /// Stock Contours: the stock's box (lowest and highest corner), the
+    /// material inside it, the tool clear of it a radius outside.
+    air: Option<[[f64; 2]; 2]>,
 }
 
 /// Emits `runs` from `pos` (`entered`: the tool has been down before)
@@ -921,7 +1278,15 @@ fn simulate(
     };
     let mut entered = entered;
     for run in runs {
-        emit_run(&mut b, run, floor.top, floor.z, entered, floor.cuts);
+        emit_run(
+            &mut b,
+            run,
+            floor.top,
+            floor.z,
+            entered,
+            floor.cuts,
+            (floor.cuts.cutting.feed, 0.0),
+        );
         entered = true;
     }
     sim.feed_all(pos, &b.finish().moves)
@@ -935,6 +1300,10 @@ struct Sides<'a> {
     wall: f64,
     step: f64,
     near: f64,
+    /// With a smooth transition, the largest radius of its arcs.
+    smooth: Option<f64>,
+    /// With a Minimum Cutting Radius, the rounded area to keep in.
+    round: Option<&'a Rounded>,
 }
 
 /// Orders a part's fronts (planned ring by ring) so that each side of the
@@ -1052,12 +1421,47 @@ fn schedule(
                     continue;
                 }
                 let target = fronts[q].start;
-                if way_clear(sides.region, sides.wall, c, target, sides.step) {
+                // Smooth: tangent arcs off the last cut and into this one,
+                // the largest radius that keeps clear of the walls and
+                // within the limit.
+                if let (Some(radius), Some(last)) = (sides.smooth, out.last())
+                    && !last.path.is_empty()
+                    && !fronts[q].path.is_empty()
+                    && last.path.end().is_some_and(|e| dist2(e, c) < 1e-9)
+                {
+                    let leave = last.path.tangent_at(last.path.length());
+                    let enter = fronts[q].path.tangent_at(0.0);
+                    // Down to a sixteenth of the largest where a cut ends
+                    // close to a wall: still tangent, where a corner
+                    // would make the machine stop or round it itself.
+                    for k in 0..5 {
+                        let rad = radius / f64::from(1 << k);
+                        let Some(way) = smooth_way(c, leave, target, enter, rad) else {
+                            continue;
+                        };
+                        if path_clear(sides.region, sides.wall, sides.round, &way, sides.step) {
+                            chosen = try_link(q, Link::Feed, way, sim);
+                            if chosen.is_some() {
+                                break;
+                            }
+                        }
+                    }
+                }
+                if chosen.is_none()
+                    && way_clear(sides.region, sides.wall, sides.round, c, target, sides.step)
+                {
                     chosen = try_link(q, Link::Feed, Path::default(), sim);
                 }
                 if chosen.is_none()
                     && let Some((via, from)) = &back
-                    && way_clear(sides.region, sides.wall, *from, target, sides.step)
+                    && way_clear(
+                        sides.region,
+                        sides.wall,
+                        sides.round,
+                        *from,
+                        target,
+                        sides.step,
+                    )
                 {
                     chosen = try_link(q, Link::Feed, via.clone(), sim);
                 }
@@ -1126,18 +1530,40 @@ fn plan_pocket(
     let mut pos: Option<[f64; 3]> = None;
     let options = ShapeOffsetOptions::default();
     let shape = region_shape(room.region);
-    let walls = shape.parallel_offset(wall, &options);
+    // Minimum Cutting Radius: every loop's inside corners rounded.
+    let mcr = op.adaptive.map_or(0.0, |a| a.min_cutting_radius);
+    let walls = rounded_offset(&shape, wall, mcr, &options);
     if is_empty(&walls) {
+        if mcr > 0.0 && !is_empty(&shape.parallel_offset(wall, &options)) {
+            return Err(CamError::new(
+                "The minimum cutting radius is too large for the pocket: no corner of that radius fits.",
+            ));
+        }
         return Err(CamError::new("The tool does not fit into the pocket."));
     }
+    let rounded = (mcr > 0.0).then(|| {
+        let core = shape.parallel_offset(wall + mcr, &options);
+        Rounded {
+            core: shape_loops(&core, false),
+            area: Area::of_shape(&core),
+            radius: mcr,
+        }
+    });
+    let round = rounded.as_ref();
     let (wmin, wmax) = Area::of_shape(&walls)
         .bounds()
         .ok_or_else(|| CamError::new("The tool does not fit into the pocket."))?;
     let span = ((wmax[0] - wmin[0]) * (wmax[1] - wmin[1])).max(1e-6);
     let h = (e / 4.0).max((span / SOFT_NODES).sqrt()).max(1e-3);
     // The fronts keep this far inside the walls' loop, so that the grid's
-    // coarseness never takes them into a wall.
-    let margin = 2.0 * h;
+    // coarseness never takes them into a wall: they run through grid nodes
+    // inside their area, simplified by a quarter of a grid step, and a
+    // straight piece between nodes near a wall curving round an island or
+    // a corner bows out by at most h²/8r. Two grid steps (what it was)
+    // grew with the engagement and kept the fronts out of slots a little
+    // wider than the tool: at 90 degrees a 6 mm tool could not clear a
+    // 7 mm slot it cleared at 45.
+    let margin = 0.3 * h + h * h / (8.0 * r);
     let climb = op.direction == Direction::Climb;
     let orient = |mut pts: Vec<[f64; 2]>| {
         if !climb {
@@ -1145,9 +1571,14 @@ fn plan_pocket(
         }
         pts
     };
+    // With a smooth transition, the largest radius of its arcs.
+    let smooth = op
+        .adaptive
+        .filter(|a| a.transition_type == TransitionType::Smooth)
+        .map(|_| r);
     let mut runs: Vec<Run> = Vec::new();
     let mut cur = [0.0, 0.0];
-    let middle = shape.parallel_offset(wall + margin, &options);
+    let middle = rounded_offset(&shape, wall + margin, mcr, &options);
     if !is_empty(&middle) {
         let area = Area::of_shape(&middle);
         let mut grid = Grid::new(&area, h).ok_or_else(|| {
@@ -1155,6 +1586,21 @@ fn plan_pocket(
         })?;
         let parts = grid.label();
         for c in 0..parts {
+            // Stock Contours: where the tool is clear of the stock (its
+            // center a radius outside the stock's box) is cleared already;
+            // the fronts grow from there in, with no helix.
+            let air_nodes: Vec<usize> = match floor.air {
+                Some([lo, hi]) => (0..grid.comp.len())
+                    .filter(|&n| grid.comp[n] == c)
+                    .filter(|&n| {
+                        let p = grid.pos(n);
+                        p[0] < lo[0] - r || p[0] > hi[0] + r || p[1] < lo[1] - r || p[1] > hi[1] + r
+                    })
+                    .collect(),
+                None => Vec::new(),
+            };
+            let air: Vec<[f64; 2]> = air_nodes.iter().map(|&n| grid.pos(n)).collect();
+            let open = !air.is_empty();
             let edge: Vec<(usize, f64)> = grid.boundary(c).into_iter().map(|n| (n, 0.0)).collect();
             let from_edge = grid.distances(c, &edge);
             let Some(seed) = (0..grid.comp.len())
@@ -1164,12 +1610,17 @@ fn plan_pocket(
                 continue;
             };
             let m = grid.pos(seed);
-            let spare = path::region_distance(room.region, m) - wall;
+            let spare = (path::region_distance(room.region, m) - wall)
+                .min(round.map_or(f64::INFINITY, |rd| rd.room(m)));
             let (radius, angle) = match op.entry {
                 Entry::Helix { radius, angle } => (radius.min(spare * 0.9), angle),
                 _ => (0.0, 0.0),
             };
-            let radius = if radius >= 0.05 * r { radius } else { 0.0 };
+            let radius = if radius >= 0.05 * r && !open {
+                radius
+            } else {
+                0.0
+            };
             // Without a helix, a spiral at the floor out from the plunge
             // (or the ramp) opens the middle as far as a helix would: rings
             // straight round the hole would each take far more than the
@@ -1179,13 +1630,20 @@ fn plan_pocket(
             } else {
                 (0.5 * r).min(spare * 0.9)
             };
-            let spiral = if spiral >= 0.05 * r { spiral } else { 0.0 };
+            let spiral = if spiral >= 0.05 * r && !open {
+                spiral
+            } else {
+                0.0
+            };
             let opened = radius.max(spiral);
             let reach = opened.max(1.5 * h);
             let mut sources: Vec<(usize, f64)> = (0..grid.comp.len())
                 .filter(|&n| grid.comp[n] == c && dist2(grid.pos(n), m) <= reach)
                 .map(|n| (n, dist2(grid.pos(n), m)))
                 .collect();
+            if open {
+                sources = air_nodes.iter().map(|&n| (n, 0.0)).collect();
+            }
             if sources.is_empty() {
                 sources.push((seed, 0.0));
             }
@@ -1222,26 +1680,39 @@ fn plan_pocket(
                 first = false;
             }
             if spiral > 0.0 {
-                let pts = opening_spiral(m, spiral, r, e, climb);
-                let p = Path::polyline(&pts);
-                let end = p.end().unwrap_or(m);
-                let opening = Run {
-                    start: m,
-                    path: p,
-                    link: Link::Enter,
-                    via: Path::default(),
-                };
-                if let Some(sm) = &mut sim {
-                    pos = simulate(
+                // Measured as the fronts are: made again growing slower
+                // while a stretch of it is over the limit (round the
+                // plunge's hole the material a step takes is finer than
+                // the measure's grid, and can come out above the plan).
+                let mut grow = e;
+                let opening = loop {
+                    let pts = opening_spiral(m, spiral, r, grow, climb);
+                    let opening = Run {
+                        start: m,
+                        path: Path::polyline(&pts),
+                        link: Link::Enter,
+                        via: Path::default(),
+                    };
+                    let Some(sm) = &mut sim else {
+                        break opening;
+                    };
+                    let mark = sm.checkpoint();
+                    let after = simulate(
                         sm,
                         std::slice::from_ref(&opening),
                         pos,
                         !runs.is_empty(),
                         floor,
                     );
-                }
+                    if sm.peak <= floor.limit || grow < 0.2 * e {
+                        pos = after;
+                        break opening;
+                    }
+                    sm.rollback(&mark);
+                    grow *= 0.7;
+                };
+                cur = opening.path.end().unwrap_or(m);
                 runs.push(opening);
-                cur = end;
                 first = false;
             }
             // The runs of the ring at `rho` (the one before at `prev`), from
@@ -1288,11 +1759,22 @@ fn plan_pocket(
                     } else {
                         pts
                     };
+                    // From outside the stock, a part's first cut starts
+                    // from the nearest point the tool is clear of it.
+                    let pts = match air
+                        .iter()
+                        .min_by(|a, b| dist2(**a, pts[0]).total_cmp(&dist2(**b, pts[0])))
+                    {
+                        Some(&a) if first && dist2(a, pts[0]) > 1e-9 => {
+                            std::iter::once(a).chain(pts).collect()
+                        }
+                        _ => pts,
+                    };
                     let start = pts[0];
                     let link = if first {
                         Link::Enter
                     } else {
-                        let stays = way_clear(room.region, wall, cur, start, h / 2.0) && {
+                        let stays = way_clear(room.region, wall, round, cur, start, h / 2.0) && {
                             let n = ((dist2(cur, start) / (h / 2.0)).ceil() as usize).max(1);
                             (0..=n).all(|k| {
                                 let t = k as f64 / n as f64;
@@ -1323,7 +1805,9 @@ fn plan_pocket(
             let mut prev = opened;
             let mut last_step: Option<f64> = None;
             for _ in 0..100_000 {
-                let mut step = ring_step(prev, r, e);
+                // From outside the fronts grow from a straight edge, not
+                // round a hole: the step is the depth.
+                let mut step = if open { e } else { ring_step(prev, r, e) };
                 if let Some(l) = last_step {
                     step = step.min(l * 1.5);
                 }
@@ -1361,6 +1845,8 @@ fn plan_pocket(
                     wall,
                     step: h / 2.0,
                     near: 2.0 * r,
+                    smooth,
+                    round,
                 };
                 let entered = !runs.is_empty();
                 runs.extend(schedule(fronts, sm, &mut pos, entered, &sides, floor));
@@ -1375,12 +1861,19 @@ fn plan_pocket(
     // corner, or where the fronts left more) gets another halfway first.
     let band = margin + 1.5 * h;
     let count = ((band / (0.6 * e)).ceil() as usize).max(1);
-    let wall_runs = |offset: f64, mut cur: [f64; 2], mut first: bool| {
+    // The tool's way along the end of the last run, when it ends at `at`.
+    let leaving = |runs: &[Run], at: [f64; 2]| {
+        runs.last()
+            .filter(|l| l.path.end().is_some_and(|e| dist2(e, at) < 1e-9))
+            .map(|l| l.path.tangent_at(l.path.length()))
+    };
+    let wall_runs = |offset: f64, mut cur: [f64; 2], mut first: bool, mut dir: Option<[f64; 2]>| {
         let mut out: Vec<Run> = Vec::new();
-        let mut loops: Vec<Contour> = shape_loops(&shape.parallel_offset(offset, &options), false)
-            .into_iter()
-            .map(|l| if climb { l } else { l.reversed() })
-            .collect();
+        let mut loops: Vec<Contour> =
+            shape_loops(&rounded_offset(&shape, offset, mcr, &options), false)
+                .into_iter()
+                .map(|l| if climb { l } else { l.reversed() })
+                .collect();
         while !loops.is_empty() {
             let i = (0..loops.len())
                 .min_by(|&a, &b| {
@@ -1391,19 +1884,45 @@ fn plan_pocket(
                 .expect("a loop");
             let l = loops.remove(i).started_near(cur);
             let start = l.vertices[0].pos();
+            let path = Path::of(&l);
+            // From outside the stock: a loop wholly clear of it cuts nothing.
+            if let Some([lo, hi]) = floor.air
+                && path.samples(h).into_iter().all(|p| {
+                    p[0] < lo[0] - r || p[0] > hi[0] + r || p[1] < lo[1] - r || p[1] > hi[1] + r
+                })
+            {
+                continue;
+            }
+            // Smooth: tangent arcs off the last cut and onto the loop, the
+            // largest radius that keeps clear of the walls.
+            let via = match (smooth, dir) {
+                (Some(radius), Some(leave)) if !first => (0..5)
+                    .filter_map(|k| {
+                        smooth_way(
+                            cur,
+                            leave,
+                            start,
+                            path.tangent_at(0.0),
+                            radius / f64::from(1 << k),
+                        )
+                    })
+                    .find(|way| path_clear(room.region, wall, round, way, h / 2.0)),
+                _ => None,
+            };
             let link = if first {
                 Link::Enter
-            } else if way_clear(room.region, wall, cur, start, h / 2.0) {
+            } else if via.is_some() || way_clear(room.region, wall, round, cur, start, h / 2.0) {
                 Link::Feed
             } else {
                 Link::Lift
             };
             first = false;
+            dir = Some(path.tangent_at(path.length()));
             out.push(Run {
                 start,
-                path: Path::of(&l),
+                path,
                 link,
-                via: Path::default(),
+                via: via.unwrap_or_default(),
             });
             cur = start;
         }
@@ -1415,7 +1934,7 @@ fn plan_pocket(
         .collect();
     let mut cut_to = wall + band;
     while let Some(offset) = pending.pop() {
-        let (ring, cur_after) = wall_runs(offset, cur, runs.is_empty());
+        let (ring, cur_after) = wall_runs(offset, cur, runs.is_empty(), leaving(&runs, cur));
         if let Some(sm) = &mut sim {
             let mark = sm.checkpoint();
             let after = simulate(sm, &ring, pos, !runs.is_empty(), floor);
@@ -1430,6 +1949,27 @@ fn plan_pocket(
         runs.extend(ring);
         cur = cur_after;
         cut_to = offset;
+    }
+    // Where the tool would come down onto material left at the start of a
+    // run (a sliver the fronts left by a wall or an island, at the tool's
+    // edge), it comes down beside it on ground cut and goes in at the
+    // feed: replayed run by run, the nearest point within a radius whose
+    // tool is clear of material and from which the straight way in keeps
+    // inside the walls. Found none, it is left as it was (and refused).
+    if let Some(mut replay) = Sim::new(&op.region, r, floor.z, false) {
+        let mut pos: Option<[f64; 3]> = None;
+        for i in 0..runs.len() {
+            let start = runs[i].start;
+            if runs[i].link == Link::Lift
+                && replay.material_under(start)
+                && let Some(at) = landing(&replay, start, r, room.region, wall, round, h / 2.0)
+            {
+                let mut via = Path::default();
+                via.line(at, start);
+                runs[i].via = via;
+            }
+            pos = simulate(&mut replay, &runs[i..=i], pos, i > 0, floor);
+        }
     }
     Ok(runs)
 }
@@ -1446,6 +1986,117 @@ pub(crate) fn adaptive_pocket_in(
     tool: &Tool,
     a: &Adaptive,
     room: Room,
+) -> Result<Toolpath, CamError> {
+    adaptive_in(op, tool, a, room, None)
+}
+
+/// A region cut off by the box from `lo` to `hi`: the part of its outer
+/// outline inside the box, which must be one piece, and its islands that
+/// reach into the box.
+fn region_in_box(region: &Region, lo: [f64; 2], hi: [f64; 2]) -> Result<Region, CamError> {
+    use cavalier_contours::polyline::{BooleanOp, PlineSource};
+    let rect = Contour::rectangle(lo, hi);
+    let cut = region
+        .outer
+        .oriented(true)
+        .to_pline()
+        .boolean(&rect.to_pline(), BooleanOp::And);
+    let mut pieces: Vec<Contour> = cut
+        .pos_plines
+        .iter()
+        .map(|p| Contour::from_pline(&p.pline))
+        .collect();
+    if pieces.len() != 1 || !cut.neg_plines.is_empty() {
+        return Err(CamError::new(
+            "The area to clear falls apart inside the stock: pick its parts as operations of their own.",
+        ));
+    }
+    let inside = |p: [f64; 2]| p[0] > lo[0] && p[0] < hi[0] && p[1] > lo[1] && p[1] < hi[1];
+    let islands = region
+        .islands
+        .iter()
+        .filter(|i| i.vertices.iter().any(|v| inside(v.pos())))
+        .cloned()
+        .collect();
+    Ok(Region::new(pieces.remove(0), islands))
+}
+
+/// Stock Contours with adaptive clearing: the region (its outer
+/// outline far outside the stock, or open on a side) cleared from outside
+/// the stock (its box `stock`) in. The material is the region inside the
+/// stock; the tool's center may go out to a radius and a millimetre past
+/// it, where it is clear of the stock. The fronts grow in from there, so
+/// every depth starts outside the stock and no helix goes down into it.
+pub(crate) fn adaptive_outside_in(
+    op: &PocketOp,
+    tool: &Tool,
+    a: &Adaptive,
+    stock: [[f64; 2]; 2],
+) -> Result<Toolpath, CamError> {
+    let [lo, hi] = stock;
+    if !(lo[0] < hi[0] && lo[1] < hi[1]) {
+        return Err(CamError::new("The stock's outline is empty."));
+    }
+    let offset = op.finish.stock_offset.unwrap_or(0.0);
+    if !(offset.is_finite() && offset >= 0.0) {
+        return Err(CamError::new("The stock offset must be zero or more."));
+    }
+    let clear = tool.radius() + op.stock_to_leave;
+    // The fronts keep a margin (under a grid step, see `plan_pocket`; the
+    // grid's step is a quarter of the adaptive step or more on a large
+    // area) in from the room's edge: the room reaches four grid steps past
+    // the tool's room outside the stock, so that the
+    // fronts always have nodes in the air to grow from, however large the
+    // engagement (at 100 degrees the margin had taken the whole band, and
+    // the fronts started from a plunge in the middle).
+    let base = tool.radius() + super::pocket_outside::OUTSIDE + offset + clear;
+    let span = ((hi[0] - lo[0] + 2.0 * base) * (hi[1] - lo[1] + 2.0 * base)).max(1e-6);
+    let h = (a.radial_depth(tool.radius()) / 4.0)
+        .max((span / SOFT_NODES).sqrt())
+        .max(1e-3);
+    let grow = base + 4.0 * h;
+    // Something kept must stand in the stock (as for the Pocket's).
+    let inside = |p: [f64; 2]| p[0] > lo[0] && p[0] < hi[0] && p[1] > lo[1] && p[1] < hi[1];
+    let stands = std::iter::once(&op.region.outer)
+        .chain(op.region.islands.iter())
+        .any(|c| Path::of(c).samples(1.0).into_iter().any(inside));
+    if !stands {
+        return Err(CamError::new(
+            "Nothing stands in the stock: Stock Contours has nothing to clear round.",
+        ));
+    }
+    let reach = region_in_box(
+        &op.region,
+        [lo[0] - grow, lo[1] - grow],
+        [hi[0] + grow, hi[1] + grow],
+    )?;
+    let mut inner = op.clone();
+    inner.region = region_in_box(&op.region, lo, hi)?;
+    inner.finish.stock_contours = None;
+    // Down in the air outside the stock, as the Pocket's Stock Contours:
+    // a ramp or a helix from there could end over the stock.
+    inner.entry = Entry::Plunge;
+    let room = Room {
+        region: &reach,
+        clear,
+        width: tool.flat_width(),
+    };
+    // The tool counts as clear of the stock that much farther out.
+    let air = [
+        [lo[0] - offset, lo[1] - offset],
+        [hi[0] + offset, hi[1] + offset],
+    ];
+    adaptive_in(&inner, tool, a, room, Some(air))
+}
+
+/// The toolpath of a pocket cleared adaptively in `room`, from outside
+/// the stock's box `air` when given.
+fn adaptive_in(
+    op: &PocketOp,
+    tool: &Tool,
+    a: &Adaptive,
+    room: Room,
+    air: Option<[[f64; 2]; 2]>,
 ) -> Result<Toolpath, CamError> {
     check_mill(tool, &op.cutting, &op.depths)?;
     op.heights.validate(op.depths.top)?;
@@ -1475,14 +2126,39 @@ pub(crate) fn adaptive_pocket_in(
         top: op.depths.top,
         z: levels[0],
         limit: a.max_engagement - 0.01,
+        air,
     };
     let mut e = a.radial_depth(r) * 0.9;
-    for _ in 0..4 {
+    // Up to 8 tries, each a smaller step: from a large engagement 4 did
+    // not get small enough for a slot barely wider than the tool.
+    for _ in 0..8 {
         let runs = plan_pocket(op, tool, room, e, &floor)?;
         let path = emit(&runs, &levels, op.depths.top, &cuts);
         match engagement(&path, &op.region, r, levels[0]) {
             Some(max) if max > a.max_engagement => e *= 0.7,
-            _ => return Ok(path),
+            _ => {
+                // From outside the stock the tool never comes down onto
+                // it (each level's ways down are the first's).
+                if air.is_some()
+                    && let Some(p) = down_onto_material(&path, &op.region, r, levels[0])
+                {
+                    return Err(CamError::new(DOWN_ONTO_STOCK).placed_at([p[0], p[1], levels[0]]));
+                }
+                // No-Engagement Feedrate and Lift Height on the
+                // ways that cut nothing.
+                if a.no_engagement_feed.is_some() || a.lift_height > 0.0 {
+                    let quiet = quiet_links(&runs, levels[0], op.depths.top, &cuts, &op.region, r);
+                    let fast = a.no_engagement_feed.unwrap_or(cuts.cutting.feed);
+                    return Ok(emit_with(&runs, &levels, op.depths.top, &cuts, &|i| {
+                        if quiet[i] {
+                            (fast, a.lift_height)
+                        } else {
+                            (cuts.cutting.feed, 0.0)
+                        }
+                    }));
+                }
+                return Ok(path);
+            }
         }
     }
     Err(CamError::new(
@@ -1654,7 +2330,11 @@ mod tests {
                 radius: 2.0,
                 angle: 3.0,
             },
-            adaptive: Some(Adaptive { max_engagement }),
+            adaptive: Some(Adaptive {
+                max_engagement,
+                ..Default::default()
+            }),
+            finish: Default::default(),
         }
     }
 
@@ -1763,7 +2443,11 @@ mod tests {
         // Each side of the island is cut ring after ring: the tool goes up
         // only where the fronts split and join, not at every ring.
         let lifts = lifts(&p, 2.0, -4.0);
-        assert!(lifts <= 10, "{lifts} lifts");
+        // (11 since a stretch of the measure ends at a lift: the path is
+        // shorter and quicker than with the 7 before; 15 since the fronts
+        // come closer to the walls, as quick: they split nearer the
+        // island.)
+        assert!(lifts <= 16, "{lifts} lifts");
         // It comes down by a helix, never by a plunge into the floor.
         assert!(
             p.moves
@@ -1811,6 +2495,7 @@ mod tests {
             direction: Direction::Climb,
             adaptive: Some(Adaptive {
                 max_engagement: 40.0,
+                ..Default::default()
             }),
         };
         let p = adaptive_face(&op, &tool, op.adaptive.as_ref().unwrap()).unwrap();
@@ -1891,6 +2576,7 @@ mod tests {
             for limit in [60.0, 90.0, 120.0, 150.0, 175.0] {
                 let a = Adaptive {
                     max_engagement: limit,
+                    ..Default::default()
                 };
                 o.adaptive = Some(a);
                 let Ok(p) = adaptive_pocket(&o, &tool, &a) else {
@@ -1910,5 +2596,739 @@ mod tests {
             !cleared.is_empty(),
             "no pocket refused at 45 degrees was cleared with a higher limit"
         );
+    }
+
+    /// A stretch of the measure ends where the tool goes up: two cuts
+    /// with a lift between them measure as each does alone (the first
+    /// stretch of the second counted once it is a radius long), never as
+    /// the end of one and the start of the other together.
+    #[test]
+    fn a_stretch_of_the_measure_never_spans_a_lift() {
+        let region = Region::new(Contour::rectangle([0.0, 0.0], [40.0, 20.0]), vec![]);
+        let first = |b: &mut PathBuilder| {
+            b.rapid([-5.0, -2.5, 5.0]);
+            b.line([-5.0, -2.5, -4.0], 300.0);
+            b.line([45.0, -2.5, -4.0], 1500.0);
+        };
+        let second = |b: &mut PathBuilder| {
+            b.rapid([45.0, 22.5, 5.0]);
+            b.line([45.0, 22.5, -4.0], 300.0);
+            b.line([-5.0, 22.5, -4.0], 1500.0);
+        };
+        let trace = |parts: &[&dyn Fn(&mut PathBuilder)]| {
+            let mut b = PathBuilder::new();
+            for part in parts {
+                part(&mut b);
+            }
+            engagement_trace(&b.finish(), &region, 3.0, -4.0)
+                .unwrap()
+                .into_iter()
+                .map(|(p, e, _)| (p, e))
+                .collect::<Vec<_>>()
+        };
+        let both = trace(&[&first, &second]);
+        let mut apart = trace(&[&first]);
+        apart.extend(trace(&[&second]));
+        assert!(!apart.is_empty());
+        assert_eq!(both, apart);
+    }
+
+    /// From a plunge, the spiral opening the middle is measured as the
+    /// fronts are and grows slower where it would go over the limit: at a
+    /// low engagement it went over on its own (21.0 degrees for an 8 mm
+    /// tool at 20 here; 40 of 45 such pockets of 6 to 16 mm tools at 15 to
+    /// 24 degrees), so the pocket was not cleared on the first try and took
+    /// several times as long, or was refused.
+    #[test]
+    fn a_pocket_entered_by_a_plunge_at_a_low_engagement_is_cleared_on_the_first_try() {
+        let tool = Tool::flat_end_mill(1, 8.0);
+        let region = Region::new(Contour::rectangle([0.0, 0.0], [40.0, 40.0]), vec![]);
+        let mut op = pocket_op(region.clone(), 20.0);
+        op.entry = Entry::Plunge;
+        let a = op.adaptive.unwrap();
+        let room = Room::of(&op, &tool);
+        let r = tool.radius();
+        let fits = |c: [f64; 2], radius: f64| pocket_fits(room.region, room.clear, c, radius);
+        let space = EntrySpace {
+            helix_fits: &fits,
+            min_ramp: r,
+        };
+        let cuts = Cuts {
+            heights: op.heights,
+            cutting: op.cutting,
+            entry: op.entry,
+            space: &space,
+        };
+        let levels = op.depths.levels().unwrap();
+        let floor = Floor {
+            cuts: &cuts,
+            top: op.depths.top,
+            z: levels[0],
+            limit: a.max_engagement - 0.01,
+            air: None,
+        };
+        let runs = plan_pocket(&op, &tool, room, a.radial_depth(r) * 0.9, &floor).unwrap();
+        let p = emit(&runs, &levels, op.depths.top, &cuts);
+        let e = engagement(&p, &region, r, -4.0).unwrap();
+        assert!(e <= 20.0, "engagement {e}");
+        assert_cleared(&region, &tool, &p, -4.0);
+        assert_no_gouge(&region, r, &p, 0.0);
+    }
+
+    /// The sharp turns of a path where the tool stays down at `z`: the way
+    /// changing by more than 60 degrees from one move to the next (an arc
+    /// taken by its tangents at both ends).
+    fn sharp_turns(p: &Toolpath, z: f64) -> usize {
+        let mut sharp = 0;
+        let mut prev: Option<[f64; 2]> = None;
+        let mut at = [0.0f64; 3];
+        for m in &p.moves {
+            let to = m.to();
+            let floor = (to[2] - z).abs() < 1e-9 && (at[2] - z).abs() < 1e-9;
+            let d = dist2([at[0], at[1]], [to[0], to[1]]);
+            let ends = match m {
+                Move::Arc { center, ccw, .. } if floor => {
+                    let tangent = |p: [f64; 3]| {
+                        let r = [p[0] - center[0], p[1] - center[1]];
+                        let n = r[0].hypot(r[1]);
+                        if *ccw {
+                            [-r[1] / n, r[0] / n]
+                        } else {
+                            [r[1] / n, -r[0] / n]
+                        }
+                    };
+                    Some((tangent(at), tangent(to)))
+                }
+                _ if floor && d > 1e-9 => {
+                    let v = [(to[0] - at[0]) / d, (to[1] - at[1]) / d];
+                    Some((v, v))
+                }
+                _ => None,
+            };
+            if let (Some(a), Some((b, _))) = (prev, ends)
+                && a[0] * b[0] + a[1] * b[1] < 0.5
+            {
+                sharp += 1;
+            }
+            prev = if floor {
+                ends.map(|e| e.1).or(prev)
+            } else {
+                None
+            };
+            at = to;
+        }
+        sharp
+    }
+
+    /// Transition Type Smooth: the tool goes from cut to cut in
+    /// arcs tangent to both, so where it stays down it turns sharply far
+    /// less often (the turns left are the cuts' own, where a front meets
+    /// a wall or an island), still within the engagement, clearing the
+    /// pocket without touching its walls. Left out it is the straight
+    /// line older designs cut, and only "smooth" is written.
+    #[test]
+    fn a_smooth_transition_joins_the_cuts_in_tangent_arcs() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let island = Contour::circle([20.0, 12.0], 4.0);
+        for region in [
+            Region::new(Contour::rectangle([0.0, 0.0], [50.0, 30.0]), vec![]),
+            Region::new(Contour::rectangle([0.0, 0.0], [40.0, 25.0]), vec![island]),
+        ] {
+            let straight = pocket_op(region.clone(), 45.0);
+            let mut smooth = straight.clone();
+            smooth.adaptive.as_mut().unwrap().transition_type = TransitionType::Smooth;
+            let a = adaptive_pocket(&straight, &tool, straight.adaptive.as_ref().unwrap()).unwrap();
+            let b = adaptive_pocket(&smooth, &tool, smooth.adaptive.as_ref().unwrap()).unwrap();
+            let e = engagement(&b, &region, 3.0, -4.0).unwrap();
+            assert!(e <= 45.0, "engagement {e}");
+            assert_cleared(&region, &tool, &b, -4.0);
+            assert_no_gouge(&region, 3.0, &b, 0.0);
+            let (sa, sb) = (sharp_turns(&a, -4.0), sharp_turns(&b, -4.0));
+            assert!(sb * 10 < sa * 6, "{sb} sharp turns smooth, {sa} straight");
+            // A little longer for it: the arcs go round.
+            assert!(b.moves.len() < a.moves.len() * 13 / 10);
+        }
+        let json = |a: Adaptive| serde_json::to_value(a).unwrap();
+        assert_eq!(
+            json(Adaptive::default()),
+            serde_json::json!({"max_engagement": 45.0})
+        );
+        let smooth = Adaptive {
+            transition_type: TransitionType::Smooth,
+            ..Default::default()
+        };
+        assert_eq!(json(smooth)["transition_type"], "smooth");
+        let read: Adaptive =
+            serde_json::from_value(serde_json::json!({"transition_type": "smooth"})).unwrap();
+        assert_eq!(read, smooth);
+    }
+
+    /// Stock Contours with adaptive clearing: the ground round a
+    /// boss cleared out to the stock from outside it in. Each depth starts
+    /// with the tool clear of the stock (no helix down into it), the
+    /// fronts grow in from there within the engagement, the ground is
+    /// cleared and the boss untouched, and no loop runs round in the air.
+    /// Where the tool goes up between fronts it comes down again on a cut
+    /// already made at that depth, never onto material.
+    #[test]
+    fn stock_contours_clears_round_a_boss_from_outside_the_stock_in() {
+        const STOCK: [[f64; 2]; 2] = [[0.0, 0.0], [60.0, 40.0]];
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let r = tool.radius();
+        let boss = Contour::rectangle([20.0, 15.0], [40.0, 25.0]);
+        let second = Contour::rectangle([46.0, 26.0], [54.0, 34.0]);
+        let [flo, fhi] = super::super::pocket_outside::far_box(STOCK, r);
+        let mut o = pocket_op(
+            Region::new(
+                Contour::rectangle(flo, fhi),
+                vec![boss.clone(), second.clone()],
+            ),
+            45.0,
+        );
+        o.entry = Entry::Plunge;
+        o.depths.step_down = 2.0;
+        o.finish.stock_contours = Some(STOCK);
+        o.adaptive.as_mut().unwrap().transition_type = TransitionType::Smooth;
+        let p = super::super::pocket::pocket(&o, &tool).unwrap();
+        let material = Region::new(
+            Contour::rectangle(STOCK[0], STOCK[1]),
+            vec![boss.clone(), second.clone()],
+        );
+        let e = engagement(&p, &material, r, -2.0).unwrap();
+        // Replayed at the first depth: nothing under the tool where it
+        // comes down to it.
+        let mut sim = Sim::new(&material, r, -2.0, false).unwrap();
+        let mut from: Option<[f64; 3]> = None;
+        let mut downs = 0;
+        for m in &p.moves {
+            let to = m.to();
+            if let Some(f) = from {
+                if to[2] < f[2] - 1e-9 && (to[2] + 2.0).abs() < 1e-9 {
+                    downs += 1;
+                    let left = (0..sim.nx * sim.ny)
+                        .filter(|&n| sim.mat[n])
+                        .filter(|&n| {
+                            let c = sim.center(n % sim.nx, n / sim.nx);
+                            dist2(c, [to[0], to[1]]) < r - 2.0 * sim.hm
+                        })
+                        .count();
+                    assert_eq!(left, 0, "down onto material at {to:?}");
+                }
+                sim.feed(f, m);
+            }
+            from = Some(to);
+        }
+        assert!(downs >= 1);
+        assert!(e <= 45.0, "engagement {e}");
+        assert_cleared(&material, &tool, &p, -4.0);
+        let clear_of_stock = |q: [f64; 3]| {
+            q[0] <= STOCK[0][0] - r
+                || q[0] >= STOCK[1][0] + r
+                || q[1] <= STOCK[0][1] - r
+                || q[1] >= STOCK[1][1] + r
+        };
+        let mut at = [0.0, 0.0, 100.0];
+        let mut first_down = Vec::new();
+        let mut levels_started = Vec::new();
+        for m in &p.moves {
+            let to = m.to();
+            // The first way down to each floor: clear of the stock.
+            if to[2] < at[2] - 1e-9 && to[2] < 0.0 && !levels_started.contains(&to[2].to_bits()) {
+                levels_started.push(to[2].to_bits());
+                first_down.push(at);
+                assert!(clear_of_stock(at), "first way down to {} at {at:?}", to[2]);
+            }
+            // Never into a boss.
+            if to[2] < 0.0 {
+                let d = boss
+                    .distance_to([to[0], to[1]])
+                    .min(second.distance_to([to[0], to[1]]));
+                assert!(d >= r - 1e-6, "into the boss at {to:?}");
+            }
+            assert!(
+                !matches!(m, Move::Arc { to, .. } if to[2] < at[2] - 1e-9),
+                "a helix"
+            );
+            at = to;
+        }
+        assert_eq!(levels_started.len(), 2, "two depths");
+        // No loop round the stock in the air: the tool stays within a
+        // radius and a bit of the stock.
+        let reach = r + super::super::pocket_outside::OUTSIDE + r + 0.1;
+        assert!(p.moves.iter().all(|m| {
+            let q = m.to();
+            q[0] > STOCK[0][0] - reach
+                && q[0] < STOCK[1][0] + reach
+                && q[1] > STOCK[0][1] - reach
+                && q[1] < STOCK[1][1] + reach
+        }));
+    }
+
+    /// Stock Contours at a large engagement (the user's T217 bar: Optimal
+    /// Load 3 mm on a 5 mm tool, 101 degrees): the fronts of an open
+    /// pocket still grow from outside the stock. The margin the fronts keep off the room's edge
+    /// grows with the step, and had taken the whole band outside the
+    /// stock, so the fronts started from a plunge in the middle (refused).
+    #[test]
+    fn stock_contours_at_a_large_engagement_still_comes_in_from_outside() {
+        const STOCK: [[f64; 2]; 2] = [[0.0, 0.0], [60.0, 40.0]];
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let r = tool.radius();
+        // An open pocket: the part's wall at X40, open on the other sides.
+        let [flo, fhi] = super::super::pocket_outside::far_box(STOCK, r);
+        for engagement_limit in [100.0, 120.0] {
+            let mut o = pocket_op(
+                Region::new(Contour::rectangle(flo, [40.0, fhi[1]]), vec![]),
+                engagement_limit,
+            );
+            o.entry = Entry::Plunge;
+            o.finish.stock_contours = Some(STOCK);
+            let p = super::super::pocket::pocket(&o, &tool)
+                .unwrap_or_else(|e| panic!("{engagement_limit}: {}", e.message));
+            let material = Region::new(Contour::rectangle(STOCK[0], [40.0, STOCK[1][1]]), vec![]);
+            let e = engagement(&p, &material, r, -4.0).unwrap();
+            assert!(e <= engagement_limit, "engagement {e}");
+            let first_down = p
+                .moves
+                .windows(2)
+                .find(|w| w[1].to()[2] < w[0].to()[2] - 1e-9 && w[1].to()[2] < 0.0)
+                .map(|w| w[0].to())
+                .unwrap();
+            assert!(
+                first_down[0] <= STOCK[0][0] - r
+                    || first_down[0] >= STOCK[1][0] + r
+                    || first_down[1] <= STOCK[0][1] - r
+                    || first_down[1] >= STOCK[1][1] + r,
+                "{engagement_limit}: first way down at {first_down:?}"
+            );
+        }
+    }
+
+    /// The check behind Stock Contours: a way down onto material not cut
+    /// yet at the floor is found, one onto ground cut there or clear of
+    /// the material is not.
+    #[test]
+    fn a_way_down_onto_material_is_found() {
+        let material = Region::new(Contour::rectangle([0.0, 0.0], [40.0, 20.0]), vec![]);
+        let path = |downs: &[[f64; 2]]| {
+            let mut b = PathBuilder::new();
+            // A cut along the bottom edge first.
+            b.rapid([-5.0, 1.0, 5.0]);
+            b.line([-5.0, 1.0, -4.0], 300.0);
+            b.line([45.0, 1.0, -4.0], 1000.0);
+            for d in downs {
+                b.rapid([d[0], d[1], 5.0]);
+                b.line([d[0], d[1], -4.0], 300.0);
+            }
+            b.finish()
+        };
+        assert_eq!(
+            down_onto_material(&path(&[[20.0, 1.0], [-5.0, 15.0]]), &material, 3.0, -4.0),
+            None
+        );
+        assert_eq!(
+            down_onto_material(&path(&[[20.0, 1.0], [20.0, 10.0]]), &material, 3.0, -4.0),
+            Some([20.0, 10.0])
+        );
+    }
+
+    /// Stock Offset with Stock Contours: the tool comes down that
+    /// much farther outside the stock, the Pocket's and adaptive
+    /// clearing's alike.
+    #[test]
+    fn a_stock_offset_comes_down_farther_outside_the_stock() {
+        const STOCK: [[f64; 2]; 2] = [[0.0, 0.0], [60.0, 40.0]];
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let r = tool.radius();
+        let boss = Contour::rectangle([20.0, 15.0], [40.0, 25.0]);
+        for adaptive in [true, false] {
+            for offset in [None, Some(5.0)] {
+                let [flo, fhi] = super::super::pocket_outside::far_box(STOCK, r + 5.0);
+                let mut o = pocket_op(
+                    Region::new(Contour::rectangle(flo, fhi), vec![boss.clone()]),
+                    45.0,
+                );
+                if !adaptive {
+                    o.adaptive = None;
+                }
+                o.entry = Entry::Plunge;
+                o.finish.stock_contours = Some(STOCK);
+                o.finish.stock_offset = offset;
+                let p = super::super::pocket::pocket(&o, &tool).unwrap();
+                let clear = r + offset.unwrap_or(0.0);
+                // Each depth's first way down (an adaptive lift later
+                // comes down on ground cut at that depth).
+                let mut at = [0.0, 0.0, 100.0];
+                let mut floors: Vec<u64> = Vec::new();
+                let mut downs = 0;
+                for m in &p.moves {
+                    let to = m.to();
+                    if !matches!(m, Move::Rapid { .. })
+                        && to[2] < at[2] - 1e-9
+                        && !floors.contains(&to[2].to_bits())
+                    {
+                        floors.push(to[2].to_bits());
+                        downs += 1;
+                        let out = (STOCK[0][0] - to[0])
+                            .max(to[0] - STOCK[1][0])
+                            .max(STOCK[0][1] - to[1])
+                            .max(to[1] - STOCK[1][1]);
+                        assert!(
+                            out >= clear - 1e-6,
+                            "{adaptive} {offset:?}: down {out} outside at {to:?}"
+                        );
+                    }
+                    at = to;
+                }
+                assert!(downs >= 1);
+            }
+        }
+        let mut o = pocket_op(
+            Region::new(
+                Contour::rectangle([-100.0, -100.0], [160.0, 140.0]),
+                vec![boss],
+            ),
+            45.0,
+        );
+        o.finish.stock_contours = Some(STOCK);
+        o.finish.stock_offset = Some(-1.0);
+        assert!(super::super::pocket::pocket(&o, &tool).is_err());
+    }
+
+    /// Minimum Cutting Radius: the tool's center never turns
+    /// tighter than the radius in an inside corner. In a square-cornered
+    /// pocket (with and without an island) it keeps a corner's arc away
+    /// from each corner (√2·(r + R) − R from it, against √2·r without),
+    /// clears everything else within the engagement without touching the
+    /// walls, turns sharply less often at the floor, and leaves the
+    /// corners' material for another operation. 0 is the path older
+    /// designs cut (and is not written); too large a radius and a
+    /// negative one are refused in words.
+    /// No-Engagement Feedrate: the ways from cut to cut where the
+    /// tool stays down go at it only where they cut nothing (replayed: the
+    /// material is the same before and after each such move); the path is
+    /// otherwise the same move for move; left out, nothing changes and it
+    /// is not written; 0 or less is refused.
+    #[test]
+    fn the_no_engagement_feedrate_is_only_on_ways_that_cut_nothing() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let r = tool.radius();
+        let island = Contour::circle([20.0, 12.0], 4.0);
+        let region = Region::new(Contour::rectangle([0.0, 0.0], [40.0, 25.0]), vec![island]);
+        for transition in [TransitionType::StraightLine, TransitionType::Smooth] {
+            let mut slow = pocket_op(region.clone(), 45.0);
+            slow.adaptive.as_mut().unwrap().transition_type = transition;
+            let mut fast = slow.clone();
+            fast.adaptive.as_mut().unwrap().no_engagement_feed = Some(4000.0);
+            let a = adaptive_pocket(&slow, &tool, slow.adaptive.as_ref().unwrap()).unwrap();
+            let b = adaptive_pocket(&fast, &tool, fast.adaptive.as_ref().unwrap()).unwrap();
+            assert_eq!(a.moves.len(), b.moves.len());
+            let feed = |m: &Move| match *m {
+                Move::Line { feed, .. } | Move::Arc { feed, .. } => feed,
+                Move::Rapid { .. } => 0.0,
+            };
+            let mut quick = 0;
+            for (ma, mb) in a.moves.iter().zip(&b.moves) {
+                assert_eq!(ma.to(), mb.to());
+                if feed(mb) == 4000.0 {
+                    quick += 1;
+                    assert_eq!(feed(ma), 1500.0, "only cutting-feed moves change");
+                } else {
+                    assert_eq!(feed(ma), feed(mb));
+                }
+            }
+            assert!(quick > 10, "{transition:?}: {quick} moves at the fast feed");
+            let mut sim = Sim::new(&region, r, -4.0, false).unwrap();
+            let mut at: Option<[f64; 3]> = None;
+            for m in &b.moves {
+                if let Some(from) = at {
+                    let before = sim.mat.iter().filter(|&&c| c).count();
+                    sim.feed(from, m);
+                    if feed(m) == 4000.0 {
+                        let after = sim.mat.iter().filter(|&&c| c).count();
+                        assert_eq!(
+                            before,
+                            after,
+                            "{transition:?}: a fast move cut at {:?}",
+                            m.to()
+                        );
+                    }
+                }
+                at = Some(m.to());
+            }
+        }
+        let bad = Adaptive {
+            no_engagement_feed: Some(0.0),
+            ..Default::default()
+        };
+        assert!(bad.validate().is_err());
+        let json = |a: Adaptive| serde_json::to_value(a).unwrap();
+        assert_eq!(
+            json(Adaptive::default()),
+            serde_json::json!({"max_engagement": 45.0})
+        );
+        let set = Adaptive {
+            no_engagement_feed: Some(4000.0),
+            ..Default::default()
+        };
+        assert_eq!(json(set)["no_engagement_feed"], 4000.0);
+    }
+
+    /// Lift Height: on the ways that cut nothing the tool goes up
+    /// off the floor, over and down again at the plunge feed onto ground
+    /// that is cut (replayed: nothing removed going down); the cuts are
+    /// the same; with or without the No-Engagement Feedrate (without it
+    /// the lifted ways go at the cutting feed); left out it is not
+    /// written; less than 0 is refused.
+    #[test]
+    fn a_lift_height_lifts_the_ways_that_cut_nothing() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let r = tool.radius();
+        let island = Contour::circle([20.0, 12.0], 4.0);
+        let region = Region::new(Contour::rectangle([0.0, 0.0], [40.0, 25.0]), vec![island]);
+        for fast in [Some(4000.0), None] {
+            let mut o = pocket_op(region.clone(), 45.0);
+            o.adaptive.as_mut().unwrap().transition_type = TransitionType::Smooth;
+            let plain = adaptive_pocket(&o, &tool, o.adaptive.as_ref().unwrap()).unwrap();
+            let a = o.adaptive.as_mut().unwrap();
+            a.no_engagement_feed = fast;
+            a.lift_height = 0.2;
+            let p = adaptive_pocket(&o, &tool, o.adaptive.as_ref().unwrap()).unwrap();
+            let lifted = p
+                .moves
+                .iter()
+                .filter(|m| (m.to()[2] + 3.8).abs() < 1e-9)
+                .count();
+            assert!(lifted > 10, "{fast:?}: {lifted} lifted moves");
+            let feed = |m: &Move| match *m {
+                Move::Line { feed, .. } | Move::Arc { feed, .. } => feed,
+                Move::Rapid { .. } => 0.0,
+            };
+            for m in p.moves.iter().filter(|m| (m.to()[2] + 3.8).abs() < 1e-9) {
+                assert_eq!(feed(m), fast.unwrap_or(1500.0));
+            }
+            // The cuts at the floor are the same as without the lift.
+            let floor = |t: &Toolpath| {
+                t.moves
+                    .iter()
+                    .filter(|m| (m.to()[2] + 4.0).abs() < 1e-9 && feed(m) == 1500.0)
+                    .map(|m| m.to())
+                    .collect::<Vec<_>>()
+            };
+            let (fp, fq) = (floor(&plain), floor(&p));
+            assert!(fq.iter().all(|q| fp.contains(q)));
+            // Replayed: going down from the lift removes nothing.
+            let mut sim = Sim::new(&region, r, -4.0, false).unwrap();
+            let mut at: Option<[f64; 3]> = None;
+            let mut downs = 0;
+            for m in &p.moves {
+                if let Some(from) = at {
+                    let before = sim.removed;
+                    sim.feed(from, m);
+                    if (from[2] + 3.8).abs() < 1e-9 && (m.to()[2] + 4.0).abs() < 1e-9 {
+                        downs += 1;
+                        assert_eq!(feed(m), 300.0, "down at the plunge feed");
+                        assert_eq!(sim.removed, before, "down onto material at {:?}", m.to());
+                    }
+                }
+                at = Some(m.to());
+            }
+            assert!(downs > 3);
+            assert!(engagement(&p, &region, r, -4.0).unwrap() <= 45.0);
+            assert_no_gouge(&region, r, &p, 0.0);
+        }
+        let bad = Adaptive {
+            lift_height: -0.1,
+            ..Default::default()
+        };
+        assert!(bad.validate().is_err());
+        let json = |a: Adaptive| serde_json::to_value(a).unwrap();
+        assert_eq!(
+            json(Adaptive::default()),
+            serde_json::json!({"max_engagement": 45.0})
+        );
+        let set = Adaptive {
+            lift_height: 0.2,
+            ..Default::default()
+        };
+        assert_eq!(json(set)["lift_height"], 0.2);
+    }
+
+    /// A slot a little wider than the tool off a pocket is cleared at a
+    /// large engagement as at a small one, within it, without touching
+    /// the walls (the fronts kept two grid steps off the walls, a margin
+    /// that grew with the engagement: at 90 degrees a 6 mm tool refused
+    /// slots of 6.5 and 7 mm it cleared at 45, and 6.2 at both).
+    #[test]
+    fn a_slot_a_little_wider_than_the_tool_is_cleared_at_any_engagement() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        for w in [6.2, 6.5, 7.0] {
+            let (y0, y1) = (15.0 - w / 2.0, 15.0 + w / 2.0);
+            let outer = Contour::polygon(&[
+                [0.0, 0.0],
+                [30.0, 0.0],
+                [30.0, y0],
+                [50.0, y0],
+                [50.0, y1],
+                [30.0, y1],
+                [30.0, 30.0],
+                [0.0, 30.0],
+            ]);
+            let region = Region::new(outer, vec![]);
+            for limit in [45.0, 90.0] {
+                let o = pocket_op(region.clone(), limit);
+                let p = adaptive_pocket(&o, &tool, o.adaptive.as_ref().unwrap())
+                    .unwrap_or_else(|e| panic!("slot {w} at {limit}: {}", e.message));
+                let e = engagement(&p, &region, 3.0, -4.0).unwrap();
+                assert!(e <= limit, "slot {w} at {limit}: engagement {e}");
+                assert_no_gouge(&region, 3.0, &p, 0.0);
+                assert_cleared(&region, &tool, &p, -4.0);
+            }
+        }
+    }
+
+    /// The user's two-boss test (8 mm tool, Optimal Load 3 mm = 75
+    /// degrees, 0.2 mm to leave, Stock Contours): with 3 mm more stock at
+    /// the sides, or a 3 mm Stock Offset, a way down between fronts came
+    /// onto a sliver they left by a boss (2 grid cells at the tool's edge)
+    /// and the operation was refused. The tool now comes down beside it on
+    /// ground cut and goes in at the feed: replayed, nothing is under the
+    /// tool where it comes down to the floor, and the rest holds.
+    #[test]
+    fn a_way_down_onto_a_sliver_comes_down_beside_it() {
+        let tool = Tool::flat_end_mill(1, 8.0);
+        let r = tool.radius();
+        let bosses = [
+            Contour::circle([118.0, 63.0], 20.62),
+            Contour::circle([33.0, 63.0], 20.0),
+        ];
+        for (stock, offset) in [
+            ([[0.0, 0.0], [156.0, 106.0]], 0.0),
+            ([[3.0, 3.0], [153.0, 103.0]], 3.0),
+        ] {
+            let [flo, fhi] = super::super::pocket_outside::far_box(stock, r);
+            let mut o = pocket_op(
+                Region::new(Contour::rectangle(flo, fhi), bosses.to_vec()),
+                75.52,
+            );
+            o.entry = Entry::Plunge;
+            o.depths = Depths {
+                top: 0.0,
+                bottom: -10.0,
+                step_down: 10.0,
+            };
+            o.stock_to_leave = 0.2;
+            o.finish.stock_contours = Some(stock);
+            o.finish.stock_offset = Some(offset);
+            o.adaptive.as_mut().unwrap().transition_type = TransitionType::Smooth;
+            let p = super::super::pocket::pocket(&o, &tool)
+                .unwrap_or_else(|e| panic!("{stock:?} offset {offset}: {}", e.message));
+            let material = Region::new(Contour::rectangle(stock[0], stock[1]), bosses.to_vec());
+            let mut sim = Sim::new(&material, r, -10.0, false).unwrap();
+            let mut at: Option<[f64; 3]> = None;
+            for m in &p.moves {
+                if let Some(from) = at {
+                    let to = m.to();
+                    if to[2] < from[2] - 1e-9 && (to[2] + 10.0).abs() < 1e-9 {
+                        assert!(
+                            !sim.material_under([to[0], to[1]]),
+                            "{stock:?} offset {offset}: down onto material at {to:?}"
+                        );
+                    }
+                    sim.feed(from, m);
+                }
+                at = Some(m.to());
+            }
+            assert!(engagement(&p, &material, r, -10.0).unwrap() <= 75.52);
+            for b in &bosses {
+                assert!(p.moves.iter().all(|m| {
+                    let q = m.to();
+                    q[2] >= 0.0 || b.distance_to([q[0], q[1]]) >= r + 0.2 - 1e-6
+                }));
+            }
+        }
+    }
+
+    #[test]
+    fn a_minimum_cutting_radius_rounds_the_inside_corners() {
+        let tool = Tool::flat_end_mill(1, 6.0);
+        let (r, mcr) = (3.0, 2.0);
+        let island = Contour::circle([20.0, 12.0], 4.0);
+        let corners = [[0.0, 0.0], [40.0, 0.0], [40.0, 25.0], [0.0, 25.0]];
+        let nearest_corner = |p: &Toolpath| {
+            crate::ops::pocket::tests::floor_points(p, -4.0)
+                .into_iter()
+                .flat_map(|q| corners.map(|c| dist2(q, c)))
+                .fold(f64::INFINITY, f64::min)
+        };
+        for region in [
+            Region::new(Contour::rectangle([0.0, 0.0], [40.0, 25.0]), vec![]),
+            Region::new(Contour::rectangle([0.0, 0.0], [40.0, 25.0]), vec![island]),
+        ] {
+            let sharp = pocket_op(region.clone(), 45.0);
+            let mut round = sharp.clone();
+            round.adaptive.as_mut().unwrap().min_cutting_radius = mcr;
+            let a = adaptive_pocket(&sharp, &tool, sharp.adaptive.as_ref().unwrap()).unwrap();
+            let b = adaptive_pocket(&round, &tool, round.adaptive.as_ref().unwrap()).unwrap();
+            let e = engagement(&b, &region, r, -4.0).unwrap();
+            assert!(e <= 45.0, "engagement {e}");
+            assert_no_gouge(&region, r, &b, 0.0);
+            let (na, nb) = (nearest_corner(&a), nearest_corner(&b));
+            assert!(na < 2f64.sqrt() * r + 0.3, "without: {na} from a corner");
+            let keep = 2f64.sqrt() * (r + mcr) - mcr;
+            assert!(nb > keep - 0.05, "with: {nb} from a corner, {keep} wanted");
+            // Everything the rounded room lets the tool reach is cleared.
+            let options = ShapeOffsetOptions::default();
+            let reach = rounded_offset(&region_shape(&region), r, mcr, &options);
+            let inside = Area::of_shape(&reach);
+            let pts = crate::ops::pocket::tests::floor_points(&b, -4.0);
+            let mut checked = 0;
+            for i in 0..=80 {
+                for j in 0..=50 {
+                    let q = [i as f64 * 0.5, j as f64 * 0.5];
+                    if inside.contains(q) {
+                        checked += 1;
+                        assert!(
+                            pts.iter().any(|p| dist2(*p, q) <= r + 1e-6),
+                            "material left at {q:?}"
+                        );
+                    }
+                }
+            }
+            assert!(checked > 100);
+            let (sa, sb) = (sharp_turns(&a, -4.0), sharp_turns(&b, -4.0));
+            assert!(sb < sa, "{sb} sharp turns rounded, {sa} sharp");
+        }
+        // Refused: no corner of the radius fits; a negative radius.
+        let mut big = pocket_op(
+            Region::new(Contour::rectangle([0.0, 0.0], [40.0, 25.0]), vec![]),
+            45.0,
+        );
+        big.adaptive.as_mut().unwrap().min_cutting_radius = 10.0;
+        let err = adaptive_pocket(&big, &tool, big.adaptive.as_ref().unwrap()).unwrap_err();
+        assert!(
+            err.message.contains("minimum cutting radius"),
+            "{}",
+            err.message
+        );
+        let negative = Adaptive {
+            min_cutting_radius: -1.0,
+            ..Default::default()
+        };
+        assert!(negative.validate().is_err());
+        // Written only when set.
+        let json = |a: Adaptive| serde_json::to_value(a).unwrap();
+        assert_eq!(
+            json(Adaptive::default()),
+            serde_json::json!({"max_engagement": 45.0})
+        );
+        let set = Adaptive {
+            min_cutting_radius: mcr,
+            ..Default::default()
+        };
+        assert_eq!(json(set)["min_cutting_radius"], 2.0);
+        let read: Adaptive =
+            serde_json::from_value(serde_json::json!({"min_cutting_radius": 2.0})).unwrap();
+        assert_eq!(read, set);
     }
 }

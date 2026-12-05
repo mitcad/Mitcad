@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use mitcad_update::{Channel, UpdateError};
+use mitcad_update::{Channel, ReleaseSelection, UpdateError};
 
 #[cxx::bridge(namespace = "mitcad::updates")]
 mod ffi {
@@ -65,7 +65,106 @@ mod ffi {
             version: &str,
             path: &str,
         ) -> Result<()>;
+
+        /// The choice among releases whose downloads come out at different
+        /// times (mitcad#3460): fed the manifests the highest version
+        /// first, it offers the first install candidate (newer on the
+        /// channel, not expired, with a download for the platform), else
+        /// the newest release read as it is.
+        type UpdateSelection;
+        /// A choice for version `current` of `platform` on the channel,
+        /// `keys` and `skipped` as update_check takes them.
+        fn update_selection_new(
+            keys: &str,
+            current: &str,
+            platform: &str,
+            prerelease: bool,
+            skipped: &str,
+        ) -> Result<Box<UpdateSelection>>;
+        /// Reads and verifies the next manifest and returns what it offers
+        /// on its own (update_check's JSON, for the log); an error for a
+        /// manifest that is refused, which is no candidate.
+        fn read_manifest(self: &mut UpdateSelection, manifest: &[u8]) -> Result<String>;
+        /// An install candidate was read: the choice is made.
+        fn done(self: &UpdateSelection) -> bool;
+        /// A manifest read had a version newer than `current`.
+        fn found_newer(self: &UpdateSelection) -> bool;
+        /// The version of the first manifest read, or "".
+        fn newest_version(self: &UpdateSelection) -> String;
+        /// The offer (update_check's JSON), or "" when no manifest was read.
+        fn offer(self: &UpdateSelection) -> String;
+        /// The offer's manifest as received (the download is verified with
+        /// it), or empty.
+        fn offered_manifest(self: &UpdateSelection) -> Vec<u8>;
+        /// The manifest addresses to read from GitHub's list of releases,
+        /// the highest version first: releases newer than `current` that
+        /// are eligible for the channel and, when `below` is not "", lower
+        /// than it (at most 10). With `below` "" and none newer, the
+        /// channel's highest release alone.
+        fn update_release_candidates(
+            releases: &[u8],
+            current: &str,
+            prerelease: bool,
+            below: &str,
+        ) -> Result<Vec<String>>;
     }
+}
+
+fn channel(prerelease: bool) -> Channel {
+    if prerelease {
+        Channel::Prerelease
+    } else {
+        Channel::Stable
+    }
+}
+
+/// The bridge's handle of a [`ReleaseSelection`].
+pub struct UpdateSelection(ReleaseSelection);
+
+fn update_selection_new(
+    keys: &str,
+    current: &str,
+    platform: &str,
+    prerelease: bool,
+    skipped: &str,
+) -> Result<Box<UpdateSelection>, UpdateError> {
+    ReleaseSelection::new(keys, current, platform, channel(prerelease), skipped)
+        .map(|selection| Box::new(UpdateSelection(selection)))
+}
+
+impl UpdateSelection {
+    fn read_manifest(&mut self, manifest: &[u8]) -> Result<String, UpdateError> {
+        self.0.read(manifest)
+    }
+
+    fn done(&self) -> bool {
+        self.0.done()
+    }
+
+    fn found_newer(&self) -> bool {
+        self.0.found_newer()
+    }
+
+    fn newest_version(&self) -> String {
+        self.0.newest_version().to_string()
+    }
+
+    fn offer(&self) -> String {
+        self.0.offer().unwrap_or("").to_string()
+    }
+
+    fn offered_manifest(&self) -> Vec<u8> {
+        self.0.offered_manifest().to_vec()
+    }
+}
+
+fn update_release_candidates(
+    releases: &[u8],
+    current: &str,
+    prerelease: bool,
+    below: &str,
+) -> Result<Vec<String>, UpdateError> {
+    mitcad_update::release_candidates(releases, current, channel(prerelease), below)
 }
 
 fn update_browser_check(
@@ -97,12 +196,14 @@ fn update_check(
     prerelease: bool,
     skipped: &str,
 ) -> Result<String, UpdateError> {
-    let channel = if prerelease {
-        Channel::Prerelease
-    } else {
-        Channel::Stable
-    };
-    mitcad_update::check(manifest, keys, current, platform, channel, skipped)
+    mitcad_update::check(
+        manifest,
+        keys,
+        current,
+        platform,
+        channel(prerelease),
+        skipped,
+    )
 }
 
 fn update_verify_download(

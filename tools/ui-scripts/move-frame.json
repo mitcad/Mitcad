@@ -1,0 +1,19 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Coordinate System to Coordinate System (mitcad#3223), for tools/ui-scripts/move-frame.mitcad-ui: a 40 x 30 x 20 block (F1.b0, its top corner (40, 30, 20)) with TopFrame there (F3, the component's axes), and a 10 x 10 x 5 block beside it (F2.b0, its top corner (90, 10, 5)), moved by MoveSmall from a frame at its top corner (Z its top's normal) onto TopFrame: by (-50, 20, 15)."},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[0,0],
+    "length":40,"width":30,"height":20,"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"box","plane":{"type":"origin","plane":"xy"},"corner":[80,0],
+    "length":10,"width":10,"height":5,"operation":"new_body"}},
+  {"expect":{"body":"F2.b0","bbox":{"min":[80,0,0],"max":[90,10,5]},"tolerance":0.01}},
+  {"cmd":"add_feature","name":"TopFrame","def":{"type":"coordinate_system",
+    "origin":{"body":"F1.b0","vertex":"V{F1:side1|F1:side2|F1:top}"}}},
+  {"expect":{"feature":"TopFrame","status":"ok"}},
+  {"cmd":"add_feature","name":"MoveSmall","def":{"type":"move","bodies":["F2.b0"],
+    "transform":{"type":"frame_to_frame",
+      "from":{"origin":{"body":"F2.b0","vertex":"V{F2:side1|F2:side2|F2:top}"},
+              "z_axis":{"body":"F2.b0","face":"F2:top"}},
+      "to":{"coordinate_system":"F3"}}}},
+  {"expect":{"feature":"MoveSmall","status":"ok"}},
+  {"expect":{"body":"F2.b0","bbox":{"min":[30,20,15],"max":[40,30,20]},"tolerance":0.01}}
+]

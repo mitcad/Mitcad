@@ -479,7 +479,20 @@ pub struct SectionMark {
     /// the plane's origin); across the view's box when None.
     pub span: Option<[f64; 2]>,
     pub letter: String,
+    /// Its two letters moved by hand (mitcad#3466): each one's offset on
+    /// the sheet (mm) from its place behind its own arrow, the line's
+    /// start's first; zero where it stands as always.
+    pub letter_offsets: [P2; 2],
+    /// How far each letter stands behind its arrow, sheet mm (mitcad#3466:
+    /// the drawing's; [`LETTER_GAP`] by default).
+    pub letter_gap: f64,
 }
+
+/// How far a section's letter stands behind its arrow by default, sheet
+/// mm (mitcad#3466).
+pub const LETTER_GAP: f64 = mitcad_model::drawing::def::LETTER_GAP;
+/// A section letter's height on its parent's cutting line, sheet mm.
+pub const SECTION_LETTER: f64 = 5.0;
 
 /// A detail's circle drawn on its parent.
 #[derive(Debug, Clone, PartialEq)]
@@ -1479,6 +1492,8 @@ pub fn compose(options: &DrawingOptions, units: Units, input: &SheetInput) -> Co
                 plane,
                 span: None,
                 letter: "A".to_owned(),
+                letter_offsets: [[0.0; 2]; 2],
+                letter_gap: LETTER_GAP,
             })
         })
         .into_iter()
@@ -1968,6 +1983,58 @@ fn break_lines(group: &mut Group, view: &PlacedView) {
 /// edge on, thick at its ends, with arrows in the direction of sight and
 /// the section's letter; None when the view does not see it edge on.
 fn section_line(views: &[PlacedView], mark: &SectionMark) -> Option<Group> {
+    let (a, b, along, sight) = section_ends(views, mark)?;
+    let mut g = Group::new("section-line");
+    g.line(Pen::Chain, a, b);
+    g.line(Pen::Thick, a, add2(a, mul2(along, 5.0)));
+    g.line(Pen::Thick, b, sub2(b, mul2(along, 5.0)));
+    // Each letter behind its own arrow, moved by hand on its own
+    // (mitcad#3466).
+    let letters = section_letters_at(a, b, sight, mark);
+    for (end, at) in [a, b].into_iter().zip(letters) {
+        let start = sub2(end, mul2(sight, 8.0));
+        g.line(Pen::Thin, start, sub2(end, mul2(sight, 0.5)));
+        arrow(&mut g, sub2(end, mul2(sight, 0.5)), sight);
+        g.text(at, SECTION_LETTER, 0.0, Anchor::Middle, mark.letter.clone());
+    }
+    Some(g)
+}
+
+/// Where a section's two letters stand on the sheet (mitcad#3466): each
+/// text's anchor (the middle of its baseline), behind its own arrow and
+/// moved by its offset, the line's start's first; None when no view sees
+/// its plane edge on.
+pub fn section_letters(views: &[PlacedView], mark: &SectionMark) -> Option<[P2; 2]> {
+    let (a, b, _, sight) = section_ends(views, mark)?;
+    Some(section_letters_at(a, b, sight, mark))
+}
+
+/// The box of a section's letter on the sheet whose anchor is `at`
+/// (mitcad#3466): its lower left and upper right corners.
+pub fn section_letter_box(letter: &str, at: P2) -> [P2; 2] {
+    let half = text_width(letter, SECTION_LETTER) / 2.0;
+    [
+        [at[0] - half, at[1]],
+        [at[0] + half, at[1] + SECTION_LETTER],
+    ]
+}
+
+fn section_letters_at(a: P2, b: P2, sight: P2, mark: &SectionMark) -> [P2; 2] {
+    let place = |end: P2, offset: P2| {
+        let start = sub2(end, mul2(sight, 8.0));
+        let label = sub2(start, mul2(sight, mark.letter_gap));
+        add2([label[0], label[1] - DIMENSION_TEXT / 2.0], offset)
+    };
+    [
+        place(a, mark.letter_offsets[0]),
+        place(b, mark.letter_offsets[1]),
+    ]
+}
+
+/// A section line's two ends on the sheet, its direction along it and its
+/// direction of sight; None when the view it is on does not see its plane
+/// edge on.
+fn section_ends(views: &[PlacedView], mark: &SectionMark) -> Option<(P2, P2, P2, P2)> {
     let view = views.get(mark.on)?;
     let section = &mark.plane;
     if dot(view.spec.toward_eye, section.normal).abs() >= 1e-9 || view.bounds.is_empty() {
@@ -2005,30 +2072,13 @@ fn section_line(views: &[PlacedView], mark: &SectionMark) -> Option<Group> {
     let b = place.at(add2(through, mul2(along, t1)));
     let a = sub2(a, mul2(along, 6.0));
     let b = add2(b, mul2(along, 6.0));
-    let mut g = Group::new("section-line");
-    g.line(Pen::Chain, a, b);
-    g.line(Pen::Thick, a, add2(a, mul2(along, 5.0)));
-    g.line(Pen::Thick, b, sub2(b, mul2(along, 5.0)));
     // The direction of sight: against the normal.
     let sight3 = section.normal.map(|v| -v);
     let sight = unit2([
         dot(sight3, view.spec.x_axis),
         dot(sight3, view.spec.y_axis()),
     ]);
-    for end in [a, b] {
-        let start = sub2(end, mul2(sight, 8.0));
-        g.line(Pen::Thin, start, sub2(end, mul2(sight, 0.5)));
-        arrow(&mut g, sub2(end, mul2(sight, 0.5)), sight);
-        let label = sub2(start, mul2(sight, 1.5));
-        g.text(
-            [label[0], label[1] - DIMENSION_TEXT / 2.0],
-            5.0,
-            0.0,
-            Anchor::Middle,
-            mark.letter.clone(),
-        );
-    }
-    Some(g)
+    Some((a, b, along, sight))
 }
 
 /// A detail's circle on its parent, thin, with its letter beside it.

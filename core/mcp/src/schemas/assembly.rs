@@ -51,6 +51,8 @@ pub(super) const COMMANDS: &[&str] = &[
     "set_occurrence_parameters",
     // A component's chosen color of the component palette (mitcad#3134).
     "set_component_color",
+    // Update Assembly Projections (mitcad#3496).
+    "update_assembly_projections",
 ];
 
 /// MCP's form of `insert_component` (`command_class_with` in
@@ -373,6 +375,19 @@ fn components(name: &str) -> Option<Value> {
             "required": ["component"],
             "examples": [{"cmd": "set_component_color", "component": "C2", "color": 3},
                          {"cmd": "set_component_color", "component": "C2", "color": null}]
+        }),
+        // Update Assembly Projections (mitcad#3496).
+        "update_assembly_projections" => json!({
+            "description": "Moves the entities of the design's assembly projections linked to an assembly to the curves its document gave (the assembly_projection_sources query of that assembly, its requests from this design's assembly_projections query), one undo step; with repair, another file takes the place of a moved or missing assembly, refused unless every source is there under the same names. Result: updated, messages, label, kept.",
+            "properties": {
+                "assembly": {"type": "string", "description": "The assembly's path as the projections record it"},
+                "file": {"type": "string", "description": "The file the assembly's document was read from; with repair, the file that takes its place"},
+                "repair": {"type": "boolean", "default": false, "description": "file takes the place of a moved or missing assembly"},
+                "sources": {"type": "array", "items": {"type": "object"}, "description": "The sources array of assembly_projection_sources"},
+                "base": {"type": "string", "description": "The design's folder; left out: the design file's"}
+            },
+            "required": ["assembly", "file", "sources"],
+            "examples": [{"cmd": "update_assembly_projections", "assembly": "holder.mitcad", "file": "/designs/holder.mitcad", "sources": []}]
         }),
         _ => return None,
     };

@@ -33,11 +33,15 @@ set-setting tutorials/sources '[]'
 
 # 1. The start's link: the question first, the sign-in only for the download.
 focus-dialog '^MitCad Cloud Link$' 60
+# The course is not trusted yet (mitcad#2679): the question carries the
+# warning, and Open trusts the course.
+wait-log '^Cloud link: the course is not trusted yet: the warning is shown$' 60
 wait-log '^Cloud link question: Open the lesson .Your first sketch. from MitCad Cloud[?]$' 60
 screenshot-dialog ${MITCAD_CLOUD_SHOTS}/t1-question.png
 key Return
 focus-main
 wait-log '^Cloud link: answer: open$'
+wait-log '^Cloud link: the course is trusted now$'
 expect-ever '^Cloud link from argument: cloud/tutorial publication [0-9a-f-]{36}; parser: ok; policy: ask$'
 wait-log '^Cloud link: the course.s download needs an account: signing in$' 60
 focus-dialog '^Sign In to MitCad Cloud$'
@@ -50,8 +54,9 @@ wait-log '^Cloud link: handoff reported received$'
 wait-log '^Cloud link: handoff reported opened$' 30
 wait-log '^Tutorial: the lesson starts in a design of its own$' 30
 # A course from MitCad Cloud is another source than MitCad's own
-# (mitcad#2679): the wrapper's test run allows it without the sandbox.
-wait-log '^Tutorial: first-sketch from another source, browser sandbox ' 30
+# (mitcad#2679): confirmed in the question, it is a trusted source and opens
+# also without the browser's sandbox.
+wait-log '^Tutorial: first-sketch from a trusted source, browser sandbox [^:]*: allowed' 30
 wait-log '^Tutorial: starts in the empty design (of this window|under the Start page)$' 30
 wait-log '^Tutorial: from MitCad Cloud$' 30
 wait-log '^Tutorial: opened Your first sketch ' 60
@@ -99,7 +104,9 @@ mark
 set-setting links/openCloud false
 open-link ${MITCAD_LINK_LESSON}
 wait-log '^Cloud link from test: cloud/tutorial .*; parser: ok; policy: refused [(]links are off[)]$'
-focus-dialog '^MitCad Cloud Link$'
+# A message box: by its title, or by its text on macOS, which drops a
+# message box's title (QMessageBox::setWindowTitle).
+focus-dialog '^MitCad Cloud Link$|^MitCad does not open MitCad Cloud links now[.]'
 wait-log '^Cloud link message: .*Preferences › Links › Open MitCad Cloud links'
 key Return
 focus-main
@@ -111,7 +118,7 @@ command cloud.sign_out
 wait-log '^Cloud: signed out$'
 open-link ${MITCAD_LINK_LESSON}
 wait-log '^Cloud link from test: cloud/tutorial .*; parser: ok; policy: refused [(]MitCad Cloud is off[)]$'
-focus-dialog '^MitCad Cloud Link$'
+focus-dialog '^MitCad Cloud Link$|^This link opens a lesson from MitCad Cloud, which is off[.]'
 wait-log '^Cloud link message: This link opens a lesson from MitCad Cloud, which is off.*Preferences › MitCad Cloud'
 key Return
 focus-main

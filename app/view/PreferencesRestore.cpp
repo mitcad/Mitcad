@@ -36,11 +36,13 @@
 #include "../framework/AppTheme.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/CompactView.hpp"
+#include "CubePlace.hpp"
 #include "../framework/DebugLog.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/InterfaceSize.hpp"
 #include "../framework/Language.hpp"
 #include "../framework/MenuBarReveal.hpp"
+#include "../framework/MenuSort.hpp"
 #include "../framework/BoostButton.hpp"
 #include "../framework/DiscordButton.hpp"
 #include "../framework/QuickAccess.hpp"
@@ -59,6 +61,7 @@
 #include "Comments.hpp"
 #include "ComponentColorsPreference.hpp"
 #include "OriginPreference.hpp"
+#include "OriginPlaneNames.hpp"
 #include "SelectionLook.hpp"
 #include "ConstrainedCurveLook.hpp"
 #include "SmallCirclesPreference.hpp"
@@ -66,6 +69,7 @@
 #include "PointerPreference.hpp"
 #include "HiddenEdgeStylePreference.hpp"
 #include "ClickSelection.hpp"
+#include "ShadedBrightnessPreference.hpp"
 #include "VersionWatermark.hpp"
 
 namespace mitcad {
@@ -140,6 +144,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     setBrowserSketchButtonClick(SketchButtonClick::Double);
     saveExtrudeStart(NewFeatureOperation::Automatic);
     saveDefaultDistance(0.0, QStringLiteral("mm")); // Off (mitcad#3245)
+    saveSortMenus(false); // the layout's order (mitcad#3260)
 #ifdef MITCAD_MACOS_NATIVE_UI
     setNativeUiPreference(false);
 #endif
@@ -172,6 +177,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     m_settings.sketchesThroughBodies = fresh.sketchesThroughBodies; // mitcad#1931
     m_settings.selectionThroughBodies = fresh.selectionThroughBodies; // mitcad#1956
     saveCompactView(false); // mitcad#3093: every window's Floating layout follows
+    saveCubePlace(CubePlace{}); // mitcad#3347: the upper right corner, every view follows
   }
   if (resets("navigation") || resets("display")) {
     m_settings.save();
@@ -242,12 +248,16 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     drawings::saveCornerDots(drawings::CornerDots());
     saveSmallCircles(SmallCircles::Adaptive);
     saveOriginDisplay(OriginDisplay());
+    // The origin planes' built-in labels (mitcad#3284).
+    saveOriginPlaneNames(OriginPlaneNames());
     // 75 %, every window's transparent bodies drawn with it (mitcad#3250).
     saveTransparency(kDefaultTransparency);
     // The system's pointer in every window's view (mitcad#3368).
     saveHighContrastPointer(false);
     // Normal Dashes in every window's hidden-edge styles (mitcad#3313).
     saveHiddenEdgeStyle(HiddenEdgeStyle::NormalDashes);
+    // 75 % in the dark theme, every window's view lit with it (mitcad#3285).
+    saveDarkShadedBrightness(kDefaultDarkShadedBrightness);
   }
 
   if (resets("cache")) {

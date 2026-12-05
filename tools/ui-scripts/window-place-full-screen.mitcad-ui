@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MIT
+# The design window's kept full screen (mitcad#3392), the start after
+# window-place-full-screen-save.mitcad-ui: the window opens in full screen,
+# covering its screen exactly; made normal, it is 900 x 600 at 70, 50
+# again. Then maximized and full screen over it (F11 keeps the maximized
+# state under it), kept so when MitCad ends after the script.
+# Run by tools/ui-windows-window-place-test.ps1.
+expect-ever '^Window place restored: .*, full screen$' 10
+wait-idle
+expect-window-state fullscreen
+expect-window-covers-screen
+window-state normal
+expect-window-state normal
+sleep 300
+wait-idle
+expect-window-place 70 50 900 600
+window-state maximized
+expect-window-state maximized
+wait-idle
+mark
+key F11
+wait-log '^Full screen entered \(F11\)$'
+expect-window-state fullscreen
+sleep 300
+wait-idle

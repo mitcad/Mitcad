@@ -240,6 +240,13 @@ void takeMeshedDuring(DuringRecompute& out, const std::vector<RecomputeMeshing::
       ++out.stale;
       continue;
     }
+    // A face its copy meshed left without that triangulation, which would
+    // not meet a face the body shares with one meshed before (io::
+    // restore_triangulations, mitcad#3490): the open meshes the body, the
+    // face on its neighbours' edge points.
+    if (body.complete && !io::has_triangulation(shapes[i]->occt())) {
+      continue;
+    }
     shapes[i]->set_display_meshed();
     ++out.taken;
     if (!body.complete) {
@@ -556,6 +563,7 @@ DisplayRemeshing remeshForDisplay(const DisplayShapes& shapes, ModelJob& job) {
         remeshing.report.overdue == 0) {
       for (const TopoDS_Shape& copy : copies) {
         remeshing.meshes.push_back(io::capture_triangulations(copy));
+        remeshing.whole.push_back(io::has_triangulation(copy) ? 1 : 0);
         remeshing.triangles += io::mesh_stats(copy).triangles;
       }
       remeshing.complete = true;
@@ -566,6 +574,7 @@ DisplayRemeshing remeshForDisplay(const DisplayShapes& shapes, ModelJob& job) {
   if (!remeshing.complete) {
     remeshing.bodies.clear();
     remeshing.meshes.clear();
+    remeshing.whole.clear();
     remeshing.triangles = 0;
   }
   remeshing.milliseconds = clock.elapsed();
@@ -584,12 +593,18 @@ std::size_t giveRemeshed(const DisplayRemeshing& remeshing) {
     const TopoDS_Shape& occt = remeshing.bodies[i]->occt();
     try {
       io::restore_triangulations(occt, *remeshing.meshes[i]);
-      ++given;
-      continue;
+      // Every face its copy had: taken. A face left without its copy's,
+      // which would not meet a face the body shares with one before it
+      // (mitcad#3490), is meshed below on that face's edge points.
+      if (i >= remeshing.whole.size() || remeshing.whole[i] == 0 || io::has_triangulation(occt)) {
+        ++given;
+        continue;
+      }
     } catch (const Standard_Failure&) {
     } catch (const std::exception&) {
     }
-    // Not its copy's after all: meshed here, so that the view draws it.
+    // Not its copy's after all (or not all of it): meshed here, so that the
+    // view draws it.
     try {
       io::MeshOptions options = viewMeshOptions();
       options.section = remeshing.bodies[i]->display_section();

@@ -272,8 +272,18 @@ pub fn export_script<K: Kernel>(
         exported.len()
     )}));
     let length = params.context().default_length_unit;
-    if length.symbol() != "mm" {
+    // With the decimal places of sketch lengths the units have of their own
+    // (mitcad#3401).
+    let decimals = doc.saved_sketch_length_decimals();
+    if !decimals.is_empty() {
+        script.push(json!({"cmd": "set_units", "length": length.symbol(),
+                           "sketch_length_decimals": decimals}));
+    } else if length.symbol() != "mm" {
         script.push(json!({"cmd": "set_units", "length": length.symbol()}));
+    }
+    // How the design shows lengths (mitcad#3252), when not as decimals.
+    if !doc.length_display().is_decimal() {
+        script.push(json!({"cmd": "set_length_display", "display": doc.length_display().name()}));
     }
     if assembly.root_name != ROOT_NAME {
         script.push(json!({"cmd": "rename_component", "component": "C0",

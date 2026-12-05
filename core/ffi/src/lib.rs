@@ -140,6 +140,11 @@ use tutorial_bridge::tutorial_query;
 // The view's display normals of mesh bodies (mitcad#2795; a bridge of its
 // own, mitcad_bridge/mesh_shading.h).
 mod mesh_shading;
+// The conversation saved with a design (mitcad#3289).
+mod conversation;
+// Export Drawing Pack: a project's deliverables in one run (mitcad#3493).
+mod pack;
+use pack::pack_file_names;
 
 #[cxx::bridge(namespace = "mitcad")]
 mod ffi {
@@ -280,6 +285,10 @@ mod ffi {
         /// only for it (cloud_publish_suggest) are neither listed nor
         /// accepted, as unknown tools.
         fn set_mcp_cloud_tools(self: &mut LiveMcpSession, available: bool);
+        /// Scene-aware navigation (mitcad#3224): the live camera resource,
+        /// given at most once per drawn frame (the notification to send, or
+        /// empty).
+        fn set_mcp_camera(self: &mut LiveMcpSession, state: &str) -> Result<String>;
 
         fn new_document() -> Box<Document>;
         /// A new, empty design: Root and an empty component Component1,
@@ -1055,6 +1064,64 @@ mod ffi {
         /// "" or `{}`: none). At start and when the preference changes.
         fn set_board_model_folders(json: &str) -> Result<()>;
     }
+
+    // The conversation saved with a design (mitcad#3289, conversation.rs;
+    // app/agent/MainWindowChat.cpp): Save Conversation to Model sets a
+    // single-file design's own, which its saves keep, or writes a design in
+    // a project into a single-file copy outside the project with it.
+
+    extern "Rust" {
+        /// The conversation the design's single file saves with it, as
+        /// JSON; empty: none.
+        fn design_conversation(self: &Document) -> String;
+        /// Sets it (the chat logic's `history_snapshot`); "": none. A
+        /// snapshot of the wrong form is an error.
+        fn set_design_conversation(self: &Document, json: &str) -> Result<()>;
+        /// Writes a single-file copy of the design with the conversation
+        /// `json` to `path` (outside projects; relative links rebased from
+        /// `previous`, the design's own file); the document stays as it
+        /// is. Returns the text written.
+        fn save_design_copy_with_conversation(
+            self: &Document,
+            previous: &str,
+            path: &str,
+            json: &str,
+        ) -> Result<String>;
+    }
+
+    // Point data files of unsaved full imports (mitcad#3434; app/
+    // MainWindowPointClouds.cpp): the files of the point data folder that
+    // no design needs any more, removed (commands.md "Survey point clouds:
+    // large files, boundaries and cleanup").
+
+    extern "Rust" {
+        /// Sweeps the point data folder (`point_cloud_store::sweep`):
+        /// `recovery_dir` is the autosave's recovery folder (empty: none),
+        /// whose designs keep the files they name. The answer: `{"removed":
+        /// [names], "bytes", "in_use", "recoverable", "recent"}`.
+        fn sweep_point_data(recovery_dir: &str) -> String;
+    }
+
+    // Export Drawing Pack (mitcad#3493, pack.rs; app/files/DrawingPack.cpp,
+    // tools/cli/pack.cpp): the deliverables of several designs of a project
+    // written into one folder in one run, on designs read without a window
+    // (commands.md "Export Drawing Pack").
+
+    extern "Rust" {
+        /// What the computed design offers a pack (`{"name"}`: its file's
+        /// name): its rows (the design, its components, its bodies) with
+        /// their export items and the stems of their files. JSON answer.
+        fn pack_items(self: &Document, request: &str) -> Result<String>;
+        /// Writes the design's pack items (`items` with their paths, and
+        /// the pack's options), each by its single export's command; one
+        /// that fails is that item's `error`. Nothing is added to the
+        /// design. JSON answer.
+        fn export_pack_items(self: &mut Document, request: &str) -> Result<String>;
+        /// The pack's file names (prefix, stamp, the items' stems) and the
+        /// names that are taken, with the choices made for them. JSON
+        /// answer.
+        fn pack_file_names(request: &str) -> Result<String>;
+    }
 }
 
 /// The document of the application and `mitcad-cli`.
@@ -1580,4 +1647,22 @@ impl ClippedBodies {
             _ => String::new(),
         }
     }
+}
+
+/// The point data folder swept (mitcad#3434, `sweep_point_data` of the
+/// bridge), its answer as JSON.
+fn sweep_point_data(recovery_dir: &str) -> String {
+    let recovery = (!recovery_dir.is_empty()).then(|| std::path::Path::new(recovery_dir));
+    let swept = mitcad_model::point_cloud_store::sweep(
+        recovery,
+        mitcad_model::point_cloud_store::SWEEP_GRACE,
+    );
+    serde_json::json!({
+        "removed": swept.removed,
+        "bytes": swept.bytes,
+        "in_use": swept.in_use,
+        "recoverable": swept.recoverable,
+        "recent": swept.recent,
+    })
+    .to_string()
 }

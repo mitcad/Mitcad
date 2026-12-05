@@ -56,11 +56,11 @@ mark
 native-action sketch.dimension
 sketch-click -60 -40
 sketch-click -60 -44
-expect-log '^Sketch value editor at -?[0-9]+,-?[0-9]+ with 20[.]00$'
+expect-log '^Sketch value editor at -?[0-9]+,-?[0-9]+ with 20[.]0000$'
 expect-native-tooltip sketchValueEditor '(?s)Up/Down steps the value; Shift .10, Option .0[.]1'
 mark
 key Up
-expect-log '^Value field sketch dimension: Up stepped 20[.]00 to 21$'
+expect-log '^Value field sketch dimension: Up stepped 20[.]0000 to 21$'
 expect-native-text sketchValueEditor '^21$'
 native-key-event Return
 expect-log '^Added dimension \S+ \S+ \S* = 21 mm$' 30

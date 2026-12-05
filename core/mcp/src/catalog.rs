@@ -16,6 +16,9 @@ const PATH_CHARS: u64 = 4096;
 // application's mcp/ScreenshotBudget.hpp has the same numbers.
 pub(crate) const SCREENSHOT_MIN_BYTES: u64 = 4096;
 pub(crate) const SCREENSHOT_INLINE_BYTES: u64 = 5 * 1024 * 1024;
+// ui_pick's points in one call (mitcad#3224); the application's
+// MainWindowMcpNavigation.cpp has the same number.
+const PICK_POINTS: u64 = 64;
 /// The longest tool description, in characters (mitcad#1506): the rules
 /// of one tool are in its description, which clients keep whole.
 #[cfg(test)]
@@ -561,6 +564,32 @@ pub(crate) fn live_tools() -> Vec<Value> {
 
 const LIVE_DOCUMENT: &str = "Optional live document handle from document_list; omitted uses the active document (chat agents remain bound to their own document, or to the last one they made with document_new)";
 
+/// ui_guide's description (mitcad#2012). The step's fields and the forms
+/// of its target and done are in `guide_step_schema` (mitcad#3406), so the
+/// description stays within `DESCRIPTION_CHARS` as new targets and ways of
+/// being done are added: a new form goes into the step's schema, not here.
+const UI_GUIDE: &str = "Show the user a guide step in the application, as a MitCad tutorial does: the step's target is outlined with the step's text beside it, the commands the step does not allow are refused and the window's other input is held back until the user does what it asks (the step's done), leaves it with Escape (no command open) or Leave Tutorial, or the step is ended. A step names its target as the UI names it, never by pixels: a command's button, an input of the open panel, a Browser row, the view with a pick filter, the toolbar's workspace selector, a workspace or a tab, the timeline, the plane to sketch on, a drawing tool's value box or an exact entity of the design; the step's fields in the input schema give each form. action start shows step (replacing a shown one), end ends it, state (the default) reads it. With hold: true the input stays held after the step is done (no command but Leave Tutorial and the camera's, no picks in the view) until the next start or end. The result and the resource mitcad://ui-guide (subscribe instead of polling) carry active, holding, tool (the interactive tool on by its command id, selection when none is), the step, sequence and last_event (step_done with what was done, step_left with the reason, refused with the command, mismatch with the input held back or another entity picked, target_missing and target_found when a step's entity leaves the design and comes back).";
+
+/// ui_guide's step (mitcad#3406): its fields with the forms of its target
+/// and done, as `GuideStep::parse` (app/tutorials/GuideStep.cpp) reads them
+/// and docs/tutorials.md "Guide steps" describes them. The application
+/// checks the forms and says what is wrong; the schema gives the types.
+fn guide_step_schema() -> Value {
+    json!({
+        "type": "object",
+        "description": "The step for action start (docs/tutorials.md, Guide steps): {id, text, target, done, allow, navigation, hold}; each field's description gives its forms",
+        "properties": {
+            "id": {"type": "string", "description": "The step's name, echoed in its events (default step)"},
+            "text": {"type": "string", "description": "Required: the callout's text shown beside the target, at most 400 characters"},
+            "target": {"type": "object", "description": "What the step outlines, one key: command: id (its button) | input: key (an input of the open panel, as ui_state lists it) | browser: name (a Browser row) | view: true or kinds (the view, picks of those kinds) | workspace_selector: true (the toolbar's workspace selector) | workspace: name | tab: name | timeline: true | plane: XY, XZ, YZ, face, a construction plane's name or a face reference (the view where the plane to sketch on is picked; only that plane takes a sketch) | field: key (a drawing tool's value box, e.g. width, while the tool shows it) | entity: {sketch: uid or name, curve | point: id | region: key} or {body: uid or name[, face | edge | vertex: name]}, with occurrence: \"O1/O4\" for a component's place (an exact entity, outlined where the view shows it)"},
+            "done": {"type": "object", "description": "What completes the step, one key: command: id (finished with OK, or an action run) | started: id (its panel opened) | input: key, value: text (typed into the open panel's input) | pick: true or kinds (a new pick; with an entity target a fresh pick of that entity), or an entity reference as target's (a fresh pick of it; another entity picked is a mismatch) | mode: idle, pick_plane, sketch or command | navigate: orbit, pan or zoom (the view navigated so by the active navigation scheme: a mouse drag, the wheel, a trackpad scroll or an arrow key) | opened: workspace_selector (its list opened) | chosen: workspace (shown with the list closed; at once when it is shown already) | activated: tab (shown) | plane: plane (a sketch made on it; a sketch on another is held back) | point: a snap place or a list of them (origin, x_axis, y_axis, point, center, midpoint, quadrant, intersection, curve, extension, body_vertex, body_midpoint, body_edge, body_center, body_section, grid, free) or [x, y] (the next point of a 2D sketch's drawing tool placed there; a click elsewhere is held back) | field: key, value: text (typed into the drawing tool's value box; a click or Enter with another value is held back) | tool_entered: command id or selection (that interactive tool on: a panel, a sketch's or a drawing's tool, Create Sketch waiting for its plane; selection: none on) | tool_left: command id, outcome: commit, cancel or ended, in: mode (that tool off, ended so and the window then in that mode; outcome and in optional, another one is a mismatch). Without done the step stays until it is ended"},
+            "allow": {"type": "array", "items": {"type": "string"}, "description": "More command ids the step allows"},
+            "navigation": {"type": "boolean", "default": true, "description": "View navigation stays free: the wheel, the buttons and keys the navigation scheme binds, the orientation cube and the camera commands; a navigate step needs it"},
+            "hold": {"type": "boolean", "default": false, "description": "true: once the step is done the input stays held (no command but Leave Tutorial and the camera's, no picks in the view) until the next start or end"}
+        }
+    })
+}
+
 /// The application's own state and actions on the open document
 /// (mitcad#265); the application executes them.
 fn ui_tools() -> Vec<Value> {
@@ -624,7 +653,7 @@ fn ui_tools() -> Vec<Value> {
         ),
         tool(
             "ui_state",
-            "The application's state: mode (idle, sketch, command, pick_plane), the active component, the sketch being edited with its Sketch Palette status and warnings (each with the entities it is about), the running command with its inputs and panel messages, the selection, the hint or error line, read-only state, unsaved changes, undo and redo labels, connected agents, the number of open comments (comments.open: notes the user pinned for an agent; read them first, from the resource mitcad://comments or model_query {\"query\": \"comments\", \"status\": \"open\"}), the application's version and build, and the dialog open in the application (dialog.title; null without one), which only the user can answer: edits wait until it is answered (blocked_reason says why). An agent that starts MitCad itself passes --no-recovery, so that the question about an earlier session's unsaved work does not wait at start-up.",
+            "The application's state: mode (idle, sketch, command, pick_plane), the active component, the sketch being edited with its Sketch Palette status and warnings (each with the entities it is about), the running command with its inputs and panel messages, the selection, the hint or error line, read-only state, unsaved changes, undo and redo labels, connected agents, the number of open comments (comments.open: notes the user pinned for an agent; read them first, from the resource mitcad://comments or model_query {\"query\": \"comments\", \"status\": \"open\"}), the application's version and build, and the dialog open in the application (dialog.title; null without one), which only the user can answer: edits wait until it is answered (blocked_reason says why). In a 2D sketch, sketch.plane gives its origin, normal, x_axis and y_axis in the design's coordinates (mm) and sketch.rotation_locked whether Lock Rotation holds; view_locked is \"rotation\" while it holds (reported only: ui_camera does not keep to it), else null. An agent that starts MitCad itself passes --no-recovery, so that the question about an earlier session's unsaved work does not wait at start-up.",
             json!({}),
             &[],
             true,
@@ -693,8 +722,9 @@ fn ui_tools() -> Vec<Value> {
         ),
         tool(
             "ui_camera",
-            "Read or set the 3D view's camera, for inspection screenshots; the view changes at once (no animation) and the result is the camera as it then is. Without arguments it only reads. Given values replace the current camera's: eye and target (points), up, height (mm of the model the view shows at the target, top to bottom), fov (the perspective's vertical field of view in degrees), projection. Then box frames that box, or frame frames the shown bodies (only the isolated ones when the design isolates some) or the selection, seen along the resulting view direction with a small margin, in the part of the view no panel covers; or comment selects that comment's target and frames it (a free point or an orphaned comment's place is centred at the current zoom; one on a parameter or the whole design has no place and is refused).",
+            "Read or set the 3D view's camera, for inspection screenshots; the view changes at once (no animation) and the result is the camera as it then is. Without arguments it only reads. Given values replace the current camera's: eye and target (points), up, height (mm of the model the view shows at the target, top to bottom), fov (the perspective's vertical field of view in degrees), projection. Then box frames that box, or frame frames the shown bodies (only the isolated ones when the design isolates some) or the selection, seen along the resulting view direction with a small margin, in the part of the view no panel covers; or comment selects that comment's target and frames it (a free point or an orphaned comment's place is centred at the current zoom; one on a parameter or the whole design has no place and is refused). Every reply carries viewport: aspect, view_size, cursor (the pointer in the view's normalized coordinates: middle [0, 0], lower left [-1, -1], upper right [1, 1]; null outside the view) and focused. A read leaves an animation running. motion streams poses (eye, target, up, height only): move queues the pose for the next drawn frame, which applies only the latest (a pose replaced before it is never drawn) and answers at once with pose, applied_pose, coalesced, revision and the camera as now drawn; end applies a final pose at once and settles the projection and the grid. The stream also ends when the connection closes or calls in another design.",
             json!({
+                "motion": {"type": "string", "enum": ["move", "end"], "description": "A stream of poses: move queues this pose for the next drawn frame (the latest wins); end applies the last pose and settles the view"},
                 "eye": point,
                 "target": point,
                 "up": point,
@@ -716,16 +746,56 @@ fn ui_tools() -> Vec<Value> {
             false,
             false,
         ),
+        // Scene-aware navigation (mitcad#3224): what lies under a point of
+        // the view and the box of what is shown, read-only.
+        tool(
+            "ui_pick",
+            &format!(
+                "What lies under points of the 3D view, read-only: the line of sight through each point cast exactly against the shown bodies as placed (only the isolated ones while some are isolated; not previews, ghosts, datums or sketches). Works in a sketch or a command too; the selection, the hover and the model stay as they are. Each point is \"cursor\" (the pointer; null when it is outside the view), \"center\" or [x, y] in the view's normalized coordinates (middle [0, 0], lower left [-1, -1], upper right [1, 1]); at most {PICK_POINTS}. picks has one entry per point: null for a miss, else point, normal (the face's, out of the material), uid (the body), occurrence (empty in the root), bbox (the body's box as placed: min, max, size, center) and distance (from the eye along the view direction), in the design's coordinates and mm; with first false the hits ordered near to far. selection: true takes only the selected bodies (or those whose faces, edges or vertices are selected): the others neither hit nor hide."
+            ),
+            json!({
+                "document": document,
+                "at": {"type": "array", "minItems": 1, "maxItems": PICK_POINTS, "items": {"type": ["string", "array"], "description": "\"cursor\", \"center\" or [x, y], each from -1 to 1"}, "description": "The points; default [\"cursor\"]"},
+                "first": {"type": "boolean", "default": true, "description": "Only the nearest hit of each point; false: every hit, near to far"},
+                "selection": {"type": "boolean", "default": false, "description": "Only the selected bodies hit; the others do not hide them"}
+            }),
+            &[],
+            true,
+            false,
+        ),
+        tool(
+            "ui_bounds",
+            "The box of what the 3D view shows, read-only, in the design's coordinates and mm: of shown (the default) the shown bodies as placed (only the isolated ones while some are isolated), of selection the selected entities. bounds holds min, max, size and center, or is null when there is nothing; count says how many bodies or entities it took. Works in a sketch or a command too; nothing changes.",
+            json!({
+                "document": document,
+                "of": {"type": "string", "enum": ["shown", "selection"], "default": "shown", "description": "shown: the shown bodies; selection: the selected entities"}
+            }),
+            &[],
+            true,
+            false,
+        ),
+        // Six axes for the 3D mouse's navigation (mitcad#3226).
+        tool(
+            "ui_navigate",
+            "Move the 3D view as a 3D mouse's cap would: axes are six numbers from -1 to 1 (a full deflection), translation x, y, z and rotation x, y, z in the view's frame (x right, y up, z toward the user), given to the 3D mouse's navigation with its settings in Preferences: speed, Navigation mode, Lock horizon, the axes switched off or reversed, the cross-talk filter or Dominant axis only, the dead zone, and Lock rotation (in a 2D sketch the rotation is locked until Lock Rotation frees it). In Object mode the model follows: x moves it right, y up, z zooms in, rotation x tilts its top toward the user. The view moves smoothly, a step per drawn frame, while calls come: send the axes again at least every 100 ms (e.g. at 30 to 60 calls a second) to keep it moving; all axes zero stops it at once, and no call for 100 ms stops it, as the cap let go. It moves while Preferences has the 3D mouse off. The result: navigating, moving (false when the settings hold every axis given), rotation_locked, timeout_ms, revision and the camera as now drawn. Nothing but the view changes; the camera resource names the motion's frames as this connection's.",
+            json!({
+                "document": document,
+                "axes": {"type": "array", "items": {"type": "number", "minimum": -1, "maximum": 1}, "minItems": 6, "maxItems": 6, "description": "Translation x, y, z and rotation x, y, z, each from -1 to 1; all zero stops the motion"}
+            }),
+            &["axes"],
+            false,
+            false,
+        ),
         // A guide step shown to the user (mitcad#2012), as a tutorial
         // page's bridge shows one; its completion is the resource
         // mitcad://ui-guide.
         tool(
             "ui_guide",
-            "Show the user a guide step in the application, as a MitCad tutorial does: the step's target (a command id at its button, an input of the open panel by its key, a Browser row by its name, the view with a pick filter, the toolbar's workspace selector, a workspace or a tab by its name, or the timeline) is outlined with the step's text beside it, the commands the step does not allow are refused and the window's other input is held back until the user does what it asks, leaves it with Escape (no command open) or Leave Tutorial, or the step is ended. action start shows step (replacing a shown one), end ends it, state (the default) reads it. The step: {id, text, target: {command | input | browser | view: true or kinds | workspace_selector: true | workspace: name | tab: name | timeline: true | plane: XY, XZ, YZ, face, a plane name or face reference | field: value box key}, done: {command: id (finished with OK, or an action run) | started: id (its panel opened) | input: key, value: text | pick: true or kinds | mode: idle, pick_plane, sketch or command | navigate: orbit, pan or zoom (the view navigated so by the active navigation scheme: a mouse drag, the wheel, a trackpad scroll or an arrow key) | opened: workspace_selector (its list opened) | chosen: workspace (shown with the list closed; at once when it is shown already) | activated: tab (shown) | plane: plane (sketched on) | point: snap place(s) (origin, x_axis, grid, ...) or [x, y] (a drawing tool's click) | field: key, value: text} (without done the step stays until it is ended), allow: [command ids], navigation: true, hold: false}; never pixels. With hold: true the input stays held after the step is done (no command but Leave Tutorial and the camera's, no picks in the view) until the next start or end. The result and the resource mitcad://ui-guide (subscribe instead of polling) carry active, holding, the step, sequence and last_event (step_done with what was done, step_left with the reason, refused with the command, mismatch with the input held back).",
+            UI_GUIDE,
             json!({
                 "document": document,
                 "action": {"type": "string", "enum": ["start", "end", "state"], "default": "state", "description": "start shows step; end ends the shown step or releases its hold; state reads it"},
-                "step": {"type": "object", "description": "The step for action start (docs/tutorials.md, Guide steps)"}
+                "step": guide_step_schema()
             }),
             &[],
             false,
@@ -910,6 +980,24 @@ pub(crate) fn check(name: &str, arguments: &Value) -> Result<(), String> {
         {
             Err("ui_camera's comment frames that comment: give no box or frame with it".to_owned())
         }
+        // A stream's pose is only where the camera is (mitcad#3224).
+        "ui_camera"
+            if has("motion")
+                && ["fov", "projection", "box", "frame", "comment", "aspect"]
+                    .iter()
+                    .any(|key| has(key)) =>
+        {
+            Err("ui_camera's motion takes only eye, target, up and height: give fov, projection, box, frame, comment or aspect in a call without motion".to_owned())
+        }
+        "ui_camera"
+            if arguments.get("motion").and_then(Value::as_str) == Some("move")
+                && !["eye", "target", "up", "height"].iter().any(|key| has(key)) =>
+        {
+            Err("ui_camera's move takes eye, target, up or height".to_owned())
+        }
+        "ui_pick" if arguments.get("at").and_then(Value::as_array).is_some_and(|at| !at.iter().all(pick_point)) => Err(
+            "ui_pick's at lists \"cursor\", \"center\" or [x, y] with x and y from -1 to 1".to_owned(),
+        ),
         // A listing runs nothing (mitcad#1269).
         "ui_command" if has("search") && (has("id") || has("edit") || has("inputs")) => Err(
             "ui_command's search lists the commands: give no id, edit or inputs with it".to_owned(),
@@ -943,6 +1031,23 @@ pub(crate) fn check(name: &str, arguments: &Value) -> Result<(), String> {
             Err("ui_dialog takes one of open, read: true and press".to_owned())
         }
         _ => Ok(()),
+    }
+}
+
+/// A point of ui_pick's `at` (mitcad#3224): the pointer, the middle, or a
+/// point of the view in its normalized coordinates.
+fn pick_point(point: &Value) -> bool {
+    match point {
+        Value::String(name) => name == "cursor" || name == "center",
+        Value::Array(pair) => {
+            pair.len() == 2
+                && pair.iter().all(|value| {
+                    value
+                        .as_f64()
+                        .is_some_and(|number| number.is_finite() && (-1.0..=1.0).contains(&number))
+                })
+        }
+        _ => false,
     }
 }
 

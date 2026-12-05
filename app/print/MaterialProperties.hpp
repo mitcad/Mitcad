@@ -18,6 +18,7 @@
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QTableWidget;
 class QTreeWidget;
 class QTreeWidgetItem;
 
@@ -48,6 +49,10 @@ struct MaterialUnits {
   QHash<QString, MaterialUnit> quantities;
   // {key, name, group, group_title, quantity}, Mechanical then Thermal.
   QJsonArray properties;
+  // The properties that are lists of points (mitcad#3353: the
+  // stress–strain curve): {key, name, group, group_title, strain_name,
+  // stress_name, stress_quantity, max_points}.
+  QJsonArray curves;
   // The print settings' {key, name}: the extruder and the bed temperature.
   QJsonArray printing;
 
@@ -75,9 +80,16 @@ QString materialValueText(double value);
 // dataset, 6061, T6"; empty without one.
 QString materialReferenceText(const QJsonObject& fields);
 
+// A material's stress–strain curve in one line (mitcad#3353): its points
+// as "strain stress" pairs, the stresses in `unit`, "0.00125 250; 0.01 290
+// MPa"; empty without points.
+QString materialCurveText(const QJsonArray& points, const MaterialUnit& unit);
+
 // A material's mechanical, thermal and printing values on the General tab
 // of the Materials window (mitcad#1213): Mechanical (Young's modulus,
-// Poisson's ratio, yield strength), Thermal (maximum service temperature,
+// Poisson's ratio, yield strength, tensile strength and, mitcad#3353, the
+// stress–strain curve as a table of points: Strain and True stress, Add
+// Point and Remove Point under it), Thermal (maximum service temperature,
 // coefficient of thermal expansion) and, for an FDM plastic, Printing (the
 // print settings' extruder and bed temperatures: the same values as the
 // Filament tab's, no second set), each a field with its unit in the
@@ -86,8 +98,10 @@ QString materialReferenceText(const QJsonObject& fields);
 // one line that they are typical, to be checked against the supplier's
 // data. A field is saved at Enter or when it is left: changeRequested
 // with `edit_material`'s `properties` or `filament` in the model's units,
-// an emptied field as null. A value that is not a number is refused under
-// the fields.
+// an emptied field as null. The curve is saved whole when a point's cell is
+// left with every point given (an empty row is left out, a half-filled one
+// waits for its other value), an empty table as null. A value that is not
+// a number is refused under the fields.
 class MaterialPropertiesBox : public QWidget {
   Q_OBJECT
 
@@ -108,7 +122,9 @@ public:
   // What the fields show, in one line: "Young's modulus 29007500 psi |
   // Poisson's ratio not given | ..." (the log, UI tests).
   QString shownText() const;
-  // The fields' places, "<prefix> property <key> at x,y".
+  // The fields' places, "<prefix> property <key> at x,y"; the curve's
+  // table as a property, its buttons "<prefix> curve add at x,y" and
+  // "<prefix> curve remove at x,y".
   QStringList places(const QString& prefix, const std::function<QString(QWidget*, const QPoint&)>& at) const;
 
 signals:
@@ -128,13 +144,36 @@ private:
     bool given = false;
   };
 
+  // The stress–strain curve's table, its label and buttons (mitcad#3353).
+  struct Curve {
+    QString key;
+    QString name;
+    QString quantity; // the stress's
+    QLabel* label = nullptr;
+    QWidget* box = nullptr;
+    QTableWidget* table = nullptr;
+    QPushButton* add = nullptr;
+    QPushButton* remove = nullptr;
+    // The points the table stands for, in the model's units: those shown
+    // or last sent. The table is filled again only when the material's
+    // differ, so a point being typed is kept.
+    QJsonArray shown;
+    bool stale = true; // filled again at the next setMaterial
+    int group = -1;    // its heading in m_groups
+  };
+
   void rebuild();
   void finish(int index);
+  void addCurve(const QJsonObject& entry);
+  void fillCurve(const QJsonArray& points);
+  // A cell of the curve was left: the whole curve saved when complete.
+  void curveEdited();
   // The rows shown: Printing for an FDM plastic, those Search finds.
   void applyVisibility();
 
   MaterialUnits m_units;
   QVector<Field> m_fields;
+  Curve m_curve;
   // The groups' headings and their fields' indices (Mechanical, Thermal,
   // Printing), a heading shown with any of its fields.
   QVector<std::pair<QLabel*, QVector<int>>> m_groups;

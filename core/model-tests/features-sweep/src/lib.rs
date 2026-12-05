@@ -33,5 +33,10 @@ mod rib_normal_tests;
 mod thin_spline_tests;
 // FreeCAD 0.21's construction of growing helices (mitcad#2818).
 mod freecad_0_21_helix_tests;
+// A coil's flat start and end turns (mitcad#3361).
+mod coil_flat_ends_tests;
 // A hollow loft through two sketch profiles of one hole each (mitcad#3207).
 mod loft_hollow_tests;
+// Revolve, Sweep and Loft of a profile of two sketches' curves, as of one
+// sketch's profile (mitcad#3447).
+mod profile_curves_3447_tests;

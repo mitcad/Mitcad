@@ -175,7 +175,13 @@ impl DocState {
                     }
                     Some(Subject::Design) | None => {}
                 }
-                for pick in view.annotations.iter_mut().flat_map(|a| a.picks.iter_mut()) {
+                // A drawn line's or arc's references too (mitcad#3323).
+                let picks = view
+                    .annotations
+                    .iter_mut()
+                    .flat_map(|a| a.picks.iter_mut())
+                    .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
+                for pick in picks {
                     pick.body = body(pick.body);
                     // A bend line's bend (mitcad#2280), of the copied
                     // feature.

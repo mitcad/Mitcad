@@ -8,7 +8,9 @@
 // round waits for it; stop() waits for the round that runs
 // and delivers nothing; cancel() does not wait; the log lines of each
 // round pair up ("Computing section <label> started", then "done in" or
-// "cancelled after").
+// "cancelled after"). The next round starts before the ended one's result
+// is handled, which still comes first, and start() says what it stopped or
+// replaced (mitcad#3408).
 #include "UnitTests.hpp"
 #include "framework/SectionWorker.hpp"
 
@@ -226,6 +228,63 @@ int sectionWorkerTests() {
     newest.release = true;
     CHECK(waitUntil([&] { return newest.delivered; }));
     CHECK(!replaced.started && !replaced.delivered && !measure.delivered);
+    CHECK(waitUntil([&] { return worker.idle(); }));
+
+    // When a round ends, the next one starts before its result is handled
+    // on the UI thread (mitcad#3408): the measurement waiting behind a view
+    // round runs while the view's result is drawn, and its own result
+    // still comes after the view's.
+    Blocking drawn;
+    Blocking behind;
+    bool startedWhileDrawn = false;
+    bool drawnFirst = false;
+    worker.start(SectionWorker::Kind::View, QStringLiteral("view"), drawn.work(ui), [&](const QString&) {
+      drawn.delivered = true;
+      QElapsedTimer clock;
+      clock.start();
+      while (!behind.started && clock.elapsed() < 2000) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+      startedWhileDrawn = behind.started;
+    });
+    CHECK(waitUntil([&] { return drawn.started.load(); }));
+    const SectionWorker::Stopped queuedBehind = worker.start(
+        SectionWorker::Kind::Measure, QStringLiteral("measure"), behind.work(ui), [&](const QString&) {
+          behind.delivered = true;
+          drawnFirst = drawn.delivered;
+        });
+    CHECK(!queuedBehind.view && !queuedBehind.measure && !queuedBehind.preview);
+    drawn.release = true;
+    CHECK(waitUntil([&] { return drawn.delivered; }));
+    CHECK(startedWhileDrawn);
+    behind.release = true;
+    CHECK(waitUntil([&] { return behind.delivered; }));
+    CHECK(drawnFirst);
+    CHECK(waitUntil([&] { return worker.idle(); }));
+
+    // start() says what it stopped or replaced (mitcad#3408): a view round
+    // stops the measurement that runs; a newer one stops that view round
+    // and replaces the measurement waiting behind it.
+    Blocking measuring;
+    Blocking stopper;
+    Blocking queuedMeasure;
+    Blocking newerView;
+    worker.start(SectionWorker::Kind::Measure, QStringLiteral("measure"), measuring.work(ui), measuring.done());
+    CHECK(waitUntil([&] { return measuring.started.load(); }));
+    const SectionWorker::Stopped byView =
+        worker.start(SectionWorker::Kind::View, QStringLiteral("view"), stopper.work(ui), stopper.done());
+    CHECK(byView.measure && !byView.view && !byView.preview);
+    CHECK(waitUntil([&] { return measuring.left.load() && stopper.started.load(); }));
+    worker.start(SectionWorker::Kind::Measure, QStringLiteral("measure"), queuedMeasure.work(ui),
+                 queuedMeasure.done());
+    const SectionWorker::Stopped byNewer =
+        worker.start(SectionWorker::Kind::View, QStringLiteral("view"), newerView.work(ui), newerView.done());
+    CHECK(byNewer.view && byNewer.measure && !byNewer.preview);
+    CHECK(waitUntil([&] { return newerView.started.load(); }));
+    newerView.release = true;
+    CHECK(waitUntil([&] { return newerView.delivered; }));
+    CHECK(!measuring.delivered && !stopper.delivered && !queuedMeasure.started && !queuedMeasure.delivered);
+    CHECK(waitUntil([&] { return worker.idle(); }));
 
     // A newer measurement supersedes the one running.
     Blocking older;

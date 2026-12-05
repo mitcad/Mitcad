@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Tests of the MitCad model through its JSON api (mitcad#777): the curve
 //! tools: Intersection Curve, Helix Curve, a surface Helix, Isoparametric
-//! Curve and Blend Curve.
+//! Curve, Blend Curve and 3D Equation Curve.
 //!
 //! Split from `features-profile` so that cargo compiles the two in
 //! parallel (mitcad#2867, core/model-tests/README.md).
@@ -22,3 +22,6 @@ mod isoparametric_curve_tests;
 mod blend_curve_tests;
 // Blend Curve from the ends of model edges (mitcad#3118).
 mod blend_curve_edges_3118_tests;
+// 3D Equation Curve: a feature curve of formulas x(t), y(t), z(t)
+// (mitcad#3222).
+mod equation_curve_3222_tests;

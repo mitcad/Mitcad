@@ -794,3 +794,85 @@ fn a_panel_meeting_another_along_a_curve_develops_with_it() {
     let raw = reconfigure(&mut apart, T, panel(3), &open(&[bend_id(4)], true)).unwrap_err();
     assert!(raw.starts_with("panel F3 slot 1 is not connected"), "{raw}");
 }
+
+/// A Fillet or Chamfer on corners through the thickness that still became
+/// an overlay (mitcad#3456): the refusal says that the flat outline could
+/// not take those corners and names the explicit tool, not edges of the
+/// sheet's faces; a pick of a surface edge keeps the refusal above.
+#[test]
+fn corners_through_the_thickness_kept_as_an_overlay_are_refused_as_corners() {
+    use crate::notice::{FeatureError, user_text_leaks};
+    use crate::sheet::{EdgeChange, FeatureWords, SheetOverlay, SheetOverlayKind};
+    let edge = |name: &str| name.parse::<crate::topo::EdgeName>().unwrap();
+    // Two walls of one panel (the corners at the back of a relief).
+    let corner = edge("E{F4:sheet_side0(F4:sheet_curve(30))|F4:sheet_side0(F4:sheet_curve(33))}");
+    let other = edge("E{F4:sheet_side0(F4:sheet_curve(33))|F4:sheet_side0(F4:sheet_curve(32))}");
+    // A wall and a surface, walls of two panels, a wall and a bend's side.
+    let surface = edge("E{F3:sheet_front(0)|F3:sheet_side0(F2:sheet_curve(c2[c1,c3]))}");
+    let panels = edge("E{F3:sheet_side0(F3:sheet_curve(1))|F3:sheet_side1(F3:sheet_curve(4))}");
+    let bend = edge("E{F3:sheet_side0(F3:sheet_curve(1))|F4:sheet_bend_side0(F4:sheet_curve(40))}");
+    assert!(crate::sheet::thickness_corners(&[
+        corner.clone(),
+        other.clone()
+    ]));
+    assert!(!crate::sheet::thickness_corners(&[]));
+    for not_corner in [&surface, &panels, &bend] {
+        assert!(!crate::sheet::thickness_corners(&[
+            corner.clone(),
+            (*not_corner).clone()
+        ]));
+    }
+    let mut state = l_sheet();
+    state.overlays.push(SheetOverlay {
+        feature: FeatureUid(7),
+        kind: SheetOverlayKind::Change {
+            placement: crate::transform::Transform::IDENTITY,
+            source: None,
+        },
+        removed: -1.0,
+    });
+    let refused = |edges: EdgeChange| {
+        let text = state
+            .overlay_refusal(
+                "sheet Unfold",
+                &FeatureWords {
+                    name: &timeline_name,
+                    edges: &move |_| edges,
+                },
+            )
+            .unwrap_err();
+        FeatureError::from_text(&text)
+    };
+    let rounds = refused(EdgeChange::RoundsCorners);
+    assert_eq!(
+        rounds.message,
+        "sheet Unfold needs the sheet's developed form, but Fillet3 rounds corners through the \
+         thickness that the sheet's flat outline could not take, so they cannot be flattened; \
+         Corner Round on the same corners says why"
+    );
+    assert_eq!(user_text_leaks(&rounds.message), None);
+    assert_eq!(
+        rounds.agent_text(),
+        format!("{} (the overlay of F7)", rounds.message)
+    );
+    let bevels = refused(EdgeChange::BevelsCorners);
+    assert!(
+        bevels
+            .message
+            .contains("but Fillet3 bevels corners through the thickness"),
+        "{}",
+        bevels.message
+    );
+    assert!(
+        bevels
+            .message
+            .ends_with("Corner Chamfer on the same corners says why")
+    );
+    assert_eq!(user_text_leaks(&bevels.message), None);
+    // A surface edge's round keeps the refusal of mitcad#1942.
+    assert!(
+        refused(EdgeChange::Rounds)
+            .message
+            .contains("but Fillet3 rounds edges of the sheet's faces")
+    );
+}

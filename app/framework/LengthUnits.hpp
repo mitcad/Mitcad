@@ -86,4 +86,81 @@ struct UnitLengthField {
 };
 UnitLengthField unitLengthField(double minimumMillimetres, double maximumMillimetres, const QString& unit);
 
+// The readouts of the analysis and inspect commands (legends, result
+// areas, labels in the view) in the design's length unit (mitcad#3449,
+// after Minimum Distance's in mitcad#3391). A design in mm, or an empty or
+// unknown unit: `millimetreText`, the words a readout always showed ("0.80
+// mm", "62.8 mm²"), so a mm design reads as before; another unit: the value
+// in it (lengthInUnit, areaInUnit, coordinateInUnit: "0.0315 in",
+// "0.09734 in²", "0.5"). Log lines keep their mm and do not use these.
+bool millimetreUnit(const QString& unit);
+QString readoutLength(double millimetres, const QString& unit, const QString& millimetreText);
+QString readoutArea(double squareMillimetres, const QString& unit, const QString& millimetreText);
+QString readoutCoordinate(double millimetres, const QString& unit, const QString& millimetreText);
+// A curvature given in 1/mm (`power` 1) or 1/mm² (`power` 2) in the
+// design's unit, the number without the unit: 0.1 1/mm is 2.54 1/in.
+double curvatureInUnit(double perMillimetre, int power, const QString& unit);
+
+// Fractional inches (mitcad#3252, the model's `length_display`, set in
+// Manage › Design › Units…): how a design shows lengths, apart from its
+// length unit, which typed bare numbers are read in.
+enum class LengthDisplay {
+  Decimal,          // decimals of the design's unit, the default
+  FractionalInches, // 122 1/2"
+  FeetInches,       // 10' 2 1/2"
+};
+
+// The display of the model's name ("decimal", "fractional_inches",
+// "feet_inches"); Decimal for any other text. Inline: Command.cpp, which
+// targets without LengthUnits.cpp compile (mitcad-cli's glTF export, the
+// bundled view tests), reads the display with it.
+inline LengthDisplay lengthDisplayFromName(const QString& name) {
+  if (name == QLatin1String("fractional_inches")) {
+    return LengthDisplay::FractionalInches;
+  }
+  if (name == QLatin1String("feet_inches")) {
+    return LengthDisplay::FeetInches;
+  }
+  return LengthDisplay::Decimal;
+}
+inline QString lengthDisplayName(LengthDisplay display) {
+  switch (display) {
+  case LengthDisplay::FractionalInches:
+    return QStringLiteral("fractional_inches");
+  case LengthDisplay::FeetInches:
+    return QStringLiteral("feet_inches");
+  case LengthDisplay::Decimal:
+    break;
+  }
+  return QStringLiteral("decimal");
+}
+
+// The resolution of the fractional display: 1/64 inch.
+constexpr int kInchFractions = 64;
+
+// `millimetres` as fractional inches, `122 1/2"`, or feet and fractional
+// inches, `10' 2 1/2"`: rounded to the nearest 1/64 inch, the fraction in
+// lowest terms (`3/4"`) and left out when there is none (`12"`), a space
+// between the whole inches and the fraction. Feet only from a whole foot
+// up (`2 1/2"`, `1' 0"`); a length that rounds up to a whole foot carries
+// into the feet (11.999 in is `1' 0"`). A negative length has its sign in
+// front (`-1 5/8"`, `-10' 2 1/2"`); zero, and a length that rounds to it,
+// is `0"`. Each text typed into a value field reads back as the length
+// shown. Empty for Decimal, or a length too large to count in 64ths.
+QString fractionalLengthText(double millimetres, LengthDisplay display);
+
+// A design's lengths as they are shown: its unit and its display.
+struct LengthFormat {
+  QString unit;
+  LengthDisplay display = LengthDisplay::Decimal;
+};
+
+// A length as Measure shows it with the design's display: the fractional
+// text, else lengthInUnit's decimals of the unit. Areas, volumes and
+// coordinates stay decimals of the unit.
+QString lengthInUnit(double millimetres, const LengthFormat& format);
+QString areaInUnit(double squareMillimetres, const LengthFormat& format);
+QString volumeInUnit(double cubicMillimetres, const LengthFormat& format);
+QString coordinateInUnit(double millimetres, const LengthFormat& format);
+
 } // namespace mitcad

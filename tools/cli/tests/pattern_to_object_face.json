@@ -1,0 +1,38 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Rectangular Pattern To Object from a body's face to another face of the same body (mitcad#3439, after mitcad#3316) with the real kernel. The plate: Box1 (F1), x 0 to plate_length (100), y 0 to 40, z 0 to 10; its side1 at x = plate_length is its far side face. The boss: Box2 (F2), 10 x 10 at (10, 15), 20 high from z = 0, joined into the plate, so it stands 10 mm on the plate's top; its side1 at x = 20 faces the far side."},
+  {"cmd": "add_parameter", "name": "plate_length", "value": 100},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 0], "length": "plate_length", "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [10, 15], "length": 10, "width": 10, "height": 20, "operation": "join", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F2", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 41000, "has_face": "F2:side1"}},
+  {"expect": {"body": "F1.b0", "has_face": "F1:side1"}},
+
+  {"comment": "RectangularPattern1 (F3): the boss (feature F2) along X, 5 elements, from the boss's side face at x = 20 to the plate's far side face at x = 100: 80 mm in four steps of 20, the copies at x 30 to 40, 50 to 60, 70 to 80 and 90 to 100, the last one flush with the far side. The body: the plate (40000 mm3, centre (50, 20, 5)) and five bosses above it (1000 mm3 each, centres at x 15, 35, 55, 75 and 95, y 20, z 15): 45000 mm3, its centre x (40000 * 50 + 1000 * 275) / 45000 = 50.5555..., z (40000 * 5 + 5000 * 15) / 45000 = 6.1111..., its box ending at x = 100."},
+  {"cmd": "add_feature", "def": {"type": "rectangular_pattern",
+    "objects": {"type": "features", "features": ["F2"]},
+    "direction1": {"axis": {"type": "origin", "axis": "x"}, "quantity": 5,
+                   "from": {"body": "F1.b0", "face": "F2:side1"},
+                   "to": {"body": "F1.b0", "face": "F1:side1"}},
+    "distance_type": "to_object"}},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1}},
+  {"expect": {"query": {"query": "feature", "uid": "F3"}, "result": {
+    "type": "rectangular_pattern", "def": {"distance_type": "to_object"}}}},
+  {"expect": {"body": "F1.b0", "volume": 45000}},
+  {"expect": {"body": "F1.b0", "center": [50.55555555555556, 20, 6.111111111111111], "tolerance": 1e-6}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [0, 0, 0], "max": [100, 40, 20]}, "tolerance": 1e-6}},
+
+  {"comment": "The plate made 150 mm long: on recompute the copies spread evenly up to the far side again, 130 mm in four steps of 32.5, the definition unchanged: the bosses' centres at x 15, 47.5, 80, 112.5 and 145 (sum 400), the last one flush with the far side at x = 150. The body: 60000 + 5000 = 65000 mm3, its centre x (60000 * 75 + 1000 * 400) / 65000 = 75.3846..., z (60000 * 5 + 5000 * 15) / 65000 = 5.7692..."},
+  {"cmd": "set_parameter", "name": "plate_length", "value": 150},
+  {"expect": {"feature": "F3", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 65000}},
+  {"expect": {"body": "F1.b0", "center": [75.38461538461539, 20, 5.769230769230769], "tolerance": 1e-6}},
+  {"expect": {"body": "F1.b0", "bbox": {"min": [0, 0, 0], "max": [150, 40, 20]}, "tolerance": 1e-6}},
+
+  {"comment": "Back to 100 mm: the copies return to steps of 20."},
+  {"cmd": "set_parameter", "name": "plate_length", "value": 100},
+  {"expect": {"feature": "F3", "status": "ok"}},
+  {"expect": {"body": "F1.b0", "volume": 45000}},
+  {"expect": {"body": "F1.b0", "center": [50.55555555555556, 20, 6.111111111111111], "tolerance": 1e-6}}
+]

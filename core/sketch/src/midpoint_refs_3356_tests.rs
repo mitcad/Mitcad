@@ -196,7 +196,7 @@ fn a_line_s_midpoint_lies_on_a_curve_and_at_another_midpoint() {
     edit.add_constraint(ConstraintKind::Symmetric {
         a: Ref::Point(p),
         b: Ref::Mid(free),
-        axis: sym,
+        axis: Ref::Curve(sym),
         radii: true,
     });
     edit.def.check_definition().unwrap();

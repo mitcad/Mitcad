@@ -29,6 +29,8 @@ mod perforate;
 pub(crate) use perforate::perforate;
 mod convert;
 pub(crate) use convert::convert;
+// Panelize's panels as sheet parts (mitcad#3337).
+pub(crate) use convert::{PanelPlate, panel_plate};
 // The plane of a flange's profile sketch on the flange's wall (mitcad#1776).
 mod profile_plane;
 pub(crate) use profile_plane::{flange_wall_plane, wall_flange_key};
@@ -69,6 +71,8 @@ pub(crate) use contour_flange::contour_flange;
 // Corner Seam and Rip on an existing sheet (mitcad#3123).
 mod seam;
 pub(crate) use seam::{corner_seam, rip};
+// Extend of a double bend between faces of different spans (mitcad#3266).
+mod double_extend;
 
 use super::*;
 use crate::features::sheet::SheetRulesDef;

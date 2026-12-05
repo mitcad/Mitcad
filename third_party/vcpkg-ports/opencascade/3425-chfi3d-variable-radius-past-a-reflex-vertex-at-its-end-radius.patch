@@ -1,0 +1,158 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets of a variable radius: where the law run on past its spine's end
+at a corner falls towards no radius, the blend there keeps the radius at
+that end, and its walk there may leave a face narrower than the radius by
+a few radii (mitcad#3425, follow-up of mitcad#3305).
+
+The case: a block of 4 by 3 by 2, a square notch of 0.36 by 0.36 and 1
+deep centred on the top's edge at +y (its side walls 0.18 long), and the
+top's outer loop rounded with a radius from 0.21 at each edge's ends to
+0.42 at its middle (the stress corpus' square notches rounded with a
+variable radius, refused as "the fillet is wider than the face"). It
+failed at a reflex vertex of the notch (PerformTwoCornerbyInter: the two
+roundings' contacts on the top did not meet); 0.21 to 0.3 built.
+
+Two deviations, each at the run of a notch edge's rounding past the
+reflex vertex at its end, which has to reach the other rounding's contact
+about a radius past the vertex:
+
+- ChFiDS_FilSpine::Reset completed the radii at the spine's prolonged
+  ends (the corner's extension, 0.63 past an edge of 0.18) with the end
+  radii, and ComputeLaw then interpolated one smooth law through R at
+  the edge's ends, 2 R at its middle and R at the extension's ends: past
+  the edge's end the law swung through zero (-0.08 at 0.21 past it).
+  ComputeLaw now samples the law over the extensions, and where it falls
+  below half the smallest radius given, it makes the law of the radii
+  given on the spine alone: its constant pieces (mklaw, as for a law
+  given only inside the spine) carry the end radius over the extension
+  (not for a law given down to a hundredth of its largest radius or
+  less).
+  Elsewhere the law stays OCCT's (a box's edges rounded from 1 to 3 dip
+  to 0.94 past their ends and keep the volume other applications built
+  with OCCT store).
+- BlendFunc_EvolRad::GetBounds let the walk's solution leave each face's
+  parameter range by that range again only: past the reflex vertex the
+  contact on the side wall (0.18 wide) stopped 0.18 past it, short of
+  the meeting point 0.21 past it, and the corner's edge took the gap as
+  its tolerance (0.02 to 0.03, then an invalid solid). The range is now
+  enlarged by at least three times the radius at the section as well.
+  The constant radius' function is not touched (its blends of planes
+  along lines are analytic, not walked).
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3425.
+diff --git a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_EvolRad.cxx b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_EvolRad.cxx
+index a5b4d0df..067952d0 100644
+--- a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_EvolRad.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_EvolRad.cxx
+@@ -14,6 +14,9 @@
+ // Alternatively, this file may be used under the terms of Open CASCADE
+ // commercial license or contractual agreement.
+ 
++#include <algorithm>
++#include <cmath>
++
+ #include <Adaptor3d_Curve.hxx>
+ #include <Blend_Point.hxx>
+ #include <BlendFunc.hxx>
+@@ -124,6 +127,7 @@ BlendFunc_EvolRad::BlendFunc_EvolRad(const occ::handle<Adaptor3d_Surface>& S1,
+ {
+   fevol = Law;
+   tevol = Law;
++  param = 0.;
+ 
+   // Initialisaton of cash control variables.
+   tval = -9.876e100;
+@@ -883,11 +887,19 @@ void BlendFunc_EvolRad::GetBounds(math_Vector& InfBound, math_Vector& SupBound)
+   SupBound(3) = surf2->LastUParameter();
+   SupBound(4) = surf2->LastVParameter();
+ 
++  // Each range enlarged by itself, and by at least three times the radius
++  // at the section: a contact run on past its face's edge (the blend past
++  // a reflex vertex, up to where the other blend's contact meets it, about
++  // a radius past the vertex) is not stopped by the width of a face
++  // narrower than the radius (mitcad#3425).
++  const double aRadius = std::abs(fevol->Value(param));
+   for (int i = 1; i <= 4; i++)
+   {
+     if (!Precision::IsInfinite(InfBound(i)) && !Precision::IsInfinite(SupBound(i)))
+     {
+-      double range = (SupBound(i) - InfBound(i));
++      const occ::handle<Adaptor3d_Surface>& aSurf = i <= 2 ? surf1 : surf2;
++      const double aBall = 3. * (i % 2 == 1 ? aSurf->UResolution(aRadius) : aSurf->VResolution(aRadius));
++      double       range = std::max(SupBound(i) - InfBound(i), aBall);
+       InfBound(i) -= range;
+       SupBound(i) += range;
+     }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.cxx b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.cxx
+index 29ce763f..59991a5f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFiDS/ChFiDS_FilSpine.cxx
+@@ -893,6 +893,63 @@ occ::handle<Law_Composite> ChFiDS_FilSpine::ComputeLaw(const occ::handle<ChFiDS_
+   {
+     list.Append(lastloi);
+   }
++  // Where a corner prolongs the guideline past the spine's own ends, Reset
++  // completed the radii at the prolonged ends, and the law is interpolated
++  // through them too. Where that law, run on past an end, falls below half
++  // the smallest radius given (towards no radius at all: a square notch's
++  // side wall of 0.18 rounded from 0.21 at its ends to 0.42 at its middle,
++  // its rounding run on 0.21 past a reflex vertex to meet the back edge's,
++  // the radius there -0.08, and the corner failed), the law is that of the
++  // radii given on the spine alone, the radius at each end carried on
++  // constant past it (mklaw's constant pieces). Elsewhere it stays as it
++  // is, as other applications' fillets made with OCCT have it
++  // (mitcad#3425).
++  if (!IsPeriodic() && !Els->IsPeriodic() && !parandrad.IsEmpty())
++  {
++    const double a     = FirstParameter(1);
++    const double b     = LastParameter(NbEdges());
++    const double eldeb = Els->FirstParameter();
++    const double elfin = Els->LastParameter();
++    double       rmin  = RealLast(), rmax = 0.;
++    for (int i = 1; i <= parandrad.Length(); i++)
++    {
++      rmin = std::min(rmin, parandrad(i).Y());
++      rmax = std::max(rmax, parandrad(i).Y());
++    }
++    double     past   = RealLast();
++    const auto sample = [&](const double u0, const double u1) {
++      if (u1 - u0 > tol3d)
++      {
++        for (int k = 0; k <= 32; k++)
++        {
++          past = std::min(past, loi->Value(u0 + (u1 - u0) * k / 32.));
++        }
++      }
++    };
++    sample(eldeb, std::min(a, elfin));
++    sample(std::max(b, eldeb), elfin);
++    // (Not for a law given down to no radius itself, or to a hundredth of
++    // its largest radius or less.)
++    if (rmin > 0.01 * rmax && past < 0.5 * rmin)
++    {
++      NCollection_Sequence<gp_XY> given;
++      for (int i = 1; i <= parandrad.Length(); i++)
++      {
++        if (parandrad(i).X() >= a - tol3d && parandrad(i).X() <= b + tol3d)
++        {
++          given.Append(parandrad(i));
++        }
++      }
++      if (!given.IsEmpty() && given.Length() < parandrad.Length())
++      {
++        const NCollection_Sequence<gp_XY> all = parandrad;
++        parandrad                             = given;
++        occ::handle<Law_Composite> alone      = ComputeLaw(Els);
++        parandrad                             = all;
++        return alone;
++      }
++    }
++  }
+   return loi;
+ }
+ 

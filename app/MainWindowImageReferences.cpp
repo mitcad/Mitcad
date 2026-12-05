@@ -27,6 +27,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QTemporaryDir>
 #include <QtLogging>
 
 #include <gp_Dir.hxx>
@@ -37,6 +38,7 @@
 #include "commands/CommandSupport.hpp"
 #include "framework/CommandRegistry.hpp"
 #include "framework/Dialogs.hpp"
+#include "framework/IdleCall.hpp"
 #include "framework/Json.hpp"
 #include "framework/ModelShapes.hpp"
 #include "view/HeifDecoder.hpp"
@@ -942,6 +944,53 @@ void MainWindow::finishImageCalibration(const QString& name, const ImagePoint& f
                               .arg(name, plain(apart), plain(distance),
                                    plain(result.value(QStringLiteral("scale")).toDouble()));
   }
+}
+
+void MainWindow::addChatPictureAsImageReference(const QByteArray& bytes, const QString& name) {
+  // After the chat's menu has closed, never while a job computes the model.
+  afterEventWhenIdle(*this, this, [this, bytes, name] {
+    // Image Reference's panel inserting a new image open already: the
+    // picture becomes its Image.
+    const bool open = m_session && m_session->def().id == kInsertId && !m_session->isEditing();
+    if (!open && m_mode != Mode::Idle && m_mode != Mode::Sketch) {
+      qInfo().noquote() << QStringLiteral("Chat picture not added as an image reference: another command is open");
+      showWarning(tr("Finish or cancel the open command first, then add the picture."));
+      return;
+    }
+    // The picture as a file of its own, as Choose Image… gives one: the
+    // panel reads, shows and inserts it as a chosen file, within the same
+    // limits, and the design keeps its bytes under its own name. The files
+    // go with the folder when MitCad ends.
+    static QTemporaryDir folder;
+    static int written = 0;
+    const QString own = QFileInfo(name).fileName();
+    const QDir place(folder.path() + QStringLiteral("/") + QString::number(++written));
+    QFile file(place.filePath(own.isEmpty() ? QStringLiteral("picture.png") : own));
+    if (!folder.isValid() || !QDir().mkpath(place.path()) || !file.open(QIODevice::WriteOnly) ||
+        file.write(bytes) != bytes.size()) {
+      const QString why = folder.isValid() ? file.errorString() : folder.errorString();
+      qInfo().noquote() << QStringLiteral("Chat picture not added as an image reference: %1").arg(why);
+      showWarning(tr("The picture could not be kept for Image Reference: %1").arg(why));
+      return;
+    }
+    file.close();
+    if (!open) {
+      trigger(kInsertId);
+    }
+    if (!(m_session && m_session->def().id == kInsertId)) {
+      qInfo().noquote()
+          << QStringLiteral("Chat picture not added as an image reference: Image Reference did not start");
+      return;
+    }
+    // Into Image as if chosen (mitcad#2474): its preview and OK follow it;
+    // OK inserts the image as the one undo step.
+    if (!chooseInCommand(kInsertId, QStringLiteral("file"), QDir::toNativeSeparators(file.fileName()))) {
+      qInfo().noquote() << QStringLiteral("Image Reference: the picture from the chat was not taken");
+      return;
+    }
+    qDebug().noquote()
+        << QStringLiteral("Image Reference file from the chat: %1").arg(QFileInfo(file.fileName()).fileName());
+  });
 }
 
 } // namespace mitcad

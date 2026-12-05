@@ -1197,7 +1197,16 @@ impl<K: Kernel> Document<K> {
                 .iter()
                 .map(|b| instances_of(b.uid).iter().map(|i| i.path.clone()).collect())
                 .collect();
-            if self.write_step_tree(path, &out, &paths, frame, options)? {
+            // A Reference Geometry body alone in a component keeps a part
+            // of its own named after it (mitcad#3441).
+            let own_products: Vec<bool> = chosen
+                .iter()
+                .map(|b| {
+                    self.feature(b.uid.feature)
+                        .is_some_and(|f| matches!(f.def, FeatureDef::ReferenceFaces(_)))
+                })
+                .collect();
+            if self.write_step_tree(path, &out, &own_products, &paths, frame, options)? {
                 return Ok(Exported {
                     bodies: chosen.iter().map(|b| b.uid).collect(),
                     ..Exported::default()

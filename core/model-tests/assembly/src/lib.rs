@@ -68,3 +68,11 @@ mod missing_file_tests;
 mod component_color_tests;
 // A Combine Cut across the components of an assembly (mitcad#3176).
 mod combine_assembly_cut_tests;
+// A Combine Cut of Target Bodies picked one by one (mitcad#3230).
+mod combine_target_bodies_tests;
+// Point to Point across components: a plate placed against another
+// component's body (mitcad#3409).
+mod move_across_components_tests;
+// A component row's Selectable: a whole occurrence left out of the view's
+// picks (mitcad#3292).
+mod selectability_tests;

@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MIT
+# Windows: the 3D view's attach leaves the thread without a current OpenGL
+# context (mitcad#3418, GitHub mitcad/Mitcad#1113's crash in Qt's
+# framebuffer lookup during the first show): MITCAD_TEST_GL_FAILURE=
+# lost-context releases the context after every attach, as a
+# wglMakeCurrent that fails inside OCCT does, on first.mitcad
+# (gl-failure.json).
+#   1. Qt's context is made current again before Qt makes the view's
+#      framebuffer: said once in the log, no failure, no message, the
+#      view draws.
+#   2. Window resizes (Qt makes the framebuffer again, the reported
+#      1280 x 800 window among them) and frames go on drawing.
+#   3. The design still saves; the harness checks the clean exit and that
+#      no crash report was written.
+# Run by tools/ui-windows-gl-failure-test.ps1 (Windows only).
+wait-idle 60
+
+# 1. Made current again, attached, drawn.
+wait-log '^3D view: the attach left no OpenGL context current on the thread; Qt.s context made current again: yes$' 30
+wait-log '^OpenGL renderer: ' 30
+wait-log '^View composition: ' 30
+expect-never '^3D view: no graphics: '
+expect-never '^Status error: The 3D view lost'
+
+# 2. Window size changes and more frames.
+mark
+window-resize 1500 950
+wait-idle
+command view.fit
+wait-idle
+window-resize 1280 800
+wait-idle
+command view.fit
+wait-idle
+sleep 300
+expect-no-log '^3D view: no graphics: '
+expect-no-log '^Status error: The 3D view lost'
+expect-never '^OCCT view event failed'
+
+# 3. The design saves.
+model-command '{"cmd":"add_parameter","name":"afterLostContext","unit":"mm","expression":"5 mm"}'
+command file.save
+wait-log '^Saved .*first[.]mitcad$' 30
+expect-never 'TestDriver: FAIL|^OCCT view event failed'
+quit

@@ -123,7 +123,7 @@ ui_step "choose Appearance..."             ui_menu_choose "Appearance..."
 ui_expect_new "Appearance tool for F1.b0" "the Appearance tool for Body1"
 ui_expect_new "Panel Appearance input value_fx at" "the fx button is logged"
 ui_step "fx"                               ui_click_logged "Panel Appearance input value_fx"
-ui_expect_new "Appearance: Varies with an option = on" "the fx is on"
+ui_expect_new "Appearance: Varies with an Option = on" "the fx is on"
 ui_expect_new "Panel Appearance options varies: None | Color" "Varies With lists Color (allowed values), not Holes"
 ui_expect_new "Panel Appearance input varies at" "Varies With is logged"
 ui_mark
@@ -196,7 +196,7 @@ ui_expect_new "Panel Appearance label row1: Red (now)" "Red is marked as the val
 ui_expect_new "Panel Appearance tile value: Paint - Red (" "the picker shows what Body1 has now"
 ui_mark
 ui_step "fx off"                           ui_click_logged "Panel Appearance input value_fx"
-ui_expect_new "Appearance: Varies with an option = off" "the fx is off"
+ui_expect_new "Appearance: Varies with an Option = off" "the fx is off"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Appearance paint_red for 1 body(ies)" "the shown appearance set by hand"

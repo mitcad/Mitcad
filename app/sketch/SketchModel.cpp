@@ -130,7 +130,14 @@ bool SketchModel::load(const QJsonObject& sketch) {
     projectAgain = projectAgain || (stale && (!flag(p, "lost") || !candidates.isEmpty()));
     ProjectionData projection;
     const QJsonValue source = p.value(QStringLiteral("source"));
-    if (source.isObject()) {
+    if (source.isObject() && source.toObject().contains(QStringLiteral("datum"))) {
+      // A construction plane, axis or point (mitcad#3238): "F5/datum" or
+      // "xy/datum", as the model's messages name it.
+      projection.source = source.toObject().value(QStringLiteral("datum")).toString() + QStringLiteral("/datum");
+    } else if (source.isObject() && source.toObject().contains(QStringLiteral("feature"))) {
+      // An Intersection Curve's curve (mitcad#1405): "F5/curve".
+      projection.source = source.toObject().value(QStringLiteral("feature")).toString() + QStringLiteral("/curve");
+    } else if (source.isObject()) {
       // Another sketch's curve or point (mitcad#904): "F5/c3", as the
       // model's messages name it; no body item matches it.
       const QJsonObject entity = source.toObject();
@@ -166,6 +173,13 @@ bool SketchModel::load(const QJsonObject& sketch) {
       projection.candidates.push_back(candidate);
     }
     projections.push_back(projection);
+  }
+  // Projections of an assembly linked to its file (mitcad#3496).
+  assemblyLinked.clear();
+  for (const QJsonValue& value : sketch.value(QStringLiteral("assembly_projections")).toArray()) {
+    for (const QJsonValue& id : value.toObject().value(QStringLiteral("entities")).toArray()) {
+      assemblyLinked << id.toString();
+    }
   }
   offsetPointAliases.clear();
   const QJsonObject aliases = sketch.value(QStringLiteral("offset_point_aliases")).toObject();
@@ -613,6 +627,12 @@ bool SketchModel::profileBoundary(const QString& curve) const {
   return std::any_of(projections.cbegin(), projections.cend(), [&curve](const ProjectionData& p) {
     return p.automatic && p.boundaries.contains(curve);
   });
+}
+
+bool SketchModel::followsSource(const QString& id) const {
+  return assemblyLinked.contains(id) ||
+         std::any_of(projections.cbegin(), projections.cend(),
+                     [&id](const ProjectionData& p) { return p.entities.contains(id); });
 }
 
 const EquationData* SketchModel::equationOf(const QString& curve) const {

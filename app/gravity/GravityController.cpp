@@ -851,7 +851,7 @@ void GravityController::togglePin(const QString& node) {
     return;
   }
   status(pinning ? tr("The node is pinned: it stays where it is.") : tr("The node is let go: it hangs free."));
-  // An end: the panel's Start pinned or End pinned follows.
+  // An end: the panel's Start Pinned or End Pinned follows.
   if (atEnd && m_hanging && m_hooks.endsChanged) {
     m_hooks.endsChanged(m_hanging->startPinned(), m_hanging->endPinned());
   }

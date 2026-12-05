@@ -286,11 +286,17 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
 
   // Split the near faces and the tools' faces by each other: their
   // intersections, then the pieces (the general fuse in its two steps, so
-  // that the trace tells their times apart).
+  // that the trace tells their times apart). Each tool goes in as its
+  // faces, not its solid (mitcad#3167): only the pieces of the faces are
+  // used here (their states come from the faces around them, or a point in
+  // the tool's own solid below), and a solid argument has the general fuse
+  // build its split solid besides, classifying the other arguments' pieces
+  // in it and joining the tool's pieces of a thread's batch, hundreds of
+  // them, into shells. The faces are split alike either way.
   NCollection_List<TopoDS_Shape> arguments;
   arguments.Append(compound_of(near_faces));
   for (const NamedTool& tool : tools) {
-    arguments.Append(tool.shape);
+    arguments.Append(compound_of(sub_shapes(tool.shape, TopAbs_FACE)));
   }
   BOPAlgo_PaveFiller filler;
   filler.SetArguments(arguments);
@@ -747,7 +753,7 @@ LocalResult local_boolean(const Shape& body, const TopoDS_Shape& tool, LocalOper
 }
 
 ShapePtr local_boolean_all(const Shape& body, const std::vector<NamedTool>& tools, LocalOperation operation,
-                           bool* merged) {
+                           bool* merged, bool edge_names) {
   if (merged != nullptr) {
     *merged = false;
   }
@@ -755,7 +761,7 @@ ShapePtr local_boolean_all(const Shape& body, const std::vector<NamedTool>& tool
     throw std::invalid_argument("no tools for the local boolean");
   }
   if (tools.size() > 1) {
-    if (std::optional<LocalResult> done = local(body, tools, operation)) {
+    if (std::optional<LocalResult> done = local(body, tools, operation, edge_names)) {
       if (merged != nullptr) {
         *merged = true;
       }
@@ -763,8 +769,12 @@ ShapePtr local_boolean_all(const Shape& body, const std::vector<NamedTool>& tool
     }
   }
   ShapePtr current;
-  for (const NamedTool& tool : tools) {
-    current = local_boolean(current ? *current : body, tool.shape, operation, tool.name).shape;
+  for (std::size_t k = 0; k < tools.size(); ++k) {
+    // (Those before the last with their faces' names only: the next reads
+    // no more.)
+    const bool last = k + 1 == tools.size();
+    current = local_boolean(current ? *current : body, tools[k].shape, operation, tools[k].name, edge_names && last)
+                  .shape;
   }
   return current;
 }

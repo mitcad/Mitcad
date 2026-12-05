@@ -16,7 +16,11 @@
 //! A material's printing values are its print settings' (mitcad#1213:
 //! no second set): `extruder_temperature` is the filament's `temperature`,
 //! `extruder_temperature_min` and `_max` its recommended range,
-//! `bed_temperature` its `bed_temperature`. Its reference (`source`,
+//! `bed_temperature` its `bed_temperature`. A stress–strain curve
+//! (mitcad#3353) is a list of `[strain, stress]` pairs in a JSON file, a
+//! cell of `strain stress` pairs separated by semicolons in a CSV file
+//! (`0.00125 250; 0.01 290`), its stresses in the file's stress unit. Its
+//! reference (`source`,
 //! `material`, `grade`, `revision`) goes with it. Its id is written for
 //! people and tools; the import names materials by their names.
 
@@ -77,6 +81,8 @@ enum Kind {
     Class,
     Density,
     Property,
+    /// The stress–strain curve (mitcad#3353): `[strain, stress]` points.
+    Curve,
     /// A print setting of the filament: its key, and whether it is a whole
     /// number.
     Print(&'static str, bool),
@@ -101,7 +107,7 @@ const fn column(key: &'static str, kind: Kind, quantity: Option<Quantity>) -> Co
 }
 
 /// The columns in the order the files write them.
-static COLUMNS: [Column; 18] = [
+static COLUMNS: [Column; 20] = [
     column("id", Kind::Id, None),
     column("name", Kind::Name, None),
     column("class", Kind::Class, None),
@@ -109,6 +115,8 @@ static COLUMNS: [Column; 18] = [
     column("youngs_modulus", Kind::Property, Some(Quantity::Stress)),
     column("poissons_ratio", Kind::Property, None),
     column("yield_strength", Kind::Property, Some(Quantity::Stress)),
+    column("tensile_strength", Kind::Property, Some(Quantity::Stress)),
+    column("stress_strain_curve", Kind::Curve, Some(Quantity::Stress)),
     column(
         "max_service_temperature",
         Kind::Property,
@@ -212,7 +220,7 @@ impl MaterialRow {
             name: material.name.clone(),
             class: Some(material::material_class(material)),
             density: Some(material.density),
-            properties: material.properties,
+            properties: material.properties.clone(),
             filament,
             reference: material.reference.clone(),
         }
@@ -250,7 +258,7 @@ impl MaterialRow {
             class: None,
             version: None,
             origin: None,
-            properties: self.properties,
+            properties: self.properties.clone(),
             reference: self.reference.clone(),
         };
         material.class = self
@@ -269,13 +277,44 @@ impl MaterialRow {
         }
     }
 
-    /// The text of a column; empty when not given.
-    fn text(&self, column: &Column) -> String {
+    /// The stress–strain curve as a CSV cell writes it, its stresses in
+    /// `unit`: `0.00125 250; 0.01 290`; empty when not given.
+    fn curve_text(&self, unit: Option<ShownUnit>) -> String {
+        self.properties
+            .stress_strain_curve
+            .iter()
+            .map(|[strain, stress]| format!("{strain} {}", number_text(*stress, unit)))
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
+    /// Sets the stress–strain curve of points `[strain, stress in unit]`,
+    /// converted into the model's unit and checked.
+    fn set_curve(&mut self, points: &[[f64; 2]], unit: Option<ShownUnit>) -> Result<(), String> {
+        let unit = unit.ok_or_else(|| {
+            format!(
+                "stress_strain_curve: the file states no unit of {}",
+                plural(Quantity::Stress)
+            )
+        })?;
+        let curve: Vec<[f64; 2]> = points
+            .iter()
+            .map(|[strain, stress]| [*strain, to_model(unit, *stress)])
+            .collect();
+        material::check_curve(&curve)?;
+        self.properties.stress_strain_curve = curve;
+        Ok(())
+    }
+
+    /// The text of a column, a curve's stresses in `unit`; empty when not
+    /// given.
+    fn text(&self, column: &Column, unit: Option<ShownUnit>) -> String {
         let reference = self.reference.as_ref();
         match (column.kind, column.key) {
             (Kind::Id, _) => self.id.clone().unwrap_or_default(),
             (Kind::Name, _) => self.name.clone(),
             (Kind::Class, _) => self.class.map(|c| c.id().to_owned()).unwrap_or_default(),
+            (Kind::Curve, _) => self.curve_text(unit),
             (Kind::Reference, "source") => reference.map(|r| r.source.clone()).unwrap_or_default(),
             (Kind::Reference, "material") => reference
                 .and_then(|r| r.material.clone())
@@ -356,6 +395,10 @@ impl MaterialRow {
         let key = column.key;
         match column.kind {
             Kind::Id => self.id = Some(text.to_owned()),
+            Kind::Curve => {
+                let points = curve_points(text)?;
+                self.set_curve(&points, unit)?;
+            }
             Kind::Name => text.clone_into(&mut self.name),
             Kind::Class => {
                 self.class = Some(MaterialClass::from_id(text).ok_or_else(|| {
@@ -404,6 +447,48 @@ impl MaterialRow {
         }
         Ok(self)
     }
+}
+
+/// The points of a CSV cell's stress–strain curve: `strain stress` pairs
+/// separated by semicolons (`0.00125 250; 0.01 290`), as the file writes
+/// them.
+fn curve_points(text: &str) -> Result<Vec<[f64; 2]>, String> {
+    text.split(';')
+        .map(str::trim)
+        .filter(|point| !point.is_empty())
+        .map(|point| {
+            let numbers: Vec<f64> = point
+                .split_whitespace()
+                .map(str::parse)
+                .collect::<Result<_, _>>()
+                .map_err(|_| format!("stress_strain_curve: {point} is no strain and stress"))?;
+            match numbers[..] {
+                [strain, stress] => Ok([strain, stress]),
+                _ => Err(format!(
+                    "stress_strain_curve: {point} is no strain and stress"
+                )),
+            }
+        })
+        .collect()
+}
+
+/// The points of a JSON file's stress–strain curve: a list of `[strain,
+/// stress]` pairs.
+fn json_curve(value: &Value) -> Result<Vec<[f64; 2]>, String> {
+    let wrong = || "stress_strain_curve: a list of [strain, stress] pairs".to_owned();
+    let Value::Array(points) = value else {
+        return Err(wrong());
+    };
+    points
+        .iter()
+        .map(|point| match point.as_array().map(Vec::as_slice) {
+            Some([strain, stress]) => match (strain.as_f64(), stress.as_f64()) {
+                (Some(strain), Some(stress)) => Ok([strain, stress]),
+                _ => Err(wrong()),
+            },
+            _ => Err(wrong()),
+        })
+        .collect()
 }
 
 /// A value in `unit` in the model's unit; a converted one without the
@@ -468,7 +553,18 @@ pub fn write(
                 .map(|row| {
                     let mut fields: Vec<String> = Vec::new();
                     for c in COLUMNS.iter().filter(|c| c.kind != Kind::Reference) {
-                        if numeric(c) {
+                        if c.kind == Kind::Curve {
+                            let curve = &row.properties.stress_strain_curve;
+                            if !curve.is_empty() {
+                                let points: Vec<String> = curve
+                                    .iter()
+                                    .map(|[strain, stress]| {
+                                        format!("[{strain}, {}]", number_text(*stress, unit(c)))
+                                    })
+                                    .collect();
+                                fields.push(format!("{}: [{}]", json!(c.key), points.join(", ")));
+                            }
+                        } else if numeric(c) {
                             if let Some(value) = row.number(c) {
                                 fields.push(format!(
                                     "{}: {}",
@@ -477,7 +573,7 @@ pub fn write(
                                 ));
                             }
                         } else {
-                            let text = row.text(c);
+                            let text = row.text(c, None);
                             if !text.is_empty() {
                                 fields.push(format!("{}: {}", json!(c.key), json!(text)));
                             }
@@ -518,7 +614,7 @@ pub fn write(
                                 .map(|v| number_text(v, unit(c)))
                                 .unwrap_or_default()
                         } else {
-                            row.text(c)
+                            row.text(c, unit(c))
                         }
                     })
                     .collect();
@@ -656,6 +752,10 @@ fn json_row(
             .ok_or_else(|| format!("{key} is no field of a material"))?;
         match value {
             Value::Null => {}
+            _ if column.kind == Kind::Curve => {
+                let points = json_curve(value)?;
+                out.set_curve(&points, unit(column))?;
+            }
             Value::Number(number) if numeric(column) => {
                 out.set_number(column, number.as_f64().unwrap_or(f64::NAN), unit(column))?
             }
@@ -776,9 +876,11 @@ mod tests {
             youngs_modulus: Some(210_000.0),
             poissons_ratio: Some(0.3),
             yield_strength: Some(235.0),
+            tensile_strength: Some(360.0),
             max_service_temperature: Some(400.0),
             thermal_expansion: Some(12.0),
             thermal_conductivity: Some(50.0),
+            stress_strain_curve: vec![[0.00112, 235.0], [0.02, 280.0], [0.15, 410.5]],
         };
         m.reference = Some(MaterialReference {
             source: "Shop sheet, \"S235\"".to_owned(),
@@ -815,6 +917,14 @@ mod tests {
                 (Some(x), Some(y)) => assert!(close(x, y), "{}: {x} {y}", def.key),
                 (x, y) => assert_eq!(x, y, "{}", def.key),
             }
+        }
+        let (curve_a, curve_b) = (
+            &a.properties.stress_strain_curve,
+            &b.properties.stress_strain_curve,
+        );
+        assert_eq!(curve_a.len(), curve_b.len());
+        for (x, y) in curve_a.iter().zip(curve_b) {
+            assert!(close(x[0], y[0]) && close(x[1], y[1]), "{x:?} {y:?}");
         }
         assert_eq!(a.filament.len(), b.filament.len());
         for (key, value) in &a.filament {
@@ -994,6 +1104,57 @@ mod tests {
             );
             assert_eq!(read.rows[1].class, Some(MaterialClass::FdmPlastic));
         }
+    }
+
+    /// mitcad#3353: the tensile strength and the stress–strain curve are
+    /// read in the file's stress unit, a CSV curve from its cell; a curve
+    /// that is not valid makes its row an error.
+    #[test]
+    fn tensile_strength_and_curve_are_read_in_the_files_units() {
+        let text = r#"{"format": "mitcad-materials", "version": 1, "units": {"stress": "ksi"},
+            "materials": [{"name": "Al", "tensile_strength": 45,
+                           "stress_strain_curve": [[0.004, 40], [0.05, 44.5]]},
+                          {"name": "Bent", "stress_strain_curve": [[0.004, 40], [0.003, 44]]},
+                          {"name": "Flat", "stress_strain_curve": [0.004, 40]}]}"#;
+        let json_read = read(text, FileFormat::Json).unwrap();
+        assert_eq!(json_read.rows.len(), 1, "{:?}", json_read.errors);
+        let al = &json_read.rows[0].properties;
+        // 1 ksi is 6.894 757 MPa.
+        assert!(close(al.tensile_strength.unwrap(), 310.264_078_192_576));
+        assert_eq!(al.stress_strain_curve.len(), 2);
+        assert_eq!(al.stress_strain_curve[1][0], 0.05);
+        assert!(close(al.stress_strain_curve[1][1], 306.816_699_545_992));
+        assert_eq!(json_read.errors.len(), 2);
+        assert!(
+            json_read.errors[0].message.contains("must grow"),
+            "{:?}",
+            json_read.errors
+        );
+        assert!(
+            json_read.errors[1].message.contains("pairs"),
+            "{:?}",
+            json_read.errors
+        );
+
+        let csv = "name,stress_strain_curve [MPa]\r\n\
+                   One,\"0.0012 250; 0.01 290;\"\r\n\
+                   Two,0.0012 250 7\r\n\
+                   Three,\r\n";
+        let csv_read = read(csv, FileFormat::Csv).unwrap();
+        assert_eq!(csv_read.rows.len(), 2, "{:?}", csv_read.errors);
+        assert_eq!(
+            csv_read.rows[0].properties.stress_strain_curve,
+            vec![[0.0012, 250.0], [0.01, 290.0]]
+        );
+        assert!(csv_read.rows[1].properties.stress_strain_curve.is_empty());
+        assert_eq!(csv_read.errors.len(), 1);
+        assert!(
+            csv_read.errors[0].message.contains("no strain and stress"),
+            "{:?}",
+            csv_read.errors
+        );
+        // The curve's column states its stress unit like the others.
+        assert!(read_csv("name,stress_strain_curve\r\nX,0.001 200\r\n").is_err());
     }
 
     #[test]

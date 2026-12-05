@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: MIT
+# Bend Order on a Flat Pattern shown in the view (mitcad#3379, app/COMMANDS.md
+# "Bend Order on a Flat Pattern shown in the view") on the design
+# sheet-bend-order-flat.json makes: a 100 x 60 bracket (F3.b0) with four
+# flanges, bottom SheetFlange1 (F4), right SheetFlange2 (F5), top
+# SheetFlange3 (F6) and left SheetFlange4 (F7), its Flat Pattern shown in
+# place of the folded body, in the automatic order F5, F7, F4, F6. The dots
+# are the toggles of the Bends input, bends.1 to bends.4 in the Flat
+# Pattern's order of its bends (F4 to F7), each with its number.
+#   1. Bend Order: the four bend lines drawn, each dot with the number it
+#      has now (SheetFlange1 3, SheetFlange2 1, SheetFlange3 4,
+#      SheetFlange4 2), none picked.
+#   2. SheetFlange3's dot clicked, then SheetFlange1's: both picked, and the
+#      dots show at once the numbers OK gives (SheetFlange3 1, SheetFlange1
+#      2, the others after them in their order: SheetFlange2 3,
+#      SheetFlange4 4).
+#   3. OK: the model keeps the order F6, F4, F5, F7; Bend Order again shows
+#      it with no dot picked; Escape.
+# Run by tools/ui-sheet-bend-order-flat-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+
+# 1. The numbers now, on the bend lines of the shown Flat Pattern.
+mark
+command sheet.bend_order
+wait-log '^Command Bend Order started' 30
+wait-idle 30
+wait-log '^Lines Bend Order: 4$' 30
+wait-log '^Bend Order numbers on the Flat Pattern: SheetFlange1 3, SheetFlange2 1, SheetFlange3 4, SheetFlange4 2$' 30
+wait-log '^Manipulator Bend Order bends[.]1 [(]off[)] "3" at ' 30
+wait-log '^Manipulator Bend Order bends[.]2 [(]off[)] "1" at ' 30
+wait-log '^Manipulator Bend Order bends[.]3 [(]off[)] "4" at ' 30
+wait-log '^Manipulator Bend Order bends[.]4 [(]off[)] "2" at ' 30
+screenshot '${MITCAD_TEST_WORK}/bend-order-flat-automatic.png'
+
+# 2. Two bend lines picked in a new order: the numbers follow at once.
+mark
+click-logged '^Manipulator Bend Order bends[.]3 [(]off[)] "4" at '
+wait-log '^Bend Order Bends: toggle 3 picks ' 30
+wait-log '^Bend Order numbers on the Flat Pattern: SheetFlange1 4, SheetFlange2 2, SheetFlange3 1, SheetFlange4 3$' 30
+wait-log '^Manipulator Bend Order bends[.]3 "1" at ' 30
+wait-log '^Manipulator Bend Order bends[.]1 [(]off[)] "4" at ' 30
+wait-idle 30
+mark
+click-logged '^Manipulator Bend Order bends[.]1 [(]off[)] "4" at '
+wait-log '^Bend Order Bends: toggle 1 picks ' 30
+wait-log '^Bend Order numbers on the Flat Pattern: SheetFlange1 2, SheetFlange2 3, SheetFlange3 1, SheetFlange4 4$' 30
+wait-log '^Manipulator Bend Order bends[.]1 "2" at ' 30
+wait-log '^Manipulator Bend Order bends[.]3 "1" at ' 30
+wait-log '^Manipulator Bend Order bends[.]2 [(]off[)] "3" at ' 30
+wait-log '^Manipulator Bend Order bends[.]4 [(]off[)] "4" at ' 30
+wait-idle 30
+screenshot '${MITCAD_TEST_WORK}/bend-order-flat-picked.png'
+
+# 3. OK keeps that order; the panel opened again shows it.
+mark
+key Return
+wait-log '^Bend order of .+: 2 bend[(]s[)] numbered from 1$' 30
+wait-idle 30
+expect-model-text '{"query": "flat_pattern", "body": "F3.b0"}' bend_order.set '^true$'
+expect-model-text '{"query": "flat_pattern", "body": "F3.b0"}' bend_order.bends.0.bend.feature '^F6$'
+expect-model-text '{"query": "flat_pattern", "body": "F3.b0"}' bend_order.bends.1.bend.feature '^F4$'
+expect-model-text '{"query": "flat_pattern", "body": "F3.b0"}' bend_order.bends.2.bend.feature '^F5$'
+expect-model-text '{"query": "flat_pattern", "body": "F3.b0"}' bend_order.bends.3.bend.feature '^F7$'
+mark
+command sheet.bend_order
+wait-log '^Command Bend Order started' 30
+wait-idle 30
+wait-log '^Bend Order numbers on the Flat Pattern: SheetFlange1 2, SheetFlange2 3, SheetFlange3 1, SheetFlange4 4$' 30
+wait-log '^Manipulator Bend Order bends[.]1 [(]off[)] "2" at ' 30
+wait-log '^Manipulator Bend Order bends[.]3 [(]off[)] "1" at ' 30
+mark
+key Escape
+wait-log '^Command Bend Order cancelled' 30
+wait-idle 30
+expect-never 'Recompute failed|The document was read while a job computes it|TestDriver: FAIL'

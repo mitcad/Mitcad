@@ -134,6 +134,37 @@ pub(super) struct EditDrawingCommand {
     /// The standard its dimensions are written to (mitcad#2047).
     #[serde(default)]
     standard: Option<Standard>,
+    /// Its Drawing Settings (mitcad#3466): the pattern and the extra reach
+    /// (paper mm) of its center marks and centerlines added by hand
+    /// without their own, its sections' letters' gap behind their arrows
+    /// (paper mm), whether new sections cut only along their line, and
+    /// whether a dimension dragged shows its whole box; `null`: the
+    /// default.
+    #[serde(default, deserialize_with = "present")]
+    center_pattern: Option<Option<mitcad_model_drawing::annotate::PenPattern>>,
+    #[serde(default, deserialize_with = "present")]
+    center_reach: Option<Option<f64>>,
+    #[serde(default, deserialize_with = "present")]
+    letter_gap: Option<Option<f64>>,
+    #[serde(default)]
+    sections_along_line: Option<bool>,
+    #[serde(default)]
+    drag_box: Option<bool>,
+}
+
+impl EditDrawingCommand {
+    /// Whether it changes any of the drawing's defaults (not only its
+    /// name).
+    fn changes_defaults(&self) -> bool {
+        self.decimals.is_some()
+            || self.text_height.is_some()
+            || self.standard.is_some()
+            || self.center_pattern.is_some()
+            || self.center_reach.is_some()
+            || self.letter_gap.is_some()
+            || self.sections_along_line.is_some()
+            || self.drag_box.is_some()
+    }
 }
 
 /// `add_drawing_sheet` and `edit_drawing_sheet`: a sheet's fields (`sheet`: where a new one
@@ -204,10 +235,11 @@ pub(super) struct AddViewCommand {
     /// A section seen the other way.
     #[serde(default)]
     flip: bool,
-    /// A section limited to its line (mitcad#2479); of the whole plane
-    /// when left out.
+    /// A section limited to its line (mitcad#2479); when left out, as the
+    /// drawing's settings say (mitcad#3466: `sections_along_line`), else
+    /// of the whole plane.
     #[serde(default)]
-    bounded: bool,
+    bounded: Option<bool>,
     #[serde(default)]
     letter: Option<String>,
     #[serde(default)]
@@ -254,6 +286,16 @@ pub(super) struct BreakInput {
     gap: Option<f64>,
 }
 
+/// A section's letter dragged on its parent's cutting line (mitcad#3466):
+/// which (`end`: 0 the one at the line's start, 1 at its end) and by how
+/// much on the sheet (`by`, mm).
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LetterMove {
+    end: usize,
+    by: P2,
+}
+
 /// `edit_drawing_view`: what is given changes.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -282,6 +324,14 @@ pub(super) struct EditViewCommand {
     /// Its label moved by this on the sheet (a drag, mitcad#1909).
     #[serde(default)]
     label_move: Option<P2>,
+    /// A section's letter on its parent's cutting line moved on the sheet
+    /// (a drag, mitcad#3466), the other letter staying.
+    #[serde(default)]
+    letter_move: Option<LetterMove>,
+    /// A section's letter put back behind its arrow (Reset Label
+    /// Position, mitcad#3466): 0 the one at the line's start, 1 at its end.
+    #[serde(default)]
+    letter_reset: Option<usize>,
     #[serde(default)]
     direction: Option<Value>,
     #[serde(default)]
@@ -486,6 +536,10 @@ pub(super) struct SheetDrawn {
     /// The model's annotations its views brought in (mitcad#1406), each
     /// once, with the view that draws it.
     pub(super) model_items: Vec<Value>,
+    /// Each section view's two letters on its parent's cutting line
+    /// (mitcad#3466): their anchors on the sheet, the line's start's
+    /// first.
+    pub(super) letters: BTreeMap<u32, [P2; 2]>,
 }
 
 /// A scale a command asks for.
@@ -1323,12 +1377,27 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 if let Some(standard) = c.standard {
                     changed.defaults.standard = standard;
                 }
-                let label =
-                    if c.decimals.is_none() && c.text_height.is_none() && c.standard.is_none() {
-                        format!("Rename {}", old.name)
-                    } else {
-                        format!("Edit {}", old.name)
-                    };
+                // Its Drawing Settings (mitcad#3466).
+                if let Some(pattern) = c.center_pattern {
+                    changed.defaults.center_pattern = pattern;
+                }
+                if let Some(reach) = c.center_reach {
+                    changed.defaults.center_reach = reach.filter(|r| *r != 0.0);
+                }
+                if let Some(gap) = c.letter_gap {
+                    changed.defaults.letter_gap = gap;
+                }
+                if let Some(along) = c.sections_along_line {
+                    changed.defaults.sections_along_line = along;
+                }
+                if let Some(shown) = c.drag_box {
+                    changed.defaults.drag_box = shown;
+                }
+                let label = if c.changes_defaults() {
+                    format!("Edit {}", old.name)
+                } else {
+                    format!("Rename {}", old.name)
+                };
                 self.set_drawing(old.uid, label, changed)?;
                 Ok(json!({"drawing": old.uid}))
             }
@@ -1444,6 +1513,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     || c.label.is_some()
                     || c.label_offset.is_some()
                     || c.label_move.is_some()
+                    || c.letter_move.is_some()
+                    || c.letter_reset.is_some()
                     || c.direction.is_some()
                     || c.subject.is_some()
                     || c.side.is_some()
@@ -2213,6 +2284,8 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
         // The sections' lines and the details' circles: each drawn on its
         // parent while both are shown.
         let mut sections = Vec::new();
+        // The section view of each mark (mitcad#3466: its letters).
+        let mut section_views: Vec<u32> = Vec::new();
         let mut details = Vec::new();
         for view in sheet.views.iter().filter(|v| !v.hidden) {
             match &view.kind {
@@ -2251,7 +2324,13 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                                 None
                             },
                             letter: letter.clone(),
+                            // Its letters where they were dragged, behind
+                            // their arrows as the drawing sets
+                            // (mitcad#3466).
+                            letter_offsets: view.letter_offsets,
+                            letter_gap: drawing.defaults.letter_gap(),
                         });
+                        section_views.push(view.id);
                     }
                 }
                 ViewKind::Detail {
@@ -2391,6 +2470,16 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             sketch_dimensions,
             annotations: annotated.groups,
         };
+        // Where each section's letters stand on the sheet (mitcad#3466: a
+        // drag picks and moves one).
+        let letters: BTreeMap<u32, [P2; 2]> = content
+            .sections
+            .iter()
+            .zip(&section_views)
+            .filter_map(|(mark, id)| {
+                compose::section_letters(&content.views, mark).map(|at| (*id, at))
+            })
+            .collect();
         let setup = SheetSetup {
             size: sheet.size,
             orientation: sheet.orientation,
@@ -2412,6 +2501,7 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             annotations: annotated.entries,
             title_fields,
             model_items: annotated.model_items,
+            letters,
         })
     }
 
@@ -2566,6 +2656,17 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                                     let b = mitcad_model_drawing::annotate::group_bounds(&label);
                                     view["label_box"] = json!([b.min, b.max]);
                                 }
+                                // A section's two letters on its parent's
+                                // line, which a drag moves each on its own
+                                // (mitcad#3466), the line's start's first.
+                                if let (Some(at), Some(letter)) = (
+                                    drawn.letters.get(&id),
+                                    sheet.view(id).and_then(|v| v.kind.letter()),
+                                ) {
+                                    view["letter_boxes"] = json!(
+                                        at.map(|p| compose::section_letter_box(letter, p))
+                                    );
+                                }
                                 // A Flat Pattern view's blank, bends and
                                 // bend lines (mitcad#2280).
                                 let flat = evaluated.view_shown.get(&id).and_then(|own| {
@@ -2636,6 +2737,12 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
             "text_height": drawing.defaults.text_height,
             // Its dimensioning standard (mitcad#2047).
             "standard": drawing.defaults.standard,
+            // Its Drawing Settings (mitcad#3466): null for the defaults.
+            "center_pattern": drawing.defaults.center_pattern,
+            "center_reach": drawing.defaults.center_reach,
+            "letter_gap": drawing.defaults.letter_gap,
+            "sections_along_line": drawing.defaults.sections_along_line,
+            "drag_box": drawing.defaults.drag_box,
         });
         if missed {
             let mut answer = answer;
@@ -2922,7 +3029,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                         span: Some(span),
                         letter: c.letter.clone().unwrap_or_else(|| old.next_letter()),
                         hatch: c.hatch.unwrap_or(true),
-                        bounded: c.bounded,
+                        bounded: c.bounded.unwrap_or(old.defaults.sections_along_line),
                     },
                     None,
                 )
@@ -2959,6 +3066,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             style: c.style,
             label: c.label.clone().filter(|l| !l.trim().is_empty()),
             label_offset: None,
+            letter_offsets: [[0.0; 2]; 2],
             subject,
             breaks: Vec::new(),
             aligned: true,
@@ -3227,6 +3335,35 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 }
                 view.label_offset = (offset != [0.0, 0.0]).then_some(offset);
             }
+            // A section's letter dragged or put back (mitcad#3466): kept as
+            // its offset from behind its own arrow, so that it follows the
+            // line as the parent moves or the cut flips; the other letter,
+            // the line and the arrows stay.
+            if c.letter_move.is_some() || c.letter_reset.is_some() {
+                if !matches!(view.kind, ViewKind::Section { .. }) {
+                    return Err(ApiError(
+                        "only a section view has letters on a cutting line".to_owned(),
+                    ));
+                }
+                if let Some(end) = c.letter_reset {
+                    let offset = view.letter_offsets.get_mut(end).ok_or_else(|| {
+                        ApiError("a section's letters are its line's start's and end's".to_owned())
+                    })?;
+                    *offset = [0.0, 0.0];
+                }
+                if let Some(LetterMove { end, by }) = c.letter_move {
+                    let offset = view.letter_offsets.get_mut(end).ok_or_else(|| {
+                        ApiError("a section's letters are its line's start's and end's".to_owned())
+                    })?;
+                    let moved = [offset[0] + by[0], offset[1] + by[1]];
+                    if moved.iter().any(|v| !v.is_finite()) {
+                        return Err(ApiError(
+                            "a letter's place is two numbers of millimetres".to_owned(),
+                        ));
+                    }
+                    *offset = moved;
+                }
+            }
             if let Some(subject) = subject {
                 if !matches!(view.kind, ViewKind::Base { .. }) {
                     return Err(ApiError("only a base view has a subject".to_owned()));
@@ -3323,6 +3460,9 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                         if let Some([a, b]) = *span {
                             *span = Some([-b, -a]);
                         }
+                        // Each letter dragged stays at its own arrow, which
+                        // is now at the line's other end (mitcad#3466).
+                        view.letter_offsets.swap(0, 1);
                     }
                     if let Some(l) = &c.letter {
                         *letter = l.trim().to_owned();
@@ -3484,6 +3624,22 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         {
             // Its label dragged (mitcad#1909).
             format!("Move the label of view {id} of {}", old.name)
+        } else if (c.letter_move.is_some() || c.letter_reset.is_some())
+            && !moved
+            && c.scale.is_none()
+            && c.style.is_none()
+            && c.label.is_none()
+            && c.direction.is_none()
+            && c.subject.is_none()
+            && turn.is_none()
+        {
+            // A section's letter dragged or put back (mitcad#3466).
+            let verb = if c.letter_move.is_some() {
+                "Move"
+            } else {
+                "Reset"
+            };
+            format!("{verb} a letter of view {id} of {}", old.name)
         } else if update && only_subject(&old, &changed, si, id) {
             // Nothing else changed: Update from Model (mitcad#1293).
             format!("Update view {id} of {}", old.name)
@@ -3501,6 +3657,8 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 let mut a = a.clone();
                 a.place = b.place;
                 a.label_offset = b.label_offset;
+                // Its letters moved (mitcad#3466): nothing to project.
+                a.letter_offsets = b.letter_offsets;
                 // Hidden or shown again: its projection is as it was.
                 a.hidden = b.hidden;
                 a == *b
@@ -3797,6 +3955,9 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
         "label": sheet.label(view.id),
         // Where its label was dragged (mitcad#1909), null when it was not.
         "label_offset": view.label_offset,
+        // Where a section's letters were dragged from behind their arrows
+        // (mitcad#3466), the line's start's first; zero where they were not.
+        "letter_offsets": view.letter_offsets,
         "aligned": sheet.aligned_axis(view.id).map(|k| if k == 0 { "x" } else { "y" }),
         "breaks": view.breaks,
         "center_marks": view.center_marks,

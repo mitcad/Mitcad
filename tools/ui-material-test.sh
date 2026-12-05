@@ -16,7 +16,8 @@
 #   - Body2 and Body3 selected in the browser (Ctrl+click), Appearance… and
 #     Material ▸ More… of Body3's row are for both (mitcad#703): ABS is set
 #     for the two bodies, Body1 keeps its material.
-#   - Material ▸ More… of the root component sets its default material.
+#   - Material ▸ Default Material… of the root component sets its default
+#     material (More… is for its bodies, mitcad#3365).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-material-test.sh
@@ -52,11 +53,12 @@ save() {
   ui_expect_new "Saved $FILE" "saved"
 }
 
-# material_of row name: Material ▸ More… of a browser row's context menu
-# starts the Material tool; the material `name` chosen in its picker.
+# material_of row name [entry]: Material ▸ More… (or `entry`) of a browser
+# row's context menu starts the Material tool; the material `name` chosen
+# in its picker.
 material_of() {
   ui_step "right-click $1"                 ui_click_logged "Browser $1" 3
-  ui_step "choose Material > More..."      ui_menu_choose "Material" "More..."
+  ui_step "choose Material > ${3:-More...}" ui_menu_choose "Material" "${3:-More...}"
   ui_expect_new "Panel Material input material at" "the Material tool is open"
   ui_step "the picker: $2"                 ui_picker_choose "Panel Material input material" "Material picker" "$2"
 }
@@ -88,9 +90,9 @@ ui_mark
 material_of "Root/Bodies/Body2" "PLA Plastic"
 ui_expect_new "Panel Material input keep_appearance at" "the check's place is logged"
 if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep "Panel Material input keep_appearance at" | tail -1 | grep -qv "(hidden)"; then
-  ui_fail "Keep appearances set by hand is offered for a body without a paint"
+  ui_fail "Keep Appearances Set by Hand is offered for a body without a paint"
 fi
-echo "ok   no Keep appearances set by hand for Body2"
+echo "ok   no Keep Appearances Set by Hand for Body2"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Material pla set for 1 body(ies), appearance replace" "PLA set for Body2"
@@ -102,8 +104,8 @@ echo "--- Body1: the design's material, the hand-set appearance kept"
 ui_mark
 material_of "Root/Bodies/Body1" "Acme PETG"
 ui_expect_new "Panel Material keep_appearance note: Set by hand: Body1" "the panel names the painted body"
-ui_step "Keep appearances set by hand"     ui_click_logged "Panel Material input keep_appearance"
-ui_expect_new "Material: Keep appearances set by hand = on" "the check is on"
+ui_step "Keep Appearances Set by Hand"     ui_click_logged "Panel Material input keep_appearance"
+ui_expect_new "Material: Keep Appearances Set by Hand = on" "the check is on"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Material acme_petg set for 1 body(ies), appearance keep" "Acme PETG set, the appearance kept"
@@ -156,7 +158,7 @@ ui_step "Escape (clear the selection)"     ui_key Escape
 
 echo "--- The root's default material"
 ui_mark
-material_of "Root" "ABS Plastic"
+material_of "Root" "ABS Plastic" "Default Material..."
 ui_expect_new "Material tool for component C0" "the tool for the root"
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return

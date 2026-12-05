@@ -21,6 +21,7 @@
 #include "../framework/UserText.hpp"
 #include "SketchConflict.hpp"
 #include "SketchController.hpp"
+#include "SketchLengthText.hpp"
 #include "SketchOverlay.hpp"
 #include "SketchPreferences.hpp"
 #include "SketchTool.hpp"
@@ -1338,8 +1339,11 @@ private:
     m_c.setHover(QString());
     prompt();
     const bool angle = d->type == QStringLiteral("angle") || d->type == QStringLiteral("arc_angle");
-    const QString value = angle ? QString::number(d->measured * 180.0 / kPi, 'f', 2)
-                                : QString::number(d->measured / m_c.lengthScale(), 'f', 2);
+    // As the readouts show it (mitcad#3401); taken unchanged, the value
+    // measured with every digit.
+    const QString value = angle ? angleNumberText(d->measured) : m_c.formatLength(d->measured);
+    const QString exact =
+        angle ? exactText(d->measured * 180.0 / kPi) : exactText(d->measured / m_c.lengthScale());
     const QJsonObject definition = d->json;
     const V2 at = m_placed;
     m_c.openValueEditor(m_c.toScreen(at), value, angle ? FieldSpec::Kind::Angle : FieldSpec::Kind::Length,
@@ -1352,13 +1356,20 @@ private:
                           }
                           add(made, at, expression);
                         });
+    m_c.setEditorExact(value, exact);
     // A circle's or arc's dimension: the R/Ø switch, Ctrl+D, changes what
-    // it measures; the value shown follows while it is not edited.
+    // it measures; the value shown follows while it is not edited, and
+    // stands for the switched measure with every digit.
     if (const auto size = sizeOfPick()) {
       m_c.addEditorSizeSwitch(*size, [this](bool diameter) {
         setDiameter(diameter);
         const auto now = decide();
-        return now ? QString::number(now->measured / m_c.lengthScale(), 'f', 2) : QString();
+        if (!now) {
+          return QString();
+        }
+        const QString shown = m_c.formatLength(now->measured);
+        m_c.setEditorExact(shown, exactText(now->measured / m_c.lengthScale()));
+        return shown;
       });
     }
   }
@@ -1765,8 +1776,13 @@ QString refusal(const QString& type, const QStringList& picks, const QString& en
     return point ? QString() : QObject::tr("pick a point");
   }
   if (type == QStringLiteral("symmetric")) {
+    // A line to mirror about, or a point (the origin, a standalone point, a
+    // curve's end or midpoint) as the center the two turn half a turn about
+    // (mitcad#3394).
     if (index == 2) {
-      return curve != nullptr && curve->isLine() ? QString() : QObject::tr("pick a line to mirror about");
+      return (curve != nullptr && curve->isLine()) || position
+                 ? QString()
+                 : QObject::tr("pick a line to mirror about or a point as the center");
     }
     if (index == 1) {
       const CurveData* first = model.curve(picks.first());
@@ -2593,7 +2609,10 @@ private:
                          : m_type == QStringLiteral("horizontal_vertical")
                              ? QObject::tr("a line, or two points or midpoints")
                          : m_type == QStringLiteral("midpoint")     ? QObject::tr("a point and a line or arc")
-                         : m_type == QStringLiteral("symmetric")    ? QObject::tr("two entities and a line")
+                         // A line mirrors, a point is a center (mitcad#3394).
+                         : m_type == QStringLiteral("symmetric")
+                             ? (m_picks.size() >= 2 ? QObject::tr("a line to mirror about or a point as the center")
+                                                    : QObject::tr("two entities, then a line or a center point"))
                          : m_type == QStringLiteral("fix")          ? QObject::tr("an entity")
                          : m_type == QStringLiteral("equal")        ? QObject::tr("two lines, or two circles or arcs")
                          : m_type == QStringLiteral("concentric")   ? QObject::tr("two circles or arcs")

@@ -791,8 +791,12 @@ void FloatingLayout::layoutCards() {
   // toolbar panel's tabs, the search moved left, when the whole corner fits
   // right of the tab row's contents and the groups; else (and always
   // without Compact view, at any window size) below the rows as before.
+  // A cube the user moved elsewhere (mitcad#3347) is not nested, does not
+  // push the upper right cards down and is not pushed down by a left card:
+  // it keeps off the cards itself (OcctViewer::setCubeRoom, below).
+  const bool cubeAtDefault = m_viewer->cubePlace().isDefault();
   std::optional<CubeNest> nest;
-  if (m_compactCorner && lowestRow != nullptr && lowestRow->freeCorner && lowestRow->setCutout) {
+  if (m_compactCorner && cubeAtDefault && lowestRow != nullptr && lowestRow->freeCorner && lowestRow->setCutout) {
     const QRect free = lowestRow->freeCorner();
     if (!free.isEmpty()) {
       nest = nestCube(m_compactCorner, lowestSlot, free.translated(lowestSlot.topLeft()), cubeLeft, cubeArea,
@@ -878,7 +882,7 @@ void FloatingLayout::layoutCards() {
     greedy[i].want = std::numeric_limits<int>::max() / 4;
     entry.maxContent = std::max(0, shareColumn(greedy, column)[i] - entry.card->heightForContent(0));
     leftTop = entry.card->slot().bottom() + 1 + kGap;
-    if (entry.card->slot().intersects(cubeCorner)) {
+    if (cubeAtDefault && entry.card->slot().intersects(cubeCorner)) {
       insetTop = std::max(insetTop, entry.card->slot().bottom() + 1 + kGap - view.top());
     }
     // A left card that reaches the nested corner (a narrow window): the
@@ -908,7 +912,8 @@ void FloatingLayout::layoutCards() {
     }
   }
   if (window() != nullptr && window()->isVisible()) {
-    QString corner = QStringLiteral("Floating cube corner: below the rows");
+    QString corner = cubeAtDefault ? QStringLiteral("Floating cube corner: below the rows")
+                                   : QStringLiteral("Floating cube corner: moved by the user");
     if (nest && lowestRow != nullptr && lowestRow->widget != nullptr) {
       const QPoint at = mapTo(window(), QPoint(cubeLeft, nest->top));
       corner = QStringLiteral("Floating cube corner: in %1 at %2,%3 %4x%4")
@@ -966,7 +971,9 @@ void FloatingLayout::layoutCards() {
     // A cube nested in the toolbar panel's corner (Compact view,
     // mitcad#2872, mitcad#3093) stays there: the card starts below it and scrolls rather than move up
     // and push the cube into the view.
-    int top = std::max(view.top() + cubeTop + cubeArea, topLimit);
+    // A cube moved elsewhere (mitcad#3347) keeps off the card instead: the
+    // card starts below the rows.
+    int top = cubeAtDefault ? std::max(view.top() + cubeTop + cubeArea, topLimit) : topLimit;
     int limit = std::min(share, cardsBottom - top);
     QSize size = sized(entry, width, limit);
     const int tallLimit = std::min(share, cardsBottom - topLimit);
@@ -1055,6 +1062,27 @@ void FloatingLayout::layoutCards() {
     }
   }
   const int overlayBottom = hasBottom ? view.bottom() + 1 - bottomEdge : 0;
+  // Where a cube the user moved may be (mitcad#3347, view coordinates):
+  // below the rows, above the bottom cards, inside the right edge's panels;
+  // and the cards it keeps off (the Browser column, the upper right cards,
+  // the navigation bar, the message band). The sketch's badge is the
+  // view's own (setBadgeArea).
+  {
+    const int roomTop = topLimit - view.top();
+    const QRect room(0, roomTop, std::max(0, view.width() - cubeShift),
+                     std::max(0, view.height() - overlayBottom - roomTop));
+    std::vector<CubeCard> cubeCards;
+    for (const Entry& entry : m_entries) {
+      if (visible(entry) && (entry.anchor == Anchor::TopLeft || entry.anchor == Anchor::TopRight ||
+                             entry.anchor == Anchor::BottomCenter)) {
+        cubeCards.push_back({entry.card->objectName(), entry.card->slot().translated(-view.topLeft())});
+      }
+    }
+    if (m_band != nullptr && m_band->isShown()) {
+      cubeCards.push_back({m_band->objectName(), m_band->slot().translated(-view.topLeft())});
+    }
+    m_viewer->setCubeRoom(room, std::move(cubeCards));
+  }
   m_viewer->setOverlayInsets(QMargins(0, insetTop, cubeRight, overlayBottom),
                              QMargins(0, cubeTop, cubeRight, overlayBottom));
   std::vector<QRect> covered;

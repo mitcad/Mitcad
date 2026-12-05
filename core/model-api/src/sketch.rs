@@ -587,6 +587,9 @@ named_enum! {
             /// Of an offset made to both sides (mitcad#3215): the other
             /// side's distance (Two Sides), and `"two_sides"` or
             /// `"symmetric"` to change the direction; left out, as they are.
+            /// `"one_side"` keeps the offset's side only, and an offset to
+            /// one side made `"two_sides"` (with `distance2`) or
+            /// `"symmetric"` gets its other side (mitcad#3374).
             #[serde(default)]
             distance2: Option<ValueInput>,
             #[serde(default)]
@@ -617,6 +620,12 @@ named_enum! {
             /// Project with the sketch's Construction mode on.
             #[serde(default)]
             construction: bool,
+            /// Link to Assembly (mitcad#3496): while the design is edited
+            /// in place, an edge or face of the assembly around it stays
+            /// linked to the assembly's file instead of being fixed where
+            /// it is; implies `linked`.
+            #[serde(default)]
+            assembly_link: bool,
         },
         // Sketch mode (U2): a dimension's value dragged to another place.
         "sketch.set_dimension_text" => SetDimensionText {
@@ -1040,6 +1049,14 @@ named_enum! {
             #[serde(default)]
             automatic: bool,
         },
+        // Freeze Projection (mitcad#3496, `assembly_projection.rs` of the
+        // sketch crate): the linked projections and assembly projections
+        // of these entities no longer follow their sources; their entities
+        // stay where they are, fixed.
+        "sketch.freeze_projection" => FreezeProjection {
+            sketch: FeatureUid,
+            entities: Vec<Ref>,
+        },
     }
 }
 
@@ -1304,6 +1321,9 @@ pub(super) enum ProjectSource {
     },
     /// The curve of an Intersection Curve (mitcad#1405): `{"feature": "F5"}`.
     Curve(FeatureUid),
+    /// A construction plane, axis or point (mitcad#3238): `{"datum": "F5"}`
+    /// or an origin datum, `{"datum": "xy"}`.
+    Datum(mitcad_model::sketch::datum_project::DatumSource),
 }
 
 impl<'de> Deserialize<'de> for ProjectSource {
@@ -1334,6 +1354,17 @@ impl<'de> Deserialize<'de> for ProjectSource {
                     .map_err(D::Error::custom)?;
                 Ok(Self::Curve(feature))
             }
+            // A construction plane, axis or point (mitcad#3238).
+            Value::Object(map) if map.len() == 1 && map.contains_key("datum") => map["datum"]
+                .as_str()
+                .and_then(mitcad_model::sketch::datum_project::DatumSource::parse)
+                .map(Self::Datum)
+                .ok_or_else(|| {
+                    D::Error::custom(
+                        "\"datum\" is a construction feature's uid like \"F5\" or an origin \
+                         datum like \"xy\"",
+                    )
+                }),
             other => mitcad_model::sketch::SketchEntityRef::from_json(&other)
                 .map(|e| Self::Sketch {
                     sketch: e.sketch,
@@ -1372,6 +1403,17 @@ pub(super) enum OffsetDirection {
     OneSide,
     TwoSides,
     Symmetric,
+}
+
+impl OffsetDirection {
+    fn sides(self) -> mitcad_model::sketch::offset::OffsetSides {
+        use mitcad_model::sketch::offset::OffsetSides;
+        match self {
+            Self::OneSide => OffsetSides::OneSide,
+            Self::TwoSides => OffsetSides::TwoSides,
+            Self::Symmetric => OffsetSides::Symmetric,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -2047,7 +2089,11 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 context,
                 section,
                 construction,
+                assembly_link,
             } => {
+                // Link to Assembly is a linked projection kept linked to the
+                // assembly's file (mitcad#3496).
+                let linked = linked || assembly_link;
                 let occurrence = occurrence.as_ref().map(|o| &o.0[..]);
                 let context = context.as_ref().map(|c| &c.0[..]);
                 let topo = match &source {
@@ -2067,6 +2113,27 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                         self.project_feature_curve(
                             sketch,
                             *from,
+                            linked,
+                            section,
+                            occurrence,
+                            context,
+                            construction,
+                        )?
+                    }
+                    // A construction plane, axis or point (mitcad#3238):
+                    // Project of a point or an axis, Intersect of a plane
+                    // or an axis.
+                    (Some(ProjectSource::Datum(datum)), _) => {
+                        if body.is_some() {
+                            return Err(ApiError(
+                                "sketch.project of a construction plane, axis or point takes no \
+                                 body"
+                                    .to_owned(),
+                            ));
+                        }
+                        self.project_datum(
+                            sketch,
+                            *datum,
                             linked,
                             section,
                             occurrence,
@@ -2125,7 +2192,34 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                         ));
                     }
                 };
-                report_json(&report, self.sketch_def(sketch))
+                // The projection of the assembly stays linked to its file
+                // instead of being fixed after the command (mitcad#3496).
+                // Geometry that cannot be linked takes the projection back.
+                let linked_to_assembly = if assembly_link {
+                    match self.link_in_place_projections(sketch) {
+                        Ok(count) => count,
+                        Err(e) => {
+                            self.undo();
+                            return Err(e.into());
+                        }
+                    }
+                } else {
+                    0
+                };
+                let mut value = report_json(&report, self.sketch_def(sketch));
+                if linked_to_assembly > 0 {
+                    value["assembly_projections"] = json!(linked_to_assembly);
+                    let name = self
+                        .state()
+                        .entry(sketch)
+                        .map(|e| e.name.clone())
+                        .unwrap_or_default();
+                    value["in_place_notices"] = json!([format!(
+                        "{name}: its projection of the assembly stays linked to the assembly's \
+                         file; Update Assembly Projections brings it up to date"
+                    )]);
+                }
+                value
             }
             SketchCommand::ImportDxf {
                 sketch,
@@ -2183,6 +2277,18 @@ impl<K: Kernel> SketchOps<K> for Document<K> {
                 } else {
                     self.convert_profiles(sketch, &entities, &profiles)?
                 }
+            }
+            // Freeze Projection (mitcad#3496): one undo step.
+            SketchCommand::FreezeProjection { sketch, entities } => {
+                let (frozen, report) =
+                    self.edit_sketch(sketch, "Freeze Projection in {sketch}", |edit| {
+                        edit.freeze_projections(&entities)
+                    })?;
+                let mut value = report_json(&report, self.sketch_def(sketch));
+                value["frozen"] = names(&frozen.frozen);
+                value["linked"] = json!(frozen.linked);
+                value["assembly"] = json!(frozen.assembly);
+                value
             }
             SketchCommand::ImportSvg {
                 sketch,
@@ -2904,6 +3010,12 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
             result[key] = value[key].clone();
         }
         result["degenerate"] = degenerate_ids(&status);
+        // Projections of an assembly linked to its file (mitcad#3496):
+        // sketch mode offers Freeze Projection and Update Assembly
+        // Projections for their entities.
+        if !def.assembly_projections.is_empty() {
+            result["assembly_projections"] = json!(def.assembly_projections);
+        }
         // Drawn as in conflict by the application (mitcad#1774).
         result["not_parallel"] = not_parallel_ids(&status);
         // The points, curves, constraints and dimensions in the order they
@@ -3718,6 +3830,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
             | C::CleanUpStaleProjections { .. }
             | C::ProjectAgain { .. }
             | C::ConvertProjected { .. }
+            | C::FreezeProjection { .. }
             | C::ImportSvg { .. }
             | C::Axis { .. }
             | C::Paste { .. }
@@ -4696,22 +4809,13 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                     ..
                 } => {
                     // Both sides of a Two Sides or Symmetric offset
-                    // (mitcad#3215).
-                    let symmetric = match direction {
-                        None => None,
-                        Some(OffsetDirection::TwoSides) => Some(false),
-                        Some(OffsetDirection::Symmetric) => Some(true),
-                        Some(OffsetDirection::OneSide) => {
-                            return Err("an offset's direction changes between two_sides and \
-                                        symmetric only"
-                                .to_owned());
-                        }
-                    };
+                    // (mitcad#3215); One Side and a pair turned into each
+                    // other (mitcad#3374).
                     edit.edit_offset_sides(
                         offset,
                         distance.as_ref(),
                         distance2.as_ref(),
-                        symmetric,
+                        direction.map(OffsetDirection::sides),
                         flip,
                     )?;
                     if let Some(corners) = corners {
@@ -5031,6 +5135,7 @@ impl<K: Kernel> SketchLocal<K> for Document<K> {
                 | C::CleanUpStaleProjections { .. }
                 | C::ProjectAgain { .. }
                 | C::ConvertProjected { .. }
+                | C::FreezeProjection { .. }
                 | C::ImportSvg { .. }
                 | C::Axis { .. }
                 | C::Paste { .. }

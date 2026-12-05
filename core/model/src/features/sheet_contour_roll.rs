@@ -155,6 +155,11 @@ impl FeatureInfo for SheetContourRollDef {
                 return Err("a curve of the profile is picked more than once".into());
             }
         }
+        if self.side == ContourSide::Center {
+            return Err(
+                "a contour roll's material lies on one side of its profile, right or left".into(),
+            );
+        }
         if self.curves.contains(&self.axis) {
             return Err(
                 "the axis is a curve of the profile: the profile turns about another sketch line"

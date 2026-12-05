@@ -44,6 +44,7 @@
 #include "../framework/AppTheme.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/CompactView.hpp"
+#include "CubePlace.hpp"
 #include "../framework/DebugLog.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/MenuBarReveal.hpp"
@@ -61,12 +62,14 @@
 #include "../sketch/SketchPreferences.hpp"
 #include "ComponentColorsPreference.hpp"
 #include "OriginPreference.hpp"
+#include "OriginPlaneNames.hpp"
 #include "SelectionLook.hpp"
 #include "ConstrainedCurveLook.hpp"
 #include "SmallCirclesPreference.hpp"
 #include "TransparencyPreference.hpp"
 #include "PointerPreference.hpp"
 #include "HiddenEdgeStylePreference.hpp"
+#include "ShadedBrightnessPreference.hpp"
 #include "VersionWatermark.hpp"
 
 namespace mitcad {
@@ -425,6 +428,12 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
         {QStringLiteral("view/originStyle"), QStringLiteral("view/originSize"), QStringLiteral("view/originSizeMm")},
         [] { return OriginDisplay::load(QSettings()); },
         [](const OriginDisplay& display) { saveOriginDisplay(display); });
+    // The origin planes' names (mitcad#3284): every window's Browser.
+    through<OriginPlaneNames>(before,
+                              {QStringLiteral("view/originPlaneNames/xy"), QStringLiteral("view/originPlaneNames/xz"),
+                               QStringLiteral("view/originPlaneNames/yz")},
+                              [] { return OriginPlaneNames::load(QSettings()); },
+                              [](const OriginPlaneNames& names) { saveOriginPlaneNames(names); });
     through<drawings::CornerDots>(before, {QStringLiteral("drawing/alwaysShowCorners"), QStringLiteral("drawing/cornerDotSize")},
                         [] { return drawings::CornerDots::load(QSettings()); },
                         [](const drawings::CornerDots& dots) { drawings::saveCornerDots(dots); });
@@ -439,6 +448,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // Hidden edge style (mitcad#3313): every window's hidden edges.
     through<HiddenEdgeStyle>(before, {QStringLiteral("view/hiddenEdgeStyle")}, [] { return savedHiddenEdgeStyle(); },
                              [](const HiddenEdgeStyle& style) { saveHiddenEdgeStyle(style); });
+    // Brightness in Dark (mitcad#3285): every window's view in the dark theme.
+    through<int>(before, {QStringLiteral("view/darkShadedBrightness")}, [] { return savedDarkShadedBrightness(); },
+                 [](const int& percent) { saveDarkShadedBrightness(percent); });
     through<bool>(before, {MenuBarSettings::settingsKey()}, [] { return MenuBarSettings::loadShown(); },
                   [](const bool& shown) { MenuBarSettings::saveShown(shown); });
     through<bool>(before, {QuickAccessSettings::visibleKey()}, [] { return QuickAccessSettings::loadVisible(); },
@@ -484,6 +496,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     // Compact view (mitcad#3093): every window's Floating layout follows.
     through<bool>(before, {compactViewKey()}, [] { return savedCompactView(); },
                   [](const bool& on) { saveCompactView(on); });
+    // The orientation cube's place (mitcad#3347): every view follows.
+    through<CubePlace>(before, {cubePlaceKey()}, [] { return savedCubePlace(); },
+                       [](const CubePlace& place) { saveCubePlace(place); });
     const ThemeChoice themeNow = themePreference();
     if (themeNow != was.theme) {
       applyThemePreference(themeNow);

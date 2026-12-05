@@ -249,13 +249,19 @@ class NavigationPreferences : public QWidget {
 
 public:
   // `buttonCommands`: the commands a 3D mouse's button can run, by id and
-  // name (Fit and Home when empty).
+  // name (Fit and Home when empty). `gestureCommands`: the commands a mouse
+  // gesture's direction can run (mitcad#3225; the button commands when
+  // empty).
   NavigationPreferences(const NavigationSettings& settings,
                         const QVector<QPair<NavigationScheme, QString>>& schemes, QWidget* parent = nullptr,
-                        const QVector<QPair<QString, QString>>& buttonCommands = {})
-      : QWidget(parent), m_settings(settings), m_buttonCommands(buttonCommands) {
+                        const QVector<QPair<QString, QString>>& buttonCommands = {},
+                        const QVector<QPair<QString, QString>>& gestureCommands = {})
+      : QWidget(parent), m_settings(settings), m_buttonCommands(buttonCommands), m_gestureCommands(gestureCommands) {
     if (m_buttonCommands.isEmpty()) {
       m_buttonCommands = {{QStringLiteral("view.fit"), tr("Fit")}, {QStringLiteral("view.home"), tr("Home")}};
+    }
+    if (m_gestureCommands.isEmpty()) {
+      m_gestureCommands = m_buttonCommands;
     }
     setObjectName(QStringLiteral("navigationPreferences"));
     auto* outer = new QVBoxLayout(this);
@@ -401,7 +407,9 @@ public:
     addFlag(flags, 0, 0, tr("Zoom about the cursor"), "navigationZoomToCursor", &NavigationSettings::zoomToCursor);
     addFlag(flags, 0, 1, tr("Reverse the zoom direction"), "preferencesReverseZoom", &NavigationSettings::reverseZoom);
     addFlag(flags, 1, 0, tr("Constrained orbit (Z stays up)"), "navigationConstrainedOrbit", &NavigationSettings::constrainedOrbit);
-    addFlag(flags, 1, 1, tr("Smooth view transitions"), "navigationAnimate", &NavigationSettings::animate);
+    // It smooths the mouse wheel's zoom too (mitcad#3367).
+    addFlag(flags, 1, 1, tr("Smooth view transitions"), "navigationAnimate", &NavigationSettings::animate,
+            tr("View turns, fits and the mouse wheel's zoom glide instead of jumping"));
     // The two-finger trackpad scroll's directions (mitcad#1873, GitHub
     // mitcad/Mitcad#340), beside Reverse the zoom direction in two more
     // columns, so that the page grows no taller (mitcad#1751's limit).
@@ -435,6 +443,14 @@ public:
     addSpaceMouse(spaceLayout);
     spaceLayout->addStretch(1);
     tabs->addTab(spacePage, tr("3D Mouse"));
+    // Mouse gestures (mitcad#3225): a tab of their own, so that the page
+    // grows no taller.
+    auto* gesturePage = new QWidget;
+    auto* gestureLayout = new QVBoxLayout(gesturePage);
+    gestureLayout->setContentsMargins(0, 6, 0, 0);
+    addMouseGestures(gestureLayout);
+    gestureLayout->addStretch(1);
+    tabs->addTab(gesturePage, tr("Mouse Gestures"));
     // The 3D mouse's presses while the tab is shown in the active window
     // show their buttons' rows (mitcad#2678); the page made last takes
     // them, and gives them up when it goes.
@@ -599,7 +615,101 @@ private:
   }
   void notify() {
     m_guide->setNavigation(m_settings);
+    showMouseGestureKeys(); // the scheme may have taken the right drag (mitcad#3225)
     if (changed) changed();
+  }
+  // The Mouse Gestures tab (mitcad#3225): the switch, which drag is the
+  // gesture in the navigation chosen, and a command per direction laid out
+  // as the directions point, the hint in the middle.
+  void addMouseGestures(QVBoxLayout* layout) {
+    auto* on = new QCheckBox(tr("Run commands with right-drag gestures"));
+    on->setObjectName(QStringLiteral("navigationMouseGestures"));
+    on->setToolTip(tr("A right drag released in a direction runs its command; a right click still opens the menu"));
+    on->setChecked(m_settings.gestures.enabled);
+    layout->addWidget(on);
+    m_gestureKeys = new QLabel;
+    m_gestureKeys->setObjectName(QStringLiteral("navigationMouseGestureKeys"));
+    m_gestureKeys->setWordWrap(true);
+    layout->addWidget(m_gestureKeys);
+    auto* grid = new QGridLayout;
+    grid->setHorizontalSpacing(12);
+    // Where each direction sits in the 3 x 3 grid, in the directions' order
+    // (right, up right, up, up left, left, down left, down, down right).
+    static constexpr int kCells[kMouseGestureDirections][2] = {{1, 2}, {0, 2}, {0, 1}, {0, 0},
+                                                               {1, 0}, {2, 0}, {2, 1}, {2, 2}};
+    for (int direction = 0; direction < kMouseGestureDirections; ++direction) {
+      auto* cell = new QVBoxLayout;
+      cell->setSpacing(2);
+      const QString name = mouseGestureDirectionName(direction);
+      auto* label = new QLabel(tr("%1:").arg(name));
+      auto* command = new QComboBox;
+      command->setObjectName(QStringLiteral("navigationMouseGesture%1").arg(direction));
+      command->setAccessibleName(tr("Command of the gesture %1").arg(name));
+      command->setMinimumContentsLength(14);
+      command->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+      command->addItem(tr("None"), QString());
+      for (const auto& entry : m_gestureCommands) {
+        command->addItem(entry.second, entry.first);
+      }
+      const QString bound = m_settings.gestures.command(direction);
+      if (!bound.isEmpty() && command->findData(bound) < 0) {
+        command->addItem(bound, bound); // a command this list does not offer keeps its binding
+      }
+      command->setCurrentIndex(std::max(0, command->findData(bound)));
+      label->setBuddy(command);
+      cell->addWidget(label);
+      cell->addWidget(command);
+      grid->addLayout(cell, kCells[direction][0], kCells[direction][1]);
+      m_gestureCommandBoxes.push_back(command);
+      connect(command, &QComboBox::currentIndexChanged, this, [this, direction, command] {
+        const QString id = command->currentData().toString();
+        if (m_settings.gestures.commands[std::size_t(direction)] == id) return;
+        m_settings.gestures.commands[std::size_t(direction)] = id;
+        qDebug().noquote() << QStringLiteral("Preferences: mouse gesture %1 runs %2")
+                                  .arg(QLatin1String(mouseGestureDirectionId(direction)),
+                                       id.isEmpty() ? QStringLiteral("nothing") : id);
+        notify();
+      });
+    }
+    auto* middle = new QLabel(tr("Hold the right button, drag toward a direction and release it"));
+    middle->setObjectName(QStringLiteral("navigationMouseGestureHint"));
+    middle->setWordWrap(true);
+    middle->setAlignment(Qt::AlignCenter);
+    grid->addWidget(middle, 1, 1);
+    for (int column = 0; column < 3; ++column) grid->setColumnStretch(column, 1);
+    layout->addLayout(grid);
+    connect(on, &QCheckBox::toggled, this, [this](bool value) {
+      m_settings.gestures.enabled = value;
+      qDebug().noquote() << QStringLiteral("Preferences: mouse gestures %1")
+                                .arg(value ? QStringLiteral("on") : QStringLiteral("off"));
+      notify();
+    });
+    showMouseGestureKeys();
+  }
+  // Which drag is the gesture in the navigation chosen now (mouseGestureKeys
+  // as though gestures were on with a direction assigned), and the
+  // directions' choices enabled while gestures are on.
+  void showMouseGestureKeys() {
+    if (m_gestureKeys == nullptr) return;
+    NavigationSettings probe = m_settings;
+    probe.gestures.enabled = true;
+    probe.gestures.commands[0] = QStringLiteral("view.fit");
+    const std::optional<Qt::KeyboardModifiers> keys = mouseGestureKeys(probe);
+    const auto drag = [](Qt::KeyboardModifiers modifiers) {
+      return navigationInputText({NavigationInput::RightButton, modifiers, false, NavigationAction::None});
+    };
+    QString text;
+    if (!keys) {
+      text = tr("No gesture in this navigation: %1 and %2 both move the view. Set one of them to None in the "
+                "bindings to use gestures.")
+                 .arg(drag(Qt::NoModifier), drag(Qt::ControlModifier));
+    } else if (*keys == Qt::NoModifier) {
+      text = tr("Gesture: %1").arg(drag(*keys));
+    } else {
+      text = tr("Gesture: %1 (%2 moves the view in this navigation)").arg(drag(*keys), drag(Qt::NoModifier));
+    }
+    m_gestureKeys->setText(text);
+    for (QComboBox* command : m_gestureCommandBoxes) command->setEnabled(m_settings.gestures.enabled);
   }
   // The list's data (mitcad#3138): a scheme by its number, a named preset
   // by kPresetChoice and its number.
@@ -986,6 +1096,11 @@ private:
   std::vector<int> m_buttonRows;
   QComboBox* m_addChoice = nullptr;
   QPushButton* m_addButton = nullptr;
+  // The Mouse Gestures tab (mitcad#3225): the commands offered, which drag
+  // is the gesture, and the directions' choices in their order.
+  QVector<QPair<QString, QString>> m_gestureCommands;
+  QLabel* m_gestureKeys = nullptr;
+  std::vector<QComboBox*> m_gestureCommandBoxes;
 };
 
 } // namespace mitcad

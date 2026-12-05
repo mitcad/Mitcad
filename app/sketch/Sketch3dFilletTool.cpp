@@ -299,7 +299,8 @@ void Sketch3dController::addFilletPreview(Sketch3dPreview& out) const {
     path({arc->start, corner->at, arc->end}, Style::Guide);
     path({arc->center, arc->start}, Style::Guide);
     out.badge = tr("Corner %1: radius %2 %3")
-                    .arg(entityName(m_model, corner->point), formatLength(*radius, millimetres()), unit());
+                    .arg(entityName(m_model, corner->point),
+                         formatLength(*radius, millimetres(), lengthDecimals()), unit());
   }
 }
 

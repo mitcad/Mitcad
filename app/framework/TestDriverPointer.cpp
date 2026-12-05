@@ -138,6 +138,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     // The pointer over a logged place without the model-idle gate: a
     // Timeline item while a command's preview computes (mitcad#1600).
     {"hover-logged-now", 1, 1, TestDriver::kPlain},
+    // A right-click's context menu in the dialog focus-dialog chose
+    // (mitcad#3435: Edit Parameters' grouped rows).
+    {"dialog-context-menu-logged", 2, 2, TestDriver::kInputOfTarget},
 };
 
 } // namespace
@@ -279,8 +282,15 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
     const auto at = std::make_shared<QPoint>();
     const auto receiver = std::make_shared<QPointer<QWidget>>();
     const auto window = std::make_shared<QPointer<QWidget>>();
-    whenReady([this, re, at, receiver, window] {
+    // The target where it is now (revealedPanelPlace: a panel row or a
+    // Measure history row the Floating layout moved after its place was
+    // logged), read again right before the menu is asked for.
+    const auto logged = std::make_shared<QString>();
+    whenReady([this, re, at, receiver, window, logged] {
       if (TestSync::settling() || !m_main || !loggedPoint(re, 0, *at)) return false;
+      if (findLastLine(re, 0, logged.get()) >= 0) {
+        revealedPanelPlace(m_main, topWindow(), *logged, *at);
+      }
       *window = cardAt(*at);
       if (!*window) *window = topWindow();
       const QPoint local = (*window)->mapFromGlobal(topWindow()->mapToGlobal(*at));
@@ -288,10 +298,23 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
       return *receiver && (*receiver)->isVisible() && (*receiver)->isEnabled() &&
           (*receiver)->visibleRegion().contains((*receiver)->mapFrom(*window, local));
     }, 6, QStringLiteral("no visible widget at the logged context-menu point '%1'").arg(a.at(0)),
-    [this, at, receiver, window, choice = a.at(1), line] {
-      const auto open = [this, at, receiver, window, line] {
+    [this, at, receiver, window, logged, choice = a.at(1), line] {
+      const auto open = [this, at, receiver, window, logged, line] {
         if (!*receiver || !*window || !m_main) {
           fail(line, QStringLiteral("the context-menu target was destroyed")); return;
+        }
+        if (QPoint now = *at; !logged->isEmpty() && revealedPanelPlace(m_main, topWindow(), *logged, now) &&
+                              now != *at) {
+          *at = now;
+          if (QWidget* card = cardAt(now)) {
+            *window = card;
+          } else {
+            *window = topWindow();
+          }
+          *receiver = (*window)->childAt((*window)->mapFromGlobal(topWindow()->mapToGlobal(now)));
+          if (!*receiver) {
+            fail(line, QStringLiteral("no widget at the context-menu target's place now")); return;
+          }
         }
         const QPoint global = topWindow()->mapToGlobal(*at);
         const QPoint local = (*receiver)->mapFromGlobal(global);
@@ -322,6 +345,49 @@ void TestDriver::runPointerStep(const QString& name, const QStringList& a, int l
         });
       }
     });
+  } else if (name == QLatin1String("dialog-context-menu-logged")) {
+    // A real context-menu event at the widget of the dialog focus-dialog
+    // chose under a logged point (main-window coordinates, as
+    // dialog-click-logged takes them), then its entry chosen, the menu
+    // cancelled, or `none`: no menu is to open (mitcad#3435).
+    if (mac::test::active()) {
+      fail(line, QStringLiteral("dialog-context-menu-logged requires the Qt frontend"));
+      return;
+    }
+    QRegularExpression re;
+    if (!regex(a.at(0), re)) return;
+    const QPointer<QWidget> window(targetWindow());
+    if (!window || window == m_main) {
+      fail(line, QStringLiteral("dialog-context-menu-logged requires focus-dialog"));
+      return;
+    }
+    const auto at = std::make_shared<QPoint>();
+    const auto receiver = std::make_shared<QPointer<QWidget>>();
+    whenReady([this, re, at, receiver, window] {
+      if (TestSync::settling() || !window || topWindow() == nullptr || !loggedPoint(re, 0, *at)) return false;
+      const QPoint global = topWindow()->mapToGlobal(*at);
+      *receiver = window->childAt(window->mapFromGlobal(global));
+      return *receiver && (*receiver)->isVisible() && (*receiver)->isEnabled() &&
+          (*receiver)->visibleRegion().contains((*receiver)->mapFromGlobal(global));
+    }, 6, QStringLiteral("no visible dialog widget at the logged context-menu point '%1'").arg(a.at(0)),
+    [this, at, receiver, choice = a.at(1), line] {
+      queue([this, at, receiver, line] {
+        if (!*receiver || topWindow() == nullptr) {
+          fail(line, QStringLiteral("the context-menu target was destroyed")); return;
+        }
+        const QPoint global = topWindow()->mapToGlobal(*at);
+        QContextMenuEvent event(QContextMenuEvent::Mouse, (*receiver)->mapFromGlobal(global), global);
+        QCoreApplication::sendEvent(receiver->data(), &event);
+      });
+      if (choice == QStringLiteral("none")) return;
+      // The menu's nested loop runs the next queued step, as for
+      // context-menu-logged.
+      queue([this, choice, line] {
+        const bool cancel = choice == QStringLiteral("cancel");
+        run(Step{line, {}, cancel ? QStringLiteral("key") : QStringLiteral("popup"),
+                 {cancel ? QStringLiteral("Escape") : choice}});
+      });
+    }, window.data());
   } else if (name == QLatin1String("view-context-menu") || name == QLatin1String("view-context-menu-logged")) {
     if (!mac::test::active()) { fail(line, QStringLiteral("%1 requires the native macOS UI").arg(name)); return; }
     const QString choice = a.last();

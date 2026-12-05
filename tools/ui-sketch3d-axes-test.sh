@@ -42,9 +42,9 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log '3D sketch axis rows: Sketch axes; Design axes' 'the axis rows name the sketch'"'"'s and the design'"'"'s axes'
 ui_expect_log 'sketch.constraint.horizontal_vertical: in a 3D sketch, Align lines along' \
   'Horizontal/Vertical names where a 3D sketch aligns lines'
-ui_expect_log '"Offset 1, Delta X: (4.00 mm)" at ' 'the driven Delta X has its label, in brackets'
+ui_expect_log '"Offset 1, Delta X: (4.0000 mm)" at ' 'the driven Delta X has its label, in brackets'
 ui_expect_log '3D sketch edit align_design_z: done' 'Align Design Z was applied'
-ui_expect_log '"Length 1: 40.00 mm" at ' 'the label follows the length typed'
+ui_expect_log '"Length 1: 40.0000 mm" at ' 'the label follows the length typed'
 ui_expect_log 'TestDriver: done' 'the alignment and the labels were checked'
 
 # The guides on the screen: Design Z upright in the views from the right

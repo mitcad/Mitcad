@@ -14,7 +14,7 @@
 #      makes the x axis (with the origin point) and a point_line_distance,
 #      one step, and p1 goes to y = 30 (7 DOF).
 #   2. Sketch Dimension: the line, then the x axis (now the line the step
-#      made), the value placed between them: 26.57 offered, 25 typed: the
+#      made), the value placed between them: 26.5651 offered, 25 typed: the
 #      line turns to 25 degrees (6 DOF).
 #   3. Coincident: p5, then the y axis: the y axis is made and p5 goes onto
 #      it (5 DOF); undo takes both back (6 DOF), redo makes them again.
@@ -139,7 +139,7 @@ ui_step "pick the line"                  ui_sketch_click 55 12.5
 ui_step "pick the x axis"                ui_sketch_click 8 0
 ui_step "place the value between them"   ui_sketch_click 45 3
 ui_expect_new "Sketch value editor at" "the value editor opened"
-ui_expect_new " with 26.57" "the angle between them offered"
+ui_expect_new " with 26.5651" "the angle between them offered"
 ui_step "type 25"                        xdotool type --delay 40 "25"
 ui_step "Enter"                          ui_key Return
 ui_expect_new "Added dimension k" "a driving dimension"

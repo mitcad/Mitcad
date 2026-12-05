@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: MIT
+# A tutorial's guide steps on the interactive tool on (mitcad#3253, GitHub
+# mitcad/Mitcad#940; docs/tutorials.md "Tool steps") in an empty design:
+#   1. Nothing on: the guide's state says selection; Create Sketch waiting
+#      for its plane is sketch.create, the sketch opened on XY selection.
+#   2. Rectangle: a rectangle drawn, then a step waiting for Rectangle to
+#      leave with the sketch open. Esc after a first corner only takes the
+#      corner back (the tool stays on, the step waits); the next Esc ends
+#      the tool and completes the step.
+#   3. Circle and Sketch Dimension, each entered and left.
+#   4. Rectangle ended by Finish Sketch: the sketch closed, not the step's
+#      mode: a mismatch, the step waits.
+#   5. Extrude (the Solid tab): a step on its panel opened as before; a step
+#      waiting for its OK is not done by Cancel (a mismatch) and is done by
+#      OK.
+#   6. Split for Print Bed in the Make workspace: its id in the state, its
+#      Cancel a cancel outcome (not a commit).
+#   7. Fit View's step on its command as before.
+# Run by tools/ui-guide-tool-state-test.sh (Linux).
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+
+# 1. Selection; Create Sketch waiting for its plane; the sketch on XY.
+mark
+mcp-tool ui_guide '{"action": "state"}'
+expect-log '^MCP tool run by the test: ui_guide: .*"tool":"selection"' 10
+mark
+command sketch.create
+expect-log '^Active tool: sketch.create, after selection \(ended\)$' 20
+wait-log '^Datum xy at '
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^Sketch started on xy'
+expect-log '^Active tool: selection, after sketch.create \(ended\)$' 20
+wait-log '^Sketch view -?[0-9.]+,'
+wait-idle
+
+# 2. Rectangle: one drawn, then Esc to leave it, the sketch staying open.
+mark
+command sketch.rectangle
+expect-log '^Active tool: sketch.rectangle, after selection \(ended\)$' 20
+wait-idle
+sketch-click 0 0
+sketch-click 30 20
+wait-log '^Added rectangle '
+wait-idle
+mark
+mcp-tool ui_guide '{"action": "state"}'
+expect-log '^MCP tool run by the test: ui_guide: .*"tool":"sketch.rectangle"' 10
+mark
+guide-step '{"id": "esc", "text": "Press Esc to leave the Rectangle tool.", "target": {"view": true}, "done": {"tool_left": "sketch.rectangle", "in": "sketch"}}'
+expect-log '^Guide: step esc started: target the view, navigation free$' 20
+# A first corner, and Esc takes it back: the tool stays on.
+sketch-click 50 10
+wait-idle
+mark
+key Escape
+wait-idle
+sleep 600
+expect-no-log '^Active tool: '
+expect-no-log '^Guide: step esc done'
+expect-widget-property guideCallout visible true
+# Esc again: the tool off, the sketch open, the step done.
+mark
+key Escape
+expect-log '^Active tool: selection, after sketch.rectangle \(ended\)$' 20
+expect-log '^Guide: step esc done: tool sketch.rectangle left \(ended\) in sketch$' 20
+expect-widget-property guideCallout visible false
+wait-idle
+
+# 3. Circle and Sketch Dimension, each on and off.
+mark
+guide-step '{"id": "circle-on", "text": "Pick Center Diameter Circle.", "target": {"command": "sketch.circle"}, "done": {"tool_entered": "sketch.circle"}}'
+expect-log '^Guide: step circle-on started: ' 20
+command sketch.circle
+expect-log '^Active tool: sketch.circle, after selection \(ended\)$' 20
+expect-log '^Guide: step circle-on done: tool sketch.circle entered$' 20
+wait-idle
+mark
+guide-step '{"id": "circle-off", "text": "Press Esc to leave the Circle tool.", "target": {"view": true}, "done": {"tool_left": "sketch.circle", "outcome": "ended", "in": "sketch"}}'
+expect-log '^Guide: step circle-off started: ' 20
+key Escape
+expect-log '^Active tool: selection, after sketch.circle \(ended\)$' 20
+expect-log '^Guide: step circle-off done: tool sketch.circle left \(ended\) in sketch$' 20
+wait-idle
+mark
+guide-step '{"id": "dimension-on", "text": "Pick Sketch Dimension.", "target": {"command": "sketch.dimension"}, "done": {"tool_entered": "sketch.dimension"}}'
+expect-log '^Guide: step dimension-on started: ' 20
+command sketch.dimension
+expect-log '^Active tool: sketch.dimension, after selection \(ended\)$' 20
+expect-log '^Guide: step dimension-on done: tool sketch.dimension entered$' 20
+wait-idle
+mark
+guide-step '{"id": "dimension-off", "text": "Press Esc to leave Sketch Dimension.", "target": {"view": true}, "done": {"tool_left": "sketch.dimension", "in": "sketch"}}'
+expect-log '^Guide: step dimension-off started: ' 20
+key Escape
+expect-log '^Active tool: selection, after sketch.dimension \(ended\)$' 20
+expect-log '^Guide: step dimension-off done: tool sketch.dimension left \(ended\) in sketch$' 20
+wait-idle
+
+# 4. Rectangle ended by Finish Sketch: not with the sketch open.
+mark
+guide-step '{"id": "finish", "text": "Press Esc to leave the Rectangle tool.", "target": {"view": true}, "done": {"tool_left": "sketch.rectangle", "in": "sketch"}, "allow": ["sketch.finish"]}'
+expect-log '^Guide: step finish started: ' 20
+command sketch.rectangle
+expect-log '^Active tool: sketch.rectangle, after selection \(ended\)$' 20
+wait-idle
+mark
+command sketch.finish
+expect-log '^Guide: step finish tool sketch.rectangle left \(ended\) in idle, not its sketch$' 30
+wait-idle
+expect-no-log '^Guide: step finish done'
+expect-widget-property guideCallout visible true
+mark
+guide-end
+expect-log '^Guide: step finish left \(ended\)$' 20
+wait-idle
+
+# 5. Extrude: its panel opened (a started step, as before); its OK, not
+#    its Cancel.
+mark
+guide-step '{"id": "extrude-open", "text": "Click Extrude.", "target": {"command": "solid.extrude"}, "done": {"started": "solid.extrude"}}'
+command solid.extrude
+expect-log '^Command Extrude started' 20
+expect-log '^Active tool: solid.extrude, after selection \(ended\)$' 20
+expect-log '^Guide: step extrude-open done: the panel of solid.extrude opened$' 30
+wait-idle
+mark
+guide-step '{"id": "extrude-ok", "text": "Extrude the profile 10 mm and click OK.", "target": {"command": "solid.extrude"}, "done": {"tool_left": "solid.extrude", "outcome": "commit"}}'
+expect-log '^Guide: step extrude-ok started: ' 20
+focus-main
+key Escape
+expect-log '^Active tool: selection, after solid.extrude \(cancel\)$' 20
+expect-log '^Guide: step extrude-ok tool solid.extrude left \(cancel\), not its commit$' 20
+expect-widget-property guideCalloutNote visible true
+wait-idle
+expect-no-log '^Guide: step extrude-ok done'
+mark
+command solid.extrude
+expect-log '^Command Extrude started' 20
+wait-log '^Extrude Profiles: 1 profile' 30
+type-in '^Panel Extrude input distance at ' '10 mm'
+wait-log '^Preview Extrude: ok' 30
+wait-idle
+mark
+key Return
+expect-log '^Active tool: selection, after solid.extrude \(commit\)$' 30
+expect-log '^Guide: step extrude-ok done: tool solid.extrude left \(commit\) in idle$' 30
+wait-idle
+
+# 6. Split for Print Bed in the Make workspace: its id, its Cancel.
+mark
+workspace MAKE
+wait-idle
+mark
+guide-step '{"id": "split-ok", "text": "Split the body and click OK.", "target": {"command": "make.split_for_bed"}, "done": {"tool_left": "make.split_for_bed", "outcome": "commit"}}'
+command make.split_for_bed
+expect-log '^Active tool: make.split_for_bed, after selection \(ended\)$' 20
+wait-idle
+mark
+mcp-tool ui_guide '{"action": "state"}'
+expect-log '^MCP tool run by the test: ui_guide: .*"tool":"make.split_for_bed"' 10
+mark
+focus-main
+key Escape
+expect-log '^Active tool: selection, after make.split_for_bed \(cancel\)$' 20
+expect-log '^Guide: step split-ok tool make.split_for_bed left \(cancel\), not its commit$' 20
+wait-idle
+expect-no-log '^Guide: step split-ok done'
+mark
+guide-step '{"id": "split-cancel", "text": "Open Split for Print Bed and cancel it.", "target": {"command": "make.split_for_bed"}, "done": {"tool_left": "make.split_for_bed", "outcome": "cancel", "in": "idle"}}'
+expect-log '^Guide: step split-cancel started: ' 20
+command make.split_for_bed
+expect-log '^Active tool: make.split_for_bed, after selection \(ended\)$' 20
+wait-idle
+mark
+focus-main
+key Escape
+expect-log '^Guide: step split-cancel done: tool make.split_for_bed left \(cancel\) in idle$' 20
+wait-idle
+mark
+workspace DESIGN
+wait-idle
+
+# 7. Fit View: a command step done by the action, as before.
+mark
+guide-step '{"id": "fit", "text": "Click Fit View.", "target": {"command": "view.fit"}, "done": {"command": "view.fit"}}'
+expect-log '^Guide: step fit started: ' 20
+command view.fit
+expect-log '^Guide: step fit done: command view.fit finished$' 20
+wait-idle
+mark
+mcp-tool ui_guide '{"action": "state"}'
+expect-log '^MCP tool run by the test: ui_guide: .*"tool":"selection"' 10
+expect-never '^(TestDriver: FAIL|OCCT view event failed)'

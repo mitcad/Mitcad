@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# Symmetry about a center point (mitcad#3394, GitHub mitcad/Mitcad#1137).
+# The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
+# activation on the fixture's Sketch1 (sketch-symmetry-center.json): the
+# line c5 from p3 (10, 5) to p4 (25, 15) and the line c8 from p6 (-11, -4)
+# to p7 (-26, -16), about opposite it; the circles c10 (about (15, -15),
+# radius 3, its right side at (18, -15)), c12 (about (-16, 14), radius 3.5,
+# its right side at (-12.5, 14)) and c14 (about (2, -20), radius 2, its
+# right side at (4, -20)); no point at the origin. The clicks stay within
+# x -30..30 mm, y -25..25 mm.
+#   1. Prompted: Symmetry (Shift+S), an end of each line and the origin,
+#      then the other two ends and the origin: both end pairs opposite
+#      about the origin, no construction lines.
+#   2. A circle as the third pick is refused, and says why.
+#   3. Preselected: the circles c10 and c12 selected, Symmetry takes them
+#      as its first picks; one click on the origin adds the constraint.
+#   4. Undo takes it back, Redo makes it again.
+wait-idle
+ENTER_SKETCH
+expect-log '^Editing sketch F1 \(Sketch1\)'
+key F6
+expect-command-enabled sketch.constraint.symmetric true
+
+# 1. The two end pairs of the lines about the origin.
+mark
+key shift+s
+wait-log '^Sketch tool Symmetry$'
+sketch-click 10 5
+sketch-click -11 -4
+sketch-click 0 0
+wait-log '^Added constraint symmetric k\d+ on p3, p6, \S+$' 20
+wait-idle
+mark
+sketch-click 25 15
+sketch-click -26 -16
+sketch-click 0 0
+wait-log '^Added constraint symmetric k\d+ on p4, p7, \S+$' 20
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.a=p3.type '^symmetric$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.a=p3.axis '^p\d+$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.a=p4.axis '^p\d+$'
+screenshot '${MITCAD_TEST_WORK}/sketch-symmetry-center.png'
+
+# 2. A circle is neither a line to mirror about nor a center point.
+mark
+sketch-click 18 -15
+sketch-click -12.5 14
+sketch-click 4 -20
+wait-log '^Symmetry pick c14 refused: pick a line to mirror about or a point as the center$' 10
+expect-no-log '^Added constraint symmetric k\d+ on c10'
+key Escape
+key Escape
+wait-log '^Sketch tool ended: Symmetry$' 10
+
+# 3. Two circles selected first, then Symmetry and the origin.
+mark
+sketch-click 18 -15
+expect-selection 1 0
+sketch-click -12.5 14 ctrl
+expect-selection 2 0
+capture-undo-depth before
+mark
+key shift+s
+wait-log '^Sketch tool Symmetry$'
+wait-log '^Symmetry takes the selection as its picks: c10, c12$'
+sketch-click 0 0
+wait-log '^Added constraint symmetric k\d+ on c10, c12, \S+$' 20
+wait-log '^Sketch tool ended: Symmetry$' 10
+wait-idle
+expect-undo-depth ${before} 1
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.a=c10.type '^symmetric$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.a=c10.axis '^p\d+$'
+
+# 4. Undo and redo.
+key Escape
+command edit.undo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.a=c10.type '^null$'
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.a=p3.type '^symmetric$'
+command edit.redo
+wait-idle
+expect-model-text '{"query": "sketch", "uid": "F1"}' constraints.a=c10.type '^symmetric$'
+
+command sketch.finish
+wait-log '^Sketch finished'
+expect-never 'Recompute failed|TestDriver: FAIL'

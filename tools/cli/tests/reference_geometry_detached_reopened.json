@@ -1,0 +1,38 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Reference Geometry and Reference Edges saved detached and reopened (mitcad#3444): the design reference_geometry_reopened.json saved (cli.reference_geometry_reopened; wa 14, lc 25). Both are still detached with the shapes they kept (tops 140 + 100, a chain 20 long), not C's 25 mm; their face names and Pipe1 stay. Link to Source reads C as it is now (tops 140 + 250, the chain 35 long); undo and redo restore each link change."},
+  {"expect": {"parameter": "lc", "value": 25}},
+  {"expect": {"query": {"query": "timeline"}, "result": {"features": [
+    {"uid": "F1"}, {"uid": "F2"}, {"uid": "F3", "source_link": "detached"},
+    {"uid": "F4", "source_link": "detached"}, {"uid": "F5"}]}}},
+  {"expect": {"feature": "ReferenceFaces1", "status": "ok", "body": "BC_PORT", "faces": 2, "edges": 8, "area": 240,
+    "has_face": "F3:inst1(F3:offset(F1:top))"}},
+  {"expect": {"body": "BC_PORT", "has_face": "F3:inst2(F3:offset(F2:top))"}},
+  {"expect": {"body": "BC_PORT", "bbox": {"min": [100, 0, 15], "max": [120, 14, 15]}, "tolerance": 1e-6}},
+  {"expect": {"feature": "ReferenceEdges1", "status": "ok"}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F5.b0", "volume": 62.83185307179586, "tolerance": 1e-4}},
+  {"expect": {"body": "F5.b0", "bbox": {"min": [100, -1, 14], "max": [120, 1, 16]}, "tolerance": 0.01}},
+
+  {"comment": "Linked again: the updates resume."},
+  {"cmd": "link_reference", "feature": "F3"},
+  {"expect": {"feature": "ReferenceFaces1", "status": "ok", "body": "BC_PORT", "faces": 2, "edges": 8, "area": 390}},
+  {"expect": {"body": "BC_PORT", "bbox": {"min": [100, 0, 15], "max": [135, 14, 15]}, "tolerance": 1e-6}},
+  {"cmd": "link_reference", "feature": "F4"},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F5.b0", "volume": 109.95574287564276, "tolerance": 1e-4}},
+  {"expect": {"body": "F5.b0", "bbox": {"min": [100, -1, 14], "max": [135, 1, 16]}, "tolerance": 0.01}},
+  {"expect": {"query": {"query": "timeline"}, "result": {"features": [
+    {"uid": "F1"}, {"uid": "F2"}, {"uid": "F3", "source_link": "linked"},
+    {"uid": "F4", "source_link": "linked"}, {"uid": "F5"}]}}},
+
+  {"comment": "Undo and redo of each link."},
+  {"cmd": "undo"},
+  {"expect": {"query": {"query": "document"}, "result": {"redo": "Link ReferenceEdges1"}}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F5.b0", "volume": 62.83185307179586, "tolerance": 1e-4}},
+  {"cmd": "undo"},
+  {"expect": {"query": {"query": "document"}, "result": {"redo": "Link ReferenceFaces1"}}},
+  {"expect": {"body": "BC_PORT", "area": 240}},
+  {"cmd": "redo"},
+  {"expect": {"body": "BC_PORT", "area": 390}},
+  {"cmd": "redo"},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F5.b0", "volume": 109.95574287564276, "tolerance": 1e-4}}
+]

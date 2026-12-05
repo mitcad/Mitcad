@@ -1620,6 +1620,44 @@ std::vector<MeasurementDisplay> measurementDisplays(const QJsonArray& measuremen
   return shown;
 }
 
+QJsonArray annotationsInView(const QJsonArray& annotations, const AnnotationScope& scope) {
+  const QJsonValue edited(scope.editedFeature);
+  QJsonArray inView;
+  for (const QJsonValue& entry : annotations) {
+    QJsonObject annotation = entry.toObject();
+    const QJsonArray features = annotation.value(QStringLiteral("features")).toArray();
+    if (!scope.editedFeature.isEmpty() && !features.isEmpty()) {
+      // Another feature's annotation while this one is edited.
+      if (!features.contains(edited)) {
+        continue;
+      }
+      // Rolled back with the edited feature: as it was drawn when the
+      // edit began, under its light bulb as it is now.
+      if (annotation.value(QStringLiteral("rolled_back")).toBool()) {
+        const QString name = annotation.value(QStringLiteral("name")).toString();
+        QJsonObject before;
+        for (const QJsonValue& kept : scope.beforeEdit) {
+          if (kept.toObject().value(QStringLiteral("name")).toString() == name) {
+            before = kept.toObject();
+            break;
+          }
+        }
+        if (before.isEmpty() || before.contains(QStringLiteral("error"))) {
+          continue;
+        }
+        before.insert(QStringLiteral("visible"), annotation.value(QStringLiteral("visible")).toBool(true));
+        annotation = before;
+      }
+    }
+    // On a body the view does not show.
+    if (annotation.value(QStringLiteral("geometry_hidden")).toBool()) {
+      continue;
+    }
+    inView.append(annotation);
+  }
+  return inView;
+}
+
 MeasurementShape layoutMeasurement(const MeasurementDisplay& measurement, const MeasurementProjection& project,
                                    double scale) {
   MeasurementShape shape;

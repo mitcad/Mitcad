@@ -52,12 +52,14 @@ pub mod ffi {
         type ShapeList = crate::kernel::shape::ffi::ShapeList;
         type SweepCurve = crate::kernel::sweeps::ffi::SweepCurve;
 
-        /// A surface bridging two chains of edges.
+        /// A surface bridging two chains of edges; `reverse_pairing` meets
+        /// the other corners of two open chains (mitcad#3464).
         fn blend_surface(
             feature: &str,
             bodies: &ShapeList,
             from: &BlendEndData,
             to: &BlendEndData,
+            reverse_pairing: bool,
         ) -> Result<SharedPtr<Shape>>;
         /// A surface filling a loop of curves (`fill`, the loop in `u`,
         /// running through the sketch curves of `guides`, mitcad#2526) or

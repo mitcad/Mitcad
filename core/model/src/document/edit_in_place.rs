@@ -26,7 +26,10 @@
 //! plane, a projection keeps its curves unlinked, a body read becomes a
 //! hidden copy ([`Document::freeze_in_place_picks`], in the command's undo
 //! step, with a line in words for each). A joint to the assembly cannot be
-//! frozen and is refused.
+//! frozen and is refused. A projection made with Link to Assembly is not
+//! frozen: it stays linked to the assembly's file (mitcad#3496,
+//! `assembly_projections.rs`), for which the mode keeps where each body
+//! shown is in the holder ([`InPlaceSource`]).
 //!
 //! When the mode ends, the holder takes the design's bodies as Update Link
 //! does, in one undo step `Edit in Place <name>`
@@ -45,7 +48,7 @@ use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::{ExternalLink, inverse};
 use crate::exchange::ImportBody;
 use crate::features::{BaseDef, FeatureDef, FeatureEntry, PatternObjects};
-use crate::ids::{ComponentUid, FeatureUid, OccurrenceUid};
+use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::transform::Transform;
 
@@ -59,6 +62,47 @@ pub struct InPlaceContext<S> {
     /// The holder's other bodies as they are placed now, in the
     /// component's coordinates (where its first occurrence places it).
     pub bodies: Vec<ImportBody<S>>,
+    /// Where each of `bodies` is in the holder, in the same order, for
+    /// projections linked to the assembly (mitcad#3496).
+    pub sources: Vec<InPlaceSource<S>>,
+    /// The occurrence of the component the bodies are placed around (its
+    /// first), from the holder's root, and its names.
+    pub edited: Vec<OccurrenceUid>,
+    pub edited_name: String,
+    /// The holder's file, when the application gives it: projections
+    /// linked to the assembly record it.
+    pub file: Option<std::path::PathBuf>,
+}
+
+/// Where a body of the assembly shown around a design edited in place is
+/// in the holder (mitcad#3496).
+#[derive(Clone)]
+pub struct InPlaceSource<S> {
+    /// The occurrences from the holder's root to the body's component.
+    pub path: Vec<OccurrenceUid>,
+    /// Their names joined by `/`.
+    pub path_name: String,
+    /// The body in the holder.
+    pub body: BodyUid,
+    /// Its shape as the holder has it, in its component's coordinates:
+    /// its faces and edges have the holder's names.
+    pub shape: S,
+    /// What took it into the design's coordinates.
+    pub transform: Transform,
+    /// It is part of another placement of the design itself (a second
+    /// component linked from the same file): a projection linked to it
+    /// would be a circular reference.
+    pub circular: bool,
+}
+
+/// The holder's side of a design edited in place, kept while the mode
+/// lasts for projections linked to the assembly (mitcad#3496).
+pub(crate) struct InPlaceLinks<S> {
+    pub(crate) component: ComponentUid,
+    pub(crate) edited: Vec<OccurrenceUid>,
+    pub(crate) edited_name: String,
+    pub(crate) file: Option<std::path::PathBuf>,
+    pub(crate) sources: Vec<InPlaceSource<S>>,
 }
 
 /// A design edited in place (runtime only, never saved or undone).
@@ -162,7 +206,23 @@ impl<K: Kernel> Document<K> {
         let path = crate::links::first_path(a, component, None).map_err(invalid)?;
         let into = top.after(&inverse(&self.path_transform(&path)));
         let own = |o: &OccurrenceUid| a.occurrence(*o).is_some_and(|o| o.component == component);
+        // Another component linked from the design's own file (mitcad#3496):
+        // what is in it is the design itself.
+        let base = self.source_directory();
+        let file_of = |path: &str| {
+            followed_link(path, base.as_deref())
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| path.to_owned())
+        };
+        let own_file = file_of(&link.path);
+        let same_design = |o: &OccurrenceUid| {
+            a.occurrence(*o)
+                .and_then(|o| a.component(o.component))
+                .and_then(|c| c.link.as_ref())
+                .is_some_and(|l| file_of(&l.path) == own_file)
+        };
         let mut bodies = Vec::new();
+        let mut sources = Vec::new();
         for instance in self.instances() {
             if !instance.visible || instance.path.iter().any(own) {
                 continue;
@@ -171,24 +231,36 @@ impl<K: Kernel> Document<K> {
                 continue;
             };
             let transform = into.after(&instance.transform);
-            let shape = if transform.is_identity() {
+            let placed = if transform.is_identity() {
                 shape.clone()
             } else {
                 self.kernel()
                     .transform_shape(shape, &transform, None)
                     .map_err(|e| invalid(format!("{}: {e}", instance.name)))?
             };
+            sources.push(InPlaceSource {
+                circular: instance.path.iter().any(same_design),
+                path: instance.path.clone(),
+                path_name: instance.path_name.clone(),
+                body: instance.body,
+                shape: shape.clone(),
+                transform,
+            });
             bodies.push(ImportBody {
                 name: Some(instance.name),
                 color: None,
                 face_colors: Vec::new(),
-                shape,
+                shape: placed,
             });
         }
         Ok(InPlaceContext {
             component,
             name: a.name(component),
             bodies,
+            sources,
+            edited_name: a.path_name(&path),
+            edited: path,
+            file: None,
         })
     }
 
@@ -251,6 +323,13 @@ impl<K: Kernel> Document<K> {
         };
         self.in_place_checkpoint = Some(self.checkpoint(String::new()));
         self.in_place = Some(mode.clone());
+        self.in_place_links = Some(Arc::new(InPlaceLinks {
+            component: context.component,
+            edited: context.edited,
+            edited_name: context.edited_name,
+            file: context.file,
+            sources: context.sources,
+        }));
         Ok(mode)
     }
 
@@ -385,6 +464,7 @@ impl<K: Kernel> Document<K> {
         }
         self.in_place = None;
         self.in_place_checkpoint = None;
+        self.in_place_links = None;
         Ok(changed)
     }
 

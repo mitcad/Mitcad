@@ -27,3 +27,6 @@ mod body_colors_2423_tests;
 // The export's visible bodies, File › Export's Visible bodies scope for STL
 // and 3MF files (mitcad#3191).
 mod visible_export_3191_tests;
+// Export Drawing Pack: what a design offers a pack and its items written by
+// their single exports' commands (mitcad#3493).
+mod drawing_pack_3493_tests;

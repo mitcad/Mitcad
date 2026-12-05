@@ -8,6 +8,13 @@
 #   2. The back: Back, 564 x 300 x 18 (3045600 mm3), between the sides.
 #   3. The top and bottom with Remove Remainder: Top and Bottom, 564 x 382
 #      x 18 each (3878064 mm3); the block inside goes.
+#   4. Sheet Parts (mitcad#3337, on for a new Panelize; each step adds its
+#      sheet rules right before it, so the steps are F2, F4 and F6): the
+#      five panels in the Bill of Materials' Sheet Parts tab with their
+#      flat sizes, and onto a new cut sheet with Add All to Cut Sheet
+#      (not nested: the default 600 x 300 sheet warns).
+#   5. Nest Flat Patterns: the five panels nested onto a new 2500 x 1250
+#      cut sheet without a warning.
 # Run by tools/ui-panelize-test.sh (Linux),
 # tools/ui-windows-panelize-test.ps1 (Windows) and
 # tools/ui-macos-panelize-test.sh (macOS).
@@ -59,7 +66,7 @@ mark
 key Return
 wait-log '^Added panelize of 1 face[(]s[)]' 60
 wait-idle 60
-capture back 'New body Back [(]F3[.]b0[)]: volume ([0-9.]+) mm3' 30
+capture back 'New body Back [(]F4[.]b0[)]: volume ([0-9.]+) mm3' 30
 expect-near ${back} 3045600 1e-6 0.01
 
 # 3. The top and bottom with Remove Remainder: nothing of the box is left.
@@ -85,12 +92,73 @@ mark
 key Return
 wait-log '^Added panelize of 2 face[(]s[)]' 60
 wait-idle 60
-capture top 'New body Top [(]F4[.]b0[)]: volume ([0-9.]+) mm3' 30
+capture top 'New body Top [(]F6[.]b0[)]: volume ([0-9.]+) mm3' 30
 expect-near ${top} 3878064 1e-6 0.01
-capture bottom 'New body Bottom [(]F4[.]b1[)]: volume ([0-9.]+) mm3' 30
+capture bottom 'New body Bottom [(]F6[.]b1[)]: volume ([0-9.]+) mm3' 30
 expect-near ${bottom} 3878064 1e-6 0.01
 wait-log '^Removed body Body1 [(]F1[.]b0[)]' 30
 command view.fit
 wait-idle 30
 screenshot '${MITCAD_TEST_WORK}/panelize-cabinet.png'
+
+# 4. Sheet Parts, on in the panel of a new Panelize (mitcad#3337): every
+# panel is a sheet part, listed in the Bill of Materials' Sheet Parts tab
+# with its thickness and its flat size along its own edges, and goes onto
+# a cut sheet with Add All to Cut Sheet (step 5: and is nested).
+mark
+command build.parts_list
+focus-dialog '^Bill of Materials$'
+expect-log '^Sheet metal row: 1 x .+ / Left: 18[.]00 mm No material, 400[.]0 x 300[.]0 mm, 120000[.]0 mm2, 0 bend\(s\)$'
+expect-log '^Sheet metal row: 1 x .+ / Right: 18[.]00 mm No material, 400[.]0 x 300[.]0 mm, 120000[.]0 mm2, 0 bend\(s\)$'
+expect-log '^Sheet metal row: 1 x .+ / Back: 18[.]00 mm No material, 564[.]0 x 300[.]0 mm, 169200[.]0 mm2, 0 bend\(s\)$'
+expect-log '^Sheet metal row: 1 x .+ / Top: 18[.]00 mm No material, 564[.]0 x 382[.]0 mm, 215448[.]0 mm2, 0 bend\(s\)$'
+expect-log '^Sheet metal row: 1 x .+ / Bottom: 18[.]00 mm No material, 564[.]0 x 382[.]0 mm, 215448[.]0 mm2, 0 bend\(s\)$'
+expect-log '^Sheet metal list: 5 row\(s\)$'
+focus-widget buildPartsColumns
+key Ctrl+Tab
+expect-log '^Build lists tab: Sheet Parts$'
+expect-widget-property buildSheetMetalList rowCount 5
+# Add All places the Flat Patterns without nesting them, on a new cut
+# sheet of the default 600 x 300 mm: panels this large leave it or overlap,
+# which its warnings say; all five are added.
+mark
+button '.*' sheetMetalAddToCutSheet
+expect-log '^Sheet metal parts added to CutSheet1: 5 part\(s\), [0-9]+ warning\(s\)$'
+key Escape
+expect-dialog-gone '^Bill of Materials$'
+focus-main
+
+# 5. Nest Flat Patterns takes the five panels like any sheet part: nested
+# onto a new 2500 x 1250 mm cut sheet without a warning.
+mark
+command make.nest_flat_patterns
+focus-dialog '^Nest Flat Patterns$'
+expect-log '^Nest Flat Patterns dialog opened: 5 part\(s\)$'
+expect-widget-property nestPart1 checked true
+expect-widget-property nestPart2 checked true
+expect-widget-property nestPart3 checked true
+expect-widget-property nestPart4 checked true
+expect-widget-property nestPart5 checked true
+expect-widget-property nestCutSheet currentText 'New Cut Sheet'
+focus-widget nestWidth
+key Ctrl+a
+type '2500'
+key Tab
+focus-widget nestHeight
+key Ctrl+a
+type '1250'
+key Tab
+focus-widget nestGap
+key Ctrl+a
+type '5'
+key Tab
+expect-widget-property nestWidth value 2500
+expect-widget-property nestHeight value 1250
+mark
+button '.*' nestFlatPatternsOk
+wait-log '^Nest Flat Patterns: 5 part\(s\) on CutSheet2, 0 warning\(s\)$' 60
+expect-dialog-gone '^Nest Flat Patterns$'
+focus-main
+wait-idle
 expect-never 'Recompute failed|The document was read while a job computes it|TestDriver: FAIL'
+expect-never 'Sheet metal (parts not added|list not read)|Parts list not read'

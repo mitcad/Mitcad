@@ -476,7 +476,7 @@ impl DocState {
                     let target_index = original
                         .targets
                         .iter()
-                        .position(|p| *p == instance.target)
+                        .position(|p| instance.target.as_ref() == Some(p))
                         .ok_or_else(|| invalid("pattern target ownership is inconsistent"))?;
                     self.assembly
                         .occurrence_mut(*target)
@@ -484,7 +484,8 @@ impl DocState {
                         .pattern = Some(crate::features::point_pattern::PatternInstance {
                         feature: entry.uid,
                         source: mapped[source_index].clone(),
-                        target: copy.targets[target_index].clone(),
+                        target: Some(copy.targets[target_index].clone()),
+                        step: None,
                     });
                 }
             }
@@ -1048,25 +1049,33 @@ impl CopyReferences<'_> {
                 .map_err(invalid)?,
             ),
         };
+        let body_target = |b: &BodyTarget| -> Result<BodyTarget, ModelError> {
+            let mapped = target(&ComponentTarget {
+                component: b.component,
+                occurrence: b.occurrence.clone(),
+            })?;
+            let body = if self.path(&b.occurrence).is_some() {
+                self.body(b.body)
+            } else {
+                b.body
+            };
+            Ok(BodyTarget {
+                component: mapped.component,
+                occurrence: mapped.occurrence,
+                body,
+            })
+        };
+        // The bodies an explicit scope cuts by name (mitcad#3230), mapped as
+        // the excluded ones are.
+        let picked = original
+            .picked_bodies()
+            .iter()
+            .map(body_target)
+            .collect::<Result<Vec<_>, ModelError>>()?;
         let bodies = original
             .excluded_bodies()
             .iter()
-            .map(|b| {
-                let mapped = target(&ComponentTarget {
-                    component: b.component,
-                    occurrence: b.occurrence.clone(),
-                })?;
-                let body = if self.path(&b.occurrence).is_some() {
-                    self.body(b.body)
-                } else {
-                    b.body
-                };
-                Ok(BodyTarget {
-                    component: mapped.component,
-                    occurrence: mapped.occurrence,
-                    body,
-                })
-            })
+            .map(body_target)
             .collect::<Result<Vec<_>, ModelError>>()?;
         let targets = original
             .stored_targets()
@@ -1099,6 +1108,7 @@ impl CopyReferences<'_> {
             TargetScope::Automatic { .. } if !self.same_document => TargetScope::Explicit {
                 included: self.copied_targets(&scope.context, &targets),
                 excluded_bodies: bodies,
+                bodies: Vec::new(),
             },
             TargetScope::Automatic { .. } => TargetScope::Automatic {
                 excluded: targets,
@@ -1107,6 +1117,7 @@ impl CopyReferences<'_> {
             TargetScope::Explicit { .. } => TargetScope::Explicit {
                 included: targets,
                 excluded_bodies: bodies,
+                bodies: picked,
             },
         };
         Ok(scope)
@@ -1469,7 +1480,8 @@ impl CopyReferences<'_> {
                         // copy when that is copied too.
                         let remapped = match &original.source {
                             crate::sketch::ProjectionSource::Sketch(_)
-                            | crate::sketch::ProjectionSource::Curve(_) => {
+                            | crate::sketch::ProjectionSource::Curve(_)
+                            | crate::sketch::ProjectionSource::Datum(_) => {
                                 remap_text(&original.source.to_string(), &text)
                             }
                             crate::sketch::ProjectionSource::Topo(_) => {

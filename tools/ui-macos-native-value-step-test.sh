@@ -33,7 +33,7 @@ mkdir -p "$MITCAD_TEST_WORK"
 MITCAD_TEST_STEP_MS=100 MITCAD_TEST_INPUT=$here/ui-scripts/native-macos-value-step.mitcad-ui \
   ui_run_app native-value-step --ui=native --no-recovery --no-mcp
 ui_expect_log '^Value field sketch width: Up stepped 40 mm to 41 mm$' "Up steps the rectangle tool's Width"
-ui_expect_log '^Value field sketch dimension: Up stepped 20[.]00 to 21$' "Up steps the dimension editor's value"
+ui_expect_log '^Value field sketch dimension: Up stepped 20[.]0000 to 21$' "Up steps the dimension editor's value"
 ui_expect_log '^Value field Extrude Distance: Up not stepped: 5 mm [*] 2 is not a plain value$' 'an expression is not stepped'
 ui_expect_log '^Value field Extrude Distance: Alt[+]Down stepped 21 mm to 20[.]9 mm$' 'Option+Down steps by 0.1 mm'
 ui_expect_log '^Value field Extrude Distance: wheel stepped 20[.]9 mm to 21[.]9 mm$' 'the wheel steps the field with the keyboard'

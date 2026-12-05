@@ -30,6 +30,7 @@
 #include <QTimer>
 #include <QWidget> // what the files that include this one draw on and over
 
+#include "../framework/LengthUnits.hpp"
 #include "PointMarkers.hpp"
 #include "SketchModel.hpp"
 
@@ -127,6 +128,10 @@ public:
   void show();
   void hide();
   bool isVisible() const;
+  // How often it was shown or hidden (mitcad#2997): the places
+  // SketchController::logView logs are worked out again after a change of
+  // it, as hide() lets the next edit log them again.
+  quint64 showings() const { return m_showings; }
   // What it draws changed: painted again with the view's next frame.
   void update();
   // The view's area, in view pixels, as it is drawn over.
@@ -155,11 +160,16 @@ public:
   static QString inactiveTooltip(bool active, const QString& reason);
   // The two above for any sketch (mitcad#1772: a shown sketch's dimensions
   // outside sketch mode, ShownDimensions): lengths in the document's unit
-  // (`lengthScale` mm per unit, `lengthUnit` its symbol); `textMode` the
-  // palette's Dimension text (SketchController::DimensionText as int:
-  // value, name, name = value).
-  static QString dimensionText(const DimensionData& dimension, double lengthScale, int textMode);
-  static QString dimensionTooltip(const DimensionData& dimension, double lengthScale, const QString& lengthUnit);
+  // (`lengthScale` mm per unit, `lengthUnit` its symbol) with `decimals`
+  // places (the unit's Sketch length decimal places, mitcad#3401), angles
+  // in degrees with four; `textMode` the palette's Dimension text
+  // (SketchController::DimensionText as int: value, name, name = value);
+  // `display` the design's display of lengths (mitcad#3252): fractional
+  // inches (`2 1/2"`) instead of the unit's decimals.
+  static QString dimensionText(const DimensionData& dimension, double lengthScale, int textMode, int decimals,
+                               LengthDisplay display = LengthDisplay::Decimal);
+  static QString dimensionTooltip(const DimensionData& dimension, double lengthScale, const QString& lengthUnit,
+                                  int decimals, LengthDisplay display = LengthDisplay::Decimal);
   // Where a dimension's value is drawn: its box round `text` at `at` in the
   // overlay's font (`metrics`).
   static QRectF dimensionTextRect(const QFontMetricsF& metrics, const QPointF& at, const QString& text);
@@ -301,6 +311,10 @@ private:
   // filter shows (mitcad#3239); glyphEntries: every symbol, not yet laid
   // out.
   std::vector<Glyph> glyphs() const;
+  // The same with the shown dimensions already laid out (`shownDimensions`,
+  // none while Show dimensions is off), which the rows keep clear of: the
+  // paint lays them out once for both (mitcad#2997).
+  std::vector<Glyph> glyphs(const std::vector<DimensionLayout>& shownDimensions) const;
   std::vector<Glyph> glyphEntries() const;
   // A sketch point's place, or a curve as a polyline, in view pixels.
   std::vector<QPointF> entityOutline(const QString& entity) const;
@@ -369,6 +383,20 @@ private:
   // Logs "Sketch overlay through the bodies: <n> dimension(s), <m>
   // constraint symbol(s) dimmed" when it changes (for the UI tests).
   void logThrough(int dimensions, int glyphs);
+  // logDimensionHalos with the dimensions the paint laid out (`count`), not
+  // laid out once more for the line (mitcad#2997).
+  void logDimensionHaloCount(std::size_t count);
+  // The hover's reveal (mitcad#3205, SketchController::revealedEntity):
+  // whether a symbol or dimension belongs to the curve or point the
+  // pointer rests on, and whether it is drawn and picked (its kind shown,
+  // or revealed).
+  bool glyphRevealed(const Glyph& g) const;
+  bool glyphShown(const Glyph& g) const;
+  bool dimensionShown(const QString& id) const;
+  // Logs "Sketch hover reveal drawn for <entity>: <n> dimension(s), <m> constraint
+  // symbol(s); highlighted <ids>" while a reveal is drawn, and "none" once
+  // it ends (for the UI tests).
+  void logRevealDrawn(int dimensions, int glyphs, const QStringList& highlighted);
 
   SketchController& m_c;
   OcctViewer& m_view;
@@ -376,6 +404,10 @@ private:
   QFont m_font;
   // The badge's room last given to the view (OcctViewer::setBadgeWidth).
   int m_badgeRoom = 0;
+  // The badge block (the badge, the pointer's place and the view's size)
+  // last given to the view, which a moved orientation cube keeps off
+  // (OcctViewer::setBadgeArea, mitcad#3347).
+  QRect m_badgeArea;
   // The items' sight (behindBodies): where each was drawn and whether it
   // lay behind a body; the camera it was found for, and the wait for the
   // camera to rest.
@@ -412,6 +444,10 @@ private:
   // The last "Sketch viewport size" line logged; cleared when the overlay
   // hides.
   QString m_loggedViewportSize;
+  // showings() (mitcad#2997).
+  quint64 m_showings = 0;
+  // The last "Sketch hover reveal drawn:" line logged (mitcad#3205).
+  QString m_loggedRevealDrawn;
 };
 
 } // namespace mitcad::sketch

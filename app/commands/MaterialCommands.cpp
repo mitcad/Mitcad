@@ -36,6 +36,7 @@
 #include "../framework/Appearances.hpp"
 #include "../print/AppearancePicker.hpp"
 #include "../print/MaterialMenuChoices.hpp"
+#include "../print/MaterialTargets.hpp"
 #include "../print/PrintLibrary.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
@@ -678,7 +679,7 @@ void loadBinding(const ToolKind& kind, const MaterialCache& cache, CommandState&
 QVector<InputDef> bindingInputs(const ToolKind& kind, const std::shared_ptr<MaterialCache>& cache) {
   QVector<InputDef> inputs;
   const QString fx = fxKey(kind);
-  inputs.append(checkInput(fx, QObject::tr("Varies with an option"), false)
+  inputs.append(checkInput(fx, QObject::tr("Varies with an Option"), false)
                     .withFxToggle()
                     .withBesidePrevious()
                     .withTooltip(kind.material ? QObject::tr("A material for each value of an option")
@@ -991,6 +992,30 @@ QStringList handSetLooks(const MaterialCache& cache, const CommandState& state) 
   return names;
 }
 
+// Whether a picked body, or a picked component's bodies, are a linked
+// design's whose materials that design sets: the design's root follows the
+// Assembly policy (mitcad#3365, the `material_targets` query).
+bool sourceOwned(const CommandContext& model, const QStringList& bodies, const QStringList& components) {
+  const auto routes = [&model](const QJsonObject& query) {
+    try {
+      return readMaterialTargets(model.queryObject(query)).routesToSource();
+    } catch (const std::exception&) {
+      return false;
+    }
+  };
+  if (!bodies.isEmpty() && routes({{QStringLiteral("query"), QStringLiteral("material_targets")},
+                                   {QStringLiteral("bodies"), QJsonArray::fromStringList(bodies)}})) {
+    return true;
+  }
+  for (const QString& component : components) {
+    if (routes({{QStringLiteral("query"), QStringLiteral("material_targets")},
+                {QStringLiteral("component"), component}})) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // The bodies and the components picked, each once.
 QStringList ownersOf(const Selection& items, SelectKind kind) {
   QStringList owners;
@@ -1183,7 +1208,7 @@ CommandDef materialCommand(const CommandContext& context) {
   def.inputs << appearance << bodies;
   // A body's appearance set by hand (a paint) stays when this is on;
   // offered only while a picked body has one the material would replace.
-  def.inputs << checkInput(QStringLiteral("keep_appearance"), QObject::tr("Keep appearances set by hand"), false)
+  def.inputs << checkInput(QStringLiteral("keep_appearance"), QObject::tr("Keep Appearances Set by Hand"), false)
                     .withTooltip(QObject::tr("Bodies painted by hand keep their appearance"))
                     .withVisible([cache, kind](const CommandState& state) {
                       // Not with an appearance chosen among several: that
@@ -1202,19 +1227,32 @@ CommandDef materialCommand(const CommandContext& context) {
     noteTargets(*cache, state);
     state.setObject(QStringLiteral("binding"), QJsonObject());
     loadBinding(kind, *cache, state);
+    // Started from Material ▸'s question on a component of mixed bodies
+    // (mitcad#3365, Choose Bodies…): the material picked there.
+    const QString preset = takeMaterialToolPreset();
+    if (!preset.isEmpty() && findItem(cache->items, preset) != nullptr) {
+      state.setChoice(QStringLiteral("material"), preset);
+    }
     // What the targets share, so that nothing changes until it does.
     if (state.choice(QStringLiteral("material")).isEmpty()) {
       state.setChoice(QStringLiteral("material"), sharedMaterial(*cache, state));
     }
     state.setChoice(QStringLiteral("appearance"), materialLook(*cache, state.choice(QStringLiteral("material"))));
   };
-  def.build = [cache, kind](const CommandState& state, const CommandContext&) {
+  def.build = [cache, kind](const CommandState& state, const CommandContext& model) {
     Built result;
     const Selection& picked = state.items(QStringLiteral("bodies"));
     const QStringList bodyUids = ownersOf(picked, SelectKind::Body);
     const QStringList components = ownersOf(picked, SelectKind::Component);
     if (bodyUids.isEmpty() && components.isEmpty()) {
       return Built::failure(QObject::tr("Pick bodies or components."), QStringLiteral("bodies"));
+    }
+    // Under the Assembly policy a linked design's materials are its own
+    // (mitcad#3365): changed in that design, not overridden here.
+    if (sourceOwned(model, bodyUids, components)) {
+      return Built::failure(QObject::tr("A linked design's material is set in that design: "
+                                        "use Edit in Place or Open Linked Design."),
+                            QStringLiteral("bodies"));
     }
     QJsonArray commands;
     if (varies(kind, state)) {

@@ -638,6 +638,67 @@ fn an_own_circle_through_a_free_linked_arc_s_end_keeps_the_file_s_radius() {
     );
 }
 
+/// A midpoint the file's own sketch does not meet, on a linked line that
+/// follows no edge of the replay (there is no body here) and on a line of
+/// the sketch's own: it comes in inactive, the point stays where the file
+/// has it, and the sketch is partial both times. Only a constraint on
+/// projections of the replay's edges is the file's state and keeps the
+/// sketch parametric (mitcad#3327; `sketch::names_projected`'s tests and
+/// the f3d.corpus_designs entry 912faa9d), as the linked line here is not
+/// checked against the model.
+#[test]
+fn a_midpoint_the_file_does_not_meet_on_a_line_that_follows_no_edge_is_partial() {
+    for linked in [true, false] {
+        // A 30 mm line at x = 10 mm and a point 10 mm above its middle
+        // (the file's lengths are centimetres).
+        let (start, end) = if linked {
+            (gpoint("p1", 1.0, 0.0), gpoint("p2", 1.0, 3.0))
+        } else {
+            (gfixed("p1", 1.0, 0.0), gfixed("p2", 1.0, 3.0))
+        };
+        let points = vec![gfixed("p0", 0.0, 0.0), start, end, gpoint("p3", 1.0, 2.5)];
+        let line = if linked {
+            json!({"id": "c0", "type": "SketchLine", "isReference": true, "isLinked": true,
+                   "startSketchPoint": "p1", "endSketchPoint": "p2"})
+        } else {
+            gline("c0", "p1", "p2")
+        };
+        let constraints = json!([
+            {"id": "k0", "type": "MidPointConstraint", "refs": {"entities": ["p3", "c0"]}},
+        ]);
+        let dump = group_sketch_dump(vec![], points, vec![line], constraints, json!([]));
+        let mut doc = Document::new(MockKernel::default());
+        let report = import(&mut doc, &dump);
+        let note = report.items[0].note.clone().unwrap_or_default();
+        assert!(
+            note.contains("1 constraint inactive, not met in the file: midpoint k"),
+            "linked {linked}: {note}"
+        );
+        assert_eq!(
+            report.items[0].outcome,
+            Outcome::Partial,
+            "linked {linked}: {note}"
+        );
+        assert!(
+            !note.contains("does not follow the projected geometry"),
+            "{note}"
+        );
+        let s = sketch_query(&doc);
+        assert!(s["error"].is_null(), "{s}");
+        let k: Vec<&Value> = s["constraints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|k| k["type"] == "midpoint")
+            .collect();
+        assert_eq!(k.len(), 1, "{s}");
+        assert_eq!(k[0]["active"], false, "{s}");
+        assert_eq!(k[0]["inactive_reason"], "not met in the imported file");
+        // The point stays where the file has it.
+        point_at(&s, [10.0, 25.0]);
+    }
+}
+
 /// The midpoint constraints of a fitted spline's fit points with the
 /// tangent handles (lines the sketch does not list) bind nothing in a
 /// sketch that keeps the spline's curve: the sketch is imported whole.

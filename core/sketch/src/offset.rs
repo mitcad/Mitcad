@@ -935,6 +935,17 @@ impl Vanish {
     }
 }
 
+/// Where an offset runs from its source (mitcad#3215), as Edit Offset sets
+/// it ([`SketchEdit::edit_offset_sides`], mitcad#3374): to one side, or to
+/// both sides as a pair, each side by a distance of its own (Two Sides) or
+/// by one distance (Symmetric).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OffsetSides {
+    OneSide,
+    TwoSides,
+    Symmetric,
+}
+
 /// A failure of one side of a Two Sides or Symmetric offset (mitcad#3215),
 /// saying which: the first (the side of its first distance) or the second.
 pub(crate) fn on_side(second: bool, error: String) -> String {
@@ -4801,20 +4812,44 @@ impl SketchEdit<'_> {
         }
     }
 
+    /// Removes `other`, the other side of the pair `id` (mitcad#3374, Edit
+    /// Offset made One Side): its record and the curves it made, with the
+    /// points only they use, as deleting those curves does (an offset of
+    /// them goes with them, its curves stay). `id` runs to one side.
+    fn remove_other_side(&mut self, id: ConstraintUid, other: ConstraintUid) {
+        if let Some(record) = self.def.offsets.iter().find(|o| o.id == other) {
+            let made: BTreeSet<EntityUid> = made_and_helpers(record).into_iter().collect();
+            let doomed = self.with_their_own_points(&made);
+            self.drop_entities(&doomed);
+            self.drop_constraints(&BTreeSet::from([other]));
+        }
+        if let Some(o) = self.def.offsets.iter_mut().find(|o| o.id == id) {
+            o.pair = None;
+            o.symmetric = false;
+        }
+    }
+
     /// Edit Offset of an offset and of the one on the other side of its
     /// source made with it (mitcad#3215, Direction: Two Sides or
     /// Symmetric; an offset to one side as [`SketchEdit::edit_offset`]).
     /// `distance` is `id`'s, `distance2` the other side's (Two Sides);
-    /// `symmetric` Some changes the direction: Symmetric gives the other
+    /// `direction` Some changes the direction: Symmetric gives the other
     /// side `id`'s parameter, Two Sides a parameter of its own (`distance2`,
     /// or the value it has). The distance of a Symmetric pair is set through
     /// either side and is both sides'; `flip` turns both to the other side.
+    ///
+    /// The direction also changes between one side and a pair
+    /// (mitcad#3374): an offset to one side made Two Sides or Symmetric is
+    /// edited as it is and gets its other side as Offset makes it
+    /// ([`SketchEdit::add_other_side`]; Two Sides needs `distance2`), and a
+    /// pair made One Side keeps `id`, edited, and loses the other side with
+    /// its curves.
     pub fn edit_offset_sides(
         &mut self,
         id: ConstraintUid,
         distance: Option<&ValueInput>,
         distance2: Option<&ValueInput>,
-        symmetric: Option<bool>,
+        direction: Option<OffsetSides>,
         flip: bool,
     ) -> Result<(), String> {
         let offset = self
@@ -4824,27 +4859,47 @@ impl SketchEdit<'_> {
             .find(|o| o.id == id)
             .cloned()
             .ok_or_else(|| format!("offset {id} does not exist"))?;
+        let first = |e: String| on_side(false, e);
+        let second = |e: String| on_side(true, e);
+        let only_two_sides =
+            || "distance2 is the other side's distance of two_sides only".to_owned();
         let Some(other) = self.other_side(id) else {
-            if distance2.is_some() || symmetric.is_some() {
-                return Err(crate::said(
-                    "the offset runs to one side only: it has no second distance or direction",
-                    format!(
-                        "offset {id} runs to one side only: it has no second distance or \
-                         direction"
-                    ),
-                ));
-            }
-            return self.edit_offset(id, distance, flip);
+            let symmetric = match direction {
+                None if distance2.is_some() => {
+                    return Err(crate::said(
+                        "the offset runs to one side only: it has no second distance or direction",
+                        format!(
+                            "offset {id} runs to one side only: it has no second distance or \
+                             direction"
+                        ),
+                    ));
+                }
+                Some(OffsetSides::OneSide) if distance2.is_some() => return Err(only_two_sides()),
+                None | Some(OffsetSides::OneSide) => {
+                    return self.edit_offset(id, distance, flip);
+                }
+                Some(OffsetSides::TwoSides) => false,
+                Some(OffsetSides::Symmetric) => true,
+            };
+            // Made a pair (mitcad#3374): this side as edited, then the other.
+            self.edit_offset(id, distance, flip).map_err(first)?;
+            return self.add_other_side(id, distance2, symmetric).map(|_| ());
         };
-        let symmetric = symmetric.unwrap_or(offset.symmetric);
+        if direction == Some(OffsetSides::OneSide) {
+            // Made One Side (mitcad#3374): this side kept, as edited.
+            if distance2.is_some() {
+                return Err(only_two_sides());
+            }
+            self.remove_other_side(id, other);
+            return self.edit_offset(id, distance, flip);
+        }
+        let symmetric = direction.map_or(offset.symmetric, |d| d == OffsetSides::Symmetric);
         if symmetric && distance2.is_some() {
             return Err(
                 "a symmetric offset has one distance for both sides; leave out the second"
                     .to_owned(),
             );
         }
-        let first = |e: String| on_side(false, e);
-        let second = |e: String| on_side(true, e);
         self.edit_offset(id, distance, false).map_err(first)?;
         let param = self
             .def
@@ -5631,6 +5686,15 @@ impl SketchEdit<'_> {
 
     /// Removes an offset's curves with the points only they use.
     fn drop_offset_curves(&mut self, curves: &BTreeSet<EntityUid>) {
+        let doomed = self.with_their_own_points(curves);
+        // Keep the record while its curves go.
+        let saved = std::mem::take(&mut self.def.offsets);
+        self.drop_entities(&doomed);
+        self.def.offsets = saved;
+    }
+
+    /// `curves` and the points no other curve uses.
+    fn with_their_own_points(&self, curves: &BTreeSet<EntityUid>) -> BTreeSet<EntityUid> {
         let mut doomed = curves.clone();
         for c in curves {
             if let Some(e) = self.def.entity(*c) {
@@ -5646,10 +5710,7 @@ impl SketchEdit<'_> {
                 }
             }
         }
-        // Keep the record while its curves go.
-        let saved = std::mem::take(&mut self.def.offsets);
-        self.drop_entities(&doomed);
-        self.def.offsets = saved;
+        doomed
     }
 
     /// Whether a chain in order ends where it starts.

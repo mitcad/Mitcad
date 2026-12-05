@@ -523,7 +523,7 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
       textInput(kTeeth, QObject::tr("Teeth"), QStringLiteral("20, 40"))
           .withTooltip(QObject::tr("The teeth of the gears in order, such as 20, 40, 30"))
           .withVisible(train),
-      checkInput(kCompound, QObject::tr("Compound stages"), false)
+      checkInput(kCompound, QObject::tr("Compound Stages"), false)
           .withTooltip(QObject::tr("The teeth in pairs: the driven gear of a stage and the driving gear of the "
                                    "next share a shaft"))
           .withVisible(train),
@@ -563,7 +563,7 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
       // The teeth's profile.
       choiceInput(kPressure, QObject::tr("Pressure Angle"), kPressureAngles, QStringLiteral("20"))
           .withHeading(QObject::tr("Profile")),
-      checkInput(kHelical, QObject::tr("Helical teeth"), false)
+      checkInput(kHelical, QObject::tr("Helical Teeth"), false)
           .withTooltip(QObject::tr("The hands are set so that every mesh works"))
           .withVisible([](const CommandState& s) {
             return !isType(s, kBevel) && !isType(s, kWorm) && !isType(s, kCrown);
@@ -603,7 +603,7 @@ CommandDef buildGearDriveCommand(DocumentHost&, const CommandContext&) {
           .withTooltip(QObject::tr("Empty: no bore"))
           .withAuto(noBore)
           .withVisible(crown),
-      checkInput(kContactSet, QObject::tr("Contact set"), false)
+      checkInput(kContactSet, QObject::tr("Contact Set"), false)
           .withTooltip(QObject::tr("Motions stop where the teeth would pass through each other")),
       // The housing (mitcad#2827).
       checkInput(kHousing, QObject::tr("Housing"), false)

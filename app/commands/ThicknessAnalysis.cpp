@@ -10,6 +10,7 @@
 #include <QObject>
 #include <QStringList>
 
+#include "../framework/LengthUnits.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UserText.hpp"
 
@@ -56,9 +57,11 @@ std::optional<std::array<double, 3>> pointOf(const QJsonValue& value) {
 }
 
 // A wall of an entry (the answer or a body) as a link that shows where it
-// is: `prefix` is "thinnest" or "thickest".
-QString wallLink(const QJsonObject& entry, const QString& prefix) {
-  const QString value = QStringLiteral("%1 mm").arg(fixed(entry.value(prefix).toDouble(), 2));
+// is: `prefix` is "thinnest" or "thickest"; in the design's length unit
+// (mitcad#3449).
+QString wallLink(const QJsonObject& entry, const QString& prefix, const QString& unit) {
+  const double wall = entry.value(prefix).toDouble();
+  const QString value = readoutLength(wall, unit, QStringLiteral("%1 mm").arg(fixed(wall, 2)));
   const std::optional<std::array<double, 3>> at = pointOf(entry.value(prefix + QStringLiteral("_at")));
   if (!at) {
     return value;
@@ -80,9 +83,16 @@ QString sourceText(const QJsonValue& from) {
   return QString();
 }
 
-// An area and its regions: "2382.0 mm² in 1 region".
-QString areaText(double area, int regions) {
-  return QObject::tr("%1 mm² in %n region(s)", nullptr, regions).arg(fixed(area, 1));
+// An area and its regions: "2382.0 mm² in 1 region" (in the design's unit,
+// mitcad#3449).
+QString areaText(double area, int regions, const QString& unit) {
+  return QObject::tr("%1 in %n region(s)", nullptr, regions)
+      .arg(readoutArea(area, unit, QStringLiteral("%1 mm²").arg(fixed(area, 1))));
+}
+
+// A length in the design's unit, in a mm design "<number> mm".
+QString lengthText(double millimetres, const QString& unit, const QString& digits) {
+  return readoutLength(millimetres, unit, QStringLiteral("%1 mm").arg(digits));
 }
 
 QString swatch(const QColor& color) {
@@ -175,18 +185,19 @@ QColor thicknessColor(double wall, double low, double high, const std::array<QCo
   return QColor(mix(from.red(), to.red()), mix(from.green(), to.green()), mix(from.blue(), to.blue()));
 }
 
-QString thicknessAnalysisText(const QJsonObject& answer, const BodyNames& name, const ThicknessColors& colors) {
+QString thicknessAnalysisText(const QJsonObject& answer, const BodyNames& name, const ThicknessColors& colors,
+                              const QString& unit) {
   QStringList parts;
   if (!answer.value(QStringLiteral("thinnest")).isDouble()) {
     parts << QObject::tr("No wall found: no ray from the faces met their other side (an open mesh).");
   } else {
     parts << QObject::tr("Thinnest wall: <b>%1</b> on %2")
-                     .arg(wallLink(answer, QStringLiteral("thinnest")),
+                     .arg(wallLink(answer, QStringLiteral("thinnest"), unit),
                           nameOf(answer, QStringLiteral("thinnest_body_name"), QStringLiteral("thinnest_body"), name)
                               .toHtmlEscaped()) +
                  QStringLiteral("<br>") +
                  QObject::tr("Thickest wall: <b>%1</b> on %2")
-                     .arg(wallLink(answer, QStringLiteral("thickest")),
+                     .arg(wallLink(answer, QStringLiteral("thickest"), unit),
                           nameOf(answer, QStringLiteral("thickest_body_name"), QStringLiteral("thickest_body"), name)
                               .toHtmlEscaped());
   }
@@ -194,18 +205,19 @@ QString thicknessAnalysisText(const QJsonObject& answer, const BodyNames& name, 
   QStringList limits;
   limits << QStringLiteral("%1 %2").arg(
       swatch(colors.thin),
-      QObject::tr("Under %1 mm%2: %3")
-          .arg(plain(minimum), sourceText(answer.value(QStringLiteral("minimum_from"))),
+      QObject::tr("Under %1%2: %3")
+          .arg(lengthText(minimum, unit, plain(minimum)), sourceText(answer.value(QStringLiteral("minimum_from"))),
                areaText(answer.value(QStringLiteral("thin_area")).toDouble(),
-                        answer.value(QStringLiteral("thin_regions")).toInt())));
+                        answer.value(QStringLiteral("thin_regions")).toInt(), unit)));
   const QJsonValue maximum = answer.value(QStringLiteral("maximum"));
   if (maximum.isDouble()) {
     limits << QStringLiteral("%1 %2").arg(
         swatch(colors.over),
-        QObject::tr("Over %1 mm%2: %3")
-            .arg(plain(maximum.toDouble()), sourceText(answer.value(QStringLiteral("maximum_from"))),
+        QObject::tr("Over %1%2: %3")
+            .arg(lengthText(maximum.toDouble(), unit, plain(maximum.toDouble())),
+                 sourceText(answer.value(QStringLiteral("maximum_from"))),
                  areaText(answer.value(QStringLiteral("thick_area")).toDouble(),
-                          answer.value(QStringLiteral("thick_regions")).toInt())));
+                          answer.value(QStringLiteral("thick_regions")).toInt(), unit)));
   } else {
     limits << QObject::tr("No maximum: set one, or give the Plastic Rules a largest thickness.");
   }
@@ -215,8 +227,9 @@ QString thicknessAnalysisText(const QJsonObject& answer, const BodyNames& name, 
   if (low.isDouble() && high.isDouble()) {
     parts << QStringLiteral("%1%2%3 %4")
                  .arg(swatch(colors.scale[0]), swatch(colors.scale[1]), swatch(colors.scale[2]),
-                      QObject::tr("The colors run from %1 mm to %2 mm.")
-                          .arg(fixed(low.toDouble(), 2), fixed(high.toDouble(), 2)));
+                      QObject::tr("The colors run from %1 to %2.")
+                          .arg(lengthText(low.toDouble(), unit, fixed(low.toDouble(), 2)),
+                               lengthText(high.toDouble(), unit, fixed(high.toDouble(), 2))));
   }
   const QJsonArray bodies = answer.value(QStringLiteral("bodies")).toArray();
   if (bodies.size() > 1) {
@@ -228,7 +241,8 @@ QString thicknessAnalysisText(const QJsonObject& answer, const BodyNames& name, 
               .arg(nameOf(body, QStringLiteral("name"), QStringLiteral("body"), name).toHtmlEscaped());
       line += body.value(QStringLiteral("thinnest")).isDouble()
                   ? QObject::tr("from %1 to %2")
-                        .arg(wallLink(body, QStringLiteral("thinnest")), wallLink(body, QStringLiteral("thickest")))
+                        .arg(wallLink(body, QStringLiteral("thinnest"), unit),
+                             wallLink(body, QStringLiteral("thickest"), unit))
                   : QObject::tr("no wall found");
       lines << line;
     }
@@ -293,6 +307,10 @@ void addThicknessOverlay(const QJsonObject& json, const ThicknessColors& colors,
   overlay.surface = true;
   overlay.title = json.value(QStringLiteral("title")).toString();
   overlay.thinColor = colors.thin;
+  // The labels, the legend and the hover in the design's length unit
+  // (mitcad#3449, withDesignUnit); none: mm.
+  const QString unit = json.value(QStringLiteral("unit")).toString();
+  overlay.unit = unit;
   const double low = thickness.value(QStringLiteral("low")).toDouble();
   const double high = thickness.value(QStringLiteral("high")).toDouble();
   const QJsonValue maximum = thickness.value(QStringLiteral("maximum"));
@@ -324,25 +342,27 @@ void addThicknessOverlay(const QJsonObject& json, const ThicknessColors& colors,
   const std::optional<std::array<double, 3>> thinnest = pointOf(thickness.value(QStringLiteral("thinnest_at")));
   if (thickness.value(QStringLiteral("thinnest")).isDouble() && thinnest) {
     overlay.thinnest = thinnest;
-    overlay.thinnestLabel =
-        QObject::tr("Thinnest %1 mm").arg(fixed(thickness.value(QStringLiteral("thinnest")).toDouble(), 2));
+    const double thinnestWall = thickness.value(QStringLiteral("thinnest")).toDouble();
+    overlay.thinnestLabel = QObject::tr("Thinnest %1").arg(lengthText(thinnestWall, unit, fixed(thinnestWall, 2)));
   }
   const std::optional<std::array<double, 3>> thickest = pointOf(thickness.value(QStringLiteral("thickest_at")));
   if (thickness.value(QStringLiteral("thickest")).isDouble() && thickest) {
     overlay.thickest = thickest;
-    overlay.thickestLabel =
-        QObject::tr("Thickest %1 mm").arg(fixed(thickness.value(QStringLiteral("thickest")).toDouble(), 2));
+    const double thickestWall = thickness.value(QStringLiteral("thickest")).toDouble();
+    overlay.thickestLabel = QObject::tr("Thickest %1").arg(lengthText(thickestWall, unit, fixed(thickestWall, 2)));
     overlay.thickColor = colors.scale[2];
   }
-  overlay.legend.emplace_back(
-      colors.thin, QObject::tr("Under %1 mm").arg(plain(thickness.value(QStringLiteral("minimum")).toDouble())));
+  const double minimum = thickness.value(QStringLiteral("minimum")).toDouble();
+  overlay.legend.emplace_back(colors.thin, QObject::tr("Under %1").arg(lengthText(minimum, unit, plain(minimum))));
   if (thickness.value(QStringLiteral("low")).isDouble() && thickness.value(QStringLiteral("high")).isDouble()) {
-    overlay.legend.emplace_back(colors.scale[0], QStringLiteral("%1 mm").arg(fixed(low, 2)));
-    overlay.legend.emplace_back(colors.scale[1], QStringLiteral("%1 mm").arg(fixed((low + high) / 2.0, 2)));
-    overlay.legend.emplace_back(colors.scale[2], QStringLiteral("%1 mm").arg(fixed(high, 2)));
+    const double middle = (low + high) / 2.0;
+    overlay.legend.emplace_back(colors.scale[0], lengthText(low, unit, fixed(low, 2)));
+    overlay.legend.emplace_back(colors.scale[1], lengthText(middle, unit, fixed(middle, 2)));
+    overlay.legend.emplace_back(colors.scale[2], lengthText(high, unit, fixed(high, 2)));
   }
   if (maximum.isDouble()) {
-    overlay.legend.emplace_back(colors.over, QObject::tr("Over %1 mm").arg(plain(maximum.toDouble())));
+    const double most = maximum.toDouble();
+    overlay.legend.emplace_back(colors.over, QObject::tr("Over %1").arg(lengthText(most, unit, plain(most))));
   }
 }
 

@@ -28,6 +28,10 @@ struct Begin {
     /// The holder's name as the user knows it (its file's name).
     #[serde(default)]
     holder: Option<String>,
+    /// The holder's file: projections made with Link to Assembly record it
+    /// (mitcad#3496); without it they cannot be made.
+    #[serde(default)]
+    path: Option<PathBuf>,
 }
 
 /// What [`finish_edit_in_place`] reads.
@@ -51,7 +55,8 @@ struct Finish {
 /// component in a read-only component of its own and has its root active,
 /// without an undo step. `request`: `component` (the holder's linked
 /// component), `holder` (its name in the messages; the holder's root name
-/// when left out). The answer: `component`, `name` (its name in the
+/// when left out), `path` (the holder's file, which projections made with
+/// Link to Assembly record, mitcad#3496). The answer: `component`, `name` (its name in the
 /// holder), `context` (the component that shows the assembly in
 /// `linked`), `occurrence` (its occurrence), `feature` (its base feature,
 /// null without other bodies), `bodies` (the assembly's bodies there).
@@ -61,7 +66,8 @@ pub fn begin_edit_in_place<K: Kernel>(
     request: &str,
 ) -> Result<String, ApiError> {
     let begin: Begin = parse(read_json(request)?, "edit in place")?;
-    let context = holder.in_place_context(begin.component)?;
+    let mut context = holder.in_place_context(begin.component)?;
+    context.file = begin.path;
     let label = begin
         .holder
         .filter(|h| !h.trim().is_empty())
@@ -160,7 +166,14 @@ pub(crate) fn after_command<K: Kernel>(
         value => Some(value),
     };
     if let Some(Value::Object(answer)) = target {
-        answer.insert("in_place_notices".to_owned(), json!(notices));
+        // After the lines the command gave itself (Link to Assembly,
+        // mitcad#3496).
+        match answer.get_mut("in_place_notices") {
+            Some(Value::Array(lines)) => lines.extend(notices.into_iter().map(Value::String)),
+            _ => {
+                answer.insert("in_place_notices".to_owned(), json!(notices));
+            }
+        }
     }
     Ok(())
 }

@@ -335,6 +335,18 @@ impl SheetState {
                  sheet's faces, which cannot be flattened; only corners through the thickness \
                  unfold"
             ),
+            // Corners through the thickness the flat outline could not take
+            // (mitcad#3456): the explicit tool says why for each corner.
+            (SheetOverlayKind::Change { .. }, EdgeChange::RoundsCorners) => format!(
+                "{what} needs the sheet's developed form, but {feature} rounds corners through \
+                 the thickness that the sheet's flat outline could not take, so they cannot be \
+                 flattened; Corner Round on the same corners says why"
+            ),
+            (SheetOverlayKind::Change { .. }, EdgeChange::BevelsCorners) => format!(
+                "{what} needs the sheet's developed form, but {feature} bevels corners through \
+                 the thickness that the sheet's flat outline could not take, so they cannot be \
+                 flattened; Corner Chamfer on the same corners says why"
+            ),
             // A bead or a punch is never found above.
             (SheetOverlayKind::Change { .. }, EdgeChange::Other)
             | (SheetOverlayKind::Bead(_) | SheetOverlayKind::Punch(_), _) => format!(
@@ -371,17 +383,61 @@ pub(crate) enum EdgeChange {
     Bevels,
     /// Another feature (a pattern or mirror that repeats one).
     Other,
+    /// A fillet whose picked edges are all corners of panels through the
+    /// thickness (mitcad#3456).
+    RoundsCorners,
+    /// A chamfer whose picked edges are all such corners.
+    BevelsCorners,
 }
 
 impl EdgeChange {
     /// What `def`, the feature's definition, does to edges.
     pub(crate) fn of<P>(def: &crate::features::FeatureDef<P>) -> Self {
         match def {
-            crate::features::FeatureDef::Fillet(_) => Self::Rounds,
-            crate::features::FeatureDef::Chamfer(_) => Self::Bevels,
+            crate::features::FeatureDef::Fillet(f) => {
+                if f.sets
+                    .iter()
+                    .all(|s| !s.all_edges && s.faces.is_empty() && thickness_corners(&s.edges))
+                    && !f.sets.is_empty()
+                {
+                    Self::RoundsCorners
+                } else {
+                    Self::Rounds
+                }
+            }
+            crate::features::FeatureDef::Chamfer(c) => {
+                if c.sets
+                    .iter()
+                    .all(|s| !s.all_edges && s.faces.is_empty() && thickness_corners(&s.edges))
+                    && !c.sets.is_empty()
+                {
+                    Self::BevelsCorners
+                } else {
+                    Self::Bevels
+                }
+            }
             _ => Self::Other,
         }
     }
+}
+
+/// Whether every edge of `edges` (one at least) is a corner of a panel
+/// through the thickness: the edge between two walls of one panel
+/// (mitcad#3456).
+pub(crate) fn thickness_corners(edges: &[crate::topo::EdgeName]) -> bool {
+    !edges.is_empty()
+        && edges.iter().all(|edge| {
+            let Some((a, b)) = pick::edge_faces(&edge.to_string()) else {
+                return false;
+            };
+            match (pick::parse_face(&a), pick::parse_face(&b)) {
+                (
+                    Some(pick::PickedFace::Wall(SheetDomainRef::Panel(p), _)),
+                    Some(pick::PickedFace::Wall(SheetDomainRef::Panel(q), _)),
+                ) => p == q,
+                _ => false,
+            }
+        })
 }
 
 /// How the sheet's refusals name features (mitcad#1942, the rule of
@@ -425,18 +481,29 @@ pub(crate) fn user_reason(message: &str) -> String {
     if message == ORDINARY_MODELLING {
         return "the feature has no sheet-metal form".into();
     }
-    message
-        .strip_prefix(rederive::NOT_DERIVED)
-        .and_then(|rest| rest.strip_prefix(": "))
-        .unwrap_or(message)
-        .to_string()
+    [
+        rederive::NOT_DERIVED,
+        rederive::NOT_DERIVED_ADDED,
+        rederive::NOT_DERIVED_STORED,
+    ]
+    .iter()
+    .find_map(|start| message.strip_prefix(start)?.strip_prefix(": "))
+    .unwrap_or(message)
+    .to_string()
 }
 
 /// Why a sheet that is not valid cannot be used, in the user's terms
 /// (mitcad#1628, mitcad#1636, the rule of mitcad#1327): the feature that
 /// took its sheet meaning away (or blocks it) by its name, and the stored
-/// reason with walls named by their features; an invalid sheet points to
-/// Sheet Cut, which cuts across bends and keeps the sheet. `name` gives a
+/// reason with walls named by their features, and what the person can do
+/// (mitcad#3407): a change that removed material points to Sheet Cut,
+/// which cuts across bends and keeps the sheet; one that added material to
+/// the sheet's own features that add it; an import's fallback, the body
+/// its file stores in place of an item it could not rebuild, says so,
+/// that the feature's import note gives the import's reason, and that
+/// Convert to Sheet Metal can make the finished part sheet metal again.
+/// Changes the adapter did not look at (no sheet-metal form) keep the
+/// pointer to Sheet Cut. `name` gives a
 /// feature's name as the timeline shows it. The one text both a sheet
 /// feature's refusal (`EvalContext::require_sheet`) and the Flat Pattern's
 /// reason (`flat::evaluate`, the Browser's Flat Pattern row) say; the ids
@@ -446,10 +513,25 @@ pub(crate) fn refusal(state: &SheetState, name: &dyn Fn(FeatureUid) -> String) -
     let named = |message: &str| name_walls(message, name);
     if let Some(d) = &state.invalidated {
         let reason = user_reason(&d.message);
+        let feature = name(d.feature);
+        if d.message.starts_with(rederive::NOT_DERIVED_STORED) {
+            return named(&format!(
+                "this body is no longer sheet metal: the import could not rebuild {feature} and \
+                 took the body the file stores for it, which its sheet metal cannot hold \
+                 ({reason}); the feature's import note says why it was not rebuilt; to unfold \
+                 the finished part, convert it with Convert to Sheet Metal"
+            ));
+        }
+        if d.message.starts_with(rederive::NOT_DERIVED_ADDED) {
+            return named(&format!(
+                "this body is no longer sheet metal: {feature} changed it in a way its sheet \
+                 metal cannot hold ({reason}); to add material to sheet metal, use Face, Flange \
+                 or Extend instead"
+            ));
+        }
         return named(&format!(
-            "this body is no longer sheet metal: {} changed it in a way its sheet metal \
-             cannot hold ({reason}); to cut across bends, use Sheet Cut instead",
-            name(d.feature)
+            "this body is no longer sheet metal: {feature} changed it in a way its sheet metal \
+             cannot hold ({reason}); to cut across bends, use Sheet Cut instead"
         ));
     }
     match state.blockers.first() {

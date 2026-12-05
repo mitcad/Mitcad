@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3267: a cylinder of diameter 200, 100 high, with a block 20 wide standing out of its side from 60 to 80 high (x in [-10, 10], y in [90, 130]); the top rim chamfered 30. The bevel reaches 30 down the side, the block's top meets the side 20 below the rim: the block stands in the bevel's band on the curved face, and the bevel would take away the side under its foot. Refused in words before the geometry kernel (as on a flat face, mitcad#3164), the body kept whole (cylinder plus block). A second cylinder with the block standing from 20 to 40 high (its foot 60 below the rim, clear of the band) is chamfered as before, with its exact volume (the cylinder plus the block's part outside it, less the bevel's triangle of 30 by 30 swept round the axis at radius 90)."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 200.0, "height": 100.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 60.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [-10.0, 90.0], "length": 20.0, "width": 40.0, "height": 20.0, "operation": "join", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F2", "status": "ok", "bodies": 1}},
+  {"expect": {"body": "F1.b0", "volume": 3153659.4206153485, "keep": "cylinder and block"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "chamfer", "body": "F1.b0", "sets": [{"edges": ["E{F1:side0|F1:top}"], "size": {"type": "equal_distance", "distance": 30.0}}]}},
+  {"expect": {"feature": "F3", "status": "error", "error_contains": "reaches 30.000 mm along face F1:side0"}},
+  {"expect": {"feature": "F3", "status": "error", "error_contains": "rises from it 20.000 mm from the edge; the bevel would cut that material away"}},
+  {"expect": {"body": "F1.b0", "volume_kept": "cylinder and block"}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [400.0, 0.0], "diameter": 200.0, "height": 100.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "box", "plane": {"origin": [0.0, 0.0, 20.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "corner": [390.0, 90.0], "length": 20.0, "width": 40.0, "height": 20.0, "operation": "join", "participants": ["F4.b0"]}},
+  {"expect": {"feature": "F5", "status": "ok", "bodies": 2}},
+  {"expect": {"body": "F4.b0", "volume": 3153659.4206153485}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "chamfer", "body": "F4.b0", "sets": [{"edges": ["E{F4:side0|F4:top}"], "size": {"type": "equal_distance", "distance": 30.0}}]}},
+  {"expect": {"feature": "F6", "status": "ok", "bodies": 2}},
+  {"expect": {"body": "F4.b0", "volume": 2899190.415674575}}
+]

@@ -394,6 +394,23 @@ pub struct SheetBendDef<P = ParamId> {
     /// of the typed angle. Only with port mode `double`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shape: Option<DoubleBendShape>,
+    /// How a double bend between boundaries of different spans along the
+    /// bend extends the face that falls short (mitcad#3266); none: such
+    /// boundaries are refused. Only with port mode `double`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extend: Option<DoubleBendExtend>,
+}
+
+/// How a double bend extends the face whose boundary falls short of the
+/// other's span (mitcad#3266): its new side at each such end starts on the
+/// bend line at the span's end and runs into the face `aligned` (parallel
+/// to the other face's side at that end) or `perpendicular` (at right
+/// angles to the face's own boundary).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DoubleBendExtend {
+    Aligned,
+    Perpendicular,
 }
 
 /// The shape of a double bend (mitcad#3125):
@@ -658,6 +675,7 @@ impl<P> SheetBendDef<P> {
             fixed: self.fixed,
             allowance: map_allowance(&self.allowance, f)?,
             shape: self.shape,
+            extend: self.extend,
         })
     }
 }
@@ -894,6 +912,9 @@ impl FeatureInfo for SheetBendDef {
         }
         if self.shape.is_some() && self.resolved_mode() != BendPortMode::Double {
             return Err("a sheet bend's shape is chosen only for a double bend".into());
+        }
+        if self.extend.is_some() && self.resolved_mode() != BendPortMode::Double {
+            return Err("a sheet bend's Extend is chosen only for a double bend".into());
         }
         checked(c, self.body, self.references())
     }

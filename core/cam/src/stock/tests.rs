@@ -110,6 +110,7 @@ fn a_flat_end_mills_pocket_leaves_a_flat_floor_at_its_depth() {
         cutting: cutting(),
         entry: ops::Entry::Plunge,
         adaptive: None,
+        finish: Default::default(),
     };
     let path = ops::pocket(&op, &tool).unwrap();
     let p = program(vec![("Pocket 1", tool, path)]);

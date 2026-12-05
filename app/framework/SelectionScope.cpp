@@ -211,7 +211,9 @@ SelectionScope SelectionScope::project() {
                                                     {FilterRow::OccludedEdges, FilterState::Off},
                                                     {FilterRow::Faces, FilterState::Click},
                                                     {FilterRow::Vertices, FilterState::Click},
-                                                    {FilterRow::OtherSketchGeometry, FilterState::Window}});
+                                                    {FilterRow::OtherSketchGeometry, FilterState::Window},
+                                                    // Construction axes and points (mitcad#3238).
+                                                    {FilterRow::ReferenceGeometry, FilterState::Click}});
 }
 
 SelectionScope SelectionScope::intersect() {
@@ -219,7 +221,9 @@ SelectionScope SelectionScope::intersect() {
                                                       {FilterRow::OccludedEdges, FilterState::Off},
                                                       {FilterRow::Faces, FilterState::Click},
                                                       {FilterRow::Bodies, FilterState::Click},
-                                                      {FilterRow::OtherSketchGeometry, FilterState::Window}});
+                                                      {FilterRow::OtherSketchGeometry, FilterState::Window},
+                                                      // Construction planes and axes (mitcad#3238).
+                                                      {FilterRow::ReferenceGeometry, FilterState::Click}});
 }
 
 bool SelectionScope::has(FilterRow row) const { return m_rows.contains(row); }

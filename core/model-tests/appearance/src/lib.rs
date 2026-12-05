@@ -24,3 +24,6 @@ mod properties_tests;
 mod render_settings_tests;
 mod render_shots_tests;
 mod texture_map_tests;
+// Property forms: named, reusable fields that fill in typed properties
+// (mitcad#3247).
+mod property_forms_tests;

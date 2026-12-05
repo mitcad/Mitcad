@@ -5,6 +5,7 @@
 #include <QPointer>
 #include <QString>
 #include <QList>
+#include <QStringList>
 
 class QStackedWidget;
 class QTabBar;
@@ -86,5 +87,6 @@ private:
   bool m_closePosted = false;
   QString m_loggedTab; // logShownTab's last line
   QString m_loggedWidths; // and its last line of the title row's tabs
+  QStringList m_loggedTabPlaces; // and every tab's place (mitcad#3411)
 };
 } // namespace mitcad

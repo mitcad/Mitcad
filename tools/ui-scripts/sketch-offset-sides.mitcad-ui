@@ -10,6 +10,10 @@
 #   2. Edit Offset picked by the side above opens the pair from that side
 #      (its 5 mm first, the other side's 3 mm as Offset Position 2) and
 #      changes the other side's distance only.
+#   3. Edit Offset picked by the side above again, Direction One Side
+#      (mitcad#3374): the preview and OK keep that side only.
+#   4. Edit Offset on it opens with One Side; Symmetric previews and makes
+#      the other side again, 5 mm below.
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'
@@ -71,6 +75,49 @@ wait-idle
 mark
 button '^OK$'
 wait-log '^Edited offset k[0-9]+: 5( mm)?, 4 mm on the other side$'
+wait-idle
+
+# 3. Edit Offset from the side above, made One Side (mitcad#3374).
+mark
+sketch-click 0 5
+expect-selection 1 0
+mark
+command sketch.edit_offset
+wait-log '^Command Edit Offset started'
+wait-log '^Preview Edit Offset made: .*\(-20\.000, 5\.000\).*\(-20\.000, -4\.000\)'
+wait-idle
+mark
+qt-choice input_direction 'One Side'
+wait-log '^Edit Offset: Direction = One Side' 20
+wait-log '^Preview Edit Offset made: p[0-9]+ \([-0-9.]+, 5\.000\), p[0-9]+ \([-0-9.]+, 5\.000\)$'
+expect-no-log '^Preview Edit Offset: failed'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited offset k[0-9]+: 5( mm)?, one side$'
+expect-no-log '^Panel Edit Offset error'
+wait-idle
+
+# 4. The offset left to one side, made Symmetric (mitcad#3374).
+mark
+sketch-click 0 5
+expect-selection 1 0
+mark
+command sketch.edit_offset
+wait-log '^Command Edit Offset started'
+wait-log '^Preview Edit Offset made: p[0-9]+ \([-0-9.]+, 5\.000\), p[0-9]+ \([-0-9.]+, 5\.000\)$'
+expect-choice-text direction '^One Side$'
+wait-idle
+mark
+qt-choice input_direction 'Symmetric'
+wait-log '^Edit Offset: Direction = Symmetric' 20
+wait-log '^Preview Edit Offset made: .*\(-20\.000, 5\.000\).*\(-20\.000, -5\.000\)'
+expect-no-log '^Preview Edit Offset: failed'
+wait-idle
+mark
+button '^OK$'
+wait-log '^Edited offset k[0-9]+: 5( mm)?, symmetric$'
+expect-no-log '^Panel Edit Offset error'
 wait-idle
 
 command sketch.finish

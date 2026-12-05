@@ -189,6 +189,11 @@ pub struct PatternDirection<P = ParamId> {
     /// `from` stops (negative: past it); 0 when left out.
     #[serde(default = "none", skip_serializing_if = "Option::is_none")]
     pub offset: Option<P>,
+    /// A pattern of components' axis picked on another occurrence
+    /// (mitcad#3111): the absolute path of the occurrence whose component
+    /// the axis is geometry of. Omitted: the pattern's own component.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub occurrence: Option<super::OccurrencePath>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -280,6 +285,18 @@ pub struct RectangularPatternDef<P = ParamId> {
     /// q1 … q1 + q2 − 2 along `direction2`.
     #[serde(default, skip_serializing_if = "is_grid")]
     pub layout: RectangularLayout,
+    /// Of a pattern of components (mitcad#3111): the absolute path of the
+    /// occurrence that places the pattern's component, the frame the
+    /// references picked on other occurrences are carried into. Omitted:
+    /// its first placement.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub context: Option<super::OccurrencePath>,
+    /// Of a pattern of components (mitcad#3111): the copies are placed at
+    /// the instances of this pattern instead of along the directions
+    /// ([`super::component_pattern::FollowPattern`]); the directions stay
+    /// unused.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub follow: Option<super::component_pattern::FollowPattern>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -342,6 +359,16 @@ pub struct CircularPatternDef<P = ParamId> {
     /// then about `axis2`.
     #[serde(default, skip_serializing_if = "is_false")]
     pub cell_names: bool,
+    /// A pattern of components' `axis` picked on another occurrence
+    /// (mitcad#3111), as [`PatternDirection::occurrence`].
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub axis_occurrence: Option<super::OccurrencePath>,
+    /// As [`RectangularPatternDef::context`].
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub context: Option<super::OccurrencePath>,
+    /// As [`RectangularPatternDef::follow`]: the axes stay unused.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub follow: Option<super::component_pattern::FollowPattern>,
 }
 
 /// The second axis of a circular pattern (mitcad#1588): its own quantity,
@@ -356,6 +383,9 @@ pub struct CircularAxis<P = ParamId> {
     pub angle: P,
     #[serde(default, skip_serializing_if = "is_false")]
     pub symmetric: bool,
+    /// As [`CircularPatternDef::axis_occurrence`] (mitcad#3111).
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub occurrence: Option<super::OccurrencePath>,
 }
 
 /// Maps a circular pattern's second axis with its prefix
@@ -370,6 +400,7 @@ fn map_axis2<P, Q, E>(
             quantity: f("axis2.quantity", &second.quantity)?,
             angle: f("axis2.angle", &second.angle)?,
             symmetric: second.symmetric,
+            occurrence: second.occurrence.clone(),
         })),
         None => Ok(None),
     }
@@ -461,6 +492,17 @@ pub struct PathPatternDef<P = ParamId> {
     /// moves) are `copyn<steps>.0`. An edit that leaves it out keeps it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub cell_names: bool,
+    /// A pattern of components' path picked on another occurrence
+    /// (mitcad#3111), as [`PatternDirection::occurrence`]: lines and arcs
+    /// of a sketch of that component.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub path_occurrence: Option<super::OccurrencePath>,
+    /// As [`RectangularPatternDef::context`].
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub context: Option<super::OccurrencePath>,
+    /// As [`RectangularPatternDef::follow`]: the path stays unused.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub follow: Option<super::component_pattern::FollowPattern>,
 }
 
 fn yes() -> bool {
@@ -578,6 +620,7 @@ impl<P> PatternDirection<P> {
                 .as_ref()
                 .map(|p| f(&format!("{prefix}.offset"), p))
                 .transpose()?,
+            occurrence: self.occurrence.clone(),
         })
     }
 
@@ -650,6 +693,8 @@ impl<P> RectangularPatternDef<P> {
             cell_names: self.cell_names,
             inner_elements: self.inner_elements.clone(),
             layout: self.layout,
+            context: self.context.clone(),
+            follow: self.follow.clone(),
         })
     }
 
@@ -713,6 +758,9 @@ impl<P> CircularPatternDef<P> {
             skipped_copies: clone,
             suppressed_elements: clone,
             cell_names: copy,
+            axis_occurrence: clone,
+            context: clone,
+            follow: clone,
         }
     }
 }
@@ -747,6 +795,9 @@ impl<P> PathPatternDef<P> {
             tangent_chain: copy,
             inner_elements: clone,
             cell_names: copy,
+            path_occurrence: clone,
+            context: clone,
+            follow: clone,
         }
     }
 }
@@ -836,8 +887,9 @@ impl PatternObjects {
         }
     }
 
+    /// Copies of components are occurrences, not bodies (mitcad#3111).
     pub(crate) fn creates_bodies(&self) -> bool {
-        true
+        !matches!(self, Self::Components { .. })
     }
 }
 
@@ -1014,7 +1066,7 @@ const MAX_ELEMENTS: u32 = 10_000;
 /// the rest after it (0, 1, …, q − 1 − ⌊q / 2⌋, then −1, …, −⌊q / 2⌋), as
 /// the `.f3d` designs do (the one-option variants of a rectangular and a
 /// circular pattern, mitcad#186).
-fn positions(quantity: u32, symmetric: bool) -> Vec<f64> {
+pub(super) fn positions(quantity: u32, symmetric: bool) -> Vec<f64> {
     if symmetric && quantity > 1 {
         let before = quantity / 2;
         let after = quantity - 1 - before;
@@ -2332,9 +2384,15 @@ impl RectangularPatternDef {
                 &ctx.param_name(direction.quantity),
                 ctx.param(direction.quantity)?,
             )?;
-            let axis = ctx
-                .axis(&direction.axis)
-                .map_err(|e| format!("{name}: {e}"))?;
+            // An axis picked on another occurrence (a pattern of
+            // components, mitcad#3111) is carried into this component.
+            let axis = super::component_pattern::axis_at(
+                ctx,
+                &direction.axis,
+                direction.occurrence.as_ref(),
+                self.context.as_ref(),
+            )
+            .map_err(|e| format!("{name}: {e}"))?;
             let step = match (direction.distance, &direction.from, &direction.to) {
                 (Some(id), ..) => {
                     let distance = ctx.param(id)?;
@@ -2424,9 +2482,13 @@ impl RectangularPatternDef {
 }
 
 /// The turns about one axis of a circular pattern, element 0 the identity.
+/// A pattern of components' axis may be picked on another occurrence
+/// (`occurrence`, carried through `context`, mitcad#3111).
 fn turns<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     axis: &GeomRef,
+    occurrence: Option<&super::OccurrencePath>,
+    context: Option<&super::OccurrencePath>,
     quantity_param: ParamId,
     angle_param: ParamId,
     symmetric: bool,
@@ -2444,7 +2506,7 @@ fn turns<K: Kernel>(
     } else {
         0.0
     };
-    let axis = ctx.axis(axis)?;
+    let axis = super::component_pattern::axis_at(ctx, axis, occurrence, context)?;
     Ok(positions(q, symmetric && !full)
         .into_iter()
         .map(|i| {
@@ -2456,7 +2518,15 @@ fn turns<K: Kernel>(
 
 impl CircularPatternDef {
     fn elements<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Elements, String> {
-        let first = turns(ctx, &self.axis, self.quantity, self.angle, self.symmetric)?;
+        let first = turns(
+            ctx,
+            &self.axis,
+            self.axis_occurrence.as_ref(),
+            self.context.as_ref(),
+            self.quantity,
+            self.angle,
+            self.symmetric,
+        )?;
         // A second axis (mitcad#1588): every turn about the first axis turned
         // again about the second, the first axis's elements first.
         let all: Vec<Transform> = match &self.axis2 {
@@ -2465,6 +2535,8 @@ impl CircularPatternDef {
                 let second = turns(
                     ctx,
                     &second.axis,
+                    second.occurrence.as_ref(),
+                    self.context.as_ref(),
                     second.quantity,
                     second.angle,
                     second.symmetric,
@@ -2525,6 +2597,200 @@ fn chain_transform(chain: &PathChain, from: f64, to: f64, along_path: bool) -> T
     shift.after(&Transform::rotation(p0, chain.normal, angle).expect("a unit normal"))
 }
 
+/// The rotation about `pivot` that turns a chain's tangent `t0` at arc
+/// length `s0` onto `t1` at `s1` (the arc lengths and tangents given as
+/// pairs): the shortest turn between them, and where they are opposite
+/// (within a micro-radian: copies coming back along the other straight
+/// run of a rounded outline, mitcad#3419) the half turn about the axis
+/// the chain turns about between the two (the normal of an outline lying
+/// in a plane), not about an axis taken from the design's axes, which
+/// turned the copies out of the outline's plane where it is not parallel
+/// to XY.
+fn path_turn(
+    chain: &super::intersection_curve::CurveChain,
+    pivot: [f64; 3],
+    (s0, t0): (f64, [f64; 3]),
+    (s1, t1): (f64, [f64; 3]),
+) -> Transform {
+    let axis = cross(t0, t1);
+    if dot(t0, t1) < 0.0 && mitcad_vec3::norm(axis) <= 1e-6 {
+        let turn = turn_axis(chain, s0, s1, t0);
+        let angle = dot(axis, turn).atan2(dot(t0, t1));
+        return Transform::rotation(pivot, turn, angle).expect("a unit axis");
+    }
+    super::intersection_curve::turned(pivot, t0, t1)
+}
+
+/// The unit axis a chain turns about from its tangent `t0` at arc length
+/// `s0` on to arc length `s1`: from its tangents at 15 points between,
+/// the one turned farthest from `t0` (crossed with it), so at right angles
+/// to `t0`; any such axis where the chain does not turn in between.
+fn turn_axis(
+    chain: &super::intersection_curve::CurveChain,
+    s0: f64,
+    s1: f64,
+    t0: [f64; 3],
+) -> [f64; 3] {
+    const SAMPLES: u32 = 16;
+    let mut best = ([0.0; 3], 0.0);
+    for k in 1..SAMPLES {
+        let (_, t) = chain.at(s0 + (s1 - s0) * f64::from(k) / f64::from(SAMPLES));
+        let axis = cross(t0, t);
+        let size = mitcad_vec3::norm(axis);
+        if size > best.1 {
+            best = (axis, size);
+        }
+    }
+    if best.1 > 1e-9 {
+        scaled(best.0, 1.0 / best.1)
+    } else {
+        mitcad_model_base::internal::transform::perpendicular(t0)
+    }
+}
+
+/// Where a path pattern's copies run along its path (mitcad#3419), as its
+/// preview reports it (`path_run`) for the panel: the path's point at
+/// Start Point, from which every element is measured (the original keeps
+/// its place; each copy is the original moved, and with Path Direction
+/// turned, as that point moves along the path), the way the copies go
+/// from there, each element's point on the path and where the path first
+/// bends. A run that ends before the bend moves its copies in a straight
+/// row, beside the path where the original is beside it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PathRun {
+    /// The path's point at Start Point.
+    pub start: [f64; 3],
+    /// The unit tangent there the way the copies go: along the path, against
+    /// it with Flip.
+    pub direction: [f64; 3],
+    /// Start Point as the length along the path from its start (mm).
+    pub start_length: f64,
+    /// The path's length (mm).
+    pub length: f64,
+    /// Whether the path closes on itself: the run goes round it again.
+    pub closed: bool,
+    /// The path's point of each element, by number as the preview's
+    /// `elements` (element 0 at `start`): where the element's transform
+    /// takes `start`.
+    pub points: Vec<[f64; 3]>,
+    /// The point of the element farthest the run's way (`start` where
+    /// there is no copy).
+    pub end: [f64; 3],
+    /// A symmetric run's other end: the point of the element farthest
+    /// against `direction`; none where no element goes back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back: Option<[f64; 3]>,
+    /// Where the path first turns from `direction`, going the run's way
+    /// from `start`; none where it goes on straight to its end (or round a
+    /// closed path).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bend: Option<PathBend>,
+}
+
+/// Where a path first bends after a run's start ([`PathRun::bend`]).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct PathBend {
+    /// The length along the path from the run's start (mm).
+    pub distance: f64,
+    pub point: [f64; 3],
+}
+
+/// The turn of a path's tangent (radians) from which it counts as bent:
+/// a tenth of a degree, so that a fillet's start is found within a few
+/// micrometres and a straight edge stored as a spline stays straight.
+const BEND_ANGLE: f64 = 0.1 * std::f64::consts::PI / 180.0;
+
+/// A path pattern's [`PathRun`] on a path given by its point and unit
+/// tangent at an arc length (`at`, going on past its ends as the pattern
+/// does), from arc length `s0` with the elements `offsets` along it (signed
+/// arc lengths), which go the way of `sign` (1 along the path, -1 against
+/// it) where they are not 0.
+fn path_run(
+    at: &dyn Fn(f64) -> ([f64; 3], [f64; 3]),
+    length: f64,
+    closed: bool,
+    s0: f64,
+    sign: f64,
+    offsets: &[f64],
+) -> PathRun {
+    // The way the copies go: a negative distance goes back as Flip does.
+    let way = offsets
+        .iter()
+        .find(|d| **d != 0.0)
+        .map_or(sign, |d| d.signum());
+    let (start, tangent) = at(s0);
+    let ahead = offsets
+        .iter()
+        .copied()
+        .fold(0.0, |far, d| if d * way > far * way { d } else { far });
+    let behind = offsets
+        .iter()
+        .copied()
+        .fold(0.0, |far, d| if d * way < far * way { d } else { far });
+    PathRun {
+        start,
+        direction: scaled(tangent, way),
+        start_length: s0,
+        length,
+        closed,
+        points: offsets.iter().map(|d| at(s0 + d).0).collect(),
+        end: at(s0 + ahead).0,
+        back: (behind != 0.0).then(|| at(s0 + behind).0),
+        bend: first_bend(at, length, closed, s0, way),
+    }
+}
+
+/// Where the path first turns more than [`BEND_ANGLE`] from its tangent
+/// at arc length `s0`, going forwards (`sign` 1) or backwards from there:
+/// within one round of a closed path, up to the end of an open one.
+/// Sampled 512 times over that reach, the turn's start then halved down.
+fn first_bend(
+    at: &dyn Fn(f64) -> ([f64; 3], [f64; 3]),
+    length: f64,
+    closed: bool,
+    s0: f64,
+    sign: f64,
+) -> Option<PathBend> {
+    const SAMPLES: u32 = 512;
+    let reach = if closed {
+        length
+    } else if sign > 0.0 {
+        length - s0
+    } else {
+        s0
+    };
+    if !reach.is_finite() || reach <= 0.0 {
+        return None;
+    }
+    let (_, t0) = at(s0);
+    let turned = |d: f64| {
+        let (_, t) = at(s0 + sign * d);
+        mitcad_vec3::norm(cross(t0, t)).atan2(dot(t0, t)) > BEND_ANGLE
+    };
+    let h = reach / f64::from(SAMPLES);
+    let mut before = 0.0;
+    for k in 1..=SAMPLES {
+        let d = h * f64::from(k);
+        if turned(d) {
+            let (mut a, mut b) = (before, d);
+            for _ in 0..60 {
+                let m = 0.5 * (a + b);
+                if turned(m) {
+                    b = m;
+                } else {
+                    a = m;
+                }
+            }
+            return Some(PathBend {
+                distance: b,
+                point: at(s0 + sign * b).0,
+            });
+        }
+        before = d;
+    }
+    None
+}
+
 impl PathPatternDef {
     fn elements<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<Elements, String> {
         let q = quantity(&ctx.param_name(self.quantity), ctx.param(self.quantity)?)?;
@@ -2538,6 +2804,10 @@ impl PathPatternDef {
         let sign = if self.flip { -1.0 } else { 1.0 };
         check_path_distance_type(self.distance_type)?;
         let step = sign * step(self.distance_type, distance, q);
+        let offsets: Vec<f64> = positions(q, self.symmetric)
+            .into_iter()
+            .map(|i| i * step)
+            .collect();
         let all: Vec<Transform> = if let PathRef::SketchCurves {
             sketch,
             curves,
@@ -2551,9 +2821,17 @@ impl PathPatternDef {
                 Some(p) => chain.nearest(p),
                 None => self.start * chain.length(),
             };
-            positions(q, self.symmetric)
-                .into_iter()
-                .map(|i| chain_transform(&chain, s0, s0 + i * step, self.along_path))
+            ctx.path_run = Some(path_run(
+                &|s| chain.at(s),
+                chain.length(),
+                chain.closed(),
+                s0,
+                sign,
+                &offsets,
+            ));
+            offsets
+                .iter()
+                .map(|d| chain_transform(&chain, s0, s0 + d, self.along_path))
                 .collect()
         } else if let Some(curve) = match &self.path {
             // Along an Intersection Curve (mitcad#1405), a 3D sketch's
@@ -2579,14 +2857,22 @@ impl PathPatternDef {
                 Some(p) => chain.nearest(p),
                 None => self.start * chain.length(),
             };
-            positions(q, self.symmetric)
-                .into_iter()
-                .map(|i| {
-                    let (p0, t0) = chain.at(s0);
-                    let (p1, t1) = chain.at(s0 + i * step);
+            ctx.path_run = Some(path_run(
+                &|s| chain.at(s),
+                chain.length(),
+                chain.closed(),
+                s0,
+                sign,
+                &offsets,
+            ));
+            let (p0, t0) = chain.at(s0);
+            offsets
+                .iter()
+                .map(|d| {
+                    let (p1, t1) = chain.at(s0 + d);
                     let shift = Transform::translation(sub(p1, p0));
                     if self.along_path {
-                        shift.after(&super::intersection_curve::turned(p0, t0, t1))
+                        shift.after(&path_turn(&chain, p0, (s0, t0), (s0 + d, t1)))
                     } else {
                         shift
                     }
@@ -2598,11 +2884,31 @@ impl PathPatternDef {
                 Some(p) => curve.nearest(p),
                 None => self.start * curve.length(),
             };
-            positions(q, self.symmetric)
-                .into_iter()
-                .map(|i| path_transform(&curve, s0, s0 + i * step, self.along_path))
+            // A whole circle goes round again.
+            let closed = matches!(curve, PathCurve::Arc { sweep, .. }
+                if sweep >= std::f64::consts::TAU - 1e-9);
+            ctx.path_run = Some(path_run(
+                &|s| (curve.point(s), curve.tangent(s)),
+                curve.length(),
+                closed,
+                s0,
+                sign,
+                &offsets,
+            ));
+            offsets
+                .iter()
+                .map(|d| path_transform(&curve, s0, s0 + d, self.along_path))
                 .collect()
         };
+        // A sketch path picked on another occurrence (a pattern of
+        // components, mitcad#3111): its sketch's curves are in that
+        // component's coordinates; the elements are carried into this one.
+        let all = super::component_pattern::carried(
+            ctx,
+            all,
+            self.path_occurrence.as_ref(),
+            self.context.as_ref(),
+        )?;
         let (all, scaling) = scale_elements(ctx, &self.objects, &self.scale_spec(), all)?;
         ctx.elements.clone_from(&all);
         let cells = self.cells(ctx)?;
@@ -5831,7 +6137,32 @@ impl FeatureInfo for RectangularPatternDef {
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
-        self.objects.check(ctx)?;
+        let directions = || {
+            std::iter::once(&self.direction1)
+                .chain(&self.direction2)
+                .chain(&self.direction3)
+        };
+        // Components (mitcad#3111): placed occurrences, moved along the
+        // directions or to the instances of a pattern they follow.
+        if let PatternObjects::Components { occurrences } = &self.objects {
+            super::component_pattern::check_sources(occurrences)?;
+            super::component_pattern::check_options(
+                self.scale_spec().scales() || self.scale_center.is_some(),
+                self.combine || self.combine_any,
+                !self.skipped_copies.is_empty() || !self.inner_elements.is_empty(),
+            )?;
+            if self.distance_type == SpacingType::ToObject {
+                return Err("a pattern of components is spaced by Spacing or Extent".to_owned());
+            }
+        } else {
+            self.objects.check(ctx)?;
+            super::component_pattern::check_only_components(
+                &self.objects,
+                self.context.is_some()
+                    || self.follow.is_some()
+                    || directions().any(|d| d.occurrence.is_some()),
+            )?;
+        }
         self.direction1.axis.check(ctx, Want::Axis)?;
         for direction in self.direction2.iter().chain(&self.direction3) {
             direction.axis.check(ctx, Want::Axis)?;
@@ -5898,7 +6229,24 @@ impl FeatureInfo for CircularPatternDef {
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
-        self.objects.check(ctx)?;
+        // Components (mitcad#3111), as a rectangular pattern's.
+        if let PatternObjects::Components { occurrences } = &self.objects {
+            super::component_pattern::check_sources(occurrences)?;
+            super::component_pattern::check_options(
+                self.scale_spec().scales() || self.scale_center.is_some(),
+                self.combine || self.combine_any,
+                !self.skipped_copies.is_empty(),
+            )?;
+        } else {
+            self.objects.check(ctx)?;
+            super::component_pattern::check_only_components(
+                &self.objects,
+                self.context.is_some()
+                    || self.follow.is_some()
+                    || self.axis_occurrence.is_some()
+                    || self.axis2.as_ref().is_some_and(|a| a.occurrence.is_some()),
+            )?;
+        }
         self.axis.check(ctx, Want::Axis)?;
         if let Some(second) = &self.axis2 {
             second
@@ -5942,7 +6290,33 @@ impl FeatureInfo for PathPatternDef {
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
-        self.objects.check(ctx)?;
+        // Components (mitcad#3111), as a rectangular pattern's; a path on
+        // another occurrence is lines and arcs of a sketch there (its
+        // curves are in that component's coordinates).
+        if let PatternObjects::Components { occurrences } = &self.objects {
+            super::component_pattern::check_sources(occurrences)?;
+            super::component_pattern::check_options(
+                self.scale_spec().scales() || self.scale_center.is_some(),
+                self.combine || self.combine_any,
+                !self.skipped_copies.is_empty() || !self.inner_elements.is_empty(),
+            )?;
+            if self.path_occurrence.is_some()
+                && !matches!(
+                    self.path,
+                    PathRef::SketchCurve { .. } | PathRef::SketchCurves { .. }
+                )
+            {
+                return Err(
+                    "a path on another component must be lines and arcs of a sketch".to_owned(),
+                );
+            }
+        } else {
+            self.objects.check(ctx)?;
+            super::component_pattern::check_only_components(
+                &self.objects,
+                self.context.is_some() || self.follow.is_some() || self.path_occurrence.is_some(),
+            )?;
+        }
         self.path.check(ctx)?;
         check_path_distance_type(self.distance_type)?;
         if !self.start.is_finite()
@@ -5981,8 +6355,46 @@ impl FeatureInfo for PathPatternDef {
     }
 }
 
+/// The copies of a pattern of components (mitcad#3111): at its own active
+/// elements, numbered by their steps, or at the instances of the pattern it
+/// follows.
+fn component_copies<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    def: &FeatureDef,
+    elements: impl FnOnce(&mut EvalContext<'_, K>) -> Result<Elements, String>,
+) -> Result<Vec<(super::component_pattern::Step, Transform)>, String> {
+    let (follow, context, suppressed) = match def {
+        FeatureDef::RectangularPattern(d) => (&d.follow, &d.context, &d.suppressed_elements),
+        FeatureDef::CircularPattern(d) => (&d.follow, &d.context, &d.suppressed_elements),
+        FeatureDef::PathPattern(d) => (&d.follow, &d.context, &d.suppressed_elements),
+        _ => return Err("only a pattern places components at its elements".to_owned()),
+    };
+    if let Some(follow) = follow {
+        return super::component_pattern::followed_copies(
+            ctx,
+            follow,
+            context.as_ref(),
+            suppressed,
+        );
+    }
+    let (elements, _) = elements(ctx)?;
+    let steps = super::component_pattern::element_steps(def, &mut |id| ctx.param(id))?;
+    super::component_pattern::own_copies(&elements, &steps)
+}
+
 impl<K: Kernel> Evaluate<K> for RectangularPatternDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        if let PatternObjects::Components { occurrences } = &self.objects {
+            let def = FeatureDef::RectangularPattern(self.clone());
+            let copies = component_copies(ctx, &def, |ctx| self.elements(ctx))?;
+            return super::component_pattern::place_copies(
+                ctx,
+                occurrences,
+                self.context.as_ref(),
+                &copies,
+                None,
+            );
+        }
         let (elements, scaling) = self.elements(ctx)?;
         let output = repeat_inner_elements(
             ctx,
@@ -6004,6 +6416,17 @@ impl<K: Kernel> Evaluate<K> for RectangularPatternDef {
 
 impl<K: Kernel> Evaluate<K> for CircularPatternDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        if let PatternObjects::Components { occurrences } = &self.objects {
+            let def = FeatureDef::CircularPattern(self.clone());
+            let copies = component_copies(ctx, &def, |ctx| self.elements(ctx))?;
+            return super::component_pattern::place_copies(
+                ctx,
+                occurrences,
+                self.context.as_ref(),
+                &copies,
+                None,
+            );
+        }
         let (elements, scaling) = self.elements(ctx)?;
         let output = repeat(
             ctx,
@@ -6024,6 +6447,17 @@ impl<K: Kernel> Evaluate<K> for CircularPatternDef {
 
 impl<K: Kernel> Evaluate<K> for PathPatternDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
+        if let PatternObjects::Components { occurrences } = &self.objects {
+            let def = FeatureDef::PathPattern(self.clone());
+            let copies = component_copies(ctx, &def, |ctx| self.elements(ctx))?;
+            return super::component_pattern::place_copies(
+                ctx,
+                occurrences,
+                self.context.as_ref(),
+                &copies,
+                None,
+            );
+        }
         let (elements, scaling) = self.elements(ctx)?;
         let output = repeat_inner_elements(
             ctx,

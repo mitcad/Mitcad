@@ -75,6 +75,13 @@
 // Mnemonics: on macOS, which has no mnemonic convention and where Qt takes
 // no Alt shortcuts, SH_UnderlineShortcut is 0, so that no label or button
 // shows an underlined letter; elsewhere it is the base style's.
+//
+// Submenus (mitcad#2998, GitHub #997): SH_Menu_SubMenuDontStartSloppyOnLeave
+// is 1 on every platform, so that an open submenu stays open while the
+// pointer is off every menu and back (the ☰ menu's File while the pointer
+// strays); another entry of its menu, a command, a key or a click outside
+// closes it as before. A menu reads the hint as it is made, from the
+// application's style then (tests/submenu_stray_pointer.cpp).
 
 #include <QProxyStyle>
 #include <QPushButton>
@@ -109,8 +116,9 @@ public:
   void drawComplexControl(ComplexControl control, const QStyleOptionComplex* option, QPainter* painter,
                           const QWidget* widget = nullptr) const override;
 
-  // No underlined letters on macOS (SH_UnderlineShortcut 0); the rest the
-  // base style's.
+  // No underlined letters on macOS (SH_UnderlineShortcut 0); a submenu
+  // kept open while the pointer is off the menus
+  // (SH_Menu_SubMenuDontStartSloppyOnLeave 1); the rest the base style's.
   int styleHint(StyleHint hint, const QStyleOption* option = nullptr, const QWidget* widget = nullptr,
                 QStyleHintReturn* returnData = nullptr) const override;
 

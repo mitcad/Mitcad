@@ -477,7 +477,8 @@ MaterialsPanel::MaterialsPanel(PrintItemsHost& host, const QString& logName, QWi
   m_form = new SettingsForm;
   m_form->setGeneralPage(general, tr("General"));
   m_form->setGeneralNames({tr("Class"), tr("Sheet Process"), tr("Density"), tr("Appearances"), tr("Young's modulus"),
-                           tr("Poisson's ratio"), tr("Yield strength"), tr("Maximum service temperature"),
+                           tr("Poisson's ratio"), tr("Yield strength"), tr("Tensile strength"),
+                           tr("Stress–strain curve"), tr("Maximum service temperature"),
                            tr("Coefficient of thermal expansion"), tr("Thermal conductivity"),
                            tr("Extruder temperature"),
                            tr("Bed temperature")});

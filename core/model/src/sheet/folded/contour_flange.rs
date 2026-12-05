@@ -24,8 +24,11 @@
 //!
 //! A section of one line is a flange of that angle and wall, Flange's
 //! every way (several edges with mitred corners among them); a longer one
-//! is a flange on one edge with a bend and a wall for each line
-//! ([`super::bends::flange_section`]).
+//! is a flange with a bend and a wall for each line: on one edge
+//! ([`super::bends::flange_section`]), or along a chain or a loop of edges
+//! with every wall and bend mitred at each corner, the corners' miters
+//! and shapes as Flange's (mitcad#3380,
+//! [`super::flange_edges::flange_edges_section`]).
 
 use std::f64::consts::{PI, TAU};
 
@@ -514,14 +517,6 @@ pub(crate) fn contour_flange<K: Kernel>(
     })?;
     let section = section(d, ctx, &frame, &rules)?;
     let several = !d.boundaries.is_empty();
-    if several && section.steps.len() > 1 {
-        return Err(
-            "A contour flange on several edges takes a cross-section of one line: the walls \
-             after a further bend are not mitred at the corners yet. Put the flange on one edge, \
-             or use a section of one line."
-                .into(),
-        );
-    }
     if several && d.extent.is_some() {
         return Err(
             "A contour flange on several edges covers each edge whole: choose Edge for its width."
@@ -550,7 +545,7 @@ pub(crate) fn contour_flange<K: Kernel>(
         boundaries: d.boundaries.clone(),
         corner_gap: d.corner_gap,
         miter: d.miter,
-        corner_miters: Vec::new(),
+        corner_miters: d.corner_miters.clone(),
         allowance: None,
         run: false,
         relieve_ends: false,
@@ -559,6 +554,9 @@ pub(crate) fn contour_flange<K: Kernel>(
     };
     if section.steps.len() == 1 {
         super::bends::flange(&flange, ctx)
+    } else if several {
+        // Every line's wall and bend mitred at each corner (mitcad#3380).
+        super::flange_edges::flange_edges_section(&flange, ctx, section.steps)
     } else {
         super::bends::flange_section(&flange, ctx, section.steps)
     }

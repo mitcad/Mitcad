@@ -50,7 +50,7 @@ public:
     layout->addWidget(m_create);
     // Bodies alone, from the timeline marker on (mitcad#465): a body
     // transfer into an existing component; their features stay.
-    m_transfer = new QCheckBox(tr("Move &Only the Bodies (a Body Transfer on the Timeline)"));
+    m_transfer = new QCheckBox(tr("Move &only the bodies (a Body Transfer on the Timeline)"));
     m_transfer->setObjectName(QStringLiteral("moveBodiesOnly"));
     m_transfer->setToolTip(tr("Moves only the bodies into an existing component at the timeline marker"));
     m_transfer->setVisible(bodiesOnly());
@@ -80,7 +80,7 @@ public:
     m_details->setReadOnly(true);
     m_details->setMinimumWidth(0);
     layout->addWidget(m_details, 2);
-    m_together = new QCheckBox(tr("&Keep Them Together"));
+    m_together = new QCheckBox(tr("&Keep them together"));
     m_together->setObjectName(QStringLiteral("moveTogether"));
     layout->addWidget(m_together);
     m_buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -304,7 +304,7 @@ private:
       for (const QJsonValue& conflict : conflicts) {
         lines << conflict.toObject().value(QStringLiteral("message")).toString();
       }
-      lines << tr("Keep Them Together includes the connected bodies and their features.") << QString();
+      lines << tr("Keep them together includes the connected bodies and their features.") << QString();
     }
     // The model's dependency expansion is the same plan the command uses.
     const QJsonArray groups = m_plan.value(m_together->isChecked() ? QStringLiteral("together")

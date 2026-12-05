@@ -3,7 +3,7 @@
 # rows (mitcad#1354), as the shared panel shows them (mitcad#1162,
 # mitcad#1010, mitcad#1167), on a design with a box (F1.b0) and a sketch
 # (F2) with two points, p1 at (10, 10) and p2 at (40, 50):
-#   1. Send to Slicer's Use the open slicer window is one check box with
+#   1. Send to Slicer's Use the Open Slicer Window is one check box with
 #      its text, a row across the form with no caption: the captions'
 #      column is as wide as its widest caption (the runner compares the
 #      logged widths), and the form keeps its aligned columns;
@@ -18,12 +18,12 @@ native-resize 1280 900
 command view.fit
 wait-idle
 
-# 1. Use the open slicer window.
+# 1. Use the Open Slicer Window.
 mark
 command make.print3d
 expect-log '^Command Send to Slicer started$'
 wait-idle 30
-expect-native-text input_reuse '^Use the open slicer window$'
+expect-native-text input_reuse '^Use the Open Slicer Window$'
 expect-native-present caption_reuse false
 expect-log '^Panel Send to Slicer input reuse: a check box with its text across the form, [0-9]+ wide$' 10
 expect-log '^Panel Send to Slicer captions column: [0-9]+ wide, its widest caption ' 10

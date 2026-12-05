@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# Sort menus alphabetically (mitcad#3260), third run, after another
+# restart: Preferences shows the preference on; turned off there, every
+# window's toolbar is made again, and the SOLID CREATE menu and the cube's
+# face's context menu show their configured order again (no "Menu sorted"
+# line). The runner (tools/ui-sort-menus-test.sh) compares the orders with
+# the first run's.
+expect-ever 'View area'
+wait-idle
+expect-setting menus/sort true
+command view.fit
+wait-idle
+mark
+command tools.preferences.general
+focus-dialog '^(Preferences|Settings)$'
+expect-widget-property sortMenus checked true
+button '^Sort menus alphabetically$' sortMenus
+key Return
+wait-log '^Preferences: sort menus off$' 10
+focus-main
+wait-log '^Ribbon groups made again from the layout$' 10
+wait-idle
+mark
+click-logged '^Ribbon SOLID/CREATE at '
+wait-log '^Ribbon menu SOLID/CREATE: Create Sketch [|] - [|] Extrude [|] Revolve [|] '
+key Escape
+wait-idle
+click 50 50 right
+wait-log '^Context menu Solid More: '
+key Escape
+wait-idle
+expect-no-log '^Menu sorted '
+expect-never 'TestDriver: FAIL'

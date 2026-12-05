@@ -39,6 +39,7 @@
 #include "../framework/GlassCard.hpp"
 #include "../framework/NoticeLevel.hpp"
 #include "../framework/CommandRegistry.hpp"
+#include "../framework/PlaceWatcher.hpp"
 #include "../framework/PreferenceLinks.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
@@ -700,6 +701,11 @@ QToolButton* SketchPalette::familyButton(const QString& group, const QString& fa
   });
   button->setMenu(menu);
   setUpButton(button);
+  // Its corner's place logged again whenever the button moves in the window
+  // (mitcad#3403): rows that show above it after the palette's places were
+  // logged (the solve's notices, a hint) move it, and a UI test rests the
+  // pointer on the corner where the log says.
+  new PlaceWatcher(button, [this, button] { logFamilyCorner(button); });
   Family entry;
   entry.button = button;
   entry.primary = primary;
@@ -1018,13 +1024,30 @@ void SketchPalette::logButtons() const {
       continue;
     }
     const QPoint corner = GlassCard::mapToHost(button, button->cornerRect().center());
-    qDebug().noquote()
-        << QStringLiteral("Palette %1 corner at %2,%3").arg(button->objectName()).arg(corner.x()).arg(corner.y());
+    const QString line =
+        QStringLiteral("Palette %1 corner at %2,%3").arg(button->objectName()).arg(corner.x()).arg(corner.y());
+    m_loggedCorners.insert(button, line);
+    qDebug().noquote() << line;
   }
   qDebug().noquote() << QStringLiteral("Palette buttons clipped: %1 (palette %2 wide in %3)")
                             .arg(clipped.isEmpty() ? QStringLiteral("none") : clipped.join(QStringLiteral(", ")))
                             .arg(width())
                             .arg(view->width());
+}
+
+void SketchPalette::logFamilyCorner(const QToolButton* button) const {
+  const auto* family = static_cast<const PaletteFamilyButton*>(button);
+  QString line;
+  if (family->visibleRegion().isEmpty()) {
+    line = QStringLiteral("Palette %1 corner out of sight").arg(family->objectName());
+  } else {
+    const QPoint corner = GlassCard::mapToHost(family, family->cornerRect().center());
+    line = QStringLiteral("Palette %1 corner at %2,%3").arg(family->objectName()).arg(corner.x()).arg(corner.y());
+  }
+  if (m_loggedCorners.value(button) != line) {
+    m_loggedCorners.insert(button, line);
+    qDebug().noquote() << line;
+  }
 }
 
 void SketchPalette::changeEvent(QEvent* event) {

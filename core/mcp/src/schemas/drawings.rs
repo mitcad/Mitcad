@@ -302,7 +302,12 @@ fn drawings(name: &str) -> Option<Value> {
                 "name": text("Its new name"),
                 "decimals": nullable("The decimals of its dimensions and annotations without their own", "integer"),
                 "text_height": nullable("The letters' height of its annotations without their own, mm", "number"),
-                "standard": standard("; every dimension of the drawing follows")
+                "standard": standard("; every dimension of the drawing follows"),
+                "center_pattern": json!({"type": ["string", "null"], "enum": ["continuous", "dashed", "chain", "phantom", null], "description": "The pattern of its center marks and centerlines added by hand without their own; null: long dash dotted (a small circle's cross continuous)"}),
+                "center_reach": nullable("How much further every end of its center marks and centerlines added by hand reaches, paper mm, -100 to 100, added to each one's own; null: 0", "number"),
+                "letter_gap": nullable("How far its sections' letters stand behind their arrows on the cutting line, paper mm, 0 to 100; null: 1.5", "number"),
+                "sections_along_line": json!({"type": "boolean", "description": "New section views cut only along their line (bounded) unless the command says otherwise"}),
+                "drag_box": json!({"type": "boolean", "description": "Show Dimension Drag Box: a dimension dragged in the app shows its whole box as well as itself"})
             },
             "required": ["drawing"],
             "examples": [{"cmd": "edit_drawing", "drawing": "D1", "name": "Bracket", "decimals": 1}, {"cmd": "edit_drawing", "drawing": "D1", "standard": "asme"}]
@@ -369,7 +374,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "at": p2("Where the view's middle goes (a detail's centre); beside its parent or in the sheet's middle when left out"),
                 "line": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "A section's line on its parent: two sheet points [[x, y], [x, y]]"},
                 "flip": flag(false, "A section seen the other way"),
-                "bounded": flag(false, "A section limited to its line: only that stretch is cut and hatched, and its mark runs along it; the whole plane, marked across the whole parent, when false"),
+                "bounded": json!({"type": "boolean", "description": "A section limited to its line: only that stretch is cut and hatched, and its mark runs along it (a half section: from an outside edge to the symmetry axis); the whole plane, marked across the whole parent, when false; the drawing's sections_along_line when left out"}),
                 "letter": text("A section's or a detail's letter; the next free one when left out"),
                 "hatch": json!({"type": "boolean", "description": "A section's cut faces hatched (on when left out)"}),
                 "center": p2("A detail's circle on its parent: its centre"),
@@ -401,6 +406,8 @@ fn drawings(name: &str) -> Option<Value> {
                 "label": text("Its label; \"\" for the default"),
                 "label_offset": p2("Where its label goes from under the middle of its box, sheet mm; [0, 0] puts it back"),
                 "label_move": p2("Its label moved by this on the sheet (a drag)"),
+                "letter_move": json!({"type": "object", "properties": {"end": {"type": "integer", "enum": [0, 1]}, "by": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}}, "required": ["end", "by"], "description": "A section's letter on its parent's cutting line moved on the sheet by `by` (mm): end 0 the one at the line's start, 1 at its end; the other letter stays"}),
+                "letter_reset": json!({"type": "integer", "enum": [0, 1], "description": "A section's letter put back behind its arrow: 0 the one at the line's start, 1 at its end"}),
                 "direction": direction(),
                 "subject": subject(),
                 "side": choice(SIDES, "A projected view's side of its parent"),
@@ -442,7 +449,7 @@ fn drawings(name: &str) -> Option<Value> {
                 "drawing": drawing(),
                 "view": json!({"type": "integer", "description": "The view it is on (every type but a sheet's text note, line and arc)"}),
                 "sheet": sheet("A text note's, a line's or an arc's sheet, from 0 (default 0)"),
-                "type": json!({"type": "string", "description": format!("Its type: {}, dimension (its picks choose the type), text, line or arc", ANNOTATIONS.join(", "))}),
+                "type": json!({"type": "string", "description": format!("Its type: {}, dimension (its picks choose the type), text, line, arc or hatch (a closed area of a view)", ANNOTATIONS.join(", "))}),
                 "picks": picks(),
                 "along": along(),
                 "at": p2("Where its dimension line or text goes; a text note's place"),
@@ -461,7 +468,10 @@ fn drawings(name: &str) -> Option<Value> {
                 "pen": choice(PEN_NAMES, "A line's or an arc's pen by its older name"),
                 "width": choice(PEN_WIDTHS, "A line's or an arc's width (over pen)"),
                 "pattern": choice(PEN_PATTERNS, "A line's or an arc's pattern (over pen)"),
-                "terminator": choice(&["triangle", "dot"], "A datum label's terminator; by its pick when left out")
+                "terminator": choice(&["triangle", "dot"], "A datum label's terminator; by its pick when left out"),
+                "refs": {"type": "array", "items": {"type": ["object", "null"]}, "description": "A line's or an arc's points in a view: one per point, the pick its click snapped to (drawing_pick with want snap: an edge's end, a straight edge's middle, a circle's center) or null; the point follows it"},
+                "angle": {"type": "integer", "enum": [45, 135], "description": "A hatch's angle, degrees (45 when left out)"},
+                "spacing": number("A hatch's spacing, paper mm, 0.5 to 20 (2.5 when left out)")
             },
             "required": ["drawing", "type"],
             "examples": [
@@ -494,10 +504,14 @@ fn drawings(name: &str) -> Option<Value> {
                 "points": {"type": "array", "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "A line's or an arc's points, as when it was added"},
                 "pen": choice(PEN_NAMES, "A line's or an arc's pen by its older name"),
                 "width": choice(PEN_WIDTHS, "A line's or an arc's width"),
-                "pattern": choice(PEN_PATTERNS, "A line's or an arc's pattern"),
+                "pattern": json!({"type": ["string", "null"], "enum": ["continuous", "dashed", "chain", "phantom", null], "description": "A line's or an arc's pattern; a center mark's or a centerline's own (null: Auto, the drawing's)"}),
+                "reach": json!({"type": ["object", "null"], "properties": {"start": {"type": "number"}, "end": {"type": "number"}, "left": {"type": "number"}, "right": {"type": "number"}, "top": {"type": "number"}, "bottom": {"type": "number"}, "linked": {"type": "boolean"}}, "description": "A center mark's or a centerline's ends, paper mm, signed (positive runs on, negative stops short, 0 where it always ended): a line's or an arc's start and end, a cross's left, right, top and bottom arms; each given changes; with linked (Link Ends) an end given moves its opposite by as much; null: all 0, not linked"}),
                 "terminator": json!({"type": ["string", "null"], "enum": ["triangle", "dot", null], "description": "A datum label's terminator; null: by its pick"}),
                 "hidden": json!({"type": "boolean", "description": "An annotation on a view hidden on the sheet (kept, not drawn, exported or printed), or shown again"}),
-                "color": json!({"type": ["string", "null"], "enum": ["red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "A dimension's, a hole callout's, a center mark's or a centerline's own color on the sheet and in the exported files; null: Auto, the sheet's ink"})
+                "color": json!({"type": ["string", "null"], "enum": ["red", "yellow", "green", "cyan", "blue", "magenta", "gray", null], "description": "A dimension's, a hole callout's, a center mark's or a centerline's own color on the sheet and in the exported files; null: Auto, the sheet's ink"}),
+                "refs": {"type": "array", "items": {"type": ["object", "null"]}, "description": "With points: what a line's or an arc's points refer to, one per point (a pick or null); without it a point left where it was keeps its reference and one moved drops it"},
+                "angle": {"type": "integer", "enum": [45, 135], "description": "A hatch's angle, degrees"},
+                "spacing": number("A hatch's spacing, paper mm, 0.5 to 20")
             },
             "required": ["drawing", "annotation"],
             "examples": [

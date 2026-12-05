@@ -212,6 +212,8 @@ public:
   // The document's length unit and its size in mm.
   QString unit() const;
   double millimetres() const;
+  // The decimal places of lengths in that unit (mitcad#3401).
+  int lengthDecimals() const;
   // A local point of the sketch in the design: the frame, then where the
   // view shows its component (once).
   gp_Pnt designPoint(const Xyz& local) const;

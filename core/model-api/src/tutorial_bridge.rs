@@ -7,7 +7,9 @@
 //! queries, each answer cut to what a lesson checks:
 //!
 //! - `sketch`: the open sketch, or one by `name` (its name or uid): its
-//!   plane, degrees of freedom, dimensions, curves and profiles;
+//!   plane, degrees of freedom, dimensions, curves, each point and curve by
+//!   its id with its place (mitcad#3254: what a guide step names as its
+//!   exact entity) and profiles with their keys;
 //! - `feature`: one by `name`, else the last one before the timeline
 //!   marker (of a `type` when given): its type, status, operation, extent
 //!   and definition with the values in mm and radians, cut to what a lesson
@@ -153,7 +155,7 @@ fn is_sketch(def: &FeatureDef) -> bool {
 }
 
 /// The sketch `name` (its name or uid), else the open one: its plane,
-/// degrees of freedom, dimensions, curves and profiles.
+/// degrees of freedom, dimensions, curves, entities and profiles.
 fn sketch<K: Kernel>(
     doc: &Document<K>,
     name: Option<&str>,
@@ -225,6 +227,15 @@ fn sketch<K: Kernel>(
         let count = curves.entry(kind.to_owned()).or_insert(json!(0));
         *count = json!(count.as_u64().unwrap_or(0) + 1);
     }
+    // Each point and curve by its id, where it is (mitcad#3254): a lesson
+    // finds the rectangle's right side among its lines, and a guide step
+    // names it as its exact entity.
+    let entities: Vec<Value> = full["entities"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(lesson_entity)
+        .collect();
     let profiles: Vec<Value> = full["regions"]
         .as_array()
         .into_iter()
@@ -233,6 +244,10 @@ fn sketch<K: Kernel>(
             let mut value = json!({"area": region["area"], "centroid": region["centroid"]});
             if region.get("perimeter").is_some() {
                 value["perimeter"] = region["perimeter"].clone();
+            }
+            // Its key, a guide step's region (mitcad#3254).
+            if let Some(key) = region["key"].as_str() {
+                value["key"] = json!(key);
             }
             value
         })
@@ -252,8 +267,43 @@ fn sketch<K: Kernel>(
         "dimensions": dimensions,
         "curves": curves,
         "construction_curves": construction,
+        "entities": entities,
         "profiles": profiles,
     }))
+}
+
+/// A sketch entity as a lesson reads it (mitcad#3254): its `id`, `type`,
+/// `construction` (a construction curve, or a line that stands for a sketch
+/// axis), and a point's solved `at` or a curve's solved `geometry` (mm,
+/// radians; numbers only); `None` for an entry without an id.
+fn lesson_entity(entity: &Value) -> Option<Value> {
+    let id = entity["id"].as_str()?;
+    let kind = entity["type"].as_str().unwrap_or_default();
+    let mut value = json!({"id": id, "type": kind});
+    if kind == "point" {
+        value["at"] = entity["at"].clone();
+    } else {
+        value["construction"] =
+            json!(entity["construction"].as_bool().unwrap_or(false) || !entity["axis"].is_null());
+        value["geometry"] = lesson_geometry(&entity["geometry"]);
+    }
+    Some(value)
+}
+
+/// A curve's solved geometry, its numbers only (no ids, words or texts).
+fn lesson_geometry(geometry: &Value) -> Value {
+    match geometry {
+        Value::Number(_) => geometry.clone(),
+        Value::Array(items) => Value::Array(items.iter().map(lesson_geometry).collect()),
+        Value::Object(fields) => Value::Object(
+            fields
+                .iter()
+                .filter(|(_, field)| field.is_number() || field.is_array() || field.is_object())
+                .map(|(key, field)| (key.clone(), lesson_geometry(field)))
+                .collect::<Map<String, Value>>(),
+        ),
+        _ => Value::Null,
+    }
 }
 
 /// The feature `name` (its name or uid), else the last one before the

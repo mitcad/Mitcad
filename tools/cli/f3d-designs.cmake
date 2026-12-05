@@ -277,7 +277,17 @@ set(designs
     # component, and 201 positions of board parts the board document no
     # longer has were left out: one item partial, the joints on fixed
     # frames. All parametric now; the file stores no bodies of its own.
-    "c344e751|#1,#3,#4,#5,#8,#10,#11,#13,#14,#16")
+    "c344e751|#1,#3,#4,#5,#8,#10,#11,#13,#14,#16"
+    # A rail with a row of slots (4 items, mitcad#3327): the slots' sketch
+    # lies on the rail's face, its row held centred on a projected edge by
+    # a midpoint the file's own sketch does not meet (the row stays centred
+    # on a longer rail than the extrusion now makes). The midpoint comes in
+    # inactive, the sketch whole and parametric; the cut through the slots
+    # matches the stored body. The cut's profile records (#3) are those of
+    # the longer rail too (its end edge splits the last slot's sides), so
+    # they match the sketch's regions only in part: its inputs are not all
+    # read.
+    "912faa9d|#0,#1,#2,#3|#3||1e-6")
 
 # Seconds as the trace gives them (two decimals) in hundredths.
 function(hundredths seconds out)

@@ -13,7 +13,7 @@
 #   3. Sketch Dimension on the arc: the right-click menu has Radius (current)
 #      and Diameter; Diameter and Driven add a driven diameter measuring 20.
 #   4. The next placement on the arc starts from the preference again: its
-#      value editor's switch is on R; Ctrl+D shows 20.00; 24 typed adds a
+#      value editor's switch is on R; Ctrl+D shows 20.0000; 24 typed adds a
 #      driving diameter of 24.
 #   5. Preferences › Sketch › Circle and arc dimensions set to Radius: a
 #      circle picked by itself then offers Radius (current).
@@ -26,8 +26,10 @@ dblclick-logged '^Timeline Sketch1 at '
 wait-log '^Editing sketch F1 \(Sketch1\)'
 key F6
 wait-idle
+mark
 wheel 50 50 -3
 wait-idle
+wait-log '^Sketch view '
 wait-log '^Dimension k1 text at '
 
 # 1. Make Diameter from k1's context menu.
@@ -37,7 +39,7 @@ wait-log '^Context menu: '
 expect-log '^Context menu: .*Make Diameter'
 expect-no-log '^Context menu: .*Make Radius'
 popup 'Make Diameter'
-wait-log '^Dimension k1 made diameter: .*20[.]00 [(]2 [*] [(]base [+] 2 mm[)], d2[)]$'
+wait-log '^Dimension k1 made diameter: .*20[.]0000 [(]2 [*] [(]base [+] 2 mm[)], d2[)]$'
 wait-idle
 expect-model-parameter d1 10 model
 expect-model-parameter dep 15
@@ -65,7 +67,7 @@ wait-log '^Sketch value editor size switch: radius$'
 key ctrl+d
 wait-log '^Sketch value editor: diameter, now 2 [*] [(]base [+] 2 mm[)]$'
 key Return
-wait-log '^Dimension k1 made diameter: .*20[.]00 [(]2 [*] [(]base [+] 2 mm[)], d2[)]$'
+wait-log '^Dimension k1 made diameter: .*20[.]0000 [(]2 [*] [(]base [+] 2 mm[)], d2[)]$'
 wait-idle
 expect-model-parameter d1 10 model
 expect-model-parameter dep 15
@@ -102,7 +104,7 @@ sketch-click 45 -12
 wait-log '^Sketch value editor at .* with 10[.]00'
 wait-log '^Sketch value editor size switch: radius$'
 key ctrl+d
-wait-log '^Sketch value editor: diameter, now 20[.]00$'
+wait-log '^Sketch value editor: diameter, now 20[.]0000$'
 key ctrl+a
 type 24
 key Return

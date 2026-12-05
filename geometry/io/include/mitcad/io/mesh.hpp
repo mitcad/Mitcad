@@ -13,10 +13,13 @@
 #include <GeomAbs_SurfaceType.hxx>
 #include <IMeshTools_MeshAlgoFactory.hxx>
 #include <Message_ProgressRange.hxx>
+#include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangulation.hxx>
 #include <Standard_Handle.hxx>
+#include <TopLoc_Location.hxx>
 #include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp_Pnt.hxx>
 
 #include "mitcad/io/body.hpp"
 
@@ -271,6 +274,10 @@ struct MeshReport {
   // Faces given up after MeshOptions::face_seconds (mitcad#3031), left
   // without a triangulation; not counted in `abandoned`.
   std::size_t overdue = 0;
+  // Faces whose triangulation from before met the options but whose
+  // boundary did not lie on their edges' points as the meshing cut them,
+  // triangulated again (mitcad#3490, torn_edges); counted in `meshed`.
+  std::size_t torn = 0;
   double build = 0.0;
   double edges = 0.0;
   double heal = 0.0;
@@ -296,7 +303,8 @@ struct MeshReport {
   // One line: "faces=94 kept=0 meshed=94 failed=0 build=... ms; meshed
   // plane 3, cylinder 91; slowest plane wires=84 points=6060 412.3 ms, ...",
   // with "; planes redone 2" when any were, "; abandoned 1" when a face
-  // was abandoned and "; overdue 1" when a face was given up for its time.
+  // was abandoned, "; overdue 1" when a face was given up for its time and
+  // "; torn 1" when a face was triangulated again to meet its edges.
   std::string line() const;
 };
 
@@ -319,7 +327,9 @@ std::size_t presentation_faces_meshed();
 
 // Triangulates the shape's own faces, as OCCT's viewer does, and keeps
 // triangulations that meet the options (each face's deviation raised to its
-// face_deviation_floor). For the shapes the 3D view shows: meshed where
+// face_deviation_floor) and whose polygons are their edges' points as the
+// meshing cuts the edges, so that neighbouring faces meet along every edge
+// (torn_edges, mitcad#3490). For the shapes the 3D view shows: meshed where
 // nothing else uses them (the model's worker thread, mitcad#398), the view
 // then finds them meshed. Returns false when `range` was stopped (the faces
 // meshed so far keep their triangulations); a mesh body is left as it is.
@@ -391,8 +401,9 @@ std::size_t mesh_all_in_place(const std::vector<TopoDS_Shape>& shapes, const Mes
 // adds), so the view may draw them meanwhile; `shape` is written, and must
 // be the caller's alone. The caller passes donors meshed with the options
 // it meshes with (the view's display meshes): the meshing that follows
-// keeps a reused face only when its deviation meets the options, as for
-// any face meshed before. Returns how many faces were given one.
+// keeps a reused face only when its deviation meets the options and its
+// polygons are its edges' points as that meshing cuts them (mitcad#3490),
+// as for any face meshed before. Returns how many faces were given one.
 std::size_t reuse_triangulations(const TopoDS_Shape& shape, const std::vector<TopoDS_Shape>& donors);
 
 // Whether the face has a triangulation that lies on it as the view places
@@ -405,6 +416,36 @@ bool triangulation_on_face(const TopoDS_Face& face);
 
 // Whether every face of the shape has a triangulation.
 bool has_triangulation(const TopoDS_Shape& shape);
+
+// How far apart (mm) two faces' nodes along an edge they share may lie and
+// still be one boundary (same_boundary): the same point of the edge's
+// discretization, moved into a face's frame and back.
+constexpr double kBoundaryTolerance = 1e-7;
+
+// The nodes of `polygon`, an edge's polygon on `triangulation` (a face's),
+// placed by `location` (the face's, as BRep_Tool::Triangulation gives it)
+// as the view places them, in the polygon's order.
+std::vector<gp_Pnt> polygon_points(const Poly_Triangulation& triangulation, const Poly_PolygonOnTriangulation& polygon,
+                                   const TopLoc_Location& location);
+
+// Whether two faces' nodes along one edge are the same points, in the same
+// order or the reverse, each within kBoundaryTolerance of the other's: the
+// faces' triangles then meet along the edge.
+bool same_boundary(const std::vector<gp_Pnt>& a, const std::vector<gp_Pnt>& b);
+
+// How many edges of the shape its faces' triangulations do not meet along
+// (mitcad#3490): an edge two of whose faces have polygons for it on their
+// triangulations that are not the same points (same_boundary). The view
+// shows a gap along such an edge, which a mesh made from all the faces at
+// once (an export's) does not have. Faces without a triangulation or
+// without a polygon for the edge, and degenerate edges, are not compared.
+// None after mesh_in_place or mesh_all_in_place, whatever triangulations
+// the faces had before (a face kept whose polygons are not its edges'
+// points as the meshing cuts them is triangulated again), and none made by
+// restore_triangulations (mesh_store.hpp). reuse_triangulations may give a
+// face a donor's triangulation that its neighbour does not meet; the
+// meshing that follows it triangulates one of them again.
+std::size_t torn_edges(const TopoDS_Shape& shape);
 
 // Makes OCCT's presentations (StdPrs, AIS) mesh shapes with mesh_in_place's
 // algorithm and `options` (BRepMesh_DiscretFactory's default algorithm, for

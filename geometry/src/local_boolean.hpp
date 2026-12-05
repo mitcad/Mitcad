@@ -65,9 +65,10 @@ struct NamedTool {
 // other's (no two touch or overlap, so the classification by the faces
 // around each piece holds), and the local boolean possible with them all.
 // Otherwise local_boolean with each in turn, in their order. `merged`,
-// when given, tells whether they went in one.
+// when given, tells whether they went in one. Without `edge_names` the
+// result has its faces' names only, as local_boolean's.
 ShapePtr local_boolean_all(const Shape& body, const std::vector<NamedTool>& tools, LocalOperation operation,
-                           bool* merged = nullptr);
+                           bool* merged = nullptr, bool edge_names = true);
 
 // `body` (one solid) with the solids of `tool` cut out of it or fused to it
 // on the body's faces near them only, for boolean() on a body of many faces

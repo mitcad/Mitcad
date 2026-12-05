@@ -53,6 +53,12 @@ public:
   QString installPage() const override { return QString(); }
   QString accountName() const override { return name(); }
   QList<Model> models() const override { return m_models; }
+  // The levels of its thought_level option as it last told them
+  // (mitcad#3311), for its current model; set before each message.
+  QList<Effort> efforts(const QString& model) const override {
+    Q_UNUSED(model);
+    return m_efforts;
+  }
 
   void check() override;
   // Offered (Preferences), its program found, and not the command that
@@ -72,6 +78,9 @@ public:
   QString privacyNotice() const override;
   QString accountHelp() const override;
   bool configuredInPreferences() const override { return true; }
+  // As its handshake and its session's start said (mitcad#3312); true
+  // until it said.
+  bool takesPictures() const override { return m_takesPictures; }
 
 private:
   // The command of Preferences: its program found and its arguments, or
@@ -96,11 +105,13 @@ private:
   void readOutput();
   void processEnded(int code);
   void setModels(const QJsonArray& listed);
+  void setEfforts(const QJsonArray& listed);
 
   Readiness m_readiness = Readiness::Checking;
   QString m_detail;
   int m_generation = 0;
   QList<Model> m_models;
+  QList<Effort> m_efforts;
   QString m_passed; // the signature of the command that answered
   QString m_failed; // the signature of the command that did not
   QProcess* m_probe = nullptr;
@@ -111,6 +122,7 @@ private:
   QByteArray m_errors;
   bool m_stopping = false;
   QTimer* m_stopTimer = nullptr;
+  bool m_takesPictures = true;
 };
 
 } // namespace mitcad::agent

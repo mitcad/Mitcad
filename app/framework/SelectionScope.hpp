@@ -16,7 +16,8 @@
 // active while a sketch is edited), Project's (`project`, while the
 // Project command runs in the sketch) and Intersect's (`intersect`).
 // Other sketches' curves and points have a row only in Project's and
-// Intersect's (mitcad#904, mitcad#1031). Body edges have two rows, visible and
+// Intersect's (mitcad#904, mitcad#1031); both have the planes, axes and points
+// row too, a click taking a datum (mitcad#3238). Body edges have two rows, visible and
 // occluded: which one governs an edge depends on whether the part of it the
 // click or the window hit is in sight (`EdgeSight`, from the view).
 

@@ -18,7 +18,7 @@
 //! | align | axes (axes, cylinders, circles) | concentric (`offset` apart, parallel) |
 //! | align | point and plane, point and axis, axis and plane | on it (`offset` off it) |
 //! | angle | planes or axes | the angle between the normals or axes (`flip` turns a over) |
-//! | center | a (and a2); b and b2 | a's point (the middle of a and a2) on the plane midway between b and b2; with b alone on b's normal through its middle (on its axis) |
+//! | center | a (and a2); b and b2 | a's point (the middle of a and a2) on the plane midway between b and b2; with b alone on b's normal through its middle (on its axis); `parallel`: a held parallel to b (planar faces' normals along each other, an axis along the planes or along b's axis) |
 //! | tangent | plane, cylinder or sphere pairs | touching outside (`flip`: inside) |
 //! | insert | circle, circle | centres together, `offset` along b's normal, planes facing (`flip`: the same way); `lock_rotation`: a's x axis at `angle` about b's |
 //! | insert_axis | circle, circle or cylinder | a's centre on b's axis, depth free; `lock_rotation` as insert |
@@ -200,6 +200,8 @@ pub struct RowValues {
     pub flip: bool,
     pub lock_rotation: bool,
     pub limits: Option<[Option<f64>; 3]>,
+    /// A center holds its sides parallel (mitcad#3495).
+    pub parallel: bool,
 }
 
 impl RowValues {
@@ -228,6 +230,7 @@ impl RowValues {
             flip: row.flip,
             lock_rotation: row.lock_rotation,
             limits,
+            parallel: row.parallel,
         })
     }
 }
@@ -251,6 +254,122 @@ fn middle(a: &Transform, b: &Transform) -> Transform {
         linear: a.linear,
         translation: std::array::from_fn(|i| 0.5 * (a.translation[i] + b.translation[i])),
     }
+}
+
+/// Why a row's references do not fit its type, and the reference that does
+/// not fit (`a`, `a2`, `b` or `b2`) when it is one of them: the panels show
+/// the message at that reference's field (mitcad#3495).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowMisfit {
+    pub reference: Option<&'static str>,
+    pub message: String,
+}
+
+impl RowMisfit {
+    fn at(reference: &'static str, message: &str) -> Self {
+        Self {
+            reference: Some(reference),
+            message: message.to_owned(),
+        }
+    }
+}
+
+impl std::fmt::Display for RowMisfit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+/// A center row: a's point (the middle of a and a2) on the plane midway
+/// between b and b2, else on b's normal (axis) through its middle. With
+/// `parallel` (mitcad#3495: a width between two faces that also holds the
+/// direction) a is held parallel to b: two planar faces' normals along each
+/// other (one plane and the planes: two turns), an axis along the planes, a
+/// planar face along an axis, or two axes along each other; the moves the
+/// equations leave (down a slot, about the planes' normal) stay free.
+fn center_spec(
+    a: &Geo,
+    a2: Option<&Geo>,
+    b: &Geo,
+    b2: Option<&Geo>,
+    parallel: bool,
+) -> Result<RowSpec, RowMisfit> {
+    use ConstraintPart as P;
+    use GeoKind as K;
+    let z = |g: &Geo| frame_parts(&g.frame)[3];
+    let along = |g1: &Geo, g2: &Geo| dot(z(g1), z(g2)).abs() >= 1.0 - 1e-6;
+    const NO_DIRECTION: &str = "a point or a sphere has no direction to hold parallel: pick a \
+                                planar or cylindrical face, a circular edge or an axis";
+    if parallel && a.kind.pointlike() {
+        return Err(RowMisfit::at("a", NO_DIRECTION));
+    }
+    let point = match a2 {
+        Some(a2) => {
+            if parallel {
+                // One direction from both: two planar faces, or two axes
+                // (cylindrical faces, circles, axes).
+                let alike = (a.kind == K::Plane && a2.kind == K::Plane)
+                    || (a.kind.axial() && a2.kind.axial());
+                if !alike {
+                    return Err(RowMisfit::at(
+                        "a2",
+                        "held parallel, the two moving faces of a center are both planar or both cylindrical",
+                    ));
+                }
+                if !along(a, a2) {
+                    return Err(RowMisfit::at(
+                        "a2",
+                        "the two moving faces of a center are not parallel",
+                    ));
+                }
+            }
+            middle(&a.frame, &a2.frame)
+        }
+        None => a.frame,
+    };
+    let (frame_b, mut parts) = match b2 {
+        Some(b2) => {
+            const PLANAR: &str = "a center between two faces takes two planar faces";
+            if b.kind != K::Plane {
+                return Err(RowMisfit::at("b", PLANAR));
+            }
+            if b2.kind != K::Plane {
+                return Err(RowMisfit::at("b2", PLANAR));
+            }
+            if !along(b, b2) {
+                return Err(RowMisfit::at(
+                    "b2",
+                    "the two faces of a center are not parallel",
+                ));
+            }
+            (
+                middle(&b.frame, &b2.frame),
+                vec![P::OriginZ(Amount::Fixed(0.0))],
+            )
+        }
+        None => (b.frame, vec![P::OriginX, P::OriginY]),
+    };
+    if parallel {
+        if b.kind.pointlike() {
+            return Err(RowMisfit::at("b", NO_DIRECTION));
+        }
+        // A plane's direction is its normal, any other's its axis (a
+        // circle's: the axis it is centred on, as a pin's rim): two normals
+        // or two axes along each other, a normal across an axis.
+        let parallel_part = if (a.kind == K::Plane) == (b.kind == K::Plane) {
+            P::Parallel(Sense::Either)
+        } else {
+            P::Perpendicular
+        };
+        parts.push(parallel_part);
+    }
+    Ok(RowSpec {
+        swap: false,
+        local_a: point,
+        local_b: frame_b,
+        parts,
+        value: None,
+    })
 }
 
 /// The equations of a row of `kind` between `a` (with `a2`) and `b` (with
@@ -364,35 +483,7 @@ pub(crate) fn row_spec(
             };
             Ok(s)
         }
-        ConstraintType::Center => {
-            let point = match a2 {
-                Some(a2) => middle(&a.frame, &a2.frame),
-                None => a.frame,
-            };
-            let (frame_b, parts) = match b2 {
-                Some(b2) => {
-                    if kb != K::Plane || b2.kind != K::Plane {
-                        return Err("a center between two faces takes two planar faces".to_owned());
-                    }
-                    let (z1, z2) = (frame_parts(&b.frame)[3], frame_parts(&b2.frame)[3]);
-                    if dot(z1, z2).abs() < 1.0 - 1e-6 {
-                        return Err("the two faces of a center are not parallel".to_owned());
-                    }
-                    (
-                        middle(&b.frame, &b2.frame),
-                        vec![P::OriginZ(Amount::Fixed(0.0))],
-                    )
-                }
-                None => (b.frame, vec![P::OriginX, P::OriginY]),
-            };
-            Ok(RowSpec {
-                swap: false,
-                local_a: point,
-                local_b: frame_b,
-                parts,
-                value: None,
-            })
-        }
+        ConstraintType::Center => center_spec(a, a2, b, b2, v.parallel).map_err(|m| m.message),
         ConstraintType::Tangent => {
             let side = if v.flip { -1.0 } else { 1.0 };
             // Outside: the sum of the radii; inside: their difference.
@@ -487,15 +578,25 @@ pub(crate) fn row_spec(
     }
 }
 
-/// Whether references fit a type (with its default values), else why not.
+/// Whether references fit a type (with its default values; a center held
+/// `parallel` or not), else why not and, for a center, which reference.
 pub fn constraint_fits(
     kind: ConstraintType,
     a: &Geo,
     a2: Option<&Geo>,
     b: &Geo,
     b2: Option<&Geo>,
-) -> Result<(), String> {
-    row_spec(kind, a, a2, b, b2, &RowValues::default()).map(|_| ())
+    parallel: bool,
+) -> Result<(), RowMisfit> {
+    if kind == ConstraintType::Center {
+        return center_spec(a, a2, b, b2, parallel).map(|_| ());
+    }
+    row_spec(kind, a, a2, b, b2, &RowValues::default())
+        .map(|_| ())
+        .map_err(|message| RowMisfit {
+            reference: None,
+            message,
+        })
 }
 
 /// The types a pair of references fits, the likeliest first: two circles
@@ -634,6 +735,14 @@ pub struct RowReference<'a> {
     pub frame_override: Option<crate::features::joint::FrameOverride>,
 }
 
+/// The type a constraint row's references are checked against before the
+/// row is added, and whether a center holds them parallel (mitcad#3495).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RowTypeCheck {
+    pub kind: ConstraintType,
+    pub parallel: bool,
+}
+
 /// What a constraint row's references are before the row is added
 /// ([`Document::constraint_row`](crate::document::Document::constraint_row);
 /// the api's `constraint_row` query and the import's assembly
@@ -650,5 +759,5 @@ pub struct RowCheck {
     pub measures: BTreeMap<&'static str, f64>,
     /// With a type to check: whether the references fit it, else why not
     /// ([`constraint_fits`]).
-    pub fits: Option<Result<(), String>>,
+    pub fits: Option<Result<(), RowMisfit>>,
 }

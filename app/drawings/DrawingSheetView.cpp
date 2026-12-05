@@ -23,6 +23,7 @@
 #include <QPolygonF>
 #include <QSvgRenderer>
 #include <QTimer>
+#include <QTransform>
 #include <QWheelEvent>
 #include <QtLogging>
 
@@ -222,6 +223,13 @@ bool keepsLabelOnTipDrag(const QString& type) {
   return type == QStringLiteral("note") || type == QStringLiteral("balloon");
 }
 
+// Whether the annotation is a dimension (mitcad#3466: dragged alone, it
+// shows its preview where it goes without its whole box).
+bool isDimensionType(const QString& type) {
+  return type == QStringLiteral("linear") || type == QStringLiteral("ordinate") || type == QStringLiteral("angle") ||
+         type == QStringLiteral("radius") || type == QStringLiteral("diameter");
+}
+
 // A text item's area on the sheet: from its baseline up to its height,
 // as wide as Helvetica writes it at that height (as it is painted).
 QPolygonF textArea(const QJsonObject& item) {
@@ -292,6 +300,15 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
     const QJsonArray labelBox = v.value(QStringLiteral("label_box")).toArray();
     if (labelBox.size() == 2) {
       entry.labelBox = QRectF(pointOf(labelBox.at(0)), pointOf(labelBox.at(1))).normalized();
+    }
+    // A section's letters on its parent's cutting line, each of which a
+    // drag moves (mitcad#3466).
+    const QJsonArray letterBoxes = v.value(QStringLiteral("letter_boxes")).toArray();
+    for (int end = 0; end < 2 && end < static_cast<int>(letterBoxes.size()); ++end) {
+      const QJsonArray corners = letterBoxes.at(end).toArray();
+      if (corners.size() == 2) {
+        entry.letterBoxes[end] = QRectF(pointOf(corners.at(0)), pointOf(corners.at(1))).normalized();
+      }
     }
     entry.json = v;
     m_views.append(entry);
@@ -425,6 +442,29 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
       a.handle = a.lines.isEmpty() ? a.box.center() : a.lines.first().center();
     }
   }
+  // What a moved picture of the sheet must cover (mitcad#3390): the paper,
+  // the views and their labels, the annotations' boxes, lines and texts.
+  m_contentBox = QRectF(0.0, 0.0, w, h);
+  const auto addBox = [this](const QRectF& box) {
+    if (box.width() > 0.0 || box.height() > 0.0) {
+      m_contentBox = m_contentBox.united(box);
+    }
+  };
+  for (const SheetView& v : std::as_const(m_views)) {
+    addBox(v.box);
+    addBox(v.labelBox);
+    addBox(v.letterBoxes[0]);
+    addBox(v.letterBoxes[1]);
+  }
+  for (const SheetAnnotation& a : std::as_const(m_annotations)) {
+    addBox(a.box);
+    for (const QLineF& line : a.lines) {
+      addBox(QRectF(line.p1(), line.p2()).normalized());
+    }
+    for (const QPolygonF& area : a.areas) {
+      addBox(area.boundingRect());
+    }
+  }
   if (view(m_selected) == nullptr) {
     m_selected = 0;
   }
@@ -451,6 +491,7 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
   sheetMoved();
   int items = 0;
   int marks = 0;
+  m_shadedAreas = 0;
   // A cut sheet's cutting paths drawn over it (mitcad#2570): the loops the
   // torch cuts, one polyline each.
   int cutPaths = -1;
@@ -460,6 +501,9 @@ void DrawingSheetView::setSheet(const QJsonObject& sheet) {
     const QJsonObject g = group.toObject();
     const QJsonArray groupItems = g.value(QStringLiteral("items")).toArray();
     items += static_cast<int>(groupItems.size());
+    for (const QJsonValue& item : groupItems) {
+      m_shadedAreas += item.toObject().contains(QStringLiteral("shade")) ? 1 : 0;
+    }
     const QString kind = g.value(QStringLiteral("class")).toString();
     if (kind == QStringLiteral("center-mark")) {
       ++marks;
@@ -528,9 +572,67 @@ int DrawingSheetView::labelAt(const QPointF& sheet) const {
   return 0;
 }
 
+int DrawingSheetView::letterAt(const QPointF& sheet, int* end) const {
+  // As a label: a little room round the letter.
+  const double room = std::max(1.0, 3.0 / m_zoom);
+  for (const SheetView& v : std::as_const(m_views)) {
+    for (int i = 0; i < 2; ++i) {
+      if (!v.letterBoxes[i].isEmpty() && v.letterBoxes[i].adjusted(-room, -room, room, room).contains(sheet)) {
+        if (end != nullptr) {
+          *end = i;
+        }
+        return v.id;
+      }
+    }
+  }
+  return 0;
+}
+
 void DrawingSheetView::sheetMoved() {
   m_sheetPainted = false;
+  m_paintWhy = QStringLiteral("changed");
   update();
+}
+
+void DrawingSheetView::sheetMotion() {
+  // Painted again only when the picture cannot show it (paintEvent), and
+  // after the motion.
+  ++m_motionSteps;
+  settleLater();
+  update();
+}
+
+bool DrawingSheetView::pictureMoved() const { return m_zoom != m_pictureZoom || m_origin != m_pictureOrigin; }
+
+bool DrawingSheetView::pictureCovers() const {
+  const double k = m_zoom / m_pictureZoom;
+  const QRectF shown(m_origin + (m_pictureAt - m_pictureOrigin) * k, m_sheetPicture.deviceIndependentSize() * k);
+  // The paper's shadow, the lines' widths and the texts beside their
+  // boxes: a few pixels more.
+  const QRectF content = QRectF(toWidget(m_contentBox.bottomLeft()), toWidget(m_contentBox.topRight()))
+                             .normalized()
+                             .adjusted(-8.0, -8.0, 8.0, 8.0);
+  const QRectF needed = content.intersected(QRectF(rect()));
+  return needed.isEmpty() || shown.adjusted(-1.0, -1.0, 1.0, 1.0).contains(needed);
+}
+
+void DrawingSheetView::settleLater() {
+  if (m_drag == Drag::Pan || m_spaceMouse.moving()) {
+    return; // after the motion: its end asks again
+  }
+  if (m_settleTimer == nullptr) {
+    m_settleTimer = new QTimer(this);
+    m_settleTimer->setSingleShot(true);
+    m_settleTimer->setInterval(kPictureSettleMs);
+    connect(m_settleTimer, &QTimer::timeout, this, [this] {
+      if (m_sheetPainted && pictureMoved()) {
+        m_sheetPainted = false;
+        m_paintWhy = QStringLiteral("motion ended");
+        update();
+      }
+    });
+  }
+  m_settleTimer->start();
 }
 
 bool DrawingSheetView::followsPointer() const {
@@ -553,6 +655,22 @@ void DrawingSheetView::logAnnotations() {
     }
     if (!a.broken && !a.arrow.isEmpty()) {
       arrows << QStringLiteral("Drawing hole callout %1 arrow at %2").arg(a.id).arg(arrowPlace(a.arrow.first()));
+    }
+    // Where a line is drawn and how many lines a hatch draws, sheet mm
+    // (mitcad#3323: they follow the design).
+    if (a.type == QStringLiteral("line") && !a.lines.isEmpty()) {
+      const QLineF& l = a.lines.first();
+      arrows << QStringLiteral("Drawing line %1 from %2,%3 to %4,%5")
+                    .arg(a.id)
+                    .arg(l.x1(), 0, 'f', 2)
+                    .arg(l.y1(), 0, 'f', 2)
+                    .arg(l.x2(), 0, 'f', 2)
+                    .arg(l.y2(), 0, 'f', 2);
+    } else if (a.type == QStringLiteral("hatch")) {
+      arrows << QStringLiteral("Drawing hatch %1: %2 lines%3")
+                    .arg(a.id)
+                    .arg(a.lines.size())
+                    .arg(a.broken ? QStringLiteral(", broken") : QString());
     }
   }
   const QString text = parts.join(QStringLiteral(" | "));
@@ -1316,6 +1434,16 @@ void DrawingSheetView::logPlaces() {
     if (!v.labelBox.isEmpty()) {
       lines << QStringLiteral("Drawing view %1 label at %2").arg(v.id).arg(inWindow(v.labelBox.center()));
     }
+    // A section's letters on its parent's line, each of which a drag moves
+    // (mitcad#3466).
+    for (int end = 0; end < 2; ++end) {
+      if (!v.letterBoxes[end].isEmpty()) {
+        lines << QStringLiteral("Drawing view %1 letter %2 at %3")
+                     .arg(v.id)
+                     .arg(end)
+                     .arg(inWindow(v.letterBoxes[end].center()));
+      }
+    }
     QPointF center;
     double radius = 0.0;
     if (detailCircle(v.id, &center, &radius)) {
@@ -1372,11 +1500,26 @@ void DrawingSheetView::resetPicks() {
   }
 }
 
-void DrawingSheetView::paintSheet(const QSize& pixels, qreal ratio) {
-  m_sheetPicture = QPixmap(pixels.expandedTo(QSize(1, 1)));
+void DrawingSheetView::paintSheet(qreal ratio, const QString& why) {
+  // The widget and a margin round it (mitcad#3390), so that a pan shows
+  // what comes into sight from the picture too; its corners on whole
+  // device pixels, so that the picture shown unmoved is what painting the
+  // sheet into the widget gives.
+  const double mx = width() * kPictureMargin;
+  const double my = height() * kPictureMargin;
+  const int left = static_cast<int>(std::floor(-mx * ratio));
+  const int top = static_cast<int>(std::floor(-my * ratio));
+  const int right = static_cast<int>(std::ceil((width() + mx) * ratio));
+  const int bottom = static_cast<int>(std::ceil((height() + my) * ratio));
+  m_sheetPicture = QPixmap(QSize(std::max(1, right - left), std::max(1, bottom - top)));
   m_sheetPicture.setDevicePixelRatio(ratio);
   m_sheetPicture.fill(isDarkPalette(palette()) ? kDarkBackground : kBackground);
+  m_pictureAt = QPointF(left / ratio, top / ratio);
+  m_pictureZoom = m_zoom;
+  m_pictureOrigin = m_origin;
+  m_pictureSize = size();
   QPainter painter(&m_sheetPicture);
+  painter.translate(-m_pictureAt);
   painter.setRenderHint(QPainter::Antialiasing);
   painter.setFont(font());
   // The paper with a shadow.
@@ -1387,20 +1530,59 @@ void DrawingSheetView::paintSheet(const QSize& pixels, qreal ratio) {
   paintItems(painter, m_groups, dragged.value(QStringLiteral("id")).toString());
   m_sheetPainted = true;
   ++m_sheetPaints;
+  // For UI tests (mitcad#3390): the shaded views are walked again only
+  // here, not for every frame of a pan or a zoom.
+  qDebug().noquote() << QStringLiteral("Drawing sheet painted (%1): %2 shaded areas, %3 pan or zoom steps since "
+                                       "its last paint")
+                            .arg(why)
+                            .arg(m_shadedAreas)
+                            .arg(m_motionSteps);
+  m_motionSteps = 0;
+  m_paintWhy = QStringLiteral("changed");
 }
 
 void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
-  // The sheet from its picture, painted again only when it changed or
-  // moved (mitcad#759: a shaded view's triangles and every text are not
-  // walked again for a move of the pointer); what is selected, hovered and
-  // placed over it.
+  // The sheet from its picture, painted again only when it changed
+  // (mitcad#759: a shaded view's triangles and every text are not walked
+  // again for a move of the pointer); a pan or a zoom shows the picture
+  // moved and scaled until the zoom's resolution or what comes into sight
+  // needs it painted again, or the motion ends (mitcad#3390); what is
+  // selected, hovered and placed over it.
   const qreal ratio = devicePixelRatioF();
-  const QSize pixels = (QSizeF(size()) * ratio).toSize().expandedTo(QSize(1, 1));
-  if (!m_sheetPainted || m_sheetPicture.size() != pixels || m_sheetPicture.devicePixelRatio() != ratio) {
-    paintSheet(pixels, ratio);
+  QString why = m_paintWhy;
+  if (m_sheetPainted && (m_pictureSize != size() || m_sheetPicture.devicePixelRatio() != ratio)) {
+    m_sheetPainted = false;
+    why = QStringLiteral("another size");
+  }
+  if (m_sheetPainted && pictureMoved()) {
+    const double k = m_zoom / m_pictureZoom;
+    if (!(k <= kPictureRescale && k >= 1.0 / kPictureRescale)) {
+      m_sheetPainted = false;
+      why = QStringLiteral("zoom resolution");
+    } else if (!pictureCovers()) {
+      m_sheetPainted = false;
+      why = QStringLiteral("more in sight");
+    }
+  }
+  if (!m_sheetPainted) {
+    paintSheet(ratio, why);
   }
   QPainter painter(this);
-  painter.drawPixmap(QPointF(0.0, 0.0), m_sheetPicture);
+  if (pictureMoved()) {
+    // Where the sheet is now: the picture's points go where their sheet
+    // points are, scaled smoothly.
+    const double k = m_zoom / m_pictureZoom;
+    painter.fillRect(rect(), isDarkPalette(palette()) ? kDarkBackground : kBackground);
+    painter.save();
+    painter.setRenderHint(QPainter::SmoothPixmapTransform);
+    painter.translate(m_origin);
+    painter.scale(k, k);
+    painter.translate(-m_pictureOrigin);
+    painter.drawPixmap(m_pictureAt, m_sheetPicture);
+    painter.restore();
+  } else {
+    painter.drawPixmap(m_pictureAt, m_sheetPicture);
+  }
   painter.setRenderHint(QPainter::Antialiasing);
   if (!m_draggedCallout.isEmpty()) {
     painter.save();
@@ -1477,6 +1659,19 @@ void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
     const SheetView* dragged = view(m_dragView);
     if (dragged != nullptr && !dragged->labelBox.isEmpty()) {
       const QRectF box = dragged->labelBox.translated(m_dragOffset);
+      QPen pen(kSelected, 1.5, Qt::DashLine);
+      pen.setCosmetic(true);
+      painter.setPen(pen);
+      painter.setBrush(Qt::NoBrush);
+      painter.drawRect(QRectF(toWidget(box.bottomLeft()), toWidget(box.topRight())).normalized());
+    }
+  }
+  // A section's letter being dragged (mitcad#3466): where it goes, the
+  // other letter and the arrows staying.
+  if (m_drag == Drag::Letter && m_dragMoved) {
+    const SheetView* dragged = view(m_dragView);
+    if (dragged != nullptr && !dragged->letterBoxes[m_dragLetter].isEmpty()) {
+      const QRectF box = dragged->letterBoxes[m_dragLetter].translated(m_dragOffset);
       QPen pen(kSelected, 1.5, Qt::DashLine);
       pen.setCosmetic(true);
       painter.setPen(pen);
@@ -1655,7 +1850,14 @@ void DrawingSheetView::paintAnnotations(QPainter& painter) const {
       }
     }
     const QRectF drawn = widgetBox(box.adjusted(-1.0, -1.0, 1.0, 1.0));
-    painter.drawRect(drawn);
+    // A dimension dragged alone is drawn where it goes, the model's
+    // preview of it (mitcad#3466): its whole box only with Show Dimension
+    // Drag Box, or until the first preview comes; its spacing hint stays.
+    const bool previewOnly = dragged && a.id == m_dragView && draggedAlone() && !m_dragBox &&
+                             isDimensionType(a.type) && !m_draggedCallout.isEmpty();
+    if (!previewOnly) {
+      painter.drawRect(drawn);
+    }
     if (snappedDrag) {
       paintSnapHint(painter, drawn.topRight(), m_snapHint);
     }
@@ -1880,6 +2082,9 @@ void DrawingSheetView::paintBlockEditor(QPainter& painter) const {
 }
 
 void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, const QString& hiddenGroup) const {
+  // The widget's own coordinates as the painter has them (the sheet's
+  // picture's are moved by its margin, mitcad#3390).
+  const QTransform widgetTransform = painter.worldTransform();
   // Lines in sheet millimetres: the painter scaled, y up.
   painter.save();
   painter.translate(m_origin);
@@ -1929,7 +2134,7 @@ void DrawingSheetView::paintItems(QPainter& painter, const QJsonArray& groups, c
   // A title block's images first, under its lines (mitcad#1625), in the
   // widget's own coordinates: upright.
   painter.save();
-  painter.resetTransform();
+  painter.setWorldTransform(widgetTransform);
   for (const QJsonValue& groupValue : groups) {
     if (!shown(groupValue)) {
       continue;
@@ -2142,6 +2347,20 @@ void DrawingSheetView::mousePressEvent(QMouseEvent* event) {
       m_dragOffset = QPointF();
       break;
     }
+    // A section's letter on its parent's cutting line (mitcad#3466): a drag
+    // moves it alone, a click selects its section view.
+    int letterEnd = 0;
+    const int lettered = note == 0 ? letterAt(at, &letterEnd) : 0;
+    if (lettered != 0) {
+      selectAnnotation(0);
+      selectView(lettered);
+      m_drag = Drag::Letter;
+      m_dragView = lettered;
+      m_dragLetter = letterEnd;
+      m_dragFrom = at;
+      m_dragOffset = QPointF();
+      break;
+    }
     // One of several selected: a drag moves them all.
     const bool ofSeveral = selectionSize() > 1 && (note != 0 ? isSelectedAnnotation(note) : isSelectedView(under));
     if (note != 0) {
@@ -2215,13 +2434,14 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
     m_dragFrom = event->position();
     m_origin += delta;
     m_fitted = false;
-    sheetMoved();
+    sheetMotion();
     return;
   }
   case Drag::View:
   case Drag::DetailCircle:
   case Drag::Annotation:
   case Drag::Label:
+  case Drag::Letter:
     m_dragOffset = at - m_dragFrom;
     m_dragMoved = m_dragMoved || distance(m_dragOffset, QPointF()) * m_zoom > 3.0;
     // Where a dimension dragged alone snaps (mitcad#1173), or a leader's
@@ -2251,7 +2471,15 @@ void DrawingSheetView::mouseMoveEvent(QMouseEvent* event) {
   const int note = m_pick == SheetPick::None ? annotationAt(at) : 0;
   // Over a view's label its view shows hovered (mitcad#1909: a drag there
   // moves the label).
-  const int hovered = m_pick == SheetPick::None && under == 0 && note == 0 ? labelAt(at) : under;
+  int hovered = m_pick == SheetPick::None && under == 0 && note == 0 ? labelAt(at) : under;
+  // Over a section's letter, its section view (mitcad#3466: a drag there
+  // moves the letter).
+  if (m_pick == SheetPick::None && note == 0) {
+    const int lettered = letterAt(at, nullptr);
+    if (lettered != 0) {
+      hovered = lettered;
+    }
+  }
   const bool hoverChanged = !wasIn || hovered != m_hovered || note != m_hoveredAnnotation;
   m_hovered = hovered;
   m_hoveredAnnotation = note;
@@ -2337,6 +2565,17 @@ void DrawingSheetView::contextMenuEvent(QContextMenuEvent* event) {
   if (note == 0 && under == 0) {
     under = labelAt(at);
   }
+  // A section's letter is its section view's (mitcad#3466: Reset Label
+  // Position for that letter), over the parent it stands on.
+  m_menuLetter = -1;
+  if (note == 0) {
+    int end = 0;
+    const int lettered = letterAt(at, &end);
+    if (lettered != 0) {
+      under = lettered;
+      m_menuLetter = end;
+    }
+  }
   // The menu is for what is under the pointer: selected first, unless it is
   // one of several selected (the menu is then theirs).
   if (note != 0 && !isSelectedAnnotation(note)) {
@@ -2388,6 +2627,9 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
   m_drag = Drag::None;
   if (drag == Drag::Pan) {
     logPlaces();
+    // The sheet's picture painted again where the pan left it
+    // (mitcad#3390).
+    settleLater();
     return;
   }
   if (event->button() != Qt::LeftButton) {
@@ -2440,6 +2682,19 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
                                 .arg(m_dragOffset.x(), 0, 'f', 1)
                                 .arg(m_dragOffset.y(), 0, 'f', 1);
       emit viewLabelMoved(m_dragView, m_dragOffset);
+    }
+    m_dragMoved = false;
+    update();
+    return;
+  }
+  if (drag == Drag::Letter) {
+    if (m_dragMoved) {
+      qDebug().noquote() << QStringLiteral("Drawing view %1 letter %2 dragged by %3,%4")
+                                .arg(m_dragView)
+                                .arg(m_dragLetter)
+                                .arg(m_dragOffset.x(), 0, 'f', 1)
+                                .arg(m_dragOffset.y(), 0, 'f', 1);
+      emit sectionLetterMoved(m_dragView, m_dragLetter, m_dragOffset);
     }
     m_dragMoved = false;
     update();
@@ -2662,7 +2917,7 @@ void DrawingSheetView::wheelEvent(QWheelEvent* event) {
   m_origin = QPointF(event->position().x() - under.x() * m_zoom, event->position().y() + under.y() * m_zoom);
   m_fitted = false;
   logPlaces();
-  sheetMoved();
+  sheetMotion();
 }
 
 bool DrawingSheetView::event(QEvent* event) {
@@ -2824,7 +3079,7 @@ void DrawingSheetView::stepSpaceMouse(double seconds) {
   m_zoom = moved.zoom;
   m_origin = moved.origin;
   m_fitted = false;
-  sheetMoved();
+  sheetMotion();
 }
 
 void DrawingSheetView::endSpaceMouse() {
@@ -2846,6 +3101,9 @@ void DrawingSheetView::endSpaceMouse() {
     logPlaces();
   }
   m_spaceMouseFrames = 0;
+  // The sheet's picture painted again where the motion left it
+  // (mitcad#3390).
+  settleLater();
 }
 
 std::int64_t DrawingSheetView::spaceMouseNow() {

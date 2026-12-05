@@ -422,6 +422,10 @@ vcpkg_from_github(
         3305-chfi3d-under-anothers-ball-only-inside-its-other-contact.patch
         3172-blend-walk-end-on-a-seam-and-offset-cap-split-by-a-notch.patch
         3171-intcurvesurface-quadric-roots-next-to-an-end.patch
+        3427-chfi3d-chamfer-guide-piece-of-a-notch-as-wide-as-its-radius.patch
+        3425-chfi3d-variable-radius-past-a-reflex-vertex-at-its-end-radius.patch
+        3296-hlr-polygonal-segments-of-a-triangulation-past-the-estimate.patch
+        2968-brepoffset-branch-past-a-seam-added-only-where-new.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

@@ -10,20 +10,23 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use super::construction::datum_kind;
 use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
-use super::point_pattern::{axis_in, placement, point_in};
+use super::pattern::none;
+use super::point_pattern::{axis_in, direction_in, placement, plane_in, point_in};
 use super::{
     BodyChange, CheckContext, EvalContext, Evaluate, FeatureEntry, FeatureInfo, FeatureOutput,
     OccurrencePath, References, is_false,
 };
-use mitcad_vec3::{scale as scaled, sub};
+use mitcad_vec3::{cross, dot, scale as scaled, sub, unit};
 
 use crate::assembly::{Assembly, inverse};
-use crate::datum::{DatumAxis, Vec3};
-use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
+use crate::datum::{DatumAxis, DatumKind, DatumPlane, Vec3};
+use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::parameters::ParamId;
+use crate::sweeps::PathCurve;
 use crate::transform::{Instance, Transform};
 
 /// The motion of a move. Distances in millimetres, angles in radians.
@@ -88,6 +91,337 @@ pub enum MoveSpec<P = ParamId> {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         point_occurrence: Option<OccurrencePath>,
     },
+    /// Takes the start frame onto the target frame (mitcad#3223): its
+    /// origin onto the target's origin, its X, Y and Z along the target's.
+    /// A frame's geometry is the feature's component's, in its
+    /// coordinates, or picked in an occurrence (mitcad#3432): see
+    /// [`MoveFrame`].
+    FrameToFrame {
+        from: MoveFrame<P>,
+        to: MoveFrame<P>,
+    },
+}
+
+/// A frame of Coordinate System to Coordinate System (mitcad#3223): an
+/// existing coordinate system (`coordinate_system`: a Coordinate System, a
+/// joint origin, a construction or origin plane, whose frames are planes
+/// with their X and Y), or one defined here as a Coordinate System is
+/// (`origin` with `z_axis` and `x_axis`, either left out for the
+/// component's own). `flip_z` and `flip_x` turn an axis round after that,
+/// Y following, so that the frame stays right-handed; then `offset` (mm)
+/// moves its origin along its Z and `angle` (radians) turns its X and Y
+/// about Z, as a Coordinate System's (mitcad#3432).
+///
+/// Each reference may be picked in an occurrence (mitcad#3432), its path
+/// beside it as a Point to Point's points' (`origin_occurrence`, ...,
+/// absolute, `""` the root): it is read in the component that path ends
+/// in, where the occurrence places it. Without a path it is geometry of
+/// the feature's component.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MoveFrame<P = ParamId> {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinate_system: Option<GeomRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub coordinate_system_occurrence: Option<OccurrencePath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<GeomRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin_occurrence: Option<OccurrencePath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub z_axis: Option<GeomRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub z_axis_occurrence: Option<OccurrencePath>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_axis: Option<GeomRef>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x_axis_occurrence: Option<OccurrencePath>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub flip_z: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub flip_x: bool,
+    /// Along Z, mm.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub offset: Option<P>,
+    /// About Z, radians.
+    #[serde(default = "none", skip_serializing_if = "Option::is_none")]
+    pub angle: Option<P>,
+}
+
+impl<P> Default for MoveFrame<P> {
+    fn default() -> Self {
+        Self {
+            coordinate_system: None,
+            coordinate_system_occurrence: None,
+            origin: None,
+            origin_occurrence: None,
+            z_axis: None,
+            z_axis_occurrence: None,
+            x_axis: None,
+            x_axis_occurrence: None,
+            flip_z: false,
+            flip_x: false,
+            offset: None,
+            angle: None,
+        }
+    }
+}
+
+impl<P> MoveFrame<P> {
+    /// Converts the offset and the angle, slots `<prefix>_offset` and
+    /// `<prefix>_angle` (`transform.from_offset`, ...: the two frames'
+    /// values told apart by their last part).
+    fn map_params<Q, E>(
+        &self,
+        prefix: &str,
+        f: &mut dyn FnMut(&str, &P) -> Result<Q, E>,
+    ) -> Result<MoveFrame<Q>, E> {
+        let offset = self
+            .offset
+            .as_ref()
+            .map(|value| f(&format!("{prefix}_offset"), value))
+            .transpose()?;
+        let angle = self
+            .angle
+            .as_ref()
+            .map(|value| f(&format!("{prefix}_angle"), value))
+            .transpose()?;
+        Ok(MoveFrame {
+            coordinate_system: self.coordinate_system.clone(),
+            coordinate_system_occurrence: self.coordinate_system_occurrence.clone(),
+            origin: self.origin.clone(),
+            origin_occurrence: self.origin_occurrence.clone(),
+            z_axis: self.z_axis.clone(),
+            z_axis_occurrence: self.z_axis_occurrence.clone(),
+            x_axis: self.x_axis.clone(),
+            x_axis_occurrence: self.x_axis_occurrence.clone(),
+            flip_z: self.flip_z,
+            flip_x: self.flip_x,
+            offset,
+            angle,
+        })
+    }
+
+    /// The geometry it is made from with the occurrences it was picked in,
+    /// in the order of the fields.
+    pub(crate) fn placed_references(&self) -> Vec<(&GeomRef, Option<&OccurrencePath>)> {
+        [
+            (&self.coordinate_system, &self.coordinate_system_occurrence),
+            (&self.origin, &self.origin_occurrence),
+            (&self.z_axis, &self.z_axis_occurrence),
+            (&self.x_axis, &self.x_axis_occurrence),
+        ]
+        .into_iter()
+        .filter_map(|(reference, path)| Some((reference.as_ref()?, path.as_ref())))
+        .collect()
+    }
+
+    /// [`MoveFrame::placed_references`], to change.
+    fn placed_references_mut(&mut self) -> Vec<(&mut GeomRef, &mut Option<OccurrencePath>)> {
+        [
+            (
+                &mut self.coordinate_system,
+                &mut self.coordinate_system_occurrence,
+            ),
+            (&mut self.origin, &mut self.origin_occurrence),
+            (&mut self.z_axis, &mut self.z_axis_occurrence),
+            (&mut self.x_axis, &mut self.x_axis_occurrence),
+        ]
+        .into_iter()
+        .filter_map(|(reference, path)| Some((reference.as_mut()?, path)))
+        .collect()
+    }
+}
+
+impl MoveFrame {
+    /// Checks that it can be built.
+    fn check(&self, ctx: &CheckContext<'_>, side: Side) -> Result<(), String> {
+        let within = |e: String| side.within(e);
+        match (&self.coordinate_system, &self.origin) {
+            (Some(_), Some(_)) => Err(side.says(
+                "the start frame is either a coordinate system or a point with axes, not both",
+                "the target frame is either a coordinate system or a point with axes, not both",
+            )),
+            (None, None) => Err(side.not_given()),
+            (Some(_), None) if self.z_axis.is_some() || self.x_axis.is_some() => Err(side.says(
+                "the start frame takes its axes from its coordinate system: leave its own axes out",
+                "the target frame takes its axes from its coordinate system: leave its own axes out",
+            )),
+            (Some(frame), None) => check_coordinate_system(ctx, frame).map_err(within),
+            (None, Some(origin)) => super::coordinate_system::check_frame(
+                ctx,
+                origin,
+                self.z_axis.as_ref(),
+                self.x_axis.as_ref(),
+            )
+            .map_err(within),
+        }
+    }
+
+    /// Its origin and its unit X, Y and Z, in the feature's component's
+    /// coordinates: references picked in occurrences where those place
+    /// them, taken through the feature's component's occurrence on the
+    /// move's picked paths (`picked`, [`from_world`]), as Point to Point's
+    /// points are (mitcad#3432).
+    fn resolve<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+        side: Side,
+        picked: &[&OccurrencePath],
+    ) -> Result<(Vec3, [Vec3; 3]), String> {
+        let within = |e: String| side.within(e);
+        let (origin, x, z) = match (&self.coordinate_system, &self.origin) {
+            (Some(frame), _) => {
+                let plane = placed_plane(
+                    ctx,
+                    frame,
+                    self.coordinate_system_occurrence.as_ref(),
+                    picked,
+                )
+                .map_err(within)?;
+                let z = plane.normal();
+                let z = if self.flip_z { scaled(z, -1.0) } else { z };
+                let x = if self.flip_x {
+                    scaled(plane.x_axis, -1.0)
+                } else {
+                    plane.x_axis
+                };
+                (plane.origin, x, z)
+            }
+            (None, Some(origin)) => {
+                let origin = placed_point(ctx, origin, self.origin_occurrence.as_ref(), picked)
+                    .map_err(within)?;
+                let z = match &self.z_axis {
+                    Some(axis) => Some(
+                        placed_direction(
+                            ctx,
+                            axis,
+                            self.z_axis_occurrence.as_ref(),
+                            picked,
+                            origin,
+                        )
+                        .map_err(within)?,
+                    ),
+                    None => None,
+                };
+                let x = match &self.x_axis {
+                    Some(axis) => Some(
+                        placed_direction(
+                            ctx,
+                            axis,
+                            self.x_axis_occurrence.as_ref(),
+                            picked,
+                            origin,
+                        )
+                        .map_err(within)?,
+                    ),
+                    None => None,
+                };
+                super::coordinate_system::frame_of(origin, z, x, self.flip_z, self.flip_x)
+                    .map_err(within)?
+            }
+            (None, None) => return Err(side.not_given()),
+        };
+        // Moved along Z and turned about it (mitcad#3432), as a
+        // Coordinate System's.
+        let offset = match self.offset {
+            Some(id) => ctx.param(id)?,
+            None => 0.0,
+        };
+        let angle = match self.angle {
+            Some(id) => ctx.param(id)?,
+            None => 0.0,
+        };
+        let (origin, x) = super::coordinate_system::offset_and_turned(origin, x, z, offset, angle);
+        // Square and of unit length, whatever the frame's own rounding.
+        let unit_z = unit(z).ok_or_else(|| {
+            side.says(
+                "the start frame has no Z axis",
+                "the target frame has no Z axis",
+            )
+        })?;
+        let unit_x = unit(sub(x, scaled(unit_z, dot(x, unit_z)))).ok_or_else(|| {
+            side.says(
+                "the start frame's X axis is along its Z axis",
+                "the target frame's X axis is along its Z axis",
+            )
+        })?;
+        Ok((origin, [unit_x, cross(unit_z, unit_x), unit_z]))
+    }
+}
+
+/// Which frame of Coordinate System to Coordinate System, for its
+/// messages: each message is written out for both, so that it translates
+/// as a whole.
+#[derive(Debug, Clone, Copy)]
+enum Side {
+    Start,
+    Target,
+}
+
+impl Side {
+    /// `start` for the start frame, `target` for the target frame.
+    fn says(self, start: &str, target: &str) -> String {
+        match self {
+            Side::Start => start.to_owned(),
+            Side::Target => target.to_owned(),
+        }
+    }
+
+    /// Another check's or reference's message, said of this frame.
+    fn within(self, e: String) -> String {
+        match self {
+            Side::Start => format!("the start frame: {e}"),
+            Side::Target => format!("the target frame: {e}"),
+        }
+    }
+
+    fn not_given(self) -> String {
+        self.says(
+            "the start frame is not given: pick a coordinate system or a point for it",
+            "the target frame is not given: pick a coordinate system or a point for it",
+        )
+    }
+}
+
+/// Checks a frame picked as a whole: a coordinate system, a joint origin,
+/// a construction plane or an origin plane (a frame a derived part
+/// mounts at too).
+fn check_coordinate_system(ctx: &CheckContext<'_>, frame: &GeomRef) -> Result<(), String> {
+    const NOT_A_FRAME: &str = "it has no axes of its own: pick a coordinate system, a joint \
+                               origin or a construction plane";
+    match frame {
+        GeomRef::Origin(origin) if origin.kind() == DatumKind::Plane => Ok(()),
+        GeomRef::Datum(uid) => match datum_kind(&ctx.feature(*uid)?.def) {
+            Some(DatumKind::Plane) => Ok(()),
+            _ => Err(NOT_A_FRAME.to_owned()),
+        },
+        GeomRef::Mount { .. } => frame.check(ctx, Want::Plane),
+        // A frame fixed where it was found, with its X (a frame picked in
+        // another component, kept by Save as Component, mitcad#3432).
+        GeomRef::FixedPlane {
+            x_axis: Some(_), ..
+        } => frame.check(ctx, Want::Plane),
+        _ => Err(NOT_A_FRAME.to_owned()),
+    }
+}
+
+/// The rigid motion that takes the start frame onto the target frame: a
+/// point at (x, y, z) in the start frame goes to (x, y, z) in the target.
+pub(crate) fn frame_to_frame(from: (Vec3, [Vec3; 3]), to: (Vec3, [Vec3; 3])) -> Transform {
+    let (from_origin, a) = from;
+    let (to_origin, b) = to;
+    let linear: [[f64; 3]; 3] =
+        std::array::from_fn(|r| std::array::from_fn(|c| (0..3).map(|k| b[k][r] * a[k][c]).sum()));
+    let turned = Transform {
+        linear,
+        translation: [0.0; 3],
+    }
+    .apply_point(from_origin);
+    Transform {
+        linear,
+        translation: sub(to_origin, turned),
+    }
 }
 
 /// What Point to Point keeps of the motion from its origin to its target
@@ -146,10 +480,20 @@ pub enum MotionBasis {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MoveDef<P = ParamId> {
+    /// May be empty when `curves` has curves.
+    #[serde(default)]
     pub bodies: Vec<BodyUid>,
     pub transform: MoveSpec<P>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub copy: bool,
+    /// Features whose 3D curves it moves (mitcad#3223): Helix Curves,
+    /// Intersection Curves and the other features that make one
+    /// ([`super::FeatureDef::makes_curve`]), of the feature's component.
+    /// The moved curves are this feature's own curve, as a curve
+    /// feature's ([`FeatureOutput::curve`], `{"feature": "<move>"}`);
+    /// without `copy` a curve it moved is no longer drawn where it was.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub curves: Vec<FeatureUid>,
 }
 
 impl<P> MoveDef<P> {
@@ -161,6 +505,7 @@ impl<P> MoveDef<P> {
             bodies: clone,
             transform: map,
             copy: copy,
+            curves: clone,
         }
     }
 }
@@ -243,6 +588,11 @@ impl<P> MoveSpec<P> {
                 z: f("transform.z", z)?,
                 point_occurrence: point_occurrence.clone(),
             },
+            // The frames' offsets and angles (mitcad#3432).
+            MoveSpec::FrameToFrame { from, to } => MoveSpec::FrameToFrame {
+                from: from.map_params("transform.from", f)?,
+                to: to.map_params("transform.to", f)?,
+            },
         })
     }
 
@@ -275,6 +625,13 @@ impl<P> MoveSpec<P> {
                 point_occurrence,
                 ..
             } => vec![(point, point_occurrence.as_ref())],
+            // Each frame's references, the start frame's first
+            // (mitcad#3223), each with its own path (mitcad#3432).
+            MoveSpec::FrameToFrame { from, to } => {
+                let mut references = from.placed_references();
+                references.extend(to.placed_references());
+                references
+            }
             MoveSpec::Free { .. } | MoveSpec::TranslateXyz { .. } => Vec::new(),
         }
     }
@@ -306,6 +663,11 @@ impl<P> MoveSpec<P> {
                 point_occurrence,
                 ..
             } => vec![(point, point_occurrence)],
+            MoveSpec::FrameToFrame { from, to } => {
+                let mut references = from.placed_references_mut();
+                references.extend(to.placed_references_mut());
+                references
+            }
             MoveSpec::Free { .. } | MoveSpec::TranslateXyz { .. } => Vec::new(),
         }
     }
@@ -338,6 +700,10 @@ impl MoveSpec {
                 to.check(ctx, Want::Point)
             }
             Self::PointToPosition { point, .. } => point.check(ctx, Want::Point),
+            Self::FrameToFrame { from, to } => {
+                from.check(ctx, Side::Start)?;
+                to.check(ctx, Side::Target)
+            }
         }
     }
 
@@ -451,6 +817,11 @@ impl MoveSpec {
                 let position = [ctx.param(*x)?, ctx.param(*y)?, ctx.param(*z)?];
                 Transform::translation(sub(position, point))
             }
+            Self::FrameToFrame { from, to } => {
+                let from = from.resolve(ctx, Side::Start, &picked)?;
+                let to = to.resolve(ctx, Side::Target, &picked)?;
+                frame_to_frame(from, to)
+            }
         };
         if transform.is_finite() {
             Ok(transform)
@@ -525,6 +896,43 @@ fn placed_axis<K: Kernel>(
         Some(path) => {
             let from_world = from_world(ctx, picked)?;
             axis_in(ctx, axis, path, &from_world)
+        }
+    }
+}
+
+/// A frame picked whole (a coordinate system, a joint origin, a plane) in
+/// the feature's coordinates, as [`placed_point`] (mitcad#3432).
+fn placed_plane<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    plane: &GeomRef,
+    occurrence: Option<&OccurrencePath>,
+    picked: &[&OccurrencePath],
+) -> Result<DatumPlane, String> {
+    match occurrence {
+        None => ctx.plane(plane),
+        Some(path) => {
+            let from_world = from_world(ctx, picked)?;
+            plane_in(ctx, plane, path, &from_world)
+        }
+    }
+}
+
+/// The unit direction a frame's axis takes from a reference (as a
+/// Coordinate System's, `coordinate_system::direction`: a straight edge
+/// away from the frame's `origin`) in the feature's coordinates, as
+/// [`placed_point`] (mitcad#3432).
+fn placed_direction<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    reference: &GeomRef,
+    occurrence: Option<&OccurrencePath>,
+    picked: &[&OccurrencePath],
+    origin: Vec3,
+) -> Result<Vec3, String> {
+    match occurrence {
+        None => super::coordinate_system::direction(ctx, reference, origin),
+        Some(path) => {
+            let from_world = from_world(ctx, picked)?;
+            direction_in(ctx, reference, path, &from_world, origin)
         }
     }
 }
@@ -605,12 +1013,17 @@ impl FeatureInfo for MoveDef {
         for body in &self.bodies {
             references.body(*body);
         }
+        references.features.extend(self.curves.iter().copied());
         self.transform.add_references(&mut references);
         references
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
-        check_bodies(ctx, &self.bodies)?;
+        // Curves alone are enough (mitcad#3223).
+        if !self.bodies.is_empty() || self.curves.is_empty() {
+            check_bodies(ctx, &self.bodies)?;
+        }
+        check_curves(ctx, &self.curves)?;
         self.transform.check(ctx)
     }
 
@@ -619,9 +1032,93 @@ impl FeatureInfo for MoveDef {
     }
 }
 
+/// Checks the curve features a move takes (mitcad#3223): earlier features
+/// that make a curve, each once.
+fn check_curves(ctx: &CheckContext<'_>, curves: &[FeatureUid]) -> Result<(), String> {
+    for (i, uid) in curves.iter().enumerate() {
+        if curves[..i].contains(uid) {
+            return Err("a curve is listed more than once".to_owned());
+        }
+        if !ctx.feature(*uid)?.def.makes_curve() {
+            return Err(
+                "one of the curves to move is a feature that makes no curve: pick a helix \
+                 curve, an intersection curve or another feature's 3D curve"
+                    .to_owned(),
+            );
+        }
+    }
+    Ok(())
+}
+
+/// The curves of `curves` moved by the transform, in their order, as one
+/// curve of the move `uid` (mitcad#3223): its pieces named `<move>:curve1`,
+/// ... in order, as a Helix Curve names its own.
+fn moved_curves<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    curves: &[FeatureUid],
+    transform: &Transform,
+) -> Result<Vec<PathCurve>, String> {
+    let mut moved = Vec::new();
+    for uid in curves {
+        let curve = ctx.feature_curve(*uid)?;
+        moved.extend(
+            curve
+                .iter()
+                .map(|piece| crate::sketch::project::transform_curve(transform, &piece.curve)),
+        );
+    }
+    let uid = ctx.uid;
+    Ok(moved
+        .into_iter()
+        .enumerate()
+        .map(|(i, curve)| PathCurve {
+            name: format!("{uid}:curve{}", i + 1),
+            curve,
+        })
+        .collect())
+}
+
 impl<K: Kernel> Evaluate<K> for MoveDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let transform = self.transform.resolve(ctx, None)?;
-        place_bodies(ctx, &self.bodies, &transform, self.copy)
+        let mut output = place_bodies(ctx, &self.bodies, &transform, self.copy)?;
+        if !self.curves.is_empty() {
+            output.curve = Some(moved_curves(ctx, &self.curves, &transform)?);
+        }
+        Ok(output)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn near(a: Vec3, b: Vec3) -> bool {
+        (0..3).all(|i| (a[i] - b[i]).abs() <= 1e-12)
+    }
+
+    /// From the model's frame onto a frame at (1, 2, 3) whose X is the
+    /// model's Y and whose Z is the model's X (so its Y is the model's Z):
+    /// each axis's unit point goes to the target's, and back again.
+    #[test]
+    fn frame_to_frame_takes_each_axis_onto_the_targets() {
+        let model = (
+            [0.0; 3],
+            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        );
+        let turned = (
+            [1.0, 2.0, 3.0],
+            [[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]],
+        );
+        let there = frame_to_frame(model, turned);
+        assert!(there.is_rigid());
+        assert!(near(there.apply_point([0.0; 3]), [1.0, 2.0, 3.0]));
+        assert!(near(there.apply_point([1.0, 0.0, 0.0]), [1.0, 3.0, 3.0]));
+        assert!(near(there.apply_point([0.0, 1.0, 0.0]), [1.0, 2.0, 4.0]));
+        assert!(near(there.apply_point([0.0, 0.0, 1.0]), [2.0, 2.0, 3.0]));
+        let back = frame_to_frame(turned, model);
+        for p in [[1.0, 3.0, 3.0], [2.0, 2.0, 3.0], [-4.0, 0.5, 7.0]] {
+            assert!(near(back.apply_point(there.apply_point(p)), p));
+        }
     }
 }

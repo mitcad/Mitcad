@@ -3,6 +3,8 @@
 
 #include <QFontDatabase>
 #include <QOperatingSystemVersion>
+#include <QPoint>
+#include <QRect>
 #include <QStringList>
 #include <QWidget>
 
@@ -26,6 +28,10 @@ constexpr int kMica = 2;         // DWMSBT_MAINWINDOW
 
 constexpr int kWindows11 = 22000;
 constexpr int kBackdropTypes = 22621;
+
+QRect rectOf(const RECT& rect) {
+  return QRect(QPoint(rect.left, rect.top), QPoint(rect.right - 1, rect.bottom - 1));
+}
 
 COLORREF colorRef(const QColor& color) {
   return RGB(static_cast<BYTE>(color.red()), static_cast<BYTE>(color.green()), static_cast<BYTE>(color.blue()));
@@ -89,6 +95,35 @@ QString uiFontFamily() {
 bool windowZoomed(const QWidget* window) {
   const WId id = window != nullptr ? window->internalWinId() : 0;
   return id != 0 && IsZoomed(reinterpret_cast<HWND>(id)) != FALSE;
+}
+
+bool nativeWindowRects(const QWidget* window, QRect& frame, QRect& client, QRect& monitor) {
+  const WId id = window != nullptr ? window->internalWinId() : 0;
+  const HWND hwnd = reinterpret_cast<HWND>(id);
+  if (hwnd == nullptr || !IsWindow(hwnd)) {
+    return false;
+  }
+  RECT whole{};
+  RECT inner{};
+  if (GetWindowRect(hwnd, &whole) == FALSE || GetClientRect(hwnd, &inner) == FALSE) {
+    return false;
+  }
+  // The client area from its own origin to the screen's.
+  POINT corners[2] = {{inner.left, inner.top}, {inner.right, inner.bottom}};
+  SetLastError(0);
+  if (MapWindowPoints(hwnd, HWND_DESKTOP, corners, 2) == 0 && GetLastError() != 0) {
+    return false;
+  }
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  const HMONITOR hmonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  if (hmonitor == nullptr || GetMonitorInfoW(hmonitor, &info) == FALSE) {
+    return false;
+  }
+  frame = rectOf(whole);
+  client = rectOf(RECT{corners[0].x, corners[0].y, corners[1].x, corners[1].y});
+  monitor = rectOf(info.rcMonitor);
+  return true;
 }
 
 } // namespace mitcad::win

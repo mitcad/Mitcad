@@ -51,6 +51,16 @@ x_of() {
   grep -F -- "$1 at " "$UI_LOG" | tail -1 | sed -E 's/.* at ([0-9-]+),[0-9-]+.*/\1/'
 }
 
+# on_bar_after "line" "name": whether the bar logged a button "name" after
+# the last "line" (the unpin): the bar logs its buttons again whenever it
+# moves (the message band's hint fading frees its row), so a line before
+# the unpin, after the step's mark, still names the button.
+on_bar_after() {
+  local from
+  from=$(grep -n -F -- "$1" "$UI_LOG" | tail -1 | cut -d: -f1)
+  grep -q -- "^Navigation bar $2 at " < <(tail -n +$((${from:-0} + 1)) "$UI_LOG")
+}
+
 # row_menu "path" id "entry" "entries": the ⋮ of the command's row in the
 # open menu "path", its row's menu with these entries, then the entry.
 row_menu() {
@@ -171,7 +181,7 @@ round() {
   ui_expect_new "Navigation bar pinned: solid.parameters, view.turntable" "$layout: Edit Parameters and Turntable left"
   pins_saved "solid.parameters,view.turntable" "$layout: Measure no longer saved"
   ui_sync
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Navigation bar Measure at " &&
+  on_bar_after "Unpinned from navigation bar: Measure" "Measure" &&
     ui_fail "$layout: Measure still on the bar"
   echo "ok   $layout: Measure gone from the bar"
   ui_mark
@@ -201,7 +211,7 @@ round() {
   ui_expect_new "Navigation bar pinned: view.turntable" "$layout: Turntable left"
   pins_saved "view.turntable" "$layout: Edit Parameters no longer saved"
   ui_sync
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Navigation bar Edit Parameters at " &&
+  on_bar_after "Unpinned from navigation bar: Edit Parameters" "Edit Parameters" &&
     ui_fail "$layout: Edit Parameters still on the bar"
   echo "ok   $layout: Edit Parameters gone from the bar"
   # Turntable (mitcad#3249) unpinned from its button's right-click.
@@ -215,7 +225,7 @@ round() {
   ui_expect_new "Navigation bar pinned: none" "$layout: no pins left"
   pins_saved "" "$layout: an empty value, the defaults not back"
   ui_sync
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "^Navigation bar Turntable at " &&
+  on_bar_after "Unpinned from navigation bar: Turntable" "Turntable" &&
     ui_fail "$layout: Turntable still on the bar"
   echo "ok   $layout: Turntable gone from the bar"
   ui_mark

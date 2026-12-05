@@ -21,7 +21,7 @@ struct ChainData;
 
 // geometry::blend_surface.
 std::shared_ptr<geometry::Shape> blend_surface(rust::Str feature, const ShapeList& bodies, const BlendEndData& from,
-                                               const BlendEndData& to);
+                                               const BlendEndData& to, bool reverse_pairing);
 // geometry::boundary_fill (fill: the loop in u, its guide curves in
 // guides) and geometry::boundary_network.
 std::shared_ptr<geometry::Shape> boundary_surface(rust::Str feature, const ShapeList& bodies,

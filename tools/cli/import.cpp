@@ -341,8 +341,28 @@ int import_f3d_timeline(const Arguments& a) {
     add(R"("text": true)");
   }
   options += "}";
+  // Parameters changed after the import (mitcad#3358): --set
+  // name=expression, repeated, applied in the order given.
+  std::vector<std::string> changes;
+  for (const auto& [key, value] : a.options) {
+    if (key != "--set") {
+      continue;
+    }
+    const std::size_t equals = value.find('=');
+    if (equals == std::string::npos || equals == 0) {
+      return usage("--set needs name=expression");
+    }
+    changes.push_back(R"({"cmd": "set_parameter", "name": )" + json_string(value.substr(0, equals)) +
+                      R"(, "value": )" + json_string(value.substr(equals + 1)) + "}");
+  }
   rust::Box<mitcad::Document> document = mitcad::new_document();
   const std::string report(document->import_f3d_timeline(a.positional[0], options));
+  for (const std::string& change : changes) {
+    document->command(change);
+  }
+  if (!changes.empty()) {
+    document->command(R"({"cmd": "recompute"})");
+  }
   if (const std::string* save = a.option("--save")) {
     save_document(*document, *save);
   }
@@ -363,7 +383,7 @@ int import_f3d(const std::vector<std::string>& args) {
   if (!parse_arguments(args,
                        {"--save", "--report", "--dump", "--design", "--time-limit", "--hang-limit", "--threads",
                         "--learn", "--references", "--geometric-tolerance", "--retry-bodies",
-                        "--accept-deviations", "--own-start-time-scale"},
+                        "--accept-deviations", "--own-start-time-scale", "--set"},
                        {"--bodies-only", "--history", "--owners", "--json", "--no-verify", "--no-fallback",
                         "--no-compare", "--no-references", "--count-items"},
                        a, problem)) {

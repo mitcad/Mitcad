@@ -119,6 +119,9 @@ bool takesTyping(const QWidget* widget) {
 
 void MainWindow::setUpSketch3d() {
   m_sketch3d = new sketch::Sketch3dController(*this, *m_viewer, this);
+  // A 3D sketch's drawing tool on or off: a tutorial's guide step hears of
+  // it (mitcad#3253).
+  connect(m_sketch3d, &sketch::Sketch3dController::toolChanged, this, [this] { noteGuideToolLater(); });
   m_palette3d = new sketch::Sketch3dPalette(*m_sketch3d, *m_registry);
   if (m_nativeUi) {
     m_palette3dPage = m_palette3d;

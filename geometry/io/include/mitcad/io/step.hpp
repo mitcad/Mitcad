@@ -116,6 +116,12 @@ struct StepTree {
     // once as it is).
     std::vector<Body> bodies;
     std::vector<Instance> instances;
+    // Its one body, when it has a name, is a part of its own named after
+    // the body, placed once in the definition's assembly, rather than the
+    // definition's part taking the definition's name (a Reference Geometry
+    // body alone in a component, mitcad#3441). Without it the structure
+    // is as described below.
+    bool body_product = false;
   };
   // definitions[0] is the design: the file's top assembly, named after
   // the file.

@@ -73,7 +73,12 @@ pub fn construction_kind(entry: &FeatureEntry) -> bool {
     let kind = entry.def.type_name();
     matches!(
         kind,
-        "sketch" | "spatial_sketch" | "coordinate_system" | "intersection_curve" | "helix_curve"
+        "sketch"
+            | "spatial_sketch"
+            | "coordinate_system"
+            | "intersection_curve"
+            | "helix_curve"
+            | "equation_curve"
     ) || kind.starts_with("construction_")
 }
 

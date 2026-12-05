@@ -32,6 +32,8 @@ use crate::profile::SegmentGeometry;
 pub mod crown;
 /// Cycloidal teeth (mitcad#2607).
 pub mod cycloid;
+/// Hypocycloid discs and their pin rings (mitcad#2607).
+pub mod hypocycloid;
 /// Lantern gears and their drivers (mitcad#2607).
 pub mod lantern;
 /// Worms and worm wheels (mitcad#2607).

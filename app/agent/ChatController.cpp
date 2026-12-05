@@ -2,18 +2,22 @@
 #include "ChatController.hpp"
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QLocale>
 #include <QTimer>
 #include <QUuid>
 #include <QtLogging>
 
+#include "../framework/ModelMessages.hpp"
 #include "../mcp/AssistantSetup.hpp"
 #include "AccountCheck.hpp"
 #include "AcpAgent.hpp"
@@ -438,9 +442,22 @@ void ChatController::setModel(const QString& name) {
   if (chosen == chosenModel()) {
     return;
   }
+  const QString effortBefore = chosenEffort();
   setChatModel(m_agent->id(), chosen);
   qInfo().noquote() << QStringLiteral("Chat: model %1 for %2")
                            .arg(chosen.isEmpty() ? QStringLiteral("default") : chosen, m_agent->name());
+  // The model's own effort level (mitcad#3311); Default after a level sets
+  // the agent's own back, as the session may keep the earlier one.
+  const QString effortNow = chosenEffort();
+  if (!effortBefore.isEmpty() && effortNow.isEmpty()) {
+    m_effortOverride = true;
+  }
+  if (effortNow != effortBefore) {
+    qInfo().noquote() << QStringLiteral("Chat: effort %1 for %2's model")
+                             .arg(effortNow.isEmpty() ? QStringLiteral("default") : effortNow, m_agent->name());
+  }
+  m_reportedEffort.clear();
+  m_effortRefused.clear();
   if (m_activity == Activity::Idle && m_agent->running()) {
     // The next message starts the agent again with the model; the session
     // goes on.
@@ -448,6 +465,73 @@ void ChatController::setModel(const QString& name) {
     m_marker.clear();
   }
   emit setupChanged();
+}
+
+QString ChatController::chosenEffort() const { return chatEffort(m_agent->id(), chosenModel()); }
+
+void ChatController::setEffort(const QString& level) {
+  const QString chosen = level.trimmed();
+  const QString before = chosenEffort();
+  if (chosen == before) {
+    return;
+  }
+  setChatEffort(m_agent->id(), chosenModel(), chosen);
+  qInfo().noquote() << QStringLiteral("Chat: effort %1 for %2")
+                           .arg(chosen.isEmpty() ? QStringLiteral("default") : chosen, m_agent->name());
+  if (!before.isEmpty() && chosen.isEmpty()) {
+    // A turn's level may hold for the session's later turns (Codex).
+    m_effortOverride = true;
+  }
+  // What the agent reported was for the earlier request.
+  m_reportedEffort.clear();
+  m_effortRefused.clear();
+  if (m_agent->effortAtStart() && m_activity == Activity::Idle && m_agent->running()) {
+    // The next message starts the agent again with the level; the session
+    // goes on.
+    m_agent->shutdown();
+    m_marker.clear();
+  }
+  emit setupChanged();
+}
+
+void ChatController::continueAtDefaultEffort() {
+  if (m_effortRefused.isEmpty() || m_activity != Activity::Idle || !accountError().isEmpty() || m_checkingAccount) {
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Chat: Continue at Default after the effort %1 was refused").arg(m_effortRefused);
+  m_effortRefused.clear();
+  setEffort(QString());
+  if (m_inFlight.first.text.isEmpty()) {
+    emit setupChanged();
+    return;
+  }
+  // The refused message again, in the same conversation; it is shown once.
+  dispatch(m_inFlight.first, m_inFlight.second, true);
+}
+
+bool ChatController::aboutEffort(const QString& text) const {
+  return chatRequest({{QStringLiteral("op"), QStringLiteral("effort_refused")}, {QStringLiteral("text"), text}})
+      .value(QStringLiteral("refused"))
+      .toBool();
+}
+
+bool ChatController::effortRefusal(const QString& level, const QString& detail) {
+  if (level.isEmpty()) {
+    return false;
+  }
+  m_effortRefused = level;
+  qInfo().noquote() << QStringLiteral("Chat: %1 refused the effort %2: %3").arg(m_agent->name(), level, detail);
+  notice(tr("%1 did not accept the effort level %2. The conversation and your message are kept: Continue at Default "
+            "sends the message again at the agent's own level.")
+             .arg(m_agent->name(), level),
+         NoticeLevel::Error);
+  return true;
+}
+
+void ChatController::resetEffortState() {
+  m_reportedEffort.clear();
+  m_effortRefused.clear();
+  m_effortOverride = false;
 }
 
 ChatController::~ChatController() {
@@ -652,10 +736,11 @@ void ChatController::beginAccountProbe() {
   }
   m_accountProbe = true;
   m_marker = QUuid::createUuid().toString(QUuid::Id128);
-  const ChatAgent::Start start{newSession(), false, bridge, instance, m_marker, chosenModel(), QString()};
+  const ChatAgent::Start start{newSession(), false, bridge, instance, m_marker, chosenModel(), QString(), QString()};
   setActivity(Activity::Starting);
   if (!m_agent->start(start, &reason) ||
-      !m_agent->send({QStringLiteral("Reply with OK only. Do not use tools."), QString(), {}, QString()}, &reason)) {
+      !m_agent->send({QStringLiteral("Reply with OK only. Do not use tools."), QString(), {}, QString(), QString(), false},
+                     &reason)) {
     finishAccountProbe(false, reason);
     return;
   }
@@ -833,6 +918,7 @@ void ChatController::loadHistory() {
   m_sessions = QJsonObject();
   m_session.clear();
   m_resumable = false;
+  m_restoredPending = false;
   if (m_path.isEmpty() || !ChatSettings::load().history) {
     return;
   }
@@ -857,12 +943,15 @@ void ChatController::loadHistory() {
   m_sessions = read.value(QStringLiteral("sessions")).toObject();
   m_session = m_sessions.value(m_agent->id()).toString();
   m_resumable = !m_session.isEmpty();
+  // Restored from the design file and no session took it up yet
+  // (mitcad#3289): the next message gives it to the new session.
+  m_restoredPending = read.value(QStringLiteral("restored")).toBool();
   qInfo().noquote() << QStringLiteral("Chat: history of %1 entries shown%2")
                            .arg(m_entries.size())
                            .arg(m_session.isEmpty() ? QString() : QStringLiteral(", session %1 to resume").arg(m_session));
 }
 
-ChatController::Handoff ChatController::buildHandoff() const {
+ChatController::Handoff ChatController::buildHandoff(bool restored) const {
   if (!ChatSettings::load().history) {
     return Handoff();
   }
@@ -873,7 +962,8 @@ ChatController::Handoff ChatController::buildHandoff() const {
     return Handoff();
   }
   const QJsonObject made = chatRequest({{QStringLiteral("op"), QStringLiteral("history_handoff")},
-                                        {QStringLiteral("content"), QString::fromUtf8(content)}});
+                                        {QStringLiteral("content"), QString::fromUtf8(content)},
+                                        {QStringLiteral("restored"), restored}});
   Handoff handoff;
   handoff.text = made.value(QStringLiteral("text")).toString();
   handoff.partial = !handoff.text.isEmpty() && made.value(QStringLiteral("omitted")).toInt() > 0;
@@ -951,6 +1041,7 @@ void ChatController::documentChanged(const QString& documentId, const QString& p
   m_agent->shutdown();
   m_marker.clear();
   m_model.clear();
+  resetEffortState();
   setActivity(Activity::Idle);
   // The file as it is now identifies the design for its history: one moved
   // or copied outside MitCad finds it (mitcad#3206).
@@ -964,8 +1055,208 @@ void ChatController::documentChanged(const QString& documentId, const QString& p
   if (!found.isEmpty()) {
     notice(found, NoticeLevel::Information, false);
   }
+  // A conversation saved in the design's file (mitcad#3289): restored or
+  // offered; nothing is sent.
+  const QString saved = offerSavedConversation();
+  if (!saved.isEmpty()) {
+    notice(saved, NoticeLevel::Information, false);
+  }
   emit conversationReset();
   emit setupChanged();
+}
+
+QString ChatController::offerSavedConversation() {
+  m_saved = QJsonObject();
+  if (m_path.isEmpty() || !ChatSettings::load().history) {
+    return QString();
+  }
+  QFile file(m_path);
+  if (!file.open(QIODevice::ReadOnly)) {
+    return QString();
+  }
+  // Most designs have none: read in pieces, their text goes no further.
+  const QByteArray key("\"conversation\"");
+  bool named = false;
+  QByteArray carried;
+  while (!named && !file.atEnd()) {
+    const QByteArray piece = carried + file.read(qint64(1) << 20);
+    if (piece.size() <= carried.size()) {
+      break;
+    }
+    named = piece.contains(key);
+    carried = piece.right(key.size() - 1);
+  }
+  if (!named || !file.seek(0)) {
+    return QString();
+  }
+  const QByteArray text = file.readAll();
+  file.close();
+  const QJsonObject snapshot =
+      chatRequest({{QStringLiteral("op"), QStringLiteral("design_conversation")},
+                   {QStringLiteral("content"), QString::fromUtf8(text)}})
+          .value(QStringLiteral("conversation"))
+          .toObject();
+  if (snapshot.isEmpty()) {
+    return QString();
+  }
+  const QJsonObject state =
+      chatRequest({{QStringLiteral("op"), QStringLiteral("history_snapshot_state")},
+                   {QStringLiteral("content"),
+                    QString::fromUtf8(m_store.read(m_path, std::numeric_limits<qint64>::max()))},
+                   {QStringLiteral("snapshot"), snapshot}});
+  const QString how = state.value(QStringLiteral("state")).toString();
+  qInfo().noquote() << QStringLiteral("Chat: the design holds a saved conversation of %1 message(s): %2")
+                           .arg(state.value(QStringLiteral("count")).toInt())
+                           .arg(how);
+  if (how == QStringLiteral("none")) {
+    if (!appendRestored(snapshot)) {
+      return tr("This design holds a saved conversation, but it could not be restored: MitCad's chat folder "
+                "could not be written.");
+    }
+    return QString(); // the restored notice says so
+  }
+  if (how == QStringLiteral("differs")) {
+    m_saved = snapshot;
+    return tr("This design holds a conversation saved with it that differs from the one kept on this computer. "
+              "Nothing was changed. To see it and restore it, choose Restore Saved Conversation… in the … menu.");
+  }
+  if (how == QStringLiteral("invalid")) {
+    qWarning().noquote() << QStringLiteral("Chat: the saved conversation is not read: %1")
+                                .arg(state.value(QStringLiteral("error")).toString());
+    return tr("This design holds a saved conversation that this MitCad cannot read, so it was not restored.");
+  }
+  return QString();
+}
+
+bool ChatController::appendRestored(const QJsonObject& snapshot) {
+  const QJsonObject made = chatRequest(
+      {{QStringLiteral("op"), QStringLiteral("history_restore")},
+       {QStringLiteral("snapshot"), snapshot},
+       {QStringLiteral("notice"),
+        QJsonObject{{QStringLiteral("time"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)},
+                    {QStringLiteral("text"),
+                     tr("This conversation was saved with the design and is restored here. Nothing was sent. "
+                        "Your next message starts a new session of %1, which gets this conversation as context.")
+                         .arg(choiceName(m_agent))}}}});
+  if (made.contains(QStringLiteral("error"))) {
+    qWarning().noquote() << QStringLiteral("Chat: the saved conversation was not restored: %1")
+                                .arg(made.value(QStringLiteral("error")).toString());
+    return false;
+  }
+  if (!m_store.append(m_path, made.value(QStringLiteral("content")).toString().toUtf8())) {
+    qWarning().noquote() << QStringLiteral("Chat: the restored conversation could not be written to %1")
+                                .arg(QDir::toNativeSeparators(m_store.directory()));
+    return false;
+  }
+  qInfo().noquote() << QStringLiteral("Chat: a saved conversation of %1 entries restored, nothing sent")
+                           .arg(made.value(QStringLiteral("entries")).toInt());
+  m_indexedPath.clear();
+  m_indexedDigest.clear();
+  noteIdentity();
+  loadHistory();
+  return true;
+}
+
+bool ChatController::canSaveToModel() const {
+  if (m_path.isEmpty() || !ChatSettings::load().history || m_activity != Activity::Idle || m_checkingAccount ||
+      !m_host.saveConversation) {
+    return false;
+  }
+  return std::any_of(m_entries.cbegin(), m_entries.cend(), [](const QJsonObject& entry) {
+    const QString role = entry.value(QStringLiteral("role")).toString();
+    return role == QStringLiteral("user") || role == QStringLiteral("assistant");
+  });
+}
+
+bool ChatController::saveToModel(QString* where, QString* error) {
+  if (!canSaveToModel()) {
+    *error = tr("The conversation cannot be saved now: the design needs to be saved, the chat history on, the agent "
+                "idle, and the conversation needs a message.");
+    return false;
+  }
+  // Every stored entry, not only the newest ones the panel shows.
+  const QJsonObject snapshot =
+      chatRequest({{QStringLiteral("op"), QStringLiteral("history_snapshot")},
+                   {QStringLiteral("content"),
+                    QString::fromUtf8(m_store.read(m_path, std::numeric_limits<qint64>::max()))},
+                   {QStringLiteral("saved"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}});
+  if (snapshot.contains(QStringLiteral("error"))) {
+    qWarning().noquote() << QStringLiteral("Chat: no snapshot: %1").arg(snapshot.value(QStringLiteral("error")).toString());
+    *error = tr("The conversation could not be saved: %1").arg(modelMessage(snapshot.value(QStringLiteral("error")).toString()));
+    return false;
+  }
+  const int entries = int(snapshot.value(QStringLiteral("entries")).toArray().size());
+  QString written;
+  QString failure;
+  if (!m_host.saveConversation(snapshot, &written, &failure)) {
+    qInfo().noquote() << QStringLiteral("Chat: the conversation was not saved in the design%1")
+                             .arg(failure.isEmpty() ? QStringLiteral(" (canceled)") : QStringLiteral(": ") + failure);
+    *error = failure;
+    return false;
+  }
+  *where = written;
+  qInfo().noquote() << QStringLiteral("Chat: the conversation (%1 entries) saved in %2")
+                           .arg(entries)
+                           .arg(QDir::toNativeSeparators(written));
+  const bool own = QFileInfo(written).absoluteFilePath() == QFileInfo(m_path).absoluteFilePath();
+  notice(own ? tr("The conversation was saved in the design file. Anyone who has the file can read it.")
+             : tr("The conversation was saved in a copy of the design outside the project, %1. Anyone who has that "
+                  "file can read it.")
+                   .arg(QDir::toNativeSeparators(written)),
+         NoticeLevel::Information, false);
+  return true;
+}
+
+ChatController::SavedConversation ChatController::savedConversation() const {
+  SavedConversation saved;
+  if (m_saved.isEmpty()) {
+    return saved;
+  }
+  saved.saved = m_saved.value(QStringLiteral("saved")).toString();
+  const QJsonObject made = chatRequest({{QStringLiteral("op"), QStringLiteral("history_restore")},
+                                        {QStringLiteral("snapshot"), m_saved},
+                                        {QStringLiteral("notice"), QJsonObject()}});
+  const QJsonObject preview = chatRequest({{QStringLiteral("op"), QStringLiteral("history_preview")},
+                                           {QStringLiteral("content"), made.value(QStringLiteral("content"))}});
+  saved.first = preview.value(QStringLiteral("first")).toString();
+  saved.last = preview.value(QStringLiteral("last")).toString();
+  saved.count = preview.value(QStringLiteral("count")).toInt();
+  for (const QJsonValue& message : preview.value(QStringLiteral("messages")).toArray()) {
+    saved.messages.append(message.toObject());
+  }
+  return saved;
+}
+
+bool ChatController::restoreSavedConversation() {
+  if (m_saved.isEmpty() || !canAttach()) {
+    return false;
+  }
+  // The design's own conversation is set aside, never overwritten: Attach
+  // Conversation… lists it.
+  if (m_store.hasHistory(m_path)) {
+    const QString aside = m_store.detach(m_path);
+    if (aside.isEmpty()) {
+      qWarning().noquote() << QStringLiteral("Chat: the design's own history could not be set aside; nothing restored");
+      return false;
+    }
+    qInfo().noquote() << QStringLiteral("Chat: the design's own history set aside as a detached one");
+  }
+  const QJsonObject snapshot = m_saved;
+  m_saved = QJsonObject();
+  m_queue.clear();
+  m_cards.clear();
+  m_turn = Turn();
+  m_agent->shutdown();
+  m_marker.clear();
+  m_model.clear();
+  setActivity(Activity::Idle);
+  const bool restored = appendRestored(snapshot);
+  if (!restored) {
+    loadHistory();
+  }
+  emit conversationReset();
+  emit setupChanged();
+  return restored;
 }
 
 QString ChatController::findHistory() {
@@ -1120,6 +1411,7 @@ bool ChatController::attachConversation(const QString& key) {
   m_agent->shutdown();
   m_marker.clear();
   m_model.clear();
+  resetEffortState();
   setActivity(Activity::Idle);
   m_indexedPath.clear();
   m_indexedDigest.clear();
@@ -1143,6 +1435,7 @@ void ChatController::startOver(bool mark) {
   setActivity(Activity::Idle);
   m_session = newSession();
   m_resumable = false;
+  resetEffortState();
   m_sessions = QJsonObject();
   m_entries.clear();
   m_toolsFrom = 0;
@@ -1194,15 +1487,17 @@ bool ChatController::ready() const {
          m_agent->readiness() == ChatAgent::Readiness::Ready;
 }
 
-void ChatController::send(const QString& text, bool attachSelection, bool attachView, bool attachComments,
-                          const QString& context, const QList<QByteArray>& pictures) {
+bool ChatController::send(const QString& text, bool attachSelection, bool attachView, bool attachComments,
+                          const QString& context, const QList<ChatAgent::Picture>& pictures, QString* refused) {
   if (!accountError().isEmpty() || m_checkingAccount) {
-    return;
+    return false;
   }
   const QString shown = text.trimmed();
   if (shown.isEmpty()) {
-    return;
+    return false;
   }
+  // A new message in place of the refused one (mitcad#3311): no more offer.
+  m_effortRefused.clear();
   ChatAgent::Message message;
   message.text = shown;
   // The caller's own context first (Suggest with AI's form and task); the
@@ -1246,19 +1541,54 @@ void ChatController::send(const QString& text, bool attachSelection, bool attach
       qInfo().noquote() << QStringLiteral("Chat: the design's length unit %1 told").arg(m_host.lengthUnit());
     }
   }
+  bool withView = false;
   if (attachView) {
     const QByteArray picture = m_host.viewPicture();
     if (!picture.isEmpty()) {
-      message.pictures.append(ChatAgent::Picture{QStringLiteral("image/png"), picture});
+      message.pictures.append(ChatAgent::Picture{QStringLiteral("image/png"), picture, QString()});
       attached << QStringLiteral("view");
+      withView = true;
     }
   }
-  // The caller's own pictures (Refine with AI's screenshot, mitcad#2626).
-  for (const QByteArray& picture : pictures) {
-    if (!picture.isEmpty()) {
-      message.pictures.append(ChatAgent::Picture{QStringLiteral("image/png"), picture});
-      attached << QStringLiteral("picture");
+  // The caller's own pictures (Refine with AI's screenshot, mitcad#2626)
+  // and the ones the user attached in the panel (mitcad#3312), in order.
+  QStringList named;
+  for (const ChatAgent::Picture& picture : pictures) {
+    if (!picture.base64.isEmpty()) {
+      message.pictures.append(picture);
+      if (picture.name.isEmpty()) {
+        attached << QStringLiteral("picture");
+      } else {
+        named << QStringLiteral("%1 %2").arg(named.size() + 1).arg(picture.name);
+      }
     }
+  }
+  if (!named.isEmpty()) {
+    attached << QStringLiteral("%1 attached pictures").arg(named.size());
+  }
+  // The limits, and each picture's real media type (mitcad#3312): a JPEG
+  // goes as image/jpeg.
+  if (!message.pictures.isEmpty()) {
+    const QString problem = checkPictures(&message.pictures, withView);
+    if (!problem.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Chat: message not sent: %1").arg(problem);
+      if (refused != nullptr) {
+        *refused = problem;
+      } else {
+        notice(tr("The message was not sent: %1").arg(problem), NoticeLevel::Error);
+      }
+      return false;
+    }
+  }
+  // The attached pictures by number, so that "image 2" means the same to
+  // the agent as to the user (mitcad#3312).
+  if (!named.isEmpty()) {
+    const QString listed =
+        QStringLiteral("Pictures the user attached to this message, numbered as the user sees them and given in this "
+                       "order after the message%1: %2.")
+            .arg(withView ? QStringLiteral(" and after the picture of the 3D view") : QString(),
+                 named.join(QStringLiteral(", ")));
+    message.context = message.context.isEmpty() ? listed : message.context + QStringLiteral("\n\n") + listed;
   }
   qInfo().noquote() << QStringLiteral("Chat: message written (%1 characters%2)")
                            .arg(shown.size())
@@ -1267,9 +1597,75 @@ void ChatController::send(const QString& text, bool attachSelection, bool attach
     m_queue.append(std::make_pair(message, shown));
     qInfo().noquote() << QStringLiteral("Chat: message queued (%1 waiting)").arg(m_queue.size());
     emit setupChanged();
-    return;
+    return true;
   }
   dispatch(message, shown);
+  return true;
+}
+
+QJsonObject ChatController::pictureLimits() {
+  static const QJsonObject limits = chatRequest({{QStringLiteral("op"), QStringLiteral("pictures_check")}})
+                                        .value(QStringLiteral("limits"))
+                                        .toObject();
+  return limits;
+}
+
+QString ChatController::checkPictures(QList<ChatAgent::Picture>* pictures, bool withView, QJsonArray* read) {
+  QJsonArray images;
+  for (const ChatAgent::Picture& picture : std::as_const(*pictures)) {
+    images.append(QJsonObject{{QStringLiteral("data"), QString::fromLatin1(picture.base64)}});
+  }
+  const QJsonObject answer =
+      chatRequest({{QStringLiteral("op"), QStringLiteral("pictures_check")}, {QStringLiteral("images"), images}});
+  if (!answer.value(QStringLiteral("ok")).toBool()) {
+    return pictureProblem(answer, withView);
+  }
+  const QJsonArray found = answer.value(QStringLiteral("pictures")).toArray();
+  for (qsizetype index = 0; index < pictures->size() && index < found.size(); ++index) {
+    (*pictures)[index].mediaType = found[index].toObject().value(QStringLiteral("media_type")).toString();
+  }
+  if (read != nullptr) {
+    *read = found;
+  }
+  return QString();
+}
+
+QString ChatController::pictureProblem(const QJsonObject& answer, bool withView) {
+  const QString problem = answer.value(QStringLiteral("problem")).toString();
+  const QLocale locale;
+  const auto megabytes = [&locale](const QJsonValue& bytes) {
+    return locale.toString(bytes.toDouble() / double(1 << 20), 'f', 1);
+  };
+  const auto wholeMegabytes = [&locale](const QJsonValue& bytes) {
+    return locale.toString(qint64(bytes.toDouble()) >> 20);
+  };
+  const QJsonValue limit = answer.value(QStringLiteral("limit"));
+  if (problem == QStringLiteral("too_large")) {
+    return tr("The picture is %1 MB; a picture may be at most %2 MB.")
+        .arg(megabytes(answer.value(QStringLiteral("bytes"))), wholeMegabytes(limit));
+  }
+  if (problem == QStringLiteral("too_wide")) {
+    return tr("The picture is %1 × %2 pixels; a picture may be at most %3 pixels wide and high.")
+        .arg(answer.value(QStringLiteral("width")).toInt())
+        .arg(answer.value(QStringLiteral("height")).toInt())
+        .arg(limit.toInt());
+  }
+  if (problem == QStringLiteral("too_many")) {
+    return withView ? tr("A message may carry at most %n picture(s), the picture of the view included.", nullptr,
+                         limit.toInt())
+                    : tr("A message may carry at most %n picture(s).", nullptr, limit.toInt());
+  }
+  if (problem == QStringLiteral("total_too_large")) {
+    return withView ? tr("The pictures of a message may be at most %1 MB together, the picture of the view "
+                         "included; these are %2 MB.")
+                          .arg(wholeMegabytes(limit), megabytes(answer.value(QStringLiteral("bytes"))))
+                    : tr("The pictures of a message may be at most %1 MB together; these are %2 MB.")
+                          .arg(wholeMegabytes(limit), megabytes(answer.value(QStringLiteral("bytes"))));
+  }
+  if (problem == QStringLiteral("not_picture")) {
+    return tr("Only PNG and JPEG pictures can be attached.");
+  }
+  return tr("The picture cannot be read: it is not a complete PNG or JPEG image.");
 }
 
 bool ChatController::startAgent(QString* error) {
@@ -1299,7 +1695,8 @@ bool ChatController::startAgent(QString* error) {
   // Made before the waiting message is kept in the history, so that the
   // message goes to a replacement session once, after it (mitcad#2927).
   m_handoff = m_resumable ? buildHandoff() : Handoff();
-  const ChatAgent::Start start{m_session, m_resumable, bridge, instance, m_marker, chosenModel(), m_handoff.text};
+  const ChatAgent::Start start{m_session, m_resumable, bridge, instance, m_marker, chosenModel(), m_handoff.text,
+                               chosenEffort()};
   if (!m_agent->start(start, error)) {
     m_marker.clear();
     m_handoff = Handoff();
@@ -1309,18 +1706,43 @@ bool ChatController::startAgent(QString* error) {
   m_sawInit = false;
   m_toolsFrom = int(m_entries.size());
   m_model.clear();
+  m_reportedEffort.clear();
+  m_startEffort = start.effort;
+  if (!start.effort.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Chat: %1 started with the effort %2").arg(m_agent->name(), start.effort);
+  }
   setActivity(Activity::Starting);
   return true;
 }
 
-void ChatController::dispatch(const ChatAgent::Message& message, const QString& shown, bool retry) {
+void ChatController::dispatch(const ChatAgent::Message& given, const QString& shown, bool retry) {
   QString error;
+  // The effort level chosen now (mitcad#3311): an agent that takes it at
+  // its start begins again with it when it runs with another one; the
+  // others get it with the message.
+  if (m_agent->effortAtStart() && m_agent->running() && m_startEffort != chosenEffort()) {
+    m_agent->shutdown();
+    m_marker.clear();
+  }
+  ChatAgent::Message message = given;
+  message.effort = m_agent->effortAtStart() ? QString() : chosenEffort();
+  message.restoreEffort = !m_agent->effortAtStart() && message.effort.isEmpty() && m_effortOverride;
   if (!m_agent->running() && !startAgent(&error)) {
     notice(tr("The message was not sent: %1").arg(error), NoticeLevel::Error);
     setActivity(Activity::Idle);
+    returnDraft(message, shown);
     return;
   }
-  m_inFlight = {message, shown};
+  // A conversation restored from the design file (mitcad#3289): the new
+  // session gets it with this message, made before the message is kept,
+  // so that the message is not in it.
+  ChatAgent::Message sent = message;
+  bool restoredGiven = false;
+  if (!retry && m_restoredPending && !m_resumable && sent.handoff.isEmpty()) {
+    sent.handoff = buildHandoff(true).text;
+    restoredGiven = !sent.handoff.isEmpty();
+  }
+  m_inFlight = {sent, shown};
   const QJsonObject state = m_host.documentState();
   m_turn = Turn();
   m_turn.active = true;
@@ -1328,22 +1750,57 @@ void ChatController::dispatch(const ChatAgent::Message& message, const QString& 
   m_turn.startDepth = state.isEmpty() ? -1 : state.value(QStringLiteral("undo_depth")).toInt();
   m_turn.lastState = state;
   m_turn.startSketch = state.value(QStringLiteral("sketch")).toBool();
-  if (!m_agent->send(message, &error)) {
+  if (!m_agent->send(sent, &error)) {
     m_turn.active = false;
     notice(tr("The message was not sent: %1").arg(error), NoticeLevel::Error);
+    returnDraft(message, shown);
     return;
+  }
+  if (restoredGiven) {
+    // Kept with the new session: the conversation is that session's now.
+    m_restoredPending = false;
+    qInfo().noquote() << QStringLiteral("Chat: the restored conversation went to %1's new session with the message")
+                             .arg(m_agent->name());
+    notice(tr("The restored conversation went to %1 with this message, as the context of its new session.")
+               .arg(choiceName(m_agent)));
+  }
+  if (!message.effort.isEmpty()) {
+    m_effortOverride = true;
+  } else if (message.restoreEffort) {
+    m_effortOverride = false;
   }
   ++m_messages;
   if (!retry) {
     closeAnswer();
-    addEntry({{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("text"), shown}});
-    record({{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("text"), shown}});
+    QJsonObject entry{{QStringLiteral("role"), QStringLiteral("user")}, {QStringLiteral("text"), shown}};
+    // How many pictures went with it (mitcad#3312): the history keeps the
+    // count, not the pictures.
+    if (!message.pictures.isEmpty()) {
+      entry.insert(QStringLiteral("pictures"), int(message.pictures.size()));
+    }
+    addEntry(entry);
+    record(entry);
   }
   qInfo().noquote() << QStringLiteral("Chat: message %1 sent (undo depth %2)").arg(m_messages).arg(m_turn.startDepth);
   if (m_activity != Activity::Starting) {
     setActivity(Activity::Working);
   }
   emit setupChanged();
+}
+
+void ChatController::returnDraft(const ChatAgent::Message& message, const QString& shown) {
+  QList<ChatAgent::Picture> attached;
+  for (const ChatAgent::Picture& picture : message.pictures) {
+    if (!picture.name.isEmpty()) {
+      attached.append(picture);
+    }
+  }
+  if (attached.isEmpty()) {
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Chat: the refused message and its %1 attached pictures returned to the panel")
+                           .arg(attached.size());
+  emit draftReturned(shown, attached);
 }
 
 void ChatController::closeAnswer() {
@@ -1378,6 +1835,11 @@ void ChatController::onEvent(const QJsonObject& event) {
     m_sawInit = true;
     m_resumable = true;
     m_model = event.value(QStringLiteral("model")).toString();
+    // Only a level the agent reports (mitcad#3311).
+    m_reportedEffort = event.value(QStringLiteral("effort")).toString();
+    if (!m_reportedEffort.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Chat: %1 reports the effort %2").arg(m_agent->name(), m_reportedEffort);
+    }
     const QString bridge = event.value(QStringLiteral("bridge")).toString();
     const QString session = event.value(QStringLiteral("session")).toString();
     qInfo().noquote() << QStringLiteral("Chat: %1 started its session %2, model %3, MitCad's tools %4")
@@ -1454,16 +1916,36 @@ void ChatController::onEvent(const QJsonObject& event) {
     const bool stopped = m_activity == Activity::Stopping;
     const QString subtype = event.value(QStringLiteral("subtype")).toString();
     qInfo().noquote() << QStringLiteral("Chat: turn ended (%1)").arg(subtype);
+    const bool failed = event.value(QStringLiteral("error")).toBool() && !event.value(QStringLiteral("account_error")).toBool();
+    const QString text = event.value(QStringLiteral("text")).toString();
+    // A refused effort level (mitcad#3311): the stream says so (Codex, a
+    // custom command), or Claude Code's error is about its --effort. The
+    // waiting messages wait for Continue at Default.
+    bool refused = false;
+    if (!stopped && failed) {
+      if (event.value(QStringLiteral("effort_refused")).toBool()) {
+        refused = effortRefusal(m_inFlight.first.effort, text);
+      } else if (m_agent->effortAtStart() && !m_startEffort.isEmpty() && aboutEffort(text)) {
+        refused = effortRefusal(m_startEffort, text);
+      }
+    }
     if (stopped) {
       notice(tr("Stopped."));
-    } else if (event.value(QStringLiteral("error")).toBool() && !event.value(QStringLiteral("account_error")).toBool()) {
-      const QString text = event.value(QStringLiteral("text")).toString();
+    } else if (failed && !refused) {
       notice(text.isEmpty() ? tr("%1 ended the message with an error (%2).").arg(m_agent->name(), subtype) : text,
              NoticeLevel::Error);
     }
-    endTurn(true);
+    // Refused before any answer (an API agent's service, mitcad#3312): the
+    // message with its attached pictures goes back to the message field. A
+    // refused effort level keeps it for Continue at Default instead.
+    const bool unsent = !stopped && !refused && event.value(QStringLiteral("error")).toBool() &&
+                        event.value(QStringLiteral("unsent")).toBool();
+    endTurn(!refused);
     setActivity(Activity::Idle);
-    if (!m_queue.isEmpty()) {
+    if (unsent) {
+      returnDraft(m_inFlight.first, m_inFlight.second);
+    }
+    if (!m_queue.isEmpty() && !refused) {
       const auto next = m_queue.takeFirst();
       dispatch(next.first, next.second);
     }
@@ -1478,10 +1960,26 @@ void ChatController::onEvent(const QJsonObject& event) {
                  .arg(m_agent->name(), why.isEmpty() ? tr("the bridge is %1").arg(bridge) : why),
              NoticeLevel::Error);
     }
+  } else if (kind == QStringLiteral("efforts")) {
+    // A custom command's levels (kept by its agent) and the one it reports
+    // now (mitcad#3311).
+    const QString current = event.value(QStringLiteral("current")).toString();
+    if (current != m_reportedEffort) {
+      m_reportedEffort = current;
+      qInfo().noquote() << QStringLiteral("Chat: %1 reports the effort %2")
+                               .arg(m_agent->name(), current.isEmpty() ? QStringLiteral("none") : current);
+    }
+    emit setupChanged();
   } else if (kind == QStringLiteral("status")) {
     qInfo().noquote() << QStringLiteral("Chat: %1 says %2 %3")
                              .arg(m_agent->name(), event.value(QStringLiteral("subtype")).toString(),
                                   event.value(QStringLiteral("text")).toString());
+    // A custom command that takes no pictures got the message without them
+    // (mitcad#3312): said, not left out silently (the panel warns before
+    // attached pictures go once the command said so).
+    if (event.value(QStringLiteral("subtype")).toString() == QStringLiteral("pictures_left_out")) {
+      notice(tr("%1 takes no pictures: the message went without them.").arg(m_agent->name()), NoticeLevel::Warning);
+    }
   } else if (kind == QStringLiteral("output")) {
     qDebug().noquote() << QStringLiteral("Chat: %1 wrote: %2").arg(m_agent->name(), event.value(QStringLiteral("text")).toString());
   }
@@ -1505,6 +2003,19 @@ void ChatController::onExited(int code, const QString& errors, bool stopped) {
     }
   }
   m_cards.clear();
+  if (m_turn.active && !stopped && !m_sawInit && account.isEmpty() && m_agent->effortAtStart() &&
+      !m_startEffort.isEmpty() && aboutEffort(errors)) {
+    // Claude Code refused its --effort before it started (mitcad#3311): not
+    // a lost session. The conversation and the message are kept for
+    // Continue at Default, and so are the waiting messages.
+    closeAnswer();
+    m_resuming = false;
+    effortRefusal(m_startEffort, errors);
+    endTurn(false);
+    setActivity(Activity::Idle);
+    emit setupChanged();
+    return;
+  }
   if (m_turn.active) {
     closeAnswer();
     if (m_resuming && !m_sawInit && !stopped) {

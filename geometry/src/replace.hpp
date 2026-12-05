@@ -140,6 +140,32 @@ ShapePtr feature_joined(const Shape& body, const FeatureRegion& region, const Sh
                         const ShapePtr& removed, const std::vector<int>& faces, int first_face,
                         const std::string& feature);
 
+// Faces moved rigidly (`motion`) or offset along their normals (`offset`,
+// out of the material; without a motion) where the faces around cannot
+// follow them along their surfaces with the body's topology kept
+// (mitcad#3469): a hole's wall and its chamfer moved away from a flat
+// that cut into the hole, which leaves the wall a whole round and the flat
+// a small face below it; a chamfer offset past the wall it meets, which
+// takes the chamfer away and fills it. The faces and the faces around them
+// (each continued along its surface) enclose regions of the body (a boss)
+// or of its hollows (a hole, a pocket): those closed by them alone, with a
+// moved face among their sides. Each such region is described by the side
+// of each of these surfaces it lies on; at the faces' new place, the region
+// on the same sides of the moved surfaces and of the surfaces around is the
+// region's new place. The old regions are taken out (a hollow filled, a
+// boss removed) and the new ones put in. The moved faces and the faces
+// around keep their names (a moved face may vanish: the chamfer offset
+// away); a face of no face's surface is "<feature>:step(<face>)" after the
+// first moved face. Throws a reason in words where the faces enclose no
+// such region, the result would split the body or leave none, or is not a
+// valid solid.
+struct FaceMotion {
+  std::optional<gp_Trsf> motion;
+  double offset = 0.0;
+};
+ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, const FaceMotion& how,
+                             const std::string& feature);
+
 // The result of `a`, or where `a` fails, of `b`: the faces' own rebuild and
 // move_planar_faces, in the order that suits the motion. Where both fail,
 // the failure of `a` (reported 0) or of `b` (1) is thrown. A cancel request

@@ -233,4 +233,77 @@ UnitLengthField unitLengthField(double minimumMillimetres, double maximumMillime
   return field;
 }
 
+bool millimetreUnit(const QString& unit) { return lengthUnitSize(unit) == 1.0; }
+
+QString readoutLength(double millimetres, const QString& unit, const QString& millimetreText) {
+  return millimetreUnit(unit) ? millimetreText : lengthInUnit(millimetres, unit);
+}
+
+QString readoutArea(double squareMillimetres, const QString& unit, const QString& millimetreText) {
+  return millimetreUnit(unit) ? millimetreText : areaInUnit(squareMillimetres, unit);
+}
+
+QString readoutCoordinate(double millimetres, const QString& unit, const QString& millimetreText) {
+  return millimetreUnit(unit) ? millimetreText : coordinateInUnit(millimetres, unit);
+}
+
+double curvatureInUnit(double perMillimetre, int power, const QString& unit) {
+  return perMillimetre * std::pow(lengthUnitSize(unit), power);
+}
+
+QString fractionalLengthText(double millimetres, LengthDisplay display) {
+  // Counted in 64ths of an inch, exactly up to 2^53.
+  constexpr double kLargest = 9.0e15;
+  const double steps = std::round(std::abs(millimetres) / 25.4 * kInchFractions);
+  if (display == LengthDisplay::Decimal || !std::isfinite(steps) || steps > kLargest) {
+    return QString();
+  }
+  long long count = static_cast<long long>(steps);
+  const bool negative = millimetres < 0.0 && count > 0;
+  long long feet = 0;
+  if (display == LengthDisplay::FeetInches) {
+    constexpr long long kFoot = 12LL * kInchFractions;
+    feet = count / kFoot;
+    count %= kFoot;
+  }
+  const long long whole = count / kInchFractions;
+  long long numerator = count % kInchFractions;
+  long long denominator = kInchFractions;
+  while (numerator > 0 && numerator % 2 == 0) {
+    numerator /= 2;
+    denominator /= 2;
+  }
+  QString inches;
+  if (numerator == 0) {
+    inches = QString::number(whole);
+  } else if (whole == 0) {
+    inches = QStringLiteral("%1/%2").arg(numerator).arg(denominator);
+  } else {
+    inches = QStringLiteral("%1 %2/%3").arg(whole).arg(numerator).arg(denominator);
+  }
+  inches += QLatin1Char('"');
+  const QString text = feet > 0 ? QStringLiteral("%1' %2").arg(feet).arg(inches) : inches;
+  if (negative) {
+    return QStringLiteral("-%1").arg(text);
+  }
+  return text;
+}
+
+QString lengthInUnit(double millimetres, const LengthFormat& format) {
+  const QString fractional = fractionalLengthText(millimetres, format.display);
+  return fractional.isEmpty() ? lengthInUnit(millimetres, format.unit) : fractional;
+}
+
+QString areaInUnit(double squareMillimetres, const LengthFormat& format) {
+  return areaInUnit(squareMillimetres, format.unit);
+}
+
+QString volumeInUnit(double cubicMillimetres, const LengthFormat& format) {
+  return volumeInUnit(cubicMillimetres, format.unit);
+}
+
+QString coordinateInUnit(double millimetres, const LengthFormat& format) {
+  return coordinateInUnit(millimetres, format.unit);
+}
+
 } // namespace mitcad

@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: MIT
+# Constraint's Center between two faces on each side, held parallel
+# (mitcad#3495, app/COMMANDS.md "Center between two faces, held parallel"),
+# on constraint-width.json (Base:1 grounded with a 40 x 20 x 10 box F1.b0
+# at the origin; Block:1 with a 10 x 10 x 10 box F2.b0 placed at
+# (60, 40, 30)), without midplanes:
+#   1. Type Center, Geometry 1 Block's -y side, Geometry 2 Base's -y side
+#      (the front view).
+#   2. Second Face Base's +y side (the back view): Block's -y side on the
+#      plane midway, Block at y 10.
+#   3. Second Moving Face Block's +y side: Block's middle on that plane,
+#      Block at y 5; only y moved.
+#   4. Parallel on; OK adds Constraint1 with a2 and parallel.
+#   5. Edited from the timeline it opens in the Constraint panel (not
+#      refused), Parallel checked; Parallel off and OK: the width stays, the
+#      design without parallel.
+#   6. Undo takes the edit and the constraint back.
+# Run by tools/ui-constraint-width-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+expect-shown-body F2.b0 O2 1000 60 40 30 70 50 40
+capture-undo-depth start
+
+# 1. Center: Block's -y side and Base's -y side.
+mark
+command assemble.constraint_one
+expect-log '^Command Constraint started'
+wait-log '^Pick places:' 20
+command view.front
+wait-idle
+command view.fit
+wait-idle
+qt-choice input_type 'Center'
+wait-log '^Constraint: Type = Center'
+click-pick 'face F2[.]b0/F2:side0'
+wait-log '^Constraint Geometry 1: 1 face'
+wait-idle
+click-pick 'face F1[.]b0/F1:side0'
+wait-log '^Constraint Geometry 2: 1 face'
+wait-log '^Preview Constraint: ok' 30
+wait-idle
+
+# 2. Second Face: Base's +y side.
+mark
+command view.back
+wait-idle
+command view.fit
+wait-idle
+click-logged '^Panel Constraint input b2 at '
+wait-idle
+click-pick 'face F1[.]b0/F1:side2'
+wait-log '^Constraint Second Face: 1 face'
+wait-log '^Preview Constraint: ok' 30
+wait-idle
+expect-shown-body F2.b0 O2 1000 60 10 30 70 20 40
+
+# 3. Second Moving Face: Block's +y side; Block's middle centered. The
+#    view is fitted again first: the preview has moved Block from beside
+#    Base (where Geometry 2 alone put it) out of the view fitted then.
+command view.fit
+wait-idle
+mark
+click-logged '^Panel Constraint input a2 at '
+wait-log '^Pick face F2[.]b0/F2:side2 at ' 20
+wait-idle
+click-pick 'face F2[.]b0/F2:side2'
+wait-log '^Constraint Second Moving Face: 1 face'
+wait-log '^Preview Constraint: ok' 30
+wait-idle
+expect-shown-body F2.b0 O2 1000 60 5 30 70 15 40
+
+# 4. Parallel on, OK.
+mark
+click-logged '^Panel Constraint input parallel at '
+wait-log '^Constraint: Parallel = on'
+wait-log '^Preview Constraint: ok' 30
+wait-idle
+expect-shown-body F2.b0 O2 1000 60 5 30 70 15 40
+mark
+button '^OK$'
+wait-log '^Added constraint Constraint1: center placed, moved O2' 30
+wait-log '^Timeline Constraint1 at ' 30
+wait-idle
+expect-undo-depth ${start} 1
+expect-shown-body F2.b0 O2 1000 60 5 30 70 15 40
+expect-model-text '{"query": "feature", "uid": "F3"}' def.rows.0.type '^center$'
+expect-model-text '{"query": "feature", "uid": "F3"}' def.rows.0.a2.geometry.face '^F2:side2'
+expect-model-text '{"query": "feature", "uid": "F3"}' def.rows.0.b2.geometry.face '^F1:side2'
+expect-model-text '{"query": "feature", "uid": "F3"}' def.rows.0.parallel '^true$'
+
+# 5. Edited in the Constraint panel: Parallel off, the width kept.
+mark
+dblclick-logged '^Timeline Constraint1 at '
+wait-log '^Editing F3 with Constraint$' 30
+wait-log '^Preview Constraint: ok' 60
+wait-idle 30
+expect-no-log 'cannot hold'
+expect-choice-text type '^Center$'
+expect-widget-property input_parallel checked true
+mark
+click-logged '^Panel Constraint input parallel at '
+wait-log '^Constraint: Parallel = off'
+wait-log '^Preview Constraint: ok' 60
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Edited F3' 60
+wait-idle 30
+expect-undo-depth ${start} 2
+expect-shown-body F2.b0 O2 1000 60 5 30 70 15 40
+expect-model-text '{"query": "feature", "uid": "F3"}' def.rows.0.a2.geometry.face '^F2:side2'
+expect-model-text '{"query": "feature", "uid": "F3"}' def.rows.0.parallel '^null$'
+
+# 6. Undo: the edit, then the constraint.
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 1
+expect-model-text '{"query": "feature", "uid": "F3"}' def.rows.0.parallel '^true$'
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 0
+expect-shown-body F2.b0 O2 1000 60 40 30 70 50 40
+expect-never 'Recompute failed|TestDriver: FAIL'

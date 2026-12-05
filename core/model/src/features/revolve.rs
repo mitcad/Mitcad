@@ -112,6 +112,14 @@ pub struct RevolveDef<P = ParamId> {
     /// `curves` or `profile_face`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub profile_curves: Vec<ProfileCurves>,
+    /// The walls a Cut leaves in a folded sheet's material (mitcad#3377, as
+    /// an Extrude cut's, mitcad#3088, [`super::extrude::SheetWalls`]); only
+    /// with the operation `cut`. None (designs before it): square in the
+    /// bends the cut crosses (mitcad#1628), elsewhere the revolution's own
+    /// walls, the sheet meaning lost where they are not square to the
+    /// material.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet_walls: Option<super::extrude::SheetWalls>,
 }
 
 impl<P> RevolveDef<P> {
@@ -164,6 +172,7 @@ impl<P> RevolveDef<P> {
                 .map(|offset| offset.map_params(f))
                 .transpose()?,
             profile_curves: self.profile_curves.clone(),
+            sheet_walls: self.sheet_walls,
         })
     }
 
@@ -201,6 +210,10 @@ impl FeatureInfo for RevolveDef {
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
+        // Sheet Walls (mitcad#3377): a cut's choice, as an extrusion's.
+        if self.sheet_walls.is_some() && self.operation != Operation::Cut {
+            return Err("only a cut chooses the walls it leaves in sheet metal".to_owned());
+        }
         // Links only for the object's body (mitcad#762, as an extrusion's).
         let object_body = match &self.extent {
             RevolveExtent::ToObject { object } => object.body(),

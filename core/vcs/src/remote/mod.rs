@@ -1198,6 +1198,12 @@ impl ProjectRepo {
                 return Err(error);
             }
         }
+        // No version that holds a saved chat conversation leaves the
+        // project (mitcad#3289).
+        if let Err(error) = self.conversations_sent(&repo, head, hidden) {
+            self.record(Attempted::Push, Some(&error));
+            return Err(error);
+        }
         let refspec = format!("refs/heads/{branch}:refs/heads/{}", upstream.branch);
         let mut args = vec!["push", "--porcelain", "--progress", "--follow-tags"];
         if !upstream.configured {
@@ -1275,6 +1281,64 @@ impl ProjectRepo {
                 )
             })
             .collect())
+    }
+
+    /// Refuses to send the versions from `head` back to `hidden` (all, when
+    /// None) when a design file of one holds a chat conversation saved with
+    /// it (mitcad#3289): recording leaves it out, but a version recorded by
+    /// an earlier MitCad or by git itself may hold one, and versions are
+    /// never rewritten. The error `unsupported` says so in words; its
+    /// detail names the files and versions. Nothing is sent then.
+    fn conversations_sent(
+        &self,
+        repo: &gix::Repository,
+        head: ObjectId,
+        hidden: Option<ObjectId>,
+    ) -> Result<(), VcsError> {
+        use mitcad_model::file::conversation;
+        let walk = repo.rev_walk([head]).with_hidden(hidden);
+        let mut seen = HashSet::new();
+        let mut found = Vec::new();
+        for info in walk.all()? {
+            let info = info?;
+            let tree = repo.find_commit(info.id)?.tree_id()?.detach();
+            let parent = match info.parent_ids().next() {
+                Some(parent) => Some(repo.find_commit(parent)?.tree_id()?.detach()),
+                None => None,
+            };
+            for difference in self.differences(parent, Some(tree))? {
+                if difference.mode.is_some_and(|mode| mode.is_commit())
+                    || !crate::is_design_file(&difference.path)
+                {
+                    continue;
+                }
+                let Some(id) = difference.new.filter(|id| seen.insert(*id)) else {
+                    continue;
+                };
+                let data = repo.find_blob(id)?.take_data();
+                if conversation::has_conversation(&String::from_utf8_lossy(&data)) {
+                    found.push(format!(
+                        "{} in version {}",
+                        difference.path,
+                        info.id.to_hex_with_len(10)
+                    ));
+                }
+            }
+        }
+        if found.is_empty() {
+            return Ok(());
+        }
+        let mut error = RemoteError::new(
+            ErrorClass::Unsupported,
+            "Nothing was sent: a version to be sent holds a chat conversation that was saved in a \
+             design file, and versions are never changed afterwards to take it out. The project's \
+             files and versions stay as they are on this computer.",
+        );
+        error.detail = format!(
+            "Design files with a saved conversation: {}",
+            found.join(", ")
+        );
+        Err(VcsError::Remote(error))
     }
 
     /// `git gc --auto`: git packs loose objects and drops unreachable old

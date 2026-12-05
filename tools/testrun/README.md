@@ -802,15 +802,29 @@ switch, off by default:
   node is idle, the busy node with the fewest tests running takes nothing
   more until it is (one node held for each rerun that waits), so a rerun
   waits for one node only. A rerun that no node can take (larger than a
-  node) runs here, alone here.
+  node) runs here, alone here. A rerun after its node was lost is the
+  exception (mitcad#3517, `Movable::node_lost`): it still goes to an idle
+  node first, but when none takes it now it starts here, beside the other
+  tests. Waiting for an idle node only hung a check: the other checks'
+  entries in the queue kept every node busy (the node held for the rerun
+  is held only from its own client), and the run slept with its last test
+  waiting and nothing running.
 - **A node that stops answering.** When a test's ssh ends without a result
   line (no connection, the connection lost, the node could not start
   ctest), or the node's agent has not answered for 20 s, the node is left
   out for the rest of the run: its running tests are given up and run again
   as reruns, alone on an idle node (mitcad#2870; the note `ran again alone
-  on <node> after its node <host> was lost`), or here (`ran again here
-  ...`), and here after a second lost node; the node's attempt counts for
-  nothing. The run never fails because of a node.
+  on <node> after its node <host> was lost`), or here as soon as no idle
+  node takes them (`ran again here ...`, mitcad#3517), and here after a
+  second lost node; the node's attempt counts for
+  nothing. The run never fails because of a node. An ssh that ends with
+  exit 255 and says nothing was signalled on this machine (OpenSSH exits
+  so on SIGTERM; a node that cannot be reached always says why): while the
+  node's agent answers, the node stays in the run and the test runs again,
+  its attempt counting for nothing (`its ssh to <node> was cut ...`); the
+  same test cut a second time, or a node whose agent is silent too, is a
+  lost node as above (mitcad#3451: a stopped check's ssh's, ended before
+  the runner, left four sound nodes out).
 - **The report** names the nodes, each node's tests and any node left out
   during the run (`node-b: 41 tests started; left out at 12:30 (...), 2 of
   its tests ran again here`); its failures and longest tests name the node
@@ -916,8 +930,11 @@ against one without a cluster (`tests/runs/cluster_off.rs`), and runs with
 two fake nodes (`tests/runs/cluster_nodes.rs`: loopback addresses with fake
 agents on `MITCAD_CLUSTER_AGENT_PORT` and a fake `ssh` that runs the
 node's command here): the nodes first, everything here when the nodes'
-processors are full, the UI entries two on each node, and the old order
-by `MITCAD_CLUSTER_LOCAL_FIRST`.
+processors are full, the UI entries two on each node, the old order
+by `MITCAD_CLUSTER_LOCAL_FIRST`, and a node left out while it runs tests
+with the other node never idle (its processors full): the tests back from
+it run here and the run finishes (mitcad#3517; the run is killed and the
+test fails after 180 s instead of hanging).
 
 ## One queue for the cluster
 
@@ -1066,7 +1083,8 @@ entries and timing-sensitive tests apart, a UI rerun only here and a UI
 entry with a room on a node within it, a timing-sensitive entry on a calm
 node to itself, at most two nodes holding one, the UI entries beside each on its host, locks within a
 check but not between checks, a check's tests at once counting only its
-own, the older check's claim on memory) and by two runs
+own, the older check's claim on memory, a rerun back from a lost node
+starting here while the other checks keep the nodes busy) and by two runs
 of a build tree at once through a service of the test's own, with the UI
 entries' question and a run without an answer (`tests/runs/queue.rs`).
 

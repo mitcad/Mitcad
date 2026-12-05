@@ -61,6 +61,8 @@
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
+#include <OSD_Exception.hxx>
+#include <OSD_Signal.hxx>
 #include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <TopLoc_Location.hxx>
@@ -315,9 +317,15 @@ std::vector<int> fading_creases(const Shape& body, const std::set<int>& removed)
 // words: along the creases that fade out to a smooth join (their places
 // painted), or else at the step that failed. The kernel's own text stays in
 // the detail.
-std::string shell_refusal(const Shape& body, const std::set<int>& removed) {
-  const std::vector<int> creases = fading_creases(body, removed);
-  const std::string kernel = std::string("; ") + kOffsetRaised + " without a message, and the cavity could not be built";
+// A failure the kernel raised with a text of its own (`raised`, mitcad#2968:
+// "Courbes non jointives", "NCollection_DataMap::Find") is said at the step
+// that failed, that text in the detail: the creases are what the offset
+// without a message stops at (mitcad#2140), not what such a failure says.
+std::string shell_refusal(const Shape& body, const std::set<int>& removed, const std::string& raised = {}) {
+  const std::vector<int> creases = raised.empty() ? fading_creases(body, removed) : std::vector<int>();
+  const std::string kernel = std::string("; ") + kOffsetRaised +
+                             (raised.empty() ? " without a message" : " (" + raised + ")") +
+                             ", and the cavity could not be built";
   if (!creases.empty()) {
     std::vector<ErrorPlace> places;
     std::string names;
@@ -339,17 +347,49 @@ std::string shell_refusal(const Shape& body, const std::set<int>& removed) {
   return placed_error(said, said + kernel);
 }
 
-// Whether an error is the kernel's offset failure without a message.
+// What crash_as_failure says of a crash inside the kernel's offset. A shell
+// whose cavity cannot be built either says why in words instead
+// (shell_refusal); this stays in its detail.
+constexpr const char* kOffsetCrashed = "the geometry kernel's offset crashed";
+
+// Whether an error is the kernel's offset failure without a message (or a
+// crash inside it).
 bool said_nothing(const std::exception_ptr& failure) {
   try {
     std::rethrow_exception(failure);
   } catch (const Standard_Failure& error) {
     return std::string(error.what()) == kOffsetRaised;
   } catch (const std::exception& error) {
-    return std::string(error.what()) == kOffsetRaised;
+    return std::string(error.what()) == kOffsetRaised || std::string(error.what()) == kOffsetCrashed;
   } catch (...) {
   }
   return false;
+}
+
+// Runs the geometry kernel's offset of a shell (`offset`, giving the wall)
+// so that a crash inside it (a fault OCCT's handlers turn into an
+// exception: OSD_Signal, on Windows OSD_Exception) is its failure, as a
+// refusal is (kOffsetCrashed): the shell then tries the cavity
+// (or_by_cavity), which leaves the parts of the body thinner than twice the
+// wall solid where the offset's faces cross (mitcad#2968: the offset of a
+// twisted tower whose bore passes 0.007 mm from its sides crashed, and the
+// crash, caught only round the whole shell, ended it there). The crash's
+// own text goes to the shell's trace.
+template <class Offset>
+ShapePtr crash_as_failure(Offset&& offset) {
+  ShapePtr wall;
+  try {
+    OCC_CATCH_SIGNALS
+    auto work = [&] { wall = offset(); };
+    detail::recoverable(work);
+  } catch (const OSD_Signal& crash) {
+    detail::shell_trace(std::string(kOffsetCrashed) + ": " + crash.what());
+    throw std::runtime_error(kOffsetCrashed);
+  } catch (const OSD_Exception& crash) {
+    detail::shell_trace(std::string(kOffsetCrashed) + ": " + crash.what());
+    throw std::runtime_error(kOffsetCrashed);
+  }
+  return wall;
 }
 
 // One solid of an offset or thick solid result; throws if there is none.
@@ -1282,7 +1322,9 @@ std::set<int> as_set(const std::vector<int>& faces) { return {faces.begin(), fac
 // The shell `primary` builds, or where the geometry kernel fails on it, the
 // body less a cavity (shell_cavity.hpp, mitcad#1233): `fallback`, null
 // when that cannot be built either (then the kernel's failure stands, in
-// `refused`'s words where the kernel gave none, mitcad#2140).
+// `refused`'s words where the kernel gave none, mitcad#2140, or raised a
+// failure of its own whose text says nothing to a person, mitcad#2968:
+// `refused` is given that text, empty where there was none).
 template <class Primary, class Fallback, class Refused>
 ShapePtr or_by_cavity(Primary&& primary, Fallback&& fallback, Refused&& refused) {
   std::exception_ptr failure;
@@ -1300,11 +1342,38 @@ ShapePtr or_by_cavity(Primary&& primary, Fallback&& fallback, Refused&& refused)
                         error.what());
     failure = std::current_exception();
   }
-  ShapePtr result = fallback();
+  // The geometry kernel failing or crashing inside the cavity (an exception
+  // of its own, mitcad#2968: a map lookup that found nothing) means the
+  // cavity cannot be built: the kernel's first failure stands. The cavity's
+  // own refusals (the wall fits under no face) go on as they are.
+  ShapePtr result;
+  try {
+    result = crash_as_failure(fallback);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure& error) {
+    detail::shell_trace(std::string("the cavity raised ") + typeid(error).name() + ": " + error.what());
+  } catch (const std::runtime_error& error) {
+    if (std::string(error.what()) != kOffsetCrashed) {
+      throw;
+    }
+    detail::shell_trace("the cavity crashed");
+  }
   if (!result) {
     detail::shell_trace("the cavity built nothing; the kernel's failure stands");
     if (said_nothing(failure)) {
-      throw std::runtime_error(refused());
+      throw std::runtime_error(refused(std::string()));
+    }
+    // A failure the kernel raised with a text of its own (a map lookup that
+    // found nothing, curves it could not join, in its own words), not one
+    // of MitCad's errors.
+    try {
+      std::rethrow_exception(failure);
+    } catch (const Standard_Failure& error) {
+      throw std::runtime_error(refused(std::string(error.what())));
+    } catch (...) {
     }
     std::rethrow_exception(failure);
   }
@@ -1605,7 +1674,51 @@ std::optional<gp_Pnt> on_offset_surface(const TopoDS_Face& face, const occ::hand
 struct UnmetCorner {
   std::vector<int> faces;
   double apart = 0.0;
+  // An edge between two faces, not a vertex.
+  bool edge = false;
 };
+
+// How far apart the surfaces of the body's `faces`, moved `thickness` into
+// the material, stay near `start`: a point projected onto them in turn until
+// it lies on all of them or stops coming nearer, and its largest distance to
+// one of them then. None where a projection fails.
+std::optional<double> moved_surfaces_apart(const Shape& body, const std::vector<int>& faces, gp_Pnt p,
+                                           double thickness) {
+  std::vector<occ::handle<Geom_Surface>> surfaces;
+  for (const int f : faces) {
+    surfaces.push_back(BRep_Tool::Surface(body.face(f)));
+  }
+  const auto farthest = [&](const gp_Pnt& from) -> std::optional<double> {
+    double most = 0.0;
+    for (std::size_t k = 0; k < faces.size(); ++k) {
+      const std::optional<gp_Pnt> on = on_offset_surface(body.face(faces[k]), surfaces[k], -thickness, from);
+      if (!on) {
+        return std::nullopt;
+      }
+      most = std::max(most, from.Distance(*on));
+    }
+    return most;
+  };
+  bool judged = true;
+  double previous = std::numeric_limits<double>::infinity();
+  for (int sweep = 0; sweep < 200 && judged; ++sweep) {
+    for (std::size_t k = 0; k < faces.size() && judged; ++k) {
+      const std::optional<gp_Pnt> on = on_offset_surface(body.face(faces[k]), surfaces[k], -thickness, p);
+      judged = on.has_value();
+      if (on) {
+        p = *on;
+      }
+    }
+    const std::optional<double> apart = judged ? farthest(p) : std::nullopt;
+    judged = apart.has_value();
+    // (On all of them, or no nearer than a sweep before.)
+    if (!judged || *apart <= 1.0e-6 * thickness || *apart >= previous * (1.0 - 1.0e-6)) {
+      break;
+    }
+    previous = *apart;
+  }
+  return judged ? farthest(p) : std::nullopt;
+}
 
 std::optional<UnmetCorner> unmet_sharp_corner(const Shape& body, const std::set<int>& removed, double thickness) {
   NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_at;
@@ -1638,43 +1751,60 @@ std::optional<UnmetCorner> unmet_sharp_corner(const Shape& body, const std::set<
     if (all_planes) {
       continue;
     }
-    std::vector<occ::handle<Geom_Surface>> surfaces;
-    for (const int f : faces) {
-      surfaces.push_back(BRep_Tool::Surface(body.face(f)));
-    }
-    gp_Pnt p = BRep_Tool::Pnt(TopoDS::Vertex(faces_at.FindKey(i)));
-    const auto farthest = [&](const gp_Pnt& from) -> std::optional<double> {
-      double most = 0.0;
-      for (std::size_t k = 0; k < faces.size(); ++k) {
-        const std::optional<gp_Pnt> on = on_offset_surface(body.face(faces[k]), surfaces[k], -thickness, from);
-        if (!on) {
-          return std::nullopt;
-        }
-        most = std::max(most, from.Distance(*on));
-      }
-      return most;
-    };
-    bool judged = true;
-    double previous = std::numeric_limits<double>::infinity();
-    for (int sweep = 0; sweep < 200 && judged; ++sweep) {
-      for (std::size_t k = 0; k < faces.size() && judged; ++k) {
-        const std::optional<gp_Pnt> on = on_offset_surface(body.face(faces[k]), surfaces[k], -thickness, p);
-        judged = on.has_value();
-        if (on) {
-          p = *on;
-        }
-      }
-      const std::optional<double> apart = judged ? farthest(p) : std::nullopt;
-      judged = apart.has_value();
-      // (On all of them, or no nearer than a sweep before.)
-      if (!judged || *apart <= 1.0e-6 * thickness || *apart >= previous * (1.0 - 1.0e-6)) {
-        break;
-      }
-      previous = *apart;
-    }
-    const std::optional<double> apart = judged ? farthest(p) : std::nullopt;
+    const std::optional<double> apart =
+        moved_surfaces_apart(body, faces, BRep_Tool::Pnt(TopoDS::Vertex(faces_at.FindKey(i))), thickness);
     if (apart && *apart > 0.05 * thickness) {
       return UnmetCorner{faces, *apart};
+    }
+  }
+  // The same along an edge between two faces, not both planar: from the
+  // middle of the edge (a dome joined onto a face, its edge round the dome's
+  // foot: moved into the material, the dome's sphere, smaller by the wall,
+  // stays clear of the face moved down by the wall wherever the dome is no
+  // higher than the wall, so the inside of the wall has no edge there to meet
+  // in; mitcad#2968).
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_along;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, faces_along);
+  for (int i = 1; i <= faces_along.Extent(); ++i) {
+    throw_if_cancelled();
+    const TopoDS_Edge& edge = TopoDS::Edge(faces_along.FindKey(i));
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    std::vector<int> faces;
+    bool open = false;
+    for (const TopoDS_Shape& face : faces_along(i)) {
+      const int f = body.face_index(face);
+      if (f < 0) {
+        continue;
+      }
+      open = open || removed.count(f) > 0;
+      if (std::find(faces.begin(), faces.end(), f) == faces.end()) {
+        faces.push_back(f);
+      }
+    }
+    if (open || faces.size() != 2) {
+      continue;
+    }
+    // (Of surfaces whose moved surface runs on past the face as far as it
+    // goes: a spline's ends where its parameters end, so that two moved
+    // splines may meet only past them.)
+    const auto type_of = [&](int f) { return BRepAdaptor_Surface(body.face(f), false).GetType(); };
+    const bool elementary = std::all_of(faces.begin(), faces.end(), [&](int f) {
+      const GeomAbs_SurfaceType type = type_of(f);
+      return type == GeomAbs_Plane || type == GeomAbs_Cylinder || type == GeomAbs_Cone ||
+             type == GeomAbs_Sphere || type == GeomAbs_Torus;
+    });
+    const bool both_planes =
+        std::all_of(faces.begin(), faces.end(), [&](int f) { return type_of(f) == GeomAbs_Plane; });
+    if (!elementary || both_planes) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
+    const std::optional<double> apart = moved_surfaces_apart(body, faces, middle, thickness);
+    if (apart && *apart > 0.05 * thickness) {
+      return UnmetCorner{faces, *apart, true};
     }
   }
   return std::nullopt;
@@ -1701,16 +1831,18 @@ std::string unmet_corner_error(const Shape& body, const std::set<int>& removed, 
     places.push_back(face_place(name));
     names += (k == 0 ? "" : (k + 1 == corner->faces.size() ? " and " : ", ")) + name;
   }
-  std::string said = "shell failed; the faces that meet at a corner have inside walls that do not meet there at "
-                     "this thickness, so the wall cannot keep that corner sharp";
+  const std::string where = corner->edge ? "edge" : "corner";
+  std::string said = "shell failed; the faces that meet at " + std::string(corner->edge ? "an " : "a ") + where +
+                     " have inside walls that do not meet there at this thickness, so the wall cannot keep that " +
+                     where + " sharp";
   if (rounded_builds()) {
-    said += "; with the Rounded shell type the wall rounds that corner";
+    said += "; with the Rounded shell type the wall rounds that " + where;
   }
   char apart[32];
   std::snprintf(apart, sizeof apart, "%.3g", corner->apart);
   return placed_error(said,
-                      said + " (the corner of faces " + names + ": moved into the material, their surfaces stay " +
-                          apart + " mm apart there); " + failure,
+                      said + " (the " + where + " of faces " + names +
+                          ": moved into the material, their surfaces stay " + apart + " mm apart there); " + failure,
                       places);
 }
 
@@ -1800,13 +1932,20 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
         try {
           return or_by_cavity(
               [&] {
-                ShapePtr wall = primary();
+                // (MITCAD_TEST_OCCT_CRASH="shell offset" crashes the kernel's
+                // offset here, for the tests; "shell and cavity offsets" also
+                // the cavity's first offset, shell_cavity.cpp.)
+                ShapePtr wall = crash_as_failure([&] {
+                  detail::crash_if_asked("shell offset");
+                  detail::crash_if_asked("shell and cavity offsets");
+                  return primary();
+                });
                 check_result(wall, "the shell");
                 detail::note_missing_walls(feature, body, removed, spec.inside, *wall);
                 return wall;
               },
               [&] { return cavity_shell(feature, body, removed, spec.inside, join, outer); },
-              [&] { return shell_refusal(body, removed); });
+              [&](const std::string& raised) { return shell_refusal(body, removed, raised); });
         } catch (const Cancelled&) {
           throw;
         } catch (const std::runtime_error& error) {
@@ -1820,9 +1959,10 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
           try {
             said = unmet_corner_error(body, removed, spec.inside, error_message(error.what()), [&] {
               return builds([&] {
-                const ShapePtr rounded = removed.empty()
-                                             ? offset_body(feature, body, -spec.inside, GeomAbs_Arc, true)
-                                             : thick_solid(feature, body, removed, -spec.inside, GeomAbs_Arc);
+                const ShapePtr rounded = crash_as_failure([&] {
+                  return removed.empty() ? offset_body(feature, body, -spec.inside, GeomAbs_Arc, true)
+                                         : thick_solid(feature, body, removed, -spec.inside, GeomAbs_Arc);
+                });
                 check_result(rounded, "the shell");
               });
             });
@@ -3427,6 +3567,69 @@ void require_moved_faces_at(const Shape& body, const std::vector<int>& chosen, c
   }
 }
 
+// Offset Face moving planar faces out of the material (`chosen`, moved
+// `distance`): a face beside a moved one across an edge, on a ball or on a
+// ring whose axis is the moved face's normal, ends at its top: its surface
+// reaches no further along the normal than its centre plus its (tube's)
+// radius. Moved past that, the face beside cannot be extended to meet the
+// moved face, and no body has the face there (a ball's flat cap moved out
+// past the ball's top: the kernel's offset built no solid). Refused in
+// words, the faces painted (mitcad#2968).
+void require_reach_of_neighbours(const Shape& body, const std::vector<int>& chosen, double distance) {
+  if (!(distance > 0.0)) {
+    return;
+  }
+  NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher> faces_of;
+  TopExp::MapShapesAndUniqueAncestors(body.occt(), TopAbs_EDGE, TopAbs_FACE, faces_of);
+  const std::set<int> moved(chosen.begin(), chosen.end());
+  for (const int f : chosen) {
+    const std::optional<gp_Pln> from = detail::face_plane(body.face(f));
+    if (!from) {
+      continue;
+    }
+    // The normal out of the material (as offset_faces moves it) and the
+    // moved plane's level along it.
+    const gp_Dir normal = from->Axis().Direction();
+    const double level = gp_Vec(from->Location().XYZ()).Dot(gp_Vec(normal)) + distance;
+    for (TopExp_Explorer it(body.face(f), TopAbs_EDGE); it.More(); it.Next()) {
+      const int e = faces_of.FindIndex(it.Current());
+      if (e == 0) {
+        continue;
+      }
+      for (const TopoDS_Shape& other : faces_of(e)) {
+        const int g = body.face_index(other);
+        if (g < 0 || moved.count(g) > 0) {
+          continue;
+        }
+        const BRepAdaptor_Surface surface(body.face(g), false);
+        double reach = std::numeric_limits<double>::infinity();
+        if (surface.GetType() == GeomAbs_Sphere) {
+          const gp_Sphere ball = surface.Sphere();
+          reach = gp_Vec(ball.Location().XYZ()).Dot(gp_Vec(normal)) + ball.Radius();
+        } else if (surface.GetType() == GeomAbs_Torus) {
+          const gp_Torus ring = surface.Torus();
+          if (ring.Axis().Direction().IsParallel(normal, 1.0e-9)) {
+            reach = gp_Vec(ring.Location().XYZ()).Dot(gp_Vec(normal)) + ring.MinorRadius();
+          }
+        }
+        if (level > reach + 1.0e-6) {
+          const std::string name = detail::primary_name(body, f);
+          const std::string beside = detail::primary_name(body, g);
+          char past[32];
+          std::snprintf(past, sizeof past, "%.6g", level - reach);
+          const std::string said = "the offset failed; moved that far, the face would lie beyond the end of the "
+                                   "round face beside it, which cannot be extended to meet it there";
+          throw std::invalid_argument(placed_error(
+              said,
+              said + " (face " + name + " would lie " + past + " mm past the furthest point of face " + beside +
+                  ")",
+              {face_place(name), face_place(beside)}));
+        }
+      }
+    }
+  }
+}
+
 } // namespace
 
 ShapePtr offset_faces(const std::string& feature, const Shape& body,
@@ -3442,6 +3645,7 @@ ShapePtr offset_faces(const std::string& feature, const Shape& body,
     // As Replace Face's: the faces the hover's chain shows (mitcad#2438).
     chosen = detail::tangent_closure(body, chosen);
   }
+  require_reach_of_neighbours(body, chosen, distance);
   return detail::run("offset faces", [&] {
     // Where a moved face continues smoothly into a face that stays (the
     // pieces of a split face, a face tangent to a rounding that stays), the
@@ -3490,8 +3694,22 @@ ShapePtr offset_faces(const std::string& feature, const Shape& body,
       }
       return result;
     };
+    // Where the offset of the body cannot keep its topology (a chamfer
+    // offset past the wall it meets, which takes the chamfer away), the
+    // regions the faces enclose with the faces around them follow them
+    // (mitcad#3469); the offset's own reason where they cannot either.
+    const auto region = [&] {
+      ShapePtr result = detail::move_through_region(body, chosen, {std::nullopt, exact}, feature);
+      check_result(result, "the offset");
+      // Planar faces in one plane where they are moved (mitcad#2981).
+      if (plane) {
+        require_moved_faces_at(body, chosen, *moved_from, exact, *result);
+      }
+      return result;
+    };
+    const auto own_or_region = [&] { return detail::first_of(own, region, 0); };
     if (!plane) {
-      return own();
+      return own_or_region();
     }
     // The offset of the body keeps its topology; where the faces'
     // boundaries meet or cross other faces, the region they sweep is added
@@ -3505,7 +3723,12 @@ ShapePtr offset_faces(const std::string& feature, const Shape& body,
       require_moved_faces_at(body, chosen, *moved_from, exact, *result);
       return result;
     };
-    return lands ? detail::first_of(across, own, 1) : detail::first_of(own, across, 0);
+    // The regions the faces enclose last (mitcad#3469: a slanted wall
+    // offset into the material past a small notch beside its end, which
+    // the region the wall sweeps cannot take as the notch's faces bound
+    // it), the reason of the offset of the body where nothing works.
+    const auto across_or_region = [&] { return detail::first_of(across, region, 0); };
+    return lands ? detail::first_of(across, own_or_region, 1) : detail::first_of(own, across_or_region, 0);
   });
 }
 

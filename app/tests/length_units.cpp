@@ -219,7 +219,101 @@ void sameLengthTests() {
   CHECK(!mitcad::plainLength(QStringLiteral("2 parsec"), QStringLiteral("mm")));
 }
 
+// Fractional inches (mitcad#3252): a length as `122 1/2"` or
+// `10' 2 1/2"`, to 1/64 inch, with its sign, zero and the carry over a
+// whole foot.
+void expectFractional(double inches, mitcad::LengthDisplay display, const char* expected, int line) {
+  const QString got = mitcad::fractionalLengthText(inches * 25.4, display);
+  if (got != QString::fromUtf8(expected)) {
+    std::fprintf(stderr, "length_units.cpp:%d: %g in is \"%s\", not \"%s\"\n", line, inches,
+                 got.toUtf8().constData(), expected);
+    ++failures;
+  }
+}
+
+#define EXPECT_INCHES(inches, expected)                                                                         \
+  expectFractional(inches, mitcad::LengthDisplay::FractionalInches, expected, __LINE__)
+#define EXPECT_FEET(inches, expected) expectFractional(inches, mitcad::LengthDisplay::FeetInches, expected, __LINE__)
+
+void fractionalTests() {
+  // The reported length, in each format.
+  EXPECT_INCHES(122.5, "122 1/2\"");
+  EXPECT_FEET(122.5, "10' 2 1/2\"");
+  // Fractions in lowest terms, none for whole inches.
+  EXPECT_INCHES(1.625, "1 5/8\"");
+  EXPECT_INCHES(0.75, "3/4\"");
+  EXPECT_INCHES(12.0, "12\"");
+  EXPECT_INCHES(0.3, "19/64\"");
+  EXPECT_FEET(1.625, "1 5/8\"");
+  EXPECT_FEET(0.75, "3/4\"");
+  EXPECT_FEET(24.5, "2' 1/2\"");
+  EXPECT_FEET(36.0, "3' 0\"");
+  // Signs.
+  EXPECT_INCHES(-1.625, "-1 5/8\"");
+  EXPECT_FEET(-122.5, "-10' 2 1/2\"");
+  EXPECT_FEET(-12.0, "-1' 0\"");
+  // Zero, and what rounds to it, without a sign.
+  EXPECT_INCHES(0.0, "0\"");
+  EXPECT_FEET(0.0, "0\"");
+  EXPECT_INCHES(-0.001, "0\"");
+  EXPECT_FEET(-0.001, "0\"");
+  // Rounding to the nearest 1/64 inch, over a whole inch and a whole foot.
+  EXPECT_INCHES(1.999, "2\"");
+  EXPECT_INCHES(11.999, "12\"");
+  EXPECT_FEET(11.999, "1' 0\"");
+  EXPECT_FEET(-11.999, "-1' 0\"");
+  EXPECT_FEET(11.99, "11 63/64\"");
+  EXPECT_FEET(23.999, "2' 0\"");
+  EXPECT_INCHES(1.0 + 1.0 / 64.0 + 0.001, "1 1/64\"");
+  // Decimal, and lengths that cannot be counted, have no fractional text.
+  CHECK(mitcad::fractionalLengthText(3111.5, mitcad::LengthDisplay::Decimal).isEmpty());
+  CHECK(mitcad::fractionalLengthText(std::nan(""), mitcad::LengthDisplay::FractionalInches).isEmpty());
+  CHECK(mitcad::fractionalLengthText(1e300, mitcad::LengthDisplay::FeetInches).isEmpty());
+
+  // The model's names.
+  for (const mitcad::LengthDisplay display : {mitcad::LengthDisplay::Decimal, mitcad::LengthDisplay::FractionalInches,
+                                              mitcad::LengthDisplay::FeetInches}) {
+    CHECK(mitcad::lengthDisplayFromName(mitcad::lengthDisplayName(display)) == display);
+  }
+  CHECK(mitcad::lengthDisplayFromName(QStringLiteral("eighths")) == mitcad::LengthDisplay::Decimal);
+  CHECK(mitcad::lengthDisplayFromName(QString()) == mitcad::LengthDisplay::Decimal);
+
+  // Measure's lengths with the design's display; its unit is not the
+  // display's, and areas, volumes and points stay decimals of the unit.
+  const mitcad::LengthFormat decimalInches{QStringLiteral("in"), mitcad::LengthDisplay::Decimal};
+  const mitcad::LengthFormat fractional{QStringLiteral("in"), mitcad::LengthDisplay::FractionalInches};
+  const mitcad::LengthFormat feet{QStringLiteral("mm"), mitcad::LengthDisplay::FeetInches};
+  CHECK(mitcad::lengthInUnit(3111.5, decimalInches) == QStringLiteral("122.5 in"));
+  CHECK(mitcad::lengthInUnit(3111.5, fractional) == QStringLiteral("122 1/2\""));
+  CHECK(mitcad::lengthInUnit(3111.5, feet) == QStringLiteral("10' 2 1/2\""));
+  CHECK(mitcad::lengthInUnit(19.05, fractional) == QStringLiteral("3/4\""));
+  CHECK(mitcad::lengthInUnit(std::nan(""), fractional) == mitcad::lengthInUnit(std::nan(""), QStringLiteral("in")));
+  CHECK(mitcad::areaInUnit(1290.32, fractional) == QString::fromUtf8("2 in²"));
+  CHECK(mitcad::volumeInUnit(16387.064, fractional) == QString::fromUtf8("1 in³"));
+  CHECK(mitcad::coordinateInUnit(50.8, fractional) == QStringLiteral("2"));
+  CHECK(mitcad::coordinateInUnit(50.8, feet) == QStringLiteral("50.8"));
+}
+
 } // namespace
+
+// The analysis and inspect readouts (mitcad#3449): a mm design's own words,
+// another unit's value in it; curvatures per length.
+void readoutTests() {
+  const QString mm = QStringLiteral("mm");
+  const QString in = QStringLiteral("in");
+  CHECK(mitcad::millimetreUnit(mm) && mitcad::millimetreUnit(QString()) && !mitcad::millimetreUnit(in));
+  CHECK(mitcad::readoutLength(0.5, mm, QStringLiteral("0.50 mm")) == QStringLiteral("0.50 mm"));
+  CHECK(mitcad::readoutLength(0.5, QString(), QStringLiteral("0.50 mm")) == QStringLiteral("0.50 mm"));
+  CHECK(mitcad::readoutLength(0.5, in, QStringLiteral("0.50 mm")) == QStringLiteral("0.0197 in"));
+  CHECK(mitcad::readoutLength(15.0, QStringLiteral("cm"), QStringLiteral("15 mm")) == QStringLiteral("1.5 cm"));
+  CHECK(mitcad::readoutArea(1290.32, in, QString::fromUtf8("1290.3 mm²")) == QString::fromUtf8("2 in²"));
+  CHECK(mitcad::readoutArea(1290.32, mm, QString::fromUtf8("1290.3 mm²")) == QString::fromUtf8("1290.3 mm²"));
+  CHECK(mitcad::readoutCoordinate(50.8, in, QStringLiteral("50.80")) == QStringLiteral("2"));
+  CHECK(mitcad::readoutCoordinate(50.8, mm, QStringLiteral("50.80")) == QStringLiteral("50.80"));
+  CHECK(std::abs(mitcad::curvatureInUnit(0.2, 1, in) - 5.08) < 1e-9);
+  CHECK(std::abs(mitcad::curvatureInUnit(0.04, 2, in) - 25.8064) < 1e-9);
+  CHECK(mitcad::curvatureInUnit(0.2, 1, mm) == 0.2);
+}
 
 int lengthUnitsTests() {
   sizeTests();
@@ -228,6 +322,8 @@ int lengthUnitsTests() {
   shownTests();
   fieldTests();
   sameLengthTests();
+  readoutTests();
+  fractionalTests();
   return failures;
 }
 MITCAD_UNIT_TEST(lengthUnitsTests);

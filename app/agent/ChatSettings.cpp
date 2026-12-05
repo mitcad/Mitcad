@@ -4,6 +4,7 @@
 #include <QDir>
 #include <QSettings>
 #include <QStandardPaths>
+#include <QUrl>
 
 namespace mitcad::agent {
 namespace {
@@ -97,6 +98,29 @@ void setChatModel(const QString& agent, const QString& model) {
     settings.remove(QStringLiteral("chat/model/") + agent);
   } else {
     settings.setValue(QStringLiteral("chat/model/") + agent, model);
+  }
+}
+
+namespace {
+
+// A model's name may hold "/", which the settings read as a group.
+QString effortKey(const QString& agent, const QString& model) {
+  const QString name = model.isEmpty() ? QStringLiteral("~default") : QString::fromLatin1(QUrl::toPercentEncoding(model));
+  return QStringLiteral("chat/effort/%1/%2").arg(agent, name);
+}
+
+} // namespace
+
+QString chatEffort(const QString& agent, const QString& model) {
+  return QSettings().value(effortKey(agent, model)).toString();
+}
+
+void setChatEffort(const QString& agent, const QString& model, const QString& effort) {
+  QSettings settings;
+  if (effort.isEmpty()) {
+    settings.remove(effortKey(agent, model));
+  } else {
+    settings.setValue(effortKey(agent, model), effort);
   }
 }
 

@@ -274,6 +274,23 @@ void MainWindow::followAnnotationPreviewView() {
   }
 }
 
+void MainWindow::beginAnnotationEdit(const QString& feature) {
+  // Before the edit rolls the timeline back: the list as it is drawn now
+  // holds the edited feature's annotations (mitcad#3248).
+  m_annotationEdit = feature;
+  m_annotationsBeforeEdit = m_snapshot.measurements;
+  followMeasurements();
+}
+
+void MainWindow::endAnnotationEdit(const QString& feature) {
+  if (feature.isEmpty() || feature != m_annotationEdit) {
+    return;
+  }
+  m_annotationEdit.clear();
+  m_annotationsBeforeEdit = QJsonArray();
+  followMeasurements();
+}
+
 void MainWindow::followMeasurements() {
   if (!m_viewer->annotationActions().clicked) {
     connectAnnotations();
@@ -286,11 +303,27 @@ void MainWindow::followMeasurements() {
   const bool folderShown = m_snapshot.annotationsShown();
   std::vector<MeasurementDisplay> drawn;
   if (folderShown) {
-    drawn = measurementDisplays(m_snapshot.measurements, [unit, millimetres](const QString& kind, double value) {
+    // Those on shown bodies and, while a feature's edit is open, those of
+    // that feature (mitcad#3248, GitHub mitcad/Mitcad#891).
+    const QJsonArray inView =
+        annotationsInView(m_snapshot.measurements, AnnotationScope{m_annotationEdit, m_annotationsBeforeEdit});
+    drawn = measurementDisplays(inView, [unit, millimetres](const QString& kind, double value) {
       return measurementValueText(kind, value, unit, millimetres);
     });
   }
   m_viewer->setMeasurements(drawn);
+  // For UI tests: the annotations drawn, when they change.
+  QStringList drawnNames;
+  for (const MeasurementDisplay& display : drawn) {
+    drawnNames << display.name;
+  }
+  const QString inViewLogged =
+      QStringLiteral("Annotations in view: %1")
+          .arg(drawnNames.isEmpty() ? QStringLiteral("none") : drawnNames.join(QStringLiteral(", ")));
+  if (inViewLogged != m_loggedAnnotationsInView) {
+    m_loggedAnnotationsInView = inViewLogged;
+    qDebug().noquote() << inViewLogged;
+  }
   if (folderShown != m_loggedAnnotationsShown) {
     m_loggedAnnotationsShown = folderShown;
     qDebug().noquote() << QStringLiteral("Annotations folder: %1")

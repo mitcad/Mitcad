@@ -378,6 +378,13 @@ public:
   // ("Toolbar reset: SOLID").
   void customizeToolbar(const QString& tab);
   void resetToolbar(const QString& tab);
+  // Reset This Group of a group caption's menu (mitcad#3291, GitHub
+  // #1006): the group's entries, buttons and submenu button choices as the
+  // default has them (LayoutUserLayer::resetGroup) and its pins cleared
+  // (ToolbarPins::clearGroup); its place among the tab's groups, its
+  // visibility and every other group's changes and pins stay. Logged as
+  // "Toolbar group reset: SKETCH/CREATE (2 pins cleared)".
+  void resetGroup(const QString& tab, const QString& group);
   // The + after the last tab, which opens the tabs' menu: in the ribbon's
   // tab row (Classic), placed by whoever hosts tabBar() (the title bar) in
   // the Mac presentation.
@@ -559,7 +566,9 @@ private:
   // Move Group Right (the order of the tab's groups, kept in the user's
   // layer), Show on Toolbar ▸ with the group's buttons the user removed
   // (the way back where a group menu's rows have no row menu: macOS's
-  // native menus), then Customize Toolbar… and Reset Toolbar. Logged as
+  // native menus), Reset This Group (resetGroup, mitcad#3291: disabled
+  // while the group has no changes and no pins), then Customize Toolbar…
+  // and Reset Toolbar. Logged as
   // "Ribbon caption menu SOLID/MODIFY: Move Group Left | ... " and
   // "Ribbon group SOLID/MODIFY removed buttons: solid.shell" ("none"); a
   // tab's groups in order when its page is made, "Ribbon groups of SOLID:

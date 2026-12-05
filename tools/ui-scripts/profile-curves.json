@@ -1,0 +1,40 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3447: profiles of curves of several sketches and Boundary Surface's Portions to Keep. Sketch1 (F1) on XY: the bottom c4 from (10, 0) to (30, 0) and the right side c5 up to (30, 10) of a 20 x 10 rectangle. Sketch2 (F2) on XY: its top c4 from (35, 10) to (10, 10), running 5 mm past the right side's end, and its left side c5 down to (10, 0). Sketch3 (F3) on XY: the line c3 from (0, -5) to (0, 15), an axis. Sketch4 (F4) on XZ: the line c3 from (15, 0) to (15, 40), down from the rectangle's bottom to z -40 (a path), and the point p4 at (20, 30), at z -30. Sketch5 (F5) on XY: the circle c2 about (70, 5), radius 10. Sketch6 (F6) on XY: the line c3 from (62, 11) to (78, 11), ending on the circle at both ends."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [10, 0]},
+      {"id": "p2", "type": "point", "at": [30, 0]},
+      {"id": "p3", "type": "point", "at": [30, 10]},
+      {"id": "c4", "type": "line", "start": "p1", "end": "p2"},
+      {"id": "c5", "type": "line", "start": "p2", "end": "p3"}]}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [35, 10]},
+      {"id": "p2", "type": "point", "at": [10, 10]},
+      {"id": "p3", "type": "point", "at": [10, 0]},
+      {"id": "c4", "type": "line", "start": "p1", "end": "p2"},
+      {"id": "c5", "type": "line", "start": "p2", "end": "p3"}]}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [0, -5]},
+      {"id": "p2", "type": "point", "at": [0, 15]},
+      {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xz",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [15, 0]},
+      {"id": "p2", "type": "point", "at": [15, 40]},
+      {"id": "c3", "type": "line", "start": "p1", "end": "p2"},
+      {"id": "p4", "type": "point", "at": [20, 30]}]}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [70, 5]},
+      {"id": "c2", "type": "circle", "center": "p1", "radius": 10}]}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [62, 11]},
+      {"id": "p2", "type": "point", "at": [78, 11]},
+      {"id": "c3", "type": "line", "start": "p1", "end": "p2"}]}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"expect": {"feature": "F6", "status": "ok"}}
+]

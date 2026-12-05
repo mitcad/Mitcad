@@ -36,12 +36,12 @@ wait-log '^3D sketch entity F2/c6 at '
 # out of the card's sight until a selection scrolls the card.
 wait-log '^3D sketch edit control align_design_z (at |out of sight)'
 wait-log '^3D sketch axis rows: Sketch axes; Design axes$'
-wait-log '^3D sketch dimension label k[0-9]+ "Length 1: 30[.]00 mm" at '
-wait-log '^3D sketch dimension label k[0-9]+ "Offset 1, Delta X: [(]4[.]00 mm[)]" at '
+wait-log '^3D sketch dimension label k[0-9]+ "Length 1: 30[.]0000 mm" at '
+wait-log '^3D sketch dimension label k[0-9]+ "Offset 1, Delta X: [(]4[.]0000 mm[)]" at '
 capture LENGTH '^3D sketch dimension label (k[0-9]+) "Length 1: '
 capture DELTA '^3D sketch dimension label (k[0-9]+) "Offset 1, '
-wait-log '^3D sketch item ${LENGTH} Length c3: 30[.]00 mm [|] shown: Length 1 on Line 1: 30[.]00 mm$'
-wait-log '^3D sketch item ${DELTA} Delta X p4 to p5: 4[.]00 mm; driven [|] shown: Offset 1, Delta X from Point 3 to Point 4: 4[.]00 mm; driven$'
+wait-log '^3D sketch item ${LENGTH} Length c3: 30[.]00 mm [|] shown: Length 1 on Line 1: 30[.]0000 mm$'
+wait-log '^3D sketch item ${DELTA} Delta X p4 to p5: 4[.]00 mm; driven [|] shown: Offset 1, Delta X from Point 3 to Point 4: 4[.]0000 mm; driven$'
 wait-idle
 
 # 2. c3 selected; the guides while the pointer is over an axis button.
@@ -103,8 +103,8 @@ expect-widget-property 'sketch3dItem ${LENGTH}' focus true
 key ctrl+a
 type 40
 key Return
-wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]00 mm" at '
-wait-log '^3D sketch item ${LENGTH} Length c3: 40[.]00 mm [|] shown: Length 1 on Line 1: 40[.]00 mm$'
+wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]0000 mm" at '
+wait-log '^3D sketch item ${LENGTH} Length c3: 40[.]00 mm [|] shown: Length 1 on Line 1: 40[.]0000 mm$'
 wait-idle
 expect-no-log '^3D sketch F2 [(]3DSketch1[)]: .*failure (?!none)'
 
@@ -114,7 +114,7 @@ command view.iso
 wait-idle
 command view.fit
 wait-idle
-wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]00 mm" at '
+wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]0000 mm" at '
 wait-idle
 reveal-widget 'sketch3dRow ${DELTA}'
 expect-ever '^3D sketch item ${DELTA} remove at '
@@ -122,7 +122,7 @@ wait-idle
 mark
 click-logged '^3D sketch item ${DELTA} remove at '
 wait-log '^3D sketch edit remove ${DELTA}: done'
-wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]00 mm" at '
+wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]0000 mm" at '
 wait-idle
 expect-no-log '^3D sketch dimension label ${DELTA} '
 
@@ -136,7 +136,7 @@ mark
 dblclick-logged '^Timeline 3DSketch1 at '
 wait-log '^Editing 3D sketch F2 [(]3DSketch1[)]'
 wait-log '^3D sketch F2 [(]3DSketch1[)]: .*failure none'
-wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]00 mm" at '
+wait-log '^3D sketch dimension label ${LENGTH} "Length 1: 40[.]0000 mm" at '
 wait-idle
 expect-no-log '^3D sketch dimension label ${DELTA} '
 mark

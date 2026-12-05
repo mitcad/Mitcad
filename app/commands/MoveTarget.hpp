@@ -58,12 +58,20 @@ QString frameOccurrenceOf(const QStringList& paths, const QString& component, co
 // --- The paths a move's definition records (mitcad#2307)
 
 // The `<key>_occurrence` a move's point or axis picked at `path` is
-// written with, for a move in `component`: none for geometry of that
-// component (its own, at an occurrence of it), else the path, "" (the
-// root) for a root-level pick of a move that works in a deeper component,
-// so that the model reads it in the design's coordinates, not as the
-// move's own component's.
-std::optional<QString> pickedOccurrenceToWrite(const QString& path, const QString& component, const QJsonArray& tree);
+// written with, for a move in `component` drawn at `frame` (the
+// occurrence of `component` whose placement is the move's frame,
+// frameOccurrenceOf; empty for the root and for a move of components,
+// whose frame the moved occurrences' parent gives): none for geometry of
+// that component at `frame` (or at any of its occurrences when `frame` is
+// empty), else the path, "" (the root) for a root-level pick of a move
+// that works in a deeper component, so that the model reads it in the
+// design's coordinates, not as the move's own component's. The move's own
+// geometry picked through another occurrence of a component placed more
+// than once (Bodies with the second copy's vertex picked, mitcad#3409)
+// keeps that path, so that the model takes the move's other points
+// through the copy the pick was shown in.
+std::optional<QString> pickedOccurrenceToWrite(const QString& path, const QString& component, const QString& frame,
+                                               const QJsonArray& tree);
 
 // A `move_occurrence`'s `parent_occurrence`: the occurrence of
 // `component` (the moved occurrences' parent) the first of `paths` is

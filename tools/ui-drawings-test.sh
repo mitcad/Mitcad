@@ -200,9 +200,10 @@ sheet_drag() {
   ui_sync
 }
 
-# shifted_click "logged place" dx dy: a click that many sheet millimetres
-# from a logged place (a view's middle), the sheet's scale from its last
-# "Drawing sheet view" line.
+# shifted_click "logged place" dx dy [button]: a click (of the left button,
+# or the one given: 3 the right) that many sheet millimetres from a logged
+# place (a view's middle), the sheet's scale from its last "Drawing sheet
+# view" line.
 shifted_click() {
   local view x y
   view=$(grep -o "Drawing sheet view [-0-9,]* [-0-9,]* [-0-9,]*" "$UI_LOG" | tail -1)
@@ -212,7 +213,7 @@ shifted_click() {
   xdotool mousemove $(awk -v view="$view" -v x="$x" -v y="$y" -v dx="$2" -v dy="$3" -v s="$UI_SCALE" 'BEGIN {
     split(view, part, " "); split(part[4], o, ","); split(part[5], a, ","); split(part[6], b, ",")
     printf "%d %d\n", x + ((a[1] - o[1]) * dx / 100 + (b[1] - o[1]) * dy / 100) * s + 0.5,
-                      y + ((a[2] - o[2]) * dx / 100 + (b[2] - o[2]) * dy / 100) * s + 0.5 }') click 1
+                      y + ((a[2] - o[2]) * dx / 100 + (b[2] - o[2]) * dy / 100) * s + 0.5 }') click "${4:-1}"
   ui_sync
 }
 
@@ -670,11 +671,14 @@ ui_double_click_expect "Drawing annotation 4" "Note dialog opened: Note 4" "a do
 ui_focus_dialog '^Note$'
 ui_step "cancel (Esc)"                     ui_key Escape
 ui_focus_main
-# The menu of a view: its tools and its panel's check boxes. The view's middle
-# lies on one of its edges, so Edit Line… comes first (mitcad#1546).
+# The menu of a view: its tools and its panel's check boxes. Right-clicked
+# just below its top edge (the block's top, 20 mm of paper above the view's
+# middle at 2:1), so Edit Line… comes first (mitcad#1546). Not at its middle:
+# only the hole's seam lies there, which the view does not draw and a click
+# does not take (mitcad#3175).
 ui_mark
 ui_step "Esc"                              ui_key Escape
-ui_step "right-click the projected view"   ui_click_logged "Drawing view 2" 3
+ui_step "right-click the projected view's top edge" shifted_click "Drawing view 2" 0 19.5 3
 ui_expect_new "Context menu: Edit Line… | Projected View | Section View | Detail View | Break | Rotate 90° Left | Rotate 90° Right | Hidden Edges | Tangent Edges | Shaded | Center Marks | Hide View | Delete View" "the view's menu"
 ui_step "choose Shaded"                    ui_menu_choose "Shaded"
 ui_expect_new '"shaded":true' "the view shaded"

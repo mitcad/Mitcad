@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <utility>
 
 #include <QDebug>
@@ -92,6 +93,10 @@ void SpaceMouseConnection::activate(SpaceMouseController* client) {
 void SpaceMouseConnection::currentChanged(SpaceMouseController* previous) {
   // A cap held while the design changes moves the one left no further,
   // and a QuickView key held then runs no view there (mitcad#2642).
+  // Another program's navigation of the one left ends too (mitcad#3226).
+  if (previous != nullptr) {
+    previous->stopNavigating(QStringLiteral("another design became active"));
+  }
   if (previous != nullptr && previous->m_axes != SpaceMouseAxes{}) {
     previous->motion(SpaceMouseAxes{}, previous->m_fromDevice);
   }
@@ -212,6 +217,14 @@ SpaceMouseController::SpaceMouseController(Hooks hooks, std::shared_ptr<SpaceMou
   m_keyTimer = new QTimer(this);
   m_keyTimer->setSingleShot(true);
   connect(m_keyTimer, &QTimer::timeout, this, [this] { keysDue(); });
+  // Another program's navigation stops when its input stops coming
+  // (mitcad#3226); the device's normalized axes on their full scale.
+  m_navigateMemory.reach = SpaceMouseReach(1.0);
+  m_navigateTimer = new QTimer(this);
+  m_navigateTimer->setSingleShot(true);
+  connect(m_navigateTimer, &QTimer::timeout, this, [this] {
+    stopNavigating(QStringLiteral("no input for %1 ms").arg(kNavigateTimeoutMs));
+  });
   // A device's motion stops when the application goes to the background:
   // its release may go to another application, and so may a QuickView
   // key's (mitcad#2642), which then runs nothing.
@@ -347,12 +360,59 @@ void SpaceMouseController::reportRotationLock() {
 }
 
 void SpaceMouseController::motion(const SpaceMouseAxes& axes, bool device) {
+  // Another program navigates (mitcad#3226): the cap at rest (a release, a
+  // device that went, the 3D mouse turned off) leaves its motion alone; the
+  // cap moved takes over.
+  if (m_navigated && axes == SpaceMouseAxes{}) {
+    return;
+  }
+  input(axes, device, false);
+}
+
+void SpaceMouseController::input(const SpaceMouseAxes& axes, bool device, bool navigated) {
+  if (!navigated) {
+    m_navigateTimer->stop();
+  }
   m_axes = axes;
   m_fromDevice = device;
-  if (m_hooks.deflected) {
+  m_navigated = navigated;
+  // The wheel guard is for a driver that emulates the wheel from the cap
+  // (mitcad#1981): another program's axes leave the wheel alone.
+  if (m_hooks.deflected && !navigated) {
     m_hooks.deflected(spaceMouseDeflected(axes));
   }
   apply();
+}
+
+void SpaceMouseController::navigate(const SpaceMouseAxes& axes) {
+  // All axes zero (or not numbers): the motion stops at once.
+  const bool given =
+      std::any_of(axes.begin(), axes.end(), [](double value) { return std::isfinite(value) && value != 0.0; });
+  if (!given) {
+    stopNavigating(QStringLiteral("all axes zero"));
+    return;
+  }
+  SpaceMouseAxes clamped{};
+  for (std::size_t axis = 0; axis < clamped.size(); ++axis) {
+    clamped[axis] = std::isfinite(axes[axis]) ? std::clamp(axes[axis], -1.0, 1.0) : 0.0;
+  }
+  input(clamped, false, true);
+  // Goes on only while the input comes.
+  m_navigateTimer->start(kNavigateTimeoutMs);
+}
+
+void SpaceMouseController::stopNavigating(const QString& why) {
+  m_navigateTimer->stop();
+  if (!m_navigated) {
+    return;
+  }
+  qDebug().noquote() << QStringLiteral("Navigation input ended: %1").arg(why);
+  // Zero rates while it is still the navigation's (the view's hooks tell
+  // who moved the camera), then the input is nobody's.
+  m_axes = {};
+  apply();
+  m_navigated = false;
+  m_fromDevice = false;
 }
 
 void SpaceMouseController::apply() {
@@ -362,6 +422,11 @@ void SpaceMouseController::apply() {
   // A sketch's rotation stays locked until Lock Rotation frees it for that
   // sketch (mitcad#1910); then the cap moves the view as outside a sketch.
   SpaceMouseSettings settings = m_hooks.settings ? m_hooks.settings() : SpaceMouseSettings();
+  // Preferences' 3D mouse switch is the device's: another program's input
+  // moves the view while it is off (mitcad#3226).
+  if (m_navigated) {
+    settings.enabled = true;
+  }
   const bool flat = inSketch();
   settings.lockRotation = spaceMouseRotationLocked(settings, flat, m_sketchFree);
   // A drawing's sheet takes the pan and the zoom only (mitcad#3132): its
@@ -370,7 +435,11 @@ void SpaceMouseController::apply() {
   const bool planar = m_hooks.planar && m_hooks.planar();
   // The memory learns the device's reach and holds Dominant axis only's
   // axis until the cap comes to rest (mitcad#1720).
-  const SpaceMouseRates rates = spaceMouseRates(settings, m_axes, planar || (flat && !m_sketchFree), &m_memory);
+  // Another program's axes are on the full scale: the device's learned
+  // reach stays its own (mitcad#3226).
+  const SpaceMouseRates rates = spaceMouseRates(settings, m_axes, planar || (flat && !m_sketchFree),
+                                                m_navigated ? &m_navigateMemory : &m_memory);
+  m_moving = rates.moving();
   // The motion's axes in the debug log (mitcad#1720), written as the cap
   // comes to rest, before the view's own line of the motion.
   if (rates.moving()) {

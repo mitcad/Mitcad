@@ -573,6 +573,10 @@ impl<K: Kernel> Document<K> {
         // the picks and snaps too (mitcad#1702); the key follows, as it
         // lists the bodies seen.
         let isolation = self.isolation();
+        // A body the view does not pick in an occurrence (mitcad#3244) is
+        // left out there too, so the sketch tools neither pick nor snap to
+        // its edges; the key follows, as it lists the bodies seen.
+        let unselectable = &self.state.display.unselectable;
         // The visible bodies as the design places them: the sketch's own
         // component's once, in its own coordinates; another component's at
         // each occurrence that shows it, moved into the sketch's.
@@ -581,6 +585,7 @@ impl<K: Kernel> Document<K> {
         for instance in self.instances() {
             if !instance.visible
                 || !super::display::isolation_shows(&isolation, instance.body, &instance.path)
+                || super::selectable::body_unselectable(unselectable, instance.body, &instance.path)
             {
                 continue;
             }

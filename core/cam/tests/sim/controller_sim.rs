@@ -228,6 +228,9 @@ fn plate() -> Program {
             repeat_finishing: false,
             finishing_overlap: 0.0,
             sides: Vec::new(),
+            finishing_stepdowns: None,
+            finish_at_final_depth: false,
+            order_by_depth: false,
         },
         &t1,
     )
@@ -250,6 +253,7 @@ fn plate() -> Program {
             cutting: cutting(20000.0, 900.0, 250.0),
             entry: Entry::Plunge,
             adaptive: None,
+            finish: Default::default(),
         },
         &t2,
     )
@@ -335,6 +339,7 @@ fn plate_of_many_ways() -> Program {
                 angle: 3.0,
             },
             adaptive: None,
+            finish: Default::default(),
         },
         &t2,
     )
@@ -368,6 +373,7 @@ fn plate_of_many_ways() -> Program {
                 angle: 3.0,
             },
             adaptive: Some(Adaptive::default()),
+            finish: Default::default(),
         },
         &t2,
     )
@@ -423,6 +429,9 @@ fn plate_of_many_ways() -> Program {
             repeat_finishing: false,
             finishing_overlap: 0.0,
             sides: Vec::new(),
+            finishing_stepdowns: None,
+            finish_at_final_depth: false,
+            order_by_depth: false,
         },
         &t1,
     )
@@ -479,6 +488,9 @@ fn ramped_down_the_contour() -> Program {
                 finish_feed: None,
                 repeat_finishing: false,
                 finishing_overlap: 0.0,
+                finishing_stepdowns: None,
+                finish_at_final_depth: false,
+                order_by_depth: false,
             },
             &t1,
         )

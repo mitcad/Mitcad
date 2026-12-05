@@ -119,7 +119,7 @@ pub(super) fn port_frame(state: &SheetState, reference: &BoundaryRef) -> Result<
 }
 
 /// The edges of a boundary's loop, and the boundary's place in it.
-fn boundary_loop<'a>(
+pub(super) fn boundary_loop<'a>(
     state: &'a SheetState,
     reference: &BoundaryRef,
 ) -> Result<(&'a [MaterialEdge], usize), String> {
@@ -140,7 +140,7 @@ fn boundary_loop<'a>(
 }
 
 /// Whether a boundary edge of a domain is joined to another domain.
-fn is_joined(state: &SheetState, domain: SheetDomainRef, e: &MaterialEdge) -> bool {
+pub(super) fn is_joined(state: &SheetState, domain: SheetDomainRef, e: &MaterialEdge) -> bool {
     state.joins.iter().any(|p| {
         [&p.first, &p.second]
             .iter()
@@ -2198,7 +2198,11 @@ fn folded_back(
 /// the bend, `v` axial over `width`): the frame of the wall's far edge, as
 /// [`port_frame`] gives a panel's boundary; at the bend's moving tangent
 /// line itself where `wall` is 0.
-fn wall_end_frame(moving: &SheetEmbedding, wall: f64, width: f64) -> Result<PortFrame, String> {
+pub(super) fn wall_end_frame(
+    moving: &SheetEmbedding,
+    wall: f64,
+    width: f64,
+) -> Result<PortFrame, String> {
     let SheetEmbedding::Plane {
         front_frame,
         front_to_back_sign,
@@ -3340,12 +3344,14 @@ fn relabelled(mut s: SheetState, thickness: f64) -> Result<SheetState, String> {
 /// How far (mm) the panels and boundaries a double bend joins may be from
 /// where its geometry needs them: placements read from stored geometry
 /// agree to rounding, far below it.
-const PLACED: f64 = 1e-6;
+pub(super) const PLACED: f64 = 1e-6;
 
 /// A double bend (mitcad#280): two opposite bends of `|angle|` each (at
 /// most 90 degrees) with the inside radius `r` and a straight panel between
 /// them (a jog) join two parallel panels of separate bodies whose selected
-/// straight boundaries face each other and cover the same axial interval,
+/// straight boundaries face each other and cover the same axial interval
+/// (or, with `extend`, overlapping intervals: the face that falls short is
+/// extended to the whole span, mitcad#3266, `double_extend.rs`),
 /// their material on the same side (front surface to front surface). The
 /// first bend starts on the fixed boundary (`fixed`, default the
 /// stationary one), whose panel stays whole; with `h` the distance between
@@ -3405,7 +3411,7 @@ fn double_bend<K: Kernel>(
     } else {
         (&d.stationary, &d.moving)
     };
-    let (f, c, fixed_side) = {
+    let (mut f, c, mut fixed_side) = {
         let (fs, cs) = if fixed_moving {
             (&moving, &state)
         } else {
@@ -3438,18 +3444,25 @@ fn double_bend<K: Kernel>(
     if h.abs() <= PLACED {
         return Err("the panels of a double bend lie in one plane".into());
     }
-    // The cut boundary's axial interval in the fixed boundary's terms.
-    let a0 = dot(offset, f.e);
-    let a1 = a0 + c.width * dot(c.e, f.e);
-    if a0.min(a1).abs() > PLACED || (a0.max(a1) - f.width).abs() > PLACED {
-        return Err(format!(
-            "the boundaries of a double bend must cover the same axial interval ({:.4} to \
-             {:.4} mm against 0 to {:.4} mm)",
-            a0.min(a1),
-            a0.max(a1),
-            f.width
-        ));
-    }
+    // How far the cut boundary lies from the fixed one along the panels
+    // (Extend moves the boundaries' ends along the bend only).
+    let along = dot(offset, f.m);
+    // The cut boundary's axial interval against the fixed one's: the same,
+    // or the face that falls short extended to the whole span (Extend,
+    // mitcad#3266); different spans without Extend are refused in words.
+    let (fixed_body, cut_body) = if fixed_moving {
+        (moving_body, d.body)
+    } else {
+        (d.body, moving_body)
+    };
+    let extension = {
+        let (fs, cs) = if fixed_moving {
+            (&moving, &state)
+        } else {
+            (&state, &moving)
+        };
+        super::double_extend::plan(d.extend, (fs, fixed_ref, &f), (cs, cut_ref, &c))?
+    };
     // The bends' angle and the radius they are made with; a shape other
     // than the typed angle may leave no straight between the bends.
     let mut bend_radius = d.radius;
@@ -3469,9 +3482,7 @@ fn double_bend<K: Kernel>(
             bend_radius = Some(radius);
             std::f64::consts::FRAC_PI_2
         }
-        DoubleBendShape::FixEdges => {
-            fixed_edges_angle(h.abs(), dot(offset, f.m), radius + thickness / 2.0)?
-        }
+        DoubleBendShape::FixEdges => fixed_edges_angle(h.abs(), along, radius + thickness / 2.0)?,
     };
     let middle = radius + thickness / 2.0;
     let rise = 2.0 * middle * (1.0 - theta.cos());
@@ -3488,12 +3499,31 @@ fn double_bend<K: Kernel>(
         ));
     }
     let run = 2.0 * middle * theta.sin() + straight * theta.cos();
-    let depth = run - dot(offset, f.m);
+    let depth = run - along;
     if depth < -PLACED {
         return Err(format!(
             "the second bend would end {:.4} mm short of the panel it joins",
             -depth
         ));
+    }
+    // Extend (mitcad#3266): the fixed face over the whole span before the
+    // bends are built on it.
+    if let Some(plan) = &extension {
+        let fs = if fixed_moving {
+            &mut moving
+        } else {
+            &mut state
+        };
+        if let Some(joined) = super::double_extend::extend_panel(
+            ctx, fs, fixed_body, &rules, fixed_ref, &f, plan, 60,
+        )? {
+            f = port_frame(fs, &joined)?;
+            fixed_side = side(
+                chart(fs, joined.panel)?,
+                &boundary(fs, &joined)?.piece,
+                f.to_operation,
+            )?;
+        }
     }
     let piece = {
         let cut_state = if fixed_moving {
@@ -3501,7 +3531,7 @@ fn double_bend<K: Kernel>(
         } else {
             &mut moving
         };
-        cut_back(
+        let piece = cut_back(
             ctx,
             cut_state,
             thickness,
@@ -3517,7 +3547,27 @@ fn double_bend<K: Kernel>(
             Some(1e-4),
             "the double bend's cut",
             10,
-        )?
+        )?;
+        // Extend (mitcad#3266): the cut face over the whole span at its new
+        // boundary, where the second bend ends.
+        match &extension {
+            None => piece,
+            Some(plan) => {
+                let cut = BoundaryRef {
+                    panel: cut_ref.panel,
+                    curve: piece.curve.clone(),
+                    piece: Some(piece.piece),
+                    range: None,
+                };
+                let frame = port_frame(cut_state, &cut)?;
+                match super::double_extend::extend_panel(
+                    ctx, cut_state, cut_body, &rules, &cut, &frame, plan, 70,
+                )? {
+                    Some(joined) => boundary(cut_state, &joined)?.piece.clone(),
+                    None => piece,
+                }
+            }
+        }
     };
     // The jog: the first bend from the fixed boundary towards the other
     // panel's plane, the straight, the second bend back.

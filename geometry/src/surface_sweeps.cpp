@@ -407,6 +407,11 @@ TopoDS_Shape pipe_of(const ChainWire& chain, const TopoDS_Wire& spine, const Pat
     const detail::PipeMode mode = detail::perpendicular_mode(measured, path);
     if (mode.kind == detail::PipeMode::Kind::Binormal) {
       pipe.SetMode(mode.binormal);
+    } else if (const std::optional<detail::PipeMode> carried = detail::carried_mode(measured)) {
+      // (mitcad#3489) Along a smooth open path in no plane that runs
+      // straight at a point, the frames carried along it, as a solid
+      // sweep's.
+      detail::set_mode(pipe, *carried);
     } else {
       pipe.SetMode(false);
     }

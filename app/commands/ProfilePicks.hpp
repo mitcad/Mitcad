@@ -106,4 +106,14 @@ QString crossingNote(const CommandState& state, const CommandContext& context);
 // cross.
 bool unfilledProfile(const QJsonObject& row);
 
+// Revolve's and Sweep's Profiles hold sketch profiles or sketch curves,
+// one kind (mitcad#3447): curves alone, of one sketch or several, are one
+// profile of curves (`profile_curves`). The Profiles' onPick: a sketch
+// curve clicked leaves out the profiles held (the one the command took by
+// itself too), a profile or a whole sketch clicked leaves out the curves
+// held; logged "<command> Profiles: sketch curve taken, <n> other picks
+// left out" (or "profile taken"). A face is held alone already
+// (profilesTake).
+void keepCurvesOrProfiles(CommandState& state, const SelectionItem& picked, const QString& command);
+
 } // namespace mitcad::cmd

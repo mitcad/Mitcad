@@ -21,18 +21,47 @@
 //! point is kept, with a warning. The file is untrusted: every count is
 //! checked against its size, and a point that is not three finite numbers
 //! is left out and counted.
+//!
+//! The file is streamed (mitcad#3363): read in bounded batches from its
+//! path, never whole into memory, so a survey scan of many gigabytes is
+//! thinned to the points asked for ([`Keep::Most`]) or written whole, every
+//! valid point with its colour, into a point data file on disk
+//! ([`Keep::All`], [`crate::point_cloud_store`]). A PLY file is read once
+//! (its header gives the count), a text file twice (counted first, to thin
+//! evenly and to tell its colours' scale). Progress is reported and a
+//! cancel stops the read between batches ([`ReadError::Cancelled`]).
+
+use std::cell::Cell;
+use std::io::{BufRead, BufReader, Read};
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use crate::point_cloud_store::StoreWriter;
 
 /// Points kept from a file unless another number is asked for.
 pub const DEFAULT_MAX_POINTS: usize = 2_000_000;
-/// The most points a cloud keeps.
+/// The most points a cloud keeps in memory (a full import keeps any number
+/// on disk, [`crate::point_cloud_store`]).
 pub const MAX_POINTS: usize = 20_000_000;
-/// The largest point cloud file read, bytes.
+/// The largest point cloud file read from bytes given in memory (a file
+/// read from its path is streamed and has no limit).
 pub const MAX_FILE_BYTES: usize = 1 << 30;
+/// The largest coordinate (mm) of a cloud's origin and of a point from it.
+pub const MAX_COORD: f64 = 1e9;
+/// Points read between two progress reports (and cancel checks).
+const PROGRESS_POINTS: usize = 1 << 16;
+/// The longest line of a text file or a PLY header, bytes.
+const LINE_LIMIT: usize = 1 << 20;
+/// The longest PLY header, bytes.
+const HEADER_LIMIT: u64 = 1 << 16;
+/// The bytes of fixed-size PLY rows read at once.
+const BATCH_BYTES: usize = 1 << 20;
 
 /// A point cloud as read from a file, in millimetres.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CloudRead {
-    /// The points kept, in the file's order.
+    /// The points kept, in the file's order (none when every point went
+    /// into a point data file, [`Keep::All`]).
     pub points: Vec<[f64; 3]>,
     /// The colour of each point kept, when the file has colours.
     pub colors: Option<Vec<[u8; 3]>>,
@@ -42,8 +71,57 @@ pub struct CloudRead {
     pub step: usize,
     /// Points left out as not three finite numbers.
     pub unreadable: usize,
+    /// Whether the file has colours.
+    pub colored: bool,
     /// In words, for the user (thinning, unreadable points).
     pub warnings: Vec<String>,
+}
+
+/// A point cloud file: its bytes given in memory, or its path, read in
+/// batches.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CloudFile {
+    Bytes(Vec<u8>),
+    Path(PathBuf),
+}
+
+/// What a read keeps of the file's points.
+pub enum Keep<'w> {
+    /// At most this many points, in memory, thinned evenly beyond that.
+    Most(usize),
+    /// Every valid point and its colour, written into a point data file.
+    All(&'w mut StoreWriter),
+}
+
+/// Why a read stopped.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReadError {
+    /// The file (or the settings) cannot be read as a point cloud, in
+    /// words.
+    Invalid(String),
+    /// The read was cancelled.
+    Cancelled,
+}
+
+impl From<String> for ReadError {
+    fn from(why: String) -> Self {
+        Self::Invalid(why)
+    }
+}
+
+impl From<&str> for ReadError {
+    fn from(why: &str) -> Self {
+        Self::Invalid(why.to_owned())
+    }
+}
+
+impl std::fmt::Display for ReadError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Invalid(why) => f.write_str(why),
+            Self::Cancelled => f.write_str("the point cloud's import was cancelled"),
+        }
+    }
 }
 
 /// Whether a path names a point cloud file the reader takes, by its
@@ -70,37 +148,96 @@ pub fn read_point_cloud(
 ) -> Result<CloudRead, String> {
     if bytes.len() > MAX_FILE_BYTES {
         return Err(format!(
-            "the file is {} MB, more than the {} MB a point cloud is read from",
+            "the file is {} MB, more than the {} MB a point cloud is read from in memory",
             bytes.len() >> 20,
             MAX_FILE_BYTES >> 20
         ));
     }
+    let source = Source::Bytes(bytes);
+    read_source(
+        &source,
+        file_name,
+        scale,
+        Keep::Most(max_points),
+        &mut |_, _| true,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Reads a point cloud file (see [`read_point_cloud`]) in bounded batches:
+/// its bytes, or its path streamed whatever its size. `keep` says what is
+/// kept; `progress` is told the bytes read of the bytes to read (a text
+/// file is read twice) between batches and stops the read by returning
+/// false.
+pub fn read_cloud_file(
+    file: &CloudFile,
+    file_name: &str,
+    scale: f64,
+    keep: Keep<'_>,
+    progress: &mut dyn FnMut(u64, u64) -> bool,
+) -> Result<CloudRead, ReadError> {
+    let source = match file {
+        CloudFile::Bytes(bytes) => {
+            if bytes.len() > MAX_FILE_BYTES {
+                return Err(ReadError::Invalid(format!(
+                    "the file is {} MB, more than the {} MB a point cloud is read from in memory: \
+                     give its path instead",
+                    bytes.len() >> 20,
+                    MAX_FILE_BYTES >> 20
+                )));
+            }
+            Source::Bytes(bytes)
+        }
+        CloudFile::Path(path) => Source::Path(path),
+    };
+    read_source(&source, file_name, scale, keep, progress)
+}
+
+fn read_source(
+    source: &Source<'_>,
+    file_name: &str,
+    scale: f64,
+    keep: Keep<'_>,
+    progress: &mut dyn FnMut(u64, u64) -> bool,
+) -> Result<CloudRead, ReadError> {
     if !(scale > 0.0 && scale.is_finite()) {
-        return Err(format!(
+        return Err(ReadError::Invalid(format!(
             "the length unit's size must be greater than zero, got {scale}"
-        ));
+        )));
     }
-    if max_points == 0 || max_points > MAX_POINTS {
-        return Err(format!(
+    if let Keep::Most(max_points) = keep
+        && (max_points == 0 || max_points > MAX_POINTS)
+    {
+        return Err(ReadError::Invalid(format!(
             "the most points to keep must be from 1 to {MAX_POINTS}, got {max_points}"
-        ));
+        )));
     }
-    let mut read = if bytes.starts_with(b"ply") {
-        ply::read(bytes, max_points)?
+    let total = source.len()?;
+    let counter = Rc::new(Cell::new(0u64));
+    let mut input = source.open(&counter)?;
+    let ply = input
+        .fill_buf()
+        .map_err(|e| ReadError::Invalid(format!("the file cannot be read: {e}")))?
+        .starts_with(b"ply");
+    let passes = if ply { 1 } else { 2 };
+    let reported = counter.clone();
+    let mut tick = || progress(reported.get(), total.saturating_mul(passes));
+    // Told at once: a read cancelled before it starts reads nothing.
+    if !tick() {
+        return Err(ReadError::Cancelled);
+    }
+    let mut read = if ply {
+        ply::read(&mut input, total, keep, scale, &mut tick)?
     } else {
+        drop(input);
         let csv = std::path::Path::new(file_name)
             .extension()
             .and_then(|e| e.to_str())
             .is_some_and(|e| e.eq_ignore_ascii_case("csv"));
-        text::read(bytes, csv, max_points)?
+        text::read(source, &counter, csv, keep, scale, &mut tick)?
     };
-    if read.points.is_empty() {
-        return Err("the file holds no points".to_owned());
-    }
-    if scale != 1.0 {
-        for p in &mut read.points {
-            *p = p.map(|c| c * scale);
-        }
+    if read.file_points == 0 {
+        return Err(ReadError::Invalid("the file holds no points".to_owned()));
     }
     if read.step > 1 {
         read.warnings.push(format!(
@@ -146,60 +283,236 @@ fn channel(value: f64, fraction: bool) -> u8 {
     v.round().clamp(0.0, 255.0) as u8
 }
 
-/// Collects the points kept and counts the rest.
-struct Keeper {
-    out: CloudRead,
-    /// Index of the next readable point.
-    index: usize,
+fn io_error(e: std::io::Error) -> ReadError {
+    ReadError::Invalid(format!("the file cannot be read: {e}"))
 }
 
-impl Keeper {
-    fn new(count: usize, max: usize, colored: bool) -> Self {
-        let step = thinning_step(count, max);
-        Self {
-            out: CloudRead {
-                points: Vec::with_capacity(count.div_ceil(step).min(max)),
-                colors: colored.then(Vec::new),
-                file_points: count,
-                step,
-                unreadable: 0,
-                warnings: Vec::new(),
-            },
-            index: 0,
+/// Where a file's bytes come from: memory, or a path opened for each pass.
+enum Source<'a> {
+    Bytes(&'a [u8]),
+    Path(&'a std::path::Path),
+}
+
+impl Source<'_> {
+    fn len(&self) -> Result<u64, ReadError> {
+        match self {
+            Self::Bytes(bytes) => Ok(bytes.len() as u64),
+            Self::Path(path) => std::fs::metadata(path)
+                .map(|m| m.len())
+                .map_err(|e| ReadError::Invalid(format!("the file cannot be read: {e}"))),
         }
     }
 
-    fn push(&mut self, point: [f64; 3], color: Option<[u8; 3]>) {
-        if !point.iter().all(|c| c.is_finite()) {
-            self.out.unreadable += 1;
-            return;
+    /// The bytes from the start, counted into `counter`.
+    fn open(&self, counter: &Rc<Cell<u64>>) -> Result<Counting<'_>, ReadError> {
+        let inner: Box<dyn BufRead + '_> = match self {
+            Self::Bytes(bytes) => Box::new(*bytes),
+            Self::Path(path) => Box::new(BufReader::with_capacity(
+                1 << 20,
+                std::fs::File::open(path)
+                    .map_err(|e| ReadError::Invalid(format!("the file cannot be read: {e}")))?,
+            )),
+        };
+        Ok(Counting {
+            inner,
+            counter: counter.clone(),
+        })
+    }
+}
+
+/// A reader that counts the bytes taken from it, for the progress.
+struct Counting<'a> {
+    inner: Box<dyn BufRead + 'a>,
+    counter: Rc<Cell<u64>>,
+}
+
+impl Read for Counting<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let n = self.inner.read(buf)?;
+        self.counter.set(self.counter.get() + n as u64);
+        Ok(n)
+    }
+}
+
+impl BufRead for Counting<'_> {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        self.inner.fill_buf()
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.counter.set(self.counter.get() + amount as u64);
+        self.inner.consume(amount);
+    }
+}
+
+/// The next line (without its end) into `line`; false at the end of the
+/// file. A line longer than [`LINE_LIMIT`] is refused, so a file without
+/// line ends is not taken into memory whole.
+fn next_line(input: &mut dyn BufRead, line: &mut Vec<u8>) -> Result<bool, ReadError> {
+    line.clear();
+    let mut any = false;
+    loop {
+        let (done, used) = {
+            let buf = input.fill_buf().map_err(io_error)?;
+            if buf.is_empty() {
+                return Ok(any);
+            }
+            match buf.iter().position(|&b| b == b'\n') {
+                Some(i) => {
+                    line.extend_from_slice(&buf[..i]);
+                    (true, i + 1)
+                }
+                None => {
+                    line.extend_from_slice(buf);
+                    (false, buf.len())
+                }
+            }
+        };
+        input.consume(used);
+        any = true;
+        if line.len() > LINE_LIMIT {
+            return Err(ReadError::Invalid(format!(
+                "a line of the file is longer than {} kB: it is no point cloud file of lines",
+                LINE_LIMIT >> 10
+            )));
         }
-        let keep = self.index.is_multiple_of(self.out.step);
+        if done {
+            if line.last() == Some(&b'\r') {
+                line.pop();
+            }
+            return Ok(true);
+        }
+    }
+}
+
+/// Collects the points kept (or writes every point into the point data
+/// file), scales them and counts the rest; reports the progress.
+struct Keeper<'a> {
+    scale: f64,
+    step: usize,
+    /// Index of the next readable point.
+    index: usize,
+    unreadable: usize,
+    colored: bool,
+    points: Vec<[f64; 3]>,
+    colors: Option<Vec<[u8; 3]>>,
+    store: Option<&'a mut StoreWriter>,
+    /// Points since the last progress report.
+    ticks: usize,
+    progress: &'a mut dyn FnMut() -> bool,
+}
+
+impl<'a> Keeper<'a> {
+    fn new(
+        count: usize,
+        colored: bool,
+        keep: Keep<'a>,
+        scale: f64,
+        progress: &'a mut dyn FnMut() -> bool,
+    ) -> Self {
+        let (step, max, store) = match keep {
+            Keep::Most(max) => (thinning_step(count, max), max, None),
+            Keep::All(store) => {
+                store.set_colored(colored);
+                (1, 0, Some(store))
+            }
+        };
+        let capacity = if store.is_some() {
+            0
+        } else {
+            count.div_ceil(step).min(max)
+        };
+        Self {
+            scale,
+            step,
+            index: 0,
+            unreadable: 0,
+            colored,
+            points: Vec::with_capacity(capacity),
+            colors: (colored && store.is_none()).then(|| Vec::with_capacity(capacity)),
+            store,
+            ticks: 0,
+            progress,
+        }
+    }
+
+    fn tick(&mut self) -> Result<(), ReadError> {
+        self.ticks += 1;
+        if self.ticks >= PROGRESS_POINTS {
+            self.ticks = 0;
+            if !(self.progress)() {
+                return Err(ReadError::Cancelled);
+            }
+        }
+        Ok(())
+    }
+
+    fn push(&mut self, point: [f64; 3], color: Option<[u8; 3]>) -> Result<(), ReadError> {
+        self.tick()?;
+        if !point.iter().all(|c| c.is_finite()) {
+            self.unreadable += 1;
+            return Ok(());
+        }
+        let keep = self.index.is_multiple_of(self.step);
         self.index += 1;
         if !keep {
-            return;
+            return Ok(());
         }
-        self.out.points.push(point);
-        if let Some(colors) = &mut self.out.colors {
-            colors.push(color.unwrap_or([255; 3]));
+        let point = if self.scale == 1.0 {
+            point
+        } else {
+            point.map(|c| c * self.scale)
+        };
+        let color = if self.colored {
+            Some(color.unwrap_or([255; 3]))
+        } else {
+            None
+        };
+        if let Some(store) = self.store.as_deref_mut() {
+            if !point.iter().all(|c| c.is_finite() && c.abs() <= MAX_COORD) {
+                return Err(ReadError::Invalid(
+                    "a point of the cloud is not a finite place in range".to_owned(),
+                ));
+            }
+            return store.push(point, color).map_err(|e| {
+                ReadError::Invalid(format!("the point data could not be written: {e}"))
+            });
         }
+        self.points.push(point);
+        if let (Some(colors), Some(color)) = (&mut self.colors, color) {
+            colors.push(color);
+        }
+        Ok(())
     }
 
-    fn unreadable(&mut self) {
-        self.out.unreadable += 1;
+    fn unreadable(&mut self) -> Result<(), ReadError> {
+        self.tick()?;
+        self.unreadable += 1;
+        Ok(())
     }
 
-    fn finish(mut self) -> CloudRead {
-        // The unreadable ones are no points of the file.
-        self.out.file_points = self.index;
-        self.out
+    fn finish(self) -> CloudRead {
+        CloudRead {
+            points: self.points,
+            colors: self.colors,
+            // The unreadable ones are no points of the file.
+            file_points: self.index,
+            step: self.step,
+            unreadable: self.unreadable,
+            colored: self.colored,
+            warnings: Vec::new(),
+        }
     }
 }
 
 mod ply {
-    //! PLY: the header, then the vertex element's rows.
+    //! PLY: the header, then the vertex element's rows, read in batches.
 
-    use super::{CloudRead, Keeper, MAX_POINTS, channel};
+    use std::io::BufRead;
+
+    use super::{
+        BATCH_BYTES, CloudRead, HEADER_LIMIT, Keep, Keeper, ReadError, channel, io_error, next_line,
+    };
 
     #[derive(Debug, Clone, Copy, PartialEq)]
     enum Format {
@@ -291,21 +604,36 @@ mod ply {
     struct Header {
         format: Format,
         elements: Vec<Element>,
-        /// Where the data starts.
-        body: usize,
+        /// The header's bytes, its last line's end included.
+        size: u64,
     }
 
-    fn header(bytes: &[u8]) -> Result<Header, String> {
-        let end = find(bytes, b"end_header")
-            .ok_or_else(|| "the PLY file has no end_header line".to_owned())?;
-        // The data starts after the line's end (\n or \r\n).
-        let mut body = end + b"end_header".len();
-        while body < bytes.len() && bytes[body] != b'\n' {
-            body += 1;
+    /// The header's lines up to `end_header`, read from the start of the
+    /// file.
+    fn header(input: &mut dyn BufRead) -> Result<Header, ReadError> {
+        let no_end = || ReadError::Invalid("the PLY file has no end_header line".to_owned());
+        let mut text = Vec::new();
+        let mut line = Vec::new();
+        let mut size = 0u64;
+        loop {
+            let before = text.len();
+            if !next_line(input, &mut line).map_err(|_| no_end())? {
+                return Err(no_end());
+            }
+            // The line and its end (\n; a \r was taken off).
+            size += line.len() as u64 + 1;
+            if size > HEADER_LIMIT {
+                return Err(no_end());
+            }
+            if line.trim_ascii().starts_with(b"end_header") {
+                text.truncate(before);
+                break;
+            }
+            text.extend_from_slice(&line);
+            text.push(b'\n');
         }
-        body = (body + 1).min(bytes.len());
-        let text = std::str::from_utf8(&bytes[..end])
-            .map_err(|_| "the PLY file's header is not text".to_owned())?;
+        let text = std::str::from_utf8(&text)
+            .map_err(|_| ReadError::Invalid("the PLY file's header is not text".to_owned()))?;
         let mut format = None;
         let mut elements: Vec<Element> = Vec::new();
         for line in text.lines().skip(1) {
@@ -316,7 +644,9 @@ mod ply {
                         "ascii" => Format::Ascii,
                         "binary_little_endian" => Format::Little,
                         "binary_big_endian" => Format::Big,
-                        other => return Err(format!("the PLY format {other} is not known")),
+                        other => {
+                            return Err(format!("the PLY format {other} is not known").into());
+                        }
                     });
                 }
                 ["element", name, count] => {
@@ -332,17 +662,19 @@ mod ply {
                 ["property", "list", count, item, name] => {
                     let element = elements
                         .last_mut()
-                        .ok_or_else(|| "a PLY property comes before its element".to_owned())?;
+                        .ok_or("a PLY property comes before its element")?;
                     let (Some(count), Some(item)) = (Scalar::parse(count), Scalar::parse(item))
                     else {
-                        return Err(format!("the PLY list {name} has a type that is not known"));
+                        return Err(
+                            format!("the PLY list {name} has a type that is not known").into()
+                        );
                     };
                     element.properties.push(Property::List(count, item));
                 }
                 ["property", kind, name] => {
                     let element = elements
                         .last_mut()
-                        .ok_or_else(|| "a PLY property comes before its element".to_owned())?;
+                        .ok_or("a PLY property comes before its element")?;
                     let kind = Scalar::parse(kind).ok_or_else(|| {
                         format!("the PLY property {name} has a type that is not known")
                     })?;
@@ -353,20 +685,12 @@ mod ply {
                 _ => {} // comments, obj_info, blank lines
             }
         }
-        let format = format.ok_or_else(|| "the PLY file names no format".to_owned())?;
+        let format = format.ok_or("the PLY file names no format")?;
         Ok(Header {
             format,
             elements,
-            body,
+            size,
         })
-    }
-
-    fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-        // The header is short: within the first 64 kB.
-        let limit = haystack.len().min(1 << 16);
-        haystack[..limit]
-            .windows(needle.len())
-            .position(|w| w == needle)
     }
 
     /// Which of the vertex's properties are the coordinates and colours,
@@ -376,7 +700,7 @@ mod ply {
         rgb: Option<[usize; 3]>,
     }
 
-    fn columns(vertex: &Element) -> Result<Columns, String> {
+    fn columns(vertex: &Element) -> Result<Columns, ReadError> {
         let index = |names: &[&str]| {
             vertex.properties.iter().position(|p| match p {
                 Property::Scalar(n, _) => names.iter().any(|m| n.eq_ignore_ascii_case(m)),
@@ -384,7 +708,7 @@ mod ply {
             })
         };
         let (Some(x), Some(y), Some(z)) = (index(&["x"]), index(&["y"]), index(&["z"])) else {
-            return Err("the PLY file's vertices have no x, y and z".to_owned());
+            return Err("the PLY file's vertices have no x, y and z".into());
         };
         let rgb = match (
             index(&["red", "r", "diffuse_red"]),
@@ -409,14 +733,20 @@ mod ply {
         }
     }
 
-    pub(super) fn read(bytes: &[u8], max: usize) -> Result<CloudRead, String> {
-        let header = header(bytes)?;
+    pub(super) fn read(
+        input: &mut dyn BufRead,
+        total: u64,
+        keep: Keep<'_>,
+        scale: f64,
+        progress: &mut dyn FnMut() -> bool,
+    ) -> Result<CloudRead, ReadError> {
+        let header = header(input)?;
         let at = header
             .elements
             .iter()
             .position(|e| e.name == "vertex")
-            .ok_or_else(|| "the PLY file has no vertex element".to_owned())?;
-        let data = &bytes[header.body..];
+            .ok_or("the PLY file has no vertex element")?;
+        let data = total.saturating_sub(header.size);
         // The counts read up to the vertices are held to the data: an item
         // of an element with properties takes at least a byte (in ASCII a
         // line), so no count can be larger than the data's size, and an
@@ -427,23 +757,18 @@ mod ply {
                 return Err(format!(
                     "the PLY element {} has items but no properties",
                     element.name
-                ));
+                )
+                .into());
             }
-            if element.count > data.len() {
+            if element.count as u64 > data {
                 return Err(if element.name == "vertex" {
-                    "the PLY file ends before its last vertex".to_owned()
+                    "the PLY file ends before its last vertex".into()
                 } else {
-                    "the PLY file ends before its vertices".to_owned()
+                    "the PLY file ends before its vertices".into()
                 });
             }
         }
         let vertex = &header.elements[at];
-        if vertex.count > MAX_POINTS.saturating_mul(16) {
-            return Err(format!(
-                "the PLY file says it has {} points, too many to read",
-                vertex.count
-            ));
-        }
         let columns = columns(vertex)?;
         let kinds: Vec<Scalar> = vertex
             .properties
@@ -453,25 +778,21 @@ mod ply {
                 Property::List(_, k) => *k,
             })
             .collect();
-        let mut keeper = Keeper::new(vertex.count, max, columns.rgb.is_some());
+        let mut keeper = Keeper::new(vertex.count, columns.rgb.is_some(), keep, scale, progress);
+        let rows = Rows {
+            before: &header.elements[..at],
+            vertex,
+            columns: &columns,
+            kinds: &kinds,
+        };
         match header.format {
-            Format::Ascii => ascii(
-                data,
-                &header.elements[..at],
-                vertex,
-                &columns,
-                &kinds,
-                &mut keeper,
-            )?,
+            Format::Ascii => ascii(input, &rows, &mut keeper)?,
             Format::Little | Format::Big => {
-                let little = header.format == Format::Little;
                 binary(
+                    input,
                     data,
-                    &header.elements[..at],
-                    vertex,
-                    &columns,
-                    &kinds,
-                    little,
+                    &rows,
+                    header.format == Format::Little,
                     &mut keeper,
                 )?;
             }
@@ -479,37 +800,57 @@ mod ply {
         Ok(keeper.finish())
     }
 
-    fn ascii(
-        data: &[u8],
-        before: &[Element],
-        vertex: &Element,
-        columns: &Columns,
-        kinds: &[Scalar],
-        keeper: &mut Keeper,
-    ) -> Result<(), String> {
-        let text = String::from_utf8_lossy(data);
-        let mut lines = text.lines().filter(|l| !l.trim().is_empty());
-        // Elements before the vertices: a line per item, element by element
-        // (their counts are not summed: a sum can overflow).
-        for element in before {
-            for _ in 0..element.count {
-                lines
-                    .next()
-                    .ok_or_else(|| "the PLY file ends before its vertices".to_owned())?;
+    /// The elements to pass over and the vertex rows to read.
+    struct Rows<'a> {
+        before: &'a [Element],
+        vertex: &'a Element,
+        columns: &'a Columns,
+        kinds: &'a [Scalar],
+    }
+
+    /// The next line that is not blank; false at the end.
+    fn data_line(input: &mut dyn BufRead, line: &mut Vec<u8>) -> Result<bool, ReadError> {
+        loop {
+            if !next_line(input, line)? {
+                return Ok(false);
+            }
+            if !line.trim_ascii().is_empty() {
+                return Ok(true);
             }
         }
+    }
+
+    fn ascii(
+        input: &mut dyn BufRead,
+        rows: &Rows<'_>,
+        keeper: &mut Keeper<'_>,
+    ) -> Result<(), ReadError> {
+        let mut line = Vec::new();
+        // Elements before the vertices: a line per item, element by element
+        // (their counts are not summed: a sum can overflow).
+        for element in rows.before {
+            for _ in 0..element.count {
+                if !data_line(input, &mut line)? {
+                    return Err("the PLY file ends before its vertices".into());
+                }
+            }
+        }
+        let vertex = rows.vertex;
         let has_lists = vertex
             .properties
             .iter()
             .any(|p| matches!(p, Property::List(..)));
+        let mut values: Vec<f64> = Vec::new();
         for _ in 0..vertex.count {
-            let Some(line) = lines.next() else {
-                return Err("the PLY file ends before its last vertex".to_owned());
-            };
-            let values: Vec<f64> = line
-                .split_whitespace()
-                .map(|w| w.parse::<f64>().unwrap_or(f64::NAN))
-                .collect();
+            if !data_line(input, &mut line)? {
+                return Err("the PLY file ends before its last vertex".into());
+            }
+            values.clear();
+            values.extend(
+                String::from_utf8_lossy(&line)
+                    .split_whitespace()
+                    .map(|w| w.parse::<f64>().unwrap_or(f64::NAN)),
+            );
             // A vertex with a list property: each value's place moves by
             // the list's length; read it in order.
             let row: Vec<f64> = if has_lists {
@@ -535,60 +876,109 @@ mod ply {
                 }
                 row
             } else {
-                values
+                std::mem::take(&mut values)
             };
             if row.len() < vertex.properties.len() {
-                keeper.unreadable();
-                continue;
+                keeper.unreadable()?;
+            } else {
+                let point = rows.columns.xyz.map(|i| row[i]);
+                let color = rows
+                    .columns
+                    .rgb
+                    .map(|rgb| rgb.map(|i| color_of(row[i], rows.kinds[i])));
+                keeper.push(point, color)?;
             }
-            let point = columns.xyz.map(|i| row[i]);
-            let color = columns
-                .rgb
-                .map(|rgb| rgb.map(|i| color_of(row[i], kinds[i])));
-            keeper.push(point, color);
+            if !has_lists {
+                values = row;
+            }
         }
         Ok(())
     }
 
-    /// The size of an element's row starting at `data`, reading its lists'
-    /// counts; None when the data ends.
-    fn row_size(data: &[u8], element: &Element, little: bool) -> Option<usize> {
-        let mut at = 0usize;
+    fn ended() -> ReadError {
+        ReadError::Invalid("the PLY file ends before its last vertex".to_owned())
+    }
+
+    fn read_bytes(input: &mut dyn BufRead, buf: &mut [u8]) -> Result<(), ReadError> {
+        input.read_exact(buf).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::UnexpectedEof {
+                ended()
+            } else {
+                io_error(e)
+            }
+        })
+    }
+
+    /// Passes over `n` bytes.
+    fn skip(input: &mut dyn BufRead, mut n: u64) -> Result<(), ReadError> {
+        while n > 0 {
+            let available = input.fill_buf().map_err(io_error)?.len();
+            if available == 0 {
+                return Err(ended());
+            }
+            // At most `available`, which is a usize.
+            let k = (available as u64).min(n) as usize;
+            input.consume(k);
+            n -= k as u64;
+        }
+        Ok(())
+    }
+
+    /// A list's count, read; refused when it is no whole number.
+    fn list_count(input: &mut dyn BufRead, kind: Scalar, little: bool) -> Result<u64, ReadError> {
+        let mut b = [0u8; 8];
+        read_bytes(input, &mut b[..kind.size()])?;
+        let n = kind.value(&b, little);
+        if !(n.is_finite() && n >= 0.0) {
+            return Err(ended());
+        }
+        // A count is a whole number within the file.
+        Ok(n as u64)
+    }
+
+    /// Passes over a row of an element, reading its lists' counts.
+    fn skip_row(
+        input: &mut dyn BufRead,
+        element: &Element,
+        little: bool,
+    ) -> Result<u64, ReadError> {
+        let mut size = 0u64;
         for p in &element.properties {
             match p {
-                Property::Scalar(_, k) => at = at.checked_add(k.size())?,
+                Property::Scalar(_, k) => {
+                    skip(input, k.size() as u64)?;
+                    size += k.size() as u64;
+                }
                 Property::List(count, item) => {
-                    let n = count.value(data.get(at..at + count.size())?, little);
-                    if !(n.is_finite() && n >= 0.0) {
-                        return None;
-                    }
-                    // A count is a whole number within the file.
-                    let n = n as usize;
-                    at = at
-                        .checked_add(count.size())?
-                        .checked_add(n.checked_mul(item.size())?)?;
+                    let n = list_count(input, *count, little)?;
+                    let bytes = n.checked_mul(item.size() as u64).ok_or_else(ended)?;
+                    skip(input, bytes)?;
+                    size = size
+                        .checked_add(count.size() as u64 + bytes)
+                        .ok_or_else(ended)?;
                 }
             }
         }
-        (at <= data.len()).then_some(at)
+        Ok(size)
     }
 
     fn binary(
-        data: &[u8],
-        before: &[Element],
-        vertex: &Element,
-        columns: &Columns,
-        kinds: &[Scalar],
+        input: &mut dyn BufRead,
+        data: u64,
+        rows: &Rows<'_>,
         little: bool,
-        keeper: &mut Keeper,
-    ) -> Result<(), String> {
-        let ended = || "the PLY file ends before its last vertex".to_owned();
-        let mut at = 0usize;
-        for element in before {
+        keeper: &mut Keeper<'_>,
+    ) -> Result<(), ReadError> {
+        let mut at = 0u64;
+        for element in rows.before {
             for _ in 0..element.count {
-                at += row_size(&data[at..], element, little).ok_or_else(ended)?;
+                at = at
+                    .checked_add(skip_row(input, element, little)?)
+                    .ok_or_else(ended)?;
             }
         }
+        let vertex = rows.vertex;
+        let kinds = rows.kinds;
         let fixed = vertex
             .properties
             .iter()
@@ -604,53 +994,81 @@ mod ply {
             .collect();
         let stride: usize = kinds.iter().map(|k| k.size()).sum();
         if fixed {
-            let need = vertex.count.checked_mul(stride).ok_or_else(ended)?;
-            if data.len().saturating_sub(at) < need {
+            let need = (vertex.count as u64)
+                .checked_mul(stride as u64)
+                .ok_or_else(ended)?;
+            if data.saturating_sub(at) < need {
                 return Err(ended());
             }
+            // Whole rows a batch at a time.
+            let per_batch = (BATCH_BYTES / stride.max(1)).max(1);
+            let mut batch = vec![0u8; per_batch * stride];
+            let mut left = vertex.count;
+            while left > 0 {
+                let n = left.min(per_batch);
+                let bytes = &mut batch[..n * stride];
+                read_bytes(input, bytes)?;
+                for row in bytes.chunks_exact(stride) {
+                    take(row, &offsets, rows, little, keeper)?;
+                }
+                left -= n;
+            }
+            return Ok(());
         }
-        let value =
-            |row: &[u8], offsets: &[usize], i: usize| kinds[i].value(&row[offsets[i]..], little);
+        // Rows with lists: property by property, the lists' items passed
+        // over (only scalars are read).
+        let mut row = Vec::with_capacity(stride);
         let mut own = Vec::with_capacity(kinds.len());
         for _ in 0..vertex.count {
-            let size = if fixed {
-                stride
-            } else {
-                // Offsets of this row, its lists' lengths read (row_size
-                // checked that the row is within the data).
-                let size = row_size(&data[at..], vertex, little).ok_or_else(ended)?;
-                own.clear();
-                let mut o = at;
-                for p in &vertex.properties {
-                    own.push(o - at);
-                    match p {
-                        Property::Scalar(_, k) => o += k.size(),
-                        Property::List(count, item) => {
-                            // A count is a whole number within the row.
-                            let n = count.value(&data[o..], little) as usize;
-                            o += count.size() + n * item.size();
-                        }
+            row.clear();
+            own.clear();
+            for p in &vertex.properties {
+                own.push(row.len());
+                match p {
+                    Property::Scalar(_, k) => {
+                        let start = row.len();
+                        row.resize(start + k.size(), 0);
+                        read_bytes(input, &mut row[start..])?;
+                    }
+                    Property::List(count, item) => {
+                        let n = list_count(input, *count, little)?;
+                        let bytes = n.checked_mul(item.size() as u64).ok_or_else(ended)?;
+                        skip(input, bytes)?;
+                        // Its place holds a value that is never read.
+                        row.resize(row.len() + item.size(), 0);
                     }
                 }
-                size
-            };
-            let offsets: &[usize] = if fixed { &offsets } else { &own };
-            let row = data.get(at..at + size).ok_or_else(ended)?;
-            let point = columns.xyz.map(|i| value(row, offsets, i));
-            let color = columns
-                .rgb
-                .map(|rgb| rgb.map(|i| color_of(value(row, offsets, i), kinds[i])));
-            keeper.push(point, color);
-            at += size;
+            }
+            take(&row, &own, rows, little, keeper)?;
         }
         Ok(())
+    }
+
+    /// A vertex row's point and colour, given to the keeper.
+    fn take(
+        row: &[u8],
+        offsets: &[usize],
+        rows: &Rows<'_>,
+        little: bool,
+        keeper: &mut Keeper<'_>,
+    ) -> Result<(), ReadError> {
+        let value = |i: usize| rows.kinds[i].value(&row[offsets[i]..], little);
+        let point = rows.columns.xyz.map(value);
+        let color = rows
+            .columns
+            .rgb
+            .map(|rgb| rgb.map(|i| color_of(value(i), rows.kinds[i])));
+        keeper.push(point, color)
     }
 }
 
 mod text {
-    //! XYZ, PTS and CSV text.
+    //! XYZ, PTS and CSV text, line by line.
 
-    use super::{CloudRead, Keeper, channel};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use super::{CloudRead, Keep, Keeper, PROGRESS_POINTS, ReadError, Source, channel, next_line};
 
     /// The columns a CSV header names.
     struct Named {
@@ -721,6 +1139,9 @@ mod text {
         Some((point, color))
     }
 
+    /// What [`lines`] gives each line to.
+    type EachLine<'e> = dyn FnMut(&str, Option<&Named>) -> Result<(), ReadError> + 'e;
+
     /// Whether a line starts like a number (a point's line, or a PTS count).
     fn numeric(line: &str) -> bool {
         line.chars()
@@ -728,34 +1149,64 @@ mod text {
             .is_some_and(|c| c.is_ascii_digit() || matches!(c, '-' | '+' | '.'))
     }
 
-    pub(super) fn read(bytes: &[u8], csv: bool, max: usize) -> Result<CloudRead, String> {
-        let text = String::from_utf8_lossy(bytes);
-        let mut lines = text
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty() && !comment(l))
-            .peekable();
-        // A CSV header names the columns; a header of another text file is
-        // passed over as a line that is no point.
-        let named = match lines.peek() {
-            Some(first) if !numeric(first) => {
-                let named = if csv { header(first) } else { None };
-                lines.next();
-                named
+    /// Goes through the file's lines that are no comment: the first, when
+    /// it is no number, is a header (a CSV file's names its columns; another
+    /// file's is passed over); `each` is given every other line, trimmed,
+    /// and the header's columns.
+    fn lines(
+        source: &Source<'_>,
+        counter: &Rc<Cell<u64>>,
+        csv: bool,
+        each: &mut EachLine<'_>,
+    ) -> Result<(), ReadError> {
+        let mut input = source.open(counter)?;
+        let mut raw = Vec::new();
+        let mut first = true;
+        let mut named = None;
+        while next_line(&mut input, &mut raw)? {
+            let text = String::from_utf8_lossy(&raw);
+            let line = text.trim();
+            if line.is_empty() || comment(line) {
+                continue;
             }
-            _ => None,
-        };
-        let rows: Vec<&str> = lines.collect();
-        let parse = |line: &str| match &named {
+            if std::mem::take(&mut first) && !numeric(line) {
+                named = if csv { header(line) } else { None };
+                continue;
+            }
+            each(line, named.as_ref())?;
+        }
+        Ok(())
+    }
+
+    fn parse(line: &str, named: Option<&Named>) -> Read {
+        match named {
             Some(named) => by_name(line, named),
             None => by_position(line),
-        };
+        }
+    }
+
+    pub(super) fn read(
+        source: &Source<'_>,
+        counter: &Rc<Cell<u64>>,
+        csv: bool,
+        keep: Keep<'_>,
+        scale: f64,
+        progress: &mut dyn FnMut() -> bool,
+    ) -> Result<CloudRead, ReadError> {
         // The points, counted first to thin evenly; the colours are bytes
         // unless every channel of the first coloured point is at most 1.
         let mut count = 0usize;
         let mut fraction = None;
-        for line in &rows {
-            if let Some((_, color)) = parse(line) {
+        let mut ticks = 0usize;
+        lines(source, counter, csv, &mut |line, named| {
+            ticks += 1;
+            if ticks >= PROGRESS_POINTS {
+                ticks = 0;
+                if !progress() {
+                    return Err(ReadError::Cancelled);
+                }
+            }
+            if let Some((_, color)) = parse(line, named) {
                 count += 1;
                 if fraction.is_none()
                     && let Some(c) = color
@@ -763,21 +1214,25 @@ mod text {
                     fraction = Some(c.iter().all(|v| *v <= 1.0));
                 }
             }
-        }
+            Ok(())
+        })?;
         let colored = fraction.is_some();
         let fraction = fraction.unwrap_or(false);
-        let mut keeper = Keeper::new(count, max, colored);
-        for line in &rows {
-            match parse(line) {
+        let mut keeper = Keeper::new(count, colored, keep, scale, progress);
+        lines(
+            source,
+            counter,
+            csv,
+            &mut |line, named| match parse(line, named) {
                 Some((point, color)) => {
                     let color = color.map(|c| c.map(|v| channel(v, fraction)));
-                    keeper.push(point, color);
+                    keeper.push(point, color)
                 }
                 // A PTS file's count, or a line that is no point.
-                None if split(line).count() <= 1 => {}
+                None if split(line).count() <= 1 => Ok(()),
                 None => keeper.unreadable(),
-            }
-        }
+            },
+        )?;
         Ok(keeper.finish())
     }
 }
@@ -1001,5 +1456,82 @@ mod tests {
         assert!(is_point_cloud_path("part.xyz"));
         assert!(is_point_cloud_path("part.csv"));
         assert!(!is_point_cloud_path("part.stl"));
+    }
+
+    /// mitcad#3363: a file read from its path is streamed in batches,
+    /// whatever its size: thinned while it is read, the progress told as
+    /// the bytes go by, and a cancel stops it.
+    #[test]
+    fn a_file_is_streamed_from_its_path_with_progress_and_cancel() {
+        let dir = std::env::temp_dir().join(format!("mitcad-cloud-stream-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // More rows than a batch holds: 100 000 rows of 31 bytes.
+        let points: Vec<[f64; 3]> = (0..100_000)
+            .map(|i| [f64::from(i), f64::from(i % 7), -f64::from(i % 11)])
+            .collect();
+        let path = dir.join("big.ply");
+        std::fs::write(&path, binary_ply(&points, true)).unwrap();
+        let mut reports = Vec::new();
+        let read = read_cloud_file(
+            &CloudFile::Path(path.clone()),
+            "big.ply",
+            1.0,
+            Keep::Most(1000),
+            &mut |done, total| {
+                reports.push((done, total));
+                true
+            },
+        )
+        .unwrap();
+        assert_eq!(read.points.len(), 1000);
+        assert_eq!(read.step, 100);
+        assert_eq!(read.file_points, 100_000);
+        assert_eq!(read.points[3], points[300]);
+        assert!(read.colored);
+        assert!(!reports.is_empty());
+        assert!(reports.windows(2).all(|w| w[0].0 <= w[1].0), "{reports:?}");
+        assert!(reports.iter().all(|(done, total)| done <= total));
+        // Cancelled at the first report.
+        let error = read_cloud_file(
+            &CloudFile::Path(path.clone()),
+            "big.ply",
+            1.0,
+            Keep::Most(1000),
+            &mut |_, _| false,
+        )
+        .unwrap_err();
+        assert_eq!(error, ReadError::Cancelled);
+        // Text read from its path: counted, then read, in two passes.
+        let text: String = (0..70_000).map(|i| format!("{i} 1 2\n")).collect();
+        let path = dir.join("big.xyz");
+        std::fs::write(&path, text).unwrap();
+        let read = read_cloud_file(
+            &CloudFile::Path(path),
+            "big.xyz",
+            25.4,
+            Keep::Most(7),
+            &mut |_, _| true,
+        )
+        .unwrap();
+        assert_eq!(read.step, 10_000);
+        assert_eq!(read.points[1], [10_000.0 * 25.4, 25.4, 50.8]);
+    }
+
+    /// A list in the vertex rows (the row's size changes) is read row by
+    /// row, its items passed over.
+    #[test]
+    fn binary_vertices_with_a_list_property() {
+        let mut bytes = b"ply\nformat binary_little_endian 1.0\nelement vertex 2\nproperty float x\nproperty list uchar float extra\nproperty float y\nproperty float z\nend_header\n".to_vec();
+        for (p, n) in [([1.0f32, 2.0, 3.0], 2u8), ([4.0, 5.0, 6.0], 0)] {
+            bytes.extend_from_slice(&p[0].to_le_bytes());
+            bytes.push(n);
+            for k in 0..n {
+                bytes.extend_from_slice(&f32::from(k).to_le_bytes());
+            }
+            bytes.extend_from_slice(&p[1].to_le_bytes());
+            bytes.extend_from_slice(&p[2].to_le_bytes());
+        }
+        let read = read_point_cloud(&bytes, "a.ply", 1.0, 10).unwrap();
+        assert_eq!(read.points, vec![[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]]);
     }
 }

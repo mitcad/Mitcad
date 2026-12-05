@@ -678,6 +678,8 @@ void TitleBar::hostDocumentTabs(QTabBar* tabs) {
   scheduleQuickFold();
 }
 
+QWidget* TitleBar::documentTabsPlace() const { return m_documents; }
+
 std::vector<std::pair<QString, QRect>> TitleBar::rowParts() const {
   std::vector<std::pair<QString, QRect>> parts;
   const auto add = [this, &parts](const char* name, const QWidget* widget) {

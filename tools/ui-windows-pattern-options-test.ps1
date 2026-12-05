@@ -157,7 +157,7 @@ $solidCreate = 'Create Sketch | - | Extrude | Revolve | Sweep | Loft | Rib | Web
   ' | - | Hole | Cell Grid | Thread' +
   ' | - | Box | Cylinder | Cone | Sphere | Torus | Coil | Pipe' +
   ' | - | Pattern > [Rectangular Pattern | Circular Pattern | Pattern on Path | Pattern at Points | Table Pattern] | Mirror | Thicken | Midsurface | Boundary Fill' +
-  ' | - | Curves > [Helix | Intersection Curve | Helix Curve | Isoparametric Curve | Blend Curve]' +
+  ' | - | Curves > [Helix | Intersection Curve | Helix Curve | 3D Equation Curve | Isoparametric Curve | Blend Curve]' +
   ' | - | Plastic Feature | Envelope | Form | Flex' +
   ' | - | Machine Elements > [Gear | Gear Pair | Pulley | Belt Drive | Bearing'
 Ui-Mark
@@ -279,7 +279,7 @@ Write-Host '--- 1. A rectangular pattern: symmetric along X, by extent'
 Ui-Mark
 Ui-Step 'rectangular pattern (F7)'       { Ui-Key 'F7' }
 Ui-ExpectNew 'Command Rectangular Pattern started' 'the panel open'
-Ui-ExpectNew 'Panel Rectangular Pattern choices: object_type=bodies, compute=adjust, distance_type=spacing, direction_type1=one, layout=grid, direction_type2=one' 'the defaults: spacing, one direction'
+Ui-ExpectNew 'Panel Rectangular Pattern choices: object_type=bodies, compute=adjust, placement=own, distance_type=spacing, direction_type1=one, layout=grid, direction_type2=one' 'the defaults: spacing, one direction'
 Ui-Step 'pick Body1'                     { Ui-ClickLogged 'Body F2.b0' }
 Ui-ExpectNew 'Rectangular Pattern Objects: 1 body [body F2.b0]' 'the cube picked'
 Ui-Step 'the direction input'            { Ui-ClickLogged 'Panel Rectangular Pattern input direction1' }
@@ -376,7 +376,7 @@ Ui-ExpectLog 'pattern-options.mitcad' 'the design opened again'
 Ui-Mark
 Ui-Step 'edit RectangularPattern1'       { Ui-DoubleClickLogged 'Timeline RectangularPattern1' }
 Ui-ExpectNew 'Editing F3 with Rectangular Pattern' 'editing the pattern'
-Ui-ExpectNew 'Panel Rectangular Pattern choices: object_type=bodies, compute=adjust, distance_type=extent, direction_type1=symmetric, layout=grid, direction_type2=one' 'Extent and Symmetric shown'
+Ui-ExpectNew 'Panel Rectangular Pattern choices: object_type=bodies, compute=adjust, placement=own, distance_type=extent, direction_type1=symmetric, layout=grid, direction_type2=one' 'Extent and Symmetric shown'
 Ui-ExpectNew 'Panel Rectangular Pattern label distance1: Extent' 'the length row says Extent'
 Ui-ExpectNew 'Preview Rectangular Pattern: ok' 'previewed' 30
 Ui-Mark

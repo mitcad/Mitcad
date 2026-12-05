@@ -4,12 +4,14 @@
 //! the operations of an extrusion. The axis is the plane's normal; the
 //! coil starts on the plane, on the side of the centre the plane's x axis
 //! points to. `at` places it by picked geometry instead (mitcad#656,
-//! `place_at.rs`): its frame is the plane, its origin the centre.
+//! `place_at.rs`): its frame is the plane, its origin the centre. A helical
+//! coil can have flat ends, as a helix's (`start`, `end`; mitcad#3361).
 
 use serde::{Deserialize, Serialize};
 
 use super::extrude::{Operation, apply_operation, check_participants, participant_bodies};
 use super::geom_ref::{GeomRef, Want};
+use super::helix::HelixEnd;
 use super::place_at::{PlaceAt, map_at};
 use super::{
     CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, ToolUse, is_false,
@@ -76,6 +78,21 @@ pub struct CoilDef<P = ParamId> {
     /// (mitcad#656, `place_at.rs`).
     #[serde(default = "Default::default", skip_serializing_if = "Option::is_none")]
     pub at: Option<PlaceAt<P>>,
+    /// Flat ends (mitcad#3361), as a helix's ([`HelixEnd`]): over the
+    /// flat part the section turns without rising (the start's on the
+    /// plane), over the transition the pitch changes linearly between zero
+    /// and the pitch; both in addition to the turns at the full pitch. None
+    /// for the pitch all the way; not for a spiral.
+    #[serde(
+        default = "super::pattern::none",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub start: Option<HelixEnd<P>>,
+    #[serde(
+        default = "super::pattern::none",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub end: Option<HelixEnd<P>>,
 }
 
 fn is_circular(section: &CoilSection) -> bool {
@@ -129,6 +146,16 @@ impl<P> CoilDef<P> {
             operation: self.operation,
             participants: self.participants.clone(),
             at: map_at(&self.at, &mut *f)?,
+            start: self
+                .start
+                .as_ref()
+                .map(|e| e.map_params(f, "start"))
+                .transpose()?,
+            end: self
+                .end
+                .as_ref()
+                .map(|e| e.map_params(f, "end"))
+                .transpose()?,
         })
     }
 }
@@ -194,7 +221,49 @@ fn check_values(def: &CoilDef, value: &dyn Fn(ParamId) -> f64) -> Result<(), Str
             ));
         }
     }
+    end_angles(def, value, spiral)?;
     Ok(())
+}
+
+/// The angles of the ends as [`CoilSpec::ends`] takes them (mitcad#3361):
+/// the start's flat part and transition, the end's transition and flat part
+/// (zero where there is none). Each is zero or more; a flat part is less
+/// than a full turn (a longer one would lie on itself); a spiral has none.
+fn end_angles(
+    def: &CoilDef,
+    value: &dyn Fn(ParamId) -> f64,
+    spiral: bool,
+) -> Result<[f64; 4], String> {
+    let angle = |id: ParamId, what: &str| {
+        let v = value(id);
+        if v >= 0.0 && v.is_finite() {
+            Ok(v)
+        } else {
+            Err(format!(
+                "the coil's {what} must be an angle of zero or more"
+            ))
+        }
+    };
+    let mut ends = [0.0; 4];
+    if let Some(e) = &def.start {
+        ends[0] = angle(e.flat_angle, "flat start")?;
+        ends[1] = angle(e.transition_angle, "start transition")?;
+    }
+    if let Some(e) = &def.end {
+        ends[2] = angle(e.transition_angle, "end transition")?;
+        ends[3] = angle(e.flat_angle, "flat end")?;
+    }
+    if spiral && ends.iter().any(|a| *a > 0.0) {
+        return Err("a spiral coil has no flat ends".to_owned());
+    }
+    for (flat, what) in [(ends[0], "flat start"), (ends[3], "flat end")] {
+        if flat >= std::f64::consts::TAU - 1e-12 {
+            return Err(format!(
+                "the coil's {what} must be less than a full turn, or the coil lies on itself"
+            ));
+        }
+    }
+    Ok(ends)
 }
 
 impl FeatureInfo for CoilDef {
@@ -267,6 +336,7 @@ impl<K: Kernel> Evaluate<K> for CoilDef {
         };
         check_values(self, &value)?;
         let (revolutions, pitch, spiral) = turns(&self.helix, &value)?;
+        let ends = end_angles(self, &value, spiral)?;
         let frame = match (&self.plane, &self.at) {
             // Placed by picked geometry (mitcad#656).
             (_, Some(at)) => ctx.place_def(at)?.frame,
@@ -291,6 +361,7 @@ impl<K: Kernel> Evaluate<K> for CoilDef {
             section: self.section,
             position: self.section_position,
             size: value(self.section_size),
+            ends,
         };
         let tool = ctx.kernel.coil(&spec).map_err(|e| e.to_string())?;
         apply_operation(ctx, self.operation, participants, tool, "coil")

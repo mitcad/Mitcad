@@ -14,6 +14,15 @@
 // it (a block's top edges bevelled 160 across the top with two pins of
 // diameter 190 standing on the bevel's contact line: both cut down to
 // slivers 47.5 high). Such a bevel is refused in words before the kernel.
+//
+// mitcad#3267 widened it: the face beside the edge may be curved (a boss
+// on a cylinder's side within the bevel of its rim), and the material may
+// meet the face tangentially (a pin whose foot is rounded: its loop's edge
+// is tangent to the face, the rounding rising out of the face's surface
+// beside it). A rounding (fillet) whose band holds such material is built
+// as if the material were not there, the material joined again whole, its
+// faces grown down to the rounding (over_cutouts, mitcad#311), or refused
+// in words; never past narrow faces with the material cut away.
 
 #include <optional>
 #include <vector>
@@ -23,8 +32,8 @@
 
 namespace mitcad::geometry::detail {
 
-// A protrusion standing in a bevel's band: the selected edge, the flat
-// face beside it the protrusion stands on, a face of the protrusion rising
+// A protrusion standing in a bevel's band: the selected edge, the face
+// beside it the protrusion stands on, a face of the protrusion rising
 // from it (each by index in the body), how far the protrusion's foot lies
 // from the edge (`clear`) and how far the bevel reaches along the face
 // (`reach`), in millimetres.
@@ -37,14 +46,23 @@ struct ProtrusionInBand {
 };
 
 // Where a selected edge (`owner`: a set per edge, -1 for none) is convex
-// and a planar face beside it holds an inner loop (not its outer one, not
-// holding the edge) with an edge concave to the face (the foot of material
-// rising from the face: a boss, a pin; a hole's rim is convex) nearer the
-// edge than the bevel reaches along that face (`reach`, its leg there),
-// the nearest point on the selected edge within the edge (or at a vertex
-// where its chain goes on to another selected edge): the one nearest its
-// edge. None elsewhere, and where the geometry kernel fails to tell.
+// and a face beside it (of any surface) holds an inner loop (not its outer
+// one, not holding the edge) with an edge concave to the face, or tangent
+// to it with the face beyond rising out of its surface beside the edge
+// (the foot of material rising from the face: a boss, a pin, sharp or with
+// a rounded foot; a hole's rim, sharp or rounded, falls away) nearer the
+// edge than the dressup reaches along that face (`reach`: a bevel's leg
+// there, a rounding's contact), measured straight in space, the nearest
+// point on the selected edge within the edge (or at a vertex where its
+// chain goes on to another selected edge, or of a closed edge): the one
+// nearest its edge. None elsewhere, and where the geometry kernel fails to
+// tell. With `partial_only` (a rounding's, mitcad#3267), a loop that comes
+// within that reach all along the edge (sampled a little in from its ends)
+// is left out: its material is a wall beyond a narrow ledge, which the
+// rounding's way past narrow faces rolls the ball onto (a spike's foot
+// round a block's top, mitcad#2352), not a boss standing beside a part of
+// the edge.
 std::optional<ProtrusionInBand> protrusion_in_band(const Shape& input, const std::vector<int>& owner,
-                                                   const SectionReach& reach);
+                                                   const SectionReach& reach, bool partial_only = false);
 
 } // namespace mitcad::geometry::detail

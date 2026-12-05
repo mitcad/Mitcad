@@ -70,8 +70,11 @@ QColor thicknessColor(double wall, double low, double high, const std::array<QCo
 // show where) with their bodies, after swatches of `colors` the walls under
 // the minimum and over the maximum (their area and regions, and where the
 // limits come from), the scale's ends, per body when there are several,
-// and how the walls are measured.
-QString thicknessAnalysisText(const QJsonObject& answer, const BodyNames& name, const ThicknessColors& colors);
+// and how the walls are measured. Lengths and areas in the design's length
+// unit `unit` (mitcad#3449: "Thinnest wall: 0.0787 in"); an empty unit is
+// mm.
+QString thicknessAnalysisText(const QJsonObject& answer, const BodyNames& name, const ThicknessColors& colors,
+                              const QString& unit = QString());
 // The log's words (UI tests): "thinnest 2.000 mm on Body1, thickest
 // 40.000 mm on Body1, under 2.5 mm: 1 region(s) 2382.0 mm^2, over 4 mm: 2
 // region(s) 298.0 mm^2" (", no maximum" without one), or "no wall found".

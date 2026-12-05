@@ -5,6 +5,7 @@
 # check-all sources: app/tests/chat_test_agent.cpp core/mcp/src/chat core/ffi/src/chat.rs tools/cli tools/ui-chat-test.py
 # check-all sources: app/MainWindowMcp.cpp app/mcp/AgentFolders.cpp core/mcp/src/catalog.rs
 # check-all sources: app/MainWindow.cpp app/framework/TestDriverAssistant.cpp
+# check-all sources: app/MainWindowComments.cpp app/MainWindowImageReferences.cpp
 # The chat panel (mitcad#947) on a hidden Xvfb display: tools/ui-chat-test.py
 # runs the application with the scripted test agent (app/tests/
 # chat_test_agent.cpp) in place of Claude Code and Codex, through the real
@@ -14,7 +15,9 @@
 # group rows, the history of a
 # reopened design and its resumed session, the Docked layout, Claude
 # Desktop only, Claude Desktop connected while the chat's shared sign-in
-# fails (mitcad#1297), the model choice, and Codex through its app server chosen
+# fails (mitcad#1297), the model choice, an attached picture added to the
+# design as a comment's image and as an image reference from its
+# thumbnail's menu (mitcad#3438), and Codex through its app server chosen
 # in the agent switcher (kept as the last used one); the API endpoints and
 # local models (phase 2) against a scripted service of the script's own on
 # localhost: the Anthropic API with its key typed in the panel, its

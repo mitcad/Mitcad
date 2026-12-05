@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 #include "AcpAgent.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 
@@ -32,6 +33,9 @@ constexpr int kStopMs = 5000;
 // line they belong to.
 const char* const kModelsKey = "chat/models/acp";
 const char* const kModelsCommandKey = "chat/models/acp-command";
+// The effort levels of its thought_level option, as it told them last
+// ("id\tname" each; mitcad#3311), for the same command line.
+const char* const kEffortsKey = "chat/models/acp-efforts";
 
 QString lastLines(const QByteArray& errors) {
   QStringList lines = QString::fromUtf8(errors).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
@@ -85,6 +89,13 @@ AcpAgent::AcpAgent(QObject* parent) : ChatAgent(parent) {
       const QStringList parts = entry.split(QLatin1Char('\t'));
       if (!parts.isEmpty() && !parts.first().isEmpty()) {
         m_models.append(Model{parts.first(), parts.size() > 1 ? parts.at(1) : parts.first()});
+      }
+    }
+    // Its effort levels likewise (mitcad#3311).
+    for (const QString& entry : settings.value(QLatin1String(kEffortsKey)).toStringList()) {
+      const QStringList parts = entry.split(QLatin1Char('\t'));
+      if (!parts.isEmpty() && !parts.first().isEmpty()) {
+        m_efforts.append(Effort{parts.first(), parts.size() > 1 ? parts.at(1) : parts.first()});
       }
     }
   }
@@ -222,6 +233,10 @@ void AcpAgent::probe(const Command& found, const QString& key) {
                                             {QStringLiteral("output"), QString::fromUtf8(*output)}});
     const QString state = answer.value(QStringLiteral("state")).toString();
     if (state == QStringLiteral("ok")) {
+      // Whether it takes pictures (mitcad#3312), for the panel's warning.
+      if (process == m_probe) {
+        m_takesPictures = answer.value(QStringLiteral("images")).toBool();
+      }
       finishProbe(process, key, program, shown, true, answer.value(QStringLiteral("agent")).toString());
     } else if (state == QStringLiteral("failed")) {
       finishProbe(process, key, program, shown, false, answer.value(QStringLiteral("reason")).toString());
@@ -280,8 +295,9 @@ void AcpAgent::finishProbe(QProcess* process, const QString& key, const QString&
 
 QString AcpAgent::privacyNotice() const {
   const QString given = customAgentCommand();
-  return tr("What you write here, the selection, the open comments and pictures of the view go to the custom command "
-            "%1, and to wherever it sends them. The agent changes this design through MitCad's tools.")
+  return tr("What you write here, the selection, the open comments, pictures of the view and the pictures you attach go "
+            "to the custom command %1, and to wherever it sends them. The agent changes this design through MitCad's "
+            "tools.")
       .arg(given.isEmpty() ? name() : given);
 }
 
@@ -413,7 +429,9 @@ bool AcpAgent::send(const Message& message, QString* error) {
   return control({{QStringLiteral("op"), QStringLiteral("message")},
                   {QStringLiteral("text"), message.text},
                   {QStringLiteral("context"), message.context},
-                  {QStringLiteral("images"), pictures}},
+                  {QStringLiteral("handoff"), message.handoff},
+                  {QStringLiteral("images"), pictures},
+                  {QStringLiteral("effort"), message.effort}},
                  error);
 }
 
@@ -436,6 +454,33 @@ void AcpAgent::setModels(const QJsonArray& listed) {
   qInfo().noquote() << QStringLiteral("Chat: the custom command offers %1 model(s)").arg(found.size());
   m_models = found;
   emit modelsChanged();
+}
+
+void AcpAgent::setEfforts(const QJsonArray& listed) {
+  QList<Effort> found;
+  QStringList kept;
+  for (const QJsonValue& value : listed) {
+    const QJsonObject level = value.toObject();
+    const QString identifier = level.value(QStringLiteral("id")).toString();
+    const QString label = level.value(QStringLiteral("name")).toString(identifier);
+    if (identifier.isEmpty()) {
+      continue;
+    }
+    found.append(Effort{identifier, label});
+    kept << identifier + QLatin1Char('\t') + label;
+  }
+  QSettings settings;
+  settings.setValue(QLatin1String(kEffortsKey), kept);
+  settings.setValue(QLatin1String(kModelsCommandKey), commandLine());
+  const bool changed = found.size() != m_efforts.size() ||
+                       !std::equal(found.cbegin(), found.cend(), m_efforts.cbegin(), [](const Effort& a, const Effort& b) {
+                         return a.id == b.id && a.name == b.name;
+                       });
+  m_efforts = found;
+  if (changed) {
+    qInfo().noquote() << QStringLiteral("Chat: the custom command offers %1 effort level(s)").arg(found.size());
+    emit modelsChanged();
+  }
 }
 
 void AcpAgent::handle(const QJsonArray& events) {
@@ -466,9 +511,16 @@ void AcpAgent::handle(const QJsonArray& events) {
       setModels(item.value(QStringLiteral("models")).toArray());
       continue;
     }
+    if (kind == QStringLiteral("efforts")) {
+      // Its levels kept here; the level it reports goes to the panel.
+      setEfforts(item.value(QStringLiteral("efforts")).toArray());
+    }
     if (kind == QStringLiteral("turn_end")) {
       m_stopTimer->stop();
       m_stopping = false;
+    }
+    if (kind == QStringLiteral("init") && item.contains(QStringLiteral("images"))) {
+      m_takesPictures = item.value(QStringLiteral("images")).toBool();
     }
     emit panelEvent(item);
   }

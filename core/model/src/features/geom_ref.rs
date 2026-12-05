@@ -2151,7 +2151,7 @@ impl PathCurve {
     }
 
     /// The unit tangent at arc length `s`.
-    fn tangent(&self, s: f64) -> Vec3 {
+    pub(crate) fn tangent(&self, s: f64) -> Vec3 {
         match self {
             Self::Line { direction, .. } => *direction,
             Self::Arc { x, y, radius, .. } => {

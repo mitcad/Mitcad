@@ -21,17 +21,75 @@
 // origin, an axis, a point, a curve, given coordinates), a value typed into
 // a drawing tool's value box (a rectangle's width). Input that misses is
 // held back and is a "mismatch" event.
+// An exact entity of the design (mitcad#3254): a step outlines it where it
+// is in the view, following the camera, and waits for a fresh pick of it; a
+// pick of another entity, of the same kind too, is a "mismatch" event.
+// The interactive tool on (mitcad#3253, GitHub mitcad/Mitcad#940): a step
+// done when a named tool comes on (a sketch's drawing tool, a command's
+// panel, Create Sketch waiting for its plane, a drawing's tool, by its
+// command id, or "selection" for no tool), or when it goes off, with OK
+// (commit) or Cancel (cancel) where the tool has them, else "ended", and
+// the window left in a given mode (a sketch still open).
 //
 // What a step is and when it is done, in plain Qt Core
 // (app/tests/guide_step.cpp); MainWindowGuide.cpp shows it and watches the
 // window.
 
 #include <QJsonObject>
+#include <QJsonValue>
+#include <QList>
 #include <QPointF>
 #include <QString>
 #include <QStringList>
 
 namespace mitcad {
+
+// An exact entity of the design a step outlines and waits for (mitcad#3254):
+// a pick's identity as Selection.hpp's SelectionItem has it and the model
+// refers to it (core/model-api/src/commands.md "References to geometry").
+// Its kind (a pick kind's name: sketch_curve, sketch_point, profile, face,
+// edge, vertex, body), its owner (a sketch's uid or a body's; as a step
+// gives it, also the sketch's or the body's name as the Browser shows it,
+// which MainWindow resolves in the window's design), its name (a curve, a
+// point, a region's key, a face, an edge or a vertex; empty for a body) and
+// the occurrence that places it ("O1/O4"; as a step gives it, empty for
+// where the design shows its owner, which MainWindow resolves: a new
+// design's sketches and bodies are in a component placed once, "O1").
+// A component placed twice has two of each.
+struct GuideEntity {
+  QString kind;
+  QString owner;
+  QString name;
+  QString occurrence;
+
+  bool isValid() const { return !kind.isEmpty(); }
+  bool operator==(const GuideEntity& other) const {
+    return kind == other.kind && owner == other.owner && name == other.name && occurrence == other.occurrence;
+  }
+  bool operator!=(const GuideEntity& other) const { return !(*this == other); }
+
+  // From its reference: {"sketch": <sketch>, "curve" | "point" | "region":
+  // <id>} or {"body": <body>[, "face" | "edge" | "vertex": <name>]}, each
+  // with an optional "occurrence"; invalid and the reason in `error` when
+  // it is not one.
+  static GuideEntity parse(const QJsonValue& json, QString* error);
+  // Its reference, as parse reads it.
+  QJsonObject toJson() const;
+  // For the log: "sketch curve c3 of F1", "face F2:top of F2.b0 in O1".
+  QString text() const;
+};
+
+// What the picks now add to those seen before, for a step that waits for an
+// exact entity (mitcad#3254): `picked` the entity added that the step waits
+// for (`wanted`, its owner resolved), else the first one added (invalid when
+// none was: the same picks, or one taken away); `matches` whether it is the
+// wanted one. A pick the step started with is no fresh pick.
+struct GuideFreshPick {
+  GuideEntity picked;
+  bool matches = false;
+};
+GuideFreshPick guideFreshPick(const QList<GuideEntity>& before, const QList<GuideEntity>& now,
+                              const GuideEntity& wanted);
 
 // Where a 2D sketch's drawing tool is about to place a point (mitcad#2440):
 // what it snapped to, as guidePointPlaces() names it (sketch::snapPlaces:
@@ -47,7 +105,21 @@ struct GuideStep {
   // name) and Timeline.
   // mitcad#2440: Plane (the view, where the plane to sketch on is picked),
   // Field (a drawing tool's value box by its key).
-  enum class Target { Command, Input, Browser, View, WorkspaceSelector, Workspace, Tab, Timeline, Plane, Field };
+  // mitcad#3254: Entity (an exact entity of the design, where it is in the
+  // view; `entity`).
+  enum class Target {
+    Command,
+    Input,
+    Browser,
+    View,
+    WorkspaceSelector,
+    Workspace,
+    Tab,
+    Timeline,
+    Plane,
+    Field,
+    Entity
+  };
   // mitcad#2369: Navigate (the view orbited, panned or zoomed).
   // mitcad#2370: Opened (the workspace selector's list), Chosen (a
   // workspace), Activated (a tab), None (no `done`: the step is shown until
@@ -55,7 +127,25 @@ struct GuideStep {
   // mitcad#2440: Plane (a sketch made on the plane), Point (a drawing
   // tool's point placed where it snapped), Field (a value typed into a
   // drawing tool's value box).
-  enum class Done { Finished, Started, Value, Pick, Mode, Navigate, Opened, Chosen, Activated, None, Plane, Point, Field };
+  // mitcad#3253: ToolEntered (the named tool on), ToolLeft (the named tool
+  // off, with its outcome and the window's mode after it).
+  enum class Done {
+    Finished,
+    Started,
+    Value,
+    Pick,
+    Mode,
+    Navigate,
+    Opened,
+    Chosen,
+    Activated,
+    None,
+    Plane,
+    Point,
+    Field,
+    ToolEntered,
+    ToolLeft
+  };
 
   QString id;   // the author's name of the step, echoed in its events
   QString text; // the callout's text
@@ -68,8 +158,13 @@ struct GuideStep {
   // timeline.
   QString targetName;
   // The kinds a pick in the view may be of ("face", "edge"; Selection's
-  // kindName), for a View target or a Pick step; empty: any.
+  // kindName), for a View target or a Pick step; empty: any. An Entity
+  // target's or an exact pick's: the entity's kind.
   QStringList pickKinds;
+  // The exact entity of an Entity target, and of a Pick step that waits
+  // for a fresh pick of it (mitcad#3254); invalid: none (a Pick step then
+  // takes any new pick of its kinds, as before).
+  GuideEntity entity;
   // The commands it allows beyond its own (the target's and the done
   // command's): "allow".
   QStringList allowed;
@@ -83,8 +178,15 @@ struct GuideStep {
   // (guideNavigationActions(): orbit, pan, zoom), what an Opened step
   // waits to open (kGuideWorkspaceSelector), the workspace a Chosen step
   // and the tab an Activated step wait for (by name, as targetName), the
-  // plane a Plane step waits for, the value box of a Field step.
+  // plane a Plane step waits for, the value box of a Field step, the tool a
+  // ToolEntered or a ToolLeft step waits for (a command id, or
+  // kGuideSelectionTool).
   QString doneName;
+  // A ToolLeft step (mitcad#3253): how the tool must end (guideToolOutcomes():
+  // commit, cancel, ended), and the mode the window must be in once it
+  // ended (guideModes()); empty: any.
+  QString outcome;
+  QString modeAfter;
   // The value a Value or a Field step waits for, as typed ("20 mm").
   QString value;
   // A Point step (mitcad#2440): the places the point may snap to
@@ -115,9 +217,14 @@ struct GuideStep {
   // (mitcad#2368): Leave Tutorial, and the camera's while navigation is
   // allowed; none of the step's own.
   bool allowsCommandWhileHeld(const QString& command) const;
-  // Whether the step takes picks in the view (a View or a Plane target or a
-  // Pick step).
-  bool takesPicks() const { return target == Target::View || target == Target::Plane || done == Done::Pick; }
+  // Whether the step takes picks in the view (a View, a Plane or an Entity
+  // target or a Pick step).
+  bool takesPicks() const {
+    return target == Target::View || target == Target::Plane || target == Target::Entity || done == Done::Pick;
+  }
+  // Whether it is a Pick step that waits for a fresh pick of its exact
+  // entity (mitcad#3254).
+  bool exactPick() const { return done == Done::Pick && entity.isValid(); }
   // Whether a pick of `kind` (Selection::kindName) is one it waits for.
   bool pickMatches(const QString& kind) const;
 
@@ -133,6 +240,16 @@ struct GuideStep {
   // Whether a Point step waits for `point`: one of its places, or its
   // coordinates. False for any other step.
   bool pointMatches(const GuidePoint& point) const;
+  // Whether a ToolEntered or a ToolLeft step waits for the tool `tool` (a
+  // command id or kGuideSelectionTool, mitcad#3253). False for any other
+  // step.
+  bool waitsForTool(const QString& tool) const;
+  // Whether a tool that ended with `outcome` (guideToolOutcomes()) ended as
+  // a ToolLeft step wants: any outcome when it names none.
+  bool outcomeMatches(const QString& outcome) const { return this->outcome.isEmpty() || outcome == this->outcome; }
+  // Whether the window's mode once the tool ended is the one a ToolLeft
+  // step wants: any mode when it names none.
+  bool modeAfterMatches(const QString& mode) const { return modeAfter.isEmpty() || mode == modeAfter; }
 };
 
 // The window's modes a step can wait for: idle, pick_plane, sketch, command.
@@ -164,5 +281,12 @@ inline constexpr double kGuidePointTolerance = 1e-3;
 // a face's reference (mitcad#2440): xy, xz, yz (the origin's planes) and
 // face (any face).
 const QStringList& guideOriginPlanes();
+// The active interactive tool (mitcad#3253) when none is on: ordinary
+// selection. A command id has a dot; this name has none.
+inline constexpr char kGuideSelectionTool[] = "selection";
+// How a tool ends (mitcad#3253): commit (a panel's OK), cancel (a panel's
+// Cancel or Esc), ended (a tool with no OK and Cancel of its own, such as a
+// sketch's drawing tool, or Create Sketch's wait for its plane).
+const QStringList& guideToolOutcomes();
 
 } // namespace mitcad

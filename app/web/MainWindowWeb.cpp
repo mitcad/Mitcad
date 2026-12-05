@@ -137,7 +137,7 @@ void MainWindow::registerWebViewerCommands() {
                   QStringLiteral("website"), QStringLiteral("customer")};
     return d;
   };
-  m_registry->add(def("file.web_viewer", tr("Web Viewer…"), "web",
+  m_registry->add(def("file.web_viewer", tr("Web Viewer…"), "web-viewer",
                       tr("Turns on the project's web viewer: a web page per design and an index"),
                       [this] { writeWebViewer(true); }));
   m_registry->add(def("file.update_web_viewer", tr("Update Web Viewer"), "update",

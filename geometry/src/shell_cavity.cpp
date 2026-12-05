@@ -47,8 +47,11 @@
 #include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
+#include <OSD_Exception.hxx>
+#include <OSD_Signal.hxx>
 #include <Precision.hxx>
 #include <ShapeUpgrade_UnifySameDomain.hxx>
+#include <Standard_ErrorHandler.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_OutOfMemory.hxx>
 #include <TopExp.hxx>
@@ -836,9 +839,51 @@ bool all_planar(const TopoDS_Shape& shape) {
   return true;
 }
 
+// Runs the geometry kernel's offset of the cavity (`offset`, given the range
+// a cancel stops) so that a failure it raises, or a crash inside it (a fault
+// OCCT's handlers turn into an exception: OSD_Signal, on Windows
+// OSD_Exception), is that offset failing (false), as a refusal is: the
+// cavity then goes on with its next step, taking the roundings tighter than
+// the wall away first (mitcad#2968: acid-9's twisted tower, whose 1 mm
+// roundings a 1 mm wall offsets by exactly their radius, crashed inside the
+// offset, and the crash ended the whole cavity). A cancel or a failed
+// allocation goes on as it is.
+//
+// How many offsets the cavity being built in this thread has run: with
+// MITCAD_TEST_OCCT_CRASH="shell and cavity offsets" the first crashes as a
+// segmentation fault inside it would, for the tests.
+thread_local int cavity_offsets_run = 0;
+
+template <class Offset>
+bool kernel_offset_ran(Offset&& offset) {
+  try {
+    OCC_CATCH_SIGNALS
+    auto work = [&] {
+      if (cavity_offsets_run++ == 0) {
+        crash_if_asked("shell and cavity offsets");
+      }
+      interruptible(offset);
+    };
+    recoverable(work);
+    return true;
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const OSD_Signal& crash) {
+    shell_trace(std::string("cavity: the inward offset crashed: ") + crash.what());
+  } catch (const OSD_Exception& crash) {
+    shell_trace(std::string("cavity: the inward offset crashed: ") + crash.what());
+  } catch (const Standard_Failure& failure) {
+    shell_trace(std::string("cavity: the inward offset raised ") + typeid(failure).name() + ": " + failure.what());
+  }
+  return false;
+}
+
 // The cavity: each solid of the shape offset inside by the wall, the faces
 // in `out` moved out by `push`, those in `deeper` in by `deep` and those in
-// `extra` that much further. Null when an offset fails; `steps` gets each
+// `extra` that much further. Null when an offset fails (or crashes,
+// kernel_offset_ran); `steps` gets each
 // solid's history. With `complete`, every offset face is intersected with
 // every other (the geometry kernel's complete intersection, made for solids
 // of planar faces with sharp corners; shell_by_cavity says when).
@@ -851,6 +896,7 @@ TopoDS_Shape offset_inside(const TopoDS_Shape& shape, double thickness, GeomAbs_
   steps.clear();
   for (TopExp_Explorer it(shape, TopAbs_SOLID); it.More(); it.Next()) {
     const TopoDS_Shape& solid = it.Current();
+    shell_dump("cavity-offset-input", solid);
     BRepOffset_MakeOffset maker;
     maker.Initialize(solid, -thickness, kTolerance, BRepOffset_Skin, complete, false, join, false, false);
     for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
@@ -863,7 +909,9 @@ TopoDS_Shape offset_inside(const TopoDS_Shape& shape, double thickness, GeomAbs_
         maker.SetOffsetOnFace(TopoDS::Face(f.Current()), -thickness - *more);
       }
     }
-    interruptible([&](const Message_ProgressRange& range) { maker.MakeOffsetShape(range); });
+    if (!kernel_offset_ran([&](const Message_ProgressRange& range) { maker.MakeOffsetShape(range); })) {
+      return TopoDS_Shape();
+    }
     if (!maker.IsDone() || maker.Shape().IsNull()) {
       shell_trace("cavity: the inward offset failed (BRepOffset_Error " + std::to_string(static_cast<int>(maker.Error())) + ")");
       return TopoDS_Shape();
@@ -873,6 +921,14 @@ TopoDS_Shape offset_inside(const TopoDS_Shape& shape, double thickness, GeomAbs_
       shell_trace(piece.IsNull()        ? "cavity: the inward offset closed no solid"
                   : !is_valid(piece)    ? "cavity: the inward offset is not valid"
                                         : "cavity: the inward offset is empty");
+      if (shell_tracing() && !piece.IsNull()) {
+        shell_dump("cavity-offset", piece);
+        try {
+          require_valid(piece, "the inward offset");
+        } catch (const std::runtime_error& error) {
+          shell_trace(std::string("cavity: ") + error.what());
+        }
+      }
       return TopoDS_Shape();
     }
     NCollection_List<TopoDS_Shape> arguments;
@@ -1004,9 +1060,15 @@ private:
 // edge or a vertex does not count there either. The points are those of a
 // grid over the body's box. A 120-bore drum whose bores' walls cross near
 // their inner ends gave a kernel offset that crosses itself; the body less
-// that cavity was solid at its centre, 30 mm from every bore.
+// that cavity was solid at its centre, 30 mm from every bore. With
+// `every_face`, every kept face counts as one whose wall the result has: a
+// cavity that hollowed nothing leaves the body as it was, and the wall does
+// not fit under its faces only where it has no such point (mitcad#2968: a
+// cylinder 1200 across hollowed 72, whose cavity came out empty after its
+// thin parts were split off wrongly).
 bool solid_where_void_belongs(const std::string& feature, const Shape& body, const std::set<int>& removed,
-                              double thickness, GeomAbs_JoinType join, const Shape& hollowed) {
+                              double thickness, GeomAbs_JoinType join, const Shape& hollowed,
+                              bool every_face = false) {
   BRep_Builder builder;
   TopoDS_Compound walled;
   builder.MakeCompound(walled);
@@ -1018,7 +1080,7 @@ bool solid_where_void_belongs(const std::string& feature, const Shape& body, con
     }
     kept.Add(body.face(f));
     builder.Add(walled, body.face(f));
-    bool offset = body.face_names(f).empty();
+    bool offset = every_face || body.face_names(f).empty();
     for (const std::string& name : body.face_names(f)) {
       offset = offset || !hollowed.find_faces(face_name(feature, "offset", name)).empty();
     }
@@ -1046,38 +1108,99 @@ bool solid_where_void_belongs(const std::string& feature, const Shape& body, con
   TopExp::MapShapesAndAncestors(walled, TopAbs_VERTEX, TopAbs_FACE, around);
   Inside in_result(hollowed.occt());
   Inside in_body(body.occt());
+  // Whether the point is one where the void belongs and the result solid.
+  const auto void_belongs_at = [&](const gp_Pnt& point) {
+    throw_if_cancelled();
+    if (!in_result.holds(point) || !in_body.holds(point)) {
+      return false;
+    }
+    BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), walled);
+    if (!distance.IsDone() || distance.NbSolution() == 0 || !(distance.Value() > far)) {
+      return false;
+    }
+    bool counts = true;
+    for (int s = 1; s <= distance.NbSolution() && counts; ++s) {
+      const TopoDS_Shape support = distance.SupportOnShape2(s);
+      if (support.ShapeType() == TopAbs_FACE) {
+        counts = with_wall.Contains(support);
+      } else if (join == GeomAbs_Intersection || !around.Contains(support)) {
+        counts = false;
+      } else {
+        for (const TopoDS_Shape& face : around.FindFromKey(support)) {
+          counts = counts && with_wall.Contains(face);
+        }
+      }
+    }
+    if (counts) {
+      char at[96];
+      std::snprintf(at, sizeof at, "(%.3f, %.3f, %.3f), %.3f mm from the nearest face", point.X(), point.Y(),
+                    point.Z(), distance.Value());
+      shell_trace(std::string("cavity: the result is solid where the void belongs, at ") + at);
+    }
+    return counts;
+  };
+  // With `every_face` every kept face counts, whatever is nearest of it: a
+  // point of the body further than that from every kept face lies in the
+  // void under either shell type. Each face is measured only where its box,
+  // grown by that distance, holds the point, and the first face nearer than
+  // that ends it (the body's faces are many where it is threaded, and each
+  // measure to a thread's face is slow).
+  std::vector<std::pair<Bnd_Box, TopoDS_Shape>> near_boxes;
+  if (every_face) {
+    for (int i = 1; i <= kept.Extent(); ++i) {
+      Bnd_Box face_box;
+      BRepBndLib::Add(kept(i), face_box);
+      face_box.Enlarge(far);
+      near_boxes.emplace_back(face_box, kept(i));
+    }
+  }
+  // (Measured first, classified last: a point is classified against a
+  // threaded body slowly, a thread's faces crossing every ray.)
+  const auto deep_at = [&](const gp_Pnt& point) {
+    throw_if_cancelled();
+    const TopoDS_Vertex vertex = BRepBuilderAPI_MakeVertex(point).Vertex();
+    for (const auto& [face_box, face] : near_boxes) {
+      if (face_box.IsOut(point)) {
+        continue;
+      }
+      BRepExtrema_DistShapeShape distance(vertex, face);
+      if (!distance.IsDone() || distance.NbSolution() == 0 || !(distance.Value() > far)) {
+        return false;
+      }
+    }
+    if (!in_body.holds(point) || !in_result.holds(point)) {
+      return false;
+    }
+    char at[64];
+    std::snprintf(at, sizeof at, "(%.3f, %.3f, %.3f)", point.X(), point.Y(), point.Z());
+    shell_trace(std::string("cavity: the body is thicker than twice the wall at ") + at);
+    return true;
+  };
   for (int i = 0; i < kProbes; ++i) {
     for (int j = 0; j < kProbes; ++j) {
       for (int k = 0; k < kProbes; ++k) {
-        throw_if_cancelled();
         const gp_Pnt point(x1 + (x2 - x1) * (i + 0.5) / kProbes, y1 + (y2 - y1) * (j + 0.5) / kProbes,
                            z1 + (z2 - z1) * (k + 0.5) / kProbes);
-        if (!in_result.holds(point) || !in_body.holds(point)) {
-          continue;
-        }
-        BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), walled);
-        if (!distance.IsDone() || distance.NbSolution() == 0 || !(distance.Value() > far)) {
-          continue;
-        }
-        bool counts = true;
-        for (int s = 1; s <= distance.NbSolution() && counts; ++s) {
-          const TopoDS_Shape support = distance.SupportOnShape2(s);
-          if (support.ShapeType() == TopAbs_FACE) {
-            counts = with_wall.Contains(support);
-          } else if (join == GeomAbs_Intersection || !around.Contains(support)) {
-            counts = false;
-          } else {
-            for (const TopoDS_Shape& face : around.FindFromKey(support)) {
-              counts = counts && with_wall.Contains(face);
-            }
-          }
-        }
-        if (counts) {
-          char at[96];
-          std::snprintf(at, sizeof at, "(%.3f, %.3f, %.3f), %.3f mm from the nearest face", point.X(),
-                        point.Y(), point.Z(), distance.Value());
-          shell_trace(std::string("cavity: the result is solid where the void belongs, at ") + at);
+        if (every_face ? deep_at(point) : void_belongs_at(point)) {
           return true;
+        }
+      }
+    }
+  }
+  // With `every_face`, also the points under the kept faces' samples, a
+  // little deeper than that and twice as deep along their normals: a grid
+  // over the box misses a body thin beside its size (a ring 1 mm thick and
+  // 1000 mm across).
+  if (every_face) {
+    for (int f = 0; f < body.face_count(); ++f) {
+      if (removed.count(f) > 0) {
+        continue;
+      }
+      for (const Sample& sample : samples(body.face(f))) {
+        for (const double depth : {1.1 * far, 2.0 * far}) {
+          if (deep_at(sample.point.Translated(gp_Vec(sample.normal) * -depth))) {
+            return true;
+          }
         }
       }
     }
@@ -1089,6 +1212,7 @@ bool solid_where_void_belongs(const std::string& feature, const Shape& body, con
 
 ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const std::set<int>& removed,
                          double thickness, GeomAbs_JoinType join, const Shape& from) {
+  cavity_offsets_run = 0;
   const double margin = 0.25 * thickness;
   // The faces' names, for the trace.
   const auto named = [&body](const auto& faces) {
@@ -1284,6 +1408,22 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
         const TopoDS_Shape plain = without_faces(trimmed, taken, history);
         if (plain.IsNull()) {
           shell_trace("cavity: " + std::to_string(taken.size()) + " roundings could not be taken away");
+          continue;
+        }
+        // Roundings no wider than the wall, and the faces beside them,
+        // taken away change the body by less than the wall times their
+        // area (a rounding of radius r adds (1 - pi / 4) r^2 a length, its
+        // area pi / 2 r that length). A body that differs by more is not
+        // the body without them (mitcad#2968: acid-9's twisted tower with
+        // its sides and the ball's corner patches taken away came back as
+        // its bore, and the cavity of the bore hollowed nothing).
+        double taken_area = 0.0;
+        for (const TopoDS_Shape& face : taken) {
+          taken_area += face_area(face);
+        }
+        if (std::abs(solid_volume(plain) - solid_volume(trimmed)) > thickness * taken_area + kTolerance) {
+          shell_trace("cavity: " + std::to_string(taken.size()) +
+                      " faces taken away change the body by more than the wall times their area");
           continue;
         }
         std::vector<History> through = steps;
@@ -1508,6 +1648,21 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
     ShapePtr result = namer.shape();
 
     if (!(solid_volume(from.occt()) - solid_volume(hollowed) > kTolerance)) {
+      // (Where the body has a point further than twice the wall from every
+      // kept face, the void belongs there: the cavity is wrong, not the wall
+      // too thick for the body, mitcad#2968.)
+      const auto asked = std::chrono::steady_clock::now();
+      const bool thick = solid_where_void_belongs(feature, body, removed, thickness, join, *result, true);
+      if (shell_tracing()) {
+        const auto ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - asked).count();
+        shell_trace("cavity: it hollowed nothing; the body " +
+                    std::string(thick ? "is" : "is nowhere") + " thicker than twice the wall (judged in " +
+                    std::to_string(ms) + " ms)");
+      }
+      if (thick) {
+        return nullptr;
+      }
       std::vector<std::string> names;
       for (int f = 0; f < body.face_count(); ++f) {
         if (removed.count(f) == 0 && !primary_name(body, f).empty()) {

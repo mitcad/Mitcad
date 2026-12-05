@@ -196,6 +196,11 @@ ui_step "Escape (clear the selection)"   ui_key Escape
 ui_mark
 ui_step "right-click Block2"             ui_click_logged "Browser Root/Bodies/Block2" 3
 ui_expect_new "Context menu: " "Block2's menu"
-expect_none "Context menu checked:" "Block2's own Transparent still unchecked"
+# Transparent not among the checked entries; others may be (Selectable,
+# checked while the view picks the body, mitcad#3244).
+ui_sync
+tail -n +$((${UI_MARK:-0} + 1)) "$UI_LOG" | grep -qE 'Context menu checked: (.* [|] )?Transparent( [|]|$)' &&
+  ui_fail "Block2's own Transparent still unchecked: Transparent is checked"
+echo "ok   Block2's own Transparent still unchecked"
 ui_step "Escape (close the menu)"        ui_key Escape
 ui_step "Escape (clear the selection)"   ui_key Escape

@@ -215,6 +215,16 @@ struct FileOut<'a> {
     // title blocks (mitcad#3189), when not the automatic ones.
     #[serde(skip_serializing_if = "Option::is_none")]
     physical_decimals: Option<u8>,
+    // Property forms (mitcad#3247), when there are any.
+    #[serde(skip_serializing_if = "<[crate::document::PropertyForm]>::is_empty")]
+    property_forms: &'a [crate::document::PropertyForm],
+    // How the design shows lengths (mitcad#3252), when not as decimals.
+    #[serde(skip_serializing_if = "crate::document::LengthDisplay::is_decimal")]
+    length_display: crate::document::LengthDisplay,
+    // The decimal places of sketch lengths by length unit (mitcad#3401),
+    // the units with a choice of their own.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    sketch_length_decimals: &'a BTreeMap<String, u8>,
     // The design's statistics (mitcad#1088), when anything of them is
     // known. Read apart from the definition (`file/mod.rs`, `load_parts`,
     // which takes it out before the unknown fields), so not in
@@ -225,6 +235,12 @@ struct FileOut<'a> {
     // the definition. Read apart from it like the statistics.
     #[serde(skip_serializing_if = "Option::is_none")]
     preview: Option<&'a super::DesignPreview>,
+    // The conversation saved with a single-file design (mitcad#3289): last
+    // of all, so that taking it out of the text leaves what is written
+    // without it (`file/conversation.rs`). Read apart from the definition
+    // like the statistics.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    conversation: Option<&'a Value>,
 }
 
 /// A component's default material (mitcad#640).
@@ -493,6 +509,17 @@ pub(super) fn save_with(
     statistics: &super::DesignStatistics,
     preview: Option<&super::DesignPreview>,
 ) -> String {
+    save_with_conversation(state, statistics, preview, None)
+}
+
+/// [`save_with`] with the conversation saved with the design
+/// (mitcad#3289), if it has one: a single-file design's only.
+pub(super) fn save_with_conversation(
+    state: &DocState,
+    statistics: &super::DesignStatistics,
+    preview: Option<&super::DesignPreview>,
+    conversation: Option<&Value>,
+) -> String {
     let (appearances, images) = appearances_out(&state.appearances);
     let parameters = &state.parameters;
     let context = parameters.context();
@@ -742,8 +769,12 @@ pub(super) fn save_with(
         construction_sets: &state.construction_sets,
         purchased_items: &state.purchased_items,
         physical_decimals: state.physical_decimals,
+        property_forms: &state.property_forms,
+        length_display: state.length_display,
+        sketch_length_decimals: &state.sketch_length_decimals,
         statistics,
         preview,
+        conversation,
     };
     let mut json =
         serde_json::to_string_pretty(&file).expect("the design file schema always serializes");
@@ -1123,7 +1154,7 @@ struct FeatureIn {
     shapes: Option<Value>,
 }
 
-const TOP_FIELDS: [&str; 59] = [
+const TOP_FIELDS: [&str; 62] = [
     "format",
     "version",
     "units",
@@ -1220,6 +1251,12 @@ const TOP_FIELDS: [&str; 59] = [
     "purchased_items",
     // The decimals of masses, areas and volumes (mitcad#3189).
     "physical_decimals",
+    // Property forms (mitcad#3247).
+    "property_forms",
+    // How the design shows lengths (mitcad#3252).
+    "length_display",
+    // The decimal places of sketch lengths by length unit (mitcad#3401).
+    "sketch_length_decimals",
 ];
 
 fn schema(message: impl Into<String>) -> FileError {
@@ -2138,6 +2175,35 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
             }
         },
     };
+    // Property forms (mitcad#3247): each valid, no name twice.
+    let property_forms = array(&mut top, "property_forms", false)?
+        .into_iter()
+        .enumerate()
+        .map(|(i, value)| {
+            serde_json::from_value::<crate::document::PropertyForm>(value)
+                .map_err(|e| schema(format!("property_forms[{i}]: {e}")))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let property_forms = crate::document::checked_forms(property_forms).map_err(|e| {
+        damaged(
+            "the design's property forms are damaged".to_owned(),
+            format!("property_forms: {e}"),
+        )
+    })?;
+    // The decimal places of sketch lengths by length unit (mitcad#3401);
+    // none: every unit takes the default, as in designs saved before.
+    let sketch_length_decimals = match top.remove("sketch_length_decimals") {
+        None | Some(Value::Null) => BTreeMap::new(),
+        Some(value) => sketch_length_decimals_in(&value).ok_or_else(|| {
+            damaged(
+                format!(
+                    "the decimal places of sketch lengths are damaged: each length unit has 0 to {}",
+                    crate::document::MAX_SKETCH_LENGTH_DECIMALS
+                ),
+                format!("sketch_length_decimals: {value}"),
+            )
+        })?,
+    };
     // Drawings (mitcad#707): definitions only; their views are projected
     // when they are asked for, so one whose subject is gone loads and says
     // why.
@@ -2252,6 +2318,22 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
         ..DocState::default()
     };
     let mut warnings = Vec::new();
+    // How the design shows lengths (mitcad#3252); decimals as in designs
+    // saved before. A display this version does not know (a later
+    // version's) shows decimals: it changes only texts, so the design
+    // opens and says so.
+    if let Some(value) = top.remove("length_display") {
+        match value
+            .as_str()
+            .and_then(crate::document::LengthDisplay::from_name)
+        {
+            Some(display) => state.length_display = display,
+            None => warnings.push(
+                "the design's display of lengths is unknown to this version: lengths are shown as decimals"
+                    .to_owned(),
+            ),
+        }
+    }
     let renamed = load_parameters(&mut state, context, &parameters, &features, &mut warnings)?;
     load_group_properties(&mut state, group_properties, &renamed, &mut warnings)?;
 
@@ -2698,6 +2780,8 @@ pub(super) fn load(value: Value) -> Result<(DocState, Vec<String>), FileError> {
     state.construction_sets = construction_sets;
     state.purchased_items = purchased_items;
     state.physical_decimals = physical_decimals;
+    state.property_forms = property_forms;
+    state.sketch_length_decimals = sketch_length_decimals;
     state.prune_construction_sets();
     for (i, drawing) in drawings.iter().enumerate() {
         if !state.assembly.exists(drawing.component) {
@@ -3008,6 +3092,24 @@ fn short_number(value: f64) -> String {
                 .is_ok_and(|v| (v - value).abs() <= 1e-12 * value.abs().max(1.0))
         })
         .unwrap_or_else(|| value_to_expression(value, Unit::NONE))
+}
+
+/// A file's decimal places of sketch lengths (mitcad#3401): an object of
+/// length units by their symbols (`"in": 6`), each 0 to
+/// [`crate::document::MAX_SKETCH_LENGTH_DECIMALS`]; None when it is not.
+fn sketch_length_decimals_in(value: &Value) -> Option<BTreeMap<String, u8>> {
+    value
+        .as_object()?
+        .iter()
+        .map(|(symbol, places)| {
+            let unit = crate::document::sketch_decimals_unit(symbol)?;
+            let places = places
+                .as_u64()
+                .and_then(|p| u8::try_from(p).ok())
+                .filter(|p| crate::document::check_sketch_length_decimals(*p).is_ok())?;
+            Some((unit.symbol().to_owned(), places))
+        })
+        .collect()
 }
 
 /// The default units of a file.

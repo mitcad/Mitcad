@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: MIT
+# The drawing tools' snaps leave out a sketch whose Selectable is off
+# (mitcad#3431, follow-up of mitcad#3244), on the design of
+# tools/ui-scripts/selectable-snaps.json: the reference sketches Near (F1,
+# a line at y -20) and Far (F2, a line at y 20), both visible, and the
+# empty 3DSketch1 (F3) on XY. Seen from above.
+#   1. Edit 3DSketch1, Line: both sketches selectable, a click on Near's
+#      line snaps onto it (On Curve), so the clicks below reach the line.
+#   2. Near's row, Selectable off (Near stays shown).
+#   3. Edit 3DSketch1 again, Line: a click on Far's line still snaps onto
+#      it; a click on Near's line at the same place as in 1, and one at its
+#      end, snap to nothing of Near: the point is placed free on the plane.
+#   4. Near selectable again: its line snaps again.
+# Run by tools/ui-selectable-snaps-test.sh.
+expect-ever 'View area'
+wait-idle
+window-resize 1260 860
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+sleep 300
+expect-ever '^Browser Root/Sketches/Near at ' 30
+expect-ever '^Browser Root/Sketches/Far at '
+
+# 1. Both selectable: the Line tool snaps onto Near's line.
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F3 [(]3DSketch1[)]' 30
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; on the XY plane'
+wait-idle
+sleep 300
+mark
+click-view-point 25,-20,0
+wait-log '^3D sketch snap: On Curve: curve [a-z0-9]+ of Near [(]F1[)] at '
+wait-log '^3D sketch Line: pending point 1 at [(][^)]*[)] [(]On Curve: curve [a-z0-9]+ of Near [(]F1[)][)]$'
+wait-idle
+key Escape
+wait-log '^3D sketch Esc: Line pending points dropped'
+key Escape
+wait-log '^3D sketch tool Line: stopped'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 2. Near's Selectable off from its row.
+mark
+context-menu-logged '^Browser Root/Sketches/Near at ' 'Selectable'
+wait-log '^Selectable Root/Sketches/Near: off$'
+wait-log '^Browser unselectable marker Root/Sketches/Near: shown$'
+wait-log '^Unselectable in the view: F1$'
+wait-idle
+expect-no-log '^Visibility '
+# The row's right-click selected Near in the Browser; cleared.
+focus-widget modelView
+key Escape
+wait-log '^Selected: nothing$'
+wait-idle
+
+# 3. Editing 3DSketch1 again: Far's line still snaps, Near's not.
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F3 [(]3DSketch1[)]' 30
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; on the XY plane'
+wait-idle
+sleep 300
+mark
+click-view-point 25,20,0
+wait-log '^3D sketch snap: On Curve: curve [a-z0-9]+ of Far [(]F2[)] at '
+wait-log '^3D sketch Line: pending point 1 at [(][^)]*[)] [(]On Curve: curve [a-z0-9]+ of Far [(]F2[)][)]$'
+wait-idle
+key Escape
+wait-log '^3D sketch Esc: Line pending points dropped'
+wait-idle
+# Near's line where 1 snapped onto it: a free point on the plane.
+mark
+click-view-point 25,-20,0
+wait-log '^3D sketch Line: pending point 1 at [(]-?[0-9.]+, -?[0-9.]+, -?[0-9.]+[)]$'
+wait-idle
+expect-no-log 'of Near [(]F1[)]'
+key Escape
+wait-log '^3D sketch Esc: Line pending points dropped'
+wait-idle
+# Near's end point: nothing of Near either.
+mark
+click-view-point 40,-20,0
+wait-log '^3D sketch Line: pending point 1 at [(]-?[0-9.]+, -?[0-9.]+, -?[0-9.]+[)]$'
+wait-idle
+expect-no-log 'of Near [(]F1[)]'
+key Escape
+wait-log '^3D sketch Esc: Line pending points dropped'
+key Escape
+wait-log '^3D sketch tool Line: stopped'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+
+# 4. Near selectable again: its line snaps again.
+mark
+context-menu-logged '^Browser Root/Sketches/Near at ' 'Selectable'
+wait-log '^Selectable Root/Sketches/Near: on$'
+wait-log '^Unselectable in the view: none$'
+wait-idle
+focus-widget modelView
+key Escape
+wait-log '^Selected: nothing$'
+wait-idle
+mark
+dblclick-logged '^Timeline 3DSketch1 at '
+wait-log '^Editing 3D sketch F3 [(]3DSketch1[)]' 30
+wait-idle
+command view.top
+wait-idle
+command view.fit
+wait-idle
+mark
+command sketch.line
+wait-log '^3D sketch tool Line: started; on the XY plane'
+wait-idle
+sleep 300
+mark
+click-view-point 25,-20,0
+wait-log '^3D sketch Line: pending point 1 at [(][^)]*[)] [(]On Curve: curve [a-z0-9]+ of Near [(]F1[)][)]$'
+wait-idle
+key Escape
+wait-log '^3D sketch Esc: Line pending points dropped'
+key Escape
+wait-log '^3D sketch tool Line: stopped'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

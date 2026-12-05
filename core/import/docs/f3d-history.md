@@ -497,6 +497,20 @@ sketch tools make, each checked against the stored geometry:
   and its spacing becomes `-(d8)`, and the two directions are swapped
   where that keeps them at a right angle. The angle and spacings refer to
   the file's parameters, so a parameter edit moves the copies.
+- **Rectangular patterns with suppressed instances** (mitcad#3359: a
+  honeycomb vent of 9 hexagons out of 5 × 4 instances). The stream lists
+  the originals first and then the copies of the instances present, so
+  where fewer instances are present than the quantities make, the decoder
+  cannot tell where the originals end (no `createdEntities`). The import
+  then tries each split whose originals are as many entities as each
+  present instance's copies, the most instances first, and matches the
+  copies to the instances they lie at; the instances without copies are
+  MitCad's `skipped` ones (the pattern's whole entity list must be
+  matched). Directions that are not at right angles (rows 60° apart) are
+  MitCad's `direction2`. A symmetric direction of an even count (its
+  instances one more on one side of the originals than on the other) is
+  MitCad's symmetric direction of the next odd count, the end instance the
+  file does not have skipped.
 - **Offset** of lines, arcs and circles: each offset curve parallel to its
   source at the distance (a `line_distance`), or concentric with it with a
   radius gap (below), all with one parameter, and an `offsets` record
@@ -806,6 +820,50 @@ candidates against the next state:
   as a new body when the state has one more. The faces the decoder reads
   in the profile ([*Parts of items, face profiles and sketch heights*](f3d-components.md#parts-of-items-face-profiles-and-sketch-heights)
   below) come before these guesses.
+- **Extrusions whose sketch the file no longer has** (mitcad#3359,
+  `features/history_profiles.rs`). A sketch deleted after the
+  extrusions made from it leaves their extents and operation in the file,
+  but their profile records name curves no sketch has, and there is no
+  sketch before them to take regions from. The item's result in the
+  history is a prism along the extrusion: its new body, or the material
+  its cut removed (a join added: `changed_pieces`). A body is a prism
+  along an axis when two planar caps lie at right angles to it with the
+  same area, every other face is a plane or cylinder parallel to it (or a
+  free-form wall) and its volume is the cap's area times its length. The
+  cap's edges (lines, circles and circular arcs, an edge two pieces of a
+  split cap share left out), read from the history's body exactly, become
+  a sketch on the cap's plane: a planar face of the replay there, else the
+  parallel origin plane moved there. Its regions inside the cap (the
+  even-odd rule against the cap's edges, their area the cap's within 2 %)
+  are extruded by the file's own distance parameter with its operation,
+  along the prism from either cap, each way (a cut whose profile reaches
+  past the body removes the part over the material, which cuts the same,
+  from whichever cap); where the pieces are shorter than the distance (a
+  cut whose profile lay off the material, 30 mm through a 2.5 mm plate),
+  also from the planes where the distance ends at the far caps. The axes
+  whose pieces have no side on the changed bodies' own faces come first (a
+  side there is a profile cut back to the material: a cut along a plate
+  whose profile spans just its thickness, where the file's profile went
+  past it, leaves a skin when the plate is made thicker, as one of the
+  bracket's cuts did, so that a later chamfer lost its edge), then those
+  along which every piece is as long as the distance, then the shortest; every definition has the same volume estimate (the pieces'
+  own volume), so that the import's ranking keeps this order, and
+  participants that leave out a body the history shows changed are not
+  offered (a decoded body the cut does not reach). Every profile is
+  offered with its first participants before any with the others, since
+  only so many definitions of an item are tried. The profile is inferred (its sketch's curves are
+  fixed geometry, as the file has none), the distance and the operation
+  are the file's: editing the distance rebuilds the item and those after
+  it. Untapered one-sided distances from the profile plane only. The
+  reported bracket's ten extrusions of deleted sketches (three new bodies
+  of 2.5 to 10 mm, seven cuts) came in as the file's bodies before
+  (`cli.f3d_reported_deleted_sketches`).
+- **A Move Face whose face the decoder does not find** (mitcad#3359): a
+  face record without geometry that the history's state does not hold
+  either. With one such face, each named face of the bodies of the item's
+  component the history shows changed is moved alone by the decoded
+  motion, as a guess the history checks (the bracket's second move of a
+  hole's wall, the moved face found by the file's history).
 - **Profiles.** The decoder reads the loops of the profiles an extrusion
   or revolution selected (`_f3d_profile_loops`, mitcad#96: the file's
   curve ids, which piece of each curve, outer loop or hole, the pieces a

@@ -112,6 +112,10 @@ target_sources(mitcad_geometry PRIVATE
   include/mitcad/geometry/text.hpp
   "${CMAKE_CURRENT_BINARY_DIR}/embedded_fonts.cpp")
 target_link_libraries(mitcad_geometry PUBLIC TKService PRIVATE Freetype::Freetype)
+if(WIN32)
+  # The current user's font list in the registry (mitcad#3488).
+  target_link_libraries(mitcad_geometry PRIVATE advapi32)
+endif()
 # Shapes with their names as bytes, for the store of computed results (P7d).
 target_sources(mitcad_geometry PRIVATE
   src/persist.cpp
@@ -514,6 +518,9 @@ if(BUILD_TESTING)
   target_sources(test_geometry PRIVATE tests/test_sweeps.cpp)
   # Sketch text (P3).
   target_sources(test_geometry PRIVATE tests/test_text.cpp)
+  # A font file of the model's tests, added to the installed fonts (mitcad#3488).
+  set_property(SOURCE tests/test_text.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+               "MITCAD_TEST_FONT_DIR=\"${PROJECT_SOURCE_DIR}/core/model/data/fonts\"")
   # Lofts with end conditions and rails, curve and surface fitting (P2).
   target_sources(test_geometry PRIVATE tests/test_skin.cpp)
   # Shapes with their names as bytes (P7d).

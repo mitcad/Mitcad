@@ -3,6 +3,8 @@
 
 #include <cstdint>
 #include <exception>
+#include <memory>
+#include <utility>
 
 #include <QJsonObject>
 #include <QNetworkAccessManager>
@@ -51,7 +53,50 @@ void logTls() {
                            .arg(QSslSocket::sslLibraryVersionString(), QSslSocket::activeBackend());
 }
 
+QString qString(const rust::String& text) {
+  return QString::fromUtf8(text.data(), static_cast<qsizetype>(text.size()));
+}
+
+// What core/update's check answers for a manifest (update_check's JSON);
+// the manifest's bytes are set apart.
+UpdateOffer offerFrom(const QJsonObject& answer) {
+  UpdateOffer offer;
+  offer.status = answer.value(QStringLiteral("status")).toString();
+  offer.version = answer.value(QStringLiteral("version")).toString();
+  offer.date = answer.value(QStringLiteral("date")).toString();
+  offer.expires = answer.value(QStringLiteral("expires")).toString();
+  offer.expired = answer.value(QStringLiteral("expired")).toBool();
+  offer.notes = answer.value(QStringLiteral("notes")).toString();
+  offer.prerelease = answer.value(QStringLiteral("prerelease")).toBool();
+  const QJsonObject asset = answer.value(QStringLiteral("asset")).toObject();
+  offer.hasDownload = !asset.isEmpty();
+  offer.url = asset.value(QStringLiteral("url")).toString();
+  offer.size = static_cast<qint64>(asset.value(QStringLiteral("size")).toDouble());
+  offer.sha256 = asset.value(QStringLiteral("sha256")).toString();
+  return offer;
+}
+
 } // namespace
+
+// A check's walk over the releases (mitcad#3460): the manifests are read
+// the highest version first, and core/update's selection keeps the offer.
+struct UpdateWalk {
+  explicit UpdateWalk(rust::Box<updates::UpdateSelection> choice) : selection(std::move(choice)) {}
+
+  rust::Box<updates::UpdateSelection> selection;
+  // The manifests still to read, the highest version first.
+  QStringList candidates;
+  // The manifests come from the list of releases (the stable channel's
+  // first, the latest release's, does not).
+  bool listed = false;
+  // The stable channel's list, read after the latest release's manifest
+  // offered nothing to install: if it cannot be read, that manifest's
+  // answer stands.
+  bool fallback = false;
+  // The first manifest of the list that could not be fetched or was
+  // refused: the check fails with it when no manifest was read.
+  QString firstError;
+};
 
 UpdateClient::UpdateClient(UpdateSource source, QObject* parent) : QObject(parent), m_source(std::move(source)) {
   if (!m_source.testCertificates.isEmpty()) {
@@ -128,7 +173,16 @@ void UpdateClient::check(UpdateSettings::Channel channel, const QString& skipped
   cancel();
   m_channel = channel;
   m_skipped = skippedVersion;
-  if (channel == UpdateSettings::Channel::Prerelease) {
+  const bool prerelease = channel == UpdateSettings::Channel::Prerelease;
+  try {
+    m_walk = std::make_unique<UpdateWalk>(updates::update_selection_new(
+        rustStr(m_source.keys.toUtf8()), rustStr(m_source.currentVersion.toUtf8()),
+        rustStr(m_source.platform.toUtf8()), prerelease, rustStr(m_skipped.toUtf8())));
+  } catch (const std::exception& e) {
+    fail(tr("The update manifest was refused: %1.").arg(errorText(e)));
+    return;
+  }
+  if (prerelease) {
     fetch(m_source.releasesUrl, Step::Releases);
   } else {
     fetch(m_source.manifestUrl, Step::Manifest);
@@ -189,6 +243,7 @@ void UpdateClient::download(const UpdateOffer& offer, const QString& path) {
 }
 
 void UpdateClient::cancel() {
+  m_walk.reset();
   if (m_reply) {
     QNetworkReply* reply = m_reply;
     m_reply = nullptr;
@@ -203,6 +258,7 @@ void UpdateClient::cancel() {
 }
 
 void UpdateClient::fail(const QString& message) {
+  m_walk.reset();
   qWarning().noquote() << "Update failed:" << message;
   emit failed(message);
 }
@@ -221,8 +277,8 @@ void UpdateClient::onFinished(QNetworkReply* reply, Step step) {
       m_file.close();
       m_file.remove();
     }
-    fail(!why.isEmpty() ? why
-                        : tr("The release server could not be reached (%1).").arg(reply->errorString()));
+    stepFailed(step, !why.isEmpty() ? why
+                                    : tr("The release server could not be reached (%1).").arg(reply->errorString()));
     return;
   }
   if (step == Step::Download) {
@@ -242,39 +298,74 @@ void UpdateClient::onFinished(QNetworkReply* reply, Step step) {
   }
   const QByteArray data = reply->readAll();
   if (step == Step::Releases) {
-    try {
-      const rust::String url = updates::update_prerelease_manifest_url(bytesOf(data));
-      fetch(QString::fromUtf8(url.data(), static_cast<qsizetype>(url.size())), Step::Manifest);
-    } catch (const std::exception& e) {
-      fail(tr("The list of releases could not be read: %1.").arg(errorText(e)));
-    }
+    readReleases(data);
     return;
   }
   readManifest(data);
 }
 
+void UpdateClient::stepFailed(Step step, const QString& message) {
+  if (step == Step::Releases && m_walk && m_walk->fallback) {
+    // The stable channel's search below the latest release is a second
+    // look: without the list, the latest release's answer stands.
+    qInfo().noquote() << QStringLiteral("Update check: no earlier release looked at: %1").arg(message);
+    finishWalk();
+    return;
+  }
+  if (step == Step::Manifest && m_walk && m_walk->listed) {
+    // One release of the list: no candidate, the next is read.
+    qInfo().noquote() << QStringLiteral("Update check: a release's manifest skipped: %1").arg(message);
+    if (m_walk->firstError.isEmpty()) {
+      m_walk->firstError = message;
+    }
+    nextCandidate();
+    return;
+  }
+  fail(message);
+}
+
+void UpdateClient::readReleases(const QByteArray& data) {
+  if (!m_walk) {
+    return;
+  }
+  // The stable channel has read the latest release's manifest already:
+  // only the releases below it are left.
+  const QString below = m_walk->fallback ? qString(m_walk->selection->newest_version()) : QString();
+  QStringList candidates;
+  try {
+    const rust::Vec<rust::String> urls = updates::update_release_candidates(
+        bytesOf(data), rustStr(m_source.currentVersion.toUtf8()), m_channel == UpdateSettings::Channel::Prerelease,
+        rustStr(below.toUtf8()));
+    for (const rust::String& url : urls) {
+      candidates.append(qString(url));
+    }
+  } catch (const std::exception& e) {
+    stepFailed(Step::Releases, tr("The list of releases could not be read: %1.").arg(errorText(e)));
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Update check: %1 release manifest(s) to read").arg(candidates.size());
+  m_walk->candidates = candidates;
+  m_walk->listed = true;
+  nextCandidate();
+}
+
+void UpdateClient::nextCandidate() {
+  if (m_walk->candidates.isEmpty()) {
+    finishWalk();
+    return;
+  }
+  fetch(m_walk->candidates.takeFirst(), Step::Manifest);
+}
+
 void UpdateClient::readManifest(const QByteArray& data) {
+  if (!m_walk) {
+    return;
+  }
   UpdateOffer offer;
   try {
-    const QJsonObject answer = parseObject(updates::update_check(
-        bytesOf(data), rustStr(m_source.keys.toUtf8()), rustStr(m_source.currentVersion.toUtf8()),
-        rustStr(m_source.platform.toUtf8()), m_channel == UpdateSettings::Channel::Prerelease,
-        rustStr(m_skipped.toUtf8())));
-    offer.status = answer.value(QStringLiteral("status")).toString();
-    offer.version = answer.value(QStringLiteral("version")).toString();
-    offer.date = answer.value(QStringLiteral("date")).toString();
-    offer.expires = answer.value(QStringLiteral("expires")).toString();
-    offer.expired = answer.value(QStringLiteral("expired")).toBool();
-    offer.notes = answer.value(QStringLiteral("notes")).toString();
-    offer.prerelease = answer.value(QStringLiteral("prerelease")).toBool();
-    const QJsonObject asset = answer.value(QStringLiteral("asset")).toObject();
-    offer.hasDownload = !asset.isEmpty();
-    offer.url = asset.value(QStringLiteral("url")).toString();
-    offer.size = static_cast<qint64>(asset.value(QStringLiteral("size")).toDouble());
-    offer.sha256 = asset.value(QStringLiteral("sha256")).toString();
-    offer.manifest = data;
+    offer = offerFrom(parseObject(m_walk->selection->read_manifest(bytesOf(data))));
   } catch (const std::exception& e) {
-    fail(tr("The update manifest was refused: %1.").arg(errorText(e)));
+    stepFailed(Step::Manifest, tr("The update manifest was refused: %1.").arg(errorText(e)));
     return;
   }
   qInfo().noquote() << QStringLiteral("Update manifest: MitCad %1 of %2 (%3)%4")
@@ -283,6 +374,47 @@ void UpdateClient::readManifest(const QByteArray& data) {
                                               : offer.status,
                                 offer.hasDownload ? QStringLiteral(", %1 bytes for %2").arg(offer.size).arg(m_source.platform)
                                                   : QStringLiteral(", no download for this platform"));
+  if (m_walk->selection->done()) {
+    finishWalk();
+    return;
+  }
+  if (m_walk->listed) {
+    nextCandidate();
+    return;
+  }
+  // The stable channel's latest release: newer, but nothing to install
+  // here (no download for this platform, or its manifest expired). A
+  // release below it may have this platform's download (mitcad#3460).
+  if (!m_walk->selection->found_newer() || m_source.platform.isEmpty()) {
+    finishWalk();
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Update check: MitCad %1 has nothing to install for %2; looking at the earlier "
+                                      "releases")
+                           .arg(offer.version, m_source.platform);
+  m_walk->fallback = true;
+  fetch(m_source.releasesUrl, Step::Releases);
+}
+
+void UpdateClient::finishWalk() {
+  const std::unique_ptr<UpdateWalk> walk = std::move(m_walk);
+  if (!walk) {
+    return;
+  }
+  const rust::String answer = walk->selection->offer();
+  if (answer.empty()) {
+    fail(walk->firstError.isEmpty() ? tr("No release's update information could be read.") : walk->firstError);
+    return;
+  }
+  UpdateOffer offer = offerFrom(parseObject(answer));
+  const rust::Vec<std::uint8_t> manifest = walk->selection->offered_manifest();
+  offer.manifest = QByteArray(reinterpret_cast<const char*>(manifest.data()), static_cast<qsizetype>(manifest.size()));
+  const QString newest = qString(walk->selection->newest_version());
+  if (walk->selection->done() && offer.version != newest) {
+    qInfo().noquote() << QStringLiteral("Update check: MitCad %1 is the newest release to install for %2 (MitCad %3 "
+                                        "has nothing to install here)")
+                             .arg(offer.version, m_source.platform, newest);
+  }
   emit checked(offer);
 }
 

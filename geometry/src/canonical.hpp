@@ -10,6 +10,10 @@
 // rounding later run along those faces fails in OCCT's walk on the
 // B-splines and builds on the analytic ones.
 
+#include <vector>
+
+#include <Geom_Surface.hxx>
+
 #include "mitcad/geometry/shape.hpp"
 
 namespace mitcad::geometry::detail {
@@ -27,5 +31,26 @@ namespace mitcad::geometry::detail {
 // (mitcad#1849: the path past narrow faces bounds its regions by the
 // surface with its own seam).
 ShapePtr canonical_dressup(const Shape& input, const Shape& result, double exact = 1e-7, bool seams_away = false);
+
+// A face of a shape (its index) and the elementary surface it lies on, in
+// global coordinates, as its maker knows it (exact_surfaces).
+struct ExactSurface {
+  int face = -1;
+  occ::handle<Geom_Surface> surface;
+};
+
+// `result` with each of `faces` on its given surface instead of the one it
+// has (mitcad#2756: a sweep's side that is exactly a patch of a cylinder
+// whose axis and radius the sweep knows, built on its own as a B-spline).
+// A face keeps its edges, their curves and its names, the surface's normal
+// turned the old one's way and its seam opposite the face's middle; its
+// pcurves on a cylinder are straight lines in (u, v) where an edge's curve
+// lies within `exact` of one at the same parameters (a helix about the
+// cylinder's axis, a line along it), else the curves' projections, as
+// canonical_dressup's. An edge's tolerance covers how far its curve lies
+// from its faces' surfaces. Null when a face's own surface lies farther than
+// `exact` from the given one, a face is closed on a seam, or a changed face
+// does not check valid.
+ShapePtr exact_surfaces(const Shape& result, const std::vector<ExactSurface>& faces, double exact);
 
 } // namespace mitcad::geometry::detail

@@ -21,6 +21,7 @@
 #include <QtLogging>
 
 #include "Icons.hpp"
+#include "SubmenuKeeper.hpp"
 #include "TestSync.hpp"
 
 namespace mitcad {
@@ -138,6 +139,9 @@ MenuBarButton::MenuBarButton(QMenuBar* bar, int iconSize, QWidget* parent) : QTo
   setAccessibleName(tr("Menus"));
   m_menu = new QMenu(this);
   m_menu->setObjectName(QStringLiteral("menuBarButtonMenu"));
+  // An open submenu (File) stays open when the pointer leaves the menu
+  // straight from its entry and comes back (mitcad#3505).
+  keepSubmenusOpen(*m_menu);
   // Opened under the button by a click (not QToolButton's own menu, whose
   // style draws an arrow beside the three lines).
   connect(this, &QToolButton::clicked, this, [this] { m_menu->popup(mapToGlobal(QPoint(0, height()))); });

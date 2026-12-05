@@ -2427,6 +2427,7 @@ impl Kernel for OcctKernel {
             &list,
             &end(&spec.from, 0),
             &end(&spec.to, 1),
+            spec.reverse_pairing,
         )
         .map_err(failed)
     }
@@ -3436,6 +3437,7 @@ impl Kernel for OcctKernel {
                         placement: placement(&i.transform, &i.name),
                     })
                     .collect(),
+                body_product: definition.body_product,
             });
         }
         let unit = match options.unit {
@@ -4081,12 +4083,40 @@ impl Kernel for OcctKernel {
         &self,
         shape: &Self::Shape,
         edges: &[EdgeName],
+        curves: &[FaceName],
     ) -> Result<Self::Shape, KernelError> {
-        edge_copies::ffi::edge_copies(occt(shape)?, &names(edges)).map_err(failed)
+        edge_copies::ffi::edge_copies(occt(shape)?, &names(edges), &face_names(curves))
+            .map_err(failed)
     }
 
     fn free_curve_count(&self, shape: &Self::Shape) -> Result<usize, KernelError> {
         Ok(edge_copies::ffi::free_curve_count(occt(shape)?))
+    }
+
+    fn free_curve_names(&self, shape: &Self::Shape) -> Result<Vec<Option<FaceName>>, KernelError> {
+        edge_copies::ffi::free_curve_names(occt(shape)?)
+            .into_iter()
+            .map(|name| {
+                if name.is_empty() {
+                    return Ok(None);
+                }
+                name.parse::<FaceName>().map(Some).map_err(|_| {
+                    KernelError::failed(format!("a free curve's own name is not a name: {name}"))
+                })
+            })
+            .collect()
+    }
+
+    fn with_free_curve_names(
+        &self,
+        shape: &Self::Shape,
+        curves: &[Option<FaceName>],
+    ) -> Result<Self::Shape, KernelError> {
+        let curves: Vec<String> = curves
+            .iter()
+            .map(|c| c.as_ref().map(ToString::to_string).unwrap_or_default())
+            .collect();
+        edge_copies::ffi::with_free_curve_names(occt(shape)?, &curves).map_err(failed)
     }
 }
 

@@ -55,6 +55,9 @@ fn op(contours: Vec<Contour>, side: Side, bottom: f64, step_down: f64) -> Contou
         repeat_finishing: false,
         finishing_overlap: 0.0,
         sides: Vec::new(),
+        finishing_stepdowns: None,
+        finish_at_final_depth: false,
+        order_by_depth: false,
     }
 }
 

@@ -15,16 +15,57 @@
 //! - **Names.** After the recompute, a panel without a name is named by its
 //!   face's outward normal ([`panel_name`]: Left, Right, Front, Back,
 //!   Bottom, Top, else `Panel <n>`), unique among its component's bodies,
-//!   and the component made for it takes the same name.
+//!   and the component made for it takes the same name; a sheet part's by
+//!   its sheet's front.
+//! - **Sheet rules** (mitcad#3337). With Sheet Parts a Panelize gets a
+//!   `sheet_rules` feature right before it (its `rules`), whose thickness
+//!   is the Panelize's own thickness parameter and whose process the
+//!   material decides; an edit that leaves `rules` out keeps them, one
+//!   that turns Sheet Parts off removes them unless another feature uses
+//!   them, and so does deleting the Panelize (mitcad#3471,
+//!   [`DocState::panel_rules_going`]).
 
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use super::bodies::BodyAttributes;
 use super::{DocState, Document, ModelError, invalid};
 use crate::features::panelize::{panel_body, panel_name};
-use crate::features::{ComponentFromBodiesDef, FeatureDef, PanelResult, ValueInput};
+use crate::features::sheet::{Allowance, Relief, ReliefKind};
+use crate::features::{
+    ComponentFromBodiesDef, FeatureDef, FeatureEntry, PanelResult, SheetRulesDef, ValueInput,
+};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
 use crate::kernel::Kernel;
+use crate::parameters::ParamId;
+use crate::sheet::{SheetDomainRef, SheetEmbedding, SheetReferenceSide};
+
+/// The outward normal of a Panelize's sheet part's front (mitcad#3337):
+/// its panel's chart is on the face, the material behind it.
+fn sheet_front_normal<S>(
+    result: &crate::recompute::Recomputed<S>,
+    body: BodyUid,
+    panelize: FeatureUid,
+) -> Option<[f64; 3]> {
+    let state = &result.sheets.get(&body)?.value;
+    state
+        .charts
+        .iter()
+        .find_map(|chart| match (&chart.domain, &chart.embedding) {
+            (
+                SheetDomainRef::Panel(id),
+                SheetEmbedding::Plane {
+                    front_frame,
+                    front_to_back_sign,
+                },
+            ) if id.feature == panelize => {
+                let n = front_frame.normal();
+                let away = -front_to_back_sign.sign();
+                Some([n[0] * away, n[1] * away, n[2] * away])
+            }
+            _ => None,
+        })
+}
 
 /// The `component_from_bodies` features that move one panel of `panelize`
 /// each, with that panel.
@@ -46,7 +87,19 @@ fn panel_makers(state: &DocState, panelize: FeatureUid) -> Vec<(FeatureUid, Body
 impl DocState {
     /// Keeps a Panelize's panels in step with its definition after it was
     /// added or edited (see the module docs); nothing for other features.
-    pub(crate) fn sync_panels(&mut self, uid: FeatureUid) -> Result<(), ModelError> {
+    /// `old`: its definition before an edit.
+    pub(crate) fn sync_panels(
+        &mut self,
+        uid: FeatureUid,
+        old: Option<&FeatureDef>,
+    ) -> Result<(), ModelError> {
+        if !matches!(
+            self.entry(uid).map(|e| &e.def),
+            Some(FeatureDef::Panelize(_))
+        ) {
+            return Ok(());
+        }
+        self.sync_panel_rules(uid, old)?;
         let Some(entry) = self.entry(uid) else {
             return Ok(());
         };
@@ -131,6 +184,162 @@ impl DocState {
         Ok(())
     }
 
+    /// A Panelize's sheet rules in step with its Sheet Parts (mitcad#3337,
+    /// see the module docs): rules of their own right before it when it
+    /// has none, their thickness its thickness; gone with Sheet Parts off
+    /// unless another feature uses them.
+    fn sync_panel_rules(
+        &mut self,
+        uid: FeatureUid,
+        old: Option<&FeatureDef>,
+    ) -> Result<(), ModelError> {
+        let Some(entry) = self.entry(uid) else {
+            return Ok(());
+        };
+        let FeatureDef::Panelize(def) = &entry.def else {
+            return Ok(());
+        };
+        let (wanted, given, thickness, component) =
+            (def.sheet_parts, def.rules, def.thickness, entry.component);
+        // The rules it names, or those it had before an edit that left
+        // them out (the panel gives no rules).
+        let earlier = match old {
+            Some(FeatureDef::Panelize(old)) => old.rules,
+            _ => None,
+        };
+        let had = given.or(earlier).filter(|rules| {
+            self.entry(*rules)
+                .is_some_and(|e| matches!(e.def, FeatureDef::SheetRules(_)))
+        });
+        if !wanted {
+            if given.is_some() {
+                self.set_panel_rules(uid, None);
+            }
+            if let Some(rules) = had
+                && !self.uses_rules(rules, &BTreeSet::from([uid]))
+            {
+                self.remove_features(&BTreeSet::from([rules]));
+            }
+            return Ok(());
+        }
+        let rules = match had {
+            Some(rules) => rules,
+            None => self.add_panel_rules(uid, component, thickness)?,
+        };
+        if given != Some(rules) {
+            self.set_panel_rules(uid, Some(rules));
+        }
+        // The rules' thickness is the Panelize's: the same parameter.
+        if let Some(position) = self.position(rules)
+            && let FeatureDef::SheetRules(def) = &self.features[position].def
+            && def.thickness != thickness
+        {
+            let mut def = def.clone();
+            def.thickness = thickness;
+            let entry = FeatureEntry {
+                def: FeatureDef::SheetRules(def),
+                ..(*self.features[position]).clone()
+            };
+            self.features[position] = Arc::new(entry);
+            self.release_params(rules);
+        }
+        Ok(())
+    }
+
+    /// Whether a feature other than `rules` and those of `besides` uses
+    /// `rules`.
+    fn uses_rules(&self, rules: FeatureUid, besides: &BTreeSet<FeatureUid>) -> bool {
+        self.features.iter().any(|f| {
+            f.uid != rules
+                && !besides.contains(&f.uid)
+                && f.def.references().features.contains(&rules)
+        })
+    }
+
+    /// The sheet rules that go when the features of `removed` are deleted
+    /// (mitcad#3471): those the Panelizes among them name, unless a
+    /// feature that stays uses them, as turning Sheet Parts off removes
+    /// them (`sync_panel_rules`).
+    pub(crate) fn panel_rules_going(&self, removed: &BTreeSet<FeatureUid>) -> BTreeSet<FeatureUid> {
+        self.features
+            .iter()
+            .filter(|f| removed.contains(&f.uid))
+            .filter_map(|f| match &f.def {
+                FeatureDef::Panelize(def) => def.rules,
+                _ => None,
+            })
+            .filter(|rules| {
+                !removed.contains(rules)
+                    && self
+                        .entry(*rules)
+                        .is_some_and(|e| matches!(e.def, FeatureDef::SheetRules(_)))
+                    && !self.uses_rules(*rules, removed)
+            })
+            .collect()
+    }
+
+    /// Sets the sheet rules a Panelize names.
+    fn set_panel_rules(&mut self, uid: FeatureUid, rules: Option<FeatureUid>) {
+        let Some(position) = self.position(uid) else {
+            return;
+        };
+        let FeatureDef::Panelize(def) = &self.features[position].def else {
+            return;
+        };
+        let mut def = def.clone();
+        def.rules = rules;
+        let entry = FeatureEntry {
+            def: FeatureDef::Panelize(def),
+            ..(*self.features[position]).clone()
+        };
+        self.features[position] = Arc::new(entry);
+    }
+
+    /// Adds the sheet rules of a Panelize's sheet parts right before it,
+    /// in its component: its thickness parameter, the process left to the
+    /// material (laser-cut sheet for wood and plastics), the defaults of
+    /// new rules otherwise. Their uid.
+    fn add_panel_rules(
+        &mut self,
+        uid: FeatureUid,
+        component: ComponentUid,
+        thickness: ParamId,
+    ) -> Result<FeatureUid, ModelError> {
+        let position = self.position(uid).expect("exists");
+        let length = |value: f64| ValueInput::Number(value);
+        let def = FeatureDef::<ValueInput>::SheetRules(SheetRulesDef {
+            thickness: ValueInput::Name(self.parameters.name(thickness)),
+            bend_radius: length(1.0),
+            allowance: Allowance::KFactor {
+                k: ValueInput::Number(0.44),
+            },
+            reference_side: SheetReferenceSide::Front,
+            bend_relief: Relief {
+                kind: ReliefKind::Round,
+                width: length(1.0),
+                depth: length(2.0),
+            },
+            corner_relief: Relief {
+                kind: ReliefKind::Round,
+                width: length(1.0),
+                depth: length(2.0),
+            },
+            process: None,
+            kerf: None,
+            flute: None,
+            standard_box: None,
+            flange_corner_relief: None,
+        });
+        let marker = self.marker;
+        self.marker = position;
+        let added = self.add_feature_in(&def, None, component);
+        self.marker = match &added {
+            Ok(_) if marker > position => marker + 1,
+            _ => marker,
+        };
+        Ok(added?.uid)
+    }
+
     /// The body's material and appearance given to each panel that has no
     /// looks of its own; with Result Components the material its component
     /// gives it too.
@@ -186,11 +395,14 @@ impl<K: Kernel> Document<K> {
                 let Some(shape) = self.result.bodies.get(&body) else {
                     continue;
                 };
+                // A sheet part's face is its sheet's front (mitcad#3337):
+                // the outward normal is away from the material.
                 let normal = self
                     .kernel
                     .face_plane(&shape.value, face)
                     .ok()
-                    .map(|p| p.normal);
+                    .map(|p| p.normal)
+                    .or_else(|| sheet_front_normal(&self.result, body, entry.uid));
                 named.push((body, panel_name(normal, index)));
             }
         }

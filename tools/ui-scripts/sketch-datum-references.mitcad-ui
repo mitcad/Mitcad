@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: MIT
+# Construction planes, axes and points as sketch references (mitcad#3238,
+# GitHub mitcad/Mitcad#1064), on sketch-datum-references.json's Sketch1
+# (F5, on XY): Point1 (F1) off the plane, the oblique Axis1 (F2), Plane1 (F3)
+# crossing XY and Plane2 (F4) parallel to it.
+#   1. Project of Point1 clicked where the view shows it: previewed, then
+#      added.
+#   2. Project of Axis1 clicked on its Browser row: previewed, then added
+#      (a construction guide line).
+#   3. Intersect of Plane1 clicked on its Browser row: previewed, then
+#      added (a guide line where it crosses the sketch's plane).
+#   4. Intersect of Plane2: the panel says in words, no names or
+#      coordinates, that it does not cross the plane in a line; Esc
+#      cancels.
+# Run by tools/ui-sketch-datum-references-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F5 \(Sketch1\)'
+wait-idle
+
+# 1. Project of the construction point picked in the view.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+click-view-point 30,20,25
+wait-log '^Project Geometry: 1 point' 10
+wait-log '^Preview Project: ok' 30
+wait-idle
+expect-no-log '^Panel Project error: '
+mark
+key Return
+wait-log '^Projected 1 item\(s\): .*F1' 30
+wait-idle
+
+# 2. Project of the construction axis picked on its Browser row.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-idle
+expect-ever '^Browser Root/Construction/Axis1 at ' 30
+click-logged '^Browser Root/Construction/Axis1 at '
+wait-log '^Project Geometry: 1 axis' 10
+wait-log '^Preview Project: ok' 30
+wait-idle
+expect-no-log '^Panel Project error: '
+mark
+key Return
+wait-log '^Projected 1 item\(s\): .*F2' 30
+wait-idle
+
+# 3. Intersect of the crossing plane picked on its Browser row.
+mark
+command sketch.intersect
+wait-log '^Command Intersect started' 10
+wait-idle
+expect-ever '^Browser Root/Construction/Plane1 at ' 30
+click-logged '^Browser Root/Construction/Plane1 at '
+wait-log '^Intersect Geometry: 1 plane' 10
+wait-log '^Preview Intersect: ok' 30
+wait-idle
+expect-no-log '^Panel Intersect error: '
+mark
+key Return
+wait-log '^Intersected 1 item\(s\): .*F3' 30
+wait-idle
+
+# 4. The parallel plane: refused in words.
+mark
+command sketch.intersect
+wait-log '^Command Intersect started' 10
+wait-idle
+expect-ever '^Browser Root/Construction/Plane2 at ' 30
+click-logged '^Browser Root/Construction/Plane2 at '
+wait-log '^Intersect Geometry: 1 plane' 10
+wait-log '^Panel Intersect error: .*construction plane is parallel to the sketch.s plane' 30
+wait-idle
+expect-never '^Panel Intersect error: .*(F[0-9]|/datum|[(]-?[0-9.]+, )'
+mark
+key Escape
+wait-log '^Command Intersect cancelled'
+wait-idle
+expect-never 'OCCT view event failed|Recompute failed'

@@ -14,13 +14,25 @@ import zipfile
 # python3 -I (the Linux wrappers) leaves this script's folder off the
 # path; ui_macos_lock lives beside it.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ui_macos_lock import run_gui
+from ui_macos_lock import headless_executable, run_gui
 
 
 def main():
     app, cli, stub, output = sys.argv[1:5]
     out = Path(output).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    # The macOS runs are headless (cmake/MacTestScheduling.cmake) and,
+    # without the Aqua lock, beside the desktop UI tests. The bundled
+    # executable starts with AppKit's Regular policy and was already active
+    # when main prohibited activation ("policy=2 active=1" in file-floating,
+    # the 0.79.0 and 0.80.0 release runs). Every launch, the window test's
+    # too, runs a byte-identical copy outside the .app, as selection-owners
+    # and ui-macos-lib.sh do; elsewhere the application itself.
+    with tempfile.TemporaryDirectory(prefix="headless-", dir=out) as standalone:
+        run(headless_executable(app, Path(standalone), os.environ), cli, stub, out)
+
+
+def run(app, cli, stub, out):
     spec = importlib.util.spec_from_file_location("mcp_windows", Path(__file__).with_name("ui-mcp-window-test.py"))
     windows = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(windows)

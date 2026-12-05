@@ -19,6 +19,7 @@
 # The variant (part_extrusion_last_changed) has Rise 8 mm.
 #
 # Mitcad expects: no fallback
+# Mitcad expects: parametric Ribbon
 # Mitcad change: Rise = 8 mm
 
 dims = spreadsheet("Dims", [("B1", "=6 mm", "Rise")])

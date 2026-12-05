@@ -416,6 +416,8 @@ impl SketchEdit<'_> {
             projection.keep_listed_boundaries();
         }
         self.def.projections.retain(|p| !p.entities.is_empty());
+        // Assembly projections (mitcad#3496) forget them too.
+        self.forget_in_assembly_projections(entities);
         // Patterns forget what is gone; one without originals or centre
         // goes, leaving its remaining copies as free geometry.
         let mut gone = BTreeSet::new();
@@ -1582,7 +1584,7 @@ impl SketchEdit<'_> {
                         self.add_constraint(ConstraintKind::Symmetric {
                             a: Ref::Point(original),
                             b: Ref::Point(copy),
-                            axis,
+                            axis: Ref::Curve(axis),
                             radii: true,
                         });
                     }
@@ -1591,7 +1593,7 @@ impl SketchEdit<'_> {
                     self.add_constraint(ConstraintKind::Symmetric {
                         a: Ref::Curve(original),
                         b: Ref::Curve(copy),
-                        axis,
+                        axis: Ref::Curve(axis),
                         radii: true,
                     });
                 }
@@ -1601,7 +1603,7 @@ impl SketchEdit<'_> {
                             self.add_constraint(ConstraintKind::Symmetric {
                                 a: Ref::Point(p),
                                 b: Ref::Point(copies[&p]),
-                                axis,
+                                axis: Ref::Curve(axis),
                                 radii: true,
                             });
                         }
@@ -3695,46 +3697,75 @@ impl SketchEdit<'_> {
         distance2: Option<&ValueInput>,
         round: bool,
     ) -> Result<([ConstraintUid; 2], Vec<EntityUid>), String> {
-        let first = |e: String| super::offset::on_side(false, e);
-        let second = |e: String| super::offset::on_side(true, e);
         let (one, mut made) = self
             .offset_cornered(curves, distance, round)
-            .map_err(first)?;
-        let d = self.value_of(distance, crate::expr::Unit::MM)?;
-        let param = self
+            .map_err(|e| super::offset::on_side(false, e))?;
+        let (two, more) = self.add_other_side(one, distance2, distance2.is_none())?;
+        made.extend(more);
+        Ok(([one, two], made))
+    }
+
+    /// The other side of offset `id` (mitcad#3215; Edit Offset of an offset
+    /// to one side, mitcad#3374): an offset of its chain on the other side
+    /// of the source with the same corners, by `distance2` (Two Sides: a
+    /// distance of its own, above zero) or, `symmetric`, by `id`'s
+    /// parameter; the two name each other
+    /// ([`super::offset::SketchOffset::pair`]). Its failure says it is the
+    /// second side's. Its id and curves.
+    pub(crate) fn add_other_side(
+        &mut self,
+        id: ConstraintUid,
+        distance2: Option<&ValueInput>,
+        symmetric: bool,
+    ) -> Result<(ConstraintUid, Vec<EntityUid>), String> {
+        let second = |e: String| super::offset::on_side(true, e);
+        let offset = self
             .def
             .offsets
             .iter()
-            .find(|o| o.id == one)
-            .map(|o| o.distance)
+            .find(|o| o.id == id)
+            .cloned()
             .ok_or("the offset was not made")?;
-        let (magnitude, d2) = match distance2 {
-            Some(v) => {
+        let (magnitude, d2) = match (distance2, symmetric) {
+            (Some(v), false) => {
                 let d2 = self.value_of(v, crate::expr::Unit::MM).map_err(second)?;
                 if !(d2.is_finite() && d2 > 0.0) {
                     return Err(second("the offset distance must be above zero".to_owned()));
                 }
                 (v.clone(), d2)
             }
-            None => (ValueInput::Name(self.params.name(param)), d.abs()),
+            (None, true) => (
+                ValueInput::Name(self.params.name(offset.distance)),
+                self.params
+                    .value(offset.distance)
+                    .ok_or("the offset's parameter is gone")?,
+            ),
+            (None, false) => {
+                return Err("two_sides needs distance2, the other side's distance".to_owned());
+            }
+            (Some(_), true) => {
+                return Err(
+                    "a symmetric offset has one distance for both sides; leave out the second"
+                        .to_owned(),
+                );
+            }
         };
-        // The other side: the first one's sign turned.
-        let signed = if d < 0.0 { d2 } else { -d2 };
-        let band = self.automatic_loop_offset_outward(curves, signed);
-        let (two, more) = self
-            .offset_with(curves, &magnitude, signed, round)
+        // The other side: the first one's turned.
+        let signed = if offset.left { d2 } else { -d2 };
+        let band = self.automatic_loop_offset_outward(&offset.curves, signed);
+        let (two, made) = self
+            .offset_with(&offset.curves, &magnitude, signed, offset.round)
             .map_err(second)?;
         if let Some(source) = band {
             self.set_profile_boundary(&source, true)?;
         }
-        for (i, k) in [(one, two), (two, one)] {
+        for (i, k) in [(id, two), (two, id)] {
             if let Some(o) = self.def.offsets.iter_mut().find(|o| o.id == i) {
                 o.pair = Some(k);
-                o.symmetric = distance2.is_none();
+                o.symmetric = symmetric;
             }
         }
-        made.extend(more);
-        Ok(([one, two], made))
+        Ok((two, made))
     }
 
     /// The curves of the loop an offset of `curves` by `d` runs outward
@@ -4863,7 +4894,7 @@ pub(super) fn remap(kind: &mut ConstraintKind, copies: &BTreeMap<EntityUid, Enti
         K::Symmetric { a, b, axis, .. } => {
             mr(a);
             mr(b);
-            m(axis);
+            mr(axis);
         }
         K::EqualSpacing {
             anchors, direction, ..

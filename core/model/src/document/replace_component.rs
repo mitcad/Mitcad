@@ -67,7 +67,7 @@ use super::{DocState, Document, ModelError, invalid};
 use crate::assembly::{Assembly, Flex};
 use crate::datum::{CurveGeometry, SurfaceGeometry, Vec3};
 use crate::features::constraint_set::row_label;
-use crate::features::{FeatureDef, FeatureEntry, GeomRef, OccurrencePath, ValueInput};
+use crate::features::{FeatureDef, FeatureEntry, GeomRef, JointOrigin, OccurrencePath, ValueInput};
 use crate::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use crate::kernel::Kernel;
 use crate::topo::{EdgeName, FaceName, RoleKey, TopoName, VertexName};
@@ -344,31 +344,37 @@ impl<K: Kernel> Document<K> {
         let mut found = Vec::new();
         for entry in &self.state.features {
             let mut def = entry.def.clone();
-            for (slot, path, geometry) in origins_mut(&mut def) {
+            for origin in origins_mut(&mut def) {
+                let (path, geometries) = origin.split();
                 let Some(at) = path.0.iter().position(|o| replaced.contains(o)) else {
                     continue;
                 };
                 let deeper = at + 1 < path.0.len();
-                // Origin planes and fixed geometry are the occurrence's
-                // own: they stay as they are on the replacement.
-                let own = matches!(
-                    geometry,
-                    GeomRef::Origin(_)
-                        | GeomRef::FixedPlane { .. }
-                        | GeomRef::FixedAxis { .. }
-                        | GeomRef::FixedPoint(_)
-                );
-                if own && !deeper {
-                    continue;
+                // A joint origin's direction is matched as its geometry is
+                // (mitcad#3388), each reported on its own.
+                for (slot, direction, geometry) in geometries {
+                    // Origin planes and fixed geometry are the occurrence's
+                    // own: they stay as they are on the replacement.
+                    let own = matches!(
+                        geometry,
+                        GeomRef::Origin(_)
+                            | GeomRef::FixedPlane { .. }
+                            | GeomRef::FixedAxis { .. }
+                            | GeomRef::FixedPoint(_)
+                    );
+                    if own && !deeper {
+                        continue;
+                    }
+                    found.push(Found {
+                        feature: entry.uid,
+                        name: entry.name.clone(),
+                        slot,
+                        path: path.0[..=at].to_vec(),
+                        deeper,
+                        direction,
+                        geometry: geometry.clone(),
+                    });
                 }
-                found.push(Found {
-                    feature: entry.uid,
-                    name: entry.name.clone(),
-                    slot,
-                    path: path.0[..=at].to_vec(),
-                    deeper,
-                    geometry: geometry.clone(),
-                });
             }
         }
         // The other features' picks (mitcad#2677).
@@ -504,17 +510,17 @@ impl<K: Kernel> Document<K> {
             } else {
                 mapped_reference(&f.geometry, &features).map(|g| (g, ReplaceMatch::Name))
             };
-            let (geometry, how, message) = match matched {
-                Some((geometry, how)) => (
-                    geometry,
-                    Some(how),
-                    reference_message(word, Some(how), false),
-                ),
+            let (geometry, how) = match matched {
+                Some((geometry, how)) => (geometry, Some(how)),
                 None => {
                     let body = marker_body(element.as_ref().map(|(b, _)| *b))?;
-                    let message = reference_message(word, None, f.deeper);
-                    (marked(&f.geometry, body), None, message)
+                    (marked(&f.geometry, body), None)
                 }
+            };
+            let message = if f.direction {
+                direction_message(word, how, f.deeper)
+            } else {
+                reference_message(word, how, f.deeper)
             };
             if let Some((_, el)) = &element
                 && let Some(new_text) = geometry_text(&geometry)
@@ -1038,10 +1044,14 @@ impl<K: Kernel> Document<K> {
             for (uid, edits) in &edited {
                 let position = state.require(*uid)?;
                 let mut entry = (*state.features[position]).clone();
-                for (slot, path, geometry) in origins_mut(&mut entry.def) {
-                    if let Some(edit) = edits.iter().find(|e| e.slot == slot) {
-                        path.0.clone_from(&edit.path);
-                        *geometry = edit.geometry.clone();
+                for origin in origins_mut(&mut entry.def) {
+                    // With its direction (mitcad#3388): the same path.
+                    let (path, geometries) = origin.split();
+                    for (slot, _, geometry) in geometries {
+                        if let Some(edit) = edits.iter().find(|e| e.slot == slot) {
+                            path.0.clone_from(&edit.path);
+                            *geometry = edit.geometry.clone();
+                        }
                     }
                 }
                 state.features[position] = Arc::new(entry);
@@ -1193,6 +1203,8 @@ struct Found {
     path: Vec<OccurrenceUid>,
     /// Its geometry is in a component inside the replaced one.
     deeper: bool,
+    /// A joint origin's direction (mitcad#3388), not its geometry.
+    direction: bool,
     geometry: GeomRef,
 }
 
@@ -1298,6 +1310,28 @@ fn reference_message(word: &str, matched: Option<ReplaceMatch>, inside: bool) ->
         None => format!(
             "the replacement has no {word} that matches it by name or by place; it stays, marked \
              as broken, until it is given new geometry"
+        ),
+    }
+}
+
+/// What became of a joint origin's direction (mitcad#3388), in words:
+/// along the replacement's geometry matched by name or by place, else lost
+/// (`inside`: it was on a component inside the replaced one), so that the
+/// joint fails until it is given a new direction.
+fn direction_message(word: &str, matched: Option<ReplaceMatch>, inside: bool) -> String {
+    match matched {
+        Some(ReplaceMatch::Name) => {
+            format!("its direction is along the replacement's {word} of the same name")
+        }
+        Some(ReplaceMatch::Geometry) => {
+            format!("its direction is along the replacement's {word} at the same place")
+        }
+        None if inside => "its direction was on a component inside the replaced one; the \
+                           direction is lost, and the joint fails until it is given a new one"
+            .to_owned(),
+        None => format!(
+            "the replacement has no {word} that matches its direction by name or by place; the \
+             direction is lost, and the joint fails until it is given a new one"
         ),
     }
 }
@@ -1928,27 +1962,66 @@ fn kind_word(geometry: &GeomRef) -> &'static str {
     }
 }
 
+/// An origin of a definition that names geometry of an occurrence: its
+/// slot, its path, its geometry and a joint origin's direction
+/// (mitcad#3388), geometry of the same component on the same path.
+struct OriginRefs<'a> {
+    slot: String,
+    path: &'a mut OccurrencePath,
+    geometry: &'a mut GeomRef,
+    direction: Option<&'a mut GeomRef>,
+}
+
+impl<'a> OriginRefs<'a> {
+    fn plain(slot: String, path: &'a mut OccurrencePath, geometry: &'a mut GeomRef) -> Self {
+        Self {
+            slot,
+            path,
+            geometry,
+            direction: None,
+        }
+    }
+
+    fn joint(slot: String, origin: &'a mut JointOrigin) -> Self {
+        let JointOrigin {
+            occurrence,
+            geometry,
+            direction,
+            ..
+        } = origin;
+        Self {
+            slot,
+            path: occurrence,
+            geometry,
+            direction: direction.as_mut().map(|d| &mut d.geometry),
+        }
+    }
+
+    /// Its path, and its geometry and its direction's, each with its slot
+    /// (the direction's `a: direction`) and whether it is the direction.
+    fn split(self) -> (&'a mut OccurrencePath, Vec<(String, bool, &'a mut GeomRef)>) {
+        let direction = self
+            .direction
+            .map(|d| (format!("{}: direction", self.slot), true, d));
+        let mut geometries = vec![(self.slot, false, self.geometry)];
+        geometries.extend(direction);
+        (self.path, geometries)
+    }
+}
+
 /// The origins of a definition that name geometry of an occurrence: each
-/// with its slot, its path and its geometry. Joints, as-built joints,
-/// constraint rows, bound lengths and motion links.
-fn origins_mut(def: &mut FeatureDef) -> Vec<(String, &mut OccurrencePath, &mut GeomRef)> {
+/// with its slot, its path, its geometry and its direction. Joints,
+/// as-built joints, constraint rows, bound lengths and motion links.
+fn origins_mut(def: &mut FeatureDef) -> Vec<OriginRefs<'_>> {
     match def {
         FeatureDef::Joint(joint) => vec![
-            (
-                "a".to_owned(),
-                &mut joint.a.occurrence,
-                &mut joint.a.geometry,
-            ),
-            (
-                "b".to_owned(),
-                &mut joint.b.occurrence,
-                &mut joint.b.geometry,
-            ),
+            OriginRefs::joint("a".to_owned(), &mut joint.a),
+            OriginRefs::joint("b".to_owned(), &mut joint.b),
         ],
         FeatureDef::AsBuiltJoint(joint) => joint
             .origin
             .iter_mut()
-            .map(|o| ("origin".to_owned(), &mut o.occurrence, &mut o.geometry))
+            .map(|o| OriginRefs::joint("origin".to_owned(), o))
             .collect(),
         FeatureDef::ConstraintSet(set) => {
             let mut out = Vec::new();
@@ -1959,23 +2032,19 @@ fn origins_mut(def: &mut FeatureDef) -> Vec<(String, &mut OccurrencePath, &mut G
                     .chain([("a2", row.a2.as_mut()), ("b2", row.b2.as_mut())]);
                 for (key, origin) in slots {
                     if let Some(origin) = origin {
-                        out.push((
-                            format!("{label}: {key}"),
-                            &mut origin.occurrence,
-                            &mut origin.geometry,
-                        ));
+                        out.push(OriginRefs::joint(format!("{label}: {key}"), origin));
                     }
                 }
             }
             out
         }
         FeatureDef::BoundLength(bound) => vec![
-            (
+            OriginRefs::plain(
                 "from".to_owned(),
                 &mut bound.from.occurrence,
                 &mut bound.from.geometry,
             ),
-            (
+            OriginRefs::plain(
                 "to".to_owned(),
                 &mut bound.to.occurrence,
                 &mut bound.to.geometry,
@@ -1986,13 +2055,7 @@ fn origins_mut(def: &mut FeatureDef) -> Vec<(String, &mut OccurrencePath, &mut G
             .origins_mut()
             .into_iter()
             .enumerate()
-            .map(|(i, o)| {
-                (
-                    format!("origin {}", i + 1),
-                    &mut o.occurrence,
-                    &mut o.geometry,
-                )
-            })
+            .map(|(i, o)| OriginRefs::joint(format!("origin {}", i + 1), o))
             .collect(),
         _ => Vec::new(),
     }

@@ -492,6 +492,10 @@ struct VariantHead {
     /// dots are where its copies are after a warm open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     element_points: Vec<Option<[f64; 3]>>,
+    /// Where a path pattern's copies run along its path (mitcad#3419), so
+    /// that its panel shows its Start Point after a warm open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    path_run: Option<crate::features::pattern::PathRun>,
     /// The body each new body was made from (mitcad#3103), so that copies
     /// show their source's material and appearance after a warm open.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -532,15 +536,10 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         | FeatureDef::ConstructionPoint(_)
         | FeatureDef::MoveOccurrence(_)
         | FeatureDef::CapturePosition(_) => false,
-        // Component patterns publish placements and depend on assembly structure.
-        FeatureDef::PatternAtPoints(p)
-            if matches!(
-                p.objects,
-                crate::features::PatternObjects::Components { .. }
-            ) =>
-        {
-            false
-        }
+        // Component patterns publish placements and depend on assembly
+        // structure: Pattern at Points', and Rectangular, Circular and Path
+        // Patterns' and Mirrors' (mitcad#3111).
+        def if crate::features::component_pattern::places_components(def) => false,
         // Joints between occurrences (mitcad#55).
         FeatureDef::Joint(_)
         | FeatureDef::AsBuiltJoint(_)
@@ -575,6 +574,8 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         FeatureDef::BlendCurve(_) => false,
         // Reference Edges (mitcad#3200): their curve is made again.
         FeatureDef::ReferenceEdges(_) => false,
+        // 3D Equation Curves (mitcad#3222): the curve is made again.
+        FeatureDef::EquationCurve(_) => false,
         // Base features too, also those that only bring in bodies
         // (mitcad#887): a stored body keeps the names evaluating derives.
         _ => true,
@@ -1017,6 +1018,7 @@ impl ResultStore {
                 piece_choices: output.piece_choices.clone(),
                 midsurface: output.midsurface.clone(),
                 element_points: output.element_points.clone(),
+                path_run: output.path_run.clone(),
                 made_from: output.made_from.clone(),
             },
             shapes,
@@ -1370,6 +1372,7 @@ fn restore<K: Kernel>(
         piece_choices: head.piece_choices.clone(),
         midsurface: head.midsurface.clone(),
         element_points: head.element_points.clone(),
+        path_run: head.path_run.clone(),
         made_from: head.made_from.clone(),
         // Not stored: an Intersection Curve is not storable.
         curve: None,

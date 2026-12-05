@@ -17,7 +17,9 @@ use mitcad_model::NameConflict;
 use mitcad_model::ids::BodyUid;
 use mitcad_model::internal::document::{library_kind, with_warnings, writable_library};
 use mitcad_model::kernel::Kernel;
-use mitcad_model::material::{Material, MaterialChange, PRINTING_KEYS, PROPERTY_DEFS, PropertyDef};
+use mitcad_model::material::{
+    Material, MaterialChange, PRINTING_KEYS, PROPERTY_DEFS, PropertyDef, STRESS_STRAIN_CURVE,
+};
 use mitcad_model::material_dataset;
 use mitcad_model::material_exchange::{self, FileFormat, MaterialRow};
 use mitcad_model::material_units::{
@@ -385,11 +387,22 @@ impl<K: Kernel> MaterialsOps<K> for Document<K> {
                        "unit": unit(Quantity::Temperature)})
             })
             .collect();
+        // The stress–strain curve (mitcad#3353): a table of points under
+        // its group, the strain without a unit, the true stress a stress.
+        let curve = STRESS_STRAIN_CURVE;
+        let curves = vec![json!({
+            "key": curve.key, "name": curve.name, "group": curve.group.id(),
+            "group_title": curve.group.title(), "strain_name": curve.strain_name,
+            "stress_name": curve.stress_name, "strain_quantity": Quantity::Ratio.id(),
+            "stress_quantity": Quantity::Stress.id(), "unit": unit(Quantity::Stress),
+            "max_points": mitcad_model::material::MAX_CURVE_POINTS,
+        })];
         Ok(json!({
             "units": system.id(),
             "temperature": temperature.id(),
             "quantities": quantities,
             "properties": properties,
+            "curves": curves,
             "printing": printing,
         }))
     }
@@ -672,6 +685,12 @@ pub(super) fn material_value_text(
         let unit = shown_unit(Quantity::Density, system, temperature);
         return Some(value_text(material.density, unit, 6));
     }
+    if [STRESS_STRAIN_CURVE.key, STRESS_STRAIN_CURVE.name]
+        .iter()
+        .any(|w| w.eq_ignore_ascii_case(word))
+    {
+        return curve_text(material, system, temperature);
+    }
     let def: &PropertyDef = PROPERTY_DEFS
         .iter()
         .find(|d| d.key.eq_ignore_ascii_case(word) || d.name.eq_ignore_ascii_case(word))?;
@@ -681,6 +700,30 @@ pub(super) fn material_value_text(
         shown_unit(def.quantity, system, temperature),
         6,
     ))
+}
+
+/// A material's stress–strain curve in a line (mitcad#3353): its first and
+/// its last point, `250 MPa at a strain of 0.00125 to 360 MPa at 0.05`, the
+/// stresses in `system`'s unit; none when it has none.
+fn curve_text(
+    material: &Material,
+    system: UnitSystem,
+    temperature: TemperatureUnit,
+) -> Option<String> {
+    let curve = &material.properties.stress_strain_curve;
+    let unit = shown_unit(Quantity::Stress, system, temperature);
+    let strain = |value: f64| mitcad_model::material_units::significant(value, 6);
+    let [first_strain, first_stress] = *curve.first()?;
+    let first = value_text(first_stress, unit, 6);
+    Some(match curve.last() {
+        Some(&[last_strain, last_stress]) if curve.len() > 1 => format!(
+            "{first} at a strain of {} to {} at {}",
+            strain(first_strain),
+            value_text(last_stress, unit, 6),
+            strain(last_strain)
+        ),
+        _ => format!("{first} at a strain of {}", strain(first_strain)),
+    })
 }
 
 /// The rows Physical Properties shows of a material (mitcad#1213): each
@@ -699,6 +742,18 @@ pub(super) fn material_property_rows(
             Some(json!({"key": d.key, "name": d.name, "group": d.group.id(), "text": text}))
         })
         .collect();
+    // The stress–strain curve's first and last point (mitcad#3353).
+    if let Some(text) = curve_text(material, system, temperature) {
+        let curve = STRESS_STRAIN_CURVE;
+        let at = rows
+            .iter()
+            .rposition(|r| r["group"] == curve.group.id())
+            .map_or(0, |i| i + 1);
+        rows.insert(
+            at,
+            json!({"key": curve.key, "name": curve.name, "group": curve.group.id(), "text": text}),
+        );
+    }
     let unit = shown_unit(Quantity::Temperature, system, temperature);
     for (key, name) in PRINTING_KEYS {
         if let Some(value) = material.filament.get(key).and_then(Value::as_f64) {
@@ -802,5 +857,37 @@ mod material_value_tests {
         let rows = material_property_rows(&steel, UnitSystem::Metric, c);
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0]["name"], "Young's modulus");
+        // mitcad#3353: the tensile strength like the others, the
+        // stress–strain curve by its first and last point, its row after
+        // the mechanical values.
+        steel.properties.tensile_strength = Some(400.0);
+        steel.properties.stress_strain_curve = vec![[0.00125, 250.0], [0.01, 290.0], [0.05, 360.0]];
+        let text =
+            |word: &str, system| material_value_text(&steel, word, system, c).unwrap_or_default();
+        assert_eq!(text("Tensile strength", UnitSystem::Metric), "400 MPa");
+        assert_eq!(
+            text("stress_strain_curve", UnitSystem::Metric),
+            "250 MPa at a strain of 0.00125 to 360 MPa at 0.05"
+        );
+        assert_eq!(
+            text("Stress–strain curve", UnitSystem::Imperial),
+            "36259.4 psi at a strain of 0.00125 to 52213.6 psi at 0.05"
+        );
+        let rows = material_property_rows(&steel, UnitSystem::Metric, c);
+        let keys: Vec<&str> = rows.iter().map(|r| r["key"].as_str().unwrap()).collect();
+        assert_eq!(
+            keys,
+            [
+                "youngs_modulus",
+                "tensile_strength",
+                "stress_strain_curve",
+                "max_service_temperature"
+            ]
+        );
+        steel.properties.stress_strain_curve.truncate(1);
+        assert_eq!(
+            material_value_text(&steel, "stress_strain_curve", UnitSystem::Metric, c).as_deref(),
+            Some("250 MPa at a strain of 0.00125")
+        );
     }
 }

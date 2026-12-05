@@ -317,3 +317,45 @@ pub(crate) fn inside(polygon: &[[f64; 2]], p: [f64; 2]) -> bool {
     }
     odd
 }
+
+/// A filter's crops (its box and lasso) as a test of single points: for a
+/// full import's points read a chunk at a time (mitcad#3363), each kept or
+/// not as [`filter`] keeps it.
+#[derive(Debug, Clone)]
+pub struct Crop {
+    crop_box: Option<CropBox>,
+    /// The lasso's polygon seen along its normal, its two axes on that
+    /// plane, and whether the inside is kept.
+    lasso: Option<(Vec<[f64; 2]>, Vec3, Vec3, bool)>,
+}
+
+impl Crop {
+    pub fn new(options: &FilterOptions) -> Self {
+        let lasso = options.lasso.as_ref().map(|l| {
+            let normal = unit(l.normal).unwrap_or([0.0, 0.0, 1.0]);
+            let u = crate::transform::perpendicular(normal);
+            let v = cross(normal, u);
+            let polygon = l.points.iter().map(|p| [dot(*p, u), dot(*p, v)]).collect();
+            (polygon, u, v, l.keep_inside)
+        });
+        Self {
+            crop_box: options.crop_box,
+            lasso,
+        }
+    }
+
+    /// Whether the crops keep the point (in the design's coordinates).
+    pub fn keeps(&self, p: Vec3) -> bool {
+        if let Some(b) = &self.crop_box
+            && (0..3).all(|k| p[k] >= b.min[k] && p[k] <= b.max[k]) != b.keep_inside
+        {
+            return false;
+        }
+        if let Some((polygon, u, v, keep_inside)) = &self.lasso
+            && inside(polygon, [dot(p, *u), dot(p, *v)]) != *keep_inside
+        {
+            return false;
+        }
+        true
+    }
+}

@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# Export and Import Settings with the Docked layout's panels (mitcad#3436,
+# follow-up of mitcad#3258), the destination profile's first start: a
+# fresh profile, nothing kept.
+#   1. The default arrangement: the Browser at the left, the Command panel
+#      at the right, the Timeline shown at the bottom, the Projects panel
+#      hidden, Revolve's button in Create.
+#   2. Import Settings… of ${MITCAD_TEST_WORK}/docked.mitcad-settings (the
+#      source profile's export) with the groups the file has: the pins
+#      group's toolbar customization in force at once (Revolve's button
+#      gone), the panels' arrangement marked for the next start; this
+#      window's panels stay as they are.
+# MitCad then ends: its arrangement is not kept over the imported one
+# ("Dock state not saved: ...", checked by the runner).
+# Run by tools/ui-settings-transfer-docked-test.sh (Linux),
+# tools/ui-windows-settings-transfer-docked-test.ps1 (Windows) and
+# tools/ui-macos-settings-transfer-docked-test.sh (macOS), all Docked.
+expect-ever '^Dock state: none saved, the default arrangement$' 20
+expect-ever 'View area' 30
+wait-idle
+expect-ever '^Ribbon SOLID/CREATE at ' 30
+expect-ever '^Ribbon button solid.revolve at ' 30
+wait-idle
+
+# 1. The default arrangement.
+expect-dock-area browserDock left
+expect-dock-area commandDock right
+expect-dock-area timelineDock bottom
+expect-dock browserDock shown
+expect-dock timelineDock shown
+expect-dock projectsDock hidden
+
+# 2. Import Settings… of the source profile's file.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+button '^Import Settings$' preferencesImportSettings
+focus-dialog '^Choose a Settings File$'
+key ctrl+a
+type '${MITCAD_TEST_WORK}/docked.mitcad-settings'
+sleep 300
+key Return
+wait-log '^Preferences import settings asked: .*docked[.]mitcad-settings: .*\bpins [(][0-9]+[)].*\blayout [(][0-9]+[)]'
+focus-dialog '^Import Settings$'
+expect-widget-property settingsGroup_pins checked true
+expect-widget-property settingsGroup_layout checked true
+button '^Import$' settingsTransferAccept
+wait-log '^Preferences: settings imported from .*docked[.]mitcad-settings: .*\bpins\b.*\blayout\b'
+# The toolbar customization in force at once: the groups made again
+# without Revolve's button.
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon group SOLID/CREATE buttons: (?!.*\bsolid\.revolve\b)'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+key Escape
+focus-main
+wait-idle
+sleep 300
+
+# The panels as they were until the next start.
+expect-dock-area browserDock left
+expect-dock timelineDock shown
+expect-never '^Dock state imported'
+expect-never 'TestDriver: FAIL'

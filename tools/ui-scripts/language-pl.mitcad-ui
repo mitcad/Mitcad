@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # The Polish interface (mitcad#3005), MitCad started with --language pl:
 #   1. the tabs in Polish;
-#   2. the command search finds a command by its English name
-#      (Preferences, Preferencje in Polish), and Preferences' language
-#      choice and its note shown whole;
+#   2. the command search finds a command by its English name (Fit, the
+#      same on every platform), and Preferences (Preferencje; Settings,
+#      Ustawienia, on macOS) shows its language choice and note whole;
 #   3. a model message (mitcad#1284), the model's refusal of a feature that
 #      does not exist, shown in Polish (model_pl.ts) in plain words;
 #   4. the layout (mitcad#3077, as the other languages'): the Box panel, an
@@ -12,28 +12,33 @@
 # Layouts: Docked and Floating (tools/ui-language-test.sh runs it in both,
 # mitcad#2779).
 # Run by tools/ui-language-test.sh (Linux) and
-# tools/ui-windows-language-test.ps1 (Windows).
+# tools/ui-windows-language-test.ps1 (Windows) and
+# tools/ui-macos-language-test.sh (macOS).
 expect-ever '^Language: pl [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
 expect-ribbon-labels Start Bryła Powierzchnia 'Części arkuszowe' Złożenie Budowa 'Druk 3D' Laser CNC Zarządzaj
 
-# 2. The English name in the command search; Preferences opens in Polish.
+# 2. The English name in the command search: Fit has the same English name
+#    across platforms; the preferences command itself is called Settings on
+#    macOS. Then Preferences opens in Polish.
 command tools.search
 focus-widget commandSearchInput
-type preferences
-expect-command-search preferences tools.preferences
+type fit
+expect-command-search fit view.fit
 mark
 key Return
-expect-log '^Command search chose tools.preferences$'
-focus-dialog '^Preferencje$'
+expect-log '^Command search chose view.fit$'
+wait-idle
+command tools.preferences
+focus-dialog '^(Preferencje|Ustawienia)$'
 qt-choice preferencesLanguage 'Polski'
 expect-widget-property preferencesLanguage currentText 'Polski'
 expect-widget-whole preferencesLanguage
 expect-widget-whole preferencesLanguageNote
-key Escape
-expect-dialog-gone '^Preferencje$'
+key ${MITCAD_TEST_PREFERENCES_DONE}
+expect-dialog-gone '^(Preferencje|Ustawienia)$'
 focus-main
 
 # 3. A model message (mitcad#1284): the model's refusal in Polish, its

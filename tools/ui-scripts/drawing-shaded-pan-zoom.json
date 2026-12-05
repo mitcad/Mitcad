@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drawing-shaded-pan-zoom.mitcad-ui (mitcad#3390): a 40 x 30 x 20 mm box with two upright edges rounded 4 mm, and Drawing1 (D1, A3) whose four views are shaded with hidden and tangent edges: a front base view, the views projected below and to its right, and an isometric base view."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 40, "height": 30},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0",
+    "edges": ["E{F2:side(c1[c4,c2])|F2:side(c2[c1,c3])}"], "radius": 4}},
+  {"cmd": "add_feature", "def": {"type": "fillet", "body": "F2.b0",
+    "edges": ["E{F2:side(c3[c2,c4])|F2:side(c4[c3,c1])}"], "radius": 4}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front", "at": [90, 200], "scale": "2:1",
+   "style": {"hidden_lines": true, "tangent_edges": true, "shaded": true}},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1, "side": "below"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "projected", "parent": 1, "side": "right"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "iso", "at": [300, 180], "scale": "2:1",
+   "style": {"hidden_lines": true, "tangent_edges": true, "shaded": true}}
+]

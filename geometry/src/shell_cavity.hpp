@@ -49,8 +49,15 @@ namespace mitcad::geometry::detail {
 // <feature>:offset_cap(<face>). The result's notes name the faces the wall
 // does not fit under and the faces it runs past.
 //
+// A failure the geometry kernel raises inside one of the cavity's offsets,
+// or a crash inside it, counts as that offset failing: the next of the steps
+// above is tried (mitcad#2968).
+//
 // Returns null when the geometry kernel cannot build the cavity; throws
-// std::runtime_error when the wall fits under no face.
+// std::runtime_error when the wall fits under no face (the cavity hollows
+// nothing and the body has no point further than twice the wall from every
+// kept face; with such a point the cavity is wrong and null is returned,
+// mitcad#2968).
 ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const std::set<int>& removed,
                          double thickness, GeomAbs_JoinType join, const Shape& from);
 

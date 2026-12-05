@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/files/MainWindowPrint.cpp app/files/Print3d.cpp app/files/SlicerProcesses.cpp
 # check-all sources: app/framework/CommandSession.cpp tools/cli
-# Send to Slicer's Use the open slicer window (mitcad#1162) through the
+# Send to Slicer's Use the Open Slicer Window (mitcad#1162) through the
 # real UI, with fake slicers: a script that logs each start with the files
 # it was given and stays running as a "window" until the test ends it;
 # started with --single-instance while another of its windows runs, it
@@ -153,7 +153,7 @@ echo "--- 3. The box off: a new window every time"
 ui_mark
 ui_command "Send to Slicer"
 ui_expect_new "Panel Send to Slicer input format at " "the panel"
-ui_step "Use the open slicer window"       ui_click_logged "Panel Send to Slicer input reuse"
+ui_step "Use the Open Slicer Window"       ui_click_logged "Panel Send to Slicer input reuse"
 ui_expect_new "3D Print open slicer window: off" "the box turned off"
 ui_key Return
 ui_expect_new "Send to Slicer: started PrusaSlicer (fake) (pid " "a new window although one is open"
@@ -175,7 +175,7 @@ ui_mark
 ui_command "Send to Slicer"
 ui_expect_new "Panel Send to Slicer input format at " "the panel"
 ui_expect_new "3D Print open slicer window: off" "the box still off"
-ui_step "Use the open slicer window"       ui_click_logged "Panel Send to Slicer input reuse"
+ui_step "Use the Open Slicer Window"       ui_click_logged "Panel Send to Slicer input reuse"
 ui_expect_new "3D Print open slicer window: on" "the box turned on"
 ui_key Return
 ui_expect_new "Send to Slicer: started PrusaSlicer (fake) (pid " \

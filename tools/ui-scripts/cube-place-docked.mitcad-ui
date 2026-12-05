@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# The orientation cube moved anywhere in the 3D view (mitcad#3347, GitHub
+# mitcad/Mitcad#1117), Docked, after the Floating run of
+# tools/ui-scripts/cube-place.mitcad-ui left it at the lower left, the
+# cube's places logged (MITCAD_LOG_ORIENTATION_CUBE=1):
+#   1. The place kept across the restart and the other layout.
+#   2. By the handle to the upper left, below its corner.
+#   3. With Space held, to the left edge, its middle above the view's.
+#   4. By the handle to the lower left, snapped flush into the corner; a
+#      click on its top face turns to Top (picked at its new place).
+#   5. A smaller window keeps it at the lower left (its anchor).
+#   6. A double-click on its handle: back at the default place.
+# Run by tools/ui-cube-place-test.sh (Linux) and
+# cmake/ui-tests/windows/ui-windows-cube-place.cmake (Windows).
+wait-idle 30
+window-resize 1560 900
+command view.iso
+command view.fit
+wait-idle
+
+# 1. Kept.
+expect-cube-place bottom-left 0 0
+
+# 2. By the handle to the upper left.
+mark
+drag-cube top-left 9 60 handle
+wait-log '^Orientation cube moved to top-left 0 60$'
+expect-cube-place top-left 0 60
+expect-setting view/cubePlace 'top-left 0 60'
+
+# 3. With Space held, down the left edge.
+mark
+focus-widget modelView
+drag-cube top-left 0 150 space
+wait-log '^Orientation cube move started by Space$'
+wait-log '^Orientation cube moved to top-left 0 150$'
+expect-cube-place top-left 0 150
+
+# 4. By the handle to the lower left, snapped flush.
+mark
+drag-cube bottom-left 12 7 handle
+wait-log '^Orientation cube moved to bottom-left 0 0$'
+expect-cube-place bottom-left 0 0
+wait-log '^Orientation cube top at ' 30
+wait-idle
+mark
+click-logged '^Orientation cube top at '
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+expect-cube-place bottom-left 0 0
+screenshot '${MITCAD_TEST_WORK}/cube-place-docked-lower-left.png'
+
+# 5. A smaller window: still at the lower left.
+mark
+window-resize 1280 720
+wait-idle
+expect-cube-place bottom-left 0 0
+mark
+window-resize 1560 900
+wait-idle
+expect-cube-place bottom-left 0 0
+
+# 6. A double-click on the handle: the default place.
+mark
+pointer-logged move '^Orientation cube top at ' none
+dblclick-logged '^Orientation cube handle at '
+wait-log '^Orientation cube place reset$'
+expect-cube-place top-right 0 0
+expect-setting view/cubePlace 'top-right 0 0'
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL'

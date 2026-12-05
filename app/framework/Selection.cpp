@@ -14,6 +14,7 @@
 #include "../browser/DocumentSnapshot.hpp"
 #include "LengthUnits.hpp"
 #include "ModelMessages.hpp"
+#include "../view/OriginPlaneNames.hpp"
 
 namespace mitcad {
 
@@ -157,7 +158,9 @@ QString pickListText(const SelectionItem& item, const DocumentSnapshot& snapshot
     if (item.owner == QStringLiteral("origin")) {
       parts << QCoreApplication::translate("Selection", "Origin");
     } else if (origin.contains(item.owner)) {
-      parts << QCoreApplication::translate("Selection", "Origin") << item.owner.toUpper();
+      // A plane by the name Preferences gives it (mitcad#3284).
+      parts << QCoreApplication::translate("Selection", "Origin")
+            << originPlaneLabel(item.owner, item.owner.toUpper());
     } else {
       const QString name = featureName();
       parts << (name.isEmpty() ? kind : name);
@@ -185,15 +188,18 @@ QString pickListText(const SelectionItem& item, const DocumentSnapshot& snapshot
   return parts.join(QStringLiteral(": "));
 }
 
-QString selectionMeasurementText(const QJsonObject& measured, const QString& unit) {
+QString selectionMeasurementText(const QJsonObject& measured, const QString& unit, LengthDisplay display) {
   QStringList lines;
   // `power`: 1 a length, 2 an area, 3 a volume, in the design's unit
-  // (mitcad#2787).
+  // (mitcad#2787); a length in fractional inches with such a display
+  // (mitcad#3252).
   const auto add = [&](const QString& label, const QJsonValue& value, int power) {
     if (!value.isDouble() || !std::isfinite(value.toDouble())) {
       return;
     }
-    lines << QStringLiteral("%1: <b>%2</b>").arg(label.toHtmlEscaped(), measuredInUnit(value.toDouble(), power, unit));
+    const QString fractional = power == 1 ? fractionalLengthText(value.toDouble(), display) : QString();
+    const QString shown = fractional.isEmpty() ? measuredInUnit(value.toDouble(), power, unit) : fractional;
+    lines << QStringLiteral("%1: <b>%2</b>").arg(label.toHtmlEscaped(), shown);
   };
   add(QCoreApplication::translate("Selection", "Length"), measured.value(QStringLiteral("length")), 1);
   add(QCoreApplication::translate("Selection", "Area"), measured.value(QStringLiteral("area")), 2);

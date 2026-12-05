@@ -16,6 +16,8 @@
 #include <TopoDS_Compound.hxx>
 #include <gp_Pnt.hxx>
 
+#include "../framework/LengthUnits.hpp"
+
 namespace mitcad {
 
 const std::array<const char*, 4> kContinuityClasses = {{"g2", "g1", "g0", "none"}};
@@ -177,14 +179,19 @@ QJsonObject continuityQuery(const QJsonArray& bodies, int samples, double gap, d
           {QStringLiteral("curvature"), curvature}};
 }
 
-QString continuityText(const QJsonObject& answer, const std::array<QColor, 4>& colors) {
+QString continuityText(const QJsonObject& answer, const std::array<QColor, 4>& colors, const QString& unit) {
   const double gap = settingOf(answer, "gap", kDefaultContinuityGap);
   const double angle = settingOf(answer, "angle", kDefaultContinuityAngle);
   const double curvature = settingOf(answer, "curvature", kDefaultContinuityCurvature);
   const QJsonArray edges = answer.value(QStringLiteral("edges")).toArray();
   const QJsonObject counts = answer.value(QStringLiteral("counts")).toObject();
-  QStringList parts{QObject::tr("Within a gap of %1 mm, an angle of %2° and a curvature difference of %3 %.")
-                        .arg(plain(gap), plain(angle), plain(curvature))};
+  // A gap in the design's length unit (mitcad#3449), "<number> mm" in a mm
+  // design as it always was.
+  const auto gapText = [&unit](double millimetres, const QString& digits) {
+    return readoutLength(millimetres, unit, QStringLiteral("%1 mm").arg(digits));
+  };
+  QStringList parts{QObject::tr("Within a gap of %1, an angle of %2° and a curvature difference of %3 %.")
+                        .arg(gapText(gap, plain(gap)), plain(angle), plain(curvature))};
   const QString words[4] = {
       QObject::tr("G2, curvature continuous"),
       QObject::tr("G1, tangent"),
@@ -227,16 +234,18 @@ QString continuityText(const QJsonObject& answer, const std::array<QColor, 4>& c
     row.angle = edge.value(QStringLiteral("angle")).toDouble();
     row.curvature = edge.value(QStringLiteral("curvature_percent")).toDouble();
     row.gap = edge.value(QStringLiteral("gap")).toDouble();
-    row.text = QObject::tr("%1, edge %2: %3, gap %4 mm, angle %5°, curvature %6 %")
+    row.text = QObject::tr("%1, edge %2: %3, gap %4, angle %5°, curvature %6 %")
                    .arg(edge.value(QStringLiteral("name")).toString().toHtmlEscaped())
                    .arg(number)
-                   .arg(classShort(name), fixed(row.gap, 4), fixed(row.angle, 3), fixed(row.curvature, 1));
+                   .arg(classShort(name), gapText(row.gap, fixed(row.gap, 4)), fixed(row.angle, 3),
+                        fixed(row.curvature, 1));
     listed.push_back(row);
   }
   if (!listed.empty()) {
     const QJsonObject worst = answer.value(QStringLiteral("worst")).toObject();
-    parts << QObject::tr("Worst: gap %1 mm, angle %2°, curvature %3 %")
-                 .arg(fixed(worst.value(QStringLiteral("gap")).toDouble(), 4),
+    const double worstGap = worst.value(QStringLiteral("gap")).toDouble();
+    parts << QObject::tr("Worst: gap %1, angle %2°, curvature %3 %")
+                 .arg(gapText(worstGap, fixed(worstGap, 4)),
                       fixed(worst.value(QStringLiteral("angle")).toDouble(), 3),
                       fixed(worst.value(QStringLiteral("curvature_percent")).toDouble(), 1));
     std::stable_sort(listed.begin(), listed.end(), [](const Listed& a, const Listed& b) {

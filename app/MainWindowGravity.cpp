@@ -50,7 +50,7 @@ void MainWindow::setUpGravity() {
   };
   hooks.lastError = [this] { return lastError(); };
   hooks.placement = [this](const QString& uid) { return placementOf(placingOccurrence(uid)).Transformation(); };
-  // A click on an end's handle: the panel's Start pinned or End pinned.
+  // A click on an end's handle: the panel's Start Pinned or End Pinned.
   hooks.endsChanged = [this](bool start, bool end) {
     if (m_session != nullptr && m_session->def().id == kHangCommand) {
       m_session->changeInputs([start, end](CommandState& state,

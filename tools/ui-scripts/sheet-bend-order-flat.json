@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Bend Order on a Flat Pattern shown in the view (mitcad#3379; tools/ui-sheet-bend-order-flat-test.sh): the bracket of tools/cli/tests/sheet_bend_order.json, sheet rules F1 (t = 2, r = 3, K = 0.3), a 100 x 60 Face F3 (F3.b0) with an Inside flange of tangent length 15 and 90 degrees on each side, 15 in from the corners: bottom F4 (SheetFlange1), right F5 (SheetFlange2, radius 5), top F6 (SheetFlange3), left F7 (SheetFlange4, radius 5). Its Flat Pattern is shown in place of the folded body, in the automatic order F5, F7, F4, F6."},
+  {"cmd": "add_feature", "def": {"type": "sheet_rules", "thickness": 2, "bend_radius": 3, "allowance": {"type": "k_factor", "k": 0.3}, "reference_side": "back", "bend_relief": {"type": "rectangular", "width": 2, "depth": 3}, "corner_relief": {"type": "round", "width": 2, "depth": 3}}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [0, 0], "width": 100, "height": 60},
+  {"cmd": "add_feature", "def": {"type": "sheet_face", "rules": "F1", "profiles": [{"sketch": "F2", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c1[c4,c2]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 15, "end": 15}}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c2[c1,c3]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 15, "end": 15}, "radius": 5}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c3[c2,c4]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 15, "end": 15}}},
+  {"cmd": "add_feature", "def": {"type": "sheet_flange", "body": "F3.b0", "boundary": {"panel": {"feature": "F3", "slot": 0}, "curve": {"type": "sketch", "sketch": "F2", "segment": "c4[c3,c1]"}}, "angle": 1.5707963267948966, "length": {"mode": "tangent", "value": 15}, "position": "inside", "offsets": {"start": 15, "end": 15}, "radius": 5}},
+  {"expect": {"feature": "F7", "status": "ok", "bodies": 1}},
+  {"cmd": "set_flat_pattern", "body": "F3.b0", "shown": true},
+  {"expect": {"query": {"query": "flat_pattern", "body": "F3.b0"}, "result": {"status": "valid", "settings": {"shown": true}, "bend_order": {"set": false, "bends": [
+    {"number": 1, "bend": {"feature": "F5", "slot": 0}}, {"number": 2, "bend": {"feature": "F7", "slot": 0}},
+    {"number": 3, "bend": {"feature": "F4", "slot": 0}}, {"number": 4, "bend": {"feature": "F6", "slot": 0}}]}}}}
+]

@@ -17,6 +17,7 @@ param(
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 Ui-Init $App $Out $QtBin @{}
 $env:MITCAD_TEST_STEP_MS = '100'
+$env:MITCAD_TEST_PREFERENCES_DONE = 'Escape' # closes the Preferences dialog unchanged
 $ini = Join-Path $script:UiSettings 'Mitcad\Mitcad.ini'
 $baseIni = @(Get-Content $ini -ErrorAction SilentlyContinue)
 

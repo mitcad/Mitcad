@@ -615,3 +615,120 @@ fn an_intersection_curve_takes_both_inputs_of_one_kind() {
     );
     assert!(refused.is_err(), "{refused:?}");
 }
+
+/// The points of a drawn curve (the `feature_curves` query's or a
+/// preview's `points`).
+fn drawn_points(curve: &Value) -> Vec<[f64; 3]> {
+    curve["points"]
+        .as_array()
+        .expect("points")
+        .iter()
+        .map(|p| serde_json::from_value(p.clone()).expect("a point"))
+        .collect()
+}
+
+/// The largest angle between two neighbouring steps of a polyline, in
+/// degrees.
+fn largest_turn_degrees(points: &[[f64; 3]]) -> f64 {
+    let step = |a: [f64; 3], b: [f64; 3]| [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    points
+        .windows(3)
+        .map(|w| {
+            let (u, v) = (step(w[0], w[1]), step(w[1], w[2]));
+            let dot = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+            let cross = [
+                u[1] * v[2] - u[2] * v[1],
+                u[2] * v[0] - u[0] * v[2],
+                u[0] * v[1] - u[1] * v[0],
+            ];
+            (cross[0].hypot(cross[1]).hypot(cross[2]))
+                .atan2(dot)
+                .to_degrees()
+        })
+        .fold(0.0, f64::max)
+}
+
+/// mitcad#3181: the reported Helix Curve (on the side of a cylinder of
+/// 20 mm diameter, pitch 5, four turns) is drawn smoothly, in its preview
+/// and finished alike: no step of its polyline turns by more than 4
+/// degrees (it was 16 steps a turn of 22.5 degrees each), every point on
+/// the face; a Pipe along it still takes the exact helix. A tapered one
+/// (the kernel's pieces, the mock's straight lines) is drawn through its
+/// pieces' ends as before.
+#[test]
+fn a_helix_curve_of_four_turns_is_drawn_smoothly() {
+    let mut doc = cylinder_block();
+    let def = json!({"type": "helix_curve", "axis": {"body": "F2.b0", "face": side()},
+                     "pitch": 5, "revolutions": 4});
+    let preview: Value = serde_json::from_str(
+        &doc.preview(&json!({"cmd": "add_feature", "def": def}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(preview["status"], "ok", "{preview}");
+    let previewed = drawn_points(&preview["curve"]);
+    let helix = add(&mut doc, def);
+    assert_eq!(status(&doc, &helix), FeatureStatus::Ok);
+    let curves: Value = serde_json::from_str(
+        &doc.query(&json!({"query": "feature_curves"}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    let points = drawn_points(&curves[0]);
+    assert_eq!(
+        points, previewed,
+        "the preview draws it as the finished one"
+    );
+    assert!(points.len() >= 4 * 90, "{} points", points.len());
+    let turn = largest_turn_degrees(&points);
+    assert!(turn <= 4.0 + 1e-6, "a step turns {turn} degrees");
+    for p in &points {
+        assert!(
+            (p[0].hypot(p[1]) - 10.0).abs() <= 1e-6,
+            "{p:?} is off the face"
+        );
+    }
+    assert!(near(points[0], [10.0, 0.0, 0.0]));
+    assert!(near(*points.last().unwrap(), [10.0, 0.0, 20.0]));
+    // Only the drawing: the curve is the one exact helix.
+    let curve = doc.feature_curve(uid(&helix)).expect("a curve");
+    assert_eq!(curve.len(), 1);
+    assert!(matches!(curve[0].curve, Curve3::Helix { .. }), "{curve:?}");
+    let pipe = add(
+        &mut doc,
+        json!({"type": "pipe", "path": {"feature": helix}, "size": 2, "operation": "new_body"}),
+    );
+    assert_eq!(status(&doc, &pipe), FeatureStatus::Ok);
+
+    // Tapered: 32 lines a turn from the mock, drawn through their ends.
+    let mut doc = block_with(
+        RoundFace {
+            base: [0.0, 0.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            seam: [1.0, 0.0, 0.0],
+            radius: 10.0,
+            top_radius: 14.0,
+            height: 20.0,
+        },
+        SurfaceGeometry::Cone {
+            origin: [0.0, 0.0, 0.0],
+            axis: [0.0, 0.0, 1.0],
+            radius: 10.0,
+            half_angle: 0.2_f64.atan(),
+        },
+    );
+    let tapered = add(
+        &mut doc,
+        json!({"type": "helix_curve", "axis": {"body": "F2.b0", "face": side()},
+               "pitch": 5, "revolutions": 4}),
+    );
+    assert_eq!(status(&doc, &tapered), FeatureStatus::Ok);
+    let curves: Value = serde_json::from_str(
+        &doc.query(&json!({"query": "feature_curves"}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    let points = drawn_points(&curves[0]);
+    let pieces = doc.feature_curve(uid(&tapered)).expect("a curve").len();
+    assert_eq!(points.len(), pieces + 1, "{} points", points.len());
+}

@@ -60,6 +60,10 @@ const QVector<ActivatingCommand>& activatingCommands() {
       {QStringLiteral("solid.fill_cavity"), {QStringLiteral("body"), QStringLiteral("seed")}},
       // Panelize (mitcad#2005): the faces it splits off.
       {QStringLiteral("solid.panelize"), {QStringLiteral("faces")}},
+      // Flange and Hem on a sheet's edge (mitcad#3430): a sheet a New
+      // Component contour flange put in a component of its own.
+      {QStringLiteral("sheet.flange"), {QStringLiteral("edge")}},
+      {QStringLiteral("sheet.hem"), {QStringLiteral("edge")}},
   };
   return table;
 }

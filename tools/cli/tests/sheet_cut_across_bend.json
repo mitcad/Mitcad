@@ -57,7 +57,7 @@
   {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F25","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"distance","distance":6},"flip":false,"operation":"join","participants":["F23.b0"]}},
   {"expect":{"feature":"F26","status":"ok"}},
   {"expect":{"query":{"query":"sheet_state","body":"F23.b0"},"result":{"status":"invalid","invalidated":{"feature":"F26"}}}},
-  {"expect":{"query":{"query":"flat_pattern","body":"F23.b0"},"result":{"status":"invalid","diagnostics":["this body is no longer sheet metal: Extrude3 changed it in a way its sheet metal cannot hold (it adds material where it crosses a bend); to cut across bends, use Sheet Cut instead"]}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F23.b0"},"result":{"status":"invalid","diagnostics":["this body is no longer sheet metal: Extrude3 changed it in a way its sheet metal cannot hold (it adds material where it crosses a bend); to add material to sheet metal, use Face, Flange or Extend instead"]}}},
   {"cmd":"add_feature","def":{"type":"sheet_unfold","body":"F23.b0","stationary":{"feature":"F23","slot":0},"bends":[{"feature":"F24","slot":0}]}},
-  {"expect":{"feature":"F27","status":"error","error_contains":"this body is no longer sheet metal: Extrude3 changed it in a way its sheet metal cannot hold (it adds material where it crosses a bend); to cut across bends, use Sheet Cut instead"}}
+  {"expect":{"feature":"F27","status":"error","error_contains":"this body is no longer sheet metal: Extrude3 changed it in a way its sheet metal cannot hold (it adds material where it crosses a bend); to add material to sheet metal, use Face, Flange or Extend instead"}}
 ]

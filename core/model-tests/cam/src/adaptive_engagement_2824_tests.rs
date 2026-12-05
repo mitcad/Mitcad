@@ -8,6 +8,8 @@
 //!   engine's 45 degrees (the toolpath of an explicit 45), 60 gives
 //!   another toolpath; it is kept through an edit and a save and reopen.
 //! - A value out of its range is refused in words.
+//! - Minimum Cutting Radius keeps the tool a corner's arc out of
+//!   each inside corner and leaves that material to Rest Machining.
 //! - A stepover an older design saved with Adaptive Clearing or Rest
 //!   Machining is kept and not used; a Pocket's still spaces its loops.
 
@@ -326,4 +328,350 @@ fn a_saved_stepover_is_not_used_by_adaptive_clearing_or_rest_machining() {
     );
     generate(&mut reopened);
     assert_eq!(moves(&reopened, "Adaptive 1 mm"), before);
+}
+
+/// Optimal Load: the width of a straight cut with the arc, so
+/// 1.5 mm with the 6 mm tool is `acos(1 - 2 * 1.5 / 6)`, 60 degrees: the
+/// toolpath of that maximum engagement. It is kept as given and through
+/// a save; out of its range (not more than 0, not less than the tool's
+/// diameter) or with a maximum engagement too it is refused in words.
+#[test]
+fn optimal_load_is_the_width_of_cut_the_engagement_is_kept_to() {
+    const LOAD: &str = "The Optimal Load must be more than 0 and less than the tool's diameter.";
+    const BOTH: &str = "Set the Optimal Load or the Maximum Engagement, not both.";
+    let mut doc = pocketed();
+    let degrees = (1.0f64 - 2.0 * 1.5 / 6.0).acos().to_degrees();
+    let load = add(
+        &mut doc,
+        operation(
+            "Load",
+            json!({"type": "adaptive", "optimal_load": "1.5 mm"}),
+            1,
+            json!({}),
+        ),
+    );
+    add(
+        &mut doc,
+        operation(
+            "Angle",
+            json!({"type": "adaptive", "max_engagement": degrees}),
+            1,
+            json!({}),
+        ),
+    );
+    add(
+        &mut doc,
+        operation("Default", json!({"type": "adaptive"}), 1, json!({})),
+    );
+    assert_eq!(
+        by_name(&operations(&doc), "Load")["kind"],
+        json!({"type": "adaptive", "optimal_load": "1.5 mm"})
+    );
+    generate(&mut doc);
+    assert_eq!(moves(&doc, "Load"), moves(&doc, "Angle"));
+    assert_ne!(moves(&doc, "Load"), moves(&doc, "Default"));
+
+    let saved = doc.to_json();
+    for (load_value, message) in [
+        (json!(0), LOAD),
+        (json!(-1), LOAD),
+        (json!(6), LOAD),
+        (json!("7 mm"), LOAD),
+    ] {
+        let kind = json!({"type": "adaptive", "optimal_load": load_value});
+        let refusal = refused(
+            &mut doc,
+            json!({"cmd": "cam_operation_add", "setup": 1,
+                   "operation": operation("Refused", kind.clone(), 1, json!({}))}),
+        );
+        assert_eq!(refusal, message, "{load_value}");
+        let refusal = refused(
+            &mut doc,
+            json!({"cmd": "cam_operation_edit", "operation": load, "changes": {"kind": kind}}),
+        );
+        assert_eq!(refusal, message, "{load_value}");
+    }
+    // Against the operation's own tool: 2 mm is the 2 mm tool's diameter.
+    let refusal = refused(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": load,
+               "changes": {"tool": 2, "kind": {"type": "adaptive", "optimal_load": "2 mm"}}}),
+    );
+    assert_eq!(refusal, LOAD);
+    let refusal = refused(
+        &mut doc,
+        json!({"cmd": "cam_operation_edit", "operation": load,
+               "changes": {"kind": {"type": "adaptive", "optimal_load": 1, "max_engagement": 30}}}),
+    );
+    assert_eq!(refusal, BOTH);
+    assert_eq!(doc.to_json(), saved);
+
+    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
+    reopened.recompute();
+    assert_eq!(reopened.to_json(), saved);
+    assert_eq!(moves(&reopened, "Load"), moves(&doc, "Angle"));
+}
+
+/// Transition Type on Adaptive Clearing: `smooth` joins the
+/// cuts in arcs tangent to both where the tool stays down (another
+/// toolpath, with arcs at the floor), `straight_line` is what leaving it
+/// out cuts. Kept as given through a save.
+#[test]
+fn adaptive_clearing_takes_its_transition_type() {
+    let mut doc = pocketed();
+    for (name, kind) in [
+        ("Default", json!({"type": "adaptive"})),
+        (
+            "Straight",
+            json!({"type": "adaptive", "transition_type": "straight_line"}),
+        ),
+        (
+            "Smooth",
+            json!({"type": "adaptive", "transition_type": "smooth"}),
+        ),
+    ] {
+        add(&mut doc, operation(name, kind, 1, json!({})));
+    }
+    assert_eq!(
+        by_name(&operations(&doc), "Smooth")["kind"],
+        json!({"type": "adaptive", "transition_type": "smooth"})
+    );
+    generate(&mut doc);
+    assert_eq!(moves(&doc, "Default"), moves(&doc, "Straight"));
+    assert_ne!(moves(&doc, "Default"), moves(&doc, "Smooth"));
+    let floor_arcs = |name: &str| {
+        moves(&doc, name)
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["kind"] == json!("arc") && m["to"][2].as_f64().unwrap() < -2.9)
+            .count()
+    };
+    assert!(floor_arcs("Smooth") > floor_arcs("Default") + 10);
+    let refused_kind = refused(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1,
+               "operation": operation("Bad", json!({"type": "adaptive", "transition_type": "wavy"}), 1, json!({}))}),
+    );
+    assert!(!refused_kind.is_empty());
+
+    let saved = doc.to_json();
+    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
+    reopened.recompute();
+    assert_eq!(reopened.to_json(), saved);
+    assert_eq!(moves(&reopened, "Smooth"), moves(&doc, "Smooth"));
+}
+
+/// The points the tool's center passes at the floor (3 mm down) in the
+/// named operation's toolpath, arcs sampled along them.
+fn floor_points(doc: &Document<MockKernel>, name: &str) -> Vec<[f64; 2]> {
+    let n = |v: &Value| v.as_f64().unwrap();
+    let mut out = Vec::new();
+    let mut prev: [f64; 3] = [0.0, 0.0, 100.0];
+    for m in moves(doc, name).as_array().unwrap() {
+        let to = [n(&m["to"][0]), n(&m["to"][1]), n(&m["to"][2])];
+        if (to[2] + 3.0).abs() < 1e-9 && (prev[2] + 3.0).abs() < 1e-9 {
+            for k in 0..=50 {
+                let t = f64::from(k) / 50.0;
+                out.push(if m["kind"] == json!("arc") {
+                    let c = [n(&m["center"][0]), n(&m["center"][1])];
+                    let a0 = (prev[1] - c[1]).atan2(prev[0] - c[0]);
+                    let mut a1 = (to[1] - c[1]).atan2(to[0] - c[0]);
+                    let ccw = m["ccw"] == json!(true);
+                    if ccw && a1 <= a0 {
+                        a1 += std::f64::consts::TAU;
+                    } else if !ccw && a1 >= a0 {
+                        a1 -= std::f64::consts::TAU;
+                    }
+                    let r = (prev[0] - c[0]).hypot(prev[1] - c[1]);
+                    let a = a0 + (a1 - a0) * t;
+                    [c[0] + r * a.cos(), c[1] + r * a.sin()]
+                } else {
+                    [
+                        prev[0] + (to[0] - prev[0]) * t,
+                        prev[1] + (to[1] - prev[1]) * t,
+                    ]
+                });
+            }
+        }
+        prev = to;
+    }
+    out
+}
+
+/// How near the tool's center comes to a corner of the 30 x 20 pocket.
+fn nearest_corner(points: &[[f64; 2]]) -> f64 {
+    let corners = [[5.0, 5.0], [35.0, 5.0], [35.0, 25.0], [5.0, 25.0]];
+    points
+        .iter()
+        .flat_map(|p| corners.map(|c| (p[0] - c[0]).hypot(p[1] - c[1])))
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// Minimum Cutting Radius on Adaptive Clearing goes to
+/// generation: with 2 mm the 6 mm tool's center keeps a corner's arc
+/// √2·(3 + 2) − 2 from each corner of the pocket (left out, the old path,
+/// √2·3); it is kept through a save and reopen; a negative value is
+/// refused in words; Rest Machining from the earlier operations then
+/// finds more in the corners than after the sharp-cornered path.
+#[test]
+fn adaptive_clearing_takes_its_minimum_cutting_radius() {
+    let mut doc = pocketed();
+    for (name, kind) in [
+        ("Sharp", json!({"type": "adaptive"})),
+        (
+            "Zero",
+            json!({"type": "adaptive", "min_cutting_radius": "0 mm"}),
+        ),
+        (
+            "Rounded",
+            json!({"type": "adaptive", "min_cutting_radius": "2 mm"}),
+        ),
+    ] {
+        add(&mut doc, operation(name, kind, 1, json!({})));
+    }
+    assert_eq!(
+        by_name(&operations(&doc), "Rounded")["kind"],
+        json!({"type": "adaptive", "min_cutting_radius": "2 mm"})
+    );
+    generate(&mut doc);
+    assert_eq!(moves(&doc, "Sharp"), moves(&doc, "Zero"));
+    let sharp = nearest_corner(&floor_points(&doc, "Sharp"));
+    let rounded = nearest_corner(&floor_points(&doc, "Rounded"));
+    assert!(sharp < 2f64.sqrt() * 3.0 + 0.3, "sharp: {sharp}");
+    let keep = 2f64.sqrt() * 5.0 - 2.0;
+    assert!(rounded > keep - 0.05, "rounded: {rounded}, {keep} wanted");
+
+    let refused_value = refused(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1,
+               "operation": operation("Bad", json!({"type": "adaptive", "min_cutting_radius": "-1 mm"}), 1, json!({}))}),
+    );
+    assert!(
+        refused_value.contains("Minimum Cutting Radius"),
+        "{refused_value}"
+    );
+
+    let saved = doc.to_json();
+    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
+    reopened.recompute();
+    assert_eq!(reopened.to_json(), saved);
+    assert_eq!(moves(&reopened, "Rounded"), moves(&doc, "Rounded"));
+
+    // Rest Machining with the 2 mm tool after each: more is left in the
+    // rounded corners.
+    let rest_length = |first: Value| {
+        let mut doc = pocketed();
+        add(&mut doc, operation("First", first, 1, json!({})));
+        add(
+            &mut doc,
+            operation(
+                "Rest",
+                json!({"type": "rest", "source": {"kind": "previous_operations"}}),
+                2,
+                json!({}),
+            ),
+        );
+        generate(&mut doc);
+        let pts = floor_points(&doc, "Rest");
+        let near = nearest_corner(&pts);
+        assert!(near < 2.0, "the rest tool goes into the corners: {near}");
+        pts.windows(2)
+            .map(|w| (w[1][0] - w[0][0]).hypot(w[1][1] - w[0][1]))
+            .sum::<f64>()
+    };
+    let after_sharp = rest_length(json!({"type": "adaptive"}));
+    let after_rounded = rest_length(json!({"type": "adaptive", "min_cutting_radius": "2 mm"}));
+    assert!(
+        after_rounded > after_sharp * 1.2,
+        "rest after rounded {after_rounded}, after sharp {after_sharp}"
+    );
+}
+
+/// No-Engagement Feedrate on Adaptive Clearing goes to
+/// generation: the same moves with some of the cutting-feed ones at the
+/// fast feed (left out, none); kept through a save and reopen; 0 refused
+/// in words.
+#[test]
+fn adaptive_clearing_takes_its_no_engagement_feedrate() {
+    let mut doc = pocketed();
+    for (name, kind) in [
+        (
+            "Cutting",
+            json!({"type": "adaptive", "transition_type": "smooth"}),
+        ),
+        (
+            "Fast",
+            json!({"type": "adaptive", "transition_type": "smooth", "no_engagement_feed": "4000 mm"}),
+        ),
+    ] {
+        add(&mut doc, operation(name, kind, 1, json!({})));
+    }
+    generate(&mut doc);
+    let (a, b) = (moves(&doc, "Cutting"), moves(&doc, "Fast"));
+    let (a, b) = (a.as_array().unwrap(), b.as_array().unwrap());
+    assert_eq!(a.len(), b.len());
+    let fast = |ms: &[Value]| ms.iter().filter(|m| m["feed"] == json!(4000.0)).count();
+    assert_eq!(fast(a), 0);
+    assert!(fast(b) > 5, "{} fast moves", fast(b));
+    for (ma, mb) in a.iter().zip(b) {
+        assert_eq!(ma["to"], mb["to"]);
+    }
+    let refused_value = refused(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1,
+               "operation": operation("Bad", json!({"type": "adaptive", "no_engagement_feed": "0 mm"}), 1, json!({}))}),
+    );
+    assert!(
+        refused_value.contains("No-Engagement Feedrate"),
+        "{refused_value}"
+    );
+    let saved = doc.to_json();
+    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
+    reopened.recompute();
+    assert_eq!(reopened.to_json(), saved);
+    assert_eq!(moves(&reopened, "Fast"), moves(&doc, "Fast"));
+}
+
+/// Lift Height on Adaptive Clearing goes to generation (moves
+/// 0.2 mm above the 3 mm floor, none without it); kept through a save and
+/// reopen; less than 0 refused in words.
+#[test]
+fn adaptive_clearing_takes_its_lift_height() {
+    let mut doc = pocketed();
+    for (name, kind) in [
+        (
+            "Floor",
+            json!({"type": "adaptive", "transition_type": "smooth"}),
+        ),
+        (
+            "Lifted",
+            json!({"type": "adaptive", "transition_type": "smooth", "lift_height": "0.2 mm",
+                   "no_engagement_feed": "4000 mm"}),
+        ),
+    ] {
+        add(&mut doc, operation(name, kind, 1, json!({})));
+    }
+    generate(&mut doc);
+    let lifted = |name: &str| {
+        moves(&doc, name)
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| (m["to"][2].as_f64().unwrap() + 2.8).abs() < 1e-9)
+            .count()
+    };
+    assert_eq!(lifted("Floor"), 0);
+    assert!(lifted("Lifted") > 5, "{} lifted moves", lifted("Lifted"));
+    let refused_value = refused(
+        &mut doc,
+        json!({"cmd": "cam_operation_add", "setup": 1,
+               "operation": operation("Bad", json!({"type": "adaptive", "lift_height": "-1 mm"}), 1, json!({}))}),
+    );
+    assert!(refused_value.contains("Lift Height"), "{refused_value}");
+    let saved = doc.to_json();
+    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
+    reopened.recompute();
+    assert_eq!(reopened.to_json(), saved);
+    assert_eq!(moves(&reopened, "Lifted"), moves(&doc, "Lifted"));
 }

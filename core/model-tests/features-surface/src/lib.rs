@@ -32,3 +32,6 @@ mod curve_portions_3212_tests;
 // Split Body's Separate Pieces: the picked solids and sheets of a body kept
 // without a splitting tool (mitcad#3208).
 mod keep_pieces_tests;
+// Panelize's Sheet Parts: each panel a sheet part in the sheet list
+// (mitcad#3337).
+mod panelize_sheet_tests;

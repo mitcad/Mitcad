@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: MIT
+# The design window's kept full screen (mitcad#3392), a start after one that
+# ended in full screen (over a maximized window or not): the window opens
+# in full screen, covering its screen exactly, in the layout and at the
+# display scale the test starts MitCad with (at a larger scale the kept
+# normal place no longer fits the screen and is moved onto it).
+# Run by tools/ui-windows-window-place-test.ps1.
+expect-ever '^Window place restored: .*, full screen(, moved onto the screen from .*)?$' 10
+wait-idle
+expect-window-state fullscreen
+expect-window-covers-screen

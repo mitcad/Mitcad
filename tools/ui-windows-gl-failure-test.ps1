@@ -20,10 +20,20 @@
 #              (tools/ui-scripts/gl-failure-screen-web.mitcad-ui), where the
 #              build made the web browser component (-WebBrowser); without
 #              it the same screen changes without the browser
-#              (tools/ui-scripts/gl-failure-screen.mitcad-ui).
-# Each run: the message once, the failure logged once, the view drawn
-# again once the script clears the switch (the test driver's unset-env),
-# the design saved, the app quit with exit code 0 and no crash report.
+#              (tools/ui-scripts/gl-failure-screen.mitcad-ui);
+#   framebuffer  Windows only (mitcad#3418): the attach succeeds but Qt's
+#              framebuffer is not the one bound for the frame, so the frame
+#              would never reach the window
+#              (tools/ui-scripts/gl-failure-framebuffer.mitcad-ui);
+#   lost-context  Windows only (mitcad#3418): every attach leaves the
+#              thread without a current context, as a failing
+#              wglMakeCurrent inside OCCT does; Qt's context is made
+#              current again and nothing fails, through window resizes
+#              (tools/ui-scripts/gl-lost-context.mitcad-ui).
+# Each failing run: the message once, the failure logged once, the view
+# drawn again once the script clears the switch (the test driver's
+# unset-env), the design saved, the app quit with exit code 0 and no crash
+# report; lost-context: no failure told, drawn, saved, the same clean exit.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-gl-failure-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir] [-WebBrowser build\dev\browser-component]
 param(
@@ -47,7 +57,9 @@ $runs = @(
   @{ Name = 'reconnect'; Mode = 'reconnect'; Script = 'gl-failure-reconnect'; Reason = $noAnswer },
   @{ Name = 'throw'; Mode = 'throw'; Script = 'gl-failure-reconnect'
      Reason = 'OCCT failed: Standard_NullObject: TCollection_ExtendedString : null parameter' },
-  @{ Name = 'screen'; Mode = 'reconnect'; Script = $screenScript; Reason = $noAnswer })
+  @{ Name = 'screen'; Mode = 'reconnect'; Script = $screenScript; Reason = $noAnswer },
+  @{ Name = 'framebuffer'; Mode = 'framebuffer'; Script = 'gl-failure-framebuffer'; Reason = '' },
+  @{ Name = 'lost-context'; Mode = 'lost-context'; Script = 'gl-lost-context'; Reason = ''; Restored = $true })
 $crashes = Join-Path $script:UiOut 'crashes'
 foreach ($run in $runs) {
   $name = $run.Name
@@ -88,6 +100,17 @@ foreach ($run in $runs) {
   }
   if ((Test-Path $crashes) -and @(Get-ChildItem -Path $crashes -Filter '*.crash' -File).Count -gt 0) {
     Ui-Fail "${name}: a crash report was written"
+  }
+  if ($run.Restored) {
+    # Nothing failed: Qt's context made current again after each attach.
+    if ((Ui-CountLog '(?m)^3D view: the attach left no OpenGL context current on the thread; Qt.s context made current again: yes\r?$') -lt 1) {
+      Ui-Fail "${name}: Qt's context was not made current again"
+    }
+    if ((Ui-CountLog '(?m)^(Status error: The 3D view lost|3D view: no graphics: )') -ne 0) {
+      Ui-Fail "${name}: a graphics failure was told"
+    }
+    Write-Host "ok   ${name}: Qt's context current again after the attach, drawn, saved, quit cleanly, no crash report"
+    continue
   }
   if ((Ui-CountLog '(?m)^Status error: The 3D view lost its connection') -ne 1) {
     Ui-Fail "${name}: the message was not shown exactly once"

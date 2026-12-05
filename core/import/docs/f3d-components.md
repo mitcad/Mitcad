@@ -2656,3 +2656,119 @@ and the narrow tests on the package's documents
 `_board` and `_component_mirror`
 (`tools/cli/f3d-reported-package-items-test.py`). `FALLBACKS_AT_MOST` is
 0, for the package's run to confirm.
+
+## A text's number taken by a linked curve's new point (mitcad#3358)
+
+A reported design (a bench vise) ended in a "Stored bodies" step: two of
+its sketches with texts were refused, "text t56 has the id number of
+p56: curves, points and texts share one numbering" (mitcad#1485's
+check). The sketch's translation (`sketch::translate`) numbers its texts
+after the file's points and curves; a linked curve put on a chain of the
+replay's edges (`linked::resolve_chains`, mitcad#389) then made its new
+points (a spline's inner control points) after the highest number among
+the entities only, so the first new point took the first text's number.
+Now the new points are numbered after the texts too. The unit test
+`new_points_of_a_linked_spline_take_no_text_s_number`
+(`core/import-replay/src/linked.rs`) builds the case: the spline of
+`a_linked_spline_on_a_chain_of_edges_becomes_one_projection` beside a
+text numbered after it, its new control points numbered after the text.
+
+### The vise's stored screw, its texts and its groove (mitcad#3358, second round)
+
+With the texts read, the vise still ended in "Stored bodies", for three
+causes found in order:
+
+- **The stored screw came in as an open sheet.** Two faces of its modelled
+  thread are `helix_spl_line` flanks whose line has a tangential component
+  (`line[1]`, 0 in every file seen before), which the converter refused,
+  so the shell had two holes: the file seemed to have two solids against
+  the replay's three, and the final comparison replaced them all (it also
+  left 19 of the 34 history states unbuilt). The tangential component turns
+  each helix of the ruled surface: `(1 + line[0] u) r(v) + line[1] u r'(v)`
+  is the helix of the axes `(1 + line[0] u) major + line[1] u minor` and
+  `(1 + line[0] u) minor - line[1] u major`, still linear in `u`
+  (`helix_line_surface` in `core/asm/src/convert.rs`; on a tapered helix
+  it is still refused). The stored screw now builds as a valid solid of
+  243 faces (21080.43 mm³), and the history locates the deviations. The
+  bodies-only report (`mitcad-cli import-f3d --bodies-only`) now lists the
+  converter's issues under a body that has any (`not read: surface …`).
+- **Texts drawn in the design's context lay 0.7 mm off their faces.** The
+  decoder gives the root component as the owner of the sketches with the
+  texts on the jaw and the screw (and of the base's), but the history keeps
+  no bodies of the root, so the owner is dropped and each sketch follows
+  the extrusion that uses it into its component. Its frame is in the root's
+  coordinates, the jaw and the screw are placed 0.7049 mm along X, so the
+  sketches came in on fixed planes beside the faces ("its face was not
+  found"), their linked curves fixed, and the cuts missed the bodies. Such a
+  sketch's frame is now moved into its component's coordinates by the
+  inverse of the component's placement at the sketch's first user, as a
+  copy of a root sketch is moved (mitcad#86;
+  `Importer::root_sketch_placement`, `Components::in_root_at`). The
+  sketches now lie on their faces with every linked curve a projection
+  (26 of 26, 6 of 6; 14 of 17 on the jaw), and the three text cuts verify
+  against the history. Unit test:
+  `a_root_sketch_put_into_a_placed_component_moves_into_its_coordinates`
+  (`core/import/src/tests/component_tests.rs`).
+- **The jaw's groove kept its linked curves fixed.** Each line of the
+  groove's profile lies on the projections of both ends of one wall of the
+  base's channel, two edges of one body that bound one face; the
+  projection rule took that for two sources and kept the curve fixed, so a
+  change of the base's thickness left the groove where it was. When all
+  the candidates are edges of one body seen through one occurrence that
+  share a face, the face runs along the sketch's normal between them and
+  they project alike wherever the wall goes: the curve follows the one
+  nearest the sketch's plane (`linked::one_wall`; edges of several bodies,
+  or of one body with no face in common, stay ambiguous). The groove's 8
+  linked curves are now projections. Unit test:
+  `a_curve_on_both_ends_of_one_wall_follows_the_nearer_end`
+  (`core/import-replay/src/linked.rs`).
+
+`mitcad-cli import-f3d --set name=expression` (repeated) changes
+parameters of the imported design and recomputes it before it is saved and
+reported, for the import lab, whose runs take an import command only.
+
+| the vise | achieved / target |
+|---|---|
+| placements correct | 3 / 3 |
+| features parametric (of the items with geometry) | 53 / 53 (5 items without geometry or of an undecoded type skipped) |
+| feature inputs read | 34 read, 2 inferred, 1 unknown (before: 32, 2, 2) |
+| history states rebuilt / items matched against them | 34 / 34, 33 items (before: 15 / 34, 14 items) |
+| sketches on the right plane | 16 / 16 (before: 13, three on fixed planes beside their faces; the 4 planes made to carry sketches now carry copies into other components only) |
+| linked curves as projections | T groove 8 / 8, Sketch2 26 / 26, Sketch3 6 / 6, Sketch5 14 / 17, Sketch1 5 / 8 |
+| stored bodies replacing the replay at the end | none (before: all three bodies) |
+| stored-body steps in the timeline | 1 (`Base1` after the base's text cut, item 44) |
+
+Still open:
+
+- The base's text cut (item 44, a two-line text in a box) removes the
+  file's volume exactly (42.9626 mm³) but its new faces lie up to 0.4 mm
+  from the file's, so it matches only within 1.0e-5 and a base feature
+  brings the base to the file's state after it. The letters' layout
+  differs: the screw's "8 mm" text lies about 1.95 mm off in height (its
+  box, 6.65 mm wide, is the file's fit to the letters' outlines, narrower
+  than the advance widths, 7.0 mm, at which the layout wraps it onto two
+  lines), and the jaw's text has 378 of its 1037 new faces up to 0.1 mm
+  off. Laying the texts out without kerning moved the base's text closer
+  (one small face off instead of 72.9 % of the new area) but the jaw's
+  further (806 faces off), so kerning is kept. Needed: a box text laid out
+  as the file does (no wrap within the box the file fits to the letters).
+- Parameter changes (`--set`): the jaw's height 25 -> 30 mm and the
+  clearance 0.3 -> 0.5 mm rebuild without a failed feature. The base's
+  thickness 8 -> 10 mm still breaks the jaw: the groove now follows the
+  channel, but the solved groove sketch then bounds other regions (the one
+  the jaw's extrusion names, bounded by the channel's top line, the offset
+  and the jaw's outline, becomes one of the offset's lines and the
+  outline's top), so the face the Jaw sketch lies on is gone. The base's
+  length 120 -> 144 mm and the jaw's thickness 12 -> 14 mm rename a region
+  of the Jaw sketch (a curve then bounds it), and Fillet3 and Fillet4 (and
+  As-built1 for the thickness) lose their edges. The screw's diameter
+  12 -> 14 mm fails the two threads with their misfit in words (their M12
+  size is the file's own). The base's changes are moreover overwritten by
+  `Base1` while it stays.
+
+The narrow test `cli.f3d_reported_context_texts`
+(`tools/cli/f3d-reported-context-texts-test.py`) imports the design from
+`MITCAD_F3D_REPORTED`: no item falls back, the stored bodies do not
+replace the replay, each body within 1e-6 of the file's volume, the
+screw's text sketches and the groove with every linked curve a
+projection, and the jaw's height and clearance changes rebuilding.

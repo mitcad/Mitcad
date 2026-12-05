@@ -47,6 +47,9 @@ pub(super) const COMMANDS: &[&str] = &[
     "reconstruct_point_cloud",
     // Trace Image (mitcad#2674, `image_references.rs`).
     "trace_image_reference",
+    // Extract Contours of a point cloud's ground (mitcad#3363,
+    // `point_clouds.rs`).
+    "extract_contours",
 ];
 
 /// An annotation's kinds (`MeasureKind`): the dimensions, then the leader
@@ -598,6 +601,28 @@ fn point_cloud_tool(command: &str) -> Option<Value> {
             },
             "required": ["name"],
             "examples": [{"cmd": "reconstruct_point_cloud", "name": "PointCloud1", "detail": 64}]
+        }),
+        "extract_contours" => json!({
+            "description": "Makes the contour lines of a point cloud's ground (design Z up) as sketches, one on a horizontal plane at each elevation of the interval between the ground's lowest and highest heights, from every point the cloud keeps collected into a height grid of the given cell.",
+            "properties": {
+                "name": cloud(),
+                "interval": {"type": "number", "exclusiveMinimum": 0, "description": "Between neighbouring elevations, mm"},
+                "cell": {"type": "number", "exclusiveMinimum": 0, "description": "The height grid's cell, mm: the analysis' resolution"},
+                "base": number("An elevation the contours pass through, mm; 0 when left out"),
+                "tolerance": {"type": "number", "minimum": 0, "description": "How far a thinned line may stray from the contour, mm; a quarter of the cell when left out"},
+                "boundary": {
+                    "type": "array",
+                    "description": "A polygon of the design's XY plane, mm, inside which the ground is taken; the whole cloud when left out",
+                    "items": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+                },
+                "profiles": {
+                    "type": "array",
+                    "description": "Closed sketch profiles seen from above as the boundary instead of a polygon (a profile's holes are outside it), each {\"sketch\": \"F<n>\", \"region\": \"r{...}\"} as the profiles query gives them",
+                    "items": {"type": "object", "properties": {"sketch": {"type": "string"}, "region": {"type": "string"}}, "required": ["sketch", "region"], "additionalProperties": false}
+                }
+            },
+            "required": ["name", "interval", "cell"],
+            "examples": [{"cmd": "extract_contours", "name": "PointCloud1", "interval": 500, "cell": 250}]
         }),
         _ => return None,
     };

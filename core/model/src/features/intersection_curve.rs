@@ -45,7 +45,7 @@ use crate::topo::FaceName;
 use mitcad_model_base::curves::{
     bspline_point, conic_point, curve_ends, helix_point, reversed_path, tolerance,
 };
-use mitcad_vec3::{add, cross, distance, norm, scale, sub, unit};
+use mitcad_vec3::{add, cross, distance, dot, norm, scale, sub, unit};
 
 /// A body as the kernel's section takes it: its shape and the faces picked
 /// on it (none: the whole body).
@@ -534,27 +534,182 @@ fn point(curve: &Curve3, t: f64) -> Vec3 {
     }
 }
 
-/// Points a drawn piece other than a line is sampled at.
-const DRAWN: usize = 64;
+/// How finely a drawn curve is cut (mitcad#3181), as the view cuts the
+/// lines of bodies (app/view/ViewEdges.hpp, mitcad#1633): a step turns at
+/// most [`DRAWN_ANGLE`] and its chord is off the curve by at most
+/// [`DRAWN_DEVIATION`] mm. Before, every piece other than a line was cut in
+/// 64 steps, whatever its shape: a Helix Curve of four turns (one piece)
+/// in 16 a turn, visibly a polygon.
+const DRAWN_ANGLE: f64 = 4.0 * std::f64::consts::PI / 180.0;
+const DRAWN_DEVIATION: f64 = 0.001;
+/// At most this many points a curve: a curve that would take more (a
+/// helix of many turns, a long curve of metres) is cut with a deviation
+/// four times as large, as often as [`DRAWN_COARSER`] allows, then its
+/// steps are thinned evenly to the bound, so that the cost of drawing it
+/// stays bounded however many turns it has (a helix of 20 turns of radius
+/// 10 still keeps its 0.001 mm, one of 90 turns its 4 degrees).
+const DRAWN_POINTS: usize = 8192;
+const DRAWN_COARSER: usize = 6;
+/// Points a B-spline's knot span is first looked at to find how much it
+/// turns; four times as many while two of them still turn by more than
+/// [`PROBE_ANGLE`] (a span of many turns), up to [`PROBES_MAX`].
+const PROBES: usize = 8;
+const PROBES_MAX: usize = 2048;
+const PROBE_ANGLE: f64 = 0.5;
 
-/// The curve as one polyline, for drawing it (the `feature_curves` query):
-/// a line's ends, other pieces at [`DRAWN`] points along their parameter,
-/// the point where two pieces meet once.
-pub fn curve_polyline(curve: &[PathCurve]) -> Vec<Vec3> {
-    let mut points: Vec<Vec3> = Vec::new();
-    for piece in curve {
-        let Some((t0, t1)) = range(&piece.curve) else {
+/// A stretch of a piece's parameter that is cut in even steps for drawing:
+/// how far its tangent turns over it (radians), and how much it bends: a
+/// chord over 1/n of it is off the curve by about `bend / (8 n²)` (for an
+/// arc of length L that turns by θ, L θ; for a stretch Δt of an analytic
+/// curve, its largest curvature times speed² times Δt²).
+struct Stretch {
+    t0: f64,
+    t1: f64,
+    turn: f64,
+    bend: f64,
+}
+
+/// The angle between two directions; zero when either has no length.
+fn angle_between(a: Vec3, b: Vec3) -> f64 {
+    if norm(a) <= 1e-15 || norm(b) <= 1e-15 {
+        return 0.0;
+    }
+    norm(cross(a, b)).atan2(dot(a, b))
+}
+
+/// How a piece is cut for drawing, over its parameter range `(t0, t1)`: a
+/// line, a conic and a helix as one even stretch (turn and bend from their
+/// shape: an ellipse by its sharpest end, a helix by how steeply it
+/// rises), a B-spline by its knot spans, each as it is found to turn.
+fn stretches(curve: &Curve3, (t0, t1): (f64, f64)) -> Vec<Stretch> {
+    let dt = (t1 - t0).abs();
+    let even = |turn_rate: f64, sag: f64| {
+        vec![Stretch {
+            t0,
+            t1,
+            turn: turn_rate * dt,
+            bend: sag * dt * dt,
+        }]
+    };
+    match curve {
+        Curve3::Point(_) => Vec::new(),
+        Curve3::Line { .. } => even(0.0, 0.0),
+        Curve3::Conic { major, minor, .. } => {
+            let long = major.abs().max(minor.abs());
+            let short = major.abs().min(minor.abs());
+            if short > 1e-12 {
+                even(long / short, long)
+            } else {
+                even(1.0, long)
+            }
+        }
+        Curve3::Helix { radius, pitch, .. } => {
+            let speed = radius.hypot(pitch / std::f64::consts::TAU);
+            let rate = if speed > 1e-12 {
+                radius.abs() / speed
+            } else {
+                0.0
+            };
+            even(rate, radius.abs())
+        }
+        Curve3::BSpline { knots, .. } => {
+            let margin = 1e-12 * (1.0 + dt);
+            let mut cuts = vec![t0];
+            for &k in knots {
+                if k > t0 + margin && k < t1 - margin && cuts.last().is_some_and(|c| k > *c) {
+                    cuts.push(k);
+                }
+            }
+            cuts.push(t1);
+            cuts.windows(2).map(|w| probed(curve, w[0], w[1])).collect()
+        }
+    }
+}
+
+/// A stretch of a curve from `a` to `b`, its turn and length found from
+/// chords between points along it.
+fn probed(curve: &Curve3, a: f64, b: f64) -> Stretch {
+    let mut count = PROBES;
+    loop {
+        let points: Vec<Vec3> = (0..=count)
+            .map(|j| point(curve, a + (b - a) * j as f64 / count as f64))
+            .collect();
+        let chords: Vec<Vec3> = points.windows(2).map(|w| sub(w[1], w[0])).collect();
+        let angles: Vec<f64> = chords
+            .windows(2)
+            .map(|w| angle_between(w[0], w[1]))
+            .collect();
+        if count < PROBES_MAX && angles.iter().any(|t| *t > PROBE_ANGLE) {
+            count *= 4;
             continue;
+        }
+        let length: f64 = chords.iter().map(|c| norm(*c)).sum();
+        // The chords miss half a chord's turn at each end.
+        let turn = angles.iter().sum::<f64>() * count as f64 / (count - 1) as f64;
+        return Stretch {
+            t0: a,
+            t1: b,
+            turn,
+            bend: turn * length,
         };
-        let count = if matches!(piece.curve, Curve3::Line { .. }) {
-            1
-        } else {
-            DRAWN
-        };
-        for i in 0..=count {
-            let p = point(&piece.curve, t0 + (t1 - t0) * i as f64 / count as f64);
-            if points.last().is_none_or(|q| distance(*q, p) > 1e-9) {
-                points.push(p);
+    }
+}
+
+/// The steps a stretch is cut in for the deviation given.
+fn steps(stretch: &Stretch, deviation: f64) -> usize {
+    let by_angle = stretch.turn / DRAWN_ANGLE;
+    let by_deviation = (stretch.bend / (8.0 * deviation)).sqrt();
+    // NaN (a degenerate piece) takes one step.
+    by_angle.max(by_deviation).ceil().clamp(1.0, 1e9) as usize
+}
+
+/// The curve as one polyline, for drawing it (the `feature_curves` query
+/// and the previews, mitcad#3181): a line's ends, other pieces cut by how
+/// they turn and bend ([`DRAWN_ANGLE`], [`DRAWN_DEVIATION`]), at most
+/// [`DRAWN_POINTS`] points in all, the point where two pieces meet once.
+/// Only what is drawn: the curve itself (a Sweep's or Pipe's path) keeps
+/// its exact pieces.
+pub fn curve_polyline(curve: &[PathCurve]) -> Vec<Vec3> {
+    let pieces: Vec<Vec<Stretch>> = curve
+        .iter()
+        .map(|piece| {
+            range(&piece.curve)
+                .map(|r| stretches(&piece.curve, r))
+                .unwrap_or_default()
+        })
+        .collect();
+    let counted = |deviation: f64| -> Vec<Vec<usize>> {
+        pieces
+            .iter()
+            .map(|piece| piece.iter().map(|s| steps(s, deviation)).collect())
+            .collect()
+    };
+    let total = |counts: &[Vec<usize>]| -> usize { counts.iter().flatten().sum::<usize>() + 1 };
+    let mut deviation = DRAWN_DEVIATION;
+    let mut counts = counted(deviation);
+    for _ in 0..DRAWN_COARSER {
+        if total(&counts) <= DRAWN_POINTS {
+            break;
+        }
+        deviation *= 4.0;
+        counts = counted(deviation);
+    }
+    let all = total(&counts);
+    if all > DRAWN_POINTS {
+        let share = DRAWN_POINTS as f64 / all as f64;
+        for n in counts.iter_mut().flatten() {
+            *n = ((*n as f64 * share).floor() as usize).max(1);
+        }
+    }
+    let mut points: Vec<Vec3> = Vec::new();
+    for ((piece, stretches), counts) in curve.iter().zip(&pieces).zip(&counts) {
+        for (stretch, &count) in stretches.iter().zip(counts) {
+            for i in 0..=count {
+                let t = stretch.t0 + (stretch.t1 - stretch.t0) * i as f64 / count as f64;
+                let p = point(&piece.curve, t);
+                if points.last().is_none_or(|q| distance(*q, p) > 1e-9) {
+                    points.push(p);
+                }
             }
         }
     }
@@ -941,6 +1096,12 @@ impl CurveChain {
         self.pieces.last().map_or(0.0, Measured::end)
     }
 
+    /// Whether the chain ends where it starts ([`Self::at`] goes round it
+    /// again).
+    pub(crate) fn closed(&self) -> bool {
+        self.closed
+    }
+
     /// The point and the unit tangent at arc length `s`; before the start
     /// and past the end the chain goes on straight along its tangent there.
     /// Along a closed chain `s` goes round it again.
@@ -1279,5 +1440,177 @@ mod tests {
         ];
         let error = curve_plane(&bent, &[]).unwrap_err();
         assert!(error.contains("does not lie in one plane"), "{error}");
+    }
+
+    /// A right-handed helix about Z through (radius, 0, 0) of `turns` turns.
+    fn helix(radius: f64, pitch: f64, turns: f64) -> PathCurve {
+        PathCurve {
+            name: String::new(),
+            curve: Curve3::Helix {
+                center: [0.0; 3],
+                axis: [0.0, 0.0, 1.0],
+                x_axis: [1.0, 0.0, 0.0],
+                radius,
+                pitch,
+                start: 0.0,
+                end: std::f64::consts::TAU * turns,
+            },
+        }
+    }
+
+    /// The largest turn between two neighbouring steps of a polyline.
+    fn largest_turn(points: &[Vec3]) -> f64 {
+        points
+            .windows(3)
+            .map(|w| angle_between(sub(w[1], w[0]), sub(w[2], w[1])))
+            .fold(0.0, f64::max)
+    }
+
+    /// How far a step's middle is inside a circle of `radius` about Z at
+    /// most: the polyline's deviation from a curve on that cylinder.
+    fn largest_sag(points: &[Vec3], radius: f64) -> f64 {
+        points
+            .windows(2)
+            .map(|w| {
+                let mid = scale(add(w[0], w[1]), 0.5);
+                radius - mid[0].hypot(mid[1])
+            })
+            .fold(0.0, f64::max)
+    }
+
+    /// mitcad#3181: the reported Helix Curve, radius 10, pitch 5, four
+    /// turns, drawn as the view draws the lines of bodies: no step turns by
+    /// more than 4 degrees or leaves the curve by more than 0.001 mm (it
+    /// was 64 points, 16 a turn, each step turning 22.5 degrees). Its ends
+    /// are the curve's.
+    #[test]
+    fn a_helix_of_four_turns_is_drawn_smoothly() {
+        let curve = [helix(10.0, 5.0, 4.0)];
+        let points = curve_polyline(&curve);
+        assert!(points.len() >= 4 * 90, "{} points", points.len());
+        assert!(points.len() <= DRAWN_POINTS, "{} points", points.len());
+        assert!(largest_turn(&points) <= DRAWN_ANGLE + 1e-9);
+        assert!(largest_sag(&points, 10.0) <= DRAWN_DEVIATION + 1e-9);
+        assert!(distance(points[0], [10.0, 0.0, 0.0]) < 1e-9);
+        assert!(distance(*points.last().unwrap(), [10.0, 0.0, 20.0]) < 1e-9);
+    }
+
+    /// A longer helix keeps the detail a turn: 20 turns the 0.001 mm, 90
+    /// turns the 4 degrees; one of 100 000 turns stays within the bound
+    /// of points, still from end to end.
+    #[test]
+    fn a_long_helix_keeps_its_detail_and_a_huge_one_its_bound() {
+        let points = curve_polyline(&[helix(10.0, 5.0, 20.0)]);
+        assert!(points.len() <= DRAWN_POINTS, "{} points", points.len());
+        assert!(largest_sag(&points, 10.0) <= DRAWN_DEVIATION + 1e-9);
+        let points = curve_polyline(&[helix(10.0, 5.0, 90.0)]);
+        assert!(points.len() <= DRAWN_POINTS, "{} points", points.len());
+        assert!(largest_turn(&points) <= DRAWN_ANGLE + 1e-9);
+        let points = curve_polyline(&[helix(10.0, 0.5, 100_000.0)]);
+        assert!(points.len() <= DRAWN_POINTS, "{} points", points.len());
+        assert!(points.len() >= DRAWN_POINTS / 2, "{} points", points.len());
+        assert!(distance(points[0], [10.0, 0.0, 0.0]) < 1e-9);
+        let top = [10.0, 0.0, 50_000.0];
+        assert!(distance(*points.last().unwrap(), top) < 1e-6);
+    }
+
+    /// A line stays its two ends; a short arc a few steps, not 64.
+    #[test]
+    fn a_line_is_its_ends_and_a_short_arc_a_few_steps() {
+        let points = curve_polyline(&[line([0.0; 3], [100.0, 0.0, 0.0])]);
+        assert_eq!(points, vec![[0.0; 3], [100.0, 0.0, 0.0]]);
+        let arc = PathCurve {
+            name: String::new(),
+            curve: Curve3::Conic {
+                center: [0.0; 3],
+                normal: [0.0, 0.0, 1.0],
+                x_axis: [1.0, 0.0, 0.0],
+                major: 1.0,
+                minor: 1.0,
+                start: 0.0,
+                end: 0.2,
+                closed: false,
+            },
+        };
+        let points = curve_polyline(&[arc]);
+        assert!((3..=8).contains(&points.len()), "{} points", points.len());
+        assert!(largest_turn(&points) <= DRAWN_ANGLE + 1e-9);
+    }
+
+    /// A tapered helix as the kernel gives it, a B-spline of many knot
+    /// spans (here a cubic one whose poles run ten turns out from radius 10
+    /// to 30), and a whole circle as a rational B-spline of four spans: cut
+    /// by how each span turns, smoothly, within the bound.
+    #[test]
+    fn b_splines_are_drawn_by_how_their_spans_turn() {
+        let per_turn = 20;
+        let turns = 10;
+        let count = per_turn * turns + 1;
+        let poles: Vec<Vec3> = (0..count)
+            .map(|i| {
+                let f = i as f64 / per_turn as f64;
+                let a = std::f64::consts::TAU * f;
+                let r = 10.0 + 2.0 * f;
+                [r * a.cos(), r * a.sin(), 5.0 * f]
+            })
+            .collect();
+        let degree = 3;
+        let inner = count - degree - 1;
+        let mut knots = vec![0.0; degree + 1];
+        knots.extend((1..=inner).map(|k| k as f64));
+        knots.extend(std::iter::repeat_n((inner + 1) as f64, degree + 1));
+        let spline = PathCurve {
+            name: String::new(),
+            curve: Curve3::BSpline {
+                degree: degree as u32,
+                poles: poles.clone(),
+                weights: Vec::new(),
+                knots,
+            },
+        };
+        let points = curve_polyline(&[spline]);
+        assert!(points.len() >= turns * 90, "{} points", points.len());
+        assert!(points.len() <= DRAWN_POINTS, "{} points", points.len());
+        assert!(
+            largest_turn(&points) <= 1.5 * DRAWN_ANGLE,
+            "{}",
+            largest_turn(&points)
+        );
+        assert!(distance(points[0], poles[0]) < 1e-9);
+        assert!(distance(*points.last().unwrap(), poles[count - 1]) < 1e-9);
+
+        let r = 50.0;
+        let w = std::f64::consts::FRAC_1_SQRT_2;
+        let circle = PathCurve {
+            name: String::new(),
+            curve: Curve3::BSpline {
+                degree: 2,
+                poles: vec![
+                    [r, 0.0, 0.0],
+                    [r, r, 0.0],
+                    [0.0, r, 0.0],
+                    [-r, r, 0.0],
+                    [-r, 0.0, 0.0],
+                    [-r, -r, 0.0],
+                    [0.0, -r, 0.0],
+                    [r, -r, 0.0],
+                    [r, 0.0, 0.0],
+                ],
+                weights: vec![1.0, w, 1.0, w, 1.0, w, 1.0, w, 1.0],
+                knots: vec![0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 3.0, 3.0, 4.0, 4.0, 4.0],
+            },
+        };
+        let points = curve_polyline(&[circle]);
+        assert!(points.len() >= 90, "{} points", points.len());
+        assert!(
+            largest_turn(&points) <= 1.5 * DRAWN_ANGLE,
+            "{}",
+            largest_turn(&points)
+        );
+        assert!(
+            largest_sag(&points, r) <= 5.0 * DRAWN_DEVIATION,
+            "{}",
+            largest_sag(&points, r)
+        );
     }
 }

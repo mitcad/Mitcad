@@ -101,6 +101,8 @@ void MainWindow::returnToOverCommand(const QString& closed) {
   }
   m_session = held;
   m_mode = Mode::Command;
+  // The command's panel is the tool on again (mitcad#3253).
+  noteGuideTool(QStringLiteral("ended"));
   m_panelScroll = page;
   if (page) {
     m_commandPages->setCurrentWidget(page);

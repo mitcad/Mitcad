@@ -13,15 +13,17 @@
 #      command's display meshing meshes no copy: at most the cube's own
 #      faces, once (MITCAD_MESH_TRACE: "Mesh trace ... final: <ready>
 #      bodies ready, <meshed> meshed, ...; faces=... meshed=<faces>").
-#   2. Move/Copy, a window dragged to the right round all 12 bodies (the
+#   2. Align (its Objects take bodies alone: Move/Copy's also take feature
+#      curves since mitcad#3223, so its window is not one of bodies alone),
+#      a window dragged to the right round all 12 bodies (the
 #      view zoomed out until their places fit in a quarter of it): every
 #      body decided by its box ("Window pick by bounds: 12 inside, 0
 #      outside, 0 crossing"), all 12 taken.
-#   3. Move/Copy again, a window dragged to the left (crossing) a few
+#   3. Align again, a window dragged to the left (crossing) a few
 #      pixels round the cube's place: the cube's box crosses it, so its
 #      triangles decide, and it is taken; the bodies far from it are out by
 #      their boxes alone.
-#   4. Move/Copy again, a window dragged to the right in the empty middle
+#   4. Align again, a window dragged to the right in the empty middle
 #      of the ring: every body out by its box, none taken.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-window-bodies-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
@@ -32,7 +34,7 @@ param(
 
 . (Join-Path $PSScriptRoot 'ui-windows-lib.ps1')
 
-Ui-Init $App $Out $QtBin @{ 'solid.circular_pattern' = 'F7'; 'solid.move' = 'F8' } -StepPause 0
+Ui-Init $App $Out $QtBin @{ 'solid.circular_pattern' = 'F7'; 'solid.align' = 'F8' } -StepPause 0
 $cli = @('mitcad-cli.exe', '..\tools\cli\mitcad-cli.exe', 'tools\cli\mitcad-cli.exe') |
   ForEach-Object { Join-Path (Split-Path $script:UiApp) $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $cli) { Ui-Fail "no mitcad-cli.exe beside $($script:UiApp)" }
@@ -148,8 +150,11 @@ if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a
 
 Write-Host '--- 2. A window round all 12 bodies'
 Ui-Mark
-Ui-Step 'move/copy (F8)'                 { Ui-Key 'F8' }
-Ui-ExpectNew 'Command Move/Copy started' 'Move/Copy started'
+Ui-Step 'align (F8)'                     { Ui-Key 'F8' }
+Ui-ExpectNew 'Command Align started' 'Align started'
+# Its Objects input has taken the view's picks (bodies alone) once it logs
+# where a click picks the cube; a window then is one of bodies alone.
+Ui-ExpectNew 'Pick body F2.b0/ at ' 'the Objects input picks bodies' 30
 Ui-Step 'fit (F6)'                       { Ui-Key 'F6' }
 # Zoomed out about the bodies until their places span a quarter of the
 # view at most: the window round them, with room for the bodies beyond
@@ -185,15 +190,18 @@ Ui-Step 'a window round them (to the right)' {
   Window-Drag ($box.Left - $margin) ($box.Top - $margin) ($box.Right + $margin) ($box.Bottom + $margin)
 }
 Expect-Bounds '12 inside, 0 outside, 0 crossing' 'every body decided by its box, inside'
-Ui-ExpectNew 'Move/Copy Objects: 12 bodies [' 'all 12 bodies taken'
+Ui-ExpectNew 'Align Objects: 12 bodies [' 'all 12 bodies taken'
 Ui-Mark
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
-Ui-ExpectNew 'Command Move/Copy cancelled' 'cancelled'
+Ui-ExpectNew 'Command Align cancelled' 'cancelled'
 
 Write-Host '--- 3. A crossing window at the cube'
 Ui-Mark
-Ui-Step 'move/copy (F8)'                 { Ui-Key 'F8' }
-Ui-ExpectNew 'Command Move/Copy started' 'Move/Copy started'
+Ui-Step 'align (F8)'                     { Ui-Key 'F8' }
+Ui-ExpectNew 'Command Align started' 'Align started'
+# Its Objects input has taken the view's picks (bodies alone) once it logs
+# where a click picks the cube; a window then is one of bodies alone.
+Ui-ExpectNew 'Pick body F2.b0/ at ' 'the Objects input picks bodies' 30
 $cube = (Body-Places)['F2.b0']
 if (-not $cube) { Ui-Fail 'no place of the cube logged' }
 Ui-Mark
@@ -205,18 +213,21 @@ if ($counts[0] -ne 0 -or $counts[2] -lt 1 -or $counts[1] -lt 1 -or $counts[0] + 
   Ui-Fail "the crossing window's decision: $($counts[0]) inside, $($counts[1]) outside, $($counts[2]) crossing"
 }
 Write-Host "ok   $($counts[2]) crossing by their boxes (the cube's among them), $($counts[1]) out"
-Ui-ExpectNew 'Move/Copy Objects: ' 'bodies taken'
-$taken = "$(Ui-NewLines | Where-Object { $_.StartsWith('Move/Copy Objects: ') } | Select-Object -Last 1)"
+Ui-ExpectNew 'Align Objects: ' 'bodies taken'
+$taken = "$(Ui-NewLines | Where-Object { $_.StartsWith('Align Objects: ') } | Select-Object -Last 1)"
 if (-not $taken.Contains('body F2.b0')) { Ui-Fail "the cube not taken: $taken" }
 Write-Host "ok   the cube taken by its triangles ($taken)"
 Ui-Mark
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
-Ui-ExpectNew 'Command Move/Copy cancelled' 'cancelled'
+Ui-ExpectNew 'Command Align cancelled' 'cancelled'
 
 Write-Host '--- 4. A window in the empty middle of the ring'
 Ui-Mark
-Ui-Step 'move/copy (F8)'                 { Ui-Key 'F8' }
-Ui-ExpectNew 'Command Move/Copy started' 'Move/Copy started'
+Ui-Step 'align (F8)'                     { Ui-Key 'F8' }
+Ui-ExpectNew 'Command Align started' 'Align started'
+# Its Objects input has taken the view's picks (bodies alone) once it logs
+# where a click picks the cube; a window then is one of bodies alone.
+Ui-ExpectNew 'Pick body F2.b0/ at ' 'the Objects input picks bodies' 30
 $box = Places-Box (Body-Places)
 $cx = [int](($box.Left + $box.Right) / 2)
 $cy = [int](($box.Top + $box.Bottom) / 2)
@@ -225,11 +236,11 @@ Ui-Step 'a window in the middle (to the right)' { Window-Drag ($cx - 8) ($cy - 8
 Expect-Bounds '0 inside, 12 outside, 0 crossing' 'every body out by its box'
 Start-Sleep -Milliseconds 300
 Ui-Sync
-if (Ui-NewLines | Where-Object { $_ -match '^Move/Copy Objects: \d+ bod' }) { Ui-Fail 'a body taken by an empty window' }
+if (Ui-NewLines | Where-Object { $_ -match '^Align Objects: \d+ bod' }) { Ui-Fail 'a body taken by an empty window' }
 Write-Host 'ok   no body taken'
 Ui-Mark
 Ui-Step 'cancel (Esc)'                   { Ui-Key 'Escape' }
-Ui-ExpectNew 'Command Move/Copy cancelled' 'cancelled'
+Ui-ExpectNew 'Command Align cancelled' 'cancelled'
 
 if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
 Ui-Finish 'UI Windows window bodies test'

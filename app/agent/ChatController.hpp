@@ -77,6 +77,12 @@ struct ChatHost {
   // message tells the agent that the user's bare lengths are in it
   // (mitcad#1452).
   std::function<QString()> lengthUnit;
+  // Save Conversation to Model (mitcad#3289): `snapshot` (the chat logic's
+  // history_snapshot) saved in the open design's file, saved with it; a
+  // design in a project saves it in a single-file copy outside the project
+  // that the user chooses. True when saved (`where`: the file written);
+  // false with `error`, or with none when the user canceled.
+  std::function<bool(const QJsonObject& snapshot, QString* where, QString* error)> saveConversation;
 };
 
 class SignInTerminal;
@@ -141,6 +147,23 @@ public:
   // again with that model, going on with the same session.
   QString chosenModel() const;
   void setModel(const QString& name);
+  // The reasoning effort (mitcad#3311). The level chosen for the agent and
+  // its chosen model (empty: Default, the agent's own), and choosing it: it
+  // applies from the next message; an agent that takes it at its start
+  // (Claude Code) ends, when idle, and the next message starts it again on
+  // the same session, as for a model. Switching the model recalls that
+  // model's level.
+  QString chosenEffort() const;
+  void setEffort(const QString& level);
+  // The level the agent reported (empty: none reported); never the
+  // requested one taken as confirmed.
+  const QString& reportedEffort() const { return m_reportedEffort; }
+  // The level the agent refused for the last message (empty: none): the
+  // panel offers Continue at Default.
+  const QString& effortRefused() const { return m_effortRefused; }
+  // Default from now on, and the refused message again, in the same
+  // conversation (it is not shown twice).
+  void continueAtDefaultEffort();
   int queued() const { return int(m_queue.size()); }
   // Why the chat cannot start any agent (no listener); empty: it can.
   QString unavailable() const;
@@ -176,9 +199,24 @@ public:
   // more for the agent to read with the message, not shown in the chat
   // (Suggest with AI's form and task, mitcad#2609). `pictures`: PNG images
   // that go with it besides the view (Refine with AI's screenshot of the
-  // feedback form, mitcad#2626).
-  void send(const QString& text, bool attachSelection, bool attachView, bool attachComments = false,
-            const QString& context = QString(), const QList<QByteArray>& pictures = {});
+  // feedback form, mitcad#2626; the pictures attached in the panel,
+  // mitcad#3312, each with its name), in their order after the view's;
+  // each goes with its real media type, read from its data. False when the
+  // message was not taken: with `refused` the reason in words when its
+  // pictures pass a limit (else a notice in the conversation says it).
+  bool send(const QString& text, bool attachSelection, bool attachView, bool attachComments = false,
+            const QString& context = QString(), const QList<ChatAgent::Picture>& pictures = {},
+            QString* refused = nullptr);
+  // A message's pictures against the chat's limits (mitcad#3312,
+  // core/mcp/src/chat/pictures.rs): each one's media type set from its
+  // data and `read` given what was read of each (media_type, width,
+  // height, bytes); or why not, in words (`withView`: the View's picture
+  // is among them). The limits (picture_bytes, picture_side, pictures,
+  // message_bytes).
+  static QString checkPictures(QList<ChatAgent::Picture>* pictures, bool withView = false, QJsonArray* read = nullptr);
+  static QJsonObject pictureLimits();
+  // A problem of the op pictures_check in words.
+  static QString pictureProblem(const QJsonObject& answer, bool withView);
   // The chat takes a message now (mitcad#2609: Suggest with AI shows only
   // then): the listener runs, the agent is on, found, signed in and its
   // account not failed or being checked, and the privacy notice was read;
@@ -227,6 +265,34 @@ public:
   // storedConversations). False when nothing changed.
   bool attachConversation(const QString& key);
 
+  // Save Conversation to Model (mitcad#3289): the current conversation,
+  // every stored entry since the last New Conversation with its role, time
+  // and agent, but no session, sign-in or account setting, saved in the
+  // design file (ChatHost::saveConversation). It can be saved now: a saved
+  // design, the history on, the agent idle, a message in the conversation.
+  bool canSaveToModel() const;
+  // False with `error` (empty: canceled); `where`: the file written.
+  bool saveToModel(QString* where, QString* error);
+  // The open design's file holds a saved conversation that differs from
+  // the one kept on this computer for it: offered (a notice says so), not
+  // restored, until the user restores it. One that this computer had no
+  // history for was restored when the design opened. Opening and
+  // previewing send nothing.
+  bool hasSavedConversation() const { return !m_saved.isEmpty(); }
+  struct SavedConversation {
+    QString saved;  // when it was saved (ISO 8601, UTC)
+    int count = 0;  // its messages
+    QString first;  // its first and last time, as stored
+    QString last;
+    QList<QJsonObject> messages; // the first ones: role, text
+  };
+  SavedConversation savedConversation() const;
+  // Restores it: the design's own conversation is set aside as a detached
+  // one (Attach Conversation… lists it), never overwritten; the restored
+  // one starts no earlier session, and the next message gives the agent's
+  // new session the conversation as context. False when nothing changed.
+  bool restoreSavedConversation();
+
   // The conversation as shown: {"role": user|assistant|tool|notice|card,
   // "text", ...}; tools have "id", "name", "summary", "state" (running,
   // done, failed), "result"; cards "id", "kind", "path".
@@ -249,6 +315,10 @@ signals:
   // result, a card answered).
   void entryAdded(int index);
   void entryChanged(int index);
+  // The agent's service refused a message with attached pictures before
+  // any answer (mitcad#3312: a custom endpoint that takes no pictures): its
+  // text and the pictures the user attached, for the panel's message field.
+  void draftReturned(const QString& text, const QList<mitcad::agent::ChatAgent::Picture>& pictures);
 
 private:
   struct Turn {
@@ -268,6 +338,9 @@ private:
   void setActivity(Activity now);
   // `retry`: the message again, after a session that could not be resumed.
   void dispatch(const ChatAgent::Message& message, const QString& shown, bool retry = false);
+  // A message that did not go, with the pictures the user attached
+  // (mitcad#3312): draftReturned; nothing without such pictures.
+  void returnDraft(const ChatAgent::Message& message, const QString& shown);
   bool startAgent(QString* error);
   void onEvent(const QJsonObject& event);
   void onExited(int code, const QString& errors, bool stopped);
@@ -301,7 +374,17 @@ private:
     QString text;
     bool partial = false; // older entries did not fit
   };
-  Handoff buildHandoff() const;
+  // `restored`: for the new session of a conversation restored from the
+  // design file (mitcad#3289), whose preface says so.
+  Handoff buildHandoff(bool restored = false) const;
+  // The open design's file read for a conversation saved in it
+  // (mitcad#3289): restored when this computer keeps no history for the
+  // design, offered (m_saved) when it keeps another one; the notice that
+  // says so, empty when there is none.
+  QString offerSavedConversation();
+  // The history lines of `snapshot` appended to the design's history and
+  // shown, ended by the notice that it was restored.
+  bool appendRestored(const QJsonObject& snapshot);
   // The notice of a replacement session: whether it was given the earlier
   // conversation, and whether all of it.
   QString replacementNotice(bool given) const;
@@ -311,6 +394,15 @@ private:
   void denyCards(const QString& reason);
   void closeCard(int index, const QString& outcome);
   static bool sameState(const QJsonObject& a, const QJsonObject& b);
+  // The effort level of the message the agent refused (mitcad#3311): the
+  // notice and the offer; false when the message carried none (another
+  // error then). `detail`: the agent's own words, for the log.
+  bool effortRefusal(const QString& level, const QString& detail);
+  // Whether an error after a start with `--effort` is about the level
+  // (effort_refused).
+  bool aboutEffort(const QString& text) const;
+  // Another conversation: no level reported, refused or set earlier in it.
+  void resetEffortState();
 
   void noteDetected();
   // An agent's signals, once (each Claude Code found later, mitcad#1289).
@@ -346,6 +438,14 @@ private:
   ChatHistoryStore m_store;
   Activity m_activity = Activity::Idle;
   QString m_model;
+  // The effort (mitcad#3311): as reported, as refused, the level the
+  // running process was started with (Claude Code's --effort), and whether
+  // a level set earlier in this conversation may still hold in the agent's
+  // session (Default then sets the agent's own one back: Codex).
+  QString m_reportedEffort;
+  QString m_effortRefused;
+  QString m_startEffort;
+  bool m_effortOverride = false;
   QHash<QString, QJsonObject> m_accountErrors;
   bool m_checkingAccount = false;
   bool m_accountProbe = false;
@@ -378,6 +478,11 @@ private:
   std::vector<Card> m_cards;
   int m_messages = 0; // sent in this run, for the log
   QJsonObject m_sessions; // the history's last session of each agent
+  // A conversation saved in the design's file (mitcad#3289): one offered
+  // to restore, and whether the shown one was restored and no session took
+  // it up yet (the next message gives it to the new session).
+  QJsonObject m_saved;
+  bool m_restoredPending = false;
 };
 
 } // namespace mitcad::agent

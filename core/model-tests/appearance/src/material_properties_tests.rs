@@ -175,12 +175,21 @@ fn values_are_shown_in_the_designs_units() {
             "youngs_modulus",
             "poissons_ratio",
             "yield_strength",
+            "tensile_strength",
             "max_service_temperature",
             "thermal_expansion",
             "thermal_conductivity"
         ]
     );
-    assert_eq!(metric["properties"][3]["group"], "thermal");
+    assert_eq!(metric["properties"][3]["group"], "mechanical");
+    assert_eq!(metric["properties"][4]["group"], "thermal");
+    // The stress–strain curve (mitcad#3353): a table in Mechanical, its
+    // stresses in the design's unit.
+    let curve = &metric["curves"][0];
+    assert_eq!(curve["key"], "stress_strain_curve");
+    assert_eq!(curve["group"], "mechanical");
+    assert_eq!(curve["stress_quantity"], "stress");
+    assert_eq!(curve["unit"]["symbol"], "MPa");
     assert_eq!(metric["printing"][0]["key"], "temperature");
     assert_eq!(metric["printing"][1]["key"], "bed_temperature");
 
@@ -190,6 +199,7 @@ fn values_are_shown_in_the_designs_units() {
     assert_eq!(inch["units"], "imperial");
     let stress = &inch["quantities"]["stress"];
     assert_eq!(stress["symbol"], "psi");
+    assert_eq!(inch["curves"][0]["unit"]["symbol"], "psi");
     // 1 MPa is 145.04 psi.
     assert!(close(&stress["scale"], 145.037_737_730_209));
     assert_eq!(inch["quantities"]["density"]["symbol"], "lb/in³");
@@ -472,6 +482,8 @@ fn materials_round_trip_through_json_and_csv() {
         &mut doc,
         json!({"cmd": "create_material", "name": "Shop steel", "density": 7.85, "class": "metal",
                "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 235,
+                              "tensile_strength": 360,
+                              "stress_strain_curve": [[0.00112, 235], [0.02, 280], [0.15, 410]],
                               "max_service_temperature": 400, "thermal_expansion": 12,
                               "thermal_conductivity": 50},
                "reference": {"source": "Mill sheet", "material": "S235JR", "grade": "JR"}}),
@@ -510,6 +522,7 @@ fn materials_round_trip_through_json_and_csv() {
             "youngs_modulus",
             "poissons_ratio",
             "yield_strength",
+            "tensile_strength",
             "max_service_temperature",
             "thermal_expansion",
             "thermal_conductivity",
@@ -526,6 +539,18 @@ fn materials_round_trip_through_json_and_csv() {
         }
         assert!(close(&steel["density"], 7.85));
         assert_eq!(steel["reference"], mine["reference"]);
+        // The curve through psi and back (mitcad#3353).
+        let curve = steel["properties"]["stress_strain_curve"]
+            .as_array()
+            .unwrap();
+        assert_eq!(curve.len(), 3, "{format}");
+        for (point, want) in curve
+            .iter()
+            .zip([[0.00112, 235.0], [0.02, 280.0], [0.15, 410.0]])
+        {
+            assert!(close(&point[0], want[0]), "{format} {point}");
+            assert!(close(&point[1], want[1]), "{format} {point}");
+        }
         let pla = named(&other, "Shop PLA");
         assert!(close(&pla["filament"]["temperature"], 210.0), "{pla}");
         assert!(close(&pla["filament"]["bed_temperature"], 60.0), "{pla}");

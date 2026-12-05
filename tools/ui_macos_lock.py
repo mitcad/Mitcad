@@ -32,6 +32,14 @@ def headless_executable(app, work, env):
         sibling = app_dir.parent / name
         if sibling.is_dir():
             (standalone / name).symlink_to(sibling, target_is_directory=True)
+    # The MCP bridge the bundled application finds (installedBridge in
+    # app/mcp/AssistantSetup.cpp): beside it when installed, the build
+    # tree's tools/cli otherwise. The copy finds the same one beside itself.
+    for bridge in (app_dir / "mitcad-cli", app_dir / ".." / "tools" / "cli" / "mitcad-cli",
+                   app_dir / ".." / ".." / ".." / ".." / "tools" / "cli" / "mitcad-cli"):
+        if bridge.is_file():
+            (executable.parent / "mitcad-cli").symlink_to(bridge.resolve())
+            break
     clone = subprocess.run(["/bin/cp", "-c", app, executable], stderr=subprocess.DEVNULL)
     if clone.returncode != 0:
         shutil.copy2(app, executable)

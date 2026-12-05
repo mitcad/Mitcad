@@ -271,7 +271,13 @@ rust::Vec<F3dBody> f3d_bodies(rust::Str path, bool history, bool owners, ShapeLi
     if ((data.history && !history) || (!data.top_level && !owners)) {
       continue;
     }
-    out.push_back(build_brep_body(data, shapes));
+    F3dBody body = build_brep_body(data, shapes);
+    // What the converter could not read too (mitcad#3358), after the
+    // builder's messages.
+    for (const rust::String& issue : data.issues) {
+      body.messages.push_back(rust::String("not read: " + std::string(issue)));
+    }
+    out.push_back(std::move(body));
   }
   return out;
 }

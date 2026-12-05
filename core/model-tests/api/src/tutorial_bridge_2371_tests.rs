@@ -98,8 +98,23 @@ fn a_free_square_is_told_from_a_fully_constrained_one_while_its_sketch_is_open()
     let profiles = free["profiles"].as_array().unwrap();
     assert_eq!(profiles.len(), 1, "{free}");
     assert!(near(&profiles[0]["area"], 900.0), "{free}");
-    // Only the answer's own fields: not the sketch query's whole answer.
-    assert!(free.get("entities").is_none(), "{free}");
+    // Only the answer's own fields: not the sketch query's whole answer
+    // (its entities cut to their ids, types and places, mitcad#3254).
+    assert!(free.get("constraints").is_none(), "{free}");
+    for entity in free["entities"].as_array().unwrap() {
+        let fields: Vec<&str> = entity
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert!(
+            fields
+                .iter()
+                .all(|f| ["id", "type", "at", "construction", "geometry"].contains(f)),
+            "{entity}"
+        );
+    }
 
     // A corner fixed: nothing can move.
     let definition = query(&doc, json!({"query": "sketch", "uid": uid}));
@@ -301,4 +316,65 @@ fn commands_other_queries_and_other_designs_are_refused_in_words() {
             .len(),
         1
     );
+}
+
+/// The value at `index` of a point's coordinates `[x, y]`.
+fn coordinate(point: &Value, index: usize) -> f64 {
+    point[index].as_f64().unwrap_or(f64::NAN)
+}
+
+#[test]
+fn a_lesson_finds_a_rectangles_right_side_and_a_profiles_key_by_their_places() {
+    // mitcad#3254 (GitHub mitcad/Mitcad#941): a guide step names the
+    // rectangle's right side as its exact entity, so the page finds its id
+    // among the sketch's lines by where it is; a region by its key.
+    let (mut doc, region) = cube_and_circle();
+    let square = command(
+        &mut doc,
+        json!({"cmd": "sketch.rectangle", "sketch": "F2", "mode": "two_point",
+               "a": [40, 0], "b": [80, 20]}),
+    );
+    let made: Vec<Value> = square["made"].as_array().unwrap().clone();
+    let sketch = read(&doc, json!({"query": "sketch", "name": "F2"}), "");
+    let entities = sketch["entities"].as_array().unwrap();
+    // The right side: the line whose ends both lie at x = 80.
+    let right: Vec<&Value> = entities
+        .iter()
+        .filter(|e| e["type"] == json!("line"))
+        .filter(|e| {
+            let geometry = &e["geometry"];
+            (coordinate(&geometry["start"], 0) - 80.0).abs() < 1e-6
+                && (coordinate(&geometry["end"], 0) - 80.0).abs() < 1e-6
+        })
+        .collect();
+    assert_eq!(right.len(), 1, "{sketch}");
+    assert!(made.contains(&right[0]["id"]), "{square} {sketch}");
+    assert_eq!(right[0]["construction"], json!(false), "{sketch}");
+    // The circle with its centre point, each with its place.
+    let circle = entities
+        .iter()
+        .find(|e| e["type"] == json!("circle"))
+        .unwrap();
+    assert!(near(&circle["geometry"]["radius"], 5.0), "{circle}");
+    assert!(
+        entities.iter().any(|e| e["type"] == json!("point")
+            && near(&e["at"][0], 15.0)
+            && near(&e["at"][1], 15.0)),
+        "{sketch}"
+    );
+    // Each id once, and only points and curves.
+    let ids: Vec<&str> = entities.iter().map(|e| e["id"].as_str().unwrap()).collect();
+    let mut unique = ids.clone();
+    unique.sort_unstable();
+    unique.dedup();
+    assert_eq!(unique.len(), ids.len(), "{sketch}");
+    // The circle's region by the key a definition's profiles use.
+    let keys: Vec<&Value> = sketch["profiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| &p["key"])
+        .collect();
+    assert!(keys.contains(&&region), "{region} {sketch}");
+    assert!(keys.iter().all(|key| key.is_string()), "{sketch}");
 }

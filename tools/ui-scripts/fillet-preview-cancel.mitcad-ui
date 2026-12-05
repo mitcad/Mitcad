@@ -1,0 +1,73 @@
+# SPDX-License-Identifier: MIT
+# Cancel during a running Fillet preview (mitcad#3479, a follow-up of the
+# reported capital A whose preview waited for a Cancel, mitcad#3066), on
+# fillet-wheel-busy.json (a cylinder of 30 mm diameter and 12 mm height,
+# F1.b0, 2700 pi mm3): Fillet on its top edge, Radius 3 mm, previewed;
+# then the wheel steps the Radius to 4 mm, whose preview the test's worker
+# gate holds, and Esc (the panel's Cancel) comes while it computes. The
+# preview stops, the command ends, and the design is as it was: one body
+# of the cylinder's volume, no step on the undo stack, no unsaved change.
+# The design goes on: the next Fillet on the same edge previews and OK
+# makes it (6 mm, its volume checked as tools/ui-fillet-wheel-busy-test.sh
+# checks it).
+# Run by tools/ui-fillet-preview-cancel-test.sh.
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth initial_depth
+
+# Fillet on the cylinder's top edge, Radius 3 mm, previewed.
+mark
+command solid.fillet
+expect-log '^Command Fillet started'
+wait-log '^Pick places:' 20
+click-pick 'edge F1[.]b0/E[{][^}]*F1:top[^}]*[}]'
+wait-log '^Fillet Edges: 1 edge'
+type-in '^Panel Fillet input sets[.]0[.]radius at ' '3 mm'
+wait-log '^Fillet Radius: 3 mm = 3 mm$' 30
+wait-log '^Preview Fillet: ok' 30
+wait-idle 30
+
+# A preview that is running: the wheel steps the Radius to 4 mm, and the
+# worker gate holds its preview. Esc while it computes cancels the preview
+# and the command.
+mark
+hold-model-preview true
+wheel-logged-now '^Panel Fillet input sets[.]0[.]radius at ' 1
+expect-log '^Value field Fillet Radius: wheel stepped 3 mm to 4 mm$'
+wait-log '^Computing preview started' 30
+expect-model-busy true
+key-now Escape
+hold-model-preview false
+wait-log '^Computing preview cancelled after ' 30
+expect-log '^Command Fillet cancelled' 30
+wait-idle 30
+expect-model-busy false
+expect-no-log '^Added Fillet|^Preview Fillet: ok'
+
+# The design as it was: the cylinder alone, nothing on the undo stack,
+# nothing unsaved.
+expect-model-bodies 1 8482.300164692
+expect-undo-depth ${initial_depth} 0
+expect-document-modified no
+
+# The design goes on: Fillet on the same edge previews, and OK makes it.
+mark
+command solid.fillet
+expect-log '^Command Fillet started'
+wait-log '^Pick places:' 20
+click-pick 'edge F1[.]b0/E[{][^}]*F1:top[^}]*[}]'
+wait-log '^Fillet Edges: 1 edge'
+type-in '^Panel Fillet input sets[.]0[.]radius at ' '6 mm'
+wait-log '^Fillet Radius: 6 mm = 6 mm$' 30
+wait-log '^Preview Fillet: ok' 30
+wait-idle 30
+mark
+button '^OK$'
+wait-log '^Added Fillet' 30
+wait-idle 30
+capture filleted 'Body \S+ [(]F1[.]b0[)]: volume [0-9.]+ -> ([0-9.]+) mm3' 30
+expect-near ${filleted} 7819.229367 1e-6 0.01
+expect-undo-depth ${initial_depth} 1
+expect-never 'The document was read while a job computes it|Input dropped while the model computes|TestDriver: FAIL'

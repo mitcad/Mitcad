@@ -77,6 +77,31 @@ inline QString userText(const QString& text) {
   return shown + text.mid(from);
 }
 
+// The places the view paints for the same text while the pointer is over
+// its message (mitcad#3273): each tail's `places` (core/model-base/src/
+// notice.rs, NoticePlace on the wire: a CAM operation's refusal gives the
+// point where the tool would first cut into the part), in order; none for
+// text without a tail.
+inline QJsonArray userPlaces(const QString& text) {
+  QJsonArray places;
+  qsizetype from = 0;
+  for (;;) {
+    const qsizetype at = text.indexOf(usertext::tail(), from);
+    const qsizetype end = at < 0 ? -1 : usertext::tailEnd(text, at);
+    if (end < 0) {
+      break;
+    }
+    const qsizetype json = at + usertext::tail().size();
+    const QJsonObject inner =
+        QJsonDocument::fromJson(text.mid(json, end - 1 - json).toUtf8()).object();
+    for (const QJsonValue& place : inner.value(QStringLiteral("places")).toArray()) {
+      places.append(place);
+    }
+    from = end;
+  }
+  return places;
+}
+
 // The text agents and the log read of the same (mitcad#1612): each tail's
 // detail in place of the message it explains, as the model's
 // FeatureError::agent_text gives it ("Body1: a face could not be

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Panelize (mitcad#2005; commands.md, "Panelize"): the picked planar faces
 // of a body split off as panels of one thickness, bodies or components,
-// step by step; Remove Remainder drops what is left. In the SOLID tab's
-// MODIFY group, after Split Body.
+// step by step; Remove Remainder drops what is left; Sheet Parts (on for a
+// new Panelize, mitcad#3337) makes each panel a sheet part. In the SOLID
+// tab's MODIFY group, after Split Body.
 #include <QJsonArray>
 #include <QJsonObject>
 
@@ -50,6 +51,9 @@ CommandDef panelizeCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Panels as bodies, or each in a component of its own")),
       checkInput(QStringLiteral("remove_remainder"), QObject::tr("Remove Remainder"), false)
           .withTooltip(QObject::tr("Removes what is left of the body after this step")),
+      // On for a new Panelize; a saved one without it stays off (mitcad#3337).
+      checkInput(QStringLiteral("sheet_parts"), QObject::tr("Sheet Parts"), true)
+          .withTooltip(QObject::tr("Makes each panel a sheet part with its flat size, for the sheet list and nesting")),
   };
   def.enabled = [&context] { return hasBodies(context); };
 
@@ -70,6 +74,9 @@ CommandDef panelizeCommand(const CommandContext& context) {
     if (state.checked(QStringLiteral("remove_remainder"))) {
       result.def.insert(QStringLiteral("remove_remainder"), true);
     }
+    if (state.checked(QStringLiteral("sheet_parts"))) {
+      result.def.insert(QStringLiteral("sheet_parts"), true);
+    }
     return result;
   };
 
@@ -87,6 +94,8 @@ CommandDef panelizeCommand(const CommandContext& context) {
                                                   ? QStringLiteral("components")
                                                   : QStringLiteral("bodies"));
     state.setChecked(QStringLiteral("remove_remainder"), feature.value(QStringLiteral("remove_remainder")).toBool());
+    // A saved Panelize without the value made plain bodies.
+    state.setChecked(QStringLiteral("sheet_parts"), feature.value(QStringLiteral("sheet_parts")).toBool());
   };
 
   def.describe = [](const CommandState& state, const CommandContext&) {

@@ -208,13 +208,13 @@ std::optional<QString> pathFrom(const SelectionItem& item, const QStringList& pa
 // origin.
 Selection holderPicks(const CommandState& state) {
   Selection picks;
-  for (const char* id : {"a", "b", "b2", "occurrences"}) {
+  for (const char* id : {"a", "b", "b2", "a2", "occurrences"}) {
     picks += state.items(QString::fromLatin1(id));
   }
   const QString rows = QStringLiteral("rows");
   for (int i = 0; i < state.rows(rows); ++i) {
     const CommandState row = state.row(rows, i);
-    for (const char* id : {"a", "b", "b2"}) {
+    for (const char* id : {"a", "b", "b2", "a2"}) {
       picks += row.items(QString::fromLatin1(id));
     }
   }
@@ -2121,7 +2121,10 @@ std::optional<QJsonObject> rowOrigin(const CommandState& row, const QString& inp
 QString constraintRefusal(const QJsonObject& feature, const CommandContext& context) {
   for (const QJsonValue& value : feature.value(kRows).toArray()) {
     const QJsonObject row = value.toObject();
-    if (row.contains(QStringLiteral("a2"))) {
+    // Second Moving Face holds a face (mitcad#3495); a center made
+    // elsewhere may center between other geometry on its first side.
+    if (row.contains(QStringLiteral("a2")) &&
+        originItem(row.value(QStringLiteral("a2")), QString(), context, true).kind != SelectKind::Face) {
       return QObject::tr("A constraint centers between two origins on its first side, which the panel cannot hold.");
     }
     const QJsonObject limits = row.value(QStringLiteral("limits")).toObject();
@@ -2131,7 +2134,8 @@ QString constraintRefusal(const QJsonObject& feature, const CommandContext& cont
                          "the panel cannot hold.");
     }
     const QString origins =
-        originsRefusal(row, {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("b2")}, context);
+        originsRefusal(row, {QStringLiteral("a"), QStringLiteral("b"), QStringLiteral("b2"), QStringLiteral("a2")},
+                       context);
     if (!origins.isEmpty()) {
       return origins;
     }
@@ -2325,6 +2329,70 @@ QString ownKey(const char* id) { return QString::fromLatin1(id); }
 const QStringList kFlippable = {QStringLiteral("align"), QStringLiteral("angle"), QStringLiteral("tangent"),
                                 QStringLiteral("insert")};
 
+// A model message as a field's sentence: translated, capitalized, with a
+// full stop.
+QString fieldSentence(const QString& english) {
+  QString text = mitcad::modelMessage(english);
+  if (!text.isEmpty()) {
+    text[0] = text[0].toUpper();
+    if (!text.endsWith(QLatin1Char('.'))) {
+      text += QLatin1Char('.');
+    }
+  }
+  return text;
+}
+
+// A center's own fields into `out` (mitcad#3495): Second Face (b2),
+// Second Moving Face (a2) and Parallel. With any of them the model checks
+// the references first (the `constraint_row` query), so that a pair that is
+// not parallel, or geometry that has no direction to hold parallel, is
+// refused at the field it is about rather than when the constraint solves.
+Built buildCenterFields(const CommandState& row, const QStringList& paths, const QString& component,
+                        const CommandContext& context, const ConstraintKey& key, QJsonObject& out) {
+  for (const char* id : {"b2", "a2"}) {
+    const QString input = QString::fromLatin1(id);
+    if (row.items(input).isEmpty()) {
+      continue;
+    }
+    const auto origin = rowOrigin(row, input, paths);
+    if (!origin) {
+      return Built::failure(QObject::tr("Select geometry inside %1, the component the constraint goes into.")
+                                .arg(componentName(component, context)),
+                            key(id));
+    }
+    out.insert(input, *origin);
+  }
+  const bool parallel = row.checked(QStringLiteral("parallel"));
+  if (parallel) {
+    out.insert(QStringLiteral("parallel"), true);
+  }
+  if (!parallel && !out.contains(QStringLiteral("a2")) && !out.contains(QStringLiteral("b2"))) {
+    return Built::of(QJsonObject());
+  }
+  QJsonObject query{{QStringLiteral("query"), QStringLiteral("constraint_row")},
+                    {QStringLiteral("type"), QStringLiteral("center")},
+                    {QStringLiteral("parallel"), parallel},
+                    {QStringLiteral("component"), component}};
+  for (const char* id : {"a", "b", "a2", "b2"}) {
+    const QString name = QString::fromLatin1(id);
+    if (out.contains(name)) {
+      query.insert(name, out.value(name));
+    }
+  }
+  QJsonObject answer;
+  try {
+    answer = context.queryObject(query);
+  } catch (const std::exception&) {
+    return Built::of(QJsonObject()); // the constraint's own recompute says why
+  }
+  if (answer.value(QStringLiteral("fits")).toBool(true)) {
+    return Built::of(QJsonObject());
+  }
+  const QString reference = str(answer, "reference");
+  const QByteArray field = (reference.isEmpty() ? QStringLiteral("b") : reference).toLatin1();
+  return Built::failure(fieldSentence(str(answer, "error")), key(field.constData()));
+}
+
 // One row of a `constraint_set` from a constraint's inputs (`row`: a
 // Constraint Set row's state, or the Constraint panel's), `flip` its Flip
 // or Orientation; the failure names the input by `key`.
@@ -2346,8 +2414,9 @@ Built buildConstraintRow(const CommandState& row, bool flip, const QStringList& 
   }
   out.insert(QStringLiteral("type"), type);
   if (type == QStringLiteral("center")) {
-    if (const auto b2 = rowOrigin(row, QStringLiteral("b2"), paths)) {
-      out.insert(QStringLiteral("b2"), *b2);
+    const Built refused = buildCenterFields(row, paths, component, context, key, out);
+    if (!refused.error.isEmpty()) {
+      return refused;
     }
   }
   const bool withLimits =
@@ -2389,7 +2458,7 @@ Built buildConstraintRow(const CommandState& row, bool flip, const QStringList& 
 // component.
 void loadConstraintRow(const QJsonObject& row, CommandState& state, const ConstraintKey& key, const QString& prefix,
                        const QJsonObject& feature, const CommandContext& context) {
-  for (const char* id : {"a", "b", "b2"}) {
+  for (const char* id : {"a", "b", "b2", "a2"}) {
     if (row.contains(QLatin1String(id))) {
       const QJsonValue origin = row.value(QLatin1String(id));
       const SelectionItem item = originItem(origin, prefix, context, true);
@@ -2414,6 +2483,7 @@ void loadConstraintRow(const QJsonObject& row, CommandState& state, const Constr
   state.setChecked(key("flip"), row.value(QStringLiteral("flip")).toBool());
   const bool locked = row.value(QStringLiteral("lock_rotation")).toBool();
   state.setChecked(key("lock_rotation"), locked);
+  state.setChecked(key("parallel"), row.value(QStringLiteral("parallel")).toBool());
   if (locked) {
     state.setText(key("lock_angle"), context.valueText(row.value(QStringLiteral("angle")), str(feature, "uid")));
   } else if (isAngle) {
@@ -2483,6 +2553,14 @@ CommandDef constraintCommand(const CommandContext& context) {
            apartFromGeometry1(selectionInput(QStringLiteral("b2"), QObject::tr("Second Face"), SelectKind::Face, 0, 1)
                                   .withTooltip(QObject::tr("Geometry 1 is centered between geometry 2 and this face"))
                                   .withVisible(typeIn(context, {QStringLiteral("center")}))),
+           // A width between two faces on each side (mitcad#3495).
+           apartFromGeometry2(
+               selectionInput(QStringLiteral("a2"), QObject::tr("Second Moving Face"), SelectKind::Face, 0, 1)
+                   .withTooltip(QObject::tr("The middle of geometry 1 and this face is what is centered"))
+                   .withVisible(typeIn(context, {QStringLiteral("center")}))),
+           checkInput(QStringLiteral("parallel"), QObject::tr("Parallel"), false)
+               .withTooltip(QObject::tr("Also holds geometry 1 parallel to geometry 2; the other motions stay free"))
+               .withVisible(typeIn(context, {QStringLiteral("center")})),
            valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
                .withTooltip(QObject::tr("Along geometry 2's normal or axis"))
                .withVisible([&context](const CommandState& row) {
@@ -2530,7 +2608,7 @@ CommandDef constraintCommand(const CommandContext& context) {
            hidden(QStringLiteral("lock_angle")),
            // The origins' frame overrides as loaded (mitcad#1885).
            hidden(overrideInput(QStringLiteral("a"))), hidden(overrideInput(QStringLiteral("b"))),
-           hidden(overrideInput(QStringLiteral("b2")))},
+           hidden(overrideInput(QStringLiteral("b2"))), hidden(overrideInput(QStringLiteral("a2")))},
           QObject::tr("Add Constraint"), QObject::tr("Constraint %1"))
           // A row that waits for its picks leaves the others' preview
           // (mitcad#1813).
@@ -2588,7 +2666,8 @@ CommandDef constraintCommand(const CommandContext& context) {
 // ---------------------------------------------------------------------------
 // Constraint (mitcad#2293): one assembly constraint at a time, beside
 // Constraint Set. The type first (Automatic from the picks), Geometry 1 and
-// Geometry 2, the type's own inputs (Second Face, Offset or Angle,
+// Geometry 2, the type's own inputs (Second Face, Second Moving Face and
+// Parallel of a center, mitcad#3495; Offset or Angle,
 // Orientation: Flip as a choice of two, Lock Rotation) and Suppress. OK or
 // Apply adds a `constraint_set` of that one row, the same feature and
 // solver as Constraint Set's; Apply keeps the panel open for the next one
@@ -2641,6 +2720,13 @@ CommandDef singleConstraintCommand(const CommandContext& context) {
       apartFromGeometry1(selectionInput(QStringLiteral("b2"), QObject::tr("Second Face"), SelectKind::Face, 0, 1)
                              .withTooltip(QObject::tr("Geometry 1 is centered between geometry 2 and this face"))
                              .withVisible(typeIn(context, {QStringLiteral("center")}))),
+      // A width between two faces on each side (mitcad#3495).
+      apartFromGeometry2(selectionInput(QStringLiteral("a2"), QObject::tr("Second Moving Face"), SelectKind::Face, 0, 1)
+                             .withTooltip(QObject::tr("The middle of geometry 1 and this face is what is centered"))
+                             .withVisible(typeIn(context, {QStringLiteral("center")}))),
+      checkInput(QStringLiteral("parallel"), QObject::tr("Parallel"), false)
+          .withTooltip(QObject::tr("Also holds geometry 1 parallel to geometry 2; the other motions stay free"))
+          .withVisible(typeIn(context, {QStringLiteral("center")})),
       valueInput(QStringLiteral("offset"), QObject::tr("Offset"), ValueKind::Length, QStringLiteral("0 mm"))
           .withTooltip(QObject::tr("Along geometry 2's normal or axis"))
           .withVisible(typeIn(context, {QStringLiteral("align"), QStringLiteral("insert")})),
@@ -2679,6 +2765,7 @@ CommandDef singleConstraintCommand(const CommandContext& context) {
       hidden(overrideInput(QStringLiteral("a"))),
       hidden(overrideInput(QStringLiteral("b"))),
       hidden(overrideInput(QStringLiteral("b2"))),
+      hidden(overrideInput(QStringLiteral("a2"))),
       hidden(QStringLiteral("component")),
       // The component that holds the picks (mitcad#1856).
       hidden(QStringLiteral("holder")),

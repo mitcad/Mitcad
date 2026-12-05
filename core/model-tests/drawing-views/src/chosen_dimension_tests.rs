@@ -233,12 +233,14 @@ fn one_pick_makes_a_diameter_a_radius_or_an_edges_length() {
         assert_eq!(edge["along"], along, "placed at {placed:?}: {edge}");
         assert!(near(value(&edge), length), "placed at {placed:?}: {edge}");
     }
-    // A point alone measures nothing.
-    let centre = on_top(&doc, [10.0, 8.3]);
+    // A point alone measures nothing: the front and the right edge's
+    // corner. (A click by the hole's centre takes the hole, as the view
+    // draws no centre mark there, mitcad#3175.)
+    let corner = on_top(&doc, [39.7, 0.3]);
     let error = refused(
         &mut doc,
         json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2, "type": "dimension",
-               "picks": [centre], "at": centre}),
+               "picks": [corner], "at": corner}),
     );
     assert!(error.contains("a point alone"), "{error}");
 }
@@ -263,7 +265,14 @@ fn two_picks_make_an_angle_or_a_distance_the_placing_click_directs() {
     assert!(near(value(&to_edge), 30.0), "{to_edge}");
     // The slot's centre, picked where it is, and the hole: the radial
     // distance placed between them; above them horizontal, beside them
-    // vertical.
+    // vertical. A click takes a centre where the view draws its centre
+    // mark (mitcad#3175): one on the slot's outer side.
+    let side = on_top(&doc, slot_at(60.0, 12.0));
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2,
+               "type": "center_mark", "picks": [side]}),
+    );
     let radial = (18.0f64).hypot(2.0);
     for (placed, along, length) in [
         ([20.0, 9.0], "aligned", radial),
@@ -315,7 +324,15 @@ fn the_same_pick_twice_never_gives_zero() {
 
 #[test]
 fn a_dimensions_placing_click_says_what_it_makes() {
-    let (doc, _) = plate();
+    let (mut doc, _) = plate();
+    // The slot's centre is taken by a click where its centre mark is drawn
+    // (mitcad#3175): one on the slot's outer side.
+    let side = on_top(&doc, slot_at(60.0, 12.0));
+    command(
+        &mut doc,
+        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 2,
+               "type": "center_mark", "picks": [side]}),
+    );
     let picks = [on_top(&doc, [28.0, 10.3]), on_top(&doc, [13.0, 8.0])];
     let snap = |placed: [f64; 2]| {
         query(

@@ -17,6 +17,7 @@
 #include <QPainter>
 #include <QPaintEvent>
 #include <QPushButton>
+#include <QRectF>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QtLogging>
@@ -177,6 +178,7 @@ QString targetText(const GuideStep& step) {
   case GuideStep::Target::Timeline: return QStringLiteral("the timeline");
   case GuideStep::Target::Plane: return QStringLiteral("the plane %1").arg(step.targetName);
   case GuideStep::Target::Field: return QStringLiteral("value box %1").arg(step.targetName);
+  case GuideStep::Target::Entity: return step.entity.text();
   }
   return QString();
 }
@@ -223,6 +225,11 @@ void TutorialGuide::start(const GuideStep& step) {
     end(QStringLiteral("replaced"));
   }
   releaseHold(QStringLiteral("next step"));
+  // The window's tool as it is now (mitcad#3253): a change before the step
+  // does not complete it.
+  if (m_host.syncTool) {
+    m_host.syncTool();
+  }
   m_step = step;
   m_active = true;
   ++m_sequence;
@@ -291,9 +298,20 @@ void TutorialGuide::start(const GuideStep& step) {
   m_valueMatched.invalidate();
   m_typedLogged.clear();
   m_pickedAtStart = m_host.pickedKinds ? m_host.pickedKinds() : QStringList();
+  // An exact entity (mitcad#3254): what is picked as the step starts is no
+  // fresh pick; the entity is looked up at the first tick.
+  m_entitiesSeen = m_host.pickedEntities ? m_host.pickedEntities() : QList<GuideEntity>();
+  m_entityResolved = GuideEntity();
+  m_entityChecked = false;
+  m_entityFound = false;
+  m_entityPlace = QRect();
+  m_entityLogged.clear();
   m_heldWidget = nullptr;
   m_lastHeldBack.clear();
   m_navigationsLogged.clear();
+  m_toolEntered = false;
+  m_toolLeft = false;
+  m_toolOutcome.clear();
   m_highlight->setGeometry(window->rect());
   m_highlight->setTarget(QRect());
   m_highlight->show();
@@ -379,6 +397,35 @@ void TutorialGuide::viewNavigated(const QString& action) {
     return;
   }
   finish({{QStringLiteral("navigate"), action}}, QStringLiteral("the view %1").arg(navigatedText(action)));
+}
+
+void TutorialGuide::toolChanged(const QString& left, const QString& entered, const QString& outcome) {
+  if (!m_active) {
+    return;
+  }
+  if (m_step.done == GuideStep::Done::ToolEntered && m_step.waitsForTool(entered)) {
+    // Done at the next check, once no job computes the model (a panel's
+    // first preview): tick.
+    m_toolEntered = true;
+    return;
+  }
+  if (m_step.done != GuideStep::Done::ToolLeft || !m_step.waitsForTool(left)) {
+    return;
+  }
+  if (!m_step.outcomeMatches(outcome)) {
+    // Ended otherwise (Cancel where the step wants OK): the step waits for
+    // the tool to come on and end again.
+    m_toolLeft = false;
+    mismatch({{QStringLiteral("tool_left"), left}, {QStringLiteral("outcome"), outcome}},
+             QStringLiteral("tool %1 left (%2)").arg(left, outcome), m_step.outcome,
+             outcome == QLatin1String("cancel") ? tr("Canceled. Start it again and finish it with OK.")
+                                                : tr("Not this way. End it as the step says."));
+    return;
+  }
+  // The mode after it is checked once the window has settled (Finish
+  // Sketch ends the tool before the sketch closes): tick.
+  m_toolLeft = true;
+  m_toolOutcome = outcome;
 }
 
 bool TutorialGuide::planeAllowed(const QStringList& names, const QString& shown) {
@@ -522,6 +569,11 @@ QJsonObject TutorialGuide::state() const {
   if (!m_lastEvent.isEmpty()) {
     state.insert(QStringLiteral("last_event"), m_lastEvent);
   }
+  // The interactive tool on (mitcad#3253): its command id, "selection" or
+  // "" for a tool no command started.
+  if (m_host.activeTool) {
+    state.insert(QStringLiteral("tool"), m_host.activeTool());
+  }
   if (m_active) {
     state.insert(QStringLiteral("target_shown"), !m_target.isNull());
     if (!m_target.isNull()) {
@@ -533,6 +585,10 @@ QJsonObject TutorialGuide::state() const {
                                                          {QStringLiteral("height"), m_target.height()}});
     }
     state.insert(QStringLiteral("demonstrating"), m_demonstrating);
+    if (m_step.entity.isValid()) {
+      // mitcad#3254: whether the design no longer has the step's entity.
+      state.insert(QStringLiteral("target_missing"), m_entityChecked && !m_entityFound);
+    }
   }
   return state;
 }
@@ -615,7 +671,9 @@ void TutorialGuide::demonstrationTick() {
     m_demonstrationLayer->setGeometry(window->rect());
   }
   // The target as it is now: it follows the window's size and its panes.
-  const QRect target = m_host.targetRect ? m_host.targetRect(m_step) : QRect();
+  // An exact entity's as the last tick found it (mitcad#3254: it reads the
+  // model, too much at each frame).
+  const QRect target = entityTarget() ? m_target : (m_host.targetRect ? m_host.targetRect(m_step) : QRect());
   if (target.isNull()) {
     if (!m_demonstrationHidden) {
       m_demonstrationHidden = true;
@@ -689,6 +747,70 @@ void TutorialGuide::finish(const QJsonObject& done, const QString& what) {
   emitEvent({{QStringLiteral("event"), QStringLiteral("step_done")}, {QStringLiteral("done"), done}});
 }
 
+void TutorialGuide::updateEntity() {
+  GuideEntity resolved;
+  QRect place;
+  const bool found = m_host.findEntity && m_host.findEntity(m_step.entity, &resolved, &place);
+  m_entityPlace = found ? place : QRect();
+  if (found) {
+    m_entityResolved = resolved;
+    if (!place.isNull()) {
+      // The middle of its outline, where a click picks it (a line's, a
+      // point's) for UI tests: it follows the camera.
+      const QString logged =
+          QStringLiteral("Guide: step %1 entity at %2").arg(m_step.id, topText(QRectF(place).center()));
+      if (logged != m_entityLogged) {
+        m_entityLogged = logged;
+        qDebug().noquote() << logged;
+      }
+    }
+  }
+  if (m_entityChecked && found == m_entityFound) {
+    return;
+  }
+  const bool first = !m_entityChecked;
+  m_entityChecked = true;
+  m_entityFound = found;
+  if (!found) {
+    // The page guides the learner back (an undo, the geometry made again)
+    // or shows another step; the step stays, its callout at the top of the
+    // view.
+    qInfo().noquote() << QStringLiteral("Guide: step %1 target missing: %2").arg(m_step.id, m_step.entity.text());
+    showNote(tr("What this step points at is not in the design."));
+    emitEvent({{QStringLiteral("event"), QStringLiteral("target_missing")},
+               {QStringLiteral("entity"), m_step.entity.toJson()}});
+  } else if (!first) {
+    qInfo().noquote() << QStringLiteral("Guide: step %1 target found again: %2").arg(m_step.id, m_step.entity.text());
+    emitEvent({{QStringLiteral("event"), QStringLiteral("target_found")},
+               {QStringLiteral("entity"), m_step.entity.toJson()}});
+  }
+}
+
+void TutorialGuide::checkExactPick() {
+  const QList<GuideEntity> picked = m_host.pickedEntities ? m_host.pickedEntities() : QList<GuideEntity>();
+  if (picked == m_entitiesSeen) {
+    return;
+  }
+  // Only while the design has the entity can a pick be it.
+  const GuideFreshPick fresh =
+      guideFreshPick(m_entitiesSeen, picked, m_entityFound ? m_entityResolved : GuideEntity());
+  m_entitiesSeen = picked;
+  if (!fresh.picked.isValid()) {
+    return; // a pick taken away
+  }
+  // The entity as the step gave it, in the event and the log.
+  if (fresh.matches) {
+    finish({{QStringLiteral("pick"), m_step.entity.kind}, {QStringLiteral("entity"), m_step.entity.toJson()}},
+           QStringLiteral("%1 picked").arg(m_step.entity.text()));
+    return;
+  }
+  // Another entity, of the same kind too: the step stays (GitHub
+  // mitcad/Mitcad#941: any side of a rectangle was taken for its right one).
+  mismatch({{QStringLiteral("pick"), fresh.picked.kind}, {QStringLiteral("entity"), fresh.picked.toJson()}},
+           QStringLiteral("pick %1").arg(fresh.picked.text()), m_step.entity.text(),
+           tr("Not this one. Pick the one the step points at."));
+}
+
 void TutorialGuide::tick() {
   if (!m_active) {
     return;
@@ -697,7 +819,22 @@ void TutorialGuide::tick() {
   if (m_highlight && m_highlight->geometry() != window->rect()) {
     m_highlight->setGeometry(window->rect());
   }
-  const QRect target = m_host.targetRect ? m_host.targetRect(m_step) : QRect();
+  // An exact entity (mitcad#3254): looked up again while no job computes
+  // the model (its place follows the camera and the model's changes); kept
+  // as it was while one does.
+  const bool busy = m_host.busy && m_host.busy();
+  if (m_step.entity.isValid() && !busy) {
+    updateEntity();
+    if (!m_active) {
+      return; // a listener of its event ended the step
+    }
+  }
+  QRect target;
+  if (entityTarget()) {
+    target = busy ? m_target : m_entityPlace;
+  } else if (m_host.targetRect) {
+    target = m_host.targetRect(m_step);
+  }
   if (target != m_target || !m_targetLogged) {
     m_target = target;
     m_targetLogged = true;
@@ -745,7 +882,15 @@ void TutorialGuide::tick() {
   // the page's next step), which wait for the job. The next tick after it
   // checks again (mitcad#2440: a Started step done as Extrude's preview
   // began read the document under the job).
-  if (m_host.busy && m_host.busy()) {
+  // A change of the interactive tool that no hook of the window reported
+  // (mitcad#3253): toolChanged, before what completes the step is checked.
+  if (m_host.syncTool) {
+    m_host.syncTool();
+    if (!m_active) {
+      return;
+    }
+  }
+  if (busy) {
     return;
   }
   switch (m_step.done) {
@@ -818,7 +963,39 @@ void TutorialGuide::tick() {
     }
     break;
   case GuideStep::Done::None: break; // ended by the page, MCP, Escape or Leave Tutorial
+  case GuideStep::Done::ToolEntered:
+    // The tool on (mitcad#3253): at once when it is on already as the step
+    // starts, as a started step's panel.
+    if (m_toolEntered || (m_host.activeTool && m_host.activeTool() == m_step.doneName)) {
+      finish({{QStringLiteral("tool_entered"), m_step.doneName}},
+             QStringLiteral("tool %1 entered").arg(m_step.doneName));
+    }
+    break;
+  case GuideStep::Done::ToolLeft: {
+    // The tool off as the step wants (toolChanged), the window in the
+    // step's mode now: a sketch still open after its drawing tool's Esc,
+    // not closed by Finish Sketch.
+    if (!m_toolLeft) {
+      break;
+    }
+    m_toolLeft = false;
+    const QString mode = m_host.mode ? m_host.mode() : QString();
+    QJsonObject done{{QStringLiteral("tool_left"), m_step.doneName},
+                     {QStringLiteral("outcome"), m_toolOutcome},
+                     {QStringLiteral("in"), mode}};
+    const QString what = QStringLiteral("tool %1 left (%2) in %3").arg(m_step.doneName, m_toolOutcome, mode);
+    if (!m_step.modeAfterMatches(mode)) {
+      mismatch(done, what, m_step.modeAfter, tr("Not this way. End only the tool, as the step says."));
+      break;
+    }
+    finish(done, what);
+    break;
+  }
   case GuideStep::Done::Pick: {
+    if (m_step.exactPick()) {
+      checkExactPick(); // mitcad#3254
+      break;
+    }
     const QStringList picked = m_host.pickedKinds ? m_host.pickedKinds() : QStringList();
     if (picked == m_pickedAtStart) {
       break;

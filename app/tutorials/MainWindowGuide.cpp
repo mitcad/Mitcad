@@ -6,19 +6,36 @@
 // the picks, whether a command is open), and Help › Leave Tutorial.
 #include "../MainWindow.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <optional>
 #include <stdexcept>
 #include <utility>
+
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepBndLib.hxx>
+#include <BRep_Tool.hxx>
+#include <Bnd_Box.hxx>
+#include <Standard_Failure.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Edge.hxx>
+#include <TopoDS_Shape.hxx>
+#include <gp_Pnt.hxx>
 
 #include <QAbstractButton>
 #include <QAction>
 #include <QMenu>
 #include <QPointF>
+#include <QRectF>
 #include <QTreeWidget>
 #include <QtLogging>
 
+#include "../drawings/DrawingWorkspace.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Ribbon.hpp"
+#include "../framework/TestSync.hpp"
+#include "../sketch/Sketch3dController.hpp"
 #include "GuideStep.hpp"
 #include "TutorialGuide.hpp"
 
@@ -31,13 +48,42 @@ QRect rectIn(const QWidget* widget, const QWidget* window, const QRect& local) {
   return QRect(window->mapFromGlobal(widget->mapToGlobal(local.topLeft())), local.size());
 }
 
+// A pick's kind as a guide step names it ("sketch_curve").
+QString guideKind(SelectKind kind) {
+  QString name = SelectionItem::kindName(kind);
+  name.replace(QLatin1Char(' '), QLatin1Char('_'));
+  return name;
+}
+
+// The pick kind of a guide step's entity (mitcad#3254); None for a kind no
+// entity has.
+SelectKind guideEntityKind(const QString& kind) {
+  static const SelectKind kinds[] = {SelectKind::SketchCurve, SelectKind::SketchPoint, SelectKind::Profile,
+                                     SelectKind::Face,        SelectKind::Edge,        SelectKind::Vertex,
+                                     SelectKind::Body};
+  for (const SelectKind candidate : kinds) {
+    if (guideKind(candidate) == kind) {
+      return candidate;
+    }
+  }
+  return SelectKind::None;
+}
+
+// A guide entity's shape is outlined from this many of its edges at most;
+// a larger one (a whole body of many faces) by its bounding box.
+constexpr int kGuideOutlineEdges = 400;
+// Points along each edge whose places on the screen bound the outline.
+constexpr int kGuideEdgeSamples = 16;
+// An outline is at least this wide and high (a point's, a short edge's).
+constexpr int kGuideOutlineMinimum = 16;
+
 } // namespace
 
 void MainWindow::registerTutorialCommands() {
   CommandDef tutorials;
   tutorials.id = QStringLiteral("help.tutorials");
   tutorials.name = tr("Tutorials…");
-  tutorials.icon = QStringLiteral("web");
+  tutorials.icon = QStringLiteral("tutorial");
   tutorials.tooltip = tr("Shows the tutorials on the Start page, where one starts in a design of its own");
   tutorials.kind = CommandDef::Kind::Action;
   tutorials.mode = CommandDef::Mode::Any;
@@ -81,15 +127,30 @@ TutorialGuide* MainWindow::guide() {
   host.pickedKinds = [this] {
     QStringList kinds;
     for (const SelectionItem& item : m_selection) {
-      QString kind = SelectionItem::kindName(item.kind);
-      kind.replace(QLatin1Char(' '), QLatin1Char('_'));
+      const QString kind = guideKind(item.kind);
       if (!kinds.contains(kind)) {
         kinds << kind;
       }
     }
     return kinds;
   };
-  host.idle = [this] { return m_mode == Mode::Idle && !m_session; };
+  // Each pick as the entity it is (mitcad#3254): a step on an exact one
+  // tells the sides of a rectangle apart, and an occurrence from another.
+  host.pickedEntities = [this] {
+    QList<GuideEntity> entities;
+    for (const SelectionItem& item : m_selection) {
+      entities << GuideEntity{guideKind(item.kind), item.owner, item.name, item.occurrence};
+    }
+    return entities;
+  };
+  host.findEntity = [this](const GuideEntity& entity, GuideEntity* resolved, QRect* place) {
+    return findGuideEntity(entity, resolved, place);
+  };
+  // No drawing's tool on either (mitcad#3253): Escape ends that tool, not
+  // the step.
+  host.idle = [this] {
+    return m_mode == Mode::Idle && !m_session && guideTool() == QLatin1String(kGuideSelectionTool);
+  };
   host.mode = [this] {
     // DocumentSession::Mode's order.
     static const char* const modes[] = {"idle", "pick_plane", "sketch", "command"};
@@ -115,6 +176,9 @@ TutorialGuide* MainWindow::guide() {
   };
   // A job computing the model holds back what completes a step (mitcad#2440).
   host.busy = [this] { return modelBusy(); };
+  // The interactive tool on, and its changes (mitcad#3253).
+  host.activeTool = [this] { return guideTool(); };
+  host.syncTool = [this] { noteGuideTool(QStringLiteral("ended")); };
   m_guide = new TutorialGuide(std::move(host), this);
   // A drawing tool's clicks and Enter in a 2D sketch, checked by the step
   // (mitcad#2440): its point where it snapped, its value box's value.
@@ -255,6 +319,228 @@ bool MainWindow::guideAllowsPlane(const SelectionItem& item) {
   return m_guide->planeAllowed(names, shown);
 }
 
+bool MainWindow::findGuideEntity(const GuideEntity& entity, GuideEntity* resolved, QRect* place) const {
+  *place = QRect();
+  const SelectKind kind = guideEntityKind(entity.kind);
+  if (kind == SelectKind::None) {
+    return false;
+  }
+  // The occurrence a component places it by (the root's for none): one the
+  // design has.
+  const QString component = m_snapshot.occurrenceComponent(entity.occurrence);
+  if (component.isEmpty()) {
+    return false;
+  }
+  // Its owner by its uid, else by its name as the Browser shows it (case
+  // does not matter), in the occurrence's component first.
+  QString owner;
+  const bool ofSketch =
+      kind == SelectKind::SketchCurve || kind == SelectKind::SketchPoint || kind == SelectKind::Profile;
+  if (ofSketch) {
+    const auto sketch = [kind](const DocumentSnapshot::Feature& feature) {
+      // A profile is a planar sketch's; curves and points a 3D sketch's too.
+      return kind == SelectKind::Profile ? feature.isSketch() : feature.isAnySketch();
+    };
+    if (const DocumentSnapshot::Feature* byUid = m_snapshot.feature(entity.owner);
+        byUid != nullptr && sketch(*byUid)) {
+      owner = byUid->uid;
+    } else {
+      // The first of that name in the timeline, one of the occurrence's
+      // component before any other.
+      bool ours = false;
+      for (const DocumentSnapshot::Feature& feature : m_snapshot.features) {
+        if (!sketch(feature) || feature.name.compare(entity.owner, Qt::CaseInsensitive) != 0) {
+          continue;
+        }
+        if (owner.isEmpty() || (!ours && feature.component == component)) {
+          owner = feature.uid;
+          ours = feature.component == component;
+        }
+      }
+    }
+  } else if (m_snapshot.bodies.contains(entity.owner)) {
+    owner = entity.owner;
+  } else {
+    for (auto it = m_snapshot.bodies.cbegin(); it != m_snapshot.bodies.cend(); ++it) {
+      if (it->name.compare(entity.owner, Qt::CaseInsensitive) != 0) {
+        continue;
+      }
+      // One of the occurrence's component, else the first by its uid (the
+      // hash has no order of its own).
+      const bool ours = it->component == component;
+      const bool oursBefore = !owner.isEmpty() && m_snapshot.bodies.value(owner).component == component;
+      if (owner.isEmpty() || (ours && !oursBefore) || (ours == oursBefore && it.key() < owner)) {
+        owner = it.key();
+      }
+    }
+  }
+  if (owner.isEmpty()) {
+    return false;
+  }
+  // Without an occurrence: where the design shows the owner, as a pick of
+  // it has it (a new design's sketches and bodies are in a component the
+  // root places, "in O1"; a sketch where sketch mode shows it); empty for
+  // the root component's own.
+  QString occurrence = entity.occurrence;
+  if (occurrence.isEmpty()) {
+    occurrence = ofSketch ? placingOccurrence(owner)
+                          : m_snapshot.firstOccurrence(m_snapshot.bodies.value(owner).component);
+  }
+  const SelectionItem item{kind, owner, entity.name, QString(), occurrence};
+  // Its shape, read again once the item or the design changed: the place
+  // follows the camera each tick from the same shape.
+  const qint64 revision = documentRevision();
+  if (m_guideEntityShape.item != item || m_guideEntityShape.revision != revision || revision < 0) {
+    m_guideEntityShape.item = item;
+    m_guideEntityShape.revision = revision;
+    // Null when the design has no such entity (as for a selection kept
+    // across a change, keepSelected).
+    m_guideEntityShape.shape = itemShape(item);
+  }
+  if (m_guideEntityShape.shape.IsNull()) {
+    return false;
+  }
+  *resolved = GuideEntity{entity.kind, owner, entity.name, occurrence};
+  if (const QRect shown = guideShapePlace(m_guideEntityShape.shape); !shown.isNull()) {
+    *place = rectIn(m_viewer, this, shown);
+  }
+  return true;
+}
+
+QRect MainWindow::guideShapePlace(const TopoDS_Shape& shape) const {
+  if (m_viewer == nullptr || !m_viewer->isVisible() || shape.IsNull()) {
+    return QRect();
+  }
+  double left = 0;
+  double top = 0;
+  double right = 0;
+  double bottom = 0;
+  bool any = false;
+  const auto add = [&](const gp_Pnt& point) {
+    const QPointF at = m_viewer->toWidgetF(point);
+    if (!std::isfinite(at.x()) || !std::isfinite(at.y())) {
+      return;
+    }
+    left = any ? std::min(left, at.x()) : at.x();
+    right = any ? std::max(right, at.x()) : at.x();
+    top = any ? std::min(top, at.y()) : at.y();
+    bottom = any ? std::max(bottom, at.y()) : at.y();
+    any = true;
+  };
+  int edges = 0;
+  for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next()) {
+    ++edges;
+  }
+  if (edges > kGuideOutlineEdges) {
+    // A large shape: the corners of its box.
+    Bnd_Box box;
+    BRepBndLib::Add(shape, box);
+    if (box.IsVoid()) {
+      return QRect();
+    }
+    double x0 = 0;
+    double y0 = 0;
+    double z0 = 0;
+    double x1 = 0;
+    double y1 = 0;
+    double z1 = 0;
+    box.Get(x0, y0, z0, x1, y1, z1);
+    for (const double x : {x0, x1}) {
+      for (const double y : {y0, y1}) {
+        for (const double z : {z0, z1}) {
+          add(gp_Pnt(x, y, z));
+        }
+      }
+    }
+  } else {
+    // Points along its edges (a line's place is that line, not the box
+    // around it when the view looks along a diagonal) and its vertices (a
+    // point's).
+    for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next()) {
+      const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+      if (BRep_Tool::Degenerated(edge)) {
+        continue;
+      }
+      try {
+        const BRepAdaptor_Curve curve(edge);
+        const double first = curve.FirstParameter();
+        const double last = curve.LastParameter();
+        if (!std::isfinite(first) || !std::isfinite(last)) {
+          continue;
+        }
+        for (int i = 0; i <= kGuideEdgeSamples; ++i) {
+          add(curve.Value(first + (last - first) * i / kGuideEdgeSamples));
+        }
+      } catch (const Standard_Failure&) {
+        continue; // an edge without a curve: its vertices below
+      }
+    }
+    for (TopExp_Explorer it(shape, TopAbs_VERTEX); it.More(); it.Next()) {
+      add(BRep_Tool::Pnt(TopoDS::Vertex(it.Current())));
+    }
+  }
+  if (!any) {
+    return QRect();
+  }
+  QRectF bounds(QPointF(left, top), QPointF(right, bottom));
+  // A point, or a line seen end on: a small square around it.
+  const double grow = kGuideOutlineMinimum / 2.0;
+  if (bounds.width() < kGuideOutlineMinimum) {
+    bounds.adjust(-grow + bounds.width() / 2, 0, grow - bounds.width() / 2, 0);
+  }
+  if (bounds.height() < kGuideOutlineMinimum) {
+    bounds.adjust(0, -grow + bounds.height() / 2, 0, grow - bounds.height() / 2);
+  }
+  const QRect shown = bounds.toAlignedRect().intersected(m_viewer->rect());
+  return shown.isEmpty() ? QRect() : shown;
+}
+
+QString MainWindow::guideTool() const {
+  // A panel: the command's, also one opened over a sketch or over another
+  // command (Measure).
+  if (m_session) {
+    return m_session->def().id;
+  }
+  // Create Sketch waiting for its plane.
+  if (m_mode == Mode::PickPlane) {
+    return m_sketchSpatial ? QStringLiteral("sketch.create_3d") : QStringLiteral("sketch.create");
+  }
+  if (m_mode == Mode::Sketch) {
+    if (m_sketch3d != nullptr && m_sketch3d->isActive() && m_sketch3d->toolActive()) {
+      return sketch::Sketch3dController::toolCommand(m_sketch3d->tool());
+    }
+    if (m_sketch != nullptr && m_sketch->isActive() && m_sketch->tool() != nullptr) {
+      // The command that started it (markSketchTool), empty for one no
+      // command started.
+      return m_checkedSketchTool;
+    }
+  }
+  if (m_mode == Mode::Idle && drawingOpen()) {
+    if (const QString tool = m_drawingWorkspace->toolId(); !tool.isEmpty()) {
+      return tool;
+    }
+  }
+  return QString::fromLatin1(kGuideSelectionTool);
+}
+
+void MainWindow::noteGuideTool(const QString& outcome) {
+  const QString now = guideTool();
+  if (now == m_guideTool) {
+    return;
+  }
+  const QString before = std::exchange(m_guideTool, now);
+  qDebug().noquote() << QStringLiteral("Active tool: %1, after %2 (%3)")
+                            .arg(now.isEmpty() ? QStringLiteral("an unnamed tool") : now,
+                                 before.isEmpty() ? QStringLiteral("an unnamed tool") : before, outcome);
+  if (m_guide != nullptr) {
+    m_guide->toolChanged(before, now, outcome);
+  }
+}
+
+void MainWindow::noteGuideToolLater() {
+  TestSync::singleShot(0, this, [this] { noteGuideTool(QStringLiteral("ended")); });
+}
+
 void MainWindow::leaveTutorial() {
   if (m_guide != nullptr) {
     m_guide->end(QStringLiteral("leave"));
@@ -317,6 +603,10 @@ QRect MainWindow::guideTargetRect(const GuideStep& step) const {
   case GuideStep::Target::View:
   case GuideStep::Target::Plane: // where the plane is picked (mitcad#2440)
     return m_viewer != nullptr && m_viewer->isVisible() ? rectIn(m_viewer, host, m_viewer->rect()) : QRect();
+  case GuideStep::Target::Entity:
+    // An exact entity (mitcad#3254): TutorialGuide asks findGuideEntity at
+    // its ticks, while no job computes the model.
+    return QRect();
   case GuideStep::Target::Field: {
     // A drawing tool's value box over the view while the tool shows it
     // (mitcad#2440; SketchController::setFields names it).

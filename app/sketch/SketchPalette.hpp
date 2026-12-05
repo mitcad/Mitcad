@@ -134,6 +134,10 @@ private:
   // Logs the Create and Constraints buttons' places, their rows and
   // whether any is clipped (mitcad#1027).
   void logButtons() const;
+  // Logs a family button's corner place, "Palette paletteFamily_Lines corner
+  // at x,y" (or out of sight), when it differs from the one last logged
+  // (mitcad#3403).
+  void logFamilyCorner(const QToolButton* button) const;
   // Logs whether every row is whole within the panel (mitcad#1825: at a
   // large Text size and Icon size the Docked panel cut the labels).
   void logRows() const;
@@ -205,6 +209,8 @@ private:
     QString shown;
   };
   QHash<QString, Family> m_families;
+  // Each family button's corner line last logged (UI tests, mitcad#3403).
+  mutable QHash<const QToolButton*, QString> m_loggedCorners;
   // Below the groups (mitcad#3202): Remember variants and Share variants
   // with toolbar (ToolVariants).
   QCheckBox* m_rememberVariants = nullptr;

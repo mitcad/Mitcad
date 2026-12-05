@@ -1,0 +1,100 @@
+# SPDX-License-Identifier: MIT
+# Survey point clouds through the real UI (mitcad#3434), the input script of
+# tools/ui-survey-point-clouds-test.sh, on survey-point-clouds.json saved as
+# survey-point-clouds.mitcad in the work folder (Sketch1, F1: a 4 m square
+# on XY from (3000, 3000) mm) and the scan ${SURVEY_PLY} (10 m by 10 m,
+# points every 20 mm, flat at 0 with a mound 2 m by 2 m and 1 m high at
+# (4000..6000, 4000..6000) mm). The insert's job waits at each batch it
+# reads (MITCAD_TEST_RECOMPUTE_DELAY_MS), so that its progress shows.
+#   1. Insert > Point Cloud with All Points (Most Points disabled): the
+#      progress dialog counts the megabytes read; Cancel stops it and
+#      nothing is inserted; OK again inserts PointCloud1, drawn.
+#   2. Extract Contours with Boundary Sketch Profiles, the square picked,
+#      every 400 mm: the mound's contours at 400 and 800 mm, one undo step.
+#   3. Terrain Volume with Boundary Sketch Profiles, the square picked: the
+#      mound's 4 m³ above the datum, 16 m² in 64 cells.
+#   4. Closed without saving: the full import's point data file is swept
+#      from the point data folder (the runner checks the folder too).
+expect-ever 'View area' 600
+wait-idle 600
+command view.fit
+wait-idle
+
+# --- 1. All Points, its progress and Cancel, then the insert.
+mark
+command insert.point_cloud
+wait-log '^Command Point Cloud started' 20
+wait-idle
+# The panel opens asking for a file; from here on no error may come.
+mark
+type-in '^Panel Point Cloud input file at ' '${SURVEY_PLY}'
+wait-log '^Panel Point Cloud message: error gone: Choose a point cloud file[.]$' 20
+wait-idle
+click-logged '^Panel Point Cloud input all_points at '
+wait-log '^Point Cloud: All Points = on$' 20
+wait-idle
+expect-widget-property input_max_points enabled false
+expect-no-log '^Panel Point Cloud error: '
+mark
+button '^OK$'
+wait-log 'Progress dialog shown: insert_point_cloud' 30
+wait-log 'Computing insert_point_cloud: [0-9]+ of [0-9]+, Megabytes read$' 30
+qt-cancel-progress insert_point_cloud
+wait-log 'Computing insert_point_cloud cancelled after ' 30
+wait-idle 30
+expect-no-log '^Inserted point cloud from '
+mark
+button '^OK$'
+wait-log '^Inserted point cloud from survey[.]ply, all points$' 120
+wait-log '^Point clouds drawn: PointCloud1 250000 points coloured$' 60
+expect-ever '^Browser Root/Point Clouds/PointCloud1 at ' 30
+wait-idle 60
+
+# --- 2. Extract Contours inside the square.
+mark
+command insert.extract_contours
+wait-log '^Command Extract Contours started' 20
+wait-idle
+qt-choice input_boundary 'Sketch Profiles'
+wait-idle
+click-logged '^Panel Extract Contours input profiles at '
+mark
+click-pick 'profile F1/'
+wait-log '^Extract Contours Profiles: 1 profile' 20
+wait-idle
+type-in '^Panel Extract Contours input interval at ' '400 mm'
+wait-idle
+expect-no-log '^Panel Extract Contours error: '
+capture-undo-depth before_contours
+mark
+button '^OK$'
+wait-log '^Extracted contours of point cloud PointCloud1 every 400 mm, cell 500 mm, inside 1 profile[(]s[)]$' 120
+wait-idle 60
+expect-undo-depth ${before_contours} 1
+expect-ever '^Browser .*/Contour 400 mm at ' 30
+expect-ever '^Browser .*/Contour 800 mm at ' 30
+
+# --- 3. Terrain Volume inside the square.
+mark
+command inspect.terrain_volume
+wait-log '^Command Terrain Volume started' 20
+wait-idle
+qt-choice input_boundary 'Sketch Profiles'
+wait-idle
+click-logged '^Panel Terrain Volume input profiles at '
+mark
+click-pick 'profile F1/'
+wait-log '^Terrain Volume Profiles: 1 profile' 20
+wait-log '^Inspect Terrain Volume: above 4000000000[.]0 mm3, below 0[.]0 mm3, area 16000000[.]0 mm2, cells 64, empty 0, inside 1 profile[(]s[)]$' 120
+wait-idle 60
+button '^OK$'
+wait-idle
+
+# --- 4. Closed without saving: no point data left behind.
+mark
+command file.close
+focus-dialog '^Save changes to survey-point-clouds\.mitcad\?$'
+button "^Don't Save$"
+wait-log '^Last design closed: Start page$' 30
+wait-log '^Point data swept: 1 file[(]s[)], [0-9.]+ MB removed$' 30
+expect-never 'Recompute failed|OCCT view event failed|TestDriver: FAIL'

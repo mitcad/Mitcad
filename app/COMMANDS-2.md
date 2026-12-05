@@ -471,6 +471,27 @@ scale, projection or field of view than the frame before it) or the view's
 place or size in the window changed, so a frame drawn for a sketch tool's
 preview or a hover's highlight works out none.
 
+Sketch mode does the same with its own places (mitcad#2997, round 3): the
+`Sketch view` line, the dimensions' `Dimension d1 text at x,y`, the
+symbols' `Constraint k4 glyph at x,y (…)`, `Sketch dimension halos`,
+`Sketch dimensions on its face`, `Sketch inactive drawn` and `Sketch axes
+drawn` (`SketchController::logView`) were worked out after every frame
+the view drew, a Line's rubber band following the pointer included, and
+working them out lays out every dimension and every constraint symbol of
+the sketch again (the symbols' rows keep clear of the dimensions' values
+and of every curve). They are now worked out after a frame only when what
+they come from changed since they were last (`SketchController::
+viewLogInputs`): the camera (`OcctViewer::cameraChanges`), the view's place
+in the window, its size and pixel ratio, the sketch (a reload), the overlay
+shown or hidden, Show dimensions, Show constraints, Dimension text, the
+unit, the symbol filter and a value dragged to a place of its own; once a
+navigation ends they are worked out as before. A tool's preview and the
+pointer's place change none of these, so their frames work none out. With
+`MITCAD_LOG_TIMING=1` each time they are worked out logs `Timing sketch
+view places: 0.40 ms`. The overlay's paint itself lays out the shown
+dimensions once and gives the same layout to the symbols' rows and to the
+`Sketch dimension halos` line; before, one paint laid them out three times.
+
 The overlay layer's driver-safe path and its fallback (mitcad#2406: in
 0.72 and 0.73 sketch mode stopped refreshing the window on old Intel
 graphics on Windows, while menus still worked):
@@ -6500,10 +6521,10 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   Create New, with a name and parent, before running a command. Component
   paths and occurrence identifiers distinguish repeated names; browser
   rows also supply `source_occurrence`. The plan lists expanded sketches,
-  features and bodies, shows target problems, and offers Keep Them Together
+  features and bodies, shows target problems, and offers Keep them together
   (`together`) for conflicts. Cancel makes no model change; a failed move
   leaves the dialog open. From a body's row the dialog also offers **Move
-  Only the Bodies (a Body Transfer on the Timeline)** (mitcad#465,
+  only the bodies (a Body Transfer on the Timeline)** (mitcad#465,
   `moveBodiesOnly`): an existing destination only, its rows' reasons from
   the `transfer_bodies` query; Move runs the `transfer_bodies` command (a
   `body_transfer` feature in the destination at the marker, one undo step
@@ -7444,7 +7465,17 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
     [commands.md](../core/model-api/src/commands.md#material-properties)).
     General's Density is in the design's density unit (g/cm³, lb/in³ in
     an inch design); under Appearances `MaterialPropertiesBox`:
-    **Mechanical** (Young's modulus, Poisson's ratio, Yield strength),
+    **Mechanical** (Young's modulus, Poisson's ratio, Yield strength,
+    Tensile strength and, mitcad#3353, the Stress–strain curve: a table
+    `materialProperty_stress_strain_curve` of Strain and True stress in
+    the design's stress unit with **Add Point** after the current row and
+    **Remove Point** under it, shown only on a material that can be
+    changed; the curve is saved whole when a cell is left and every row is
+    complete (an empty row left out, a half-filled one waiting), an empty
+    table as null, logged `Material <name> (<place>) stress_strain_curve = 0.0012
+    36000 psi` and in the properties line as `Stress–strain curve 0.0012
+    36000 psi`, its places `<log> property stress_strain_curve at x,y`,
+    `<log> curve add at x,y`, `<log> curve remove at x,y`),
     **Thermal** (Maximum service temperature, Coefficient of thermal
     expansion, Thermal conductivity) and, for an FDM plastic, **Printing** (Extruder temperature
     and Bed temperature: the filament's `temperature` and
@@ -8489,7 +8520,9 @@ sheet rules):
 - **Units…** (`manage.units`): the design's length unit, the dialog the
   browser's Units row and its Change Active Units open
   (`BrowserController::changeUnits`, logged `Units dialog opened: mm (mm
-  | cm | m | in | ft)`); a new unit is one undo step (`set_units`).
+  | cm | m | in | ft)`); a new unit is one undo step (`set_units`), with
+  each unit's Sketch length decimal places beside it ([Sketch length
+  decimal places](COMMANDS.md#sketch-length-decimal-places-mitcad3401)).
 - **Plastic Rules** (`manage.plastic_rules`): Plastic Feature
   (`solid.plastic`) started and its Type set to Plastic Rule
   (`chooseInCommand`), so that a rule is added without looking for the
@@ -8654,7 +8687,7 @@ build with a message.
   picks fit, then the types as in Constraint Set), Geometry 1 and
   Geometry 2 (the selection moves on to Geometry 2 after the first pick;
   Geometry 1's occurrence a ghost until Geometry 2 is picked, as Constraint
-  Set's), and per type Second Face (center), Offset (align, insert), Angle
+  Set's), and per type Second Face, Second Moving Face and Parallel (center, mitcad#3495), Offset (align, insert), Angle
   (angle), **Orientation** (align, angle, insert: Facing or Same Way; a
   tangent: Outside or Inside; the row's `flip` as a choice of two), Lock
   Rotation (inserts), and **Suppress** (`CommandDef::suppressInput`: the
@@ -8688,7 +8721,8 @@ build with a message.
   component, its rows a `listInput` (`rows`, Add Constraint): Geometry 1
   and Geometry 2 (as Joint's origins: `givesFrame`; a mount frame and a
   `frame_override` loaded and kept as Joint's, mitcad#1885), Type, and per type
-  Second Face (center), Offset (align, insert), Angle (angle), Flip,
+  Second Face, Second Moving Face and Parallel (center, mitcad#3495),
+  Offset (align, insert), Angle (angle), Flip,
   Lock Rotation (inserts), Limits with Minimum, Maximum and Rest (align:
   lengths, angle: angles). Type's first option is Automatic, labelled
   with the type the picks fit best (`Automatic (Insert)`), from the
@@ -8828,7 +8862,7 @@ build with a message.
     (as Motion Study's): the view (the first, else none yet) with New
     Exploded View; its steps in a list (Step, Components, Move, Turn,
     Time); Add Step, Edit Step (a double-click too), Remove Step, Up and
-    Down; Trail Lines (every step's, `edit_explode_view`'s `trails`);
+    Down; Trail lines (every step's, `edit_explode_view`'s `trails`);
     Factor and Auto Explode (`auto_explode` with the factor: a new
     `Explode1`, or the view's steps replaced); the time slider over the
     whole animation and Play Back, Previous Step, Play (Pause while it
@@ -9717,7 +9751,10 @@ layout file's tabs and the native macOS ribbon's list.
   body for every face (no `faces`).
 - **Blend Surface** takes for each end (`from_…`, `to_…`) Edges, Open
   Edges Of, Face Beside, Continuity and Bulge (a number, not a
-  parameter), and Stitch. **Boundary Surface** is enabled by any sketch,
+  parameter), and Stitch. Reverse Edge Pairing (`reverse_pairing`, a
+  flip right below First Edges, off by default; mitcad#3464) joins two
+  open chains at their other corners; the description then ends `with
+  reversed edge pairing`. **Boundary Surface** is enabled by any sketch,
   3D sketches too, or a body (mitcad#2198). It has a Type: Fill a Loop
   (Boundary Curves of one sketch or several, planar and 3D, with Chain
   Selection and Tangent to Sketch Plane, one `boundary` entry for each
@@ -9843,7 +9880,7 @@ places one and closes it.
 | `build.panel` Panel | Part, the tile that opens the component picker (panels; mitcad#427; on a timber member's face sheets, mitcad#478); Frame Face (an inner face of a frame puts it in the slots, an outer face on the surface with clamps, a timber member's face a sheet on it); Thickness when the panel's thickness is a parameter. Place repeats; Shift + click on a face places at once (mitcad#451) | `build_preview`, `build_panel`; `fits` false is shown with its reason, not refused |
 | `build.casework` Casework | after Panel (mitcad#2604, `commands/CaseworkCommand.cpp`), a model command: Type (Cabinet, Box, Drawer), Width, Depth, Height (outside), Thickness (Auto: the type's, 18, 10 or 12 mm), Joint Depth (Auto: a third of the thickness), Material (None, Birch Plywood, Birch, Oak, Pine, MDF); a cabinet's Shelves, Shelf Joint (Dado, Shelf Pins), Back (In a Rabbet, None), Back Thickness, Doors (None, One, Two), Door Gap; a box's or drawer's Corner Joint (Box Joint, Through Dovetail, Half-Blind Dovetail, Rabbet, Butt), Bottom (In a Groove, In a Rabbet), Bottom Thickness; a box's Lid (None, Lift-Off, Hinged, Sliding) and Lid Thickness (Auto); a drawer's Front Overlay and Slide Clearance; As a Component (on). Only the fields of the chosen type are sent; a refusal is said in the model's words and the panel stays open. Logged for UI tests: `Casework <type>, <width> x <depth> x <height>`; test `tools/ui-casework-test.sh` | `add_casework` (commands.md, *Casework*): the panels as Box features, their Wood Joints and grooves, the casework's parameters in a group of their own; one undo step |
 | `build.linear` Linear Component | as Profile (its component picker too) without the miter (rails are cut to length; a carriage on its rail gets the joint its `mate` says); for a part that slides on another (its `mate`: a carriage) Min and Max after Flip (mitcad#2088: its travel limits along the rail from its end A, length fields (units, expressions); empty, the default, shown as Flush with end A and Flush with end B, the latter following the rail's length) | `build_preview`, `build_place` (with `limits` when Min or Max is typed, an empty one null) |
-| `build.gear_drive` Gear Drive | after Linear Component ([Gear Drive](#gear-drive-mitcad2608), mitcad#2608): Place On (a plane or face at a point, a shaft or an axis), Type (Planetary, Gear Train, Rack and Pinion, Bevel Pair, Worm Drive, Crown Drive, icon buttons; the worm drive mitcad#2827, the crown drive mitcad#2932) with its teeth, Module, Face Width, Pressure Angle, Helical teeth and Helix Angle, Backlash, Bores, Contact set, Housing with Wall Thickness and Clearance (mitcad#2827); the note shows the ratios, a set the model refuses is said in its words; opened on a drive whose member is selected and changed in place | `gear_drive_values` (the note, refusals), `add_gear_drive` (previewed and taken back, then on OK), `gear_drive` and `edit_gear_drive` for a drive opened again |
+| `build.gear_drive` Gear Drive | after Linear Component ([Gear Drive](#gear-drive-mitcad2608), mitcad#2608): Place On (a plane or face at a point, a shaft or an axis), Type (Planetary, Gear Train, Rack and Pinion, Bevel Pair, Worm Drive, Crown Drive, icon buttons; the worm drive mitcad#2827, the crown drive mitcad#2932) with its teeth, Module, Face Width, Pressure Angle, Helical Teeth and Helix Angle, Backlash, Bores, Contact Set, Housing with Wall Thickness and Clearance (mitcad#2827); the note shows the ratios, a set the model refuses is said in its words; opened on a drive whose member is selected and changed in place | `gear_drive_values` (the note, refusals), `add_gear_drive` (previewed and taken back, then on OK), `gear_drive` and `edit_gear_drive` for a drive opened again |
 | `build.connector` Connector | Near (a click on a profile chooses the nearest junction), Junction (every junction, `L junction of Part1 and Part2`, `, connected`), Connector (the parts that fit, best first, each with the library's picture of it (`library_preview`, `withChoiceImages`), its supplier and part number; shown as a tile, `withChoiceTile`, mitcad#427, that opens the component picker with the fitting connectors first and, grayed with the reason, those that nearly fit; a new junction gives it new ones), With Nuts and Screws, With End Machining, Show All Junctions. The junctions of the profile under the mouse are marked in the view at their `at_frame` (`L`, `T (connected)`; `CommandDef::hover`, `previewMarkersIn`), the chosen one always (`> L`), every one with Show All Junctions; the panel lists the fitting connectors and, grayed, those that nearly fit with the reason; the two profiles are highlighted. The chosen connector is previewed where it goes (`build_preview` with `build_connect`'s fields; its shape `analysis_shape` `{"shape": "build_preview", "junction", "part", ...}`), its fasteners as markers, the machining it needs in the panel; choosing another in the list previews that one. **Connect** repeats and moves on to the nearest junction not connected; Shift + click near a junction connects it at once (mitcad#451; the view's hint says so while Near is empty) | `build_junctions`, `library_build_candidates` with the junction, `build_preview`, `build_connect` |
 | `build.fasteners` Fasteners | Connector (a connector, or one of its nuts or screws), With Nuts and Screws, Fastener (the kinds it has), Size (the rows of its library component, `library_show`) | `build_edit` with `config`; off: `build_remove` of each; on for a connector without them: `build_remove` and `build_connect` again with them; one undo step `Fasteners of <name>` |
 | `build.swap_fastener` Swap Fastener | [Timber](#timber), Swap Fastener (mitcad#497): Fasteners (the fasteners selected; the view's context menu, BUILD, for fasteners only), Fastener (the compatible ones, a tile that opens the component picker), Size (a wood fastener's: Auto or a row) | `build_swap_fasteners`, one undo step |
@@ -10333,16 +10370,16 @@ study turn the whole drive from one joint (commands.md, *Gear Drive*).
   planet's direction, the rack's, the train's line of shafts).
 - **Type** (four icon buttons): Planetary (Sun Teeth 18, Planet Teeth 30,
   Planets 3, Fixed: Ring, Sun or Carrier), Gear Train (Teeth: the gears in
-  order, `20, 40, 30`; Compound stages: the teeth in pairs, the driven
+  order, `20, 40, 30`; Compound Stages: the teeth in pairs, the driven
   gear of a stage and the driving gear of the next on one shaft), Rack and
   Pinion (Pinion Teeth 20, Rack Teeth empty: as many), Bevel Pair (First
   Teeth 20, Second Teeth 30, Shaft Angle 90°). Module (2 mm) and Face
   Width (10 mm) for all.
-- **Profile**: Pressure Angle (20°, 14.5°, 25°), Helical teeth with its
+- **Profile**: Pressure Angle (20°, 14.5°, 25°), Helical Teeth with its
   Helix Angle (not a bevel pair; the hands are set so that every mesh
   works), Backlash. **Bores** (empty: none): Sun Bore and Planet Bore (a
   planet bore puts pins of its diameter on the carrier), or a train's or
-  the pinion's Bore. **Contact set**: the drive's members in a contact
+  the pinion's Bore. **Contact Set**: the drive's members in a contact
   set of their own.
 - The note shows the model's `gear_drive_values`: a planetary set's ring
   teeth and center distance, the ratio for the fixed member in words
@@ -10387,7 +10424,7 @@ changed in place to 24 sun teeth; the worm drive made in a housing.
   Wheel Teeth (30), Lead Angle (empty: for a worm 10 modules across),
   Worm Length (empty: long enough for the wheel's teeth), **Left-handed**
   (the worm and the wheel), and under Bores the wheel's Bore and the
-  Worm Bore; Face Width is the wheel's; Helical teeth is hidden. The
+  Worm Bore; Face Width is the wheel's; Helical Teeth is hidden. The
   wheel turns about the placement's axis, the worm beside it. The note:
   `Ratio 30 : 1, the worm driving the wheel` and `Center distance 40 mm,
   lead angle 5.71°`; a wheel as wide as the worm's outside diameter or
@@ -10418,7 +10455,7 @@ changed in place to 24 sun teeth; the worm drive made in a housing.
   Face Width is the crown gear's teeth's length along its radius (the
   default 10 mm is too long for module 2 and is refused in the model's
   words, `The crown gear's teeth come to a point within its face width:
-  make the face width at most … mm`); Helical teeth is hidden. The crown
+  make the face width at most … mm`); Helical Teeth is hidden. The crown
   gear turns about the placement's axis, the pinion over its teeth. The
   note: `Ratio 2 : 1, the pinion driving the crown gear` and `Pinion
   axis 28.5 mm above the crown gear's back, face width at most … mm`.
@@ -11180,6 +11217,97 @@ settings in the user's settings (`ViewSettings`, group `view`);
   panel on the right edge). Tests: `app.unit` (`cubeNestTests`) and
   `tools/ui-cube-corner-test.sh` (the tall selection card in the 820 px
   window below the cube, the cube at the right edge).
+- **The cube's place** (mitcad#3347, GitHub mitcad/Mitcad#1117;
+  `view/CubePlace.hpp`, `app/OcctViewerCubePlace.cpp`): the cube's corner
+  (the cube, the Home button and the arrows) can be moved anywhere in the
+  3D view, Floating and Docked. A place is an anchor corner of the free
+  area (`top-left`, `top-right`, `bottom-left`, `bottom-right`) and an
+  offset in device-independent pixels from that corner's two edges to the
+  corner's square (`cubeAreaSize()`); the default, `top-right 0 0`, is the
+  corner exactly as before (`defaultCubeSquare`: the upper right less the
+  cube insets of `setOverlayInsets`, nested with Compact view). Saved once
+  for the application in `view/cubePlace` as `<anchor> <dx> <dy>` (a
+  missing or unreadable value is the default; `saveCubePlace`), every view
+  following `CubePlaceNotifier` at once; in `SettingsTransfer`,
+  `PreferencesTransfer` and Restore Defaults (Display). One shared square
+  and middle (`cubeSquare`, `cubeMiddle`: `cubeOffset` in from the square's
+  upper right) place `cubeArea()`, the Home button, the arrows, the handle
+  and the cube itself: `cubePersistence` keeps the cube at the place's
+  anchor corner of the view (`Aspect_TOTP_*`; the upper right at the
+  default place), so OCCT keeps it in place during a live resize without a
+  layout's lag. Each layout pass resolves the saved place
+  (`resolveCubePlace`) against the free area the Floating layout gives
+  (`OcctViewer::setCubeRoom`: below the rows, above the bottom cards and
+  the message band, inside the right edge's panels; the whole view
+  Docked) and the cards (the Browser column, the upper right cards, the
+  navigation bar, the message band, and the sketch's badge block,
+  `setBadgeArea`): measured from the anchor, clamped inside, and moved off
+  any card it would overlap by the shortest way that stays in the free
+  area; with no free place, the default place for that pass. The saved
+  place changes only on the user's drop, so a clamped or moved cube comes
+  back as soon as there is room. The cards never move for a moved cube:
+  only at the default place do the upper right cards start below it, and
+  only there does Compact view nest it (`FloatingLayout::layoutCards`,
+  logged `Floating cube corner: moved by the user` elsewhere). Logged
+  `Orientation cube place: <anchor> <dx>,<dy>; shown at x,y wxh` (window
+  coordinates) when it changes, with ` (clamped)`, ` (moved off <card>)`
+  or ` (no room)`. **The handle** (`orientationCubeHandle`, a
+  `ViewCubeHomeButton` with the `cube-grip` icon, 30 x 20 at 100 %, at the
+  square's lower right where no arrow is) shows while the pointer is over
+  the square and during a move (logged `Orientation cube handle at x,y` /
+  `hidden`), with the open hand, and while it has the keyboard (Tab, its
+  keys: app/COMMANDS.md "The orientation cube's corner from the keyboard",
+  mitcad#3453, which also gives its tooltip now). A press and drag on
+  it moves the corner; a click alone does nothing; a double-click resets
+  the place. **Space** held while the 3D view itself has the keyboard
+  focus and the pointer is over the square (on the view or the corner's
+  own buttons, not on a panel over the view), or a move is under way, is
+  the view's, taken in its application event filter
+  (`Orientation cube: Space held` / `released`); whenever another widget
+  has the focus (a list's check box, a button, a text entry, a dialog, a
+  menu) Space stays that widget's and only the handle moves the cube
+  (mitcad#3347's follow-up: the drawing view's Shows list); with Space held a
+  left press anywhere on the square (the cube, the Home button, an arrow)
+  starts a move instead of an orbit or a click. **The drag**
+  (`Orientation cube move started by its handle|Space`) keeps the
+  pointer's offset from where it grabbed, the closed hand showing; within
+  16 px (at the cube's size) of an edge of the free area the square snaps
+  flush with it, of two edges into their corner (`snapCubeSquare`), the
+  snapped edges drawn as thin lines in the `Handle` role; Esc puts it back
+  (`Orientation cube move cancelled`). The drop stores the anchor corner
+  nearest the square's middle and the offset from it (`cubePlaceOf`,
+  logged `Orientation cube moved to <anchor> <dx> <dy>`); it is not an
+  undo step. A plain drag on the cube still orbits and a click on a face
+  still turns to it; sketch mode leaves presses on the cube to the view as
+  before. `showInFreeArea` and `panClearOfCards` use the largest part of
+  the free area a moved cube leaves (`largestPartBeside`; below the cube
+  at the default place, as before); the view's hint and the rendered
+  view's message go below a cube moved to the view's top
+  (`belowMovedCube`), the version watermark and the datum pick places
+  avoid `cubeArea()` as before. **Reset Cube Position** in the cube's
+  menu after Cube Size (enabled while the place is not the default),
+  **Reset Position** after Size on Preferences › Display's Camera row
+  (`preferencesCubeResetPosition`, at once) and a double-click on the
+  handle save the default (`Orientation cube place reset`). Compact
+  view's tooltip says it acts only at the upper right. Tests: `app.unit`
+  (`cubePlaceTests`, `app/tests/cube_place.cpp`: the text, each anchor,
+  clamping and giving back, the move off the Browser column and the
+  Command card, no room, the snap, the drop's place, the part beside a
+  moved cube, the setting and its notifier), `tools/ui-cube-place-test.sh`
+  and `app.ui-windows-cube-place` (`tools/ui-scripts/cube-place.mitcad-ui`
+  Floating: the default unchanged, the handle to the lower left snapped
+  flush, Space to the upper right, a plain drag orbits and a click turns,
+  a small window clamps and gives back, the Command card pushes it off and
+  gives it back, Compact view only at the default place, Reset Cube
+  Position; MitCad again: the place kept;
+  `tools/ui-scripts/cube-place-docked.mitcad-ui` Docked: the place kept,
+  the handle and Space, the lower left snapped flush, a click on a face
+  at the new place, a resize keeping the anchor, a double-click on the
+  handle). The test driver's `drag-cube <anchor> <dx> <dy> [handle|space]`
+  presses the handle (or the square with Space held) and drags as a user
+  does; `expect-cube-place <anchor> <dx> <dy> [clamped|moved-off|kept-clear]`
+  checks the view's and the saved place, where it shows, the Home button
+  inside it and no card over a moved cube.
 - **Camera:** `turnTo(direction, up)` fits and animates
   (`AIS_AnimationCamera`, 0.4 s; Preferences can turn it off);
   `camera()`/`setCamera()` take a `CameraState` (eye, target, up,
@@ -12596,7 +12724,21 @@ settings in the user's settings (`ViewSettings`, group `view`);
     Detail, a shortcut and a navigation bar pin changed, exported, put
     back to their defaults, imported: the page, the store, the bar's pin
     and the key itself; the file checked as LF text with its header and
-    without recent files).
+    without recent files); `tools/ui-settings-transfer-docked-test.sh`
+    and the ctests `app.ui-windows-settings-transfer-docked` and
+    `app.ui-macos-settings-transfer-docked` (mitcad#3436, the shared
+    scripts `tools/ui-scripts/settings-transfer-docked-*.mitcad-ui`): the
+    whole cycle through starts of MitCad. A source profile in the Docked
+    layout puts the Browser above the Command panel at the right, closes
+    the Timeline, shows the Projects panel and removes Revolve's toolbar
+    button, then exports with the default groups; a fresh profile imports
+    the file (`Dock state not saved: ...` at quit) and restarts with the
+    same panels' sides, order and visibility (`Dock state imported: ...`,
+    and the arrangement kept at that quit compared with the file's panel by
+    panel), the Projects panel shown in the Docked and Floating layouts and
+    Revolve's button gone; a copy of the file without `dockLayout/` and
+    `projects/panelTopBar` (an older export) leaves the destination's own
+    arrangement and Projects choice as they were at the next start.
 - **Layout** (mitcad#419; Preferences › Display › Layout, after the render
   device; not in the native macOS frontend: `layoutChoosable()`):
   Docked or Floating, kept as `appearance/layout` (`docked`, `floating`;
@@ -14125,8 +14267,8 @@ Bambu Studio, OrcaSlicer, QIDI Studio, PrusaSlicer, UltiMaker Cura;
 (`designDialect`, as Send to Slicer), else None; choosing UltiMaker Cura
 turns All plates in one file into A file per plate. **On the print bed**
 (`on_bed`, hidden while plates are chosen: they lie on the bed),
-**Center on Plate** (`center`: with the bed or a slicer, mitcad#1596) and
-**Drop to Bed** (`drop`: with the bed), both checked. With plates the
+**Center on plate** (`center`: with the bed or a slicer, mitcad#1596) and
+**Drop to bed** (`drop`: with the bed), both checked. With plates the
 Bodies row is hidden (the plates print the design), and on the bed the
 Coordinates row (the bodies where the design shows them). The log adds
 `…, plates one_file (2), slicer bambu_studio` to `Export dialog opened`,
@@ -14227,7 +14369,7 @@ the 3D Print tab's first button, alone in its Slice group (the owner,
   chosen in Preferences clears Folder only. The folder opens through
   `openExternalUrl`: the UI tests' `MITCAD_TEST_LOG_URLS` logs it instead
   (`tools/ui-print-test.sh`, `app.ui-windows-workflow`).
-- **Use the open slicer window** (`reuse`, mitcad#1162): a check under
+- **Use the Open Slicer Window** (`reuse`, mitcad#1162): a check under
   Open in, its text beside the box on a row across the panel
   (`InputDef::textBeside`: in the labels' column the long label narrowed
   every field; the macOS AppKit form likewise, an `NSButton` check box
@@ -20194,7 +20336,22 @@ SVG at several sizes (`themeIcon`).
   pin's diameter), no Pressure Angle or Profile Shift, a lantern gear
   without Backlash; placed by a pick and turned by Mesh With as spur
   gears are; the note adds the driver's `contact ratio`; logged `Added
-  gear (Lantern), 10 pins, module 2`), Module, Teeth, Pressure Angle (20, 14.5
+  gear (Lantern), 10 pins, module 2`; Hypocycloid Disc, mitcad#2607: the
+  model's `hypocycloid_disc`, Lobes instead of Teeth (its `teeth`, 11),
+  Pin Diameter (`withAuto`: the model's `pin_diameter`), Eccentricity
+  (`withAuto`: the model's `eccentricity`, 0.35 modules), Output Holes
+  (0: none) with Hole Circle and Output Pin Diameter shown for holes
+  (`withAuto`: the model's `output_circle_diameter` and
+  `output_pin_diameter`), no Pressure Angle or Profile Shift; Make the
+  Pair (on: its pin ring of its own, Rim Thickness its wall outside the
+  pins; the disc keeps its plane and center as a bevel pair does, and its
+  Bore and Hub stay its own), Mesh With placing a disc beside a lantern
+  gear, or a Lantern beside a disc, alone at Mesh Angle (the eccentricity
+  from it); the note shows `pin circle`, the outside and root diameters,
+  the center distance (the eccentricity, with the pair or the mesh), the
+  `ratio` (the lobes) and the `output holes`' diameter; no motion link
+  after OK (the model refuses it); logged `Added gear (Hypocycloid Disc),
+  11 lobes, module 2`), Module, Teeth, Pressure Angle (20, 14.5
   or 25 degrees; not for cycloidal teeth), Face Width, then Mesh With (below the gear's own sizes,
   mitcad#656; a gear: a face it made or its
   feature, `withConvert`; `onPick` reads the gear's kind; it only sets
@@ -20880,12 +21037,12 @@ SVG at several sizes (`themeIcon`).
     is down (`print_overhangs` is asked without `down`). The bodies do
     not move.
   - **Overhangs** (on) with **Angle** (45 deg, from the vertical);
-    **Thin walls** (on) with **Minimum wall** (0.8 mm); **Estimate** (on)
+    **Thin Walls** (on) with **Minimum wall** (0.8 mm); **Estimate** (on)
     with **Material** (the bodies' own, else PLA; or a physical
     material), **Line width** 0.4 mm, **Walls** 2, **Layer height**
     0.2 mm, **Top/bottom layers** 4, **Infill %** 15, **Filament
     diameter** 1.75 mm, **Price €/kg** (a text: empty, no cost);
-    **Narrow gaps** (on, mitcad#1519) with **Minimum gap**: the analysis'
+    **Narrow Gaps** (on, mitcad#1519) with **Minimum gap**: the analysis'
     own gap, else `print_in_place_gap` (the field shows the design's
     printed fit parameter by its name and the analysis then keeps no gap
     of its own, `"gap": null`, following the parameter), else 0.3 mm. The

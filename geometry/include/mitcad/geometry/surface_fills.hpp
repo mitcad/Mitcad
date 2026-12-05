@@ -41,8 +41,12 @@ struct BlendEnd {
 // A new surface body of one face "<feature>:blend" bridging the two
 // chains (open or both closed), each end meeting its face as asked. The
 // blend is cubic across (quintic with a G2 end) and fitted through points
-// along the chains.
-ShapePtr blend_surface(const std::string& feature, const BlendEnd& from, const BlendEnd& to);
+// along the chains. Two open chains meet at the nearer corners (the sum of
+// the distances between their paired ends the smaller); `reverse_pairing`
+// meets the other corners instead (mitcad#3464). A closed pair keeps its
+// seam matching either way.
+ShapePtr blend_surface(const std::string& feature, const BlendEnd& from, const BlendEnd& to,
+                       bool reverse_pairing = false);
 
 // A curve of a boundary surface: a chain of sketch curves (in order, end
 // to end) on `plane`, a chain of a body's edges, or a point.

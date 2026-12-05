@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of the Selectable snaps UI test (mitcad#3431, tools/ui-selectable-snaps-test.sh, tools/ui-scripts/selectable-snaps.mitcad-ui): the reference sketches Near (F1, a line at y -20 from x -40 to 40) and Far (F2, a line at y 20 from x -40 to 40), both on XY and visible, and the empty 3DSketch1 (F3) on XY after them, where the Line tool traces; the root active."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F1", "start": [-40, -20], "end": [40, -20]},
+  {"cmd": "rename_feature", "uid": "F1", "name": "Near"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_line", "sketch": "F2", "start": [-40, 20], "end": [40, 20]},
+  {"cmd": "rename_feature", "uid": "F2", "name": "Far"},
+  {"cmd": "sketch3d.create", "support": "xy"},
+  {"expect": {"feature": "Near", "status": "ok"}},
+  {"expect": {"feature": "Far", "status": "ok"}},
+  {"expect": {"feature": "3DSketch1", "status": "ok"}}
+]

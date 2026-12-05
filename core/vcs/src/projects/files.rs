@@ -102,11 +102,25 @@ impl<'r> Ignores<'r> {
 }
 
 /// Whether a file is listed as one of the project's other files by its
-/// name alone: no design, not hidden, not a file of the operating system.
+/// name alone: no design, not hidden, not a file of the operating system,
+/// not in a design's point data folder.
 pub(crate) fn is_other_file(path: &str) -> bool {
+    let mut folders = path.split('/').rev().skip(1);
     !is_design_file(path)
         && path.split('/').all(|part| !part.starts_with('.'))
         && !is_system_file(path.rsplit('/').next().unwrap_or(path))
+        && !folders.any(is_point_data_folder)
+}
+
+/// Whether a folder's name is that of a design's point data folder,
+/// `<design>.points` (mitcad#3434): the full points of a survey scan,
+/// gigabytes that a project does not version. Its recommended `.gitignore`
+/// says `*.points/`; a project made before that line is treated the same.
+pub(crate) fn is_point_data_folder(name: &str) -> bool {
+    name.len() > ".points".len()
+        && name
+            .get(name.len() - ".points".len()..)
+            .is_some_and(|end| end.eq_ignore_ascii_case(".points"))
 }
 
 /// A version's default message: `<verb> a, b and c`, at most

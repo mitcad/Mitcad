@@ -1266,9 +1266,16 @@ impl Translator<'_> {
                     return Err("of a point and itself".to_owned());
                 }
                 if third.is_point() {
-                    // About a point: the middle of a construction line
-                    // between them.
                     let m = self.point(third)?;
+                    if m != a && m != b {
+                        // About a point: MitCad's Symmetry about a center
+                        // (mitcad#3455), no helper line.
+                        self.push(json!({"type": "symmetric", "a": p(a), "b": p(b), "axis": p(m)}));
+                        return Ok(());
+                    }
+                    // A center joined to one of the two points cannot be
+                    // the Symmetry's center: the middle of a construction
+                    // line between them, as before.
                     let l = self.alloc();
                     self.push_entity(
                         l,

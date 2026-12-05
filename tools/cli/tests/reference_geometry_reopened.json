@@ -1,0 +1,31 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Reference Geometry and Reference Edges saved linked and reopened (mitcad#3444): the design reference_geometry.json saved (cli.reference_geometry; wa 14, lc 20). Both references are still linked with the shapes they had: BC_PORT the tops 10 x 14 and 20 x 10, Pipe1 along a chain 30 long. They follow an edit (C 10 long: tops 140 + 100, the chain 20 long). Detached, they keep that shape while C becomes 25 long; saved so for cli.reference_geometry_detached_reopened and cli.reference_geometry_source_deleted."},
+  {"expect": {"query": {"query": "timeline"}, "result": {"features": [
+    {"uid": "F1"}, {"uid": "F2"}, {"uid": "F3", "source_link": "linked"},
+    {"uid": "F4", "source_link": "linked"}, {"uid": "F5"}]}}},
+  {"expect": {"feature": "ReferenceFaces1", "status": "ok", "body": "BC_PORT", "faces": 2, "edges": 8, "area": 340,
+    "has_face": "F3:inst1(F3:offset(F1:top))"}},
+  {"expect": {"body": "BC_PORT", "has_face": "F3:inst2(F3:offset(F2:top))"}},
+  {"expect": {"body": "BC_PORT", "bbox": {"min": [100, 0, 15], "max": [130, 14, 15]}, "tolerance": 1e-6}},
+  {"expect": {"feature": "ReferenceEdges1", "status": "ok"}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F5.b0", "volume": 94.24777960769379, "tolerance": 1e-4}},
+
+  {"comment": "Linked after reopening: an edit of a source follows."},
+  {"cmd": "set_parameter", "name": "lc", "value": 10},
+  {"expect": {"feature": "ReferenceFaces1", "status": "ok", "body": "BC_PORT", "faces": 2, "edges": 8, "area": 240}},
+  {"expect": {"body": "BC_PORT", "bbox": {"min": [100, 0, 15], "max": [120, 14, 15]}, "tolerance": 1e-6}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F5.b0", "volume": 62.83185307179586, "tolerance": 1e-4}},
+
+  {"comment": "Detached, C made 25 long: both keep their shapes."},
+  {"cmd": "detach_reference", "feature": "F3"},
+  {"cmd": "detach_reference", "feature": "F4"},
+  {"cmd": "set_parameter", "name": "lc", "value": 25},
+  {"expect": {"feature": "ReferenceFaces1", "status": "ok", "body": "BC_PORT", "faces": 2, "edges": 8, "area": 240}},
+  {"expect": {"body": "BC_PORT", "bbox": {"min": [100, 0, 15], "max": [120, 14, 15]}, "tolerance": 1e-6}},
+  {"expect": {"feature": "ReferenceEdges1", "status": "ok"}},
+  {"expect": {"feature": "Pipe1", "status": "ok", "body": "F5.b0", "volume": 62.83185307179586, "tolerance": 1e-4}},
+  {"expect": {"query": {"query": "timeline"}, "result": {"features": [
+    {"uid": "F1"}, {"uid": "F2"}, {"uid": "F3", "source_link": "detached"},
+    {"uid": "F4", "source_link": "detached"}, {"uid": "F5"}]}}}
+]

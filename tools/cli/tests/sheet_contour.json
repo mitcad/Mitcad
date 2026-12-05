@@ -36,10 +36,10 @@
   {"comment":"One line is one panel."},
   {"cmd":"edit_feature","uid":"F3","def":{"type":"sheet_contour","rules":"F1","sketch":"F2","curves":["c1"],"width":50}},
   {"expect":{"feature":"F3","status":"ok","body":"F3.b0","volume":2000,"min":[0,-1,0],"max":[40,0,50]}},
-  {"comment":"Refused: a radius whose setbacks use up the middle line, lines that do not join."},
+  {"comment":"Refused: a radius whose setbacks use up the middle line, a line that touches the chain at its start (lines apart are chains of their own since mitcad#3317)."},
   {"cmd":"edit_feature","uid":"F3","def":{"type":"sheet_contour","rules":"F1","sketch":"F2","curves":["c1","c4","c6"],"width":50,"radius":20}},
   {"expect":{"feature":"F3","status":"error","error_contains":"is not longer than the setbacks of its bends"}},
-  {"cmd":"edit_feature","uid":"F3","def":{"type":"sheet_contour","rules":"F1","sketch":"F2","curves":["c1","c6"],"width":50}},
+  {"cmd":"edit_feature","uid":"F3","def":{"type":"sheet_contour","rules":"F1","sketch":"F2","curves":["c4","c6","c1"],"width":50}},
   {"expect":{"feature":"F3","status":"error","error_contains":"not joined end to end"}},
   {"cmd":"edit_feature","uid":"F3","def":{"type":"sheet_contour","rules":"F1","sketch":"F2","curves":["c1","c4","c6"],"width":50}},
   {"expect":{"feature":"F3","status":"ok","body":"F3.b0","volume":4849.7787143782138}}

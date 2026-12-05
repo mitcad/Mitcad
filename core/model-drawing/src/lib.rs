@@ -54,6 +54,10 @@ pub mod hatching;
 // files (mitcad#3188).
 #[cfg(test)]
 mod annotation_color_tests;
+// A center mark's and a centerline's ends and pattern set by hand
+// (mitcad#3466).
+#[cfg(test)]
+mod center_reach_tests;
 
 use std::sync::Arc;
 

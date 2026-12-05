@@ -35,6 +35,10 @@ use crate::sketch::{self, inactive, position_error};
 use crate::snap;
 use crate::{Candidate, Guesses, Importer, SketchInfo, linked, refs};
 
+// Extrusions whose sketch the file no longer has: the profile read from
+// the item's result in the history (mitcad#3359).
+mod history_profiles;
+
 /// Items whose candidates depend on the bodies before them (edges found
 /// against the replay, faces extruded), so a fallback before them may make
 /// them work.
@@ -187,6 +191,15 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         };
         let frame = sketch_frame(detail).ok_or("the sketch's placement was not decoded")?;
         let frame = copy.map_or(frame, |t| t.apply_frame(&frame));
+        // A sketch of the root component that the features using it put
+        // into a placed component: its frame is in the root's coordinates
+        // (mitcad#3358: texts drawn in the design's context on faces of
+        // two moved components came in 0.7 mm off them, on fixed planes,
+        // and their cuts missed the bodies).
+        let frame = match self.root_sketch_placement(index, copy) {
+            Some(into) => into.apply_frame(&frame),
+            None => frame,
+        };
         let mut parts = sketch::translate(detail, &self.params);
         // The texts that follow the file's text parameters (mitcad#664).
         let doc_params = self.doc.parameters();
@@ -563,6 +576,45 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             {
                                 notes.push(note);
                             }
+                            // Where the file's own positions break only
+                            // constraints and dimensions that tie the sketch
+                            // to projections of the model's edges (level 0,
+                            // the projections made and locked, nothing else
+                            // left out), the file's sketch does not follow
+                            // the edges it is linked to: the sketch is the
+                            // file's, those inactive as the file holds them,
+                            // and nothing of it is missing (mitcad#3327).
+                            let projected: std::collections::HashSet<String> = if project {
+                                resolved
+                                    .projections
+                                    .iter()
+                                    .flat_map(|p| p["entities"].as_array().into_iter().flatten())
+                                    .filter_map(Value::as_str)
+                                    .map(str::to_owned)
+                                    .collect()
+                            } else {
+                                Default::default()
+                            };
+                            let as_in_file = level == 0
+                                && !unlocked
+                                && !off.is_empty()
+                                && off.iter().all(|id| {
+                                    parts
+                                        .constraints
+                                        .iter()
+                                        .chain(&parts.dimensions)
+                                        .find(|v| v["id"] == id.as_str())
+                                        .is_some_and(|v| {
+                                            sketch::names_projected(v, &parts.entities, &projected)
+                                        })
+                                });
+                            if as_in_file {
+                                notes.push(
+                                    "the file's own sketch does not follow the projected \
+                                     geometry they tie it to"
+                                        .to_owned(),
+                                );
+                            }
                             if error > SKETCH_TOLERANCE {
                                 notes.push(format!(
                                     "solved within the geometric tolerance: points up to \
@@ -612,7 +664,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
                             }
                             let partial = level > 0
                                 || !keep_derived
-                                || !off.is_empty()
+                                || (!off.is_empty() && !as_in_file)
                                 || !parts.dropped.is_empty();
                             let outcome = if partial {
                                 Outcome::Partial
@@ -828,6 +880,24 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
             }
         }
         out
+    }
+
+    /// From the root's coordinates into the item's component's, for a
+    /// sketch of item `index` that the decoder gives the root component as
+    /// its owner and the features using it put into another component
+    /// (`components::assign_items`): the inverse of where that component
+    /// is placed at the sketch's first user (its first occurrence, the
+    /// file's captured positions, as a copy of a root sketch is moved,
+    /// mitcad#86). None for a copy (already moved), a sketch of another
+    /// owner, one that stays in the root, or a component placed where the
+    /// root is.
+    fn root_sketch_placement(&self, index: i64, copy: Option<&Transform>) -> Option<Transform> {
+        if copy.is_some() || self.component == ComponentUid::ROOT {
+            return None;
+        }
+        let at = self.components.in_root_at(index)?;
+        let placed = self.original_placement_at(self.component, at)?;
+        (!placed.is_identity()).then(|| inverse(&placed))
     }
 
     fn sketch_plane(
@@ -2634,7 +2704,7 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
     }
 
     /// See [`Importer::participant_options`].
-    fn changed_bodies(
+    pub(crate) fn changed_bodies(
         &mut self,
         index: i64,
         decoded: &[String],
@@ -2860,8 +2930,29 @@ impl<K: crate::ImportKernel> Importer<'_, K> {
         } else {
             Vec::new()
         };
+        // A profile whose records name only curves no sketch has, with no
+        // sketch to take regions from (the sketch was deleted from the
+        // file, mitcad#3359): read from the item's result in the history,
+        // before the faces guessed by their areas.
+        let deleted_sketch = profiles.is_empty()
+            && face_refs.is_empty()
+            && d.other
+                .get("_f3d_profile_loops")
+                .and_then(crate::profiles::gone_curves)
+                .is_some();
         let (sketch, last_sketch) = match self.profile_sketch(&profiles, index) {
             Ok(s) => s,
+            Err(e) if deleted_sketch => {
+                let mut all = self.history_profiles(index, item, d);
+                if all.is_empty() && faces.is_empty() {
+                    return Err(e);
+                }
+                all.extend(faces);
+                if let Some(g) = self.guesses.as_mut() {
+                    g.done = true;
+                }
+                return Ok(all);
+            }
             Err(_) if !faces.is_empty() => {
                 // Face-only profiles have no deferred sketch-region set.
                 if let Some(g) = self.guesses.as_mut() {

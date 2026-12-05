@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# Smooth wheel zoom (mitcad#3367) on the demo block, run by
+# tools/ui-wheel-zoom-glide-test.sh with the system's reduced motion off
+# (MITCAD_REDUCED_MOTION=0) and Smooth view transitions on (the default):
+# two notches out at a model point keep that point under the cursor (Zoom
+# about the cursor, the default); three notches in glide over more than one
+# frame to the zoom of the three taken one by one (1.15 cubed) and the view
+# comes closer; two notches in and one out (a reversal while the view
+# glides) glide to one notch in.
+wait-idle
+expect-viewport
+# The cursor's point stays where it is while the view glides. First, while
+# the fitted view shows the origin (the zooms in about the middle below
+# take it out of the view), and out, so that the view keeps the model.
+capture-view-point place 0,0,0
+mark
+wheel-view-point 0,0,0 -2
+wait-log '^View wheel zoom glided: 1 wheel step[(]s[)] over [0-9]+ frame[(]s[)], zoom factor 0[.]7692$' 10
+expect-view-point 0,0,0 ${place} same 3
+wait-idle
+capture-view-height start
+mark
+wheel-burst 50 50 1 3
+wait-log '^View wheel zoom glided: 3 wheel step[(]s[)] over ([2-9]|[1-9][0-9]+) frame[(]s[)], zoom factor 1[.]5209$' 10
+expect-no-log '^View wheel zoom glide (dropped|finished)'
+expect-view-zoom ${start} in
+# A reversal: what is left of the two notches in loses one notch, and the
+# glide ends one notch in.
+wait-idle
+capture-view-height before
+mark
+wheel-burst 50 50 1 2
+wheel-burst 50 50 -1 1
+wait-log '^View wheel zoom glided: 3 wheel step[(]s[)] over [0-9]+ frame[(]s[)], zoom factor 1[.]1500$' 10
+expect-view-zoom ${before} in
+expect-never '^(TestDriver: FAIL|OCCT view event failed)'

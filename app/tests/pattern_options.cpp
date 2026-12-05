@@ -5,7 +5,8 @@
 // Pattern Type a selection made before the command picks (mitcad#1290); the
 // Operation of Mirror and Circular Pattern as `combine` and back
 // (mitcad#2617); the copies' cell names a new pattern asks for
-// (mitcad#2815); Rectangular Pattern's Layout (mitcad#3209).
+// (mitcad#2815); Rectangular Pattern's Layout (mitcad#3209); components
+// (mitcad#3111).
 #include "UnitTests.hpp"
 #include "commands/PatternOptions.hpp"
 #include "framework/Command.hpp"
@@ -172,6 +173,14 @@ void preselectedTypeTests() {
   faces.setItems(QStringLiteral("faces"), {plain});
   choosePreselectedPatternType(faces);
   CHECK(faces.choice(type) == QStringLiteral("bodies"));
+
+  // An occurrence picked in the browser (mitcad#3111): Components.
+  const mitcad::SelectionItem occurrence{mitcad::SelectKind::Component, QString(), QString(), QString(),
+                                         QStringLiteral("O2")};
+  mitcad::CommandState components = started();
+  components.setItems(QStringLiteral("components"), {occurrence});
+  choosePreselectedPatternType(components);
+  CHECK(components.choice(type) == QStringLiteral("components"));
 }
 
 // The Operation of Mirror and Circular Pattern (mitcad#2617): Join of
@@ -225,6 +234,11 @@ void cellNamesTests() {
   QJsonObject bodies{{QStringLiteral("type"), QStringLiteral("path_pattern")}, {cellNames, true}};
   setCellNames(bodies, QStringLiteral("bodies"), fresh);
   CHECK(!bodies.contains(cellNames));
+  // Copies of components are occurrences keyed by their steps
+  // (mitcad#3111): no cell names.
+  QJsonObject components{{QStringLiteral("type"), QStringLiteral("rectangular_pattern")}};
+  setCellNames(components, QStringLiteral("components"), fresh);
+  CHECK(!components.contains(cellNames));
 
   // An edited pattern saved with cell names keeps them.
   mitcad::CommandState named;

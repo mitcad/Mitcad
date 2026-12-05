@@ -149,7 +149,7 @@ MessageCenter::MessageCenter(QObject* parent) : QObject(parent) {
 }
 
 void MessageCenter::post(const QString& text, NoticeLevel level, const QString& feature, const QString& source,
-                         const QString& subject) {
+                         const QString& subject, const QJsonArray& places) {
   if (text.isEmpty()) {
     const bool full = m_log.shown() == MessageLog::Shown::Full;
     m_log.add(text, level, feature, QDateTime::currentDateTime());
@@ -161,7 +161,7 @@ void MessageCenter::post(const QString& text, NoticeLevel level, const QString& 
     return;
   }
   qDebug().noquote() << QStringLiteral("Message band: %1 %2").arg(noticeLevelName(level), text);
-  if (m_log.add(text, level, feature, QDateTime::currentDateTime(), QString(), source, subject)) {
+  if (m_log.add(text, level, feature, QDateTime::currentDateTime(), QString(), source, subject, places)) {
     qDebug().noquote() << QStringLiteral("Message band full: %1 %2").arg(noticeLevelName(level), text);
     restartTimer();
   }
@@ -408,8 +408,10 @@ void MessageBand::updateNoticeHover() {
   if (m_pointerOver != nullptr && m_pointerOver->isVisible()) {
     entry = m_pointerOver == m_text ? log.full() : log.stub();
   }
-  if (m_noticeHover.update(entry != nullptr, entry != nullptr ? entry->feature : QString())) {
-    emit noticeHovered(m_noticeHover.feature());
+  // A message about no feature may name its places itself (mitcad#3273).
+  if (m_noticeHover.update(entry != nullptr, entry != nullptr ? entry->feature : QString(),
+                           entry != nullptr ? entry->places : QJsonArray())) {
+    emit noticeHovered(m_noticeHover.feature(), m_noticeHover.places());
   }
 }
 

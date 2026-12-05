@@ -1699,6 +1699,8 @@ void ParametersDialog::refresh() {
     }
   } else {
     m_paths.clear();
+    // Grouped again later: told again, as it was left (mitcad#3435).
+    m_loggedGrouped.clear();
   }
   // The empty row for a new parameter, last whatever the sort (mitcad#2202);
   // grouped, after the headings (mitcad#3255).
@@ -2976,6 +2978,7 @@ bool ParametersDialog::event(QEvent* event) {
     m_loggedNewRow.clear(); // the empty row and the buttons too (mitcad#2202)
     m_loggedInUse.clear();
     m_loggedNewHidden = -1;
+    m_loggedGrouped.clear(); // the grouped view too (mitcad#3435)
   }
   const bool handled = QDialog::event(event);
   // A window narrower than the columns want (a small screen clamps it):

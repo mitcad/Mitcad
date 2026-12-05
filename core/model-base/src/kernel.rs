@@ -2730,10 +2730,16 @@ pub trait Kernel: Send {
     /// as free curves of one new shape, in the order named: each edge's
     /// exact curve between its ends, without faces, apart from the others
     /// (edges that meet keep their own ends). The shape is left as it is.
+    /// Copy k is named after `curves[k]` (mitcad#3441): a free curve has no
+    /// faces to be named by, so its edge name is the pair of its own name,
+    /// `E{<curve>|<curve>}`, which later operations carry (an instance
+    /// wraps it as it wraps a face's name: `E{F9:inst1(<curve>)|…}`).
+    /// `curves` is empty (copies without names) or one name per edge.
     fn edge_copies(
         &self,
         _shape: &Self::Shape,
         _edges: &[EdgeName],
+        _curves: &[FaceName],
     ) -> Result<Self::Shape, KernelError> {
         Err(KernelError::Unsupported("copies of edges"))
     }
@@ -2742,6 +2748,32 @@ pub trait Kernel: Send {
     /// [`Kernel::edge_copies`] makes. 0 when every edge bounds a face.
     fn free_curve_count(&self, _shape: &Self::Shape) -> Result<usize, KernelError> {
         Err(KernelError::Unsupported("free curves"))
+    }
+
+    /// The own names of the shape's free curves (edges that bound no face)
+    /// in the kernel's order of them, the order [`Kernel::brep_data`] and
+    /// [`Kernel::import_brep`] keep (mitcad#3475): the `<curve>` of each
+    /// one's edge name `E{<curve>|<curve>}` ([`Kernel::edge_copies`]), none
+    /// for a free curve without a name of its own. As many as
+    /// [`Kernel::free_curve_count`]. What a detached Reference Geometry
+    /// keeps beside its B-rep data.
+    fn free_curve_names(&self, _shape: &Self::Shape) -> Result<Vec<Option<FaceName>>, KernelError> {
+        Err(KernelError::Unsupported("names of free curves"))
+    }
+
+    /// A new shape, the same as `shape` with its faces and other edges
+    /// named as they are, whose free curve k (in
+    /// [`Kernel::free_curve_names`]' order) carries `curves[k]` as its own
+    /// name, none for `None` (mitcad#3475: a detached Reference Geometry's
+    /// body read back from its kept B-rep data, whose curves lost their
+    /// names). An error in words when the names are not one per free curve
+    /// or two of them are the same. The shape is left as it is.
+    fn with_free_curve_names(
+        &self,
+        _shape: &Self::Shape,
+        _curves: &[Option<FaceName>],
+    ) -> Result<Self::Shape, KernelError> {
+        Err(KernelError::Unsupported("names of free curves"))
     }
 }
 
@@ -3000,8 +3032,11 @@ pub struct Glyph {
     pub contours: Vec<Vec<Vec<[f64; 2]>>>,
 }
 
-/// A curve in model space, for projection into sketches.
-#[derive(Debug, Clone, PartialEq)]
+/// A curve in model space, for projection into sketches. In JSON (the
+/// sources of assembly projections, mitcad#3496) a one-key object named
+/// after its kind: `{"line": {"start": …, "end": …}}`, `{"point": […]}`.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Curve3 {
     Point([f64; 3]),
     Line {

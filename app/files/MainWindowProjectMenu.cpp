@@ -82,6 +82,8 @@ void MainWindow::registerProjectMenuCommands() {
   close.enabled = [this] { return m_project.isProject(); };
   close.disabledReason = [] { return tr("no project is open"); };
   m_registry->add(close);
+  // Export Drawing Pack… (mitcad#3493, files/MainWindowDrawingPack.cpp).
+  m_registry->add(drawingPackCommand());
 }
 
 void MainWindow::syncProject() {

@@ -118,19 +118,36 @@ int isolationToInt(const BrowserIsolation& isolation);
 // The entry point's answer read; anything else than its values is Unknown.
 BrowserIsolation isolationFromInt(int value);
 
+// Whose a tutorial is, as far as its opening goes (mitcad#2679,
+// docs/tutorials.md "Trusted sources"): MitCad's public repository; a
+// source the user chose to trust after the warning (a source added through
+// Add Source, or confirmed once when one of its tutorials first opened; a
+// course from MitCad Cloud confirmed in its link's dialog); any other.
+// Apart from the outward commands (guideCommandOutward), which only the
+// public repository's tutorials show.
+enum class TutorialTrust {
+  PublicRepository,
+  TrustedByUser,
+  NotTrusted,
+};
 // Whether a tutorial opens (mitcad#2679): one from MitCad's public
 // repository always (its pages are MitCad's own); one from another source
-// only in a browser that runs its pages sandboxed and has no WebGL in
-// software in this run, or, without the sandbox, in a test run that allows
-// it (MITCAD_TEST_UNSANDBOXED_TUTORIALS with MITCAD_TEST_INPUT; logged).
+// only with a module that tells its sandbox and without WebGL in software
+// in this run, and then in a browser that runs its pages sandboxed, or
+// without the sandbox when the user trusts its source, or in a test run
+// that allows it (MITCAD_TEST_UNSANDBOXED_TUTORIALS with MITCAD_TEST_INPUT;
+// logged). A source not trusted is refused without the sandbox: the window
+// asks the user to trust it where it can (a listed source, an installed
+// course), else says why in words.
 enum class TutorialOpening {
   Allowed,
+  AllowedTrusted,     // a trusted source without the sandbox
   AllowedForTest,     // another source without the sandbox, in a test run that allows it
   RefusedOldModule,   // the module cannot say whether it has the sandbox
-  RefusedNoSandbox,   // the platform or the system gives no sandbox
+  RefusedNotTrusted,  // no sandbox, and the user does not trust the source (yet)
   RefusedSoftwareWebgl, // CEF runs with WebGL in software (Component from Web started it)
 };
-TutorialOpening tutorialOpening(bool fromPublicSource, const BrowserIsolation& isolation, bool testAllowsUnsandboxed);
+TutorialOpening tutorialOpening(TutorialTrust trust, const BrowserIsolation& isolation, bool testAllowsUnsandboxed);
 // Whether this run is a test run that allows tutorials of other sources
 // without the sandbox.
 bool unsandboxedTutorialsAllowedForTest();

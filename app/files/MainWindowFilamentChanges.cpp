@@ -38,6 +38,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../print/FilamentChangeDialog.hpp"
+#include "../view/OriginPlaneNames.hpp"
 
 namespace mitcad {
 namespace {
@@ -318,7 +319,8 @@ QString MainWindow::filamentReferenceName(const SelectionItem& item) const {
   if (item.kind == SelectKind::Plane) {
     if (item.owner == QStringLiteral("xy") || item.owner == QStringLiteral("xz") ||
         item.owner == QStringLiteral("yz")) {
-      return tr("The %1 plane").arg(item.owner.toUpper());
+      // By the name Preferences gives it (mitcad#3284), as its Browser row.
+      return originPlaneLabel(item.owner, tr("The %1 plane").arg(item.owner.toUpper()));
     }
     // The timeline's name; a feature that is gone has none (featureName
     // gives its id back then, which a person never sees, mitcad#1327).

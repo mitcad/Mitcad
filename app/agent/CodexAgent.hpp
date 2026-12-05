@@ -20,13 +20,15 @@
 // Stop: turn/interrupt, on every platform; if the turn has not ended 5 s
 // later the process is ended, and the next message resumes the thread.
 // The models Codex offers (model/list) are kept in the settings, so that
-// the panel offers them before Codex runs again.
+// the panel offers them before Codex runs again, with each model's effort
+// levels (mitcad#3311).
 
 #include <functional>
 #include <memory>
 #include <optional>
 
 #include <QByteArray>
+#include <QHash>
 #include <QJsonArray>
 #include <QProcess>
 #include <QString>
@@ -51,6 +53,9 @@ public:
   QString installPage() const override { return QStringLiteral("https://github.com/openai/codex"); }
   QString accountName() const override { return QStringLiteral("ChatGPT"); }
   QList<Model> models() const override { return m_models; }
+  // A model's effort levels as model/list names them (mitcad#3311; empty
+  // model: Codex's default one), given with each message's turn.
+  QList<Effort> efforts(const QString& model) const override;
   // The fix in a terminal beside Sign in (mitcad#1289).
   QString signedOutText() const override;
   // `codex logout`, then `codex login` (mitcad#1585).
@@ -87,6 +92,8 @@ private:
   QString m_detail;
   int m_generation = 0;
   QList<Model> m_models;
+  QHash<QString, QStringList> m_efforts; // by model id (mitcad#3311)
+  QString m_defaultModel;                // the model model/list marks as the default
 
   QProcess* m_process = nullptr;
   std::optional<rust::Box<ChatStream>> m_stream;

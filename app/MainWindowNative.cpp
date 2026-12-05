@@ -46,6 +46,7 @@
 #include "framework/ComputeProgress.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/Icons.hpp"
+#include "framework/MenuSort.hpp"
 #include "framework/MessageBand.hpp"
 #include "framework/QuickAccess.hpp"
 #include "framework/QuickAccessGroup.hpp"
@@ -935,7 +936,10 @@ void MainWindow::refreshNativeActions() {
   };
   const auto menuItems = [&](const auto& self, QMenu* menu) -> QList<mac::NativeMacMenuItem> {
     QList<mac::NativeMacMenuItem> items;
-    for (QAction* entry : menu->actions()) {
+    // Sort menus (mitcad#3260): the native menus in the order the Qt menus
+    // show, from A to Z within each section, their submenus too.
+    const QList<QAction*> entries = sortMenus() ? sortedMenuActions(menu->actions()) : menu->actions();
+    for (QAction* entry : entries) {
       if (!entry->isVisible()) continue;
       mac::NativeMacMenuItem item;
       item.separator = entry->isSeparator();

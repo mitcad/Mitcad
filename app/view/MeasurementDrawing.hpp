@@ -189,6 +189,29 @@ QIcon measurementSwatch(const QColor& color);
 std::vector<MeasurementDisplay> measurementDisplays(const QJsonArray& measurements,
                                                     const MeasurementValueText& valueText);
 
+// What the model view scopes the annotations by (mitcad#3248, GitHub
+// mitcad/Mitcad#891): the feature whose edit is open and the `annotations`
+// query's list as it was when that edit began.
+struct AnnotationScope {
+  // The edited feature's uid ("F5"); empty outside a feature's edit.
+  QString editedFeature;
+  // The list before the edit rolled the timeline back to just before the
+  // feature.
+  QJsonArray beforeEdit;
+};
+
+// The entries of the `annotations` query the model view draws
+// (mitcad#3248), before measurementDisplays leaves out the hidden and
+// broken ones: those whose bodies are shown (the model's `geometry_hidden`:
+// a body hidden by its light bulb, its occurrence's or its folder's, or
+// left out by Isolate). While a feature's edit is open: the annotations
+// whose picks name that feature (the model's `features`), as they were
+// drawn when the edit began (the edit rolls them back with the feature);
+// those of other features are left out until the edit ends, and those that
+// name no feature (on the origin's planes and axes) stay. Nothing stored
+// changes: each one's light bulb decides as before.
+QJsonArray annotationsInView(const QJsonArray& annotations, const AnnotationScope& scope);
+
 // A point of the design in a picture's pixels; none where it cannot be
 // drawn (behind a perspective camera).
 using MeasurementProjection = std::function<std::optional<QPointF>(const gp_Pnt&)>;

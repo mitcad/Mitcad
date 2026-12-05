@@ -82,6 +82,15 @@ QJsonArray profileCurvesOf(const Selection& curves, bool chain);
 // to keep, which only the model's commands set).
 std::optional<Selection> profileCurvesItems(const QJsonValue& entries, const CommandContext& context,
                                             bool* chain = nullptr);
+// Whether the items are sketch curves alone, of one sketch or several: a
+// profile of curves in Revolve's, Sweep's and Loft's Profiles
+// (mitcad#3447), their `profile_curves`.
+bool sketchCurvesAlone(const Selection& items);
+// Whether two sketches lie on one plane: the same sketch, or two planar
+// sketches whose planes coincide (their `sketch` query frames; a 3D sketch
+// has none). Loft's sketch curves picked one after another are one section
+// while they do (mitcad#3447).
+bool sketchesOnOnePlane(const QString& a, const QString& b, const CommandContext& context);
 // Whether a feature is a 3D sketch (mitcad#1524), by the `feature` query.
 bool isSpatialSketch(const QString& uid, const CommandContext& context);
 // The `sketch3d` query's answer for a 3D sketch; empty for anything else.

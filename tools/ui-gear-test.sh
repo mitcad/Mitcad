@@ -4,6 +4,7 @@
 # check-all sources: core/model/src/features/gear.rs core/model/src/features/gear_profile.rs geometry/src/gear.cpp
 # check-all sources: core/model/src/features/gear_profile/cycloid.rs core/model/src/features/gear_profile/worm.rs
 # check-all sources: core/model/src/features/gear_profile/crown.rs core/model/src/features/gear_profile/lantern.rs
+# check-all sources: core/model/src/features/gear_profile/hypocycloid.rs
 # check-all sources: app/commands/PlaceInputs.cpp core/model/src/features/seat.rs core/model-api/src/seats.rs tools/cli
 # check-all sources: core/model/src/print_fits.rs core/model-api/src/gears.rs app/commands/DriveCommands.cpp core/model-api/src/drives.rs
 # Gear (mitcad#472) through the real UI; the Windows counterpart is
@@ -64,6 +65,13 @@
 #      30 teeth, placed on XY 40 mm along X and meshing with a pin of
 #      Gear1: the note shows the centre distance (40 mm) and the contact
 #      ratio; OK makes the driver.
+#  10. A hypocycloid disc (mitcad#2607), in an empty design: Hypocycloid
+#      Disc picked in the Type list (11 lobes of module 2), placed on XY,
+#      Make the Pair on: the note shows its pin circle (24), the pin ring
+#      0.7 mm off its centre and the drive's ratio (11); OK makes the disc
+#      and its pin ring. Then a disc without its pair 100 mm along X, and a
+#      Lantern gear of 12 pins meshing with it (the mesh places it): the
+#      note shows the centre distance (0.7 mm) and the ratio; OK makes it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-gear-test.sh [screenshot.png]
@@ -368,6 +376,63 @@ grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Lantern Driver), 30 teeth, module 2" "the driver added" 30
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+
+echo "--- 10. A hypocycloid disc and its pin rings (mitcad#2607)"
+ui_stop_app
+ui_start_app
+ui_mark
+ui_step "Gear"                             ui_command "Gear"
+ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
+ui_step "Hypocycloid Disc"                 ui_click_logged "Panel Gear input kind=hypocycloid_disc"
+ui_expect_new "Gear: Type = Hypocycloid Disc" "Hypocycloid Disc taken"
+ui_place_on_xy Gear
+ui_expect_new "center distance 0.7 mm, ratio 11" \
+  "the disc's pin ring 0.7 mm off its centre and the drive's ratio shown" 30
+grep "^Panel Gear note: " "$UI_LOG" | tail -1 | grep -q "^Panel Gear note: Pin circle 24 mm, outside " ||
+  ui_fail "the disc's pin circle not shown"
+grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Added gear (Hypocycloid Disc), 11 lobes, module 2" "the disc and its pin ring added" 30
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+ui_mark
+ui_step "Gear"                             ui_command "Gear"
+ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
+ui_step "Hypocycloid Disc"                 ui_click_logged "Panel Gear input kind=hypocycloid_disc"
+ui_expect_new "Gear: Type = Hypocycloid Disc" "Hypocycloid Disc taken"
+ui_mark
+ui_step "Make the Pair off"                ui_click_logged "Panel Gear input pair"
+ui_expect_new "Gear: Make the Pair = off" "the disc alone"
+ui_place_on_xy Gear
+ui_mark
+ui_step "Distance 1: 100"                  ui_type_in "Panel Gear input at_offset1" "100"
+ui_expect_new "Gear Distance 1: 100 = 100 mm" "Distance 1 typed" 30
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Added gear (Hypocycloid Disc), 11 lobes, module 2" "the disc alone added" 30
+ui_mark
+ui_step "Gear"                             ui_command "Gear"
+ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
+ui_step "Lantern"                          ui_click_logged "Panel Gear input kind=lantern"
+ui_expect_new "Gear: Type = Lantern" "Lantern taken"
+ui_step "pins 12"                          ui_type_in "Panel Gear input pins" "12"
+ui_mark
+ui_step "Mesh With"                        ui_click_logged "Panel Gear input mesh_with"
+ui_expect_new "Pick places:" "the picks are logged"
+ui_expect_new "Pick face F2.b0/F2:" "a face of the second disc can be picked"
+face=$(sed -n 's/^Pick face F2\.b0\/\(F2:[a-z_]*([0-9]*)\) at [0-9]*,[0-9]*$/\1/p' "$UI_LOG" | tail -1)
+[ -n "$face" ] || ui_fail "no lobe of the disc to pick"
+ui_mark
+ui_step "click $face"                      ui_click_pick "face F2.b0/$face at"
+ui_expect_new "center distance 0.7 mm, ratio 11" "the lantern gear's centre 0.7 mm off the disc's, the ratio shown" 30
+grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Added gear (Lantern), 12 pins, module 2" "the lantern gear around the disc added" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 ui_finish "UI gear test"

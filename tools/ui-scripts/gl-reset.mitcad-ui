@@ -1,0 +1,74 @@
+# SPDX-License-Identifier: MIT
+# A graphics driver reset while a design is open (mitcad#3319): the 3D view
+# finds its context reset before a frame, lets go of OCCT's resources of
+# the lost device, attaches again through the attach path and draws the
+# same picture; the design, the selection and the undo history stay.
+# MITCAD_TEST_GL_RESET simulates the reset: each new value set with the
+# test driver's set-env is one reset, the view's context left working.
+# first.mitcad is gl-failure.json's box.
+#   1. The view attached; a face selected, a parameter added (one undo
+#      step), the view's picture captured.
+#   2. A reset: found, the view rebuilt, logged once; the status line says
+#      it in words; the same picture again; the selection and the undo
+#      history unchanged; no graphics failure.
+#   3. A second reset: rebuilt again, the same picture.
+#   4. Undo still works and the design saves.
+# Run by tools/ui-gl-reset-test.sh (Linux) and
+# tools/ui-windows-gl-reset-test.ps1 (Windows).
+wait-idle 60
+
+# 1. The view attached, a face selected, one undo step, the picture.
+wait-log '^OpenGL renderer: ' 30
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+capture-undo-depth start
+model-command '{"cmd":"add_parameter","name":"beforeReset","unit":"mm","expression":"5 mm"}'
+wait-idle
+expect-undo-depth ${start} 1
+click-visible-face
+expect-selection 1 0
+command view.fit
+wait-idle
+capture-view-image '${MITCAD_TEST_WORK}/before.png'
+expect-never '^3D view: graphics reset detected'
+
+# 2. A reset: rebuilt, told, the same picture, nothing of the design lost.
+# The picture check's own frames find the reset and draw the rebuilt view:
+# no command that moves the camera (a fit keeps clear of the message band
+# the reset shows, so it would frame the box anew).
+mark
+set-env MITCAD_TEST_GL_RESET 1
+expect-view-image '${MITCAD_TEST_WORK}/before.png' same
+wait-log '^3D view: graphics reset detected [(]simulated by MITCAD_TEST_GL_RESET=1[)]; rebuilding the view$' 30
+wait-log '^Graphics reset detected: simulated by MITCAD_TEST_GL_RESET=1; view rebuilt$' 30
+wait-log '^Status info: The graphics driver restarted; MitCad redrew its window[.]$' 30
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/before.png' same
+expect-selection 1 0
+expect-undo-depth ${start} 1
+expect-no-log '^3D view: no graphics: '
+
+# 3. A second reset: rebuilt again.
+mark
+set-env MITCAD_TEST_GL_RESET 2
+expect-view-image '${MITCAD_TEST_WORK}/before.png' same
+wait-log '^Graphics reset detected: simulated by MITCAD_TEST_GL_RESET=2; view rebuilt$' 30
+wait-idle
+expect-view-image '${MITCAD_TEST_WORK}/before.png' same
+expect-selection 1 0
+unset-env MITCAD_TEST_GL_RESET
+
+# 4. Undo works; the design saves.
+command edit.undo
+wait-idle
+expect-undo-depth ${start} 0
+# The undo left the design as saved (Save disabled): a change to save.
+model-command '{"cmd":"add_parameter","name":"afterReset","unit":"mm","expression":"5 mm"}'
+wait-idle
+expect-undo-depth ${start} 1
+command file.save
+wait-log '^Saved .*first[.]mitcad$' 30
+expect-never 'TestDriver: FAIL|^OCCT view event failed|^3D view: no graphics: |^Status error: The 3D view lost'
+quit

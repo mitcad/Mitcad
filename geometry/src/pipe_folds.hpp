@@ -61,7 +61,8 @@ inline constexpr const char* kFoldsResolved =
 // known here, `whole`: they are known along a constant binormal (a path
 // in one plane, a lone helix), and (mitcad#1708) along the corrected
 // Frenet frame of a spine of lines and circular arcs, or of any spine for
-// profiles that are circles about the path. (mitcad#1709) A round profile
+// profiles that are circles about the path (also along frames carried
+// along it, mitcad#3489). (mitcad#1709) A round profile
 // along a tight bend of another curve in one plane, tightest at one point
 // inside it, is built as the tube its rim sweeps up to where that tube
 // meets itself, sewn into one solid; along a path in no plane (a tight

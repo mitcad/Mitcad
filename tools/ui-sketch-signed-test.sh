@@ -187,12 +187,12 @@ ui_mark
 ui_step "right-click the vertical value" ui_click_logged "Dimension $V text" 3
 ui_expect_new "Context menu: " "the context menu opened"
 ui_step "Make Distance Unsigned"         ui_menu_choose "Make Distance Unsigned"
-ui_expect_new "Dimension $V unsigned: fx: 25.98 (-(r * sin(a)))" "unsigned, its value negated: p3 stays"
+ui_expect_new "Dimension $V unsigned: fx: 25.9808 (-(r * sin(a)))" "unsigned, its value negated: p3 stays"
 ui_mark
 ui_step "right-click the vertical value" ui_click_logged "Dimension $V text" 3
 ui_expect_new "Context menu: " "the context menu opened"
 ui_step "Make Distance Signed"           ui_menu_choose "Make Distance Signed"
-ui_expect_new "Dimension $V signed: fx: -25.98 (r * sin(a))" "signed again, the expression as it was"
+ui_expect_new "Dimension $V signed: fx: -25.9808 (r * sin(a))" "signed again, the expression as it was"
 finish_sketch
 set_angle 30
 edit_sketch

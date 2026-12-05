@@ -775,13 +775,16 @@ QString FlexEditController::badgeText(bool* warns) const {
   }
   const QString unitName = m_host.lengthUnit();
   const double millimetres = m_host.unitMillimetres();
+  // A flexible item's badge, not a sketch readout: two places, whatever
+  // the sketch's decimal places are (mitcad#3401).
+  constexpr int kFlexBadgeDecimals = 2;
   QStringList lines;
-  lines << tr("Length %1 %2").arg(sketch::formatLength(item.length, millimetres), unitName);
+  lines << tr("Length %1 %2").arg(sketch::formatLength(item.length, millimetres, kFlexBadgeDecimals), unitName);
   const std::optional<double> bendLimit = item.bendLimit();
   if (item.smallestBend && bendLimit) {
     lines << tr("Tightest bend %1 %3, limit %2 %3")
-                 .arg(sketch::formatLength(item.smallestBend->radius, millimetres),
-                      sketch::formatLength(*bendLimit, millimetres), unitName);
+                 .arg(sketch::formatLength(item.smallestBend->radius, millimetres, kFlexBadgeDecimals),
+                      sketch::formatLength(*bendLimit, millimetres, kFlexBadgeDecimals), unitName);
     if (item.bendState() == FlexItem::BendState::Over) {
       *warns = true;
     }
@@ -793,11 +796,12 @@ QString FlexEditController::badgeText(bool* warns) const {
     const std::optional<double> edgeLimit = item.edgeBendLimit();
     if (edgeLimit) {
       lines << tr("Tightest bend over its edge %1 %3, limit %2 %3")
-                   .arg(sketch::formatLength(item.smallestBendEdge->radius, millimetres),
-                        sketch::formatLength(*edgeLimit, millimetres), unitName);
+                   .arg(sketch::formatLength(item.smallestBendEdge->radius, millimetres, kFlexBadgeDecimals),
+                        sketch::formatLength(*edgeLimit, millimetres, kFlexBadgeDecimals), unitName);
     } else if (item.edgeBendState() == FlexItem::BendState::Over) {
       lines << tr("Tightest bend over its edge %1 %2, its type does not bend over its edge")
-                   .arg(sketch::formatLength(item.smallestBendEdge->radius, millimetres), unitName);
+                   .arg(sketch::formatLength(item.smallestBendEdge->radius, millimetres, kFlexBadgeDecimals),
+                        unitName);
     }
     if (item.edgeBendState() == FlexItem::BendState::Over) {
       *warns = true;

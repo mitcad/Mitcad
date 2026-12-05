@@ -9,7 +9,10 @@
 //!   is below that ([`detail_size`]) is drawn as a sharp corner: its arc
 //!   (or the polyline or the short lines a triangulation made of it, or a
 //!   chamfer's short line) is left out with the tangent edges that end at
-//!   it, and the edges on either side are extended to meet. Tangent edges
+//!   it and reach no farther (seen end on), and the edges on either side
+//!   are extended to meet; tangent edges running on from it stay
+//!   (mitcad#3344), drawn once where they lie that close to other tangent
+//!   edges all along, and run on to the corner (mitcad#3454). Tangent edges
 //!   that lie that close to other edges all along are left out, whole (all
 //!   the pieces a projection made of one) and only by edges drawn before
 //!   them (a hidden line never takes a seen tangent edge's place,
@@ -377,8 +380,10 @@ pub fn simplified(edges: &[ViewEdge], scale: f64) -> Vec<ViewEdge> {
     let detail = detail_size() / scale;
     let mut work: Vec<Option<ViewEdge>> = edges.iter().cloned().map(Some).collect();
     let mut protected = vec![false; work.len()];
-    sharp_corners(&mut work, &mut protected, detail);
+    let ran_on = sharp_corners(&mut work, &mut protected, detail);
     close_tangent_edges(&mut work, &protected, detail);
+    tangent_edges_drawn_once(&mut work, &protected, &ran_on.pieces, detail);
+    tangent_edges_to_corners(&mut work, &ran_on.to_corner, detail);
     // Coincident lines of a dashed pen drawn once (mitcad#2772), hidden
     // ones left out under visible ones (mitcad#2780).
     coincident_lines(
@@ -473,10 +478,16 @@ fn is_small(curve: &ViewCurve, detail: f64) -> bool {
 
 /// Fillets and chamfers smaller than `detail` drawn as sharp corners: each
 /// chain of small edges between two other edges is left out, the tangent
-/// edges that end at it too, and its neighbours are extended to where they
-/// meet. The neighbours changed and the lines added are `protected` from
-/// the later steps.
-fn sharp_corners(work: &mut Vec<Option<ViewEdge>>, protected: &mut Vec<bool>, detail: f64) {
+/// edges that end at it and reach no farther than the detail too, and its
+/// neighbours are extended to where they meet. The neighbours changed and
+/// the lines added are `protected` from the later steps. Returns the
+/// tangent edges that end at such a detail and run on from it.
+fn sharp_corners(
+    work: &mut Vec<Option<ViewEdge>>,
+    protected: &mut Vec<bool>,
+    detail: f64,
+) -> RanOn {
+    let mut ran_on = RanOn::default();
     let count = work.len();
     let small: Vec<bool> = work
         .iter()
@@ -491,7 +502,7 @@ fn sharp_corners(work: &mut Vec<Option<ViewEdge>>, protected: &mut Vec<bool>, de
         })
         .collect();
     if !small.iter().any(|s| *s) {
-        return;
+        return ran_on;
     }
     let eps = detail * 0.02;
     let mut nodes = Nodes::new(eps);
@@ -676,7 +687,14 @@ fn sharp_corners(work: &mut Vec<Option<ViewEdge>>, protected: &mut Vec<bool>, de
         {
             continue;
         }
-        // The detail and its tangent edges go.
+        // The detail goes, and the tangent edges that end at it and go no
+        // further than it does (seen end on or nearly so). A tangent edge
+        // that runs on from the detail along the view stays (mitcad#3344:
+        // a tube's rounded corners at its end drawn as sharp corners took
+        // with them the tangent edges along the whole tube in an oblique
+        // view at 1:20); close_tangent_edges leaves it out where it lies
+        // that close to other edges all along. One of the detail's
+        // visibility is run on to the corner after that (mitcad#3454).
         let mut chain_nodes: Vec<usize> = Vec::new();
         for &e in &chain {
             if let Some(n) = edge_nodes[e] {
@@ -685,9 +703,26 @@ fn sharp_corners(work: &mut Vec<Option<ViewEdge>>, protected: &mut Vec<bool>, de
             work[e] = None;
         }
         for node in chain_nodes {
-            for &(e, _) in &at_node[node] {
-                if work[e].as_ref().is_some_and(is_smooth) {
+            for &(e, end) in &at_node[node] {
+                let stub = work[e].as_ref().is_some_and(|edge| {
+                    is_smooth(edge)
+                        && extent(&points_of(&edge.curve)) < detail
+                        && !edge_nodes[e].is_some_and(|n| {
+                            at_node[n[1 - end]].iter().any(|&(o, _)| {
+                                o != e
+                                    && work[o]
+                                        .as_ref()
+                                        .is_some_and(|o| is_smooth(o) && o.visible == edge.visible)
+                            })
+                        })
+                });
+                if stub {
                     work[e] = None;
+                } else if let Some(edge) = work[e].as_ref().filter(|edge| is_smooth(edge)) {
+                    ran_on.pieces.push(e);
+                    if edge.visible == seen {
+                        ran_on.to_corner.push((e, end, corner));
+                    }
                 }
             }
         }
@@ -725,6 +760,189 @@ fn sharp_corners(work: &mut Vec<Option<ViewEdge>>, protected: &mut Vec<bool>, de
             }
             protected[n.edge] = true;
         }
+    }
+    ran_on
+}
+
+/// The tangent edges that end at a detail [`sharp_corners`] drew as a sharp
+/// corner and run on from it.
+#[derive(Default)]
+struct RanOn {
+    /// The pieces that end there (mitcad#3344), for
+    /// [`tangent_edges_drawn_once`].
+    pieces: Vec<usize>,
+    /// Those of the detail's visibility: the piece, its end there and the
+    /// corner the detail is drawn as, for [`tangent_edges_to_corners`].
+    to_corner: Vec<(usize, usize, P2)>,
+}
+
+/// The tangent edges kept that run on from a detail drawn as a sharp corner
+/// reach that corner (mitcad#3454): the detail's arc is left out and its
+/// neighbours meet at the corner, and a tangent line starting where the arc
+/// ended stopped short of it (about 0.3 mm on the sheet for a frame's
+/// rounded tubes seen from an angle at 1:20), as if the rounding were still
+/// there. The tangent edge, all its pieces joined end to end (as
+/// [`tangent_edge_sets`] joins them), is moved at that end onto the corner
+/// and by less the farther along it a point lies, down to nothing at its
+/// other end: a straight line stays straight, from the corner to where it
+/// ended before; a line running on from a detail at each end reaches both
+/// corners. A run of pieces stops before an arc, which stays as it is.
+fn tangent_edges_to_corners(
+    work: &mut [Option<ViewEdge>],
+    to_corner: &[(usize, usize, P2)],
+    detail: f64,
+) {
+    if to_corner.is_empty() {
+        return;
+    }
+    // The tangent edges' ends, as tangent_edge_sets finds them.
+    let mut nodes = Nodes::new(detail * 0.02);
+    let mut piece_nodes: HashMap<usize, [usize; 2]> = HashMap::new();
+    let mut ends_at: HashMap<(usize, bool), Vec<usize>> = HashMap::new();
+    for (i, e) in work.iter().enumerate() {
+        let Some(e) = e else { continue };
+        if !is_smooth(e) {
+            continue;
+        }
+        let Some(ends) = ends_of(&e.curve) else {
+            continue;
+        };
+        let pair = [nodes.of(ends[0]), nodes.of(ends[1])];
+        for node in pair {
+            ends_at.entry((node, e.visible)).or_default().push(i);
+        }
+        piece_nodes.insert(i, pair);
+    }
+    let mut done: HashSet<(usize, usize)> = HashSet::new();
+    for &(first, end, corner) in to_corner {
+        if !done.insert((first, end)) {
+            continue;
+        }
+        let Some(edge) = work[first].as_ref() else {
+            continue;
+        };
+        let visible = edge.visible;
+        let Some(ends) = ends_of(&edge.curve) else {
+            continue;
+        };
+        let offset = sub2(corner, ends[end]);
+        if len2(offset) <= 1e-12 {
+            continue;
+        }
+        // The run: the pieces from this end on, each with its end that
+        // comes first, up to where the tangent edge ends, forks or turns
+        // into an arc.
+        let mut run: Vec<(usize, usize)> = Vec::new();
+        let (mut piece, mut near) = (first, end);
+        loop {
+            if run.iter().any(|(p, _)| *p == piece)
+                || work[piece]
+                    .as_ref()
+                    .is_none_or(|e| matches!(e.curve, ViewCurve::Arc { .. }))
+            {
+                break;
+            }
+            run.push((piece, near));
+            let Some(far) = piece_nodes.get(&piece).map(|n| n[1 - near]) else {
+                break;
+            };
+            let Some(pieces) = ends_at.get(&(far, visible)) else {
+                break;
+            };
+            let [a, b] = pieces[..] else {
+                break;
+            };
+            let next = if a == piece { b } else { a };
+            let Some(next_nodes) = piece_nodes.get(&next) else {
+                break;
+            };
+            near = usize::from(next_nodes[0] != far);
+            piece = next;
+        }
+        let lengths: Vec<f64> = run
+            .iter()
+            .map(|(p, _)| work[*p].as_ref().map_or(0.0, |e| path_length(&e.curve)))
+            .collect();
+        let total: f64 = lengths.iter().sum();
+        if total <= 1e-12 {
+            continue;
+        }
+        // The far end of the run stays where it is: a line would collapse
+        // onto the corner.
+        let Some(last_end) = run.last().and_then(|&(p, near)| {
+            work[p]
+                .as_ref()
+                .and_then(|e| ends_of(&e.curve))
+                .map(|ends| ends[1 - near])
+        }) else {
+            continue;
+        };
+        if vec2::distance(last_end, corner) <= detail * 0.02 {
+            continue;
+        }
+        let mut along = 0.0;
+        for (&(p, near), length) in run.iter().zip(&lengths) {
+            let weight_near = 1.0 - along / total;
+            along += length;
+            let weight_far = 1.0 - along / total;
+            if let Some(e) = work[p].as_mut() {
+                shift_curve(&mut e.curve, near == 0, offset, weight_near, weight_far);
+            }
+        }
+    }
+}
+
+/// The length of a curve's path (its points joined).
+fn path_length(curve: &ViewCurve) -> f64 {
+    points_of(curve)
+        .windows(2)
+        .map(|w| vec2::distance(w[0], w[1]))
+        .sum()
+}
+
+/// A line, a polyline or a spline moved by `offset` times a weight that
+/// runs from `weight_near` at its near end (its start when `near_at_start`)
+/// to `weight_far` at its other end, by the length along it; a spline's
+/// poles likewise along its control polygon. An arc is left as it is.
+fn shift_curve(
+    curve: &mut ViewCurve,
+    near_at_start: bool,
+    offset: P2,
+    weight_near: f64,
+    weight_far: f64,
+) {
+    let shift = |points: &mut [P2]| {
+        let along: Vec<f64> = std::iter::once(0.0)
+            .chain(points.windows(2).scan(0.0, |walked, w| {
+                *walked += vec2::distance(w[0], w[1]);
+                Some(*walked)
+            }))
+            .collect();
+        let total = along.last().copied().unwrap_or(0.0);
+        for (p, s) in points.iter_mut().zip(&along) {
+            let from_start = if total > 1e-12 { s / total } else { 0.0 };
+            let from_near = if near_at_start {
+                from_start
+            } else {
+                1.0 - from_start
+            };
+            let weight = weight_near + (weight_far - weight_near) * from_near;
+            *p = add2(*p, mul2(offset, weight));
+        }
+    };
+    match curve {
+        ViewCurve::Line(a, b) => {
+            let mut points = [*a, *b];
+            shift(&mut points);
+            *a = points[0];
+            *b = points[1];
+        }
+        ViewCurve::Polyline(points) => shift(points),
+        ViewCurve::Spline(spline) => {
+            shift(&mut spline.points);
+            shift(&mut spline.poles);
+        }
+        ViewCurve::Arc { .. } => {}
     }
 }
 
@@ -765,20 +983,47 @@ fn close_tangent_edges(work: &mut [Option<ViewEdge>], protected: &[bool], detail
             continue;
         }
         let grid = if e.visible { &seen_lines } else { &all_lines };
-        let step = (extent(&points_of(&e.curve)) / 8.0).max(detail / 4.0);
-        covered[i] = dense_points(&e.curve, step, 64).into_iter().all(|p| {
-            grid.near(p).into_iter().any(|o| {
-                work[o]
-                    .as_ref()
-                    .is_some_and(|o| curve_distance(p, &o.curve) <= detail)
-            })
-        });
+        covered[i] = covered_by(work, i, grid, detail);
     }
     if !covered.contains(&true) {
         return;
     }
-    // The tangent edges: their pieces of one visibility joined where
-    // exactly two of them end.
+    // A tangent edge goes when all its pieces are covered.
+    let mut parent = tangent_edge_sets(work, detail);
+    let mut whole: HashMap<usize, bool> = HashMap::new();
+    for (i, e) in work.iter().enumerate() {
+        if e.as_ref().is_some_and(is_smooth) {
+            let all = whole.entry(set_of(&mut parent, i)).or_insert(true);
+            *all = *all && covered[i];
+        }
+    }
+    for (i, e) in work.iter_mut().enumerate() {
+        if e.as_ref().is_some_and(is_smooth) && whole.get(&set_of(&mut parent, i)) == Some(&true) {
+            *e = None;
+        }
+    }
+}
+
+/// Whether the line `i` lies within `detail` of the lines in `grid` all
+/// along (each of its points within `detail` of one of them).
+fn covered_by(work: &[Option<ViewEdge>], i: usize, grid: &EdgeGrid, detail: f64) -> bool {
+    let Some(e) = work[i].as_ref() else {
+        return false;
+    };
+    let step = (extent(&points_of(&e.curve)) / 8.0).max(detail / 4.0);
+    dense_points(&e.curve, step, 64).into_iter().all(|p| {
+        grid.near(p).into_iter().any(|o| {
+            o != i
+                && work[o]
+                    .as_ref()
+                    .is_some_and(|o| curve_distance(p, &o.curve) <= detail)
+        })
+    })
+}
+
+/// The tangent edges as a union-find forest over the view's lines: their
+/// pieces of one visibility joined where exactly two of them end.
+fn tangent_edge_sets(work: &[Option<ViewEdge>], detail: f64) -> Vec<usize> {
     let mut parent: Vec<usize> = (0..work.len()).collect();
     let mut nodes = Nodes::new(detail * 0.02);
     let mut ends_at: HashMap<(usize, bool), Vec<usize>> = HashMap::new();
@@ -799,17 +1044,87 @@ fn close_tangent_edges(work: &mut [Option<ViewEdge>], protected: &[bool], detail
             join(&mut parent, a, b);
         }
     }
-    // A tangent edge goes when all its pieces are covered.
-    let mut whole: HashMap<usize, bool> = HashMap::new();
+    parent
+}
+
+/// The tangent edges that run on from a detail drawn as a sharp corner
+/// (`ran_on`, from [`sharp_corners`]) drawn once where they lie within
+/// `detail` of other tangent edges all along (mitcad#3344): the two tangent
+/// edges of a rounding smaller than the pen, seen from an angle, would
+/// merge into one blot of two thin lines. Before, such tangent edges went
+/// with the detail, all of them; now only those of them that lie that
+/// close to tangent edges drawn go. Every other tangent edge is kept as it
+/// is (a fillet's two tangent edges where it runs out to a point, close
+/// together for a few millimetres in an isometric view at 1:2, are both
+/// drawn: mitcad#2976); of the ones from details the longest are kept
+/// first. One goes, whole, where every piece of it lies that close to
+/// tangent edges kept before it, by ISO 128's order of coinciding lines: a
+/// seen tangent edge by seen ones only, a hidden one by any. The tangent
+/// edges of a rounded tube's corner facing the eye in an oblique view at
+/// 1:20 are one thin line along the tube; at a scale that parts them, two.
+fn tangent_edges_drawn_once(
+    work: &mut [Option<ViewEdge>],
+    protected: &[bool],
+    ran_on: &[usize],
+    detail: f64,
+) {
+    if ran_on.is_empty() {
+        return;
+    }
+    let ran_on: HashSet<usize> = ran_on.iter().copied().collect();
+    let mut parent = tangent_edge_sets(work, detail);
+    let mut members: HashMap<usize, Vec<usize>> = HashMap::new();
     for (i, e) in work.iter().enumerate() {
         if e.as_ref().is_some_and(is_smooth) {
-            let all = whole.entry(set_of(&mut parent, i)).or_insert(true);
-            *all = *all && covered[i];
+            members.entry(set_of(&mut parent, i)).or_default().push(i);
         }
     }
-    for (i, e) in work.iter_mut().enumerate() {
-        if e.as_ref().is_some_and(is_smooth) && whole.get(&set_of(&mut parent, i)) == Some(&true) {
-            *e = None;
+    if members.len() < 2 {
+        return;
+    }
+    // Which tangent edges may go: those with a piece that runs on from a
+    // detail, none of them protected.
+    let candidate = |pieces: &[usize]| -> bool {
+        pieces.iter().any(|i| ran_on.contains(i))
+            && !pieces
+                .iter()
+                .any(|&i| protected.get(i).copied().unwrap_or(false))
+    };
+    let size = |pieces: &[usize]| -> f64 {
+        pieces
+            .iter()
+            .filter_map(|&i| work[i].as_ref())
+            .map(|e| extent(&points_of(&e.curve)))
+            .sum()
+    };
+    // The others first (all kept), then the candidates, the longest first.
+    let mut order: Vec<(bool, f64, usize)> = members
+        .iter()
+        .map(|(root, pieces)| (candidate(pieces), size(pieces), *root))
+        .collect();
+    order.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)).then(a.2.cmp(&b.2)));
+    let cell = grid_cell(work, detail);
+    let mut kept_seen = EdgeGrid::new(cell);
+    let mut kept_all = EdgeGrid::new(cell);
+    for (may_go, _, root) in order {
+        let pieces = &members[&root];
+        let Some(visible) = work[pieces[0]].as_ref().map(|e| e.visible) else {
+            continue;
+        };
+        let grid = if visible { &kept_seen } else { &kept_all };
+        if may_go && pieces.iter().all(|&i| covered_by(work, i, grid, detail)) {
+            for &i in pieces {
+                work[i] = None;
+            }
+            continue;
+        }
+        for &i in pieces {
+            if let Some(e) = work[i].as_ref() {
+                kept_all.insert(i, &e.curve);
+                if visible {
+                    kept_seen.insert(i, &e.curve);
+                }
+            }
         }
     }
 }

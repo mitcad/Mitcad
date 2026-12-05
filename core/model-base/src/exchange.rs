@@ -484,6 +484,12 @@ pub struct ExportDefinition<'a, S> {
     /// own bodies, mitcad#1775) or once as it is without placements.
     pub bodies: Vec<ExportBody<'a, S>>,
     pub instances: Vec<ExportInstance>,
+    /// Its one body, named, is a part of its own named after the body,
+    /// placed in the component's, rather than the component's part taking
+    /// the component's name (mitcad#3441): a Reference Geometry body alone
+    /// in a component keeps its name. False for the design and for every
+    /// other component, whose structure stays as it was.
+    pub body_product: bool,
 }
 
 /// An instance of [`ExportTree::definitions`]`[definition]` in its parent

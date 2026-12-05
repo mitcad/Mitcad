@@ -18,7 +18,7 @@
 // The material rows, one per filament (mitcad#1141), each a material
 // picker: a material chosen there is given to the row's bodies at once,
 // one undo step; Edit materials… opens the Materials window.
-// Use the open slicer window (mitcad#1162): a send of a design whose
+// Use the Open Slicer Window (mitcad#1162): a send of a design whose
 // slicer window MitCad started still runs goes to that window.
 #include "../MainWindow.hpp"
 #include "framework/ModelMessages.hpp"
@@ -293,8 +293,8 @@ QStringList printedBodies(const CommandState& state) {
   return bodies;
 }
 
-// A slicer window Send to Slicer started (mitcad#1162, Use the open slicer
-// window): its process, and whether it was started with --single-instance,
+// A slicer window Send to Slicer started (mitcad#1162, Use the Open Slicer
+// Window): its process, and whether it was started with --single-instance,
 // so that the slicer hands it a file when started again.
 struct SlicerWindow {
   SlicerProcess process;
@@ -2167,13 +2167,13 @@ CommandDef MainWindow::print3dCommand() {
             }
             state.setChoice(QStringLiteral("slicer"), panel->previous);
           }),
-      // Use the open slicer window (mitcad#1162): a send of a design whose
+      // Use the Open Slicer Window (mitcad#1162): a send of a design whose
       // slicer window MitCad started is still open goes to that window
       // instead of a new one (sendToSlicer). On by default, remembered as
       // soon as it changes; disabled with Folder only. Its text beside the
       // box, across the panel: in the labels' column it squeezed every field
       // (found in bundle 1102d).
-      checkInput(QStringLiteral("reuse"), tr("Use the open slicer window"), true)
+      checkInput(QStringLiteral("reuse"), tr("Use the Open Slicer Window"), true)
           .withTextBeside()
           .withEnabled([](const CommandState& state) {
             return slicerOfChoice(state.choice(QStringLiteral("slicer"))).isValid();
@@ -2830,7 +2830,7 @@ bool MainWindow::sendToSlicer(const CommandState& state, const QStringList& whol
   // Each placement sent a body (mitcad#856).
   const int count = static_cast<int>(pieces.size());
 
-  // Use the open slicer window (mitcad#1162): the window MitCad started for
+  // Use the Open Slicer Window (mitcad#1162): the window MitCad started for
   // this design with this slicer, while its process runs, takes the new
   // file instead of a new window. The slicer's own way when it has one
   // (slicerHandOver) and its window is the only one of the program, so

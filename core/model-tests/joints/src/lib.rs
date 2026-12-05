@@ -71,3 +71,13 @@ mod contact_drag_3048_tests;
 
 // A joint origin on a point aimed along an edge or an axis (mitcad#3185).
 mod origin_direction_3185_tests;
+
+// Rigid Groups hold their members in a flexible occurrence's own solve
+// too (mitcad#3272).
+mod rigid_group_flexible_3272_tests;
+// A drag starts where the occurrences are shown, and its release keeps the
+// preview (mitcad#3345).
+mod drag_start_conflict_3345_tests;
+// The release check of a drag reached on its own, flexed placements
+// included (mitcad#3473).
+mod drag_release_refused_3473_tests;

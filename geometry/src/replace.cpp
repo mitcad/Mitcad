@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <utility>
 
 #include <BOPAlgo_Alerts.hxx>
 #include <BOPAlgo_MakerVolume.hxx>
@@ -33,6 +34,7 @@
 #include <GeomAPI_ProjectPointOnSurf.hxx>
 #include <GeomLib.hxx>
 #include <Geom_BoundedSurface.hxx>
+#include <Geom_OffsetSurface.hxx>
 #include <Geom_RectangularTrimmedSurface.hxx>
 #include <Geom_Surface.hxx>
 #include <NCollection_IndexedDataMap.hxx>
@@ -44,7 +46,12 @@
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <gp_Cone.hxx>
+#include <gp_Cylinder.hxx>
+#include <gp_Lin.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Sphere.hxx>
+#include <gp_Torus.hxx>
 #include <gp_Vec.hxx>
 
 #include "face_select.hpp"
@@ -1107,6 +1114,15 @@ FeatureRegion feature_region(const Shape& body, const std::vector<int>& faces) {
       std::any_of(faces.begin(), faces.end(), [&](int f) { return !remover.IsDeleted(copy->face(f)); })) {
     throw NotAFeature("the faces around the moved faces cannot close over them");
   }
+  // Only the moved faces go (mitcad#3469): where the faces around close
+  // over them only by taking another face away too (a flat that cuts into
+  // a hole whose round wall and chamfer move), that face would move with
+  // the feature, though it stays where it is.
+  for (int i = 0; i < copy->face_count(); ++i) {
+    if (std::find(faces.begin(), faces.end(), i) == faces.end() && remover.IsDeleted(copy->face(i))) {
+      throw NotAFeature("a face around the moved faces would go with them");
+    }
+  }
   ShapePtr base;
   {
     FaceNamer namer(remover.Shape());
@@ -1200,6 +1216,708 @@ ShapePtr move_feature_faces(const Shape& body, const std::vector<int>& faces, co
   return feature_joined(body, region, region.added ? moved_by(*region.added, motion) : nullptr,
                         region.removed ? moved_by(*region.removed, motion) : nullptr, faces, faces.front(),
                         feature);
+}
+
+// Faces moved or offset through the regions they enclose with the faces
+// around them (mitcad#3469; replace.hpp).
+
+namespace {
+
+// A point inside the face with the face's normal there pointing out of the
+// body's material (none where the face holds no such point).
+std::optional<std::pair<gp_Pnt, gp_Vec>> outward_at(const Shape& body, const TopoDS_Face& face) {
+  double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  BRepTopAdaptor_FClass2d inside(face, Precision::PConfusion());
+  const BRepAdaptor_Surface surface(face);
+  for (const int cells : {3, 8, 24}) {
+    for (int a = 0; a < cells; ++a) {
+      for (int b = 0; b < cells; ++b) {
+        const gp_Pnt2d uv(u0 + (u1 - u0) * (a + 0.5) / cells, v0 + (v1 - v0) * (b + 0.5) / cells);
+        if (inside.Perform(uv) != TopAbs_IN) {
+          continue;
+        }
+        gp_Pnt p;
+        gp_Vec du;
+        gp_Vec dv;
+        surface.D1(uv.X(), uv.Y(), p, du, dv);
+        gp_Vec normal = du.Crossed(dv);
+        if (normal.Magnitude() < 1.0e-12) {
+          continue;
+        }
+        normal.Normalize();
+        // Out of the material: the side whose point just off the face is
+        // outside the body while the other side's is inside.
+        for (const double step : {1.0e-3, 1.0e-4}) {
+          BRepClass3d_SolidClassifier ahead(body.occt(), p.Translated(normal * step), Precision::Confusion());
+          BRepClass3d_SolidClassifier behind(body.occt(), p.Translated(normal * -step), Precision::Confusion());
+          if (ahead.State() == TopAbs_OUT && behind.State() == TopAbs_IN) {
+            return std::make_pair(p, normal);
+          }
+          if (ahead.State() == TopAbs_IN && behind.State() == TopAbs_OUT) {
+            return std::make_pair(p, normal.Reversed());
+          }
+        }
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+// Which side of a face's surface a point lies on: a value positive out of
+// the material (where the face's outer normal points), negative in it and
+// zero on the surface. For planes, cylinders, cones (the nappe the face is
+// on), spheres and tori the signed distance from the whole surface; for
+// other surfaces from the point's projection onto it. A moved face's side
+// is the side of the point moved back; an offset face's, the distance less
+// the offset.
+class Side {
+public:
+  Side(const Shape& body, const TopoDS_Face& face)
+      : m_geometry(BRep_Tool::Surface(face)) {
+    const BRepAdaptor_Surface adaptor(face, false);
+    m_type = adaptor.GetType();
+    switch (m_type) {
+    case GeomAbs_Plane:
+      m_plane = adaptor.Plane();
+      break;
+    case GeomAbs_Cylinder:
+      m_cylinder = adaptor.Cylinder();
+      break;
+    case GeomAbs_Cone:
+      m_cone = adaptor.Cone();
+      break;
+    case GeomAbs_Sphere:
+      m_sphere = adaptor.Sphere();
+      break;
+    case GeomAbs_Torus:
+      m_torus = adaptor.Torus();
+      break;
+    default:
+      break;
+    }
+    const auto at = outward_at(body, face);
+    if (!at) {
+      throw std::runtime_error("a face around the moved faces has no side out of the material");
+    }
+    const double step = 1.0e-3;
+    const double change = raw(at->first.Translated(at->second * step)) - raw(at->first.Translated(at->second * -step));
+    if (!(std::abs(change) > 1.0e-9)) {
+      throw std::runtime_error("a face around the moved faces has no side out of the material");
+    }
+    m_sign = change > 0.0 ? 1.0 : -1.0;
+    m_outward = at->second;
+    m_on = at->first;
+  }
+
+  double value(const gp_Pnt& p) const {
+    const gp_Pnt q = m_back ? p.Transformed(*m_back) : p;
+    return m_sign * raw(q) - m_offset;
+  }
+  bool outside(const gp_Pnt& p) const { return value(p) > 0.0; }
+
+  Side moved(const gp_Trsf& motion) const {
+    Side side = *this;
+    side.m_back = motion.Inverted();
+    return side;
+  }
+  Side offset(double distance) const {
+    Side side = *this;
+    side.m_offset = distance;
+    return side;
+  }
+
+  // The face's outer normal at a point inside it, and that point.
+  const gp_Vec& outward() const { return m_outward; }
+  const gp_Pnt& on() const { return m_on; }
+
+private:
+  double raw(const gp_Pnt& p) const {
+    switch (m_type) {
+    case GeomAbs_Plane: {
+      const gp_Pln plane = m_plane;
+      return gp_Vec(plane.Location(), p).Dot(gp_Vec(plane.Axis().Direction()));
+    }
+    case GeomAbs_Cylinder: {
+      const gp_Cylinder cylinder = m_cylinder;
+      return gp_Lin(cylinder.Axis()).Distance(p) - cylinder.Radius();
+    }
+    case GeomAbs_Cone: {
+      // (Past the apex the radius is negative: the other nappe is no
+      // surface of the face's, and lies outside.)
+      const gp_Cone cone = m_cone;
+      const gp_Ax1 axis = cone.Axis();
+      const double along = gp_Vec(axis.Location(), p).Dot(gp_Vec(axis.Direction()));
+      const double radius = cone.RefRadius() + along * std::tan(cone.SemiAngle());
+      return (gp_Lin(axis).Distance(p) - radius) * std::cos(cone.SemiAngle());
+    }
+    case GeomAbs_Sphere: {
+      const gp_Sphere sphere = m_sphere;
+      return p.Distance(sphere.Location()) - sphere.Radius();
+    }
+    case GeomAbs_Torus: {
+      const gp_Torus torus = m_torus;
+      const gp_Ax1 axis = torus.Axis();
+      const double along = gp_Vec(axis.Location(), p).Dot(gp_Vec(axis.Direction()));
+      return std::hypot(gp_Lin(axis).Distance(p) - torus.MajorRadius(), along) - torus.MinorRadius();
+    }
+    default: {
+      GeomAPI_ProjectPointOnSurf projection(p, m_geometry);
+      if (projection.NbPoints() == 0) {
+        throw std::runtime_error("a point could not be placed against a face around the moved faces");
+      }
+      double u = 0;
+      double v = 0;
+      projection.LowerDistanceParameters(u, v);
+      gp_Pnt q;
+      gp_Vec du;
+      gp_Vec dv;
+      m_geometry->D1(u, v, q, du, dv);
+      gp_Vec normal = du.Crossed(dv);
+      if (normal.Magnitude() < 1.0e-12) {
+        return 0.0;
+      }
+      normal.Normalize();
+      return gp_Vec(q, p).Dot(normal);
+    }
+    }
+  }
+
+  GeomAbs_SurfaceType m_type = GeomAbs_OtherSurface;
+  gp_Pln m_plane;
+  gp_Cylinder m_cylinder;
+  gp_Cone m_cone;
+  gp_Sphere m_sphere;
+  gp_Torus m_torus;
+  occ::handle<Geom_Surface> m_geometry;
+  double m_sign = 1.0;
+  std::optional<gp_Trsf> m_back;
+  double m_offset = 0.0;
+  gp_Vec m_outward;
+  gp_Pnt m_on;
+};
+
+// Points inside the face (up to `count`).
+std::vector<gp_Pnt> points_inside(const TopoDS_Face& face, std::size_t count) {
+  std::vector<gp_Pnt> points;
+  double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  BRepTopAdaptor_FClass2d inside(face, Precision::PConfusion());
+  const BRepAdaptor_Surface surface(face);
+  for (const int cells : {3, 8}) {
+    for (int a = 0; a < cells && points.size() < count; ++a) {
+      for (int b = 0; b < cells && points.size() < count; ++b) {
+        const gp_Pnt2d uv(u0 + (u1 - u0) * (a + 0.5) / cells, v0 + (v1 - v0) * (b + 0.5) / cells);
+        if (inside.Perform(uv) == TopAbs_IN) {
+          points.push_back(surface.Value(uv.X(), uv.Y()));
+        }
+      }
+    }
+    if (!points.empty()) {
+      break;
+    }
+  }
+  return points;
+}
+
+// True when points inside the face lie on the other face's surface. (lies_on
+// samples along a diagonal of the face's parameter range, which for a
+// right triangle is its long side: a small triangle beside a slanted wall,
+// its long side on the wall, counted as on the wall's plane.)
+bool whole_on(const TopoDS_Face& face, const TopoDS_Face& other) {
+  const std::vector<gp_Pnt> points = points_inside(face, 5);
+  if (points.empty()) {
+    return lies_on(face, other);
+  }
+  const occ::handle<Geom_Surface> target = BRep_Tool::Surface(other);
+  return std::all_of(points.begin(), points.end(), [&](const gp_Pnt& p) {
+    GeomAPI_ProjectPointOnSurf projection(p, target);
+    return projection.NbPoints() > 0 && projection.LowerDistance() <= 1.0e-6;
+  });
+}
+
+// A face on the offset of the face's surface by `distance` along `outward`
+// (its outer normal at `on`), continued as `extended` continues faces; none
+// where the offset leaves no surface (a cylinder, sphere or tube offset
+// towards its axis or centre by its radius or more). The offsets of
+// planes, cylinders, cones, spheres and tori are made as such (a cone's
+// past its apex is the cone of the same axis and angle whose nappe lies
+// that far from the face's).
+std::optional<TopoDS_Face> offset_extended(const TopoDS_Face& face, const gp_Pnt& on, const gp_Vec& outward,
+                                           double distance, const Bnd_Box& around) {
+  if (const auto plane = face_plane(face)) {
+    gp_Pln moved = *plane;
+    moved.Translate(outward.Normalized() * distance);
+    return plane_face(moved, around);
+  }
+  const BRepAdaptor_Surface adaptor(face, false);
+  // The distance away from an axis (or centre) where the outer normal
+  // points away from it, else towards it.
+  const auto away_from = [&](const gp_Ax1& axis) {
+    const gp_Vec from(axis.Location(), on);
+    const gp_Vec radial = from - gp_Vec(axis.Direction()) * from.Dot(gp_Vec(axis.Direction()));
+    return outward.Dot(radial) < 0.0 ? -distance : distance;
+  };
+  constexpr double kNoRadius = 1.0e-9;
+  switch (adaptor.GetType()) {
+  case GeomAbs_Cylinder: {
+    gp_Cylinder cylinder = adaptor.Cylinder();
+    const double radius = cylinder.Radius() + away_from(cylinder.Axis());
+    if (!(radius > kNoRadius)) {
+      return std::nullopt;
+    }
+    cylinder.SetRadius(radius);
+    const double along = gp_Vec(cylinder.Location(), on).Dot(gp_Vec(cylinder.Axis().Direction()));
+    return extended(BRepBuilderAPI_MakeFace(cylinder, 0.0, kTwoPi, along - 1.0, along + 1.0).Face(), around);
+  }
+  case GeomAbs_Cone: {
+    const gp_Cone cone = adaptor.Cone();
+    const gp_Ax1 axis = cone.Axis();
+    const double angle = cone.SemiAngle();
+    // The radius at a height along the axis grows by the distance over the
+    // angle's cosine; the new cone is placed where its radius is positive.
+    const double grow = away_from(axis) / std::cos(angle);
+    const double at = gp_Vec(axis.Location(), on).Dot(gp_Vec(axis.Direction()));
+    const auto radius_at = [&](double z) { return cone.RefRadius() + z * std::tan(angle) + grow; };
+    double z = at;
+    if (!(radius_at(z) > kNoRadius)) {
+      z = at + (1.0 + std::abs(radius_at(at)) - radius_at(at)) / std::tan(angle);
+    }
+    gp_Ax3 position = cone.Position();
+    position.Translate(gp_Vec(axis.Direction()) * z);
+    const gp_Cone moved(position, angle, radius_at(z));
+    return extended(BRepBuilderAPI_MakeFace(moved, 0.0, kTwoPi, -1.0e-3, 1.0e-3).Face(), around);
+  }
+  case GeomAbs_Sphere: {
+    gp_Sphere sphere = adaptor.Sphere();
+    const gp_Vec from(sphere.Location(), on);
+    const double radius = sphere.Radius() + (outward.Dot(from) < 0.0 ? -distance : distance);
+    if (!(radius > kNoRadius)) {
+      return std::nullopt;
+    }
+    sphere.SetRadius(radius);
+    return BRepBuilderAPI_MakeFace(sphere).Face();
+  }
+  case GeomAbs_Torus: {
+    gp_Torus torus = adaptor.Torus();
+    // Away from the tube's middle circle.
+    const gp_Ax1 axis = torus.Axis();
+    const gp_Vec from(axis.Location(), on);
+    gp_Vec radial = from - gp_Vec(axis.Direction()) * from.Dot(gp_Vec(axis.Direction()));
+    if (radial.Magnitude() < kNoRadius) {
+      throw std::runtime_error("the offset of a moved face could not be made");
+    }
+    radial.Normalize();
+    const gp_Pnt middle = axis.Location().Translated(radial * torus.MajorRadius());
+    const double radius = torus.MinorRadius() + (outward.Dot(gp_Vec(middle, on)) < 0.0 ? -distance : distance);
+    if (!(radius > kNoRadius)) {
+      return std::nullopt;
+    }
+    torus.SetMinorRadius(radius);
+    return BRepBuilderAPI_MakeFace(torus).Face();
+  }
+  default:
+    break;
+  }
+  // Other surfaces: on their offset surface, whose parameters are its
+  // basis's.
+  try {
+    const occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+    GeomAPI_ProjectPointOnSurf projection(on, surface);
+    if (projection.NbPoints() == 0) {
+      throw std::runtime_error("the offset of a moved face could not be made");
+    }
+    double u = 0;
+    double v = 0;
+    projection.LowerDistanceParameters(u, v);
+    gp_Pnt p;
+    gp_Vec du;
+    gp_Vec dv;
+    surface->D1(u, v, p, du, dv);
+    const double sign = du.Crossed(dv).Dot(outward) < 0.0 ? -1.0 : 1.0;
+    const occ::handle<Geom_OffsetSurface> offset = new Geom_OffsetSurface(surface, sign * distance, true);
+    double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    const std::optional<TopoDS_Face> made = face_on(offset, u0, u1, v0, v1, TopLoc_Location());
+    if (!made) {
+      throw std::runtime_error("the offset of a moved face could not be made");
+    }
+    return extended(*made, around);
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure&) {
+    throw std::runtime_error("the offset of a moved face could not be made");
+  }
+}
+
+// A point inside the solid: just off a point inside one of its faces.
+std::optional<gp_Pnt> point_in(const TopoDS_Shape& solid) {
+  for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(f.Current());
+    double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    BRepTopAdaptor_FClass2d inside(face, Precision::PConfusion());
+    const BRepAdaptor_Surface surface(face);
+    for (const int cells : {1, 3, 8}) {
+      for (int a = 0; a < cells; ++a) {
+        for (int b = 0; b < cells; ++b) {
+          const gp_Pnt2d uv(u0 + (u1 - u0) * (a + 0.5) / cells, v0 + (v1 - v0) * (b + 0.5) / cells);
+          if (inside.Perform(uv) != TopAbs_IN) {
+            continue;
+          }
+          gp_Pnt p;
+          gp_Vec du;
+          gp_Vec dv;
+          surface.D1(uv.X(), uv.Y(), p, du, dv);
+          gp_Vec normal = du.Crossed(dv);
+          if (normal.Magnitude() < 1.0e-12) {
+            continue;
+          }
+          normal.Normalize();
+          for (const double step : {1.0e-2, 1.0e-3, 1.0e-4}) {
+            for (const double side : {1.0, -1.0}) {
+              const gp_Pnt off = p.Translated(normal * (side * step));
+              BRepClass3d_SolidClassifier in_solid(solid, off, Precision::Confusion());
+              if (in_solid.State() == TopAbs_IN) {
+                return off;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+  return std::nullopt;
+}
+
+// The cells the faces divide space into (BOPAlgo_MakerVolume: the regions
+// closed by the faces alone).
+void divide(BOPAlgo_MakerVolume& maker, const std::vector<TopoDS_Face>& faces) {
+  for (const TopoDS_Face& face : faces) {
+    maker.AddArgument(face);
+  }
+  maker.SetRunParallel(false);
+  maker.SetNonDestructive(true);
+  maker.SetAvoidInternalShapes(true);
+  maker.SetIntersect(true);
+  detail::interruptible([&](const Message_ProgressRange& range) { maker.Perform(range); });
+  if (maker.HasErrors()) {
+    throw std::runtime_error("the moved faces and the faces around them do not divide the space around them");
+  }
+}
+
+// Faces on one surface, continued along it, with the names of the body's
+// faces on it.
+struct Sheet {
+  TopoDS_Face extended;
+  NameList names;
+  std::vector<int> faces;
+};
+
+void add_names(NameList& names, const NameList& more) {
+  for (const std::string& name : more) {
+    if (std::find(names.begin(), names.end(), name) == names.end()) {
+      names.push_back(name);
+    }
+  }
+}
+
+} // namespace
+
+ShapePtr move_through_region(const Shape& body, const std::vector<int>& faces, const FaceMotion& how,
+                             const std::string& feature) {
+  if (faces.empty()) {
+    throw std::invalid_argument("there are no faces to move");
+  }
+  const std::set<int> sources(faces.begin(), faces.end());
+  const std::string first = primary_name(body, faces.front());
+
+  // The space the faces are continued through: the body where it is and,
+  // moved, where it goes, enlarged.
+  Bnd_Box around = box_of(body.occt());
+  if (how.motion && !around.IsVoid()) {
+    double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0;
+    around.Get(x0, y0, z0, x1, y1, z1);
+    for (const double x : {x0, x1}) {
+      for (const double y : {y0, y1}) {
+        for (const double z : {z0, z1}) {
+          around.Add(gp_Pnt(x, y, z).Transformed(*how.motion));
+        }
+      }
+    }
+  }
+  around.Enlarge(0.25 * std::max(1.0, diagonal(around)) + std::abs(how.offset));
+
+  // The moved faces by their surfaces, and the faces around them (the
+  // walls) by theirs.
+  std::vector<Sheet> moved;
+  std::vector<Side> old_sides;
+  for (int f : faces) {
+    const TopoDS_Face& face = body.face(f);
+    auto sheet = std::find_if(moved.begin(), moved.end(), [&](const Sheet& s) { return whole_on(face, s.extended); });
+    if (sheet == moved.end()) {
+      moved.push_back({extended(face, around), {}, {}});
+      old_sides.emplace_back(body, face);
+      sheet = moved.end() - 1;
+    }
+    add_names(sheet->names, body.face_names(f));
+    sheet->faces.push_back(f);
+  }
+  std::vector<Sheet> walls;
+  std::vector<Side> wall_sides;
+  for (int n : neighbours_of(body, sources)) {
+    const TopoDS_Face& face = body.face(n);
+    if (std::any_of(moved.begin(), moved.end(), [&](const Sheet& s) { return whole_on(face, s.extended); })) {
+      // A piece of a moved face's surface that stays (a seam).
+      throw std::runtime_error("a face around the moved faces lies on the surface of a moved face");
+    }
+    auto wall = std::find_if(walls.begin(), walls.end(), [&](const Sheet& s) { return whole_on(face, s.extended); });
+    if (wall == walls.end()) {
+      walls.push_back({extended(face, around), {}, {}});
+      wall_sides.emplace_back(body, face);
+      wall = walls.end() - 1;
+    }
+    add_names(wall->names, body.face_names(n));
+    wall->faces.push_back(n);
+  }
+  if (walls.empty()) {
+    throw std::runtime_error("the moved faces have no faces around them");
+  }
+
+  // The moved surfaces at their new place, with their sides there.
+  std::vector<std::optional<TopoDS_Face>> new_faces; // none: the offset leaves no surface
+  std::vector<Side> new_sides;
+  for (std::size_t s = 0; s < moved.size(); ++s) {
+    const TopoDS_Face& face = body.face(moved[s].faces.front());
+    if (how.motion) {
+      BRepBuilderAPI_Transform transform(face, *how.motion, true);
+      if (!transform.IsDone()) {
+        throw std::runtime_error("the moved faces could not be moved");
+      }
+      new_faces.push_back(extended(TopoDS::Face(transform.Shape()), around));
+      new_sides.push_back(old_sides[s].moved(*how.motion));
+    } else {
+      new_faces.push_back(offset_extended(face, old_sides[s].on(), old_sides[s].outward(), how.offset, around));
+      new_sides.push_back(old_sides[s].offset(how.offset));
+    }
+  }
+
+  // Which sides of the surfaces a point lies on: out of the material of
+  // each moved surface, then of each wall.
+  using Sides = std::vector<bool>;
+  const auto sides_of = [&](const gp_Pnt& p, const std::vector<Side>& of_moved) {
+    Sides result;
+    for (const Side& side : of_moved) {
+      result.push_back(side.outside(p));
+    }
+    for (const Side& side : wall_sides) {
+      result.push_back(side.outside(p));
+    }
+    return result;
+  };
+
+  // The regions the moved faces as they are and the walls close, with a
+  // moved face among their sides: hollows of the body (wholly outside it)
+  // and parts of it (wholly inside). A region partly inside reaches past
+  // the body's other faces and is none of them.
+  std::vector<TopoDS_Face> arguments;
+  for (int f : faces) {
+    arguments.push_back(body.face(f));
+  }
+  for (const Sheet& wall : walls) {
+    arguments.push_back(wall.extended);
+  }
+  BOPAlgo_MakerVolume regions;
+  divide(regions, arguments);
+  ShapeMap face_images;
+  for (int f : faces) {
+    for (const TopoDS_Shape& image : images_in(regions, body.face(f))) {
+      face_images.Add(image);
+    }
+  }
+  const auto images_of = [&](BOPAlgo_MakerVolume& maker, const std::vector<Sheet>& sheets) {
+    std::vector<ShapeMap> images(sheets.size());
+    for (std::size_t w = 0; w < sheets.size(); ++w) {
+      for (const TopoDS_Shape& image : images_in(maker, sheets[w].extended)) {
+        images[w].Add(image);
+      }
+    }
+    return images;
+  };
+  const std::vector<ShapeMap> region_walls = images_of(regions, walls);
+  // The cells with the names of the walls they lie on (`walls_of`) and of
+  // the moved surfaces (`moved_of`, their images `moved_images`).
+  const auto named_cell = [&](const TopoDS_Shape& solid, const std::vector<ShapeMap>& walls_of,
+                              const std::vector<ShapeMap>* moved_images) {
+    std::vector<Shape::NamedFace> named;
+    for (TopExp_Explorer f(solid, TopAbs_FACE); f.More(); f.Next()) {
+      bool done = false;
+      for (std::size_t w = 0; w < walls.size() && !done; ++w) {
+        if (walls_of[w].Contains(f.Current())) {
+          named.push_back({f.Current(), walls[w].names});
+          done = true;
+        }
+      }
+      for (std::size_t s = 0; moved_images != nullptr && s < moved.size() && !done; ++s) {
+        if ((*moved_images)[s].Contains(f.Current())) {
+          named.push_back({f.Current(), moved[s].names});
+          done = true;
+        }
+      }
+    }
+    return std::make_shared<Shape>(solid, named);
+  };
+  std::vector<ShapePtr> hollows;
+  std::vector<ShapePtr> parts;
+  for (TopExp_Explorer it(regions.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
+    bool bounded_by_face = false;
+    for (TopExp_Explorer f(it.Current(), TopAbs_FACE); f.More() && !bounded_by_face; f.Next()) {
+      bounded_by_face = face_images.Contains(f.Current());
+    }
+    if (!bounded_by_face) {
+      continue;
+    }
+    const double volume = volume_of(it.Current());
+    if (!(volume > 0.0)) {
+      continue;
+    }
+    const double share = inside_share(body, it.Current(), volume);
+    if (share <= kMixed) {
+      hollows.push_back(named_cell(it.Current(), region_walls, nullptr));
+    } else if (share >= 1.0 - kMixed) {
+      parts.push_back(named_cell(it.Current(), region_walls, nullptr));
+    }
+  }
+  if (hollows.empty() && parts.empty()) {
+    throw std::runtime_error("the moved faces and the faces around them enclose no region of the body or of "
+                             "its hollows");
+  }
+
+  // The regions described by the sides of the surfaces: the cells of the
+  // moved surfaces continued and the walls inside each region, each on its
+  // own sides.
+  std::set<Sides> hollow_sides;
+  std::set<Sides> part_sides;
+  {
+    std::vector<TopoDS_Face> continued;
+    for (const Sheet& sheet : moved) {
+      continued.push_back(sheet.extended);
+    }
+    for (const Sheet& wall : walls) {
+      continued.push_back(wall.extended);
+    }
+    BOPAlgo_MakerVolume cells;
+    divide(cells, continued);
+    for (TopExp_Explorer it(cells.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
+      const std::optional<gp_Pnt> p = point_in(it.Current());
+      if (!p) {
+        continue;
+      }
+      const auto within = [&](const std::vector<ShapePtr>& list) {
+        return std::any_of(list.begin(), list.end(), [&](const ShapePtr& region) {
+          BRepClass3d_SolidClassifier classifier(region->occt(), *p, Precision::Confusion());
+          return classifier.State() == TopAbs_IN;
+        });
+      };
+      if (within(hollows)) {
+        hollow_sides.insert(sides_of(*p, old_sides));
+      } else if (within(parts)) {
+        part_sides.insert(sides_of(*p, old_sides));
+      }
+    }
+  }
+  for (const Sides& sides : hollow_sides) {
+    if (part_sides.count(sides) > 0) {
+      throw std::runtime_error("the regions the moved faces enclose cannot be told apart by their sides");
+    }
+  }
+
+  // The regions at the faces' new place: the cells of the moved surfaces
+  // there and the walls on the sides of a region.
+  std::vector<TopoDS_Face> placed;
+  for (const std::optional<TopoDS_Face>& face : new_faces) {
+    if (face) {
+      placed.push_back(*face);
+    }
+  }
+  for (const Sheet& wall : walls) {
+    placed.push_back(wall.extended);
+  }
+  BOPAlgo_MakerVolume moved_cells;
+  divide(moved_cells, placed);
+  std::vector<ShapeMap> new_images(moved.size());
+  for (std::size_t s = 0; s < moved.size(); ++s) {
+    if (!new_faces[s]) {
+      continue;
+    }
+    for (const TopoDS_Shape& image : images_in(moved_cells, *new_faces[s])) {
+      new_images[s].Add(image);
+    }
+  }
+  const std::vector<ShapeMap> moved_walls = images_of(moved_cells, walls);
+  std::vector<ShapePtr> new_hollows;
+  std::vector<ShapePtr> new_parts;
+  for (TopExp_Explorer it(moved_cells.Shape(), TopAbs_SOLID); it.More(); it.Next()) {
+    const std::optional<gp_Pnt> p = point_in(it.Current());
+    if (!p) {
+      continue;
+    }
+    const Sides sides = sides_of(*p, new_sides);
+    if (hollow_sides.count(sides) > 0) {
+      new_hollows.push_back(named_cell(it.Current(), moved_walls, &new_images));
+    } else if (part_sides.count(sides) > 0) {
+      new_parts.push_back(named_cell(it.Current(), moved_walls, &new_images));
+    }
+  }
+
+  // The old regions taken out (the hollows filled, the parts removed), the
+  // new ones put in.
+  const char* failure = "the moved faces could not be joined to the rest of the body at their new place";
+  ShapePtr result = std::make_shared<Shape>(body);
+  if (!hollows.empty()) {
+    result = apply(BRepAlgoAPI_Fuse(), *result, hollows, failure);
+  }
+  if (!parts.empty()) {
+    result = apply(BRepAlgoAPI_Cut(), *result, parts, failure);
+  }
+  if (!new_parts.empty()) {
+    result = apply(BRepAlgoAPI_Fuse(), *result, new_parts, failure);
+  }
+  if (!new_hollows.empty()) {
+    result = apply(BRepAlgoAPI_Cut(), *result, new_hollows, failure);
+  }
+  if (solid_count(result->occt()) == 0) {
+    throw std::runtime_error("moving the faces leaves no body");
+  }
+  if (solid_count(result->occt()) > std::max(1, solid_count(body.occt()))) {
+    throw std::runtime_error("moving the faces would split the body");
+  }
+  FaceNamer namer(result->occt());
+  for (int i = 0; i < result->face_count(); ++i) {
+    const NameList& names = result->face_names(i);
+    if (names.empty()) {
+      namer.add(result->face(i), face_name(feature, "step", first));
+    } else {
+      namer.add(result->face(i), names, -1);
+    }
+  }
+  namer.finish();
+  result = namer.shape();
+  require_valid(result->occt(), "moving the faces");
+  // Nothing of the moved faces stays where they were: a region that the
+  // faces around close only in part (a slanted wall whose neighbours'
+  // planes cross it far from its edges) would leave a piece of the face
+  // unmoved.
+  for (std::size_t s = 0; s < moved.size(); ++s) {
+    for (int i = 0; i < result->face_count(); ++i) {
+      if (whole_on(result->face(i), moved[s].extended) &&
+          !(new_faces[s] && whole_on(result->face(i), *new_faces[s]))) {
+        throw std::runtime_error("the faces around the moved faces do not close the regions they move through: a "
+                                 "part of a moved face would stay where it was");
+      }
+    }
+  }
+  return result;
 }
 
 } // namespace mitcad::geometry::detail

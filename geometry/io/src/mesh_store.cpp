@@ -17,6 +17,7 @@
 #include <BRep_Tool.hxx>
 #include <GeomAdaptor_Surface.hxx>
 #include <Geom_Surface.hxx>
+#include <NCollection_DataMap.hxx>
 #include <NCollection_IndexedMap.hxx>
 #include <Poly_PolygonOnTriangulation.hxx>
 #include <Poly_Triangle.hxx>
@@ -33,6 +34,8 @@
 #include <gp_Pnt.hxx>
 #include <gp_Pnt2d.hxx>
 #include <gp_XYZ.hxx>
+
+#include "mitcad/io/mesh.hpp"
 
 namespace mitcad::io {
 namespace {
@@ -509,13 +512,79 @@ std::vector<TopoDS_Edge> checked_edges(const FaceMap& faces, int i, const std::v
   return own;
 }
 
+// Whether a stored triangulation, given to the shape's face `i` (1-based)
+// with its edges' stored polygons, meets the faces that had a triangulation
+// before the restore (`had`) along the edges they share (mitcad#3490): its
+// polygon for each such edge is the same points as theirs (same_boundary).
+// A face the shape shares with a body meshed in another meshing (one
+// before it in giveRemeshed's list, a pattern's body copy) keeps its own
+// triangulation, and a stored one beside it from the copy's own meshing
+// of that face would leave a gap along their edge.
+bool meets_meshed_faces(const FaceMap& faces, int i, const std::vector<bool>& had,
+                        const occ::handle<Poly_Triangulation>& triangulation, const StoredFace& source,
+                        const std::vector<TopoDS_Edge>& own,
+                        const NCollection_DataMap<TopoDS_Shape, std::vector<int>, TopTools_ShapeMapHasher>& bounded) {
+  TopLoc_Location location;
+  BRep_Tool::Triangulation(TopoDS::Face(faces(i)), location);
+  for (std::size_t k = 0; k < own.size() && k < source.edges.size(); ++k) {
+    const occ::handle<Poly_PolygonOnTriangulation>& polygon = source.edges[k].first;
+    const std::vector<int>* neighbours = bounded.Seek(own[k]);
+    if (polygon.IsNull() || neighbours == nullptr) {
+      continue;
+    }
+    std::vector<gp_Pnt> mine;
+    for (const int j : *neighbours) {
+      if (j == i || !had[static_cast<std::size_t>(j - 1)]) {
+        continue;
+      }
+      TopLoc_Location there;
+      const occ::handle<Poly_Triangulation>& theirs = BRep_Tool::Triangulation(TopoDS::Face(faces(j)), there);
+      if (theirs.IsNull()) {
+        continue;
+      }
+      const occ::handle<Poly_PolygonOnTriangulation>& boundary = BRep_Tool::PolygonOnTriangulation(own[k], theirs, there);
+      if (boundary.IsNull()) {
+        continue;
+      }
+      if (mine.empty()) {
+        mine = polygon_points(*triangulation, *polygon, location);
+      }
+      if (!same_boundary(mine, polygon_points(*theirs, *boundary, there))) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 // Gives the shape's faces the checked entries' triangulations and their
-// edges' polygons (restore_triangulations).
+// edges' polygons (restore_triangulations), except a face whose
+// triangulation would not meet a face meshed already (meets_meshed_faces).
 std::size_t write_faces(const FaceMap& faces, const std::vector<StoredFace>& stored,
                         const std::vector<std::vector<TopoDS_Edge>>& edges) {
   BRep_Builder builder;
   std::size_t given = 0;
   std::vector<bool> written(stored.size(), false);
+  // The faces meshed before the restore, and the faces each edge bounds.
+  std::vector<bool> had(stored.size(), false);
+  bool any = false;
+  for (int i = 1; i <= faces.Extent(); ++i) {
+    TopLoc_Location location;
+    had[static_cast<std::size_t>(i - 1)] = !BRep_Tool::Triangulation(TopoDS::Face(faces(i)), location).IsNull();
+    any = any || had[static_cast<std::size_t>(i - 1)];
+  }
+  NCollection_DataMap<TopoDS_Shape, std::vector<int>, TopTools_ShapeMapHasher> bounded;
+  if (any) {
+    for (int i = 1; i <= faces.Extent(); ++i) {
+      for (const TopoDS_Edge& edge : edges[static_cast<std::size_t>(i - 1)]) {
+        std::vector<int>* found = bounded.ChangeSeek(edge);
+        if (found == nullptr) {
+          found = bounded.Bound(edge, std::vector<int>());
+        }
+        found->push_back(i);
+      }
+    }
+  }
   for (int i = 1; i <= faces.Extent(); ++i) {
     const StoredFace& entry = stored[static_cast<std::size_t>(i - 1)];
     const bool again = entry.kind == kAgain;
@@ -536,12 +605,17 @@ std::size_t write_faces(const FaceMap& faces, const std::vector<StoredFace>& sto
       }
       continue;
     }
+    const std::vector<TopoDS_Edge>& own = edges[static_cast<std::size_t>(i - 1)];
+    // Left without one where it would not meet a face meshed already: the
+    // meshing that follows triangulates it on that face's edge points.
+    if (any && !meets_meshed_faces(faces, i, had, source.triangulation, source, own, bounded)) {
+      continue;
+    }
     // A copy of the face in another placement takes copies: the same
     // triangulation in the face's own coordinates.
     const occ::handle<Poly_Triangulation> triangulation =
         again ? copy_triangulation(source.triangulation) : source.triangulation;
     builder.UpdateFace(face, triangulation);
-    const std::vector<TopoDS_Edge>& own = edges[static_cast<std::size_t>(i - 1)];
     for (std::size_t k = 0; k < own.size() && k < source.edges.size(); ++k) {
       const auto& polygons = source.edges[k];
       if (polygons.first.IsNull()) {

@@ -78,7 +78,8 @@ using ViewCubeFit = std::function<bool(const occ::handle<Graphic3d_Camera>& end)
 void setViewCubeFit(AIS_ViewCube& cube, ViewCubeFit fit);
 
 // The Home button at the cube: a small capsule of the cube's glass, its
-// house in the colour of the cube's names, the accent on hover.
+// house in the colour of the cube's names, the accent on hover and as the
+// focus ring while it has the keyboard (the corner's handle is one too).
 class ViewCubeHomeButton : public QToolButton {
 public:
   explicit ViewCubeHomeButton(QWidget* parent);

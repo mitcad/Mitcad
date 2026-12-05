@@ -13,6 +13,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include <optional>
 
 #include <QColor>
@@ -316,6 +317,50 @@ void overlayTests() {
   CHECK(!none.surface && none.isEmpty());
 }
 
+// In an inch design (mitcad#3449, GitHub mitcad/Mitcad#1136): a Zebra's
+// stripe areas, a Curvature Map's curvatures, radii and points and the
+// view's curvature legend in inches; a mm design (its unit "mm" or none)
+// as before, the log always in mm.
+void designUnitTests() {
+  using namespace mitcad;
+  const SurfaceColors colors = testColors();
+  const QString inch = QStringLiteral("in");
+  const QString zebra = surfaceAnalysisText(zebraAnswer(), name, colors.scale, colors.zebra, inch);
+  CHECK(zebra.contains(QStringLiteral("Dark stripes: 1.240002 in²")));
+  CHECK(zebra.contains(QStringLiteral("Light stripes: 2.480005 in²")));
+  CHECK(!zebra.contains(QStringLiteral("mm")));
+  const QString curvature = surfaceAnalysisText(curvatureAnswer(), name, colors.scale, colors.zebra, inch);
+  CHECK(curvature.contains(QStringLiteral("Mean curvature in 1/in")));
+  CHECK(curvature.contains(QStringLiteral("Bulging, 5.08 1/in or more")));
+  CHECK(curvature.contains(
+      QStringLiteral("Smallest: -5.08 1/in (radius 0.1969 in) at <a href='point:10,0,0'>(0.3937, 0, 0)</a>")));
+  CHECK(!curvature.contains(QStringLiteral("mm")));
+  CHECK(curvatureText(0.04, QStringLiteral("1/mm^2"), inch) == QStringLiteral("25.81 1/in²"));
+  CHECK(curvatureText(0.2, QStringLiteral("1/mm"), QStringLiteral("mm")) == QStringLiteral("0.2 1/mm (radius 5 mm)"));
+  for (const QString& unit : {QStringLiteral("mm"), QString()}) {
+    CHECK(surfaceAnalysisText(zebraAnswer(), name, colors.scale, colors.zebra, unit)
+              .contains(QStringLiteral("Dark stripes: 800.0 mm²")));
+    CHECK(surfaceAnalysisText(curvatureAnswer(), name, colors.scale, colors.zebra, unit)
+              .contains(QStringLiteral("Smallest: -0.2 1/mm (radius 5 mm) at <a href='point:10,0,0'>(10.00, 0.00, "
+                                       "0.00)</a>")));
+  }
+  CHECK(surfaceAnalysisLog(zebraAnswer(), name).contains(QStringLiteral("dark 800.0 mm^2")));
+
+  // The view's curvature legend: the window adds the design's unit to the
+  // overlay it shows (withDesignUnit).
+  const QJsonObject curvatureDef = curvatureAnalysisDef(QJsonArray{QStringLiteral("F2.b0")}, QJsonArray(),
+                                                        QStringLiteral("mean"), std::nullopt);
+  const QJsonObject json = surfaceOverlayJson(curvatureDef, curvatureAnswer(), QStringLiteral("Curvature1"));
+  PrintOverlay shaded;
+  addSurfaceOverlay(withDesignUnit(json, inch), colors, shaded);
+  CHECK(shaded.unit == inch);
+  CHECK(shaded.legend.size() == 3 && shaded.legend[0].second == QStringLiteral("Bulging, 5.08 1/in or more"));
+  CHECK(shaded.legend.size() == 3 && shaded.legend[2].second == QStringLiteral("Hollow, −5.08 1/in or less"));
+  PrintOverlay millimetres;
+  addSurfaceOverlay(withDesignUnit(json, QStringLiteral("mm")), colors, millimetres);
+  CHECK(millimetres.legend.size() == 3 && millimetres.legend[0].second == QStringLiteral("Bulging, 0.2 1/mm or more"));
+}
+
 } // namespace
 
 int surfaceAnalysisTests() {
@@ -324,6 +369,7 @@ int surfaceAnalysisTests() {
   scaleTests();
   answerTests();
   overlayTests();
+  designUnitTests();
   return failures;
 }
 MITCAD_UNIT_TEST(surfaceAnalysisTests);

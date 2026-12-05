@@ -64,7 +64,14 @@ pub struct PatternAnchor {
 pub struct PatternInstance {
     pub feature: FeatureUid,
     pub source: OccurrencePath,
-    pub target: PointReference,
+    /// A Pattern at Points' copy: the target point it stands at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target: Option<PointReference>,
+    /// A Rectangular, Circular or Path Pattern's or a Mirror's copy
+    /// (mitcad#3111): its steps along the directions, or along those of
+    /// the pattern it follows ([`super::component_pattern::Step`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<super::component_pattern::Step>,
 }
 
 impl<P> PointPatternDef<P> {
@@ -305,6 +312,11 @@ impl<K: Kernel> Resolver for PointResolver<'_, '_, K> {
     fn renamed(&mut self, what: &str, stored: &str, found: &str, maker: FeatureUid) {
         self.ctx.found_renamed(what, &stored, &found, maker);
     }
+    // A derived part's mount frame in the component (a Move/Copy frame
+    // picked on it, mitcad#3432), in that component's coordinates.
+    fn mount(&mut self, feature: FeatureUid, name: &str) -> Result<Transform, String> {
+        self.ctx.mount(feature, name)
+    }
     // A 3D sketch's points and curves (mitcad#1832), in its component's
     // coordinates as its planar sketches are.
     fn spatial_path(
@@ -363,6 +375,51 @@ pub(crate) fn axis_in<K: Kernel>(
         origin: transform.apply_point(a.origin),
         direction: transform.apply_vector(a.direction),
     })
+}
+
+/// A plane with its frame (a coordinate system, a joint origin, a
+/// construction or origin plane) of the component the occurrence path
+/// (absolute) ends in, as [`point_in`] places a point (a Move/Copy frame,
+/// mitcad#3432; a mirror of components' plane, mitcad#3111).
+pub(crate) fn plane_in<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    plane: &GeomRef,
+    path: &OccurrencePath,
+    from_world: &Transform,
+) -> Result<crate::datum::DatumPlane, String> {
+    let component = crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &path.0)?;
+    let transform = from_world.after(&placement(ctx, path)?);
+    let p = super::geom_ref::resolve_plane(&mut PointResolver { ctx, component }, plane)?;
+    Ok(crate::datum::DatumPlane {
+        origin: transform.apply_point(p.origin),
+        x_axis: transform.apply_vector(p.x_axis),
+        y_axis: transform.apply_vector(p.y_axis),
+    })
+}
+
+/// The direction a reference of the component the occurrence path
+/// (absolute) ends in gives a frame's axis (a Move/Copy frame,
+/// mitcad#3432; [`super::coordinate_system::direction`]): `origin`, the
+/// frame's origin, and the direction in the coordinates `from_world` takes
+/// the design into, as [`point_in`] places a point.
+pub(crate) fn direction_in<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    reference: &GeomRef,
+    path: &OccurrencePath,
+    from_world: &Transform,
+    origin: [f64; 3],
+) -> Result<[f64; 3], String> {
+    let component = crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &path.0)?;
+    let transform = from_world.after(&placement(ctx, path)?);
+    // The origin where the component has it: a straight edge points away
+    // from it.
+    let near = inverse(&transform).apply_point(origin);
+    let d = super::coordinate_system::direction(
+        &mut PointResolver { ctx, component },
+        reference,
+        near,
+    )?;
+    Ok(transform.apply_vector(d))
 }
 
 fn centre(points: &[[f64; 3]]) -> Result<[f64; 3], String> {
@@ -534,7 +591,9 @@ impl<K: Kernel> Evaluate<K> for PointPatternDef {
                         .iter()
                         .find(|o| {
                             o.pattern.as_ref().is_some_and(|p| {
-                                p.feature == ctx.uid && &p.source == source && &p.target == target
+                                p.feature == ctx.uid
+                                    && &p.source == source
+                                    && p.target.as_ref() == Some(target)
                             })
                         })
                         .ok_or_else(|| "pattern occurrence definition is missing".to_owned())?;

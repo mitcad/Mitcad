@@ -1,0 +1,770 @@
+// SPDX-License-Identifier: MIT
+//! Patterns and mirrors of components (mitcad#3111): Rectangular, Circular
+//! and Path Pattern and Mirror with [`PatternObjects::Components`] repeat
+//! placed occurrences, as Pattern at Points does. Each copy is an
+//! occurrence of the same component (a shared definition), placed in the
+//! feature's component by the command's own directions, axes, path or
+//! plane, or, for the three patterns, by the instances of an existing
+//! pattern it follows ([`FollowPattern`]: a fastener set at every hole of a
+//! hole pattern).
+//!
+//! - The copies are definition-state occurrences, owned by the feature
+//!   through their [`PatternInstance`]: the source's path and the copy's
+//!   step along the directions ([`Step`]), so that a copy keeps its
+//!   identity when the quantities change, an element is suppressed, or the
+//!   design is saved and opened again. They are allocated from the
+//!   definition and the parameters' values ([`copy_steps`],
+//!   `DocState::sync_component_pattern`) after every edit; the recompute
+//!   only places them. A copy the recompute does not place (its feature
+//!   failed or is suppressed) is not in the design.
+//! - Directions, axes, paths and mirror planes may be picked on other
+//!   occurrences (`occurrence`, `axis_occurrence`, `path_occurrence`,
+//!   `plane_occurrence`): resolved in their components and carried into the
+//!   feature's component through the occurrences' placements, as Pattern at
+//!   Points' points are; `context` is the occurrence that places the
+//!   feature's component (omitted: its first).
+//! - A mirrored copy is the same component, so it cannot be a mirror image:
+//!   its placement is the mirror image of the original's made rigid again
+//!   by reflecting it in the component's own origin plane that is most
+//!   nearly at right angles to the mirror plane ([`mirrored_placement`]). A
+//!   component symmetric about that plane comes out as its exact mirror
+//!   image; any other comes out turned, not mirrored.
+
+use serde::{Deserialize, Serialize};
+
+use super::pattern::{
+    CircularPatternDef, PathPatternDef, PatternObjects, RectangularLayout, RectangularPatternDef,
+    positions, quantity, repeated,
+};
+use super::point_pattern::{PatternInstance, axis_in, placement, plane_in};
+use super::{
+    EvalContext, FeatureDef, FeatureEntry, FeatureOutput, OccurrencePath, PlacementChange,
+    References,
+};
+use crate::assembly::{Assembly, inverse};
+use crate::datum::{DatumAxis, DatumPlane};
+use crate::ids::{ComponentUid, FeatureUid};
+use crate::kernel::Kernel;
+use crate::parameters::ParamId;
+use crate::transform::Transform;
+use mitcad_vec3::dot;
+
+use super::geom_ref::GeomRef;
+
+/// The steps of a copy along a pattern's directions (or turns about its
+/// axes, or steps along its path): `[i, j, k]`, `[0, 0, 0]` the original.
+/// A mirror's copy is `[1, 0, 0]`, the copy at a Pattern at Points' n-th
+/// target `[n, 0, 0]`.
+pub type Step = [i32; 3];
+
+/// The pattern a set of components follows (mitcad#3111): a Rectangular,
+/// Circular or Path Pattern, or a Pattern at Points, usually of holes, in
+/// the component an occurrence places. The set, grouped at the pattern's
+/// original (a bolt, washers and a nut at the first hole), is placed at
+/// every active instance of it, keeping its placement relative to the
+/// original; the copies follow the pattern's spacing, quantities and
+/// suppressed instances and the occurrence's placement.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FollowPattern {
+    /// The pattern feature followed.
+    pub feature: FeatureUid,
+    /// Absolute path of the occurrence that places the pattern's
+    /// component. Omitted: the feature's own component.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub occurrence: Option<OccurrencePath>,
+}
+
+/// Whether a Rectangular, Circular or Path Pattern or a Mirror repeats
+/// components (not Pattern at Points, which has its own allocation).
+pub(crate) fn repeats_components(def: &FeatureDef) -> bool {
+    match def {
+        FeatureDef::RectangularPattern(_)
+        | FeatureDef::CircularPattern(_)
+        | FeatureDef::PathPattern(_)
+        | FeatureDef::Mirror(_) => repeated(def)
+            .is_some_and(|(objects, _)| matches!(objects, PatternObjects::Components { .. })),
+        _ => false,
+    }
+}
+
+/// Whether a feature places occurrences of components it repeats: a
+/// pattern or a mirror of components, Pattern at Points' too. Their
+/// evaluations bind definition-state occurrence IDs (not cached, not
+/// stored, mitcad#3111).
+pub(crate) fn places_components(def: &FeatureDef) -> bool {
+    repeats_components(def)
+        || matches!(def, FeatureDef::PatternAtPoints(p)
+            if matches!(p.objects, PatternObjects::Components { .. }))
+}
+
+/// The four commands' sources, context, pattern followed and references
+/// picked on other occurrences, by definition.
+fn follow_of(def: &FeatureDef) -> Option<&FollowPattern> {
+    match def {
+        FeatureDef::RectangularPattern(d) => d.follow.as_ref(),
+        FeatureDef::CircularPattern(d) => d.follow.as_ref(),
+        FeatureDef::PathPattern(d) => d.follow.as_ref(),
+        _ => None,
+    }
+}
+
+/// The occurrence paths a pattern or mirror of components names: its
+/// sources, its context, the occurrences its references are picked on and
+/// the one that places the pattern it follows (empty for other features).
+pub(crate) fn paths(def: &FeatureDef) -> Vec<&OccurrencePath> {
+    let mut out: Vec<&OccurrencePath> = Vec::new();
+    match def {
+        FeatureDef::RectangularPattern(d) => {
+            out.extend(d.context.iter());
+            for direction in std::iter::once(&d.direction1)
+                .chain(&d.direction2)
+                .chain(&d.direction3)
+            {
+                out.extend(direction.occurrence.iter());
+            }
+            out.extend(d.follow.iter().filter_map(|f| f.occurrence.as_ref()));
+        }
+        FeatureDef::CircularPattern(d) => {
+            out.extend(d.context.iter());
+            out.extend(d.axis_occurrence.iter());
+            out.extend(d.axis2.iter().filter_map(|a| a.occurrence.as_ref()));
+            out.extend(d.follow.iter().filter_map(|f| f.occurrence.as_ref()));
+        }
+        FeatureDef::PathPattern(d) => {
+            out.extend(d.context.iter());
+            out.extend(d.path_occurrence.iter());
+            out.extend(d.follow.iter().filter_map(|f| f.occurrence.as_ref()));
+        }
+        FeatureDef::Mirror(d) => {
+            out.extend(d.context.iter());
+            out.extend(d.plane_occurrence.iter());
+        }
+        _ => return out,
+    }
+    if let Some((PatternObjects::Components { occurrences }, _)) = repeated(def) {
+        out.extend(occurrences);
+    }
+    out
+}
+
+/// [`paths`], to change (occurrences renamed or re-pointed).
+pub(crate) fn paths_mut(def: &mut FeatureDef) -> Vec<&mut OccurrencePath> {
+    let mut out: Vec<&mut OccurrencePath> = Vec::new();
+    let objects = match def {
+        FeatureDef::RectangularPattern(d) => {
+            out.extend(d.context.iter_mut());
+            for direction in std::iter::once(&mut d.direction1)
+                .chain(d.direction2.iter_mut())
+                .chain(d.direction3.iter_mut())
+            {
+                out.extend(direction.occurrence.iter_mut());
+            }
+            out.extend(d.follow.iter_mut().filter_map(|f| f.occurrence.as_mut()));
+            &mut d.objects
+        }
+        FeatureDef::CircularPattern(d) => {
+            out.extend(d.context.iter_mut());
+            out.extend(d.axis_occurrence.iter_mut());
+            out.extend(d.axis2.iter_mut().filter_map(|a| a.occurrence.as_mut()));
+            out.extend(d.follow.iter_mut().filter_map(|f| f.occurrence.as_mut()));
+            &mut d.objects
+        }
+        FeatureDef::PathPattern(d) => {
+            out.extend(d.context.iter_mut());
+            out.extend(d.path_occurrence.iter_mut());
+            out.extend(d.follow.iter_mut().filter_map(|f| f.occurrence.as_mut()));
+            &mut d.objects
+        }
+        FeatureDef::Mirror(d) => {
+            out.extend(d.context.iter_mut());
+            out.extend(d.plane_occurrence.iter_mut());
+            &mut d.objects
+        }
+        _ => return out,
+    };
+    if let PatternObjects::Components { occurrences } = objects {
+        out.extend(occurrences.iter_mut());
+    }
+    out
+}
+
+// The steps of the elements, by element number, from the definition and
+// the parameters' values (the same order as the patterns' elements).
+
+fn grid_steps(first: &[f64], second: &[f64], third: &[f64]) -> Vec<Step> {
+    let mut steps = Vec::with_capacity(first.len() * second.len() * third.len());
+    for k in third {
+        for j in second {
+            for i in first {
+                // (Whole steps: `positions` gives integers.)
+                steps.push([*i as i32, *j as i32, *k as i32]);
+            }
+        }
+    }
+    steps
+}
+
+type Values<'v> = dyn FnMut(ParamId) -> Result<f64, String> + 'v;
+
+fn rectangular_steps(
+    def: &RectangularPatternDef,
+    value: &mut Values<'_>,
+) -> Result<Vec<Step>, String> {
+    let mut axes = Vec::with_capacity(3);
+    for direction in [
+        Some(&def.direction1),
+        def.direction2.as_ref(),
+        def.direction3.as_ref(),
+    ] {
+        axes.push(match direction {
+            Some(direction) => positions(
+                quantity("pattern quantity", value(direction.quantity)?)?,
+                direction.symmetric,
+            ),
+            None => vec![0.0],
+        });
+    }
+    if def.layout == RectangularLayout::TwoSided {
+        let mut steps: Vec<Step> = axes[0].iter().map(|i| [*i as i32, 0, 0]).collect();
+        steps.extend(axes[1].iter().skip(1).map(|j| [0, *j as i32, 0]));
+        return Ok(steps);
+    }
+    Ok(grid_steps(&axes[0], &axes[1], &axes[2]))
+}
+
+fn circular_steps(def: &CircularPatternDef, value: &mut Values<'_>) -> Result<Vec<Step>, String> {
+    let mut turns = |quantity_param: ParamId, angle_param: ParamId, symmetric: bool| {
+        let q = quantity("pattern quantity", value(quantity_param)?)?;
+        let angle = value(angle_param)?;
+        let full = (angle.abs() - std::f64::consts::TAU).abs() <= 1e-9;
+        Ok::<_, String>(positions(q, symmetric && !full))
+    };
+    let first = turns(def.quantity, def.angle, def.symmetric)?;
+    let second = match &def.axis2 {
+        Some(second) => turns(second.quantity, second.angle, second.symmetric)?,
+        None => vec![0.0],
+    };
+    Ok(grid_steps(&first, &second, &[0.0]))
+}
+
+fn path_steps(def: &PathPatternDef, value: &mut Values<'_>) -> Result<Vec<Step>, String> {
+    let q = quantity("pattern quantity", value(def.quantity)?)?;
+    Ok(grid_steps(&positions(q, def.symmetric), &[0.0], &[0.0]))
+}
+
+/// The steps of a pattern's or mirror's elements by element number
+/// (element 0 the original), suppressed ones too.
+pub(crate) fn element_steps(def: &FeatureDef, value: &mut Values<'_>) -> Result<Vec<Step>, String> {
+    match def {
+        FeatureDef::RectangularPattern(d) => rectangular_steps(d, value),
+        FeatureDef::CircularPattern(d) => circular_steps(d, value),
+        FeatureDef::PathPattern(d) => path_steps(d, value),
+        FeatureDef::Mirror(_) => Ok(vec![[0, 0, 0], [1, 0, 0]]),
+        FeatureDef::PatternAtPoints(d) => Ok((0..=d.targets.len())
+            .map(|i| [i32::try_from(i).unwrap_or(i32::MAX), 0, 0])
+            .collect()),
+        _ => Err(NOT_A_PATTERN.to_owned()),
+    }
+}
+
+const NOT_A_PATTERN: &str = "the feature the components follow is not a Rectangular, Circular or Path Pattern or a \
+     Pattern at Points";
+
+/// The steps of the copies a pattern or mirror of components places, from
+/// its definition and the parameters' values: its active elements', or
+/// those of the pattern it follows (`feature` finds that pattern). Empty
+/// for other features.
+pub(crate) fn copy_steps<'f>(
+    def: &FeatureDef,
+    feature: &dyn Fn(FeatureUid) -> Option<&'f FeatureDef>,
+    value: &mut Values<'_>,
+) -> Result<Vec<Step>, String> {
+    if !repeats_components(def) {
+        return Ok(Vec::new());
+    }
+    let own_suppressed = repeated(def).map_or(&[][..], |(_, s)| s);
+    let (steps, suppressed) = match follow_of(def) {
+        Some(follow) => {
+            let followed = feature(follow.feature).ok_or_else(|| FOLLOWED_GONE.to_owned())?;
+            check_followable(followed)?;
+            let its = repeated(followed).map_or(&[][..], |(_, s)| s);
+            (element_steps(followed, value)?, its)
+        }
+        None => (element_steps(def, value)?, &[][..]),
+    };
+    Ok(steps
+        .into_iter()
+        .enumerate()
+        .skip(1)
+        .filter(|(i, _)| {
+            let i = *i as u32;
+            !suppressed.contains(&i) && !own_suppressed.contains(&i)
+        })
+        .map(|(_, step)| step)
+        .collect())
+}
+
+const FOLLOWED_GONE: &str = "the pattern the components follow is no longer in the design";
+
+/// Components follow patterns that move and turn their copies: no mirror.
+fn check_followable(def: &FeatureDef) -> Result<(), String> {
+    match def {
+        FeatureDef::RectangularPattern(_)
+        | FeatureDef::CircularPattern(_)
+        | FeatureDef::PathPattern(_)
+        | FeatureDef::PatternAtPoints(_) => Ok(()),
+        _ => Err(NOT_A_PATTERN.to_owned()),
+    }
+}
+
+// Checks.
+
+/// The sources of a pattern or mirror of components: some, each once.
+pub(crate) fn check_sources(occurrences: &[OccurrencePath]) -> Result<(), String> {
+    if occurrences.is_empty() {
+        return Err("no components selected".to_owned());
+    }
+    for (i, path) in occurrences.iter().enumerate() {
+        if path.is_empty() || occurrences[..i].contains(path) {
+            return Err("each component occurrence must be selected once".to_owned());
+        }
+    }
+    Ok(())
+}
+
+/// The options of patterns of bodies and features that components do not
+/// take: scales, joins and skipped copies.
+pub(crate) fn check_options(scaled: bool, combine: bool, skipped: bool) -> Result<(), String> {
+    if scaled {
+        return Err("copies of components cannot be scaled".to_owned());
+    }
+    if combine {
+        return Err("copies of components cannot be joined".to_owned());
+    }
+    if skipped {
+        return Err("copies of components cannot be skipped; suppress their instances".to_owned());
+    }
+    Ok(())
+}
+
+/// What only a pattern or mirror of components has (references picked on
+/// other occurrences, a context, a pattern followed) is refused for other
+/// objects.
+pub(crate) fn check_only_components(objects: &PatternObjects, has_any: bool) -> Result<(), String> {
+    if has_any && !matches!(objects, PatternObjects::Components { .. }) {
+        return Err(
+            "references on other components and followed patterns are for patterns of components"
+                .to_owned(),
+        );
+    }
+    Ok(())
+}
+
+/// The assembly checks of a pattern or mirror of components (as Pattern
+/// at Points' [`super::point_pattern::PointPatternDef::check_components`]):
+/// its context places its component, no path goes through a copy of its
+/// own or of a later feature, each reference is geometry of the component
+/// its occurrence places (its own without one), a source cannot contain
+/// the feature's component, and the pattern followed comes earlier and is
+/// in the component its occurrence places. Paths that lead nowhere now are
+/// left to recompute, which says so.
+pub(crate) fn check_components(
+    assembly: &Assembly,
+    features: &[std::sync::Arc<FeatureEntry>],
+    entry: &FeatureEntry,
+) -> Result<(), String> {
+    let def = &entry.def;
+    let component_of = |path: Option<&OccurrencePath>| match path {
+        Some(path) => crate::joints::path_component(assembly, ComponentUid::ROOT, &path.0).ok(),
+        None => Some(entry.component),
+    };
+    let context = match def {
+        FeatureDef::RectangularPattern(d) => d.context.as_ref(),
+        FeatureDef::CircularPattern(d) => d.context.as_ref(),
+        FeatureDef::PathPattern(d) => d.context.as_ref(),
+        FeatureDef::Mirror(d) => d.context.as_ref(),
+        _ => None,
+    };
+    if let Some(path) = context
+        && let Some(component) = component_of(Some(path))
+        && component != entry.component
+    {
+        return Err("the pattern's context must place the pattern's component".to_owned());
+    }
+    for path in paths(def) {
+        for uid in &path.0 {
+            if let Some(instance) = assembly.occurrence(*uid).and_then(|o| o.pattern.as_ref()) {
+                let before = features
+                    .iter()
+                    .take_while(|f| f.uid != entry.uid)
+                    .any(|f| f.uid == instance.feature);
+                if instance.feature == entry.uid || !before {
+                    return Err("a pattern cannot depend on its own or a later copy".to_owned());
+                }
+            }
+        }
+    }
+    // Each reference with the occurrence it is picked on.
+    let mut picks: Vec<(Option<&OccurrencePath>, References)> = Vec::new();
+    let refs_of = |reference: &GeomRef| {
+        let mut refs = References::default();
+        reference.add_to(&mut refs);
+        refs
+    };
+    match def {
+        FeatureDef::RectangularPattern(d) => {
+            for direction in std::iter::once(&d.direction1)
+                .chain(&d.direction2)
+                .chain(&d.direction3)
+            {
+                picks.push((direction.occurrence.as_ref(), refs_of(&direction.axis)));
+            }
+        }
+        FeatureDef::CircularPattern(d) => {
+            picks.push((d.axis_occurrence.as_ref(), refs_of(&d.axis)));
+            if let Some(second) = &d.axis2 {
+                picks.push((second.occurrence.as_ref(), refs_of(&second.axis)));
+            }
+        }
+        FeatureDef::PathPattern(d) => {
+            let mut refs = References::default();
+            d.path.add_to(&mut refs);
+            picks.push((d.path_occurrence.as_ref(), refs));
+        }
+        FeatureDef::Mirror(d) => picks.push((d.plane_occurrence.as_ref(), refs_of(&d.plane))),
+        _ => {}
+    }
+    for (occurrence, refs) in &picks {
+        let Some(component) = component_of(*occurrence) else {
+            continue;
+        };
+        for uid in &refs.features {
+            if let Some(other) = features.iter().find(|f| f.uid == *uid)
+                && (crate::joints::placed_geometry(&other.def)
+                    || other.def.makes_curve()
+                    || matches!(other.def, FeatureDef::SpatialSketch(_)))
+                && other.component != component
+            {
+                return Err(
+                    "an axis, path or plane is not geometry of the component it is picked on"
+                        .to_owned(),
+                );
+            }
+        }
+    }
+    if let Some((PatternObjects::Components { occurrences }, _)) = repeated(def) {
+        for path in occurrences {
+            let Ok(component) =
+                crate::joints::path_component(assembly, ComponentUid::ROOT, &path.0)
+            else {
+                continue;
+            };
+            if component.is_root() || assembly.contains(component, entry.component) {
+                return Err("the repeated component would contain itself".to_owned());
+            }
+        }
+    }
+    if let Some(follow) = follow_of(def)
+        && let Some(position) = features.iter().position(|f| f.uid == follow.feature)
+    {
+        let followed = &features[position];
+        check_followable(&followed.def)?;
+        let earlier = features
+            .iter()
+            .take_while(|f| f.uid != entry.uid)
+            .any(|f| f.uid == follow.feature);
+        if !earlier {
+            return Err(
+                "the pattern the components follow must come before this one in the timeline"
+                    .to_owned(),
+            );
+        }
+        if let Some(component) = component_of(follow.occurrence.as_ref())
+            && component != followed.component
+        {
+            return Err(
+                "the pattern the components follow is not in the component it is picked on"
+                    .to_owned(),
+            );
+        }
+    }
+    Ok(())
+}
+
+// Evaluation.
+
+/// The occurrence that places the feature's component: `context`, or its
+/// first placement.
+fn context_path(
+    assembly: &Assembly,
+    component: ComponentUid,
+    context: Option<&OccurrencePath>,
+) -> Result<OccurrencePath, String> {
+    let path = match context {
+        Some(path) => path.clone(),
+        None if component.is_root() => OccurrencePath::default(),
+        None => OccurrencePath(crate::links::first_path(assembly, component, None)?),
+    };
+    if crate::joints::path_component(assembly, ComponentUid::ROOT, &path.0)
+        .is_ok_and(|c| c != component)
+    {
+        return Err("the pattern's context must place the pattern's component".to_owned());
+    }
+    Ok(path)
+}
+
+/// The transform from the design's coordinates into the feature's
+/// component's, through its context occurrence.
+pub(crate) fn local_frame<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    context: Option<&OccurrencePath>,
+) -> Result<Transform, String> {
+    let path = context_path(ctx.env.assembly, ctx.component(), context)?;
+    let world = placement(ctx, &path).map_err(|_| {
+        "the occurrence that places the pattern's component is no longer in the design".to_owned()
+    })?;
+    Ok(inverse(&world))
+}
+
+/// The placement of the component an occurrence path (absolute) ends in,
+/// in the feature's component's coordinates.
+fn frame_of<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    path: &OccurrencePath,
+    context: Option<&OccurrencePath>,
+    what: &str,
+) -> Result<Transform, String> {
+    let local = local_frame(ctx, context)?;
+    let placed = placement(ctx, path).map_err(|_| format!("{what} is no longer in the design"))?;
+    Ok(local.after(&placed))
+}
+
+/// An axis picked on an occurrence (or in the feature's component without
+/// one), in the feature's component's coordinates.
+pub(crate) fn axis_at<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    axis: &GeomRef,
+    occurrence: Option<&OccurrencePath>,
+    context: Option<&OccurrencePath>,
+) -> Result<DatumAxis, String> {
+    let Some(path) = occurrence else {
+        return ctx.axis(axis);
+    };
+    let local = local_frame(ctx, context)?;
+    if crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &path.0).is_err() {
+        return Err("the occurrence the axis is picked on is no longer in the design".to_owned());
+    }
+    axis_in(ctx, axis, path, &local)
+}
+
+/// A plane picked on an occurrence, as [`axis_at`] gives an axis.
+pub(crate) fn plane_at<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    plane: &GeomRef,
+    occurrence: Option<&OccurrencePath>,
+    context: Option<&OccurrencePath>,
+) -> Result<DatumPlane, String> {
+    let Some(path) = occurrence else {
+        return ctx.plane(plane);
+    };
+    let local = local_frame(ctx, context)?;
+    if crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &path.0).is_err() {
+        return Err("the occurrence the plane is picked on is no longer in the design".to_owned());
+    }
+    plane_in(ctx, plane, path, &local)
+}
+
+/// A path's elements worked out in the component of the occurrence it is
+/// picked on (a sketch's curves are in their component's coordinates),
+/// carried into the feature's component.
+pub(crate) fn carried<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    all: Vec<Transform>,
+    occurrence: Option<&OccurrencePath>,
+    context: Option<&OccurrencePath>,
+) -> Result<Vec<Transform>, String> {
+    let Some(path) = occurrence else {
+        return Ok(all);
+    };
+    let frame = frame_of(ctx, path, context, "the occurrence the path is picked on")?;
+    let back = inverse(&frame);
+    Ok(all.iter().map(|t| frame.after(t).after(&back)).collect())
+}
+
+/// The copies of a pattern of components at its own active elements: the
+/// step and the transform of each (`steps` by element number).
+pub(crate) fn own_copies(
+    elements: &[super::pattern::Element],
+    steps: &[Step],
+) -> Result<Vec<(Step, Transform)>, String> {
+    elements
+        .iter()
+        .map(|e| {
+            steps
+                .get(e.index as usize)
+                .map(|step| (*step, e.transform))
+                .ok_or_else(|| "the pattern's copies could not be numbered".to_owned())
+        })
+        .collect()
+}
+
+/// The copies of a pattern of components that follows another pattern:
+/// at each active instance of it (its element moved into the feature's
+/// component through the occurrence that places it), less the feature's
+/// own `suppressed` elements (by the followed pattern's numbers).
+pub(crate) fn followed_copies<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    follow: &FollowPattern,
+    context: Option<&OccurrencePath>,
+    suppressed: &[u32],
+) -> Result<Vec<(Step, Transform)>, String> {
+    let Some(entry) = ctx.env.feature(follow.feature).cloned() else {
+        return Err(FOLLOWED_GONE.to_owned());
+    };
+    check_followable(&entry.def)?;
+    if entry.suppressed {
+        return Err("the pattern the components follow is suppressed".to_owned());
+    }
+    let all = ctx.feature_elements(follow.feature).map_err(|_| {
+        "the pattern the components follow has no result here: it failed or is suppressed"
+            .to_owned()
+    })?;
+    let steps = element_steps(&entry.def, &mut |id| ctx.param(id))?;
+    if all.len() != steps.len() {
+        return Err(
+            "the instances of the pattern the components follow could not be numbered".to_owned(),
+        );
+    }
+    let its = repeated(&entry.def).map_or(&[][..], |(_, s)| s);
+    let frame = match &follow.occurrence {
+        Some(path) => frame_of(
+            ctx,
+            path,
+            context,
+            "the occurrence that places the pattern the components follow",
+        )?,
+        None => Transform::IDENTITY,
+    };
+    let back = inverse(&frame);
+    let mut copies = Vec::new();
+    for (i, (transform, step)) in all.iter().zip(&steps).enumerate().skip(1) {
+        let number = i as u32;
+        if its.contains(&number) || suppressed.contains(&number) {
+            continue;
+        }
+        if !transform.is_rigid() {
+            return Err(
+                "the pattern the components follow scales or mirrors its copies; components \
+                 follow only copies that are moved and turned"
+                    .to_owned(),
+            );
+        }
+        copies.push((*step, frame.after(transform).after(&back)));
+    }
+    Ok(copies)
+}
+
+/// The placement of a mirrored copy of a component (mitcad#3111): the
+/// mirror image of `original` (its placement in the feature's component)
+/// in the plane of unit `normal` that `reflection` reflects in, made rigid
+/// by reflecting the component in its own origin plane most nearly at
+/// right angles to the mirror plane (its X, then Y, then Z axis on a tie).
+pub(crate) fn mirrored_placement(
+    reflection: &Transform,
+    normal: [f64; 3],
+    original: &Transform,
+) -> Transform {
+    let mut best = (f64::INFINITY, 0usize);
+    for k in 0..3 {
+        // Where the component's own axis k points (a column of the
+        // row-major linear part).
+        let axis: [f64; 3] = std::array::from_fn(|r| original.linear[r][k]);
+        let along = dot(axis, normal).abs();
+        if along < best.0 - 1e-9 {
+            best = (along, k);
+        }
+    }
+    let own_axis: [f64; 3] = std::array::from_fn(|r| f64::from(u8::from(r == best.1)));
+    let flip = Transform::mirror([0.0; 3], own_axis).expect("a unit axis");
+    reflection.after(&original.after(&flip))
+}
+
+/// Places the copies of the sources: every source at every copy, each in
+/// the occurrence the definition state keeps for it (`step`). `mirror`:
+/// the copies are mirror images in the plane of this unit normal
+/// ([`mirrored_placement`]).
+pub(crate) fn place_copies<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    occurrences: &[OccurrencePath],
+    context: Option<&OccurrencePath>,
+    copies: &[(Step, Transform)],
+    mirror: Option<[f64; 3]>,
+) -> Result<FeatureOutput<K::Shape>, String> {
+    // Read even missing paths, so that undo or a restored occurrence
+    // evaluates the feature again; a missing one never resolves to the
+    // origin.
+    for path in occurrences {
+        for uid in &path.0 {
+            ctx.placement(*uid);
+        }
+    }
+    let local = local_frame(ctx, context)?;
+    let mut placements = Vec::new();
+    for source in occurrences {
+        if crate::joints::path_component(ctx.env.assembly, ComponentUid::ROOT, &source.0).is_err() {
+            return Err("a component the pattern repeats is no longer in the design".to_owned());
+        }
+        let original = local.after(&placement(ctx, source).map_err(|_| {
+            "a component the pattern repeats is not in the design at this point of the timeline"
+                .to_owned()
+        })?);
+        for (step, element) in copies {
+            let uid = ctx
+                .env
+                .assembly
+                .occurrences
+                .iter()
+                .find(|o| {
+                    o.pattern.as_ref().is_some_and(|p| {
+                        p.feature == ctx.uid && &p.source == source && p.step == Some(*step)
+                    })
+                })
+                .map(|o| o.uid)
+                .ok_or_else(|| {
+                    "a copy of a repeated component is not set up; edit the pattern to place it"
+                        .to_owned()
+                })?;
+            let placed = match mirror {
+                Some(normal) => mirrored_placement(element, normal, &original),
+                None => element.after(&original),
+            };
+            if !placed.is_rigid() {
+                return Err(
+                    "a copy of a component would be scaled or mirrored; components are only moved \
+                     and turned"
+                        .to_owned(),
+                );
+            }
+            placements.push(PlacementChange::Set(uid, placed));
+        }
+    }
+    Ok(FeatureOutput {
+        placements,
+        ..FeatureOutput::default()
+    })
+}
+
+/// The definition-state key of a copy of `source` at `step`.
+pub(crate) fn instance(
+    feature: FeatureUid,
+    source: &OccurrencePath,
+    step: Step,
+) -> PatternInstance {
+    PatternInstance {
+        feature,
+        source: source.clone(),
+        target: None,
+        step: Some(step),
+    }
+}

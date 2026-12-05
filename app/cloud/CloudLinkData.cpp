@@ -180,6 +180,8 @@ QString confirmLessonWhat(const QString& course) {
       .arg(course);
 }
 
+bool lessonQuestionShown(bool ask, bool courseTrusted) { return ask || !courseTrusted; }
+
 QString confirmLessonDetail(const QString& author, const QString& service, const QString& course) {
   return confirmFrom(author, service) + QLatin1Char('\n') + confirmLessonWhat(course);
 }

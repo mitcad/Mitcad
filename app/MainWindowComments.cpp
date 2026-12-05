@@ -468,6 +468,41 @@ void MainWindow::addCommentOn(const QJsonObject& target, const QString& label) {
   }
 }
 
+void MainWindow::addChatPictureToComment(const QByteArray& bytes, const QString& name) {
+  // After the chat's menu has closed, never while a job computes the model.
+  afterEventWhenIdle(*this, this, [this, bytes, name] {
+    // The limits of Attach Image… (a PNG or JPEG file of at most 4 MB).
+    CommentImageFile image;
+    const QString problem = commentImageProblem(bytes, &image);
+    if (!problem.isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Chat picture not added to a comment: %1").arg(problem);
+      showWarning(tr("The picture cannot go on a comment: %1.").arg(problem));
+      return;
+    }
+    image.name = name;
+    const QString id = QStringLiteral("comment.add");
+    // Add Comment's panel open already: the picture joins its images.
+    if (!(m_session && m_session->def().id == id)) {
+      if (m_mode != Mode::Idle && m_mode != Mode::Sketch) {
+        qInfo().noquote() << QStringLiteral("Chat picture not added to a comment: another command is open");
+        showWarning(tr("Finish or cancel the open command first, then add the picture."));
+        return;
+      }
+      trigger(id);
+      if (!(m_session && m_session->def().id == id)) {
+        qInfo().noquote() << QStringLiteral("Chat picture not added to a comment: Add Comment did not start");
+        return;
+      }
+    }
+    // As the panel's Attach Image… adds a file; OK adds the comment with it
+    // as the one undo step.
+    m_commentImages.append(image);
+    qDebug().noquote()
+        << QStringLiteral("Add Comment image: %1, %2 x %3").arg(image.name).arg(image.width).arg(image.height);
+    commandInputsChanged();
+  });
+}
+
 void MainWindow::openComments() {
   auto* window = static_cast<CommentsWindow*>(m_commentsWindow.data());
   if (window == nullptr) {

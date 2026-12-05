@@ -33,7 +33,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 # computer's preference says (mitcad#2988).
 export MITCAD_CLOUD_AVAILABLE=1
 
-MODIFY="Press Pull | Fillet | Chamfer | Shell | Draft"
+MODIFY="Press Pull | Fillet | Chamfer | Router Edge | Shell | Draft"
 MODIFY="$MODIFY | - | Offset Face | Move Face | Replace Face | Fill Cavity | Split Face | Delete Face"
 MODIFY="$MODIFY | - | Combine | Split Body | Panelize | Scale | Convert Mesh"
 MODIFY="$MODIFY | Mesh > [Mesh Section | Repair Mesh | Decimate Mesh | Remove Region | Segment Mesh | Fit Surface"

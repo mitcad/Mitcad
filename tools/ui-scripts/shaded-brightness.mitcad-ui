@@ -1,0 +1,121 @@
+# SPDX-License-Identifier: MIT
+# Preferences › Display › Brightness in Dark (mitcad#3285, GitHub
+# mitcad/Mitcad#1114; setting view/darkShadedBrightness, 75 % by default),
+# in the Floating layout, MitCad started with appearance/theme=dark and no
+# brightness saved, on shaded-brightness.json (Box F1, the default
+# appearance, Shaded with edges as a new installation has it):
+#   1. Dark at launch: the view lit at 75 %; the top, front and right faces
+#      still told apart from each other.
+#   2. 100 % chosen (PageUp stops at the top of the range): the open view
+#      relit at once while the dialog is open, saved with OK; the top face
+#      brighter than at 75 %.
+#   3. 75 % chosen, then Cancel (Esc): the view back at the saved 100 %,
+#      nothing saved.
+#   4. 60 % chosen and saved: the view relit at 60 %.
+#   5. Light: the standard lighting (100 %), the saved 60 % kept; the top
+#      face as bright as at 100 % in Dark.
+#   6. Dark again: the saved 60 % lit again, which the next start reads
+#      (shaded-brightness-restart.mitcad-ui).
+# Preferences is a dialog on Linux (applied with OK). Return (OK) is
+# pressed in the empty search field (mitcad#2187).
+# Run by tools/ui-shaded-brightness-test.sh.
+expect-ever 'View area' 30
+expect-ever '^Theme: dark [(]preference' 10
+wait-idle
+expect-ever '^View shaded brightness: 75%$' 10
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 1. Dark at launch: 75 %, the faces told apart.
+capture-view-point-pixel dimTop 15,15,10
+capture-view-point-pixel dimFront 15,0,5
+capture-view-point-pixel dimRight 30,15,5
+expect-view-point-pixel 15,15,10 nearer '${dimTop}' '${dimFront}'
+expect-view-point-pixel 15,15,10 nearer '${dimTop}' '${dimRight}'
+expect-view-point-pixel 15,0,5 nearer '${dimFront}' '${dimRight}'
+
+# 2. 100 %: the open view relit at once, saved with OK.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget preferencesDarkBrightness
+expect-widget-property preferencesDarkBrightness value 75
+expect-widget-property preferencesDarkBrightness minimum 40
+expect-widget-property preferencesDarkBrightness maximum 100
+key PageUp
+expect-widget-property preferencesDarkBrightness value 100
+wait-log '^View shaded brightness: 100%$'
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: brightness in dark 100%$'
+expect-setting view/darkShadedBrightness 100
+wait-idle
+capture-view-point-pixel standardTop 15,15,10
+expect-view-point-pixel 15,15,10 nearer '${standardTop}' '${dimTop}'
+
+# 3. 75 % chosen, then Cancel: the saved 100 % again, nothing saved.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget preferencesDarkBrightness
+expect-widget-property preferencesDarkBrightness value 100
+key Down Down Down Down Down
+expect-widget-property preferencesDarkBrightness value 75
+wait-log '^View shaded brightness: 75%$'
+key Escape
+focus-main
+wait-log '^View shaded brightness: 100%$'
+wait-idle
+expect-setting view/darkShadedBrightness 100
+expect-no-log '^Preferences: brightness in dark '
+expect-view-point-pixel 15,15,10 nearer '${standardTop}' '${dimTop}'
+
+# 4. 60 %: saved, the view relit with it.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget preferencesDarkBrightness
+key Down Down Down Down Down Down Down Down
+expect-widget-property preferencesDarkBrightness value 60
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: brightness in dark 60%$'
+wait-log '^View shaded brightness: 60%$'
+expect-setting view/darkShadedBrightness 60
+wait-idle
+capture-view-point-pixel dimmerTop 15,15,10
+expect-view-point-pixel 15,15,10 nearer '${dimmerTop}' '${standardTop}'
+expect-view-point-pixel 15,15,10 nearer '${dimmerTop}' '${dimTop}'
+
+# 5. Light: the standard lighting, the saved level kept.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesTheme 'Light'
+key Return
+expect-log '^Theme: light [(]preference' 10
+focus-main
+wait-log '^View shaded brightness: 100%$'
+wait-idle
+expect-setting view/darkShadedBrightness 60
+expect-view-point-pixel 15,15,10 nearer '${standardTop}' '${dimmerTop}'
+
+# 6. Dark again: the saved 60 %.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice preferencesTheme 'Dark'
+key Return
+expect-log '^Theme: dark [(]preference' 10
+focus-main
+wait-log '^View shaded brightness: 60%$'
+wait-idle
+expect-view-point-pixel 15,15,10 nearer '${dimmerTop}' '${standardTop}'
+expect-never 'Recompute failed|TestDriver: FAIL|OCCT view event failed'

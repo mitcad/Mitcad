@@ -784,7 +784,35 @@ design in a project.
   along a minimum spanning tree, a signed distance from their tangent
   planes on a grid, marching tetrahedra). Align changes the cloud's
   placement, Filter adds a cloud, Reconstruct adds a base feature holding
-  the mesh body (`Kernel::triangle_body`).
+  the mesh body (`Kernel::triangle_body`). Survey-scale clouds
+  (mitcad#3363; `core/model/src/point_cloud_store.rs`,
+  `point_cloud_tools/terrain.rs`, `document/point_cloud_terrain.rs`): the
+  readers stream a file from its path in bounded batches (a PLY once, a
+  text file twice), thinning while they read or, with All Points, writing
+  every valid point into a point data file of the cloud's own: chunks of
+  65536 points, each from its own double-precision origin as f32 with its
+  box, and a display sample (every 2^k-th point) beside them. The design
+  file records the file (`data`: id, count, size, box), saving links or
+  copies it into `<design name>.points` beside the design before the
+  design file is written, and opening finds it there. The view and the
+  sampled tools (Align, Deviation, Reconstruct) work on the display
+  sample; a crop-only Filter, Extract Contours and Terrain Volume read
+  the chunks one at a time (only those whose box meets their region), so
+  nothing holds the whole scan in memory. The terrain is a height grid of
+  the user's cell (mean elevation per cell, small gaps filled from their
+  neighbours): marching squares between the cells' middles give the
+  contours, which go into sketches on horizontal planes as lines; the
+  volumes above and below a datum are the cells' heights times their
+  area inside a polygon boundary, or inside closed sketch profiles seen
+  from above (mitcad#3434: the profiles' loops through their sketches'
+  frames into the design, holes left out). Every copy of a cloud's
+  `data` record holds its file in the process, the file in the point data
+  folder open with a shared lock (`std::fs::File::try_lock_shared`, hence
+  `rust-version` 1.89); `point_cloud_store::sweep` removes the folder's
+  files that no process holds, no autosave of the recovery folder names
+  and that this process released or are older than an hour, and the
+  application sweeps at its start, after a design closes or is replaced
+  and at its end, so an unsaved survey scan leaves no gigabytes behind.
 - **Continuity Analysis** (mitcad#2521; `api/continuity.rs`,
   `geometry/src/edge_continuity.cpp`): an inspection that keeps nothing.
   The `edge_continuity` query takes each body where it is placed and asks
@@ -975,7 +1003,12 @@ design in a project.
   (`Kernel::edge_geometries`, `Kernel::face_geometries`, kept per shape
   version in the same cache), and each pick is found again by its name
   whenever the sheet is drawn, so the annotation follows the model or is
-  marked broken. Their values are written by the model annotations'
+  marked broken. A line's or an arc's points drawn in a view keep such
+  picks too, those their clicks snapped to (`SketchItem`'s `refs`,
+  mitcad#3323), and are drawn where the picks are found again; a hatch
+  drawn in a view is the area of the view's visible edges and its own
+  lines and arcs around its point, found by the sketches' region finder
+  (`api/drawing_view_sketch.rs`). Their values are written by the model annotations'
   engine (`api/annotations.rs`, mitcad#702) and laid out on the sheet in
   paper millimetres relative to their picks. Weld symbols (mitcad#2350)
   are such annotations, laid out by `core/model-drawing/src/weld.rs` by
@@ -1107,7 +1140,13 @@ design in a project.
   curves (`Kernel::edge_copies`): one body, a compound of solids, faces
   and curves never sewn or fused, also of curves only; the export writes
   a body of curves only to STEP, IGES and BRep and keeps it out of the
-  mesh formats (`Document::curves_only`).
+  mesh formats (`Document::curves_only`). Since mitcad#3441 each such
+  curve carries a name of its own (`<F>:curve(<edge>)`, kept by the
+  kernel among the edge's open names and carried as they are), and its
+  edge name is the pair of it (`E{<curve>|<curve>}`), so later features
+  pick it as any edge. Since mitcad#3475 a detached one keeps those names
+  beside its face names (`Kernel::free_curve_names`, set again on the
+  body read back by `Kernel::with_free_curve_names`).
 - **Joints** (mitcad#55, `core/model/src/joints.rs`, phases 1 to 3):
   timeline features of a component (`joint`, `as_built_joint`,
   `joint_origin`, `rigid_group`) that connect its occurrences. The one
@@ -1285,7 +1324,10 @@ design in a project.
 - **Gears** (mitcad#472, `core/model/src/features/gear.rs`): the teeth
   are worked out in the model (`gear_profile.rs`: involute flanks fitted
   as B-splines, the generating rack's root fillet and undercut, ring
-  spaces, racks, Tredgold bevel sections) and handed to the kernel as
+  spaces, racks, Tredgold bevel sections; mitcad#2607 its submodules for
+  cycloidal teeth, worms, crown and lantern gears and hypocycloid discs,
+  whose outline is the parallel curve of the pins' epitrochoid path) and
+  handed to the kernel as
   loops of named curves: `Kernel::gear_sweep` sweeps them straight
   (a prism) or along a screw motion in steps (helical, herringbone; faces
   built from each curve's poles moved along the motion and sewn,
@@ -1409,7 +1451,11 @@ design in a project.
   (`Discovery::leave_out`). The sheet-domain adapter re-derives the sheets
   a scoped cut reaches where they are: another component's sheet in that
   component (`folded::read_owned`), a machined piece from the body it cut
-  at its occurrence, its sheet state then the piece's own.
+  at its occurrence, its sheet state then the piece's own. An explicit
+  scope may name the bodies it cuts (`TargetScope::Explicit::bodies`,
+  mitcad#3230: a Combine Cut's Target Bodies, each where it was picked);
+  the discovery keeps them per occurrence (`Candidate::picked`) and every
+  use of the scope takes only those (`CutScope::takes`).
 - **Extrude of a body face** (mitcad#535, `features/extrude.rs`): an
   extrusion's profile may be a planar face of a body (`profile_face`)
   instead of sketch regions: the face is found by its topological name on
@@ -1698,6 +1744,21 @@ design in a project.
   joint's end face is one a joint before it touched), and a cabinet's
   shelf-pin cylinders patterned up its sides. Parametric through the
   parameters: a size changed recomputes every panel and joint.
+  **Router Edge** (mitcad#2604, step 6,
+  `core/model/src/features/router_edge.rs`, commands.md "Router Edge and
+  router bits"): no kernel method of its own. The router bit is the CAM
+  crate's `RouterBit` (`core/cam/src/router.rs`, also a tool kind of the
+  tool library), whose cutting edge is a half profile of lines and arcs.
+  The feature works in the router face's plane in Rust: the picked edges
+  (lines and arcs, their material side found with `points_inside`) are
+  chained, split into runs at corners, run out past outside corners and
+  stopped at inside ones where the bearing touches the next side (the
+  face's outline gives the sides beyond free ends); a path's sketch lines
+  and arcs the same way, run out through the body or stopped. Each run is
+  one `sweep` of a section (the cutting edge less the bearing's radius
+  for an edge, the bit's whole section for a path) with a fixed binormal
+  along the bit's axis; each stop and corner is the bit's half section
+  `revolve`d about its axis; they are joined and cut from the body.
 - **Shaft Spline** (mitcad#2646, `core/model/src/features/shaft_spline.rs`,
   `shaft_spline/profile.rs`): no kernel method of its own. The standards'
   sizes (ISO 4156, DIN 5480, ISO 14, ISO 286's deviations for the fit) and
@@ -1951,11 +2012,20 @@ the `Shape` type.
   1e-6 mm); only the first batch is built ahead,
   the later ones follow its stage (the trace's `grooves-later-batches=`,
   and a `thread-trace: batch` line per batch: its tool's and cut's time,
-  the body's faces and whether the cut stayed local). The batches before
-  the last give their results the faces' names only
-  (`FaceNamer::shape_with_face_names`): the next cut reads no more, and
-  the edges' and vertices' names, which measure each of them over the
-  whole body, are worked out once.
+  the body's faces and whether the cut stayed local). Every cut of the
+  thread, the last batch's too, and its numbering of the turns and
+  pieces put on their screw surfaces give their results the faces' names
+  only (`FaceNamer::shape_with_face_names`): nothing in the thread reads
+  more, and the edges' and vertices' names, which took 2 to 5 s on a
+  thread a metre long each time, are worked out once, for its result
+  (mitcad#3167). Each piece's place for the numbering and its legacy key
+  come from one surface integral (`shape_place`). The local boolean gives
+  the general fuse each tool as its faces, not its solid: only the face
+  pieces are used, and a solid argument has the fuse build the tool's
+  split solid besides (classifying the near faces' pieces in it, joining a
+  batch's hundreds of tool pieces into shells). `boolean()` traces its
+  work after the operation (`boolean-trace: after-…`: the face join and
+  the volume check of each piece).
 - Booleans on perforated bodies (`geometry/src/far_features.hpp`,
   mitcad#72): OCCT's boolean, the face merge after it and its checker go
   through every wire of a face they touch, some once per wire or per pair
@@ -2135,7 +2205,16 @@ the `Shape` type.
   first fuzzy value that neither leaves pieces unused nor loses a section
   (mitcad#2756: a Circular Pattern of two crossing triangular coil cuts
   of a knurl, whose groove bottoms touch tangentially where they cross,
-  kept a diagonal segment of a groove in the body without a word).
+  kept a diagonal segment of a groove in the body without a word). Where
+  no fuzzy value helps either, the exact operation is made once more on
+  the target with its faces near the tool that lie on a surface closed
+  round an axis, have no seam edge and still reach across the surface's
+  seam turned about that axis, their seam opposite the tool's middle and
+  their pcurves moved along u to match (`seams_turned_from`, mitcad#2849:
+  a rod's side that a groove from end to end left without its seam edge;
+  OCCT's cut of a half-turn coil crossing that seam halfway along lost a
+  piece of the section curves there and removed nothing, and found them
+  on the turned face).
 - Large bodies (mitcad#181): OCCT's checker runs on OCCT's thread pool
   (its jobs count their failed allocations as the calling thread's,
   mitcad#132), where it checks whole bodies (operation results, the
@@ -2204,6 +2283,20 @@ the `Shape` type.
   (threaded holes over a plate), are cut at once as before. Where the
   kernel cannot unite a run of cuts' tools otherwise, the features are cut
   one after another.
+- A coil of less than a turn without growth has the sides that its
+  section's straight edges along the axis sweep on exact cylinders about
+  the axis (mitcad#2849, `exact_axial_sides` in
+  `geometry/src/path_sweep.cpp`, `exact_surfaces` in
+  `geometry/src/canonical.hpp`): the triangle's flat side, a square's
+  inner and outer sides. The sweep builds them as B-spline surfaces within
+  1e-6 mm of their cylinders; where two coil cuts of one diameter cross (a
+  knurl, every groove bottom on one cylinder), the booleans met two such
+  approximations lying on each other and rounding decided each crossing,
+  on arm64 otherwise than on x86-64 (the cuts kept groove material at some
+  crossings). On the exact cylinder both bottoms are one surface. The faces
+  keep their names and edges (only their surfaces and their pcurves, lines
+  on the unrolled cylinder, change); a coil of a turn or more, whose side
+  would close round its cylinder, keeps its B-splines.
 - A pattern of several features (mitcad#855,
   `Copying::together` in `core/model/src/features/pattern.rs`) applies
   a run of consecutive features that all join, or all cut, the same one
@@ -3065,7 +3158,14 @@ entities and constraints, shared by the UI and the imports.
 
 - **Text** (`sketch/text.rs`): glyph outlines from `Kernel::font_glyphs`
   (OCCT font manager; bundled Droid Sans as fallback), laid out in Rust;
-  each outline is a region curve `t<n>.g<k>.c<j>`. A text may carry the
+  each outline is a region curve `t<n>.g<k>.c<j>`. A glyph whose
+  contours overlap (strokes drawn over each other) is first merged into
+  the outline of the area the font fills by the nonzero rule
+  (`sketch/text_overlap.rs`, mitcad#3465): exact cuts of its lines and
+  Bézier pieces, the cut pieces with ink on one side kept and joined into
+  loops; contours left whole keep their names, and a reference to a
+  region of the unmerged contours (`OwnRegions::unmerged`) finds the
+  merged region it lies in. A text may carry the
   outlines a file stores for it (`glyphs`, mitcad#416), laid out instead
   of the fallback font's while its font is missing and its string and
   font are unchanged. Font files and shaping (mitcad#473,
@@ -3745,6 +3845,17 @@ it and compares the two.
   motion only, up zooming in (OCCT's vertical zoom gesture, turned for a
   drag's steps in `OcctViewer::UpdateZoom`, mitcad#1867); trackpad
   scrolling has its own multiplier. Settings and the visual guide use the same binding table.
+- **Mouse gestures** (mitcad#3225, `app/view/MouseGestures.hpp`): the
+  right drag released in one of eight directions runs the command the
+  navigation settings give that direction. `mouseGestureKeys` derives the
+  gesture's keys from the binding table in effect (the plain right drag
+  where it is free, Ctrl where it moves the camera, none where both do),
+  so the camera's bindings always come first. `OcctViewer` follows the
+  press with `MouseGestureTracker` beside OCCT's own input (nothing is
+  bound to the gesture), draws `MouseGestureGuide` over the view during
+  the drag and emits `mouseGestureCommand`; MainWindow's hooks say when
+  the view is idle and whether a command is available, and run it as its
+  action.
 - **3D mice** (mitcad#951): `app/platform/SpaceMouseDevice.hpp` is the
   small backend interface for six axes in the view's frame, buttons and
   connection changes. Windows uses the installed SiApp runtime when it
@@ -3979,7 +4090,19 @@ it and compares the two.
   face's frame (a prism's top is its base's face placed by the face's
   location, a boolean's rebuilt top by its surface's, mitcad#1243), and a
   copy that does not then lie on the face (`io::triangulation_on_face`) is
-  not taken: the face is meshed. Opening a design with the result store
+  not taken: the face is meshed. Neighbouring faces meet along every edge
+  (mitcad#3490, `io::torn_edges`): a meshing triangulates again a face it
+  would keep whose polygon for an edge is not the edge's points as the
+  meshing cut them in the end (OCCT's healer cuts the edges of a face
+  whose wires cross more finely, or takes points out at a cusp, without
+  outdating the faces beside them, `separate_close_wires` cuts edges after
+  the healer, and a reused face's polygon may be finer than its
+  neighbour's); a restore leaves without a triangulation a face whose
+  stored polygon would not meet a face the body has already (one shared
+  with a body meshed in another meshing), and the meshing that follows
+  triangulates it on that face's points. A committed Circular Pattern's
+  fins joined to a revolved base had shown gaps at their roots, which a
+  render and the exported mesh did not have. Opening a design with the result store
   (`meshOpenedForDisplay`, mitcad#858) first gives each shown body whose
   shape's version has display triangulations stored with the final
   tier's options its faces' triangulations and edge polygons back
@@ -4210,7 +4333,11 @@ it and compares the two.
   UI thread when it is ready. One round runs at a time: a newer plane
   stops the running round through the geometry's cancel and replaces those
   waiting, so no stale result is shown and nothing piles up; the
-  measurement waits for the view's round. A round never reads a sub-shape
+  measurement waits behind the view's round (since mitcad#3408 it is
+  prepared and queued at once, and the worker starts it before the
+  view's result is drawn on the UI thread, so the numbers no longer wait
+  for the redraw; they still arrive after the view's update). A round
+  never reads a sub-shape
   of a body the UI thread draws: what it works on is detached when it is
   prepared (`Kernel::detach_all`: copies that share no face, edge or
   vertex with the bodies the plane may reach, and of the others only the
@@ -4390,7 +4517,25 @@ it and compares the two.
   the undo depth and the document's revision around the agent's calls and
   merges a message's steps into one (`merge_undo`) unless the user changed
   the design meanwhile. The history is a JSON Lines file per design in the
-  user's data folder. What does not need Qt (the agents' streams as panel
+  user's data folder (a message's pictures are counted, never stored).
+  Pictures the user attaches (mitcad#3312) wait in the panel and go
+  through `ChatController::send` as `ChatAgent::Picture`s with their real
+  media types; their limits and types are Rust (`chat/pictures.rs`, the op
+  `pictures_check`), checked when attached and again in each stream. Save
+  Conversation to Model (mitcad#3289) copies the current conversation
+  into a single-file design's `conversation` field
+  (`mitcad_model::file::conversation`), which the model keeps beside the
+  definition like the preview and never writes in a project's form; the
+  version history (`core/vcs` recording, `ProjectRepo::push`) and MitCad
+  Cloud's uploads (`core/cloud/src/workcopy.rs`) take it out of a design
+  file's text or refuse to send a version that holds one. What does not
+  need Qt (the agents' streams as panel
+
+  `pictures_check`), checked when attached and again in each stream. A
+  thumbnail's menu (mitcad#3438) hands a picture to the window, which
+  opens Add Comment or Image Reference with it; the panel's OK is the
+  model command and its one undo step, as for a file chosen there. What
+  does not need Qt (the agents' streams as panel
   events, command lines, the approval policy, the undo merge, the history
   format, the tool calls' group rows, Codex's whole JSON-RPC exchange) is
   Rust, reached through
@@ -4540,7 +4685,7 @@ it and compares the two.
   dialogs, menus, sizes, colors, folders), whose `kComponentBrowserAbi`
   both sides check. CEF runs windowless, its loop pumped from Qt's, each
   page painted from its software buffer into a widget (`CefView`) that
-  forwards input; its helper processes run in Chromium's sandbox where the platform and the system give one (Linux: user namespaces or the setuid helper, decided before CEF starts; mitcad#2679, `webbrowser/BrowserSandbox.hpp`, docs/development.md), and a tutorial of another source than MitCad's own opens only there; its GPU process draws WebGL on the GPU, or in software
+  forwards input; its helper processes run in Chromium's sandbox where the platform and the system give one (Linux: user namespaces or the setuid helper, decided before CEF starts; mitcad#2679, `webbrowser/BrowserSandbox.hpp`, docs/development.md), and a tutorial of another source than MitCad's own opens there, or without it from a source the user trusts after a warning (docs/tutorials.md "Trusted sources"); its GPU process draws WebGL on the GPU, or in software
   (SwiftShader) where there is none and CEF was started for Component from Web, never for a tutorial (mitcad#1861, mitcad#2679, app/COMMANDS.md), and in software only from the next start after the GPU path failed, with the browser's WebGL, GPU and page errors in the feedback diagnostics through a property of the application object (mitcad#1906, `webbrowser/BrowserDiagnostics.hpp`); CEF is given the view in physical pixels at a scale of 1
   and the page's zoom is the display's scale, as CEF paints windowless
   frames at 1 whatever it is told (mitcad#1657, app/COMMANDS.md). `ComponentBrowser` is a window of its own with
@@ -4743,7 +4888,16 @@ it and compares the two.
   while a GLX one is, so `OcctViewer::ViewGlCurrent` releases Qt's context
   around everything OCCT draws or releases (each frame, the attach, a
   snapshot, the view's end) and makes it current again after, with the
-  framebuffer it had bound. Where that context cannot be made either, the
+  framebuffer it had bound. Nothing Qt made in its own context is released
+  while the view's is current (mitcad#3343): Qt keeps such a deletion for
+  the next `makeCurrent()` of its context, the switch back from EGL to GLX,
+  where a 0.79 session ended in the graphics driver. The frame is
+  therefore read into a buffer of the view's and copied into the image
+  `paintGL()` paints (whose texture Qt's paint engine keeps) only with
+  Qt's context current again (`takeViewEglFrame`); the log's
+  `3D view: the frame painted into the window changed while the view's
+  own EGL context was current` warning says when that image changes in
+  the view's context. Where that context cannot be made either, the
   attach fails as any other graphics failure does (mitcad#2125): the
   log's `3D view: no graphics:` line gives the reason, the user sees the
   single graphics message, and each frame tries again.
@@ -4796,7 +4950,17 @@ it and compares the two.
   set (a hybrid laptop's NVIDIA offload). An OCCT built for
   GLX keeps the earlier way: X11 everywhere, a GLX context with a hidden
   helper window (a core profile makes OCCT read Qt's pbuffer and crash).
-  Windows: WGL, the window of Qt's offscreen surface. macOS: a
+  Windows: WGL, the window of Qt's offscreen surface (mitcad#3418, GitHub
+  #1113): an attach without that window fails as a graphics failure
+  instead of giving OCCT the screen's device context; after every attach
+  Qt's context is made current again where WGL has another or none
+  current (a `wglMakeCurrent` that fails inside OCCT releases the thread's
+  context while Qt still counts its own as current, and Qt makes the
+  view's framebuffer right after the first attach), logged `3D view: the
+  attach left …`; and the first frame after each attach or resize checks
+  that the framebuffer bound is Qt's own and complete, so that OCCT never
+  draws where the window does not show it (a `3D view: no graphics:`
+  failure otherwise, checked again at each frame). macOS: a
   4.1 core context, the highest Apple offers. `viewportSurfaceFormat()` sets
   the existing platform format as the default before `QApplication` exists,
   so the global share context and viewports have compatible profiles.
@@ -5144,7 +5308,9 @@ Floating is a full-window 3D view with the panels over it:
   gap between two of them sets (`shareColumn`, `floating/leftSplit`). It gives
   the view the free margins (`OcctViewer::setOverlayInsets`) and covered
   rectangles (`setCoveredRects`): the cube and its buttons stay clear of
-  cards, picks and logged click positions avoid them, and Fit, Home, the
+  cards (a cube the user moved, mitcad#3347, by its own resolution against
+  the room and the cards `setCubeRoom` gives, `view/CubePlace.hpp`; the
+  cards never move for it), picks and logged click positions avoid them, and Fit, Home, the
   named views, the standard views, Look At and the orientation cube's
   turns (`setViewCubeFit`, mitcad#2684) fit the model into the free area
   (`fitToFreeArea`, also with the top rows alone); with Keep zoom on cube
@@ -5272,7 +5438,8 @@ small and diffable. A file is version 3 only when it has such references.
 Opening resolves them from the nearest enclosing project and checks size
 and hash; missing data fails its base feature with a message. The
 per-user display state (Origin folder, Isolate, View › Show's hidden
-kinds) is kept out of versioned
+kinds, the bodies and sketches whose Selectable is off, mitcad#3244) is
+kept out of versioned
 files in `.mitcad/local/display/<path>.json`. Autosave and the import
 process always write single-file designs (format 2).
 
@@ -5345,7 +5512,14 @@ adds `GitTreeStore`). `mitcad-cli project init` and
 .mitcad/cache/
 .mitcad/local/
 .*.tmp
+*.points/
 ```
+
+`*.points/` keeps the point data folders of survey scans beside their
+designs (`<design>.points`, mitcad#3434) out of a project's versions; the
+project's listings leave such folders out also where an older project's
+`.gitignore` lacks the line (`core/vcs/src/projects/files.rs`,
+`is_point_data_folder`).
 
 `eol=lf` protects files from `core.autocrlf`; `merge=binary` makes git's
 own merge treat a design file changed on both sides as a whole-file
@@ -6315,7 +6489,10 @@ expressions). Formats: [libraries.md](libraries.md).
   `app/files/MainWindowEditInPlace.cpp`): a linked component's design is
   edited in its own document inside the holder's window. The window's
   document becomes the linked design's (its tab lends it, so one file is
-  never edited in two documents) while the holder's waits; the holder's
+  never edited in two documents; the lending window disables its content
+  but not the document tabs the frame hosts in its top row nor its
+  notice's Show action, and takes no command, mitcad#3411) while the
+  holder's waits; the holder's
   other bodies are shown in it as a read-only component that is runtime
   only (`ComponentDef::in_place`: no save, no undo step goes past it), and
   what a command picks on it is frozen as Save Component as Design freezes
@@ -6343,6 +6520,28 @@ expressions). Formats: [libraries.md](libraries.md).
   lock is answered as a tab's: releasing ends the mode
   (`LockController::Host::endInPlace`) and hands the lock over
   (mitcad#2397).
+- **Assembly projections** (mitcad#3496, `document/assembly_projections.rs`,
+  `mitcad_sketch::assembly_projection`): a projection of the assembly made
+  in the mode with Link to Assembly is not frozen but kept in the sketch's
+  `assembly_projections`, linked to the assembly's file (recorded as a
+  link path, rebased by Save As) by the assembly's own names: the mode
+  keeps, for each body it shows, where the body is in the holder and the
+  holder's shape (`InPlaceSource`), and a face or edge of the shown copy
+  is the holder's face or edge of the same place in the kernel's order.
+  The entities are fixed reference geometry that keeps its last place at
+  every evaluation, so the design opens on its own; nothing follows
+  automatically. An update takes two documents as Update Link takes a
+  file, through queries and a command: the design lists its requests
+  (`assembly_projections`), the assembly's document gives the curves in
+  the design's coordinates relative to the recorded placement of the
+  design, or a problem in words (`assembly_projection_sources`), and
+  `update_assembly_projections` moves the entities as a linked projection
+  follows its source (`project::follow_links`), one undo step; a repair
+  binds another file only when every source is there under the same
+  names. The application reads the assembly's file without a tab
+  (`MainWindow::updateAssemblyProjections`). Freeze Projection
+  (`sketch.freeze_projection`) drops a linked or assembly projection and
+  fixes its entities.
 - **Versions per part.** A part records the commit the user chose when
   inserting it; `update_links` reads that commit, never a newer one, and
   only `update_library_parts` (an undo step) moves a part to another

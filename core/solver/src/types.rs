@@ -437,6 +437,26 @@ pub enum Constraint {
         arc: EntityId,
         value: f64,
     },
+    // Symmetry about a point (mitcad#3394).
+    /// Two lines, two circles or two arcs a half turn apart about `center`:
+    /// each defining point of `b` is the half-turn image of the matching
+    /// one of `a` (`q = 2 center - p`), so that `center` is the middle of
+    /// each pair. A line's ends pair as they are nearest when the
+    /// constraint is added; an arc's start pairs with the other's start (a
+    /// half turn keeps the direction of an arc). Without `radii` (as
+    /// [`Constraint::SymmetricCentres`]) the radii of circles and arcs are
+    /// left to other constraints: the centres are a half turn apart and
+    /// each end of an arc lies in the turned direction of the other's. A
+    /// direction is held by the wrapped oriented angle (mitcad#3455), which
+    /// is not zero at the opposite direction: a large drag does not flip
+    /// an arc's end to the far side of its circle. Two points a half turn
+    /// apart are [`Constraint::Rotated`] by pi.
+    SymmetricAbout {
+        a: EntityId,
+        b: EntityId,
+        center: PointId,
+        radii: bool,
+    },
 }
 
 // Points on offsets of curves (mitcad#2278).

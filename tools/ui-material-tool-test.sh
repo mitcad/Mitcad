@@ -20,7 +20,7 @@
 #   - The Appearance tool: Body2's Appearance… with Paint - Red chosen in the
 #     appearance picker; then Body2's top face in Paint - Black through the
 #     Faces input, and Default for that face takes its own away again.
-#   - The root's Material ▸ More…: the picked component's default material
+#   - The root's Material ▸ Default Material…: the picked component's default material
 #     (Acme PETG).
 #   - The windows: Edit Materials and Edit Appearances open with no Assign
 #     and no assignment panel.
@@ -194,7 +194,7 @@ ui_step "Material > More..."               ui_menu_choose "Material" "More..."
 ui_expect_new "Material tool for bodies F1.b0" "the Material tool for Body1"
 ui_expect_new "Panel Material input material_fx at" "the fx button is logged"
 ui_step "fx"                               ui_click_logged "Panel Material input material_fx"
-ui_expect_new "Material: Varies with an option = on" "the fx is on"
+ui_expect_new "Material: Varies with an Option = on" "the fx is on"
 ui_expect_new "Panel Material input varies at" "Varies With shows"
 ui_mark
 ui_step "Varies With: Color"               ui_choose "Panel Material input varies" 1
@@ -260,7 +260,8 @@ ui_step "Escape (clear the selection)"     ui_key Escape
 echo "--- The root's default material"
 ui_mark
 ui_step "right-click Root"                 ui_click_logged "Browser Root" 3
-ui_step "Material > More..."               ui_menu_choose "Material" "More..."
+# Default Material… (mitcad#3365; More… is for the root's bodies).
+ui_step "Material > Default Material..."   ui_menu_choose "Material" "Default Material..."
 ui_expect_new "Material tool for component C0" "the Material tool for the root"
 ui_expect_new "Panel Material bodies note: 1 component: Default" "the panel notes the component"
 ui_step "the picker: Acme PETG"            ui_picker_choose "Panel Material input material" "Material picker" "Acme PETG"

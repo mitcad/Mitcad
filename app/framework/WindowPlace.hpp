@@ -24,6 +24,7 @@
 #include <QRect>
 #include <QSize>
 #include <QString>
+#include <Qt>
 
 class QSettings;
 class QWidget;
@@ -105,10 +106,32 @@ WindowPlace windowPlaceOf(const QWidget* window);
 // minimized or was never shown; logs "Window place saved: ...".
 void saveWindowPlace(const QWidget* window);
 
+// The states a restored window gets for its kept `place`: `beforeShow`
+// before its first show, `afterShow` in the event loop after it, once it
+// has shown at its normal place (mitcad#1710). A maximized window gets its
+// state after the show everywhere: a window first shown maximized on
+// Windows took the maximized frame as its normal one. A full-screen one
+// (with its maximized state under it, when kept) gets it before the show
+// where `fullScreenBeforeShow` (Windows, mitcad#3392): Windows' full screen
+// is the window made frameless over its whole monitor, and given to a
+// window shown in its frame a moment before, the window opened shifted
+// down and to the right; given before the show, the window is shown once,
+// covering its screen, and the frame it was made at, the kept place, is
+// the one leaving full screen goes back to.
+struct RestoredStates {
+  Qt::WindowStates beforeShow;
+  Qt::WindowStates afterShow;
+};
+RestoredStates restoredStates(const WindowPlace& place, bool fullScreenBeforeShow);
+
+// Whether this platform gives a kept full screen before the first show
+// (restoredStates): Windows only.
+bool fullScreenBeforeShow();
+
 // Before the first design window shows: its kept place, fitted to the
-// connected screens, with its maximized or full-screen state; without a
-// kept place startWindowSize(). Logs "Window place restored: ..." or
-// "Window place: none saved, ...".
+// connected screens, with its maximized or full-screen state
+// (restoredStates); without a kept place startWindowSize(). Logs "Window
+// place restored: ..." or "Window place: none saved, ...".
 void restoreWindowPlace(QWidget* window);
 
 // Before a new design window shows beside `from` (the window it opens

@@ -395,6 +395,7 @@ QByteArray displayMeshStoreOptions();
 struct DisplayRemeshing {
   DisplayShapes bodies;
   std::vector<std::shared_ptr<const io::TriangulationCapture>> meshes; // each body's copy's
+  std::vector<char> whole; // each body's copy with a triangulation on every face (1) or not (0)
   bool complete = false;
   std::size_t triangles = 0; // over the copies
   qint64 milliseconds = 0;
@@ -409,7 +410,10 @@ DisplayRemeshing remeshForDisplay(const DisplayShapes& shapes, ModelJob& job);
 // they have (a face shared with another body alike), then each takes its
 // copy's (io::restore_triangulations; a face shared with a body before it
 // keeps the one it took there). A body whose copy's meshes do not fit is
-// meshed again in place. Returns how many bodies took their copy's.
+// meshed again in place, and so is one left without its copy's
+// triangulation of a face that would not meet such a shared face along
+// their edge (mitcad#3490): it is meshed on that face's edge points.
+// Returns how many bodies took their copy's.
 std::size_t giveRemeshed(const DisplayRemeshing& remeshing);
 
 // "Display meshes of <label>: 33 bodies meshed again with small circles

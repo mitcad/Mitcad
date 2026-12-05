@@ -308,6 +308,12 @@ private:
   // The perspective camera's and Anaglyph 3D's focal lengths (mm,
   // mitcad#1717) to the view.
   void applyFocalLengths(int perspective, int anaglyph);
+  // The shaded bodies' brightness to the view (mitcad#3285): the dark
+  // theme's level (the saved one, or `darkLevel` while Preferences shows
+  // another) while the theme is dark, the standard lighting while it is
+  // light.
+  void applyShadedBrightness();
+  void applyShadedBrightness(int darkLevel);
   void setBackground(ViewSettings::Background background);
   void setGridShown(bool shown);
   void syncChecks();

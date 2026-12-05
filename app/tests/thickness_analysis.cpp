@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <vector>
@@ -278,6 +279,49 @@ void hoverTests() {
   CHECK(through.has_value() && same(*through, 5.0));
 }
 
+// In an inch design (mitcad#3449, GitHub mitcad/Mitcad#1136): the walls,
+// limits, areas and scale of the result area and the view's markers and
+// legend in inches; a mm design (its unit "mm" or none) as before, the log
+// always in mm.
+void designUnitTests() {
+  const mitcad::ThicknessColors colors = testColors();
+  const QString text = mitcad::thicknessAnalysisText(plateAnswer(), name, colors, QStringLiteral("in"));
+  CHECK(text.contains(QStringLiteral("Thinnest wall: <b><a href='point:10,5,2'>0.0787 in</a></b> on Body1")));
+  CHECK(text.contains(QStringLiteral("Thickest wall: <b><a href='point:0,15,1'>1.5748 in</a></b> on Body1")));
+  CHECK(text.contains(QStringLiteral("Under 0.0984 in (from the Plastic Rules): 3.692107 in² in 1 region(s)")));
+  CHECK(text.contains(QStringLiteral("Over 0.1575 in: 0.461901 in² in 2 region(s)")));
+  CHECK(text.contains(QStringLiteral("The colors run from 0.0787 in to 1.5748 in.")));
+  CHECK(!text.contains(QStringLiteral(" mm")));
+  for (const QString& unit : {QStringLiteral("mm"), QString()}) {
+    const QString millimetres = mitcad::thicknessAnalysisText(plateAnswer(), name, colors, unit);
+    CHECK(millimetres.contains(QStringLiteral("Under 2.5 mm (from the Plastic Rules): 2382.0 mm² in 1 region(s)")));
+    CHECK(millimetres.contains(QStringLiteral("The colors run from 2.00 mm to 40.00 mm.")));
+  }
+  CHECK(mitcad::thicknessAnalysisLog(plateAnswer(), name).startsWith(QStringLiteral("thinnest 2.000 mm")));
+
+  // The view: the window adds the design's unit to the overlay it shows
+  // (withDesignUnit).
+  const QJsonObject json = mitcad::thicknessOverlayJson(plateAnswer(), QStringLiteral("Thickness1"));
+  mitcad::PrintOverlay overlay;
+  mitcad::addThicknessOverlay(mitcad::withDesignUnit(json, QStringLiteral("in")), colors, overlay);
+  CHECK(overlay.unit == QStringLiteral("in"));
+  CHECK(overlay.thinnestLabel == QStringLiteral("Thinnest 0.0787 in"));
+  CHECK(overlay.thickestLabel == QStringLiteral("Thickest 1.5748 in"));
+  CHECK(overlay.legend.size() == 5);
+  if (overlay.legend.size() == 5) {
+    CHECK(overlay.legend[0].second == QStringLiteral("Under 0.0984 in"));
+    CHECK(overlay.legend[1].second == QStringLiteral("0.0787 in"));
+    CHECK(overlay.legend[2].second == QStringLiteral("0.8268 in"));
+    CHECK(overlay.legend[3].second == QStringLiteral("1.5748 in"));
+    CHECK(overlay.legend[4].second == QStringLiteral("Over 0.1575 in"));
+  }
+  mitcad::PrintOverlay millimetres;
+  mitcad::addThicknessOverlay(mitcad::withDesignUnit(json, QStringLiteral("mm")), colors, millimetres);
+  CHECK(millimetres.unit.isEmpty());
+  CHECK(millimetres.thinnestLabel == QStringLiteral("Thinnest 2.00 mm"));
+  CHECK(millimetres.legend.size() == 5 && millimetres.legend[2].second == QStringLiteral("21.00 mm"));
+}
+
 } // namespace
 
 int thicknessAnalysisTests() {
@@ -287,6 +331,7 @@ int thicknessAnalysisTests() {
   colorTests();
   overlayTests();
   hoverTests();
+  designUnitTests();
   return failures;
 }
 

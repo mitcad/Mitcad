@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: MIT
+# Move/Copy with Create Copy checked keeps Move Object at Bodies
+# (mitcad#3424): the input script of
+# tools/ui-move-copy-other-component-test.sh, on the design
+# tools/ui-scripts/move-copy-other-component.json makes: the root (active)
+# has the body F1.b0, a 20 x 20 x 10 box at the origin; Bracket:1 (O1),
+# placed 100 mm along X, has the body F2.b0, a 10 x 10 x 10 box.
+#   1. In the reported order: Move/Copy, Move Object Bodies, Create Copy
+#      checked before any pick, then Bracket's body clicked: not taken,
+#      the status bar says why, Move Object stays Bodies and Objects
+#      empty. The root's own body clicked then is taken, copied 30 mm
+#      along X: the original stays, the copy is a new body, one undo step.
+#   2. The root's body picked first, Create Copy toggled on, off and on:
+#      Move Object and Objects stay; Bracket's body clicked beside it is
+#      refused; the copy goes 30 mm along -X.
+#   3. With Create Copy off, the root's body and then Bracket's (kept as
+#      a body beside it, as before) picked, then Create Copy checked: the
+#      preview refuses in words (so OK has nothing to run); Esc adds
+#      nothing.
+#   4. With Create Copy off, Bracket's body moves as its component (Move
+#      Object turns to Components, as before); Esc.
+wait-idle
+key F6
+wait-idle
+expect-model-text '{"query":"components"}' 'active' '^C0$'
+wait-log '^Body F1[.]b0 at '
+wait-log '^Body F2[.]b0 in O1 at '
+expect-shown-body F1.b0 - 4000 0 0 0 20 20 10
+expect-shown-body F2.b0 O1 1000 100 0 0 110 10 10
+capture-undo-depth baseline
+
+# --- 1. Create Copy first, then Bracket's body: refused, Bodies kept.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+expect-choice-text move_type '^Bodies$'
+mark
+click-logged '^Panel Move/Copy input copy at '
+wait-log '^Move/Copy: Create Copy = on'
+wait-idle
+expect-choice-text move_type '^Bodies$'
+mark
+click-logged '^Body F2[.]b0 in O1 at '
+wait-log '^Move/Copy Objects: .* not taken: Create Copy copies only bodies of the active component, and this body belongs to another component[.] To copy it, activate its component first \(Activate Component\)[.] To move the whole component instead, turn Create Copy off[.]$'
+wait-idle
+expect-no-log '^Move/Copy: Move Object = Components$'
+expect-no-log 'is of another component than the active one'
+expect-no-log '^Move/Copy Objects: 1 '
+expect-choice-text move_type '^Bodies$'
+# The root's own body: taken, and copied.
+mark
+click-logged '^Body F1[.]b0 at '
+wait-log '^Move/Copy Objects: 1 body'
+wait-idle
+expect-choice-text move_type '^Bodies$'
+mark
+type-in '^Panel Move/Copy input tx at ' '30 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+key Return
+wait-log '^Copied 1 bodies \('
+wait-idle
+expect-undo-depth ${baseline} 1
+expect-shown-body F1.b0 - 4000 0 0 0 20 20 10
+expect-shown-body F3.b0 - 4000 30 0 0 50 20 10
+expect-shown-body F2.b0 O1 1000 100 0 0 110 10 10
+expect-model-text '{"query":"components"}' 'active' '^C0$'
+expect-never 'is of another component than the active one'
+
+# --- 2. The root's body first, then Create Copy toggled: all kept.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+mark
+click-logged '^Body F1[.]b0 at '
+wait-log '^Move/Copy Objects: 1 body'
+wait-idle
+mark
+click-logged '^Panel Move/Copy input copy at '
+wait-log '^Move/Copy: Create Copy = on'
+wait-idle
+click-logged '^Panel Move/Copy input copy at '
+wait-log '^Move/Copy: Create Copy = off'
+wait-idle
+click-logged '^Panel Move/Copy input copy at '
+wait-log '^Move/Copy: Create Copy = on'
+wait-idle
+expect-no-log '^Move/Copy Objects: '
+expect-no-log '^Move/Copy: Move Object = '
+expect-choice-text move_type '^Bodies$'
+# Bracket's body beside it: refused, the root's body stays the one.
+mark
+click-logged '^Body F2[.]b0 in O1 at '
+wait-log '^Move/Copy Objects: .* not taken: Create Copy copies only bodies of the active component'
+wait-idle
+expect-no-log '^Move/Copy Objects: [0-9]'
+expect-no-log '^Move/Copy: Move Object = '
+expect-choice-text move_type '^Bodies$'
+mark
+type-in '^Panel Move/Copy input tx at ' '-30 mm'
+wait-log '^Preview Move/Copy: ok'
+wait-idle
+mark
+key Return
+wait-log '^Copied 1 bodies \('
+wait-idle
+expect-undo-depth ${baseline} 2
+expect-shown-body F1.b0 - 4000 0 0 0 20 20 10
+expect-shown-body F3.b0 - 4000 30 0 0 50 20 10
+expect-shown-body F4.b0 - 4000 -30 0 0 -10 20 10
+expect-shown-body F2.b0 O1 1000 100 0 0 110 10 10
+
+# --- 3. Bracket's body taken beside the root's while Create Copy was off,
+# then Create Copy checked: the preview refuses in words.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+mark
+click-logged '^Body F1[.]b0 at '
+wait-log '^Move/Copy Objects: 1 body'
+wait-idle
+mark
+click-logged '^Body F2[.]b0 in O1 at '
+wait-log '^Move/Copy Objects: 2 bod'
+wait-idle
+expect-no-log '^Move/Copy: Move Object = Components$'
+mark
+click-logged '^Panel Move/Copy input copy at '
+wait-log '^Move/Copy: Create Copy = on'
+wait-log '^Preview Move/Copy: not built: Create Copy copies only bodies of the active component'
+wait-idle
+expect-choice-text move_type '^Bodies$'
+expect-no-log '^Move/Copy Objects: '
+key Escape
+wait-idle
+expect-undo-depth ${baseline} 2
+
+# --- 4. Create Copy off: Bracket's body moves as its component.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+mark
+click-logged '^Body F2[.]b0 in O1 at '
+wait-log '^Move/Copy: body F2[.]b0 in O1 is of another component than the active one: moving O1 \(Move Object: Components\)$'
+# The command fills Components itself: no pick of that input is logged,
+# only Bodies emptied.
+wait-log '^Move/Copy Objects: nothing$'
+wait-idle
+expect-choice-text move_type '^Components$'
+key Escape
+wait-idle
+expect-undo-depth ${baseline} 2
+expect-shown-body F2.b0 O1 1000 100 0 0 110 10 10
+expect-never 'TestDriver: FAIL|Recompute failed'

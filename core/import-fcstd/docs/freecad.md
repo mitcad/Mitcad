@@ -162,6 +162,12 @@ checks.
   neither gap gives is left out with both readings. A right angle between
   a line and external geometry's circle holds the line on the circle's
   projected centre.
+- Symmetric about a line is MitCad's Symmetry about that line; about a
+  point (mitcad#3455) it is MitCad's Symmetry about a center, with no
+  helper geometry (before: a construction line between the two points
+  and a Midpoint of it). Only where the center is joined to one of the
+  two points, which a Symmetry about a center refuses, the construction
+  line and its Midpoint are kept.
 
 ## Stage 3: history
 
@@ -370,7 +376,22 @@ feature of their own, `elements.rs` references.
     of another object stays `partial` (its object keeps no sizes); with
     the OCCT kernel such an edge is read as its B-spline (the edge reader
     returns lines, conics and B-splines only), so it takes the spline
-    route below.
+    route below. Checked in the import lab (mitcad#2896) on the
+    reference models with a helix in a Part extrusion (`part_extrusion_last`
+    and `part_extrusion_rare` with their variants, FreeCAD 0.21.2, 1.0.2
+    and 1.1.4): none falls back, every measure agrees with FreeCAD's
+    dump, and the variants' changed parameters too. The Part helix's
+    extrusion is parametric, its walls within 2.6e-10 of FreeCAD's
+    stored shape (area and centre over size; 1.0.2 1.4e-15); the plain
+    shape's helix edge comes in as one spline in no plane (4.6e-17) and
+    the conical helix's stored splines are clamped and take the spline
+    route (8e-17 to 1.1e-16). `freecad.corpus` holds the Part helix's
+    extrusion to `parametric` (`# Mitcad expects: parametric Ribbon`).
+    Not settled by these files: none has a left-handed helix (an edge
+    is read as its B-spline whatever its hand; a Part helix's hand is
+    its LocalCoord), and the walls' face orientation is not compared
+    (areas and centres do not depend on it, and the kernel measures no
+    volume of a sheet; FreeCAD's dump has the shell's signed volume).
   - A spline in no plane (mitcad#2829; Solid off, along `Dir`, alone or
     among other edges): a 3D sketch on the component's XY plane holding
     the spline through control points fixed at the stored curve's poles,

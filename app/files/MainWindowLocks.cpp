@@ -124,6 +124,9 @@ bool MainWindow::readOnlyCommand(const CommandDef& def) {
       // The Library Manager and Submit to Community Library change the
       // user's libraries, never the design (mitcad#2776).
       QStringLiteral("tools.library_manager"), QStringLiteral("tools.submit_community_library"),
+      // Export Drawing Pack reads the project's saved designs, never this
+      // window's (mitcad#3493).
+      QStringLiteral("file.export_drawing_pack"),
   };
   return allowed.contains(def.id) || def.id.startsWith(QLatin1String("view.")) ||
          def.id.startsWith(QLatin1String("cloud.")) ||

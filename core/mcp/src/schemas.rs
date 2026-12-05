@@ -55,6 +55,10 @@ mod purchased_items;
 mod casework;
 // The design's decimals of masses, areas and volumes (mitcad#3189).
 mod physical_decimals;
+// Property forms (mitcad#3247).
+mod property_forms;
+// How the design shows lengths (mitcad#3252).
+mod length_display;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -82,6 +86,8 @@ const FAMILIES: &[Family] = &[
     (purchased_items::COMMANDS, purchased_items::spec),
     (casework::COMMANDS, casework::spec),
     (physical_decimals::COMMANDS, physical_decimals::spec),
+    (property_forms::COMMANDS, property_forms::spec),
+    (length_display::COMMANDS, length_display::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.

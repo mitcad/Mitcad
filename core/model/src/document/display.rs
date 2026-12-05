@@ -54,6 +54,10 @@ pub struct DisplayState {
     /// and not edited (mitcad#1772: the sketch row's Show Dimensions).
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub sketch_dimensions: BTreeSet<FeatureUid>,
+    /// The bodies and sketches the view does not pick, each in one
+    /// occurrence (mitcad#3244, `selectable.rs`).
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub unselectable: BTreeSet<super::selectable::Unselectable>,
 }
 
 /// A component's Browser folder with an eye of its own (mitcad#1771): its
@@ -162,7 +166,7 @@ impl DisplayState {
 }
 
 /// The occurrence uids of a path (`O1/O4`).
-fn path_uids(path: &str) -> Result<Vec<OccurrenceUid>, String> {
+pub(super) fn path_uids(path: &str) -> Result<Vec<OccurrenceUid>, String> {
     path.split('/')
         .map(|part| {
             part.parse::<OccurrenceUid>()

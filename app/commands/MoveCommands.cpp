@@ -31,6 +31,9 @@
 [[maybe_unused]] static const char* const kMoveCommandsChoiceNames[] = {
     QT_TRANSLATE_NOOP("Choice", "One Body"),
     QT_TRANSLATE_NOOP("Choice", "Components"),
+    QT_TRANSLATE_NOOP("Choice", "Bodies"), // mitcad#3230
+    // Move/Copy's frame to frame motion (mitcad#3223).
+    QT_TRANSLATE_NOOP("Choice", "Coordinate System to Coordinate System"),
 };
 
 namespace mitcad::cmd {
@@ -44,7 +47,22 @@ const Choices kMoveTypes = {{QStringLiteral("free"), QStringLiteral("Free Move")
                             {QStringLiteral("translate"), QStringLiteral("Translate")},
                             {QStringLiteral("rotate"), QStringLiteral("Rotate")},
                             {QStringLiteral("point_to_point"), QStringLiteral("Point to Point")},
-                            {QStringLiteral("point_to_position"), QStringLiteral("Point to Position")}};
+                            {QStringLiteral("point_to_position"), QStringLiteral("Point to Position")},
+                            {QStringLiteral("frame_to_frame"), QStringLiteral("Coordinate System to Coordinate System")}};
+
+// Coordinate System to Coordinate System (mitcad#3223): the model's
+// `frame_to_frame`, from a start frame onto a target frame.
+const QString kFrameToFrame = QStringLiteral("frame_to_frame");
+
+// A frame picked whole: a coordinate system, a joint origin, a
+// construction or origin plane (a plane datum, which has its axes); any
+// other pick of a frame input is the point its origin is at.
+bool isWholeFrame(const SelectionItem& item) { return item.kind == SelectKind::Plane; }
+
+// What gives a frame axis's direction, as Coordinate System's axes take:
+// an axis, a straight or circular edge, a sketch line, a cylinder, cone or
+// torus face, a plane or a planar face.
+bool givesFrameDirection(const SelectionItem& item) { return isAxial(item) || isPlanar(item); }
 
 // Point to Point's Along (mitcad#2339): the whole motion, or only its
 // distance along one axis of the move's component; icon buttons, their
@@ -368,12 +386,91 @@ void addOccurrence(Selection& components, const QString& path) {
   }
 }
 
+// --- Create Copy copies bodies of the move's own component (mitcad#3424)
+
+// The component a body picked at the occurrence path ("O1/O4") belongs to:
+// the one its last occurrence places, the root for an empty path; empty
+// when the path leads nowhere.
+QString bodyComponent(const SelectionItem& item, const CommandContext& context) {
+  return item.occurrence.isEmpty() ? QStringLiteral("C0") : placedComponent(item.occurrence, context);
+}
+
+// The component the picks are resolved against: the move's home, the
+// active component while the command starts (a selection made before it).
+QString pickHome(const CommandState& state, const CommandContext& context) {
+  const QString home = moveHome(state);
+  return home.isEmpty() ? activeComponent(context) : home;
+}
+
+// Whether the component can be made active (Activate Component): not one
+// linked from another file, nor one inside a design linked with its
+// components, which change only in their own file.
+bool activatable(const QString& component, const CommandContext& context) {
+  try {
+    const QJsonArray components =
+        context.queryObject({{QStringLiteral("query"), QStringLiteral("components")}})
+            .value(QStringLiteral("components"))
+            .toArray();
+    for (const QJsonValue& value : components) {
+      const QJsonObject entry = value.toObject();
+      if (entry.value(QStringLiteral("uid")).toString() == component) {
+        return entry.value(QStringLiteral("link")).toString().isEmpty() &&
+               entry.value(QStringLiteral("linked_in")).toString().isEmpty();
+      }
+    }
+  } catch (const std::exception&) {
+  }
+  return true;
+}
+
+// Whether Bodies refuses a body while Create Copy is checked: a copy is
+// made in the move's own component, so a body of another component is
+// refused, in words (bodyCopyRefusal), instead of turning the copy into a
+// move of that component (before, Move Object went back to Components and
+// Create Copy disappeared with the pick). Not when the body is the move's
+// own, Create Copy is off, or the model cannot say whose it is. The
+// hover asks it, so it asks the model only what it needs.
+bool copyRefuses(const SelectionItem& item, const CommandState& state, const CommandContext& context) {
+  if (item.kind != SelectKind::Body || !state.checked(QStringLiteral("copy")) ||
+      state.choice(QStringLiteral("move_type")) == QStringLiteral("components")) {
+    return false;
+  }
+  const QString owner = bodyComponent(item, context);
+  return !owner.isEmpty() && owner != pickHome(state, context);
+}
+
+// Why: the status bar's text for such a click, the preview's for such a
+// body taken before Create Copy was checked; empty when it is taken.
+QString bodyCopyRefusal(const SelectionItem& item, const CommandState& state, const CommandContext& context) {
+  if (!copyRefuses(item, state, context)) {
+    return QString();
+  }
+  const QString owner = bodyComponent(item, context);
+  QString why = QObject::tr("Create Copy copies only bodies of the active component, and this body belongs to "
+                            "another component.");
+  if (activatable(owner, context)) {
+    why += QLatin1Char(' ') + QObject::tr("To copy it, activate its component first (Activate Component).");
+  } else {
+    why += QLatin1Char(' ') + QObject::tr("Its component is linked from another file and changes only in that "
+                                          "file.");
+  }
+  if (!movedOccurrence(item.occurrence, pickHome(state, context), context).isEmpty()) {
+    why += QLatin1Char(' ') + QObject::tr("To move the whole component instead, turn Create Copy off.");
+  }
+  return why;
+}
+
 // A body of another component clicked while Move Object is Bodies: its
 // occurrence goes to Components instead, and Move Object turns to
 // Components (the panel then shows that input), so that the part moves
 // instead of the model refusing a body of another component. Not beside
 // bodies of the active component picked already: those move as bodies.
+// Not while Create Copy is checked (mitcad#3424): a copy stays a copy of
+// bodies, and Bodies refuses such a pick (bodyCopyRefusal).
 void takeComponentOf(const SelectionItem& item, CommandState& state, const CommandContext& context) {
+  if (state.checked(QStringLiteral("copy"))) {
+    return;
+  }
   const QString occurrence = movedOccurrence(item.occurrence, moveHome(state), context);
   if (occurrence.isEmpty()) {
     return;
@@ -474,11 +571,18 @@ void takeComponentsOf(const Selection& selection, CommandState& state, const Com
 // path) of a move that works in a deeper component (one picked inside a
 // sub-assembly moves in its parent, mitcad#2302) goes with the root path
 // "" (mitcad#2307): without it the model would read the root's point in
-// the move's own component's coordinates.
+// the move's own component's coordinates. Geometry of the move's own
+// component picked through another copy than the one the move is drawn
+// at (Bodies or Move Face in a component placed more than once) keeps
+// that copy's path (mitcad#3409), so that a vertex picked on the second
+// copy meets a target of another component there; a move of components
+// keeps its own geometry without a path, its frame being the moved
+// occurrences' parent.
 void addPickedOccurrence(QJsonObject& transform, const QString& key, const SelectionItem& item,
                          const CommandState& state, const CommandContext& context) {
-  const std::optional<QString> path =
-      pickedOccurrenceToWrite(item.occurrence, state.text(kMoveComponent), occurrenceTree(context));
+  const QJsonArray tree = occurrenceTree(context);
+  const QString frame = movesComponents(state) ? QString() : moveFrameOccurrence(state, context);
+  const std::optional<QString> path = pickedOccurrenceToWrite(item.occurrence, state.text(kMoveComponent), frame, tree);
   if (path) {
     transform.insert(key + QStringLiteral("_occurrence"), *path);
   }
@@ -529,7 +633,12 @@ QHash<QString, QString> occurrenceNames(const CommandContext& context) {
 // offered where the active component has components placed in it; and the
 // walls a cut leaves in sheet metal (the model's `sheet_walls`, as an
 // Extrude cut's, mitcad#3088), offered where the design has sheet metal.
+// Bodies (mitcad#3230): the Target Bodies, picked one by one in any
+// occurrence, cut by the one cutter (an explicit scope that names its
+// bodies), offered also where the component has more bodies than a target
+// and a tool.
 const Choices kCombineTargets = {{QStringLiteral("body"), QStringLiteral("One Body")},
+                                 {QStringLiteral("bodies"), QStringLiteral("Bodies")},
                                  {QStringLiteral("components"), QStringLiteral("Components")}};
 const QString kCombineWallsBends = QStringLiteral("bends");
 const Choices kCombineSheetWalls = {{QStringLiteral("square"), QStringLiteral("Square to Sheet")},
@@ -547,8 +656,21 @@ bool combineScoped(const CommandState& state) {
          !state.object(QStringLiteral("cut_scope")).isEmpty();
 }
 
+// Whether a cut offers the Targets row: in an assembly, or where the
+// component has more bodies than one target and one tool (mitcad#3230).
+bool combineTargetsOffered(const CommandState& state) {
+  return combineCuts(state) &&
+         (state.checked(QStringLiteral("combine_assembly")) || state.checked(QStringLiteral("combine_many_bodies")));
+}
+
+// Whether the cut takes the Target Bodies picked one by one (mitcad#3230).
+bool combinePicksBodies(const CommandState& state) {
+  return combineTargetsOffered(state) && state.choice(QStringLiteral("targets")) == QStringLiteral("bodies");
+}
+
 // Where the combine sees its tools: the target's occurrence, or a cut's
-// across components the occurrence of its own component.
+// across components the occurrence of its own component; the first Target
+// Body's where it picks them.
 QString combineHere(const CommandState& state) {
   if (combineScoped(state)) {
     return state.object(QStringLiteral("cut_scope"))
@@ -557,7 +679,8 @@ QString combineHere(const CommandState& state) {
         .value(QStringLiteral("occurrence"))
         .toString();
   }
-  const Selection& targets = state.items(QStringLiteral("target"));
+  const Selection& targets =
+      state.items(combinePicksBodies(state) ? QStringLiteral("target_bodies") : QStringLiteral("target"));
   return targets.isEmpty() ? QString() : targets.first().occurrence;
 }
 
@@ -577,6 +700,41 @@ void combineContext(CommandState& state, const CommandContext& model) {
   } catch (const std::exception&) {
     state.setChecked(QStringLiteral("design_has_sheets"), false);
   }
+  // More bodies than one target and one tool: Target Bodies (mitcad#3230).
+  try {
+    state.setChecked(QStringLiteral("combine_many_bodies"), model.queryArray(QStringLiteral("bodies")).size() > 2);
+  } catch (const std::exception&) {
+    state.setChecked(QStringLiteral("combine_many_bodies"), false);
+  }
+}
+
+// Combine's Target Bodies by name (mitcad#3230), each picked in another
+// occurrence than the root with its occurrence: "Body1 (Bracket:1), Body1
+// (Bracket:2), Body3", so that two occurrences of one component tell
+// apart.
+QString combineTargetsText(const Selection& targets, const CommandState&, const CommandContext& context) {
+  if (targets.isEmpty()) {
+    return QString();
+  }
+  const QHash<QString, QString> occurrences = occurrenceNames(context);
+  QStringList names;
+  for (const SelectionItem& target : targets) {
+    // A body an earlier change removed (the model no longer lists it, and
+    // bodyName gives back its id) is said in words, its occurrence still
+    // telling which target it was (mitcad#3486).
+    QString name = QObject::tr("Missing body");
+    try {
+      const QString found = context.bodyName(target.owner);
+      if (found != target.owner) {
+        name = found;
+      }
+    } catch (const std::exception&) {
+    }
+    names << (target.occurrence.isEmpty()
+                  ? name
+                  : QStringLiteral("%1 (%2)").arg(name, occurrences.value(target.occurrence, target.occurrence)));
+  }
+  return names.join(QStringLiteral(", "));
 }
 
 // Combine's tools by name once one is picked in another occurrence than the
@@ -785,6 +943,67 @@ std::function<std::optional<Manipulator>(const CommandState&, const CommandConte
   };
 }
 
+// The inputs of a frame of Coordinate System to Coordinate System
+// (mitcad#3223): `side` is "from" (the start frame) or "to" (the target).
+QString frameKey(const QString& side, const char* input) {
+  return side + QLatin1Char('_') + QLatin1String(input);
+}
+
+// The model's frame of one side: a coordinate system picked whole, or a
+// point with the Z and X axes picked for it; the flips, the offset and the
+// angle either way (mitcad#3432). Each pick goes with the occurrence it
+// was picked in when that is another component's (`origin_occurrence`,
+// ..., as Point to Point's points, mitcad#3432), so that a frame on a body
+// of another component follows that body.
+QJsonObject movedFrameOf(const CommandState& state, const CommandContext& context, const QString& side) {
+  QJsonObject frame;
+  const auto picked = [&frame, &state, &context](const QString& key, const SelectionItem& item) {
+    frame.insert(key, item.reference());
+    addPickedOccurrence(frame, key, item, state, context);
+  };
+  const SelectionItem& whole = state.items(frameKey(side, "frame")).first();
+  if (isWholeFrame(whole)) {
+    picked(QStringLiteral("coordinate_system"), whole);
+  } else {
+    picked(QStringLiteral("origin"), whole);
+    for (const char* axis : {"z", "x"}) {
+      const Selection& items = state.items(frameKey(side, axis));
+      if (!items.isEmpty()) {
+        picked(QLatin1String(axis) + QStringLiteral("_axis"), items.first());
+      }
+    }
+  }
+  for (const char* flip : {"flip_z", "flip_x"}) {
+    if (state.checked(frameKey(side, flip))) {
+      frame.insert(QString::fromLatin1(flip), true);
+    }
+  }
+  for (const char* value : {"offset", "angle"}) {
+    if (nonZero(state, frameKey(side, value))) {
+      frame.insert(QString::fromLatin1(value), state.expression(frameKey(side, value)));
+    }
+  }
+  return frame;
+}
+
+// Coordinate System to Coordinate System's transform (mitcad#3223). A
+// frame's geometry may be the move's own component's or picked through
+// another component's occurrence (mitcad#3432).
+QJsonObject frameMotionOf(const CommandState& state, const CommandContext& context, Built& error) {
+  QJsonObject motion{{QStringLiteral("type"), kFrameToFrame}};
+  for (const QString& side : {QStringLiteral("from"), QStringLiteral("to")}) {
+    const bool start = side == QStringLiteral("from");
+    if (state.items(frameKey(side, "frame")).isEmpty()) {
+      error = Built::failure(start ? QObject::tr("Select the start frame: a coordinate system or a point.")
+                                   : QObject::tr("Select the target frame: a coordinate system or a point."),
+                             frameKey(side, "frame"));
+      return {};
+    }
+    motion.insert(side, movedFrameOf(state, context, side));
+  }
+  return motion;
+}
+
 // The model's transform of a move.
 QJsonObject transformOf(const CommandState& state, const CommandContext& context, Built& error) {
   const QString type = state.choice(QStringLiteral("type"));
@@ -815,6 +1034,9 @@ QJsonObject transformOf(const CommandState& state, const CommandContext& context
             {QStringLiteral("x"), state.expression(QStringLiteral("x"))},
             {QStringLiteral("y"), state.expression(QStringLiteral("y"))},
             {QStringLiteral("z"), state.expression(QStringLiteral("z"))}};
+  }
+  if (type == kFrameToFrame) {
+    return frameMotionOf(state, context, error);
   }
   // Points and axes go with the occurrences they were picked in.
   const auto picked = [&state, &context](QJsonObject transform, const QString& key, const SelectionItem& item) {
@@ -912,6 +1134,30 @@ bool loadTransform(const QJsonObject& transform, CommandState& state, const QJso
     loadValue(state, QStringLiteral("distance"), transform.value(QStringLiteral("distance")), feature, context);
     return true;
   }
+  if (type == kFrameToFrame) {
+    // Coordinate System to Coordinate System (mitcad#3223), each pick in
+    // the occurrence it was picked in and the offsets and angles
+    // (mitcad#3432).
+    state.setChoice(QStringLiteral("type"), type);
+    for (const QString& side : {QStringLiteral("from"), QStringLiteral("to")}) {
+      const QJsonObject frame = transform.value(side).toObject();
+      const QString whole = frame.contains(QStringLiteral("coordinate_system")) ? QStringLiteral("coordinate_system")
+                                                                                 : QStringLiteral("origin");
+      state.setItems(frameKey(side, "frame"), {pickedItemOf(frame, whole, state, context)});
+      for (const char* axis : {"z", "x"}) {
+        const QString key = QLatin1String(axis) + QStringLiteral("_axis");
+        state.setItems(frameKey(side, axis),
+                       frame.contains(key) ? Selection{pickedItemOf(frame, key, state, context)} : Selection());
+      }
+      for (const char* flip : {"flip_z", "flip_x"}) {
+        state.setChecked(frameKey(side, flip), frame.value(QLatin1String(flip)).toBool());
+      }
+      for (const char* value : {"offset", "angle"}) {
+        loadValue(state, frameKey(side, value), frame.value(QLatin1String(value)), feature, context);
+      }
+    }
+    return true;
+  }
   return false;
 }
 
@@ -934,6 +1180,23 @@ bool transformEditable(const QJsonObject& transform, const CommandContext& conte
   }
   if (type == QStringLiteral("point_to_position")) {
     return isShowable(transform.value(QStringLiteral("point")), context);
+  }
+  if (type == kFrameToFrame) {
+    // Every reference of both frames (mitcad#3223); Move Face's panel has
+    // no frames.
+    if (along) {
+      return false;
+    }
+    for (const char* side : {"from", "to"}) {
+      const QJsonObject frame = transform.value(QLatin1String(side)).toObject();
+      for (const char* key : {"coordinate_system", "origin", "z_axis", "x_axis"}) {
+        const QJsonValue ref = frame.value(QLatin1String(key));
+        if (!ref.isUndefined() && !isShowable(ref, context)) {
+          return false;
+        }
+      }
+    }
+    return true;
   }
   return false;
 }
@@ -1078,6 +1341,57 @@ QVector<InputDef> motionInputs(const Choices& types, bool along) {
       << valueInput(QStringLiteral("pz"), QObject::tr("Z"), ValueKind::Length, QStringLiteral("0 mm"))
              .withVisible(type("point_to_position"))
              .withManipulator(positionHandle(2));
+  // Coordinate System to Coordinate System (mitcad#3223): each frame a
+  // coordinate system picked whole, or a point with the Z and X axes
+  // Coordinate System takes (left empty: the component's), and flips; then
+  // an offset along its Z and an angle about it, as Coordinate System's
+  // (mitcad#3432).
+  const auto frameInputs = [&inputs](const QString& side, const QString& frameLabel, const QString& zLabel,
+                                     const QString& xLabel, const QString& flipZ, const QString& flipX,
+                                     const QString& offsetLabel, const QString& angleLabel) {
+    const auto frameType = [](const CommandState& state) { return state.choice(QStringLiteral("type")) == kFrameToFrame; };
+    // The axes only for a frame made at a point.
+    const auto axesVisible = [side](const CommandState& state) {
+      if (state.choice(QStringLiteral("type")) != kFrameToFrame) {
+        return false;
+      }
+      const Selection& frame = state.items(frameKey(side, "frame"));
+      return frame.isEmpty() || !isWholeFrame(frame.first());
+    };
+    inputs << selectionInput(frameKey(side, "frame"), frameLabel, kMovePointKinds | SelectKind::Plane, 1, 1)
+                  .withTooltip(QObject::tr("A coordinate system, or the point where the frame is: a vertex, a "
+                                           "point or a circle's center"))
+                  .withAccepts([](const SelectionItem& item) { return isWholeFrame(item) || isMovePoint(item); })
+                  .withVisible(frameType)
+           << selectionInput(frameKey(side, "z"), zLabel, kAxisKinds | SelectKind::Plane, 0, 1)
+                  .withTooltip(QObject::tr("An edge, an axis, a plane (its normal) or a cylinder (its axis); the "
+                                           "component's Z when empty"))
+                  .withAccepts(givesFrameDirection)
+                  .withVisible(axesVisible)
+           << selectionInput(frameKey(side, "x"), xLabel, kAxisKinds | SelectKind::Plane, 0, 1)
+                  .withTooltip(QObject::tr("An edge, an axis, a plane or a cylinder, turned square to Z; the "
+                                           "component's X when empty"))
+                  .withAccepts(givesFrameDirection)
+                  .withVisible(axesVisible)
+           << flipInput(frameKey(side, "flip_z"), flipZ)
+                  .withTooltip(QObject::tr("Turn the frame's Z axis round"))
+                  .withVisible(frameType)
+           << flipInput(frameKey(side, "flip_x"), flipX)
+                  .withTooltip(QObject::tr("Turn the frame's X axis round"))
+                  .withVisible(frameType)
+           << valueInput(frameKey(side, "offset"), offsetLabel, ValueKind::Length, QStringLiteral("0 mm"))
+                  .withTooltip(QObject::tr("Moves the frame along its Z axis"))
+                  .withVisible(frameType)
+           << valueInput(frameKey(side, "angle"), angleLabel, ValueKind::Angle, QStringLiteral("0 deg"))
+                  .withTooltip(QObject::tr("Turns the frame's X and Y axes about its Z axis"))
+                  .withVisible(frameType);
+  };
+  frameInputs(QStringLiteral("from"), QObject::tr("Start Frame"), QObject::tr("Start Z Axis"),
+              QObject::tr("Start X Axis"), QObject::tr("Flip Start Z"), QObject::tr("Flip Start X"),
+              QObject::tr("Start Offset"), QObject::tr("Start Angle"));
+  frameInputs(QStringLiteral("to"), QObject::tr("Target Frame"), QObject::tr("Target Z Axis"),
+              QObject::tr("Target X Axis"), QObject::tr("Flip Target Z"), QObject::tr("Flip Target X"),
+              QObject::tr("Target Offset"), QObject::tr("Target Angle"));
   return inputs;
 }
 
@@ -1161,7 +1475,10 @@ std::optional<DragMotion> moveDragMotion(const CommandState& state, const Comman
     motion.made = true;
   } else {
     for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
-      motion.bodies << item.owner;
+      // A curve (mitcad#3223) waits for the exact preview.
+      if (item.kind == SelectKind::Body) {
+        motion.bodies << item.owner;
+      }
     }
   }
   return motion;
@@ -1185,12 +1502,31 @@ CommandDef moveCommand(const CommandContext& context) {
   def.editsAlso = {QStringLiteral("move_occurrence")};
   const auto bodies = choiceIs(QStringLiteral("move_type"), QStringLiteral("bodies"));
   // A body of another component moves as its occurrence (mitcad#1196).
+  // At the top of the context menu for bodies (below): not for a curve.
+  const InputDef bodyPicks = selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0);
+  // The curves of curve features too (a Helix Curve, mitcad#3223): they
+  // move as the move's own curve.
   const InputDef bodyObjects =
-      selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body, 1, 0)
+      selectionInput(QStringLiteral("bodies"), QObject::tr("Objects"), SelectKind::Body | SelectKind::Feature, 1, 0)
+          .withTooltip(QObject::tr("Bodies, or the curves of features such as a helix curve"))
+          .withAccepts([](const SelectionItem& item) { return item.kind == SelectKind::Body || isFeatureCurve(item); })
+          // With Create Copy, bodies of the move's own component only;
+          // another component's is refused in words (mitcad#3424).
+          .withPickRule([](const CommandState&) { return SelectFilter(SelectKind::Body | SelectKind::Feature); },
+                        [&context](const SelectionItem& item, const CommandState& state) {
+                          return !copyRefuses(item, state, context);
+                        })
+          .withRefusedHint([&context](const SelectionItem& item, const CommandState& state) {
+            return bodyCopyRefusal(item, state, context);
+          })
           .withVisible(bodies)
-          .withOnPick([](const SelectionItem& item, CommandState& state,
-                         const CommandContext& context) { takeComponentOf(item, state, context); },
-                      false);
+          .withOnPick(
+              [](const SelectionItem& item, CommandState& state, const CommandContext& context) {
+                if (item.kind == SelectKind::Body) {
+                  takeComponentOf(item, state, context);
+                }
+              },
+              false);
   const InputDef componentObjects =
       selectionInput(QStringLiteral("components"), QObject::tr("Objects"), SelectKind::Component | SelectKind::Body, 1, 0)
           .withTooltip(QObject::tr("Components in the browser, or a body a component's occurrence places"))
@@ -1214,7 +1550,7 @@ CommandDef moveCommand(const CommandContext& context) {
   // At the top of the view's context menu and on the browser's rows
   // (mitcad#735): for bodies, or for placed components (occurrences), which
   // it starts with; not for a mix, which it would move as bodies only.
-  def.offeredAtTop = takenWholeByOneOf({bodyObjects, componentObjects});
+  def.offeredAtTop = takenWholeByOneOf({bodyPicks, componentObjects});
   // The motion, as Move Face's (mitcad#531).
   def.inputs << motionInputs(kMoveTypes, false);
   def.inputs << checkInput(QStringLiteral("copy"), QObject::tr("Create Copy"), false)
@@ -1253,6 +1589,15 @@ CommandDef moveCommand(const CommandContext& context) {
                                         "moves the components of one. Move them one component at a time."),
                             QStringLiteral("components"));
     }
+    // A copy of bodies of the move's own component only (mitcad#3424): a
+    // body of another component taken before Create Copy was checked keeps
+    // OK off and says why.
+    for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
+      const QString why = bodyCopyRefusal(item, state, context);
+      if (!why.isEmpty()) {
+        return Built::failure(why, QStringLiteral("bodies"));
+      }
+    }
     const QJsonObject transform = transformOf(state, context, result);
     if (!result.error.isEmpty()) {
       return result;
@@ -1278,9 +1623,22 @@ CommandDef moveCommand(const CommandContext& context) {
       }
       return result;
     }
+    // Bodies, and the curve features whose curves move (mitcad#3223).
+    Selection bodyItems;
+    QJsonArray curves;
+    for (const SelectionItem& item : state.items(QStringLiteral("bodies"))) {
+      if (isFeatureCurve(item)) {
+        curves.append(item.owner);
+      } else {
+        bodyItems.append(item);
+      }
+    }
     result.def = {{QStringLiteral("type"), QStringLiteral("move")},
-                  {QStringLiteral("bodies"), bodyUids(state.items(QStringLiteral("bodies")))},
+                  {QStringLiteral("bodies"), bodyUids(bodyItems)},
                   {QStringLiteral("transform"), transform}};
+    if (!curves.isEmpty()) {
+      result.def.insert(QStringLiteral("curves"), curves);
+    }
     if (state.checked(QStringLiteral("copy"))) {
       result.def.insert(QStringLiteral("copy"), true);
     }
@@ -1304,7 +1662,12 @@ CommandDef moveCommand(const CommandContext& context) {
       }
       state.setItems(QStringLiteral("components"), items);
     } else {
-      state.setItems(QStringLiteral("bodies"), bodiesOf(feature.value(QStringLiteral("bodies")).toArray()));
+      Selection objects = bodiesOf(feature.value(QStringLiteral("bodies")).toArray());
+      // The curves it moves (mitcad#3223).
+      for (const QJsonValue& curve : feature.value(QStringLiteral("curves")).toArray()) {
+        objects.append(featureCurveItem(curve.toString()));
+      }
+      state.setItems(QStringLiteral("bodies"), objects);
       state.setChecked(QStringLiteral("copy"), feature.value(QStringLiteral("copy")).toBool());
     }
     loadTransform(feature.value(QStringLiteral("transform")).toObject(), state, feature, context);
@@ -1666,12 +2029,12 @@ void combineSheetWalls(const CommandState& state, QJsonObject& def) {
   }
 }
 
+Built combineScopeCut(const CommandState& state, const QJsonObject& scope);
+
 // A cut across the components of an assembly (mitcad#3176): no target body,
 // the scope of the Affected components in the combine's component, seen at
-// its first occurrence; a tool picked in another occurrence read there, as
-// a tool of a one-body combine is.
+// its first occurrence (combineScopeCut).
 Built combineScopedBuild(const CommandState& state, const CommandContext& model) {
-  Built result;
   QJsonObject scope = state.object(QStringLiteral("cut_scope"));
   QJsonObject context = scope.value(QStringLiteral("context")).toObject();
   const QString component = context.value(QStringLiteral("component")).toString(QStringLiteral("C0"));
@@ -1686,7 +2049,97 @@ Built combineScopedBuild(const CommandState& state, const CommandContext& model)
     scope.insert(QStringLiteral("context"), context);
   }
   scope.remove(QStringLiteral("initialize_on_cut"));
-  const QString here = context.value(QStringLiteral("occurrence")).toString();
+  return combineScopeCut(state, scope);
+}
+
+// A cut of the Target Bodies picked one by one (mitcad#3230): an explicit
+// scope in the combine's component (an edited one's, else the active one)
+// that includes the occurrences of the picked bodies and names them. Its
+// context is where a picked body of its own component was picked, else the
+// component's first occurrence; its own bodies are cut in its definition,
+// so they are named there. The frames of the occurrences an edited cut
+// machines stay as they were (mitcad#2131).
+Built combineBodiesBuild(const CommandState& state, const CommandContext& model) {
+  QJsonObject components;
+  try {
+    components = model.queryObject({{QStringLiteral("query"), QStringLiteral("components")}});
+  } catch (const std::exception&) {
+  }
+  QString component = state.object(QStringLiteral("cut_owner")).value(QStringLiteral("component")).toString();
+  if (component.isEmpty()) {
+    component = components.value(QStringLiteral("active")).toString(QStringLiteral("C0"));
+  }
+  if (component.isEmpty()) {
+    component = QStringLiteral("C0");
+  }
+  const Selection& picked = state.items(QStringLiteral("target_bodies"));
+  const Selection& tools = state.items(QStringLiteral("tools"));
+  QStringList pickedComponents;
+  QString here;
+  bool own = false;
+  for (const SelectionItem& item : picked) {
+    for (const SelectionItem& tool : tools) {
+      if (tool.owner == item.owner) {
+        return Built::failure(QObject::tr("A target body cannot be a tool too."), QStringLiteral("tools"));
+      }
+    }
+    const QString owner = occurrenceComponent(item.occurrence, model);
+    if (owner.isEmpty()) {
+      return Built::failure(QObject::tr("A target body is no longer placed in the design. Pick it again."),
+                            QStringLiteral("target_bodies"));
+    }
+    pickedComponents << owner;
+    if (!own && owner == component) {
+      here = item.occurrence;
+      own = true;
+    }
+  }
+  if (!own) {
+    here = firstOccurrencePath(components, component);
+  }
+  QJsonArray included;
+  QJsonArray bodies;
+  for (qsizetype i = 0; i < picked.size(); ++i) {
+    const QString& owner = pickedComponents.at(i);
+    const QString occurrence = owner == component ? here : picked.at(i).occurrence;
+    const QJsonObject target{{QStringLiteral("component"), owner}, {QStringLiteral("occurrence"), occurrence}};
+    if (!included.contains(target)) {
+      included.append(target);
+    }
+    QJsonObject body = target;
+    body.insert(QStringLiteral("body"), picked.at(i).owner);
+    if (!bodies.contains(body)) {
+      bodies.append(body);
+    }
+  }
+  QJsonObject scope{{QStringLiteral("context"),
+                     QJsonObject{{QStringLiteral("component"), component}, {QStringLiteral("occurrence"), here}}},
+                    {QStringLiteral("targets"), QJsonObject{{QStringLiteral("type"), QStringLiteral("explicit")},
+                                                            {QStringLiteral("included"), included},
+                                                            {QStringLiteral("bodies"), bodies}}}};
+  QJsonArray frames;
+  for (const QJsonValue& value :
+       state.object(QStringLiteral("combine_frames")).value(QStringLiteral("frames")).toArray()) {
+    const QJsonObject frame = value.toObject();
+    const QJsonObject target{{QStringLiteral("component"), frame.value(QStringLiteral("component"))},
+                             {QStringLiteral("occurrence"), frame.value(QStringLiteral("occurrence"))}};
+    if (included.contains(target)) {
+      frames.append(frame);
+    }
+  }
+  if (!frames.isEmpty()) {
+    scope.insert(QStringLiteral("frames"), frames);
+  }
+  return combineScopeCut(state, scope);
+}
+
+// A cut with its targets in `scope` (mitcad#3176, mitcad#3230): no target
+// body; a tool picked in another occurrence than the scope's context read
+// there, as a tool of a one-body combine is.
+Built combineScopeCut(const CommandState& state, const QJsonObject& scope) {
+  Built result;
+  const QString here =
+      scope.value(QStringLiteral("context")).toObject().value(QStringLiteral("occurrence")).toString();
   QJsonArray tools;
   for (const SelectionItem& tool : state.items(QStringLiteral("tools"))) {
     if (tool.occurrence != here) {
@@ -1733,10 +2186,18 @@ CommandDef combineCommand(const CommandContext& context) {
   // as tools to pick there too, and the panel says where it goes
   // (mitcad#561).
   toolsInput.withToolOverlays();
+  // A cut's Target Bodies (mitcad#3230): picked one by one in any
+  // occurrence, two occurrences of one component two targets, named with
+  // their occurrences.
+  InputDef targetBodies =
+      selectionInput(QStringLiteral("target_bodies"), QObject::tr("Target Bodies"), SelectKind::Body, 1, 0);
+  targetBodies.withoutMeshes().withVisible(combinePicksBodies);
+  targetBodies.itemsText = combineTargetsText;
   def.inputs = {
       selectionInput(QStringLiteral("target"), QObject::tr("Target Body"), SelectKind::Body, 1, 1)
           .withoutMeshes()
-          .withVisible([](const CommandState& state) { return !combineScoped(state); }),
+          .withVisible([](const CommandState& state) { return !combineScoped(state) && !combinePicksBodies(state); }),
+      targetBodies,
       toolsInput,
       choiceInput(QStringLiteral("operation"), QObject::tr("Operation"),
                   {{QStringLiteral("join"), QStringLiteral("Join")},
@@ -1744,14 +2205,23 @@ CommandDef combineCommand(const CommandContext& context) {
                    {QStringLiteral("intersect"), QStringLiteral("Intersect")}},
                   QStringLiteral("join")),
       // A cut across the components of an assembly (mitcad#3176).
+      // Bodies (mitcad#3230) wherever the row is; Components in an
+      // assembly. Bodies starts from the one Target Body picked.
       choiceInput(QStringLiteral("targets"), QObject::tr("Targets"), kCombineTargets, QStringLiteral("body"))
-          .withTooltip(QObject::tr("One body, or the components of the assembly the tools reach, each cut where "
-                                   "it is"))
-          .withVisible([](const CommandState& state) {
-            return combineCuts(state) && state.checked(QStringLiteral("combine_assembly"));
+          .withTooltip(QObject::tr("One body, bodies picked one by one, or the components the tools reach, each "
+                                   "cut where it is"))
+          .withChoiceOffered([](const CommandState& state, const QString& targets) {
+            return targets != QStringLiteral("components") || state.checked(QStringLiteral("combine_assembly"));
+          })
+          .withVisible(combineTargetsOffered)
+          .withOnChange([](CommandState& state, const CommandContext&) {
+            if (state.choice(QStringLiteral("targets")) == QStringLiteral("bodies") &&
+                state.items(QStringLiteral("target_bodies")).isEmpty()) {
+              state.setItems(QStringLiteral("target_bodies"), state.items(QStringLiteral("target")));
+            }
           }),
       checkInput(QStringLiteral("new_component"), QObject::tr("New Component"), false)
-          .withVisible([](const CommandState& state) { return !combineScoped(state); }),
+          .withVisible([](const CommandState& state) { return !combineScoped(state) && !combinePicksBodies(state); }),
       checkInput(QStringLiteral("keep_tools"), QObject::tr("Keep Tools"), false),
       // A cut's gap around the tools (mitcad#2928): grown copies of them
       // cut, the tools stay as they are; 0 cuts with the tools as they are.
@@ -1793,6 +2263,9 @@ CommandDef combineCommand(const CommandContext& context) {
     Built result;
     if (combineScoped(state)) {
       return combineScopedBuild(state, model);
+    }
+    if (combinePicksBodies(state)) {
+      return combineBodiesBuild(state, model);
     }
     const SelectionItem& targetItem = state.items(QStringLiteral("target")).first();
     const QString target = targetItem.owner;
@@ -1843,6 +2316,10 @@ CommandDef combineCommand(const CommandContext& context) {
     if (feature.contains(QStringLiteral("target"))) {
       target = bodiesOf({feature.value(QStringLiteral("target"))});
     }
+    // A cut with a scope sees its own tools at the scope's context.
+    const QJsonObject storedScope = feature.value(QStringLiteral("cut_scope")).toObject();
+    const QString storedHere =
+        storedScope.value(QStringLiteral("context")).toObject().value(QStringLiteral("occurrence")).toString();
     Selection tools;
     for (const QJsonValue& value : feature.value(QStringLiteral("tools")).toArray()) {
       SelectionItem tool{SelectKind::Body, value.toString(), QString(), QString()};
@@ -1863,6 +2340,8 @@ CommandDef combineCommand(const CommandContext& context) {
         if (!target.isEmpty()) {
           target.first().occurrence = str(link, "target");
         }
+      } else if (!storedScope.isEmpty()) {
+        tool.occurrence = storedHere;
       }
       tools.append(tool);
     }
@@ -1877,15 +2356,40 @@ CommandDef combineCommand(const CommandContext& context) {
     // Its targets across components (mitcad#3176), kept as stored; and the
     // walls it chose in sheet metal, a cut saved before the choice as it
     // was (square in the bends only, the field left out).
+    // A scope that names its bodies is the Target Bodies (mitcad#3230):
+    // picked where they were, the frames of the occurrences it machines
+    // kept for OK, and a new automatic scope behind Components in an
+    // assembly.
     combineContext(state, context);
     const bool scoped = feature.contains(QStringLiteral("cut_scope"));
+    const QJsonArray pickedBodies =
+        storedScope.value(QStringLiteral("targets")).toObject().value(QStringLiteral("bodies")).toArray();
+    const bool picksBodies = scoped && !pickedBodies.isEmpty();
+    state.setObject(QStringLiteral("combine_frames"), {});
     if (scoped) {
       loadCutScope(feature, state, context, true);
-      state.setChecked(QStringLiteral("combine_assembly"), true);
+      if (picksBodies) {
+        Selection picked;
+        for (const QJsonValue& value : pickedBodies) {
+          const QJsonObject body = value.toObject();
+          picked.append(SelectionItem{SelectKind::Body, str(body, "body"), QString(), QString(), str(body, "occurrence")});
+        }
+        state.setItems(QStringLiteral("target_bodies"), picked);
+        state.setObject(QStringLiteral("combine_frames"),
+                        {{QStringLiteral("frames"), storedScope.value(QStringLiteral("frames"))}});
+        state.setChecked(QStringLiteral("combine_many_bodies"), true);
+        if (state.checked(QStringLiteral("combine_assembly"))) {
+          initializeCutScope(state, context);
+        }
+      } else {
+        state.setChecked(QStringLiteral("combine_assembly"), true);
+      }
     } else if (state.checked(QStringLiteral("combine_assembly"))) {
       initializeCutScope(state, context);
     }
-    state.setChoice(QStringLiteral("targets"), scoped ? QStringLiteral("components") : QStringLiteral("body"));
+    state.setChoice(QStringLiteral("targets"), picksBodies ? QStringLiteral("bodies")
+                                               : scoped    ? QStringLiteral("components")
+                                                           : QStringLiteral("body"));
     const bool stored = feature.contains(QStringLiteral("sheet_walls"));
     const bool savedBefore = !stored && str(feature, "operation") == QStringLiteral("cut");
     state.setChecked(QStringLiteral("design_has_sheets"), state.checked(QStringLiteral("design_has_sheets")) || stored);

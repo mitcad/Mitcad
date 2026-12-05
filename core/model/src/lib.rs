@@ -274,6 +274,8 @@ pub use document::MinRadiusAnalysis;
 mod print_analysis_tests;
 // Materials as objects and components' default materials (mitcad#640).
 pub use document::{AppearanceChoice, DeletedMaterial, MaterialSource};
+// What a linked design's body takes from its source (mitcad#3365).
+pub use document::SourceMaterial;
 // Printer and process profiles and what a body prints with (mitcad#640,
 // part 3).
 pub mod print_profile;
@@ -294,8 +296,8 @@ pub mod print_purge;
 pub use document::{
     AUTO_COLOR, Annotation, AnnotationFormat, AnnotationPlane, Characteristic, DatumNeed,
     GeometricTolerance, MAX_DECIMALS, MaterialCondition, MeasureKind, MeasurePick, Measurement,
-    NewMeasurement, OLD_DEFAULT_COLORS, TEXT_HEIGHTS, Tolerance, automatic_text_height,
-    check_text_height, datum_letter,
+    NewMeasurement, OLD_DEFAULT_COLORS, ShownBodies, TEXT_HEIGHTS, Tolerance,
+    automatic_text_height, check_text_height, datum_letter,
 };
 pub use mitcad_model_base::iso286;
 // The parameters as CSV: Mitcad's table and the `.f3d` application's
@@ -311,6 +313,8 @@ pub use document::PrintBedFace;
 pub use document::{PrintBedDown, PrintDown, PrintOrientation};
 // Types of the document's methods that other crates name (mitcad#811).
 pub use document::{Folder, Isolated, PlaneShape, PurgeChange, SketchPlaneChange};
+// A body or a sketch the view does not pick (mitcad#3244).
+pub use document::Unselectable;
 // Image references: images placed on planes and faces (mitcad#782), and
 // the sizes of image files from their headers.
 pub use document::{
@@ -499,7 +503,12 @@ pub mod explode;
 pub use document::{ExplodePart, ExplodePlacements, ExplodeState, ExplodeTrail, ResolvedStep};
 // Edit in Place: a linked component edited inside the assembly that holds
 // it (mitcad#2321).
-pub use document::{InPlaceContext, InPlaceMode};
+pub use document::{InPlaceContext, InPlaceMode, InPlaceSource};
+// Projections of the assembly linked to its file (mitcad#3496).
+pub use document::{
+    AssemblyProjectionList, AssemblyProjectionRequest, AssemblyProjectionSource,
+    AssemblyProjectionsUpdated,
+};
 // The drawing book: drawings of the design and of its linked designs
 // printed as one job (mitcad#2448).
 pub use document::{BookDrawing, BookEntry, BookSource, DrawingBook, SourceDrawing};
@@ -579,3 +588,13 @@ pub use document::{board_model_folders, set_board_model_folders};
 pub use document::{ParameterUse, ParameterUseKind};
 // Every parameter's references with their model paths (mitcad#3255).
 pub use document::{ModelPlace, ModelPlaceKind, ParameterLocation};
+// Survey-scale point clouds (mitcad#3363): every point of a full import
+// kept on disk in a point data file, and the contours and volumes of the
+// ground worked out of it.
+pub mod point_cloud_store;
+pub use document::{ContourRequest, ContoursMade, TerrainRequest, TerrainVolume};
+// Property forms: named, reusable fields that fill in typed properties
+// (mitcad#3247).
+pub use document::{FieldProblem, FormEditor, PropertyForm, PropertyFormField};
+// How the design shows lengths (mitcad#3252).
+pub use document::LengthDisplay;

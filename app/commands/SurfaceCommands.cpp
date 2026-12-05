@@ -2046,6 +2046,11 @@ CommandDef blendSurfaceCommand(const CommandContext& context) {
   def.featureType = QStringLiteral("blend_surface");
   def.keywords << QStringLiteral("bridge") << QStringLiteral("blend");
   def.inputs = blendSideInputs(QStringLiteral("from"), QObject::tr("First"));
+  // Reverse Edge Pairing (mitcad#3464, GitHub mitcad/Mitcad#1165) right
+  // below First Edges: two open chains meet at their other corners, for a
+  // bridge the nearer corners would twist.
+  def.inputs.insert(1, flipInput(QStringLiteral("reverse_pairing"), QObject::tr("Reverse Edge Pairing"))
+                           .withTooltip(QObject::tr("Join the edges' other ends, to untwist the blend")));
   def.inputs += blendSideInputs(QStringLiteral("to"), QObject::tr("Second"));
   def.inputs += {
       wholeOpeningInput(), // both ends' (mitcad#1955)
@@ -2063,20 +2068,27 @@ CommandDef blendSurfaceCommand(const CommandContext& context) {
     if (state.checked(QStringLiteral("stitch"))) {
       definition.insert(QStringLiteral("stitch"), true);
     }
+    if (state.checked(QStringLiteral("reverse_pairing"))) {
+      definition.insert(QStringLiteral("reverse_pairing"), true);
+    }
     return Built::of(definition);
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadBlendSide(feature, state, QStringLiteral("from"), context);
     loadBlendSide(feature, state, QStringLiteral("to"), context);
     state.setChecked(QStringLiteral("stitch"), feature.value(QStringLiteral("stitch")).toBool());
+    state.setChecked(QStringLiteral("reverse_pairing"), feature.value(QStringLiteral("reverse_pairing")).toBool());
   };
   def.canEdit = [](const QJsonObject& feature) {
     return sheetEdgesEditable(feature.value(QStringLiteral("from")).toObject()) &&
            sheetEdgesEditable(feature.value(QStringLiteral("to")).toObject());
   };
   def.describe = [](const CommandState& state, const CommandContext&) {
-    return QStringLiteral("Added blend surface (%1, %2)")
-        .arg(state.choice(QStringLiteral("from_continuity")), state.choice(QStringLiteral("to_continuity")));
+    const QString added =
+        QStringLiteral("Added blend surface (%1, %2)")
+            .arg(state.choice(QStringLiteral("from_continuity")), state.choice(QStringLiteral("to_continuity")));
+    return state.checked(QStringLiteral("reverse_pairing")) ? added + QStringLiteral(" with reversed edge pairing")
+                                                            : added;
   };
   return def;
 }

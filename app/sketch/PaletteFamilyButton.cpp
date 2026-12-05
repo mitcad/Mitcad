@@ -3,6 +3,7 @@
 
 #include <QAction>
 #include <QCursor>
+#include <QDebug>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMouseEvent>
@@ -23,6 +24,8 @@ namespace {
 // How long the pointer rests on the corner before the menu opens.
 constexpr int kRestMs = 350;
 
+QString yesNo(bool value) { return value ? QStringLiteral("yes") : QStringLiteral("no"); }
+
 } // namespace
 
 PaletteFamilyButton::PaletteFamilyButton(QWidget* parent) : QToolButton(parent) {
@@ -36,9 +39,17 @@ PaletteFamilyButton::PaletteFamilyButton(QWidget* parent) : QToolButton(parent) 
   m_rest.setSingleShot(true);
   m_rest.setInterval(kRestMs);
   connect(&m_rest, &QTimer::timeout, this, [this] {
-    if (m_restArmed && isEnabled() && underMouse() && cornerRect().contains(mapFromGlobal(QCursor::pos()))) {
+    const bool under = underMouse();
+    const bool inCorner = cornerRect().contains(mapFromGlobal(QCursor::pos()));
+    if (m_restArmed && isEnabled() && under && inCorner) {
       openMenu(QStringLiteral("hover"));
+      return;
     }
+    // For UI tests (mitcad#3403): why a rest on the corner did not open the
+    // menu.
+    qDebug().noquote() << QStringLiteral("Palette %1 rest without its menu: armed %2, enabled %3, under the pointer "
+                                         "%4, pointer in the corner %5")
+                              .arg(objectName(), yesNo(m_restArmed), yesNo(isEnabled()), yesNo(under), yesNo(inCorner));
   });
 }
 
@@ -151,6 +162,8 @@ void PaletteFamilyButton::openMenu(const QString& how) {
 void PaletteFamilyButton::setCornerHot(bool hot) {
   if (hot != m_cornerHot) {
     m_cornerHot = hot;
+    // For UI tests (mitcad#3403): the pointer came onto the corner or left it.
+    qDebug().noquote() << QStringLiteral("Palette %1 corner hot: %2").arg(objectName(), yesNo(hot));
     update(cornerRect());
   }
 }

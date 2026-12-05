@@ -88,6 +88,10 @@ fn classify(
         "document_list" | "model_query" | "ui_state" | "ui_log" | "ui_camera" | "ui_select" => {
             (Class::Read, "read", None)
         }
+        // Scene-aware navigation's picks and bounds only read (mitcad#3224).
+        "ui_pick" | "ui_bounds" => (Class::Read, "read", None),
+        // ui_navigate moves the view only, as ui_camera does (mitcad#3226).
+        "ui_navigate" => (Class::Read, "read", None),
         "ui_screenshot" => match path() {
             Some(file) => (Class::Guarded, "screenshot_file", Some(file)),
             None => (Class::Read, "read", None),

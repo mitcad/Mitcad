@@ -14,9 +14,17 @@
 namespace mitcad::bridge {
 
 // geometry::edge_copies with the names as given.
-std::shared_ptr<geometry::Shape> edge_copies(const geometry::Shape& shape, rust::Slice<const rust::String> edges);
+std::shared_ptr<geometry::Shape> edge_copies(const geometry::Shape& shape, rust::Slice<const rust::String> edges,
+                                             rust::Slice<const rust::String> curves);
 
 // geometry::free_curve_count.
 std::size_t free_curve_count(const geometry::Shape& shape);
+
+// geometry::free_curve_names (mitcad#3475).
+rust::Vec<rust::String> free_curve_names(const geometry::Shape& shape);
+
+// geometry::with_free_curve_names with the names as given (mitcad#3475).
+std::shared_ptr<geometry::Shape> with_free_curve_names(const geometry::Shape& shape,
+                                                       rust::Slice<const rust::String> curves);
 
 } // namespace mitcad::bridge

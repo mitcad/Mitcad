@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: MIT
+# Rectangular Pattern and Mirror with Pattern Type Components, and Placement
+# Follow Pattern (mitcad#3111, mitcad#3461), through the real UI: the input
+# script of tools/ui-component-patterns-test.sh, on the design
+# tools/ui-scripts/component-patterns.json makes: the root active, placing
+# Plate:1 (O1) with a hole pattern RectangularPattern1 (F4, 3 holes at
+# 30 mm along X), Part:1 (O2, a 10 mm cube), Bolt:1 (O3) and Washer:1 (O4)
+# at the plate's first hole. Four bodies, four placed.
+#   1. Rectangular Pattern, Pattern Type Components: Part:1's Browser row
+#      picked, Direction 1 the origin's X axis (its Browser row), 3 at the
+#      default 20 mm, then 25 mm typed (a value other than the default, so
+#      that the preview is built again after the mark): OK adds two copies
+#      of Part (six
+#      placed bodies, still four bodies: the copies share the component).
+#   2. Rectangular Pattern, Components, Bolt:1 and Washer:1 picked, Placement
+#      Follow Pattern: the direction rows hidden, Pattern to Follow the
+#      plate's hole pattern picked in the timeline (a pattern of another
+#      component than the active one); OK is enabled and adds the set at the
+#      two other holes (ten placed bodies).
+#   3. Mirror, Type Components, Part:1 and the origin's YZ plane: one
+#      mirrored copy (eleven placed bodies).
+# Three undo steps; saved, so that tools/ui-component-patterns-test.sh
+# checks the definitions and every copy's place with mitcad-cli
+# (tools/ui-scripts/component-patterns-check.json).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle 30
+expect-model-bodies 4 16858.9514
+# The Browser folded by Collapse All, then its Origin folder opened: the
+# origin's rows and the root's occurrences have places to click.
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-ever '^Browser Root at ' 30
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Origin at '
+wait-log '^Browser Root/Origin/YZ at ' 30
+wait-log '^Browser Root/Origin/X at ' 30
+wait-idle
+expect-ever '^Browser Root/Part:1 at ' 30
+expect-ever '^Browser Root/Bolt:1 at ' 30
+expect-ever '^Browser Root/Washer:1 at ' 30
+expect-ever '^Timeline RectangularPattern1 at ' 30
+expect-model-text '{"query":"components"}' active '^C0$'
+expect-model-text '{"query":"instances"}' '3.component_name' '^(Plate|Part|Bolt|Washer)$'
+expect-model-text '{"query":"instances"}' '4.component_name' '^null$'
+capture-undo-depth start
+
+# --- 1. Rectangular Pattern of Part:1 along X.
+mark
+command solid.rectangular_pattern
+wait-log '^Command Rectangular Pattern started' 30
+wait-idle
+qt-choice input_object_type 'Components'
+wait-log '^Rectangular Pattern: Pattern Type = Components$'
+wait-idle
+expect-choice-text placement '^Directions$'
+mark
+click-logged '^Panel Rectangular Pattern input components at '
+click-logged '^Browser Root/Part:1 at '
+wait-log '^Rectangular Pattern Objects: 1 component' 30
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input direction1 at '
+click-logged '^Browser Root/Origin/X at '
+wait-log '^Rectangular Pattern Direction 1: 1 axis' 30
+wait-idle
+mark
+type-in '^Panel Rectangular Pattern input distance1 at ' '25 mm'
+wait-log '^Rectangular Pattern Spacing: 25 mm = 25 mm$' 30
+wait-log '^Preview bodies: .*F5[.]b0 in O[0-9]+ at 50,-50,0 new' 60
+wait-log '^Preview Rectangular Pattern: ok' 60
+wait-idle 60
+expect-widget-property commandOk enabled true
+mark
+click-logged '^Panel Rectangular Pattern OK at '
+wait-log '^Added rectangular pattern of 1 components' 60
+wait-idle 60
+expect-undo-depth ${start} 1
+# The copies are occurrences of Part: no new bodies.
+expect-model-bodies 4 16858.9514
+expect-model-text '{"query":"instances"}' '5.component_name' '^(Plate|Part|Bolt|Washer)$'
+expect-model-text '{"query":"instances"}' '6.component_name' '^null$'
+
+# --- 2. The bolt and the washer at every hole of the plate's pattern.
+mark
+command solid.rectangular_pattern
+wait-log '^Command Rectangular Pattern started' 30
+wait-idle
+qt-choice input_object_type 'Components'
+wait-log '^Rectangular Pattern: Pattern Type = Components$'
+wait-idle
+mark
+click-logged '^Panel Rectangular Pattern input components at '
+click-logged '^Browser Root/Bolt:1 at '
+wait-log '^Rectangular Pattern Objects: 1 component' 30
+wait-idle
+click-logged '^Browser Root/Washer:1 at '
+wait-log '^Rectangular Pattern Objects: 2 components' 30
+wait-idle
+mark
+qt-choice input_placement 'Follow Pattern'
+wait-log '^Rectangular Pattern: Placement = Follow Pattern$'
+wait-idle
+# The direction rows give way to the pattern to follow; nothing picked yet,
+# OK waits for it.
+expect-widget-property commandOk enabled false
+mark
+click-logged '^Panel Rectangular Pattern input follow at '
+click-logged '^Timeline RectangularPattern1 at '
+wait-log '^Rectangular Pattern Pattern to Follow: 1 feature' 30
+wait-log '^Preview Rectangular Pattern: ok' 60
+wait-idle 60
+expect-widget-property commandOk enabled true
+mark
+click-logged '^Panel Rectangular Pattern OK at '
+wait-log '^Added rectangular pattern of 2 components' 60
+wait-idle 60
+expect-undo-depth ${start} 2
+expect-model-bodies 4 16858.9514
+expect-model-text '{"query":"instances"}' '9.component_name' '^(Plate|Part|Bolt|Washer)$'
+expect-model-text '{"query":"instances"}' '10.component_name' '^null$'
+
+# --- 3. Part:1 mirrored in the YZ plane.
+mark
+command solid.mirror
+wait-log '^Command Mirror started' 30
+wait-idle
+qt-choice input_object_type 'Components'
+wait-log '^Mirror: Type = Components$'
+wait-idle
+mark
+click-logged '^Panel Mirror input components at '
+click-logged '^Browser Root/Part:1 at '
+wait-log '^Mirror Objects: 1 component' 30
+wait-idle
+mark
+click-logged '^Panel Mirror input plane at '
+click-logged '^Browser Root/Origin/YZ at '
+wait-log '^Mirror Mirror Plane: 1 ' 30
+wait-log '^Preview Mirror: ok' 60
+wait-idle 60
+expect-widget-property commandOk enabled true
+mark
+click-logged '^Panel Mirror OK at '
+wait-log '^Added mirror of 1 components' 60
+wait-idle 60
+expect-undo-depth ${start} 3
+expect-model-bodies 4 16858.9514
+expect-model-text '{"query":"instances"}' '10.component_name' '^(Plate|Part|Bolt|Washer)$'
+expect-model-text '{"query":"instances"}' '11.component_name' '^null$'
+
+mark
+command file.save
+wait-log '^Saved ' 30
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

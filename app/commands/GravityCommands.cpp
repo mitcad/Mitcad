@@ -195,10 +195,10 @@ CommandDef letItHangCommand(const CommandContext& context, LetItHangHooks hooks)
       valueInput(kDamping, QObject::tr("Damping"), ValueKind::Unitless, QStringLiteral("0.5"))
           .withTooltip(QObject::tr("How quickly it stops swinging, from 0 to 1; 0.5 gives a slight swing"))
           .withSlider(0.0, 1.0, 2),
-      checkInput(kStartPinned, QObject::tr("Start pinned"), true)
+      checkInput(kStartPinned, QObject::tr("Start Pinned"), true)
           .withHeading(QObject::tr("Ends"))
           .withTooltip(QObject::tr("The item's first node stays where it is")),
-      checkInput(kEndPinned, QObject::tr("End pinned"), true)
+      checkInput(kEndPinned, QObject::tr("End Pinned"), true)
           .withTooltip(QObject::tr("The item's last node stays where it is")),
   };
   // A design with a direction: the panel starts from what it was taken

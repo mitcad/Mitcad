@@ -185,3 +185,43 @@ fn wrong_picks_a_shape_without_a_double_bend_and_unsized_chamfers_are_refused() 
     let message = refused(&mut doc, hem);
     assert!(message.contains("not from picked geometry"), "{message}");
 }
+
+/// A double bend's Extend (mitcad#3266): read and written as given, left
+/// out when not chosen, and refused on a bend that is not a double bend.
+/// The extended sheets themselves: the CLI fixture
+/// `sheet_double_bend_extend` and `sheet/folded/double_extend_tests.rs`.
+#[test]
+fn a_double_bends_extend_is_kept_and_refused_on_a_single_bend() {
+    use mitcad_model::features::SheetBendDef;
+    use mitcad_model::features::sheet_folded::DoubleBendExtend;
+    let (mut doc, body, sketch) = sheet();
+    let single = json!({"type":"sheet_bend","body":body,
+        "stationary":edge(body, sketch, "c1[c4,c2]"),
+        "moving":edge(body, sketch, "c3[c2,c4]"),
+        "angle":1,"extend":"aligned"});
+    let message = refused(&mut doc, single);
+    assert!(message.contains("only for a double bend"), "{message}");
+    let double = |extend: Value| {
+        let mut d = json!({"body":"F3.b0","moving_body":"F5.b0",
+            "stationary":{"panel":{"feature":"F3","slot":0},
+                "curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},
+            "moving":{"panel":{"feature":"F5","slot":0},
+                "curve":{"type":"sketch","sketch":"F4","segment":"c4[c3,c1]"}},
+            "angle":1.0,"port_mode":"double","shape":"degrees_90"});
+        if !extend.is_null() {
+            d["extend"] = extend;
+        }
+        serde_json::from_value::<SheetBendDef<f64>>(d).unwrap()
+    };
+    for (given, extend) in [
+        ("aligned", DoubleBendExtend::Aligned),
+        ("perpendicular", DoubleBendExtend::Perpendicular),
+    ] {
+        let d = double(json!(given));
+        assert_eq!(d.extend, Some(extend));
+        assert_eq!(serde_json::to_value(&d).unwrap()["extend"], json!(given));
+    }
+    let d = double(Value::Null);
+    assert_eq!(d.extend, None);
+    assert!(serde_json::to_value(&d).unwrap().get("extend").is_none());
+}

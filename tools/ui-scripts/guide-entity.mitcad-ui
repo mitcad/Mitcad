@@ -1,0 +1,124 @@
+# SPDX-License-Identifier: MIT
+# A tutorial's guide step on an exact entity of the design (mitcad#3254,
+# GitHub mitcad/Mitcad#941; docs/tutorials.md "Exact entity steps") in an
+# empty design: a sketch on XY with a 40 x 20 mm rectangle from (10, 10),
+# its right, left and top sides told apart by their ids.
+#   1. A kind-only step (any sketch curve) is done by any side, as before.
+#   2. A step on a curve the sketch does not have: "target missing", and
+#      the step stays until it is ended.
+#   3. A step on the right side by the sketch's name: the side outlined; a
+#      pick of the top side and then of the left one (both sketch curves)
+#      are mismatches and the step stays; after a zoom and two turns of the
+#      view the outline has followed the side, and a click at its middle
+#      picks it and completes the step.
+# Run by tools/ui-guide-entity-test.sh (Linux),
+# tools/ui-windows-guide-entity-test.ps1 (Windows) and
+# tools/ui-macos-guide-entity-test.sh (macOS).
+expect-ever 'Browser arrow Root/Origin at' 30
+wait-idle
+
+# The sketch and its rectangle.
+mark
+command sketch.create
+wait-log '^Datum xy at '
+wait-idle
+mark
+click-logged '^Datum xy at '
+wait-log '^Sketch started on xy'
+wait-log '^Sketch view -?[0-9.]+,'
+wait-idle
+command sketch.rectangle
+wait-idle
+mark
+sketch-click 10 10
+wait-idle
+sketch-click 50 30
+wait-log '^Added rectangle '
+wait-idle
+key Escape
+wait-idle
+
+# The sides' ids, each picked once; the top one stays picked. A new
+# design's sketch is in the component the root places ("in O1"): a step
+# that names no occurrence means that place.
+mark
+sketch-click 50 20
+wait-log '^Selected: 1 sketch curve \[sketch curve c[0-9]+ of F[0-9]+( in [^\]]+)?\]$'
+capture right '^Selected: 1 sketch curve \[sketch curve (c[0-9]+) of F[0-9]+( in [^\]]+)?\]$'
+capture sketch '^Selected: 1 sketch curve \[sketch curve c[0-9]+ of (F[0-9]+)( in [^\]]+)?\]$'
+wait-idle
+mark
+sketch-click 10 20
+wait-log '^Selected: 1 sketch curve \[sketch curve (?!${right:re} )c[0-9]+ of ${sketch:re}( in [^\]]+)?\]$'
+capture left '^Selected: 1 sketch curve \[sketch curve (c[0-9]+) of F[0-9]+( in [^\]]+)?\]$'
+wait-idle
+mark
+sketch-click 30 30
+wait-log '^Selected: 1 sketch curve \[sketch curve (?!${left:re} )c[0-9]+ of ${sketch:re}( in [^\]]+)?\]$'
+capture top '^Selected: 1 sketch curve \[sketch curve (c[0-9]+) of F[0-9]+( in [^\]]+)?\]$'
+wait-idle
+
+# 1. Kind-only: any new pick of a sketch curve, as before.
+mark
+sketch-click 30 50
+wait-log '^Selected: nothing'
+wait-idle
+mark
+guide-step '{"id": "any", "text": "Select a side of the rectangle.", "target": {"view": "sketch_curve"}, "done": {"pick": "sketch_curve"}}'
+expect-log '^Guide: step any started: target the view [(]sketch_curve[)], navigation free$' 20
+mark
+sketch-click 10 20
+expect-log '^Guide: step any done: a sketch_curve picked$' 20
+wait-idle
+
+# 2. A curve the sketch does not have: missing, and the step stays.
+mark
+guide-step '{"id": "gone", "text": "Select the line.", "target": {"entity": {"sketch": "${sketch}", "curve": "c999"}}, "done": {"pick": true}}'
+expect-log '^Guide: step gone target missing: sketch curve c999 of ${sketch:re}$' 20
+expect-widget-property guideCallout visible true
+expect-no-log '^Guide: step gone (done|left)'
+mark
+guide-end
+expect-log '^Guide: step gone left [(]ended[)]$' 20
+wait-idle
+
+# 3. The right side by the sketch's name, the left side picked as it starts.
+mark
+guide-step '{"id": "right", "text": "Select the right side of the rectangle.", "target": {"entity": {"sketch": "Sketch1", "curve": "${right}"}}, "done": {"pick": true}}'
+expect-log '^Guide: step right started: target sketch curve ${right:re} of Sketch1, navigation free$' 20
+wait-log '^Guide: step right entity at -?[0-9]+,-?[0-9]+$'
+expect-widget-property guideHighlight visible true
+expect-no-log '^Guide: step right target missing'
+wait-idle
+# The top side, then the left one: sketch curves too, each a mismatch.
+mark
+sketch-click 30 30
+expect-log '^Guide: step right pick sketch curve ${top:re} of ${sketch:re}( in [^,]+)?, not its sketch curve ${right:re} of Sketch1$' 20
+expect-widget-property guideCalloutNote visible true
+expect-widget-property guideCallout visible true
+wait-idle
+mark
+sketch-click 10 20
+expect-log '^Guide: step right pick sketch curve ${left:re} of ${sketch:re}( in [^,]+)?, not its sketch curve ${right:re} of Sketch1$' 20
+wait-idle
+expect-no-log '^Guide: step right (done|left)'
+# A zoom and two turns: the outline follows the side.
+mark
+wheel 50 50 -2
+wait-idle
+command view.turn_left
+wait-idle
+command view.turn_up
+wait-idle
+sleep 1000
+wait-idle
+expect-log '^Guide: step right entity at -?[0-9]+,-?[0-9]+$' 20
+expect-widget-property guideHighlight visible true
+expect-widget-property guideCallout visible true
+# A click at the outline's middle picks the right side: done.
+mark
+click-logged '^Guide: step right entity at '
+expect-log '^Guide: step right done: sketch curve ${right:re} of Sketch1 picked$' 20
+expect-widget-property guideCallout visible false
+wait-idle
+expect-never '^(TestDriver: FAIL|OCCT view event failed)'

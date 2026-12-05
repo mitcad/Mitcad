@@ -1,0 +1,197 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset, connected intersection: where two faces meet along several edges
+(a crease split at the vertex where a sphere's seam crosses it), the pair
+is intersected with the first edge, and Inter3D keeps the piece of the
+branch along that edge alone (the branch split at the seam: the piece past
+the seam). Intersected again with the edge on the other side of the seam
+(patch 2542), the branch came in one piece that ran on along the piece the
+pair had already; both were kept, overlapping, neither was cut at the
+corner, and the offset faces of the pair got no loop. A ruled loft cut by
+a ball whose seam crosses the edge between a twisted face and the ball's
+patch, offset 1 inside, was not done (mitcad#2968, acid-9 stage 5): turned
+so that the seam crosses no edge, the same body built. The new piece is
+now cut at the vertices of the pair's pieces lying inside it, and only its
+parts not running along those pieces are added (each ending at the
+vertex it was cut at); where no part runs along them, it is added whole
+as before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 2968.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 6a393630..6289081c 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -62,6 +62,8 @@
+ #include <Precision.hxx>
+ 
+ #include <algorithm>
++#include <utility>
++#include <vector>
+ 
+ //=======================================================================
+ // function : AcrossToCap
+@@ -891,6 +893,138 @@ static bool AlongAPiece(const TopoDS_Edge& theNE, const TopoDS_Shape& theC, cons
+   return true;
+ }
+ 
++//=======================================================================
++// function : PartsNotAlongPieces
++// purpose  : The parts of the piece theNE (of an intersection of two offset
++//            faces) that do not run where the edges of theC do: theNE cut
++//            at the vertices of those edges that lie inside it, each part
++//            ending at that vertex, and the parts whose middle lies on one
++//            of those edges left out. The pair was intersected first with
++//            an edge beside a seam of its faces and kept the piece of the
++//            branch past the seam alone; intersected again with the edge on
++//            the other side of the seam, the branch came in one piece that
++//            ran on along that piece, both pieces were kept, and the offset
++//            faces got no loop where they overlap (a sphere's patch whose
++//            seam crosses its edge with a twisted face, mitcad#2968). False
++//            where no part runs along those edges (theNE is then taken
++//            whole, as before).
++//=======================================================================
++static bool PartsNotAlongPieces(const TopoDS_Edge&              theNE,
++                                const TopoDS_Shape&             theC,
++                                NCollection_List<TopoDS_Shape>& theParts)
++{
++  theParts.Clear();
++  double                         aF = 0., aL = 0.;
++  const occ::handle<Geom_Curve>& aC = BRep_Tool::Curve(theNE, aF, aL);
++  if (aC.IsNull() || BRep_Tool::Degenerated(theNE))
++  {
++    return false;
++  }
++  const double aTolNE = BRep_Tool::Tolerance(theNE);
++  // Whether a point lies on one of the edges of theC.
++  const auto aOnAPiece = [&](const gp_Pnt& theP) {
++    for (TopExp_Explorer aExp(theC, TopAbs_EDGE); aExp.More(); aExp.Next())
++    {
++      const TopoDS_Edge&             aE  = TopoDS::Edge(aExp.Current());
++      double                         aF2 = 0., aL2 = 0.;
++      const occ::handle<Geom_Curve>& aC2 = BRep_Tool::Curve(aE, aF2, aL2);
++      if (aC2.IsNull())
++      {
++        continue;
++      }
++      const double aTol  = 1.e-4 + BRep_Tool::Tolerance(aE) + aTolNE;
++      double       aDist = std::min(theP.Distance(aC2->Value(aF2)), theP.Distance(aC2->Value(aL2)));
++      GeomAPI_ProjectPointOnCurve aProj(theP, aC2, aF2, aL2);
++      if (aProj.NbPoints() > 0)
++      {
++        aDist = std::min(aDist, aProj.LowerDistance());
++      }
++      if (aDist <= aTol)
++      {
++        return true;
++      }
++    }
++    return false;
++  };
++  // The vertices of theC inside theNE, by their parameter on it.
++  TopoDS_Vertex aVF, aVL;
++  TopExp::Vertices(TopoDS::Edge(theNE.Oriented(TopAbs_FORWARD)), aVF, aVL);
++  if (aVF.IsNull() || aVL.IsNull())
++  {
++    return false;
++  }
++  const gp_Pnt aPF = aC->Value(aF);
++  const gp_Pnt aPL = aC->Value(aL);
++  std::vector<std::pair<double, TopoDS_Vertex>> aCuts;
++  NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher> aVertices;
++  TopExp::MapShapes(theC, TopAbs_VERTEX, aVertices);
++  for (int i = 1; i <= aVertices.Extent(); ++i)
++  {
++    const TopoDS_Vertex& aV   = TopoDS::Vertex(aVertices(i));
++    const gp_Pnt         aP   = BRep_Tool::Pnt(aV);
++    const double         aTol = 1.e-4 + BRep_Tool::Tolerance(aV) + aTolNE;
++    if (aP.Distance(aPF) <= aTol || aP.Distance(aPL) <= aTol)
++    {
++      continue;
++    }
++    GeomAPI_ProjectPointOnCurve aProj(aP, aC, aF, aL);
++    if (aProj.NbPoints() == 0 || aProj.LowerDistance() > aTol)
++    {
++      continue;
++    }
++    const double aT = aProj.LowerDistanceParameter();
++    if (aT > aF + Precision::PConfusion() && aT < aL - Precision::PConfusion())
++    {
++      aCuts.emplace_back(aT, aV);
++    }
++  }
++  if (aCuts.empty())
++  {
++    return false;
++  }
++  std::sort(aCuts.begin(), aCuts.end(), [](const std::pair<double, TopoDS_Vertex>& theA,
++                                           const std::pair<double, TopoDS_Vertex>& theB) {
++    return theA.first < theB.first;
++  });
++  std::vector<std::pair<double, TopoDS_Vertex>> aEnds;
++  aEnds.emplace_back(aF, aVF);
++  for (const std::pair<double, TopoDS_Vertex>& aCut : aCuts)
++  {
++    if (aCut.first > aEnds.back().first + Precision::PConfusion())
++    {
++      aEnds.push_back(aCut);
++    }
++  }
++  if (aL <= aEnds.back().first + Precision::PConfusion())
++  {
++    return false;
++  }
++  aEnds.emplace_back(aL, aVL);
++  BRep_Builder aBB;
++  bool         bAlong = false;
++  for (size_t k = 0; k + 1 < aEnds.size(); ++k)
++  {
++    const double aT1 = aEnds[k].first;
++    const double aT2 = aEnds[k + 1].first;
++    if (aOnAPiece(aC->Value(0.5 * (aT1 + aT2))))
++    {
++      bAlong = true;
++      continue;
++    }
++    TopoDS_Edge aPart = TopoDS::Edge(theNE.Oriented(TopAbs_FORWARD).EmptyCopied());
++    for (int j = 0; j < 2; ++j)
++    {
++      const TopoDS_Vertex& aV = aEnds[k + j].second;
++      const double         aT = aEnds[k + j].first;
++      aBB.UpdateVertex(aV, BRep_Tool::Pnt(aV).Distance(aC->Value(aT)) + aTolNE);
++      aBB.Add(aPart, aV.Oriented(j == 0 ? TopAbs_FORWARD : TopAbs_REVERSED));
++    }
++    aBB.Range(aPart, aT1, aT2);
++    theParts.Append(aPart);
++  }
++  return bAlong;
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_Inter3d::ConnexIntByInt(
+@@ -1360,8 +1494,20 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+               {
+                 if (it1.Value().IsSame(aNE))
+                 {
+-                  aNew1.Append(aNE);
+-                  aNew2.Append(it1.Value());
++                  // (mitcad#2968) Only its parts not running along a piece
++                  // the pair has already.
++                  NCollection_List<TopoDS_Shape> aParts;
++                  if (!PartsNotAlongPieces(aNE, C, aParts))
++                  {
++                    aNew1.Append(aNE);
++                    aNew2.Append(it1.Value());
++                    break;
++                  }
++                  for (NCollection_List<TopoDS_Shape>::Iterator itP(aParts); itP.More(); itP.Next())
++                  {
++                    aNew1.Append(itP.Value().Oriented(aNE.Orientation()));
++                    aNew2.Append(itP.Value().Oriented(it1.Value().Orientation()));
++                  }
+                   break;
+                 }
+               }

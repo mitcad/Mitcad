@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 51];
+    fn command_families() -> [CommandFamily<K>; 53];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 51] {
+    fn command_families() -> [CommandFamily<K>; 53] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -554,6 +554,23 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                 prefix: None,
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
                     super::reference_links::run(doc, parse(value, "command")?)
+                },
+            },
+            // Property forms (mitcad#3247, `property_forms.rs`).
+            CommandFamily {
+                names: super::property_forms::PropertyFormCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::property_forms::run(doc, parse(value, "command")?)
+                },
+            },
+            // How the design shows lengths (mitcad#3252,
+            // `length_display.rs`).
+            CommandFamily {
+                names: super::length_display::LengthDisplayCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::length_display::run(doc, parse(value, "command")?)
                 },
             },
         ]

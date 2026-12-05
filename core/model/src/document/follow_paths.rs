@@ -209,7 +209,12 @@ impl DocState {
                         if let Some(subject @ Subject::FlatPattern { .. }) = &mut view.subject {
                             renamed(subject, *rename);
                         }
-                        let picks = view.annotations.iter_mut().flat_map(|a| a.picks.iter_mut());
+                        // A drawn line's or arc's references too (mitcad#3323).
+                        let picks = view
+                            .annotations
+                            .iter_mut()
+                            .flat_map(|a| a.picks.iter_mut())
+                            .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
                         for pick in picks {
                             renamed(pick, *rename);
                         }
@@ -284,7 +289,12 @@ fn follow_body_paths(
             {
                 path.0 = new;
             }
-            let picks = view.annotations.iter_mut().flat_map(|a| a.picks.iter_mut());
+            // A drawn line's or arc's references too (mitcad#3323).
+            let picks = view
+                .annotations
+                .iter_mut()
+                .flat_map(|a| a.picks.iter_mut())
+                .chain(view.sketch.iter_mut().flat_map(|s| s.refs_mut()));
             for pick in picks {
                 if !bodies.contains(&pick.body) {
                     continue;

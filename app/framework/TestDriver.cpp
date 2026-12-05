@@ -64,6 +64,7 @@
 #include <QRegion>
 #include <QRegularExpression>
 #include <QScreen>
+#include <QListWidget>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
@@ -108,6 +109,7 @@
 #include "../browser/TimelineWidget.hpp"
 #include "GlassCard.hpp"
 #include "Ribbon.hpp"
+#include "ResultRows.hpp"
 #include "TestSync.hpp"
 #include "HangWatchdog.hpp"
 #include "SessionLog.hpp"
@@ -661,6 +663,112 @@ static bool revealedSketch3dPlace(QWidget* main, QWidget* top, const QString& lo
   return true;
 }
 
+// A row of a command panel's answer or a group's header by its logged place
+// ("Panel <name> result <key> at x,y", "Panel <name> result group <n> at
+// x,y"), scrolled into the panel's view first: since the Floating Command
+// card starts below the orientation cube and scrolls (mitcad#2872), the
+// Accessibility Analysis' rows lay under the card's visible part in the
+// macOS window, and the pointer sent to the place logged for "Not
+// accessible" never came over the row (0.80.0's macOS gate,
+// accessibility-analysis line 59). The rows are found by the name their
+// places are logged under (ResultRows' kResultPlaceProperty); the place
+// logged is the middle of the row's value, or of the header. Its middle
+// now, in `top`'s coordinates, noted in the log when that is not the logged
+// place; false when the line names no such visible widget or it is in view,
+// and the logged place stands.
+static bool revealedResultPlace(QWidget* main, QWidget* top, const QString& logged, QPoint& at) {
+  static const QRegularExpression line(
+      QStringLiteral("^(Panel .+ result .+) at (-?\\d+),(-?\\d+)(?: [(]folded[)])?$"));
+  const QRegularExpressionMatch match = line.match(logged);
+  if (!match.hasMatch() || main == nullptr || top == nullptr) {
+    return false;
+  }
+  const QString name = match.captured(1);
+  QWidget* target = nullptr;
+  const QList<QWidget*> answers = main->findChildren<QWidget*>(QStringLiteral("commandResultRows"));
+  for (QWidget* rows : answers) {
+    if (!rows->isVisible()) {
+      continue;
+    }
+    const QList<QWidget*> widgets = rows->findChildren<QWidget*>();
+    for (QWidget* widget : widgets) {
+      if (widget->isVisible() && widget->property(kResultPlaceProperty).toString() == name) {
+        if (target != nullptr) {
+          return false; // two rows of that name: the logged place stands
+        }
+        target = widget;
+      }
+    }
+  }
+  if (target == nullptr || target->visibleRegion().contains(target->rect().center())) {
+    return false;
+  }
+  for (QWidget* parent = target->parentWidget(); parent; parent = parent->parentWidget()) {
+    if (auto* scroll = qobject_cast<QScrollArea*>(parent)) {
+      scroll->ensureWidgetVisible(target);
+    }
+  }
+  at = top->mapFromGlobal(target->mapToGlobal(target->rect().center()));
+  const QPoint was(match.captured(2).toInt(), match.captured(3).toInt());
+  if (at != was) {
+    qInfo().noquote() << QStringLiteral("TestDriver: note: '%1' is at %2,%3 now")
+                             .arg(logged)
+                             .arg(at.x())
+                             .arg(at.y());
+  }
+  return true;
+}
+
+// A row of Measure's history by its logged place ("Measure history row <n>
+// at x,y"), where it is now: the Floating layout moves the scrolled Command
+// card's rows after the places were logged (a hint that fades frees the
+// message band's row, mitcad#3203), and a context menu asked for at the
+// logged place reached the list's empty part or its header, which open
+// none (0.81.0's macOS gate, sketch-new-main-parity measure line 57: "no
+// entry 'Copy' in an open menu"). The row is scrolled into sight and its
+// place is worked out as MeasureHistoryView::places() logs it (the list's
+// middle across, the row's middle down), noted in the log when that is not
+// the logged place; false when the line names no such visible row.
+static bool revealedMeasureHistoryPlace(QWidget* main, QWidget* top, const QString& logged, QPoint& at) {
+  static const QRegularExpression line(QStringLiteral("^Measure history row (\\d+) at (-?\\d+),(-?\\d+)$"));
+  const QRegularExpressionMatch match = line.match(logged);
+  if (!match.hasMatch() || main == nullptr || top == nullptr) {
+    return false;
+  }
+  const int number = match.captured(1).toInt();
+  const QList<QListWidget*> lists = main->findChildren<QListWidget*>(QStringLiteral("measureHistoryRows"));
+  for (QListWidget* list : lists) {
+    if (!list->isVisible()) {
+      continue;
+    }
+    for (int i = 0; i < list->count(); ++i) {
+      QListWidgetItem* item = list->item(i);
+      // MeasureHistoryView's number role (Qt::UserRole + 1).
+      if (item->data(Qt::UserRole + 1).toInt() != number) {
+        continue;
+      }
+      list->scrollToItem(item);
+      for (QWidget* parent = list->parentWidget(); parent; parent = parent->parentWidget()) {
+        if (auto* scroll = qobject_cast<QScrollArea*>(parent)) {
+          scroll->ensureWidgetVisible(list);
+        }
+      }
+      const QRect rect = list->visualItemRect(item);
+      const QPoint middle(list->viewport()->rect().center().x(), rect.center().y());
+      at = top->mapFromGlobal(list->viewport()->mapToGlobal(middle));
+      const QPoint was(match.captured(2).toInt(), match.captured(3).toInt());
+      if (at != was) {
+        qInfo().noquote() << QStringLiteral("TestDriver: note: '%1' is at %2,%3 now")
+                                 .arg(logged)
+                                 .arg(at.x())
+                                 .arg(at.y());
+      }
+      return true;
+    }
+  }
+  return false;
+}
+
 // A command panel's row or note button by its logged place ("Panel <name>
 // input <key> at x,y", "Panel <name> action <key>.<index> at x,y"),
 // scrolled into the panel's view first (mitcad#1643: Send to Slicer's rows
@@ -675,7 +783,8 @@ static bool revealedSketch3dPlace(QWidget* main, QWidget* top, const QString& lo
 bool revealedPanelPlace(QWidget* main, QWidget* top, const QString& logged, QPoint& at) {
   static const QRegularExpression line(QStringLiteral("^Panel .* (input|action|add) (\\S+?)(?:[.](\\d+))? at "));
   static const QRegularExpression message(QStringLiteral("^Panel .* message at "));
-  if (revealedPalettePlace(main, top, logged, at) || revealedSketch3dPlace(main, top, logged, at)) {
+  if (revealedPalettePlace(main, top, logged, at) || revealedSketch3dPlace(main, top, logged, at) ||
+      revealedResultPlace(main, top, logged, at) || revealedMeasureHistoryPlace(main, top, logged, at)) {
     return true;
   }
   const QRegularExpressionMatch match = line.match(logged);
@@ -1723,6 +1832,44 @@ void TestDriver::queueClick(const QPoint& at, Qt::MouseButton button, Qt::Keyboa
   }
 }
 
+// A click on a widget that a logged line names and that was found where
+// it is now (revealedPanelPlace: a 3D Sketch Palette field or control, a
+// panel row or palette box scrolled into view): aimed at again right
+// before the move and the first press, as a person aims where the widget
+// is. The Floating layout can move it after the step read its place: a
+// hint that fades frees the message band's row (mitcad#3203) and the
+// scrolled Command card's rows move down with the room it gains (0.81.0
+// on macOS, sketch3d line 640: the hint faded after the step read
+// Center Diameter Circle's Radius at 1134,625, the field moved to
+// 1134,677, the press toggled Show Handles there and the typed 8 went
+// nowhere). Where nothing moved, the point is the one read.
+void TestDriver::queueClickFollowing(const QString& logged, const QPoint& at, Qt::MouseButton button,
+                                     Qt::KeyboardModifiers modifiers, int clicks) {
+  const auto point = std::make_shared<QPoint>(at);
+  const auto aim = [this, logged, point] {
+    QPoint now = *point;
+    if (revealedPanelPlace(m_main, topWindow(), logged, now)) {
+      *point = now;
+    }
+  };
+  queue([this, aim, point, modifiers] {
+    aim();
+    sendMouse(QEvent::MouseMove, *point, Qt::NoButton, Qt::NoButton, modifiers);
+  });
+  for (int i = 0; i < clicks; ++i) {
+    const QEvent::Type press = i == 0 ? QEvent::MouseButtonPress : QEvent::MouseButtonDblClick;
+    queue([this, aim, point, press, button, modifiers] {
+      if (press == QEvent::MouseButtonPress) {
+        aim();
+      }
+      sendMouse(press, *point, button, button, modifiers);
+    });
+    queue([this, point, button, modifiers] {
+      sendMouse(QEvent::MouseButtonRelease, *point, button, Qt::NoButton, modifiers);
+    });
+  }
+}
+
 void TestDriver::queueDialogClick(const QPoint& at, int clicks) {
   const QPointer<QWidget> window(targetWindow());
   if (!window || window == m_main) {
@@ -1829,7 +1976,7 @@ void TestDriver::queueHoldRelease(const QPoint& at, int since, qint64 limitMs, s
     // have), then let go where it was pressed.
     whenReady(
         [this, since, limitMs, held] {
-          static const QRegularExpression opened(QStringLiteral("^Pick list at "));
+          static const QRegularExpression opened(QStringLiteral("^(?:Pick|Drawing pick) list at "));
           return findLine(opened, since) >= 0 || held->elapsed() >= limitMs;
         },
         static_cast<double>(limitMs) / 1000.0 + 3.0, QStringLiteral("the held press was not let go"),
@@ -2240,6 +2387,11 @@ void TestDriver::run(const Step& step) {
       fail(line, QStringLiteral("%1 requires the native macOS UI").arg(name));
       return;
     }
+    // A key such as Tab moves the keyboard on purpose: text typed after it
+    // is not noted as typed after the click before it (sendText; the 0.81.0
+    // macOS sketch3d run noted the Tab from dx to dz, radius to arc_length
+    // and width to height).
+    m_lastPressed.clear();
     std::vector<KeyPress> presses;
     for (const QString& spec : a) {
       KeyPress press;
@@ -2482,8 +2634,11 @@ void TestDriver::run(const Step& step) {
     // long as the sync waits for them.
     const auto settle = std::make_shared<QElapsedTimer>();
     settle->start();
+    // The line of a widget found by its logged place: aimed at again right
+    // before the press (queueClickFollowing).
+    const auto follow = std::make_shared<QString>();
     whenReady(
-        [this, re, pick, at, settle] {
+        [this, re, pick, at, settle, follow] {
           if (TestSync::settling() && settle->elapsed() < kSettleLimitMs) {
             return false;
           }
@@ -2500,13 +2655,15 @@ void TestDriver::run(const Step& step) {
           QString logged;
           if (!pick && findLastLine(re, from, &logged) >= 0 &&
               revealedPanelPlace(m_main, topWindow(), logged, *at)) {
+            *follow = logged;
             return true;
           }
           return loggedPoint(re, from, *at);
         },
         6, QStringLiteral("no place logged for '%1'").arg(a.at(0)),
-        [this, at, button, modifiers, clicks, dialog] {
+        [this, at, button, modifiers, clicks, dialog, follow] {
           if (dialog) queueDialogClick(*at, clicks);
+          else if (!follow->isEmpty()) queueClickFollowing(*follow, *at, button, modifiers, clicks);
           else queueClick(*at, button, modifiers, clicks);
         }, dialog ? targetWindow() : mainWindow);
   } else if (name == QLatin1String("dialog-drag-logged")) {

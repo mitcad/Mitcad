@@ -238,6 +238,23 @@ copies the tools its setups use, so a design machines the same after the
 library changes. Holders are a cylinder for now (the spindle's nose in
 the machine model); holders of their own come with the 3D phase.
 
+### Router bits
+
+Woodworking router bits (mitcad#2604, `core/cam/src/router.rs`,
+`RouterBit`) are tools of the kind `router` with a profile: straight,
+dovetail, chamfer, roundover, cove, ogee, bead, or a custom profile of
+points. A bit is a body of revolution: its cutting edge is a half profile
+in (r, h) from the cutter's lowest point up, and a bearing (by its
+diameter) turns below the cutter without cutting. The same bit describes
+the cut of the model's Router Edge feature (commands.md, *Router Edge and
+router bits*), which sweeps the cutting edge along edges (less the
+bearing's radius) or the whole bit along a path, so the model shows what
+the bit cuts. A straight router bit is a flat end mill to the milling
+operations; the shaped profiles are not yet tools of an operation: the
+milling operation that runs Router Edge's edges and paths with the same
+bit (the path being the bit's centre line) is the next step of
+mitcad#2604.
+
 ### Tool tables and files
 
 Machines and Tools… works on a design's machines or, as *Machine
@@ -485,7 +502,9 @@ it); the step down must fit the flutes and the depth the stick-out.
   tangential extension runs into the part; make it shorter.", "A lead in
   or out runs into the part; make its radius or length smaller."), the
   place where it would first cut in given as the error's place (a
-  point). Cut
+  point), which the view paints while the pointer is over Generate's or
+  Simulate's message (mitcad#3273; a turning finish refused at an
+  undercut too deep likewise). Cut
   inside (on the part's side, through the bodies by choice) only the
   operation's outlines are checked.
   Outside outlines are offset together
@@ -546,7 +565,7 @@ cut are refused in words. When the picks do not establish a depth,
 enter a **Bottom** to generate or post the operation. An entered value
 takes precedence, including for a through-cut. Older saved Contour and
 Drill operations keep their stock-bottom behavior. Edit the operation
-and select **Use picks to resolve Bottom** to switch to the new Auto
+and select **Use Picks to Resolve Bottom** to switch to the new Auto
 behavior. While **Bottom** is empty, the panel shows the depth the
 operation will cut to, such as `Auto (-4 mm)` for a pocket's floor or
 `Auto (-10 mm)` for a cut-out (a saved operation's stock bottom until it
@@ -576,7 +595,7 @@ floor.
   island or the part) falls back to the ramp, a ramp with less than the
   tool's radius to run along to the plunge. The tool comes down to the
   level above in a straight line first (that is air).
-- **Holding tabs** (`Tabs`, contours): `layout` by `count` per outline or
+- **Holding Tabs** (`Tabs`, contours): `layout` by `count` per outline or
   one about every `spacing` mm, `width` of the material left and `height`
   above the bottom. Only the passes below the tabs' top rise over them:
   the tool goes straight up at the feed before a tab, runs over it for
@@ -615,7 +634,7 @@ floor.
   wall pass's level lap at the bottom, which cuts the whole wall, with
   its repeat and its overlap, and its leads at the Finish Feedrate. Left out, the toolpath
   is the one made without them.
-- **Ramp down the contour** (`ContourRamp`, contours, mitcad#3017; the
+- **Ramp Down the Contour** (`ContourRamp`, contours, mitcad#3017; the
   model's `contour_ramp`): in place of the passes at set depths and of
   the entry. The tool comes down to the top at the plunge feed (that is
   air), runs the lead in there, then goes along the outline going down
@@ -641,6 +660,60 @@ floor.
   at set depths), an angle or a stepdown or feed out of range, a
   `max_stepdown` longer than the flutes, and an outline so short that it
   would need more than 10 000 laps at the angle.
+- **Finishing stepdowns** (contours and pockets, GitHub #1109):
+  `finishing_stepdowns` `{count, stepdown}` (Finishing Stepdowns and
+  Finishing Stepdown) cuts the last `count` depths (0 to 100) `stepdown`
+  apart, the depths above them evenly at the step down; not deeper than
+  the cut. A contour's `finish_at_final_depth` (Finish Only at Final
+  Depth, two or more finishing passes) runs the wall pass once, at the
+  bottom, the passes before it at every depth; its `order_by_depth`
+  (Order by Depth) cuts every pass at one depth before the next depth.
+  Refused with the ramp down the contour (it has no set depths).
+- **A pocket's finishing** (`PocketFinishing`, GitHub #1109): the same
+  `finishing`, `finish_feed`, `repeat_finishing` and `finishing_overlap`
+  as a contour's, but `passes` loops round the walls after the roughing,
+  which stops `passes × stepover` short of the wall; the wall's loop at
+  the finish feed, twice round with the repeat, on past its start by the
+  overlap. `order_by_step` (Order by Step) roughs every depth before each
+  finishing pass, the outermost first, goes down through them; off, each
+  depth is roughed and finished before the next. A Pocket's Order by
+  Depth is the model's: several picked pockets of one operation are cut
+  level by level (`pockets_by_depth`), each from its own depth above.
+- **Axial (floor) Stock to Leave** (the model's `axial_stock_to_leave`
+  on Contour, Pocket, Adaptive Clearing and Rest Machining): the bottom
+  is raised by it before the engine sees it; refused below 0 and when it
+  reaches the top. The wall's stock to leave keeps its name
+  `stock_to_leave` (the panel's Radial (wall) Stock to Leave).
+- **Stock Contours** (a pocket's `stock_contours`, the stock's box in the
+  work plane; `pocket_outside`, GitHub #1109): the region is cleared from
+  outside the stock in. The model reads each picked area against the
+  setup's part: a stretch of its outline the part rises beside is a wall,
+  one where the part drops away is open. An area open all round is the
+  floor round bosses (the islands the part stands in; a hole going down
+  is cut over), all such areas one region out to a far box round the
+  stock; an area with walls and open stretches is an open pocket, each
+  open run replaced by its ends run out to the far box by the Extension
+  Method (`tangent` along the walls' ends, `closest_boundary` straight to
+  the nearest side of the stock, `parallel` square to the open side) and
+  the box between them; one with no open stretch is an ordinary pocket.
+  The loops are the offsets from the walls and islands, the farthest
+  first, cut off a millimetre and the tool's radius outside the stock.
+  The tool never comes down onto uncut stock: every way down is a
+  plunge in the air outside the stock (the operation's entry is not used),
+  between loops it stays down on a way through what is already cut at
+  that depth (straight, round the box's edge outside the stock, or round
+  the islands on a grid of their distance); a loop wholly inside the
+  stock that has no such way from where the tool is is reached by coming
+  down outside the stock and going in at the depth, and when there is no
+  way in at all (a hollow behind an opening narrower than the tool) the
+  operation is refused in words. The walls are cut last, with the
+  finishing passes, finish feed and order by step as a pocket's.
+  Refused besides: no boss nor wall at all, boss areas at different
+  heights without a bottom, the part standing above the bottom inside
+  an open area but its islands (that place shown), an extension that
+  runs back into the pocket, crosses its walls or the other end's.
+  Adaptive clearing clears the same areas from outside the stock in by
+  its fronts (see "Adaptive clearing" below, GitHub #1110).
 
 ### Adaptive clearing
 
@@ -675,7 +748,10 @@ Machining, and a stepover an older design saved with them is not used.
   ends at a wall or an island also takes the strip beyond its end, and
   in a channel narrower than the tool the material across is wider than
   the way the center can go: there the fronts come closer together. The
-  fronts keep two grid steps off the walls; loops of the exact offsets
+  fronts keep off the walls only what the grid needs (`0.3 h + h²/8r`
+  for a grid step `h`: the simplified level line's error and the bow of a
+  straight piece between nodes round a curve), so a slot a little wider
+  than the tool is cleared at any engagement; loops of the exact offsets
   then finish the walls, each no deeper than a front and measured the
   same way (a loop over the limit, at a corner or where the fronts left
   more, gets another halfway before it). The rings are planned in their
@@ -697,10 +773,54 @@ Machining, and a stepover an older design saved with them is not used.
   into each loop slantwise.
 - The measure is a grid of a fortieth of the tool's radius
   (`ops::engagement`); the whole path is measured again at the end and
-  made again with a smaller step (0.7 times, up to three times) where a
-  stretch is still over the limit; a pocket that cannot be kept within
-  it is refused in words. Pockets too large to measure finely (above six
-  million cells) are planned by the step alone and not measured.
+  made again with a smaller step (0.7 times; a pocket up to seven times,
+  a facing up to three) where a stretch is still over the limit; a
+  pocket that cannot be kept within it is refused in words. Pockets too
+  large to measure finely (above six million cells) are planned by the
+  step alone and not measured. A stretch of the measure never spans a
+  lift: the end of one cut and the start of the next after the tool went
+  up are measured apart. The opening spiral after a plunge or a ramp is
+  measured as the fronts are and made again, growing slower, while it is
+  over the limit.
+
+The Adaptive Clearing operation's further settings (GitHub #1110; each
+left out of the file when unset, so an older design cuts as before):
+
+- **Optimal Load** (`optimal_load`, mm): the engagement given as the
+  width of a straight cut, `acos(1 - 2 load / D)` for a tool of diameter
+  `D`; more than 0 and less than `D`, and not together with Maximum
+  Engagement.
+- **Transition Type** (`transition_type`): `smooth` joins the cuts where
+  the tool stays down in arcs tangent to both (where such a way keeps
+  clear of the walls within the limit), `straight_line` (left out: what
+  older designs cut) in a straight line. The panel offers Smooth for a
+  new operation and shows Straight line for one saved without it.
+- **Minimum Cutting Radius** (`min_cutting_radius`, mm): every inside
+  corner of the fronts' area and of the wall loops becomes an arc of at
+  least this radius for the tool's center; the corners' material is left
+  for Rest Machining, which finds it. Refused when no corner of that
+  radius fits the pocket.
+- **Stock Contours** with **Extension Method** and **Stock Offset**, and
+  open pockets picked as chains of edges or sketch curves, as on a
+  Pocket (above): the material is the area inside the stock box, the
+  tool's center may go out to a millimetre and its radius past it (plus
+  the Stock Offset), and the fronts grow from where the tool is clear of
+  the stock, so every depth starts in the air outside it (no helix; the
+  entry a plunge there whatever the operation's entry says). The room
+  outside the stock grows with the grid, so a large engagement does not
+  swallow it. Where the tool goes up between fronts it comes down on
+  ground already cut at that depth; a way down that would land on a thin
+  sliver the fronts left is moved beside it onto cut ground and feeds
+  in. The finished path is replayed and a way down onto uncut stock is
+  refused in words, the place shown.
+- **No-Engagement Feedrate** (`no_engagement_feed`, a feed) and **Lift
+  Height** (`lift_height`, mm): only on the ways from one cut to the next
+  where the tool stays down and that cut nothing. The first level is
+  emitted with each way marked and replayed on the material at the
+  simulation's grid; a way that removes anything keeps the cutting feed
+  and stays at the floor. On a way that cuts nothing the tool lifts by
+  the Lift Height, goes over at the No-Engagement Feedrate (the cutting
+  feed when unset) and comes down at the plunge feed.
 
 ### Rest clean-up
 
@@ -1140,7 +1260,7 @@ repeat post that comes out different says so before it writes.
   `{probe}` when the setup asks for it, with `{work_offset}` and
   `{work_offset_number}`: `G6600 W{work_offset_number}`; a post without
   these lines refuses a setup that asks, and `cam_dialects` marks the
-  posts that probe so that the setup's *Probe the work zero first* shows
+  posts that probe so that the setup's *Probe the Work Zero First* shows
   for them), **one work zero** (`one_work_zero`: a setup with another
   work offset than G54 is refused in words, as Estlcam's controller has
   one) and **notices by the units** (`notices_mm`, `notices_inch`:

@@ -32,12 +32,17 @@
 #include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepGProp_Face.hxx>
 #include <BRepTools.hxx>
+#include <BRepTools_Modification.hxx>
+#include <BRepTools_Modifier.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
 #include <GCPnts_AbscissaPoint.hxx>
 #include <ElSLib.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <Geom_ElementarySurface.hxx>
 #include <Geom2d_Curve.hxx>
+#include <NCollection_DataMap.hxx>
 #include <NCollection_HSequence.hxx>
 #include <NCollection_List.hxx>
 #include <NCollection_Map.hxx>
@@ -54,10 +59,12 @@
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Wire.hxx>
+#include <gp_Ax3.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 #include <gp_Pln.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Vec2d.hxx>
 #include <gp_XYZ.hxx>
 
 #include "face_join.hpp"
@@ -1544,6 +1551,182 @@ ShapePtr reseamed(const Shape& target) {
   }
 }
 
+// Faces whose surfaces turned_seams turns about their axes: each face's
+// surface turned (in the face's local frame) and how far along u its old
+// parameters lie from the new ones (new(u, v) = old(u + shift, v)), so that
+// its pcurves move by -shift along u and the face stays exactly where it is.
+class TurnedSeams : public BRepTools_Modification {
+public:
+  struct Turn {
+    occ::handle<Geom_Surface> surface;
+    double shift = 0.0;
+  };
+  NCollection_DataMap<TopoDS_Shape, Turn, TopTools_ShapeMapHasher> faces;
+
+  bool NewSurface(const TopoDS_Face& F, occ::handle<Geom_Surface>& S, TopLoc_Location& L, double& Tol,
+                  bool& RevWires, bool& RevFace) override {
+    const Turn* turn = faces.Seek(F);
+    if (turn == nullptr) {
+      return false;
+    }
+    BRep_Tool::Surface(F, L);
+    S = turn->surface;
+    Tol = BRep_Tool::Tolerance(F);
+    RevWires = false;
+    RevFace = false;
+    return true;
+  }
+
+  bool NewCurve(const TopoDS_Edge&, occ::handle<Geom_Curve>&, TopLoc_Location&, double&) override { return false; }
+
+  bool NewPoint(const TopoDS_Vertex&, gp_Pnt&, double&) override { return false; }
+
+  bool NewCurve2d(const TopoDS_Edge& E, const TopoDS_Face& F, const TopoDS_Edge&, const TopoDS_Face&,
+                  occ::handle<Geom2d_Curve>& C, double& Tol) override {
+    const Turn* turn = faces.Seek(F);
+    if (turn == nullptr) {
+      return false;
+    }
+    double first = 0.0;
+    double last = 0.0;
+    const occ::handle<Geom2d_Curve> old = BRep_Tool::CurveOnSurface(E, F, first, last);
+    if (old.IsNull()) {
+      return false;
+    }
+    C = occ::down_cast<Geom2d_Curve>(old->Translated(gp_Vec2d(-turn->shift, 0.0)));
+    Tol = BRep_Tool::Tolerance(E);
+    return !C.IsNull();
+  }
+
+  bool NewParameter(const TopoDS_Vertex&, const TopoDS_Edge&, double&, double&) override { return false; }
+
+  GeomAbs_Shape Continuity(const TopoDS_Edge& E, const TopoDS_Face& F1, const TopoDS_Face& F2, const TopoDS_Edge&,
+                           const TopoDS_Face&, const TopoDS_Face&) override {
+    return BRep_Tool::Continuity(E, F1, F2);
+  }
+};
+
+// A copy of a target whose faces near `tool` that lie on a surface closed
+// round an axis (a cylinder, cone, sphere or torus), have no seam edge and
+// yet reach across the surface's seam (where u starts again: a rod's side
+// that a groove from end to end left without the seam edge, which the face
+// merge then took away), have that surface turned about its axis so that
+// its seam lies opposite the tool's middle, their pcurves moved along u to
+// match: the same faces, exactly, parameterized from elsewhere, with their
+// names. Null when no face is such or a turned face does not check valid.
+// (mitcad#2849: OCCT's cut of a half-turn coil whose groove crossed such a
+// rod side's seam halfway along lost a piece of the section curves there,
+// left them inside the face and removed nothing; on arm64 and x86-64 at
+// other crossings. The cut of the same faces turned found them whole.)
+ShapePtr seams_turned_from(const Shape& target, const Shape& tool) {
+  const Bnd_Box tool_box = box_of(tool);
+  if (tool_box.IsVoid()) {
+    return nullptr;
+  }
+  const gp_Pnt middle((tool_box.CornerMin().XYZ() + tool_box.CornerMax().XYZ()) / 2.0);
+  try {
+    OCC_CATCH_SIGNALS
+    const occ::handle<TurnedSeams> modification = new TurnedSeams();
+    std::vector<int> changed;
+    for (int f = 0; f < target.face_count(); ++f) {
+      const TopoDS_Face& face = target.face(f);
+      Bnd_Box face_box;
+      BRepBndLib::Add(face, face_box);
+      if (face_box.IsOut(tool_box)) {
+        continue;
+      }
+      TopLoc_Location location;
+      const occ::handle<Geom_ElementarySurface> surface =
+          occ::down_cast<Geom_ElementarySurface>(BRep_Tool::Surface(face, location));
+      if (surface.IsNull() || !surface->IsUPeriodic()) {
+        continue;
+      }
+      bool seam = false;
+      for (TopExp_Explorer it(face, TopAbs_EDGE); it.More() && !seam; it.Next()) {
+        seam = BRep_Tool::IsClosed(TopoDS::Edge(it.Current()), face);
+      }
+      if (seam) {
+        continue;
+      }
+      // The surface's seam through the face: a whole period within its u.
+      const double period = surface->UPeriod();
+      double u0 = 0.0;
+      double u1 = 0.0;
+      double v0 = 0.0;
+      double v1 = 0.0;
+      BRepTools::UVBounds(face, u0, u1, v0, v1);
+      const double next = std::ceil(u0 / period + Precision::PConfusion()) * period;
+      if (next >= u1 - Precision::PConfusion()) {
+        continue;
+      }
+      // Opposite the tool's middle, seen from the axis.
+      gp_Ax3 position = surface->Position();
+      const gp_Pnt local = middle.Transformed(location.Transformation().Inverted());
+      gp_Vec out(position.Location(), local);
+      out -= gp_Vec(position.Direction()) * out.Dot(gp_Vec(position.Direction()));
+      if (out.Magnitude() <= Precision::Confusion()) {
+        continue;
+      }
+      position.SetXDirection(gp_Dir(-out));
+      const occ::handle<Geom_ElementarySurface> turned = occ::down_cast<Geom_ElementarySurface>(surface->Copy());
+      turned->SetPosition(position);
+      // new(u, v) = old(u + shift, v), checked over the face.
+      const double v = (v0 + v1) / 2.0;
+      GeomAPI_ProjectPointOnSurf at(turned->Value(0.0, v), surface);
+      if (at.NbPoints() == 0 || at.LowerDistance() > Precision::Confusion()) {
+        continue;
+      }
+      double shift = 0.0;
+      double v_at = 0.0;
+      at.LowerDistanceParameters(shift, v_at);
+      bool same = std::abs(v_at - v) <= Precision::PConfusion();
+      for (int i = 0; i <= 4 && same; ++i) {
+        for (int j = 0; j <= 4 && same; ++j) {
+          const double u = u0 + (u1 - u0) * i / 4.0;
+          const double w = v0 + (v1 - v0) * j / 4.0;
+          same = turned->Value(u - shift, w).Distance(surface->Value(u, w)) <= Precision::Confusion();
+        }
+      }
+      if (!same) {
+        continue;
+      }
+      // A named Turn, not a braced list: GCC 13 (the Linux release's build
+      // root) finds no Bind overload for the braced list.
+      TurnedSeams::Turn turn;
+      turn.surface = turned;
+      turn.shift = shift;
+      modification->faces.Bind(face, turn);
+      changed.push_back(f);
+    }
+    if (changed.empty()) {
+      return nullptr;
+    }
+    BRepTools_Modifier modifier(target.occt(), modification);
+    if (!modifier.IsDone()) {
+      return nullptr;
+    }
+    for (const int f : changed) {
+      if (!BRepCheck_Analyzer(modifier.ModifiedShape(target.face(f))).IsValid()) {
+        return nullptr;
+      }
+    }
+    std::vector<Shape::NamedFace> named;
+    named.reserve(static_cast<std::size_t>(target.face_count()));
+    for (int f = 0; f < target.face_count(); ++f) {
+      named.push_back({modifier.ModifiedShape(target.face(f)), target.face_names(f)});
+    }
+    auto out = std::make_shared<Shape>(modifier.ModifiedShape(target.occt()), named);
+    if (out->face_count() != target.face_count()) {
+      return nullptr;
+    }
+    out->set_unified(target.unified());
+    out->copy_notes(target);
+    return out;
+  } catch (const Standard_Failure&) {
+    return nullptr;
+  }
+}
+
 // The fuzzy values a boolean tries from `start` up to `reach` (at least
 // `start`), smallest first: `start`, then 3 and 10 times each power of ten
 // above it below `reach`, then `reach` (mitcad#298). The smallest that
@@ -2242,6 +2425,34 @@ BooleanResult merged_boolean(BooleanOp op, const std::vector<const Shape*>& targ
               break;
             }
           }
+          // (mitcad#2849) Where no fuzzy value helps either, the exact
+          // operation on the target with the seams of its faces that reach
+          // across them without a seam edge turned away from the tool
+          // (seams_turned_from): the cut of a coil crossing a rod side's
+          // seam lost the section there, and found it on the turned faces.
+          if (fuzzy == 0.0) {
+            if (const ShapePtr turned = seams_turned_from(*targets[i], tool)) {
+              std::vector<TopoDS_Shape> turned_seen;
+              std::vector<detail::FaceNamer::Piece> turned_solids;
+              bool turned_unused = false;
+              bool turned_lost = false;
+              try {
+                turned_solids = run_operation(op, {{turned.get(), static_cast<int>(i)}}, tool, tool_tag, true,
+                                              &turned_seen, true, nullptr, 0.0, lost_out ? &turned_lost : nullptr,
+                                              &turned_unused)
+                                    .pieces();
+              } catch (const Cancelled&) {
+                throw;
+              } catch (...) {
+                turned_seen.clear();
+              }
+              if (!turned_seen.empty() && !turned_unused && !turned_lost) {
+                trace.note("seams turned");
+                solids = std::move(turned_solids);
+                seen = std::move(turned_seen);
+              }
+            }
+          }
         }
       }
       // A cut's single piece that is the target's boundary as it was is the
@@ -2376,6 +2587,10 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
   // (run_operation). They are joined here, keeping all their names
   // (mitcad#1261).
   return detail::run(operation_name(op), [&] {
+    // (Traced, mitcad#3167: after a local cut into a threaded rod of
+    // 16 000 faces a pattern's step still ran out of time, and the trace
+    // ended with the cut.)
+    PhaseTrace trace(std::string("after-") + operation_name(op) + " pieces=" + std::to_string(result.pieces.size()));
     for (BooleanPiece& piece : result.pieces) {
       // (A piece the local cut made keeps the body's faces away from the
       // tool as they were, each of the body's shells closed again round
@@ -2384,13 +2599,16 @@ BooleanResult boolean(BooleanOp op, const std::vector<const Shape*>& targets, co
       // volume of a body of thousands of faces is not done for nothing.)
       const bool local =
           std::find(made_locally.begin(), made_locally.end(), piece.shape.get()) != made_locally.end();
+      trace.note(std::string(local ? "local" : "whole") + "-faces=" + std::to_string(piece.shape->face_count()));
       piece.shape = detail::join_same_surfaces(piece.shape);
+      trace.mark("join");
       // (mitcad#2979) Never a body of negative volume.
       if (!local && encloses_negative_volume(*piece.shape)) {
         throw std::runtime_error(
             "the result would be a body turned inside out (only the walls of its hollow): the geometry kernel "
             "lost the body's outer faces where the tool meets them");
       }
+      trace.mark("volume");
     }
     return result;
   });

@@ -16,7 +16,7 @@
 #      test binds a material and switches the option.)
 #   3. The Appearance tool on Body2: Paint - Red in its picker; then Body2's
 #      top face in Paint - Black through the Faces input.
-#   4. The root's Material > More... (its context menu), the Material tool: Acme
+#   4. The root's Material > Default Material... (its context menu), the Material tool: Acme
 #      PETG as its default.
 #   5. Edit Materials opens the Materials window without Assign.
 #   6. Edit Materials... last in the Material tool's picker (mitcad#1415):
@@ -235,7 +235,8 @@ Ui-Step 'Escape (clear the selection)'   { Ui-Key 'Escape' }
 
 Write-Host '--- 4. The root''s default material'
 # The root's row selects nothing (the root is everything: no component
-# for the tool's Bodies), so the root's Material > More... starts the tool
+# for the tool's Bodies), so the root's Material > Default Material... (More...
+# is for its bodies since mitcad#3365) starts the tool
 # for it, as the Linux test does (mitcad#1071; a click and F8 left Bodies
 # empty and logged no note). The menus open with nothing active, a
 # submenu with its first entry; the keys choose by the logged places.
@@ -254,11 +255,11 @@ Ui-Step 'Material'                       {
   Ui-Key 'Return'
 }
 Ui-ExpectNew 'Context menu Material: ' 'the Material submenu opened'
-$more = 'More' + [string][char]0x2026
+$more = 'Default Material' + [string][char]0x2026
 $submenuEntries = Logged-Entries ' Material'
 $moreAt = [array]::IndexOf($submenuEntries, $more)
-if ($moreAt -lt 0) { Ui-Fail "no More... in Material: $($submenuEntries -join ' | ')" }
-Ui-Step 'More...'                        {
+if ($moreAt -lt 0) { Ui-Fail "no Default Material... in Material: $($submenuEntries -join ' | ')" }
+Ui-Step 'Default Material...'            {
   for ($down = 0; $down -lt $moreAt; $down++) { Ui-Key 'Down' }
   Ui-Key 'Return'
 }

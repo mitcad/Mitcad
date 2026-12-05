@@ -5,6 +5,7 @@
 #include <optional>
 
 #include <QDateTime>
+#include <QJsonArray>
 #include <QString>
 
 #include "NoticeLevel.hpp"
@@ -21,7 +22,10 @@ namespace mitcad {
 // error is about, which a later success can put right (mitcad#2181:
 // `parameter/<name>` for a refused command on a parameter,
 // `feature/<uid>` for a failed feature); empty for none. `resolved`: put
-// right since (MessageLog::resolve).
+// right since (MessageLog::resolve). `places`: what a message about no
+// feature is about, painted while the pointer is over it (mitcad#3273: a
+// CAM operation's refusal, the point where the tool would first cut into
+// the part); empty for none.
 struct MessageEntry {
   QDateTime time;
   NoticeLevel level = NoticeLevel::Hint;
@@ -32,6 +36,7 @@ struct MessageEntry {
   QString source;
   QString subject;
   bool resolved = false;
+  QJsonArray places;
 };
 
 // What the message band shows and the session's message history
@@ -89,9 +94,11 @@ public:
   // `action`: the label of the message's button (mitcad#1416), or empty;
   // `source`: what raised it (MessageEntry::source), or empty.
   // `subject`: what an error is about (MessageEntry::subject), or empty.
+  // `places`: what it is about (MessageEntry::places), or none; a message
+  // repeated at once keeps the newest one's.
   bool add(const QString& text, NoticeLevel level, const QString& feature, const QDateTime& time,
            const QString& action = QString(), const QString& source = QString(),
-           const QString& subject = QString());
+           const QString& subject = QString(), const QJsonArray& places = QJsonArray());
 
   // The message shown in full timed out: the stub, or nothing after a
   // routine notice (leavesStub). Not for an error.

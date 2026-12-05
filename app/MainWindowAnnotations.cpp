@@ -263,7 +263,7 @@ void MainWindow::annotationMenu(const QString& name, const QPoint& global) {
     runAnnotationCommand({{QStringLiteral("cmd"), QStringLiteral("delete_annotation")}, {QStringLiteral("name"), name}},
                          tr("Delete %1").arg(name));
   });
-  add(QStringLiteral("measure"), tr("Annotations…"), [this, name] {
+  add(QStringLiteral("annotations"), tr("Annotations…"), [this, name] {
     openAnnotations();
     if (auto* window = static_cast<AnnotationsWindow*>(m_annotationsWindow.data())) {
       window->selectNames({name});

@@ -303,6 +303,11 @@ std::shared_ptr<geometry::Shape> coil_solid(rust::Str feature, const Frame& fram
                   : input.position == 2 ? geometry::CoilPosition::Outside
                                         : geometry::CoilPosition::OnCenter;
   spec.size = input.size;
+  // Flat ends (mitcad#3361).
+  spec.start_flat = input.ends[0];
+  spec.start_transition = input.ends[1];
+  spec.end_transition = input.ends[2];
+  spec.end_flat = input.ends[3];
   return geometry::coil(spec);
 }
 

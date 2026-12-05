@@ -239,6 +239,52 @@ void overlayTests() {
   CHECK(!mitcad::printOverlayOf(QJsonObject(), overhang, thin, gap).distanceLine);
 }
 
+// In an inch design (mitcad#3391, GitHub mitcad/Mitcad#1136): the closest
+// points in the result area, the view's label and its legend in inches; a
+// mm design (its unit "mm" or none) as before, the log always in mm.
+void designUnitTests() {
+  const std::array<QColor, 2> colors = {QColor(0x00, 0xa6, 0xb4), QColor(0xd0, 0x20, 0x20)};
+  const auto inches = [](double millimetres) { return QStringLiteral("%1 in").arg(millimetres / 25.4); };
+  const QString text = mitcad::minimumDistanceText(apartAnswer(true), inches, colors, QStringLiteral("in"));
+  CHECK(text.contains(QStringLiteral("From Body1 at (0.1969, 0.1969, 0.3937)")));
+  CHECK(text.contains(QStringLiteral("To Body2 at (0.1969, 0.1969, 0.5906)")));
+  CHECK(!text.contains(QStringLiteral("(5, 5, 10)")));
+  const auto millimetres = [](double value) { return QStringLiteral("%1 mm").arg(value); };
+  CHECK(mitcad::minimumDistanceText(apartAnswer(true), millimetres, colors, QStringLiteral("mm"))
+            .contains(QStringLiteral("From Body1 at (5, 5, 10)")));
+  CHECK(mitcad::minimumDistanceLog(apartAnswer(true)).startsWith(QStringLiteral("5.000 mm from Body1 (5, 5, 10)")));
+
+  const QColor overhang(0x7e, 0x3f, 0xd0);
+  const QColor thin(0xc2, 0x18, 0x8b);
+  const QColor gap(0x00, 0x89, 0x7b);
+  const QJsonObject json =
+      mitcad::minimumDistanceOverlayJson(apartAnswer(true), QStringLiteral("MinDistance1"), QStringLiteral("in"));
+  CHECK(json.value(QStringLiteral("minimum_distance")).toObject().value(QStringLiteral("unit")).toString() ==
+        QStringLiteral("in"));
+  const mitcad::PrintOverlay overlay = mitcad::printOverlayOf(json, overhang, thin, gap, {}, {}, QColor(), colors);
+  CHECK(overlay.narrowestLabel == QStringLiteral("0.1969 in"));
+  CHECK(overlay.legend.size() == 1 &&
+        overlay.legend[0].second == QStringLiteral("Closer than the clearance, 0.2362 in"));
+  QJsonObject clear = apartAnswer(true);
+  clear.insert(QStringLiteral("clearance"), 4.0);
+  clear.insert(QStringLiteral("within_clearance"), false);
+  const mitcad::PrintOverlay clearOverlay =
+      mitcad::printOverlayOf(mitcad::minimumDistanceOverlayJson(clear, QStringLiteral("MinDistance1"),
+                                                                QStringLiteral("in")),
+                             overhang, thin, gap, {}, {}, QColor(), colors);
+  CHECK(clearOverlay.legend.size() == 1 &&
+        clearOverlay.legend[0].second == QStringLiteral("Minimum distance, clear of 0.1575 in"));
+  // A mm design's overlay carries no unit and reads as before.
+  const QJsonObject inMillimetres =
+      mitcad::minimumDistanceOverlayJson(apartAnswer(true), QStringLiteral("MinDistance1"), QStringLiteral("mm"));
+  CHECK(!inMillimetres.value(QStringLiteral("minimum_distance")).toObject().contains(QStringLiteral("unit")));
+  const mitcad::PrintOverlay millimetreOverlay =
+      mitcad::printOverlayOf(inMillimetres, overhang, thin, gap, {}, {}, QColor(), colors);
+  CHECK(millimetreOverlay.narrowestLabel == QStringLiteral("5.00 mm"));
+  CHECK(millimetreOverlay.legend.size() == 1 &&
+        millimetreOverlay.legend[0].second == QStringLiteral("Closer than the clearance, 6 mm"));
+}
+
 } // namespace
 
 int minimumDistanceTests() {
@@ -247,6 +293,7 @@ int minimumDistanceTests() {
   definitionTests();
   answerTests();
   overlayTests();
+  designUnitTests();
   return failures;
 }
 MITCAD_UNIT_TEST(minimumDistanceTests);

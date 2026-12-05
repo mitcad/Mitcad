@@ -19,7 +19,7 @@
 //    every node attached to a face, an edge, a point or a port, as the
 //    model's flex.hang pins them when no pins are sent), a ring hangs free;
 //    a click toggles it (flex.hang_set) and the item settles again; an
-//    end's click is the panel's Start pinned or End pinned too. The
+//    end's click is the panel's Start Pinned or End Pinned too. The
 //    panel's ends change only the ends' pins, the nodes between kept as
 //    the model has them (Hanging::pinsWithEnds).
 //  - A left press on the item grabs it where the press hit: while the
@@ -95,7 +95,7 @@ public:
     // component's coordinates).
     std::function<gp_Trsf(const QString&)> placement;
     // A click on an end's handle pinned or let go that end: the panel's
-    // Start pinned and End pinned follow.
+    // Start Pinned and End Pinned follow.
     std::function<void(bool first, bool last)> endsChanged;
   };
   void setHooks(Hooks hooks) { m_hooks = std::move(hooks); }

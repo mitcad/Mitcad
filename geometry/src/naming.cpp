@@ -58,8 +58,22 @@ std::string make_open_edge_name(const std::string& face, const std::string& segm
   return "O{" + face + '|' + segment + '}';
 }
 
+std::string make_curve_name(const std::string& curve) { return "C{" + curve + '}'; }
+
+std::string curve_of_name(const std::string& name) {
+  if (name.size() > 3 && name.rfind("C{", 0) == 0 && name.back() == '}') {
+    return name.substr(2, name.size() - 3);
+  }
+  return std::string();
+}
+
 std::string rename_open_edge_name(const std::string& name, const std::string& rename) {
   if (rename.empty()) return name;
+  // A free curve's own name: wrapped as an instance wraps a face
+  // (mitcad#3441).
+  if (const std::string curve = curve_of_name(name); !curve.empty()) {
+    return make_curve_name(rename + '(' + curve + ')');
+  }
   if (name.rfind("O{", 0) == 0 && name.back() == '}') {
     int depth = 0;
     for (std::size_t i = 2; i + 1 < name.size(); ++i) {

@@ -358,6 +358,32 @@ fn line(map: Isometry2, u: f64, interval: [f64; 2]) -> FlatLine {
     }
 }
 
+/// The Flat Pattern's settings `def` with a fixed panel the sheet `state`
+/// has (mitcad#3407): where the fixed panel's feature gives the sheet no
+/// panel any more, the sheet was made again (Convert to Sheet Metal on the
+/// body an import's fallback stored, which the refusal of such a body
+/// suggests), and its first panel is fixed, as for a new Flat Pattern; a
+/// panel of a feature that still gives the sheet panels stays, so a wall
+/// taken away is refused as before.
+fn settled(state: &SheetState, def: &FlatPatternDef) -> FlatPatternDef {
+    let panels: Vec<PanelId> = state
+        .charts
+        .iter()
+        .filter_map(|c| match c.domain {
+            SheetDomainRef::Panel(id) => Some(id),
+            SheetDomainRef::Bend(_) => None,
+        })
+        .collect();
+    let gone = !panels.iter().any(|p| p.feature == def.stationary.feature);
+    match panels.iter().min() {
+        Some(first) if gone => FlatPatternDef {
+            stationary: *first,
+            ..def.clone()
+        },
+        _ => def.clone(),
+    }
+}
+
 /// Evaluates the Flat Pattern of `body` with `def` at the marker. `words`
 /// name a feature, for the reason of a sheet that is not valid and the
 /// walls a failed development names (mitcad#1639), and say what a fillet
@@ -371,6 +397,7 @@ pub(crate) fn evaluate<K: Kernel>(
 ) -> Result<FlatPattern<K::Shape>, FlatFailure> {
     let name = words.name;
     let (state, thickness, sheet_version) = current(result, body, name)?;
+    let def = &settled(&state, def);
     let invalid = |m: String| FlatFailure::named("invalid", &m, name);
     overlay_refusal(&state, words)?;
     let fixed = SheetDomainRef::Panel(def.stationary);

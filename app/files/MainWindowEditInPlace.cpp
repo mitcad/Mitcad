@@ -17,16 +17,21 @@
 // pending edit for recovery without changing the holder.
 #include "../MainWindow.hpp"
 
+#include <algorithm>
 #include <cstdint>
 #include <exception>
+#include <initializer_list>
 #include <optional>
 #include <utility>
 
+#include <QAction>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QLabel>
+#include <QList>
 #include <QMessageBox>
 #include <QMetaObject>
 #include <QPointer>
@@ -34,12 +39,15 @@
 #include <QSaveFile>
 #include <QScopedValueRollback>
 #include <QStringList>
+#include <QToolButton>
 #include <QtLogging>
 
 #include "../WindowManager.hpp"
 #include "../framework/CommandRegistry.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/MessageBand.hpp"
+#include "../framework/TitleBar.hpp"
 #include "Autosave.hpp"
 #include "LinkedFiles.hpp"
 #include "LockController.hpp"
@@ -71,6 +79,28 @@ QString digestOfFile(const QString& path) {
   return fileDigest(file.readAll());
 }
 
+// Every widget under `parent` disabled but those `kept` and the ones that
+// hold them, whose children are gone through the same way; each one
+// disabled here (not one disabled already) added to `disabled`
+// (mitcad#3411: a lent design's window).
+void disableAllBut(QWidget* parent, const QList<QWidget*>& kept, QList<QPointer<QWidget>>& disabled) {
+  const QObjectList children = parent->children();
+  for (QObject* child : children) {
+    auto* widget = qobject_cast<QWidget*>(child);
+    if (widget == nullptr || kept.contains(widget)) {
+      continue;
+    }
+    const bool holdsKept =
+        std::any_of(kept.cbegin(), kept.cend(), [widget](const QWidget* keep) { return widget->isAncestorOf(keep); });
+    if (holdsKept) {
+      disableAllBut(widget, kept, disabled);
+    } else if (!widget->testAttribute(Qt::WA_Disabled)) {
+      widget->setEnabled(false);
+      disabled.append(widget);
+    }
+  }
+}
+
 } // namespace
 
 void MainWindow::registerEditInPlaceCommands() {
@@ -84,6 +114,153 @@ void MainWindow::registerEditInPlaceCommands() {
   finish.run = [this] { finishEditInPlace(); };
   finish.enabled = [this] { return m_inPlaceHolder.has_value(); };
   m_registry->add(finish);
+  // Update Assembly Projections (mitcad#3496): projections made with Link
+  // to Assembly while editing in place, brought up to date from their
+  // assemblies' files, as Update Link reads a linked design's file.
+  CommandDef update;
+  update.id = QStringLiteral("assemble.update_assembly_projections");
+  update.name = tr("Update Assembly Projections");
+  update.icon = QStringLiteral("update");
+  update.kind = CommandDef::Kind::Action;
+  update.mode = CommandDef::Mode::Model;
+  update.tooltip = tr("Moves projections linked to an assembly to where their sources are now");
+  update.keywords = {QStringLiteral("adaptive"), QStringLiteral("refresh"), QStringLiteral("projection"),
+                     QStringLiteral("repair")};
+  update.run = [this] { updateAssemblyProjections(); };
+  m_registry->add(update);
+}
+
+bool MainWindow::hasAssemblyProjections() {
+  try {
+    return !query({{QStringLiteral("query"), QStringLiteral("assembly_projections")}})
+                .toObject()
+                .value(QStringLiteral("assemblies"))
+                .toArray()
+                .isEmpty();
+  } catch (const std::exception&) {
+    return false;
+  }
+}
+
+void MainWindow::updateAssemblyProjections() {
+  if (!canChangeModel()) {
+    showError(changeBlockedReason());
+    return;
+  }
+  // The design's own file: the linked design's while it is edited in place.
+  const QString design = m_inPlaceHolder ? m_inPlaceFile : m_filePath;
+  if (design.isEmpty()) {
+    showWarning(tr("Save the design first: the assemblies of its projections are found from its folder."));
+    return;
+  }
+  const QString base = QFileInfo(design).absolutePath();
+  QJsonArray assemblies;
+  try {
+    assemblies = query({{QStringLiteral("query"), QStringLiteral("assembly_projections")},
+                        {QStringLiteral("base"), base},
+                        {QStringLiteral("design"), QFileInfo(design).absoluteFilePath()}})
+                     .toObject()
+                     .value(QStringLiteral("assemblies"))
+                     .toArray();
+  } catch (const std::exception& e) {
+    showError(errorText(e));
+    return;
+  }
+  if (assemblies.isEmpty()) {
+    showHint(tr("This design has no projections linked to an assembly."));
+    return;
+  }
+  QStringList lines;
+  bool problem = false;
+  for (const QJsonValue& value : std::as_const(assemblies)) {
+    const QJsonObject list = value.toObject();
+    const QString assembly = list.value(QStringLiteral("assembly")).toString();
+    QString file = list.value(QStringLiteral("file")).toString();
+    const bool repair = file.isEmpty();
+    if (repair) {
+      // A moved or missing assembly: repaired only with a file the user
+      // chooses; the projections keep their last geometry meanwhile.
+      const QString why = list.value(QStringLiteral("problem")).toString();
+      const QMessageBox::StandardButton choice =
+          sheetQuestion(this, tr("Repair Assembly Projections"),
+                        tr("The assembly %1 cannot be read: %2\n\nChoose its file to repair the projections?")
+                            .arg(fileNameOf(assembly), why));
+      if (choice != QMessageBox::Yes) {
+        lines << tr("Projections linked to %1 keep their last geometry.").arg(fileNameOf(assembly));
+        problem = true;
+        continue;
+      }
+      file = dialogOpenFileName(this, tr("Choose the Assembly"), base, tr("MitCad designs (*.mitcad)"));
+      if (file.isEmpty()) {
+        lines << tr("Projections linked to %1 keep their last geometry.").arg(fileNameOf(assembly));
+        problem = true;
+        continue;
+      }
+      file = QFileInfo(file).absoluteFilePath();
+    }
+    // The assembly's document: the holder's own while editing in place,
+    // else its file read without a tab.
+    QJsonObject sources;
+    QString failure;
+    const QByteArray request =
+        compactJson({{QStringLiteral("query"), QStringLiteral("assembly_projection_sources")},
+                     {QStringLiteral("requests"), list.value(QStringLiteral("requests"))},
+                     {QStringLiteral("check_names"), repair}});
+    try {
+      if (m_inPlaceHolder && sameFile(m_filePath, file)) {
+        sources = parseObject((*m_inPlaceHolder)->query(rustStr(request)));
+      } else {
+        QFile read(file);
+        if (!read.open(QIODevice::ReadOnly)) {
+          failure = read.errorString();
+        } else {
+          const QByteArray json = read.readAll();
+          const QByteArray location = file.toUtf8();
+          const QByteArray recompute = compactJson({{QStringLiteral("cmd"), QStringLiteral("recompute")}});
+          const bool done =
+              runJob(tr("Update Assembly Projections"), tr("Reading %1").arg(fileNameOf(file)), [&](ModelJob& job) {
+                rust::Box<Document> holder = load_document_at(rustStr(json), rustStr(location));
+                const AttachedJob attached(*holder, job);
+                holder->command(rustStr(recompute));
+                sources = parseObject(holder->query(rustStr(request)));
+              });
+          if (!done) {
+            failure = tr("reading it was canceled");
+          }
+        }
+      }
+    } catch (const std::exception& e) {
+      failure = errorText(e);
+    }
+    if (!failure.isEmpty() || !sources.contains(QStringLiteral("sources"))) {
+      lines << tr("%1 could not be read: %2").arg(fileNameOf(file), failure);
+      problem = true;
+      continue;
+    }
+    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("update_assembly_projections")},
+                        {QStringLiteral("assembly"), assembly},
+                        {QStringLiteral("file"), file},
+                        {QStringLiteral("repair"), repair},
+                        {QStringLiteral("sources"), sources.value(QStringLiteral("sources"))},
+                        {QStringLiteral("base"), base}};
+    QJsonObject result;
+    if (!runModelCommand(command, &result)) {
+      problem = true;
+      continue; // the model's refusal is shown
+    }
+    for (const QJsonValue& line : result.value(QStringLiteral("messages")).toArray()) {
+      lines << line.toString();
+    }
+    // Projections that kept their last geometry, each said in a line.
+    problem = problem || result.value(QStringLiteral("kept")).toInt() > 0;
+    qInfo().noquote() << QStringLiteral("Update Assembly Projections from %1: %2 sketches updated%3")
+                             .arg(fileNameOf(file))
+                             .arg(result.value(QStringLiteral("updated")).toArray().size())
+                             .arg(repair ? QStringLiteral(", repaired") : QString());
+  }
+  if (!lines.isEmpty()) {
+    showStatus(lines.join(QStringLiteral("; ")), problem ? NoticeLevel::Warning : NoticeLevel::Information);
+  }
 }
 
 void MainWindow::editInPlace(const QString& component) {
@@ -207,8 +384,12 @@ void MainWindow::editInPlace(const QString& component) {
   const QByteArray links = compactJson({{QStringLiteral("cmd"), QStringLiteral("update_links")},
                                         {QStringLiteral("base"), QFileInfo(file).absolutePath()}});
   const QByteArray recompute = compactJson({{QStringLiteral("cmd"), QStringLiteral("recompute")}});
+  // The holder's file: projections made with Link to Assembly record it
+  // (mitcad#3496).
   const QByteArray request =
-      compactJson({{QStringLiteral("component"), component}, {QStringLiteral("holder"), documentName()}});
+      compactJson({{QStringLiteral("component"), component},
+                   {QStringLiteral("holder"), documentName()},
+                   {QStringLiteral("path"), QFileInfo(m_filePath).absoluteFilePath()}});
   QJsonObject begun;
   QString failure;
   bool done = false;
@@ -291,7 +472,8 @@ void MainWindow::editInPlace(const QString& component) {
                                                                  : QStringLiteral("read"))
                            .arg(begun.value(QStringLiteral("bodies")).toArray().size());
   showActionStatus(tr("Editing shared source %1. Saving it affects other assemblies that link it. "
-                      "Geometry picked from this assembly is fixed at its current position.")
+                      "Geometry picked from this assembly is fixed at its current position, unless Project "
+                      "links it with Link to Assembly.")
                        .arg(fileNameOf(file)),
                    NoticeLevel::Information, tr("Finish"), [this] { finishEditInPlace(); }, QString(),
                    tr("Finish Edit in Place"));
@@ -693,28 +875,109 @@ void MainWindow::showInPlaceNotices(const QJsonObject& answer) {
 
 void MainWindow::lendForInPlace(MainWindow* borrower) {
   m_inPlaceBorrower = borrower;
-  setEnabled(false);
+  m_lentNoticeRefused = false;
+  // Its content, not its tabs (mitcad#3411): the document tabs hosted in
+  // its top row and the notice's action stay usable.
+  disableLentContent();
+  // None of its commands, by key either (isAvailable).
+  m_registry->updateEnabled([this](const CommandDef& def) { return isAvailable(def); });
   if (m_locks != nullptr) {
     m_locks->setLent(true); // its lock held for the mode (mitcad#2389)
   }
   qInfo().noquote() << QStringLiteral("Edit in Place: %1 lent to %2").arg(documentName(), borrower->documentName());
-  showStatus(tr("%1 is edited in place in %2. Finish there to edit it here again.")
-                 .arg(documentName(), borrower->documentName()),
-             NoticeLevel::Information);
+  showLentNotice();
 }
 
 void MainWindow::returnFromInPlace(rust::Box<Document> document) {
   // The stand-in goes with `document` at the end of this scope.
   std::swap(m_document, document);
   m_inPlaceBorrower = nullptr;
-  setEnabled(true);
+  enableLentContent();
   if (m_locks != nullptr) {
     m_locks->setLent(false);
   }
+  // The lent notice and its Show action go with the mode (mitcad#3411).
+  if (m_freshSourceError == lentNoticeSource()) {
+    m_freshSourceError.clear();
+  }
+  closeMessageSource(lentNoticeSource());
   refreshScene();
   updateWindowTitle();
   updateActions();
+  // A button that shows a command's action again has its state (enabled
+  // above before the actions were).
+  for (const QPointer<QWidget>& widget : std::as_const(m_lentDisabled)) {
+    if (auto* button = qobject_cast<QToolButton*>(widget.data()); button && button->defaultAction()) {
+      button->setEnabled(button->defaultAction()->isEnabled());
+    }
+  }
+  m_lentDisabled.clear();
   qInfo().noquote() << QStringLiteral("Edit in Place: %1 back in its tab").arg(documentName());
+}
+
+void MainWindow::disableLentContent() {
+  // Qt enables no widget under a disabled one, and the document frame puts
+  // its shared tab bar into the shown design's top row
+  // (DocumentFrame::placeTabs): the window itself stays enabled, and so do
+  // the widgets on the way to those kept, while every other widget is
+  // disabled at the highest level it can be.
+  QList<QWidget*> kept;
+  if (auto* row = findChild<TitleBar*>(); row != nullptr && row->documentTabsPlace() != nullptr) {
+    kept.append(row->documentTabsPlace());
+  }
+  // The notice with its Show action: the Floating message band, the Docked
+  // status line's message and its button.
+  for (QWidget* notice : std::initializer_list<QWidget*>{m_messageBand, m_statusIcon, m_statusLabel,
+                                                         m_statusActionButton}) {
+    if (notice != nullptr && isAncestorOf(notice)) {
+      kept.append(notice);
+    }
+  }
+  m_lentDisabled.clear();
+  disableAllBut(this, kept, m_lentDisabled);
+  // No design name: the log goes into feedback reports.
+  qDebug().noquote() << QStringLiteral("Edit in Place: the lent design's window has %1 controls disabled, %2 kept")
+                            .arg(m_lentDisabled.size())
+                            .arg(kept.size());
+}
+
+void MainWindow::enableLentContent() {
+  for (const QPointer<QWidget>& widget : std::as_const(m_lentDisabled)) {
+    if (widget != nullptr) {
+      widget->setEnabled(true);
+    }
+  }
+}
+
+QString MainWindow::lentNoticeSource() { return QStringLiteral("editInPlace/lent"); }
+
+void MainWindow::showLentNotice(bool refused) {
+  if (!m_inPlaceBorrower) {
+    return;
+  }
+  // Once a close was refused, the warning stays the notice: an information
+  // would not take its place in the band, and its action would be lost.
+  m_lentNoticeRefused = m_lentNoticeRefused || refused;
+  refused = m_lentNoticeRefused;
+  const QString holder = m_inPlaceBorrower->documentName();
+  const QString text = refused
+                           ? lentReason()
+                           : tr("%1 is edited in place in %2. Finish there to edit it here again.")
+                                 .arg(documentName(), holder);
+  showActionStatus(text, refused ? NoticeLevel::Warning : NoticeLevel::Information, tr("Show %1").arg(holder),
+                   [this] { showInPlaceBorrower(); }, lentNoticeSource(),
+                   tr("Shows the design that edits this one in place, with its pending changes"));
+}
+
+void MainWindow::showInPlaceBorrower() {
+  const QPointer<MainWindow> borrower = m_inPlaceBorrower;
+  if (!borrower || m_windowManager == nullptr) {
+    return;
+  }
+  // No design name: the log goes into feedback reports.
+  qInfo().noquote() << QStringLiteral("Edit in Place: the lent design's Show went to the window that edits it");
+  // Its tab chosen or its window raised; the edit goes on as it was.
+  m_windowManager->present(borrower.data());
 }
 
 QString MainWindow::lentReason() const {

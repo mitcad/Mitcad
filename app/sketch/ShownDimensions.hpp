@@ -59,11 +59,13 @@ public:
   // The sketches whose dimensions are drawn now (none: the view no longer
   // draws them);
   // lengths in the document's unit (`lengthScale` mm per unit, `lengthUnit`
-  // its symbol), `textMode` the palette's Dimension text
+  // its symbol, `decimals` its Sketch length decimal places, mitcad#3401),
+  // `textMode` the palette's Dimension text
   // (SketchController::DimensionText). Logs "Sketch dimensions shown
   // outside sketch mode: Sketch1 (2), Sketch3 (1)" ("none") when the
   // sketches or their numbers of dimensions change.
-  void setSketches(std::vector<ShownSketch> sketches, double lengthScale, const QString& lengthUnit, int textMode);
+  void setSketches(std::vector<ShownSketch> sketches, double lengthScale, const QString& lengthUnit, int textMode,
+                   int decimals, LengthDisplay display = LengthDisplay::Decimal);
   // Whether a double-click on a value asks to edit it now (the main window
   // idle); without it, never.
   void setEditAllowed(std::function<bool()> allowed) { m_editAllowed = std::move(allowed); }
@@ -105,6 +107,8 @@ private:
   double m_lengthScale = 1.0;
   QString m_lengthUnit;
   int m_textMode = 0;
+  int m_lengthDecimals = 4;
+  LengthDisplay m_lengthDisplay = LengthDisplay::Decimal; // mitcad#3252
   std::function<bool()> m_editAllowed;
   QString m_hovered;
   QTimer m_logTimer;

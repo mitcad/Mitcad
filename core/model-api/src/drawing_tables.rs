@@ -836,9 +836,11 @@ impl<K: Kernel> DrawingTablesLocal<K> for Document<K> {
                         .component_property_text(component, row, "Material")
                         .unwrap_or_default(),
                     // A property of the component, else of the material its
-                    // bodies are made of (mitcad#1213).
+                    // bodies are made of (mitcad#1213); a mass, area or
+                    // volume number with the design's decimals
+                    // (mitcad#3370).
                     (key, Some(row)) => self
-                        .component_property_text(component, row, key)
+                        .component_property_text_for_list(component, row, key)
                         .filter(|text| !text.is_empty())
                         .or_else(|| {
                             super::materials::component_made_of(self, component)

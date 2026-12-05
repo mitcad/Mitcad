@@ -662,6 +662,58 @@ void test_coils() {
   const ShapePtr spiral = coil(flat);
   CHECK_NEAR_TOL(precise_volume(*spiral), kPi * 4 * 2 * kPi * 2 * 26, 1e-4);
   CHECK(near(bounding_box(*spiral).max.Z(), 2, 1e-3));
+  // Less than a turn (a knurl's groove, mitcad#2756): the sides that the
+  // section's edges along the axis sweep are exact cylinders about the
+  // axis, with their names; the others stay as swept. A triangle of height
+  // 1 on diameter 22: its flat side at 10.5, its centroid at 11 - 1/6.
+  CoilSpec groove;
+  groove.feature = "F2";
+  groove.diameter = 22;
+  groove.revolutions = 0.5;
+  groove.pitch = 40;
+  groove.size = 1;
+  groove.section = CoilSection::TriangularExternal;
+  const auto cylinder_of = [](const Shape& shape, const std::string& name) -> std::optional<gp_Cylinder> {
+    const std::vector<int> found = shape.find_faces(name);
+    if (found.size() != 1) {
+      return std::nullopt;
+    }
+    const BRepAdaptor_Surface surface(shape.face(found.front()));
+    if (surface.GetType() != GeomAbs_Cylinder) {
+      return std::nullopt;
+    }
+    return surface.Cylinder();
+  };
+  const auto on_z = [](const gp_Cylinder& cylinder) {
+    return cylinder.Axis().Direction().IsParallel(gp::DZ(), 1e-12) && std::abs(cylinder.Location().X()) < 1e-12 &&
+           std::abs(cylinder.Location().Y()) < 1e-12;
+  };
+  const ShapePtr knurl = coil(groove);
+  CHECK(BRepCheck_Analyzer(knurl->occt()).IsValid());
+  CHECK_NEAR_TOL(precise_volume(*knurl), 2 * kPi * (11 - 1.0 / 6) * 0.5 / std::sqrt(3.0), 1e-5);
+  CHECK(faces_named(*knurl, "F2:start") == 1 && faces_named(*knurl, "F2:end") == 1);
+  const std::optional<gp_Cylinder> bottom = cylinder_of(*knurl, "F2:side1");
+  CHECK(bottom && near(bottom->Radius(), 10.5, 1e-12) && on_z(*bottom));
+  CHECK(!cylinder_of(*knurl, "F2:side0") && !cylinder_of(*knurl, "F2:side2"));
+  // The knurl's other groove, clockwise from z = -1: on the same cylinder.
+  groove.clockwise = true;
+  groove.frame.origin = gp_Pnt(0, 0, -1);
+  const ShapePtr crossing = coil(groove);
+  CHECK(BRepCheck_Analyzer(crossing->occt()).IsValid());
+  const std::optional<gp_Cylinder> other = cylinder_of(*crossing, "F2:side1");
+  CHECK(other && bottom && near(other->Radius(), bottom->Radius(), 1e-15) && on_z(*other));
+  // A square: both its sides along the axis, inside and outside.
+  groove.clockwise = false;
+  groove.frame.origin = gp_Pnt(0, 0, 0);
+  groove.section = CoilSection::Square;
+  const ShapePtr square = coil(groove);
+  CHECK(BRepCheck_Analyzer(square->occt()).IsValid());
+  CHECK_NEAR_TOL(precise_volume(*square), 2 * kPi * 11 * 0.5, 1e-5);
+  const std::optional<gp_Cylinder> inner = cylinder_of(*square, "F2:side1");
+  const std::optional<gp_Cylinder> outer = cylinder_of(*square, "F2:side3");
+  CHECK(inner && near(inner->Radius(), 10.5, 1e-12) && on_z(*inner));
+  CHECK(outer && near(outer->Radius(), 11.5, 1e-12) && on_z(*outer));
+  CHECK(!cylinder_of(*square, "F2:side0") && !cylinder_of(*square, "F2:side2"));
   // Overlapping turns and a section across the axis fail.
   spring.section = CoilSection::Square;
   spring.pitch = 2;
@@ -1759,6 +1811,118 @@ double y_extent(const Shape& shape, const std::string& name) {
 bool inside(const Shape& shape, const gp_Pnt& point) {
   BRepClass3d_SolidClassifier classifier(shape.occt(), point, 1e-7);
   return classifier.State() == TopAbs_IN;
+}
+
+// Whether a coil's section of half height `half` (along the axis) lies at
+// the axial height `z`, `radius` from the axis, at the angle `phi` about the
+// frame's normal from its x axis (negative clockwise): the points a tenth
+// of `half` inside it along the axis are in the coil, those a tenth
+// outside it are not.
+bool section_at(const Shape& coil, const Frame& frame, double radius, double phi, double z, double half) {
+  const gp_Vec x(frame.x_axis);
+  const gp_Vec y(frame.y_axis);
+  const gp_Vec n(frame.normal());
+  const gp_Pnt centre = frame.origin.Translated(x * (radius * std::cos(phi)) + y * (radius * std::sin(phi)) + n * z);
+  const auto at = [&](double along) { return centre.Translated(n * along); };
+  return inside(coil, centre) && inside(coil, at(0.9 * half)) && inside(coil, at(-0.9 * half)) &&
+         !inside(coil, at(1.1 * half)) && !inside(coil, at(-1.1 * half));
+}
+
+// A coil's flat ends (mitcad#3361): 3 turns of pitch 10 round a 40 mm
+// diameter, a 4 mm circle. A flat part of a quarter turn and a transition
+// of a quarter turn at one end add half a turn and 10 / 2 pi * (pi / 2) /
+// 2 = 1.25 of rise; the section stays in planes through the axis, so the
+// volume is its area times its centre's path, 3.5 turns of radius 20.
+void test_coils_with_flat_ends() {
+  CoilSpec spring;
+  spring.feature = "F1";
+  spring.diameter = 40;
+  spring.revolutions = 3;
+  spring.pitch = 10;
+  spring.size = 4;
+  const ShapePtr plain = coil(spring);
+  // The start only: on the plane over its quarter turn, then rising; the
+  // end as before, half a turn further round and 1.25 higher.
+  spring.start_flat = kPi / 2;
+  spring.start_transition = kPi / 2;
+  const ShapePtr start = coil(spring);
+  CHECK(valid(*start));
+  CHECK_NEAR_TOL(precise_volume(*start), kPi * 4 * 2 * kPi * 20 * 3.5, 1e-5);
+  CHECK(faces_named(*start, "F1:start") == 1 && faces_named(*start, "F1:end") == 1);
+  for (const double phi : {0.1, kPi / 4, kPi / 2 - 0.1}) {
+    CHECK(section_at(*start, spring.frame, 20, phi, 0.0, 2.0));
+  }
+  // The coil without ends has risen there.
+  for (const double phi : {kPi / 4, kPi / 2 - 0.1}) {
+    CHECK(!section_at(*plain, spring.frame, 20, phi, 0.0, 2.0));
+  }
+  CHECK(near(bounding_box(*start).min.Z(), -2, 2e-2) && near(bounding_box(*start).max.Z(), 33.25, 1e-3));
+  std::optional<gp_Pnt> cap = face_center(*start, "F1:end");
+  CHECK(cap && cap->Distance(gp_Pnt(-20, 0, 31.25)) < 1e-5);
+  // The end only, clockwise: the start as before, the last quarter turn
+  // flat at 31.25.
+  spring.start_flat = spring.start_transition = 0;
+  spring.end_transition = kPi / 2;
+  spring.end_flat = kPi / 2;
+  spring.clockwise = true;
+  const ShapePtr end = coil(spring);
+  CHECK(valid(*end));
+  CHECK_NEAR_TOL(precise_volume(*end), kPi * 4 * 2 * kPi * 20 * 3.5, 1e-5);
+  for (const double phi : {6.5 * kPi + 0.1, 6.75 * kPi, 7 * kPi - 0.1}) {
+    CHECK(section_at(*end, spring.frame, 20, -phi, 31.25, 2.0));
+  }
+  cap = face_center(*end, "F1:start");
+  CHECK(cap && cap->Distance(gp_Pnt(20, 0, 0)) < 1e-5);
+  cap = face_center(*end, "F1:end");
+  CHECK(cap && cap->Distance(gp_Pnt(-20, 0, 31.25)) < 1e-5);
+  // Both ends on a plane tilted 30 degrees about X, away from the origin:
+  // a square of side 4, a cone widening 5 degrees; the flat parts keep
+  // their radius, the end's 20 + 32.5 tan 5 degrees.
+  CoilSpec tilted = spring;
+  tilted.clockwise = false;
+  tilted.section = CoilSection::Square;
+  tilted.angle = 5 * kPi / 180;
+  tilted.start_flat = tilted.start_transition = kPi / 2;
+  tilted.frame.origin = gp_Pnt(5, 5, 5);
+  tilted.frame.y_axis = gp_Dir(0, std::cos(kPi / 6), std::sin(kPi / 6));
+  const ShapePtr both = coil(tilted);
+  CHECK(valid(*both));
+  CHECK(faces_named(*both, "F1:start") == 1 && faces_named(*both, "F1:end") == 1);
+  const double wide = 20 + 32.5 * std::tan(tilted.angle);
+  for (const double phi : {0.1, kPi / 4, kPi / 2 - 0.1}) {
+    CHECK(section_at(*both, tilted.frame, 20, phi, 0.0, 2.0));
+    CHECK(section_at(*both, tilted.frame, wide, 8 * kPi - phi, 32.5, 2.0));
+  }
+  // A flat part of three quarters of a turn: the turn after it passes
+  // through it (1.25 higher a turn on), so the coil is swept in pieces and
+  // fused: one solid, less than the volume of its 4 turns.
+  spring.clockwise = false;
+  spring.end_transition = spring.end_flat = 0;
+  spring.start_flat = 1.5 * kPi;
+  spring.start_transition = kPi / 2;
+  const ShapePtr closed = coil(spring);
+  CHECK(valid(*closed));
+  CHECK(faces_named(*closed, "F1:start") == 1 && faces_named(*closed, "F1:end") == 1);
+  CHECK(precise_volume(*closed) < kPi * 4 * 2 * kPi * 20 * 4 && precise_volume(*closed) > kPi * 4 * 2 * kPi * 20 * 3);
+  CHECK(section_at(*closed, spring.frame, 20, kPi, 0.0, 2.0));
+  // A flat part of a full turn, a spiral's ends and negative angles fail.
+  spring.start_flat = 2 * kPi;
+  CHECK(throws_with([&] { coil(spring); }, "less than a full turn"));
+  spring.start_flat = -0.1;
+  CHECK(throws_with([&] { coil(spring); }, "must not be negative"));
+  spring.start_flat = kPi / 2;
+  spring.spiral = true;
+  spring.revolutions = 2;
+  spring.pitch = 6;
+  CHECK(throws_with([&] { coil(spring); }, "a spiral coil has no flat ends"));
+  // A cone that the rise its ends add narrows into the axis: the square's
+  // inner side starts 18 from it and comes 18 tan closer over 32.5 of rise
+  // (over 30 without the ends it does not reach it).
+  CoilSpec narrow = tilted;
+  narrow.angle = -std::atan(18.0 / 31.0);
+  CHECK(throws_with([&] { coil(narrow); }, "narrows it into its axis"));
+  narrow.start_flat = narrow.start_transition = narrow.end_transition = narrow.end_flat = 0;
+  CHECK(valid(*coil(narrow)));
 }
 
 // A rib's and a web's Draft Angle (mitcad#2102): the sides lean so that the
@@ -3243,6 +3407,7 @@ void sweeps_tests_4() {
 
 void sweeps_tests_5() {
   guarded("helices with flat ends", test_helices_with_flat_ends);
+  guarded("coils with flat ends", test_coils_with_flat_ends);
   guarded("helix turns that meet in one edge", test_helix_turns_meet_in_one_edge);
   guarded("guide surfaces", test_guide_surfaces);
   guarded("web grids", test_web_grids);

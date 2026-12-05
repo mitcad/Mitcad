@@ -79,6 +79,7 @@ pub(super) const COMMANDS: &[&str] = &[
     "sketch.edit_equation_curve",
     "sketch.set_profile_boundary",
     "sketch.set_spline_tangent",
+    "sketch.freeze_projection",
     "sketch3d.create",
     "sketch3d.add_point",
     "sketch3d.add_line",
@@ -719,18 +720,21 @@ fn planar(name: &str) -> Option<Value> {
             ]
         }),
         "sketch.edit_offset" => json!({
-            "description": "Changes an offset's distance, side or corners; of an offset to both sides, both sides.",
+            "description": "Changes an offset's distance, side or corners; of an offset to both sides, both sides; its direction turns an offset to one side into a pair and back.",
             "properties": {
                 "sketch": sketch(),
                 "offset": id("The offset (k<n>)"),
                 "distance": value_input("Its distance"),
                 "flip": flag(false, "To the other side"),
                 "corners": choice(&["sharp", "round"], "Its corners; left out: as they are"),
-                "distance2": value_input("Of an offset to both sides: the other side's distance (two_sides)"),
-                "direction": choice(&["two_sides", "symmetric"], "Of an offset to both sides: its direction; left out: as it is")
+                "distance2": value_input("The other side's distance (two_sides); required to make an offset to one side two_sides"),
+                "direction": choice(&["one_side", "two_sides", "symmetric"], "one_side: keeps this side and removes the other; two_sides or symmetric: of an offset to one side, makes its other side (mitcad#3374); left out: as it is")
             },
             "required": ["sketch", "offset"],
-            "examples": [{"cmd": "sketch.edit_offset", "sketch": "F1", "offset": "k8", "distance": 3}]
+            "examples": [
+                {"cmd": "sketch.edit_offset", "sketch": "F1", "offset": "k8", "distance": 3},
+                {"cmd": "sketch.edit_offset", "sketch": "F1", "offset": "k8", "direction": "two_sides", "distance2": 5}
+            ]
         }),
         "sketch.mirror" => json!({
             "description": "Mirrored copies with symmetric constraints.",
@@ -800,7 +804,8 @@ fn planar(name: &str) -> Option<Value> {
                 "occurrence": text("Another component's geometry: the occurrence path that shows it"),
                 "context": text("Where the active component is seen"),
                 "section": flag(false, "Where the sketch's plane cuts the source instead"),
-                "construction": flag(false, "The new curves are construction geometry")
+                "construction": flag(false, "The new curves are construction geometry"),
+                "assembly_link": flag(false, "While the design is edited in place: an edge or face of the assembly around it stays linked to the assembly's file (implies linked)")
             },
             "required": ["sketch"],
             "examples": [{"cmd": "sketch.project", "sketch": "F3", "source": {"sketch": "F1", "curve": "c4"}, "linked": true}]
@@ -1112,6 +1117,13 @@ fn planar(name: &str) -> Option<Value> {
             },
             "required": ["sketch", "curve", "point"],
             "examples": [{"cmd": "sketch.set_spline_tangent", "sketch": "F1", "curve": "c3", "point": "p2", "to": [12, 8]}]
+        }),
+        // Freeze Projection (mitcad#3496).
+        "sketch.freeze_projection" => json!({
+            "description": "Freeze Projection: the linked projections and assembly projections that list any of the entities no longer follow their sources; all their entities stay where they are, reference geometry with the Fix constraint. Result: frozen, linked, assembly.",
+            "properties": {"sketch": sketch(), "entities": ids("Curves and points of the projections (c<n>, p<n>)")},
+            "required": ["sketch", "entities"],
+            "examples": [{"cmd": "sketch.freeze_projection", "sketch": "F2", "entities": ["c4"]}]
         }),
         _ => return None,
     };

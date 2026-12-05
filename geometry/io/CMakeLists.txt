@@ -62,8 +62,10 @@ if(BUILD_TESTING)
     add_test(NAME geometry.io.${group}
       COMMAND test_geometry_base geometry_io "${CMAKE_CURRENT_BINARY_DIR}/test-files/${group}" ${group})
   endforeach()
-  # The view's meshing of an exported body face by face (mitcad#3031): a
-  # probe, no test of its own.
+  # The view's meshing of an exported body face by face (mitcad#3031), and
+  # the exports' meshing at a preset with the faces it leaves without
+  # triangles (mitcad#2954, --export): a probe, no test of its own.
   add_executable(test_probe_face_meshing tests/probe_face_meshing.cpp)
-  target_link_libraries(test_probe_face_meshing PRIVATE mitcad_geometry_io TKTopAlgo TKBRep TKGeomBase mitcad_warnings)
+  target_link_libraries(test_probe_face_meshing
+    PRIVATE mitcad_geometry_io TKTopAlgo TKBRep TKGeomBase TKShHealing mitcad_warnings)
 endif()

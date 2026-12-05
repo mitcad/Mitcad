@@ -31,8 +31,10 @@ own source is not MitCad's public repository, so the runs above allow its
 tutorials without the sandbox (MITCAD_TEST_UNSANDBOXED_TUTORIALS=1, a test
 run's allowance, logged); a run of its own without that allowance then
 starts the same tutorial: where the first run logged the sandbox on, it
-opens; where off, it is refused with a message in words before the browser
-starts.
+opens; where off, its source (listed by the settings, not trusted yet) is
+asked about with the warning in words before the browser starts: Cancel
+leaves it refused, and the next start's Trust and Open trusts the source
+and opens the tutorial without the sandbox.
 
 Then the example tutorials repository (docs/examples/tutorials, the seed of
 the public tutorials repository, mitcad#2078) as the only source, in a run of
@@ -118,12 +120,21 @@ tutorial's Start and Component from Web are each refused in words before
 the browser starts; the design keeps its block and its changes, takes a
 second block, and MitCad quits with exit code 0.
 
+With unread-windows (mitcad#3346, a test of its own on Windows): Windows'
+version as Chromium reads it given as unread, where Chromium's own check of
+the read would end MitCad: the tutorial's Start and Component from Web are
+each refused before the browser starts, in words and log lines of their own
+(not those of an old Windows), the files tried and where the run is in the
+log, and the version read again at the second try; MitCad quits with exit
+code 0.
+
 Usage: ui-tutorials-test.py <app> <cli> <output folder> [<Qt's bin> [<the built web browser component> [<example>]]]
        ui-tutorials-test.py resume <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py hold <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py start-page <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py quit <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py old-windows <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
+       ui-tutorials-test.py unread-windows <app> <cli> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py placement <app> <cli> <output folder> [<Qt's bin> [<component>]]
        ui-tutorials-test.py look <app> <output folder> [<Qt's bin> [<component> [<example>]]]
        ui-tutorials-test.py prepare <output folder> [<example>]   (the sources and the steps, for the macOS wrapper)
@@ -1253,9 +1264,13 @@ def sandbox_state(text):
 
 def other_source_workflow(source, sandboxed):
     """The test's tutorial started again without the test run's allowance
-    (mitcad#2679): its source is not MitCad's public repository, so it opens
-    only where the browser's sandbox is on, and is otherwise refused in
-    words before the browser starts."""
+    (mitcad#2679): its source is not MitCad's public repository, and was
+    listed by the settings, not added through Add Source, so the user has
+    not trusted it yet. Where the browser's sandbox is on it opens as it is.
+    Where it is off, its first start asks with the warning in words before
+    the browser starts: Cancel leaves it refused (no page, no browser);
+    the next start's Trust and Open trusts the source and the tutorial
+    opens without the sandbox."""
     lines = [
         "wait-idle",
         "set-setting tutorials/sources '%s'" % json.dumps([source]),
@@ -1277,13 +1292,29 @@ def other_source_workflow(source, sandboxed):
     else:
         lines += [
             "expect-log '^Tutorial: two-steps from another source, browser sandbox [^:]*: "
-            "refused: the web browser runs without its sandbox here$' 30",
+            "refused: the web browser runs without its sandbox here and the source is not trusted$' 30",
+            "expect-log '^Tutorials: trust question: Trust the tutorials from source[?]$' 20",
             "focus-dialog '^Tutorials$' 20",
-            "button '^OK$'",
+            "button '^Cancel$'",
             "focus-main",
+            "expect-log '^Tutorials: trust answer: cancel$' 20",
+            "expect-log '^Tutorial: two-steps not opened: its source is not trusted$' 20",
             "sleep 1",
             "expect-no-log '^Tutorial: opened '",
             "expect-no-log '^Component browser: CEF '",
+            # The next start: trusted after the warning, then it opens.
+            "wait-idle",
+            "mark",
+            "button '^Start$' tutorialStart_two-steps",
+            "expect-log '^Tutorials: chosen two-steps \\(start\\)$' 20",
+            "expect-log '^Tutorials: trust question: Trust the tutorials from source[?]$' 30",
+            "focus-dialog '^Tutorials$' 20",
+            "button '^Trust and Open$'",
+            "focus-main",
+            "expect-log '^Tutorials: trust answer: trusted$' 20",
+            "expect-log '^Tutorial: two-steps: its source is trusted now$' 20",
+            "expect-log '^Tutorial: opened Two steps ' 30",
+            "expect-log '^Tutorial page loaded: file:.*/two-steps/index\\.html \\(bridge: yes\\)$' 90",
         ]
     lines.append("quit")
     return "\n".join(lines) + "\n"
@@ -1294,7 +1325,8 @@ def run(app, cli, directory, qt_bin=None, component=None, example=None):
     directory = prepare(directory, example)
     text = run_app(app, directory, "tutorials", qt_bin, component)
     # The same tutorial without the test's allowance (mitcad#2679): opened
-    # with the sandbox, refused without it.
+    # with the sandbox; without it refused until the user trusts its
+    # source after the warning, then opened.
     state = sandbox_state(text)
     if state is None:
         raise RuntimeError("the tutorials' run did not log the web browser's sandbox: %s"
@@ -1311,7 +1343,8 @@ def run(app, cli, directory, qt_bin=None, component=None, example=None):
           "the example tutorial's steps done to its end; a page that reads the design tells a free square from "
           "a fully constrained one and a cut through from a blind pocket and a new body, and is refused a "
           "command and another design; the browser's sandbox %s, so a tutorial of another source %s"
-          % (state, "opens" if state == "on" else "is refused in words"))
+          % (state, "opens" if state == "on"
+             else "is refused until its source is trusted after the warning, and then opens"))
 
 
 def look_workflow(source, manifest, picture):
@@ -1543,6 +1576,96 @@ def run_old_windows(app, cli, directory, qt_bin=None, component=None, example=No
             extra_environment={"MITCAD_TEST_WEB_WINDOWS_VERSION": OLD_WINDOWS_VERSION})
     print("PASS: Tutorials on a Windows read as older than Windows 10: the tutorial and Component from Web refused "
           "in words before the web browser starts; MitCad and the user's modified design go on, exit code 0")
+
+
+# The unread-Windows run (mitcad#3346): Windows' version as Chromium reads
+# it could not be read (neither kernelbase.dll's nor kernel32.dll's version
+# resource), where Chromium's own check of the read ends the process. Its
+# refusal is not the old-Windows one: its own log and words, the files
+# tried and where the run is in the log, and the version read again at the
+# next try (the tutorial's refusal, then Component from Web's).
+def unread_windows_workflow(source, manifest):
+    """The example's tutorial started from its card, then Component from
+    Web opened, each refused as unread (not as older than Windows 10) before
+    CEF starts, the version read again for the second; the design as it
+    was."""
+    block = {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+                                           "corner": [0, 0], "length": 30, "width": 20, "height": 10,
+                                           "operation": "new_body"}}
+    # The driver's arguments are quoted with ': the log's apostrophes as any
+    # character.
+    refused = ("^Component browser: not started: Windows. version as Chromium reads it \\(kernelbase\\.dll.s or "
+               "kernel32\\.dll.s version resource\\) could not be read, ")
+    tried = "^Component browser: Windows. version from no file \\(MITCAD_TEST_WEB_WINDOWS_VERSION: unread\\)$"
+    run = "^Component browser: run: system file .*; program .*; working folder .*; elevated (yes|no|unknown)$"
+    return "\n".join([
+        "wait-idle",
+        "model-command '%s'" % json.dumps(block),
+        "wait-idle",
+        "expect-model-bodies 1 6000",
+        "set-setting tutorials/sources '%s'" % json.dumps([source]),
+        "mark",
+        "command help.tutorials",
+        "expect-log '^Start page section: tutorials$' 20",
+        "expect-log '^Library fetched: tutorials Example tutorials \\(\\) from ' 60",
+        "expect-log %s 30" % example_listed(manifest, "not started"),
+        "wait-idle",
+        "mark",
+        "button '^Start$' tutorialStart_%s" % EXAMPLE_TUTORIAL,
+        "expect-log '^Tutorials: chosen %s \\(start\\)$' 20" % EXAMPLE_TUTORIAL,
+        "expect-log '%s' 30" % refused,
+        "expect-log '%s' 30" % tried,
+        "expect-log '%s' 30" % run,
+        "expect-log '^Tutorials: the web browser is not started \\(Windows. version could not be read\\)$' 30",
+        "focus-dialog '^Tutorials$' 20",
+        "button '^OK$'",
+        "focus-main",
+        "expect-log '^Tutorial: %s not opened: the web browser cannot start here$' 30" % EXAMPLE_TUTORIAL,
+        "sleep 1",
+        "expect-no-log 'older than Windows 10'",
+        "expect-no-log '^Tutorial: opened '",
+        "expect-no-log '^Component browser: CEF '",
+        # Component from Web: the version read again (not kept while unread),
+        # the same refusal in its own dialog.
+        "mark",
+        "command insert.component_web",
+        "expect-log '%s' 30" % refused,
+        "expect-log '^Component from Web: the web browser is not started \\(Windows. version could not be read\\)$' 30",
+        "focus-dialog '^Component from Web$' 30",
+        "button '^OK$'",
+        "focus-main",
+        "sleep 1",
+        "expect-no-log 'older than Windows 10'",
+        "expect-no-log '^Component browser: CEF '",
+        "expect-document-windows 1",
+        "expect-model-bodies 1 6000",
+        "quit",
+    ]) + "\n"
+
+
+def run_unread_windows(app, cli, directory, qt_bin=None, component=None, example=None):
+    """MitCad where Windows' version as Chromium reads it could not be read
+    (mitcad#3346): the tutorial and Component from Web are refused in words
+    of their own before CEF starts, the version read again at the second
+    try, and MitCad goes on (exit code 0, no fatal check: run_app)."""
+    del cli  # the same arguments as the other UI tests; nothing to build here
+    directory = Path(directory).resolve()
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in ("source", "unread-windows", "unread-windows.mitcad-ui"):
+        remove(directory / name)
+    prepare_example(directory / "source", example)
+    manifest = json.loads((directory / "source" / "course" / "tutorials" / EXAMPLE_TUTORIAL / "tutorial.json")
+                          .read_text(encoding="utf-8"))
+    source = (directory / "source" / "source.git").as_posix()
+    run_directory = directory / "unread-windows"
+    run_directory.mkdir()
+    script = run_directory / "unread-windows.mitcad-ui"
+    script.write_text(unread_windows_workflow(source, manifest), encoding="utf-8")
+    run_app(app, run_directory, "unread-windows", qt_bin, component, script=script,
+            extra_environment={"MITCAD_TEST_WEB_WINDOWS_VERSION": "unread"})
+    print("PASS: Tutorials where Windows' version could not be read: the tutorial and Component from Web refused "
+          "in words of their own before the web browser starts, the version read again at each try; MitCad goes "
+          "on, exit code 0")
 
 
 # The hold run (mitcad#2368): a sketch on the XY plane, the rectangle tool
@@ -2297,6 +2420,8 @@ if __name__ == "__main__":
         run_hold(*sys.argv[2:])
     elif sys.argv[1] == "old-windows":
         run_old_windows(*sys.argv[2:])
+    elif sys.argv[1] == "unread-windows":
+        run_unread_windows(*sys.argv[2:])
     elif sys.argv[1] == "placement":
         run_placement(*sys.argv[2:])
     elif sys.argv[1] == "hints":

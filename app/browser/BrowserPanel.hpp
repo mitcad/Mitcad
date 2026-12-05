@@ -194,6 +194,11 @@ struct BrowserNode {
   // the isolated marker left of its eye, whatever its eye shows. Not a row
   // that Isolate shows only through a parent, a child or a body.
   bool isolatedTarget = false;
+  // A body's or a sketch's row whose Selectable is off in its occurrence
+  // (mitcad#3244, DocumentSnapshot::unselectable): the view does not pick
+  // its geometry; the unselectable marker left of its eye, whatever its
+  // eye shows.
+  bool unselectable = false;
   // A row under a hidden occurrence (mitcad#1995): the nearest one's name
   // (`Fairlead:1`) and the paths of every hidden occurrence above it, the
   // outermost first; empty when none. Its light bulb on, its eye is the
@@ -461,6 +466,19 @@ public:
   enum class Branch { None, Folded, Open };
   Branch branchOf(const BrowserNode& node) const;
   void setBranchOpen(const BrowserNode& node, bool open);
+  // Cycle Bodies (mitcad#3251): the bodies' own rows in the Browser's order
+  // (not a selection set's links), each placement once, as their items.
+  QVector<SelectionItem> bodyRowItems() const;
+  // Opens the folded rows above the item's own row, as their fold controls
+  // do, and gives those rows' keys, the outermost first (empty: none was
+  // folded, or no row). foldRowKeys folds the rows of the keys again that
+  // are still there, the innermost first; a key's path for the log by
+  // rowPathOf (empty when the row is gone). keysAbove: the keys of every
+  // row above the item's own row, open or folded.
+  QStringList openAbove(const SelectionItem& item);
+  QStringList keysAbove(const SelectionItem& item) const;
+  void foldRowKeys(const QStringList& keys);
+  QString rowPathOf(const QString& key) const;
   // A design was opened (mitcad#426): the next rebuild gives the rows their
   // default states (what the design before left open is forgotten). Once the
   // panel shows with its size, a tree with more rows in sight than
@@ -868,6 +886,11 @@ private:
   QSet<QString> m_loggedIsolatedOut;
   // The rows logged last with the isolated marker, by path (mitcad#3243).
   QSet<QString> m_loggedIsolatedTargets;
+  // The bodies and sketches whose Selectable is off, each in one
+  // occurrence, of the snapshot being shown (mitcad#3244), and the rows
+  // logged last with the unselectable marker, by path.
+  Selection m_unselectable;
+  QSet<QString> m_loggedUnselectable;
   // The rows logged last as hidden with a parent, by path (mitcad#1995),
   // and the hidden occurrences above the rows being added now (their
   // nearest one's name, their paths).

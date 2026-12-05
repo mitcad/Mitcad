@@ -1,0 +1,264 @@
+# SPDX-License-Identifier: MIT
+# Move/Copy Point to Point of an imported plate against a body of another
+# component (mitcad#3409, GitHub #1144): the input script of
+# tools/ui-move-imported-p2p-test.sh, on the design
+# tools/ui-scripts/move-imported-p2p.json makes, Bay (C4, O5) active. The
+# .f3d test_exchange --write-f3d writes (a 10 mm cube and a cylinder) is
+# imported into Bay as the component "imported" (C5, O5/O6); its cube is the
+# plate, (0, -40, 0) to (10, -30, 10) in the design, its corner (10, 10,
+# 10) at (10, -30, 10). Stand's corner (20, 0, 10) is at (80, 0, 10) on
+# Stand:1 (O1) and at (20, 60, 10) on Stand:2 (O2).
+#   1. Components, Bay active: the plate's Browser row under Objects, Point
+#      to Point (Along: All) from the cube's corner, picked in the view, to
+#      Stand's corner on Stand:2: in the preview and after OK the cube is
+#      (10, 50, 0) to (20, 60, 10), its corner on the target, Stand stays;
+#      the move is Bay's, one undo step; its edit from the timeline shows
+#      the same two picks; undo puts the plate back.
+#   2. The same with Cradle (in Base, another branch) active: the move goes
+#      into Bay, the plate's parent; Cradle stays active.
+#   3. Bodies, the plate's component active: the cube's body moves within
+#      that component from its corner to Stand's on Stand:1, to (70, -10, 0)
+#      to (80, 0, 10); Stand stays; undo puts it back. (The import's
+#      cylinder, which overlaps the cube, is made unselectable first.)
+wait-idle
+expect-ever '^Browser opened (folded|expanded): ' 30
+expect-model-text '{"query":"components"}' active '^C4$'
+capture-undo-depth beforeImport
+
+# The import, into the active Bay.
+mark
+command file.import
+focus-dialog '^Import$'
+key ctrl+a
+type "${MITCAD_TEST_WORK}/imported.f3d"
+sleep 300
+key Return
+wait-log '^Where to Import dialog opened: imported\.f3d$'
+focus-dialog '^Where to Import$|^Import imported\.f3d into this design as a component, or as a new design\?$'
+key Return
+wait-log '^Where to Import: this design \(copy\)$'
+wait-log '^Imported imported\.f3d into this design as component imported \(copy\): [1-9][0-9]* bodies,' 180
+focus-dialog '^Import Report$' 60
+key Return
+focus-main
+wait-idle
+expect-undo-depth ${beforeImport} 1
+expect-model-text '{"query":"components"}' active '^C4$'
+expect-model-text '{"query":"components"}' occurrences.3.uid '^O5$'
+expect-model-text '{"query":"components"}' occurrences.3.children.0.component '^C5$'
+
+# The Browser folds or not as its height takes the rows: the same rows
+# everywhere, folded by Collapse All, then Bay:1 opened for the plate's row.
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Bay:1 at '
+wait-log '^Browser Root/Bay:1/imported:1 at ' 30
+wait-idle
+key F6
+wait-idle
+expect-shown-body F1.b0 O1 4000 60 0 0 80 20 10
+expect-shown-body F1.b0 O2 4000 0 60 0 20 80 10
+
+# --- 1. Components, Bay active: the plate's row, its corner to Stand:2's.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Bay:1/imported:1 at '
+wait-log '^Move/Copy Objects: 1 component \[component C[0-9]+ in O5/O6\]$'
+wait-idle
+mark
+qt-choice input_type 'Point to Point'
+wait-log '^Move/Copy: Move Type = Point to Point$'
+wait-idle
+# The plate in the view clear of the command's card.
+command view.fit
+wait-idle
+mark
+click-logged '^Panel Move/Copy input from at '
+wait-log '^Pick places:' 20
+wait-idle
+mark
+click-view-point 10,-30,10
+wait-log '^Move/Copy Origin Point: 1 vertex \[vertex \S+ of F[0-9]+[.]b[0-9]+ in O5/O6\]$' 20
+capture cube '^Move/Copy Origin Point: 1 vertex \[vertex \S+ of (F[0-9]+[.]b[0-9]+) in O5/O6\]$'
+capture corner '^Move/Copy Origin Point: 1 vertex \[vertex (\S+) of F[0-9]+[.]b[0-9]+ in O5/O6\]$'
+# The picked vertex is the cube's corner at (10, -30, 10).
+expect-shown-body ${cube} O5/O6 1000 0 -40 0 10 -30 10
+wait-idle
+mark
+click-logged '^Panel Move/Copy input to at '
+wait-log '^Pick places:' 20
+wait-idle
+mark
+click-pick 'occurrence vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])(?=[^ ]*F1:top[|}])[^ ]* in O2 at '
+wait-log '^Move/Copy Target Point: 1 vertex \[vertex \S+ of F1[.]b0 in O2\]$' 20
+capture target '^Move/Copy Target Point: 1 vertex \[vertex (\S+) of F1[.]b0 in O2\]$'
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+expect-no-log 'is placed in .*, not in '
+# The preview: the cube's corner on Stand:2's, Stand where it was.
+expect-shown-body ${cube} O5/O6 1000 10 50 0 20 60 10
+expect-shown-body F1.b0 O2 4000 0 60 0 20 80 10
+expect-shown-body F1.b0 O1 4000 60 0 0 80 20 10
+mark
+key Return
+wait-log '^Moved 1 components \(Point to Point\)$'
+wait-idle
+expect-undo-depth ${beforeImport} 2
+expect-shown-body ${cube} O5/O6 1000 10 50 0 20 60 10
+expect-shown-body F1.b0 O2 4000 0 60 0 20 80 10
+expect-shown-body F1.b0 O1 4000 60 0 0 80 20 10
+expect-model-text '{"query":"components"}' active '^C4$'
+expect-model-text '{"query":"timeline"}' 'features.type=move_occurrence.component' '^C4$'
+# Its edit from the timeline: the same two picks.
+mark
+dblclick-logged '^Timeline Move[0-9]* at '
+wait-log '^Editing F[0-9]+ with Move/Copy$'
+wait-log '^Move/Copy Origin Point: 1 vertex \[vertex ${corner:re} of ${cube:re} in O5/O6\]$' 20
+wait-log '^Move/Copy Target Point: 1 vertex \[vertex ${target:re} of F1[.]b0 in O2\]$' 20
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+expect-shown-body ${cube} O5/O6 1000 10 50 0 20 60 10
+key Escape
+wait-idle
+expect-undo-depth ${beforeImport} 2
+# Undo puts the plate back.
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${beforeImport} 1
+expect-shown-body ${cube} O5/O6 1000 0 -40 0 10 -30 10
+
+# --- 2. The same with Cradle, in another branch, active: the move goes
+# into Bay, the plate's parent.
+# (Activating a component is an undo step of its own: the moves count
+# from the depth after it.)
+model-command '{"cmd":"activate_component","component":"C3"}'
+expect-model-text '{"query":"components"}' active '^C3$'
+wait-idle
+capture-undo-depth cradleActive
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+qt-choice input_move_type 'Components'
+wait-log '^Move/Copy: Move Object = Components$'
+wait-idle
+mark
+click-logged '^Browser Root/Bay:1/imported:1 at '
+wait-log '^Move/Copy Objects: 1 component \[component C[0-9]+ in O5/O6\]$'
+wait-log '^Move/Copy: moving in C4 \(at O5\), the parent of O5/O6 \(active component C3\)$'
+wait-idle
+mark
+qt-choice input_type 'Point to Point'
+wait-log '^Move/Copy: Move Type = Point to Point$'
+wait-idle
+command view.fit
+wait-idle
+mark
+click-logged '^Panel Move/Copy input from at '
+wait-log '^Pick places:' 20
+wait-idle
+mark
+click-view-point 10,-30,10
+wait-log '^Move/Copy Origin Point: 1 vertex \[vertex ${corner:re} of ${cube:re} in O5/O6\]$' 20
+wait-idle
+mark
+click-logged '^Panel Move/Copy input to at '
+wait-log '^Pick places:' 20
+wait-idle
+mark
+click-pick 'occurrence vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])(?=[^ ]*F1:top[|}])[^ ]* in O2 at '
+wait-log '^Move/Copy Target Point: 1 vertex \[vertex ${target:re} of F1[.]b0 in O2\]$' 20
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+expect-no-log 'is placed in .*, not in '
+expect-shown-body ${cube} O5/O6 1000 10 50 0 20 60 10
+mark
+key Return
+wait-log '^Moved 1 components \(Point to Point\)$'
+wait-idle
+expect-undo-depth ${cradleActive} 1
+expect-shown-body ${cube} O5/O6 1000 10 50 0 20 60 10
+expect-shown-body F1.b0 O2 4000 0 60 0 20 80 10
+expect-model-text '{"query":"components"}' active '^C3$'
+expect-model-text '{"query":"timeline"}' 'features.type=move_occurrence.component' '^C4$'
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${cradleActive} 0
+expect-shown-body ${cube} O5/O6 1000 0 -40 0 10 -30 10
+
+# --- 3. Bodies, the plate's component active: the cube's body moves within
+# it, from its corner to Stand's on Stand:1.
+model-command '{"cmd":"activate_component","component":"C5"}'
+expect-model-text '{"query":"components"}' active '^C5$'
+# The imported design's cylinder (F4.b1, the import's second body)
+# overlaps the cube and takes every body pick in the view there (the pick
+# places of Objects list no place for the cube): made unselectable in this
+# occurrence (one undo step), so that the cube can be picked as a body.
+model-command '{"cmd":"set_selectable","body":"F4.b1","occurrence":"O5/O6","selectable":false}'
+key F6
+wait-idle
+capture-undo-depth plateActive
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+command view.fit
+wait-idle
+mark
+click-pick 'occurrence body ${cube:re}/ in O5/O6 at '
+wait-log '^Move/Copy Objects: 1 body \[.*${cube:re} in O5/O6\]$' 20
+wait-idle
+mark
+qt-choice input_type 'Point to Point'
+wait-log '^Move/Copy: Move Type = Point to Point$'
+wait-idle
+command view.fit
+wait-idle
+mark
+click-logged '^Panel Move/Copy input from at '
+wait-log '^Pick places:' 20
+wait-idle
+mark
+click-view-point 10,-30,10
+wait-log '^Move/Copy Origin Point: 1 vertex \[vertex ${corner:re} of ${cube:re} in O5/O6\]$' 20
+wait-idle
+mark
+click-logged '^Panel Move/Copy input to at '
+wait-log '^Pick places:' 20
+wait-idle
+mark
+click-pick 'occurrence vertex F1[.]b0/V[{](?=[^ ]*F1:side0[|}])(?=[^ ]*F1:side1[|}])(?=[^ ]*F1:top[|}])[^ ]* in O1 at '
+wait-log '^Move/Copy Target Point: 1 vertex \[vertex ${target:re} of F1[.]b0 in O1\]$' 20
+wait-log '^Preview Move/Copy: ok' 30
+wait-idle
+expect-shown-body ${cube} O5/O6 1000 70 -10 0 80 0 10
+expect-shown-body F1.b0 O1 4000 60 0 0 80 20 10
+mark
+key Return
+wait-log '^Moved 1 bodies \(Point to Point\)$'
+wait-idle
+expect-undo-depth ${plateActive} 1
+expect-shown-body ${cube} O5/O6 1000 70 -10 0 80 0 10
+expect-shown-body F1.b0 O1 4000 60 0 0 80 20 10
+expect-model-text '{"query":"components"}' active '^C5$'
+expect-model-text '{"query":"timeline"}' 'features.type=move.component' '^C5$'
+mark
+command edit.undo
+wait-log '^Undo: '
+wait-idle
+expect-undo-depth ${plateActive} 0
+expect-shown-body ${cube} O5/O6 1000 0 -40 0 10 -30 10
+expect-never 'is placed in .*, not in |Recompute failed|TestDriver: FAIL'

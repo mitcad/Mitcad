@@ -103,7 +103,7 @@ edit_timeline() {
 pattern_about_z() {
   ui_step "circular pattern (search)"      ui_command "Circular Pattern"
   ui_expect_new "Command Circular Pattern started" "Circular Pattern started"
-  ui_expect_new "Panel Circular Pattern choices: object_type=bodies, compute=adjust, operation=new_body" "New Body by default"
+  ui_expect_new "Panel Circular Pattern choices: object_type=bodies, compute=adjust, placement=own, operation=new_body" "New Body by default"
   ui_step "pick $1"                        ui_click_logged "Body $1"
   ui_expect_new "Circular Pattern Objects: 1 body [body $1]" "$1 picked"
   ui_step "the axis input"                 ui_click_logged "Panel Circular Pattern input axis"
@@ -141,7 +141,7 @@ echo "--- 2. Edited: the panel shows Join, New Body separates the copies"
 ui_mark
 ui_step "edit CircularPattern1"            edit_timeline "Timeline CircularPattern1"
 ui_expect_new "Editing F6 with Circular Pattern" "editing the pattern"
-ui_expect_new "Panel Circular Pattern choices: object_type=bodies, compute=adjust, operation=join" "Join restored"
+ui_expect_new "Panel Circular Pattern choices: object_type=bodies, compute=adjust, placement=own, operation=join" "Join restored"
 ui_expect_new "Preview Circular Pattern: ok" "the joined pattern previewed" 30
 ui_mark
 ui_step "New Body"                         ui_choose "Panel Circular Pattern input operation" -1
@@ -198,7 +198,7 @@ ui_start_app --open "$WORK/joined.mitcad" --chrome=floating
 ui_mark
 ui_step "edit CircularPattern1"            edit_timeline "Timeline CircularPattern1"
 ui_expect_new "Editing F3 with Circular Pattern" "editing the stored pattern"
-ui_expect_new "Panel Circular Pattern choices: object_type=bodies, compute=adjust, operation=join" "the stored join flag shows Join"
+ui_expect_new "Panel Circular Pattern choices: object_type=bodies, compute=adjust, placement=own, operation=join" "the stored join flag shows Join"
 ui_expect_new "Preview Circular Pattern: ok" "the stored pattern previewed" 30
 ui_mark
 ui_step "cancel (Esc)"                     ui_key Escape

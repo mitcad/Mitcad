@@ -71,6 +71,13 @@ ui_expect_log '^Cloud spaces: undone: Restored Garden shed\.$' 'restored by Undo
 ui_expect_log '^Cloud spaces: made project Bird feeder in My public projects$' 'New Public Project from its add row'
 ui_expect_log '^TestDriver: done' 'the shared groups steps'
 ui_expect_no_log 'TestDriver: FAIL' 'no failed groups step'
-ui_expect_no_log '^Start page project text .*[Cc]loud' 'no git project called a cloud project'
+# A regular expression, as the Linux test greps it: ui_expect_no_log takes
+# its text literally, and the driver's trace of the script's own
+# expect-never step holds that text.
+if grep -Eq '^Start page project text .*[Cc]loud' "$UI_LOG_FILE"; then
+  ui_fail 'no git project called a cloud project: a project on this computer is called a cloud project'
+else
+  ui_pass 'no git project called a cloud project'
+fi
 [ "$UI_FAILURES" = 0 ] || exit 1
 echo 'PASS: Qt Start page project groups'

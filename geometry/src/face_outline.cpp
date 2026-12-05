@@ -55,6 +55,16 @@ constexpr double kOnOutline = 1e-7;
 constexpr double kParameter = 1e-9;
 // The tolerance of the classification of a parameter line's pieces.
 constexpr double kClassify = 1e-7;
+// The floating-point allowance of points far from the model's origin,
+// relative to their distance from it, as the sketch's projection allows
+// (mitcad#3422): 2 um at 200 km, nothing near the origin, where kSamePoint
+// alone is less than what rounding leaves of the coordinates.
+constexpr double kFloat = 1e-11;
+
+// kSamePoint for points at p.
+double same_point_at(const gp_Pnt& p) {
+  return kSamePoint + kFloat * p.XYZ().Modulus();
+}
 
 // How far apart two points are seen along d (their distance across d).
 double apart_seen_along(const gp_Pnt& p, const gp_Pnt& q, const gp_Dir& d) {
@@ -73,7 +83,7 @@ bool end_on(const TopoDS_Edge& edge, const gp_Dir& d) {
   constexpr int kSamples = 8;
   for (int i = 1; i <= kSamples; ++i) {
     const double t = first + (last - first) * static_cast<double>(i) / static_cast<double>(kSamples);
-    if (apart_seen_along(curve.Value(t), start, d) > kSamePoint) {
+    if (apart_seen_along(curve.Value(t), start, d) > same_point_at(start)) {
       return false;
     }
   }
@@ -85,8 +95,9 @@ bool same_line(const ModelCurve& a, const ModelCurve& b) {
   if (a.kind != ModelCurveKind::Line || b.kind != ModelCurveKind::Line) {
     return false;
   }
-  return (a.start.Distance(b.start) <= kSamePoint && a.end.Distance(b.end) <= kSamePoint) ||
-         (a.start.Distance(b.end) <= kSamePoint && a.end.Distance(b.start) <= kSamePoint);
+  const double same = same_point_at(a.start);
+  return (a.start.Distance(b.start) <= same && a.end.Distance(b.end) <= same) ||
+         (a.start.Distance(b.end) <= same && a.end.Distance(b.start) <= same);
 }
 
 // Whether two edges run along the same curve: their ends and middles meet,
@@ -100,11 +111,12 @@ bool same_edge(const TopoDS_Edge& a, const TopoDS_Edge& b) {
   const std::array<gp_Pnt, 3> q{other.Value(other.FirstParameter()),
                                 other.Value(0.5 * (other.FirstParameter() + other.LastParameter())),
                                 other.Value(other.LastParameter())};
-  if (p[1].Distance(q[1]) > kSamePoint) {
+  const double same = same_point_at(p[1]);
+  if (p[1].Distance(q[1]) > same) {
     return false;
   }
-  return (p[0].Distance(q[0]) <= kSamePoint && p[2].Distance(q[2]) <= kSamePoint) ||
-         (p[0].Distance(q[2]) <= kSamePoint && p[2].Distance(q[0]) <= kSamePoint);
+  return (p[0].Distance(q[0]) <= same && p[2].Distance(q[2]) <= same) ||
+         (p[0].Distance(q[2]) <= same && p[2].Distance(q[0]) <= same);
 }
 
 // The non-degenerate boundary edges of face f by their indices in the
@@ -147,7 +159,7 @@ bool seam_on_outline(const TopoDS_Face& face, const TopoDS_Edge& edge, const gp_
     surface.D1(uv.X(), uv.Y(), p, du, dv);
     if (i == 0) {
       start = p;
-    } else if (apart_seen_along(p, start, d) > kSamePoint) {
+    } else if (apart_seen_along(p, start, d) > same_point_at(start)) {
       long_seen = true;
     }
     const gp_Vec normal = du.Crossed(dv);
@@ -288,7 +300,7 @@ std::vector<ModelCurve> generator_silhouettes(const TopoDS_Face& face, const BRe
         line.start = surface.Value(u, v0);
         line.end = surface.Value(u, v1);
         // (Seen end on: a generator along the view, a point.)
-        if (apart_seen_along(line.end, line.start, d) <= kSamePoint) {
+        if (apart_seen_along(line.end, line.start, d) <= same_point_at(line.start)) {
           continue;
         }
         const bool known = std::any_of(lines.begin(), lines.end(),

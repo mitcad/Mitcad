@@ -668,6 +668,14 @@ pub struct HoleDef<P = ParamId> {
     /// (`participants`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cut_scope: Option<super::extrude_scope::CutScope>,
+    /// The walls the holes leave in a folded sheet's material where they
+    /// are not square to it (mitcad#3377, as an Extrude cut's, mitcad#3088,
+    /// [`super::extrude::SheetWalls`]): a hole across a bend or through an
+    /// inclined face. None (holes saved before it): square in the bends it
+    /// crosses (mitcad#1628), elsewhere the hole's own walls, the sheet
+    /// meaning lost where they are not square to the material.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sheet_walls: Option<super::extrude::SheetWalls>,
 }
 
 type Mapper<'a, P, Q, E> = dyn FnMut(&str, &P) -> Result<Q, E> + 'a;
@@ -863,6 +871,7 @@ impl<P> HoleDef<P> {
             insert: self.insert.clone(),
             print_bridging: self.print_bridging,
             cut_scope: self.cut_scope.clone(),
+            sheet_walls: self.sheet_walls,
         })
     }
 

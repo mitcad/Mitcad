@@ -40,3 +40,6 @@ mod element_points_3050_tests;
 mod two_sided_pattern_3209_tests;
 // Rectangular patterns to an object: the extent measured (mitcad#3316).
 mod pattern_to_object_3316_tests;
+// Where a path pattern's run starts and bends along a closed chain of a
+// body's edges, and its copies turned through the bend (mitcad#3419).
+mod path_run_3419_tests;

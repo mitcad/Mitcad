@@ -35,6 +35,11 @@ pub struct BlendSurfaceDef<P = ParamId> {
     /// Sews the blend onto its two bodies.
     #[serde(default, skip_serializing_if = "is_false")]
     pub stitch: bool,
+    /// Two open chains meet at the other corners than the automatic
+    /// pairing (the nearer pair) gives: Reverse Edge Pairing
+    /// (mitcad#3464). Closed chains keep their seam matching.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub reverse_pairing: bool,
     #[serde(skip)]
     pub values: PhantomData<P>,
 }
@@ -82,6 +87,7 @@ impl<P> BlendSurfaceDef<P> {
             from: clone,
             to: clone,
             stitch: copy,
+            reverse_pairing: copy,
             values: phantom,
         }
     }
@@ -160,6 +166,7 @@ impl<K: Kernel> Evaluate<K> for BlendSurfaceDef {
             feature: ctx.uid,
             from: blend_end(&self.from, &from, &from_openings),
             to: blend_end(&self.to, &to, &to_openings),
+            reverse_pairing: self.reverse_pairing,
         };
         let blend = ctx.kernel.blend_surface(&spec).map_err(kernel_error)?;
         let mut output = FeatureOutput {

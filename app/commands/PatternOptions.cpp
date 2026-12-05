@@ -112,6 +112,9 @@ QString patternOptionsText(const QJsonObject& def) {
 void choosePreselectedPatternType(CommandState& state) {
   if (state.items(QStringLiteral("bodies")).isEmpty() && !state.items(QStringLiteral("features")).isEmpty()) {
     state.setChoice(QStringLiteral("object_type"), QStringLiteral("features"));
+  } else if (state.items(QStringLiteral("bodies")).isEmpty() && !state.items(QStringLiteral("components")).isEmpty()) {
+    // An occurrence picked in the browser (mitcad#3111).
+    state.setChoice(QStringLiteral("object_type"), QStringLiteral("components"));
   }
 }
 
@@ -136,7 +139,9 @@ void loadCellNames(const QJsonObject& feature, CommandState& state) {
 }
 
 void setCellNames(QJsonObject& def, const QString& objectType, const CommandState& state) {
-  if (objectType != QStringLiteral("bodies") && !state.checked(QStringLiteral("element_names"))) {
+  // (Copies of components are occurrences, keyed by their steps, mitcad#3111.)
+  if (objectType != QStringLiteral("bodies") && objectType != QStringLiteral("components") &&
+      !state.checked(QStringLiteral("element_names"))) {
     def.insert(QStringLiteral("cell_names"), true);
   } else {
     def.remove(QStringLiteral("cell_names"));

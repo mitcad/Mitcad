@@ -7,6 +7,7 @@
 
 use serde_json::{Map, Value, json};
 
+use super::effort::valid_effort;
 use super::{MAX_RESULT_CHARS, MAX_TEXT_CHARS, cut, pictures, text_field, valid_model};
 
 /// The oldest Claude Code the chat starts: `--tools`, `--strict-mcp-config`,
@@ -103,6 +104,18 @@ pub fn arguments(request: &Value) -> Result<Value, String> {
         }
         arguments.push("--model".to_owned());
         arguments.push(model.to_owned());
+    }
+    // The reasoning effort chosen in the panel (mitcad#3311): none for
+    // Default, so that Claude Code's own settings and environment decide.
+    let effort = text_field(request, "effort");
+    if !effort.is_empty() {
+        if !valid_effort(effort) {
+            return Err(
+                "the effort level's name has characters an effort level has not".to_owned(),
+            );
+        }
+        arguments.push("--effort".to_owned());
+        arguments.push(effort.to_owned());
     }
     Ok(json!({"arguments": arguments, "mcp_config": config, "guidance": super::guidance()}))
 }
@@ -306,13 +319,20 @@ impl ClaudeStream {
             }
             _ => {}
         }
-        vec![json!({
+        let mut init = json!({
             "kind": "init",
             "session": string(message, "session_id"),
             "model": cut(&string(message, "model"), 100),
             "bridge": bridge,
             "bridge_error": error.map(|text| cut(&text, 500)),
-        })]
+        });
+        // The effort level, only when Claude Code reports one (mitcad#3311):
+        // the panel never shows the requested level as confirmed.
+        let effort = string(message, "effort");
+        if valid_effort(&effort) {
+            init["effort"] = json!(effort);
+        }
+        vec![init]
     }
 
     fn stream_event(&mut self, event: &Value) -> Vec<Value> {

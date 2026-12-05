@@ -122,7 +122,12 @@ fn the_handshake_of_the_setup_check() {
     );
     assert_eq!(
         answer(&output),
-        json!({"state": "ok", "agent": "Test agent 1.0.0"})
+        json!({"state": "ok", "agent": "Test agent 1.0.0", "images": false})
+    );
+    // Whether it takes pictures, for the panel's warning (mitcad#3312).
+    assert_eq!(
+        answer(&(initialized(false, true).to_string() + "\n"))["images"],
+        true
     );
     let found = answer("Usage: some-tool [options]\n");
     assert_eq!(found["state"], "failed");
@@ -219,10 +224,12 @@ fn the_start_gives_the_agent_the_bridge_only_and_no_files_or_terminal() {
         vec![
             json!({"kind": "init", "session": "sess_1", "model": "fast-model",
                    "bridge": "pending", "bridge_error": null, "resume_failed": false,
-                   "handoff": false}),
+                   "handoff": false, "images": false}),
             json!({"kind": "models", "models": [
                 {"id": "fast-model", "name": "Fast Model", "default": true},
                 {"id": "large-model", "name": "Large Model", "default": false}]}),
+            // No effort selector: no levels (mitcad#3311).
+            json!({"kind": "efforts", "efforts": [], "current": ""}),
         ]
     );
 }
@@ -698,14 +705,25 @@ fn a_session_is_loaded_or_a_new_one_starts() {
 
 #[test]
 fn pictures_go_only_to_an_agent_that_takes_them() {
+    let png = super::pictures::test_png(4, 3, 0);
     let picture = json!({"op": "message", "text": "look",
-                         "images": [{"media_type": "image/png", "data": "iVBORw0KGgo="}]});
+                         "images": [{"media_type": "image/png", "data": png}]});
     let mut takes = ready(true);
     let sent = written(&takes.control(&picture).unwrap());
     assert_eq!(
         sent[0]["params"]["prompt"][1],
-        json!({"type": "image", "mimeType": "image/png", "data": "iVBORw0KGgo="})
+        json!({"type": "image", "mimeType": "image/png", "data": png})
     );
+    // A JPEG goes with its own media type (mitcad#3312).
+    let jpeg = super::pictures::test_jpeg(4, 3);
+    let mut photo = ready(true);
+    let sent = written(
+        &photo
+            .control(&json!({"op": "message", "text": "look",
+                             "images": [{"media_type": "image/jpeg", "data": jpeg}]}))
+            .unwrap(),
+    );
+    assert_eq!(sent[0]["params"]["prompt"][1]["mimeType"], "image/jpeg");
     let mut refuses = ready(false);
     let events = refuses.control(&picture).unwrap();
     assert_eq!(shown(&events)[0]["subtype"], "pictures_left_out");
@@ -873,4 +891,184 @@ fn a_new_session_after_a_failed_load_gets_the_earlier_conversation_once() {
         written(&events)[0]["params"]["prompt"],
         json!([{"type": "text", "text": "make it 40 mm"}])
     );
+}
+
+#[test]
+fn a_message_gives_a_restored_conversation_before_its_text() {
+    // mitcad#3289: the conversation restored from the design file goes to
+    // the new session with the message, first.
+    let mut stream = ready(false);
+    let handoff = "MitCad: this conversation was saved with the design … [user] a box …";
+    let sent = written(
+        &stream
+            .control(&json!({"op": "message", "text": "make it 40 mm", "handoff": handoff}))
+            .unwrap(),
+    );
+    assert_eq!(sent[0]["method"], "session/prompt");
+    assert_eq!(
+        sent[0]["params"]["prompt"],
+        json!([
+            {"type": "text", "text": handoff},
+            {"type": "text", "text": "make it 40 mm"}
+        ])
+    );
+}
+
+/// A model selector and an effort selector (`thought_level`, mitcad#3311).
+fn effort_selector(current: &str) -> Value {
+    json!([{"id": "model", "name": "Model", "category": "model", "type": "select",
+            "currentValue": "fast-model",
+            "options": [{"value": "fast-model", "name": "Fast Model"}]},
+           {"id": "reasoning", "name": "Thinking", "category": "thought_level", "type": "select",
+            "currentValue": current,
+            "options": [{"value": "low", "name": "Low"}, {"value": "high", "name": "High"},
+                        {"value": "--bad", "name": "Bad"}]}])
+}
+
+/// A stream with its session `sess_1`, whose effort level is `low`.
+fn ready_with_efforts() -> (AcpStream, Vec<Value>) {
+    let mut stream = AcpStream::default();
+    start(&mut stream, json!({}));
+    feed(&mut stream, initialized(false, false));
+    let events = feed(
+        &mut stream,
+        json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "sess_1",
+                                                     "configOptions": effort_selector("low")}}),
+    );
+    (stream, events)
+}
+
+fn prompt_ends(stream: &mut AcpStream, id: u64) {
+    feed(
+        stream,
+        json!({"jsonrpc": "2.0", "id": id, "result": {"stopReason": "end_turn"}}),
+    );
+}
+
+#[test]
+fn the_agents_effort_levels_and_its_current_one_go_to_the_panel() {
+    let (mut stream, events) = ready_with_efforts();
+    let efforts: Vec<Value> = shown(&events)
+        .into_iter()
+        .filter(|event| event["kind"] == "efforts")
+        .collect();
+    assert_eq!(
+        efforts,
+        vec![json!({"kind": "efforts", "efforts": [
+            {"id": "low", "name": "Low"}, {"id": "high", "name": "High"}], "current": "low"})]
+    );
+    // A model without levels: the list empties.
+    let gone = feed(
+        &mut stream,
+        update(
+            "sess_1",
+            json!({"sessionUpdate": "config_option_update", "configOptions": model_selector("fast-model")}),
+        ),
+    );
+    assert!(gone.contains(&json!({"kind": "efforts", "efforts": [], "current": ""})));
+    // An agent that tells no options says nothing of levels.
+    let mut plain = AcpStream::default();
+    start(&mut plain, json!({}));
+    feed(&mut plain, initialized(false, false));
+    let events = feed(
+        &mut plain,
+        json!({"jsonrpc": "2.0", "id": 1, "result": {"sessionId": "sess_1"}}),
+    );
+    assert!(!events.iter().any(|event| event["kind"] == "efforts"));
+}
+
+#[test]
+fn the_chosen_effort_is_set_before_the_prompt_and_default_sets_the_sessions_own_back() {
+    let (mut stream, _) = ready_with_efforts();
+    let events = stream
+        .control(&json!({"op": "message", "text": "a loft", "effort": "high"}))
+        .unwrap();
+    let sent = written(&events);
+    // The level first; the prompt waits for its answer.
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["method"], "session/set_config_option");
+    assert_eq!(
+        sent[0]["params"],
+        json!({"sessionId": "sess_1", "configId": "reasoning", "value": "high"})
+    );
+    let events = feed(
+        &mut stream,
+        json!({"jsonrpc": "2.0", "id": 2, "result": {"configOptions": effort_selector("high")}}),
+    );
+    assert!(
+        shown(&events).contains(&json!({"kind": "efforts", "efforts": [
+        {"id": "low", "name": "Low"}, {"id": "high", "name": "High"}], "current": "high"}))
+    );
+    let sent = written(&events);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["method"], "session/prompt");
+    assert_eq!(sent[0]["id"], 3);
+    prompt_ends(&mut stream, 3);
+
+    // The same level again: the prompt goes at once.
+    let events = stream
+        .control(&json!({"op": "message", "text": "a hole", "effort": "high"}))
+        .unwrap();
+    let sent = written(&events);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["method"], "session/prompt");
+    assert_eq!(sent[0]["id"], 4);
+    prompt_ends(&mut stream, 4);
+
+    // Default: the session's own level back, then the prompt.
+    let events = stream
+        .control(&json!({"op": "message", "text": "a fillet", "effort": ""}))
+        .unwrap();
+    let sent = written(&events);
+    assert_eq!(sent.len(), 1);
+    assert_eq!(
+        sent[0]["params"],
+        json!({"sessionId": "sess_1", "configId": "reasoning", "value": "low"})
+    );
+    // An answer without the options: the level holds as set.
+    let events = feed(
+        &mut stream,
+        json!({"jsonrpc": "2.0", "id": 5, "result": {}}),
+    );
+    assert_eq!(written(&events)[0]["method"], "session/prompt");
+    prompt_ends(&mut stream, 6);
+    let plain = prompt(&mut stream, "a chamfer");
+    assert_eq!(plain["method"], "session/prompt");
+    assert!(
+        stream
+            .control(&json!({"op": "message", "text": "x", "effort": "--high"}))
+            .is_err()
+    );
+}
+
+#[test]
+fn a_refused_effort_level_ends_the_turn_and_the_session_goes_on() {
+    let (mut stream, _) = ready_with_efforts();
+    let events = stream
+        .control(&json!({"op": "message", "text": "a loft", "effort": "high"}))
+        .unwrap();
+    assert_eq!(written(&events)[0]["method"], "session/set_config_option");
+    let events = feed(
+        &mut stream,
+        json!({"jsonrpc": "2.0", "id": 2, "error": {"code": -32602, "message": "Invalid value"}}),
+    );
+    assert!(written(&events).is_empty());
+    assert_eq!(
+        shown(&events),
+        vec![
+            json!({"kind": "turn_end", "error": true, "subtype": "effort_refused",
+                    "text": "Invalid value", "session": "sess_1", "effort_refused": true})
+        ]
+    );
+    // Going on at Default: the session's level holds, the prompt goes.
+    let again = prompt(&mut stream, "a loft");
+    assert_eq!(again["params"]["sessionId"], "sess_1");
+
+    // Without an effort selector a level is only said for the log.
+    let mut plain = ready(false);
+    let events = plain
+        .control(&json!({"op": "message", "text": "a box", "effort": "high"}))
+        .unwrap();
+    assert_eq!(shown(&events)[0]["subtype"], "effort_unsupported");
+    assert_eq!(written(&events)[0]["method"], "session/prompt");
 }

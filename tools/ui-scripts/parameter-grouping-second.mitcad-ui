@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# Edit Parameters' grouping kept per design (mitcad#3255, mitcad#3435): a
+# second design (another file made from parameter-grouping.json), opened
+# after parameter-grouping.mitcad-ui left the first one grouped by model
+# location with all parameters, starts with its own choice, No grouping,
+# and is grouped by parameter name, user parameters. Run by
+# tools/ui-parameter-grouping-test.sh (Linux),
+# tools/ui-windows-parameter-grouping-test.ps1 (Windows) and
+# tools/ui-macos-parameter-grouping-test.sh (macOS) before
+# parameter-grouping-reopen.mitcad-ui.
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+wait-log '^Parameters grouping of the design: none user$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters order: [[]User Parameters[]] [[]Pegs[]] width, base [[]User Parameters[]] depth, gap, free [[]Model Parameters[]] '
+wait-idle
+expect-no-log '^Parameters grouped by '
+
+mark
+focus-widget parametersGrouping
+key Down
+wait-log '^Parameters grouping: location user [(]from the grouping list[)]$'
+wait-idle
+key Down
+wait-log '^Parameters grouping: name user [(]from the grouping list[)]$'
+wait-log '^Parameters grouped by parameter name [(]user parameters[)]: width: '
+wait-idle
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

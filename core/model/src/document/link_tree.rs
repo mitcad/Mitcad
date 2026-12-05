@@ -1900,7 +1900,12 @@ impl DocState {
     /// `occurrence` (mitcad#2441): they were in the coordinates of the one
     /// component it stood for, which that occurrence places now. Joints,
     /// as-built joints' origins, constraint rows, bound lengths and motion
-    /// links.
+    /// links. A joint origin's direction (mitcad#3185) is geometry of the
+    /// same component on the same path, so it goes along (mitcad#3388): a
+    /// fixed or origin axis with its point here, the bodies' geometry in
+    /// `follow_into` before (`move_features::follow_origin` reads the
+    /// direction's references too), whose path then no longer ends at
+    /// `made`.
     fn deepen_fixed_origins(
         &mut self,
         made: ComponentUid,

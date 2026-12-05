@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/sketch-hover-reveal.mitcad-ui (mitcad#3205): Sketch1 (F1) on XY with two fixed points that frame the view's fit at (-40, -30) and (40, 30) (two Fix symbols), the line c5 from p3 (-20, 0) to p4 (20, 0), Horizontal (k11), the line c8 from p6 (-20, 15) to p7 (20, 15), Parallel to c5 (k12, a relation the two lines share), the lone point p9 at (0, -15), and three dimensions: c5's length (k13, 40 mm, its value at (0, -7)), c8's length (k14, 40 mm, its value at (0, 22)) and the vertical distance from p3 to p9 (k15, 15 mm, a relation the two points share, its value at (-30, -8)). All geometry is synthetic."},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy",
+    "entities": [
+      {"id": "p1", "type": "point", "at": [-40, -30], "fixed": true},
+      {"id": "p2", "type": "point", "at": [40, 30], "fixed": true},
+      {"id": "p3", "type": "point", "at": [-20, 0]},
+      {"id": "p4", "type": "point", "at": [20, 0]},
+      {"id": "c5", "type": "line", "start": "p3", "end": "p4"},
+      {"id": "p6", "type": "point", "at": [-20, 15]},
+      {"id": "p7", "type": "point", "at": [20, 15]},
+      {"id": "c8", "type": "line", "start": "p6", "end": "p7"},
+      {"id": "p9", "type": "point", "at": [0, -15]}],
+    "constraints": [
+      {"id": "k11", "type": "horizontal", "line": "c5"},
+      {"id": "k12", "type": "parallel", "a": "c8", "b": "c5"}],
+    "dimensions": [
+      {"id": "k13", "type": "length", "line": "c5", "value": 40, "text": [0, -7]},
+      {"id": "k14", "type": "length", "line": "c8", "value": 40, "text": [0, 22]},
+      {"id": "k15", "type": "vertical_distance", "a": "p3", "b": "p9", "value": 15, "text": [-30, -8]}]}},
+  {"expect": {"query": {"query": "sketch", "uid": "F1"}, "result": {"solved": true, "conflicts": []}}}
+]

@@ -1,0 +1,160 @@
+# SPDX-License-Identifier: MIT
+# The orientation cube moved anywhere in the 3D view (mitcad#3347, GitHub
+# mitcad/Mitcad#1117), Floating, on two blocks
+# (tools/ui-scripts/invert-selection.json), the cube's places logged
+# (MITCAD_LOG_ORIENTATION_CUBE=1). drag-cube presses the corner's handle (or
+# the corner with Space held), drags and releases as a user does;
+# expect-cube-place checks the view's place, the saved one and where the
+# corner shows (with its Home button, under no card).
+#   1. The default place: the upper right, below the rows, as before.
+#   2. By the handle to the lower left, snapped flush into the corner; kept
+#      clear of the Browser column whatever its height.
+#   3. With Space held, to the upper right below its corner; a plain drag
+#      on the cube still orbits, a click on a face still turns to it.
+#   4. A smaller window clamps the place into the view, the larger one
+#      gives it back.
+#   5. Box's Command card opens over it: the cube moves off the card, and
+#      back when the card closes.
+#   6. Compact view on: no nest while the cube is moved, the toolbar panel
+#      whole; Reset Cube Position from the cube's menu: back at the upper
+#      right, nested beside the tabs; Compact view off again.
+#   7. To the lower left again by the handle: the place a restart keeps
+#      (tools/ui-cube-place-test.sh starts MitCad again).
+# Run by tools/ui-cube-place-test.sh (Linux) and
+# cmake/ui-tests/windows/ui-windows-cube-place.cmake (Windows).
+wait-idle 30
+window-resize 1560 900
+command view.iso
+command view.fit
+wait-idle
+# The message band's row free before the cube moves: the start's hint
+# narrows the free area until it fades, and a place dropped in the narrower
+# area takes another anchor (on the build VM's 1024x768 screen the corner
+# 150 below the top had its middle below the area's). A hint of the test's
+# own replaces it and fades after 6 s, leaving no stub.
+mark
+test-status-message hint 'The cube place test starts'
+wait-log '^Message band freed: hint The cube place test starts \(faded\)$' 15
+wait-idle
+
+# 1. The default place.
+expect-cube-place top-right 0 0
+expect-cube-corner below at-right
+expect-ever '^Orientation cube place: top-right 0,0; shown at [0-9]+,[0-9]+ 190x190$'
+expect-ever '^Floating cube corner: below the rows$'
+screenshot '${MITCAD_TEST_WORK}/cube-place-default.png'
+
+# 2. By the handle to the lower left, snapped flush.
+mark
+drag-cube bottom-left 9 11 handle
+wait-log '^Orientation cube move started by its handle$'
+wait-log '^Orientation cube moved to bottom-left 0 0$'
+expect-cube-place bottom-left 0 0 kept-clear
+expect-setting view/cubePlace 'bottom-left 0 0'
+wait-log '^Floating cube corner: moved by the user$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/cube-place-lower-left.png'
+
+# 3. With Space held, to the upper right below its corner.
+mark
+focus-widget modelView
+drag-cube top-right 0 150 space
+wait-log '^Orientation cube: Space held$'
+wait-log '^Orientation cube move started by Space$'
+wait-log '^Orientation cube moved to top-right 0 150$'
+wait-log '^Orientation cube: Space released$'
+expect-cube-place top-right 0 150
+expect-setting view/cubePlace 'top-right 0 150'
+# Its faces logged again where it is now (picked there).
+wait-log '^Orientation cube top at ' 30
+wait-idle
+# A plain drag on the cube orbits; a click on its top face turns to Top.
+mark
+pointer-logged press '^Orientation cube top at ' left
+pointer-logged move '^Orientation cube top at ' left 30 10
+pointer-logged move '^Orientation cube top at ' left 60 20
+pointer-logged release '^Orientation cube top at ' left 60 20
+wait-log '^Orientation cube pressed on '
+wait-log '^Camera direction ' 30
+wait-log '^Orientation cube top at ' 30
+expect-cube-place top-right 0 150
+wait-idle
+mark
+click-logged '^Orientation cube top at '
+wait-log '^Camera direction -?0 -?0 -1 up ' 30
+wait-idle
+expect-cube-place top-right 0 150
+screenshot '${MITCAD_TEST_WORK}/cube-place-right.png'
+
+# 4. A smaller window clamps it; the larger one gives it back.
+mark
+window-resize 1100 560
+wait-idle
+expect-cube-place top-right 0 150 clamped
+# (In the low window it may also move off a card it is clamped onto.)
+wait-log '^Orientation cube place: top-right 0,150; shown at [0-9]+,[0-9]+ 190x190 \(clamped\)( \(moved off [A-Za-z]+\))?$'
+mark
+window-resize 1560 900
+wait-idle
+expect-cube-place top-right 0 150
+wait-log '^Orientation cube place: top-right 0,150; shown at [0-9]+,[0-9]+ 190x190$'
+
+# 5. The Command card over it: moved off, and back.
+mark
+command solid.box
+expect-log '^Command Box started$' 10
+wait-idle
+expect-cube-place top-right 0 150 moved-off
+wait-log '^Orientation cube place: top-right 0,150; shown at .*\(moved off commandDock\)$'
+screenshot '${MITCAD_TEST_WORK}/cube-place-command-card.png'
+focus-main
+key Escape
+wait-idle
+expect-cube-place top-right 0 150
+
+# 6. Compact view acts only at the default place.
+mark
+click-logged '^Ribbon tab ASSEMBLY at '
+wait-log '^Ribbon tab shown: ASSEMBLY$'
+wait-idle
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget preferencesCompactView
+key Space
+expect-widget-property preferencesCompactView checked true
+key Return
+focus-main
+wait-log '^Preferences: compact view on$'
+wait-log '^Floating compact view on$'
+wait-idle
+expect-cube-corner below
+expect-cube-place top-right 0 150
+mark
+pointer-logged press '^Orientation cube top at ' right
+pointer-logged release '^Orientation cube top at ' right
+wait-log '^Context menu: Home \| Camera \| Cube Size \| Reset Cube Position \| Set Current View as Home \| Reset Home \| Fit$'
+popup 'Reset Cube Position'
+wait-log '^Orientation cube place reset$'
+expect-setting view/cubePlace 'top-right 0 0'
+expect-cube-place top-right 0 0
+expect-cube-corner nested at-right
+screenshot '${MITCAD_TEST_WORK}/cube-place-compact-reset.png'
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget preferencesCompactView
+key Space
+expect-widget-property preferencesCompactView checked false
+key Return
+focus-main
+wait-log '^Preferences: compact view off$'
+wait-idle
+expect-cube-corner below at-right
+
+# 7. To the lower left again: the place the restart keeps.
+mark
+drag-cube bottom-left 0 0 handle
+wait-log '^Orientation cube moved to bottom-left 0 0$'
+expect-cube-place bottom-left 0 0 kept-clear
+wait-idle
+expect-never 'OCCT view event failed|TestDriver: FAIL'
