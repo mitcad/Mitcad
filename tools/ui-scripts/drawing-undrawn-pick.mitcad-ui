@@ -1,0 +1,186 @@
+# SPDX-License-Identifier: MIT
+# Hidden and tangent edges a view leaves out, and a drawing dimension's
+# plain click and held press (mitcad#3571, a follow-up of mitcad#3499) on
+# drawing-undrawn-pick.json: a plate with its top edge along y 0 rounded
+# (the tangent edge on its top along y 8) and a pocket cut into its bottom
+# (hidden from above), the pocket's closed end rounded along its wall at
+# y 20 (a tangent edge the plate hides, along y 24 from x 60 to 85), in
+# three top views at 1:1: view 1 without hidden or tangent edges (the
+# model's (x, y) on the sheet at (50 + x, 185 + y)), view 2 with hidden
+# edges only ((200 + x, 185 + y)), view 3 with tangent edges only
+# ((50 + x, 85 + y)). No line the view draws is within a click's reach of
+# the points pressed, except where the view draws the edge itself.
+#   1. View 1: a plain click on the tangent edge takes the top rounding's
+#      round face by its axis (its axis lies under the tangent edge seen
+#      from above, and the view draws the face's outline, the plate's
+#      edge at y 0), never the edge. On the hidden tangent edge it takes
+#      nothing (mitcad#3615): the pocket's rounding under it is hidden
+#      from above, its outline on the pocket's hidden edge at y 20, so the
+#      view draws nothing of it. On the pocket's hidden edge at y 40 it
+#      takes nothing. A press held still there lists "Tangent edge of
+#      ...", "Tangent edge of ..." with "Hidden round face of ..." and
+#      "Hidden edge of ...". Held at the hidden tangent edge's end
+#      (60, 24): "Tangent edge point of ..."; at the pocket's corner
+#      (85, 40): "Hidden point of ...". Each list closed with Esc.
+#   2. One of the two on, for the hidden tangent edge: view 2 (hidden
+#      edges on) names it a tangent edge, and a plain click takes the
+#      pocket's rounding by its axis (its outline drawn as a hidden line),
+#      never the edge; view 3 (tangent edges on) names it a hidden edge,
+#      and a plain click takes nothing, the rounding listed as "Hidden
+#      round face of ...".
+#   3. Where the view draws the edge: a plain click takes the pocket's
+#      hidden edge in view 2; in view 3 a plain click on the tangent edge,
+#      drawn over the top rounding's axis, takes that edge, not the round
+#      face (mitcad#3615), and a held press lists the tangent edge as a
+#      plain "Edge of ..." with "Round face of ...".
+# Run by tools/ui-drawing-undrawn-pick-test.sh (Linux), Docked and
+# Floating.
+wait-idle
+mark
+dblclick-logged '^Browser Root/Drawings/Drawing1 at '
+wait-log '^Drawing opened: D1 Drawing1, sheet 1 of 1'
+wait-log '^Drawing view 1 at '
+wait-log '^Drawing view 3 at '
+wait-idle
+mark
+command drawing.dimension
+wait-log '^Drawing tool: Dimension'
+wait-idle
+
+# 1. View 1, neither shown. The tangent edge along y 8 at x 30: the
+#    rounding's axis lies under it, and the view draws half the round
+#    face's outlines (the plate's edge at y 0), so the click takes the
+#    round face (its axis), never the tangent edge; dropped with Esc. The
+#    held press lists the tangent edge too.
+mark
+drawing-sheet-click 80 193
+wait-log '^Drawing picked axis [(]1[)]: .*"face":"F3:'
+expect-no-log '^Drawing picked line '
+wait-idle
+key Escape
+wait-log '^Drawing picks dropped: Dimension'
+wait-idle
+mark
+drawing-sheet-hold 80 193
+wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*Tangent edge of '
+expect-no-log '^Drawing picked '
+key Escape
+wait-log '^Drawing pick list closed: Esc'
+wait-idle
+
+# The hidden tangent edge along y 24 at x 72.5: the pocket's rounding's
+# axis lies under it too, but the plate hides that round face from above
+# (its outline lies on the pocket's hidden edge at y 20, which the view
+# leaves out), so a plain click takes neither (mitcad#3615); a held
+# press lists both.
+mark
+drawing-sheet-click 122.5 209
+wait-log '^Drawing pick: nothing at '
+expect-no-log '^Drawing picked '
+wait-idle
+mark
+drawing-sheet-hold 122.5 209
+wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: (?=.*Tangent edge of )(?=.*Hidden round face of )'
+expect-no-log '^Drawing picked '
+screenshot '${MITCAD_TEST_WORK}/drawing-undrawn-pick-list.png'
+key Escape
+wait-log '^Drawing pick list closed: Esc'
+wait-idle
+
+# Its end at the pocket's wall at x 60.
+mark
+drawing-sheet-hold 110 209
+wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*Tangent edge point of '
+expect-no-log '^Drawing picked '
+key Escape
+wait-log '^Drawing pick list closed: Esc'
+wait-idle
+
+# The pocket's hidden edge along y 40 at x 72.5, and its corner at x 85.
+mark
+drawing-sheet-click 122.5 225
+wait-log '^Drawing pick: nothing at '
+expect-no-log '^Drawing picked '
+wait-idle
+mark
+drawing-sheet-hold 122.5 225
+wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*Hidden edge of '
+expect-no-log '^Drawing picked '
+key Escape
+wait-log '^Drawing pick list closed: Esc'
+wait-idle
+mark
+drawing-sheet-hold 135 225
+wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*Hidden point of '
+expect-no-log '^Drawing picked '
+key Escape
+wait-log '^Drawing pick list closed: Esc'
+wait-idle
+
+# 2. The hidden tangent edge with hidden edges only (view 2): a tangent
+#    edge; the pocket's rounding drawn there (its outline on the pocket's
+#    hidden edge, drawn dashed), so a plain click takes it by its axis,
+#    never the edge, and a held press names it a plain round face.
+mark
+drawing-sheet-click 272.5 209
+wait-log '^Drawing picked axis [(]1[)]: .*"face":"F6:'
+expect-no-log '^Drawing picked line '
+wait-idle
+key Escape
+wait-log '^Drawing picks dropped: Dimension'
+wait-idle
+mark
+drawing-sheet-hold 272.5 209
+wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: (?=.*Tangent edge of )(?=.*Round face of )'
+expect-no-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*Hidden edge of '
+expect-no-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*Hidden round face of '
+expect-no-log '^Drawing picked '
+key Escape
+wait-log '^Drawing pick list closed: Esc'
+wait-idle
+#    With tangent edges only (view 3): a hidden edge, and the pocket's
+#    rounding hidden as in view 1, so a plain click takes nothing.
+mark
+drawing-sheet-click 122.5 109
+wait-log '^Drawing pick: nothing at '
+expect-no-log '^Drawing picked '
+wait-idle
+mark
+drawing-sheet-hold 122.5 109
+wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: (?=.*Hidden edge of )(?=.*Hidden round face of )'
+expect-no-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*Tangent edge of '
+expect-no-log '^Drawing picked '
+key Escape
+wait-log '^Drawing pick list closed: Esc'
+wait-idle
+
+# 3. Drawn: the pocket's hidden edge in view 2, taken by a plain click and
+#    dropped with Esc; the tangent edge in view 3, drawn over the top
+#    rounding's axis: a plain click takes the edge the view draws there,
+#    not the round face (mitcad#3615), dropped with Esc; a held press
+#    lists it as a plain edge, not as an undrawn one, and the round face.
+mark
+drawing-sheet-click 272.5 225
+wait-log '^Drawing picked line [(]1[)]'
+expect-no-log '^Drawing pick: nothing at '
+wait-idle
+key Escape
+wait-log '^Drawing picks dropped: Dimension'
+wait-idle
+mark
+drawing-sheet-click 80 93
+wait-log '^Drawing picked line [(]1[)]'
+expect-no-log '^Drawing picked axis '
+wait-idle
+key Escape
+wait-log '^Drawing picks dropped: Dimension'
+wait-idle
+mark
+drawing-sheet-hold 80 93
+wait-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: (?=(.*; )?Edge of )(?=.*Round face of )'
+expect-no-log '^Drawing pick list at [0-9]+,[0-9]+: [0-9]+ items: .*Tangent edge of '
+expect-no-log '^Drawing picked '
+key Escape
+wait-log '^Drawing pick list closed: Esc'
+wait-idle
+expect-never 'Recompute failed'

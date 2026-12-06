@@ -40,6 +40,7 @@
 #include <QVector>
 #include <QtLogging>
 
+#include "../files/DesignPresetIcons.hpp"
 #include "../files/RemoteTask.hpp"
 #include "../framework/AppSettings.hpp"
 #include "../framework/Dialogs.hpp"
@@ -535,6 +536,19 @@ void BrowserDialog::showPlace(const BrowserPlace& place) {
   qInfo().noquote() << QStringLiteral("Project browser shows %1: %2")
                            .arg(keyOfPlace(place),
                                 words.isEmpty() ? QStringLiteral("empty") : words.join(QStringLiteral(" | ")));
+  // The designs' presets as their icons show them (mitcad#3547), for the
+  // UI tests: "Project browser presets: Bracket part | Frame custom".
+  QStringList presets;
+  for (const BrowserEntry& entry : entries) {
+    if (entry.kind == BrowserEntry::Kind::Design) {
+      presets << QStringLiteral("%1 %2").arg(entry.name, !entry.design.presetRead      ? QStringLiteral("unread")
+                                                         : entry.design.preset.isEmpty() ? QStringLiteral("custom")
+                                                                                         : entry.design.preset);
+    }
+  }
+  if (!presets.isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Project browser presets: %1").arg(presets.join(QStringLiteral(" | ")));
+  }
 }
 
 void BrowserDialog::showEntries(const QVector<BrowserEntry>& entries, bool searching) {
@@ -569,8 +583,11 @@ void BrowserDialog::showEntries(const QVector<BrowserEntry>& entries, bool searc
     } else {
       const ProjectDesignRow& design = entry.design;
       const RowMarks marks = designMarks(design);
-      item->setIcon(kName, themeIcon(QStringLiteral("project")));
-      item->setToolTip(kName, QStringLiteral("%1\n%2\n%3").arg(entry.name, file, marks.full));
+      // Its preset's icon and name as its file says (mitcad#3547).
+      const QString preset = designPresetName(design.preset, design.presetRead);
+      item->setIcon(kName, themeIcon(designPresetIcon(design.presetRead ? design.preset : QString())));
+      item->setData(kName, Qt::AccessibleDescriptionRole, preset);
+      item->setToolTip(kName, QStringLiteral("%1\n%2\n%3\n%4").arg(entry.name, file, marks.full, preset));
       item->setText(kVersion, marks.text);
       item->setToolTip(kVersion, marks.full);
       item->setText(kLock, lockText(design));

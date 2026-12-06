@@ -1,0 +1,17 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. Diagonal corners of a flange on several edges (mitcad#3520), the reported tray's case: t = 2.5, r = 2.5, K = 0.47, a 100 x 100 face, a flange Inside on its four edges, 90 degrees, 25 mm to the outer virtual sharp, Corner Gap 0.2. Setback so = 5: the face 90 x 90 (20250); each edge a bend (pi/4 (5^2 - 2.5^2) = 14.726 mm2) and a wall 20 x 2.5 along the 90 mm between the tangent lines' corners. At each corner each wall ends square where its inner surface is half the gap off the bisecting plane, e = 5 - 2.5 - 0.2/sqrt2 = 2.35858 past the tangent line's corner (2 x 20 x 2.5 e), and each bend ends on the straight line in its strip from the tangent lines' corner on the face to the wall's end (2 x e pi/4 9.375 / 2): 44633.8008 mm3. The flat pattern: the face, each bend's trapezoid BA (90 + 90 + 2e) / 2 with BA = pi/2 (2.5 + 0.47 2.5) = 5.77268, each wall 20 (90 + 2e): 17809.9974 mm2."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","flange_corner_relief":false,"thickness":2.5,"bend_radius":2.5,"allowance":{"type":"k_factor","k":0.47},"reference_side":"front","bend_relief":{"type":"rectangular","width":2.5,"depth":1.25},"corner_relief":{"type":"round","width":10,"depth":10}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[0,0],"width":100,"height":100},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"expect":{"feature":"F3","status":"ok","body":"F3.b0","volume":25000}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c1[c4,c2]"}},"boundaries":[{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c3[c2,c4]"}},{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c4[c3,c1]"}}],"angle":1.5707963267948966,"length":{"mode":"outer","value":25},"position":"inside","corner_shape":"diagonal","corner_gap":0.2}},
+  {"expect":{"feature":"F4","status":"ok","bodies":1}},
+  {"expect":{"body":"F3.b0","volume":44633.80081056583,"tolerance":1e-05}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"cmd":"set_flat_pattern","body":"F3.b0"},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":17809.997369401844,"regions":[{}]},"tolerance":1e-05}},
+  {"comment":"Refused in words, the face left as it was: a Corner Gap of 0, where the walls would touch along a line."},
+  {"cmd":"edit_feature","uid":"F4","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c1[c4,c2]"}},"boundaries":[{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c2[c1,c3]"}},{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c3[c2,c4]"}},{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c4[c3,c1]"}}],"angle":1.5707963267948966,"length":{"mode":"outer","value":25},"position":"inside","corner_shape":"diagonal","corner_gap":0}},
+  {"expect":{"feature":"F4","status":"error","error_contains":"A Diagonal corner needs a Corner Gap above 0"}}
+]

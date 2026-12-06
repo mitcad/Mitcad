@@ -48,6 +48,7 @@
 #include <QVariantMap>
 #include <QtLogging>
 
+#include "../build/ProjectBom.hpp"
 #include "../framework/Appearances.hpp"
 #include "../framework/Dialogs.hpp"
 #include "../framework/Icons.hpp"
@@ -1499,6 +1500,36 @@ void PropertySetsDialog::setValue(QTreeWidgetItem* item, const QString& typed) {
                       {QStringLiteral("key"), item->data(kKey, kNameRole).toString()},
                       {QStringLiteral("value"), typed}};
   const QString key = item->data(kKey, kNameRole).toString();
+  // A part number another part of the project has, refused while the
+  // project numbers its parts (mitcad#3538).
+  if (key.compare(QStringLiteral("Part number"), Qt::CaseInsensitive) == 0 && !typed.trimmed().isEmpty()) {
+    if (const std::shared_ptr<build::ProjectBomHost> project = m_host.projectBom();
+        project && !project->root.isEmpty() && project->partNumbers) {
+      const QJsonObject numbering = project->partNumbers();
+      if (numbering.value(QStringLiteral("numbering")).isObject()) {
+        QVector<QJsonObject> rows;
+        try {
+          for (const QJsonValue& value : m_host.model()
+                                             .queryObject({{QStringLiteral("query"), QStringLiteral("parts_list")}})
+                                             .value(QStringLiteral("rows"))
+                                             .toArray()) {
+            rows.append(value.toObject());
+          }
+        } catch (const std::exception&) {
+          // The saved designs' numbers only.
+        }
+        const QVector<build::NumberUse> uses =
+            build::numberUses(numbering.value(QStringLiteral("numbers")).toArray(), rows, project->currentPath);
+        if (build::otherUse(uses, typed, project->currentPath, item->data(kKey, kOwnerRole).toString()) != nullptr) {
+          m_message->setText(
+              tr("Another part of the project has the number %1: give this part another one.").arg(typed.trimmed()));
+          qDebug().noquote() << QStringLiteral("Property %1: %2 refused: the number is taken").arg(name, typed);
+          afterEventWhenIdle(m_host, this, [this] { refresh(); });
+          return;
+        }
+      }
+    }
+  }
   // The model command refreshes the window, this table too: not while the
   // table is still handling its edit.
   afterEventWhenIdle(m_host, this, [this, name, key, typed, command] {

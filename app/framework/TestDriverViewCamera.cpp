@@ -140,6 +140,9 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"space-mouse-press", 1, 1, TestDriver::kPlain},
     // A fit framed in the part of the view the panels leave free (mitcad#2684).
     {"expect-view-framed-free", 0, 0, TestDriver::kIdle},
+    // Wheel events sent back to back in one action, before any frame
+    // (mitcad#3367: the notches of one smooth zoom glide).
+    {"wheel-notches", 3, -1, TestDriver::kInputOfMain},
 };
 
 } // namespace
@@ -356,6 +359,34 @@ void TestDriver::runViewCameraStep(const QString& name, const QStringList& a, in
     for (int i = 0; i < qRound(count); ++i) {
       queue([this, at, notches, modifiers] { sendWheel(at, qRound(notches), modifiers); });
     }
+  } else if (name == QLatin1String("wheel-notches")) {
+    // wheel-notches <x%> <y%> <notches>... (mitcad#3367): one wheel event
+    // for each count, all in one action, so that no frame and no timer
+    // comes between them however busy the machine is.
+    double x = 0;
+    double y = 0;
+    QList<int> counts;
+    bool valid = toNumber(a.at(0), x) && toNumber(a.at(1), y);
+    for (int i = 2; valid && i < a.size(); ++i) {
+      double notches = 0;
+      valid = toNumber(a.at(i), notches) && qRound(notches) != 0;
+      counts.append(qRound(notches));
+    }
+    if (!valid) {
+      fail(line, QStringLiteral("wheel-notches <x%> <y%> <notches>..."));
+      return;
+    }
+    QPoint at;
+    if (!viewPoint(x, y, at)) {
+      fail(line, QStringLiteral("no 3D view"));
+      return;
+    }
+    queue([this, at] { sendMouse(QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton, Qt::NoModifier); });
+    queue([this, at, counts] {
+      for (const int notches : counts) {
+        sendWheel(at, notches, Qt::NoModifier);
+      }
+    });
 
     // --- The mouse where the application logged a place
   } else if (name == QLatin1String("space-mouse")) {

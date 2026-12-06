@@ -24,6 +24,9 @@ mod bodies;
 mod browser;
 // Which features keep a display size (mitcad#1748): the design file reads it.
 pub(crate) use browser::has_display_size;
+// The user's preference which features hide the sketches they use
+// (mitcad#2393, mitcad#3414).
+pub use browser::UsedSketchHiding;
 mod components;
 mod copy;
 mod datums;
@@ -1717,7 +1720,7 @@ pub(crate) fn check_components(
     // recompute, which reports it.
     // A construction feature's datum references, by its `datum_links`
     // (mitcad#1035): the same.
-    let linked: Vec<(FeatureUid, &crate::links::OccurrenceLink)> = match &entry.def {
+    let mut linked: Vec<(FeatureUid, &crate::links::OccurrenceLink)> = match &entry.def {
         FeatureDef::Sketch(sketch) => sketch.linked_references(),
         // A 3D sketch's linked reference records likewise (mitcad#1543).
         FeatureDef::SpatialSketch(sketch) => sketch.linked_references(),
@@ -1729,6 +1732,9 @@ pub(crate) fn check_components(
         FeatureDef::Flex(f) => f.datum_links.iter().map(|(u, l)| (*u, l)).collect(),
         _ => Vec::new(),
     };
+    // Sketch profiles of another component, through the occurrence they
+    // were picked at (mitcad#3553): the feature stays in its component.
+    linked.extend(entry.def.profile_links());
     for uid in entry.def.info().references().features {
         let Some(other) = index.find(features, uid) else {
             continue;
@@ -2147,6 +2153,10 @@ pub struct Document<K: Kernel> {
     /// beside the state like the preview; set through a shared reference
     /// ([`Document::set_design_conversation`]).
     design_conversation: RwLock<Option<serde_json::Value>>,
+    /// Where the last save kept the conversation its project's file held
+    /// (mitcad#3472), until the application takes it
+    /// ([`Document::take_conversation_copy`]): runtime only.
+    conversation_copy: RwLock<Option<PathBuf>>,
     /// The Flex item that hangs (mitcad#1713): runtime only, never saved
     /// or undone ([`Document::flex_hang`]).
     hang_session: std::sync::Mutex<Option<flex_hang::HangSession<K::Shape>>>,
@@ -2168,11 +2178,15 @@ pub struct Document<K: Kernel> {
     /// are in the holder, for projections linked to it (mitcad#3496).
     /// Runtime context only.
     in_place_links: Option<Arc<edit_in_place::InPlaceLinks<K::Shape>>>,
-    /// Whether a planar sketch hides when a feature first uses it
-    /// (mitcad#2393, [`Document::set_hide_used_sketches`]): the user's
-    /// preference, on by default. Runtime context only: never saved or
-    /// undone.
-    hide_used_sketches: bool,
+    /// Which features hide a planar sketch when they first use it
+    /// (mitcad#2393, mitcad#3414, [`Document::set_used_sketch_hiding`]):
+    /// the user's preference, all of them by default. Runtime context only:
+    /// never saved or undone.
+    used_sketch_hiding: UsedSketchHiding,
+    /// The release of the design's version history that the saved state
+    /// of the revision kept with it is (mitcad#3548,
+    /// [`Document::version_release`]). Runtime context only.
+    version_release: Option<(u64, String)>,
 }
 
 /// A `sketch` query's answer with what it was made from (mitcad#679): the
@@ -2239,6 +2253,7 @@ impl<K: Kernel> Document<K> {
             unknown_fields: RwLock::new(Default::default()),
             design_preview: RwLock::new(None),
             design_conversation: RwLock::new(None),
+            conversation_copy: RwLock::new(None),
             hang_session: Default::default(),
             sketch_step_kind: None,
             recorded_sketch_step: None,
@@ -2247,7 +2262,8 @@ impl<K: Kernel> Document<K> {
             in_place: None,
             in_place_links: None,
             in_place_checkpoint: None,
-            hide_used_sketches: true,
+            used_sketch_hiding: UsedSketchHiding::All,
+            version_release: None,
         }
     }
 
@@ -2344,6 +2360,23 @@ impl<K: Kernel> Document<K> {
             .design_conversation
             .write()
             .unwrap_or_else(|e| e.into_inner()) = conversation;
+    }
+
+    /// Where a save kept the conversation the project's file held, in a
+    /// single-file copy outside the project (mitcad#3472), once: the next
+    /// call gives None until another save keeps one.
+    pub fn take_conversation_copy(&self) -> Option<PathBuf> {
+        self.conversation_copy
+            .write()
+            .unwrap_or_else(|e| e.into_inner())
+            .take()
+    }
+
+    pub(crate) fn set_conversation_copy(&self, copy: Option<PathBuf>) {
+        *self
+            .conversation_copy
+            .write()
+            .unwrap_or_else(|e| e.into_inner()) = copy;
     }
 
     pub(crate) fn source_directory(&self) -> Option<PathBuf> {
@@ -2699,6 +2732,7 @@ impl<K: Kernel> Document<K> {
             unknown_fields: RwLock::new(self.kept_unknown_fields()),
             design_preview: RwLock::new(self.kept_design_preview()),
             design_conversation: RwLock::new(self.kept_conversation()),
+            conversation_copy: RwLock::new(None),
             hang_session: Default::default(),
             sketch_step_kind: None,
             recorded_sketch_step: None,
@@ -2707,7 +2741,8 @@ impl<K: Kernel> Document<K> {
             in_place: self.in_place.clone(),
             in_place_links: self.in_place_links.clone(),
             in_place_checkpoint: None,
-            hide_used_sketches: self.hide_used_sketches,
+            used_sketch_hiding: self.used_sketch_hiding,
+            version_release: self.version_release.clone(),
         })
     }
 
@@ -3500,7 +3535,7 @@ impl<K: Kernel> Document<K> {
         // A sketch that got its first consumer hides (unless the user's
         // preference keeps it shown, mitcad#2393), one that lost its last
         // shows (mitcad#7).
-        next.follow_sketch_use(&self.state, self.hide_used_sketches);
+        next.follow_sketch_use(&self.state, self.used_sketch_hiding);
         // Carriages that move together (mitcad#2274): an edit of one's
         // offset moves the others with it.
         if next.parameters != self.state.parameters {
@@ -5617,6 +5652,32 @@ impl<K: Kernel> Document<K> {
         }
     }
 
+    /// Binds the release `name` of the design's version history to the
+    /// definition state (mitcad#3548): the application gives it when the
+    /// saved design, or a version opened from the history, has the content
+    /// of a release. Kept only while the state is unchanged and saved: a
+    /// document with unsaved changes gets none, and any change shows none
+    /// (an undo back to that very state shows it again, the same
+    /// definition) until the application gives it again. None clears it.
+    /// Returns the release kept. No undo step, nothing saved.
+    pub fn set_version_release(&mut self, name: Option<&str>) -> Option<&str> {
+        let name = name.map(str::trim).filter(|n| !n.is_empty());
+        self.version_release = match name {
+            Some(name) if !self.is_modified() => Some((self.revision, name.to_owned())),
+            _ => None,
+        };
+        self.version_release()
+    }
+
+    /// The release the definition state is ([`Document::set_version_release`]):
+    /// the name given for this very revision, else none.
+    pub fn version_release(&self) -> Option<&str> {
+        self.version_release
+            .as_ref()
+            .filter(|(revision, _)| *revision == self.revision)
+            .map(|(_, name)| name.as_str())
+    }
+
     /// The steps between the state last marked saved and this one, oldest
     /// first (P12d: the message of a version): the labels of the undo steps
     /// made since, or `Undo <label>` for the steps undone since, when the
@@ -6598,4 +6659,23 @@ pub use length_display::LengthDisplay;
 mod sketch_length_decimals;
 pub(crate) use sketch_length_decimals::{
     MAX_SKETCH_LENGTH_DECIMALS, check_sketch_length_decimals, sketch_decimals_unit,
+};
+
+// Circular references of assembly projections through other designs
+// (mitcad#3557): a placement of the design inside another design, or a
+// design whose own projections come back to it.
+mod assembly_projection_cycles;
+
+// Designs without bodies linked for their sketches and construction
+// geometry (mitcad#3537).
+mod link_references;
+
+// Save as Single Body: the solids an assembly or an occurrence shows as
+// one body of a design file of its own (mitcad#3421).
+mod single_body;
+pub use single_body::{SavedSingleBody, SingleBodyPlan};
+// Curvature Comb kept in the document (mitcad#3636).
+mod curvature_comb_analysis;
+pub use curvature_comb_analysis::{
+    CombPick, CurvatureCombAnalysis, check_comb_limit, check_comb_settings,
 };

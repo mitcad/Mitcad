@@ -7,9 +7,11 @@
 //! geometry made with Link to Assembly is kept as such a record instead of
 //! being frozen ([`Document::link_in_place_projections`]): the holder's
 //! side of the mode ([`super::edit_in_place::InPlaceLinks`]) says where the
-//! picked body is in the holder, and the face or edge is named as the
-//! holder names it (the body shown around the design is a moved copy of
-//! the holder's, its faces and edges in the same order).
+//! picked body is in the holder, and the face, edge or vertex is named as
+//! the holder names it: the body shown around the design is a moved copy
+//! of the holder's, and the holder's item is the one with the picked one's
+//! geometry moved back, not the one the kernel happens to list in the same
+//! place (mitcad#3557, [`holder_name`]).
 //!
 //! The design opens on its own: the entities keep their last geometry. An
 //! update is explicit and takes two documents, as Update Link reads a file:
@@ -24,6 +26,12 @@
 //! made, with the same names. A source that is gone, a placement taken
 //! away, a design no longer linked there, a reference that would be
 //! circular: the projection keeps its last geometry, and the line says why.
+//!
+//! A reference is circular when the picked geometry is the design itself
+//! placed again, or is made from it through other designs: a placement of
+//! it inside another design the assembly links, or a design whose own
+//! projections come back to it (mitcad#3557, `assembly_projection_cycles.rs`).
+//! Both are refused at Link to Assembly and are not updated.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -31,6 +39,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use super::assembly_projection_cycles::{Designs, made_from};
 use super::components::{followed_link, normalized, recorded_link_path};
 use super::{Document, ModelError, invalid};
 use crate::assembly::inverse;
@@ -40,7 +49,7 @@ use crate::kernel::{Curve3, Kernel};
 use crate::links::OccurrenceLink;
 use crate::sketch::assembly_projection::{AssemblyNames, AssemblyProjection};
 use crate::sketch::project;
-use crate::topo::TopoName;
+use crate::topo::{FaceName, TopoName, VertexName};
 use crate::transform::Transform;
 
 /// What one assembly projection needs from its assembly: the design's
@@ -125,15 +134,23 @@ const CIRCULAR: &str = "linking this geometry would make a circular reference: i
                         this design itself, placed again in the assembly; project it with Link \
                         to Assembly off";
 
+/// The line of a projection that cannot link to the assembly because the
+/// geometry is made from the design through other designs (mitcad#3557).
+const CIRCULAR_THROUGH: &str = "linking this geometry would make a circular reference: it is made \
+                                from this design through another design of the assembly; project \
+                                it with Link to Assembly off";
+
 impl<K: Kernel> Document<K> {
     /// Keeps the projections of `sketch` of the assembly around the design
     /// edited in place as assembly projections linked to the assembly's
     /// file (mitcad#3496: `sketch.project` with `assembly_link`), instead
     /// of the freezing that follows the command: in the command's undo
     /// step. Returns how many; none outside the mode. Refused, with the
-    /// reason in words, for geometry that cannot be linked: a vertex, a
-    /// section, another placement of the design itself, an assembly not
-    /// saved or outside the design's project.
+    /// reason in words, for geometry that cannot be linked: a section or a
+    /// chain, another placement of the design itself, geometry made from
+    /// the design through other designs (mitcad#3557), an assembly not
+    /// saved or outside the design's project. An edge, a face or a vertex
+    /// of the assembly's bodies is linked (a vertex since mitcad#3557).
     pub fn link_in_place_projections(&mut self, sketch: FeatureUid) -> Result<usize, ModelError> {
         let (Some(mode), Some(links)) = (self.in_place.clone(), self.in_place_links.clone()) else {
             return Err(invalid(
@@ -197,8 +214,8 @@ impl<K: Kernel> Document<K> {
             };
             let refused = || {
                 invalid(
-                    "only edges and faces of the assembly's bodies can be linked to the \
-                     assembly; project this geometry with Link to Assembly off",
+                    "only edges, faces and vertices of the assembly's bodies can be linked to \
+                     the assembly; project this geometry with Link to Assembly off",
                 )
             };
             let crate::sketch::ProjectionSource::Topo(name) = &projection.source else {
@@ -207,8 +224,7 @@ impl<K: Kernel> Document<K> {
             let plain = !projection.section
                 && projection.chain.is_empty()
                 && projection.part.is_none()
-                && projection.after.is_none()
-                && !matches!(name, TopoName::Vertex(_));
+                && projection.after.is_none();
             let Some(body) = projection
                 .body
                 .filter(|b| plain && Some(b.feature) == mode.feature)
@@ -221,9 +237,16 @@ impl<K: Kernel> Document<K> {
             if source.circular {
                 return Err(invalid(CIRCULAR));
             }
-            let named = self
-                .body_shape(body)
-                .and_then(|shown| holder_name(self.kernel(), shown, &source.shape, name));
+            if links
+                .holder
+                .as_ref()
+                .is_some_and(|h| h.made_from_design(&source.path))
+            {
+                return Err(invalid(CIRCULAR_THROUGH));
+            }
+            let named = self.body_shape(body).and_then(|shown| {
+                holder_name(self.kernel(), shown, &source.shape, &source.transform, name)
+            });
             let Some(named) = named else {
                 return Err(invalid(
                     "the picked geometry has no lasting name in the assembly, so it cannot be \
@@ -353,10 +376,12 @@ impl<K: Kernel> Document<K> {
         requests: &[AssemblyProjectionRequest],
     ) -> Vec<AssemblyProjectionSource> {
         let instances = self.instances();
+        // The designs the checks for circular references read, once.
+        let mut designs = Designs::default();
         requests
             .iter()
             .map(|request| {
-                let found = self.assembly_projection_source(request, &instances);
+                let found = self.assembly_projection_source(request, &instances, &mut designs);
                 let (curves, transform, problem) = match found {
                     Ok((curves, transform)) => (curves, Some(transform), None),
                     Err(problem) => (Vec::new(), None, Some(problem)),
@@ -377,6 +402,7 @@ impl<K: Kernel> Document<K> {
         &self,
         request: &AssemblyProjectionRequest,
         instances: &[super::components::InstanceView],
+        designs: &mut Designs,
     ) -> Result<(Vec<Curve3>, Transform), String> {
         let a = &self.state.assembly;
         let base = self.source_directory();
@@ -437,6 +463,16 @@ impl<K: Kernel> Document<K> {
                     .to_owned(),
             );
         }
+        // Made from the design through other designs (mitcad#3557).
+        if let Some(design) = &design
+            && made_from(designs, &self.state, base.as_deref(), path, design)
+        {
+            return Err(
+                "the projected geometry is made from this design through another design of the \
+                 assembly: a circular reference cannot be updated"
+                    .to_owned(),
+            );
+        }
         if request.check_names
             && (a.path_name(edited) != request.names.edited
                 || a.path_name(path) != request.names.occurrence)
@@ -475,7 +511,8 @@ impl<K: Kernel> Document<K> {
         .map_err(|e| format!("the projected geometry could not be read: {e}"))?;
         if curves.is_empty() {
             return Err(
-                "the edge or face the geometry was projected from is no longer in the assembly"
+                "the edge, face or vertex the geometry was projected from is no longer in the \
+                 assembly"
                     .to_owned(),
             );
         }
@@ -693,38 +730,163 @@ impl<K: Kernel> Document<K> {
     }
 }
 
-/// The name `holder` gives the face or edge `name` names in `shown`, a
-/// moved copy of `holder` with its faces and edges in the same order
-/// (mitcad#3496); None for a vertex, or when the two do not list as many.
+/// How far the moved copy's geometry may be from the holder's moved the
+/// same way (mm): the copy is the holder's shape moved exactly, so only
+/// rounding parts them.
+const SAME_PLACE: f64 = 1e-6;
+
+/// The name `holder` gives the face, edge or vertex `name` names in
+/// `shown`, the copy of `holder` moved by `transform` that the design
+/// edited in place shows (mitcad#3496). Found by its geometry, not by the
+/// place the kernel lists it in (mitcad#3557): the holder's item has the
+/// picked one's kind of surface or curve and its area or length, and its
+/// curves (a face's boundary, an edge's curve, a vertex's point) moved by
+/// `transform` are the picked one's. Of several such items the one listed
+/// in the same place is taken, else none. A vertex is named by the faces
+/// that meet there, each found so, its point checked. None when the
+/// holder has no such item.
 fn holder_name<K: Kernel>(
     kernel: &K,
     shown: &K::Shape,
     holder: &K::Shape,
+    transform: &Transform,
     name: &TopoName,
 ) -> Option<TopoName> {
+    let wanted = kernel
+        .curves_of(shown, name)
+        .ok()
+        .filter(|c| !c.is_empty())?;
+    let alike = |candidate: &TopoName| {
+        kernel.curves_of(holder, candidate).is_ok_and(|curves| {
+            let moved: Vec<Curve3> = curves
+                .iter()
+                .map(|c| project::transform_curve(transform, c))
+                .collect();
+            same_curves(&wanted, &moved)
+        })
+    };
     let text = name.to_string();
-    let there = match name {
+    match name {
         TopoName::Face(_) => {
-            let shown = kernel.faces(shown).ok()?;
+            let shown_faces = kernel.faces(shown).ok()?;
+            let at = shown_faces.iter().position(|f| f.names.contains(&text))?;
+            let picked = &shown_faces[at];
             let theirs = kernel.faces(holder).ok()?;
-            if shown.len() != theirs.len() {
-                return None;
-            }
-            let k = shown.iter().position(|f| f.names.contains(&text))?;
-            theirs.get(k)?.names.first()?.clone()
+            let candidates = theirs.iter().enumerate().filter_map(|(i, f)| {
+                (f.surface == picked.surface && same_size(f.area, picked.area))
+                    .then(|| f.names.first()?.parse::<TopoName>().ok())
+                    .flatten()
+                    .map(|n| (i, n))
+            });
+            chosen(at, candidates, alike)
         }
         TopoName::Edge(_) => {
-            let shown = kernel.edges(shown).ok()?;
-            let theirs = kernel.edges(holder).ok()?;
-            if shown.len() != theirs.len() {
-                return None;
-            }
-            let k = shown
+            let shown_edges = kernel.edges(shown).ok()?;
+            let at = shown_edges
                 .iter()
                 .position(|e| e.name.as_deref() == Some(text.as_str()))?;
-            theirs.get(k)?.name.clone()?
+            let picked = &shown_edges[at];
+            let theirs = kernel.edges(holder).ok()?;
+            let candidates = theirs.iter().enumerate().filter_map(|(i, e)| {
+                (e.curve == picked.curve && same_size(e.length, picked.length))
+                    .then(|| e.name.as_deref()?.parse::<TopoName>().ok())
+                    .flatten()
+                    .map(|n| (i, n))
+            });
+            chosen(at, candidates, alike)
         }
-        TopoName::Vertex(_) => return None,
-    };
-    there.parse().ok()
+        TopoName::Vertex(vertex) => {
+            let faces = vertex
+                .faces()
+                .iter()
+                .map(|f| {
+                    match holder_name(kernel, shown, holder, transform, &TopoName::Face(f.clone()))
+                    {
+                        Some(TopoName::Face(face)) => Some(face),
+                        _ => None,
+                    }
+                })
+                .collect::<Option<Vec<FaceName>>>()?;
+            let named = VertexName::new(faces)?;
+            // Its number among the vertices where those faces meet, as the
+            // copy numbers it, first; then without one; then the others.
+            vertex
+                .index
+                .map(|k| named.clone().with_index(k))
+                .into_iter()
+                .chain(std::iter::once(named.clone()))
+                .chain((0..VERTEX_NUMBERS).map(|k| named.clone().with_index(k)))
+                .map(TopoName::Vertex)
+                .find(alike)
+        }
+    }
+}
+
+/// How many vertices where the same faces meet a vertex's name is looked
+/// for among.
+const VERTEX_NUMBERS: u32 = 16;
+
+/// The one candidate that is `alike`, or of several the one at `at`.
+fn chosen(
+    at: usize,
+    candidates: impl Iterator<Item = (usize, TopoName)>,
+    alike: impl Fn(&TopoName) -> bool,
+) -> Option<TopoName> {
+    let mut found: Vec<(usize, TopoName)> = candidates.filter(|(_, n)| alike(n)).collect();
+    if found.len() == 1 {
+        return found.pop().map(|(_, n)| n);
+    }
+    found.into_iter().find(|(i, _)| *i == at).map(|(_, n)| n)
+}
+
+/// Areas or lengths of an item and of its moved copy.
+fn same_size(a: f64, b: f64) -> bool {
+    (a - b).abs() <= 1e-6 * a.abs().max(b.abs()).max(1.0)
+}
+
+/// The same curves, in any order.
+fn same_curves(a: &[Curve3], b: &[Curve3]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut used = vec![false; b.len()];
+    a.iter().all(|x| {
+        let Some(j) = (0..b.len()).find(|&j| !used[j] && same_curve(x, &b[j])) else {
+            return false;
+        };
+        used[j] = true;
+        true
+    })
+}
+
+/// Two curves through the same points at the same fractions of their
+/// parameter ranges, either way round.
+fn same_curve(a: &Curve3, b: &Curve3) -> bool {
+    match (samples(a), samples(b)) {
+        (Some(p), Some(q)) if p.len() == q.len() => {
+            p.iter().zip(&q).all(|(x, y)| close(x, y))
+                || p.iter().zip(q.iter().rev()).all(|(x, y)| close(x, y))
+        }
+        (None, None) => a == b,
+        _ => false,
+    }
+}
+
+/// A point's position, or five points along a curve.
+fn samples(curve: &Curve3) -> Option<Vec<[f64; 3]>> {
+    if let Curve3::Point(p) = curve {
+        return Some(vec![*p]);
+    }
+    let (at, t0, t1) = crate::developed::parametrised(curve)?;
+    Some(
+        (0..=4)
+            .map(|i| at(t0 + (t1 - t0) * f64::from(i) / 4.0))
+            .collect(),
+    )
+}
+
+fn close(p: &[f64; 3], q: &[f64; 3]) -> bool {
+    let size = p.iter().chain(q).fold(0.0_f64, |m, v| m.max(v.abs()));
+    let distance = (0..3).map(|i| (p[i] - q[i]).powi(2)).sum::<f64>().sqrt();
+    distance <= SAME_PLACE + 1e-9 * size
 }

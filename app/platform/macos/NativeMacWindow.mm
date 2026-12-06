@@ -101,6 +101,18 @@ struct NativeMacWindowState;
 - (NSAccessibilityRole)accessibilityRole { return NSAccessibilityImageRole; }
 @end
 
+// A Browser row's geometry link marker (mitcad#3288): the chain
+// (`component-link`) after the name, as the Qt row's; its tooltip and
+// accessibility label list the other ends of the row's links between
+// components. Not a button.
+@interface MITCADLinkMarker : NSImageView
+@end
+
+@implementation MITCADLinkMarker
+- (BOOL)isAccessibilityElement { return YES; }
+- (NSAccessibilityRole)accessibilityRole { return NSAccessibilityImageRole; }
+@end
+
 // The outer view owns the shadow; the system material owns its content.
 @interface MITCADFloatingCard : NSView
 @property(nonatomic, strong) NSView* body;
@@ -5623,6 +5635,13 @@ void setSearchListDetail(NSTableCellView* cell, const QString& detail, const QCo
       [make.widthAnchor constraintEqualToConstant:8].active = YES;
       [make.heightAnchor constraintEqualToConstant:8].active = YES;
       [row addArrangedSubview:make];
+      // The geometry link marker after it, as in the Qt row (mitcad#3288).
+      MITCADLinkMarker* links = [MITCADLinkMarker new];
+      links.hidden = YES;
+      links.imageScaling = NSImageScaleProportionallyUpOrDown;
+      [links.widthAnchor constraintEqualToConstant:12].active = YES;
+      [links.heightAnchor constraintEqualToConstant:12].active = YES;
+      [row addArrangedSubview:links];
       MITCADBindingBadge* bindings = [[MITCADBindingBadge alloc] initWithFrame:NSZeroRect];
       bindings->state = state;
       bindings->history = false;
@@ -5667,6 +5686,20 @@ void setSearchListDetail(NSTableCellView* cell, const QString& detail, const QCo
     child.accessibilityLabel = child.toolTip;
     child.accessibilityIdentifier = ns(QStringLiteral("native.model.make.") + item->id);
     child.needsDisplay = YES;
+  }
+  for (NSView* child in row.arrangedSubviews) if ([child isKindOfClass:MITCADLinkMarker.class]) {
+    // The geometry link marker and its tooltip (mitcad#3288).
+    MITCADLinkMarker* links = (MITCADLinkMarker*)child;
+    links.hidden = item->linkTip.isEmpty();
+    links.toolTip = item->linkTip.isEmpty() ? nil : ns(item->linkTip);
+    links.accessibilityLabel = links.toolTip;
+    links.accessibilityIdentifier = ns(QStringLiteral("native.model.links.") + item->id);
+    if (!item->linkTip.isEmpty()) {
+      NativeMacAction chain;
+      chain.icon = mitcad::themeIcon(QStringLiteral("component-link"));
+      chain.label = item->linkTip;
+      links.image = state->actionImage(chain, 12);
+    }
   }
   for (NSView* child in row.arrangedSubviews) if ([child isKindOfClass:NSButton.class]) {
     MITCADCommandButton* button = (MITCADCommandButton*)child;

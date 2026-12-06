@@ -323,6 +323,141 @@ void test_bounded_section_view() {
   CHECK(has_line(beyond, 150.0, 0.0, 20.0, true) && has_line(beyond, -150.0, 0.0, 20.0, true));
 }
 
+// A local section (mitcad#3519): the counterbored block from the front
+// (the view's x the model's x, its y the model's z, its front y = 0), cut
+// within the square from (12, 2) to (28, 18) of the view 15 deep, to the
+// hole's axis: the hole inside the boundary is opened and seen, the block's
+// outline outside it stays, and only the plane's faces within the
+// boundary are cut faces.
+double seen_along(const DrawnView& drawn, double x, double y0, double y1, double tolerance);
+
+void test_local_section_view() {
+  const ShapePtr block = counterbored_block();
+  DrawingViewSpec spec = view(gp_Dir(0, -1, 0), gp_Dir(1, 0, 0), false);
+  const DrawnView whole = project_view({block}, spec);
+  // Without it the hole is not seen.
+  CHECK(seen_along(whole, 16.7, 2.0, 13.2, 1e-6) < 1e-6);
+  CHECK(whole.cuts.empty());
+
+  DrawingLocalCut local;
+  local.boundary = {{12.0, 2.0}, {28.0, 2.0}, {28.0, 18.0}, {12.0, 18.0}};
+  local.depth = 15.0;
+  spec.local_cuts.push_back(local);
+  const DrawnView cut = project_view({block}, spec);
+
+  // The plane y = 15 within the square, the hole and its counterbore left
+  // out.
+  const auto [cut_area, lowest] = cut_extent(cut);
+  CHECK_NEAR_TOL(cut_area, 16.0 * 16.0 - 6.6 * 11.2 - 11.0 * 4.8, 1e-6);
+  CHECK(lowest > 12.0 - 1e-6);
+  for (const CutFace& face : cut.cuts) {
+    for (const std::vector<Point2>& loop : face) {
+      for (const Point2& p : loop) {
+        CHECK(p[0] > 12.0 - 1e-6 && p[0] < 28.0 + 1e-6 && p[1] > 2.0 - 1e-6 && p[1] < 18.0 + 1e-6);
+      }
+    }
+  }
+  // The hole's walls inside the boundary, seen all along (the cut's edge
+  // there and the wall's outline lie on each other: covered at least
+  // once).
+  CHECK(seen_along(cut, 16.7, 2.0, 13.2, 1e-6) >= 11.2 - 1e-6);
+  CHECK(seen_along(cut, 23.3, 2.0, 13.2, 1e-6) >= 11.2 - 1e-6);
+  CHECK(seen_along(cut, 14.5, 13.2, 18.0, 1e-6) >= 4.8 - 1e-6);
+  // None of it outside the boundary: below it the block's front hides it.
+  CHECK(seen_along(cut, 16.7, 0.0, 2.0 - 1e-3, 1e-6) < 1e-6);
+  // The block's outline outside it, as without the cut.
+  CHECK(has_line(cut, 0.0, 0.0, 20.0, true) && has_line(cut, 40.0, 0.0, 20.0, true));
+
+  // Deeper than the block: through it, no cut faces; the hole's walls
+  // inside the boundary are gone with it, the outline stays.
+  spec.local_cuts.front().depth = 40.0;
+  const DrawnView through = project_view({block}, spec);
+  CHECK(through.cuts.empty());
+  CHECK(has_line(through, 0.0, 0.0, 20.0, true) && has_line(through, 40.0, 0.0, 20.0, true));
+
+  // A boundary crossing itself is refused.
+  spec.local_cuts.front().depth = 15.0;
+  spec.local_cuts.front().boundary = {{12.0, 2.0}, {28.0, 18.0}, {28.0, 2.0}, {12.0, 18.0}};
+  bool refused = false;
+  try {
+    (void)project_view({block}, spec);
+  } catch (const std::exception&) {
+    refused = true;
+  }
+  CHECK(refused);
+}
+
+// A local section along its boundary's own sides (mitcad#3589): the
+// counterbored block from the front cut 15 deep beside the hole, first
+// within a rectangle whose lower side bulges down as a cubic Bézier curve
+// (the area under it L h / 2), then within a whole circle given as one arc
+// whose corners are only the square inside it: the cut follows the sides
+// exactly, not the corners.
+void test_local_section_curved_boundary() {
+  const ShapePtr block = counterbored_block();
+  DrawingViewSpec spec = view(gp_Dir(0, -1, 0), gp_Dir(1, 0, 0), false);
+  DrawingLocalCut local;
+  local.depth = 15.0;
+  local.boundary = {{2.0, 4.0}, {12.0, 4.0}, {12.0, 16.0}, {2.0, 16.0}};
+  DrawingBoundarySide bulge;
+  bulge.kind = DrawingBoundarySide::Kind::Bezier;
+  bulge.values = {2.0, 4.0, 2.0 + 10.0 / 3.0, 2.0, 2.0 + 20.0 / 3.0, 2.0, 12.0, 4.0};
+  const auto line = [](double x0, double y0, double x1, double y1) {
+    DrawingBoundarySide side;
+    side.kind = DrawingBoundarySide::Kind::Line;
+    side.values = {x0, y0, x1, y1};
+    return side;
+  };
+  local.sides = {bulge, line(12.0, 4.0, 12.0, 16.0), line(12.0, 16.0, 2.0, 16.0), line(2.0, 16.0, 2.0, 4.0)};
+  spec.local_cuts.push_back(local);
+  const DrawnView bulged = project_view({block}, spec);
+  const auto [bulged_area, bulged_left] = cut_extent(bulged);
+  CHECK_NEAR_TOL(bulged_area, 10.0 * 12.0 + 10.0 * 2.0 / 2.0, 1e-3);
+  CHECK(bulged_left > 2.0 - 1e-6);
+  double bulged_low = 1e9;
+  for (const CutFace& face : bulged.cuts) {
+    for (const std::vector<Point2>& loop : face) {
+      for (const Point2& p : loop) {
+        bulged_low = std::min(bulged_low, p[1]);
+      }
+    }
+  }
+  // Down to the curve's lowest point, 4 - 3 h / 4.
+  CHECK_NEAR_TOL(bulged_low, 2.5, 0.01);
+
+  // A whole circle about (8, 10), radius 5, its corners the square in it.
+  DrawingBoundarySide circle;
+  circle.kind = DrawingBoundarySide::Kind::Arc;
+  circle.values = {8.0, 10.0, 5.0, 0.0, 2.0 * test::kPi};
+  const double r = 5.0 / std::sqrt(2.0);
+  spec.local_cuts.front().boundary = {{8.0 + r, 10.0 + r}, {8.0 - r, 10.0 + r}, {8.0 - r, 10.0 - r}, {8.0 + r, 10.0 - r}};
+  spec.local_cuts.front().sides = {circle};
+  const DrawnView round = project_view({block}, spec);
+  const auto [round_area, round_left] = cut_extent(round);
+  CHECK(round_area <= 25.0 * test::kPi + 1e-6);
+  CHECK(round_area > 25.0 * test::kPi - 0.3);
+  CHECK_NEAR_TOL(round_left, 3.0, 0.005);
+  for (const CutFace& face : round.cuts) {
+    for (const std::vector<Point2>& loop : face) {
+      for (const Point2& p : loop) {
+        CHECK(std::hypot(p[0] - 8.0, p[1] - 10.0) < 5.0 + 1e-6);
+      }
+    }
+  }
+
+  // Sides that do not join are refused.
+  spec.local_cuts.front().sides = {line(2.0, 4.0, 12.0, 4.0), line(12.0, 4.0, 12.0, 16.0), line(12.0, 16.0, 3.0, 16.0),
+                                   line(2.0, 16.0, 2.0, 4.0)};
+  spec.local_cuts.front().boundary = {{2.0, 4.0}, {12.0, 4.0}, {12.0, 16.0}, {2.0, 16.0}};
+  bool refused = false;
+  try {
+    (void)project_view({block}, spec);
+  } catch (const std::exception&) {
+    refused = true;
+  }
+  CHECK(refused);
+}
+
 void test_round_holes() {
   const std::vector<RoundHole> holes = round_holes(*counterbored_block());
   CHECK(holes.size() == 1);
@@ -3305,6 +3440,8 @@ MITCAD_BUNDLED_TEST_ARGS(drawing) {
   test::guarded("three views", test_three_views);
   test::guarded("a section view", test_section_view);
   test::guarded("a section limited to its line", test_bounded_section_view);
+  test::guarded("a local section", test_local_section_view);
+  test::guarded("a local section along curved sides", test_local_section_curved_boundary);
   test::guarded("round holes", test_round_holes);
   test::guarded("lines and arcs from segments", test_fit_segments);
   test::guarded("a line into an arc", test_fit_a_line_into_an_arc);

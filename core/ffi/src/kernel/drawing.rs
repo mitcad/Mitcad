@@ -29,6 +29,21 @@ pub mod ffi {
         /// `ViewSpec::uncut` (mitcad#3135): the shapes a section leaves
         /// whole.
         uncut: Vec<usize>,
+        /// `ViewSpec::local` (mitcad#3519): the view's local sections.
+        local_cuts: Vec<DrawingLocalCut>,
+    }
+
+    /// [`mitcad_model::drawing::LocalCut`]: the boundary's corners as x, y
+    /// pairs in the view's coordinates and the depth from the front.
+    /// `side_kinds` and `side_values` (mitcad#3589): the boundary's own
+    /// sides in turn, none when straight; each kind 0 a line (`from`,
+    /// `to`: four values), 1 an arc (centre, radius, start, sweep: five),
+    /// 2 a cubic Bézier curve (four points: eight).
+    struct DrawingLocalCut {
+        boundary: Vec<f64>,
+        depth: f64,
+        side_kinds: Vec<u8>,
+        side_values: Vec<f64>,
     }
 
     /// One projected edge. `kind`: 0 sharp, 1 smooth, 2 outline; `shape`:
@@ -129,6 +144,41 @@ pub fn view(spec: &ViewSpec) -> ffi::DrawingView {
         quick_deviation: spec.quick_deviation().unwrap_or(0.0),
         quick_chord_angle: spec.quick_chord_angle(),
         uncut: spec.uncut.clone(),
+        local_cuts: spec.local.iter().map(local_cut).collect(),
+    }
+}
+
+/// A local section with its boundary's own sides (mitcad#3589).
+fn local_cut(l: &mitcad_model::drawing::LocalCut) -> ffi::DrawingLocalCut {
+    use mitcad_model::drawing::BoundarySide;
+    let mut side_kinds = Vec::with_capacity(l.sides.len());
+    let mut side_values = Vec::new();
+    for side in &l.sides {
+        match *side {
+            BoundarySide::Line { from, to } => {
+                side_kinds.push(0);
+                side_values.extend([from[0], from[1], to[0], to[1]]);
+            }
+            BoundarySide::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            } => {
+                side_kinds.push(1);
+                side_values.extend([center[0], center[1], radius, start, sweep]);
+            }
+            BoundarySide::Bezier(points) => {
+                side_kinds.push(2);
+                side_values.extend(points.iter().flatten());
+            }
+        }
+    }
+    ffi::DrawingLocalCut {
+        boundary: l.boundary.iter().flatten().copied().collect(),
+        depth: l.depth,
+        side_kinds,
+        side_values,
     }
 }
 

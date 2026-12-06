@@ -77,9 +77,9 @@ impl SurfaceCutter {
             ToolShape::BullNose { corner_radius } => {
                 Ok(SurfaceCutter::bull(tool.radius(), corner_radius))
             }
-            ToolShape::Drill { .. } | ToolShape::VBit { .. } => Err(CamError::new(
-                "The operation needs a flat, ball or bull nose end mill.",
-            )),
+            ToolShape::Drill { .. } | ToolShape::VBit { .. } | ToolShape::Router { .. } => Err(
+                CamError::new("The operation needs a flat, ball or bull nose end mill."),
+            ),
         }
     }
 

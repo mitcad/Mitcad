@@ -51,6 +51,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     ("export_flat_pattern_dxf", FileIo),
     ("export_bend_table", FileIo),
     ("mark_saved", FileIo),
+    // The release of the version history the saved state is (mitcad#3548).
+    ("set_version_release", FileIo),
     // An installed library's component is the model's own
     // (`command_class_with`, mitcad#2691).
     ("insert_component", FileIo),
@@ -697,6 +699,8 @@ const COMMANDS: &[(&str, ApiClass)] = &[
     // the assembly's file).
     ("sketch.freeze_projection", Model),
     ("update_assembly_projections", Model),
+    // Save as Single Body writes a design file (mitcad#3421).
+    ("save_as_single_body", FileIo),
 ];
 
 /// Every query (its `query`) with its class. A `cache` query with `disk`
@@ -1121,6 +1125,10 @@ const QUERIES: &[(&str, ApiClass)] = &[
     // are followed to, and their sources in an assembly.
     ("assembly_projections", FileIo),
     ("assembly_projection_sources", Model),
+    // The Timeline features that insert, move or join picks (mitcad#3536).
+    ("placement_features", Model),
+    // What Save as Single Body would take and leave out (mitcad#3421).
+    ("save_as_single_body", Model),
 ];
 
 fn class_in(table: &[(&str, ApiClass)], name: &str) -> Option<ApiClass> {

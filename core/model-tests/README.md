@@ -35,7 +35,7 @@ content is its tests (`#![cfg(test)]`); its ctest is `core.model.<area>`.
 | `sheet` | `core.model.sheet` | Sheet metal |
 | `assembly` | `core.model.assembly` | Components and occurrences, reparenting, Move Features into a Component, body transfer, the design policy |
 | `joints` | `core.model.joints` | Joints, the joint solver, motion studies, motion links, mount frames |
-| `links` | `core.model.links` | Geometry of other components in sketches, component libraries |
+| `links` | `core.model.links` | Geometry of other components in sketches, sketch profiles of other components (mitcad#3553), component libraries |
 | `drawing` | `core.model.drawing` | Drawings: the sheet, stored drawings, templates and revisions, tables, the .dwg export |
 | `drawing-views` | `core.model.drawing-views` | Drawing views: features, following the model, picks, annotations on views |
 | `print` | `core.model.print` | Slicers' print settings files, purge volumes, printed fits, the print library and profiles, Print Analysis, the print bed face (and the ignored `3mf.corpus` test) |

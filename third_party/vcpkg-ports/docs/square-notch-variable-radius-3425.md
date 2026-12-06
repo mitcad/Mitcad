@@ -110,6 +110,10 @@ given radii, level at the ends) is OCCT's law there.
 
 ### Not solved here
 
+(Taken up by mitcad#3500, [square-notch-variable-cylinders-hollowed-3500.md](square-notch-variable-cylinders-hollowed-3500.md):
+the cylinders build with port patch 3500 (after 3383); the hollowed block
+is built by MitCad's rounding over narrow faces, the back face taken away.)
+
 - **The block of 1000 by 200 by 1 with its notch 0.5 deep** (the stress
   item's own form): the side walls' roundings reach 0.56 at the walls'
   middle, deeper than the walls (0.5): the ball touching the top and the

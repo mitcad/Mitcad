@@ -18,6 +18,12 @@ pub enum ToolShape {
     /// A V-bit (engraving, chamfers) with its included angle (degrees) and
     /// the diameter of its flat tip (0 for a sharp point).
     VBit { angle: f64, tip_diameter: f64 },
+    /// A shaped woodworking router bit (mitcad#2604, step 7): its cutter
+    /// seen from below (`RouterBit::heights_below`, the last sample at the
+    /// tool's radius). Only the Router Edge operation cuts with it.
+    Router {
+        below: [f32; crate::router::BELOW_SAMPLES],
+    },
 }
 
 impl ToolShape {
@@ -109,6 +115,15 @@ impl Tool {
             ToolShape::BullNose { corner_radius } => (self.diameter - 2.0 * corner_radius).max(0.0),
             ToolShape::VBit { tip_diameter, .. } => tip_diameter.clamp(0.0, self.diameter),
             ToolShape::BallEndMill | ToolShape::Drill { .. } => 0.0,
+            // Across the samples level with the tip.
+            ToolShape::Router { below } => {
+                let flat = below.iter().take_while(|h| **h <= 1e-9).count();
+                if flat == 0 {
+                    0.0
+                } else {
+                    self.diameter * (flat - 1) as f64 / (below.len() - 1) as f64
+                }
+            }
         }
     }
 

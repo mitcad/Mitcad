@@ -406,6 +406,43 @@ pub struct PlacedReport {
     /// bounded by B-splines of many spans more exactly, mitcad#139).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fixed: Option<StoredMeasures>,
+    /// The faces' signed volume and vector area in world coordinates,
+    /// which tell which way a surface's faces face (mitcad#3448); measured
+    /// only when the import is compared with a reference.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sheet: Option<SheetMeasures>,
+    /// A replayed body's place: the same of the shape FreeCAD stored there.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stored_sheet: Option<SheetMeasures>,
+    /// The point, in world coordinates, FreeCAD's volume of a sheet there
+    /// is about: the mean of the vertices of the shape FreeCAD stored for
+    /// the object (`Kernel::vertex_mean`); None for a part's or a link
+    /// array's compound.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sheet_reference: Option<[f64; 3]>,
+}
+
+/// The measures of a shape's faces that depend on their orientation: the
+/// volume integral of the faces (a third of the integral of `(p - about) ·
+/// n`, each face by its orientation) about the point `about`, and the
+/// vector area (the integral of `n`), in world coordinates. Turning every
+/// face over changes the sign of both.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct SheetMeasures {
+    pub about: [f64; 3],
+    pub volume: f64,
+    pub vector_area: [f64; 3],
+}
+
+impl SheetMeasures {
+    /// The faces' signed volume about another point `at` (the volume about
+    /// a point moves with the point by a third of the vector area).
+    pub fn volume_about(&self, at: [f64; 3]) -> f64 {
+        let moved: f64 = (0..3)
+            .map(|k| (at[k] - self.about[k]) * self.vector_area[k])
+            .sum();
+        self.volume - moved / 3.0
+    }
 }
 
 /// Measures of a shape: the volume, area and world centre of mass.

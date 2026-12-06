@@ -78,10 +78,7 @@ fn letters(doc: &Document<MockKernel>) -> Vec<(u32, usize, ProfileRef)> {
             (
                 glyph_of(&r.profile.key).expect("a letter's region"),
                 r.holes.len(),
-                ProfileRef {
-                    sketch: F1,
-                    region: r.profile.key.clone(),
-                },
+                ProfileRef::new(F1, r.profile.key.clone()),
             )
         })
         .collect();
@@ -171,10 +168,7 @@ fn references_to_the_pieces_the_strokes_cut_extrude_the_whole_letters() {
         .own
         .unmerged()
         .iter()
-        .map(|r| ProfileRef {
-            sketch: F1,
-            region: r.profile.key.clone(),
-        })
+        .map(|r| ProfileRef::new(F1, r.profile.key.clone()))
         .collect();
     // The T's bar left and right of the stem, where they overlap, and the
     // stem below; the t's crossing and its four arms.

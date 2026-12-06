@@ -248,11 +248,13 @@ fn linked_hole(pair: &Pair, holder: &mut Document<MockKernel>) -> FeatureUid {
     let feature = begun["feature"].as_str().unwrap();
     let occurrence = begun["occurrence"].as_str().unwrap().to_owned();
     let face = format!("{feature}:import(0)");
-    linked
-        .kernel()
-        .named_curves
-        .borrow_mut()
-        .insert(face.clone(), circle([-97.0, 3.0, 5.0]));
+    {
+        // The holder's face is found by its geometry moved into the part
+        // (mitcad#3557): the holder's circle at x = 3 is the copy's at -97.
+        let mut curves = linked.kernel().named_curves.borrow_mut();
+        curves.insert(face.clone(), circle([-97.0, 3.0, 5.0]));
+        curves.insert(plate_face(holder, pair.component), circle([3.0, 3.0, 5.0]));
+    }
     let made = command(&mut linked, json!({"cmd": "sketch.create"}));
     let sketch: FeatureUid = made["uid"].as_str().unwrap().parse().unwrap();
     let projected = command(

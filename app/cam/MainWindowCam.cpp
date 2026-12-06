@@ -2391,6 +2391,8 @@ void MainWindow::registerCamCommands() {
   }
   // Turning on a lathe (mitcad#1869, cam/MainWindowCamTurning.cpp).
   registerCamTurningCommands();
+  // Router Edge milling (mitcad#2604, step 7, cam/MainWindowCamRouter.cpp).
+  m_registry->add(camRouterEdgeCommand());
   const auto action = [](const char* id, const QString& name, const char* icon, const QString& tooltip,
                          std::function<void()> run) {
     CommandDef def;

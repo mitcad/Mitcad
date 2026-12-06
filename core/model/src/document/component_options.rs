@@ -816,6 +816,7 @@ impl<K: Kernel> Document<K> {
                     unlinked: Vec::new(),
                     tree: None,
                     board: None,
+                    references: None,
                 });
                 component.library = reference
                     .clone()

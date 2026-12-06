@@ -9,8 +9,10 @@
 #include <QDialogButtonBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
+#include <QJsonValue>
 #include <QLabel>
 #include <QPushButton>
+#include <QStringList>
 #include <QVBoxLayout>
 #include <QtLogging>
 
@@ -40,7 +42,42 @@ QString presetText(const QString& preset) {
 
 } // namespace
 
-PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* parent)
+QString PolicyDialog::conflictText(const QJsonObject& preset) {
+  QStringList reasons;
+  for (const QJsonValue& value : preset.value(QStringLiteral("conflicts")).toArray()) {
+    const QJsonObject conflict = value.toObject();
+    const QString setting = conflict.value(QStringLiteral("setting")).toString();
+    const int count = conflict.value(QStringLiteral("count")).toInt();
+    QString reason;
+    if (setting == QStringLiteral("components")) {
+      reason = tr("%n component(s) placed directly in it", nullptr, count);
+    } else if (setting == QStringLiteral("sketches")) {
+      reason = tr("%n sketch(es) of its own", nullptr, count);
+    } else if (setting == QStringLiteral("features")) {
+      reason = tr("%n modeling feature(s) of its own", nullptr, count);
+    } else if (setting == QStringLiteral("attach_to_others") || setting == QStringLiteral("first_sketch_attaches")) {
+      reason = tr("%n sketch(es) attached to other components", nullptr, count);
+    } else if (setting == QStringLiteral("attachments_from_others") ||
+               setting == QStringLiteral("first_sketch_attachments_from_others")) {
+      reason = tr("%n sketch(es) of other components attached to it", nullptr, count);
+    } else if (setting == QStringLiteral("reference_others")) {
+      reason = tr("%n link(s) to other components' geometry", nullptr, count);
+    } else {
+      reason = tr("%n link(s) from other components to its geometry", nullptr, count);
+    }
+    if (!reasons.contains(reason)) {
+      reasons << reason;
+    }
+  }
+  if (reasons.isEmpty()) {
+    return {};
+  }
+  return tr("%1 does not fit what it holds now: %2. The design stays as it is; changing to %1 would need moving "
+            "or removing those first.")
+      .arg(presetText(preset.value(QStringLiteral("preset")).toString()), reasons.join(QStringLiteral(", ")));
+}
+
+PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* parent, bool presetChecks)
     : QDialog(parent), m_query(std::move(query)), m_component(component) {
   QJsonObject report;
   try {
@@ -73,13 +110,45 @@ PolicyDialog::PolicyDialog(Query query, const QString& component, QWidget* paren
       {QStringLiteral("part"), tr("Compo&nent")},
       {QStringLiteral("assembly"), tr("&Assembly")},
   };
+  // The presets the owner's present contents would break (mitcad#3547),
+  // only from the Browser Root's preset icon.
+  QStringList conflicts;
+  QStringList unavailable;
   for (const auto& [preset, text] : presetButtons) {
     auto* button = new QPushButton(text, this);
     button->setAutoDefault(false);
+    button->setObjectName(QStringLiteral("policyPreset_%1").arg(preset));
     connect(button, &QPushButton::clicked, this, [this, preset = preset] { applyPreset(preset); });
     presets->addWidget(button);
+    if (!presetChecks) {
+      continue;
+    }
+    for (const QJsonValue& value : report.value(QStringLiteral("presets")).toArray()) {
+      const QJsonObject entry = value.toObject();
+      if (entry.value(QStringLiteral("preset")).toString() != preset) {
+        continue;
+      }
+      const QString why = conflictText(entry);
+      if (!why.isEmpty()) {
+        button->setEnabled(false);
+        button->setToolTip(tr("Not available: it does not fit the present contents"));
+        conflicts << why;
+        unavailable << preset;
+      }
+    }
   }
   layout->addLayout(presets);
+  m_conflicts = new QLabel(conflicts.join(QLatin1Char('\n')), this);
+  m_conflicts->setObjectName(QStringLiteral("policyPresetConflicts"));
+  m_conflicts->setWordWrap(true);
+  setWarningStyleSheet(m_conflicts, QStringLiteral("QLabel { color: %1; }"));
+  m_conflicts->setVisible(!conflicts.isEmpty());
+  layout->addWidget(m_conflicts);
+  if (presetChecks) {
+    qDebug().noquote() << QStringLiteral("Design Policy presets of %1: %2 unavailable")
+                              .arg(m_name, unavailable.isEmpty() ? QStringLiteral("none")
+                                                                 : unavailable.join(QStringLiteral(", ")));
+  }
   auto* presetHelp = new QLabel(tr("Hybrid (the defaults): everything allowed. Component: sketches and features, no "
                                    "components, with outgoing references and first-sketch attachment disabled. "
                                    "Assembly: components only, with assembly-level modeling available on request."),

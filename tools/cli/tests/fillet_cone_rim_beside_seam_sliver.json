@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3433 (port patch 3433): a cone frustum of radius 2 to 1 over 3 with a notch of 0.24 across and 1 deep centred on the top's rim, its near side 1e-4 from the cone's seam line, and the top's outer loop rounded 0.1. The rim is a long edge round to the seam and a piece of 3e-5 from the seam to the notch. The rim's rounding was a torus up to the seam and a piece of its own past it; the corner with the notch's rounding found the two contacts' crossing before that piece's start and the solid came out invalid (refused as wider than the face beside its edge). The same frustum with the notch turned 0.3 rad away from the seam is built beside it and rounded alike: both roundings leave the same volume."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "radius": 2.0, "top_radius": 1.0, "height": 3.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 2.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.9927966596691141, 0.11981148755377824], "diameter": 0.24, "height": 1.0, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F1.b0", "keep": "notched beside the seam"}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "radius": 2.0, "top_radius": 1.0, "height": 3.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 2.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.9130481597016256, 0.40785175991464695], "diameter": 0.24, "height": 1.0, "operation": "cut", "participants": ["F4.b0"]}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F4.b0", "volume_kept": "notched beside the seam", "tolerance": 1e-7}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "fillet", "body": "F4.b0", "edges": ["E{F4:side0|F4:top}#0", "E{F4:top|F5:side0}"], "radius": 0.1}},
+  {"expect": {"feature": "F6", "status": "ok", "body": "F4.b0", "keep": "rounded away from the seam"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "fillet", "body": "F1.b0", "edges": ["E{F1:side0|F1:top}#0", "E{F1:top|F2:side0}"], "radius": 0.1}},
+  {"expect": {"feature": "F3", "status": "ok", "body": "F1.b0", "volume_kept": "rounded away from the seam", "tolerance": 1e-7}}
+]

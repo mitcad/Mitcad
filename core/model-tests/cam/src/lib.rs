@@ -146,3 +146,6 @@ mod open_contour_part_3079_tests;
 // The ramp down the contour and flipped outlines beside open outlines
 // (mitcad#3045).
 mod open_contour_3045_tests;
+// Router Edge milling: a Router Edge's cut run with its own router bit
+// (mitcad#2604, step 7).
+mod router_edge_2604_tests;

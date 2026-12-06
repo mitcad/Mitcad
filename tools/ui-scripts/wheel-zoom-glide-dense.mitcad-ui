@@ -1,0 +1,55 @@
+# SPDX-License-Identifier: MIT
+# Smooth wheel zoom (mitcad#3367, mitcad#3487) on a dense design that draws
+# slowly (the large design of the private test files; never committed), run
+# by tools/ui-wheel-zoom-glide-test.sh with the system's reduced motion off
+# and the glide's own clock (no fixed frame time): a frame drawn slowly takes
+# a larger share of the glide, all of it after about a quarter of a second,
+# so a glide here takes few frames, often one. The end is the same as on a
+# small design:
+#   - two notches out at a place off the middle of the view keep the model
+#     point under the cursor where it is (Zoom about the cursor, the
+#     default), at the zoom of the two (1 / 1.3);
+#   - three notches in, sent together, end at the zoom of the three taken
+#     one by one (1.15 cubed), in at least one frame, not dropped;
+#   - two notches in and one out, sent together, end one notch in (1.15);
+#   - one notch in and, at once after it, one out (a reversal while the
+#     first may still glide) leave the view at the zoom it had: whether the
+#     out joins what is left of the in or comes after it, nothing of either
+#     is lost or doubled.
+expect-ever 'Opened .*[.]mitcad' 300
+wait-idle 300
+command view.fit
+wait-idle 300
+expect-viewport
+# A point under the cursor off the middle of the view, at the depth that a
+# zoom about the cursor keeps in place.
+capture-view-place-point anchor 30 35
+capture-view-point place ${anchor}
+mark
+wheel-view-point ${anchor} -2
+wait-log '^View wheel zoom glided: 1 wheel step[(]s[)] over [1-9][0-9]* frame[(]s[)], zoom factor 0[.]7692$' 60
+expect-view-point ${anchor} ${place} same 3
+wait-idle 300
+capture-view-height start
+mark
+wheel-notches 50 50 1 1 1
+wait-log '^View wheel zoom glided: 3 wheel step[(]s[)] over [1-9][0-9]* frame[(]s[)], zoom factor 1[.]5209$' 60
+expect-no-log '^View wheel zoom glide (dropped|finished)'
+expect-view-zoom ${start} in
+wait-idle 300
+capture-view-height before
+mark
+wheel-notches 50 50 1 1 -1
+wait-log '^View wheel zoom glided: 3 wheel step[(]s[)] over [1-9][0-9]* frame[(]s[)], zoom factor 1[.]1500$' 60
+expect-view-zoom ${before} in
+# A reversal one driver tick after the notch in: the view ends where it was.
+wait-idle 300
+capture-view-height turn
+mark
+wheel-notches 50 50 1
+wheel-notches 50 50 -1
+wait-log '^View wheel zoom glided: ' 60
+wait-idle 300
+expect-no-log '^View wheel zoom glide (dropped|finished)'
+expect-view-zoom ${turn} unchanged
+expect-never '^(TestDriver: FAIL|OCCT view event failed)'

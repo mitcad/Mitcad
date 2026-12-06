@@ -87,6 +87,18 @@ fn what_changed(old: &SharedSettings, new: &SharedSettings) -> String {
         )),
         _ => {}
     }
+    // Part numbering (mitcad#3538): its rules; the next number alone moves
+    // with a reservation's own version.
+    match (&old.part_numbering, &new.part_numbering) {
+        (None, Some(n)) => parts.push(format!("part numbering on, {}", n.format(n.next))),
+        (Some(_), None) => parts.push("part numbering off".to_owned()),
+        (Some(a), Some(b))
+            if a.prefix != b.prefix || a.suffix != b.suffix || a.digits != b.digits =>
+        {
+            parts.push(format!("part numbers like {}", b.format(b.next)));
+        }
+        _ => {}
+    }
     parts.join(", ")
 }
 
@@ -113,7 +125,11 @@ impl ProjectRepo {
                 remember(self.root(), &path)?;
                 json!({ "path": path })
             }
-            _ => return Ok(None),
+            _ => match self.part_number_command(name, command)? {
+                // Part numbers (mitcad#3538).
+                Some(answer) => answer,
+                None => return Ok(None),
+            },
         };
         Ok(Some((answer, None)))
     }

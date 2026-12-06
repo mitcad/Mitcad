@@ -18,8 +18,9 @@
 #      into Bay, the plate's parent; Cradle stays active.
 #   3. Bodies, the plate's component active: the cube's body moves within
 #      that component from its corner to Stand's on Stand:1, to (70, -10, 0)
-#      to (80, 0, 10); Stand stays; undo puts it back. (The import's
-#      cylinder, which overlaps the cube, is made unselectable first.)
+#      to (80, 0, 10); Stand stays; undo puts it back. The cube is picked
+#      as a body in the view although the import's cylinder overlaps it
+#      (mitcad#3507).
 wait-idle
 expect-ever '^Browser opened (folded|expanded): ' 30
 expect-model-text '{"query":"components"}' active '^C4$'
@@ -204,10 +205,10 @@ expect-shown-body ${cube} O5/O6 1000 0 -40 0 10 -30 10
 model-command '{"cmd":"activate_component","component":"C5"}'
 expect-model-text '{"query":"components"}' active '^C5$'
 # The imported design's cylinder (F4.b1, the import's second body)
-# overlaps the cube and takes every body pick in the view there (the pick
-# places of Objects list no place for the cube): made unselectable in this
-# occurrence (one undo step), so that the cube can be picked as a body.
-model-command '{"cmd":"set_selectable","body":"F4.b1","occurrence":"O5/O6","selectable":false}'
+# overlaps the cube, whose faces' middles lie inside the cylinder or at its
+# outline: the cube is still picked as a body by a click on the part of a
+# face that shows, the place Objects lists for it (mitcad#3507), with the
+# cylinder shown and selectable.
 key F6
 wait-idle
 capture-undo-depth plateActive

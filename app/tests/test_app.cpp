@@ -745,6 +745,9 @@ void sketchConstraintShortcutTests() {
         make(QStringLiteral("solid.model.") + QLatin1Char(letter), ModelShortcutContext, QKeySequence(key)));
   }
   bindings.append(make(QStringLiteral("tools.search"), AllShortcutContexts, QKeySequence(Qt::Key_S)));
+  // Recent Commands' R outside sketches, beside the sketch's R (mitcad#3492).
+  bindings.append(make(QStringLiteral("tools.recent"), ModelShortcutContext | CommandShortcutContext,
+                       QKeySequence(Qt::Key_R)));
   bindings.append(make(QStringLiteral("sketch.create"), ModelShortcutContext, QKeySequence(Qt::ALT | Qt::Key_S)));
   bindings.append(make(QStringLiteral("comment.add"), ModelShortcutContext, QKeySequence(Qt::SHIFT | Qt::Key_N)));
   CHECK(shortcutConflicts(bindings).isEmpty());
@@ -3411,6 +3414,34 @@ void viewNavigationTests() {
   CHECK(mixed.update(2 * quiet, false) == Change::None);
   mixed.setButtons(false);
   CHECK(mixed.update(2 * quiet + 1, false) == Change::Ended);
+  // Whether input or an animation moves the camera (mitcad#3481: the
+  // hover's picks wait): a held button, a wheel burst's quiet time, an
+  // animation; not View › Turntable's turn alone, which still navigates.
+  ViewNavigation moving;
+  CHECK(!moving.moving());
+  moving.setButtons(true);
+  moving.update(0, false);
+  CHECK(moving.moving() && moving.active());
+  moving.setButtons(false);
+  moving.update(10, false);
+  CHECK(!moving.moving() && !moving.active());
+  moving.stepped(100);
+  moving.update(100, false);
+  CHECK(moving.moving());
+  moving.update(100 + quiet, false);
+  CHECK(!moving.moving());
+  moving.update(1000, true);
+  CHECK(moving.moving());
+  moving.setTurning(true);
+  CHECK(moving.update(2000, false) == Change::None && moving.active() && !moving.moving());
+  moving.setButtons(true);
+  moving.update(2010, false);
+  CHECK(moving.active() && moving.moving());
+  moving.setButtons(false);
+  moving.update(2020, false);
+  CHECK(moving.active() && !moving.moving());
+  moving.setTurning(false);
+  CHECK(moving.update(2030, false) == Change::Ended && !moving.moving());
 }
 
 // Where an orthographic render's camera stands (mitcad#215): on the view's

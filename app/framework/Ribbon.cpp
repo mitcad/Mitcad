@@ -1724,6 +1724,13 @@ QString loggedButtonLabel(const QToolButton* button) {
 const char* const kPinTabProperty = "mitcadPinTab";
 const char* const kPinIdProperty = "mitcadPinId";
 const char* const kPinGroupProperty = "mitcadPinGroup";
+// Every button of a group's row (mitcad#3396): its key in the group's
+// button order (LayoutUserLayer::buttonOrders) and its group's place
+// ("SKETCH/CREATE"); on the row, the keys of its own buttons (not its
+// pins) in the default's order.
+const char* const kButtonKeyProperty = "mitcadButtonKey";
+const char* const kButtonGroupProperty = "mitcadButtonGroup";
+const char* const kRowOwnKeysProperty = "mitcadRowOwnKeys";
 // The column of the ⋮ buttons at the right of a group menu's rows.
 constexpr int kRowDotsWidth = 22;
 
@@ -3168,13 +3175,13 @@ void Ribbon::customizeToolbar(const QString& tab) {
           }
         }
         const LayoutUserLayer::SubmenuButton choice = userLayer.submenuButton(path);
-        const bool shown = choice != LayoutUserLayer::SubmenuButton::Hidden &&
-                           (split || removed || choice == LayoutUserLayer::SubmenuButton::Menu);
+        const bool buttonShown = choice != LayoutUserLayer::SubmenuButton::Hidden &&
+                                 (split || removed || choice == LayoutUserLayer::SubmenuButton::Menu);
         submenuBox = new QCheckBox(tr("Show %1 button").arg(subgroupTitle(entry.id)));
         submenuBox->setObjectName(QStringLiteral("customizeSubmenu_") + path);
-        submenuBox->setChecked(shown);
+        submenuBox->setChecked(buttonShown);
         rowsLayout->addWidget(submenuBox);
-        submenuRows->push_back({path, shown, defaultButton, choice, submenuBox});
+        submenuRows->push_back({path, buttonShown, defaultButton, choice, submenuBox});
       }
       bool primary = false;
       for (const LayoutEntry& child : entry.entries) {
@@ -3473,11 +3480,20 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
     }
     separator = false;
   };
-  const auto ownButton = [&](const QString& id, const QString& place) {
+  // Each button's key in the group's button order (mitcad#3396), the own
+  // ones' in the default's order kept on the row.
+  QStringList ownKeys;
+  const auto keyButton = [&](QToolButton* button, const QString& buttonKey) {
+    button->setProperty(kButtonKeyProperty, buttonKey);
+    button->setProperty(kButtonGroupProperty, key(tab, group));
+    ownKeys << buttonKey;
+  };
+  const auto ownButton = [&](const QString& id, const QString& place, const QString& buttonKey) {
     const CommandDef* def = m_registry.find(id);
     QToolButton* button =
         commandButton(m_registry.action(id), mac, m_labels, shortLabelOf(def, id));
     button->setObjectName(QStringLiteral("ribbon_") + id);
+    keyButton(button, buttonKey);
     // Its right-click: the command's row menu, with Remove from Toolbar
     // (mitcad#1991); `place` the group's or a split button's submenu's.
     button->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -3506,13 +3522,18 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
         menu->addActions(extras.menu);
         separator = false;
       }
+      int extra = 0;
       for (QAction* action : extras.pinned) {
         // A command's action (the cut sheet's Close Drawing) with the
         // command's short label, as in its own group (mitcad#2791).
         const QString command = commandOfRow(action);
         const QString shortLabel =
             command.isEmpty() ? QString() : shortLabelOf(m_registry.find(command), command);
-        buttons->addWidget(commandButton(action, mac, m_labels, shortLabel));
+        QToolButton* button = commandButton(action, mac, m_labels, shortLabel);
+        // Its place in the group's button order (mitcad#3396), by the
+        // extra's key and its place among the extra's buttons.
+        keyButton(button, QStringLiteral("extra:%1#%2").arg(entry.id).arg(extra++));
+        buttons->addWidget(button);
         ++pinnedCount;
       }
       continue;
@@ -3539,7 +3560,7 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
       const LayoutEntry* command = commands.front();
       menu->addAction(m_registry.action(command->id));
       if (command->button) {
-        ownButton(command->id, key(tab, group));
+        ownButton(command->id, key(tab, group), command->id);
       }
       continue;
     }
@@ -3576,7 +3597,7 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
       continue;
     }
     if (primary != nullptr) {
-      QToolButton* button = ownButton(primary->id, path);
+      QToolButton* button = ownButton(primary->id, path, LayoutUserLayer::submenuButtonKey(entry.id));
       button->setMenu(submenu);
       button->setPopupMode(QToolButton::MenuButtonPopup);
       endHoverAfterMenu(button, submenu, path);
@@ -3630,11 +3651,28 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
       button->setMenu(submenu);
       button->setPopupMode(QToolButton::InstantPopup);
       button->setObjectName(QStringLiteral("ribbonMenuButton_") + path);
+      keyButton(button, LayoutUserLayer::submenuButtonKey(entry.id));
+      // Its right-click (mitcad#3396): its place in the group's row, then
+      // the toolbar's entries.
+      button->setContextMenuPolicy(Qt::CustomContextMenu);
+      connect(button, &QToolButton::customContextMenuRequested, this, [this, button, tab, path](const QPoint& at) {
+        auto* buttonMenu = new QMenu(button);
+        buttonMenu->setObjectName(QStringLiteral("ribbonRowMenu"));
+        connect(buttonMenu, &QMenu::aboutToHide, buttonMenu, &QObject::deleteLater);
+        addButtonMoves(buttonMenu, button);
+        if (!buttonMenu->isEmpty()) {
+          buttonMenu->addSeparator();
+        }
+        addToolbarEntries(buttonMenu, tab);
+        qDebug().noquote() << QStringLiteral("Toolbar menu %1: %2").arg(path, menuEntries(buttonMenu));
+        buttonMenu->popup(button->mapToGlobal(at));
+      });
       buttons->addWidget(button);
       ++pinnedCount;
       qDebug().noquote() << QStringLiteral("Ribbon menu button %1").arg(path);
     }
   }
+  row->setProperty(kRowOwnKeysProperty, ownKeys);
   // The group's own buttons in the menu's order (mitcad#1778), whether the
   // row shows them or folds them: "Ribbon group SOLID/MODIFY buttons:
   // solid.press_pull, solid.fillet, ...". Not the extras' or the user's
@@ -3653,6 +3691,8 @@ QWidget* Ribbon::createGroup(const QString& tab, const QString& group, GroupInfo
   info->group = group;
   info->ownButtons = pinnedCount;
   pinnedCount += addPinnedButtons(tab, group, row, false);
+  // In the order the user set (mitcad#3396), the pins among them.
+  orderRow(key(tab, group), row);
   return finishGroup(widget, row, menuButton, menu, pinnedCount, tab, group, info);
 }
 
@@ -3812,6 +3852,9 @@ QMenu* Ribbon::showRowMenu(QWidget* over, const QString& tab, const QString& pla
   // difference from the default; every window's toolbar and menus follow.
   const QString groupPlace = place.section(QLatin1Char('/'), 0, 1);
   menu->addSeparator();
+  // A toolbar button's place in its group's row (mitcad#3396): Move Button
+  // Left and Move Button Right; not in a group menu's row menu.
+  addButtonMoves(menu, over);
   // The command's button of its group (mitcad#1991): Remove from Toolbar
   // where it is one, Show on Toolbar where the user removed the default's;
   // the command stays in the group's menu either way.
@@ -3891,6 +3934,13 @@ QMenu* Ribbon::showRowMenu(QWidget* over, const QString& tab, const QString& pla
         const QString to = tab + QLatin1Char('/') + group;
         layer.move(place, to, id);
         qDebug().noquote() << QStringLiteral("Layout: moved %1 from %2 to %3").arg(id, place, to);
+        // Its button at the end of the group it went to (mitcad#3396), and
+        // out of the order of the group it left.
+        layer.placeButtonLast(to, id, groupRowKeys(tab, group), !m_pins.pins(tab, group).isEmpty());
+        QStringList left = layer.buttonOrder(groupPlace);
+        if (left.removeAll(id) > 0) {
+          layer.setButtonOrder(groupPlace, left);
+        }
         // Its pin of the group it left goes with it (mitcad#2996).
         if (m_pins.carry(&layer, tab, id, groupPlace.section(QLatin1Char('/'), 1, 1), group, false)) {
           qDebug().noquote() << QStringLiteral("Toolbar pins: moved %1 from %2 to %3").arg(id, groupPlace, to);
@@ -3907,6 +3957,8 @@ QMenu* Ribbon::showRowMenu(QWidget* over, const QString& tab, const QString& pla
         const QString to = tab + QLatin1Char('/') + group;
         layer.add(to, id);
         qDebug().noquote() << QStringLiteral("Layout: added %1 to %2").arg(id, to);
+        // Its button at the end of the group (mitcad#3396).
+        layer.placeButtonLast(to, id, groupRowKeys(tab, group), !m_pins.pins(tab, group).isEmpty());
         // Pinned where it was shown, it is pinned in the new group too, and
         // keeps that pin (mitcad#2996, GitHub #1004); unpinned, the new
         // entry is unpinned as well.
@@ -4166,6 +4218,133 @@ bool Ribbon::hasOwnButton(const QString& tab, const QString& group, const QStrin
   return false;
 }
 
+QStringList Ribbon::rowKeys(const QWidget* row, bool shown) {
+  QStringList keys;
+  const QLayout* layout = row != nullptr ? row->layout() : nullptr;
+  if (layout == nullptr) {
+    return keys;
+  }
+  for (int i = 0; i < layout->count(); ++i) {
+    const QWidget* button = layout->itemAt(i)->widget();
+    if (button == nullptr || !button->property(kButtonKeyProperty).isValid() ||
+        (shown && !button->isVisibleTo(row))) {
+      continue;
+    }
+    keys << button->property(kButtonKeyProperty).toString();
+  }
+  return keys;
+}
+
+QStringList Ribbon::defaultRowKeys(const QString& place, const QWidget* row) const {
+  // The group's own buttons in the menu's order, then its pins in the
+  // pins' order (mitcad#1084), of the buttons the row has.
+  const QStringList present = rowKeys(row);
+  QStringList keys;
+  for (const QString& own : row->property(kRowOwnKeysProperty).toStringList()) {
+    if (present.contains(own) && !keys.contains(own)) {
+      keys << own;
+    }
+  }
+  for (const QString& pinned : m_pins.pins(place.section(QLatin1Char('/'), 0, 0), place.section(QLatin1Char('/'), 1, 1))) {
+    if (present.contains(pinned) && !keys.contains(pinned)) {
+      keys << pinned;
+    }
+  }
+  for (const QString& other : present) {
+    if (!keys.contains(other)) {
+      keys << other;
+    }
+  }
+  return keys;
+}
+
+QStringList Ribbon::groupRowKeys(const QString& tab, const QString& group) const {
+  QWidget* page = m_pageOfTab.value(tab);
+  if (page == nullptr) {
+    return {};
+  }
+  for (const GroupInfo& info : m_groupsOfPage.value(page)) {
+    if (info.tab == tab && info.group == group) {
+      return rowKeys(info.buttons);
+    }
+  }
+  return {};
+}
+
+void Ribbon::orderRow(const QString& place, QWidget* row) {
+  auto* layout = row != nullptr ? qobject_cast<QHBoxLayout*>(row->layout()) : nullptr;
+  const QStringList saved = CommandLayoutStore::instance().userLayer().buttonOrder(place);
+  if (layout == nullptr || saved.isEmpty()) {
+    return; // the default's order: own buttons in the menu's, pins after them
+  }
+  QList<QWidget*> widgets;
+  QStringList keys;
+  for (int i = 0; i < layout->count(); ++i) {
+    QWidget* button = layout->itemAt(i)->widget();
+    if (button != nullptr && button->property(kButtonKeyProperty).isValid()) {
+      widgets << button;
+      keys << button->property(kButtonKeyProperty).toString();
+    }
+  }
+  const QStringList ordered = LayoutUserLayer::orderedButtons(keys, saved);
+  if (ordered != keys) {
+    // Each taken out and added again at the end, in the order wanted; a
+    // button of a key twice (none in a layout as shipped) after them.
+    QList<QWidget*> placed;
+    for (const QString& buttonKey : ordered) {
+      for (qsizetype i = 0; i < keys.size(); ++i) {
+        if (keys.at(i) == buttonKey && !placed.contains(widgets.at(i))) {
+          placed << widgets.at(i);
+          break;
+        }
+      }
+    }
+    for (QWidget* button : std::as_const(widgets)) {
+      if (!placed.contains(button)) {
+        placed << button;
+      }
+    }
+    for (QWidget* button : std::as_const(placed)) {
+      layout->removeWidget(button);
+      layout->addWidget(button);
+    }
+  }
+  qDebug().noquote() << QStringLiteral("Ribbon group %1 button order: %2").arg(place, ordered.join(QStringLiteral(", ")));
+}
+
+void Ribbon::addButtonMoves(QMenu* menu, const QWidget* button) {
+  const QString buttonKey = button != nullptr ? button->property(kButtonKeyProperty).toString() : QString();
+  const QString place = button != nullptr ? button->property(kButtonGroupProperty).toString() : QString();
+  const QWidget* row = button != nullptr ? button->parentWidget() : nullptr;
+  if (buttonKey.isEmpty() || place.isEmpty() || row == nullptr) {
+    return;
+  }
+  const QStringList order = rowKeys(row);
+  const QStringList shown = rowKeys(row, true);
+  const QStringList natural = defaultRowKeys(place, row);
+  const auto addMove = [this, menu, &order, &shown, &natural, &buttonKey, &place](const QString& text, int step) {
+    const QStringList moved = LayoutUserLayer::movedButton(order, shown, buttonKey, step);
+    if (moved.isEmpty()) {
+      return; // the first button has no Move Button Left, the last no Right
+    }
+    QAction* action = menu->addAction(text);
+    connect(action, &QAction::triggered, this, [this, place, buttonKey, moved, natural] {
+      closePopups();
+      TestSync::singleShot(0, this, [place, buttonKey, moved, natural] {
+        CommandLayoutStore& store = CommandLayoutStore::instance();
+        LayoutUserLayer layer = store.userLayer();
+        // Back in the default's order, the group keeps no order of its own.
+        layer.setButtonOrder(place, moved == natural ? QStringList() : moved);
+        qDebug().noquote() << QStringLiteral("Layout: moved the button %1 in %2: %3")
+                                  .arg(buttonKey, place, moved.join(QStringLiteral(", ")));
+        store.setUserLayer(layer);
+      });
+    });
+  };
+  addMove(tr("Move Button Left"), -1);
+  addMove(tr("Move Button Right"), 1);
+}
+
 int Ribbon::addPinnedButtons(const QString& tab, const QString& group, QWidget* row, bool show) {
   const bool mac = m_presentation == Presentation::Mac;
   auto* buttons = static_cast<QHBoxLayout*>(row->layout());
@@ -4185,6 +4364,8 @@ int Ribbon::addPinnedButtons(const QString& tab, const QString& group, QWidget* 
     button->setProperty(kPinTabProperty, tab);
     button->setProperty(kPinIdProperty, id);
     button->setProperty(kPinGroupProperty, place);
+    button->setProperty(kButtonKeyProperty, id);
+    button->setProperty(kButtonGroupProperty, place);
     // Its right-click: Unpin from Toolbar; a drag: another place among the
     // group's pinned buttons.
     button->setContextMenuPolicy(Qt::CustomContextMenu);
@@ -4223,6 +4404,8 @@ void Ribbon::updatePinnedButtons(const QString& tab, const QString& group) {
     }
   }
   const int count = addPinnedButtons(tab, group, info.buttons, true);
+  // In the order the user set (mitcad#3396): a new pin last.
+  orderRow(key(tab, group), info.buttons);
   sizeGroup(&info, info.ownButtons + count);
   const QStringList pinned = m_pins.pins(tab, group);
   qDebug().noquote() << QStringLiteral("Ribbon group %1 pinned: %2")
@@ -4312,7 +4495,41 @@ void Ribbon::movePin(const QString& tab, const QString& group, const QString& id
   }
   // The pin of the group its button is in (mitcad#2996).
   const PinPlace at = pinPlace(tab, key(tab, group), def->id);
-  const bool moved = m_pins.moveInGroup(at.tab, at.group, def->id, index);
+  const QString place = key(at.tab, at.group);
+  CommandLayoutStore& store = CommandLayoutStore::instance();
+  bool moved = false;
+  if (store.userLayer().buttonOrder(place).isEmpty()) {
+    moved = m_pins.moveInGroup(at.tab, at.group, def->id, index);
+  } else {
+    // A group in an order the user set (mitcad#3396): its pinned buttons as
+    // the row has them, this one at `index` among them, are the pins'
+    // order, and they take the places the order gives its pins.
+    QStringList rowPins;
+    const QList<GroupInfo> infos = m_groupsOfPage.value(m_pageOfTab.value(at.tab));
+    for (const GroupInfo& info : infos) {
+      if (info.tab == at.tab && info.group == at.group && info.buttons != nullptr) {
+        const QLayout* rowLayout = info.buttons->layout();
+        for (int i = 0; i < rowLayout->count(); ++i) {
+          const QWidget* other = rowLayout->itemAt(i)->widget();
+          if (other != nullptr && other->property(kPinIdProperty).isValid()) {
+            rowPins << other->property(kPinIdProperty).toString();
+          }
+        }
+      }
+    }
+    rowPins.removeAll(def->id);
+    rowPins.insert(std::clamp<qsizetype>(index, 0, rowPins.size()), def->id);
+    for (qsizetype i = 0; i < rowPins.size(); ++i) {
+      moved = m_pins.moveInGroup(at.tab, at.group, rowPins.at(i), static_cast<int>(i)) || moved;
+    }
+    // The layer read after the pins are saved (they are part of it).
+    LayoutUserLayer layer = store.userLayer();
+    const QStringList before = layer.buttonOrder(place);
+    layer.reorderPins(place, rowPins);
+    if (layer.buttonOrder(place) != before) {
+      store.setUserLayer(layer); // every window's groups made again, in the new order
+    }
+  }
   if (moved) {
     QStringList names;
     for (const QString& pinned : m_pins.pins(at.tab, at.group)) {
@@ -5455,7 +5672,11 @@ void Ribbon::openOverflowMenu(QWidget* page) {
     if (groupMenu == nullptr) {
       continue;
     }
-    // Each group's own menu, under its name.
+    // Each group's own menu, under its name; sorted as it opens from here
+    // too while Sort menus is on (mitcad#3498), as from its caption: a
+    // group's menu watches already (GroupMenu), a content group's starts
+    // here.
+    sortMenuWhenShown(groupMenu, key(info.tab, info.group));
     groupMenu->setTitle(displayName(info.group));
     for (const QAction* action : groupMenu->actions()) {
       if (!action->isSeparator() && !action->icon().isNull()) {

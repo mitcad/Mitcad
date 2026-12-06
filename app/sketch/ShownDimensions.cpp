@@ -88,6 +88,8 @@ std::vector<ShownDimensions::Layout> ShownDimensions::layouts() const {
   for (std::size_t s = 0; s < m_sketches.size(); ++s) {
     const SketchModel& model = m_sketches[s].model;
     const Projection proj = projection(model);
+    std::vector<Layout> laid;
+    std::vector<bool> drawable(model.dimensions.size(), false);
     for (std::size_t i = 0; i < model.dimensions.size(); ++i) {
       const DimensionData& d = model.dimensions[i];
       Layout layout;
@@ -98,8 +100,16 @@ std::vector<ShownDimensions::Layout> ShownDimensions::layouts() const {
       if (!layout.shape.valid) {
         continue;
       }
+      drawable[i] = true;
       layout.textRect = SketchOverlay::dimensionTextRect(metrics, layout.shape.textAt, layout.shape.text);
-      result.push_back(std::move(layout));
+      laid.push_back(std::move(layout));
+    }
+    // One label per offset distance (mitcad#3468).
+    const std::vector<bool> drawn = model.drawnDimensions(drawable);
+    for (Layout& layout : laid) {
+      if (drawn[layout.dimension]) {
+        result.push_back(std::move(layout));
+      }
     }
   }
   return result;

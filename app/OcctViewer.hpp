@@ -488,7 +488,8 @@ public:
   // the user's navigation (a press that navigates, the wheel, a gesture,
   // the arrow keys, the 3D mouse), a camera command (Look At, Fit, a
   // standard or named view, Home, the cube, a sketch's view), the camera
-  // moved by anything else, other bodies shown and the view hidden. Logs
+  // moved by anything else, other bodies shown (not a playback's poses,
+  // setBodies' PlaybackPose, mitcad#3568) and the view hidden. Logs
   // "View turntable on: …", "View turntable: <n> full turn(s) at <s>
   // deg/s" and "View turntable off (<why>): …" with what the camera did
   // (view/LiveTurntable.hpp); turntableChanged follows each change. False
@@ -931,8 +932,31 @@ public:
   // and nothing may compute the model then (P7, MainWindow::runJob).
   bool isPainting() const { return m_painting; }
 
+  // What a setBodies() call shows (mitcad#3568). Design: the design as it
+  // is, after a change to it or to which bodies are shown; any change ends
+  // View › Turntable, whose axis went through the bodies shown before.
+  // PlaybackPose: the same design in a pose that a playback shows for a
+  // moment (Animate Joint's frames, the panel's Animate, a Motion Study's
+  // and an exploded view's playback) or the pose it had shown again after
+  // one: View › Turntable turns on about the axis it began with, and the
+  // first such call in a turn logs "View turntable: turns on while a
+  // playback poses the bodies, at <angle> deg".
+  enum class BodiesUpdate { Design, PlaybackPose };
   // Replaces the bodies, keyed by their uids (F2.b0).
-  void setBodies(const std::vector<BodyDisplay>& bodies);
+  void setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate update = BodiesUpdate::Design);
+  // While one lives, every setBodies() call is a PlaybackPose (mitcad#3568:
+  // a command panel set aside while its Animate plays draws the design as
+  // it is in its place, from code that does not know why).
+  class PlaybackPoses {
+  public:
+    explicit PlaybackPoses(OcctViewer& viewer) : m_viewer(viewer) { ++m_viewer.m_playbackPoses; }
+    ~PlaybackPoses() { --m_viewer.m_playbackPoses; }
+    PlaybackPoses(const PlaybackPoses&) = delete;
+    PlaybackPoses& operator=(const PlaybackPoses&) = delete;
+
+  private:
+    OcctViewer& m_viewer;
+  };
   // A design is installed: the first design bodies setBodies() brings into
   // an empty view are fitted, once (mitcad#467; view/FirstBodiesFit.hpp),
   // not the bodies shown again after the user hid every one.
@@ -1936,6 +1960,11 @@ protected:
                         const occ::handle<V3d_View>& view) override;
   void contextLazyMoveTo(const occ::handle<AIS_InteractiveContext>& context,
                          const occ::handle<V3d_View>& view, const NCollection_Vec2<int>& point) override;
+  // The hover's pick (MoveTo), held back while the camera is navigated
+  // (hoverHeldBack, mitcad#3481) and asked again where the pointer rests
+  // once the navigation ended (resumeHover).
+  void handleDynamicHighlight(const occ::handle<AIS_InteractiveContext>& context,
+                              const occ::handle<V3d_View>& view) override;
   void OnSelectionChanged(const occ::handle<AIS_InteractiveContext>& context,
                           const occ::handle<V3d_View>& view) override;
   // What OCCT's orbits (the mouse's, the trackpad's, the orientation
@@ -2336,6 +2365,16 @@ private:
   // without a release (wheel, pinch, roll, resize).
   void updateNavigation();
   void navigationStep();
+  // Whether the hover's pick waits (mitcad#3481): while the camera is
+  // navigated (a held button that orbits or pans, a wheel burst, a
+  // trackpad's drag, a pointer move gesture, a camera animation), each
+  // frame would pick what moves under a pointer that is not resting; not
+  // for a button the view does not navigate with (sketch input's left
+  // button, which its tools drag with) nor for View › Turntable's turn alone.
+  bool hoverHeldBack() const;
+  // The navigation ended: a hover held back during it is picked once where
+  // the pointer is (mitcad#3481).
+  void resumeHover();
   // The last button held on the view went up.
   void buttonsReleased();
   // The view's camera and size now; why the rendered image no longer
@@ -2450,6 +2489,10 @@ private:
   // rotation and smart zoom gestures (event, every scheme).
   void trackpadScroll(QWheelEvent* event);
   void nativeGesture(QNativeGestureEvent* event);
+  // Three fingers slid on a trackpad (mitcad#3398), from nativeGesture: a
+  // step of `delta` pixels at `position`, as the navigation's Three-finger
+  // scroll row says.
+  void threeFingerSlide(const QPointF& position, const QPointF& delta, quint64 timestamp);
   // Ends the drag that a scroll is passed to the view as (pan or orbit).
   void endScrollDrag();
   // A pointer move with every button up and the keys of a Pointer move
@@ -2948,6 +2991,13 @@ private:
   enum class ScrollMode { None, Pan, Orbit, Zoom };
   ScrollMode m_scrollMode = ScrollMode::None;
   bool m_scrollDragging = false;
+  // A step of a scroll's pan, orbit or zoom at `position` (logical pixels),
+  // `delta` pixels with the speed applied, the drag let up with `ends`:
+  // the two-finger scroll's and the three-finger slide's (mitcad#3398).
+  void scrollStep(ScrollMode mode, const QPointF& position, const QPointF& delta, bool ends);
+  // A three-finger slide's steps go to the scroll's drag (mitcad#3398),
+  // until its gesture ends or its fingers pause.
+  bool m_threeFingerSlide = false;
   // A scroll's pan or orbit refused because a mouse button was held on the
   // view (mitcad#1572): the rest of that scroll stays refused, until a new
   // one begins, it ends or it pauses.
@@ -3024,6 +3074,12 @@ private:
   // still be a click; middleClicked does the action as it is released.
   std::optional<QPointF> m_middleClickAt;
   void middleClicked(const QPointF& position);
+  // Whether the last still middle click hit the model, taken by
+  // middleClicked before its action moved the camera (mitcad#3397): a
+  // double-click it begins fits everything in the CA preset when it was
+  // empty space (navigationMiddleDoubleClickFitsOnEmpty). Cleared by every
+  // other middle press, a double-click's release and a cut-off input.
+  std::optional<bool> m_middleClickOnModel;
   // An orbit goes on past the edge of the screen, on the screen it began.
   OrbitWrap m_orbitWrap;
   QPointer<QScreen> m_orbitScreen;
@@ -3299,6 +3355,8 @@ private:
   // over the view since the last frame.
   std::optional<std::array<double, 3>> m_hoveredPoint;
   bool m_hoverMoved = false;
+  // A hover pick was held back during the navigation (hoverHeldBack).
+  bool m_hoverHeldBack = false;
   // The hover's colour, and the rest of the hovered tangent chain
   // (setHoverChain, mitcad#290).
   QColor m_hoverColor = viewColor(ColorRole::Hover, false);
@@ -3411,9 +3469,12 @@ private:
     double angle = 0.0; // degrees
     int turns = 0;      // the full turns logged
     double speed = 0.0; // degrees a second, as last logged
+    bool posed = false; // a playback posed the bodies while it turned (logged once)
   };
   void stepTurntable();
   std::optional<LiveTurntableState> m_turntable;
+  // PlaybackPoses alive (mitcad#3568).
+  int m_playbackPoses = 0;
   // The Center of Mass marker (setCenterOfMass, mitcad#1094): the point
   // drawn and its tooltip, the marker, and the image's tone and ratio.
   void paintCenterOfMass();
@@ -3499,6 +3560,11 @@ private:
   int m_wheelGlideSteps = 0;
   int m_wheelGlideFrames = 0;
   double m_wheelGlideLog = 0.0;
+  // The time each frame of the glide counts (ms) in place of the clock's,
+  // for UI tests (MITCAD_TEST_WHEEL_GLIDE_FRAME_MS, mitcad#3487): a glide
+  // then takes the same frames however slowly a busy machine draws them;
+  // 0 or less: the clock's time.
+  double m_wheelGlideTestFrameMs = 0.0;
   std::optional<bool> m_reducedMotion;
   // Pointer moves to the frame that shows them (MITCAD_LOG_TIMING,
   // mitcad#2997): the first move over the view that no frame drew yet and

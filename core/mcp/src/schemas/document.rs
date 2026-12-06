@@ -399,10 +399,27 @@ fn analysis_def() -> Value {
         "required": ["type"],
         "additionalProperties": false
     });
+    // Curvature Comb (mitcad#3636): its combs, tightest bends and the
+    // portions under its limit come from the curvature_comb query.
+    let curvature_comb = json!({
+        "type": "object",
+        "description": "Curvature Comb: the curvature combs of sketch curves (of 2D and 3D sketches) and edges, each curve's tightest bend marked and with a limit the portions whose radius is under it; the numbers come from the curvature_comb query with the same curves, teeth, size and limit",
+        "properties": {
+            "type": {"const": "curvature_comb"},
+            "curves": {"type": "array", "minItems": 1, "items": {"type": "object",
+                "description": "A sketch curve {\"sketch\": \"F1\", \"curve\": \"c3\"} or an edge {\"body\": \"F2.b0\", \"edge\": \"E{...}\"}, with \"occurrence\" (O1/O4) when its component is placed more than once"},
+                "description": "The combed curves"},
+            "teeth": {"type": "integer", "minimum": 2, "maximum": 1000, "default": 50, "description": "Teeth per curve (Density)"},
+            "size": {"type": "number", "exclusiveMinimum": 0, "default": 1, "description": "The longest tooth (Scale): 1 is a quarter of the curves' size"},
+            "limit": {"type": "number", "exclusiveMinimum": 0, "description": "The portions whose radius is under this are marked, mm; left out: none"}
+        },
+        "required": ["type", "curves"],
+        "additionalProperties": false
+    });
     json!({
         "type": "object",
-        "description": "What the analysis is, by its type: section, print, draft, point_cloud_deviation, min_radius, minimum_distance, zebra, curvature, isocurve, environment, accessibility, interference or thickness",
-        "oneOf": [section, print, draft, deviation, min_radius, distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness]
+        "description": "What the analysis is, by its type: section, print, draft, point_cloud_deviation, min_radius, minimum_distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness or curvature_comb",
+        "oneOf": [section, print, draft, deviation, min_radius, distance, zebra, curvature, isocurve, environment, accessibility, interference, thickness, curvature_comb]
     })
 }
 
@@ -664,10 +681,10 @@ pub(super) fn spec(name: &str) -> Option<Value> {
             "examples": [{"cmd": "rename_group", "name": "Base", "new_name": "Housing"}]
         }),
         "add_analysis" => json!({
-            "description": "Adds a section, print, draft, point cloud deviation, minimum radius, minimum distance, zebra, curvature, isocurve, environment, accessibility or thickness analysis, shown (the others hidden), or an interference check, which is never shown (the others left as they are); no geometry changes. Result: name.",
+            "description": "Adds a section, print, draft, point cloud deviation, minimum radius, minimum distance, zebra, curvature, isocurve, environment, accessibility or thickness analysis or a curvature comb, shown (the others hidden), or an interference check, which is never shown (the others left as they are); no geometry changes. Result: name.",
             "properties": {
                 "def": analysis_def(),
-                "name": text("Its name; the next free Section<n>, Print<n>, Draft<n>, Deviation<n>, MinRadius<n>, MinDistance<n>, Zebra<n>, Curvature<n>, Isocurves<n>, Environment<n>, Accessibility<n>, Interference<n> or Thickness<n> when left out")
+                "name": text("Its name; the next free Section<n>, Print<n>, Draft<n>, Deviation<n>, MinRadius<n>, MinDistance<n>, Zebra<n>, Curvature<n>, Isocurves<n>, Environment<n>, Accessibility<n>, Interference<n>, Thickness<n> or CurvatureComb<n> when left out")
             },
             "required": ["def"],
             "examples": [

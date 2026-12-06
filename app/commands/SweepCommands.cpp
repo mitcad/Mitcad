@@ -24,6 +24,7 @@
 #include "LoftEnds.hpp"
 #include "PlaceInputs.hpp"
 #include "RibDraft.hpp"
+#include "SketchNormal.hpp"
 #include "SpatialPaths.hpp"
 
 namespace mitcad::cmd {
@@ -370,7 +371,7 @@ CommandDef sweepCommand(const CommandContext& context) {
                   {QStringLiteral("extent"), pathExtent(state, true)}};
     // Each sketch's curves as picked, unchained (mitcad#3447).
     result.def.insert(ofCurves ? QStringLiteral("profile_curves") : QStringLiteral("profiles"),
-                      ofCurves ? profileCurvesOf(profiles, false) : refsOf(profiles));
+                      ofCurves ? profileCurvesOf(profiles, false) : profileRefsOf(profiles, state, context));
     if (state.choice(QStringLiteral("type")) == QStringLiteral("rail")) {
       const QJsonValue rail = pathOfInput(state, QStringLiteral("rail"), chain, result, context);
       if (!result.error.isEmpty()) {
@@ -426,7 +427,7 @@ CommandDef sweepCommand(const CommandContext& context) {
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
-    state.setItems(QStringLiteral("profiles"), profilesOf(feature.value(QStringLiteral("profiles")).toArray()));
+    loadProfiles(state, QStringLiteral("profiles"), feature.value(QStringLiteral("profiles")).toArray());
     // A profile of curves (mitcad#3447).
     if (const auto curves = profileCurvesItems(feature.value(QStringLiteral("profile_curves")), context)) {
       state.setItems(QStringLiteral("profiles"), *curves);
@@ -653,7 +654,8 @@ QVector<Selection> loftProfileGroups(const Selection& picks, const CommandContex
 std::optional<Selection> loftSectionPicks(const QJsonObject& section, const CommandContext& context) {
   const QString type = str(section, "type");
   if (type == QStringLiteral("profile")) {
-    return Selection{{SelectKind::Profile, str(section, "sketch"), str(section, "region"), QStringLiteral("plane")}};
+    // Another component's region where its link saw it (mitcad#3553).
+    return profilesOf(QJsonArray{section});
   }
   if (type == QStringLiteral("face")) {
     return Selection{itemOf(QJsonObject{{QStringLiteral("body"), section.value(QStringLiteral("body"))},
@@ -809,11 +811,18 @@ CommandDef loftCommand(const CommandContext& context) {
         sections.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("profile_curves")},
                                     {QStringLiteral("entries"), profileCurvesOf(group, false)}});
         break;
-      case SelectKind::Profile:
-        sections.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("profile")},
-                                    {QStringLiteral("sketch"), item.owner},
-                                    {QStringLiteral("region"), item.name}});
+      case SelectKind::Profile: {
+        QJsonObject section{{QStringLiteral("type"), QStringLiteral("profile")},
+                            {QStringLiteral("sketch"), item.owner},
+                            {QStringLiteral("region"), item.name}};
+        // A region of another component's sketch by its link (mitcad#3553).
+        const QJsonObject ref = profileRefsOf(Selection{item}, state, context).first().toObject();
+        if (ref.contains(QStringLiteral("link"))) {
+          section.insert(QStringLiteral("link"), ref.value(QStringLiteral("link")));
+        }
+        sections.append(section);
         break;
+      }
       case SelectKind::Face:
         sections.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("face")},
                                     {QStringLiteral("body"), item.owner},
@@ -883,6 +892,8 @@ CommandDef loftCommand(const CommandContext& context) {
       }
     }
     state.setItems(QStringLiteral("sections"), sections);
+    // Another component's regions' links (mitcad#3553).
+    keepProfileLinks(state, feature.value(QStringLiteral("sections")).toArray());
     loadLoftEnds(feature, state, context);
     const QJsonArray rails = feature.value(kRails).toArray();
     if (!rails.isEmpty()) {
@@ -1830,14 +1841,14 @@ CommandDef helixCommand(const CommandContext& context) {
   def.init = newestProfile;
   def.enabled = [&context] { return hasProfiles(context); };
 
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     const Selection& profiles = state.items(QStringLiteral("profiles"));
     if (oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
       return result;
     }
     result.def = {{QStringLiteral("type"), QStringLiteral("helix")},
-                  {QStringLiteral("profiles"), refsOf(profiles)},
+                  {QStringLiteral("profiles"), profileRefsOf(profiles, state, model)},
                   {QStringLiteral("axis"), state.items(QStringLiteral("axis")).first().reference()}};
     addHelixSizes(result.def, state);
     addHelixEnds(result.def, state);
@@ -1868,7 +1879,7 @@ CommandDef helixCommand(const CommandContext& context) {
   // The sizes as they went in (loadHelixSizes: a height from its ratio),
   // and the flat ends (loadHelixEnds), so that an edit keeps them.
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
-    state.setItems(QStringLiteral("profiles"), profilesOf(feature.value(QStringLiteral("profiles")).toArray()));
+    loadProfiles(state, QStringLiteral("profiles"), feature.value(QStringLiteral("profiles")).toArray());
     const SelectionItem axis = itemOf(feature.value(QStringLiteral("axis")), context);
     if (axis.isValid()) {
       state.setItems(QStringLiteral("axis"), {axis});
@@ -2459,7 +2470,9 @@ const QString kBlendCurve1 = QStringLiteral("curve1");
 const QString kBlendCurve2 = QStringLiteral("curve2");
 // The end chosen on each pick, kept with the item it was chosen on: {item,
 // end ("start" or "end"), point (the end in the curve's component, when
-// the model gave it)}.
+// the model gave it), seen (the same end in the design, where the
+// occurrence the item was picked in shows it: its marker's place,
+// mitcad#3467)}.
 const QString kBlendEnd1 = QStringLiteral("end1");
 const QString kBlendEnd2 = QStringLiteral("end2");
 // An edited curve's component and its links' target, kept for isoHome().
@@ -2483,8 +2496,14 @@ bool blendCurveOpen(const SelectionItem& item) {
 
 // The end of `item` to join, as kept for it: `given` ("start" or "end"),
 // or without one the end nearer where the curve was clicked (its end when
-// it was not clicked or the model cannot tell), with the end's place.
-QJsonObject blendEndOf(const SelectionItem& item, const QString& given, const CommandContext& context) {
+// it was not clicked or the model cannot tell), with the end's place. The
+// pointer's hover asks the same for its provisional marker (mitcad#3467),
+// so that the marker shows the end the click then takes. `seenAt`: the
+// occurrence that shows an item that names none (an edited curve's own
+// component placed in the design, isoHome()). `quiet`: a curve without
+// ends not logged (the hover asks at every move).
+QJsonObject blendEndOf(const SelectionItem& item, const QString& given, const CommandContext& context,
+                       const QString& seenAt = QString(), bool quiet = false) {
   QString end = given.isEmpty() ? QStringLiteral("end") : given;
   QJsonArray point;
   try {
@@ -2507,14 +2526,44 @@ QJsonObject blendEndOf(const SelectionItem& item, const QString& given, const Co
   } catch (const std::exception& error) {
     // A curve the model cannot give ends of: the model's own message comes
     // with the preview.
-    qDebug().noquote() << QStringLiteral("sketch_curve_ends of %1: %2")
-                              .arg(item.logDescription(), QString::fromUtf8(error.what()));
+    if (!quiet) {
+      qDebug().noquote() << QStringLiteral("sketch_curve_ends of %1: %2")
+                                .arg(item.logDescription(), QString::fromUtf8(error.what()));
+    }
   }
   QJsonObject pick{{QStringLiteral("item"), item.logDescription()}, {QStringLiteral("end"), end}};
   if (point.size() == 3) {
     pick.insert(QStringLiteral("point"), point);
+    // Where the view shows it (mitcad#3467): an edge of a placed component
+    // moved by the occurrence it was picked in, as the click's place is.
+    std::optional<gp_Pnt> seen = gp_Pnt(point.at(0).toDouble(), point.at(1).toDouble(), point.at(2).toDouble());
+    const QString occurrence = item.occurrence.isEmpty() ? seenAt : item.occurrence;
+    if (!occurrence.isEmpty()) {
+      try {
+        seen = clickInDesign({seen->X(), seen->Y(), seen->Z()},
+                             componentsOf(context).value(QStringLiteral("occurrences")).toArray(), occurrence);
+      } catch (const std::exception&) {
+        seen.reset(); // the occurrences unknown: no marker rather than a wrong one
+      }
+    }
+    if (seen) {
+      pick.insert(QStringLiteral("seen"), QJsonArray{seen->X(), seen->Y(), seen->Z()});
+    }
   }
   return pick;
+}
+
+// A marker of an end kept or offered for `input` (mitcad#3467): End 1 or
+// End 2 where the view shows the end; none without its place.
+std::optional<PreviewMarker> blendEndMarker(const QString& input, const QJsonObject& end) {
+  const QJsonArray seen = end.value(QStringLiteral("seen")).toArray();
+  if (seen.size() != 3) {
+    return std::nullopt;
+  }
+  PreviewMarker marker{input == kBlendCurve1 ? QObject::tr("End 1") : QObject::tr("End 2"),
+                       gp_Pnt(seen.at(0).toDouble(), seen.at(1).toDouble(), seen.at(2).toDouble())};
+  marker.input = input;
+  return marker;
 }
 
 // The end kept for the curve picked now in `input`; empty when none was
@@ -2551,7 +2600,10 @@ CommandDef blendCurveCommand(const CommandContext& context) {
             [key](const SelectionItem& item, CommandState& state, const CommandContext& context) {
               state.setObject(key, blendEndOf(item, QString(), context));
             },
-            false);
+            false)
+        // A curve selected before the command, near the end to join: its
+        // end chosen and marked as a click's (mitcad#3467).
+        .withOnPickPreselected();
   };
   const QVector<QPair<QString, QString>> continuity = {{QStringLiteral("tangent"), QStringLiteral("Tangent")},
                                                        {QStringLiteral("curvature"), QStringLiteral("Curvature")}};
@@ -2629,6 +2681,9 @@ CommandDef blendCurveCommand(const CommandContext& context) {
       home.insert(QStringLiteral("target"), str(links.constBegin().value().toObject(), "target"));
     }
     state.setObject(kBlendHome, home);
+    // Where the curve's own component is seen: its ends' markers there
+    // (mitcad#3467), for the items that name no occurrence.
+    const QString homeAt = isoHome(state, context, kBlendHome).occurrence;
     for (const auto& [input, key, choice, field] : ends) {
       const QJsonObject end = feature.value(field).toObject();
       SelectionItem item = itemOf(end.value(QStringLiteral("curve")), context);
@@ -2637,8 +2692,9 @@ CommandDef blendCurveCommand(const CommandContext& context) {
       }
       if (item.isValid()) {
         state.setItems(input, {item});
+        // The stored end, marked as soon as the panel opens.
         state.setObject(key, blendEndOf(item, end.value(QStringLiteral("end")).toString(QStringLiteral("end")),
-                                        context));
+                                        context, homeAt));
       }
       state.setChoice(choice, end.value(QStringLiteral("continuity")).toString() == QStringLiteral("curvature")
                                   ? QStringLiteral("curvature")
@@ -2646,20 +2702,32 @@ CommandDef blendCurveCommand(const CommandContext& context) {
     }
   };
 
-  // The ends joined, marked while the panel is open.
-  def.previewMarkersIn = [](const QJsonObject&, const CommandState& state) {
+  // The ends joined, marked while the panel is open (mitcad#3467): each
+  // from its pick on, in its input's colour, whether the other curve is
+  // picked yet and whatever the preview does; the end kept for the pick is
+  // the one the build joins (keptBlendEnd), where the view shows it.
+  def.pickMarkers = [](const CommandState& state, const CommandContext&) {
     std::vector<PreviewMarker> markers;
     const std::array<std::pair<QString, QString>, 2> picks = {std::pair<QString, QString>{kBlendCurve1, kBlendEnd1},
                                                              std::pair<QString, QString>{kBlendCurve2, kBlendEnd2}};
     for (const auto& [input, key] : picks) {
-      const QJsonArray point = keptBlendEnd(state, input, key).value(QStringLiteral("point")).toArray();
-      if (point.size() == 3) {
-        markers.push_back({input == kBlendCurve1 ? QObject::tr("End 1") : QObject::tr("End 2"),
-                           gp_Pnt(point.at(0).toDouble(), point.at(1).toDouble(), point.at(2).toDouble())});
+      if (const auto marker = blendEndMarker(input, keptBlendEnd(state, input, key))) {
+        markers.push_back(*marker);
       }
     }
     return markers;
   };
+  // The end a click on the curve or edge under the pointer would join: the
+  // same choice as the click's, from where the pointer is on it.
+  def.hoverMarker = [](const QString& input, const SelectionItem& item, const CommandState&,
+                       const CommandContext& context) -> std::optional<PreviewMarker> {
+    if (!item.at || (input != kBlendCurve1 && input != kBlendCurve2)) {
+      return std::nullopt;
+    }
+    return blendEndMarker(input, blendEndOf(item, QString(), context, QString(), true));
+  };
+  // What to pick next under the title (mitcad#3467).
+  def.pickPromptAbove = true;
 
   def.describe = [](const CommandState& state, const CommandContext&) {
     return QStringLiteral("Added blend curve, %1 at the first end and %2 at the second")

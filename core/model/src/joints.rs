@@ -1017,7 +1017,12 @@ pub fn referenced_occurrences(def: &FeatureDef) -> Vec<OccurrenceUid> {
         }
         _ => Vec::new(),
     };
-    for link in links {
+    // Sketch profiles of other components (mitcad#3553).
+    let profiles = def.profile_links();
+    for link in links
+        .into_iter()
+        .chain(profiles.into_iter().map(|(_, link)| link))
+    {
         out.extend(&link.source.0);
         out.extend(&link.target.0);
     }
@@ -1402,6 +1407,10 @@ pub struct ActiveJoint {
     /// the chain of them, outermost first, the start of both paths. Empty
     /// for the component's own joints.
     pub under: Vec<OccurrenceUid>,
+    /// A constraint row's directions held along each other (a's, b's, in
+    /// the components of `a` and `b`), also when earlier rows hold some of
+    /// its turns and its equations no longer say so (mitcad#3530).
+    pub parallel: Option<[Vec3; 2]>,
 }
 
 impl ActiveJoint {
@@ -1426,7 +1435,20 @@ impl ActiveJoint {
     ) -> (bool, Option<f64>) {
         let (fa, fb) = self.frames(placements, flexed);
         let parts = self.parts.as_deref().unwrap_or_default();
-        constraints::check(&fa, &fb, parts, self.motions.first())
+        let (holds, value) = constraints::check(&fa, &fb, parts, self.motions.first());
+        // The directions too where earlier rows hold some of its turns
+        // and its equations no longer hold them along each other.
+        let shared = !parts
+            .iter()
+            .any(|p| matches!(p, ConstraintPart::Parallel(_)));
+        let along = !shared
+            || self.parallel.is_none_or(|[da, db]| {
+                let pa = path_placement(placements, flexed, &self.a);
+                let pb = path_placement(placements, flexed, &self.b);
+                let across = cross(pa.apply_vector(da), pb.apply_vector(db));
+                mitcad_vec3::norm(across) <= constraints::ANGULAR
+            });
+        (holds && along, value)
     }
 
     /// The free motions' values with these placements (turns unwrapped
@@ -2101,10 +2123,33 @@ pub(crate) fn apply<K: Kernel>(
             let b = geo("b", &row.b)?;
             let b2 = row.b2.as_ref().map(|o| geo("b2", o)).transpose()?;
             let values = RowValues::of(row, params).map_err(|e| format!("{label}: {e}"))?;
-            let spec = row_spec(row.kind, &a, a2.as_ref(), &b, b2.as_ref(), &values)
+            let mut spec = row_spec(row.kind, &a, a2.as_ref(), &b, b2.as_ref(), &values)
                 .map_err(|e| format!("{label}: {e}"))?;
             let (pa, pb) = (&row.a.occurrence.0, &row.b.occurrence.0);
             let (a_path, b_path) = if spec.swap { (pb, pa) } else { (pa, pb) };
+            let parallel = constraints::parallel_directions(&spec);
+            if row.kind == crate::features::ConstraintType::Center && row.parallel {
+                // The turns rows before it on the same two sides hold, in
+                // this set and the earlier ones, counted once (mitcad#3530).
+                let earlier: Vec<[Vec3; 2]> = done
+                    .joints
+                    .active
+                    .iter()
+                    .filter(|j| j.component == component)
+                    .chain(&rows)
+                    .filter_map(|j| {
+                        let [da, db] = j.parallel?;
+                        if j.a == *a_path && j.b == *b_path {
+                            Some([da, db])
+                        } else if j.a == *b_path && j.b == *a_path {
+                            Some([db, da])
+                        } else {
+                            None
+                        }
+                    })
+                    .collect();
+                constraints::share_turns(&mut spec, &earlier);
+            }
             rows.push(ActiveJoint {
                 uid: entry.uid,
                 component,
@@ -2119,6 +2164,7 @@ pub(crate) fn apply<K: Kernel>(
                 row: Some(i),
                 parts: Some(spec.parts),
                 under: Vec::new(),
+                parallel,
             });
         }
         let (state_now, changes) = solve_new(state, entry, &rows, &[], done)?;
@@ -2241,6 +2287,7 @@ pub(crate) fn apply<K: Kernel>(
         row: None,
         parts: None,
         under: Vec::new(),
+        parallel: None,
     };
     // A Rigid joint between two carriages: side b's carriage follows side
     // a's (mitcad#2274), its slide no longer driven by its own offset; kept
@@ -2353,6 +2400,7 @@ fn hold_group<S>(
             row: None,
             parts: None,
             under: Vec::new(),
+            parallel: None,
         })
         .collect();
     let apart = rows

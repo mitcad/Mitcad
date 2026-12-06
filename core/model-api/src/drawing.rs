@@ -547,6 +547,7 @@ impl<K: Kernel> DrawingOps<K> for Document<K> {
                     letter_offsets: [[0.0; 2]; 2],
                     subject: Some(subject.clone()),
                     breaks: Vec::new(),
+                    local_sections: Vec::new(),
                     aligned: false,
                     center_marks: false,
                     retrieved_dimensions: false,

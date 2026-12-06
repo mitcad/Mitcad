@@ -1,30 +1,38 @@
 # SPDX-License-Identifier: MIT
 # Preferences › Sketch › Hide a sketch when a feature uses it (mitcad#2393,
-# GitHub mitcad/Mitcad#652, settings sketch/hideUsedSketches, on by
+# GitHub mitcad/Mitcad#652; a choice since mitcad#3414, GitHub
+# mitcad/Mitcad#1145; settings sketch/hideUsedSketches, All features by
 # default), on a new design:
-#   1. Turned off in Preferences › Sketch (OK): logged and saved.
+#   1. Set to None in Preferences › Sketch (from the choice the test says
+#      is saved): logged and saved.
 #   2. Sketch1: a 20 x 10 rectangle on XY, shown after Finish Sketch.
 #   3. Extrude it (the profile preselected, 10 mm typed: a new Extrude
 #      starts at 0 mm, mitcad#2481): Sketch1 is still shown.
-#   4. Turned on again: logged and saved.
+#   4. Set to Non-construction features: logged and saved.
 #   5. Sketch2: a 20 x 10 rectangle on XY beside the first; Extrude it:
 #      Sketch2 hides, and Sketch1 stays shown.
+#   6. Sketch3 with a line (made by the model), and a Plane Along Path on
+#      the line: Sketch3 stays shown, as a plane is construction.
 # Run by tools/ui-sketch-hide-used-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 
-# 1. Turned off in Preferences › Sketch.
+# 1. None in Preferences › Sketch (before: the index HIDE_USED_START that
+#    the test sets, 1 for All features, the default, or 2 for
+#    Non-construction features, which an earlier run saved).
 mark
 command tools.preferences.sketch
-focus-dialog '^Preferences$'
-expect-widget-property hideUsedSketches checked true
-button '^Hide a sketch when a feature uses it$' hideUsedSketches
-expect-widget-property hideUsedSketches checked false
-button '^OK$'
-expect-dialog-gone '^Preferences$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property hideUsedSketches currentIndex ${HIDE_USED_START}
+focus-widget hideUsedSketches
+key Home
+expect-widget-property hideUsedSketches currentIndex 0
+focus-widget preferencesSearch
+key Return
 focus-main
-wait-log '^Preferences: hide a sketch when a feature uses it off$'
-expect-setting sketch/hideUsedSketches false
+wait-log '^Preferences: hide a sketch when a feature uses it none$'
+expect-setting sketch/hideUsedSketches none
 wait-idle
 
 # 2. Sketch1: a rectangle on XY.
@@ -73,18 +81,20 @@ wait-idle
 expect-model-bodies 1 2000
 expect-feature-shown Sketch1 yes
 
-# 4. Turned on again.
+# 4. Non-construction features.
 mark
 command tools.preferences.sketch
-focus-dialog '^Preferences$'
-expect-widget-property hideUsedSketches checked false
-button '^Hide a sketch when a feature uses it$' hideUsedSketches
-expect-widget-property hideUsedSketches checked true
-button '^OK$'
-expect-dialog-gone '^Preferences$'
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+expect-widget-property hideUsedSketches currentIndex 0
+focus-widget hideUsedSketches
+key End
+expect-widget-property hideUsedSketches currentIndex 2
+focus-widget preferencesSearch
+key Return
 focus-main
-wait-log '^Preferences: hide a sketch when a feature uses it on$'
-expect-setting sketch/hideUsedSketches true
+wait-log '^Preferences: hide a sketch when a feature uses it non_construction$'
+expect-setting sketch/hideUsedSketches non_construction
 wait-idle
 
 # 5. Sketch2 beside the first, extruded: it hides; Sketch1 stays shown.
@@ -126,6 +136,20 @@ button '^OK$'
 wait-log '^Added extrude' 30
 wait-idle
 expect-model-bodies 2 4000
+expect-feature-shown Sketch2 no
+expect-feature-shown Sketch1 yes
+
+# 6. Sketch3 with one line, and a plane along it: Sketch3 stays shown.
+mark
+model-command '{"cmd":"sketch.create"}'
+wait-idle
+capture-model-text sketch3 '{"query":"timeline"}' 'features.name=Sketch3.uid'
+model-command '{"cmd":"sketch.add_line","sketch":"${sketch3}","start":[0,40],"end":[30,40]}'
+wait-idle
+expect-feature-shown Sketch3 yes
+model-command '{"cmd":"add_feature","def":{"type":"construction_plane","definition":{"type":"along_path","path":{"sketch":"${sketch3}","curve":"c1"},"distance":0.5}}}'
+wait-idle
+expect-feature-shown Sketch3 yes
 expect-feature-shown Sketch2 no
 expect-feature-shown Sketch1 yes
 expect-never 'Recompute failed|TestDriver: FAIL'

@@ -617,6 +617,58 @@ fn reference_dumps_are_compared() {
     );
 }
 
+#[test]
+fn reference_compares_which_way_a_surface_faces() {
+    // mitcad#3448: a surface's area and centre do not tell which way its
+    // faces face; FreeCAD's volume of it, the faces' signed volume about
+    // the mean of its stored shape's vertices, does.
+    let xml = document(&[("Part::Feature", "Wall", shape("Wall.brp"))]);
+    let file = fcstd(&xml, None, &[("Wall.brp", b"6 wall")]);
+    let (_, mut report) = import(file, Vec::new());
+    // Without a reference, nothing is measured for it.
+    assert!(report.placed[0].sheet.is_none() && report.placed[0].sheet_reference.is_none());
+    // A unit square at z = 5 facing +z, its stored shape's vertices about
+    // (0, 0, 2) on average: its signed volume about that point is a third
+    // of the height 3 times the area 1.
+    let place = &mut report.placed[0];
+    place.area = 1.0;
+    place.center = [0.5, 0.5, 5.0];
+    let sheet = report::SheetMeasures {
+        about: [0.5, 0.5, 5.0],
+        volume: 0.0,
+        vector_area: [0.0, 0.0, 1.0],
+    };
+    assert!((sheet.volume_about([0.0; 3]) - 5.0 / 3.0).abs() < 1e-12);
+    place.sheet = Some(sheet);
+    place.sheet_reference = Some([0.0, 0.0, 2.0]);
+    let dump = |volume: f64, valid: bool| {
+        json!({"format": "mitcad-freecad-dump", "objects": [{"name": "Wall",
+            "shape": {"solids": 0, "faces": 1, "volume": volume, "area": 1.0, "valid": valid,
+                      "world_center": [0.5, 0.5, 5.0],
+                      "bound_box": [0.0, 0.0, 5.0, 1.0, 1.0, 5.0]}}]})
+    };
+    let r = reference::check(&report, &dump(1.0, true));
+    assert!(r.pass && r.checked == 3, "{r:?}");
+    // The faces turned over: a difference, named so.
+    let r = reference::check(&report, &dump(-1.0, true));
+    assert!(!r.pass && r.checked == 3, "{r:?}");
+    assert!(r.differences[0].contains("face the other way"), "{r:?}");
+    // Another signed volume: a difference of its own.
+    let r = reference::check(&report, &dump(0.5, true));
+    assert!(
+        !r.pass && r.differences[0].contains("signed volume"),
+        "{r:?}"
+    );
+    // FreeCAD's invalid shape is no reference for it.
+    let r = reference::check(&report, &dump(-1.0, false));
+    assert!(r.pass && r.not_compared.len() == 1, "{r:?}");
+    // No point to compare about (a part's compound): not compared, not
+    // counted.
+    report.placed[0].sheet_reference = None;
+    let r = reference::check(&report, &dump(-1.0, true));
+    assert!(r.pass && r.checked == 2, "{r:?}");
+}
+
 // Sketches (stage 2).
 
 /// A `Geometry` property of the geometries' XML.
@@ -4333,11 +4385,18 @@ fn a_spline_in_no_plane_is_extruded_where_it_lies() {
     };
     let sketch = doc.add_feature(&def(sketch_def), None).unwrap().uid;
     assert!(doc.status(sketch).and_then(|s| s.error()).is_none());
-    for direction in [[0.0, 0.0, 1.0], [1.0, 0.0, 0.0]] {
+    // As the import makes it, the curves as drawn too (mitcad#3448: FreeCAD's
+    // prism faces face as its edge runs).
+    for (direction, as_drawn) in [
+        ([0.0, 0.0, 1.0], false),
+        ([1.0, 0.0, 0.0], false),
+        ([0.0, 0.0, 1.0], true),
+    ] {
         let extruded = doc
             .add_feature(
                 &def(json!({"type": "extrude", "surface": true,
                             "curves": {"sketch": sketch.to_string(), "curves": ids},
+                            "curves_as_drawn": as_drawn,
                             "extent": {"type": "distance", "distance": 3.0},
                             "direction": direction, "operation": "new_body"})),
                 None,

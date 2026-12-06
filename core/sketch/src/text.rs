@@ -492,16 +492,104 @@ fn ink(glyph: &Glyph) -> Option<(f64, f64)> {
     })
 }
 
+/// How much wider than its frame a line's outlines may be and the line
+/// still be kept whole, when the lines are measured by their outlines
+/// (`cap_height` without `pen_align`), as a part of the em. The `.f3d`
+/// files keep lines that overrun their frames by 0.017 and 0.020 em
+/// (mitcad#3554) and wrap the next word, which overruns by far more.
+const FRAME_OVERRUN: f64 = 0.05;
+
+/// A line's extent along its baseline from its first pen (mm): its
+/// outlines' lowest and highest x; None for a line without outlines.
+type LineExtent = Option<(f64, f64)>;
+
+/// Where each line of a block of several lines in a frame of width `bw`
+/// starts (its first pen, from the frame's left side), for lines that
+/// align by their outlines (`cap_height` without `pen_align`, the `.f3d`
+/// import, mitcad#3554): the lines align with each other by their
+/// advances (`width`, centred about one point, or starting or ending at
+/// one), and the block of the lines that fit the frame (outlines, `ink`,
+/// no wider than it) aligns in the frame by those lines' outlines; a line
+/// the wrap kept although it overruns the frame ([`FRAME_OVERRUN`]) does
+/// not move the block. When no line fits, all lines count. The `.f3d`
+/// file lays a box text out so: its lines' advances centre on one point,
+/// to 0.001 mm, and the outlines of those that fit centre in the box.
+fn block_starts(
+    lines: &[Vec<usize>],
+    align: TextAlign,
+    bw: f64,
+    width: &dyn Fn(&[usize]) -> f64,
+    ink: &dyn Fn(&[usize]) -> LineExtent,
+) -> Vec<f64> {
+    // Each line's pen start from the common point.
+    let offsets: Vec<f64> = lines
+        .iter()
+        .map(|line| match align {
+            TextAlign::Left => 0.0,
+            TextAlign::Center => -width(line) / 2.0,
+            TextAlign::Right => -width(line),
+        })
+        .collect();
+    let outlines: Vec<Option<(f64, f64)>> = lines.iter().map(|line| ink(line)).collect();
+    let block = |fitting: bool| {
+        outlines
+            .iter()
+            .zip(&offsets)
+            .filter_map(|(o, off)| o.map(|(l, r)| (off + l, off + r)))
+            .filter(|(l, r)| !fitting || r - l <= bw + 1e-9)
+            .fold(None, |acc: Option<(f64, f64)>, (l, r)| {
+                Some(acc.map_or((l, r), |(lo, hi)| (lo.min(l), hi.max(r))))
+            })
+    };
+    let Some((lo, hi)) = block(true).or_else(|| block(false)) else {
+        return offsets
+            .iter()
+            .map(|o| match align {
+                TextAlign::Left => *o,
+                TextAlign::Center => bw / 2.0 + o,
+                TextAlign::Right => bw + o,
+            })
+            .collect();
+    };
+    let point = match align {
+        TextAlign::Left => -lo,
+        TextAlign::Center => bw / 2.0 - (lo + hi) / 2.0,
+        TextAlign::Right => bw - hi,
+    };
+    offsets.iter().map(|o| point + o).collect()
+}
+
+/// The extent of a line of characters along its baseline from its first
+/// pen (mm): from the first outline point to the last of the characters
+/// with an outline, `h` mm to the em; None for a line without outlines.
+fn ink_extent(
+    line: &[usize],
+    glyphs: &FontGlyphs,
+    advance: &dyn Fn(usize) -> f64,
+    h: f64,
+) -> Option<(f64, f64)> {
+    let mut x = 0.0;
+    let (mut l, mut r) = (f64::INFINITY, f64::NEG_INFINITY);
+    for &k in line {
+        if let Some((lo, hi)) = ink(&glyphs.glyphs[k]) {
+            l = l.min(x + lo * h);
+            r = r.max(x + hi * h);
+        }
+        x += advance(k);
+    }
+    (l <= r).then_some((l, r))
+}
+
 /// A line of characters broken at its spaces into lines no wider than
-/// `limit`. A word wider than that stays whole on a line of its own; the
-/// spaces a break replaces are dropped.
+/// `limit` by `width` (a part of the line's width). A word wider than that
+/// stays whole on a line of its own; the spaces a break replaces are
+/// dropped.
 fn wrap_line(
     line: &[usize],
     chars: &[char],
-    advance: &dyn Fn(usize) -> f64,
+    width: &dyn Fn(&[usize]) -> f64,
     limit: f64,
 ) -> Vec<Vec<usize>> {
-    let width = |part: &[usize]| part.iter().map(|k| advance(*k)).sum::<f64>();
     let mut lines: Vec<Vec<usize>> = Vec::new();
     let mut current: Vec<usize> = Vec::new();
     let mut at = 0;
@@ -515,7 +603,8 @@ fn wrap_line(
             &line[at..at + spaces],
             &line[at + spaces..at + spaces + word],
         );
-        if current.is_empty() || width(&current) + width(gap) + width(word) <= limit + 1e-9 {
+        let joined: Vec<usize> = current.iter().chain(gap).chain(word).copied().collect();
+        if current.is_empty() || width(&joined) <= limit + 1e-9 {
             current.extend_from_slice(gap);
             current.extend_from_slice(word);
         } else {
@@ -606,10 +695,26 @@ pub fn layout(
         && let (Some(o), Some(a)) = (points.get(&o), points.get(&a))
         && dist(*o, *a) > 0.0
     {
+        // A text whose lines align by their outlines (`cap_height` without
+        // `pen_align`) fits a line to the frame by its outlines too, which
+        // may overrun the frame by [`FRAME_OVERRUN`] of the em (mitcad#3554:
+        // the `.f3d` file keeps "8 mm", outlines 6.69 mm and advances
+        // 6.99 mm wide, on one line in a frame 6.65 mm wide, and "or not
+        // to", outlines 25.14 mm wide, in one of 25 mm). Otherwise by the
+        // characters' advances.
+        let by_ink = cap && !text.pen_align;
+        let fits = |part: &[usize]| -> f64 {
+            if by_ink {
+                ink_extent(part, glyphs, &advance, h)
+                    .map_or(0.0, |(l, r)| r - l - FRAME_OVERRUN * h)
+            } else {
+                width(part)
+            }
+        };
         let limit = dist(*o, *a);
         lines = lines
             .iter()
-            .flat_map(|line| wrap_line(line, &chars, &advance, limit))
+            .flat_map(|line| wrap_line(line, &chars, &fits, limit))
             .collect();
     }
     // Each line's characters in the order they are seen (mitcad#473): a
@@ -770,16 +875,7 @@ pub fn layout(
             if !cap || text.pen_align {
                 return (0.0, width(line));
             }
-            let mut x = 0.0;
-            let (mut l, mut r) = (f64::INFINITY, f64::NEG_INFINITY);
-            for &k in line {
-                if let Some((lo, hi)) = ink(&glyphs.glyphs[k]) {
-                    l = l.min(x + lo * h);
-                    r = r.max(x + hi * h);
-                }
-                x += advance(k);
-            }
-            if l <= r { (l, r) } else { (0.0, x) }
+            ink_extent(line, glyphs, &advance, h).unwrap_or((0.0, width(line)))
         };
         let line_start = |(l, r): (f64, f64)| match (box_size, text.align) {
             (_, TextAlign::Left) => -l,
@@ -788,15 +884,31 @@ pub fn layout(
             (Some((bw, _)), TextAlign::Center) => bw / 2.0 - (l + r) / 2.0,
             (Some((bw, _)), TextAlign::Right) => bw - r,
         };
-        // Extents of the block for flips.
         let extents: Vec<(f64, f64)> = lines.iter().map(|l| extent(l)).collect();
+        // Where each line's pen starts. Several lines in a frame that align
+        // by their outlines (`cap_height` without `pen_align`, the `.f3d`
+        // import) align with each other by their advances, and the block
+        // by the outlines of its lines that fit the frame's width
+        // ([`block_starts`], mitcad#3554); otherwise each line by its own
+        // extent.
+        let starts: Vec<f64> = match box_size {
+            Some((bw, _)) if cap && !text.pen_align && lines.len() > 1 => {
+                block_starts(&lines, text.align, bw, &|line| width(line), &|line| {
+                    ink_extent(line, glyphs, &advance, h)
+                })
+            }
+            _ => extents.iter().map(|e| line_start(*e)).collect(),
+        };
+        // Extents of the block for flips.
         let left = extents
             .iter()
-            .map(|e| line_start(*e) + e.0)
+            .zip(&starts)
+            .map(|(e, s)| s + e.0)
             .fold(f64::INFINITY, f64::min);
         let right = extents
             .iter()
-            .map(|e| line_start(*e) + e.1)
+            .zip(&starts)
+            .map(|(e, s)| s + e.1)
             .fold(f64::NEG_INFINITY, f64::max);
         let (x_mid, y_mid) = (
             (left + right) / 2.0,
@@ -805,7 +917,7 @@ pub fn layout(
         let (flip_x, flip_y) = (text.flip_x, text.flip_y);
         for (i, line) in lines.iter().enumerate() {
             let baseline = first - spacing * i as f64;
-            let mut x = line_start(extents[i]);
+            let mut x = starts[i];
             for &k in line {
                 let pen = [x, baseline];
                 placements.push((

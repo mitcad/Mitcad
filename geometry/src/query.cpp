@@ -164,6 +164,31 @@ MassProperties fixed_point_properties(const Shape& shape) {
   });
 }
 
+double signed_volume_about(const Shape& shape, const gp_Pnt& at) {
+  return detail::run("signed volume", [&] {
+    std::vector<TopoDS_Face> faces;
+    for (TopExp_Explorer it(shape.occt(), TopAbs_FACE); it.More(); it.Next()) {
+      faces.push_back(TopoDS::Face(it.Current()));
+    }
+    return analysis::faces_volume(faces, at).Mass();
+  });
+}
+
+VertexMean vertex_mean(const Shape& shape) {
+  return detail::run("vertex mean", [&] {
+    VertexMean result;
+    gp_XYZ sum(0.0, 0.0, 0.0);
+    for (TopExp_Explorer it(shape.occt(), TopAbs_VERTEX); it.More(); it.Next()) {
+      sum += BRep_Tool::Pnt(TopoDS::Vertex(it.Current())).XYZ();
+      ++result.count;
+    }
+    if (result.count > 0) {
+      result.point = gp_Pnt(sum / static_cast<double>(result.count));
+    }
+    return result;
+  });
+}
+
 double faces_area(const std::vector<TopoDS_Face>& faces) {
   BRep_Builder builder;
   TopoDS_Compound compound;

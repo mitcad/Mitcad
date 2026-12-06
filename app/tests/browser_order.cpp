@@ -12,6 +12,8 @@
 // Component rows dropped into another parent (mitcad#3194): the middle of a
 // sibling's row, any other component's row and the root's, and the
 // helpers that read the model's verdicts and build its query and command.
+// Body, sketch and construction rows dropped onto a component's row to move
+// their features there (mitcad#3413).
 #include "UnitTests.hpp"
 #include "browser/BrowserOrder.hpp"
 #include "browser/BrowserPanel.hpp"
@@ -193,6 +195,67 @@ void dropTests() {
   CHECK(!BrowserPanel::dropFor({pull}, other, 0.1, &place));
   CHECK(!BrowserPanel::dropFor({pull}, frame, 0.1, &place));
   CHECK(!BrowserPanel::dropFor({pull, dwell}, facing, 0.1, &place));
+
+  // Body, sketch and construction rows of one occurrence onto a
+  // component's row or the root's (mitcad#3413): Into, Move to Component's
+  // to decide (their own component's row too, which it refuses); not rows
+  // of two occurrences or two kinds, a joint origin, a selection set's
+  // link, or a folder's row.
+  const auto feature = [](Type type, const QString& uid, const QString& occurrence, const QString& component,
+                          const QString& featureType) {
+    BrowserNode node = row(type, uid, occurrence, component);
+    node.featureType = featureType;
+    return node;
+  };
+  const BrowserNode plane = feature(Type::Datum, QStringLiteral("F4"), QString(), QStringLiteral("C0"),
+                                    QStringLiteral("construction_plane"));
+  const BrowserNode axis = feature(Type::Datum, QStringLiteral("F5"), QString(), QStringLiteral("C0"),
+                                   QStringLiteral("construction_axis"));
+  const BrowserNode railPlane = feature(Type::Datum, QStringLiteral("F6"), QStringLiteral("O1"),
+                                        QStringLiteral("C1"), QStringLiteral("construction_plane"));
+  const BrowserNode sketch =
+      feature(Type::Sketch, QStringLiteral("F1"), QString(), QStringLiteral("C0"), QStringLiteral("sketch"));
+  const BrowserNode jointOrigin = feature(Type::Datum, QStringLiteral("F7"), QString(), QStringLiteral("C0"),
+                                          QStringLiteral("joint_origin"));
+  BrowserNode linked = plane;
+  linked.selectionSet = QStringLiteral("Set1");
+  CHECK(BrowserPanel::movesToComponent(plane) && BrowserPanel::movesToComponent(sketch) &&
+        BrowserPanel::movesToComponent(pane));
+  CHECK(!BrowserPanel::movesToComponent(jointOrigin) && !BrowserPanel::movesToComponent(linked) &&
+        !BrowserPanel::movesToComponent(post));
+  CHECK(BrowserPanel::dropFor({plane}, post, 0.5, &place) && place == BrowserDrop::Into);
+  CHECK(BrowserPanel::dropFor({plane, axis}, pin, 0.1, &place) && place == BrowserDrop::Into);
+  CHECK(BrowserPanel::dropFor({plane}, root, 0.9, &place) && place == BrowserDrop::Into);
+  CHECK(BrowserPanel::dropFor({railPlane}, root, 0.5, &place) && place == BrowserDrop::Into);
+  CHECK(BrowserPanel::dropFor({sketch}, post, 0.5, &place) && place == BrowserDrop::Into);
+  CHECK(BrowserPanel::dropFor({pane}, pin, 0.5, &place) && place == BrowserDrop::Into);
+  CHECK(!BrowserPanel::dropFor({plane, railPlane}, post, 0.5, &place));
+  CHECK(!BrowserPanel::dropFor({plane, sketch}, post, 0.5, &place));
+  CHECK(!BrowserPanel::dropFor({jointOrigin}, post, 0.5, &place));
+  CHECK(!BrowserPanel::dropFor({linked}, post, 0.5, &place));
+  CHECK(!BrowserPanel::dropFor({plane}, frame, 0.5, &place));
+  CHECK(!BrowserPanel::dropFor({sketch}, bodies, 0.5, &place));
+  // Bodies onto their folders still go there.
+  CHECK(BrowserPanel::dropFor({pane, sash}, glass, 0.1, &place) && place == BrowserDrop::Onto);
+  // Move to Component's destinations read as verdicts by occurrence path:
+  // a refused one with its reason, a problem of the move refusing all.
+  QJsonObject answer{
+      {QStringLiteral("problems"), QJsonArray{}},
+      {QStringLiteral("destinations"),
+       QJsonArray{QJsonObject{{QStringLiteral("occurrence"), QString()},
+                              {QStringLiteral("eligible"), false},
+                              {QStringLiteral("reason"), QStringLiteral("the destination already owns these features")}},
+                  QJsonObject{{QStringLiteral("occurrence"), QStringLiteral("O2")},
+                              {QStringLiteral("eligible"), true},
+                              {QStringLiteral("reason"), QString()}}}}};
+  browser_order::ParentVerdicts verdicts = browser_order::parentVerdicts(answer);
+  CHECK(verdicts.of(QStringLiteral("O2")).eligible);
+  CHECK(!verdicts.of(QString()).eligible &&
+        verdicts.of(QString()).reasons == QStringList{QStringLiteral("the destination already owns these features")});
+  CHECK(!verdicts.of(QStringLiteral("O9")).eligible);
+  answer.insert(QStringLiteral("problems"), QJsonArray{QStringLiteral("Plane1 stays in Root and uses it")});
+  verdicts = browser_order::parentVerdicts(answer);
+  CHECK(!verdicts.of(QStringLiteral("O2")).eligible);
 }
 
 // The order among siblings (mitcad#2104): A (O1), C (O3) and H (O6) in no

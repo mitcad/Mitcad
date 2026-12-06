@@ -310,6 +310,12 @@ void FaceNamer::add(const TopoDS_Shape& face, const std::string& name) {
   }
 }
 
+void FaceNamer::edit_names(const std::function<void(const TopoDS_Face&, NameList&)>& edit) {
+  for (int i = 1; i <= m_faces.Extent(); ++i) {
+    edit(TopoDS::Face(m_faces(i)), m_names[static_cast<std::size_t>(i - 1)]);
+  }
+}
+
 void FaceNamer::generated(BRepBuilderAPI_MakeShape& operation, const TopoDS_Shape& source,
                           const std::string& name) {
   for (const TopoDS_Shape& image : operation.Generated(source)) {

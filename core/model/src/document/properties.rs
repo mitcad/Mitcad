@@ -38,16 +38,12 @@ pub(crate) const IDENTITY_SET: &str = "Identity";
 /// stored empty.
 pub(crate) const STANDING_KEYS: [&str; 2] = ["Part number", "Description"];
 
-/// Whether an owner's level lists the standing rows: a component's, not
-/// the root's (the design, which no parts list lists), an occurrence's or
-/// a body's.
-fn has_standing_rows(owner: PropertyOwner) -> bool {
-    matches!(owner, PropertyOwner::Component(c) if !c.is_root())
-}
+/// The key of a part's number (mitcad#2138, mitcad#3538).
+pub(crate) const PART_NUMBER_KEY: &str = "Part number";
 
-fn is_standing_key(key: &str) -> bool {
-    STANDING_KEYS.iter().any(|k| same_name(k, key))
-}
+/// The standing row a body listed on its own in the bill of materials has
+/// (mitcad#3538): the Part number its row and a drawing's parts list read.
+const BODY_STANDING_KEYS: [&str; 1] = [PART_NUMBER_KEY];
 
 /// The computed `Material` of a body without a material anywhere
 /// (mitcad#1817): said so, never a default's name.
@@ -287,10 +283,13 @@ impl<K: Kernel> Document<K> {
         if source == Source::Computed {
             return Err(invalid("computed values are not stored"));
         }
-        // A component's Part number or Description emptied (mitcad#2138):
-        // nothing stays stored; its standing row shows it empty again.
-        if has_standing_rows(owner)
-            && is_standing_key(key)
+        // A component's Part number or Description emptied (mitcad#2138),
+        // or a body's Part number (mitcad#3538): nothing stays stored; its
+        // standing row shows it empty again.
+        if self
+            .standing_keys(owner)
+            .iter()
+            .any(|standing| same_name(standing, key))
             && value.is_some_and(|v| v.as_str().is_some_and(|t| t.trim().is_empty()))
         {
             if self.state.properties.get(owner, set, key).is_some() {
@@ -820,7 +819,12 @@ impl<K: Kernel> Document<K> {
             }
         };
         text("Designation", row.designation.as_str());
-        text("Supplier", row.supplier.as_str());
+        // The library's supplier, not the parts list's: a Supplier of the
+        // component's own comes first there (mitcad#3538).
+        text(
+            "Supplier",
+            row.library.as_ref().map_or("", |l| l.supplier.as_str()),
+        );
         // The entry's own number, not the parts list's: a number of the
         // component's own comes first there (mitcad#2138).
         text(
@@ -1042,6 +1046,107 @@ impl<K: Kernel> Document<K> {
         value
     }
 
+    /// The standing rows of an owner's level (mitcad#2138): a component's
+    /// (not the root's, the design, which no parts list lists) are `Part
+    /// number` and `Description`; a body listed on its own in the bill of
+    /// materials has its `Part number` (mitcad#3538); an occurrence and
+    /// another body have none.
+    pub(crate) fn standing_keys(&self, owner: PropertyOwner) -> &'static [&'static str] {
+        match owner {
+            PropertyOwner::Component(c) if !c.is_root() => &STANDING_KEYS,
+            PropertyOwner::Body(b) if self.body_listed_alone(b) => &BODY_STANDING_KEYS,
+            _ => &[],
+        }
+    }
+
+    /// Where a bill of materials' cell of `owner` is set (mitcad#3538):
+    /// the set and the key of its column `key` (`Key` or `Set/Key`, as the
+    /// `parts_list` query's property columns, and `Part number` and
+    /// `Supplier`). The set the owner stores the key in (its own sets
+    /// before a Library set), else the one the key names, else Identity;
+    /// none for a value worked out or a library's alone (its Computed and
+    /// Library sets, a computed key, `Designation`, `Library`, `Version`,
+    /// `License` and the other library data), which stay read-only.
+    pub fn bom_cell_target(&self, owner: PropertyOwner, key: &str) -> Option<(String, String)> {
+        let (set, name) = set_and_key(key);
+        if name.is_empty() {
+            return None;
+        }
+        if let Some(set) = set {
+            if set.is_empty() || same_name(set, COMPUTED_SET) || same_name(set, LIBRARY_SET) {
+                return None;
+            }
+            if is_bom_structure(set, name) {
+                return Some((BOM_SET.to_owned(), BOM_STRUCTURE_KEY.to_owned()));
+            }
+            return Some((set.to_owned(), name.to_owned()));
+        }
+        if same_name(name, BOM_STRUCTURE_KEY) {
+            return matches!(owner, PropertyOwner::Component(c) if !c.is_root())
+                .then(|| (BOM_SET.to_owned(), BOM_STRUCTURE_KEY.to_owned()));
+        }
+        let stored = self.state.properties.sets(owner);
+        if let Some((group, property)) = stored
+            .iter()
+            .filter(|group| !same_name(&group.name, LIBRARY_SET))
+            .find_map(|group| {
+                group
+                    .properties
+                    .iter()
+                    .find(|p| same_name(&p.key, name))
+                    .map(|p| (group, p))
+            })
+        {
+            return Some((group.name.clone(), property.key.clone()));
+        }
+        const SOURCE_KEYS: [&str; 7] = [
+            "Designation",
+            "Library",
+            "Version",
+            "License",
+            "Grade",
+            "Finish",
+            "Print service",
+        ];
+        if COMPUTED_KEYS.iter().any(|k| same_name(k, name))
+            || SOURCE_KEYS.iter().any(|k| same_name(k, name))
+        {
+            return None;
+        }
+        // The set another owner of the design keeps the key in, so that
+        // a column's values stay in one set.
+        let shared = self
+            .state
+            .properties
+            .owners
+            .values()
+            .flat_map(|sets| sets.iter())
+            .filter(|group| {
+                !same_name(&group.name, LIBRARY_SET) && !same_name(&group.name, COMPUTED_SET)
+            })
+            .find(|group| group.properties.iter().any(|p| same_name(&p.key, name)))
+            .map(|group| group.name.clone());
+        Some((
+            shared.unwrap_or_else(|| IDENTITY_SET.to_owned()),
+            name.to_owned(),
+        ))
+    }
+
+    /// The text of an owner's own property `Key` or `Set/Key` as the
+    /// property sets show it (mitcad#3538: a body listed on its own shows
+    /// its own values in the bill of materials' property columns); none
+    /// for a property it does not store.
+    pub fn owner_property_text(&self, owner: PropertyOwner, key: &str) -> Option<String> {
+        let (set, name) = set_and_key(key);
+        self.level_properties(owner, false, None)
+            .iter()
+            .filter(|s| !s.read_only)
+            .find(|s| {
+                same_name(&s.property.key, name) && set.is_none_or(|set| same_name(set, &s.set))
+            })
+            .and_then(|s| self.property_json(s)["text"].as_str().map(str::to_owned))
+    }
+
     /// A component's standing rows (mitcad#2138): `Part number` and
     /// `Description` in [`IDENTITY_SET`] with an empty value while the
     /// component stores no property of that key in any set (one stored is
@@ -1050,11 +1155,8 @@ impl<K: Kernel> Document<K> {
     /// lists, the searches and an occurrence's inherited values do not see
     /// them. The Identity set comes first when the component has none.
     fn add_standing_rows(&self, owner: PropertyOwner, sets: &mut Vec<(String, Vec<Value>)>) {
-        if !has_standing_rows(owner) {
-            return;
-        }
         let stored = self.state.properties.sets(owner);
-        for key in STANDING_KEYS {
+        for key in self.standing_keys(owner) {
             let has = stored
                 .iter()
                 .flat_map(|group| group.properties.iter())

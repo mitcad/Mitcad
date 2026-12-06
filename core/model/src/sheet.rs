@@ -179,6 +179,9 @@ pub struct SheetState {
     pub joins: Vec<ShapePort>,
     #[serde(default)]
     pub opened: Vec<OpenedBend>,
+    /// Curved panels laid flat by an Unfold of their own (mitcad#3393).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub opened_panels: Vec<OpenedPanel>,
     #[serde(default)]
     pub lineage: Vec<CurveLineage>,
     /// Straight cuts the domains cannot hold (mitcad#242), in order.
@@ -261,6 +264,10 @@ impl SheetState {
         }
         for chart in &mut next.charts {
             chart.embedding = chart.embedding.transformed(transform);
+        }
+        // A panel laid flat folds back where the body is now (mitcad#3393).
+        for opened in &mut next.opened_panels {
+            opened.folded = opened.folded.transformed(transform);
         }
         for bend in &mut next.bends {
             if let SheetEmbedding::Cylinder(cylinder) =
@@ -442,10 +449,13 @@ pub(crate) fn thickness_corners(edges: &[crate::topo::EdgeName]) -> bool {
 
 /// How the sheet's refusals name features (mitcad#1942, the rule of
 /// mitcad#1327): `name` gives a feature's name as the timeline shows it,
-/// `edges` what a feature does to the sheet's edges.
+/// `edges` what a feature does to the sheet's edges, `noted` the note an
+/// import left on a feature (the Flat Pattern names an import's fallback's
+/// own reason, mitcad#3560; none where no note is at hand).
 pub(crate) struct FeatureWords<'a> {
     pub name: &'a dyn Fn(FeatureUid) -> String,
     pub edges: &'a dyn Fn(FeatureUid) -> EdgeChange,
+    pub noted: &'a dyn Fn(FeatureUid) -> Option<String>,
 }
 
 /// Every replacement either supplies domains, deliberately transforms them,
@@ -510,10 +520,33 @@ pub(crate) fn user_reason(message: &str) -> String {
 /// stay in the stored diagnostics (`sheet_state`, the Flat Pattern's
 /// `causes`).
 pub(crate) fn refusal(state: &SheetState, name: &dyn Fn(FeatureUid) -> String) -> String {
+    refusal_noted(state, name, &|_| None)
+}
+
+/// [`refusal`] where the notes an import left on features are at hand
+/// (`noted`, the Flat Pattern's reason, mitcad#3560): an import's fallback
+/// names the import's own reason for not rebuilding the item (its note's,
+/// [`stood_in_reason`]), the specific blocker, in place of pointing to the
+/// note.
+pub(crate) fn refusal_noted(
+    state: &SheetState,
+    name: &dyn Fn(FeatureUid) -> String,
+    noted: &dyn Fn(FeatureUid) -> Option<String>,
+) -> String {
     let named = |message: &str| name_walls(message, name);
     if let Some(d) = &state.invalidated {
         let reason = user_reason(&d.message);
         let feature = name(d.feature);
+        if d.message.starts_with(rederive::NOT_DERIVED_STORED)
+            && let Some(why) = noted(d.feature).as_deref().and_then(stood_in_reason)
+        {
+            return named(&format!(
+                "this body is no longer sheet metal: the import could not rebuild {feature} \
+                 ({why}) and took the body the file stores for it, which its sheet metal cannot \
+                 hold ({reason}); to unfold the finished part, convert it with Convert to Sheet \
+                 Metal"
+            ));
+        }
         if d.message.starts_with(rederive::NOT_DERIVED_STORED) {
             return named(&format!(
                 "this body is no longer sheet metal: the import could not rebuild {feature} and \
@@ -541,6 +574,38 @@ pub(crate) fn refusal(state: &SheetState, name: &dyn Fn(FeatureUid) -> String) -
         )),
         None => "this body's sheet metal is valid".to_string(),
     }
+}
+
+/// The import's reason in the note of a base feature that stands in for
+/// items of a file (`Stands in for Flange4 (sheet walls Flange4 (bend) and
+/// Flange4 (bend 4) pass through each other. Make the Corner Gap larger,
+/// ...)`, the imports' shared wording, mitcad#170): the first item's reason
+/// in its brackets, its first sentence only (the advice after it is the
+/// flange's, not the Flat Pattern's). None for a note without one.
+pub(crate) fn stood_in_reason(note: &str) -> Option<String> {
+    // (The note's opening words, put together: no message of their own.)
+    let opening = ["Stands", "in", "for "].join(" ");
+    let rest = &note[note.find(&opening)?..];
+    let open = rest.find('(')?;
+    let mut depth = 0_usize;
+    let mut close = None;
+    for (i, c) in rest[open..].char_indices() {
+        match c {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(open + i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let inner = &rest[open + 1..close?];
+    let first = inner.split(". ").next().unwrap_or(inner);
+    let reason = first.trim().trim_end_matches('.').trim();
+    (!reason.is_empty()).then(|| reason.to_owned())
 }
 
 /// A message with the walls it names (`panel F6 slot 0`, `bend F4 slot 0`:
@@ -855,6 +920,7 @@ pub(crate) fn invalid_copy(
     state.bends.clear();
     state.joins.clear();
     state.opened.clear();
+    state.opened_panels.clear();
     state.lineage.clear();
     state.overlays.clear();
     state.invalidated = Some(SheetDiagnostic {
@@ -1197,5 +1263,97 @@ pub(crate) fn footprint<K: crate::kernel::Kernel>(
         }
         ctx.sheet(body);
         ctx.sheet_footprint.insert(body);
+    }
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use super::*;
+
+    /// A sheet an import's fallback (the feature 9) took away.
+    fn stored(message: &str) -> SheetState {
+        SheetState {
+            schema: 2,
+            algorithm: 1,
+            body: BodyUid::new(FeatureUid(3), 0),
+            owner: ComponentUid::ROOT,
+            shape_generation: String::new(),
+            rules: FeatureUid(2),
+            rules_version: String::new(),
+            panels: Vec::new(),
+            charts: Vec::new(),
+            bends: Vec::new(),
+            joins: Vec::new(),
+            opened: Vec::new(),
+            opened_panels: Vec::new(),
+            lineage: Vec::new(),
+            overlays: Vec::new(),
+            gaps: Vec::new(),
+            invalidated: Some(SheetDiagnostic {
+                feature: FeatureUid(9),
+                message: message.to_owned(),
+            }),
+            blockers: Vec::new(),
+            approximation: None,
+        }
+    }
+
+    /// The import's reason in a fallback's note (mitcad#3560): the first
+    /// item's, its first sentence, brackets inside it kept.
+    #[test]
+    fn a_fallbacks_note_gives_the_imports_reason() {
+        let note = "Stands in for Flange4 (sheet walls Flange4 (bend) and Flange4 (bend 4) pass \
+                    through each other. Make the Corner Gap larger, or change the flange's angle, \
+                    length or position so that its walls clear each other at the corners.)";
+        assert_eq!(
+            stood_in_reason(note).as_deref(),
+            Some("sheet walls Flange4 (bend) and Flange4 (bend 4) pass through each other")
+        );
+        assert_eq!(
+            stood_in_reason(
+                "Stands in for Flange5 (its result is not in the file's history), Fillet2"
+            )
+            .as_deref(),
+            Some("its result is not in the file's history")
+        );
+        assert_eq!(stood_in_reason("Stands in for Flange5"), None);
+        assert_eq!(
+            stood_in_reason("Partly imported: left out: 3 constraints"),
+            None
+        );
+    }
+
+    /// The Flat Pattern of a sheet an import's fallback took names the
+    /// import's own reason where the feature's note is at hand (mitcad#3560),
+    /// and points to the note where it is not (mitcad#3407).
+    #[test]
+    fn a_stored_bodys_refusal_names_the_imports_blocker() {
+        let state = stored(&format!(
+            "{}: the file's body adds material outside the sheet's flat faces",
+            rederive::NOT_DERIVED_STORED
+        ));
+        let name = |_: FeatureUid| "Flange4".to_owned();
+        let note = |_: FeatureUid| {
+            Some(
+                "Stands in for Flange4 (sheet walls Flange4 (bend) and Flange4 (bend 4) pass \
+                 through each other. Make the Corner Gap larger.)"
+                    .to_owned(),
+            )
+        };
+        let noted = refusal_noted(&state, &name, &note);
+        assert_eq!(
+            noted,
+            "this body is no longer sheet metal: the import could not rebuild Flange4 (sheet \
+             walls Flange4 (bend) and Flange4 (bend 4) pass through each other) and took the \
+             body the file stores for it, which its sheet metal cannot hold (the file's body adds \
+             material outside the sheet's flat faces); to unfold the finished part, convert it \
+             with Convert to Sheet Metal"
+        );
+        let plain = refusal(&state, &name);
+        assert!(
+            plain.contains("the feature's import note says why it was not rebuilt"),
+            "{plain}"
+        );
+        assert_eq!(refusal_noted(&state, &name, &|_| None), plain);
     }
 }

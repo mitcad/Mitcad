@@ -1,0 +1,89 @@
+# SPDX-License-Identifier: MIT
+# Geometry links between components in the Browser (mitcad#3288, GitHub
+# mitcad/Mitcad#969) on browser-geometry-links.json (Bracket placed twice,
+# its Extrude1 making the block; Plate's Mount on the block's top face at
+# Bracket:2, Plate's Trace with the face projected, linked, from Bracket:1):
+#   0. The default arrangement: Extrude1's row under Sketch1 in Bracket:1
+#      names Trace, in Bracket:2 names Mount; Mount's and Trace's rows name
+#      Extrude1 with the occurrence each uses. Nothing else is marked:
+#      Sketch1 (Extrude1's own sketch) and Bracket's rows elsewhere have no
+#      marker. Mount's marker is drawn after its name.
+#   1. Trace renamed Guide: both ends say Guide.
+#   2. Mount moved to the face at Bracket:1 (Redefine Sketch Plane): Bracket:1's
+#      Extrude1 lists Guide and Mount, Bracket:2's none.
+#   3. Undone, and Guide deleted: its link is gone at both ends.
+#   4. Show used sketches under their features turned on in Preferences:
+#      Extrude1's row in the Features folder carries the marker; turned off
+#      again at the end.
+# Run by tools/ui-browser-geometry-links-test.sh in the Floating and the
+# Docked layout.
+expect-ever 'View area'
+wait-idle
+
+# 0. The default arrangement.
+expect-ever '^Browser geometry links: Root/Bracket:1/Sketches/Sketch1/Extrude1: Used by Trace in Plate:1 [|] Root/Bracket:2/Sketches/Sketch1/Extrude1: Used by Mount in Plate:1 [|] Root/Plate:1/Sketches/Mount: Uses Extrude1 in Bracket:2 [|] Root/Plate:1/Sketches/Trace: Uses Extrude1 in Bracket:1$'
+expect-never '^Browser geometry links: .*Sketches/Sketch1: '
+# Mount's marker after its name. The places are logged for the rows in
+# sight only, and the layouts differ there: Floating opens the design
+# folded when its rows do not fit, Docked open but with Plate's rows below
+# the rows in sight. Find in Browser from Mount's timeline item opens its
+# parents and scrolls to its row in either.
+mark
+context-menu-logged '^Timeline Mount at ' 'Find in Browser'
+wait-log '^Found Mount in the browser$'
+wait-log '^Browser geometry link marker Root/Plate:1/Sketches/Mount at '
+wait-idle
+
+# 1. A rename: the names follow.
+mark
+model-command '{"cmd":"rename_feature","uid":"F4","name":"Guide"}'
+wait-log '^Browser geometry links: Root/Bracket:1/Sketches/Sketch1/Extrude1: Used by Guide in Plate:1 [|] Root/Bracket:2/Sketches/Sketch1/Extrude1: Used by Mount in Plate:1 [|] Root/Plate:1/Sketches/Guide: Uses Extrude1 in Bracket:1 [|] Root/Plate:1/Sketches/Mount: Uses Extrude1 in Bracket:2$'
+wait-idle
+
+# 2. Mount moved to the face at Bracket:1: two links on Bracket:1's
+# Extrude1, none left on Bracket:2's.
+mark
+model-command '{"cmd":"sketch.redefine_plane","sketch":"F3","plane":{"face":"F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})","body":"F2.b0"},"occurrence":"O1"}'
+wait-log '^Browser geometry links: Root/Bracket:1/Sketches/Sketch1/Extrude1: Used by Guide in Plate:1; Used by Mount in Plate:1 [|] Root/Plate:1/Sketches/Guide: Uses Extrude1 in Bracket:1 [|] Root/Plate:1/Sketches/Mount: Uses Extrude1 in Bracket:1$'
+wait-idle
+
+# 3. Undone; then Guide deleted: both of its ends lose the marker.
+mark
+command edit.undo
+wait-log '^Browser geometry links: Root/Bracket:1/Sketches/Sketch1/Extrude1: Used by Guide in Plate:1 [|] Root/Bracket:2/'
+wait-idle
+mark
+model-command '{"cmd":"delete_feature","uid":"F4"}'
+wait-log '^Browser geometry links: Root/Bracket:2/Sketches/Sketch1/Extrude1: Used by Mount in Plate:1 [|] Root/Plate:1/Sketches/Mount: Uses Extrude1 in Bracket:2$'
+wait-idle
+
+# 4. Show used sketches under their features: Extrude1's row in the
+# Features folder carries the marker.
+mark
+command tools.preferences.general
+focus-dialog '^Preferences$'
+expect-widget-property browserConsumeSketches checked false
+focus-widget browserConsumeSketches
+key Space
+expect-widget-property browserConsumeSketches checked true
+key Return
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-log '^Browser used sketches under their features: on$'
+wait-log '^Browser geometry links: Root/Bracket:2/Features/Extrude1: Used by Mount in Plate:1 [|] Root/Plate:1/Sketches/Mount: Uses Extrude1 in Bracket:2$'
+wait-idle
+
+# Off again, so that the next layout's run starts as this one did.
+mark
+command tools.preferences.general
+focus-dialog '^Preferences$'
+focus-widget browserConsumeSketches
+key Space
+expect-widget-property browserConsumeSketches checked false
+key Return
+expect-dialog-gone '^Preferences$'
+focus-main
+wait-log '^Browser used sketches under their features: off$'
+wait-log '^Browser geometry links: Root/Bracket:2/Sketches/Sketch1/Extrude1: Used by Mount in Plate:1 [|] '
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

@@ -28,6 +28,7 @@
 #include "framework/PreviewHold.hpp"
 #include "framework/Theme.hpp"
 #include "platform/MacChrome.hpp"
+#include "platform/PrecisionTouchpad.hpp"
 #include "framework/Diagnostics.hpp"
 #include "framework/DisplayPlatform.hpp"
 #include "framework/OpeningEdges.hpp"
@@ -46,6 +47,7 @@
 #include "view/HiddenEdgeStylePreference.hpp"
 #include "view/SketchDashLines.hpp"
 #include "view/PickFacing.hpp"
+#include "view/PickSpread.hpp"
 #include "view/SectionHatch.hpp"
 #include "view/ViewCube.hpp"
 #include "view/ViewCubeLabel.hpp"
@@ -92,6 +94,8 @@
 #include <QOpenGLExtraFunctions>
 #include <QOpenGLFunctions>
 #include <QPainter>
+#include <QElapsedTimer>
+#include <QPointer>
 #include <QPointingDevice>
 #include <QScopedValueRollback>
 #include <QScreen>
@@ -1853,6 +1857,41 @@ occ::handle<AIS_Shape> makeProfile(const TopoDS_Shape& face) {
   return profile;
 }
 
+// A Windows precision touchpad's three-finger slide (mitcad#3624,
+// platform/PrecisionTouchpad.hpp): its begin goes to the view under the
+// pointer, in an active window, while the slide can be told apart (a
+// precision touchpad and Windows' own three-finger swipes set to Nothing:
+// Offered), and its steps and end to the same view, as the pan gestures
+// that Linux's platforms give for three fingers (nativeGesture,
+// threeFingerSlide). A slide begun elsewhere (another widget, a panel over
+// the view) moves nothing.
+void routeTouchpadStep(const ThreeFingerStep& step) {
+  static QPointer<OcctViewer> target;
+  static QElapsedTimer clock;
+  if (!clock.isValid()) {
+    clock.start();
+  }
+  if (step.kind == ThreeFingerStep::Kind::Begin) {
+    target = nullptr;
+    if (currentThreeFingerScrollOffer() != ThreeFingerOffer::Offered) {
+      return;
+    }
+    auto* viewer = qobject_cast<OcctViewer*>(QApplication::widgetAt(QCursor::pos()));
+    if (viewer == nullptr || !viewer->isActiveWindow()) {
+      return;
+    }
+    target = viewer;
+  }
+  if (!target) {
+    return;
+  }
+  const QPointF at = target->mapFromGlobal(QPointF(QCursor::pos()));
+  deliverThreeFingerStep(target, at, step, static_cast<quint64>(clock.elapsed()));
+  if (step.kind == ThreeFingerStep::Kind::End) {
+    target = nullptr;
+  }
+}
+
 } // namespace
 
 bool sameTransformation(const gp_Trsf& a, const gp_Trsf& b) {
@@ -2250,6 +2289,23 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
     }
     return nullptr;
   });
+  // The names of MITCAD_LOG_PICK_RAY's lines (mitcad#3583): the item, its
+  // occurrence and its object (a body and its selection overlay differ).
+  mitcad::setPickNamer(m_context, [this](const occ::handle<SelectMgr_EntityOwner>& owner) {
+    const std::optional<SelectionItem> item = itemFor(owner);
+    const auto* object = owner->Selectable().get();
+    const bool overlay = [&] {
+      const auto info = m_pickInfo.find(dynamic_cast<const AIS_InteractiveObject*>(object));
+      return info != m_pickInfo.end() && info->second.highlight;
+    }();
+    const QString text =
+        item ? QStringLiteral("%1 %2/%3%4%5")
+                   .arg(SelectionItem::kindName(item->kind), item->owner, item->name,
+                        item->occurrence.isEmpty() ? QString() : QStringLiteral(" in ") + item->occurrence,
+                        overlay ? QStringLiteral(" (overlay)") : QString())
+             : QStringLiteral("unnamed item");
+    return text.toStdString();
+  });
   m_context->SetPixelTolerance(qRound(kPickTolerance * devicePixelRatioF()));
   m_pickFilter = new Filter(this);
   m_context->AddFilter(m_pickFilter);
@@ -2312,6 +2368,9 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   bool stepSet = false;
   const int step = qEnvironmentVariableIntValue("MITCAD_TEST_HIGHLIGHT_STEP_MS", &stepSet);
   m_highlightStepMs = stepSet && step >= 0 ? step : -1;
+  // A wheel zoom glide's frames each counted as this long (mitcad#3487):
+  // a UI test's glide takes the same frames on a busy machine.
+  m_wheelGlideTestFrameMs = std::max(0, qEnvironmentVariableIntValue("MITCAD_TEST_WHEEL_GLIDE_FRAME_MS"));
   m_restTimer = new QTimer(this);
   m_restTimer->setSingleShot(true);
   m_restTimer->setInterval(kRestMilliseconds);
@@ -2328,8 +2387,19 @@ OcctViewer::OcctViewer(QWidget* parent) : QOpenGLWidget(parent) {
   m_scrollTimer->setInterval(kScrollEndMilliseconds);
   connect(m_scrollTimer, &QTimer::timeout, this, [this] {
     m_scrollRefused = false; // the refused scroll paused: the next one may pan or orbit
+    m_threeFingerSlide = false; // its fingers paused (mitcad#3398): the next step begins again
     endScrollDrag();
   });
+  // A Windows precision touchpad's three-finger slide (mitcad#3624): read
+  // once for the process, handed to the view under the pointer
+  // (routeTouchpadStep); a stub that starts nothing on other platforms.
+  if (QGuiApplication::platformName() == QLatin1String("windows")) {
+    static bool touchpadStarted = false;
+    if (!touchpadStarted) {
+      touchpadStarted = true;
+      startPrecisionTouchpadInput(&routeTouchpadStep);
+    }
+  }
   // The application left (Cmd-Tab, another application's window): the
   // releases and the keys' releases go elsewhere, so the view's drag and F4
   // end here, as the AppKit frontend does when its window resigns key
@@ -2684,7 +2754,10 @@ void OcctViewer::activateAllPicking() {
   }
 }
 
-void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies) {
+void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies, BodiesUpdate update) {
+  if (m_playbackPoses > 0) {
+    update = BodiesUpdate::PlaybackPose; // a panel set aside while its Animate plays (mitcad#3568)
+  }
   closePickList(QStringLiteral("bodies changed")); // its items may be gone (mitcad#1703)
   ScopedTiming timing("display");
   int shown = 0;
@@ -2823,9 +2896,17 @@ void OcctViewer::setBodies(const std::vector<BodyDisplay>& bodies) {
   logFaded();
   sceneChanged();
   if (changed) {
-    // The design changed: View › Turntable's axis was the old bodies'
-    // (mitcad#3249).
-    stopTurntable(QStringLiteral("the shown bodies changed"));
+    if (update == BodiesUpdate::Design) {
+      // The design changed: View › Turntable's axis was the old bodies'
+      // (mitcad#3249).
+      stopTurntable(QStringLiteral("the shown bodies changed"));
+    } else if (m_turntable && !m_turntable->posed) {
+      // A playback's pose, or the pose shown again after it: the camera
+      // turns on about its axis, independent of the playback (mitcad#3568).
+      m_turntable->posed = true;
+      qInfo().noquote() << QStringLiteral("View turntable: turns on while a playback poses the bodies, at %1 deg")
+                               .arg(QString::number(m_turntable->angle, 'f', 1));
+    }
     emit bodiesChanged();
   }
 }
@@ -6927,6 +7008,23 @@ std::vector<std::pair<SelectionItem, QPoint>> OcctViewer::pickPoints(SelectFilte
   const PickEye eye{camera->Eye(), camera->Direction(), !camera->IsOrthographic()};
   const bool culling =
       m_sectionClip.IsNull() && (m_view->ClipPlanes().IsNull() || m_view->ClipPlanes()->IsEmpty());
+  // What a click at the logical pixel picks and the input takes; none off
+  // the view or under a card over it.
+  const auto pickPixel = [&](const QPoint& at) -> const std::optional<SelectionItem>* {
+    if (!inside.contains(at) || isCovered(at)) {
+      return nullptr;
+    }
+    auto there = picked.find({at.x(), at.y()});
+    if (there == picked.end()) {
+      const occ::handle<SelectMgr_EntityOwner> owner = detectQuietly(toDevicePixels(at));
+      std::optional<SelectionItem> item = itemFor(owner);
+      if (item && !accepts(owner)) {
+        item.reset();
+      }
+      there = picked.emplace(std::make_pair(at.x(), at.y()), std::move(item)).first;
+    }
+    return &there->second;
+  };
   for (const PickBody& source : sources) {
     const geometry::Shape& body = *source.shape;
     const gp_Trsf& placement = source.placement;
@@ -6935,19 +7033,7 @@ std::vector<std::pair<SelectionItem, QPoint>> OcctViewer::pickPoints(SelectFilte
       // Probe the exact logical pixel that callers receive (the projection
       // rounded to the nearest pixel), including its device pixels at 2x.
       const QPoint at = toWidgetF(local.Transformed(placement)).toPoint();
-      if (!inside.contains(at) || isCovered(at)) {
-        return {nullptr, at};
-      }
-      auto there = picked.find({at.x(), at.y()});
-      if (there == picked.end()) {
-        const occ::handle<SelectMgr_EntityOwner> owner = detectQuietly(toDevicePixels(at));
-        std::optional<SelectionItem> item = itemFor(owner);
-        if (item && !accepts(owner)) {
-          item.reset();
-        }
-        there = picked.emplace(std::make_pair(at.x(), at.y()), std::move(item)).first;
-      }
-      return {&there->second, at};
+      return {pickPixel(at), at};
     };
     // Whether a click at the point picks the named item.
     const auto probe = [&](const gp_Pnt& local, SelectKind kind, const std::string& name) {
@@ -6962,9 +7048,12 @@ std::vector<std::pair<SelectionItem, QPoint>> OcctViewer::pickPoints(SelectFilte
     // place, also for a body that is a lone face (mitcad#2544).
     if (kinds.testFlag(SelectKind::Body) && source.body && source.body->kind == SelectKind::Body &&
         mayTake(*source.body)) {
+      const auto picksBody = [&source](const std::optional<SelectionItem>* item) {
+        return item != nullptr && *item && (*item)->kind == SelectKind::Body && **item == *source.body;
+      };
       const auto probeBody = [&](const gp_Pnt& local) {
         const auto [item, at] = pickAt(local);
-        if (item != nullptr && *item && (*item)->kind == SelectKind::Body && **item == *source.body) {
+        if (picksBody(item)) {
           found.emplace_back(**item, at);
           return true;
         }
@@ -6978,6 +7067,53 @@ std::vector<std::pair<SelectionItem, QPoint>> OcctViewer::pickPoints(SelectFilte
         if (!placed) {
           const auto fattest = middleOf(face);
           placed = fattest && probeBody(*fattest);
+        }
+      }
+      // No face's middle picks it (mitcad#3507): a cube most of which lies
+      // inside a cylinder of the same occurrence has its faces' middles
+      // inside the cylinder, hidden, or at the cylinder's outline, where
+      // the cylinder takes a click within its pick width; the part of a
+      // face that shows was never tried. Points spread over the faces'
+      // triangles that turn towards the eye (view/PickSpread.hpp): the
+      // first whose neighbours 2 pixels away pick the body too, clear of
+      // another body's outline; else the first that picks it. At most
+      // kBodySpreadPoints points, so that a hidden body of many faces
+      // costs a bounded number of picks.
+      if (!placed) {
+        constexpr int kBodySpreadPoints = 96;
+        PickFacing facing;
+        if (source.shown && culling) {
+          facing = pickFacing(body.occt(), placement, eye);
+        }
+        const auto clear = [&](const QPoint& at) {
+          const QPoint steps[] = {QPoint(2, 0), QPoint(-2, 0), QPoint(0, 2), QPoint(0, -2)};
+          return std::all_of(std::begin(steps), std::end(steps),
+                             [&](const QPoint& step) { return picksBody(pickPixel(at + step)); });
+        };
+        std::optional<std::pair<SelectionItem, QPoint>> first;
+        int tried = 0;
+        for (int i = 0; i < body.face_count() && !placed && tried < kBodySpreadPoints; ++i) {
+          const std::vector<bool>* front = facing.Seek(body.face(i));
+          for (const gp_Pnt& point : pickSpread(body.face(i), 24, front)) {
+            if (tried++ >= kBodySpreadPoints) {
+              break;
+            }
+            const auto [item, at] = pickAt(point);
+            if (!picksBody(item)) {
+              continue;
+            }
+            if (clear(at)) {
+              found.emplace_back(**item, at);
+              placed = true;
+              break;
+            }
+            if (!first) {
+              first.emplace(**item, at);
+            }
+          }
+        }
+        if (!placed && first) {
+          found.push_back(*first);
         }
       }
     }
@@ -9945,7 +10081,8 @@ void OcctViewer::bindGestures() {
   m_middleTapBound = false;
   for (const auto& binding : bindings) {
     if (!navigationBindingAllowed(binding) || binding.action == NavigationAction::None ||
-        binding.input == NavigationInput::TrackpadScroll || binding.input == NavigationInput::PointerMove) {
+        binding.input == NavigationInput::TrackpadScroll || binding.input == NavigationInput::PointerMove ||
+        binding.input == NavigationInput::ThreeFingerScroll) { // no button's (mitcad#3398)
       continue;
     }
     // The middle and the right button together (mitcad#3138): both held,
@@ -12459,7 +12596,9 @@ void OcctViewer::paintView() {
   // The point under the mouse on it (mitcad#417), once per move of the
   // mouse over the view: a frame drawn for anything else (a preview) after
   // the mouse left keeps the last detection, which is no hover any more.
-  if (!m_hoveredOwner.IsNull() && m_hoverMoved) {
+  // Not during a navigation (mitcad#3481): the detection is the one from
+  // before it, which the hover picks again once it ended.
+  if (!m_hoveredOwner.IsNull() && m_hoverMoved && !hoverHeldBack()) {
     m_hoverMoved = false;
     const std::optional<std::array<double, 3>> point = pickedPoint(m_hoveredOwner);
     if (point && point != m_hoveredPoint) {
@@ -12572,6 +12711,8 @@ void OcctViewer::updateNavigation() {
     if (!m_orbitCenter && m_orbitMarkerAt) {
       showOrbitMarker(std::nullopt);
     }
+    // The hover held back during it, where the pointer rests (mitcad#3481).
+    resumeHover();
     emit navigationFinished();
   }
 }
@@ -12803,6 +12944,7 @@ void OcctViewer::cancelPointerInteraction() {
   m_middleHome.cancel(); // no home view from a cut-off double-click (mitcad#2663)
   m_middleRight.cancel(); // nor a right tap's zoom (mitcad#3138)
   m_middleClickAt.reset(); // nor a preset's middle click
+  m_middleClickOnModel.reset(); // nor its double-click's fit (mitcad#3397)
   if (m_gesture.armed()) {
     cancelMouseGesture("the view's input was cut off"); // nor a mouse gesture's command (mitcad#3225)
   }
@@ -13023,6 +13165,11 @@ void OcctViewer::mousePressEvent(QMouseEvent* event) {
                          event->position());
   if (middleHome == MiddleHomeClick::Step::Drag) {
     passHeldMiddlePress(keys);
+  }
+  // Only a double-click's held second press keeps what its first click hit
+  // (mitcad#3397); any other press begins anew.
+  if (middleHome != MiddleHomeClick::Step::Hold) {
+    m_middleClickOnModel.reset();
   }
   // The middle and the right button together (mitcad#3138): a right press
   // with the middle held starts their gesture, any other press ends a tap's.
@@ -13262,6 +13409,10 @@ void OcctViewer::middleClicked(const QPointF& position) {
     return;
   }
   const std::optional<gp_Pnt> onModel = modelPointAt(toDevicePixels(position));
+  // Kept for a double-click this click may begin (mitcad#3397): taken here,
+  // before the centering below moves the camera, so that the second click
+  // does not have to pick again at a place the camera has since moved.
+  m_middleClickOnModel = onModel.has_value();
   if (action != MiddleClickAction::OrbitCenter) {
     const occ::handle<Graphic3d_Camera>& camera = m_view->Camera();
     const std::optional<gp_Pnt> point = onModel ? onModel : viewPlanePoint(position, camera->Center());
@@ -13387,17 +13538,29 @@ void OcctViewer::mouseReleaseEvent(QMouseEvent* event) {
   // home view, as Home does (mitcad#2663); the view never had its second
   // press, so its navigation and the selection stay as they were.
   switch (m_middleHome.release(event->button(), event->buttons(), event->position())) {
-  case MiddleHomeClick::Step::Home:
+  case MiddleHomeClick::Step::Home: {
     m_middleClickAt.reset();
+    const std::optional<bool> firstClickOnModel = m_middleClickOnModel;
+    m_middleClickOnModel.reset();
     // The F preset fits everything instead (mitcad#3138).
     if (navigationMiddleDoubleClickFits(m_navigation)) {
       qDebug() << "View fit: middle-button double-click";
       fitAll();
       return;
     }
+    // The CA preset fits everything when the first click was on empty
+    // space (mitcad#3397), at the orientation the view has: the first
+    // click's centering only slid the camera, and fitAll ends its glide.
+    if (navigationMiddleDoubleClickFitsOnEmpty(m_navigation) && firstClickOnModel.has_value() &&
+        !*firstClickOnModel) {
+      qDebug() << "View fit: middle-button double-click in empty space";
+      fitAll();
+      return;
+    }
     qDebug() << "View home: middle-button double-click";
     runViewOperation(QStringLiteral("home"), [this] { goHome(); });
     return;
+  }
   case MiddleHomeClick::Step::Drag:
     passHeldMiddlePress(keys); // moved without a move event: a drag after all
     break;
@@ -13866,6 +14029,13 @@ void OcctViewer::trackpadScroll(QWheelEvent* event) {
     }
     return;
   }
+  scrollStep(mode, event->position(), delta, ends);
+}
+
+// A step of a scroll's pan, orbit or zoom (trackpadScroll, and the
+// three-finger slide, threeFingerSlide): the drag begun, moved and with
+// `ends` let up, or the zoom about `position`.
+void OcctViewer::scrollStep(ScrollMode mode, const QPointF& position, const QPointF& delta, bool ends) {
   if (mode != m_scrollMode) {
     endScrollDrag();
   }
@@ -13881,7 +14051,7 @@ void OcctViewer::trackpadScroll(QWheelEvent* event) {
     const double along = std::abs(delta.y()) >= std::abs(delta.x()) ? delta.y() : delta.x();
     const double steps = (m_navigation.reverseZoom ? -along : along) * kScrollZoomPerPixel;
     const bool zoomed = m_navigation.zoomToCursor
-                            ? UpdateZoom(Aspect_ScrollDelta(toDevicePixels(event->position()), steps))
+                            ? UpdateZoom(Aspect_ScrollDelta(toDevicePixels(position), steps))
                             : UpdateZoom(Aspect_ScrollDelta(steps));
     if (zoomed) {
       requestFrame();
@@ -13900,14 +14070,14 @@ void OcctViewer::trackpadScroll(QWheelEvent* event) {
     // new pick would take whatever the turned model has under the cursor
     // now, as far as the other end of a long part (the orbit then swung the
     // model away).
-    const QPointF moved = event->position() - m_scrollOrbitEndAt;
+    const QPointF moved = position - m_scrollOrbitEndAt;
     m_scrollKeepsPivot = mode == ScrollMode::Orbit && m_lastOrbitPivot && m_scrollOrbitEnded.isValid() &&
                          m_scrollOrbitEnded.elapsed() <= kScrollPivotKeepMilliseconds &&
                          std::hypot(moved.x(), moved.y()) < 1.0;
-    m_scrollStartAt = event->position();
+    m_scrollStartAt = position;
     m_scrollDragging = true;
     m_navigationState.setScrollDrag(true);
-    m_scrollPoint = event->position() * ratio;
+    m_scrollPoint = position * ratio;
     m_scrollTarget = m_scrollPoint;
     m_scrollGlideClock.start();
     m_scrollSteps = 0;
@@ -14139,6 +14309,12 @@ void OcctViewer::glideWheelZoom(double steps, const std::optional<NCollection_Ve
   m_wheelGlide.add(steps);
   ++m_wheelGlideSteps;
   m_wheelGlideAt = at;
+  if (!m_wheelGlide.active()) {
+    // A step the other way took off exactly what was left, before a frame
+    // took any of it (mitcad#3487): the glide ends here, logged as any
+    // other, the view where it was.
+    endWheelGlide(QStringLiteral("glided"));
+  }
   navigationStep();
   requestFrame();
 }
@@ -14189,7 +14365,11 @@ void OcctViewer::stepWheelGlide() {
     endWheelGlide(QStringLiteral("glide dropped, the camera moved otherwise"));
     return;
   }
-  const double elapsed = static_cast<double>(m_wheelGlideClock.nsecsElapsed()) / 1.0e6;
+  // A UI test may count each frame as a fixed time (m_wheelGlideTestFrameMs,
+  // mitcad#3487), so that its glide takes the same frames under any load.
+  const double elapsed = m_wheelGlideTestFrameMs > 0.0
+                             ? m_wheelGlideTestFrameMs
+                             : static_cast<double>(m_wheelGlideClock.nsecsElapsed()) / 1.0e6;
   m_wheelGlideClock.start();
   zoomWheelGlide(m_wheelGlide.step(elapsed));
   if (m_wheelGlide.active()) {
@@ -14267,9 +14447,69 @@ void OcctViewer::nativeGesture(QNativeGestureEvent* event) {
   case Qt::SmartZoomNativeGesture:
     fitAll();
     break;
-  default: // begin, end, the system's pan and swipe
+  case Qt::PanNativeGesture:
+    // Three fingers slid (mitcad#3398): Linux's platforms give a swipe of
+    // three or more fingers as pan steps with their count; two fingers are
+    // a scroll, four or more are left to the desktop's own use. On Windows
+    // the same steps come from a precision touchpad's reports (mitcad#3624,
+    // routeTouchpadStep).
+    if (event->fingerCount() == 3) {
+      threeFingerSlide(event->position(), event->delta(), event->timestamp());
+    }
+    break;
+  case Qt::BeginNativeGesture:
+  case Qt::EndNativeGesture:
+    // A gesture's begin or end, whatever its fingers (its end often counts
+    // none): the three-finger slide's drag goes up.
+    if (m_threeFingerSlide) {
+      m_threeFingerSlide = false;
+      endScrollDrag();
+    }
+    break;
+  default: // the system's swipe
     break;
   }
+}
+
+// The three-finger slide (mitcad#3398, GitHub mitcad/Mitcad#1084): what the
+// navigation's Three-finger scroll row says, whatever keys are held (the
+// row has none), as the two-finger scroll's pan, orbit or zoom
+// (scrollStep: the same drag, speed and reversed directions), so that a
+// pinch, a two-finger scroll and three fingers can zoom, pan and orbit with
+// one hand. Unassigned, the default, it does nothing. A mouse button held
+// on the view keeps OCCT's buttons (mitcad#1572), so a pan or an orbit then
+// waits until it is up. A pause of the fingers lets the drag up as a
+// scroll's does (kScrollEndMilliseconds); the gesture's end lets it up at
+// once.
+void OcctViewer::threeFingerSlide(const QPointF& position, const QPointF& delta, quint64 timestamp) {
+  const NavigationAction action =
+      navigationAction(m_navigation, NavigationInput::ThreeFingerScroll, Qt::NoModifier);
+  const ScrollMode mode = action == NavigationAction::Orbit ? ScrollMode::Orbit
+                          : action == NavigationAction::Pan ? ScrollMode::Pan
+                          : action == NavigationAction::Zoom ? ScrollMode::Zoom : ScrollMode::None;
+  const bool buttonHeld = m_buttonKeys.has_value() || QGuiApplication::mouseButtons() != Qt::NoButton;
+  if (mode == ScrollMode::None || (mode != ScrollMode::Zoom && buttonHeld)) {
+    if (m_threeFingerSlide) {
+      m_threeFingerSlide = false;
+      endScrollDrag();
+    }
+    return;
+  }
+  const QPointF step = delta * m_navigation.trackpadSpeed;
+  if (step.isNull()) {
+    return;
+  }
+  if (!m_threeFingerSlide) {
+    stopTurntable(QStringLiteral("a gesture")); // the user navigates (mitcad#3249)
+    closePickList(QStringLiteral("view moved")); // its items move (mitcad#1703)
+    endPointerMove(); // as a scroll ends it (mitcad#2784)
+    endScrollDrag();  // a two-finger scroll's drag, if one was still down
+    m_scrollRefused = false;
+    m_threeFingerSlide = true;
+    qDebug().noquote() << QStringLiteral("Trackpad: three-finger slide %1").arg(navigationActionName(action));
+  }
+  m_scrollStamp = timestamp;
+  scrollStep(mode, position, step, false);
 }
 
 void OcctViewer::rollView(double degrees) {
@@ -14350,6 +14590,59 @@ void OcctViewer::contextLazyMoveTo(const occ::handle<AIS_InteractiveContext>& co
   // What lies under the cursor is found here, while a frame is drawn.
   ScopedTiming timing("hover");
   AIS_ViewController::contextLazyMoveTo(context, view, point);
+}
+
+// OCCT picks the hover once per frame, where the pointer last moved, and in
+// a frame whose camera moved again where it rests (mitcad#3481, GitHub
+// mitcad/Mitcad#986). While the camera is navigated that pick follows
+// nothing the user rests on: it is held back, and asked once where the
+// pointer is when the navigation ends (resumeHover). A click's own pick
+// (handleSelectionPick) and an object drag's start are not the hover's and
+// go on as before.
+void OcctViewer::handleDynamicHighlight(const occ::handle<AIS_InteractiveContext>& context,
+                                        const occ::handle<V3d_View>& view) {
+  if (myGL.MoveTo.ToHilight && !myGL.Dragging.ToStart && hoverHeldBack()) {
+    myGL.MoveTo.ToHilight = false;
+    m_hoverHeldBack = true;
+  }
+  AIS_ViewController::handleDynamicHighlight(context, view);
+}
+
+bool OcctViewer::hoverHeldBack() const {
+  const bool viewButtonsHeld = PressedMouseButtons() != Aspect_VKeyMouse_NONE;
+  // A button held that the view does not navigate with (sketch input's left
+  // button, viewButtons): the sketch tool's drag hovers as before.
+  if (m_navigationState.buttons() && !viewButtonsHeld) {
+    return false;
+  }
+  // A press, or a wheel step, that came with the move before this frame:
+  // the orbit, pan or zoom it starts, before the navigation's state was
+  // evaluated again.
+  return m_navigationState.moving() || viewButtonsHeld || m_pointerMove.has_value() ||
+         m_navigationState.quietLeft(m_navigationClock.elapsed()) > 0;
+}
+
+void OcctViewer::resumeHover() {
+  if (!m_hoverHeldBack) {
+    return;
+  }
+  m_hoverHeldBack = false;
+  // Where the view last had the pointer, while it is still over the view, no
+  // button is held and no card over the view covers it.
+  const qreal ratio = devicePixelRatioF();
+  const NCollection_Vec2<int>& last = LastMousePosition();
+  const QPointF at(last.x() / ratio, last.y() / ratio);
+  if (!underMouse() || !QRectF(rect()).contains(at) || isCovered(at) ||
+      QGuiApplication::mouseButtons() != Qt::NoButton || PressedMouseButtons() != Aspect_VKeyMouse_NONE) {
+    return;
+  }
+  // The same pick a move there asks for, in the next frame: the camera moved
+  // under the pointer since the last one.
+  ResetPreviousMoveTo();
+  if (UpdateMousePosition(last, Aspect_VKeyMouse_NONE, viewFlags(pressKeys(m_pointerModifiers)), false)) {
+    m_hoverMoved = true;
+    requestFrame();
+  }
 }
 
 void OcctViewer::handleViewRedraw(const occ::handle<AIS_InteractiveContext>& context,

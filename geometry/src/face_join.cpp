@@ -1892,6 +1892,37 @@ TopoDS_Shape on_reference_surfaces(const Shape& body, const std::vector<SurfaceG
 // (a pin's ring whose seam goes on along the edge of the strip of its
 // cylinder below it, mitcad#1336), but joins the open pieces into one face
 // closed round it.
+// Whether a face name is a modelled thread's own (`F3:thread(…)`,
+// `F3:low_thread(…)`, `F3:high_thread(…)`, numbered or not).
+bool thread_piece_name(const std::string& name) {
+  const std::size_t colon = name.find(':');
+  const std::size_t open = name.find('(');
+  if (colon == std::string::npos || open == std::string::npos || open < colon) {
+    return false;
+  }
+  const std::string role = name.substr(colon + 1, open - colon - 1);
+  return role == "thread" || role == "low_thread" || role == "high_thread";
+}
+
+// A joined plane that holds both a modelled thread's piece and a face of
+// the body keeps the body face's names only (mitcad#3554). Where a thread's
+// face lies inside its crest, the thread fills the band between them, and
+// the band's flat end lies on the body's end face; a join after it (a
+// rounding's) makes them one face, which is the body's face as before. With
+// the thread's names too, its edges were named after them (the names sort,
+// and a thread's feature number can sort before the body's: `F11:…` before
+// `F2:…`), so that a vise's chamfer and rounding found no edge of the base's
+// end face once a larger clearance widened the hole past the thread's
+// minor diameter. Other faces keep their names.
+void body_face_over_thread_end(const TopoDS_Face& face, NameList& names) {
+  if (std::none_of(names.begin(), names.end(), thread_piece_name) ||
+      std::all_of(names.begin(), names.end(), thread_piece_name) ||
+      BRepAdaptor_Surface(face, false).GetType() != GeomAbs_Plane) {
+    return;
+  }
+  names.erase(std::remove_if(names.begin(), names.end(), thread_piece_name), names.end());
+}
+
 ShapePtr joined_groups(const Shape& body, const std::vector<SurfaceGroup>& groups,
                        const std::vector<std::size_t>& chosen, std::vector<std::size_t>& unjoined,
                        std::vector<std::size_t>& winding, bool& invalid, bool divide_closed = false) {
@@ -2021,6 +2052,7 @@ ShapePtr joined_groups(const Shape& body, const std::vector<SurfaceGroup>& group
   }
   FaceNamer namer(result);
   namer.carry(*history, *own);
+  namer.edit_names(body_face_over_thread_end);
   namer.set_unified(body.unified());
   const ShapePtr joined = namer.shape();
   joined->copy_notes(body);

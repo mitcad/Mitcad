@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/build app/commands/BuildCommands.cpp app/framework app/library app/OcctViewer.cpp
 # check-all sources: app/MainWindowContextMenu.cpp core/model/src/build core/model-build core/model-api/src core/vcs/src/library
-# check-all sources: tools/cli tools/ui-timber-lib.sh
+# check-all sources: tools/cli tools/ui-timber-lib.sh app/PickContext.cpp
 # The TIMBER group's Floor / Roof (mitcad#479, mitcad#520) through the real
 # UI, with a small library of synthetic parts (tools/ui-timber-lib.sh: a 48
 # x 98 timber member and a wood screw):
@@ -151,8 +151,12 @@ ui_step "fit (F6)"                         ui_key F6
 ui_step "offset face (search)"             ui_command "Offset Face"
 ui_expect_log "Pick face $PLATE2/" "where a face of Wall 2's plate is picked"
 ui_expect_log "Pick face $PLATE3/" "where a face of Wall 3's plate is picked"
-AT2=$(ui_pick_at "face $PLATE2/")
-AT3=$(ui_pick_at "face $PLATE3/")
+# A long side of each plate (F11.b0/F11:part(...)), not its end: an end
+# face is a few pixels on screen, and since a face under the cursor is
+# picked beside another body's outline too (mitcad#3583) it has a place
+# of its own, where a click without a command takes its corner's vertex.
+AT2=$(ui_pick_at "face $PLATE2/${PLATE2%%.*}:part(")
+AT3=$(ui_pick_at "face $PLATE3/${PLATE3%%.*}:part(")
 ui_step "Escape (cancel it)"               ui_key Escape
 ui_step "click Wall 2's plate"             xdotool mousemove $AT2 click 1
 ui_step "Ctrl+click Wall 3's plate"        xdotool mousemove $AT3 keydown ctrl click 1 keyup ctrl

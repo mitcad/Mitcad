@@ -250,10 +250,33 @@ the cut of the model's Router Edge feature (commands.md, *Router Edge and
 router bits*), which sweeps the cutting edge along edges (less the
 bearing's radius) or the whole bit along a path, so the model shows what
 the bit cuts. A straight router bit is a flat end mill to the milling
-operations; the shaped profiles are not yet tools of an operation: the
-milling operation that runs Router Edge's edges and paths with the same
-bit (the path being the bit's centre line) is the next step of
-mitcad#2604.
+operations; the shaped profiles are the tools of Router Edge milling only
+(below, *Router Edge milling*), which runs Router Edge's edges and paths
+with the same bit. To the engine a shaped bit is the tool shape `router`:
+its cutter seen from below, the lowest height of its cutting edge at 32
+radii from the axis out to the cutting radius (`RouterBit::heights_below`),
+which is what the stock simulation's height grid sees of it.
+
+### Router Edge milling
+
+Router Edge milling (mitcad#2604, step 7; `core/cam/src/ops/router.rs`,
+the operation kind `router_edge`, commands.md *Router Edge milling*) runs
+a Router Edge feature's cut with the same router bit, so that nothing is
+chosen twice: the operation names the Router Edge, and its edges or path,
+its depth and its bit come from it. The tool must be a router bit of the
+setup's machine with the same profile, bearing and sizes (a new operation
+without a tool takes the first such bit). The Router Edge's last build
+gives the bit's centre lines: along edges the edges moved out by the
+bearing's radius, rolling on the bearing round outside corners and
+stopping where the bearing touches the next side at inside corners; along
+a path the path itself. Free ends that run out run on until the bit is
+clear of the work. The bit plunges at each line's start (above it to the
+retract height, then at the plunge feed), cuts along at the feed and
+comes up at its end, in passes of the step down from the face to the
+Router Edge's depth (by default one pass: the step down is the bit's
+cutting length). A bit that narrows going up, such as a dovetail, cuts in
+one pass at its full depth: a pass above it would cut wider than the
+groove. The face the router sits on must face up the setup's Z.
 
 ### Tool tables and files
 

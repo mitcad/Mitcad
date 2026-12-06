@@ -311,3 +311,99 @@ QString placeLine(const CommandLayout& layout, const QString& id, const PlaceCap
 }
 
 } // namespace mitcad::search
+
+namespace mitcad::search {
+namespace {
+
+QLatin1String recentCommandListKey() {
+  return QLatin1String("recentCommands");
+}
+
+} // namespace
+
+bool recordsRecentStart(const QString& id, bool sketchEditing) {
+  return !sketchEditing && !id.isEmpty() && id != QLatin1String("tools.search") &&
+         id != QLatin1String("tools.recent");
+}
+
+QStringList recentCommandList() {
+  // As written by rememberRecentListCommand; a list edited by hand is read
+  // with each command once and at most the limit.
+  QStringList used = QSettings().value(recentCommandListKey()).toStringList();
+  used.removeAll(QString());
+  used.removeDuplicates();
+  while (used.size() > kRecentCommandList) {
+    used.removeLast();
+  }
+  return used;
+}
+
+void rememberRecentListCommand(const QString& id) {
+  const QStringList before = recentCommandList();
+  const QStringList after = withRecentCommand(before, id, kRecentCommandList);
+  if (after != before) {
+    QSettings().setValue(recentCommandListKey(), after);
+  }
+}
+
+Listing listRecent(const std::vector<Candidate>& candidates, const QString& text, const QStringList& used,
+                   const QStringList& recent) {
+  // The recent commands that match, in their order of use.
+  std::vector<int> head;
+  std::vector<bool> inHead(candidates.size(), false);
+  for (const QString& id : used) {
+    if (id.isEmpty()) {
+      continue;
+    }
+    for (size_t i = 0; i < candidates.size(); ++i) {
+      if (candidates[i].id != id) {
+        continue;
+      }
+      if (!inHead[i] && score(candidates[i], text) >= 0) {
+        inHead[i] = true;
+        head.push_back(static_cast<int>(i));
+      }
+      break;
+    }
+  }
+  // None of them matches what was typed: the search's own list.
+  if (head.empty() && !text.isEmpty()) {
+    return list(candidates, text, recent);
+  }
+  Listing listing;
+  listing.rows = head;
+  // Under them the search's other matches, in its ranking.
+  if (!text.isEmpty()) {
+    std::vector<Candidate> others;
+    std::vector<int> from;
+    for (size_t i = 0; i < candidates.size(); ++i) {
+      if (!inHead[i]) {
+        others.push_back(candidates[i]);
+        from.push_back(static_cast<int>(i));
+      }
+    }
+    for (const int row : list(others, text, recent).rows) {
+      listing.rows.push_back(from[static_cast<size_t>(row)]);
+    }
+  }
+  if (listing.rows.empty()) {
+    return listing;
+  }
+  const Candidate& top = candidates[static_cast<size_t>(listing.rows.front())];
+  if (top.enabled) {
+    listing.current = 0;
+  } else if (!top.modeHint.isEmpty()) {
+    // Waits for the mode: said above it, and Enter starts nothing else.
+    listing.hint = top.modeHint;
+  } else {
+    for (size_t row = 0; row < listing.rows.size(); ++row) {
+      if (candidates[static_cast<size_t>(listing.rows[row])].enabled) {
+        listing.current = static_cast<int>(row);
+        break;
+      }
+    }
+  }
+  return listing;
+}
+
+} // namespace mitcad::search

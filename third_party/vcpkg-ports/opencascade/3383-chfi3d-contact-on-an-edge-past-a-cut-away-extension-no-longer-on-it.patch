@@ -1,0 +1,95 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a contact that reached its edge only on the part of a walk past
+the spine's end that is then cut away no longer ends on that edge
+(mitcad#3383, follow-up of mitcad#3157 and mitcad#2970).
+
+The case: a cylinder 1200 across and 2400 tall, a notch (a cylinder of 70
+from z = 1800 up through the top) centred on the top's rim, and the top's
+loop (the rim, one edge from one of the notch's vertices round to the
+other, and the notch's edge on the top) rounded with a variable radius,
+84 at each edge's ends and 168 at its middle (the stress corpus' items of
+"a variable fillet before a cut"). The result was invalid (a wire
+crossing itself, the shell unorientable) with edges of a tolerance of
+1744 mm; MitCad's later cut was refused for an edge far off its faces.
+With a constant radius, or the notch's edge alone, it was valid; so it was
+with the notch anywhere round the rim (the side's seam is no part of it).
+
+At 84 the ball touches the top 516 from the axis, and the notch reaches in
+to 530 only: the rim's contact on the top passes under the notch, and only
+its contact on the side meets the notch's wall, at each of the rim's ends.
+ComputeData then walks the blend on past the spine's end, the side's
+contact unclassified, until the top's contact reaches an edge of its face
+too. With a variable radius that walk runs along the guide's straight
+extension; the top's contact reached the rim only on the far side of the
+body, 450 mm past the end (at about 270 degrees round the axis, the ball
+in the guide's normal plane), and the blend's point on the top was put on
+the rim there (ChFi3d_FilCommonPoint). ChFi3d_CutSingularExtension then
+cut the line back to 280 mm past the end, where the contacts start to run
+twice as fast along the guide as at the end, and UpdateLine put the line's
+extremity back at its new end (port patch 2970), but the blend's point stayed
+on the far rim, flagged as on an arc. StoreData took the contact's end
+from it (CompParam): the curve on the top started at the far rim, 1.7 m
+off the blend's surface, and that tolerance went into the corners.
+
+After the cuts, a blend's point on an arc whose parameter on the guide lies
+past the line's new end (by more than the guide's tolerance) is reset, and
+its side is no longer taken as ending on an arc, a face at the end or an
+obstacle there. The line's end is then the incomplete prolongation it is,
+cut back to the other contact's arc as OCCT does, and the face at the end
+cuts the blend (the notch's wall, past which the rounding runs on round the
+rim). Points on arcs within the line are left as they are.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3383.
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 47f726e2..796a8829 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -3793,6 +3793,43 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+       aCutEnds |= k == 1 ? 2 : 1;
+     }
+   }
++  // (A contact that reached its edge only on the part of the walk past the
++  // spine's end the cuts above took away, mitcad#3383: its end is no longer
++  // on that edge. The line's extremity was put back at its new end
++  // (UpdateLine); the blend's point was still the one on the edge beyond,
++  // and its curve on the face ran from there. With a variable radius a
++  // rim's rounding whose contact on the top passes under a notch was walked
++  // on along the guide's straight extension until that contact reached the
++  // rim on the far side of the body, 450 mm on; cut back to 280 mm, its
++  // curve on the top still started at the far rim, 1.7 m off its surface.)
++  if (aCutEnds != 0 && Lin->NbPoints() >= 1)
++  {
++    const double aW0 = Lin->Point(1).Parameter();
++    const double aW1 = Lin->Point(Lin->NbPoints()).Parameter();
++    const auto   aBeyond = [&](ChFiDS_CommonPoint& theCP, const bool theFirst, bool& theArc, bool& theCas,
++                             bool& theObst) {
++      if (!theArc || !theCP.IsOnArc())
++      {
++        return;
++      }
++      const double aW = theCP.Parameter();
++      if (theFirst ? aW < aW0 - tolesp : aW > aW1 + tolesp)
++      {
++        theCP.Reset();
++        theArc = theCas = theObst = false;
++      }
++    };
++    if ((aCutEnds & 1) != 0)
++    {
++      aBeyond(Data->ChangeVertexFirstOnS1(), true, debarc1, debcas1, debobst1);
++      aBeyond(Data->ChangeVertexFirstOnS2(), true, debarc2, debcas2, debobst2);
++    }
++    if ((aCutEnds & 2) != 0)
++    {
++      aBeyond(Data->ChangeVertexLastOnS1(), false, finarc1, fincas1, finobst1);
++      aBeyond(Data->ChangeVertexLastOnS2(), false, finarc2, fincas2, finobst2);
++    }
++  }
+   {
+     // (An end replaced at a vanishing end: no longer on the arcs found.)
+     const int aTidied = ChFi3d_EndBeforeVanishing(Lin, Spine, Data, Func, tolapp3d);

@@ -260,6 +260,67 @@ fn rewrite(
     Some((def, applied))
 }
 
+/// Whether a sketch's warning tells Symmetries that a Mirror wrote before
+/// mitcad#3491 and that hold some points twice.
+fn is_repeats(warning: &str) -> bool {
+    warning.starts_with(crate::sketch::mirror_holds::REPEATS_WARNING)
+}
+
+/// Why a sketch's mirror repeats were not rewritten.
+const NOT_ONCE: &str =
+    "holding each point once would change the sketch's shape or freedom, or leave the repeats";
+
+/// The sketch with the Symmetries a Mirror wrote before mitcad#3491
+/// rewritten so that each point is held once (mitcad#3491,
+/// [`crate::sketch::mirror_holds::hold_once`]), when both solve with the
+/// document's values to the same places with the same freedom and fewer
+/// redundant constraints; None otherwise.
+fn held_once(
+    state: &DocState,
+    sketch: &crate::sketch::def::SketchDef,
+) -> Option<crate::sketch::def::SketchDef> {
+    use crate::sketch::solve::Solved;
+    let params = &state.parameters;
+    let solve = |def: &crate::sketch::def::SketchDef| -> Option<Solved> {
+        def.solve_with(
+            &mut |id| {
+                params
+                    .value(id)
+                    .ok_or_else(|| format!("no value of {}", params.name(id)))
+            },
+            &|id| params.name(id),
+        )
+        .ok()
+    };
+    let freedom = |def: &crate::sketch::def::SketchDef| {
+        solve(def)
+            .filter(|s| s.status.conflicts.is_empty())
+            .map(|s| (s.status.dof, s.status.redundant.len()))
+    };
+    let fixed = crate::sketch::mirror_holds::hold_once(sketch, &freedom)?;
+    let (before, after) = (solve(sketch)?, solve(&fixed)?);
+    let size = before
+        .points
+        .values()
+        .map(|p| p[0].abs().max(p[1].abs()))
+        .fold(1.0, f64::max);
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-6 * size;
+    let same_places = before.points.iter().all(|(p, at)| {
+        after
+            .points
+            .get(p)
+            .is_some_and(|b| near(at[0], b[0]) && near(at[1], b[1]))
+    }) && before
+        .radii
+        .iter()
+        .all(|(c, r)| after.radii.get(c).is_some_and(|s| near(*r, *s)));
+    (same_places
+        && before.status.dof == after.status.dof
+        && after.status.conflicts.is_empty()
+        && after.status.redundant.len() < before.status.redundant.len())
+    .then_some(fixed)
+}
+
 /// What a warning or an error says about a reference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Problem {
@@ -270,9 +331,15 @@ enum Problem {
     /// Not there (`the body has no edge E{…}`, `… no longer exists …`,
     /// `Sketch1 has no profile r{…}`).
     Gone,
+    /// A sketch's Symmetries that a Mirror wrote before mitcad#3491 and
+    /// that hold some points twice: Auto Fix holds each once.
+    Repeated,
 }
 
 fn problem(message: &str) -> Option<Problem> {
+    if is_repeats(message) {
+        return Some(Problem::Repeated);
+    }
     const GONE: [&str; 6] = [
         "has no face ",
         "has no edge ",
@@ -475,6 +542,19 @@ impl<K: Kernel> Document<K> {
         } else {
             0
         };
+        // A sketch's Symmetries a Mirror wrote before mitcad#3491 that hold
+        // some points twice, when holding each once keeps the sketch.
+        let fits = fits
+            + match &entry.def {
+                FeatureDef::Sketch(sketch)
+                    if self.warnings(uid).iter().any(|w| is_repeats(w))
+                        && self.state.editable(entry.component).is_ok()
+                        && held_once(&self.state, sketch).is_some() =>
+                {
+                    1
+                }
+                _ => 0,
+            };
         let repairs: Vec<Repair> = self
             .warnings(uid)
             .iter()
@@ -572,29 +652,65 @@ impl<K: Kernel> Document<K> {
                 .filter(|w| only.as_ref().is_none_or(|set| set.contains(*w)))
                 .filter_map(|w| Repair::parse(w).map(|repair| (w.clone(), repair)))
                 .collect();
-            if repairs.is_empty() {
+            // A sketch's Symmetries a Mirror wrote before mitcad#3491 that
+            // hold some points twice.
+            let repeats: Vec<String> = match entry.def {
+                FeatureDef::Sketch(_) => result_at(last, position, uid)
+                    .map_or(&[][..], |r| r.warnings())
+                    .iter()
+                    .filter(|w| only.as_ref().is_none_or(|set| set.contains(*w)))
+                    .filter(|w| is_repeats(w))
+                    .cloned()
+                    .collect(),
+                _ => Vec::new(),
+            };
+            if repairs.is_empty() && repeats.is_empty() {
                 continue;
             }
             let warnings: Vec<&String> = repairs.iter().map(|(w, _)| w).collect();
             if let Err(error) = next.editable(entry.component) {
-                refuse(&mut refused, uid, &warnings, &error.to_string());
+                let all: Vec<&String> = warnings.iter().copied().chain(&repeats).collect();
+                refuse(&mut refused, uid, &all, &error.to_string());
                 continue;
             }
-            let list: Vec<Repair> = repairs.iter().map(|(_, r)| r.clone()).collect();
-            let Some((def, applied)) = rewrite(&next, &entry, &list) else {
-                refuse(&mut refused, uid, &warnings, NOT_HELD);
+            let mut def = entry.def.clone();
+            let mut fixing: Vec<&String> = Vec::new();
+            if !repairs.is_empty() {
+                let list: Vec<Repair> = repairs.iter().map(|(_, r)| r.clone()).collect();
+                match rewrite(&next, &entry, &list) {
+                    Some((repaired, applied)) => {
+                        def = repaired;
+                        let held = |want: bool| -> Vec<&String> {
+                            warnings
+                                .iter()
+                                .zip(&applied)
+                                .filter(|(_, h)| **h == want)
+                                .map(|(w, _)| *w)
+                                .collect()
+                        };
+                        fixing = held(true);
+                        refuse(&mut refused, uid, &held(false), NOT_HELD);
+                    }
+                    None => refuse(&mut refused, uid, &warnings, NOT_HELD),
+                }
+            }
+            if !repeats.is_empty() {
+                let once = match &def {
+                    FeatureDef::Sketch(sketch) => held_once(&next, sketch),
+                    _ => None,
+                };
+                let repeated: Vec<&String> = repeats.iter().collect();
+                match once {
+                    Some(sketch) => {
+                        def = FeatureDef::Sketch(sketch);
+                        fixing.extend(repeated);
+                    }
+                    None => refuse(&mut refused, uid, &repeated, NOT_ONCE),
+                }
+            }
+            if fixing.is_empty() {
                 continue;
-            };
-            let held = |want: bool| -> Vec<&String> {
-                warnings
-                    .iter()
-                    .zip(&applied)
-                    .filter(|(_, h)| **h == want)
-                    .map(|(w, _)| *w)
-                    .collect()
-            };
-            let fixing = held(true);
-            refuse(&mut refused, uid, &held(false), NOT_HELD);
+            }
             let mut candidate = next.clone();
             Arc::make_mut(&mut candidate.features[position]).def = def;
             let fixed_entry = candidate.features[position].clone();

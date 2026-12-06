@@ -1,0 +1,23 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The holder of tools/ui-material-linked-test.sh (mitcad#3485), run in the folder of the linked designs: bracket.mitcad linked (C1), locked.mitcad linked (C2, a file the user cannot write to) and slider.mitcad linked with options, 30 mm wide (C3); Test brass is a material of the holder's own; D1 the holder's drawing in the ISO template with a front view of slider's occurrence (O3) alone. The UI script sets a material here on one linked body and turns the Assembly policy on."},
+  {"cmd": "insert_component", "path": "bracket.mitcad"},
+  {"cmd": "insert_component", "path": "locked.mitcad", "transform": [[1, 0, 0, 0], [0, 1, 0, 40], [0, 0, 1, 0]]},
+  {"cmd": "insert_component", "path": "slider.mitcad", "parameters": {"Width": "30 mm"},
+   "transform": [[1, 0, 0, 0], [0, 1, 0, 80], [0, 0, 1, 0]]},
+  {"cmd": "create_material", "id": "test_brass", "name": "Test brass", "density": 8.5},
+  {"expect": {"query": {"query": "components"}, "result": {
+    "components": [{"uid": "C0"}, {"uid": "C1", "name": "bracket", "link": "bracket.mitcad"},
+                   {"uid": "C2", "name": "locked"}, {"uid": "C3", "name": "slider"}],
+    "occurrences": [{"uid": "O1", "component": "C1"}, {"uid": "O2", "component": "C2"},
+                    {"uid": "O3", "component": "C3"}]}}},
+  {"comment": "A linked component takes no drawing of its own here (it changes only with its file): the holder's drawing shows slider's occurrence alone."},
+  {"cmd": "add_drawing", "template": "iso"},
+  {"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "front",
+   "subject": {"type": "occurrence", "occurrence": "O3"}, "at": [150, 150], "scale": "1:1"},
+  {"expect": {"query": {"query": "material_targets", "component": "C1"}, "result": {
+    "source_link": "C1", "source_edits": false, "overrides": 0,
+    "bodies": [{"given_name": "Test nylon", "override": false}, {"given_name": "Test birch", "override": false}]}}},
+  {"expect": {"query": {"query": "material_targets", "component": "C3"}, "result": {
+    "source_link": "C3", "bodies": [{"given_name": "Test nylon", "override": false}]}}}
+]

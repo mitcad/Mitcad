@@ -282,7 +282,7 @@ pub(crate) fn remotes_of(repo: &gix::Repository) -> (Option<ProjectRemote>, Vec<
 /// The `.mitcad` files under `root`, newest first (at most
 /// [`MAX_DESIGNS`]), leaving out dot-folders (`.git`, `.mitcad`) and links;
 /// true when there are more, or the folder holds too much to look at whole.
-fn designs_in(root: &Path) -> (Vec<Design>, bool) {
+pub(super) fn designs_in(root: &Path) -> (Vec<Design>, bool) {
     let mut designs = Vec::new();
     let mut seen = 0;
     let mut truncated = false;

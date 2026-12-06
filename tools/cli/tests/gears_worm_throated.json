@@ -1,0 +1,10 @@
+[
+  {"comment": "Gears (mitcad#472): throated worm wheels (mitcad#2607), one of the gear scripts by kind (mitcad#2845; gears.json the spur gears). Gear1 F1: a worm of one start, axial module 2, the lead angle of a diameter factor of 10, 40 long, 0.1 backlash, on XY; its pair makes a throated wheel of 30 teeth (F1.b1), its teeth lofted through sections and wrapping round the worm: the two clear each other (the model's unit tests check the mesh in planes across the face at zero backlash)."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "worm", "plane": "xy", "center": [0, 0], "module": 2, "teeth": 1,
+    "lead_angle": 0.09966865249116204, "face_width": 40, "backlash": 0.1, "pair": true, "mate_teeth": 30, "throated": true,
+    "operation": "new_body"}},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b1", "has_face": "F1:flank_a(7)"}},
+  {"expect": {"body": "F1.b1", "has_face": "F1:wheel_start"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F1"}, "result": {"centre_distance": 40, "ratio": 30}, "tolerance": 1e-9}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F1.b1"]}, "result": {"bodies": 2, "pairs": []}}}
+]

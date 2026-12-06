@@ -1494,6 +1494,37 @@ fn constraint_equations(
                 _ => {}
             }
         }
+        // Two arcs' ends, their centres held elsewhere (mitcad#3491): as
+        // SymmetricEntities without the centres' symmetry.
+        SymmetricEnds { a, b: e2, axis } => {
+            let ax = axis.index();
+            if let (
+                EntityData::Arc {
+                    c: c1,
+                    s: s1,
+                    e: f1,
+                },
+                EntityData::Arc {
+                    c: c2,
+                    s: s2,
+                    e: f2,
+                },
+            ) = (ent(a).clone(), ent(e2).clone())
+            {
+                sym(b, f1, s2, ax);
+                b.push(z, |v, x| {
+                    let (a1, a2) = x.line(ax);
+                    EqKind::MirrorDir {
+                        c: x.p(v, c2),
+                        e: x.p(v, f2),
+                        rc: x.p(v, c1),
+                        rp: x.p(v, s1),
+                        a: x.p(v, a1),
+                        b: x.p(v, a2),
+                    }
+                });
+            }
+        }
         Distance { a, b: q, .. } => b.push(dim, |v, x| EqKind::Distance {
             p: x.p(v, a.index()),
             q: x.p(v, q.index()),

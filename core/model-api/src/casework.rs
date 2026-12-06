@@ -50,6 +50,16 @@ pub const PIN_END_INSET: f64 = 64.0;
 /// each side, mm.
 pub const PIN_SHELF_GAP: f64 = 1.0;
 
+/// The most drawers of a cabinet.
+pub const MAX_DRAWERS: u32 = 20;
+
+/// How much lower a cabinet's drawer box is than its share of the
+/// opening, half of it below the box, mm.
+pub const DRAWER_HEADROOM: f64 = 10.0;
+
+/// How far a cabinet's drawer box stays in front of the back, mm.
+pub const DRAWER_BACK_GAP: f64 = 10.0;
+
 /// The gap on each side of a panel in a groove cut for it, mm: the Wood
 /// Joint's default clearance.
 pub const CLEARANCE: f64 = mitcad_model::features::wood_joint::DEFAULT_CLEARANCE;
@@ -224,6 +234,10 @@ pub(crate) struct AddCasework {
     doors: Option<u32>,
     #[serde(default)]
     door_gap: Option<ValueInput>,
+    /// Drawers stacked in the opening (mitcad#2604, step 3), instead of
+    /// shelves and doors.
+    #[serde(default)]
+    drawers: Option<u32>,
     // A box's and a drawer's.
     #[serde(default)]
     corner: Option<CornerJoint>,
@@ -355,6 +369,8 @@ fn used_fields(kind: CaseworkType) -> &'static [&'static str] {
             "back_thickness",
             "doors",
             "door_gap",
+            "drawers",
+            "slide_clearance",
         ],
         CaseworkType::Box => &[
             "joint_depth",
@@ -382,7 +398,8 @@ fn used_fields(kind: CaseworkType) -> &'static [&'static str] {
 impl AddCasework {
     /// The optional fields given, by name.
     fn given(&self) -> Vec<&'static str> {
-        let fields: [(&'static str, bool); 18] = [
+        let fields: [(&'static str, bool); 19] = [
+            ("drawers", self.drawers.is_some()),
             ("joint_depth", self.joint_depth.is_some()),
             ("shelves", self.shelves.is_some()),
             ("shelf_joint", self.shelf_joint.is_some()),
@@ -436,10 +453,33 @@ impl AddCasework {
                 "a cabinet without a back does not use the field back_thickness".into(),
             ));
         }
-        if self.doors.unwrap_or(0) == 0 && self.door_gap.is_some() {
+        let drawers = self.drawers.unwrap_or(0);
+        if self.doors.unwrap_or(0) == 0 && drawers == 0 && self.door_gap.is_some() {
             return Err(ApiError(
-                "a cabinet without doors does not use the field door_gap".into(),
+                "a cabinet without doors or drawers does not use the field door_gap".into(),
             ));
+        }
+        if self.kind == CaseworkType::Cabinet {
+            if drawers > MAX_DRAWERS {
+                return Err(ApiError(format!(
+                    "a cabinet has at most {MAX_DRAWERS} drawers"
+                )));
+            }
+            if drawers > 0 && self.doors.unwrap_or(0) > 0 {
+                return Err(ApiError(
+                    "a cabinet has doors or drawers in front, not both".into(),
+                ));
+            }
+            if drawers > 0 && self.shelves.unwrap_or(0) > 0 {
+                return Err(ApiError(
+                    "a cabinet's drawers fill it: it has no shelves".into(),
+                ));
+            }
+            if drawers == 0 && self.slide_clearance.is_some() {
+                return Err(ApiError(
+                    "a cabinet without drawers does not use the field slide_clearance".into(),
+                ));
+            }
         }
         let lid = self.lid.unwrap_or_default();
         if lid == Lid::None && self.lid_thickness.is_some() {
@@ -541,7 +581,9 @@ impl AddCasework {
     fn cabinet(&self, plan: &mut Plan, base: &str) {
         let n = |key: &str| format!("{base}_{key}");
         let (w, d, h, t) = (n("Width"), n("Depth"), n("Height"), n("Thickness"));
-        let shelves = self.shelves.unwrap_or(2);
+        let drawers = self.drawers.unwrap_or(0);
+        // Drawers fill the opening: no shelves by default with them.
+        let shelves = self.shelves.unwrap_or(if drawers > 0 { 0 } else { 2 });
         let pins = self.shelf_joint.unwrap_or_default() == ShelfJoint::Pins;
         let back = self.back.unwrap_or_default() == BackJoint::Rabbet;
         let doors = self.doors.unwrap_or(0);
@@ -709,6 +751,9 @@ impl AddCasework {
                 ));
             }
         }
+        if drawers > 0 {
+            self.cabinet_drawers(plan, base, drawers, &reach);
+        }
         if pins {
             plan.checks.push(Check {
                 expression: format!("{h} - 2 * {t} - {} mm", 2.0 * PIN_END_INSET),
@@ -732,6 +777,155 @@ impl AddCasework {
                     2.0 * PIN_END_INSET
                 ),
                 apart: format!("{reach} - {} mm", 2.0 * PIN_ROW_INSET),
+            });
+        }
+    }
+
+    /// A cabinet's drawers (mitcad#2604, step 3): `drawers` drawer boxes
+    /// stacked between the bottom and the top, each a Drawer's box (its
+    /// sides, front, back and bottom with their joints, its own parameters
+    /// `<base>_Drawer<i>_…` following the cabinet's) between the sides
+    /// less the room for a slide on each side, `DRAWER_HEADROOM` lower
+    /// than its share of the opening and `DRAWER_BACK_GAP` in front of the
+    /// back; and a front over the cabinet's face for each, the gap round
+    /// them as round doors.
+    fn cabinet_drawers(&self, plan: &mut Plan, base: &str, drawers: u32, reach: &str) {
+        let n = |key: &str| format!("{base}_{key}");
+        let (w, h, t) = (n("Width"), n("Height"), n("Thickness"));
+        let (g, sc) = (n("DoorGap"), n("SlideClearance"));
+        plan.parameters.push((
+            "door_gap",
+            g.clone(),
+            self.door_gap.clone().unwrap_or(ValueInput::Number(2.0)),
+            "Cabinet gap round the drawer fronts".into(),
+        ));
+        plan.parameters.push((
+            "slide_clearance",
+            sc.clone(),
+            self.slide_clearance
+                .clone()
+                .unwrap_or(ValueInput::Number(12.7)),
+            "Cabinet room for a drawer slide on each side".into(),
+        ));
+        plan.checks.push(Check {
+            expression: g.clone(),
+            strict: false,
+            message: "the gap round the drawer fronts must not be negative",
+        });
+        plan.checks.push(Check {
+            expression: sc.clone(),
+            strict: false,
+            message: "the room for the slides must not be negative",
+        });
+        plan.checks.push(Check {
+            expression: format!("{w} - 2 * {g}"),
+            strict: true,
+            message: "the drawer fronts' gaps are wider than the cabinet",
+        });
+        plan.checks.push(Check {
+            expression: format!("{h} - {} * {g}", drawers + 1),
+            strict: true,
+            message: "the drawer fronts' gaps are higher than the cabinet",
+        });
+        let slot = format!("({h} - 2 * {t}) / {drawers}");
+        let front_tall = format!("({h} - {} * {g}) / {drawers}", drawers + 1);
+        for i in 1..=drawers {
+            let sub_base = format!("{base}_Drawer{i}");
+            let drawer = AddCasework {
+                kind: CaseworkType::Drawer,
+                width: ValueInput::Name(format!("{w} - 2 * {t} - 2 * {sc}")),
+                depth: ValueInput::Name(format!("{reach} - {DRAWER_BACK_GAP} mm")),
+                height: ValueInput::Name(format!("{slot} - {DRAWER_HEADROOM} mm")),
+                thickness: None,
+                joint_depth: None,
+                name: None,
+                component: false,
+                material: None,
+                shelves: None,
+                shelf_joint: None,
+                back: None,
+                back_thickness: None,
+                doors: None,
+                door_gap: None,
+                drawers: None,
+                corner: None,
+                bottom: None,
+                bottom_thickness: None,
+                bottom_offset: None,
+                lid: None,
+                lid_thickness: None,
+                lid_offset: None,
+                front_thickness: None,
+                front_overlay: None,
+                slide_clearance: Some(ValueInput::Name(sc.clone())),
+            };
+            let Ok(sub) = drawer.plan(&sub_base) else {
+                continue;
+            };
+            let sn = |key: &str| format!("{sub_base}_{key}");
+            // Its box's panels where the cabinet holds it; its own front
+            // (over its box) and slides are the cabinet's to make.
+            let offset = plan.panels.len();
+            let at = [
+                format!("{t} + {sc}"),
+                "0".to_owned(),
+                format!("{t} + {} * {slot} + {} mm", i - 1, DRAWER_HEADROOM / 2.0),
+            ];
+            let shift = |own: &[String; 3]| -> [String; 3] {
+                std::array::from_fn(|k| {
+                    if own[k] == "0" {
+                        at[k].clone()
+                    } else if at[k] == "0" {
+                        own[k].clone()
+                    } else {
+                        format!("{} + ({})", at[k], own[k])
+                    }
+                })
+            };
+            let overlay = sn("FrontOverlay");
+            for (_, name, value, comment) in sub.parameters {
+                if name == overlay {
+                    continue;
+                }
+                plan.parameters
+                    .push(("", name, value, format!("Cabinet drawer {i}: {comment}")));
+            }
+            plan.checks
+                .extend(sub.checks.into_iter().filter(|c| c.expression != overlay));
+            for panel in sub.panels {
+                if panel.name == "Drawer Front" {
+                    continue;
+                }
+                plan.panels.push(Panel {
+                    name: format!("Drawer {i} {}", panel.name),
+                    at: shift(&panel.at),
+                    size: panel.size,
+                });
+            }
+            plan.joints.extend(sub.joints.into_iter().map(|j| Joint {
+                panel: j.panel + offset,
+                into: j.into + offset,
+                ..j
+            }));
+            plan.cuts.extend(sub.cuts.into_iter().map(|c| Cut {
+                name: format!("Drawer {i} {}", c.name),
+                at: shift(&c.at),
+                size: c.size,
+                into: c.into.into_iter().map(|k| k + offset).collect(),
+            }));
+            // The front over the cabinet's face, spaced as doors.
+            plan.panels.push(Panel {
+                name: format!("Drawer {i} Face"),
+                at: [
+                    g.clone(),
+                    format!("-{}", sn("FrontThickness")),
+                    format!("{g} + {} * ({front_tall} + {g})", i - 1),
+                ],
+                size: [
+                    format!("{w} - 2 * {g}"),
+                    sn("FrontThickness"),
+                    front_tall.clone(),
+                ],
             });
         }
     }
@@ -1144,7 +1338,11 @@ fn add<K: Kernel>(doc: &mut Document<K>, c: &AddCasework) -> Result<Value, ApiEr
                 json!({"cmd": "add_parameter", "name": parameter, "value": value,
                                    "comment": comment, "group": base}),
             )?;
-            parameters.insert((*field).to_owned(), json!(parameter));
+            // A cabinet's drawers' own parameters have no field of their
+            // own: they follow the cabinet's.
+            if !field.is_empty() {
+                parameters.insert((*field).to_owned(), json!(parameter));
+            }
         }
         for check in &plan.checks {
             let value = value_in(doc, &ValueInput::Name(check.expression.clone()), Unit::MM)?;
@@ -1627,9 +1825,134 @@ mod tests {
                        "bottom_offset": 3}),
                 "a bottom in a rabbet does not use the field bottom_offset",
             ),
+            (
+                json!({"type": "cabinet", "width": 1, "depth": 1, "height": 1, "drawers": 2,
+                       "doors": 1}),
+                "a cabinet has doors or drawers in front, not both",
+            ),
+            (
+                json!({"type": "cabinet", "width": 1, "depth": 1, "height": 1, "drawers": 2,
+                       "shelves": 1}),
+                "a cabinet's drawers fill it: it has no shelves",
+            ),
+            (
+                json!({"type": "cabinet", "width": 1, "depth": 1, "height": 1,
+                       "slide_clearance": 12}),
+                "a cabinet without drawers does not use the field slide_clearance",
+            ),
+            (
+                json!({"type": "cabinet", "width": 1, "depth": 1, "height": 1, "drawers": 21}),
+                "a cabinet has at most 20 drawers",
+            ),
         ] {
             let error = command(value).plan("X1").unwrap_err();
             assert_eq!(error.0, refusal);
         }
+    }
+
+    #[test]
+    fn a_cabinets_drawers_are_drawer_boxes_in_its_opening_with_fronts_over_its_face() {
+        let c = command(
+            json!({"type": "cabinet", "width": 600, "depth": 500, "height": 720,
+                               "drawers": 2}),
+        );
+        let plan = c.plan("Cabinet1").unwrap();
+        // No shelves; the sides, bottom, top and back, then each drawer's
+        // box (its sides, front, back and bottom) and its face.
+        assert_eq!(
+            names(&plan),
+            [
+                "Left Side",
+                "Right Side",
+                "Bottom",
+                "Top",
+                "Back",
+                "Drawer 1 Left Side",
+                "Drawer 1 Right Side",
+                "Drawer 1 Front",
+                "Drawer 1 Back",
+                "Drawer 1 Bottom",
+                "Drawer 1 Face",
+                "Drawer 2 Left Side",
+                "Drawer 2 Right Side",
+                "Drawer 2 Front",
+                "Drawer 2 Back",
+                "Drawer 2 Bottom",
+                "Drawer 2 Face"
+            ]
+        );
+        // The cabinet's six rabbets, then each drawer's four box joints,
+        // between its own panels.
+        assert_eq!(plan.joints.len(), 6 + 2 * 4);
+        assert!(plan.joints[6..10].iter().all(|j| j.kind == "box_joint"
+            && (5..=8).contains(&j.panel)
+            && (5..=6).contains(&j.into)));
+        assert!(
+            plan.joints[10..]
+                .iter()
+                .all(|j| (11..=14).contains(&j.panel))
+        );
+        // Each drawer's bottom groove in its own walls.
+        assert_eq!(plan.cuts.len(), 2);
+        assert_eq!(plan.cuts[1].name, "Drawer 2 Bottom Groove");
+        assert_eq!(plan.cuts[1].into, vec![11, 12, 13, 14]);
+        // A drawer's sizes follow the cabinet's: between its sides less the
+        // slides' room, in front of the back, lower than its share.
+        let value = |name: &str| {
+            plan.parameters
+                .iter()
+                .find(|p| p.1 == name)
+                .map(|p| p.2.clone())
+                .unwrap_or_else(|| panic!("no {name}"))
+        };
+        assert_eq!(
+            value("Cabinet1_Drawer1_Width"),
+            ValueInput::Name(
+                "Cabinet1_Width - 2 * Cabinet1_Thickness - 2 * Cabinet1_SlideClearance".into()
+            )
+        );
+        assert_eq!(
+            value("Cabinet1_Drawer2_Height"),
+            ValueInput::Name("(Cabinet1_Height - 2 * Cabinet1_Thickness) / 2 - 10 mm".into())
+        );
+        assert_eq!(value("Cabinet1_SlideClearance"), ValueInput::Number(12.7));
+        assert!(
+            plan.parameters
+                .iter()
+                .all(|p| p.1 != "Cabinet1_Drawer1_FrontOverlay")
+        );
+        // The drawers' own parameters list no field of the command.
+        assert!(
+            plan.parameters
+                .iter()
+                .filter(|p| p.1.starts_with("Cabinet1_Drawer"))
+                .all(|p| p.0.is_empty())
+        );
+        // Drawer 2's box: beside the left side and its slide, in the upper
+        // half of the opening, 5 mm above its share's bottom.
+        assert_eq!(
+            plan.panels[11].at,
+            [
+                "Cabinet1_Thickness + Cabinet1_SlideClearance".to_owned(),
+                "0".to_owned(),
+                "Cabinet1_Thickness + 1 * (Cabinet1_Height - 2 * Cabinet1_Thickness) / 2 + 5 mm"
+                    .to_owned()
+            ]
+        );
+        // Its face over the cabinet's front, the gaps round it as doors'.
+        assert_eq!(
+            plan.panels[16].at,
+            [
+                "Cabinet1_DoorGap".to_owned(),
+                "-Cabinet1_Drawer2_FrontThickness".to_owned(),
+                "Cabinet1_DoorGap + 1 * ((Cabinet1_Height - 3 * Cabinet1_DoorGap) / 2 + \
+                 Cabinet1_DoorGap)"
+                    .to_owned()
+            ]
+        );
+        assert_eq!(
+            plan.panels[16].size[0],
+            "Cabinet1_Width - 2 * Cabinet1_DoorGap"
+        );
     }
 }

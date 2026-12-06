@@ -1253,7 +1253,9 @@ pub(crate) fn planar_constraint(
         K::Concentric { a, b } => vec![S::Concentric(c(*a)?, c(*b)?)],
         K::Midpoint { point, curve } => vec![S::Midpoint(p(*point)?, c(*curve)?)],
         // About a centre point (mitcad#3394): half a turn apart.
-        K::Symmetric { a, b, axis, radii } if axis.is_position() => {
+        K::Symmetric {
+            a, b, axis, radii, ..
+        } if axis.is_position() => {
             let center = position_id(ids, *axis)?;
             vec![match (a, b) {
                 (a, b) if a.is_position() && b.is_position() => S::Rotated {
@@ -1271,7 +1273,13 @@ pub(crate) fn planar_constraint(
                 _ => return Err("symmetric entities must be two points or two curves".to_owned()),
             }]
         }
-        K::Symmetric { a, b, axis, radii } => {
+        K::Symmetric {
+            a,
+            b,
+            axis,
+            radii,
+            centres,
+        } => {
             let Ref::Curve(axis) = axis else {
                 unreachable!("a position is handled above");
             };
@@ -1280,6 +1288,13 @@ pub(crate) fn planar_constraint(
                 (a, b) if a.is_position() && b.is_position() => S::SymmetricPoints {
                     a: position_id(ids, *a)?,
                     b: position_id(ids, *b)?,
+                    axis: c(*axis)?,
+                },
+                // Two arcs' ends, their centres held elsewhere
+                // (mitcad#3491).
+                (Ref::Curve(a), Ref::Curve(b)) if !*centres => S::SymmetricEnds {
+                    a: c(*a)?,
+                    b: c(*b)?,
                     axis: c(*axis)?,
                 },
                 (Ref::Curve(a), Ref::Curve(b)) if *radii => S::SymmetricEntities {

@@ -33,6 +33,17 @@ QRect rectOf(const RECT& rect) {
   return QRect(QPoint(rect.left, rect.top), QPoint(rect.right - 1, rect.bottom - 1));
 }
 
+RECT rectFrom(const QRect& rect) {
+  return RECT{rect.left(), rect.top(), rect.right() + 1, rect.bottom() + 1};
+}
+
+// The window's native handle as it is (winId() would create one), or null.
+HWND handleOf(const QWidget* window) {
+  const WId id = window != nullptr ? window->internalWinId() : 0;
+  const HWND hwnd = reinterpret_cast<HWND>(id);
+  return hwnd != nullptr && IsWindow(hwnd) ? hwnd : nullptr;
+}
+
 COLORREF colorRef(const QColor& color) {
   return RGB(static_cast<BYTE>(color.red()), static_cast<BYTE>(color.green()), static_cast<BYTE>(color.blue()));
 }
@@ -97,10 +108,9 @@ bool windowZoomed(const QWidget* window) {
   return id != 0 && IsZoomed(reinterpret_cast<HWND>(id)) != FALSE;
 }
 
-bool nativeWindowRects(const QWidget* window, QRect& frame, QRect& client, QRect& monitor) {
-  const WId id = window != nullptr ? window->internalWinId() : 0;
-  const HWND hwnd = reinterpret_cast<HWND>(id);
-  if (hwnd == nullptr || !IsWindow(hwnd)) {
+bool nativeWindowRects(const QWidget* window, QRect& frame, QRect& client, QRect& monitor, QRect& work) {
+  const HWND hwnd = handleOf(window);
+  if (hwnd == nullptr) {
     return false;
   }
   RECT whole{};
@@ -123,6 +133,75 @@ bool nativeWindowRects(const QWidget* window, QRect& frame, QRect& client, QRect
   frame = rectOf(whole);
   client = rectOf(RECT{corners[0].x, corners[0].y, corners[1].x, corners[1].y});
   monitor = rectOf(info.rcMonitor);
+  work = rectOf(info.rcWork);
+  return true;
+}
+
+bool normalPlacement(const QWidget* window, QRect& normal) {
+  const HWND hwnd = handleOf(window);
+  if (hwnd == nullptr) {
+    return false;
+  }
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(placement);
+  if (GetWindowPlacement(hwnd, &placement) == FALSE) {
+    return false;
+  }
+  normal = rectOf(placement.rcNormalPosition);
+  return true;
+}
+
+bool setNormalPlacement(const QWidget* window, const QRect& normal) {
+  const HWND hwnd = handleOf(window);
+  if (hwnd == nullptr || !normal.isValid()) {
+    return false;
+  }
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(placement);
+  if (GetWindowPlacement(hwnd, &placement) == FALSE) {
+    return false;
+  }
+  // Its state as it is (showCmd as read: SW_SHOWMAXIMIZED for a maximized
+  // window), only the normal place changed.
+  placement.rcNormalPosition = rectFrom(normal);
+  return SetWindowPlacement(hwnd, &placement) != FALSE;
+}
+
+bool restoreNormalPlacement(const QWidget* window, const QRect& normal) {
+  const HWND hwnd = handleOf(window);
+  if (hwnd == nullptr || !normal.isValid()) {
+    return false;
+  }
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(placement);
+  if (GetWindowPlacement(hwnd, &placement) == FALSE) {
+    return false;
+  }
+  placement.rcNormalPosition = rectFrom(normal);
+  placement.flags &= ~static_cast<UINT>(WPF_RESTORETOMAXIMIZED);
+  placement.showCmd = SW_RESTORE;
+  if (SetWindowPlacement(hwnd, &placement) == FALSE) {
+    return false;
+  }
+  if (IsZoomed(hwnd) != FALSE) {
+    ShowWindow(hwnd, SW_RESTORE);
+  }
+  // The normal place is in workspace coordinates: from the monitor's work
+  // area's top left, the screen's where the task bar is not at the top or
+  // the left.
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  const HMONITOR hmonitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  if (hmonitor == nullptr || GetMonitorInfoW(hmonitor, &info) == FALSE) {
+    return true;
+  }
+  const QRect wanted =
+      normal.translated(info.rcWork.left - info.rcMonitor.left, info.rcWork.top - info.rcMonitor.top);
+  RECT whole{};
+  if (IsZoomed(hwnd) == FALSE && GetWindowRect(hwnd, &whole) != FALSE && rectOf(whole) != wanted) {
+    SetWindowPos(hwnd, nullptr, wanted.x(), wanted.y(), wanted.width(), wanted.height(),
+                 SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
+  }
   return true;
 }
 

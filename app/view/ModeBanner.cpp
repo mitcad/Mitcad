@@ -32,8 +32,15 @@ ModeBanner::ModeBanner(OcctViewer* viewer) : QWidget(viewer), m_viewer(viewer) {
   hide();
   viewer->installEventFilter(this);
   // The cards over the view's top may move (overlay insets): the banner
-  // follows when the view draws again.
+  // follows when the view draws again. Not at each frame of a navigation,
+  // which moves no card (a resize of the view places it at once, in
+  // eventFilter), but where it ended (mitcad#3481).
   connect(viewer, &OcctViewer::viewChanged, this, [this] {
+    if (isVisible() && !m_viewer->isNavigating()) {
+      place();
+    }
+  });
+  connect(viewer, &OcctViewer::navigationFinished, this, [this] {
     if (isVisible()) {
       place();
     }

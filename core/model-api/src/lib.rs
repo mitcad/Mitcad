@@ -339,6 +339,12 @@ mod length_display;
 // their single exports' commands, and the files' names (mitcad#3493).
 mod pack;
 pub use pack::{export_pack_items, file_name_part, pack_file_names, pack_items};
+// The Timeline features that insert, move or join what is picked in the
+// 3D view: the placement_features query (mitcad#3536).
+mod placement_features;
+// Save as Single Body: the save_as_single_body command and query
+// (mitcad#3421).
+mod single_body;
 // Section Analysis worked out without the document, off the UI thread
 // (mitcad#438).
 pub use analysis::{PreparedClips, PreparedQuery};
@@ -1002,6 +1008,12 @@ named_enum! {
         },
         // The saved state (P8): the design file was written or read.
         "mark_saved" => MarkSaved,
+        // The release of the version history the saved state is
+        // (mitcad#3548): null clears it.
+        "set_version_release" => SetVersionRelease {
+            #[serde(default)]
+            release: Option<String>,
+        },
         // The caches of computed results (P7d, `cache.rs`).
         "clear_cache" => ClearCache,
         // Analyses kept in the document (mitcad#41, `document/analyses.rs`).
@@ -1995,6 +2007,12 @@ named_enum! {
             #[serde(default)]
             check_names: bool,
         },
+        // The Timeline features that insert, move or join what is picked
+        // in the 3D view (mitcad#3536, `placement_features.rs`).
+        "placement_features" => PlacementFeatures(placement_features::PlacementFeaturesQuery),
+        // What Save as Single Body would take and leave out (mitcad#3421,
+        // `single_body.rs`).
+        "save_as_single_body" => SaveAsSingleBody(single_body::SingleBodyQuery),
     }
 }
 
@@ -3037,6 +3055,12 @@ impl<K: Kernel> DocumentApi<K> for Document<K> {
                 }
                 json!({ "sources": self.assembly_projection_sources(&requests) })
             }
+            // What inserts, moves or joins the picks (mitcad#3536).
+            Query::PlacementFeatures(query) => {
+                placement_features::placement_features_json(self, &query)
+            }
+            // What Save as Single Body would take (mitcad#3421).
+            Query::SaveAsSingleBody(query) => single_body::plan(self, &query)?,
         };
         // A result with `warnings` lists them as `notices` too (mitcad#1040).
         notice::add_notices(&mut result);
@@ -4082,6 +4106,14 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 self.mark_saved();
                 json!({"revision": self.revision()})
             }
+            // A release of the version history (mitcad#3548).
+            Command::SetVersionRelease { release } => {
+                let before = self.version_release().map(str::to_owned);
+                let kept = self
+                    .set_version_release(release.as_deref())
+                    .map(str::to_owned);
+                json!({"changed": kept != before, "release": kept})
+            }
             // The caches (P7d).
             Command::ClearCache => {
                 let (results, bytes) = self.clear_memory_cache();
@@ -4532,6 +4564,12 @@ impl<K: Kernel> DocumentLocal<K> for Document<K> {
                 // (mitcad#177).
                 if let Some(uses) = sketches.get(&item.entry.uid) {
                     value["sketches"] = json!(uses);
+                }
+                // Its direct references to other components' geometry
+                // (mitcad#3288): the browser marks both ends' rows.
+                let links = self.geometry_links(item.entry.uid);
+                if !links.is_empty() {
+                    value["geometry_links"] = geometry_links_json(&links);
                 }
                 self.add_suppressed_when(item.entry.uid, &mut value);
                 // How many of its warnings Auto Fix can write into its
@@ -5216,6 +5254,34 @@ fn thread_fits_json<K: Kernel>(
                     value["reason"] = json!(reason);
                 }
                 _ => {}
+            }
+            value
+        })
+        .collect();
+    json!(items)
+}
+
+/// A feature's direct references to other components' geometry
+/// (mitcad#3288), the timeline's `geometry_links`: each `{"feature", "source",
+/// "target"}` (occurrence paths from the root, "" for the root) and `"body"`
+/// when the reference names the body.
+fn geometry_links_json(links: &[mitcad_model::GeometryLink]) -> Value {
+    let path = |uids: &[mitcad_model::ids::OccurrenceUid]| {
+        uids.iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("/")
+    };
+    let items: Vec<Value> = links
+        .iter()
+        .map(|link| {
+            let mut value = json!({
+                "feature": link.feature,
+                "source": path(&link.source),
+                "target": path(&link.target),
+            });
+            if let Some(body) = link.body {
+                value["body"] = json!(body);
             }
             value
         })

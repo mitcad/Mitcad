@@ -4,11 +4,15 @@
 #include <exception>
 #include <utility>
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonValue>
+#include <QMutex>
+#include <QMutexLocker>
 
 #include "../cloud/CloudClient.hpp"
 #include "../files/CloudAddress.hpp"
@@ -28,6 +32,68 @@ bool isProjectFolder(const QString& dir) {
   return QFileInfo(QDir(dir).filePath(QStringLiteral(".mitcad/project.json"))).isFile();
 }
 
+// A closed design's preset as its file says (mitcad#3547): the core's
+// `design_preset_of_file` ("hybrid", "assembly", "part", "" custom), and
+// whether the file could be read at all.
+struct FilePreset {
+  QString id;
+  bool read = false;
+};
+
+// The presets read, by file, with the size and time they were read at: a
+// file is read again only once it changed (the panel reads its projects
+// after every save, sync and return of the focus). Shared by the reading
+// threads.
+struct PresetCacheEntry {
+  qint64 size = -1;
+  QDateTime modified;
+  FilePreset preset;
+};
+
+FilePreset presetOfFile(const QString& path) {
+  static QMutex mutex;
+  static QHash<QString, PresetCacheEntry> cache;
+  const QFileInfo info(path);
+  if (!info.isFile()) {
+    return {};
+  }
+  const qint64 size = info.size();
+  const QDateTime modified = info.lastModified();
+  {
+    const QMutexLocker lock(&mutex);
+    const auto found = cache.constFind(path);
+    if (found != cache.constEnd() && found->size == size && found->modified == modified) {
+      return found->preset;
+    }
+  }
+  FilePreset preset;
+  try {
+    const rust::String id = design_preset_of_file(rustStr(path.toUtf8()));
+    preset.id = QString::fromUtf8(id.data(), static_cast<qsizetype>(id.size()));
+    preset.read = true;
+  } catch (const std::exception&) {
+    // Unreadable (no design file, damaged, no access): the plain design
+    // icon, "Design".
+  }
+  const QMutexLocker lock(&mutex);
+  cache.insert(path, PresetCacheEntry{size, modified, preset});
+  return preset;
+}
+
+// A project tree's designs with their presets (`preset`, `preset_read`).
+QJsonObject withPresets(const QString& root, QJsonObject tree) {
+  QJsonArray designs = tree.value(QStringLiteral("designs")).toArray();
+  for (qsizetype i = 0; i < designs.size(); ++i) {
+    QJsonObject design = designs.at(i).toObject();
+    const FilePreset preset = presetOfFile(QDir(root).filePath(design.value(QStringLiteral("path")).toString()));
+    design.insert(QStringLiteral("preset"), preset.id);
+    design.insert(QStringLiteral("preset_read"), preset.read);
+    designs.replace(i, design);
+  }
+  tree.insert(QStringLiteral("designs"), designs);
+  return tree;
+}
+
 QJsonObject readOne(const QString& root, bool known, const QByteArray& treeJson) {
   QJsonObject entry{{QStringLiteral("root"), root}, {QStringLiteral("known"), known}};
   if (!QFileInfo(root).isDir()) {
@@ -37,7 +103,7 @@ QJsonObject readOne(const QString& root, bool known, const QByteArray& treeJson)
   try {
     // A project of this thread's own.
     const rust::Box<Project> project = open_project(rustStr(root.toUtf8()));
-    entry.insert(QStringLiteral("tree"), parseObject(project->command(rustStr(treeJson))));
+    entry.insert(QStringLiteral("tree"), withPresets(root, parseObject(project->command(rustStr(treeJson)))));
   } catch (const std::exception& e) {
     // No versions (inside another repository, or an older project), or no
     // project any more: what the folder is.
@@ -48,7 +114,7 @@ QJsonObject readOne(const QString& root, bool known, const QByteArray& treeJson)
       const QJsonObject tree = cloudCommandNow(
           {{QStringLiteral("cmd"), QStringLiteral("project_tree")}, {QStringLiteral("root"), root}});
       if (cloudErrorClass(tree).isEmpty()) {
-        entry.insert(QStringLiteral("tree"), tree);
+        entry.insert(QStringLiteral("tree"), withPresets(root, tree));
         return entry;
       }
     }
@@ -283,6 +349,9 @@ QVector<ProjectRow> projectRows(const QJsonObject& answer) {
       d.recorded = design.value(QStringLiteral("recorded")).toBool();
       d.changed = design.value(QStringLiteral("changed")).toBool();
       d.modified = QDateTime::fromString(design.value(QStringLiteral("modified")).toString(), Qt::ISODate);
+      // Its preset as its file says (mitcad#3547, withPresets).
+      d.preset = design.value(QStringLiteral("preset")).toString();
+      d.presetRead = design.value(QStringLiteral("preset_read")).toBool();
       const QJsonObject version = design.value(QStringLiteral("version")).toObject();
       if (!version.isEmpty()) {
         d.version = version.value(QStringLiteral("number")).toInt();

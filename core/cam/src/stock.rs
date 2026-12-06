@@ -193,6 +193,10 @@ enum Profile {
         tip: f64,
         slope: f64,
     },
+    /// A router bit seen from below (mitcad#2604): its sampled heights.
+    Router {
+        below: [f32; crate::router::BELOW_SAMPLES],
+    },
 }
 
 /// A tool's cutting end as the simulation sweeps it (the module's
@@ -232,6 +236,7 @@ impl Cutter {
                 angle,
                 tip_diameter,
             } => cone(tip_diameter / 2.0, angle),
+            ToolShape::Router { below } => Profile::Router { below },
         };
         Cutter { radius, profile }
     }
@@ -252,6 +257,7 @@ impl Cutter {
                 }
             }
             Profile::Cone { tip, slope } => (r - tip).max(0.0) * slope,
+            Profile::Router { below } => crate::router::height_below(&below, self.radius, r),
         }
     }
 

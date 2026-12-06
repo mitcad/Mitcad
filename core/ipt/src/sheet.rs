@@ -801,7 +801,7 @@ pub fn corner(
         } else {
             for (k, (set, root)) in sets.iter_mut().zip(&roots).enumerate() {
                 let mut edges = Vec::new();
-                for (j, e) in names.edges_under(*root, record).into_iter().enumerate() {
+                for (j, e) in names.edge_set_under(*root, record).into_iter().enumerate() {
                     match e {
                         Ok(e) => edges.push(e),
                         Err(e) => errors.push(format!("set {}, edge {}: {e}", k + 1, j + 1)),

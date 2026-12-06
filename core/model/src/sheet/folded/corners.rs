@@ -423,6 +423,17 @@ fn corner_tool(
     };
     let a = boundary(state, &incoming)?.clone();
     let b = boundary(state, &outgoing)?.clone();
+    // A round where a straight side meets an arc (mitcad#3520).
+    if let CornerSize::Round(r) = size
+        && let Some((tool, convex)) = round_line_arc(feature, slot, r, &a, &b)?
+    {
+        return Ok(CornerTool {
+            panel: c.panel,
+            tool,
+            convex,
+            bend: None,
+        });
+    }
     let (a0, vertex) = line(&a)?;
     let (v1, b1) = line(&b)?;
     if dist(vertex, v1) > TOLERANCE {
@@ -692,6 +703,123 @@ fn round_past(
         minor_arc(*p, r, *t2, *t1),
     ];
     Ok((region(feature, slot, curves)?, convex))
+}
+
+/// A round of radius `r` at the corner between the incoming boundary `a`
+/// and the outgoing `b` where one of them is straight and the other an arc
+/// of a circle (mitcad#3520: the corners where a round notch meets a
+/// panel's straight end), and whether it removes material: the round's
+/// circle is tangent to the straight side's line within it and to the
+/// arc's circle within the arc, in the smaller angle the two leave the
+/// vertex at; the tool is the material between the straight side's end,
+/// the arc up to the tangent point and the round. None where the corner is
+/// not of a straight side and an arc.
+fn round_line_arc(
+    feature: FeatureUid,
+    slot: u32,
+    r: f64,
+    a: &MaterialEdge,
+    b: &MaterialEdge,
+) -> Result<Option<(MaterialRegion, bool)>, String> {
+    let arc_of = |e: &MaterialEdge| match e.curve.geometry {
+        SegmentGeometry::Circle { center, radius, .. }
+        | SegmentGeometry::Arc { center, radius, .. } => Some((center, radius)),
+        _ => None,
+    };
+    let is_line = |e: &MaterialEdge| matches!(e.curve.geometry, SegmentGeometry::Line { .. });
+    // The straight side, the arc, and whether the arc is the outgoing one.
+    let (straight, arc, outgoing) = match (is_line(a), is_line(b)) {
+        (true, false) if arc_of(b).is_some() => (a, b, true),
+        (false, true) if arc_of(a).is_some() => (b, a, false),
+        _ => return Ok(None),
+    };
+    let (centre, radius) = arc_of(arc).expect("an arc");
+    let (s0, s1) = line(straight)?;
+    let (vertex, far) = if outgoing { (s1, s0) } else { (s0, s1) };
+    // The arc's direction away from the vertex (a point a little along it).
+    let range = arc.curve.range;
+    let step = (range.last - range.first) * 1e-4;
+    let (at, near) = if outgoing {
+        (
+            arc.curve.point(range.first)?,
+            arc.curve.point(range.first + step)?,
+        )
+    } else {
+        (
+            arc.curve.point(range.last)?,
+            arc.curve.point(range.last - step)?,
+        )
+    };
+    if dist(at, vertex) > TOLERANCE {
+        return Err(
+            "sheet corner references must be ordered incoming and outgoing at one vertex".into(),
+        );
+    }
+    let along_line = unit(sub(far, vertex));
+    let along_arc = unit(sub(near, vertex));
+    let (va, vb) = if outgoing {
+        (along_line, along_arc)
+    } else {
+        (along_arc, along_line)
+    };
+    let convex = cross(scale(va, -1.0), vb) > 0.0;
+    // The round lies on the arc's side of the line, inside or outside the
+    // arc's circle as the angle between them is.
+    let mut n = [-along_line[1], along_line[0]];
+    if dot(n, along_arc) < 0.0 {
+        n = scale(n, -1.0);
+    }
+    let probe = add(
+        vertex,
+        scale(unit(add(along_line, along_arc)), 1e-3 * r.min(radius)),
+    );
+    let outside = norm(sub(probe, centre)) > radius;
+    let d = if outside { radius + r } else { radius - r };
+    if d <= TOLERANCE {
+        return Err("sheet corner exceeds its adjacent material boundaries".into());
+    }
+    let length = norm(sub(far, vertex));
+    let on_arc = |p: [f64; 2]| {
+        let (lo, hi) = (range.first.min(range.last), range.first.max(range.last));
+        let reach = radius * (hi - lo) / 4096.0 + 1e-6;
+        (0..=2048).any(|k| {
+            let t = lo + (hi - lo) * f64::from(k) / 2048.0;
+            arc.curve.point(t).is_ok_and(|q| dist(p, q) <= reach)
+        })
+    };
+    // The centre `vertex + t along_line + r n` at `d` from the arc's centre.
+    let w = sub(add(vertex, scale(n, r)), centre);
+    let half = dot(w, along_line);
+    let disc = half * half - (dot(w, w) - d * d);
+    let mut found = Vec::new();
+    if disc >= 0.0 {
+        for t in [-half - disc.sqrt(), -half + disc.sqrt()] {
+            if t < TOLERANCE || t > length + TOLERANCE {
+                continue;
+            }
+            let p = add(add(vertex, scale(along_line, t)), scale(n, r));
+            let touch = add(centre, scale(unit(sub(p, centre)), radius));
+            if on_arc(touch) {
+                found.push((p, add(vertex, scale(along_line, t)), touch));
+            }
+        }
+    }
+    let [(p, t1, t2)] = found.as_slice() else {
+        return Err(format!(
+            "sheet corner exceeds its adjacent material boundaries ({} rounds tangent to the \
+             straight side and the arc)",
+            found.len()
+        ));
+    };
+    let curves = vec![
+        SegmentGeometry::Line {
+            start: *t1,
+            end: vertex,
+        },
+        minor_arc(centre, radius, vertex, *t2),
+        minor_arc(*p, r, *t2, *t1),
+    ];
+    Ok(Some((region(feature, slot, curves)?, convex)))
 }
 
 /// The corners' tools found on the input (`corner_tool`), then each trims

@@ -42,7 +42,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use super::{GeomRef, PathRef, Want, along_slot, distinct, finite};
-use crate::datum::{Datum, DatumAxis, DatumPlane, PathParameter, SurfaceGeometry, Vec3};
+use crate::datum::{
+    Datum, DatumAxis, DatumPlane, DatumPoint, PathParameter, SurfaceGeometry, Vec3,
+};
 use crate::features::pattern::none;
 use crate::features::{
     CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References, is_false,
@@ -51,6 +53,7 @@ use crate::ids::{BodyUid, FeatureUid};
 use crate::kernel::Kernel;
 use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
+use crate::transform::Transform;
 use mitcad_model_base::internal::datum::{ANGULAR, LINEAR, rotate, rotate_onto};
 use mitcad_vec3::{add, norm, scale, sub, unit};
 use mitcad_vec3::{cross, dot};
@@ -776,5 +779,146 @@ pub(crate) fn perpendicular_at(
         origin: at,
         x_axis: rotate(start, normal, angle),
         y_axis: normal,
+    })
+}
+
+/// What a plane's frame follows when the plane moves into a component
+/// placed differently (mitcad#3413, Move to Component): the definition is
+/// made again there, in that component's coordinates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PlaneRebase {
+    /// Its place, normal and in-plane axes come from its inputs alone: they
+    /// stay where they were when the inputs do.
+    Inputs,
+    /// Its place and normal come from its inputs, its in-plane axes from
+    /// the component's (the default x axis at a point of a face or a path):
+    /// the plane stays, its axes may turn in it.
+    Placement,
+}
+
+impl ConstructionPlaneDef {
+    /// How the definition comes out in other coordinates, or why it cannot
+    /// keep its place and orientation there, in words.
+    pub fn rebase_kind(&self) -> Result<PlaneRebase, &'static str> {
+        use PlaneDefinition as D;
+        match &self.definition {
+            D::Offset { .. }
+            | D::OffsetThroughPoint { .. }
+            | D::Angle { .. }
+            | D::Midplane { .. }
+            | D::TwoEdges { .. }
+            | D::ThreePoints { .. }
+            | D::EdgeAndPoint { .. }
+            | D::Fixed { .. } => Ok(PlaneRebase::Inputs),
+            D::TangentAtPoint { .. } => Ok(PlaneRebase::Placement),
+            D::AlongPath { path, .. } | D::NormalAtPoint { path, .. } => match path {
+                PathRef::Line { .. } | PathRef::Helix(_) | PathRef::Fixed(_) => {
+                    Err("it runs along a fixed path")
+                }
+                _ => Ok(PlaneRebase::Placement),
+            },
+            D::Tangent { .. } => Err(
+                "it turns about the axis of a curved face, whose sense the component's axes set",
+            ),
+            D::PerpendicularAtPoint { .. } => Err(
+                "its direction across the face comes from the component's axes or a reference whose sense they set",
+            ),
+            D::FlangeWall { .. } => Err("it follows the wall of a sheet-metal flange"),
+        }
+    }
+
+    /// The references with what each must be, for a move between
+    /// placements (mitcad#3413).
+    pub fn rebase_inputs(&self) -> Vec<(&GeomRef, Want)> {
+        self.inputs()
+    }
+
+    /// The definition in the coordinates `transform` takes its own to
+    /// (mitcad#3413): origin datums and fixed planes, axes and points become
+    /// fixed ones where they were, a fixed plane's frame moves along; the
+    /// rest (construction features, faces, edges, sketches) is made again
+    /// there by the features that move with the plane, or read through
+    /// its links.
+    pub fn rebase(&mut self, transform: &Transform) {
+        use PlaneDefinition as D;
+        let references: Vec<&mut GeomRef> = match &mut self.definition {
+            D::Offset { plane, .. } => vec![plane],
+            D::Angle { line, plane, .. } => vec![line, plane],
+            D::Tangent { face, plane, .. } => vec![face, plane],
+            D::Midplane { plane1, plane2 } => vec![plane1, plane2],
+            D::TwoEdges { line1, line2 } => vec![line1, line2],
+            D::ThreePoints {
+                point1,
+                point2,
+                point3,
+            } => vec![point1, point2, point3],
+            D::EdgeAndPoint { line, point } => vec![line, point],
+            D::TangentAtPoint { face, point, .. } => vec![face, point],
+            D::NormalAtPoint { point, .. } => vec![point],
+            D::OffsetThroughPoint { plane, point } => vec![plane, point],
+            D::PerpendicularAtPoint {
+                face,
+                point,
+                reference,
+                ..
+            } => {
+                let mut references = vec![face, point];
+                references.extend(reference.as_mut());
+                references
+            }
+            D::AlongPath { .. } => Vec::new(),
+            D::Fixed {
+                origin,
+                x_axis,
+                y_axis,
+            }
+            | D::FlangeWall {
+                origin,
+                x_axis,
+                y_axis,
+            } => {
+                *origin = transform.apply_point(*origin);
+                *x_axis = transform.apply_vector(*x_axis);
+                *y_axis = transform.apply_vector(*y_axis);
+                Vec::new()
+            }
+        };
+        for reference in references {
+            if let Some(fixed) = fixed_in(reference, transform) {
+                *reference = fixed;
+            }
+        }
+    }
+}
+
+/// An origin datum or a fixed plane, axis or point as the fixed one where
+/// `transform` takes it, its frame exactly as it resolves; None for any
+/// other reference.
+fn fixed_in(reference: &GeomRef, transform: &Transform) -> Option<GeomRef> {
+    let datum = match reference {
+        GeomRef::Origin(origin) => origin.datum(),
+        GeomRef::FixedPlane {
+            origin,
+            normal,
+            x_axis,
+        } => Datum::Plane(DatumPlane::from_normal(*origin, unit(*normal)?, *x_axis)),
+        GeomRef::FixedAxis { origin, direction } => Datum::Axis(DatumAxis {
+            origin: *origin,
+            direction: *direction,
+        }),
+        GeomRef::FixedPoint(point) => Datum::Point(DatumPoint { point: *point }),
+        _ => return None,
+    };
+    Some(match datum {
+        Datum::Plane(plane) => GeomRef::FixedPlane {
+            origin: transform.apply_point(plane.origin),
+            normal: transform.apply_vector(plane.normal()),
+            x_axis: Some(transform.apply_vector(plane.x_axis)),
+        },
+        Datum::Axis(axis) => GeomRef::FixedAxis {
+            origin: transform.apply_point(axis.origin),
+            direction: transform.apply_vector(axis.direction),
+        },
+        Datum::Point(point) => GeomRef::FixedPoint(transform.apply_point(point.point)),
     })
 }

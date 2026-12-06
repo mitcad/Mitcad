@@ -84,6 +84,13 @@ struct GeneralSettings {
   // Project's picker); Remember my choice in the question sets it
   // (app/files/NewDesignSave.hpp).
   QString newDesignSave = QStringLiteral("ask");
+  // The preset of a new design (mitcad#3547; the setting
+  // documents/newDesignPreset): "ask" (the default: Quick New, the
+  // quick-access group, the Start page, the project indicator and the
+  // Projects panel's New Design ask with Hybrid selected), or the preset
+  // Remember my choice kept, "hybrid", "assembly" or "part"
+  // (app/files/NewDesignPreset.hpp). File › New Design… always asks.
+  QString newDesignPreset = QStringLiteral("ask");
   // The units to choose from, millimetres first: mm, cm, m, in, ft (the
   // choices of Change Active Units).
   static QStringList newDesignUnitChoices();

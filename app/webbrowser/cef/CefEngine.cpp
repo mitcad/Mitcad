@@ -16,6 +16,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QGuiApplication>
+#include <QHash>
 #include <QList>
 #include <QMetaObject>
 #include <QObject>
@@ -30,11 +31,13 @@
 #include "webbrowser/BrowserDiagnostics.hpp"
 #include "webbrowser/BrowserSandbox.hpp"
 #include "webbrowser/TutorialPageRules.hpp"
+#include "include/base/cef_callback.h"
 #include "include/cef_app.h"
 #include "include/cef_command_line.h"
 #include "include/cef_request_context_handler.h"
 #include "include/cef_values.h"
 #include "include/cef_version.h"
+#include "include/wrapper/cef_closure_task.h"
 #if defined(__APPLE__)
 #include "include/wrapper/cef_library_loader.h"
 #endif
@@ -215,6 +218,7 @@ struct Engine {
   CefRefPtr<CefRequestContext> context;
   QList<QPointer<CefView>> views;
   std::vector<CefRefPtr<CefBrowser>> browsers;
+  QHash<int, CefRefPtr<CefRequestContext>> closingTutorialContexts;
   // The diagnostics (mitcad#1906, webbrowser/BrowserDiagnostics.hpp): the
   // state the application object carries, the profile (the GPU's marker),
   // CEF's log read from where it ended before this start, and whether the
@@ -361,6 +365,19 @@ void readLog() {
   }
 }
 
+constexpr int kBrowserCloseTimeoutMs = 5000;
+
+class TutorialConnectionsClosed : public CefCompletionCallback {
+public:
+  explicit TutorialConnectionsClosed(int browserId) : m_browserId(browserId) {}
+
+  void OnComplete() override { engine().closingTutorialContexts.remove(m_browserId); }
+
+private:
+  int m_browserId;
+  IMPLEMENT_REFCOUNTING(TutorialConnectionsClosed);
+};
+
 void shutDown() {
   Engine& state = engine();
   if (!state.running) {
@@ -378,7 +395,7 @@ void shutDown() {
   }
   QElapsedTimer waited;
   waited.start();
-  while (!state.browsers.empty() && waited.elapsed() < 5000) {
+  while ((!state.browsers.empty() || !state.closingTutorialContexts.isEmpty()) && waited.elapsed() < kBrowserCloseTimeoutMs) {
     CefDoMessageLoopWork();
     QThread::msleep(5);
   }
@@ -387,7 +404,13 @@ void shutDown() {
                                 .arg(state.browsers.size());
     state.browsers.clear();
   }
+  if (!state.closingTutorialContexts.isEmpty()) {
+    qWarning().noquote() << QStringLiteral("Component browser: %1 tutorial context(s) did not finish closing")
+                                .arg(state.closingTutorialContexts.size());
+    state.closingTutorialContexts.clear();
+  }
   state.context = nullptr;
+  CefDoMessageLoopWork();
   g_pump->halt();
   CefShutdown();
   state.running = false;
@@ -477,11 +500,6 @@ bool startEngine(const QString& componentFolder, const QString& profileFolder, E
   }
   state.running = true;
   g_pump->start();
-  CefRequestContextSettings contextSettings;
-  CefString(&contextSettings.cache_path) =
-      utf8(QDir::toNativeSeparators(QDir(profileFolder).filePath(QStringLiteral("MitCad"))));
-  contextSettings.persist_session_cookies = true;
-  state.context = CefRequestContext::CreateContext(contextSettings, nullptr);
   QObject::connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, QCoreApplication::instance(), [] {
     // A step of the shutdown's log (mitcad#2275), timed by the application.
     const shutdown::ModuleStep step(QStringLiteral("component browser: CEF shuts down"));
@@ -574,7 +592,22 @@ int isolation() {
 
 bool engineRunning() { return engine().running; }
 
-CefRefPtr<CefRequestContext> requestContext() { return engine().context; }
+CefRefPtr<CefRequestContext> requestContext() {
+  Engine& state = engine();
+  if (!state.running) {
+    return nullptr;
+  }
+  if (!state.context) {
+    // Tutorials have their own in-memory contexts. Do not start a separate
+    // persistent profile unless Component from Web asks for it.
+    CefRequestContextSettings settings;
+    CefString(&settings.cache_path) =
+        utf8(QDir::toNativeSeparators(QDir(state.profile).filePath(QStringLiteral("MitCad"))));
+    settings.persist_session_cookies = true;
+    state.context = CefRequestContext::CreateContext(settings, nullptr);
+  }
+  return state.context;
+}
 
 namespace {
 
@@ -629,8 +662,27 @@ void removeView(CefView* view) {
 
 void browserCreated(CefRefPtr<CefBrowser> browser) { engine().browsers.push_back(browser); }
 
-void browserClosed(CefRefPtr<CefBrowser> browser) {
-  std::vector<CefRefPtr<CefBrowser>>& browsers = engine().browsers;
+void browserClosed(CefRefPtr<CefBrowser> browser, bool tutorial) {
+  Engine& state = engine();
+  if (tutorial) {
+    // The browser is leaving its private profile. Finish draining its
+    // connections before releasing the profile and shutting down CEF.
+    const int id = browser->GetIdentifier();
+    state.closingTutorialContexts.insert(id, browser->GetHost()->GetRequestContext());
+    if (!CefPostTask(TID_UI, base::BindOnce([](int browserId) {
+          if (auto context = engine().closingTutorialContexts.value(browserId)) {
+            context->CloseAllConnections(new TutorialConnectionsClosed(browserId));
+          }
+        }, id))) {
+      state.closingTutorialContexts.remove(id);
+    } else {
+      // A disconnected network process may never call the completion.
+      CefPostDelayedTask(TID_UI, base::BindOnce([](int browserId) {
+        engine().closingTutorialContexts.remove(browserId);
+      }, id), kBrowserCloseTimeoutMs);
+    }
+  }
+  std::vector<CefRefPtr<CefBrowser>>& browsers = state.browsers;
   browsers.erase(std::remove_if(browsers.begin(), browsers.end(),
                                 [&browser](const CefRefPtr<CefBrowser>& known) { return known->IsSame(browser); }),
                  browsers.end());

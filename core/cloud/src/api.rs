@@ -170,8 +170,15 @@ fn dispatch(command: &Value, control: Option<&Control>) -> Result<Value> {
         "project_tree" => Ok(workcopy::tree_json(&copy_of(command)?)),
         "save" => {
             let mut copy = copy_of(command)?;
-            let queued = copy.save(&strings(command, "paths"))?;
-            Ok(json!({"queued": queued, "status": workcopy::status_json(&copy)}))
+            let saved = copy.save(&strings(command, "paths"))?;
+            // A chat conversation saved in a design file of the folder,
+            // kept in a copy outside the project (mitcad#3620).
+            let mut answer =
+                json!({"queued": saved.queued, "status": workcopy::status_json(&copy)});
+            if !saved.kept.is_empty() {
+                answer["kept"] = json!(saved.kept);
+            }
+            Ok(answer)
         }
         "upload" => {
             let mut copy = copy_of(command)?;
@@ -510,14 +517,25 @@ fn create_project(command: &Value, control: Option<&Control>) -> Result<Value> {
     } else {
         vec![mitcad_model::file::PROJECT_MARKER.to_owned()]
     };
-    let queued = copy.save(&paths)?;
+    // The files copied from a local project or a published design: the
+    // files they came from keep their saved conversations. A folder made a
+    // project (`upload_existing`): its designs keep theirs in copies
+    // outside the project (mitcad#3620).
+    let (queued, kept) = if source.is_some() || design.is_some() {
+        (copy.save_copies(&paths)?, Vec::new())
+    } else {
+        let saved = copy.save(&paths)?;
+        (saved.queued, saved.kept)
+    };
     let client = client_name(command);
     let uploaded = session::with_api(&service, |api| copy.upload(api, control, &client))?;
-    Ok(
-        json!({"root": copy.root.to_string_lossy(), "project": project, "queued": queued,
-              "history_versions": history_versions,
-              "uploaded": uploaded, "status": workcopy::status_json(&copy)}),
-    )
+    let mut answer = json!({"root": copy.root.to_string_lossy(), "project": project,
+                            "queued": queued, "history_versions": history_versions,
+                            "uploaded": uploaded, "status": workcopy::status_json(&copy)});
+    if !kept.is_empty() {
+        answer["kept"] = json!(kept);
+    }
+    Ok(answer)
 }
 
 fn file_info(command: &Value) -> Result<Value> {

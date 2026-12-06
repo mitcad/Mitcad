@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 53];
+    fn command_families() -> [CommandFamily<K>; 54];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 53] {
+    fn command_families() -> [CommandFamily<K>; 54] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -571,6 +571,14 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                 prefix: None,
                 run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
                     super::length_display::run(doc, parse(value, "command")?)
+                },
+            },
+            // Save as Single Body (mitcad#3421, `single_body.rs`).
+            CommandFamily {
+                names: super::single_body::SingleBodyCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::single_body::run(doc, parse(value, "command")?)
                 },
             },
         ]

@@ -889,6 +889,24 @@ pub trait Kernel: Send {
         Err(KernelError::Unsupported("fixed-point measures"))
     }
 
+    /// The volume integral of all the shape's faces, each by its
+    /// orientation, about the point `at` (a third of the integral of
+    /// `(p - at) · n` over the faces): a closed shell's volume about any
+    /// point; for an open sheet it changes sign with the faces' orientation,
+    /// so it tells which way they face (mitcad#3448).
+    fn signed_volume_about(&self, _shape: &Self::Shape, _at: [f64; 3]) -> Result<f64, KernelError> {
+        Err(KernelError::Unsupported("signed volume"))
+    }
+
+    /// The mean of the shape's vertex points, each counted as often as the
+    /// shape's edges use it (the point the geometry kernel's plain volume
+    /// integration takes the faces' volume about, which for an open sheet
+    /// is the volume other programs report, mitcad#3448); None for a shape
+    /// without vertices.
+    fn vertex_mean(&self, _shape: &Self::Shape) -> Result<Option<[f64; 3]>, KernelError> {
+        Err(KernelError::Unsupported("vertex mean"))
+    }
+
     // Sweeps along guide surfaces (mitcad#157; the input in `crate::sweeps`).
 
     /// A sweep whose profile turns with the normal of the faces its path

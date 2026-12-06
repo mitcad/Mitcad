@@ -65,6 +65,7 @@ fn view(name: ViewName, edges: Vec<ViewEdge>) -> ViewInput {
             deflection: 0.01,
             scale: None,
             uncut: Vec::new(),
+            local: Vec::new(),
         },
         projection: ViewProjection {
             edges,

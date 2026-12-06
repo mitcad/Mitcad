@@ -72,16 +72,26 @@ fn parse(seg: &Segment, d: &[u8], p: usize) -> Option<Vec<(u64, Vec<u64>)>> {
 /// (`owners`, by object id) that are not timeline items themselves
 /// (`in_timeline`) and made an operation of their own (a result number).
 /// Each comes as a timeline entry at the item's position, named after it.
+///
+/// `listed_as` is the id the table lists the item by: the item's own, or
+/// for a board's extrusion (`boards`, mitcad#3002) its board item's. A
+/// board item's parts are the extrusions of the packages the board places
+/// (mitcad#3516), each in its package's component with a name of its own
+/// (the package's), and the base features that hold the packages' model
+/// bodies (bodies without a history in the file); they are named by their
+/// own item tails.
 pub(super) fn part_entries(
     seg: &Segment,
     it: &TimelineEntry,
+    listed_as: u64,
     parts: &HashMap<u64, Vec<u64>>,
     in_timeline: &HashMap<u64, usize>,
     owners: &HashMap<u64, u64>,
 ) -> Vec<TimelineEntry> {
-    let Some(features) = parts.get(&it.id) else {
+    let Some(features) = parts.get(&listed_as) else {
         return Vec::new();
     };
+    let own_names = listed_as != it.id;
     let owner = owners.get(&it.id);
     features
         .iter()
@@ -90,7 +100,10 @@ pub(super) fn part_entries(
                 return None;
             }
             let o = seg.object(f)?;
-            if seg.guid(o) != Some(it.class.as_str()) {
+            let class = seg.guid(o)?;
+            // A board package's model bodies (mitcad#3516).
+            let base = own_names && class == BASE_FEATURE;
+            if class != it.class && !base {
                 return None;
             }
             let own = owners.get(&f)?;
@@ -98,14 +111,22 @@ pub(super) fn part_entries(
                 return None;
             }
             let tail = decode::feature_tail(seg, o).filter(|t| t.result_no > 0)?;
+            let name = match tail.display_name() {
+                n if own_names && !n.is_empty() => Some(n),
+                _ => it.name.clone(),
+            };
             Some(TimelineEntry {
                 pos: it.pos,
                 id: f,
-                class: it.class.clone(),
+                class: class.to_owned(),
                 class_version: seg.version(o).unwrap_or(0),
-                type_name: it.type_name,
-                name: it.name.clone(),
-                extrude: if it.class == EXTRUDE {
+                type_name: if base {
+                    known_name(class)
+                } else {
+                    it.type_name
+                },
+                name,
+                extrude: if class == EXTRUDE {
                     decode::extrude_fields(seg, o)
                 } else {
                     None

@@ -840,6 +840,7 @@ impl DocState {
             unlinked: Vec::new(),
             tree: None,
             board: None,
+            references: None,
         });
         // The design's purchased items, as `of` lists them (mitcad#2950).
         self.assembly.component_mut(made).expect("made").purchased = rows;

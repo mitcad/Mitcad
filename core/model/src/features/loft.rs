@@ -17,7 +17,7 @@ use super::extrude::{
     Operation, apply_operation, check_participants, participant_bodies, profile_regions,
 };
 use super::geom_ref::{GeomRef, Want};
-use super::path::{CurvePath, SketchCurves};
+use super::path::{CrossingUse, CurvePath, SketchCurves, refuse_crossing};
 // Free edges of surface bodies as a section (mitcad#2395).
 use super::sheet_edges::{self, OpeningEdgesRef};
 use super::surface_sweeps;
@@ -27,6 +27,7 @@ use super::{
 };
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::Kernel;
+use crate::links::OccurrenceLink;
 use crate::parameters::ParamId;
 use crate::profile::ProfileRegion;
 use crate::sweeps::{LoftEnd, LoftEndKind, LoftFace, LoftSection, LoftSpec, PathCurve};
@@ -48,6 +49,10 @@ pub enum LoftSectionDef {
     Profile {
         sketch: FeatureUid,
         region: RegionKey,
+        /// The occurrence the region was picked at, for a sketch of
+        /// another component (mitcad#3553), as [`ProfileRef::link`].
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link: Option<OccurrenceLink>,
     },
     /// A face of a body (its outer boundary).
     Face { body: BodyUid, face: FaceName },
@@ -750,10 +755,17 @@ impl<K: Kernel> Evaluate<K> for LoftDef {
         for (i, section) in self.sections.iter().enumerate() {
             let at = |e: String| format!("section {}: {e}", i + 1);
             found.push(match section {
-                LoftSectionDef::Profile { sketch, region } => {
+                LoftSectionDef::Profile {
+                    sketch,
+                    region,
+                    link,
+                } => {
+                    // A section of another component's sketch through the
+                    // occurrence it was picked at (mitcad#3553).
                     let profile = ProfileRef {
                         sketch: *sketch,
                         region: region.clone(),
+                        link: link.clone(),
                     };
                     let (output, mut regions) =
                         profile_regions(ctx, std::slice::from_ref(&profile)).map_err(at)?;
@@ -811,16 +823,15 @@ impl<K: Kernel> Evaluate<K> for LoftDef {
         }
         self.check_hollow(&found)?;
         let centerline: Option<Vec<PathCurve>> = match &self.centerline {
-            Some(path) => Some(path.resolve(ctx).map_err(|e| format!("center line: {e}"))?),
+            Some(path) => {
+                let pieces = path.resolve(ctx).map_err(|e| format!("center line: {e}"))?;
+                // A 3D Equation Curve that crosses itself (mitcad#3513).
+                refuse_crossing(ctx, path, &pieces, CrossingUse::LoftCenterLine)?;
+                Some(pieces)
+            }
             None => None,
         };
-        let mut rails: Vec<Vec<PathCurve>> = Vec::new();
-        for (i, path) in self.rails.iter().enumerate() {
-            rails.push(
-                path.resolve(ctx)
-                    .map_err(|e| format!("rail {}: {e}", i + 1))?,
-            );
-        }
+        let rails = self.resolve_rails(ctx)?;
         // A frame along the centre line (mitcad#543).
         let auxiliary: Option<Vec<PathCurve>> = match &self.frame {
             Some(SweepFrame::Auxiliary { curve, .. }) => Some(
@@ -1034,6 +1045,24 @@ impl LoftDef {
         Ok(ends)
     }
 
+    /// The rails' curves (mitcad#3051), each in order along it; a rail
+    /// along a 3D Equation Curve that crosses itself is refused
+    /// (mitcad#3513).
+    fn resolve_rails<K: Kernel>(
+        &self,
+        ctx: &mut EvalContext<'_, K>,
+    ) -> Result<Vec<Vec<PathCurve>>, String> {
+        let mut rails: Vec<Vec<PathCurve>> = Vec::with_capacity(self.rails.len());
+        for (i, path) in self.rails.iter().enumerate() {
+            let pieces = path
+                .resolve(ctx)
+                .map_err(|e| format!("rail {}: {e}", i + 1))?;
+            refuse_crossing(ctx, path, &pieces, CrossingUse::LoftRail)?;
+            rails.push(pieces);
+        }
+        Ok(rails)
+    }
+
     /// The faces the Perpendicular ends leave at right angles (mitcad#2345),
     /// each with its body's shape and its name now: the condition's face,
     /// or at curves of a sketch on a curved face that face. `None` where
@@ -1159,13 +1188,7 @@ impl LoftDef {
             .any(|condition| condition.imposes());
         // Rails (mitcad#3051): the kernel's loft, which splits the chains
         // where the rails meet them and bends the surface through them.
-        let mut rails: Vec<Vec<PathCurve>> = Vec::new();
-        for (i, path) in self.rails.iter().enumerate() {
-            rails.push(
-                path.resolve(ctx)
-                    .map_err(|e| format!("rail {}: {e}", i + 1))?,
-            );
-        }
+        let rails = self.resolve_rails(ctx)?;
         if !conditioned && rails.is_empty() {
             let sheet = ctx
                 .kernel

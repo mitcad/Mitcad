@@ -132,9 +132,138 @@ Selection profilesOf(const QJsonArray& refs) {
   Selection items;
   for (const QJsonValue& value : refs) {
     const QJsonObject ref = value.toObject();
-    items.append({SelectKind::Profile, str(ref, "sketch"), str(ref, "region"), QStringLiteral("plane")});
+    // A region of another component's sketch where it was picked
+    // (mitcad#3553); an own one where the view shows its sketch.
+    const QString picked = str(ref.value(QStringLiteral("link")).toObject(), "source");
+    items.append({SelectKind::Profile, str(ref, "sketch"), str(ref, "region"), QStringLiteral("plane"), picked});
   }
   return items;
+}
+
+namespace {
+
+// The state's object keeping where an edited feature's profile links saw
+// its component (`target`, mitcad#3553), for profileRefsOf().
+const QString kProfileTarget = QStringLiteral("profile_links_target");
+
+// The first occurrence path of a component ("" for the root's, and for a
+// component placed nowhere).
+QString firstPathOf(const QString& component, const CommandContext& context) {
+  if (component == QStringLiteral("C0")) {
+    return QString();
+  }
+  QString path;
+  bool found = false;
+  eachOccurrence(context, [&component, &path, &found](const QJsonObject& node, const QString& at) {
+    if (!found && str(node, "component") == component) {
+      path = at;
+      found = true;
+    }
+  });
+  return path;
+}
+
+} // namespace
+
+QJsonArray profileRefsOf(const Selection& items, const CommandState& state, const CommandContext& context) {
+  // Where the feature's component is seen: an edited feature's kept
+  // target; for an edited feature whose profiles were its own component's,
+  // that sketch's component, where the view shows it first (the feature
+  // need not be in the active component); else, a new feature, the active
+  // component's first occurrence.
+  QString home;
+  QString homePath;
+  const QJsonObject kept = state.object(kProfileTarget);
+  if (kept.contains(QStringLiteral("target"))) {
+    homePath = str(kept, "target");
+    home = occurrenceComponent(homePath, context);
+  } else if (kept.contains(QStringLiteral("sketch"))) {
+    try {
+      home = context
+                 .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
+                               {QStringLiteral("uid"), str(kept, "sketch")}})
+                 .value(QStringLiteral("component"))
+                 .toString(QStringLiteral("C0"));
+      homePath = firstPathOf(home, context);
+    } catch (const std::exception&) {
+      home.clear(); // the sketch is gone: as for a new feature
+    }
+  }
+  if (home.isEmpty()) {
+    try {
+      home = componentsOf(context).value(QStringLiteral("active")).toString(QStringLiteral("C0"));
+    } catch (const std::exception&) {
+      return refsOf(items); // left to the model
+    }
+    homePath = firstPathOf(home, context);
+  }
+  QHash<QString, QString> sketchComponents;
+  QJsonArray refs;
+  for (const SelectionItem& item : items) {
+    QJsonValue ref = item.reference();
+    if (item.kind == SelectKind::Profile) {
+      if (!sketchComponents.contains(item.owner)) {
+        QString component;
+        try {
+          component = context
+                          .queryObject({{QStringLiteral("query"), QStringLiteral("feature")},
+                                        {QStringLiteral("uid"), item.owner}})
+                          .value(QStringLiteral("component"))
+                          .toString(QStringLiteral("C0"));
+        } catch (const std::exception&) {
+          // Not a feature the model knows: left to the model.
+        }
+        sketchComponents.insert(item.owner, component);
+      }
+      const QString component = sketchComponents.value(item.owner);
+      if (!component.isEmpty() && component != home) {
+        // The pick's occurrence while it places the sketch's component,
+        // else the component's first one (where the view shows it).
+        QString source = item.occurrence;
+        if (occurrenceComponent(source, context) != component) {
+          source = firstPathOf(component, context);
+        }
+        // Empty paths (the root) are left out, as the model saves them.
+        QJsonObject link;
+        if (!source.isEmpty()) {
+          link.insert(QStringLiteral("source"), source);
+        }
+        if (!homePath.isEmpty()) {
+          link.insert(QStringLiteral("target"), homePath);
+        }
+        QJsonObject linked = ref.toObject();
+        linked.insert(QStringLiteral("link"), link);
+        ref = linked;
+      }
+    }
+    refs.append(ref);
+  }
+  return refs;
+}
+
+void loadProfiles(CommandState& state, const QString& key, const QJsonArray& refs) {
+  state.setItems(key, profilesOf(refs));
+  keepProfileLinks(state, refs);
+}
+
+void keepProfileLinks(CommandState& state, const QJsonArray& refs) {
+  QJsonObject kept;
+  for (const QJsonValue& value : refs) {
+    const QJsonObject ref = value.toObject();
+    if (ref.contains(QStringLiteral("link"))) {
+      kept.insert(QStringLiteral("target"), str(ref.value(QStringLiteral("link")).toObject(), "target"));
+      break;
+    }
+  }
+  // Profiles of the feature's own component (no link): the feature is in
+  // their sketch's component, whichever component is active.
+  if (kept.isEmpty() && !refs.isEmpty()) {
+    const QString sketch = str(refs.first().toObject(), "sketch");
+    if (!sketch.isEmpty()) {
+      kept.insert(QStringLiteral("sketch"), sketch);
+    }
+  }
+  state.setObject(kProfileTarget, kept);
 }
 
 QJsonArray bodyUids(const Selection& items) {
@@ -814,6 +943,15 @@ QString linksOccurrence(const Selection& profiles, const CommandState& state, co
   // The session sets a profile's occurrence to the first one of its
   // sketch's component (canonical picks): an edit keeps the target its
   // links had, while that occurrence still places the sketch's component.
+  // An edited feature with another component's profiles (mitcad#3553):
+  // where their links saw the feature's component.
+  const QJsonObject profileTarget = state.object(kProfileTarget);
+  if (profileTarget.contains(QStringLiteral("target"))) {
+    const QString target = str(profileTarget, "target");
+    if (!occurrenceComponent(target, context).isEmpty()) {
+      return target;
+    }
+  }
   const QJsonObject kept = state.object(kLinksTarget);
   if (kept.contains(QStringLiteral("target"))) {
     const QString target = str(kept, "target");
@@ -1996,6 +2134,24 @@ void loadPartsPlacement(const QJsonObject& feature, CommandState& state, const C
   };
   place(firstInput, firstPath);
   place(secondInput, secondPath);
+}
+
+bool negativeDistance(const QJsonObject& side, const CommandContext& context) {
+  if (str(side, "type") != QStringLiteral("distance")) {
+    return false;
+  }
+  const QJsonValue slot = side.value(QStringLiteral("distance"));
+  if (slot.isDouble()) {
+    return slot.toDouble() < 0.0;
+  }
+  const QString name = slot.toString();
+  for (const QJsonValue& value : context.queryArray(QStringLiteral("parameters"))) {
+    const QJsonObject parameter = value.toObject();
+    if (parameter.value(QStringLiteral("name")).toString() == name) {
+      return parameter.value(QStringLiteral("value")).toDouble() < 0.0;
+    }
+  }
+  return false;
 }
 
 } // namespace mitcad::cmd

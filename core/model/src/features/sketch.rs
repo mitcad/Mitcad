@@ -562,6 +562,11 @@ impl<K: Kernel> EvaluatePlaced<K> for SketchDef {
         if let Some(warning) = solved.status.not_parallel_warning() {
             ctx.warn(warning);
         }
+        // Symmetries a Mirror wrote before mitcad#3491 that hold some
+        // points twice: Auto Fix holds each once.
+        if let Some(warning) = crate::sketch::mirror_holds::repeats_warning(def, &solved.status) {
+            ctx.warn(warning);
+        }
         // Constraints whose geometry an edit of a block removed
         // (mitcad#2110), where that geometry was.
         let lost: Vec<crate::notice::NoticePlace> = self

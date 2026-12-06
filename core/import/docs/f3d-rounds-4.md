@@ -4037,3 +4037,103 @@ next item's start and does not count it against item 137.
 | Group | Achieved / target | Cause of the gap |
 |---|---|---|
 | C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the copies of the fin's rounding take longer than the item's time; the extrusion's copies alone are not the file's (above); unchanged by this round |
+
+### The circular pattern of the fin on the replay's body (mitcad#3375)
+
+C-Pattern1 (item 138) copies the fin of item 136 and its rounding (item
+137) four times about the nut's axis (elements at 72° steps), Adjust. The
+file selects both features; the import tries the extrusion alone first
+(its read objects without the rounding), then both.
+
+**The extrusion alone is not the file's.** The miss trace of its result
+against the file's state after the item shows every copy's top and foot
+faces (1.856 mm² each, at z = 41.432 and 21.432) as faces the file does
+not have, up to 0.357 mm from the file's nearest face, and the file's
+copies with rounding faces (4.84, 3.92, 4.17, 3.48, 0.36 and 0.04 mm²)
+that the result lacks: the file's copies are rounded. The definition of
+both features is the one to match.
+
+**Why the copies' rounding ran past the item's time.** The rounding of
+the fin's three edges, traced step by step on the nut (87 faces):
+
+| Step | Seconds |
+|---|---|
+| all edges together at their exact size (two groups the kernel rounds apart: the top edge, the two foot edges), the kernel fails | 3.4 |
+| the top edge alone at its exact size, built | 0.2 |
+| the two foot edges at their exact size, the kernel fails | 3.2 |
+| the narrow faces continued, fails | 0.03 |
+| the foot edges 0.1 % smaller, built | 0.8 |
+
+The foot's inner edge is concave: its rounding of radius 2 runs down the
+nut's cylinder by 2 mm, to where that cylinder ends (the fin's foot lies
+20 mm below its top, 2 mm above the cylinder's lower edge), so its
+contact lies exactly on that edge: the kernel cannot build a rounding
+that takes a face away exactly, and the existing 0.1 % smaller retry
+builds it. On the pattern's four copies (eight groups, one fillet of four
+sets) the first step alone took 16 s, as the kernel computes every
+group's failure, and the item's time was over before the groups one by
+one were built.
+
+Change (`geometry/src/dressup.cpp`, `one_group_of_each_kind`): where the
+groups are more than twice as many as their kinds (alike sets, edges of
+the same curve type and length: the copies of a pattern's rounding), one
+group of each kind is built alone at its exact size first; where one
+fails, all of them together would fail too (the kernel rounds the groups
+apart), so they are not tried together, and the groups are built one by
+one as before, the failed group first without its try at its exact size
+again. Results are unchanged; on the pattern the rounding of the copies
+now takes about 21 s instead of running out of the item's time (the
+candidate evaluated in 22.5 s of its 25 s, built and checked).
+`geometry.fillet_alike_groups` checks the route on a plate's ribs.
+
+**The copies' rounding is still not the file's.** With the rounding built,
+the pattern's result differs from the file's state at the copies: the
+file's rounding faces there reach up the nut's cylinder to z = 42.69,
+above the fin's top (41.432), and at the copy 55° below the x axis the
+fin's outer side ends at z = 41.28 instead of 40.60 as at the original
+(the import's check names that copy's rounding face, 6.02 mm², 0.355 mm
+off). The fourth edge the file's rounding
+names, which the import leaves out as an edge its history no longer has
+("no edge between the faces named"), is the edge between the fin's top and
+the nut's cylinder (the decoder's recipe names both faces; its stored arc
+of radius 25 lies at the cylinder). At the original that edge does not
+exist: the thread's groove opens behind the fin's top, so the top meets a
+strip of the fin's own inner side. At the copies the cylinder goes on
+above the fin's top and the edge is there, and the file's pattern rounds
+it with the others at each copy.
+
+Tried in the lab with that edge given to the copies (a fillet set's edges
+rounded only where the body has them, the copies' names found by name;
+not kept): the copies' top groups then hold two edges of opposite
+convexity on a top face 0.54 mm wide, the convex outer edge and the
+concave inner one, both radius 2. The geometry kernel does not build them
+at their exact size ("the computation of the rounding along an edge
+fails"), the narrow faces continued fail ("the fillet is wider than the
+face beside its edge and would take that face away, but cannot meet the
+face beyond it"), and so does the 0.1 % smaller retry ("cannot join the
+roundings at a vertex where 2 roundings and 3 sharp edges meet"). The
+file's result there is one S-shaped blend that takes the top face away,
+down the fin's outer side and up the nut's cylinder.
+
+The item is matched only from the file's state before its own operations,
+as before (its base feature printed, not counted, by `f3d.sweep_carried`).
+The retry on the file's exact bodies (`--retry-bodies replace`, the nut
+from the stored state 82 on) gives the same result at the copies, so the
+cause is not the replay's bodies.
+
+| Group (the design, 145 items) | Achieved / target | Cause of the gap |
+|---|---|---|
+| design features parametric | 136 / 137 | Extrude3 (item 93), mitcad#2739 |
+| C-Pattern1 (item 138) from the replay's bodies, no base feature before it | 0 / 1 | the copies' rounding needs the edge between the fin's top and the nut's cylinder, which the original lacks; with it the kernel cannot build the two roundings of opposite convexity on the 0.54 mm top face |
+| C-Pattern1's objects read | 2 / 2 | (the extrusion and its rounding) |
+| the copies' rounding within the item's time | 1 / 1 | (this round) |
+| Fillet5's edges found | 3 / 4 | the fourth exists only at the copies (above) |
+
+What would make the item read and parametric: (1) the rounding's edge that
+its history no longer has kept in the model as an edge rounded only where
+the body has it, so that the pattern's copies round it (a fillet set's
+field, the import keeping such an edge by the two faces its recipe names,
+mapped to the replay's faces), and (2) the geometry kernel building a
+convex and a concave rounding of one radius on the two edges of a face
+narrower than their contacts, as one blend that takes the face away (an
+OCCT port patch).

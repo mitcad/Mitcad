@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: MIT
+# A slow second click renames a user parameter in Edit Parameters, as on a
+# Browser row (mitcad#3412), on parameter-slow-rename.json: the user
+# parameters width and depth = width / 2.
+#   1. A click on width's Name selects it and opens no editor.
+#   2. A second click on the selected Name, after the double-click
+#      interval, opens one Name editor: renamed to w through the model,
+#      depth's expression follows (w / 2).
+#   3. A double-click on the selected Name opens its editor as before, and
+#      no second editor follows once the double-click interval has passed.
+# Run by tools/ui-parameter-slow-rename-test.sh (Linux), in the Floating
+# and the Docked layout.
+expect-ever 'View area'
+wait-idle
+set-setting parameters/sort none
+
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters$'
+wait-log '^Parameters order: [[]User Parameters[]] width, depth'
+wait-log '^Parameters width name at '
+wait-idle
+
+# 1. The first click selects width: no editor.
+mark
+dialog-click-logged '^Parameters width name at '
+sleep 1000
+expect-no-log '^Editing parameter '
+
+# 2. The slow second click: one Name editor, the rename through the model.
+mark
+dialog-click-logged '^Parameters width name at '
+wait-log '^Editing parameter width name$'
+key ctrl+a
+type w
+key Return
+wait-log '^Parameter width name: w = '
+wait-log '^Parameters order: .*; selected w$'
+wait-idle
+expect-parameter-cell w 0 '^w$' visible
+expect-parameter-cell depth 2 '^w */ *2$' visible
+expect-no-log '^Editing parameter width (unit|expression|comment|min|max|step)$'
+
+# 3. A double-click on the selected Name: its editor, and no second one.
+wait-log '^Parameters w name at '
+mark
+dialog-dblclick-logged '^Parameters w name at '
+wait-log '^Editing parameter w name$'
+key Escape
+mark
+sleep 1000
+expect-no-log '^Editing parameter '
+wait-idle
+button '^OK$'
+focus-main
+expect-dialog-gone '^Parameters$'
+expect-never 'TestDriver: FAIL'

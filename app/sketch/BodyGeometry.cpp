@@ -3,15 +3,47 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 namespace mitcad::sketch {
 namespace {
 
-// Projected entities this near the item are where it is (mm, relative to
-// the size of the coordinates).
+// Projected entities this near the item are where it is: kMatchTolerance of
+// the item's size (at least 1 mm) plus kFloat of its distance from the
+// sketch's origin, as the model's Project allows (`tolerance` in
+// core/sketch/src/project.rs, mitcad#3422). Not a share of that distance:
+// 215 km from the origin that was 215 mm, so that a body corner 10 mm from
+// one projected before was taken for it (mitcad#3555).
 constexpr double kMatchTolerance = 1e-6;
+constexpr double kFloat = 1e-11;
 
-double matchTolerance(const V2& p) { return kMatchTolerance * std::max({1.0, std::abs(p.x), std::abs(p.y)}); }
+double matchTolerance(double size, double far) { return kMatchTolerance * std::max(1.0, size) + kFloat * far; }
+
+// A curve's size (the diagonal of the box round its ends, its middle, its
+// centre and its control points, at least its diameter) and how far the
+// farthest of those points lies from the sketch's origin.
+struct Extent {
+  double size = 0.0;
+  double far = 0.0;
+};
+
+Extent extentOf(const Curve2& c) {
+  std::vector<V2> points{c.startPoint(), c.endPoint(), c.middle()};
+  if (c.type != Curve2::Type::Line && c.type != Curve2::Type::Spline) {
+    points.push_back(c.center);
+  }
+  points.insert(points.end(), c.control.begin(), c.control.end());
+  V2 lo = points.front();
+  V2 hi = lo;
+  Extent out;
+  for (const V2& p : points) {
+    lo = V2{std::min(lo.x, p.x), std::min(lo.y, p.y)};
+    hi = V2{std::max(hi.x, p.x), std::max(hi.y, p.y)};
+    out.far = std::max(out.far, norm(p));
+  }
+  out.size = std::max(dist(lo, hi), 2.0 * c.radius);
+  return out;
+}
 
 // The sketch model's points and curves by id (without SketchModel's own
 // lookups, so that this file stays free of the model's JSON).
@@ -248,17 +280,16 @@ ProjectedItem matchIn(const SketchModel& model, const ProjectionData& p, const B
   for (const QString& id : p.entities) {
     if (item.isPoint()) {
       const PointData* point = pointOf(model, id);
-      if (point != nullptr && dist(point->at, item.at) <= matchTolerance(item.at)) {
+      if (point != nullptr && dist(point->at, item.at) <= matchTolerance(0.0, norm(item.at))) {
         found.point = id;
         break;
       }
       continue;
     }
     const CurveData* curve = curveOf(model, id);
-    const V2 size{std::max(std::abs(item.curve.startPoint().x), std::abs(item.curve.center.x)),
-                  std::max(std::abs(item.curve.startPoint().y), std::abs(item.curve.center.y))};
+    const Extent extent = extentOf(item.curve);
     if (curve != nullptr && sameType(item.type, curve->curve.type) &&
-        sameCurve(curve->curve, item.curve, matchTolerance(size) + kMatchTolerance * item.curve.radius)) {
+        sameCurve(curve->curve, item.curve, matchTolerance(extent.size, extent.far))) {
       found.curve = id;
       break;
     }

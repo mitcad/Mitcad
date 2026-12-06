@@ -2,6 +2,7 @@
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/framework/TestDriver.cpp
 # check-all sources: app/framework/TestDriverNavigation.cpp tools/ui-scripts/navigation-gesture-state.mitcad-ui
 # check-all sources: app/framework/MenuBarReveal.cpp app/framework/MenuBarReveal.hpp
+# check-all sources: app/platform/PrecisionTouchpad.hpp app/platform/PrecisionTouchpadReports.hpp
 # A press on the 3D view stays what it began as until its button is up
 # (mitcad#1571, #1572, #1573) in the build VM, as
 # tools/ui-navigation-gesture-state-test.sh on Linux: the shared steps
@@ -12,7 +13,10 @@
 # and the window deactivated during a drag ends it, as does F4 released
 # elsewhere. Alt released after a Move without a click gesture with Alt
 # opens no menu; Alt alone and Alt+F still open the menus and File
-# (mitcad#2985, GitHub mitcad/Mitcad#991).
+# (mitcad#2985, GitHub mitcad/Mitcad#991). Three fingers slid orbit only
+# where the navigation's Three-finger scroll row says so (mitcad#3398), and
+# so does a precision touchpad's three-finger slide decoded from
+# synthesized contact reports (mitcad#3624; the VM has no touchpad).
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-navigation-gesture-state-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]
 param(
@@ -43,6 +47,10 @@ foreach ($chrome in @('floating', 'docked')) {
     "${chrome}: pan, orbit and zoom by pointer moves with every button up (mitcad#2784)"
   Ui-ExpectLog 'Pointer move navigation: Alt released after an Alt gesture opened no menu' `
     "${chrome}: Alt used by a pointer move opens no menu, Alt alone and Alt+F open theirs (mitcad#2985)"
+  Ui-ExpectLog 'Three-finger navigation: unassigned it left the camera; bound to Orbit it orbited' `
+    "${chrome}: a three-finger slide orbits only where its row says so (mitcad#3398)"
+  Ui-ExpectLog 'Touchpad three-finger navigation: decoded reports orbited with Orbit bound' `
+    "${chrome}: a touchpad's decoded three-finger slide orbits only where its row says so (mitcad#3624)"
   Ui-ExpectLog 'TestDriver: done' "${chrome}: Ctrl released before a moved click, and F4 released elsewhere"
   Ui-StopApp
 }

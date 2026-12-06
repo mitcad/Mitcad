@@ -7,7 +7,8 @@
 # tools/ui-scripts/parameters-new-row.mitcad-ui of
 # tools/ui-parameters-new-row-test.sh in the Qt frontend, on the design that
 # mitcad-cli makes (tools/ui-scripts/parameters-new-row.json): parameters
-# typed one after the other in the empty row, a taken name refused, an
+# typed one after the other in the empty row, a taken name refused, a
+# missing expression typed at once in the row's Expression (mitcad#3458), an
 # unused parameter deleted by its row's button and a used one's button
 # disabled, the empty row last under a sort and hidden under the search, a
 # slider's value shown during the drag, and the bottom row's pictures on
@@ -30,6 +31,8 @@ MITCAD_TEST_INPUT=$here/ui-scripts/parameters-new-row.mitcad-ui MITCAD_TEST_STEP
   ui_run_app parameters-new-row --ui=qt --no-recovery --no-mcp --open "$MITCAD_TEST_WORK/parameters-new-row.mitcad"
 ui_expect_log '^Created user parameter a3 = 13 mm \(mm\) in the new row$' 'three parameters typed one after the other'
 ui_expect_log '^New user parameter spare refused: ' 'a taken name is refused and kept'
+ui_expect_log '^Created user parameter a5 = 5 mm \(mm\) in the new row$' 'a missing expression typed at once after a click on the row'
+ui_expect_log '^Created user parameter a6 = 6 mm \(mm\) in the new row$' 'a missing expression typed at once after Add User Parameter'
 ui_expect_log '^Deleted user parameter spare by its row button$' "an unused parameter deleted by its row's button"
 ui_expect_log '^Parameter slide slider held at ' "the slider's value shown before the release"
 ui_expect_log '^TestDriver: done' 'the empty row, the delete buttons and the bottom row'

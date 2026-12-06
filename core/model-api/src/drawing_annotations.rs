@@ -47,6 +47,7 @@ use super::drawings::{Evaluated, Shown};
 use super::face_lists::{recognise_listed_edges, recognise_listed_faces};
 use super::prelude::*;
 use mitcad_model::datum::{CurveGeometry, SurfaceGeometry, Vec3};
+use mitcad_model::drawing::{ViewEdgeKind, ViewProjection};
 use mitcad_model::features::OccurrencePath;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::internal::drawing::DIMENSION_TEXT;
@@ -624,6 +625,56 @@ fn seam(pick: &ViewPick) -> bool {
         .is_some_and(|e| e.faces()[0] == e.faces()[1])
 }
 
+/// Why a view does not draw an edge where a click is (mitcad#3499): the
+/// edge lies there on a hidden line of a view without hidden lines, or on
+/// a tangent line of a view without tangent edges.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Undrawn {
+    Hidden,
+    Tangent,
+}
+
+impl Undrawn {
+    /// Its key in a `drawing_pick` answer.
+    fn key(self) -> &'static str {
+        match self {
+            Undrawn::Hidden => "hidden",
+            Undrawn::Tangent => "tangent",
+        }
+    }
+}
+
+/// Whether a pick is an edge or one of its end or extreme points, as the
+/// kernel lists the body's edges (mitcad#3499): what may lie on a hidden
+/// or a tangent line. Not a line or a circle drawn for an annotation, a
+/// section's cut piece, a bend line, a round face's outline, a point on a
+/// face nor a centre.
+fn edge_line_pick(pick: &ViewPick) -> bool {
+    pick.edge.is_some()
+        && pick.drawn.is_none()
+        && pick.on_cut.is_none()
+        && pick.bend.is_none()
+        && pick.outline.is_none()
+        && pick.on_face.is_none()
+        && pick.point != Some(PickPoint::Center)
+}
+
+/// Whether a pick is a round face picked whole, as a view sees a cylinder
+/// from the side (mitcad#3615): by its axis and its outlines. Not a point
+/// of it, an outline of a curved face, a torus' side nor a centre line
+/// drawn for it.
+fn round_face_pick(pick: &ViewPick) -> bool {
+    pick.face.is_some()
+        && pick.edge.is_none()
+        && whole(pick)
+        && pick.drawn.is_none()
+        && pick.on_cut.is_none()
+        && pick.bend.is_none()
+        && pick.outline.is_none()
+        && pick.on_face.is_none()
+        && pick.side.is_none()
+}
+
 /// What a plain click takes of a view's picks (mitcad#3175, GitHub
 /// mitcad/Mitcad#1098): only what the view draws. Not a seam or a point of
 /// one, unless the seam lies on a line the view draws (a revolved body's
@@ -632,8 +683,15 @@ fn seam(pick: &ViewPick) -> bool {
 /// rim point of a whole circle seen end on (an extreme point of a hole's
 /// circle: the circle is taken, and a dimension measures to its centre; an
 /// arc's extreme point, the top of a bend's outline, stays, mitcad#1909);
-/// and a centre only where the view draws a centre mark or a centre line
-/// through it. A press held still lists them all
+/// a centre only where the view draws a centre mark or a centre line
+/// through it; and an edge or its end or extreme point not where it lies
+/// on a hidden line of a view without hidden lines or on a tangent line of
+/// a view without tangent edges (mitcad#3499, [`Undrawn`]: before, these
+/// only came after the visible ones); nor a round face seen from the side
+/// none of whose outlines lies on a line the view draws while one lies on
+/// such a hidden or tangent line (mitcad#3615: a pocket's rounding the
+/// part hides was taken by its axis under its hidden tangent edge). A
+/// press held still lists them all
 /// ([`DrawingAnnotationsLocal::pick_choices`]).
 struct ClickDrawn {
     /// The edges the view sees end on, picked whole.
@@ -642,6 +700,11 @@ struct ClickDrawn {
     rims: Vec<ViewPick>,
     /// The seams that lie on a line it draws, picked whole.
     drawn_seams: Vec<ViewPick>,
+    /// The edges and their points within the click's reach that lie there
+    /// on a hidden or a tangent line it does not draw (mitcad#3499), and
+    /// the round faces seen from the side within reach that it leaves out
+    /// so (mitcad#3615), as picked.
+    undrawn: Vec<ViewPick>,
     /// The centre lines it draws (view mm): its automatic centre marks and
     /// centrelines, its centre marks', centre patterns' and centrelines'
     /// lines. None when no centre is within the click's reach: then none
@@ -661,6 +724,9 @@ impl ClickDrawn {
             ..c.pick.clone()
         };
         if seam(&c.pick) && !self.drawn_seams.contains(&base) {
+            return false;
+        }
+        if self.undrawn.contains(&c.pick) {
             return false;
         }
         if c.pick.extreme.is_some() && c.pick.outline.is_none() && self.rims.contains(&base) {
@@ -724,6 +790,10 @@ pub(super) struct ViewAt<'a> {
     /// Its visible lines by where they lie, made when first asked
     /// ([`NearLines`], mitcad#1997).
     visible_lines: std::cell::OnceCell<NearLines>,
+    /// Its projection with every line, hidden and tangent ones too
+    /// (mitcad#3499): where an edge the view does not draw lies on one of
+    /// them, made when first asked; None when it cannot be made.
+    all_lines: std::cell::OnceCell<Option<Arc<ViewProjection>>>,
 }
 
 impl ViewAt<'_> {
@@ -816,6 +886,19 @@ impl ViewAt<'_> {
                 (0..lp.len())
                     .any(|i| annotate::segment_distance(p, lp[i], lp[(i + 1) % lp.len()]) <= near)
             })
+    }
+
+    /// Whether a view point lies within `near` (view mm) of a line the
+    /// view draws: a visible one, a cut face's outline or a hidden line it
+    /// draws dashed (mitcad#3499).
+    fn on_drawn_within(&self, p: P2, near: f64) -> bool {
+        self.on_visible_within(p, near)
+            || self
+                .placed
+                .projection
+                .edges
+                .iter()
+                .any(|e| !e.visible && curve_distance(&e.curve, p) <= near)
     }
 
     /// Whether the view draws a round feature's lines (mitcad#1286): at
@@ -1814,6 +1897,27 @@ fn seen_torus(
     out
 }
 
+/// What a view's automatic marks are made of (view mm): the circles they
+/// mark, each centre with its largest radius, and the axes of the round
+/// faces they draw centrelines on, before they are joined (mitcad#3526).
+type MarkParts = (Vec<(P2, f64)>, Vec<(P2, P2)>);
+
+/// A view's automatic marks drawn from their parts (view mm, `map` onto
+/// the sheet): a centre mark on each circle, and the spans of one axis (a
+/// stepped shaft's faces, its bore) joined into one centreline with its
+/// pattern fitted to it (mitcad#3526); the sheet, the files and the picks
+/// all take these lines.
+fn automatic_groups(circles: &[(P2, f64)], axes: &[(P2, P2)], map: &ViewMap) -> Vec<Group> {
+    let mut out = Vec::new();
+    for &(c, r) in circles {
+        let mut g = Group::new("center-mark");
+        annotate::center_mark(&mut g, map.at(c), r * map.scale);
+        out.push(g);
+    }
+    out.extend(annotate::automatic_centerlines(axes, map));
+    out
+}
+
 /// Whether a view draws a round face it sees from the side, its axis from
 /// `a` to `b` (view mm): one of its outlines, `radius` either side of the
 /// axis, lies on the view's visible lines (mitcad#1286). A hole across a
@@ -1821,14 +1925,24 @@ fn seen_torus(
 /// centreline would cross the bar alone, past the outline, between the
 /// holes the view sees end on.
 fn draws_outline(view: &ViewAt<'_>, a: P2, b: P2, radius: f64) -> bool {
+    outline_points(a, b, radius)
+        .iter()
+        .any(|along| view.draws(along, radius))
+}
+
+/// Points along the two outlines of a round face seen from the side, its
+/// axis from `a` to `b` and `radius` either side of it (view mm): four on
+/// each, a fifth of the axis apart, off its ends. Both empty when the axis
+/// has no length.
+fn outline_points(a: P2, b: P2, radius: f64) -> [Vec<P2>; 2] {
     let d = [b[0] - a[0], b[1] - a[1]];
     let length = d[0].hypot(d[1]);
     if length < 1e-12 {
-        return false;
+        return [Vec::new(), Vec::new()];
     }
     let across = [-d[1] / length * radius, d[0] / length * radius];
-    [1.0, -1.0].into_iter().any(|side: f64| {
-        let along: Vec<P2> = [0.2, 0.4, 0.6, 0.8]
+    [1.0, -1.0].map(|side: f64| {
+        [0.2, 0.4, 0.6, 0.8]
             .into_iter()
             .map(|t: f64| {
                 [
@@ -1836,9 +1950,20 @@ fn draws_outline(view: &ViewAt<'_>, a: P2, b: P2, radius: f64) -> bool {
                     a[1] + d[1] * t + across[1] * side,
                 ]
             })
-            .collect();
-        view.draws(&along, radius)
+            .collect()
     })
+}
+
+/// How near a line a round face's outline lies to lie on it, as a share of
+/// its radius ([`ViewAt::draws`]: a thread's crest, drawn by convention,
+/// is not quite the hole's own outline).
+const OUTLINE_NEAR: f64 = 0.1;
+
+/// Whether at least half of `points` (and one) are `on` something, as
+/// [`ViewAt::draws`] counts a round feature's points.
+fn mostly(points: &[P2], on: impl Fn(P2) -> bool) -> bool {
+    let count = points.iter().filter(|p| on(**p)).count();
+    !points.is_empty() && 2 * count >= points.len()
 }
 
 /// How far apart along their line two cut edges' ends may lie and still be
@@ -2714,6 +2839,7 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
                 _ => 0,
             },
             visible_lines: std::cell::OnceCell::new(),
+            all_lines: std::cell::OnceCell::new(),
             standard: drawing.defaults.standard,
         })
     }
@@ -3624,6 +3750,12 @@ impl<K: Kernel> DrawingAnnotationsOps<K> for Document<K> {
             // Hole1").
             if seam(&found.pick) {
                 answer["seam"] = json!(true);
+            }
+            // An edge or a point of one on a hidden or a tangent line the
+            // view does not draw (mitcad#3499): only a held press's list
+            // offers it, named so.
+            if let Some(undrawn) = self.undrawn(&view, found, map.view_point(query.at)) {
+                answer["undrawn"] = json!(undrawn.key());
             }
             if found.pick.extreme.is_some() && found.pick.outline.is_none() {
                 let base = ViewPick {
@@ -4874,6 +5006,19 @@ trait DrawingAnnotationsLocal<K: Kernel> {
         within: f64,
     ) -> ClickDrawn;
 
+    /// Why the view does not draw a candidate where it lies nearest the
+    /// view point `q` (mitcad#3499): an edge or its end or extreme point
+    /// that lies there on a hidden line of a view without hidden lines or
+    /// on a tangent line of a view without tangent edges, as the view's
+    /// projection with every line ([`ViewAt::all_lines`]) has them. None
+    /// for what the view draws there, and for an edge on no line of that
+    /// projection either. A round face seen from the side (mitcad#3615)
+    /// by its outlines wherever `q` is: none when one of them lies on a
+    /// line the view draws (hidden ones with its hidden lines shown), else
+    /// why where one lies on that projection's lines, hidden before
+    /// tangent (its outline is what the part hides); none on no line.
+    fn undrawn(&self, view: &ViewAt<'_>, c: &Candidate, q: P2) -> Option<Undrawn>;
+
     /// The name of the feature that made the round face (a cylinder or a
     /// torus) a pick is of or bounds (mitcad#3175: the hole whose centre,
     /// rim point, circle or seam it is), for the pick's words; none for a
@@ -5085,6 +5230,12 @@ trait DrawingAnnotationsLocal<K: Kernel> {
     /// section's plane; on a view without hidden lines, only of what it
     /// draws (mitcad#1286: not of the holes inside the part).
     fn automatic_marks(&self, view: &ViewAt<'_>) -> Vec<Group>;
+
+    /// What [`Self::automatic_marks`] draws, worked out (view mm;
+    /// mitcad#3526): the circles it marks (each centre once, with its
+    /// largest radius) and the axes of the round faces it draws
+    /// centrelines on, before they are joined.
+    fn automatic_mark_parts(&self, view: &ViewAt<'_>) -> MarkParts;
 
     /// The lines of the centre marks a view draws (mitcad#1338), sheet mm,
     /// each from its circle's centre outward, with the pick of that centre
@@ -5482,18 +5633,41 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         // the edge where the round meets the flat) gives way to the straight
         // edge along that outline, drawn and within reach; a click on the
         // face's axis rather than its outline keeps the face (and a Radius
-        // or a Diameter wants it anyway).
+        // or a Diameter wants it anyway), unless the view draws a straight
+        // edge along the axis there (mitcad#3615: a rounding's tangent edge
+        // with the view's tangent edges shown, which lies over its axis
+        // seen from that side): the click takes that line, as drawn.
         let own_edge = |c: Candidate| {
             let Seen::Axis { a, b, radius } = c.found.seen else {
                 return c;
             };
             let d = [b[0] - a[0], b[1] - a[1]];
             let length = d[0].hypot(d[1]);
-            if !whole(&c.pick)
-                || length < 1e-12
-                || annotate::segment_distance(q, a, b) <= radius / 2.0
-            {
+            if !whole(&c.pick) || length < 1e-12 {
                 return c;
+            }
+            if annotate::segment_distance(q, a, b) <= radius / 2.0 {
+                let near = VISIBLE_NEAR / map.scale;
+                let off_axis = |p: P2| ((p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]).abs() / length;
+                return candidates
+                    .iter()
+                    .filter(|e| whole(&e.pick) && e.pick.edge.is_some())
+                    .filter_map(|e| {
+                        let Seen::Line(p, r) = e.found.seen else {
+                            return None;
+                        };
+                        let foot = e.found.seen.nearest(q);
+                        let distance = e.found.seen.distance(q);
+                        (off_axis(p) <= near
+                            && off_axis(r) <= near
+                            && distance <= reach
+                            && view.sees(foot)
+                            && view.on_drawn_within(foot, near)
+                            && !free_form(self, view, &e.pick))
+                        .then(|| (mitcad_vec3::dot(e.found.at, eye), distance, e))
+                    })
+                    .max_by(|x, y| x.0.total_cmp(&y.0).then(y.1.total_cmp(&x.1)))
+                    .map_or(c, |(.., e)| e.clone());
             }
             let outline = c.found.seen.nearest(q);
             let near = VISIBLE_NEAR / map.scale;
@@ -5813,13 +5987,21 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
         let centre_lines = centre_near.then(|| {
             let mut lines: Vec<[P2; 2]> = Vec::new();
             if view.center_marks {
-                for g in self.automatic_marks(view) {
+                let (circles, axes) = self.automatic_mark_parts(view);
+                for g in automatic_groups(&circles, &axes, map) {
                     for item in &g.items {
                         if let Item::Line { a, b, .. } = item {
                             lines.push([map.view_point(*a), map.view_point(*b)]);
                         }
                     }
                 }
+                // Each automatic centreline whole, its gaps and dots too
+                // (mitcad#3526): a centre in a gap lies on it.
+                lines.extend(
+                    annotate::automatic_centerline_ends(&axes, map)
+                        .into_iter()
+                        .map(|(a, b)| [map.view_point(a), map.view_point(b)]),
+                );
             }
             lines.extend(
                 self.drawn_candidates(view, candidates, false)
@@ -5828,12 +6010,123 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
             );
             lines
         });
+        // The edges and their points within reach that lie there on a
+        // hidden or a tangent line the view does not draw (mitcad#3499).
+        let undrawn = candidates
+            .iter()
+            .filter(|c| c.found.seen.distance(q) <= within && self.undrawn(view, c, q).is_some())
+            .map(|c| c.pick.clone())
+            .collect();
         ClickDrawn {
             end_on,
             rims,
             drawn_seams,
+            undrawn,
             centre_lines,
             near: VISIBLE_NEAR / map.scale,
+        }
+    }
+
+    fn undrawn(&self, view: &ViewAt<'_>, c: &Candidate, q: P2) -> Option<Undrawn> {
+        let spec = &view.placed.spec;
+        if spec.hidden && spec.smooth {
+            return None;
+        }
+        // A round face seen from the side (mitcad#3615): by its outlines,
+        // wherever the click is.
+        let round = match c.found.seen {
+            Seen::Axis { a, b, radius } if round_face_pick(&c.pick) => Some((a, b, radius)),
+            _ => None,
+        };
+        if round.is_none() && !edge_line_pick(&c.pick) {
+            return None;
+        }
+        let foot = c.found.seen.nearest(q);
+        let near = VISIBLE_NEAR / view.placed.map.scale;
+        let outlines = round.map(|(a, b, radius)| {
+            (
+                outline_points(a, b, radius),
+                near.max(OUTLINE_NEAR * radius),
+            )
+        });
+        let drawn = match &outlines {
+            Some((sides, near)) => sides
+                .iter()
+                .any(|side| mostly(side, |p| view.on_drawn_within(p, *near))),
+            None => view.on_drawn_within(foot, near),
+        };
+        if drawn {
+            return None;
+        }
+        // The view projected again with every line, once per query (kept
+        // in the projection cache with the other views'). None when it
+        // cannot be made (a drawing drawn from the cache only): the click
+        // takes the edge as before.
+        let all = view
+            .all_lines
+            .get_or_init(|| {
+                let every = ViewSpec {
+                    hidden: true,
+                    smooth: true,
+                    ..spec.clone()
+                };
+                self.projected(&view.shown, &every).ok()
+            })
+            .as_ref()?;
+        // A round face is left out where one of its outlines lies on the
+        // lines of that projection (a pocket's rounding the part hides:
+        // its outline on the pocket's hidden edge); on none of them, not
+        // known why, taken as before.
+        let (points, near) = match &outlines {
+            Some((sides, near)) => {
+                let on_all = |p: P2| {
+                    all.edges
+                        .iter()
+                        .any(|e| curve_distance(&e.curve, p) <= *near)
+                };
+                let lying: Vec<P2> = sides
+                    .iter()
+                    .filter(|side| mostly(side, on_all))
+                    .flatten()
+                    .copied()
+                    .collect();
+                if lying.is_empty() {
+                    return None;
+                }
+                (lying, *near)
+            }
+            None => (vec![foot], near),
+        };
+        let (mut hidden, mut tangent) = (false, false);
+        let lines = all
+            .edges
+            .iter()
+            .filter(|e| points.iter().any(|p| curve_distance(&e.curve, *p) <= near));
+        for e in lines {
+            match (e.visible, e.kind) {
+                // Hidden, tangent or not: undrawn without hidden lines.
+                (false, ViewEdgeKind::Smooth) => {
+                    hidden |= !spec.hidden;
+                    tangent |= !spec.smooth;
+                }
+                (false, _) => hidden |= !spec.hidden,
+                (true, ViewEdgeKind::Smooth) => tangent |= !spec.smooth,
+                // On a visible line the view does not have where the edge
+                // is (a thread's convention draws its own): not known
+                // why, taken as before.
+                (true, _) => return None,
+            }
+        }
+        // A round face the part hides is named so whether or not tangent
+        // lines lie on its outline too: its outline is what is hidden.
+        if round.is_some() && hidden {
+            Some(Undrawn::Hidden)
+        } else if tangent {
+            Some(Undrawn::Tangent)
+        } else if hidden {
+            Some(Undrawn::Hidden)
+        } else {
+            None
         }
     }
 
@@ -7250,8 +7543,12 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
     }
 
     fn automatic_marks(&self, view: &ViewAt<'_>) -> Vec<Group> {
+        let (circles, axes) = self.automatic_mark_parts(view);
+        automatic_groups(&circles, &axes, &view.placed.map)
+    }
+
+    fn automatic_mark_parts(&self, view: &ViewAt<'_>) -> MarkParts {
         let spec = &view.placed.spec;
-        let map = &view.placed.map;
         let mut circles: Vec<(P2, f64)> = Vec::new();
         let mut axes: Vec<(P2, P2)> = Vec::new();
         for s in &view.shown {
@@ -7315,29 +7612,11 @@ impl<K: Kernel> DrawingAnnotationsLocal<K> for Document<K> {
                     && view.sees(b)
                     && (spec.hidden || draws_outline(view, a, b, radius))
                 {
-                    let same =
-                        |p: P2, q: P2| (p[0] - q[0]).abs() < 1e-6 && (p[1] - q[1]).abs() < 1e-6;
-                    if !axes
-                        .iter()
-                        .any(|(p, q)| (same(*p, a) && same(*q, b)) || (same(*p, b) && same(*q, a)))
-                    {
-                        axes.push((a, b));
-                    }
+                    axes.push((a, b));
                 }
             }
         }
-        let mut out = Vec::new();
-        for (c, r) in circles {
-            let mut g = Group::new("center-mark");
-            annotate::center_mark(&mut g, map.at(c), r * map.scale);
-            out.push(g);
-        }
-        for (a, b) in axes {
-            let mut g = Group::new("center-mark");
-            annotate::centerline(&mut g, map.at(a), map.at(b), 0.0, 0.0);
-            out.push(g);
-        }
-        out
+        (circles, axes)
     }
 
     fn center_mark_lines<'c>(

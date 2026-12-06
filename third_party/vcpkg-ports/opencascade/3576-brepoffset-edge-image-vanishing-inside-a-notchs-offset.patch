@@ -1,0 +1,343 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offsets: a spline plate with a notch beside the closing point of its
+outline offset inward as a whole, a closed hollow's cavity (mitcad#3576,
+after mitcad#3443).
+
+The case: the plate of patch 3443 (1 mm thick on MitCad's closed fitted
+spline through (500, 0) ... (329, -65.7), a clamped cubic B-spline closing
+at (500, 0): the prism's side is closed but not periodic, its seam there)
+with a notch (a cylinder of 0.24 from z = 0.5 to 1) centred on the outline
+beside the closing point, its near side 0.00001 or 0.0001 from it (the
+stress corpus' S0705 and S8631); offset by -0.24 with sharp joins, the side
+undrafted or drafted 3 degrees (MitCad's closed Shell of 0.24 takes this
+offset out of the body). The offset was not done. The top's outline is two
+edges: a long one from the notch's far side round the plate to the closing
+point, and a short one from there to the notch. The top's offset (z = 0.76)
+cuts the side's offset in a closed section from the side offset's seam
+point (y = -0.024); the notch walls' offset (a cylinder of 0.48) crosses it
+at y = -0.199 and 0.620, the seam point between them. The long edge's image
+was trimmed from the crossing at 0.620 round the plate to the seam point,
+past the other crossing, and the short edge's image from the seam point to
+the crossing at -0.199: the short edge vanishes inside the notch walls'
+offset, its image turned over onto the end of the long one's. The top's
+loop was not built (the side's face was, round the doubled piece), and the
+unwinding dropped the shell.
+
+Port patch 2800 merges two such pieces in TrimEdges
+(MergeOverlappingPiecesOfPeriodicCurves): two trimmed pieces of one curve
+sharing an end and overlapping, the far end of one inside the other, are
+one arc between their far ends. It took periodic curves only and kept the
+shorter piece, the one holding the other's far end there. It now also
+takes a closed curve that is not periodic (its range as its period, no
+piece running across its origin, the overlap measured in space), and keeps
+the piece that holds the other's far end: the shorter where both do (as
+before), else the longer. Here the long edge's image ends at the crossing
+at -0.199 and the short one's leaves the faces; the side offset's seam edge
+above the floor's offset and the closing point's image are left hanging
+and the loops drop them.
+
+Result in the OCCT lab (case 3576-closed-offset-of-notched-plate-beside-
+its-seam): at both places, undrafted and drafted 3 degrees either way, one
+valid solid of five faces, the same as the cavity built by hand (the plate
+without the notch, drafted alike, offset alike, less a cylinder of 0.48
+about the notch's axis from z = 0.26 up) to 1e-6 in boxes 10 across round
+the outline, undrafted at the notch too, its faces 0.24 from the body's
+(drafted, 0.2399996), and the body less it one valid solid (before: not
+done). Of the lab's shared set (142 cases) no other case differs.
+OCCT's offset group against the chain without the patch: nothing fixed or
+broken (682 the same, 130 failing in both, 1193 skipped); the one changed
+volume (offset/shape_type_a/A1, OK both ways, 0.0709518 to 0.0709586) is
+the case and the values patch 3443 found to be DRAW's default
+integration.
+
+Drafted outward, the side periodic (mitcad#3626, after port patch 3459,
+which makes the drafted side of a closed smooth outline periodic): the
+notch floor's offset (z = 0.26) cuts the side's offset in a closed
+B-spline section from the side offset's seam point, and the floor's edge
+image runs across that origin between the notch walls' offset crossings
+(y = -0.205 and 0.629). TrimOverOrigins (mitcad#2050, mitcad#3443) keeps
+the arcs between an image's vertices whose middle lies over the edges it
+is the image of; it took the middle of the parameters, and this section's
+parameter runs unevenly about its origin (517 mm to the unit before it,
+2550 after), so the middle of the arc over the floor's edge lay 0.05 mm
+past that edge's end, no arc was kept, and the floor's image ran round the
+whole plate: a valid solid of two faces, the side's untrimmed offset and
+the bottom's. The middle is now the arc's middle by length
+(MiddleOfArc, GCPnts_AbscissaPoint; the parameters' middle where the
+length is not found), the same on a circle.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3576.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 1dadac9c..30cd6609 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -55,6 +55,8 @@
+ #include <BRepTools_WireExplorer.hxx>
+ #include <ElCLib.hxx>
+ #include <ElSLib.hxx>
++#include <GCPnts_AbscissaPoint.hxx>
++#include <GeomAdaptor_Curve.hxx>
+ #include <GC_MakeCylindricalSurface.hxx>
+ #include <GC_MakeLine2d.hxx>
+ #include <gce_MakeCone.hxx>
+@@ -6652,6 +6654,14 @@ static bool InsideChainOfPieces(const TopoDS_Edge&                 thePiece,
+ //            seam, and the arc from the seam to the rib's side turned
+ //            over; the foot came out as two overlapping arcs, and the
+ //            offset gave an invalid shape.
++//            (mitcad#3576) Also on a closed curve that is not periodic,
++//            and with the longer piece kept where only it holds the
++//            other's far end: a plate whose top edge is split by the
++//            closing point of its outline (the side's seam) a hair's
++//            breadth from a notch; offset inward by more than that, the
++//            short edge's image turned over onto the long one's from the
++//            seam's image to the notch wall's offset, and the top's loop
++//            was not built.
+ //=======================================================================
+ static void MergeOverlappingPiecesOfPeriodicCurves(
+   NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>&            theNewEdges,
+@@ -6668,6 +6678,8 @@ static void MergeOverlappingPiecesOfPeriodicCurves(
+     double                  Last;
+     TopoDS_Vertex           VF;
+     TopoDS_Vertex           VL;
++    double                  Period;
++    bool                    Periodic;
+   };
+   std::vector<Piece> aPieces;
+   for (int i = 1; i <= theNewEdges.Extent(); ++i)
+@@ -6684,8 +6696,27 @@ static void MergeOverlappingPiecesOfPeriodicCurves(
+     Piece aP;
+     aP.Edge  = aE;
+     aP.Curve = BRep_Tool::Curve(aE, aP.First, aP.Last);
+-    if (aP.Curve.IsNull() || !aP.Curve->IsPeriodic()
+-        || aP.Last - aP.First > aP.Curve->Period() - Precision::PConfusion())
++    if (aP.Curve.IsNull())
++    {
++      continue;
++    }
++    // (mitcad#3576) also a closed curve that is not periodic (the section
++    // of a closed side made of a clamped B-spline): its range is its
++    // period, and no piece runs across its origin.
++    aP.Periodic = aP.Curve->IsPeriodic();
++    if (aP.Periodic)
++    {
++      aP.Period = aP.Curve->Period();
++    }
++    else if (aP.Curve->IsClosed())
++    {
++      aP.Period = aP.Curve->LastParameter() - aP.Curve->FirstParameter();
++    }
++    else
++    {
++      continue;
++    }
++    if (aP.Last - aP.First > aP.Period - Precision::PConfusion())
+     {
+       continue;
+     }
+@@ -6706,50 +6737,91 @@ static void MergeOverlappingPiecesOfPeriodicCurves(
+       {
+         continue;
+       }
+-      // The piece kept is the shorter one; the other one is dropped.
+-      const bool   bIKept  = aPieces[i].Last - aPieces[i].First <= aPieces[j].Last - aPieces[j].First;
+-      Piece&       aKeep   = bIKept ? aPieces[i] : aPieces[j];
+-      const Piece& aDrop   = bIKept ? aPieces[j] : aPieces[i];
+-      const double aPeriod = aKeep.Curve->Period();
+-      // One end shared, the other ends apart.
++      // The piece kept is the one holding the other's far end: the
++      // shorter one where both do (mitcad#2800); the longer one where only
++      // it does, the short piece turned over onto it (mitcad#3576: the
++      // short top edge of a notched plate beside its side's seam). The
++      // other one is dropped.
++      const bool aIShorter = aPieces[i].Last - aPieces[i].First <= aPieces[j].Last - aPieces[j].First;
++      Piece*        pKeep         = nullptr;
++      Piece*        pDrop         = nullptr;
+       TopoDS_Vertex aFar;
+       bool          bSharedAtLast = false;
+-      int           aNbShared     = 0;
+-      for (const TopoDS_Vertex& aVK : {aKeep.VF, aKeep.VL})
+-      {
+-        for (const TopoDS_Vertex& aVD : {aDrop.VF, aDrop.VL})
++      double        aUFar         = 0.;
++      for (int aRole = 0; aRole < 2 && !pKeep; ++aRole)
++      {
++        Piece&       aKeep   = (aIShorter == (aRole == 0)) ? aPieces[i] : aPieces[j];
++        Piece&       aDrop   = (aIShorter == (aRole == 0)) ? aPieces[j] : aPieces[i];
++        const double aPeriod = aKeep.Period;
++        // One end shared, the other ends apart.
++        TopoDS_Vertex aFarR;
++        bool          bAtLast   = false;
++        int           aNbShared = 0;
++        for (const TopoDS_Vertex& aVK : {aKeep.VF, aKeep.VL})
++        {
++          for (const TopoDS_Vertex& aVD : {aDrop.VF, aDrop.VL})
++          {
++            if (aVK.IsSame(aVD))
++            {
++              ++aNbShared;
++              bAtLast = aVK.IsSame(aKeep.VL);
++              aFarR   = aVD.IsSame(aDrop.VF) ? aDrop.VL : aDrop.VF;
++            }
++          }
++        }
++        if (aNbShared != 1)
++        {
++          break;
++        }
++        // The overlap of the two arcs, round the curve.
++        if (aKeep.Periodic)
+         {
+-          if (aVK.IsSame(aVD))
++          double aOverlap = 0.;
++          for (int k = -1; k <= 1; ++k)
++          {
++            const double aLo = std::max(aKeep.First, aDrop.First + k * aPeriod);
++            const double aHi = std::min(aKeep.Last, aDrop.Last + k * aPeriod);
++            aOverlap += std::max(0., aHi - aLo);
++          }
++          if (aOverlap < 1.e-3 * aPeriod)
+           {
+-            ++aNbShared;
+-            bSharedAtLast = aVK.IsSame(aKeep.VL);
+-            aFar          = aVD.IsSame(aDrop.VF) ? aDrop.VL : aDrop.VF;
++            break;
+           }
+         }
++        else
++        {
++          // (no origin to run across: the overlap is one range, measured
++          // in space, the curve's parameter not being its length)
++          const double aLo = std::max(aKeep.First, aDrop.First);
++          const double aHi = std::min(aKeep.Last, aDrop.Last);
++          if (aHi - aLo < Precision::PConfusion()
++              || aKeep.Curve->Value(aLo).Distance(aKeep.Curve->Value(aHi))
++                   < 10. * Precision::Confusion())
++          {
++            break;
++          }
++        }
++        // The far end of the dropped piece lies inside the kept one.
++        const double aUDrop = aFarR.IsSame(aDrop.VF) ? aDrop.First : aDrop.Last;
++        const double aUFarR =
++          aKeep.Periodic ? ElCLib::InPeriod(aUDrop, aKeep.First, aKeep.First + aPeriod) : aUDrop;
++        if (!(aUFarR > aKeep.First + Precision::PConfusion()
++              && aUFarR < aKeep.Last - Precision::PConfusion()))
++        {
++          continue;
++        }
++        pKeep         = &aKeep;
++        pDrop         = &aDrop;
++        aFar          = aFarR;
++        bSharedAtLast = bAtLast;
++        aUFar         = aUFarR;
+       }
+-      if (aNbShared != 1)
+-      {
+-        continue;
+-      }
+-      // The overlap of the two arcs, round the curve.
+-      double aOverlap = 0.;
+-      for (int k = -1; k <= 1; ++k)
+-      {
+-        const double aLo = std::max(aKeep.First, aDrop.First + k * aPeriod);
+-        const double aHi = std::min(aKeep.Last, aDrop.Last + k * aPeriod);
+-        aOverlap += std::max(0., aHi - aLo);
+-      }
+-      if (aOverlap < 1.e-3 * aPeriod)
+-      {
+-        continue;
+-      }
+-      // The far end of the dropped piece lies inside the kept one.
+-      const double aUDrop = aFar.IsSame(aDrop.VF) ? aDrop.First : aDrop.Last;
+-      const double aUFar  = ElCLib::InPeriod(aUDrop, aKeep.First, aKeep.First + aPeriod);
+-      if (!(aUFar > aKeep.First + Precision::PConfusion() && aUFar < aKeep.Last - Precision::PConfusion()))
++      if (!pKeep)
+       {
+         continue;
+       }
++      Piece&       aKeep = *pKeep;
++      const Piece& aDrop = *pDrop;
+       const TopoDS_Vertex aShared = bSharedAtLast ? aKeep.VL : aKeep.VF;
+       // The kept piece runs from its own far end to the dropped one's.
+       TopoDS_Edge        aE  = aKeep.Edge;
+@@ -7165,6 +7237,58 @@ static bool IsOverOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Sh
+   return false;
+ }
+ 
++//=======================================================================
++// function : MiddleOfArc
++// purpose  : (mitcad#3626) The parameter of the middle by length of the
++//            arc of theC from theU1 to theU2 (theU1 in the period from
++//            theF, theU2 above it, past its end where the arc crosses the
++//            curve's origin: then the parameter may be too, by a period).
++//            The middle of the parameters where the length is not found.
++//=======================================================================
++static double MiddleOfArc(const occ::handle<Geom_Curve>& theC,
++                          const double                   theF,
++                          const double                   thePeriod,
++                          const double                   theU1,
++                          const double                   theU2)
++{
++  const double aUm  = 0.5 * (theU1 + theU2);
++  const double aEnd = theF + thePeriod;
++  try
++  {
++    OCC_CATCH_SIGNALS
++    GeomAdaptor_Curve aGAC(theC);
++    // The arc up to the curve's end, and on from its start.
++    const double aA2 = std::min(theU2, aEnd);
++    const double aLA = aA2 > theU1 ? GCPnts_AbscissaPoint::Length(aGAC, theU1, aA2) : 0.;
++    const double aLB = theU2 > aEnd ? GCPnts_AbscissaPoint::Length(aGAC, theF, theU2 - thePeriod) : 0.;
++    const double aHalf = 0.5 * (aLA + aLB);
++    if (aHalf < Precision::Confusion())
++    {
++      return aUm;
++    }
++    if (aHalf <= aLA)
++    {
++      GCPnts_AbscissaPoint aAP(aGAC, aHalf, theU1);
++      if (aAP.IsDone())
++      {
++        return aAP.Parameter();
++      }
++    }
++    else
++    {
++      GCPnts_AbscissaPoint aAP(aGAC, aHalf - aLA, theF);
++      if (aAP.IsDone())
++      {
++        return aAP.Parameter() + thePeriod;
++      }
++    }
++  }
++  catch (const Standard_Failure&)
++  {
++  }
++  return aUm;
++}
++
+ //=======================================================================
+ // function : TrimOverOrigins
+ // purpose  : For an edge running all round a periodic curve (the
+@@ -7240,7 +7364,14 @@ static bool TrimOverOrigins(const TopoDS_Edge&                                th
+   {
+     const double aU1 = aParams[i].first;
+     const double aU2 = i + 1 < aNb ? aParams[i + 1].first : aParams[0].first + aPeriod;
+-    double       aUm = 0.5 * (aU1 + aU2);
++    // (mitcad#3626) The arc's middle by its length, not by its parameter:
++    // on a B-spline whose parameter runs unevenly (the section of a
++    // drafted spline plate's side, periodic since patch 3459, 517 mm to
++    // the parameter's unit on one side of its origin and 2550 on the
++    // other), the parameter's middle of the arc over a notch's floor edge
++    // lay 0.05 mm past that edge's end, no arc was kept, and the floor's
++    // image ran round the whole plate. On a circle both are the same.
++    double aUm = MiddleOfArc(aC, aF, aPeriod, aU1, aU2);
+     if (aClosedOnly && aUm > aL)
+     {
+       aUm -= aPeriod; // (a closed curve is not evaluated past its end)

@@ -285,6 +285,13 @@ struct PreviewMarker {
   // labelled point. A datum preview's markers are in the coordinates of
   // the datum's component, placed as the datum is.
   std::optional<gp_Dir> direction{};
+  // A pick's marker (CommandDef::pickMarkers, hoverMarker; mitcad#3467):
+  // the selection input whose colour it takes, as the panel's swatch shows
+  // it; empty: a preview's marker in the markers' own look.
+  QString input{};
+  // A pick's marker of what a click would take (CommandDef::hoverMarker):
+  // drawn hollow in the input's hover colour.
+  bool provisional = false;
 };
 
 // An InputNote action's "icon" that shows it as a link (mitcad#655): after
@@ -775,6 +782,13 @@ struct InputDef {
 
   // Check and Flip.
   bool defaultChecked = false;
+  // Flip: an action, not a setting (mitcad#3416: Extrude's Flip Start
+  // Offset): the button does not stay pressed and each click (or each set
+  // by a script, true or false) calls onChange once, which changes other
+  // inputs (reverses a value's sign); the state's check stays off, so
+  // nothing of it is saved or remembered. A frontend without such buttons
+  // shows a check box whose every change does the same.
+  bool flipAction = false;
   // Check: shown as a small disclosure button with its label ("More",
   // mitcad#394) that opens the inputs below it whose `visible` follows it;
   // a frontend without one shows a check box.
@@ -997,8 +1011,8 @@ struct InputDef {
     defaultDistance = true;
     return *this;
   }
-  InputDef& withPreferenceLink(const QString& id) {
-    preferenceLink = id;
+  InputDef& withPreferenceLink(const QString& preferenceId) {
+    preferenceLink = preferenceId;
     return *this;
   }
   InputDef& withHeading(const QString& text) {
@@ -1238,6 +1252,10 @@ struct InputDef {
   }
   InputDef& withFxToggle() {
     fxToggle = true;
+    return *this;
+  }
+  InputDef& withFlipAction() {
+    flipAction = true;
     return *this;
   }
   InputDef& withButton(const QString& text, const QString& tip,
@@ -2015,6 +2033,27 @@ struct CommandDef {
   // markers may follow the hover (BUILD's junctions of the profile under
   // the mouse, mitcad#375).
   std::function<std::vector<PreviewMarker>(const QJsonObject&, const CommandState&)> previewMarkersIn;
+  // The markers of the picks themselves (mitcad#3467: Blend Curve's chosen
+  // ends): from the inputs' state alone, drawn whatever the preview does,
+  // from the first pick on (before the other inputs have theirs, while the
+  // preview is computed or has failed), each in the colour of its
+  // PreviewMarker::input. Called while the model is idle (it may query).
+  std::function<std::vector<PreviewMarker>(const CommandState&, const CommandContext&)> pickMarkers;
+  // The marker of what a click on `item` would give the active selection
+  // input `input` (mitcad#3467: the end of the curve under the pointer a
+  // Blend Curve would join), `item.at` where the pointer is on it in its
+  // component's coordinates, as a click's: drawn as provisional while the
+  // pointer is over an item the input takes, gone when the pointer leaves
+  // it or the view, when the input refuses it and once a click picks it.
+  // None: no marker. Called while the model is idle (it may query).
+  std::function<std::optional<PreviewMarker>(const QString& input, const SelectionItem& item, const CommandState&,
+                                             const CommandContext&)>
+      hoverMarker;
+  // The prompt for a selection input still to be picked (previewReady's)
+  // under the panel's title instead of with the messages under the fields
+  // (mitcad#3467, Blend Curve): in the window's text at body size in
+  // DemiBold, so that what to pick next reads first.
+  bool pickPromptAbove = false;
   // A feature preview's report came, before it is shown: the command may
   // add to the report what the panel shows of it, and returns true when it
   // changed the inputs, so that the preview is computed again instead

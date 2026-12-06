@@ -47,11 +47,12 @@ def field(identifier, text):
 
 
 def body_menu(number, entry):
-    add("focus-main", "mark")
+    add("focus-main")
     if native:
-        add(f"native-context-menu native.model.body:F{number}.b0@ '{entry}'")
+        add("mark", f"native-context-menu native.model.body:F{number}.b0@ '{entry}'")
     else:
-        add(f"context-menu-logged '^Browser Root/Bodies/Body{number} at ' '{entry}'")
+        # The deferred focus change can otherwise dismiss the Qt menu.
+        add("wait-idle", "mark", f"context-menu-logged '^Browser Root/Bodies/Body{number} at ' '{entry}'")
     add("expect-log '^Context menu: '", "expect-no-log 'Follow Option'")
 
 

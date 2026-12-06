@@ -1,0 +1,87 @@
+{
+  "format": "mitcad",
+  "version": 2,
+  "units": { "length": "mm", "angle": "deg" },
+  "parameters": [],
+  "features": [],
+  "library_sources": [
+    {
+      "id": "S1",
+      "library": { "library": "example-timber", "url": "https://example.org/example-timber.git",
+                   "rev": "1111111111111111111111111111111111111111", "label": "v1.0.0",
+                   "component": "beam148", "path": "timber/beam148.mitcad", "license": "MIT",
+                   "designation": "Dimensioned 48x148 L={L}" },
+      "name": "Dimensioned 48x148",
+      "design": { "text": {
+        "format": "mitcad", "version": 2, "units": { "length": "mm", "angle": "deg" },
+        "parameters": [
+          { "name": "w", "expression": "148 mm", "unit": "mm" },
+          { "name": "tk", "expression": "48 mm", "unit": "mm" },
+          { "name": "L", "expression": "3000 mm", "unit": "mm" }
+        ],
+        "features": [
+          { "uid": "F1", "name": "Section", "type": "box", "plane": "xy", "corner": [-74, -24],
+            "length": "w", "width": "tk", "height": "L", "operation": "new_body" },
+          { "uid": "F2", "name": "mount:end_a", "type": "joint_origin",
+            "geometry": { "origin": [0, 0, 0], "normal": [0, 0, -1], "x_axis": [1, 0, 0] } },
+          { "uid": "F3", "name": "mount:end_b", "type": "joint_origin",
+            "geometry": { "body": "F1.b0", "face": "F1:top" } },
+          { "uid": "F4", "name": "mount:face_xp", "type": "joint_origin",
+            "geometry": { "origin": [74, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 0, 1] } },
+          { "uid": "F5", "name": "mount:face_xn", "type": "joint_origin",
+            "geometry": { "origin": [-74, 0, 0], "normal": [-1, 0, 0], "x_axis": [0, 0, 1] } },
+          { "uid": "F6", "name": "mount:face_yp", "type": "joint_origin",
+            "geometry": { "origin": [0, 24, 0], "normal": [0, 1, 0], "x_axis": [0, 0, 1] } },
+          { "uid": "F7", "name": "mount:face_yn", "type": "joint_origin",
+            "geometry": { "origin": [0, -24, 0], "normal": [0, -1, 0], "x_axis": [0, 0, 1] } }
+        ]
+      } },
+      "build": {
+        "role": "profile",
+        "kind": "timber",
+        "section": { "width": "148 mm", "height": "48 mm" },
+        "nominal": { "width": 150, "height": 50 },
+        "material": { "species": "spruce", "finish": "dimensioned", "grade": "", "density": 450,
+                      "moisture": 20 },
+        "availability": "standard",
+        "length": { "parameter": "L", "min": "100 mm", "max": "6000 mm",
+                    "stock": [2700, 3000, 3300, 3600, 3900, 4200, 4500, 4800, 5100, 5400] },
+        "frames": [
+          { "name": "end_a", "kind": "end" }, { "name": "end_b", "kind": "end" },
+          { "name": "face_xp", "kind": "face" }, { "name": "face_xn", "kind": "face" },
+          { "name": "face_yp", "kind": "face" }, { "name": "face_yn", "kind": "face" }
+        ]
+      },
+      "supplier": "Example supplier",
+      "part_number": "B48148"
+    },
+    {
+      "id": "S2",
+      "library": { "library": "example-timber", "url": "https://example.org/example-timber.git",
+                   "rev": "1111111111111111111111111111111111111111", "label": "v1.0.0",
+                   "component": "plywood", "path": "sheets/plywood.mitcad", "license": "MIT",
+                   "designation": "Plywood {W}x{H}" },
+      "name": "Plywood",
+      "design": { "text": {
+        "format": "mitcad", "version": 2, "units": { "length": "mm", "angle": "deg" },
+        "parameters": [
+          { "name": "W", "expression": "200 mm", "unit": "mm" },
+          { "name": "H", "expression": "200 mm", "unit": "mm" },
+          { "name": "t", "expression": "8 mm", "unit": "mm" }
+        ],
+        "features": [
+          { "uid": "F1", "name": "Sheet", "type": "box", "plane": "xy", "corner": [0, 0],
+            "length": "W", "width": "H", "height": "t", "operation": "new_body" }
+        ]
+      } },
+      "build": {
+        "role": "panel",
+        "panel": { "mount": "face", "thickness": "t", "width": "W", "height": "H",
+                   "stock": [[1200, 2400]] },
+        "material": { "product": "plywood", "density": 600 }
+      },
+      "supplier": "Example supplier",
+      "part_number": "PLY"
+    }
+  ]
+}

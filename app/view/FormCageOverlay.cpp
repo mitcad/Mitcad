@@ -68,10 +68,15 @@ FormCageOverlay::FormCageOverlay(OcctViewer& viewer) : QWidget(&viewer), m_viewe
   resize(viewer.size());
   show();
   m_viewerFilter.install(&viewer);
+  // The cage's places for the UI tests not at each frame of a navigation,
+  // but where it ended (mitcad#3481).
   connect(&viewer, &OcctViewer::viewChanged, this, [this] {
     update();
-    logPlaces();
+    if (!m_viewer.isNavigating()) {
+      logPlaces();
+    }
   });
+  connect(&viewer, &OcctViewer::navigationFinished, this, [this] { logPlaces(); });
 }
 
 FormCageOverlay::~FormCageOverlay() = default;

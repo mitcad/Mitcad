@@ -313,6 +313,11 @@ ui_expect_log "Added loft (New Body) through 2 sections" "loft added"
 ui_expect_volume "New body Body4 (F12.b0): volume \([0-9.]*\) mm3" 34400 "taking off along the normal" 1e-5
 
 echo "--- Loft2 edited: its condition loads; weight 2"
+# A feature just added reaches the timeline after the commit's display
+# update, which the OK step's sync need not wait for (the panel answers it
+# while it is busy): its row's place is waited for before the double-click
+# (mitcad#3556).
+ui_expect_log "Timeline Loft2 at" "Loft2 on the timeline"
 ui_step "double-click Loft2"               ui_double_click_logged "Timeline Loft2"
 ui_expect_log "Editing F12 with Loft" "editing Loft2"
 ui_expect_log "Panel Loft choices: start_condition=direction" "the condition loaded"
@@ -353,6 +358,7 @@ ui_expect_log "Added coil (New Body), diameter 40" "coil added"
 ui_expect_volume "New body Body6 (F14.b0): volume \([0-9.]*\) mm3" 4737.410096881198 "coil" 1e-5
 
 echo "--- Coil's flat ends (mitcad#3361): a flat start typed in the panel"
+ui_expect_log "Timeline Coil1 at" "Coil1 on the timeline"
 ui_mark
 ui_step "double-click Coil1"               ui_double_click_logged "Timeline Coil1"
 ui_expect_new "Editing F14 with Coil" "editing Coil1"
@@ -450,6 +456,7 @@ expect_row Sweep fraction2 hidden "Distance 2 hidden: nothing lies before the pr
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_log "Added sweep (New Body) along 1 curve(s)" "sweep added"
 ui_expect_volume "New body Body2 (F14.b0): volume \([0-9.]*\) mm3" 160 "the square along 40 mm" 1e-5
+ui_expect_log "Timeline Sweep1 at" "Sweep1 on the timeline"
 ui_mark
 ui_step "double-click Sweep1"              ui_double_click_logged "Timeline Sweep1"
 ui_expect_new "Panel Sweep choices: type=surface" "opens with its guide surface"
@@ -496,6 +503,7 @@ ui_expect_new "Added helix (New Body), 3 turns of 10, right-handed" "helix added
 ui_expect_volume "New body Body2 (F4.b0): volume \([0-9.]*\) mm3" "$(helix 3 31)" "three turns" 1e-5
 
 echo "--- Helix2 edited: 25 high at pitch 5, left-handed"
+ui_expect_log "Timeline Helix2 at" "Helix2 on the timeline"
 ui_mark
 ui_step "double-click Helix2"              ui_double_click_logged "Timeline Helix2"
 ui_expect_new "Editing F4 with Helix" "editing Helix2"

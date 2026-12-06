@@ -58,6 +58,12 @@
 namespace mitcad::geometry::detail {
 namespace {
 
+// The time the kernel gets to take the features in a draft's way away
+// (draft_past_features, mitcad#3614), s: a plain body comes in well under
+// a second on the designs and tests; the way that grew a rounding across a
+// notch ran for minutes (mitcad#3459).
+constexpr double kFeatureRemovalSeconds = 20.0;
+
 using Ancestors =
     NCollection_IndexedDataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>;
 
@@ -585,7 +591,15 @@ ShapePtr join_split_edges(const ShapePtr& plain) {
 void draft_trace(const std::string& line) { trace(line); }
 
 std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector<int>& faces,
-                                            const std::vector<int>& drafted, double reach, const DraftOf& draft) {
+                                            const std::vector<int>& drafted, double reach, const DraftOf& draft,
+                                            std::string* why) {
+  // Why this way fails, once a feature within reach was found (the words
+  // complete "a feature standing at their edge ...").
+  const auto because = [why](const char* words) {
+    if (why != nullptr) {
+      *why = words;
+    }
+  };
   const TopoDS_Shape& whole = body.occt();
   const std::set<int> tilted(drafted.begin(), drafted.end());
   // The features that made the drafted faces.
@@ -675,7 +689,17 @@ std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector
   }
   remover.SetRunParallel(false);
   remover.SetToFillHistory(true);
-  build(remover);
+  // Within a time (mitcad#3614): taking a feature away from a rounded rim
+  // can make the kernel grow the rounding's surface across it, which ran
+  // for minutes on a long free-form rim and then failed (mitcad#3459);
+  // the draft then ends in words instead of seeming to hang.
+  if (!build_within(remover, kFeatureRemovalSeconds)) {
+    trace("taking the " + std::to_string(removed.size()) + " faces of the features away ran out of time (" +
+          std::to_string(static_cast<int>(kFeatureRemovalSeconds)) + " s)");
+    because("cannot be taken away to draft the body without it: the faces around it cannot be grown to close "
+            "the body where it stood in reasonable time");
+    return std::nullopt;
+  }
   bool taken = remover.IsDone() && !remover.HasErrors() &&
                !remover.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature));
   for (const int r : removed) {
@@ -684,6 +708,8 @@ std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector
   if (!taken || !is_valid(remover.Shape()) || solid_count(remover.Shape()) != solid_count(whole)) {
     trace("the " + std::to_string(removed.size()) + " faces of the features cannot be taken away" +
           (taken ? " (the plain body is not valid or not as many solids)" : ""));
+    because("cannot be taken away to draft the body without it: the faces around it cannot be grown to close "
+            "the body where it stood");
     return std::nullopt;
   }
   FaceNamer plain_names(remover.Shape());
@@ -706,6 +732,7 @@ std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector
   }
   if (own.empty()) {
     trace("the drafted faces are not found on the plain body");
+    because("cannot be taken away without taking the drafted faces with it");
     return std::nullopt;
   }
 
@@ -716,6 +743,7 @@ std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector
   BRepAlgoAPI_Cut stand_out;
   run_boolean(stand_out, whole, plain->occt());
   if (!cut_out.IsDone() || cut_out.HasErrors() || !stand_out.IsDone() || stand_out.HasErrors()) {
+    because("cannot be told apart from the body to be put back after the draft");
     throw std::runtime_error("the draft could not take away the features it runs into");
   }
   // The regions lie where the features were: within the box of their faces
@@ -746,6 +774,7 @@ std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector
   };
   if (!inside(cut_out.Shape()) || !inside(stand_out.Shape())) {
     trace("a region reaches beyond the features");
+    because("cannot be taken away without changing the body beyond it");
     return std::nullopt;
   }
   const double before = region_volume(whole);
@@ -777,6 +806,7 @@ std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector
     result = draft(*plain, own);
   } catch (const std::exception& error) {
     trace(std::string("the draft of the plain body fails: ") + error.what());
+    because("is not what stops it: with the feature taken away, the drafted faces cannot be tilted either");
     throw;
   }
   if (cutouts && !none_in(pieces_of(cut_out, tilted_plain), result->occt(), TopAbs_IN)) {
@@ -792,6 +822,7 @@ std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector
     BRepAlgoAPI_Cut recut;
     run_boolean(recut, result->occt(), regions->occt());
     if (!recut.IsDone() || recut.HasErrors()) {
+      because("cannot be cut out of the drafted faces again after the draft");
       throw std::runtime_error("the draft could not cut the features it runs into out of the drafted faces");
     }
     FaceNamer namer(recut.Shape());
@@ -805,6 +836,7 @@ std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector
     BRepAlgoAPI_Fuse rejoin;
     run_boolean(rejoin, result->occt(), regions->occt());
     if (!rejoin.IsDone() || rejoin.HasErrors()) {
+      because("cannot be joined to the drafted faces again after the draft");
       throw std::runtime_error("the draft could not join the features it runs into to the drafted faces");
     }
     FaceNamer namer(rejoin.Shape());

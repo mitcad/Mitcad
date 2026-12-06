@@ -167,3 +167,10 @@ mod sketch_length_decimals_3401_tests;
 // Projections of the assembly linked to its file while a design is edited
 // in place, their update, repair and Freeze Projection (mitcad#3496).
 mod assembly_projection_3496_tests;
+// A number of a query's answer kept by a script and compared with what was
+// added to it (mitcad#3518).
+mod script_kept_value_3518_tests;
+// Assembly projections, the follow-up (mitcad#3557): a vertex linked, the
+// holder's names found by geometry, circular references through other
+// designs.
+mod assembly_projection_3557_tests;

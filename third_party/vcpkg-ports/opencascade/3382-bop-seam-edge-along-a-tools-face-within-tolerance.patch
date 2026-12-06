@@ -1,0 +1,367 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Cuts whose tool runs along a face's seam within tolerance (mitcad#3382,
+after mitcad#3157): two steps of the pave filler.
+
+1. BOPAlgo_PaveFiller::PerformInternal and ForceInterfEE: the pave blocks
+   bounded by a vertex the face/face step made are checked for coincidence
+   as ForceInterfEE checks the others before that step. A hole leaving a
+   wall of 1e-7 mm on a rounded cylinder's seam: both halves of the hole's
+   section with the rounding end at one vertex 0.0035 mm up the rounding's
+   seam, where the hole's own seam and the rounding's seam lie within 1e-7
+   of each other, and the step put that vertex on both seams. The two
+   pieces below it, with the same two vertices, stayed two edges, each
+   taken as lying on the other's face; the hole's face and the rounding's
+   face each used the other's piece as its seam on one side, the solid
+   builder turned the hole's face the wrong way, and the cut was invalid,
+   4589017 mm3 larger than the body. The pieces are now one common block;
+   as the step has made their split edges already, the block takes its
+   first piece's edge (with the block's tolerance), and the faces'
+   information is made of the blocks' real pave blocks, none In or Sc
+   where it is On. Only pave blocks of different arguments are checked
+   there. In a corpus design a dent hole read with both of its stored
+   points is one tool of two coincident drills: with their edges merged
+   its cut came out whole, the import took that definition, and the
+   circular pattern of the hole (each copy's drill twice) could not be
+   cut, where the import otherwise takes the hole's other definition and
+   builds the pattern. Two coincident solids of one argument stay that
+   argument's own self-interference, as before the patch.
+
+2. BOPAlgo_PaveFiller::PerformEF: an edge/face crossing the face's
+   classifier puts ON the face's boundary is kept when it lies farther
+   than tolerance from every edge of the face in 3D and on the face's side
+   of the nearest one (for a seam, of either of its uses; within the
+   tolerance of a pole's vertex it stays ON). The classifier
+   works in the surface's parameters: on a spline plate's side face, 2100
+   mm around over [0, 1], a notch's lower circle crossing the face 1.4e-6
+   mm from its seam (1.29e-9 of the parameter) was ON, the crossing was
+   dropped, the circle was not split where the section along the seam
+   ends, and the notch's face could not be built (its wires crossing).
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3382.
+
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+index 8fe71463..3d3a3a50 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.cxx
+@@ -309,6 +309,7 @@ void BOPAlgo_PaveFiller::PerformInternal(const Message_ProgressRange& theRange)
+   }
+   //
+   // 22
++  const int aNbShapesBeforeFF = myDS->NbShapes();
+   PerformFF(aPS.Next(aSteps.GetStep(PIOperation_PerformFF)));
+   if (HasErrors())
+   {
+@@ -332,6 +333,27 @@ void BOPAlgo_PaveFiller::PerformInternal(const Message_ProgressRange& theRange)
+   {
+     return;
+   }
++  // mitcad#3382: pave blocks bounded by a vertex the face/face step made
++  // (the end of a section curve put on two edges) are checked for
++  // coincidence as ForceInterfEE checks the others before that step: a
++  // tool's seam and a rounded rim's seam, both split at a section's end
++  // 0.0035 mm up and lying within 1e-7 of each other there, stayed two
++  // edges, and the hole's face and the rim's face each took the other's as
++  // its seam on one side, so the result's shell turned a face the wrong way.
++  {
++    NCollection_Map<int> aNewVertices;
++    for (int i = aNbShapesBeforeFF; i < myDS->NbShapes(); ++i)
++    {
++      if (myDS->ShapeInfo(i).ShapeType() == TopAbs_VERTEX)
++      {
++        aNewVertices.Add(i);
++      }
++    }
++    if (!aNewVertices.IsEmpty())
++    {
++      ForceInterfEE(Message_ProgressRange(), &aNewVertices);
++    }
++  }
+   //
+   CheckSelfInterference();
+   //
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+index c26466e5..9e1435c1 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller.hxx
+@@ -577,8 +577,10 @@ protected:
+   Standard_EXPORT void UpdateVerticesOfCB();
+ 
+   //! The method looks for the additional common blocks among pairs of edges
+-  //! with the same bounding vertices.
+-  Standard_EXPORT void ForceInterfEE(const Message_ProgressRange& theRange);
++  //! with the same bounding vertices; with <theVertices>, only among pave
++  //! blocks bounded by at least one of these vertices.
++  Standard_EXPORT void ForceInterfEE(const Message_ProgressRange& theRange,
++                                     const NCollection_Map<int>*  theVertices = nullptr);
+ 
+   //! The method looks for the additional edge/face common blocks
+   //! among pairs of edge/face having the same vertices.
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+index efe0ebfd..5c902acb 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_3.cxx
+@@ -24,6 +24,9 @@
+ #include <BOPDS_Interf.hxx>
+ #include <BOPDS_Iterator.hxx>
+ #include <NCollection_Map.hxx>
++#include <BRep_Tool.hxx>
++#include <BOPDS_CommonBlock.hxx>
++#include <BOPDS_FaceInfo.hxx>
+ #include <BOPDS_PaveBlock.hxx>
+ #include <BOPDS_Pave.hxx>
+ #include <NCollection_DynamicArray.hxx>
+@@ -1051,7 +1054,8 @@ void BOPAlgo_PaveFiller::UpdateVerticesOfCB()
+ 
+ //=================================================================================================
+ 
+-void BOPAlgo_PaveFiller::ForceInterfEE(const Message_ProgressRange& theRange)
++void BOPAlgo_PaveFiller::ForceInterfEE(const Message_ProgressRange& theRange,
++                                       const NCollection_Map<int>*  theVertices)
+ {
+   // Now that we have vertices increased and unified, try to find additional
+   // common blocks among the pairs of edges.
+@@ -1063,7 +1067,7 @@ void BOPAlgo_PaveFiller::ForceInterfEE(const Message_ProgressRange& theRange)
+   Message_ProgressScope                 aPSOuter(theRange, nullptr, 10);
+   // Initialize pave blocks for all vertices which participated in intersections
+   const int aNbS = myDS->NbSourceShapes();
+-  for (int i = 0; i < aNbS; ++i)
++  for (int i = 0; i < aNbS && !theVertices; ++i)
+   {
+     const BOPDS_ShapeInfo& aSI = myDS->ShapeInfo(i);
+     if (aSI.ShapeType() == TopAbs_VERTEX)
+@@ -1124,6 +1128,10 @@ void BOPAlgo_PaveFiller::ForceInterfEE(const Message_ProgressRange& theRange)
+       // Get indices
+       int nV1, nV2;
+       aPBR->Indices(nV1, nV2);
++      if (theVertices && !theVertices->Contains(nV1) && !theVertices->Contains(nV2))
++      {
++        continue;
++      }
+ 
+       // Add pave block to a map
+       BOPDS_Pair                                      aPair(nV1, nV2);
+@@ -1203,6 +1211,15 @@ void BOPAlgo_PaveFiller::ForceInterfEE(const Message_ProgressRange& theRange)
+         const int                             nE2  = aPB2->OriginalEdge();
+         const int                             iR2  = myDS->Rank(nE2);
+ 
++        // After the face/face step (mitcad#3382), only pave blocks of
++        // different arguments: an edge of one lying on an edge of the
++        // other. Two coincident solids of one argument (a pattern's tool
++        // holding the same drill twice) are that argument's own
++        // self-interference, which the operation does not resolve here.
++        if (theVertices && iR1 == iR2)
++        {
++          continue;
++        }
+         // Check that the edges came from different arguments
+         if (iR1 == iR2)
+         {
+@@ -1386,5 +1403,66 @@ void BOPAlgo_PaveFiller::ForceInterfEE(const Message_ProgressRange& theRange)
+     BOPAlgo_Tools::FillMap<occ::handle<BOPDS_PaveBlock>>(aPB[0], aPB[1], aMPBLPB, anAlloc);
+   }
+   // Create new common blocks of coinciding pairs.
++  NCollection_List<occ::handle<BOPDS_PaveBlock>> aLPBNew;
++  for (int i = 1; theVertices && i <= aMPBLPB.Extent(); ++i)
++  {
++    aLPBNew.Append(aMPBLPB.FindKey(i));
++  }
+   BOPAlgo_Tools::PerformCommonBlocks(aMPBLPB, anAlloc, myDS);
++  if (aLPBNew.IsEmpty())
++  {
++    return;
++  }
++  // After the face/face step the pave blocks have split edges of their own
++  // (made before the step put the vertex on them): the common block takes
++  // the edge of its first pave block, with the block's tolerance, and the
++  // faces' information is made of the blocks' real pave blocks, none of
++  // them In or Sc where it is On.
++  NCollection_Map<occ::handle<BOPDS_CommonBlock>> aMCB;
++  for (NCollection_List<occ::handle<BOPDS_PaveBlock>>::Iterator aIt(aLPBNew); aIt.More(); aIt.Next())
++  {
++    const occ::handle<BOPDS_CommonBlock>& aCB = myDS->CommonBlock(aIt.Value());
++    if (aCB.IsNull() || !aMCB.Add(aCB))
++    {
++      continue;
++    }
++    const int nE = aCB->PaveBlock1()->Edge();
++    aCB->SetEdge(nE);
++    if (aCB->Tolerance() > BRep_Tool::Tolerance(TopoDS::Edge(myDS->Shape(nE))))
++    {
++      UpdateEdgeTolerance(nE, aCB->Tolerance());
++    }
++  }
++  const int aNbSAll = myDS->NbSourceShapes();
++  for (int i = 0; i < aNbSAll; ++i)
++  {
++    if (myDS->ShapeInfo(i).ShapeType() != TopAbs_FACE || !myDS->HasFaceInfo(i))
++    {
++      continue;
++    }
++    BOPDS_FaceInfo& aFI = myDS->ChangeFaceInfo(i);
++    NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>>* aMaps[] = {&aFI.ChangePaveBlocksOn(),
++                                                                     &aFI.ChangePaveBlocksIn(),
++                                                                     &aFI.ChangePaveBlocksSc()};
++    for (int k = 0; k < 3; ++k)
++    {
++      NCollection_IndexedMap<occ::handle<BOPDS_PaveBlock>> aReal;
++      bool bChanged = false;
++      for (int j = 1; j <= aMaps[k]->Extent(); ++j)
++      {
++        const occ::handle<BOPDS_PaveBlock>& aPB  = (*aMaps[k])(j);
++        const occ::handle<BOPDS_PaveBlock>  aPBR = myDS->RealPaveBlock(aPB);
++        bChanged |= (aPBR != aPB) || (k > 0 && aMaps[0]->Contains(aPBR))
++                    || (k == 2 && aMaps[1]->Contains(aPBR));
++        if ((k == 0 || !aMaps[0]->Contains(aPBR)) && (k < 2 || !aMaps[1]->Contains(aPBR)))
++        {
++          aReal.Add(aPBR);
++        }
++      }
++      if (bChanged)
++      {
++        *aMaps[k] = aReal;
++      }
++    }
++  }
+ }
+diff --git a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+index 9e0f0fa1..ec9037d1 100644
+--- a/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
++++ b/src/ModelingAlgorithms/TKBO/BOPAlgo/BOPAlgo_PaveFiller_5.cxx
+@@ -49,6 +49,13 @@
+ #include <TopoDS_Edge.hxx>
+ #include <TopoDS_Face.hxx>
+ #include <TopoDS_Vertex.hxx>
++#include <TopExp.hxx>
++#include <TopExp_Explorer.hxx>
++#include <Geom_Curve.hxx>
++#include <GeomAPI_ProjectPointOnCurve.hxx>
++#include <BRepAdaptor_Surface.hxx>
++#include <gp_Pnt2d.hxx>
++#include <gp_Vec.hxx>
+ 
+ //=================================================================================================
+ 
+@@ -160,6 +167,108 @@ protected:
+ //=======================================================================
+ typedef NCollection_DynamicArray<BOPAlgo_EdgeFace> BOPAlgo_VectorOfEdgeFace;
+ 
++namespace
++{
++// mitcad#3382: whether a point the face's classifier puts ON its boundary
++// lies inside the face all the same. The classifier works in the surface's
++// parameters, and on a surface whose parameter is long (a spline 2100 mm
++// around over [0, 1]) its tolerance there spans micrometres: a crossing
++// 1.4e-6 mm inside a side face, beside its seam, was ON. A point is on the
++// boundary only within the tolerance of an edge of it in 3D; farther from
++// every edge, it is inside when it lies on the face's side of the nearest
++// edge (for a seam, the side of either of its two uses).
++bool IsInsideBeyondTheBoundary(const gp_Pnt&                        theP,
++                               const TopoDS_Face&                   theF,
++                               const double                         theTol,
++                               const occ::handle<IntTools_Context>& theContext)
++{
++  GeomAPI_ProjectPointOnSurf& aProjPS = theContext->ProjPS(theF);
++  aProjPS.Perform(theP);
++  if (!aProjPS.IsDone() || !aProjPS.NbPoints() || aProjPS.LowerDistance() >= theTol)
++  {
++    return false;
++  }
++  double aU, aV;
++  aProjPS.LowerDistanceParameters(aU, aV);
++  if (theContext->StatePointFace(theF, gp_Pnt2d(aU, aV)) != TopAbs_ON)
++  {
++    return false;
++  }
++  gp_Pnt aPS;
++  gp_Vec aDU, aDV;
++  theContext->SurfaceAdaptor(theF).D1(aU, aV, aPS, aDU, aDV);
++  gp_Vec aN = aDU.Crossed(aDV);
++  if (aN.SquareMagnitude() < gp::Resolution())
++  {
++    return false;
++  }
++  if (theF.Orientation() == TopAbs_REVERSED)
++  {
++    aN.Reverse();
++  }
++  double aDMin   = RealLast();
++  bool   bInside = false;
++  for (TopExp_Explorer aExp(theF, TopAbs_EDGE); aExp.More(); aExp.Next())
++  {
++    const TopoDS_Edge& aE = TopoDS::Edge(aExp.Current());
++    if (BRep_Tool::Degenerated(aE))
++    {
++      // A pole: on the boundary within the tolerance of its vertex.
++      const TopoDS_Vertex aVP = TopExp::FirstVertex(aE);
++      if (!aVP.IsNull()
++          && theP.Distance(BRep_Tool::Pnt(aVP)) <= theTol + BRep_Tool::Tolerance(aVP))
++      {
++        return false;
++      }
++      continue;
++    }
++    double                        aT1, aT2;
++    const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(aE, aT1, aT2);
++    if (aC.IsNull())
++    {
++      return false;
++    }
++    // The nearest point of the edge: inside its range, or an end.
++    double aT = aT1, aD = theP.Distance(aC->Value(aT1));
++    if (theP.Distance(aC->Value(aT2)) < aD)
++    {
++      aT = aT2;
++      aD = theP.Distance(aC->Value(aT2));
++    }
++    GeomAPI_ProjectPointOnCurve& aProjPC = theContext->ProjPC(aE);
++    aProjPC.Perform(theP);
++    if (aProjPC.NbPoints() && aProjPC.LowerDistance() < aD)
++    {
++      aT = aProjPC.LowerDistanceParameter();
++      aD = aProjPC.LowerDistance();
++    }
++    if (aD <= theTol + BRep_Tool::Tolerance(aE))
++    {
++      return false;
++    }
++    gp_Pnt aPE;
++    gp_Vec aTE;
++    aC->D1(aT, aPE, aTE);
++    if (aE.Orientation() == TopAbs_REVERSED)
++    {
++      aTE.Reverse();
++    }
++    const bool bOnItsSide = gp_Vec(aPE, theP).Dot(aN.Crossed(aTE)) > 0.;
++    if (aD < aDMin - Precision::Confusion())
++    {
++      aDMin   = aD;
++      bInside = bOnItsSide;
++    }
++    else if (aD <= aDMin + Precision::Confusion())
++    {
++      aDMin   = std::min(aDMin, aD);
++      bInside = bInside || bOnItsSide;
++    }
++  }
++  return bInside;
++}
++} // namespace
++
+ //=================================================================================================
+ 
+ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+@@ -520,7 +629,10 @@ void BOPAlgo_PaveFiller::PerformEF(const Message_ProgressRange& theRange)
+           //
+           const gp_Pnt& aPnew = BRep_Tool::Pnt(aVnew);
+           //
+-          if (!myContext->IsPointInFace(aPnew, aF, aTolVnew))
++          // mitcad#3382: ON the boundary in the face's parameters, but farther
++          // than tolerance from every edge of it in 3D, inside.
++          if (!myContext->IsPointInFace(aPnew, aF, aTolVnew)
++              && !IsInsideBeyondTheBoundary(aPnew, aF, aTolVnew, myContext))
+           {
+             continue;
+           }

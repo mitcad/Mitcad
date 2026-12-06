@@ -72,3 +72,6 @@ mod annotation_scope_tests;
 // counting allocator; the one-off acceptance run on a large file, ignored
 // (mitcad#3434).
 mod survey_large_file_tests;
+// Curvature Comb of 3D sketch curves, the tightest bends, the radius limit,
+// Read Radius and the kept analysis (mitcad#3636).
+mod curvature_comb_3636_tests;

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
-"""A reported vise of three components imports parametric and two of
-its parameter changes rebuild (mitcad#3358; never committed).
+"""A reported vise of three components imports parametric with no
+stored-body step, and its parameter changes rebuild as far as they do
+(mitcad#3358, mitcad#3554; never committed).
 
 The design is found by its content id (the first 8 hex digits of its
 SHA-256) under MITCAD_F3D_REPORTED, else the `f3d-reported` folder beside
@@ -20,18 +21,34 @@ Imported with its JSON report (`mitcad-cli import-f3d --report`):
   volume, the screw among them;
 - the text sketches on the screw lie on its faces, every linked curve a
   projection, and the jaw's groove follows the base's channel: its eight
-  linked curves are projections.
+  linked curves are projections;
+- no stored-body step brings a body to the file's state: the base's text
+  cut, a two-line text wrapped in a box, is laid out as the file lays it
+  out (mitcad#3554: a line whose outlines overrun the box a little stays
+  whole, the lines align with each other by their advances and the block by
+  the outlines of the lines that fit), where it once deviated by up to
+  0.4 mm and a base feature brought the base to the file's state after it.
 
 Then each change is run on the imported design (`mitcad-cli run --open`),
-every feature recomputing without an error:
+every feature recomputing without an error but the ones named:
 
 - the jaw's height 25 -> 30 mm makes the jaw larger;
-- the clearance 0.3 -> 0.5 mm changes the jaw.
-
-Not yet checked (still open in mitcad#3358): the base's text cut deviates
-from the file's (its letters' layout), so a base feature brings the base to
-the file's state after it; the base's thickness and length, the jaw's
-thickness and the screw's diameter do not rebuild without failures yet.
+- the clearance 0.3 -> 0.5 mm changes the jaw (the base's hole is then
+  wider than its thread's minor diameter, the thread fills the band, and
+  the base's end face joined with the band's end keeps its name, so the
+  chamfer and the rounding find their edges);
+- the base's thickness 8 -> 10 mm makes the base larger (the rectangle on
+  the groove offset's corner moves with it, so the jaw keeps its regions
+  and the Jaw sketch its face);
+- the screw's diameter 12 -> 14 mm widens the base's hole, and the two M12
+  threads in the base and the jaw fail with their misfit in words: the
+  file keeps the thread's size as its own, it does not follow the hole;
+- the base's length 120 -> 144 mm makes the base larger and the jaw's
+  thickness 12 -> 14 mm the jaw: the jaw's Fillet3 and Fillet4 (and for the
+  thickness As-built1) fail, the file's own (open): the Jaw sketch's
+  outline hangs on four lines the file keeps fixed, not linked to the
+  face, so the jaw stays where it was while the groove's end moves, and
+  the edges between them that the roundings name are gone.
 
 Skipped when the folder or the design is not there.
 
@@ -147,7 +164,19 @@ def main():
         if f"{linked} linked curves as projections" not in note:
             failures.append(f"item {index}: not {linked} linked curves as projections: {note}")
 
-    def change(label, sets):
+    # No stored-body step in the timeline (mitcad#3554: the base's text cut
+    # once deviated from the file's and a base feature brought the base to
+    # the file's state after it).
+    for warning in report.get("warnings", []):
+        if "brings the bodies that differ" in str(warning):
+            failures.append(f"a stored-body step: {warning}")
+
+    def change(label, sets, expected=None):
+        """The design after the parameter changes `sets`: each feature
+        recomputes without an error but those `expected` names (a feature's
+        name: the words its error must hold and how many features of that name
+        fail), which must fail so."""
+        expected = dict(expected or {})
         script = [{"cmd": "set_parameter", "name": n, "value": v} for n, v in sets]
         script_path = os.path.join(work, f"{label}.script.json")
         with open(script_path, "w", encoding="utf-8") as f:
@@ -160,9 +189,20 @@ def main():
             failures.append(f"{label}: run failed ({status}): {err[-2000:]}")
             return None
         after = json.loads(out)
+        failed = {}
         for feature in (after.get("timeline") or {}).get("features", []):
-            if feature.get("status") == "error":
-                failures.append(f"{label}: {feature.get('name')} fails: {feature.get('error')}")
+            if feature.get("status") != "error":
+                continue
+            name, error = str(feature.get("name")), str(feature.get("error"))
+            words, _ = expected.get(name, (None, 0))
+            if words is not None and all(w in error for w in words):
+                failed[name] = failed.get(name, 0) + 1
+                print(f"note {label}: {name} fails as expected: {error[:300]}")
+            else:
+                failures.append(f"{label}: {name} fails: {error}")
+        for name in sorted(n for n, (_, count) in expected.items() if failed.get(n, 0) != count):
+            failures.append(f"{label}: {name} does not fail as the test expects (update the test "
+                            f"if it now rebuilds)")
         got = volumes(after)
         print(f"note {label}: {got}")
         return got
@@ -180,15 +220,50 @@ def main():
         taller = change("jaw-height-30", [("jaw_h", "30 mm")])
         if taller is not None and not taller.get(jaw, 0.0) > base[jaw] * (1 + VOLUME_TOLERANCE):
             failures.append(f"the jaw's height 30 mm does not make the jaw larger: {taller.get(jaw)}")
+        # The clearance 0.3 -> 0.5 mm widens the base's hole past its thread's
+        # minor diameter: the thread fills the band, whose flat end the next
+        # rounding joins with the base's end face, which keeps its name
+        # (mitcad#3554), so that the chamfer and the rounding find its edges.
         clearance = change("clearance-0.5", [("clr", "0.5 mm")])
         if clearance is not None and abs(clearance.get(jaw, 0.0) - base[jaw]) <= base[jaw] * VOLUME_TOLERANCE:
             failures.append("the clearance 0.5 mm does not change the jaw")
+        # The base's thickness 8 -> 10 mm moves the channel, and the groove's
+        # offset with it, 2 mm up; the rectangle standing on the offset's
+        # corner moves along (mitcad#3554), the jaw's extrusion keeps its
+        # regions and the Jaw sketch its face.
+        thick = change("base-thickness-10", [("base_t", "10 mm")])
+        if thick is not None and "Base" in base and not thick.get("Base", 0.0) > base["Base"]:
+            failures.append(f"the base's thickness 10 mm does not make the base larger: "
+                            f"{thick.get('Base')}")
+        # Open, the file's own (mitcad#3554): the Jaw sketch's outline hangs
+        # on four lines the file keeps fixed (not linked to the face), so the
+        # jaw stays where it was while the base's length or the jaw's
+        # thickness moves the groove's end: the edges the roundings name
+        # between the groove's end and the jaw's end are gone (and, for the
+        # thickness, the jaw's start face As-built1 is placed by).
+        lost = {"Fillet3": (["has no edge"], 1), "Fillet4": (["does not exist"], 1)}
+        longer = change("base-length-144", [("base_l", "144 mm")], lost)
+        if longer is not None and "Base" in base and not longer.get("Base", 0.0) > base["Base"]:
+            failures.append(f"the base's length 144 mm does not make the base larger: "
+                            f"{longer.get('Base')}")
+        lost_too = dict(lost, **{"As-built1": (["no such face"], 1)})
+        wider = change("jaw-thickness-14", [("jaw_t", "14 mm")], lost_too)
+        if wider is not None and not wider.get(jaw, 0.0) > base[jaw] * (1 + VOLUME_TOLERANCE):
+            failures.append(f"the jaw's thickness 14 mm does not make the jaw larger: {wider.get(jaw)}")
+        # The screw's diameter 12 -> 14 mm: the holes in the base and the jaw
+        # grow, and their M12 threads, whose size the file keeps as its own
+        # (it does not follow the hole), fail with the misfit in words.
+        misfit = ["does not fit its hole", "does not follow the hole"]
+        thicker = change("screw-diameter-14", [("screw_d", "14 mm")], {"Thread1": (misfit, 2)})
+        if thicker is not None and "Base" in base and not thicker.get("Base", 0.0) < base["Base"]:
+            failures.append(f"the screw's diameter 14 mm does not widen the base's hole: "
+                            f"{thicker.get('Base')}")
 
     if failures:
         for failure in failures:
             print(f"FAIL {failure}")
         return 1
-    print("ok   the vise imports parametric and its jaw's height and clearance rebuild")
+    print("ok   the vise imports parametric with no stored-body step and its changes rebuild as expected")
     return 0
 
 

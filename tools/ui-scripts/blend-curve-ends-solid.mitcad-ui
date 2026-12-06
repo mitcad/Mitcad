@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: MIT
+# Blend Curve's ends marked as each input is picked (mitcad#3467, GitHub
+# mitcad/Mitcad#1176), Solid's Blend Curve on blend-curve-ends.json (Box1's
+# top front edge from (0, 0, 10) to (20, 0, 10); Block:1's box placed at
+# (60, 30, 0), its top front edge from (60, 30, 10) to (80, 30, 10) in the
+# design):
+#   1. No pick yet: the required-pick prompt "Select curve 1." under the
+#      panel's title, no marker.
+#   2. The pointer over Box1's edge 3 mm from its end: a provisional End 1
+#      at (20, 0, 10); 3 mm from its start: at (0, 0, 10).
+#   3. The edge clicked near its end: End 1 at (20, 0, 10) at once, before
+#      Curve 2, no preview yet, the prompt "Select curve 2."; light and
+#      dark pictures of this first-pick state.
+#   4. Block:1's edge (a placed component) under the pointer near its
+#      start: a provisional End 2 where the view shows that end, (60, 30,
+#      10); clicked, End 2 there, the prompt gone, the preview, OK.
+#   5. Edited from the timeline: both stored ends marked at once.
+#   6. Curve 2 cleared in the edit: its marker goes, the prompt comes back;
+#      the edge picked near its other end: End 2 at (80, 30, 10). Cancel.
+# Run by tools/ui-blend-curve-ends-test.sh in the Floating and the Docked
+# layout.
+wait-idle
+color-scheme light
+expect-view-background light
+
+# 1. The prompt under the title, no marker. The fit with the panel open,
+# so that the edges are in the view's free part.
+mark
+command solid.blend_curve
+wait-log '^Command Blend Curve started'
+wait-log '^Panel Blend Curve prompt: Select curve 1[.]$'
+wait-log '^Panel Blend Curve prompt at [0-9]+,[0-9]+$'
+expect-no-log '^Blend Curve pick markers: End'
+key F6
+wait-idle
+
+# 2. The provisional End 1 follows the end a click would take.
+mark
+move-view-point 17,0,10
+wait-log '^Blend Curve pick markers: End 1 provisional [(]curve1[)]$'
+wait-log '^Pick marker Blend Curve End 1 provisional world 20[.]000000,0[.]000000,10[.]000000 at '
+mark
+move-view-point 3,0,10
+wait-log '^Pick marker Blend Curve End 1 provisional world 0[.]000000,0[.]000000,10[.]000000 at '
+mark
+move-view-point 17,0,10
+wait-log '^Pick marker Blend Curve End 1 provisional world 20[.]000000,0[.]000000,10[.]000000 at '
+
+# 3. The first pick: End 1 at once, before Curve 2.
+mark
+click-view-point 17,0,10
+wait-log '^Blend Curve Curve 1: '
+wait-log '^Blend Curve pick markers: End 1 [(]curve1[)]$'
+wait-log '^Pick marker Blend Curve End 1 world 20[.]000000,0[.]000000,10[.]000000 at .* on a light view$'
+wait-log '^Panel Blend Curve prompt: Select curve 2[.]$'
+expect-no-log '^Preview Blend Curve: ok'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/blend-curve-solid-first-pick-light.png'
+mark
+color-scheme dark
+wait-idle
+expect-view-background dark
+# The markers drawn again on the dark view: the pointer onto Box1's edge
+# near its start, which Curve 2 may take too (a provisional End 2 there).
+move-view-point 3,0,10
+wait-log '^Pick marker Blend Curve End 2 provisional world 0[.]000000,0[.]000000,10[.]000000 at .* on a dark view$'
+wait-log '^Pick marker Blend Curve End 1 world 20[.]000000,0[.]000000,10[.]000000 at .* on a dark view$'
+# The prompt still shown in the dark theme (its place is logged only when
+# the panel's layout moves, which a theme change does not).
+expect-widget-property commandPickPrompt visible true
+expect-widget-property commandPickPrompt text 'Select curve 2.'
+screenshot '${MITCAD_TEST_WORK}/blend-curve-solid-first-pick-dark.png'
+color-scheme light
+wait-idle
+expect-view-background light
+
+# 4. Curve 2 on the placed component: where the view shows its end.
+mark
+move-view-point 63,30,10
+wait-log '^Blend Curve pick markers: End 1 [(]curve1[)], End 2 provisional [(]curve2[)]$'
+wait-log '^Pick marker Blend Curve End 2 provisional world 60[.]000000,30[.]000000,10[.]000000 at '
+mark
+click-view-point 63,30,10
+wait-log '^Blend Curve Curve 2: '
+wait-log '^Blend Curve pick markers: End 1 [(]curve1[)], End 2 [(]curve2[)]$'
+wait-log '^Pick marker Blend Curve End 2 world 60[.]000000,30[.]000000,10[.]000000 at '
+wait-log '^Panel Blend Curve prompt cleared$'
+wait-log '^Preview Blend Curve: ok'
+key Return
+wait-log '^Added blend curve, tangent at the first end and tangent at the second$'
+wait-idle
+
+# 5. The edit: the stored ends marked as the panel opens.
+mark
+dblclick-logged '^Timeline BlendCurve1 at '
+wait-log '^Editing F[0-9]+ with Blend Curve$'
+wait-log '^Blend Curve pick markers: End 1 [(]curve1[)], End 2 [(]curve2[)]$'
+wait-log '^Pick marker Blend Curve End 1 world 20[.]000000,0[.]000000,10[.]000000 at '
+wait-log '^Pick marker Blend Curve End 2 world 60[.]000000,30[.]000000,10[.]000000 at '
+expect-no-log '^Panel Blend Curve prompt: '
+
+# 6. Curve 2 cleared, then picked near its other end.
+mark
+button '.*' clear_curve2
+wait-log '^Blend Curve pick markers: End 1 [(]curve1[)]$'
+wait-log '^Panel Blend Curve prompt: Select curve 2[.]$'
+click-logged '^Panel Blend Curve input curve2 at '
+wait-idle
+mark
+click-view-point 77,30,10
+wait-log '^Blend Curve pick markers: End 1 [(]curve1[)], End 2 [(]curve2[)]$'
+wait-log '^Pick marker Blend Curve End 2 world 80[.]000000,30[.]000000,10[.]000000 at '
+wait-log '^Panel Blend Curve prompt cleared$'
+wait-log '^Preview Blend Curve: ok'
+key Escape
+wait-log '^Command Blend Curve cancelled'
+wait-idle
+expect-never 'Recompute failed|TestDriver: FAIL'

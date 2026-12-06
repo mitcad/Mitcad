@@ -4199,6 +4199,9 @@ impl Copying<'_> {
         if changes_sheet(&entry.def) {
             return repeat_sheet_change(ctx, set, place, elements);
         }
+        // The time of each step, for the booleans' trace (mitcad#3628: a
+        // pattern of holes on a body of thousands of faces).
+        let mut clock = StepClock::new(ctx, place);
         let tool_use = replay_tool(ctx, *uid, Some(set))?
             .ok_or_else(|| format!("{} cannot be patterned or mirrored", entry.name))?;
         let stored = match ctx.feature_tool(*uid) {
@@ -4223,12 +4226,14 @@ impl Copying<'_> {
         let mut reached = false;
         // The bodies the copies make from here on (mitcad#3158).
         let first_new = ctx.next_body;
+        clock.step("tool");
         if self.compute == ComputeOption::Adjust {
             let mut copies = adjust_copies(ctx, set, &entry, place, stored.as_ref(), elements)?;
             refuse_foreign_copies(ctx, *uid, &copies)?;
             if matches!(tool_use.operation, Operation::Cut | Operation::Join) {
                 copies = reaching(ctx, set, &participants, copies);
             }
+            clock.step("copies");
             match all_at_once(ctx, set, tool_use.operation, &participants, &copies) {
                 Some(r) => reached = r,
                 None => {
@@ -4237,6 +4242,7 @@ impl Copying<'_> {
                     }
                 }
             }
+            clock.step("operation");
         } else if !elements.is_empty() {
             let Some(stored) = &stored else {
                 return Err(format!("{} is suppressed", entry.name));
@@ -4250,16 +4256,56 @@ impl Copying<'_> {
             let cut = tool_use.operation == Operation::Cut;
             let reach = cut.then_some((&*set, participants.as_slice()));
             let copies = reached_copies(ctx, stored, &place.steps, elements, reach)?;
+            clock.step("copies");
             // Free-form copies that may cross free-form faces are cut one
             // after another, without their union (mitcad#2849).
-            if cut && crosses_free_form(ctx, set, &participants, &[copies.as_slice()]) {
+            let one_by_one =
+                cut && crosses_free_form(ctx, set, &participants, &[copies.as_slice()]);
+            clock.step("crossings");
+            if one_by_one {
                 reached = cut_each(ctx, set, &participants, &copies)?;
             } else if let Some(tool) = united(ctx, &copies)? {
+                clock.step("union");
                 reached = apply_tool(ctx, set, tool_use.operation, &participants, &tool)?;
             }
+            clock.step("operation");
         }
         record_copies_source(ctx, place.feature, tool_use.operation, first_new);
+        clock.step("sources");
         Ok(reached)
+    }
+}
+
+/// The time of each step of a pattern's place, for the booleans' trace
+/// (`MITCAD_BOOLEAN_TRACE`, as [`trace_run`]): a line on standard error as
+/// each step ends, its seconds since the step before it ("boolean-trace:
+/// pattern F8 place F7: copies 0.002 s"), so that a step that does not end
+/// shows where the time goes. Nothing without the trace.
+struct StepClock {
+    /// The lines' start; None without the trace.
+    prefix: Option<String>,
+    last: std::time::Instant,
+}
+
+impl StepClock {
+    fn new<K: Kernel>(ctx: &EvalContext<'_, K>, place: &Placed) -> Self {
+        Self {
+            prefix: std::env::var_os("MITCAD_BOOLEAN_TRACE")
+                .is_some()
+                .then(|| format!("boolean-trace: pattern {} place {}", ctx.uid, place.feature)),
+            last: std::time::Instant::now(),
+        }
+    }
+
+    /// The step `name` ends now.
+    fn step(&mut self, name: &str) {
+        let Some(prefix) = &self.prefix else {
+            return;
+        };
+        let now = std::time::Instant::now();
+        let seconds = now.duration_since(self.last).as_secs_f64();
+        eprintln!("{prefix}: {name} {seconds:.3} s");
+        self.last = now;
     }
 }
 

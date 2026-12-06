@@ -1,23 +1,29 @@
 # SPDX-License-Identifier: MIT
 """The reported `.ipt` sheet-metal brackets with their history (mitcad#3407,
-cloud report #1153; never committed): each opens with a usable Flat Pattern.
+mitcad#3520, mitcad#3560, cloud report #1153; never committed).
 
-The report's archive is in `cloud-1153/` under MITCAD_MITCAD_REPORTED,
-found by its content id (the first 8 hex digits of its SHA-256), each part
-in it by its own, copied into the work folder. Two sheet-metal brackets
-of one author: the first of 1.6 mm sheet (rules t 1.6, r 1.6, K 0.47),
-where the report's Flat Pattern named its fifth flange; the second of
-2.5 mm sheet (t 2.5, r 2.5, K 0.47), where it named its third flange,
-the sheet before it re-derived as a 90 x 90 face (20250 mm3, 17100 mm2)
-and the file's body after it 44631.709 mm3 and 37181.238 mm2.
+The reports' archives are under MITCAD_MITCAD_REPORTED: the first bracket's
+in `github-824/`, the two later ones' in `cloud-1153/`, each found by its
+content id (the first 8 hex digits of its SHA-256), each part in it by its
+own, copied into the work folder. Three brackets of one author:
+
+- bracket-01, 1.6 mm sheet (t 1.6, r 1.6, K 0.47): a channel of two flanges
+  with corner rounds, a corner chamfer on the far corner of its second
+  flange and cuts, among them a round notch whose two corners are rounded;
+- bracket-02, the same channel with a third flange on the base's end;
+- bracket-03, 2.5 mm sheet (t 2.5, r 2.5, K 0.47): a tray of a flange on the
+  four edges of a 100 x 100 face whose corners keep a gap of their own
+  (Diagonal corners, mitcad#3520), and a lip flange on the walls' top
+  edges.
 
 Each is imported with its history (`mitcad-cli import-ipt`): every
-sheet-metal item of the report must come in as a sheet feature (parametric
-or partial, no fallback to the file's stored body), and the one body's Flat
-Pattern must be valid with no reason. A failure lists each sheet-metal item
-with its outcome and the import's note, and the Flat Pattern's reason, so
-that the check's log shows where the replay leaves the file. Skipped when
-the folder or the archive is not there.
+sheet-metal item must come in as a sheet feature (parametric), but those
+of `KNOWN_LEFT`, which fall back to the file's stored body for the reason
+named there (a known item that comes in fails the test, so that the list
+shrinks with the fixes). A bracket with no item left has one body whose
+Flat Pattern is valid with no reason. A failure lists each sheet-metal item
+with its outcome and the import's note. Skipped when the folders or the
+archives are not there.
 
   python3 sheet-ipt-brackets-reported-test.py --cli <mitcad-cli> --work <folder>
 """
@@ -30,9 +36,17 @@ import subprocess
 import sys
 import zipfile
 
-ARCHIVE = "8683b351"  # the reporter's archive
-PARTS = {"ab9a2f3f": "bracket-a", "fc46bf20": "bracket-b"}  # its two parts
-FOLDER = "cloud-1153"
+# Each archive: its folder, content id and its parts by their content ids.
+ARCHIVES = [
+    ("github-824", "bcbb844c", {"6abf7303": "bracket-01"}),
+    ("cloud-1153", "8683b351", {"ab9a2f3f": "bracket-02", "fc46bf20": "bracket-03"}),
+]
+# Sheet-metal items that still fall back, with why: none since mitcad#3560
+# (bracket-02's Flange5 takes the bend relief beside its bend's end where
+# the base's corner round goes on past its edge; bracket-03's lips at their
+# Diagonal corners across the walls' gaps are cut on the bisecting plane and
+# their bends end where each angle's cross-section clears it).
+KNOWN_LEFT = {}
 SKIP = "sheet ipt brackets reported: skipped"
 TIMEOUT = 1800
 
@@ -46,37 +60,42 @@ def fail(message):
 
 
 def find_parts(work):
-    """The parts copied into `work` from the reporter's archive, or None."""
+    """The parts copied into `work` from the reporters' archives, or None."""
     reported = os.environ.get("MITCAD_MITCAD_REPORTED", "")
-    folder = os.path.join(reported, FOLDER)
-    if not reported or not os.path.isdir(folder):
-        print(f"{SKIP} (MITCAD_MITCAD_REPORTED/{FOLDER} is not there)")
+    if not reported:
+        print(f"{SKIP} (MITCAD_MITCAD_REPORTED is not set)")
         return None
-    for name in sorted(os.listdir(folder)):
-        path = os.path.join(folder, name)
-        if not (name.endswith(".zip") and os.path.isfile(path)):
-            continue
-        with open(path, "rb") as f:
-            if content_id(f.read()) != ARCHIVE:
-                continue
-        found = {}
-        with zipfile.ZipFile(path) as archive:
-            for entry in archive.infolist():
+    found = {}
+    for folder, archive_id, parts in ARCHIVES:
+        path = os.path.join(reported, folder)
+        archive = None
+        if os.path.isdir(path):
+            for name in sorted(os.listdir(path)):
+                full = os.path.join(path, name)
+                if name.endswith(".zip") and os.path.isfile(full):
+                    with open(full, "rb") as f:
+                        if content_id(f.read()) == archive_id:
+                            archive = full
+                            break
+        if archive is None:
+            print(f"{SKIP} (no archive {archive_id} in MITCAD_MITCAD_REPORTED/{folder})")
+            return None
+        with zipfile.ZipFile(archive) as z:
+            for entry in z.infolist():
                 if not entry.filename.lower().endswith(".ipt"):
                     continue
-                data = archive.read(entry)
-                tag = PARTS.get(content_id(data))
+                data = z.read(entry)
+                tag = parts.get(content_id(data))
                 if tag:
                     os.makedirs(work, exist_ok=True)
                     part = os.path.join(work, f"{tag}.ipt")
                     with open(part, "wb") as out:
                         out.write(data)
                     found[tag] = part
-        if len(found) != len(PARTS):
-            fail(f"the archive {ARCHIVE} holds {sorted(found)}, not {sorted(PARTS.values())}")
-        return found
-    print(f"{SKIP} (no archive {ARCHIVE} in {folder})")
-    return None
+        missing = sorted(set(parts.values()) - set(found))
+        if missing:
+            fail(f"the archive {archive_id} holds no {missing}")
+    return found
 
 
 def cli(args, what, check=True):
@@ -86,23 +105,45 @@ def cli(args, what, check=True):
     return result
 
 
+def report_items(report):
+    """The import report's timeline items (its design's)."""
+    with open(report, encoding="utf-8") as f:
+        data = json.load(f)
+    design = data.get("design")
+    if isinstance(design, dict) and isinstance(design.get("items"), list):
+        return design["items"]
+    fail(f"the import report {report} has no design items: keys {sorted(data)}")
+    return []
+
+
 def bracket(options, tag, part):
     design = os.path.join(options.work, f"{tag}.mitcad")
     report = os.path.join(options.work, f"{tag}-report.json")
     cli([options.cli, "import-ipt", part, "--save", design, "--report", report],
         f"the import of {tag}")
-    with open(report, encoding="utf-8") as f:
-        items = json.load(f)["designs"][0]["items"]
+    items = report_items(report)
     sheet = [i for i in items if i.get("type", "").startswith("SheetMetal")]
     if not sheet:
         return [f"{tag}: the import gave no sheet-metal items"]
     listed = "\n".join(f"  {i['index']} {i['name']} ({i['type']}): {i['outcome']}"
                        f"{': ' + i['note'] if i.get('note') else ''}" for i in sheet)
     print(f"{tag}: the sheet-metal items\n{listed}")
+    known = KNOWN_LEFT.get(tag, set())
     problems = []
-    fell = [i["name"] for i in sheet if i["outcome"] not in ("parametric", "partial")]
+    fell = [i["name"] for i in sheet if i["outcome"] != "parametric" and i["name"] not in known]
     if fell:
         problems.append(f"not rebuilt as sheet features: {', '.join(fell)}")
+    came = [i["name"] for i in sheet if i["outcome"] == "parametric" and i["name"] in known]
+    if came:
+        problems.append(f"now rebuilt (take them out of KNOWN_LEFT): {', '.join(came)}")
+    missing = sorted(known - {i["name"] for i in sheet})
+    if missing:
+        problems.append(f"no such sheet-metal items: {', '.join(missing)}")
+    if problems:
+        return [f"{tag}: " + "; ".join(problems)]
+    if known:
+        print(f"ok   {tag}: every sheet-metal item a sheet feature but {sorted(known)}")
+        return []
 
     bodies = []
     names = cli([options.cli, "info", design, "--names"], f"info {tag}").stdout
@@ -121,9 +162,7 @@ def bracket(options, tag, part):
     flat = cli([options.cli, "run", script, "--open", design], f"the Flat Pattern of {tag}",
                check=False)
     if flat.returncode != 0:
-        problems.append(f"its Flat Pattern is not valid: {(flat.stdout + flat.stderr)[-3000:]}")
-    if problems:
-        return [f"{tag}: " + "; ".join(problems)]
+        return [f"{tag}: its Flat Pattern is not valid: {(flat.stdout + flat.stderr)[-3000:]}"]
     print(f"ok   {tag}: every sheet-metal item a sheet feature, the Flat Pattern valid")
     return []
 
@@ -136,7 +175,7 @@ def main():
     parts = find_parts(options.work)
     if parts is None:
         return 0
-    # Both brackets, so that one failure does not hide the other's.
+    # Every bracket, so that one failure does not hide another's.
     problems = []
     for tag in sorted(parts):
         problems += bracket(options, tag, parts[tag])

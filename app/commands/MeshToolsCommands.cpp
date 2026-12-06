@@ -15,6 +15,7 @@
 #include <cmath>
 #include <exception>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include <QDebug>
@@ -234,6 +235,105 @@ bool byCount(const CommandState& state) {
   return state.choice(QStringLiteral("reduce")) != QStringLiteral("tolerance");
 }
 
+// Keep (%) is the feature's own `keep` (mitcad#3528). A feature saved with
+// only a count (`triangles`, before the share was kept) shows the share its
+// count is of the mesh's triangles and keeps that count, as it was saved,
+// while the share shown and the mesh body are left as they are: under this
+// state object, the slot to give back ("triangles"), its value ("value",
+// when known), the text shown in Keep (%) ("shown") and the mesh body
+// ("body").
+const char* const kSavedTarget = "saved_target";
+
+// The model's count for a share (MeshDecimateDef's keep_target): rounded, at
+// least 4.
+long keepTarget(int total, double keep) {
+  return std::max(4L, std::lround(total * keep / 100.0));
+}
+
+// The share a count is of a mesh of `total` triangles, as short as it can be
+// written with the same count; empty when it cannot be worked out.
+QString inferredShare(int total, double count) {
+  if (total <= 0 || !(count > 0.0) || !std::isfinite(count)) {
+    return QString();
+  }
+  const double exact = std::min(100.0, 100.0 * count / total);
+  for (int decimals = 0; decimals <= 6; ++decimals) {
+    const double scale = std::pow(10.0, decimals);
+    const double share = std::round(exact * scale) / scale;
+    if (share > 0.0 && share <= 100.0 && static_cast<double>(keepTarget(total, share)) == count) {
+      return number(share);
+    }
+  }
+  return number(std::round(exact * 100.0) / 100.0);
+}
+
+// The input mesh's triangle count; 0 when the body cannot be counted.
+int countedTriangles(const QString& body, const CommandContext& context) {
+  try {
+    return triangleCount(body, context);
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("Decimate Mesh: the mesh body %1 could not be counted: %2")
+                              .arg(body, QString::fromUtf8(e.what()));
+    return 0;
+  }
+}
+
+// A saved count's slot as the definition gives it back and its value (NaN
+// when not known): a number as it is, the feature's own parameter as its
+// expression, a borrowed one by name (as loadCount reads a count slot).
+std::pair<QJsonValue, double> savedCount(const QJsonValue& slot, const QJsonObject& feature,
+                                         const CommandContext& context) {
+  if (slot.isDouble()) {
+    return {slot, slot.toDouble()};
+  }
+  const QString name = slot.toString();
+  const QString owner = feature.value(QStringLiteral("uid")).toString();
+  try {
+    for (const QJsonValue& value : context.queryArray(QStringLiteral("parameters"))) {
+      const QJsonObject parameter = value.toObject();
+      if (parameter.value(QStringLiteral("name")).toString() != name) {
+        continue;
+      }
+      const QJsonValue given = parameter.value(QStringLiteral("owner")).toString() == owner
+                                   ? parameter.value(QStringLiteral("expression"))
+                                   : QJsonValue(name);
+      return {given, parameter.value(QStringLiteral("value")).toDouble(qQNaN())};
+    }
+  } catch (const std::exception& e) {
+    qDebug().noquote() << QStringLiteral("Decimate Mesh: the parameters could not be read: %1")
+                              .arg(QString::fromUtf8(e.what()));
+  }
+  return {slot, qQNaN()};
+}
+
+// Keep (%) for a saved count, of the mesh as the panel finds it (again
+// once the timeline is rolled back to the feature) while it still shows
+// what was put there.
+void showSavedShare(CommandState& state, const CommandContext& context) {
+  QJsonObject saved = state.object(QString::fromLatin1(kSavedTarget));
+  const QJsonValue count = saved.value(QStringLiteral("value"));
+  if (saved.isEmpty() || !count.isDouble() ||
+      state.text(QStringLiteral("keep")) != saved.value(QStringLiteral("shown")).toString()) {
+    return;
+  }
+  const QString body = saved.value(QStringLiteral("body")).toString();
+  const QString shown = inferredShare(countedTriangles(body, context), count.toDouble());
+  if (shown.isEmpty()) {
+    return;
+  }
+  state.setText(QStringLiteral("keep"), shown);
+  saved.insert(QStringLiteral("shown"), shown);
+  state.setObject(QString::fromLatin1(kSavedTarget), saved);
+}
+
+// Whether the build gives the saved count back: Keep (%) and the mesh body
+// as they were loaded.
+bool keepsSavedCount(const CommandState& state, const QString& body) {
+  const QJsonObject saved = state.object(QString::fromLatin1(kSavedTarget));
+  return !saved.isEmpty() && saved.value(QStringLiteral("body")).toString() == body &&
+         state.text(QStringLiteral("keep")) == saved.value(QStringLiteral("shown")).toString();
+}
+
 } // namespace
 
 CommandDef meshDecimateCommand(const CommandContext& context) {
@@ -260,7 +360,7 @@ CommandDef meshDecimateCommand(const CommandContext& context) {
           .withTooltip(QObject::tr("Edges whose triangles meet at more than this are kept as they are")),
   };
   def.enabled = [&context] { return hasBodies(context); };
-  def.build = [](const CommandState& state, const CommandContext& context) {
+  def.build = [](const CommandState& state, const CommandContext&) {
     Built result;
     const QString body = meshBody(state);
     if (body.isEmpty()) {
@@ -270,6 +370,13 @@ CommandDef meshDecimateCommand(const CommandContext& context) {
                   {QStringLiteral("body"), body},
                   {QStringLiteral("sharp_angle"), state.expression(QStringLiteral("sharp_angle"))}};
     if (byCount(state)) {
+      // A count saved without its share stays as it was saved until the
+      // share or the mesh body is changed (mitcad#3528).
+      if (keepsSavedCount(state, body)) {
+        result.def.insert(QStringLiteral("triangles"),
+                          state.object(QString::fromLatin1(kSavedTarget)).value(QStringLiteral("triangles")));
+        return result;
+      }
       const double keep = state.value(QStringLiteral("keep"));
       if (qIsNaN(keep)) {
         return result;
@@ -278,12 +385,9 @@ CommandDef meshDecimateCommand(const CommandContext& context) {
         return Built::failure(QObject::tr("Keep a share of the triangles above 0 and at most 100 percent."),
                               QStringLiteral("keep"));
       }
-      const int total = triangleCount(body, context);
-      if (total <= 0) {
-        return Built::failure(QObject::tr("The mesh body's triangles could not be counted."),
-                              QStringLiteral("body"));
-      }
-      result.def.insert(QStringLiteral("triangles"), std::max(4, static_cast<int>(std::lround(total * keep / 100.0))));
+      // The share as entered: the model works the count out of the mesh as
+      // the feature finds it.
+      result.def.insert(QStringLiteral("keep"), state.expression(QStringLiteral("keep")));
     } else {
       result.def.insert(QStringLiteral("tolerance"), state.expression(QStringLiteral("tolerance")));
     }
@@ -291,13 +395,22 @@ CommandDef meshDecimateCommand(const CommandContext& context) {
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadMeshBody(feature, state);
-    if (feature.contains(QStringLiteral("triangles"))) {
+    state.setObject(QString::fromLatin1(kSavedTarget), QJsonObject());
+    if (feature.contains(QStringLiteral("keep"))) {
       state.setChoice(QStringLiteral("reduce"), QStringLiteral("count"));
-      const int total = triangleCount(str(feature, "body"), context);
-      const double count = feature.value(QStringLiteral("triangles")).toDouble();
-      if (total > 0 && count > 0) {
-        state.setText(QStringLiteral("keep"), number(std::min(100.0, 100.0 * count / total)));
+      loadCount(state, QStringLiteral("keep"), feature.value(QStringLiteral("keep")), feature, context);
+    } else if (feature.contains(QStringLiteral("triangles"))) {
+      state.setChoice(QStringLiteral("reduce"), QStringLiteral("count"));
+      const auto [given, count] = savedCount(feature.value(QStringLiteral("triangles")), feature, context);
+      QJsonObject saved{{QStringLiteral("triangles"), given}, {QStringLiteral("body"), str(feature, "body")}};
+      if (!qIsNaN(count)) {
+        saved.insert(QStringLiteral("value"), count);
       }
+      // Without a share to show, Keep (%) keeps its default and the saved
+      // count stays unless the share is changed.
+      saved.insert(QStringLiteral("shown"), state.text(QStringLiteral("keep")));
+      state.setObject(QString::fromLatin1(kSavedTarget), saved);
+      showSavedShare(state, context);
     } else {
       state.setChoice(QStringLiteral("reduce"), QStringLiteral("tolerance"));
       loadValue(state, QStringLiteral("tolerance"), feature.value(QStringLiteral("tolerance")), feature, context);
@@ -306,6 +419,8 @@ CommandDef meshDecimateCommand(const CommandContext& context) {
       loadValue(state, QStringLiteral("sharp_angle"), feature.value(QStringLiteral("sharp_angle")), feature, context);
     }
   };
+  // A saved count's share, of the mesh as the feature finds it.
+  def.rolledBack = showSavedShare;
   def.describe = [](const CommandState& state, const CommandContext&) {
     return byCount(state) ? QStringLiteral("Added mesh decimate of %1, keep %2 percent")
                                 .arg(meshBody(state), number(state.value(QStringLiteral("keep"))))

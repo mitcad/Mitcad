@@ -449,17 +449,23 @@ std::vector<TopoDS_Edge> wire_edges(const TopoDS_Wire& wire) {
 }
 
 // The model joins a loop's chains of sketch curves (one per sketch, or
-// more) where their ends lie within 1e-6 of the largest coordinate of
-// those ends, at least 1e-6 mm (boundary_surface.rs, `loop_order`); the
-// filling joins the edges it is given where their ends lie within both end
-// vertices' tolerances, 1e-7 mm on fresh edges. Each chain's two ends get
-// the model's tolerance, so that chains of two sketches whose ends lie
-// apart by less still close one loop and the face's edges share their
-// corners (mitcad#2220). The wires are the fill's own, made from the
-// curves.
+// more) where their ends lie within its join tolerance of those ends
+// (boundary_surface.rs, `loop_order`; `curves::join_tolerance_of` in
+// core/model-base/src/curves.rs, mitcad#3563): 1e-6 of the diagonal of the
+// box round them (at least 1 mm) plus 1e-11 of their distance from the
+// origin, but never less than 1e-6 of their largest coordinate (at least
+// 1e-6 mm) up to 0.01 mm. The filling joins the edges it is given where
+// their ends lie within both end vertices' tolerances, 1e-7 mm on fresh
+// edges. Each chain's two ends get the model's tolerance, so that chains
+// of two sketches whose ends lie apart by less still close one loop and
+// the face's edges share their corners (mitcad#2220); 215 km from the
+// origin a share of the coordinates alone was 215 mm round each corner of
+// a 10 mm loop. The wires are the fill's own, made from the curves.
 void join_within_model_tolerance(const std::vector<TopoDS_Wire>& wires) {
   std::vector<TopoDS_Vertex> ends;
-  double size = 1.0;
+  double largest = 1.0;
+  double farthest = 0.0;
+  Bnd_Box box;
   for (const TopoDS_Wire& wire : wires) {
     if (wire.IsNull()) {
       continue;
@@ -472,13 +478,22 @@ void join_within_model_tolerance(const std::vector<TopoDS_Wire>& wires) {
         continue;
       }
       const gp_Pnt p = BRep_Tool::Pnt(end);
-      size = std::max({size, std::abs(p.X()), std::abs(p.Y()), std::abs(p.Z())});
+      largest = std::max({largest, std::abs(p.X()), std::abs(p.Y()), std::abs(p.Z())});
+      farthest = std::max(farthest, p.Distance(gp_Pnt(0.0, 0.0, 0.0)));
+      box.Add(p);
       ends.push_back(end);
     }
   }
+  if (ends.empty()) {
+    return;
+  }
+  // The box of points only, without the gap OCCT adds round shapes.
+  const double size = box.CornerMin().Distance(box.CornerMax());
+  const double by_size = 1.0e-6 * std::max(1.0, size) + 1.0e-11 * farthest;
+  const double tolerance = std::max(by_size, std::min(1.0e-6 * largest, 0.01));
   BRep_Builder builder;
   for (const TopoDS_Vertex& end : ends) {
-    builder.UpdateVertex(end, 1.0e-6 * size);
+    builder.UpdateVertex(end, tolerance);
   }
 }
 

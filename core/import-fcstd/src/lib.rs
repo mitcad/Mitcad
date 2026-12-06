@@ -167,6 +167,7 @@ pub fn import_fcstd_file<K: Kernel>(
         looks: HashMap::new(),
         placements: 0,
         driven: HashMap::new(),
+        measure_sheets: options.reference.is_some(),
     };
     let result = importer.run();
     let Importer {
@@ -586,6 +587,9 @@ struct Importer<'a, 'l, K: Kernel> {
     /// The occurrences a `move_occurrence` places by their objects'
     /// position expressions, with those expressions (mitcad#1560).
     driven: HashMap<OccurrenceUid, placements::Driven>,
+    /// The places' faces measured for their orientation too
+    /// ([`PlacedReport::sheet`]): the import is compared with a reference.
+    measure_sheets: bool,
 }
 
 /// How deep links of links and nested parts are followed.
@@ -1549,6 +1553,42 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 _ => None,
             };
             let measures = together.measures();
+            // Surfaces without solids: which way their faces face, of the
+            // replay and of the stored shape (mitcad#3448).
+            let sheets = self.measure_sheets && measures.volume <= 0.0 && measures.area > 0.0;
+            let sheet = if sheets {
+                let shapes: Option<Vec<(&K::Shape, Transform)>> = pieces
+                    .iter()
+                    .map(|(body, t)| Some((self.doc.body_shape(*body)?, *t)))
+                    .collect();
+                shapes.and_then(|s| sheet_measures(kernel, &s, measures.center))
+            } else {
+                None
+            };
+            // The shape FreeCAD stored for the object: the point its volume
+            // of the faces is about (the mean of its vertices), and, for a
+            // replayed body, its own faces' measures. A part's or a link
+            // array's compound of FreeCAD's shapes is not read here: no
+            // point, no orientation compared.
+            let (stored_sheet, sheet_reference) = match &place.what {
+                Measured::Body(index) if sheets => {
+                    let t = self.doc.path_transform(&place.path);
+                    match self.read_shape(*index) {
+                        Ok(s) => (
+                            replayed
+                                .then(|| sheet_measures(kernel, &[(&s, t)], measures.center))
+                                .flatten(),
+                            kernel
+                                .vertex_mean(&s)
+                                .ok()
+                                .flatten()
+                                .map(|p| t.apply_point(p)),
+                        ),
+                        Err(_) => (None, None),
+                    }
+                }
+                _ => (None, None),
+            };
             out.push(PlacedReport {
                 object: place.object.clone(),
                 element: place.element,
@@ -1561,10 +1601,57 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 replayed,
                 stored,
                 fixed,
+                sheet,
+                stored_sheet,
+                sheet_reference,
             });
         }
         out
     }
+}
+
+/// The faces' signed volume about `about` and their vector area, in world
+/// coordinates, of shapes each moved by its transform (rigid motions only:
+/// None for another, or where the kernel cannot measure). The vector area
+/// comes from the volumes about four points of each shape: the volume
+/// about a point moves with it by a third of the vector area.
+fn sheet_measures<K: Kernel>(
+    kernel: &K,
+    shapes: &[(&K::Shape, Transform)],
+    about: [f64; 3],
+) -> Option<report::SheetMeasures> {
+    let mut volume = 0.0;
+    let mut vector_area = [0.0; 3];
+    for (shape, t) in shapes {
+        if !t.is_rigid() {
+            return None;
+        }
+        let m = measure(kernel, shape)?;
+        // Steps about the size of the faces, so that the differences of
+        // the volumes are not lost in their digits.
+        let step = m.area.sqrt().max(1.0);
+        let at = m.center;
+        let here = kernel.signed_volume_about(shape, at).ok()?;
+        let mut local = [0.0; 3];
+        for (k, a) in local.iter_mut().enumerate() {
+            let mut moved = at;
+            moved[k] += step;
+            let there = kernel.signed_volume_about(shape, moved).ok()?;
+            *a = 3.0 * (here - there) / step;
+        }
+        let world = t.apply_vector(local);
+        let at = t.apply_point(at);
+        let shift: f64 = (0..3).map(|k| (about[k] - at[k]) * world[k]).sum();
+        volume += here - shift / 3.0;
+        for (sum, w) in vector_area.iter_mut().zip(world) {
+            *sum += w;
+        }
+    }
+    Some(report::SheetMeasures {
+        about,
+        volume,
+        vector_area,
+    })
 }
 
 /// The measures of several bodies together: the volume of the solids, the

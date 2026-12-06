@@ -39,7 +39,7 @@ bool MacroRecorder::recordable(const QJsonObject& command) {
   // session, and the scripts' own commands.
   static const char* const left[] = {"begin_command", "restore_command", "discard_command", "clear_cache",
                                      "clear_preview", "mark_saved",      "merge_undo",      "export_script",
-                                     "run_script"};
+                                     "run_script",    "set_version_release"};
   for (const char* other : left) {
     if (name == QLatin1String(other)) {
       return false;

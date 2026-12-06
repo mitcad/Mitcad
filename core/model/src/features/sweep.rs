@@ -210,7 +210,8 @@ pub(crate) fn profile_place(
             corners: 0,
         };
     };
-    let tolerance = mitcad_model_base::curves::tolerance(path);
+    // By the path's size wherever it lies (mitcad#3563).
+    let tolerance = mitcad_model_base::curves::join_tolerance(path);
     let on_plane = |p: [f64; 3]| {
         mitcad_vec3::dot(mitcad_vec3::sub(p, frame.origin), normal).abs() <= tolerance
     };
@@ -772,6 +773,210 @@ fn check_taper(taper: f64) -> Result<(), String> {
     }
 }
 
+// A sweep along a 3D Equation Curve that comes closer to itself than its
+// profile is wide around the path (mitcad#3590).
+
+/// How far `point` (sketch coordinates) lies from the edges of `region`:
+/// lines, circles and circular arcs exactly, ellipses along many short
+/// chords; None for a region with a spline edge.
+fn edge_distance(region: &crate::profile::ProfileRegion, point: [f64; 2]) -> Option<f64> {
+    use crate::profile::SegmentGeometry;
+    use std::f64::consts::TAU;
+    let distance = |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).hypot(a[1] - b[1]);
+    let to_line = |a: [f64; 2], b: [f64; 2]| {
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let size = d[0] * d[0] + d[1] * d[1];
+        if size <= 0.0 {
+            return distance(point, a);
+        }
+        let f = (((point[0] - a[0]) * d[0] + (point[1] - a[1]) * d[1]) / size).clamp(0.0, 1.0);
+        distance(point, [a[0] + f * d[0], a[1] + f * d[1]])
+    };
+    // Counter-clockwise from `start`, as the segments run.
+    let sweep = |start: f64, end: f64| {
+        if end <= start {
+            end + TAU - start
+        } else {
+            end - start
+        }
+    };
+    let elliptic = |center: [f64; 2], a: f64, b: f64, rotation: f64, start: f64, run: f64| {
+        const STEPS: u32 = 1024;
+        let at = |t: f64| {
+            let (x, y) = (a * t.cos(), b * t.sin());
+            [
+                center[0] + x * rotation.cos() - y * rotation.sin(),
+                center[1] + x * rotation.sin() + y * rotation.cos(),
+            ]
+        };
+        (0..STEPS)
+            .map(|i| {
+                let t0 = start + run * f64::from(i) / f64::from(STEPS);
+                let t1 = start + run * f64::from(i + 1) / f64::from(STEPS);
+                to_line(at(t0), at(t1))
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let mut least = f64::INFINITY;
+    for segment in region.loops.iter().flat_map(|l| &l.segments) {
+        let gap = match &segment.geometry {
+            SegmentGeometry::Line { start, end } => to_line(*start, *end),
+            SegmentGeometry::Circle { center, radius, .. } => {
+                (distance(point, *center) - radius.abs()).abs()
+            }
+            SegmentGeometry::Arc {
+                center,
+                radius,
+                start_angle,
+                end_angle,
+            } => {
+                let angle = (point[1] - center[1]).atan2(point[0] - center[0]);
+                let into = (angle - start_angle).rem_euclid(TAU);
+                if into <= sweep(*start_angle, *end_angle) {
+                    (distance(point, *center) - radius.abs()).abs()
+                } else {
+                    let end = |t: f64| [center[0] + radius * t.cos(), center[1] + radius * t.sin()];
+                    distance(point, end(*start_angle)).min(distance(point, end(*end_angle)))
+                }
+            }
+            SegmentGeometry::Ellipse {
+                center,
+                major_radius,
+                minor_radius,
+                rotation,
+            } => elliptic(*center, *major_radius, *minor_radius, *rotation, 0.0, TAU),
+            SegmentGeometry::EllipseArc {
+                center,
+                major_radius,
+                minor_radius,
+                rotation,
+                start_angle,
+                end_angle,
+            } => elliptic(
+                *center,
+                *major_radius,
+                *minor_radius,
+                *rotation,
+                *start_angle,
+                sweep(*start_angle, *end_angle),
+            ),
+            SegmentGeometry::BSpline { .. } => return None,
+        };
+        least = least.min(gap);
+    }
+    least.is_finite().then_some(least)
+}
+
+/// Crossings of the profile's plane this near the profiles alike are
+/// equally near (a micrometre), as the geometry kernel takes them.
+const EQUALLY_NEAR: f64 = 1.0e-3;
+
+/// How wide the profile is around the path where the sweep starts
+/// (mitcad#3590), with the length along the path there: where the path
+/// crosses the profile's plane as the geometry kernel chooses it (nearest
+/// to the profiles, the first of crossings equally near), the diameter of
+/// the largest circle about that point inside the region it lies in,
+/// narrowed by the angle at which the path crosses the plane (the
+/// profile's section square to the path is that much narrower). Every
+/// copy of the profile along the path holds that circle about the path,
+/// square to it, however it is turned about the path. None when the path
+/// does not cross the plane inside a profile, or a profile has a spline
+/// edge.
+fn profile_width(
+    path: &[PathCurve],
+    frame: &SketchFrame,
+    regions: &[crate::profile::ProfileRegion],
+) -> Option<(f64, f64)> {
+    use mitcad_vec3::{dot, sub, unit};
+    let normal = unit(frame.normal())?;
+    let crossings = path::plane_crossings(path, frame.origin, normal);
+    let local = |p: [f64; 3]| {
+        let d = sub(p, frame.origin);
+        [dot(d, frame.x_axis), dot(d, frame.y_axis)]
+    };
+    // Each crossing's distance from the profiles (0 inside one), and how
+    // far from its region's edges it lies inside.
+    let mut gaps: Vec<(f64, Option<f64>)> = Vec::with_capacity(crossings.len());
+    for crossing in &crossings {
+        let at = local(crossing.point);
+        let mut outside = f64::INFINITY;
+        let mut inside = None;
+        for region in regions {
+            let edge = edge_distance(region, at)?;
+            if region.contains(at) {
+                inside = Some(inside.map_or(edge, |e: f64| e.max(edge)));
+            } else {
+                outside = outside.min(edge);
+            }
+        }
+        gaps.push(match inside {
+            Some(edge) => (0.0, Some(edge)),
+            None => (outside, None),
+        });
+    }
+    let least = gaps.iter().map(|g| g.0).fold(f64::INFINITY, f64::min);
+    let k = gaps.iter().position(|g| g.0 <= least + EQUALLY_NEAR)?;
+    let inside = gaps[k].1?;
+    let width = 2.0 * inside * dot(crossings[k].direction, normal).abs();
+    (width > 0.0 && width.is_finite()).then_some((width, crossings[k].at))
+}
+
+/// (mitcad#3590) A solid sweep along a 3D Equation Curve (the curve, a
+/// Move's moved copy of it or a sketch curve projected from either,
+/// `sources` in the order of `path`, [`path::equation_sources`]) that
+/// comes closer to itself than its profile is wide around the path
+/// ([`profile_width`]), away from where it runs, without crossing:
+/// refused in words before the geometry kernel is asked, as the sweep
+/// would pass through itself there; the two nearest points are the
+/// places, the numbers are sizes. Only where every copy of the profile
+/// holds that width: the caller checks a perpendicular sweep without a
+/// guide rail, a narrowing taper or an end scale below 1 (twists and
+/// guide surfaces turn the profile about the path, which keeps the
+/// circle). `extents`: the swept part's fractions, None along the whole
+/// path; only that part counts ([`path::swept_part`]).
+fn refuse_near_pass<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    path: &[PathCurve],
+    sources: &[Option<path::EquationSource>],
+    frame: &SketchFrame,
+    regions: &[crate::profile::ProfileRegion],
+    extents: Option<(f64, f64)>,
+) -> Result<(), String> {
+    use super::pipe::mm;
+    if sources.iter().all(Option::is_none) {
+        return Ok(());
+    }
+    let Some((width, at)) = profile_width(path, frame, regions) else {
+        return Ok(());
+    };
+    let part = extents.map(|(extent1, extent2)| {
+        let length: f64 = path::piece_lengths(path).iter().sum();
+        path::swept_part(length, path::is_closed(path), at, extent1, extent2)
+    });
+    let Some((near, source)) = path::near_pass(path, sources, width, part) else {
+        return Ok(());
+    };
+    let said = format!(
+        "the path comes within {} mm of itself, closer than the profile's {} mm width around \
+         the path, so the sweep would pass through itself there; keep the parts of the curve \
+         further apart or make the profile narrower around the path",
+        mm(near.gap),
+        mm(width)
+    );
+    let point = |p: [f64; 3]| format!("({}, {}, {})", mm(p[0]), mm(p[1]), mm(p[2]));
+    let detail = format!(
+        "{said} ({} ({}) comes that close at {} and {})",
+        ctx.feature_name(source.feature),
+        source.feature,
+        point(near.near[0]),
+        point(near.near[1])
+    );
+    Err(crate::notice::FeatureError::new(said)
+        .with_detail(detail)
+        .with_places(near.near.map(crate::notice::NoticePlace::point))
+        .text())
+}
+
 impl<K: Kernel> Evaluate<K> for SweepDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         // A body face as the profile (mitcad#543): found on its body now;
@@ -826,8 +1031,14 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
             path => path.resolve(ctx),
         }
         .map_err(|e| format!("path: {e}"))?;
+        // A 3D Equation Curve that crosses itself (mitcad#3513).
+        path::refuse_crossing(ctx, &self.path, &path, path::CrossingUse::SweepPath)?;
+        // The 3D Equation Curves of its pieces (mitcad#3590), run the way
+        // the sweep runs.
+        let mut sources = path::equation_sources(ctx, &self.path, &path);
         if self.flip {
             path = path::reversed_path(path);
+            sources.reverse();
         }
         // Where the profile lies on the path, for the panel (mitcad#795).
         if face_profile.is_none() && !fixed && !regions.is_empty() {
@@ -896,6 +1107,23 @@ impl<K: Kernel> Evaluate<K> for SweepDef {
                 end_scale = ctx.param(id)?;
                 check_end_scale(end_scale)?;
             }
+        }
+        // (mitcad#3590) A path that comes closer to itself than the profile
+        // is wide around it: where every copy of the profile holds that
+        // width about the path (a solid sweep of sketch regions,
+        // perpendicular, no guide rail, nothing that narrows it).
+        if !self.surface
+            && face_profile.is_none()
+            && !fixed
+            && chains.is_none()
+            && !regions.is_empty()
+            && self.orientation == SweepOrientation::Perpendicular
+            && rail.is_none()
+            && taper >= 0.0
+            && end_scale >= 1.0
+        {
+            let extents = (!self.extent.is_full()).then_some((extent1, extent2));
+            refuse_near_pass(ctx, &path, &sources, &frame, &regions, extents)?;
         }
         let spec = SweepSpec {
             feature: ctx.uid,

@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3583, tools/ui-pick-body-in-box-test.sh: two bodies of the root, one inside the other's box. Sketch1 (F1) with a 10 x 10 square at the origin extruded 10 mm by Extrude1 (F2, Body1 F2.b0, a 10 mm cube from (0, 0, 0) to (10, 10, 10)); Sketch2 (F3) with a circle of 25 mm diameter about the origin extruded 20 mm by Extrude2 (F4, Body2 F4.b0, a cylinder about the Z axis, 9817.477 mm3). Only the cube's corner at (10, 10) pokes out of the cylinder: every middle of the cube's faces lies inside it."},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 10, "height": 10},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_circle", "sketch": "F3", "center": [0, 0], "diameter": 25},
+  {"cmd": "add_feature", "def": {"type": "extrude",
+    "profiles": [{"sketch": "F3", "region": "r{c1}"}],
+    "extent": {"type": "distance", "distance": 20}, "operation": "new_body"}}
+]

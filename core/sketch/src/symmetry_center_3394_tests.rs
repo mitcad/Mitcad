@@ -50,6 +50,7 @@ fn symmetric(a: Ref, b: Ref, axis: Ref) -> ConstraintKind {
         b,
         axis,
         radii: true,
+        centres: true,
     }
 }
 

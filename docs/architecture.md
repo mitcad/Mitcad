@@ -1110,7 +1110,17 @@ design in a project.
   the occurrence paths from the root to both components, resolved at the
   sketch's point of the timeline (`placement(target)⁻¹ ·
   placement(source)`; the cache keys on those placements and the other
-  component's bodies, `Read::Placement`, `Read::BodyIn`). The `.f3d` import
+  component's bodies, `Read::Placement`, `Read::BodyIn`). A profile
+  reference may carry one too (mitcad#3553, `ProfileRef::link`): a
+  feature then takes the closed regions of another component's sketch,
+  the sketch evaluated in its own component and its frame moved into the
+  feature's coordinates (`EvalContext::linked_sketch`); the feature and
+  its bodies stay in their component, and the link counts as a reference
+  for the design policy (`FeatureDef::profile_links`). A feature's direct
+  references through such links, each the used feature with both
+  occurrence paths (`core/model/src/geometry_links.rs`, mitcad#3288), are
+  the timeline's `geometry_links`, which the Browser marks on both ends'
+  rows. The `.f3d` import
   makes them for sketches on other components' faces and for linked
   sketch curves that follow one edge of the replay (mitcad#225,
   `core/import-replay/src/linked.rs`). A linked
@@ -1332,7 +1342,10 @@ design in a project.
   (a prism) or along a screw motion in steps (helical, herringbone; faces
   built from each curve's poles moved along the motion and sewn,
   `geometry/src/gear.cpp`), `Kernel::gear_cone` rules a bevel gear's
-  section to its apex within its blank of revolution. Bores, hubs and
+  section to its apex within its blank of revolution (mitcad#2607:
+  spherical involute sections from `gear_profile/spherical.rs` beside the
+  Tredgold ones; a spiral bevel gear's turned sections are lofted by
+  `Kernel::gear_loft` and cut by that blank). Bores, hubs and
   grooves are further sweeps joined or cut. A gear meshed with another
   reads that gear's definition and parameters (and its result,
   `Read::Output`) to place itself; its result keeps its frame as the
@@ -1637,6 +1650,15 @@ design in a project.
   changes the file. Importers add theirs with `Document::import_properties`
   (one step, merged into the import's); copies of components take theirs
   along ([commands.md](../core/model-api/src/commands.md), "Properties").
+  The Bill of Materials sets them in place (mitcad#3538): each
+  `parts_list` row names its owner (a component, or a body listed on its
+  own) and the `{set, key}` each editable cell is set as, and the
+  application runs plain `set_property` commands on it, in the design that
+  owns it (its window's, or its saved file saved as a version under its
+  edit lock); a project's part numbering is a shared project setting whose
+  reservations are versions of the marker (`core/vcs/src/projects/part_numbers.rs`)
+  ([commands.md](../core/model-api/src/commands.md), "Bill of Materials
+  editing").
 - **Design properties** (mitcad#1088, `document/design_summary.rs`,
   `file/statistics.rs`): the design's summary is the root's property set
   `Summary` (no state of its own); its statistics (created, last saved,
@@ -1758,7 +1780,23 @@ design in a project.
   one `sweep` of a section (the cutting edge less the bearing's radius
   for an edge, the bit's whole section for a path) with a fixed binormal
   along the bit's axis; each stop and corner is the bit's half section
-  `revolve`d about its axis; they are joined and cut from the body.
+  `revolve`d about its axis; they are joined and cut from the body. The
+  same plan gives the bit's centre lines (step 7): the edges moved out by
+  the bearing's radius, rolling round outside corners, stopped at inside
+  ones, run on past free ends; a path as it is. They are the feature's
+  output (`FeatureOutput::router`, a `RouterRun` with the bit, the face's
+  plane and the depth; Router Edges are therefore not kept in the result
+  store) and `Document::router_run` gives them to Router Edge milling
+  (`document/cam/router.rs`), which places them in the setup's work
+  coordinates and runs them with the engine's `ops::router_edge` and the
+  same bit (`CamTool::engine_router`; the engine's `ToolShape::Router` is
+  the cutter seen from below for the stock simulation). An inside corner
+  onto a round edge stops the bearing where the edges moved out by its
+  radius cross (`crossing`: line and circle, or two circles); a custom
+  profile drawn in a sketch (`profile_sketch`) is read from the sketch's
+  solved lines at evaluation. Wood Joint's sliding dovetail builds its
+  groove with the same plan and tool (`routed_groove`: one path line,
+  both ends stopped with the bit's round).
 - **Shaft Spline** (mitcad#2646, `core/model/src/features/shaft_spline.rs`,
   `shaft_spline/profile.rs`): no kernel method of its own. The standards'
   sizes (ISO 4156, DIN 5480, ISO 14, ISO 286's deviations for the fit) and
@@ -1820,6 +1858,14 @@ design in a project.
   crossings (`core/model-api/src/drawing_weld_beads.rs`); welds are not kept in
   the result store ([commands.md](../core/model-api/src/commands.md),
   "Weld").
+- **Save as Single Body** (mitcad#3421, `core/model/src/document/single_body.rs`):
+  no kernel method of its own and no new state. It walks the evaluated
+  instances (`Document::instances`), moves each visible solid into the
+  chosen occurrence's coordinates (`Kernel::transform_shape`), puts them
+  in one compound (`Kernel::compound`, not a union, so exact holes, gaps
+  and apart solids stay) and writes a fresh `DocState` whose root holds
+  one base feature with that body. The source document is only read; the
+  new design keeps no link to it.
 - **Envelope** (mitcad#1271, `core/model/src/features/envelope.rs`,
   `features/envelope/wrap.rs`, `document/envelope.rs`): no kernel method
   of its own. The kernel tessellates the source (`Kernel::triangle_mesh`);
@@ -2025,7 +2071,21 @@ the `Shape` type.
   split solid besides (classifying the near faces' pieces in it, joining a
   batch's hundreds of tool pieces into shells). `boolean()` traces its
   work after the operation (`boolean-trace: after-…`: the face join and
-  the volume check of each piece).
+  the volume check of each piece). The tools' faces that can meet no near
+  face of the body stay out of the general fuse's intersection
+  (`leave_out_clear_faces`, mitcad#3167): their boxes apart from every
+  near face's, or, at a near face on a cylinder, the face wholly inside or
+  wholly outside that cylinder by its surface's poles (a B-spline lies in
+  its poles' convex hull: the farthest pole bounds its distance from the
+  axis from above, each Bezier patch's poles from below), with knots
+  inserted a 32nd of the face's parameters apart first (a sweep's surface
+  spans a turn in a few spans of high degree, its poles far off it); a
+  face with points on both sides is not bounded. A thread
+  batch's groove roots and tops are such faces, up to half of its 500,
+  which were each intersected with the rod's side. Such a face stays as it is,
+  as the fuse leaves a face it finds nothing on, and shares its edges
+  with its neighbours' pieces; the result is the same (the trace's
+  `left-out=`, and `kept-…=` why the others went in).
 - Booleans on perforated bodies (`geometry/src/far_features.hpp`,
   mitcad#72): OCCT's boolean, the face merge after it and its checker go
   through every wire of a face they touch, some once per wire or per pair
@@ -2393,7 +2453,12 @@ the `Shape` type.
   running along a face's seam within 2e-6 mm over at least one of 32
   steps of the seam ("… runs along a curved face of the body right on its
   seam …": OCCT takes the seam for an edge on the tool's face; the same
-  cut with the seam turned away works), edges of the result widened
+  cut with the seam turned away works; since port patch 3382, mitcad#3382,
+  a hole leaving a 1e-7 mm wall on a rounded cylinder's seam and a notch
+  across a spline plate's closing point are built instead; a notch whose
+  side crosses the plate's side 1e-6 mm past the closing point, where
+  OCCT's face/face step finds no section line beside the seam, is refused
+  with these words, mitcad#3620), edges of the result widened
   far beyond the operands' tolerance and the fuzzy value ("the tool body
   meets the body so closely or at so shallow an angle that the geometry
   kernel widened the edges where they meet …"), a face closing on itself
@@ -2702,7 +2767,13 @@ the `Shape` type.
   lie on each other in the view (mitcad#2871) (`ViewSpec::quick`, mitcad#962; its segments
   fitted back into lines and arcs, `docs/performance.md`) and a
   section's cut faces (Section Analysis' `analysis::clip` and
-  `analysis::section`), `Kernel::round_holes` the holes (coaxial
+  `analysis::section`; a view's local sections, mitcad#3519, cut by
+  `analysis::clip_in_region` and `analysis::section_in_region` with the
+  boundary as a region of the plane at their depth behind the front the
+  kernel measures, along the boundary's own lines, arcs and Bézier
+  curves when it is freehand, a spline or sketched (mitcad#3589; the
+  drawing draws the boundary as a thin line over the view),
+  `ViewSpec::local`), `Kernel::round_holes` the holes (coaxial
   cylinders with the material outside, a counterbore or countersink
   beside them); the drawing crate (`core/model-drawing`, no geometry library)
   lays the sheet out (views by the projection method, sizes, callouts,
@@ -4102,7 +4173,11 @@ it and compares the two.
   with a body meshed in another meshing), and the meshing that follows
   triangulates it on that face's points. A committed Circular Pattern's
   fins joined to a revolved base had shown gaps at their roots, which a
-  render and the exported mesh did not have. Opening a design with the result store
+  render and the exported mesh did not have; `app.fan_fin_meshes`
+  (mitcad#3522) rebuilds that case with the model's commands and finds
+  no torn edge after each command, the pattern's preview and its
+  refinement, a fresh open, Recompute All, commits of the pattern and a
+  reopen with the display cache. Opening a design with the result store
   (`meshOpenedForDisplay`, mitcad#858) first gives each shown body whose
   shape's version has display triangulations stored with the final
   tier's options its faces' triangulations and edge polygons back
@@ -4770,7 +4845,9 @@ it and compares the two.
   browser after a question naming the site. The bridge limits a page's
   calls (`BridgeLimiter`: 20 a second, 4 of each in flight, 4 MB), a
   page's texts are escaped and cut in the log, and the module's scripted
-  clicks (the UI tests' `clickLink`) need a test run and a one-off key.
+  clicks (the UI tests' `clickLink`) need a test run and a one-off key,
+  and wait until the page is laid out for the view's present size
+  (`LinkClick`, mitcad#3423).
   The application records the tutorial's own document (its
   `m_mcpDocumentId`) and closes the pane when another design is installed
   in its window; `open_design` opens only the manifest's `designs`, into
@@ -4936,7 +5013,8 @@ it and compares the two.
   context and the surface it draws into, and the widgets shown over the
   view (mitcad#2031, for a session whose widgets over the view did not
   show). Whether they reach the screen is logged too
-  (`framework/PaintWatch.hpp`, Linux): when the window first shows and when
+  (`framework/PaintWatch.hpp`, Linux and Windows, mitcad#3565, whose last
+  round, by widget names, a report's diagnostics give): when the window first shows and when
   the Start page is left, the toolbar panel, the title row, the Start page
   and the Floating layout's rows and cards that are shown are repainted;
   each one's first paint (`Painted:`, its place and device pixel ratio),
@@ -5402,8 +5480,14 @@ portable code calls them without `#ifdef`. `app/platform/WindowsFrame.hpp`
 does the same for Windows (`mitcad::win`): the Docked window's Windows 11
 frame through `DwmSetWindowAttribute` (skipped before build 22000, decided
 at run time) and the Segoe UI Variable font, implemented in
-`app/platform/windows/WindowsFrame.cpp`. `Q_OS_MACOS` branches in portable
-files are for Qt-level behaviour only (the GL format, shortcuts).
+`app/platform/windows/WindowsFrame.cpp`. `app/platform/PrecisionTouchpad.hpp`
+is the same for a Windows precision touchpad's three-finger slide
+(mitcad#3624): Raw Input and the HID parser in
+`app/platform/windows/PrecisionTouchpadWindows.cpp`, the reports' frames
+and slide in the plain C++ `PrecisionTouchpadReports.hpp`, the slide handed
+to the view as the pan gestures Linux's platforms give. `Q_OS_MACOS`
+branches in portable files are for Qt-level behaviour only (the GL format,
+shortcuts).
 
 ## Design file
 
@@ -5593,6 +5677,23 @@ the list first, then per-version summaries. Geometry comparison runs as a
 job on the model worker. Open loads a version as a new untitled design;
 Restore saves or drops unsaved changes first. Each Save keeps a 256 px
 preview in the user's local app data, `thumbnails/<blob id>.png`.
+
+**Releases** (mitcad#3548, `core/vcs/src/releases.rs`): Mark as Release
+records one small JSON file per release, `.mitcad/releases/<id>.json`
+(the persistent id, the name, the version's commit, the design's path and
+blob there, who and when, and an order), as a version of its own, so a
+design's file, its version numbers and its comparisons do not change, and
+two working copies that mark releases meanwhile never conflict in a sync
+(new files on each side). A design's releases are the records whose
+commit and path are one of its history's versions, or, for a commit a sync
+replayed, whose path and blob are; the history follows renames, so do the
+releases, and each design has its own. The current release is the one
+marked last (the highest order, then the time). The model has no git: the
+application asks the vcs `release_of` for the release whose content the
+open design's saved file (or an opened version) is and gives its name to
+the document (`set_version_release`), which keeps it with that revision
+only, so the title block's `{release}` field is blank after any change
+and for content no release has.
 
 ### Remote repositories
 
@@ -6434,6 +6535,13 @@ expressions). Formats: [libraries.md](libraries.md).
   traversal's shown bodies and keep the assembly graph intact
   (mitcad#2252). Designs without components, links initially inserted
   with chosen parts and links saved before keep the flat form.
+  A design without bodies (a skeleton of sketches and construction
+  geometry, mitcad#3537, `document/link_references.rs`) links whole as a
+  component whose base feature holds no bodies, followed by the design's
+  sketches and construction planes, axes and points as fixed features
+  (`ExternalLink::references` maps them to the design's uids); reading the
+  file again updates them in place and keeps those still used when the
+  design loses them.
   Linked options can use parameters of the parent design. Their expressions
   follow parameter renames, and a successful evaluation clears the option's
   stored error even when it recovers the previous value (mitcad#2754).
@@ -6526,8 +6634,14 @@ expressions). Formats: [libraries.md](libraries.md).
   `assembly_projections`, linked to the assembly's file (recorded as a
   link path, rebased by Save As) by the assembly's own names: the mode
   keeps, for each body it shows, where the body is in the holder and the
-  holder's shape (`InPlaceSource`), and a face or edge of the shown copy
-  is the holder's face or edge of the same place in the kernel's order.
+  holder's shape (`InPlaceSource`), and a face, edge or vertex of the
+  shown copy is the holder's item with its geometry moved back (its kind,
+  size and curves; the one in the same place in the kernel's list only
+  among several alike, mitcad#3557). Circular references are refused,
+  directly (another placement of the design) and through other designs
+  (`document/assembly_projection_cycles.rs`: a placement of the design
+  inside a linked design, read from that design's file, or a design whose
+  own assembly projections come back to it).
   The entities are fixed reference geometry that keeps its last place at
   every evaluation, so the design opens on its own; nothing follows
   automatically. An update takes two documents as Update Link takes a

@@ -250,6 +250,75 @@ impl BitSegment {
 /// How close two points of a profile may be and still be one, mm.
 const SAME: f64 = 1e-9;
 
+/// How many radii [`RouterBit::heights_below`] gives.
+pub const BELOW_SAMPLES: usize = 32;
+
+/// The lowest height at which the cutting edge (from the bottom up) is
+/// `r` or more from the axis; the top of the edge when it never is.
+fn first_reach(edge: &[BitSegment], r: f64) -> f64 {
+    for segment in edge {
+        let (start, end) = (segment.start(), segment.end());
+        if start[0] >= r - SAME {
+            return start[1];
+        }
+        let reaches = match segment {
+            BitSegment::Line { .. } => end[0] >= r - SAME,
+            BitSegment::Arc { .. } => {
+                (0..=32).any(|k| segment.at(f64::from(k) / 32.0)[0] >= r - SAME)
+            }
+        };
+        if !reaches {
+            continue;
+        }
+        // The first point along the piece that far out: a line's exactly,
+        // an arc's by halving from the first sample past it.
+        return match segment {
+            BitSegment::Line { .. } => {
+                let t = ((r - start[0]) / (end[0] - start[0])).clamp(0.0, 1.0);
+                start[1] + t * (end[1] - start[1])
+            }
+            BitSegment::Arc { .. } => {
+                let k = (1..=32)
+                    .find(|&k| segment.at(f64::from(k) / 32.0)[0] >= r - SAME)
+                    .unwrap_or(32);
+                let (mut lo, mut hi) = (f64::from(k - 1) / 32.0, f64::from(k) / 32.0);
+                for _ in 0..48 {
+                    let mid = (lo + hi) / 2.0;
+                    if segment.at(mid)[0] >= r {
+                        hi = mid;
+                    } else {
+                        lo = mid;
+                    }
+                }
+                segment.at(hi)[1]
+            }
+        };
+    }
+    edge.last().map_or(0.0, |s| s.end()[1])
+}
+
+/// A sampled cutter's height above its tip at `r` from the axis
+/// ([`RouterBit::heights_below`], the last sample at `radius`), between the
+/// samples on the straight line.
+pub fn height_below(below: &[f32; BELOW_SAMPLES], radius: f64, r: f64) -> f64 {
+    if radius <= 0.0 {
+        return 0.0;
+    }
+    let x = (r / radius).clamp(0.0, 1.0) * (BELOW_SAMPLES - 1) as f64;
+    let i = (x.floor() as usize).min(BELOW_SAMPLES - 2);
+    let t = x - i as f64;
+    f64::from(below[i]) + t * f64::from(below[i + 1] - below[i])
+}
+
+/// How far from its axis a sampled cutter reaches at `h` above its tip:
+/// the widest sample at or below `h`.
+pub fn reach_below(below: &[f32; BELOW_SAMPLES], radius: f64, h: f64) -> f64 {
+    (0..BELOW_SAMPLES)
+        .rev()
+        .find(|&i| f64::from(below[i]) <= h + 1e-6)
+        .map_or(0.0, |i| radius * i as f64 / (BELOW_SAMPLES - 1) as f64)
+}
+
 fn positive(value: f64, what: &str) -> Result<(), String> {
     if value.is_finite() && value > 0.0 {
         Ok(())
@@ -535,6 +604,69 @@ impl RouterBit {
         widest
     }
 
+    /// Whether the cutting edge never comes in towards the axis going up:
+    /// then the bit raised cuts within what it cuts lower down, and a cut
+    /// may be made in passes; a bit that narrows going up (a dovetail)
+    /// cuts in one pass at its full depth.
+    pub fn widens_upwards(&self) -> bool {
+        let mut widest = 0.0_f64;
+        for segment in self.envelope() {
+            for k in 0..=16 {
+                let r = segment.at(f64::from(k) / 16.0)[0];
+                if r < widest - 1e-9 {
+                    return false;
+                }
+                widest = widest.max(r);
+            }
+        }
+        true
+    }
+
+    /// Whether `other` cuts as this bit does: the same profile, bearing and
+    /// the sizes that profile has (within a micrometre, a thousandth of a
+    /// degree); the cutting length may differ, as long as each reaches the
+    /// depth of the cut.
+    pub fn same_cutter(&self, other: &RouterBit) -> bool {
+        let same = |a: f64, b: f64| (a - b).abs() <= 1e-3;
+        let sizes = match self.profile {
+            RouterProfile::Straight => same(self.diameter, other.diameter),
+            RouterProfile::Dovetail | RouterProfile::Chamfer => {
+                same(self.diameter, other.diameter) && same(self.angle, other.angle)
+            }
+            RouterProfile::Roundover | RouterProfile::Cove | RouterProfile::Ogee => {
+                same(self.radius, other.radius)
+            }
+            RouterProfile::Bead => same(self.radius, other.radius) && same(self.quirk, other.quirk),
+            RouterProfile::Custom => {
+                self.points.len() == other.points.len()
+                    && self
+                        .points
+                        .iter()
+                        .zip(&other.points)
+                        .all(|(a, b)| same(a[0], b[0]) && same(a[1], b[1]))
+            }
+        };
+        self.profile == other.profile && sizes && same(self.bearing, other.bearing)
+    }
+
+    /// The cutter seen from below (mitcad#2604, step 7): at each of
+    /// [`BELOW_SAMPLES`] radii evenly from the axis (the first) out to the
+    /// cutting radius (the last), how high above the cutter's lowest point
+    /// its cutting edge first reaches that far out; zero inside where the
+    /// edge starts. What a height map of the stock sees of the bit sweeping
+    /// over it (`ToolShape::Router`): an undercut (a dovetail's, a cove's)
+    /// is under the cutter and not seen from above.
+    pub fn heights_below(&self) -> [f32; BELOW_SAMPLES] {
+        let edge = self.envelope();
+        let reach = self.cutting_diameter() / 2.0;
+        let mut out = [0.0; BELOW_SAMPLES];
+        for (i, h) in out.iter_mut().enumerate() {
+            let r = reach * i as f64 / (BELOW_SAMPLES - 1) as f64;
+            *h = first_reach(&edge, r) as f32;
+        }
+        out
+    }
+
     /// The default name of a tool with this bit: `6 mm roundover bit`,
     /// `12 mm straight router bit`.
     pub fn default_name(&self) -> String {
@@ -726,5 +858,94 @@ mod tests {
         assert!(close(a[0], -b[0]) && close(a[1], b[1]), "{a:?} {b:?}");
         let shifted = arc.shifted(-2.0);
         assert_eq!(shifted.start(), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn the_cutter_seen_from_below_follows_its_edge() {
+        // A 6 mm roundover on a 12.7 mm bearing: flat out to the bearing,
+        // then up the quarter circle to 6 at the cutting radius.
+        let roundover = RouterBit {
+            profile: RouterProfile::Roundover,
+            radius: 6.0,
+            bearing: 12.7,
+            ..RouterBit::default()
+        };
+        let below = roundover.heights_below();
+        let reach = roundover.cutting_diameter() / 2.0;
+        assert_eq!(below[0], 0.0);
+        assert!(
+            (f64::from(below[BELOW_SAMPLES - 1]) - 6.0).abs() < 1e-5,
+            "{below:?}"
+        );
+        assert!(below.windows(2).all(|w| w[1] >= w[0] - 1e-12));
+        // Well inside the bearing (both samples beside 5 mm within it).
+        assert!(height_below(&below, reach, 5.0).abs() < 1e-12);
+        // Halfway out the round (3 past the bearing) the edge is at
+        // sqrt(36 - (6 - 3)^2) above the tip, on the quarter circle about
+        // (6.35 + 6, 0); between the samples within 0.05.
+        let h = height_below(&below, reach, 6.35 + 3.0);
+        assert!((h - 27f64.sqrt()).abs() < 0.05, "{h}");
+        assert!(close(reach_below(&below, reach, 6.0), reach));
+        assert!(reach_below(&below, reach, 0.0) <= 6.35 + 1e-9);
+        // A dovetail is widest at its bottom: flat all the way out.
+        let dovetail = RouterBit {
+            profile: RouterProfile::Dovetail,
+            diameter: 14.0,
+            angle: 14.0,
+            length: 12.0,
+            ..RouterBit::default()
+        };
+        assert!(dovetail.heights_below().iter().all(|h| *h == 0.0));
+        // A chamfer bit without a bearing: a cone from its tip.
+        let chamfer = RouterBit {
+            profile: RouterProfile::Chamfer,
+            diameter: 20.0,
+            angle: 45.0,
+            ..RouterBit::default()
+        };
+        let below = chamfer.heights_below();
+        assert!((height_below(&below, 10.0, 4.0) - 4.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn passes_need_a_bit_that_widens_going_up_and_the_same_cutter() {
+        let roundover = RouterBit {
+            profile: RouterProfile::Roundover,
+            radius: 6.0,
+            bearing: 12.7,
+            ..RouterBit::default()
+        };
+        assert!(roundover.widens_upwards());
+        let dovetail = RouterBit {
+            profile: RouterProfile::Dovetail,
+            diameter: 14.0,
+            angle: 14.0,
+            length: 12.0,
+            ..RouterBit::default()
+        };
+        assert!(!dovetail.widens_upwards());
+        // A longer dovetail bit of the same sizes cuts the same; another
+        // angle does not.
+        let longer = RouterBit {
+            length: 20.0,
+            ..dovetail.clone()
+        };
+        assert!(dovetail.same_cutter(&longer));
+        let steeper = RouterBit {
+            angle: 10.0,
+            ..dovetail.clone()
+        };
+        assert!(!dovetail.same_cutter(&steeper));
+        // Sizes a profile does not have do not count; the bearing does.
+        let with_diameter = RouterBit {
+            diameter: 30.0,
+            ..roundover.clone()
+        };
+        assert!(roundover.same_cutter(&with_diameter));
+        let other_bearing = RouterBit {
+            bearing: 9.5,
+            ..roundover.clone()
+        };
+        assert!(!roundover.same_cutter(&other_bearing));
     }
 }

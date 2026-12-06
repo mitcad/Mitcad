@@ -48,6 +48,12 @@ pub use roughing::{Roughing3dOp, roughing};
 pub use surface::{Contact, Surface, SurfaceCutter};
 pub use waterline::{WaterlineOp, waterline};
 
+// Router Edge milling: a router bit along the centre lines of the model's
+// Router Edge cut (mitcad#2604, step 7).
+pub mod router;
+
+pub use router::{RouterOp, router_edge};
+
 /// The depths an operation cuts between: from `top` down to `bottom` in
 /// passes of at most `step_down`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

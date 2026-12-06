@@ -521,6 +521,10 @@ if(BUILD_TESTING)
   # A font file of the model's tests, added to the installed fonts (mitcad#3488).
   set_property(SOURCE tests/test_text.cpp APPEND PROPERTY COMPILE_DEFINITIONS
                "MITCAD_TEST_FONT_DIR=\"${PROJECT_SOURCE_DIR}/core/model/data/fonts\"")
+  # The lettering font, a family whose face has its style in its only style
+  # name (mitcad#3514).
+  set_property(SOURCE tests/test_text.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+               "MITCAD_TEST_LETTERING_FONT=\"${PROJECT_SOURCE_DIR}/third_party/fonts/iso-lettering/lettering.ttf\"")
   # Lofts with end conditions and rails, curve and surface fitting (P2).
   target_sources(test_geometry PRIVATE tests/test_skin.cpp)
   # Shapes with their names as bytes (P7d).

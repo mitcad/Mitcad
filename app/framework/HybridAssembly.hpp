@@ -64,7 +64,14 @@ ComponentAnswer askHybridAssembly(QWidget* parent, const HybridModel& model, con
 // `features`, `groups`, optional `source_occurrence`; empty: every modelled
 // feature of the root). Always asks for an existing destination or Create
 // New with a parent. Lists expanded dependencies and offers Keep Them
-// Together for conflicts. True after a successful atomic move.
-bool moveToComponent(QWidget* parent, const HybridModel& model, const QJsonObject& selection);
+// Together for conflicts. Activate destination after move (mitcad#3415,
+// unchecked on each opening) then activates the component the move
+// returned, unless it is active already; a refused activation keeps the
+// move. True after a successful atomic move.
+// `destination` (`component`, `occurrence`; mitcad#3413: a Browser drop's
+// row) starts the dialog on that existing component, for the user to
+// confirm what goes with the selection.
+bool moveToComponent(QWidget* parent, const HybridModel& model, const QJsonObject& selection,
+                     const QJsonObject& destination = {});
 
 } // namespace mitcad

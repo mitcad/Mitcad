@@ -244,6 +244,9 @@ JSON
   # A new design in the exact isometric view with its origin hidden, not in
   # the default view with the origin shown (mitcad#1683), as in ui-test-lib.sh.
   export MITCAD_NEW_DESIGN_VIEW=0
+  # New designs Hybrid without the preset question (mitcad#3547), as in
+  # ui-test-lib.sh.
+  export MITCAD_DESIGN_PRESET="${MITCAD_DESIGN_PRESET:-hybrid}"
   # The interface in English whatever the Mac's language (mitcad#1460), as
   # in ui-test-lib.sh.
   export MITCAD_LANGUAGE=en

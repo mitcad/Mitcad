@@ -223,8 +223,17 @@ each document's file (`reference_folder.rs`: a file given for it; the
 reference folder next to the design or one given, by `references.json`,
 else another version of the same document there with a note; another
 design of an `.f3z` package, see below; a `.f3d` of those folders whose
-manifest lists the document's GUID, never the design's own file) and
-imports it. A design opened from another design's reference folder (an
+manifest lists the document's GUID, never the design's own file; last,
+mitcad#3539, a `.f3d` of the design's own folder that is the document
+itself: its manifest lists the GUID and its own design refers to no
+document of that GUID, of several the one named for the version the
+design uses, and none that lists all of another one's GUIDs and more;
+several left are no match, and the design's own file and those being
+imported around it are never taken) and imports it. An assembly and its
+documents side by side in one ordinary folder (no reference folder, no
+`references.json`) come in without a folder given, and the listing
+before the import (`reference_folder::list`) follows the same rules per
+design, so it asks for exactly the documents the import misses. A design opened from another design's reference folder (an
 inserted sub-assembly's file) has no reference folder of its own: the
 folder it is in is searched as one when it holds a `references.json` of
 the reference format, whose tree lists the sub-assembly's documents too
@@ -411,7 +420,11 @@ share a GUID, `core.model` the import scopes, the operations that give an
 occurrence a component, make it unique, or place another one, and a
 construction plane between faces of components, and
 `cli.import_f3d_references*` the import from the folder, without it (the
-documents missing) and from a folder given (found by their GUIDs), and
+documents missing), from a folder given (found by their GUIDs) and
+with the documents beside the assembly (mitcad#3539,
+`cli.import_f3d_references_beside`; `app.import_f3d_references_beside_worker`
+the application's listing and import of it agreeing on the files;
+`core.import` the files of the folder that are not the document), and
 `app.ui-windows-references` the application's dialogs (skipped, then a
 file chosen whose folder holds the other), `app.import_f3d_package_worker`
 the application's import worker on a package (its linked documents and
@@ -2618,7 +2631,7 @@ file's bodies. Each now comes in parametric, measured in the import lab
 |---|---|---|
 | the base's mirror (Mirror4) | its object, a cut that changed nothing in the file, is held by an earlier cut's tool (mitcad#2711); the file keeps the mirror's join flag set, and the held-tool candidates passed it on, which MitCad's mirror of features refuses ("combine applies to bodies and patterns of bodies only") | the held-tool candidates join no body (their objects are features): Identical reproduces the file's state after it (6.6e-9) |
 | a circular pattern of faces (C-Pattern3) | the three walls of a notch in the side of a ring: their opening runs over the ring's top, its bottom and its round side, and the pattern of faces capped openings with planes only | an opening on one curved face of the body is capped with that face's surface; one over several faces takes the body with the faces removed (its neighbours extended over the gap, as Delete Face does) less the body (`commands.md`, *Patterns of faces whose openings lie on a curved face*): verified |
-| an electronics board (Item1) | the board item has no item tail and was not translated | its record names the board's own extrusion first (an extrusion record no timeline item lists, with the tail the history numbers the board by, named `Board`: the outline sketch's profile by the board's 1.20 mm); the decoder gives the item as that extrusion at its place, its outline sketch as a sketch item before it (`build/boards.rs`): verified. The packages on the board, which no item makes, come from the stored design as before |
+| an electronics board (Item1) | the board item has no item tail and was not translated | its record names the board's own extrusion first (an extrusion record no timeline item lists, with the tail the history numbers the board by, named `Board`: the outline sketch's profile by the board's 1.20 mm); the decoder gives the item as that extrusion at its place, its outline sketch as a sketch item before it (`build/boards.rs`), on the plane its own sketch feature's plane input names (mitcad#3162; before, on a fixed plane in its place): verified. The packages on the board come as their own extrusions (each in its package's component, the board item's parts in the table of item parts, with its outline sketch before it; mitcad#3516; before, from the stored design) |
 | a component mirror (MirrorComponent1) | not translated | below |
 
 **Component mirrors.** The item mirrors occurrences of one component into
@@ -2772,3 +2785,148 @@ The narrow test `cli.f3d_reported_context_texts`
 replace the replay, each body within 1e-6 of the file's volume, the
 screw's text sketches and the groove with every linked curve a
 projection, and the jaw's height and clearance changes rebuilding.
+
+### The vise's box texts laid out as the file lays them out (mitcad#3554)
+
+The base's text cut (item 44) removed the file's volume exactly, but its
+faces lay up to 0.4 mm from the file's, so `Base1` brought the base to the
+file's state after it. Measuring every new face of the four text cuts
+against the file's states (both sides, all faces) placed the file's
+letters: the layout differed in two ways, and in nothing else (the
+letters' shapes, their advances with the font's kerning, the lines'
+heights and spacing were the file's to 0.01 mm).
+
+- **Where a line breaks.** The base's box is 25.0 mm wide; its second
+  paragraph "To hold or not to hold" (capitals 5 mm) wraps in the file as
+  "To hold / or not to / hold", although the outlines of "or not to" are
+  25.136 mm wide; MitCad wrapped by the advances (25.63 mm) and made "or
+  not / to hold". The screw's "8 mm" (outlines 6.692 mm, advances
+  6.985 mm) stands on one line in its box of 6.646 mm. A text in a box that
+  aligns by its outlines (`cap_height` without `pen_align`, the `.f3d`
+  import) now wraps by its outlines, a line kept whole while they overrun
+  the box by at most a twentieth of the em (`FRAME_OVERRUN`; the file's two
+  cases overrun by 0.020 and 0.017 em, the next word by far more).
+- **How the lines align.** Each line was centred in the box by its own
+  outlines. In the file the lines centre on each other by their advances
+  (the four lines of the base on one point to 0.001 mm), and the block
+  centres by the outlines of the lines that fit the box: on the base that
+  is "To hold" alone ("or not to" overruns the box and does not count), so
+  the lines' common centre lies 0.1705 mm right of the box's centre; on
+  the jaw all four lines fit, the widest ("Or...was it the other") sets
+  it, 0.104 mm left of the centre, and the first line comes 0.013 mm from
+  where centring by its own outlines put it, as the faces measured. A
+  single line is centred by its outlines as before
+  (`sketch::text::block_starts`).
+
+Tried and not the cause: the line gap of the font between the lines (the
+font's own line spacing instead of its ascender and descender: the base's
+text then lay 0.4 mm off); a layout width stored with the text (the
+record's tail after its placement holds two 1.0 values and nothing else).
+
+With these the four text cuts lie on the file's faces, the base needs no
+stored-body step, and the vise imports with every body the file's
+(volumes within 6e-8 relative; the base's faces 433 against the file's
+419, as the screw's and the jaw's already differed in count).
+
+| the vise | achieved / target |
+|---|---|
+| placements correct | 3 / 3 |
+| features parametric (of the items with geometry) | 53 / 53 |
+| feature inputs read | 34 read, 2 inferred, 1 unknown (unchanged) |
+| sketches on the right plane | 16 / 16 |
+| linked curves as projections | T groove 8 / 8, Sketch2 26 / 26, Sketch3 6 / 6, Sketch5 14 / 17, Sketch1 5 / 8 (unchanged) |
+| stored-body steps in the timeline | 0 / 0 (before: 1, `Base1`) |
+| parameter changes rebuilding without a failed feature | jaw_h 1 / 1; clr, base_t, base_l, jaw_t: open; screw_d: decided (below) |
+
+Parameter changes (`--set`), with the base now parametric to the end:
+
+- **jaw_h 25 -> 30 mm** rebuilds; the jaw grows.
+- **screw_d 12 -> 14 mm**: the holes in the base and the jaw grow and the
+  screw's face is Ø14 mm; the two internal M12 threads fail with their
+  misfit in words ("the thread's size M12x1.75 does not fit its hole: …
+  the size does not follow the hole, so choose one that fits"). Decided
+  from the file: the thread record keeps its size as its own (a
+  designation and its diameters, no parameter or expression behind them),
+  so the size does not follow the hole; the failure in words is the
+  answer. The screw's own modelled thread sizes its face to the M12 crest
+  and warns.
+- **clr 0.3 -> 0.5 mm** (open; before, `Base1` overwrote the base after
+  the text cut and hid it): the base's hole (`screw_d + 2 * clr`, made
+  narrower by OffsetFace1 by a fixed amount) is then 0.4 mm wider than the
+  thread's minor diameter, so the modelled thread fuses a ring (its band)
+  between the hole and the crest. The ring's flat end lies on the base's
+  end face; the thread names it after its piece (`low_thread(…)#0`), and
+  the next rounding joins the two coplanar faces into one whose edges are
+  named after the thread's piece. Chamfer1 and Fillet3 then find no edge
+  of `F2:side(c7…)`. Needed: the joined end face keeps the body face's
+  name for its edges (or the band's end is no piece of the thread where it
+  lies on a face of the body). Ordering the joined face's names in
+  `join_same_surfaces` did not reach it (the rounding names its result's
+  faces again from its input afterwards); not settled here.
+- **base_t 8 -> 10 mm** (open, as in mitcad#3358): the jaw's Extrude1 finds
+  both regions of the groove sketch it names as one region bounded by the
+  offset lines and the jaw's top, and the face the Jaw sketch lies on
+  (`F14:side(c39[c38,c40])`) has no counterpart: no side face of `c39` is
+  left on the body, so the renamed-face rule (mitcad#272) finds nothing.
+- **base_l 120 -> 144 mm, jaw_t 12 -> 14 mm** (open, as in mitcad#3358):
+  the Jaw sketch's region is found again in pieces, and Fillet3 and
+  Fillet4 (and As-built1 for jaw_t) lose their edges.
+
+The narrow test `cli.f3d_reported_context_texts` now also checks that no
+stored-body step is left, the screw's diameter change failing exactly the
+two threads with the misfit in words, and the clearance change failing
+exactly Chamfer1 and Fillet3 (to be updated when they rebuild). Unit tests
+of the layout: `core/sketch/src/text_wrap_ink_3554_tests.rs`.
+
+### The vise's clearance and base thickness (mitcad#3554, second round)
+
+- **clr 0.3 -> 0.5 mm** (the regression once `Base1` was gone): the
+  rounding after the base's thread (Fillet1) joins coplanar faces
+  (`join_same_surfaces`), and it joined the base's end face with the flat
+  end of the thread's band into one face holding both their names:
+  `[F11:low_thread(F9:side(c13))#0, F11:thread(F9:side(c13))#33, …,
+  F2:side(c7[c6,c8]), …]`. A face's names sort and its edges are named
+  after the first, so the end face's edges became the thread's. A joined
+  plane that holds both a thread's piece and a face of the body now keeps
+  the body face's names only (`body_face_over_thread_end`,
+  `geometry/src/face_join.cpp`); with clr 0.3 the band does not exist, so
+  nothing the file names is lost. Chamfer1 and Fillet3 find their edges,
+  and the base comes out as with clr 0.3 (the thread's crest and roots
+  decide the hole). Test: `geometry.join_thread_band_end`.
+- **base_t 8 -> 10 mm**: the groove sketch's neck rectangle (c37–c40,
+  1 mm high) shares only its corner p17 with the clearance offset, its
+  height a point distance from that corner. The seed (mitcad#641) moved
+  the offset 2 mm up with the channel, p17 with it, but not the rectangle:
+  its stored top then lay 1 mm below p17, the distance held, and the solve
+  kept the rectangle there, below the offset. The jaw's Extrude1 took the
+  groove's two regions as one, and the face the Jaw sketch lies on was
+  gone. The seed now moves the sketch's own geometry that hangs on a moved
+  point of the results (through shared curve ends, none of it fixed or a
+  reference, every result point it reaches moved alike) by the same shift
+  (`offset::carry_attached`); the solve keeps it on its side. base_t 10
+  rebuilds without a failed feature, the base 86 999.96 mm³. Unit test:
+  `a_post_on_an_offsets_corner_stays_on_its_side_when_the_source_moves_past_it`
+  (`core/sketch/src/offset_carry_3554_tests.rs`).
+- **base_l 120 -> 144 mm and jaw_t 12 -> 14 mm** (open, the file's own):
+  the Jaw sketch's outline hangs on c18–c21, four lines on the face's
+  outline that the file keeps fixed (its fixed flag set, its linked flag
+  not: not projections; their linked twins c31–c34 follow the face), the
+  jaw's anchor p6 the middle of c20. The groove's length is
+  `base_l - jaw_t - 15 mm`, so its end moves while the jaw stays where the
+  fixed lines put it: the edges Fillet3 names between the groove's end and
+  the end of the jaw's Extrude3 are no longer edges of the body (not a
+  renaming: the faces no longer meet), and Fillet4 follows Fillet3; with
+  jaw_t the groove's end (c33) also cuts the jaw's region in two, Extrude2
+  takes both pieces, and As-built1's origin, a piece of the region's start
+  face, is gone. Making the jaw follow would need the fixed lines to be
+  linked to the face, which the file does not say.
+
+| the vise's parameter changes | rebuilds without a failed feature |
+|---|---|
+| jaw_h 25 -> 30, clr 0.3 -> 0.5, base_t 8 -> 10 | 3 / 3 |
+| screw_d 12 -> 14 | decided: the two M12 threads fail with the misfit in words |
+| base_l 120 -> 144, jaw_t 12 -> 14 | 0 / 2 (the file's fixed jaw outline, above) |
+
+`cli.f3d_reported_context_texts` checks clr and base_t with no failed
+feature and the expected size change, and base_l and jaw_t failing exactly
+Fillet3 and Fillet4 (and As-built1), with their size changes.

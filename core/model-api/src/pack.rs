@@ -11,8 +11,9 @@
 //! - [`pack_items`]: what a design offers a pack: the design, each
 //!   component that places bodies and each body, with the export items of
 //!   each kind (STEP, 3MF, its drawings as PDF, its sheet-metal bodies'
-//!   Flat Patterns as DXF) and the stem its files are named after; a kind
-//!   it cannot give says why.
+//!   Flat Patterns as DXF, a body's planar faces' outlines as DXF,
+//!   mitcad#3531) and the stem its files are named after; a kind it cannot
+//!   give says why.
 //! - [`export_pack_items`]: writes a design's items, each by the command
 //!   its single export runs (`export`, `export_drawing`, `export_face_dxf`,
 //!   `export_flat_pattern_dxf`) with that export's options, so that the
@@ -36,6 +37,7 @@ use mitcad_model::Document;
 use mitcad_model::ids::{BodyUid, ComponentUid};
 use mitcad_model::kernel::Kernel;
 use mitcad_model::notice::FeatureError;
+use mitcad_model::topo::FaceName;
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -67,6 +69,55 @@ fn item_stem(owner: &str, count: usize, own: &str) -> String {
     }
 }
 
+/// A body's planar faces as face DXF items (mitcad#3531), as Export Face
+/// as DXF… takes them: each face the kernel names and gives a plane of,
+/// the largest first (equal ones by name), numbered from 1 in that order:
+/// `{"kind": "face_dxf", "body", "face", "name" (the body's), "index",
+/// "area", "stem"}`, the stem `<face stem> <index>` (the body's face stem
+/// alone for a lone face).
+fn planar_faces<K: Kernel>(
+    doc: &Document<K>,
+    body: BodyUid,
+    name: &str,
+    face_stem: &str,
+) -> Vec<Value> {
+    let Some(shape) = doc.body_shape(body) else {
+        return Vec::new();
+    };
+    let kernel = doc.kernel();
+    let Ok(infos) = kernel.faces(shape) else {
+        return Vec::new();
+    };
+    let mut faces: Vec<(FaceName, f64)> = infos
+        .into_iter()
+        .filter(|info| info.surface == "plane")
+        .filter_map(|info| {
+            let face = info.names.first()?.parse::<FaceName>().ok()?;
+            kernel.face_plane(shape, &face).ok()?;
+            Some((face, info.area))
+        })
+        .collect();
+    faces.sort_by(|a, b| {
+        b.1.total_cmp(&a.1)
+            .then_with(|| a.0.to_string().cmp(&b.0.to_string()))
+    });
+    let count = faces.len();
+    faces
+        .into_iter()
+        .enumerate()
+        .map(|(i, (face, area))| {
+            let index = i + 1;
+            let stem = if count == 1 {
+                face_stem.to_owned()
+            } else {
+                format!("{face_stem} {index}")
+            };
+            json!({"kind": "face_dxf", "body": body, "face": face.to_string(), "name": name,
+                   "index": index, "area": area, "stem": stem})
+        })
+        .collect()
+}
+
 /// The `pack_items` answer of a computed design: `name`, `stem`,
 /// `part_number`, `units` (the design's length unit, the DXF files' unit)
 /// and `rows`: the design's, then each component that places bodies or
@@ -75,8 +126,9 @@ fn item_stem(owner: &str, count: usize, own: &str) -> String {
 /// component's uid; a body's component), `body` (a body's uid), and its
 /// items: `step` and `3mf` (an item, or null), `drawings` and
 /// `flat_patterns` (lists of items), and a body's `face_stem` (the stem of
-/// its faces' DXF files). `notes` says why a kind is not offered (`step`,
-/// `drawings`, `flat_patterns`).
+/// its faces' DXF files) and `faces` (its planar faces, `planar_faces`).
+/// `notes` says why a kind is not offered (`step`, `drawings`,
+/// `flat_patterns`, a body's `faces`).
 pub fn pack_items<K: Kernel>(doc: &Document<K>, request: &str) -> Result<String, ApiError> {
     let request: ItemsRequest = if request.trim().is_empty() {
         ItemsRequest { name: None }
@@ -252,6 +304,10 @@ fn items_json<K: Kernel>(doc: &Document<K>, name: &str) -> Value {
         if let Some(note) = flat_note(&only, "the body is not sheet metal") {
             notes.insert("flat_patterns".into(), json!(note));
         }
+        let faces = planar_faces(doc, body.uid, &body.name, &format!("{stem} face"));
+        if faces.is_empty() {
+            notes.insert("faces".into(), json!("the body has no planar face"));
+        }
         notes.insert(
             "drawings".into(),
             json!("drawings belong to the design or a component"),
@@ -268,6 +324,7 @@ fn items_json<K: Kernel>(doc: &Document<K>, name: &str) -> Value {
             "drawings": [],
             "flat_patterns": flats_of(&only),
             "face_stem": format!("{stem} face"),
+            "faces": faces,
             "notes": notes,
         }));
     }

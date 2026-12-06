@@ -5,13 +5,18 @@
 # check-all sources: app/sketch/SketchController.cpp app/sketch/SketchOverlay.cpp app/sketch/SketchPalette.cpp
 # check-all sources: core/model/src/curvature_comb.rs core/model-api/src/curvature_comb.rs
 # check-all sources: tools/ui-scripts/curvature-comb.mitcad-ui tools/ui-scripts/curvature-comb.json tools/cli
+# check-all sources: app/commands/CurvatureCombAnalysis.cpp app/commands/CurvatureCombAnalysis.hpp
+# check-all sources: app/sketch/CurvatureCombFields.cpp app/MainWindowPrintAnalysis.cpp
+# check-all sources: core/model/src/document/curvature_comb_analysis.rs
 # Curvature Comb (mitcad#2520) through the real UI, the shared input script
 # tools/ui-scripts/curvature-comb.mitcad-ui (also run by
 # tools/ui-windows-curvature-comb-test.ps1 and
 # tools/ui-macos-curvature-comb-test.sh) on the design mitcad-cli makes of
 # tools/ui-scripts/curvature-comb.json. Inspect > Curvature Comb combs a
-# cylinder's top edge (no inflection, radius 10 mm); in Sketch2 the
-# palette's Curvature comb shows an S-shaped spline's comb with its one
+# cylinder's top edge (no inflection, radius 10 mm, its tightest bend
+# marked, the whole circle under a Radius Limit of 11 mm) and OK keeps it as
+# CurvatureComb1, shown, hidden, shown and edited (mitcad#3636); in Sketch2
+# the palette's Curvature Comb shows an S-shaped spline's comb with its one
 # inflection at (55, 0), read again while its end point is dragged. The
 # view's pictures stay in the work folder (build/ui-curvature-comb,
 # overwritten by the next run; a picture is copied to the path given).
@@ -43,6 +48,7 @@ kill -0 "$UI_RUNNER" 2> /dev/null && { ui_fail "curvature comb driver timed out"
 wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 UI_RUNNER=""
 ui_expect_log 'Inspect Curvature Comb: 1 curve(s), 24 teeth each, no inflection, minimum radius 10 mm' 'an edge combed'
+ui_expect_log 'Kept Curvature Comb as CurvatureComb1' 'the comb kept as an analysis'
 ui_expect_log 'Sketch curvature comb: c' 'a sketch curve combed in sketch mode'
 ui_expect_log 'Sketch curvature comb (dragging): c' 'the comb read again while dragged'
 ui_expect_log 'TestDriver: done' 'Curvature Comb through the UI'

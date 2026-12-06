@@ -46,6 +46,7 @@ use crate::sketch::geometry::Curve2;
 use crate::transform::Transform;
 use mitcad_vec3::dot;
 use mitcad_vec3::unit;
+use mitcad_vec3::{cross, norm, sub};
 
 /// What a reference of a constraint is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -316,12 +317,15 @@ fn center_spec(
                         "held parallel, the two moving faces of a center are both planar or both cylindrical",
                     ));
                 }
-                if !along(a, a2) {
-                    return Err(RowMisfit::at(
-                        "a2",
-                        "the two moving faces of a center are not parallel",
-                    ));
-                }
+            }
+            // Two planar moving faces across each other have no middle
+            // between them, held parallel or not (mitcad#3530).
+            let planar = a.kind == K::Plane && a2.kind == K::Plane;
+            if (parallel || planar) && !along(a, a2) {
+                return Err(RowMisfit::at(
+                    "a2",
+                    "the two moving faces of a center are not parallel",
+                ));
             }
             middle(&a.frame, &a2.frame)
         }
@@ -340,6 +344,21 @@ fn center_spec(
                 return Err(RowMisfit::at(
                     "b2",
                     "the two faces of a center are not parallel",
+                ));
+            }
+            // The same face twice, or two faces in one plane, have no
+            // width to center in (mitcad#3530).
+            let apart = dot(sub(b2.frame.translation, b.frame.translation), z(b)).abs();
+            let size = b
+                .frame
+                .translation
+                .iter()
+                .chain(&b2.frame.translation)
+                .fold(1.0_f64, |m, v| m.max(v.abs()));
+            if apart <= LINEAR * size {
+                return Err(RowMisfit::at(
+                    "b2",
+                    "the two faces of a center lie in one plane, so there is no width between them",
                 ));
             }
             (
@@ -370,6 +389,71 @@ fn center_spec(
         parts,
         value: None,
     })
+}
+
+/// The directions a row's equations hold along each other: the z axes of
+/// its frames (the solver's a first) when it has a `Parallel` part, in the
+/// components its sides' paths end in (mitcad#3530).
+pub(crate) fn parallel_directions(spec: &RowSpec) -> Option<[Vec3; 2]> {
+    spec.parts
+        .iter()
+        .any(|p| matches!(p, ConstraintPart::Parallel(_)))
+        .then(|| [frame_parts(&spec.local_a)[3], frame_parts(&spec.local_b)[3]])
+}
+
+/// A center held parallel whose turns rows before it on the same two sides
+/// already hold (mitcad#3530). A row holding a's direction along b's takes
+/// two turns, about the two directions across b's; two width centers at
+/// right angles (a box centred in a box) both take the turn about their
+/// common direction, which the degrees of freedom would count twice and
+/// report as redundant. `earlier` are the direction pairs those rows hold
+/// along each other (the side of this row's a first, in the same
+/// components). Each pair across this row's (a's direction across this a's
+/// and b's across this b's) holds the turn about b's direction across both:
+/// one such pair leaves this row the turn about the pair's own direction,
+/// held by one equation (a's direction across the common one, which with
+/// the earlier row holds it along b's again); two in different directions
+/// hold every turn, and the row keeps its position only. The position's
+/// equations stay what they were, in a frame turned about b's origin.
+pub(crate) fn share_turns(spec: &mut RowSpec, earlier: &[[Vec3; 2]]) {
+    use ConstraintPart as P;
+    let Some([za, zb]) = parallel_directions(spec) else {
+        return;
+    };
+    if !spec.parts.contains(&P::Parallel(Sense::Either)) {
+        return;
+    }
+    let across: Vec<[Vec3; 2]> = earlier
+        .iter()
+        .copied()
+        .filter(|[da, db]| dot(*da, za).abs() <= ANGULAR && dot(*db, zb).abs() <= ANGULAR)
+        .collect();
+    let Some(&[first_a, first_b]) = across.first() else {
+        return;
+    };
+    let apart = |u: Vec3, v: Vec3| norm(cross(u, v)) > ANGULAR;
+    let every_turn = across
+        .iter()
+        .any(|[da, db]| apart(first_a, *da) && apart(first_b, *db));
+    let Some(common) = unit(cross(first_b, zb)) else {
+        return;
+    };
+    // x along b's direction, z along the common one: d·x is the old d·z, d·y
+    // and d·z the old d·x and d·y (the same line through b's origin).
+    let mut parts = Vec::with_capacity(spec.parts.len());
+    for part in &spec.parts {
+        match *part {
+            P::OriginZ(Amount::Fixed(v)) if v.abs() < 1e-12 => parts.push(P::OriginX),
+            P::OriginX => parts.push(P::OriginY),
+            P::OriginY => parts.push(P::OriginZ(Amount::Fixed(0.0))),
+            P::Parallel(Sense::Either) if every_turn => {}
+            P::Parallel(Sense::Either) => parts.push(P::Perpendicular),
+            // Nothing else is a center's: left as it is.
+            _ => return,
+        }
+    }
+    spec.local_b = crate::joints::frame(spec.local_b.translation, zb, common);
+    spec.parts = parts;
 }
 
 /// The equations of a row of `kind` between `a` (with `a2`) and `b` (with

@@ -6,6 +6,7 @@
 # check-all sources: tools/ui-scripts/window-place-maximized.mitcad-ui tools/ui-scripts/window-place-on-screen.mitcad-ui
 # check-all sources: tools/ui-scripts/window-place-full-screen-save.mitcad-ui tools/ui-scripts/window-place-full-screen.mitcad-ui
 # check-all sources: tools/ui-scripts/window-place-full-screen-cover.mitcad-ui app/MainWindowFullScreen.cpp app/platform/windows/WindowsFrame.cpp
+# check-all sources: tools/ui-scripts/window-place-maximized-cover.mitcad-ui
 # The design window's size, place and state kept between starts
 # (mitcad#1710, GitHub mitcad/Mitcad#283) on Windows, the shared input
 # scripts tools/ui-scripts/window-place-*.mitcad-ui as
@@ -14,8 +15,11 @@
 #      moved to 70, 50; kept when MitCad ends.
 #   2. Started again: the same size and place (its frame included);
 #      maximized, kept so.
-#   3. Started again: maximized; made normal, the same size and place; a
-#      new window at that size, cascaded.
+#   3. Windows only (mitcad#3503): started again maximized, covering its
+#      screen's available area exactly (the state given before the
+#      window's first show), in both layouts, and kept maximized with its
+#      normal place. Started again: maximized; made normal, the same size
+#      and place; a new window at that size, cascaded.
 #   4. A kept place on a monitor no longer connected, one half off the
 #      screen with its title bar above the top, and one larger than the
 #      screen (written into the settings): the whole window within the
@@ -26,6 +30,9 @@
 #      full screen over a maximized window kept and covering the screen at
 #      the next start, in the Docked layout too and at a display scale of
 #      150 %.
+#   6. Windows only (mitcad#3503): a kept maximized state (written into the
+#      settings) started maximized, covering the screen's available area,
+#      at a display scale of 150 %.
 # In the Floating layout; 1 and 2 also in the Docked one.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-window-place-test.ps1 -App build\dev\mitcad.exe [-Out dir] [-QtBin dir]
@@ -81,6 +88,13 @@ foreach ($layout in @('floating', 'docked')) {
   Expect-Kept 'maximized=true' "$($layout): kept as maximized"
 }
 
+# 3. A kept maximized state (mitcad#3503): started again maximized, covering
+# the screen's available area exactly, in both layouts; kept maximized with
+# its normal place, which the next start finds again when made normal.
+Run-Place 'docked: started again maximized, covering the available area' 'maximized-cover' 'docked'
+Expect-Kept 'maximized=true' 'docked: kept as maximized again'
+Run-Place 'floating: started again maximized, covering the available area' 'maximized-cover' 'floating'
+Expect-Kept 'maximized=true' 'floating: kept as maximized again'
 Run-Place 'floating: started again maximized, normal at the same place' 'maximized' 'floating'
 
 Seed-Place '3000 200 900 600' 'a removed monitor: on the primary screen'
@@ -101,5 +115,13 @@ Expect-Kept 'fullScreen=true' 'floating: kept as full screen over a maximized wi
 Run-Place 'docked: started in full screen, covering the screen' 'full-screen-cover' 'docked'
 $env:QT_SCALE_FACTOR = '1.5'
 Run-Place 'floating at 150 %: started in full screen, covering the screen' 'full-screen-cover' 'floating'
+Remove-Item Env:QT_SCALE_FACTOR -ErrorAction SilentlyContinue
+
+# 6. A kept maximized state at a display scale of 150 % (mitcad#3503): the
+# place written into the settings fits the session's small screen at that
+# scale; started maximized, covering the screen's available area.
+Set-Content -Encoding ascii $ini @('[mainWindow]', 'geometry=@Rect(60 50 600 400)', 'maximized=true', 'fullScreen=false')
+$env:QT_SCALE_FACTOR = '1.5'
+Run-Place 'floating at 150 %: started maximized, covering the available area' 'maximized-cover' 'floating'
 Remove-Item Env:QT_SCALE_FACTOR -ErrorAction SilentlyContinue
 Write-Host 'PASS: window place'

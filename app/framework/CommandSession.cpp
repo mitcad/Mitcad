@@ -1039,7 +1039,13 @@ void CommandSession::canonicalizeSelections() {
     Selection& items = m_state.items(slot.key);
     for (SelectionItem& item : items) {
       if (item.kind == SelectKind::Profile) {
-        item.occurrence = m_host.profileOccurrence(item.owner);
+        // An occurrence given stays (mitcad#3553): a region of another
+        // component's sketch loaded where its link saw it, or selected
+        // before at the occurrence clicked, as a click in the command
+        // keeps it.
+        if (item.occurrence.isEmpty()) {
+          item.occurrence = m_host.profileOccurrence(item.owner);
+        }
       } else if (item.occurrence.isEmpty() &&
                  (item.kind == SelectKind::SketchCurve || item.kind == SelectKind::SketchPoint)) {
         // Where the view shows the sketch, as a pick there gives: a loaded
@@ -1228,16 +1234,35 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
     inputsChanged();
   };
   actions.checkChanged = [this](const QString& key, bool on) {
-    m_state.setChecked(key, on);
-    if (const auto slot = slotOf(key)) {
-      qDebug().noquote() << QStringLiteral("%1: %2 = %3")
-                                .arg(m_def.name, slot->def->label,
-                                     on ? QStringLiteral("on") : QStringLiteral("off"));
+    const auto slot = slotOf(key);
+    // A flip that is an action (InputDef::flipAction, mitcad#3416) keeps no
+    // state of its own: each click reverses once.
+    const bool action = slot && slot->def->type == InputDef::Type::Flip && slot->def->flipAction;
+    m_state.setChecked(key, on && !action);
+    if (slot) {
+      if (action) {
+        qDebug().noquote() << QStringLiteral("%1: %2").arg(m_def.name, slot->def->label);
+      } else {
+        qDebug().noquote() << QStringLiteral("%1: %2 = %3")
+                                  .arg(m_def.name, slot->def->label,
+                                       on ? QStringLiteral("on") : QStringLiteral("off"));
+      }
       // A check's own reaction (InputDef::onChange), as a choice's and an
       // object's: Send to Slicer keeps Center on Plate, Drop to Bed and
       // Use the Open Slicer Window as soon as they change (mitcad#1162).
       if (slot->def->onChange) {
         slot->def->onChange(m_state, m_host);
+        // Values it set (made NaN) are evaluated again, as after a
+        // choice's: Flip Start Offset's reversed Offset (mitcad#3416),
+        // checked, logged and previewed as if typed.
+        if (m_presenter) {
+          m_presenter->refresh(m_state);
+        }
+        for (const Slot& other : slotsOf(true)) {
+          if (other.def->type == InputDef::Type::Value && std::isnan(m_state.value(other.key))) {
+            evaluate(other.key);
+          }
+        }
       }
     }
     // Whole Opening (mitcad#1955): the picked free edges of the inputs it
@@ -1599,7 +1624,8 @@ void CommandSession::setPresenter(CommandPresenter& presenter) {
     m_sectionBefore = m_host.section();
   }
   bool handles = static_cast<bool>(m_def.previewMarkers) || static_cast<bool>(m_def.previewMarkersIn) ||
-                 static_cast<bool>(m_def.viewLines);
+                 static_cast<bool>(m_def.viewLines) || static_cast<bool>(m_def.pickMarkers) ||
+                 static_cast<bool>(m_def.hoverMarker);
   for (const Slot& slot : slotsOf(false)) {
     handles = handles || static_cast<bool>(slot.def->manipulator) || static_cast<bool>(slot.def->manipulators) ||
               static_cast<bool>(slot.def->previewManipulator) || static_cast<bool>(slot.def->toggles);
@@ -1775,6 +1801,11 @@ void CommandSession::activate(const QString& key) {
   const InputDef* input = activeInput();
   if (input == nullptr) {
     m_active.clear();
+  }
+  // Another input takes the picks: the provisional marker of what a click
+  // would have given the one before goes (mitcad#3467).
+  if (m_hoverMarker && m_hoverMarker->input != m_active) {
+    clearHoverMarker();
   }
   if (m_presenter) {
     m_presenter->setActiveSelection(m_active);
@@ -1959,6 +1990,10 @@ void CommandSession::picked(const Selection& items, Qt::KeyboardModifiers modifi
     return;
   }
   const QString key = m_active;
+  // The click takes what the provisional marker showed (mitcad#3467): the
+  // pick's own marker stands there now, the next move asks again.
+  m_hoverMarker.reset();
+  m_hoverMarkerItem = SelectionItem();
   // One item in an edit where a new feature takes several (mitcad#2670).
   const int max = input->maxWhen(isEditing());
   Selection accepted;
@@ -2697,6 +2732,56 @@ void CommandSession::updateManipulators() {
       }
       handles.push_back({QStringLiteral("preview_anchor"), marker.label, point, 0.0});
     }
+  }
+  // The picks' own markers (mitcad#3467), whatever the preview does, and
+  // the provisional one of what a click would give the active input.
+  if (m_def.pickMarkers || m_hoverMarker) {
+    std::vector<PreviewMarker> markers;
+    if (m_def.pickMarkers) {
+      try {
+        markers = m_def.pickMarkers(m_state, m_host);
+      } catch (const std::exception&) {
+        markers.clear(); // the model could not place them
+      }
+    }
+    if (m_hoverMarker && m_hoverMarker->input == m_active) {
+      markers.push_back(*m_hoverMarker);
+    }
+    // A provisional marker in the input's hover colour, as the view's hover
+    // in a command (docs/ui-conventions.md, "Colors", rule 12): the input's
+    // colour lighter, the view's Hover where that is under 3:1 against the
+    // view's background it is drawn on, and Hover darker or lighter where
+    // that is too (readableHoverColor).
+    QColor top;
+    QColor bottom;
+    m_host.viewer().backgroundColors(top, bottom);
+    const QColor background((top.red() + bottom.red()) / 2, (top.green() + bottom.green()) / 2,
+                            (top.blue() + bottom.blue()) / 2);
+    const QColor hover = viewColor(ColorRole::Hover, m_host.viewer().backgroundDark());
+    QStringList logged;
+    for (const PreviewMarker& marker : markers) {
+      Manipulator point;
+      point.kind = Manipulator::Kind::Marker;
+      point.origin = marker.point;
+      ManipulatorOverlay::Handle handle{QStringLiteral("pick_marker"), marker.label, point, 0.0};
+      // The input's swatch colour, as the panel shows it beside the input.
+      const QColor swatch = m_presenter ? m_presenter->colorOf(marker.input) : commandInputColor(0);
+      handle.tint = marker.provisional ? readableHoverColor(swatch.lighter(130), background, hover) : swatch;
+      handle.provisional = marker.provisional;
+      handles.push_back(std::move(handle));
+      logged << QStringLiteral("%1%2 (%3)")
+                    .arg(marker.label, marker.provisional ? QStringLiteral(" provisional") : QString(), marker.input);
+    }
+    // Which markers stand now, for UI tests (their places: "Pick marker
+    // ..." of ManipulatorOverlay).
+    const QString line = logged.isEmpty() ? QStringLiteral("none") : logged.join(QStringLiteral(", "));
+    if (line != m_loggedPickMarkers) {
+      m_loggedPickMarkers = line;
+      qDebug().noquote() << QStringLiteral("%1 pick markers: %2").arg(m_def.name, line);
+    }
+  } else if (m_def.hoverMarker && !m_loggedPickMarkers.isEmpty() && m_loggedPickMarkers != QStringLiteral("none")) {
+    m_loggedPickMarkers = QStringLiteral("none");
+    qDebug().noquote() << QStringLiteral("%1 pick markers: none").arg(m_def.name);
   }
   for (const Slot& slot : slotsOf(false)) {
     // The shown inputs' handles, and those that stay while folded away
@@ -3450,6 +3535,15 @@ void CommandSession::runPreview(bool timed) {
   bool error = false;
   Built built;
   const bool ready = previewReady(message, error);
+  // The prompt of a selection input still to be picked, under the panel's
+  // title where the command asks for it (CommandDef::pickPromptAbove,
+  // mitcad#3467); gone once every input has its picks or a value needs
+  // checking.
+  const bool pickPrompt = m_def.pickPromptAbove && !ready && !error && !message.isEmpty();
+  bool promptAbove = false;
+  if (m_def.pickPromptAbove) {
+    promptAbove = m_presenter->setPickPrompt(pickPrompt ? message : QString()) && pickPrompt;
+  }
   // A value input that is empty or no value yet, as while it is typed
   // (mitcad#1860).
   const bool typing = !ready && error;
@@ -3507,7 +3601,8 @@ void CommandSession::runPreview(bool timed) {
     m_previewOk = false;
     m_rowsLeftOut.clear();
     m_failed = error;
-    showPanelMessage(message, error ? NoticeLevel::Error : NoticeLevel::Hint);
+    // Not twice: the prompt shown under the title leaves the messages empty.
+    showPanelMessage(promptAbove ? QString() : message, error ? NoticeLevel::Error : NoticeLevel::Hint);
     if (built.asks) {
       // The status line says the same (mitcad#1713: "Flex: select route."
       // beside a panel that asked for a click on a pipe's end).
@@ -4518,7 +4613,10 @@ void CommandSession::showPreview(const Preview& preview, const QString& operatio
   for (BodyDisplay& overlay : toolOverlays(preview, operation)) {
     bodies.push_back(std::move(overlay));
   }
-  viewer.setBodies(bodies);
+  // The first preview after the panel's Animate: its pose back, which
+  // View › Turntable turns through (mitcad#3568).
+  const bool poseBack = std::exchange(m_previewAfterPlayback, false);
+  viewer.setBodies(bodies, poseBack ? OcctViewer::BodiesUpdate::PlaybackPose : OcctViewer::BodiesUpdate::Design);
   m_host.showSectionCapsOf(bodies, clipped);
   if (timingLogged()) {
     qDebug().noquote() << QStringLiteral("Preview installed: %1, dragging=%2")
@@ -7010,6 +7108,7 @@ void CommandSession::suspend(const QString& why) {
     return;
   }
   m_suspended = true;
+  m_previewAfterPlayback = false;
   m_previewTimer.stop();
   m_refineTimer.stop();
   ++m_generation;
@@ -7044,6 +7143,14 @@ void CommandSession::resume(bool viewTaken) {
   }
   updateHighlights();
   schedulePreview(0);
+}
+
+void CommandSession::resumeAfterPlayback() {
+  if (m_done || !m_suspended) {
+    return;
+  }
+  m_previewAfterPlayback = true;
+  resume();
 }
 
 bool CommandSession::ask(const QString& key, const QString& message) {

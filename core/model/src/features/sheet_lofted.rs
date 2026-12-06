@@ -135,10 +135,9 @@ impl<P> SheetLoftedFlangeDef<P> {
 impl LoftedProfile {
     /// The region reference, for the profile of a region.
     pub(crate) fn region_ref(&self) -> Option<ProfileRef> {
-        self.region.clone().map(|region| ProfileRef {
-            sketch: self.sketch,
-            region,
-        })
+        self.region
+            .clone()
+            .map(|region| ProfileRef::new(self.sketch, region))
     }
 }
 

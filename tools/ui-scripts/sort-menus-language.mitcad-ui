@@ -3,7 +3,8 @@
 # another interface language (the runner starts it with --language=fi):
 # the preference is still on, and the SOLID CREATE menu and the cube's
 # face's context menu (Solid and its More) are sorted by their translated
-# labels as they open. The runner (tools/ui-sort-menus-test.sh) checks the
+# labels as they open, and so are the browser's context menu of the body
+# and the timeline's of Extrude1 (mitcad#3498). The runner (tools/ui-sort-menus-test.sh) checks the
 # logged orders in the language's collation.
 expect-ever 'View area'
 wait-idle
@@ -20,5 +21,18 @@ mark
 click 50 50 right
 wait-log '^Menu sorted context menu: '
 key Escape
+wait-idle
+# The browser's and the timeline's context menus (mitcad#3498). The root
+# component's name is shown translated, so the body's row is matched under
+# any root and folder.
+mark
+expect-ever '^Browser [^/ ]+/[^/]+/Body1 at ' 30
+context-menu-logged '^Browser [^/ ]+/[^/]+/Body1 at ' 'cancel'
+wait-log '^Menu sorted browser menu: '
+wait-idle
+mark
+expect-ever '^Timeline Extrude1 at ' 30
+context-menu-logged '^Timeline Extrude1 at ' 'cancel'
+wait-log '^Menu sorted timeline menu: '
 wait-idle
 expect-never 'TestDriver: FAIL'

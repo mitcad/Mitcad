@@ -198,6 +198,7 @@ fn a_line_s_midpoint_lies_on_a_curve_and_at_another_midpoint() {
         b: Ref::Mid(free),
         axis: Ref::Curve(sym),
         radii: true,
+        centres: true,
     });
     edit.def.check_definition().unwrap();
     let (at, mid) = (solved_at(&edit, p), middle(&edit, free));

@@ -133,10 +133,11 @@ void MainWindow::showExplodeAt(const QString& name, std::optional<double> time) 
     showBodies();
     return;
   }
-  // A frame of the playback: the bodies placed again, nothing else.
+  // A frame of the playback: the bodies placed again, nothing else; View ›
+  // Turntable turns on (mitcad#3568).
   std::vector<BodyDisplay> bodies = modelBodies();
   explodeBodies(bodies);
-  m_viewer->setBodies(bodies);
+  m_viewer->setBodies(bodies, OcctViewer::BodiesUpdate::PlaybackPose);
 }
 
 bool MainWindow::explodeDisplayed() const {

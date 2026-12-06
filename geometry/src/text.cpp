@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
 #include <iterator>
 #include <map>
@@ -27,6 +28,7 @@
 #include <Font_FontMgr.hxx>
 #include <Font_SystemFont.hxx>
 #include <NCollection_Buffer.hxx>
+#include <NCollection_List.hxx>
 #include <NCollection_Sequence.hxx>
 #include <TCollection_AsciiString.hxx>
 #include <TCollection_HAsciiString.hxx>
@@ -34,6 +36,7 @@
 #include <ft2build.h>
 #include FT_FREETYPE_H
 #include FT_OUTLINE_H
+#include FT_TRUETYPE_TABLES_H
 
 #if defined(__APPLE__)
 #include <cstdlib>
@@ -65,7 +68,18 @@ constexpr double kUnitsPerEm = 64.0 * kResolution;
 // OCCT's FreeType font with its glyph loading exposed.
 class OutlineFont : public Font_FTFont {
 public:
+  // Readies the font for a character, before its glyph is loaded. OCCT
+  // takes a character the font lacks from a fallback face of its script,
+  // but its array of those faces has one entry too few
+  // (Font_UnicodeSubset_NB equals Font_UnicodeSubset_Arabic): the entry of
+  // an Arabic letter lies past it, on the font's own face pointer, which
+  // was then used as a font, and the outlines crashed (mitcad#3514). An
+  // Arabic letter the font lacks takes the font's own missing glyph.
+  void prepare(char32_t c) { SetUseUnicodeSubsetFallback(fallback_ && !IsCharFromArabic(c)); }
   bool load(char32_t c) { return loadGlyph(c); }
+
+private:
+  bool fallback_ = ToUseUnicodeSubsetFallback();
 };
 
 struct Loaded {
@@ -287,6 +301,110 @@ Font_FontMgr& font_manager() {
   return *manager;
 }
 
+Font_FontAspect aspect_of(bool bold, bool italic) {
+  return bold ? (italic ? Font_FontAspect_BoldItalic : Font_FontAspect_Bold)
+              : (italic ? Font_FontAspect_Italic : Font_FontAspect_Regular);
+}
+
+// The family FreeType reads from a face, and its weight class (400 when
+// the face has none), or no family for a file that does not open.
+struct FaceFamily {
+  std::string family;
+  int weight = 400;
+};
+
+FaceFamily face_family(FT_Library library, const std::string& path, int index) {
+  FaceFamily result;
+  FT_Face face = nullptr;
+  if (FT_New_Face(library, openable_path(path).c_str(), index, &face) != 0) {
+    return result;
+  }
+  if (face->family_name != nullptr) {
+    result.family = face->family_name;
+  }
+  const auto* os2 = static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face, FT_SFNT_OS2));
+  if (os2 != nullptr && os2->version != 0xFFFFu && os2->usWeightClass > 0) {
+    result.weight = os2->usWeightClass;
+  }
+  FT_Done_Face(face);
+  return result;
+}
+
+// The manager's keys of families asked for by another name, by the
+// requested family (lower case) and boldness; "" for none (under
+// font_mutex, forgotten when fonts are added).
+std::map<std::pair<std::string, bool>, std::string>& family_keys() {
+  static std::map<std::pair<std::string, bool>, std::string> keys;
+  return keys;
+}
+
+// An installed family by the name the system's font list shows, or null
+// (under font_mutex; mitcad#3514). OCCT's font manager keys a face by
+// FreeType's family with the face's style appended when that style is not
+// regular, bold or italic: "Roboto" in "Black" is "Roboto Black", which
+// the system lists as a family of its own, as its own name tables say.
+// But a family whose faces carry such a style in their only style name
+// ("osifont" in "Medium", the lettering font) is listed by the system
+// without it. So the exact key first; failing that, the faces keyed
+// "<family> <style>" whose FreeType family is the requested one, the one
+// of the weight nearest the requested (400, or 700 for bold). A family
+// whose own name is longer ("Noto Sans Arabic" for "Noto Sans") is not
+// taken.
+occ::handle<Font_SystemFont> find_family(const std::string& family, bool bold, bool italic) {
+  Font_FontAspect aspect = aspect_of(bold, italic);
+  Font_FontMgr& manager = font_manager();
+  occ::handle<Font_SystemFont> found =
+      manager.FindFont(TCollection_AsciiString(family.c_str()), Font_StrictLevel_Strict, aspect, false);
+  if (!found.IsNull() || family.empty()) {
+    return found;
+  }
+  const std::string wanted = lower(family);
+  const auto request = std::make_pair(wanted, bold);
+  auto known = family_keys().find(request);
+  if (known == family_keys().end()) {
+    const std::string prefix = wanted + " ";
+    NCollection_List<occ::handle<Font_SystemFont>> fonts;
+    manager.AvailableFonts(fonts);
+    std::string best_key;
+    int best_distance = 0;
+    FT_Library library = nullptr;
+    for (NCollection_List<occ::handle<Font_SystemFont>>::Iterator it(fonts); it.More(); it.Next()) {
+      const occ::handle<Font_SystemFont>& font = it.Value();
+      const std::string key = font->FontKey().ToCString();
+      if (key.size() <= prefix.size() || key.compare(0, prefix.size(), prefix) != 0) {
+        continue;
+      }
+      if (library == nullptr && FT_Init_FreeType(&library) != 0) {
+        library = nullptr;
+        break;
+      }
+      bool synthesize = false;
+      int index = 0;
+      const TCollection_AsciiString& path = font->FontPathAny(aspect, synthesize, index);
+      if (path.IsEmpty()) {
+        continue;
+      }
+      const FaceFamily face = face_family(library, path.ToCString(), index);
+      if (lower(face.family) != wanted) {
+        continue;
+      }
+      const int distance = std::abs(face.weight - (bold ? 700 : 400));
+      if (best_key.empty() || distance < best_distance || (distance == best_distance && key < best_key)) {
+        best_key = key;
+        best_distance = distance;
+      }
+    }
+    if (library != nullptr) {
+      FT_Done_FreeType(library);
+    }
+    known = family_keys().emplace(request, best_key).first;
+  }
+  if (!known->second.empty()) {
+    found = manager.FindFont(TCollection_AsciiString(known->second.c_str()), Font_StrictLevel_Strict, aspect, false);
+  }
+  return found;
+}
+
 // The bundled font from the library's own copy.
 occ::handle<OutlineFont> bundled(bool bold, bool italic) {
   const unsigned char* data = bold ? fonts::droid_sans_bold : fonts::droid_sans;
@@ -303,10 +421,8 @@ occ::handle<OutlineFont> bundled(bool bold, bool italic) {
 
 // An installed family, or null.
 occ::handle<OutlineFont> installed(const std::string& family, bool bold, bool italic, std::string& name) {
-  Font_FontAspect aspect = bold ? (italic ? Font_FontAspect_BoldItalic : Font_FontAspect_Bold)
-                                : (italic ? Font_FontAspect_Italic : Font_FontAspect_Regular);
-  const occ::handle<Font_SystemFont> found =
-      font_manager().FindFont(TCollection_AsciiString(family.c_str()), Font_StrictLevel_Strict, aspect, false);
+  const Font_FontAspect aspect = aspect_of(bold, italic);
+  const occ::handle<Font_SystemFont> found = find_family(family, bold, italic);
   if (found.IsNull()) {
     return occ::handle<OutlineFont>();
   }
@@ -466,6 +582,7 @@ TextOutlines text_outlines(const std::string& family, bool bold, bool italic, co
     const char32_t c = chars[i];
     if (c != U'\n' && c != U'\r') {
       const char32_t next = i + 1 < chars.size() && chars[i + 1] != U'\n' ? chars[i + 1] : 0;
+      font.prepare(c);
       if (const FT_Outline* outline = font.renderGlyphOutline(c)) {
         glyph.contours = contours_of(outline);
       }
@@ -484,10 +601,8 @@ FontFile font_file(const std::string& family, bool bold, bool italic) {
     return result;
   }
   const std::lock_guard<std::mutex> lock(font_mutex());
-  Font_FontAspect aspect = bold ? (italic ? Font_FontAspect_BoldItalic : Font_FontAspect_Bold)
-                                : (italic ? Font_FontAspect_Italic : Font_FontAspect_Regular);
-  const occ::handle<Font_SystemFont> found =
-      font_manager().FindFont(TCollection_AsciiString(family.c_str()), Font_StrictLevel_Strict, aspect, false);
+  const Font_FontAspect aspect = aspect_of(bold, italic);
+  const occ::handle<Font_SystemFont> found = find_family(family, bold, italic);
   if (found.IsNull()) {
     return result;
   }
@@ -525,6 +640,7 @@ std::vector<std::string> add_installed_font_files(const std::vector<std::string>
   const std::lock_guard<std::mutex> lock(font_mutex());
   std::vector<std::string> families = register_files(font_manager(), paths);
   if (!families.empty()) {
+    family_keys().clear();
     // A family asked for before may be among them now.
     auto& cache = font_cache();
     for (auto it = cache.begin(); it != cache.end();) {

@@ -140,7 +140,15 @@ another feature's, or `face <i> of <body>, near its copies and those of
 <feature>/<place>, may split`: foreseen from the face boxes), `run kept:
 …` and `run not kept: …: <why>; the pattern goes on one place by one` (no
 body reached, a new body, a feature's copies missing from the result, or
-a face split near several features' copies, with its name). On the
+a face split near several features' copies, with its name). A place of a
+pattern applied on its own adds a line as each of its steps ends, with
+its seconds since the step before (mitcad#3628: a pattern of holes on a
+body of thousands of faces): `boolean-trace: pattern <uid> place
+<feature>: <step> <s> s`, the steps `tool` (the feature's tool and the
+bodies it acts on), `copies` (the copies made and those that reach a
+body kept), `crossings` (whether free-form copies cross free-form
+faces and go one by one), `union`, `operation` and `sources`; a step
+whose line does not come is where the time goes. On the
 reference design with one thread (release build, after
 #243):
 

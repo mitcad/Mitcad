@@ -18,6 +18,12 @@
 #      mesh bodies (F8.b0 to F8.b2), an end an open disk (one hole).
 #   6. Fit Surface: the side region (F8.b0) picked in the view, Auto: a
 #      cylinder, a new surface body; FitSurface1 in the timeline.
+#   7. Decimate Mesh's Keep (%) kept (mitcad#3528): cyl at 25 percent,
+#      edited from the Timeline: 25, OK without a change keeps the count;
+#      saved, closed and opened: 25; changed to 30, then to 0.1 (a count
+#      raised to four triangles): each shown again on the next edit.
+#   8. A Decimate with only a count, the parameter tri (cyl's whole
+#      count): its edit shows 100 percent, OK without a change keeps tri.
 # Run by tools/ui-mesh-tools-test.sh (Linux),
 # tools/ui-windows-mesh-tools-test.ps1 (Windows) and
 # tools/ui-macos-mesh-tools-test.sh (macOS).
@@ -149,8 +155,9 @@ wait-log '^Remove Region triangles: 1 picked' 30
 wait-log '^Preview Remove Region: ok' 60
 wait-idle 60
 mark
-view-pointer press 56 50 left
-view-pointer release 56 50 left
+# Pick the second triangle inside the fitted mesh on a narrow view.
+view-pointer press 50 50 left
+view-pointer release 50 50 left
 wait-log '^Remove Region triangles: 2 picked' 30
 wait-log '^Preview Remove Region: ok' 60
 wait-idle 60
@@ -204,4 +211,125 @@ key Return
 wait-log '^Added mesh fit surface [(]Auto[)] of F8[.]b0' 60
 wait-idle 60
 expect-ever '^Timeline FitSurface1 at ' 30
+
+# 7. Decimate Mesh keeps its Keep (%) (mitcad#3528): authored at 25, the
+# Timeline's edit shows 25 and OK without a change keeps the same count;
+# so after a save and a reopen. Changed to 30: the feature keeps 30, and
+# 30 the next time. Changed to 0.1, a share whose count is raised to the
+# four triangles at least (the mesh has far fewer than 4000): still 0.1
+# on the next edit.
+capture-model-number total '{"query":"mesh_stats","body":"F2.b0"}' triangles
+mark
+command solid.mesh_decimate
+wait-log '^Command Decimate Mesh started' 30
+wait-idle
+click-logged '^Browser Root/Bodies/cyl at '
+wait-log '^Decimate Mesh Mesh Body: 1 body [[]body F2[.]b0[]]' 30
+wait-log '^Preview Decimate Mesh: ok' 60
+wait-idle 60
+mark
+type-in '^Panel Decimate Mesh input keep at ' '25'
+wait-log '^Preview Decimate Mesh: ok' 60
+wait-idle 60
+mark
+key Return
+wait-log '^Added mesh decimate of F2[.]b0, keep 25 percent' 60
+wait-idle 60
+expect-ever '^Timeline Decimate1 at ' 30
+capture-model-text dec '{"query":"timeline"}' 'features.name=Decimate1.uid'
+capture-model-number kept '{"query":"mesh_stats","body":"${dec}.b0"}' triangles
+capture-model-text keepParameter '{"query":"feature","uid":"${dec}"}' def.keep
+expect-model-parameter ${keepParameter} 25 model
+# The Timeline's edit: 25, the preview, OK without a change.
+mark
+dblclick-logged '^Timeline Decimate1 at '
+wait-log '^Editing ${dec} with Decimate Mesh' 20
+wait-log '^Preview Decimate Mesh: ok' 60
+wait-idle 60
+expect-input-text keep '^25$'
+mark
+key Return
+wait-log '^Edited ${dec}' 60
+wait-idle 60
+capture-model-number again '{"query":"mesh_stats","body":"${dec}.b0"}' triangles
+expect-near ${again} ${kept} 0 0
+expect-model-parameter ${keepParameter} 25 model
+# Saved, closed and opened again: still 25.
+mark
+command file.save
+wait-log 'Saved .*mesh-tools[.]mitcad' 30
+wait-idle 30
+mark
+command file.close
+wait-log '^Last design closed: Start page$' 30
+mark
+open-file '${MITCAD_TEST_WORK}/mesh-tools.mitcad'
+wait-log '^Opened .*mesh-tools[.]mitcad$' 60
+wait-idle 60
+# The timeline logs its cells' places only when they change: the same as
+# before the close, Decimate1's logged place is still where it is.
+expect-ever '^Timeline Decimate1 at ' 30
+mark
+dblclick-logged '^Timeline Decimate1 at '
+wait-log '^Editing ${dec} with Decimate Mesh' 20
+wait-log '^Preview Decimate Mesh: ok' 60
+wait-idle 60
+expect-input-text keep '^25$'
+# Changed to 30: the share the feature keeps; 30 on the next edit.
+mark
+type-in '^Panel Decimate Mesh input keep at ' '30'
+wait-log '^Preview Decimate Mesh: ok' 60
+wait-idle 60
+mark
+key Return
+wait-log '^Edited ${dec}' 60
+wait-idle 60
+expect-model-parameter ${keepParameter} 30 model
+mark
+dblclick-logged '^Timeline Decimate1 at '
+wait-log '^Editing ${dec} with Decimate Mesh' 20
+wait-log '^Preview Decimate Mesh: ok' 60
+wait-idle 60
+expect-input-text keep '^30$'
+# 0.1 percent: fewer than four triangles, the count four; 0.1 kept.
+mark
+type-in '^Panel Decimate Mesh input keep at ' '0.1'
+wait-log '^Preview Decimate Mesh: ok' 60
+wait-idle 60
+mark
+key Return
+wait-log '^Edited ${dec}' 60
+wait-idle 60
+expect-model-parameter ${keepParameter} 0.1 model
+mark
+dblclick-logged '^Timeline Decimate1 at '
+wait-log '^Editing ${dec} with Decimate Mesh' 20
+wait-log '^Preview Decimate Mesh: ok' 60
+wait-idle 60
+expect-input-text keep '^0[.]1$'
+mark
+key Escape
+wait-log '^Command Decimate Mesh cancelled' 20
+wait-idle 30
+
+# 8. A Decimate saved with only a count (before Keep (%) was kept), the
+# count the parameter tri, the mesh's whole count: Keep (%) shows its
+# share, 100, and OK without a change keeps tri as the count.
+mark
+model-command '{"cmd":"add_parameter","name":"tri","unit":"","expression":"${total}"}'
+model-command '{"cmd":"add_feature","def":{"type":"mesh_decimate","body":"F2.b0","triangles":"tri"}}'
+wait-idle 60
+wait-log '^Timeline Decimate2 at ' 60
+capture-model-text legacy '{"query":"timeline"}' 'features.name=Decimate2.uid'
+mark
+dblclick-logged '^Timeline Decimate2 at '
+wait-log '^Editing ${legacy} with Decimate Mesh' 20
+wait-log '^Preview Decimate Mesh: ok' 60
+wait-idle 60
+expect-input-text keep '^100$'
+mark
+key Return
+wait-log '^Edited ${legacy}' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"${legacy}"}' def.triangles '^tri$'
 expect-never 'Recompute failed|The document was read while a job computes it|TestDriver: FAIL'

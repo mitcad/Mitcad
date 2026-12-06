@@ -14,7 +14,8 @@
 //                                       other documents with its reference
 //                                       folder (mitcad#196; CLI and UI tests);
 //                                       with <folder>, the documents there
-//                                       without references.json
+//                                       without references.json (".": in
+//                                       <dir> beside the assembly)
 //   test_exchange --write-f3d-deviation <dir>
 //                                       writes a design whose rounding
 //                                       deviates from the file's, with its

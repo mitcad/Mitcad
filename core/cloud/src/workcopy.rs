@@ -243,19 +243,49 @@ pub(crate) fn refuse_conversations<'a>(
     Ok(())
 }
 
+/// A chat conversation saved in a design file of the folder, kept in a
+/// single-file copy of the design outside the project before the folder's
+/// file was written without it (mitcad#3620).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct KeptConversation {
+    /// The design's project path.
+    pub path: String,
+    /// Where the copy is.
+    pub copy: String,
+}
+
+/// What [`WorkingCopy::save`] did.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Queued {
+    /// The paths queued for upload.
+    pub queued: Vec<String>,
+    /// The conversations kept outside the project (mitcad#3620).
+    pub kept: Vec<KeptConversation>,
+}
+
 /// A design file's `data` as MitCad Cloud gets it (mitcad#3289): without
 /// the chat conversation a single-file design may have saved with it (a
 /// design copied into the project's folder), the folder's file `full`
-/// written so too, so that it matches the version uploaded. A conversation
-/// that cannot be taken out (the text is no JSON object) keeps the file
-/// from being uploaded.
-fn without_conversation(path: &str, full: &Path, data: Vec<u8>) -> Result<Vec<u8>> {
+/// written so too, so that it matches the version uploaded. With `keep`
+/// (the folder's own file, not a copy of one that keeps its own) the
+/// conversation is first kept in a single-file copy of the design outside
+/// the project (`conversation::keep_outside_project`, mitcad#3620, as
+/// recording a local project's version does, mitcad#3472), returned with
+/// the data; when no copy can be written, the file is left as it is and
+/// not uploaded, the error saying why. A conversation that cannot be taken
+/// out (the text is no JSON object) keeps the file from being uploaded.
+fn without_conversation(
+    path: &str,
+    full: &Path,
+    data: Vec<u8>,
+    keep: bool,
+) -> Result<(Vec<u8>, Option<KeptConversation>)> {
     use mitcad_model::file::conversation;
     let Ok(text) = std::str::from_utf8(&data) else {
-        return Ok(data);
+        return Ok((data, None));
     };
     if !is_design(path) || !conversation::has_conversation(text) {
-        return Ok(data);
+        return Ok((data, None));
     }
     let clean = conversation::without_conversation(text)
         .ok_or_else(|| {
@@ -265,13 +295,28 @@ fn without_conversation(path: &str, full: &Path, data: Vec<u8>) -> Result<Vec<u8
             ))
         })?
         .into_bytes();
+    let kept = if keep {
+        conversation::keep_outside_project(full, text)
+            .map_err(|e| {
+                CloudError::invalid(format!(
+                    "{path} has a chat conversation saved in it that could not be kept in a copy \
+                     outside the project, so it is not uploaded: {e}"
+                ))
+            })?
+            .map(|copy| KeptConversation {
+                path: path.to_owned(),
+                copy: copy.to_string_lossy().into_owned(),
+            })
+    } else {
+        None
+    };
     write_atomically(full, &clean).map_err(|e| {
         CloudError::io(
             &format!("cannot write {path} without the chat conversation saved in it"),
             &e,
         )
     })?;
-    Ok(clean)
+    Ok((clean, kept))
 }
 
 /// Whether a project path is one of the project's files on the service:
@@ -483,19 +528,39 @@ impl WorkingCopy {
         Ok(out)
     }
 
-    /// Records saves of `paths` (absolute or relative) for upload; returns
-    /// the paths queued (a file whose content equals the version the
-    /// folder holds is not).
-    pub fn save(&mut self, paths: &[String]) -> Result<Vec<String>> {
+    /// Records saves of `paths` (absolute or relative) for upload: the
+    /// paths queued (a file whose content equals the version the folder
+    /// holds is not), and the chat conversations saved in design files of
+    /// the folder that were kept in copies outside the project before the
+    /// files were written without them (mitcad#3620: a folder of
+    /// single-file designs made a MitCad Cloud project, a design file
+    /// copied into the folder).
+    pub fn save(&mut self, paths: &[String]) -> Result<Queued> {
+        self.queue_saves(paths, true)
+    }
+
+    /// Records saves of `paths` as [`WorkingCopy::save`] does, of files
+    /// copied into the folder from files that stay as they are (a local
+    /// project moved, a design published, a library's files): a chat
+    /// conversation saved in one is left out without a copy, as the file it
+    /// was copied from keeps it. Returns the paths queued.
+    pub fn save_copies(&mut self, paths: &[String]) -> Result<Vec<String>> {
+        Ok(self.queue_saves(paths, false)?.queued)
+    }
+
+    fn queue_saves(&mut self, paths: &[String], keep: bool) -> Result<Queued> {
         let mut queued = Vec::new();
+        let mut kept_copies = Vec::new();
         let time = now();
         for given in paths {
             let path = self.relative(given)?;
             let full = self.path_of(&path)?;
             let data =
                 fs::read(&full).map_err(|e| CloudError::io(&format!("cannot read {path}"), &e))?;
-            // A project's file holds no saved conversation (mitcad#3289).
-            let data = without_conversation(&path, &full, data)?;
+            // A project's file holds no saved conversation (mitcad#3289);
+            // the folder's own keeps it outside the project (mitcad#3620).
+            let (data, kept) = without_conversation(&path, &full, data, keep)?;
+            kept_copies.extend(kept);
             let sha = sha256_hex(&data);
             let size = data.len() as u64;
             if let Some(waiting) = self.state.queue.iter_mut().find(|w| w.path == path) {
@@ -529,7 +594,10 @@ impl WorkingCopy {
             queued.push(path);
         }
         self.save_state()?;
-        Ok(queued)
+        Ok(Queued {
+            queued,
+            kept: kept_copies,
+        })
     }
 
     /// Writes a downloaded version of `path` and its B-rep files into the
@@ -748,7 +816,7 @@ impl WorkingCopy {
                     Some(((index * 100) / total.max(1)) as u8),
                 );
             }
-            match self.upload_one(api, &space, at, client_name) {
+            match self.upload_one(api, &space, at, client_name, &mut uploaded.kept) {
                 Ok(()) => {
                     uploaded.sent.push(path);
                     self.state.last_upload = Some(now());
@@ -811,7 +879,16 @@ impl WorkingCopy {
         Ok(uploaded)
     }
 
-    fn upload_one(&mut self, api: &Api, space: &str, at: usize, client_name: &str) -> Result<()> {
+    /// Uploads the waiting save at `at`; a conversation kept outside the
+    /// project on the way goes to `kept` (also when the upload then fails).
+    fn upload_one(
+        &mut self,
+        api: &Api,
+        space: &str,
+        at: usize,
+        client_name: &str,
+        kept: &mut Vec<KeptConversation>,
+    ) -> Result<()> {
         let path = self.state.queue[at].path.clone();
         let full = self.path_of(&path)?;
         let meta =
@@ -825,8 +902,10 @@ impl WorkingCopy {
         let data =
             fs::read(&full).map_err(|e| CloudError::io(&format!("cannot read {path}"), &e))?;
         // Changed since it was queued: still no saved conversation goes
-        // (mitcad#3289).
-        let data = without_conversation(&path, &full, data)?;
+        // (mitcad#3289), and the folder's file keeps it outside the project
+        // (mitcad#3620).
+        let (data, kept_copy) = without_conversation(&path, &full, data, true)?;
+        kept.extend(kept_copy);
         let content = sha256_hex(&data);
         let references = self.references(&path, &data)?;
         // The file: created at its first upload.
@@ -1135,6 +1214,11 @@ pub struct Uploaded {
     pub held: Vec<String>,
     /// Why the upload stopped before the end (offline, storage full).
     pub stopped: Option<CloudError>,
+    /// The chat conversations saved in design files of the folder that
+    /// were kept in copies outside the project before the files were
+    /// uploaded without them (mitcad#3620).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kept: Vec<KeptConversation>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

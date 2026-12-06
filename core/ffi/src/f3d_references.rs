@@ -315,7 +315,8 @@ impl References {
             design.warnings.push(format!(
                 "components of other documents stay empty, their documents not imported: {}; \
                  the documents are looked for in the folder next to the design ({}), in the \
-                 folders and files given for them, and by the GUIDs their files list",
+                 folders and files given for them, and by the GUIDs their files list, last \
+                 in the design's own folder",
                 missing.join(", "),
                 Path::new(path)
                     .with_extension("refs")
@@ -393,6 +394,7 @@ fn plan_references(
         .is_some_and(|e| e.eq_ignore_ascii_case("f3z"));
     let stack = &mut plan.stack;
     stack.push(key(&here, is_package.then_some(label)));
+    resolver.set_importing(&importing(stack));
     let avoid = avoided(path, label, stack);
     let planned = &mut plan.planned;
     for external in documents {
@@ -771,6 +773,10 @@ pub(crate) fn external_files(
         &options.references,
         &options.reference_files,
     );
+    // (As `plan_references` has them: the design and those around it.)
+    resolver.set_importing(&importing(
+        &[options.stack.clone(), vec![format!("{path}!")]].concat(),
+    ));
     let avoid = avoided(path, label, &options.stack);
     for d in documents {
         let Some(guid) = d.guid.as_deref().map(str::to_lowercase) else {
@@ -856,6 +862,17 @@ pub(crate) fn context_derives(
         }
     }
     out
+}
+
+/// The `.f3d` files of the designs on an import's `stack` (keyed
+/// `<file>!<label>`, the label empty outside a package): never taken for a
+/// document found in a design's own folder (mitcad#3539).
+fn importing(stack: &[String]) -> Vec<std::path::PathBuf> {
+    stack
+        .iter()
+        .filter_map(|k| k.strip_suffix('!'))
+        .map(std::path::PathBuf::from)
+        .collect()
 }
 
 /// The labels of the designs of the package `path` that are being imported

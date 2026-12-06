@@ -3,9 +3,11 @@
 // see GuideBindings.hpp.
 #include "GuideBindings.hpp"
 
+#include <QGuiApplication>
 #include <QVector>
 
 #include "../framework/CommandRegistry.hpp"
+#include "../platform/PrecisionTouchpad.hpp"
 
 namespace mitcad {
 namespace {
@@ -20,6 +22,7 @@ const char* inputName(NavigationInput input) {
   // The middle and the right button together (mitcad#3138).
   case NavigationInput::MiddleRightButtons: return "middle+right";
   case NavigationInput::MiddleRightTap: return "middle+right-tap";
+  case NavigationInput::ThreeFingerScroll: return "three-finger-scroll"; // mitcad#3398
   }
   return "left";
 }
@@ -69,10 +72,15 @@ QJsonObject deviceGesture(const char* device, const char* input, Qt::KeyboardMod
 }
 
 // The first form (mitcad#2366): every input of the table, the scroll
-// standing for the wheel and the two-finger scroll alike.
+// standing for the wheel and the two-finger scroll alike. The three-finger
+// slide (mitcad#3398) is in the trackpad's list only: the pages that read
+// this form know no such input.
 QJsonArray tableGestures(const QVector<NavigationBinding>& rows) {
   QJsonArray result;
   for (const NavigationBinding& binding : rows) {
+    if (binding.input == NavigationInput::ThreeFingerScroll) {
+      continue;
+    }
     QJsonObject gesture{{QStringLiteral("input"), QLatin1String(inputName(binding.input))},
                         {QStringLiteral("modifiers"), guideModifierNames(binding.modifiers)}};
     if (binding.f4) {
@@ -90,7 +98,8 @@ QJsonArray tableGestures(const QVector<NavigationBinding>& rows) {
 QJsonArray mouseGestures(const QVector<NavigationBinding>& rows, NavigationAction action) {
   QJsonArray result;
   for (const NavigationBinding& binding : rows) {
-    if (binding.input != NavigationInput::TrackpadScroll && binding.input != NavigationInput::PointerMove) {
+    if (binding.input != NavigationInput::TrackpadScroll && binding.input != NavigationInput::PointerMove &&
+        binding.input != NavigationInput::ThreeFingerScroll) {
       result.append(deviceGesture("mouse", inputName(binding.input), binding.modifiers, binding.f4));
     }
   }
@@ -116,6 +125,15 @@ QJsonArray trackpadGestures(const QVector<NavigationBinding>& rows, NavigationAc
   for (const NavigationBinding& binding : rows) {
     if (binding.input == NavigationInput::TrackpadScroll) {
       result.append(deviceGesture("trackpad", "slide", binding.modifiers, false, 2));
+    }
+  }
+  // Three fingers slid (mitcad#3398), where they reach the view (on
+  // Windows from a precision touchpad, mitcad#3624).
+  if (currentThreeFingerScrollOffer() == ThreeFingerOffer::Offered) {
+    for (const NavigationBinding& binding : rows) {
+      if (binding.input == NavigationInput::ThreeFingerScroll) {
+        result.append(deviceGesture("trackpad", "slide", binding.modifiers, false, 3));
+      }
     }
   }
   if (action == NavigationAction::Zoom) {

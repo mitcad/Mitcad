@@ -6603,6 +6603,184 @@ fn a_board_item_comes_as_its_boards_extrusion() {
     assert!(items[0]["objectType"].is_null(), "{}", items[0]);
 }
 
+/// A board's outline sketch (mitcad#3162) comes as a sketch item of its
+/// own, but unlike a loose sketch it has a sketch feature, which no
+/// timeline item lists: that feature's plane input (here the XY origin
+/// plane) is the sketch's plane, so the import puts the sketch on that
+/// plane rather than on a fixed plane in its place.
+#[test]
+fn a_board_outline_sketch_lies_on_its_features_plane() {
+    let mut d = sample();
+    d.class(PCB_FEATURE, ROOT, 2);
+    d.objects.retain(|o| o.0 != 3);
+    d.obj(3, TIMELINE, cat(&[&[0, 0], &r(1), &u32b(1), &r(700)]));
+    d.obj(
+        700,
+        PCB_FEATURE,
+        cat(&[&[0, 0], &[0], &r(20), &[0], &r(10)]),
+    );
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let sketch = &v["timeline"]["items"][0];
+    assert_eq!(sketch["objectType"], "Sketch", "{sketch}");
+    assert_eq!(sketch["_f3d"]["object_id"], 40);
+    let plane = &sketch["detail"]["referencePlane"];
+    assert_eq!(plane["kind"], "construction_plane", "{plane}");
+    assert_eq!(plane["origin"], "XY", "{plane}");
+    assert_eq!(plane["geometry"]["normal"], json!([0.0, 0.0, 1.0]));
+}
+
+/// A package a board places (mitcad#3516): its body is the extrusion of
+/// its outline sketch in the package's component, a feature of that
+/// component's feature list with an operation of its own that no timeline
+/// item lists; the design's table of item parts lists it with the board
+/// item (not with the board's extrusion, which the item comes as), and the
+/// outline sketch's feature is not on the timeline either. The extrusion
+/// comes as a part of the board's extrusion in the package's component,
+/// named by its own tail, and its outline sketch as a sketch item before
+/// it, on its feature's plane, which the extrusion's profile names.
+#[test]
+fn a_board_package_comes_as_its_extrusion_in_its_component() {
+    let mut d = sample();
+    d.class(PCB_FEATURE, ROOT, 2);
+    d.class(FEATURE_LIST, ROOT, 0);
+    d.class(ITEM_PARTS, ROOT, 0);
+    d.class(BASE_FEATURE, ROOT, 4);
+    d.objects.retain(|o| o.0 != 3);
+    d.obj(3, TIMELINE, cat(&[&[0, 0], &r(1), &u32b(1), &r(700)]));
+    d.obj(
+        700,
+        PCB_FEATURE,
+        cat(&[&[0, 0], &[0], &r(20), &[0], &r(10)]),
+    );
+    // Bracket's feature list: its manager, the board item, its outline
+    // sketch's feature and its extrusion.
+    d.obj(
+        800,
+        FEATURE_LIST,
+        cat(&[&[0, 0], &r(1), &r(700), &r(10), &r(20)]),
+    );
+    // Pin (the package's component): its manager and feature list with the
+    // package's outline sketch feature and extrusion.
+    d.obj(801, FEATURE_MANAGER, cat(&[&[0, 0], &r(5)]));
+    d.obj(
+        802,
+        FEATURE_LIST,
+        cat(&[&[0, 0], &r(801), &r(810), &r(820), &r(830)]),
+    );
+    d.obj(
+        810,
+        SKETCH_FEATURE,
+        cat(&[&[0, 0], &r(60), &tail(-1, "Sketch", 2, "", [0, 0, 0], 811)]),
+    );
+    d.obj(811, HEALTH, vec![0, 0]);
+    d.obj_sub(
+        840,
+        SKETCH,
+        cat(&[&[0, 0], &[1], &u32b(0), &[1], &u32b(0), &r(810)]),
+        cat(&[&r(841), &u32b(0)]),
+    );
+    let m = [
+        1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+    ];
+    d.obj(
+        841,
+        SKETCH_TRANSFORM,
+        cat(&[&[0, 0], &[0], &f64s(&m), &[0], &r(5)]),
+    );
+    d.obj(
+        820,
+        EXTRUDE,
+        cat(&[
+            &[0, 0],
+            &[0, 0, 0],
+            &u32b(4),
+            &u32b(1),
+            &u32b(2),
+            &[0, 1],
+            &u32b(0),
+            &f64s(&[0.0, 0.0, 1.0]),
+            &[0, 0],
+            &r(870),
+            &r(871),
+            &tail(6, "Extrude", 1, "Pad", [0, 0, 0], 821),
+        ]),
+    );
+    d.obj(821, HEALTH, vec![0, 0]);
+    // The package's model body: a base feature of Pin with an operation of
+    // its own.
+    d.obj(
+        830,
+        BASE_FEATURE,
+        cat(&[&[0, 0], &tail(7, "Base", 1, "", [0, 0, 0], 831)]),
+    );
+    d.obj(831, HEALTH, vec![0, 0]);
+    d.obj(870, PROFILE_SOURCE, cat(&[&[0, 0], &s16("840")]));
+    d.obj(871, PROFILE, cat(&[&[0, 0], &r(820), &u32b(1), &r(872)]));
+    d.obj(872, PROFILE_ID, vec![0, 0]);
+    // The table lists the board item with its features in other
+    // components (and the board's own extrusion and the package's sketch
+    // feature, which are no parts).
+    let key = "0262235f-99d9-4433-a71f-3e56970b4c63";
+    d.obj(
+        803,
+        ITEM_PARTS,
+        cat(&[
+            &[0, 0],
+            &u32b(1),
+            &s16(key),
+            &r(700),
+            &u32b(1),
+            &s16(key),
+            &u32b(4),
+            &r(20),
+            &r(810),
+            &r(820),
+            &r(830),
+        ]),
+    );
+    let (m, b) = d.streams();
+    let v = serde_json::to_value(Design::parse(&m, b).unwrap().dump("x", "Design1")).unwrap();
+    let items = v["timeline"]["items"].as_array().unwrap();
+    assert_eq!(items.len(), 5, "{items:?}");
+    // The board's outline sketch and extrusion as before (mitcad#3002).
+    assert_eq!(items[0]["_f3d"]["object_id"], 40);
+    assert_eq!(items[1]["_f3d"]["object_id"], 20);
+    assert_eq!(items[1]["index"], 0);
+    // The package's outline sketch, in the package's component, on its
+    // feature's plane.
+    let sketch = &items[2];
+    assert_eq!(sketch["objectType"], "Sketch", "{sketch}");
+    assert_eq!(sketch["index"], 2);
+    assert_eq!(sketch["_f3d"]["object_id"], 840);
+    assert_eq!(sketch["_f3d"]["sketch_for"], 0);
+    assert_eq!(sketch["_f3d"]["component"], 5);
+    let plane = &sketch["detail"]["referencePlane"];
+    assert_eq!(plane["origin"], "XY", "{plane}");
+    // The package's extrusion: a part of the board's, in Pin, by its own
+    // name and operation, its profile the sketch before it.
+    let package = &items[3];
+    assert_eq!(package["objectType"], "ExtrudeFeature", "{package}");
+    assert_eq!(package["index"], 3);
+    assert_eq!(package["name"], "Pad");
+    assert_eq!(package["component"], "Pin");
+    assert_eq!(package["_f3d"]["object_id"], 820);
+    assert_eq!(package["_f3d"]["part_of"], 0);
+    assert_eq!(package["_f3d"]["result_no"], 6);
+    assert_eq!(package["_f3d"]["extrude"]["operation"], "NewBody");
+    assert_eq!(package["detail"]["profile"][0]["sketch_timeline_index"], 2);
+    // The package's model body: its base feature, a part in Pin too.
+    let model = &items[4];
+    assert_eq!(model["objectType"], "BaseFeature", "{model}");
+    assert_eq!(model["index"], 4);
+    assert_eq!(model["name"], "Base1");
+    assert_eq!(model["component"], "Pin");
+    assert_eq!(model["_f3d"]["object_id"], 830);
+    assert_eq!(model["_f3d"]["class"], BASE_FEATURE);
+    assert_eq!(model["_f3d"]["part_of"], 0);
+    assert_eq!(model["_f3d"]["result_no"], 7);
+}
+
 /// A component mirror item (mitcad#3002): its record names the mirror
 /// plane as a frame input (a rigid matrix: its third column the plane's
 /// normal, its fourth the origin, cm), the mirrored occurrences and the

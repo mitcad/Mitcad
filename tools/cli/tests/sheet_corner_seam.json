@@ -46,5 +46,12 @@
   {"expect":{"feature":"F8","status":"error","error_contains":"needs a gap above 0"}},
   {"cmd":"undo"},
   {"cmd":"edit_feature","uid":"F8","def":{"type":"sheet_corner_seam","body":"F3.b0","edges":[{"panel":{"feature":"F4","slot":0},"curve":{"type":"generated","feature":"F4","slot":52}},{"panel":{"feature":"F7","slot":0},"curve":{"type":"generated","feature":"F7","slot":50}}],"seam":"symmetric","gap":0.5}},
-  {"expect":{"feature":"F8","status":"warning","error_contains":"ends short of the seam","body":"F3.b0","volume":17848.230016469244}}
+  {"expect":{"feature":"F8","status":"warning","error_contains":"ends short of the seam","body":"F3.b0","volume":17848.230016469244}},
+  {"comment":"A seam that reaches a wall's bend (mitcad#3378). Overlap 1.5 with Extend Corner: A runs over B's end to x = -2 as before (60 mm3 more); B ends 1.5 short of A's inside surface y = -1, at y = 0.5, past its end y = 0, so its cut runs on across its bend (B's bend along the face's edge x = 0, y from 0) to the bend's far tangent line: wall and bend each lose 0.5 mm along y (15 and 0.5 * 3 pi / 4 mm3), the face keeps all its material. Volume 17848.230016469244 + 60 - 15 - 3 pi / 8, Flat Pattern area 17814.300815810474 + 60 - 15 - BA / 2."},
+  {"cmd":"edit_feature","uid":"F8","def":{"type":"sheet_corner_seam","body":"F3.b0","edges":[{"panel":{"feature":"F4","slot":0},"curve":{"type":"generated","feature":"F4","slot":52}},{"panel":{"feature":"F7","slot":0},"curve":{"type":"generated","feature":"F7","slot":50}}],"seam":"overlap","gap":1.5,"extend":true}},
+  {"expect":{"feature":"F8","status":"ok","bodies":1,"body":"F3.b0","volume":17892.051919224148,"min":[-2,-2,0],"max":[102,82,32]}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"comment":"A's end on B's outside surface x = -2, as with Overlap 0.5."},
+  {"expect":{"query":{"query":"faces","body":"F3.b0","geometry":true,"normal":[-1,0,0],"normal_tolerance":1e-05,"min_area":25,"max_area":35},"result":{"total":1,"faces":[{"area":30,"bbox":{"min":[-2,-2,2],"max":[-2,-1,32]}}]},"tolerance":1e-05}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":17858.169842455182}}}
 ]

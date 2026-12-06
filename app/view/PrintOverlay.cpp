@@ -744,6 +744,11 @@ void PrintOverlayLabels::setOverlay(const PrintOverlay& overlay) {
   }
   m_thickLabel = overlay.thickestLabel;
   m_thickColor = overlay.thickColor;
+  // A Curvature Comb's markers (mitcad#3636).
+  m_markers.clear();
+  for (const PrintOverlay::Marker& marker : overlay.markers) {
+    m_markers.push_back({gp_Pnt(marker.point[0], marker.point[1], marker.point[2]), marker.label, marker.color});
+  }
   m_draftColors = overlay.draftColors;
   m_deviationColors = overlay.deviationColors;
   m_unmeasuredColor = overlay.unmeasuredColor;
@@ -853,6 +858,19 @@ void PrintOverlayLabels::paintCards() {
                 palette, m_ratio);
   }
   showCard(m_context, m_thickMarker, thickShown, Graphic3d_ZLayerId_Topmost);
+  // A Curvature Comb's markers (mitcad#3636) likewise, each in its color.
+  while (m_markerCards.size() < m_markers.size()) {
+    m_markerCards.push_back(new PrintCard());
+  }
+  for (std::size_t i = 0; i < m_markerCards.size(); ++i) {
+    const bool shown = m_shown && i < m_markers.size();
+    if (shown) {
+      const Marker& comb = m_markers[i];
+      paintMarker(*static_cast<PrintCard*>(m_markerCards[i].get()), comb.point, comb.label, comb.color, font, palette,
+                  m_ratio);
+    }
+    showCard(m_context, m_markerCards[i], shown, Graphic3d_ZLayerId_Topmost);
+  }
 
   // The legend in the lower left corner, clear of the cards over the view
   // (placeLegend).

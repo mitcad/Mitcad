@@ -25,6 +25,7 @@ use super::super::mortise_tenon::placed::Part;
 use super::super::mortise_tenon::{
     EndFace, SLACK, THROUGH_PAST, curve, extrude, one_shape, rectangle, through_length,
 };
+use super::super::router_edge;
 use super::super::{BodyChange, EvalContext, FeatureOutput};
 use super::{
     BISCUIT_BLADE, BISCUIT_THICKNESS, CURVE_STRIDE, DOVETAIL_SLOPE, POCKET_ANGLE, POCKET_DIAMETER,
@@ -33,6 +34,7 @@ use super::{
 use crate::kernel::{BooleanOp, Kernel};
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry, SketchFrame};
 use crate::topo::{RegionKey, SegmentKey};
+use mitcad_cam::router::{RouterBit, RouterProfile};
 
 /// How far two crossings of a cross lap's parts may differ across the
 /// first part, mm: more is a crossing at another angle than square.
@@ -91,6 +93,38 @@ pub(super) struct Shaped {
     pieces: Vec<Prism>,
     /// Loose pieces trimmed to the two parts' material, each a new body.
     trimmed: Vec<Prism>,
+    /// Grooves cut from the other part as a router bit cuts them
+    /// (mitcad#2604, step 6: a sliding dovetail's).
+    routed: Vec<Routed>,
+}
+
+/// A groove routed along a line on the other part's face, its ends stopped
+/// with the bit's round ([`router_edge::routed_groove`]).
+#[derive(Debug, Clone)]
+pub(super) struct Routed {
+    bit: RouterBit,
+    /// How deep the cutter's lowest point goes below the face.
+    depth: f64,
+    /// A point of the face and its outward normal (the bit's axis).
+    origin: [f64; 3],
+    normal: [f64; 3],
+    /// The bit's centre line on the face.
+    start: [f64; 3],
+    end: [f64; 3],
+}
+
+impl Routed {
+    fn shape<K: Kernel>(&self, ctx: &mut EvalContext<'_, K>) -> Result<K::Shape, String> {
+        router_edge::routed_groove(
+            ctx,
+            &self.bit,
+            self.depth,
+            self.origin,
+            self.normal,
+            self.start,
+            self.end,
+        )
+    }
 }
 
 /// The end face's axes at its origin.
@@ -341,7 +375,12 @@ fn dovetails(
 /// A sliding dovetail: a tongue the whole length, `thickness` at the end
 /// face and wider by the slope on each side towards its tip, `depth` into
 /// the other part; its groove wider by the clearance on each side and past
-/// the tip, and longer by it at both ends.
+/// the tip, and longer by it at both ends, routed as Router Edge routes a
+/// path (mitcad#2604, step 6): a dovetail bit as wide as the groove's
+/// bottom, its sides at the slope, along the middle of the groove on the
+/// other part's face, each end stopped with the bit's round (outside the
+/// other part where the groove runs out of it, cutting nothing more
+/// there).
 fn sliding(values: &Values, end: &EndFace, axes: &Axes) -> Result<Shaped, String> {
     let length = end.max[0] - end.min[0];
     let across = end.max[1] - end.min[1];
@@ -378,15 +417,40 @@ fn sliding(values: &Values, end: &EndFace, axes: &Axes) -> Result<Shaped, String
             0.0,
             length,
         )],
-        cut_other: vec![Prism::new(
-            axes.along(end.min[0] - c),
-            trapezoid(11, -c, depth + c, c),
-            axes.x,
-            0.0,
-            length + 2.0 * c,
-        )],
+        routed: vec![sliding_groove(thickness, depth, c, slope, v, end, axes)],
         ..Shaped::default()
     })
+}
+
+/// A sliding dovetail's groove as a dovetail bit routes it: `thickness +
+/// 2 c` wide at the face, the bit's sides at `slope` from its axis down to
+/// `depth + c`, along y = `v` from `c` before the end face's start to `c`
+/// past its end.
+fn sliding_groove(
+    thickness: f64,
+    depth: f64,
+    c: f64,
+    slope: f64,
+    v: f64,
+    end: &EndFace,
+    axes: &Axes,
+) -> Routed {
+    let deep = depth + c;
+    Routed {
+        bit: RouterBit {
+            profile: RouterProfile::Dovetail,
+            diameter: thickness + 2.0 * c + 2.0 * deep * slope,
+            angle: slope.atan().to_degrees(),
+            length: deep,
+            ..RouterBit::default()
+        },
+        depth: deep,
+        origin: axes.o,
+        // The other part lies along +z: its face looks back along -z.
+        normal: scale(axes.z, -1.0),
+        start: axes.point(end.min[0] - c, v, 0.0),
+        end: axes.point(end.max[0] + c, v, 0.0),
+    }
 }
 
 /// A scarf `depth` long: the end face's part grows a wedge the whole
@@ -779,7 +843,19 @@ pub(super) fn run<K: Kernel>(
     // (apply_tool's words for a tool that touches none of its bodies.)
     let missed = "the joint does not cut into any participant body";
     let mut changes = Vec::new();
-    let holes = build(ctx, &shaped.cut_other)?;
+    // The other part's cuts: its prisms and its routed grooves together.
+    let mut hole_shapes = Vec::with_capacity(shaped.cut_other.len() + shaped.routed.len());
+    for prism in &shaped.cut_other {
+        hole_shapes.push(prism.shape(ctx)?);
+    }
+    for groove in &shaped.routed {
+        hole_shapes.push(groove.shape(ctx)?);
+    }
+    let holes = if hole_shapes.is_empty() {
+        None
+    } else {
+        Some(one_shape(ctx.kernel, hole_shapes)?)
+    };
     if let Some(holes) = &holes {
         let cut = apply_tool(
             ctx,
@@ -958,7 +1034,19 @@ mod tests {
         v.depth = 10.0;
         let shaped = sliding(&v, &end, &axes).unwrap();
         assert_eq!(shaped.grow[0].distance, 60.0);
-        assert!((shaped.cut_other[0].distance - 60.2).abs() < 1e-9);
+        // The groove routed by a dovetail bit 8.2 + 2 x 10.1 x 0.125 =
+        // 10.725 across its tip, its sides at the slope, 10.1 deep, along
+        // 60.2: the end face's 60 and the clearance at both ends.
+        assert!(shaped.cut_other.is_empty());
+        let groove = &shaped.routed[0];
+        assert!((norm(sub(groove.end, groove.start)) - 60.2).abs() < 1e-9);
+        assert!((groove.bit.diameter - 10.725).abs() < 1e-9, "{groove:?}");
+        assert!((groove.depth - 10.1).abs() < 1e-9);
+        assert!((groove.bit.angle - 0.125f64.atan().to_degrees()).abs() < 1e-9);
+        groove.bit.check().unwrap();
+        // The bit narrows to the groove's 8.2 at the face.
+        let top = groove.bit.diameter / 2.0 - groove.depth * 0.125;
+        assert!((top - 4.1).abs() < 1e-9);
         let tongue = starts(&shaped.grow[0].region);
         assert!(tongue.contains(&[-5.25, 10.0]), "{tongue:?}");
         assert!(tongue.contains(&[5.25, 10.0]), "{tongue:?}");

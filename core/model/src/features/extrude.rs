@@ -40,6 +40,25 @@ use mitcad_vec3::dot;
 pub struct ProfileRef {
     pub sketch: FeatureUid,
     pub region: RegionKey,
+    /// The occurrence the region was picked at when the sketch is of
+    /// another component than the feature's (mitcad#3553): the sketch is
+    /// read in its component and its frame moved into the feature's
+    /// coordinates by the placements at the feature's point of the
+    /// timeline ([`crate::links`]). None: a sketch of the feature's own
+    /// component, as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<OccurrenceLink>,
+}
+
+impl ProfileRef {
+    /// A region of a sketch of the feature's own component.
+    pub fn new(sketch: FeatureUid, region: RegionKey) -> Self {
+        Self {
+            sketch,
+            region,
+            link: None,
+        }
+    }
 }
 
 /// Where the extrusion starts (the start extent).
@@ -320,6 +339,14 @@ pub struct ExtrudeDef<P = ParamId> {
     /// `profile_face`, `wrap` or thin walls along curves.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub profile_curves: Vec<ProfileCurves>,
+    /// A surface extrusion's `curves` run the way they were drawn (each
+    /// chain as its first listed curve), whichever way they bend, so its
+    /// faces face as the curves run (mitcad#3448: the side other programs'
+    /// extrusions of the same curves face). Off: each open chain runs so
+    /// that it bends to the left about the sketch normal, a closed one
+    /// counter-clockwise (as thin walls). Only with `surface` and `curves`.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub curves_as_drawn: bool,
 }
 
 /// The walls an ordinary cut leaves in a folded sheet's material
@@ -482,6 +509,7 @@ impl<P> ExtrudeDef<P> {
                 .map(|offset| offset.map_params(f))
                 .transpose()?,
             profile_curves: self.profile_curves.clone(),
+            curves_as_drawn: self.curves_as_drawn,
         })
     }
 
@@ -599,7 +627,49 @@ pub(crate) fn check_profiles(
     if profiles.iter().any(|p| p.sketch != first.sketch) {
         return Err("the profiles must come from one sketch".to_owned());
     }
+    one_place_per_sketch(profiles)
+}
+
+/// Each sketch of the profiles seen at one place (mitcad#3553): regions of
+/// one sketch picked at two occurrences of its component would lie in two
+/// different planes.
+pub(crate) fn one_place_per_sketch(profiles: &[ProfileRef]) -> Result<(), String> {
+    for (i, p) in profiles.iter().enumerate() {
+        if profiles[..i]
+            .iter()
+            .any(|q| q.sketch == p.sketch && q.link != p.link)
+        {
+            return Err(
+                "the profiles of one sketch must be picked at one place of the design".to_owned(),
+            );
+        }
+    }
     Ok(())
+}
+
+/// The link of the profiles of `sketch` among `profiles` (mitcad#3553;
+/// [`one_place_per_sketch`] keeps it to one), None for a sketch of the
+/// feature's own component.
+pub(crate) fn sketch_link(profiles: &[ProfileRef], sketch: FeatureUid) -> Option<&OccurrenceLink> {
+    profiles
+        .iter()
+        .find(|p| p.sketch == sketch)
+        .and_then(|p| p.link.as_ref())
+}
+
+/// The evaluated sketch of a profile reference in the feature's
+/// coordinates (mitcad#3553): a sketch of the feature's own component as
+/// it is; one of another component, through the reference's link, read in
+/// that component with its frame moved by the placements at this point of
+/// the timeline (its regions are in its own plane coordinates, so they
+/// follow). Fails, without trying another occurrence, when the occurrence
+/// the region was picked at is gone or no longer shows the sketch's
+/// component.
+pub(crate) fn profile_sketch<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    profile: &ProfileRef,
+) -> Result<Arc<SketchOutput>, String> {
+    ctx.linked_sketch(profile.sketch, profile.link.as_ref())
 }
 
 /// Checks the participant bodies of an operation.
@@ -708,8 +778,11 @@ pub(crate) fn profile_regions_on_faces<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     profiles: &[ProfileRef],
 ) -> Result<(Arc<SketchOutput>, Vec<ProfileRegion>), String> {
-    let sketch_uid = profiles.first().ok_or("no profiles selected")?.sketch;
-    let sketch = ctx.sketch(sketch_uid)?;
+    let first = profiles.first().ok_or("no profiles selected")?;
+    let sketch_uid = first.sketch;
+    // Through the link of the occurrence the regions were picked at
+    // (mitcad#3553); `check_profiles` keeps them to one.
+    let sketch = profile_sketch(ctx, first)?;
     let name = ctx.feature_name(sketch_uid);
     let (regions, warnings) = found_regions(&sketch, profiles, &name)
         .map_err(|p| format!("{name} has no profile {}", p.region))?;
@@ -825,6 +898,11 @@ impl FeatureInfo for ExtrudeDef {
             }
         } else if self.curves.is_some() && self.wall_curves().is_some() {
             return Err("only a surface extrusion sweeps sketch curves".to_owned());
+        }
+        if self.curves_as_drawn && !(self.surface && self.curves.is_some()) {
+            return Err(
+                "only a surface extrusion of sketch curves runs them as they were drawn".to_owned(),
+            );
         }
         if let Some(face) = &self.wrap {
             // Wrapped (mitcad#473): profiles by a distance, nothing else.
@@ -1750,9 +1828,17 @@ impl ExtrudeDef {
 
         let sheet = match sheet {
             // Where they lie (the surface output's placement is none).
-            Some(Sheet::Curves(curves)) if spatial_sheet => {
-                Some(path::wall_chains(curves.in_space(ctx)?, &frame)?)
-            }
+            Some(Sheet::Curves(curves)) if spatial_sheet => Some(path::sheet_chains(
+                curves.in_space(ctx)?,
+                &frame,
+                self.curves_as_drawn,
+            )?),
+            // As drawn (mitcad#3448): its faces face as its curves run.
+            Some(Sheet::Curves(curves)) if self.curves_as_drawn => Some(path::sheet_chains(
+                curves.curves_on(ctx, &frame)?,
+                &frame,
+                true,
+            )?),
             Some(Sheet::Curves(curves)) => Some(surface_sweeps::chains(ctx, curves, &frame)?),
             // A profile of curves' chains (mitcad#3212), where they lie.
             Some(Sheet::Chains(chains)) => Some(path::wall_chains(chains.concat(), &frame)?),

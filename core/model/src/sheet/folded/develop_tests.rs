@@ -136,6 +136,7 @@ fn state(charts: Vec<SheetPatch>, bends: Vec<BendDomain>) -> SheetState {
         bends,
         joins,
         opened: Vec::new(),
+        opened_panels: Vec::new(),
         lineage: Vec::new(),
         overlays: Vec::new(),
         gaps: Vec::new(),
@@ -651,6 +652,7 @@ fn a_fillet_on_a_surface_edge_is_refused_by_its_name() {
                 &FeatureWords {
                     name: &timeline_name,
                     edges: &|_| EdgeChange::Rounds,
+                    noted: &|_| None,
                 },
             )
             .is_ok()
@@ -670,6 +672,7 @@ fn a_fillet_on_a_surface_edge_is_refused_by_its_name() {
                 &FeatureWords {
                     name: &timeline_name,
                     edges: &move |_| edges,
+                    noted: &|_| None,
                 },
             )
             .unwrap_err();
@@ -838,6 +841,7 @@ fn corners_through_the_thickness_kept_as_an_overlay_are_refused_as_corners() {
                 &FeatureWords {
                     name: &timeline_name,
                     edges: &move |_| edges,
+                    noted: &|_| None,
                 },
             )
             .unwrap_err();
@@ -875,4 +879,150 @@ fn corners_through_the_thickness_kept_as_an_overlay_are_refused_as_corners() {
             .message
             .contains("but Fillet3 rounds edges of the sheet's faces")
     );
+}
+
+/// A quarter tube converted to sheet metal (mitcad#3393): the outer face of
+/// radius 50 about +Y the front, the material 2 behind it towards the axis,
+/// the neutral radius 49; its chart `[0, 49 pi/2] x [0, 40]` from +X
+/// towards -Z.
+fn tube() -> SheetState {
+    let c = CylinderEmbedding {
+        centre: [0.0; 3],
+        axis: [0.0, 1.0, 0.0],
+        radial_start: [1.0, 0.0, 0.0],
+        angular_direction: [0.0, 0.0, -1.0],
+        inside_radius: 48.0,
+        neutral_radius: 49.0,
+        angle_extent: FRAC_PI_2,
+        inner_is_front: false,
+    };
+    state(
+        vec![SheetPatch {
+            domain: SheetDomainRef::Panel(panel(4)),
+            regions: vec![
+                rectangle(FeatureUid(4), 0, [0.0, 0.0], [49.0 * FRAC_PI_2, 40.0]).unwrap(),
+            ],
+            embedding: SheetEmbedding::Cylinder(c),
+        }],
+        Vec::new(),
+    )
+}
+
+/// The front point of the quarter tube at chart point `p`, `depth` behind it.
+fn on_tube(p: [f64; 2], depth: f64) -> V3 {
+    let phi = p[0] / 49.0;
+    let r = 50.0 - depth;
+    [r * phi.cos(), p[1], -r * phi.sin()]
+}
+
+#[test]
+fn a_curved_panel_lays_flat_and_folds_back_at_the_same_places() {
+    let folded = tube();
+    let flat = laid_flat(&folded, panel(4), FeatureUid(5), T).unwrap();
+    // The chart keeps its material coordinates; only the embedding changes.
+    assert_eq!(flat.charts.len(), 1);
+    assert_eq!(flat.charts[0].regions, folded.charts[0].regions);
+    assert!(matches!(
+        flat.charts[0].embedding,
+        SheetEmbedding::Plane { .. }
+    ));
+    assert_eq!(
+        flat.opened_panels,
+        vec![OpenedPanel {
+            panel: panel(4),
+            by: FeatureUid(5),
+            folded: folded.charts[0].embedding.clone(),
+        }]
+    );
+    // The Flat Pattern's plane: touching the front where the outline
+    // starts (chart (0, 0), on +X), the material behind it towards the
+    // axis, the chart's u along the face's turn.
+    let embedding = &flat.charts[0].embedding;
+    for (p, depth) in [([0.0, 0.0], 0.0), ([0.0, 25.0], T)] {
+        assert!(near(chart_point(embedding, p, depth, T), on_tube(p, depth)));
+    }
+    // A row of openings 12 apart round the face lies 12 apart on the flat.
+    for i in 0..6 {
+        let u = 7.0 + 12.0 * f64::from(i);
+        assert!(near(
+            chart_point(embedding, [u, 20.0], 0.0, T),
+            [50.0, 20.0, -u]
+        ));
+    }
+    // What is cut while it lies flat: a square opening at chart
+    // (30..36, 10..16), in the flat's material coordinates.
+    let mut cut = flat.clone();
+    let opening = polygon(
+        FeatureUid(6),
+        0,
+        &[[30.0, 10.0], [30.0, 16.0], [36.0, 16.0], [36.0, 10.0]],
+    )
+    .unwrap();
+    cut.charts[0].regions[0]
+        .loops
+        .push(opening.loops[0].clone());
+    let back = folded_back(&cut, FeatureUid(5)).unwrap();
+    assert!(back.opened_panels.is_empty());
+    assert_eq!(back.charts[0].regions, cut.charts[0].regions);
+    assert_eq!(back.charts[0].embedding, folded.charts[0].embedding);
+    // The opening's corners are wrapped onto the face at 30/49 and 36/49
+    // rad round it, 10 and 16 along it: its developed spacing.
+    let embedding = &back.charts[0].embedding;
+    for p in [[30.0, 10.0], [36.0, 16.0]] {
+        assert!(near(chart_point(embedding, p, 0.0, T), on_tube(p, 0.0)));
+        assert!(near(chart_point(embedding, p, T, T), on_tube(p, T)));
+    }
+}
+
+#[test]
+fn a_curved_panel_laid_flat_moves_with_its_body() {
+    let flat = laid_flat(&tube(), panel(4), FeatureUid(5), T).unwrap();
+    let t = Transform::translation([5.0, -3.0, 7.0]);
+    let moved = flat.transformed(&t);
+    let back = folded_back(&moved, FeatureUid(5)).unwrap();
+    let p = [20.0, 30.0];
+    assert!(near(
+        chart_point(&back.charts[0].embedding, p, 0.0, T),
+        t.apply_point(on_tube(p, 0.0))
+    ));
+}
+
+#[test]
+fn unfold_and_refold_of_a_curved_panel_refuse_what_they_cannot_do() {
+    let said = |r: Result<SheetState, String>| r.unwrap_err();
+    // A flat fixed face with no bends.
+    let l = l_sheet();
+    assert!(said(laid_flat(&l, panel(3), FeatureUid(9), T)).contains("the fixed face is flat"));
+    // Laid flat twice.
+    let flat = laid_flat(&tube(), panel(4), FeatureUid(5), T).unwrap();
+    assert!(said(laid_flat(&flat, panel(4), FeatureUid(6), T)).contains("already laid flat"));
+    // A curved face that is not the sheet's one face.
+    let mut two = tube();
+    let mut other = two.charts[0].clone();
+    other.domain = SheetDomainRef::Panel(panel(8));
+    two.charts.push(other);
+    assert!(said(laid_flat(&two, panel(4), FeatureUid(5), T)).contains("the sheet's one face"));
+    // A face added to it while it lay flat.
+    let mut added = flat.clone();
+    let mut beside = added.charts[0].clone();
+    beside.domain = SheetDomainRef::Panel(panel(8));
+    added.charts.push(beside);
+    assert!(said(folded_back(&added, FeatureUid(5))).contains("no longer the sheet's one face"));
+    // Material past the face's development (here joined before u = 0).
+    let mut wider = flat.clone();
+    wider.charts[0].regions =
+        vec![rectangle(FeatureUid(4), 0, [-5.0, 0.0], [49.0 * FRAC_PI_2, 40.0]).unwrap()];
+    assert!(said(folded_back(&wider, FeatureUid(5))).contains("reaches past"));
+    // Another Unfold's Refold.
+    assert!(said(folded_back(&flat, FeatureUid(9))).contains("no face of this sheet laid flat"));
+    // The messages name nothing.
+    for message in [
+        said(laid_flat(&l, panel(3), FeatureUid(9), T)),
+        said(folded_back(&wider, FeatureUid(5))),
+    ] {
+        assert!(
+            !message.contains("F4") && !message.contains("slot"),
+            "{message}"
+        );
+    }
 }

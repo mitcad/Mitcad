@@ -120,6 +120,25 @@ template <typename Draw> void haloed(QPainter& painter, const QPen& pen, Draw dr
   draw();
 }
 
+// A marker's label right of its point: the ink on a near-white box; with
+// a valid `swatch`, a pick's marker's (mitcad#3467), a strip of its input's
+// colour at the box's left, as the panel's swatch beside the input.
+void markerLabel(QPainter& painter, const QPointF& at, const QString& text, const QColor& swatch) {
+  constexpr double kSwatch = 4.0; // the strip's width
+  const double strip = swatch.isValid() ? kSwatch : 0.0;
+  const QRectF label = painter.fontMetrics().boundingRect(text).adjusted(-5, -3, 5 + strip, 3);
+  const QRectF box(at + QPointF(15, -label.height() / 2), label.size());
+  painter.setPen(Qt::NoPen);
+  painter.setBrush(QColor(0xff, 0xf7, 0xe8, 235));
+  painter.drawRoundedRect(box, 3, 3);
+  if (swatch.isValid()) {
+    painter.setBrush(swatch);
+    painter.drawRect(QRectF(box.topLeft(), QSizeF(strip, box.height())));
+  }
+  painter.setPen(kInk);
+  painter.drawText(box.adjusted(strip, 0, 0, 0), Qt::AlignCenter, text);
+}
+
 // A coordinate of the design for the log: 6 decimals, no "-0".
 QString worldNumber(double value) { return QString::number(std::abs(value) < 5e-7 ? 0.0 : value, 'f', 6); }
 
@@ -160,11 +179,17 @@ ManipulatorOverlay::ManipulatorOverlay(OcctViewer& viewer, const QString& comman
   resize(viewer.size());
   show();
   m_viewerFilter.install(&viewer);
+  // Where a press takes a handle or a value box follows every frame; the
+  // places for the UI tests not each frame of a navigation, which laid out
+  // and drew every handle once more, but where it ended (mitcad#3481).
   connect(&viewer, &OcctViewer::viewChanged, this, [this] {
     update();
     publishBoxes();
-    logPlaces();
+    if (!m_viewer.isNavigating()) {
+      logPlaces();
+    }
   });
+  connect(&viewer, &OcctViewer::navigationFinished, this, [this] { logPlaces(); });
   // The hint keeps below the cards over the view's top, which move with
   // the window's width and the notice card, and below the view's banner
   // (mitcad#2190).
@@ -923,6 +948,13 @@ bool ManipulatorOverlay::viewerEvent(QEvent* event) {
       }
       return true;
     }
+    // No handle hovers while a button the view took is held, an orbit's or a
+    // pan's (mitcad#3481): the pointer passes over the handles on its way,
+    // and each change laid the boxes out and logged the places again. The
+    // next move with the buttons up finds the hover.
+    if (e->buttons() != Qt::NoButton) {
+      return false;
+    }
     const int hover = handleAt(e->position());
     const int boxHover = boxAt(e->position());
     if (hover != m_hover || boxHover != m_boxHover) {
@@ -1077,6 +1109,31 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
           painter.drawEllipse(at, 2.5, 2.5);
         }
       }
+    } else if (m_handles[i].manipulator.kind == Manipulator::Kind::Marker && m_handles[i].tint.isValid()) {
+      // A pick's marker (mitcad#3467): a dot in its input's colour in a
+      // white ring over the dark halo, so that it reads on a light and a
+      // dark background and over the curve it marks whatever the colour;
+      // provisional (what a click would take), a hollow dashed ring of the
+      // input's hover colour round a small dot. The shape and the label
+      // ("End 1") tell them apart without the colour.
+      const Handle& pick = m_handles[i];
+      const QPointF at = drawn.handle;
+      if (pick.provisional) {
+        painter.setBrush(Qt::NoBrush);
+        haloed(painter, QPen(pick.tint, 2.5, Qt::DashLine, Qt::FlatCap),
+               [&painter, &at] { painter.drawEllipse(at, 8.0, 8.0); });
+        painter.setPen(QPen(kHalo, 1.5));
+        painter.setBrush(pick.tint);
+        painter.drawEllipse(at, 3.0, 3.0);
+      } else {
+        painter.setPen(QPen(kHalo, 1.0 + kHaloExtra));
+        painter.setBrush(QColor(Qt::white));
+        painter.drawEllipse(at, 8.0, 8.0);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(pick.tint);
+        painter.drawEllipse(at, 5.5, 5.5);
+      }
+      markerLabel(painter, at, pick.label, pick.tint);
     } else if (m_handles[i].manipulator.kind == Manipulator::Kind::Marker) {
       const QPointF at = drawn.handle;
       painter.setPen(QPen(kInk, 2.0));
@@ -1084,13 +1141,7 @@ void ManipulatorOverlay::paintEvent(QPaintEvent*) {
       painter.drawEllipse(at, 7.0, 7.0);
       painter.drawLine(at + QPointF(-11, 0), at + QPointF(11, 0));
       painter.drawLine(at + QPointF(0, -11), at + QPointF(0, 11));
-      const QRectF label = painter.fontMetrics().boundingRect(m_handles[i].label).adjusted(-5, -3, 5, 3);
-      const QRectF box(at + QPointF(15, -label.height() / 2), label.size());
-      painter.setPen(Qt::NoPen);
-      painter.setBrush(QColor(0xff, 0xf7, 0xe8, 235));
-      painter.drawRoundedRect(box, 3, 3);
-      painter.setPen(kInk);
-      painter.drawText(box, Qt::AlignCenter, m_handles[i].label);
+      markerLabel(painter, at, m_handles[i].label, QColor());
     } else if (m_handles[i].manipulator.kind == Manipulator::Kind::Toggle && drawn.tip != drawn.handle) {
       // A pointing toggle (a Contour's outline, mitcad#3018): an arrow from
       // a dot on the line to the side it stands for, which a click turns
@@ -1255,6 +1306,18 @@ void ManipulatorOverlay::logPlaces() {
                              ? (drawn.handle + drawn.tip) / 2.0
                              : drawn.handle;
     const QPoint at = mapTo(window(), grab.toPoint());
+    if (handle.manipulator.kind == Manipulator::Kind::Marker && handle.tint.isValid()) {
+      // A pick's marker (mitcad#3467): where it is in the design and on the
+      // screen, in which colour on which background, for UI tests.
+      const gp_Pnt& point = handle.manipulator.origin;
+      lines << QStringLiteral("Pick marker %1 %2%3 world %4,%5,%6 at %7,%8 color %9 on a %10 view")
+                   .arg(m_command, handle.label, handle.provisional ? QStringLiteral(" provisional") : QString(),
+                        worldNumber(point.X()), worldNumber(point.Y()), worldNumber(point.Z()))
+                   .arg(at.x())
+                   .arg(at.y())
+                   .arg(handle.tint.name(), m_viewer.backgroundDark() ? QStringLiteral("dark") : QStringLiteral("light"));
+      continue;
+    }
     if (handle.manipulator.kind == Manipulator::Kind::Marker) {
       const gp_Pnt& point = handle.manipulator.origin;
       lines << QStringLiteral("Preview marker %1 %2 world %3,%4,%5 at %6,%7")

@@ -25,6 +25,7 @@
 //! hides it (`document/mesh_convert.rs`).
 
 mod faceted;
+mod faceted_detail;
 #[cfg(test)]
 mod faceted_tests;
 #[path = "../../../../third_party/solidcraft/mesh_convert.rs"]
@@ -264,9 +265,17 @@ fn faceted_output<K: Kernel>(
             return Err("the faceted solid is not valid; no geometry was converted".to_owned());
         }
         Some(reasons) => {
-            return Err(format!(
-                "the faceted solid is not valid ({reasons}); no geometry was converted"
-            ));
+            let message =
+                format!("the faceted solid is not valid ({reasons}); no geometry was converted");
+            // The agents' detail (mitcad#3476): which faces the checker
+            // finds at fault and their measures.
+            let found =
+                faceted_detail::invalid_faces(ctx.kernel, &solid, &faceted.boundary, tolerance);
+            if found.is_empty() {
+                return Err(message);
+            }
+            let detail = format!("{message} (the geometry kernel's first note: {found})");
+            return Err(FeatureError::new(message).with_detail(detail).text());
         }
     }
     // The kernel's solid holds the mesh's volume (a kernel that does not

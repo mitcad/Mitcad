@@ -375,6 +375,7 @@ impl<K: Kernel> Document<K> {
                 unlinked: Vec::new(),
                 tree: Some(tree),
                 board: Some(options),
+                references: None,
             });
             Ok((format!("Insert {label}"), (made, occurrence, name)))
         })?;

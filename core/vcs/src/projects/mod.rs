@@ -36,6 +36,8 @@ mod hostkeys;
 mod inspect;
 mod onto;
 mod settings;
+// A project's part numbers and its numbering's reservations (mitcad#3538).
+mod part_numbers;
 // Remove Project (mitcad#1562).
 mod remove;
 // A project's folders and designs (mitcad#144).

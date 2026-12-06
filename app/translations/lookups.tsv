@@ -1820,7 +1820,6 @@ QObject	Faces of one body		-
 QObject	Faces of one body, or a body for all of its faces		-
 QObject	Faces of one body; they move together		-
 QObject	Faces of one surface body, or a body for all of its faces		-
-QObject	Faces of the bends to open		-
 QObject	Faces of the target surface body: their open edges are taken		-
 QObject	Faces of the two bends that meet		-
 QObject	Faces that face down more steeply than the angle need support		-
@@ -3160,7 +3159,6 @@ QObject	The first pulley's shaft or axis		-
 QObject	The first rib's angle about the boss's axis; the others follow it evenly		-
 QObject	The fixed plane: its normal is the pull direction		-
 QObject	The flat face of the sheet to fold		-
-QObject	The flat face that stays		-
 QObject	The flat face that stays, or its edge at the bend		-
 QObject	The flat face that turns, or its edge at the bend		-
 QObject	The flat face the bends leave, or the face held for bends on different faces		-
@@ -6339,7 +6337,6 @@ mitcad::ViewController	 mm		-
 mitcad::ViewController	&Browser background:		-
 mitcad::ViewController	&Font:		-
 mitcad::ViewController	&Ghost inactive components		-
-mitcad::ViewController	&Hide a sketch when a feature uses it		-
 mitcad::ViewController	&Interface size:		-
 mitcad::ViewController	&Language:		-
 mitcad::ViewController	&Layout:		-
@@ -7106,7 +7103,7 @@ mitcad::sketch::SketchPalette	Constrain each new entity to the one this tool dre
 mitcad::sketch::SketchPalette	Constraints		-
 mitcad::sketch::SketchPalette	Construction (X)		-
 mitcad::sketch::SketchPalette	Create		-
-mitcad::sketch::SketchPalette	Curvature comb		-
+mitcad::sketch::SketchPalette	Curvature Comb		-
 mitcad::sketch::SketchPalette	Cut the bodies at the sketch plane and hide what is in front of it, as Section Analysis does		-
 mitcad::sketch::SketchPalette	Dimension text		-
 mitcad::sketch::SketchPalette	Draw the end, center and sketch points; hidden points still snap and show under the pointer		-

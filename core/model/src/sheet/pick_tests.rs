@@ -203,6 +203,7 @@ fn panel_beside_bend() -> SheetState {
             ),
         }],
         opened: Vec::new(),
+        opened_panels: Vec::new(),
         lineage: Vec::new(),
         overlays: Vec::new(),
         gaps: Vec::new(),
@@ -246,6 +247,35 @@ fn the_edge_between_a_wall_and_a_bend_side_is_the_corner_beside_the_bend() {
         serde_json::from_value::<SheetDomainRef>(answer["domain"].clone()).unwrap(),
         SheetDomainRef::Panel(panel)
     );
+}
+
+/// A point picked on a straight wall (mitcad#3378, a Rip's Single Point):
+/// the boundary's ends in its own direction, and how far along it the
+/// point lies.
+#[test]
+fn a_point_picked_on_a_wall_says_how_far_along_its_boundary_it_lies() {
+    let state = panel_beside_bend();
+    let wall = "F3:sheet_side0(F3:sheet_curve(1))";
+    let answer = reference(&state, 1.0, Some(wall), None, Some([3.0, 0.0, 0.5])).unwrap();
+    assert_eq!(answer["line"]["start"], json!([0.0, 0.0, 0.0]), "{answer}");
+    assert_eq!(answer["line"]["end"], json!([10.0, 0.0, 0.0]), "{answer}");
+    let along = answer["along"].as_f64().unwrap();
+    assert!((along - 0.3).abs() < 1e-12, "{answer}");
+    // The left side runs down: a point near its top is near its start.
+    let answer = reference(
+        &state,
+        1.0,
+        Some("F3:sheet_side0(F3:sheet_curve(4))"),
+        None,
+        Some([0.0, 8.0, 0.2]),
+    )
+    .unwrap();
+    let along = answer["along"].as_f64().unwrap();
+    assert!((along - 0.2).abs() < 1e-12, "{answer}");
+    // Without the point picked, the line alone.
+    let answer = reference(&state, 1.0, Some(wall), None, None).unwrap();
+    assert!(answer.get("along").is_none(), "{answer}");
+    assert!(answer.get("line").is_some(), "{answer}");
 }
 
 #[test]

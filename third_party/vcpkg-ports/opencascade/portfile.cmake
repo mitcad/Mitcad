@@ -426,6 +426,19 @@ vcpkg_from_github(
         3425-chfi3d-variable-radius-past-a-reflex-vertex-at-its-end-radius.patch
         3296-hlr-polygonal-segments-of-a-triangulation-past-the-estimate.patch
         2968-brepoffset-branch-past-a-seam-added-only-where-new.patch
+        3426-chfi3d-chamfer-across-a-hole-beside-its-edge.patch
+        3433-chfi3d-rim-piece-shorter-than-a-step-between-a-seam-and-a-notch.patch
+        3383-chfi3d-contact-on-an-edge-past-a-cut-away-extension-no-longer-on-it.patch
+        3443-brepoffset-section-across-a-closed-sides-seam-beside-a-notch.patch
+        3385-brepfilletapi-chamfer-says-where-it-fails.patch
+        3482-chfi3d-walked-piece-keeps-its-start-inside-the-face-on-a-closed-spine.patch
+        3442-brepoffset-offset-face-beside-a-closed-sides-seam.patch
+        3384-brepoffset-connected-intersection-of-an-edge-without-an-image.patch
+        3578-chfi3d-full-round-of-closed-chains-meeting-on-one-contact-line.patch
+        3459-draft-defeatured-rim-vertex-and-drafted-rim-rounding.patch
+        3576-brepoffset-edge-image-vanishing-inside-a-notchs-offset.patch
+        3382-bop-seam-edge-along-a-tools-face-within-tolerance.patch
+        3500-chfi3d-variable-radius-walk-on-a-short-wall-past-a-reflex-vertex.patch
 )
 
 # The compiler cache (docs/development.md, "The compiler cache of the vcpkg

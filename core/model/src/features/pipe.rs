@@ -432,7 +432,7 @@ fn miter_need(path: &[PathCurve], i: usize, closed: bool, reach: f64) -> Option<
 }
 
 /// A length for a message: at most three decimals, no trailing zeros.
-fn mm(value: f64) -> String {
+pub(super) fn mm(value: f64) -> String {
     let text = format!("{value:.3}");
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
@@ -590,6 +590,57 @@ impl TurnsOverlap {
     }
 }
 
+/// (mitcad#3579) A path along a 3D Equation Curve (the curve, a Move's
+/// moved copy of it or a sketch curve projected from either,
+/// [`path::equation_sources`]) that comes closer to itself than the
+/// section is wide, away from where it runs, without crossing: refused in
+/// words before the geometry kernel is asked, as the pipe would pass
+/// through itself there; the two nearest points are the places, the
+/// numbers are sizes. The width is the diameter of the circle inside the
+/// section ([`inner_radius`]), which the section holds however it is
+/// turned about the path: two such tubes overlap as soon as their center
+/// lines come closer than that. A crossing is
+/// [`path::refuse_crossing`]'s; a bend tighter than the section is a
+/// [`tight_bends`] fold. Along a part of the path (mitcad#3590) only that
+/// part counts (`part`, [`path::swept_part`]): a pass beyond it is no
+/// pipe's.
+fn refuse_near_pass<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    path_ref: &CurvePath,
+    pieces: &[PathCurve],
+    section: PipeSection,
+    size: f64,
+    part: Option<path::SweptPart>,
+) -> Result<(), String> {
+    let width = 2.0 * inner_radius(section, size);
+    let sources = path::equation_sources(ctx, path_ref, pieces);
+    let Some((near, source)) = path::near_pass(pieces, &sources, width, part) else {
+        return Ok(());
+    };
+    // The largest section whose circle inside fits the gap.
+    let largest = size * near.gap / width;
+    let said = format!(
+        "the path comes within {} mm of itself, closer than the pipe's section of {} mm is \
+         wide, so the pipe would pass through itself there; make the section smaller than {} mm \
+         or keep the parts of the curve further apart",
+        mm(near.gap),
+        mm(size),
+        mm(largest)
+    );
+    let point = |p: [f64; 3]| format!("({}, {}, {})", mm(p[0]), mm(p[1]), mm(p[2]));
+    let detail = format!(
+        "{said} ({} ({}) comes that close at {} and {})",
+        ctx.feature_name(source.feature),
+        source.feature,
+        point(near.near[0]),
+        point(near.near[1])
+    );
+    Err(crate::notice::FeatureError::new(said)
+        .with_detail(detail)
+        .with_places(near.near.map(crate::notice::NoticePlace::point))
+        .text())
+}
+
 /// Whether the turns of `curve`, a helix swept over the `part` of it from
 /// its start (a fraction of its length), pass through each other under a
 /// section of `size` (mitcad#1788). Only certain overlaps: the circle
@@ -711,6 +762,8 @@ impl<K: Kernel> Evaluate<K> for PipeDef {
         let thickness = self.thickness.map(|id| ctx.param(id)).transpose()?;
         check_sizes(self.section, size, thickness)?;
         let path = self.path.resolve(ctx).map_err(|e| format!("path: {e}"))?;
+        // A 3D Equation Curve that crosses itself (mitcad#3513).
+        path::refuse_crossing(ctx, &self.path, &path, path::CrossingUse::PipePath)?;
         let closed = path::is_closed(&path);
         // The preview tells the panel whether the path has corners
         // (mitcad#1448), also when the pipe then fails.
@@ -733,6 +786,14 @@ impl<K: Kernel> Evaluate<K> for PipeDef {
             }
             extent => extent.fractions(ctx, true)?,
         };
+        // One that comes closer to itself than the section is wide
+        // (mitcad#3579): along a part of the path, only that part
+        // (mitcad#3590), from the section at the path's start.
+        let part = (!self.extent.is_full()).then(|| {
+            let length: f64 = path::piece_lengths(&path).iter().sum();
+            path::swept_part(length, closed, 0.0, extent1, extent2)
+        });
+        refuse_near_pass(ctx, &self.path, &path, self.section, size, part)?;
         // (mitcad#1788) A helix whose turns lie closer than the section is
         // wide: refused at once, before the geometry joins the turns that
         // pass through each other (minutes, and a ribbed sleeve, not a

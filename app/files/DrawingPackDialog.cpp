@@ -17,7 +17,9 @@
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
+#include <QLocale>
 #include <QPushButton>
+#include <QSet>
 #include <QStyle>
 #include <QTreeWidget>
 #include <QVBoxLayout>
@@ -95,7 +97,7 @@ QString kindTip(pack::Kind kind) {
   case pack::Kind::Drawings:
     return DrawingPackDialog::tr("Each drawing as a PDF file, as the drawing's Export writes it");
   case pack::Kind::Faces:
-    return DrawingPackDialog::tr("Each planar face picked in the design's window as a DXF outline");
+    return DrawingPackDialog::tr("Planar faces as DXF outlines: those checked under a body or picked in the design's window");
   case pack::Kind::FlatPatterns:
     return DrawingPackDialog::tr("Each sheet-metal body's Flat Pattern as a DXF file");
   }
@@ -401,11 +403,14 @@ void DrawingPackDialog::setKindCell(QTreeWidgetItem* item, const QJsonObject& ro
   if (items.isEmpty()) {
     item->setData(column, Qt::CheckStateRole, QVariant());
     item->setText(column, QStringLiteral("—"));
-    QString why = pack::noteOf(row, kind);
-    if (kind == pack::Kind::Faces) {
-      why = tr("No planar face picked: select them in the design's window, then open Export Drawing Pack…");
+    const QString note = pack::noteOf(row, kind);
+    QString why = note.isEmpty() ? QString() : modelMessage(note);
+    if (kind == pack::Kind::Faces && note.isEmpty()) {
+      why = text(row, "row") == QLatin1String("body")
+                ? tr("No planar face picked in the design's window: check the faces under the body")
+                : tr("No planar face picked in the design's window: check the faces under its bodies");
     }
-    item->setToolTip(column, why.isEmpty() ? QString() : modelMessage(why));
+    item->setToolTip(column, why);
     return;
   }
   item->setCheckState(column, checked ? Qt::Checked : Qt::Unchecked);
@@ -416,6 +421,10 @@ void DrawingPackDialog::setKindCell(QTreeWidgetItem* item, const QJsonObject& ro
     if (!name.isEmpty()) {
       names << name;
     }
+  }
+  if (text(row, "row") == QLatin1String("face")) {
+    item->setToolTip(column, tr("The face's outline as a DXF file, as Export Face as DXF… writes it"));
+    return;
   }
   item->setToolTip(column, names.isEmpty() ? kindTip(kind) : names.join(QStringLiteral(", ")));
 }
@@ -455,6 +464,25 @@ void DrawingPackDialog::fillDesign(QTreeWidgetItem* design, const QJsonObject& s
       const auto kind = static_cast<pack::Kind>(i);
       setKindCell(item, row, kind, whole && kind != pack::Kind::ThreeMf);
     }
+    // A body's planar faces under it (mitcad#3531), the largest first, each
+    // with its Face DXFs box alone, left to choose: so a design that is not
+    // open in a window gives its faces too.
+    for (const QJsonValue& offered : pack::offeredFaces(row)) {
+      const QJsonObject faceRow = offered.toObject();
+      const QJsonObject faceItem = faceRow.value(QStringLiteral("item")).toObject();
+      auto* face = new QTreeWidgetItem(item);
+      face->setData(kNameColumn, kKeyRole, pack::faceKey(faceItem));
+      face->setData(kNameColumn, kRowRole, faceRow);
+      face->setData(kNameColumn, kPathRole, path);
+      //: Export Drawing Pack: a planar face under its body; %1 its number, the largest face first.
+      face->setText(kNameColumn, tr("Face %1").arg(faceItem.value(QStringLiteral("index")).toInt()));
+      //: Export Drawing Pack: a planar face's tooltip; %1 its area in square millimeters.
+      face->setToolTip(kNameColumn, tr("A planar face of %1 mm²; the largest faces come first")
+                                        .arg(QLocale().toString(faceItem.value(QStringLiteral("area")).toDouble(),
+                                                                'f', 1)));
+      face->setFlags(Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsUserCheckable);
+      setKindCell(face, faceRow, pack::Kind::Faces, false);
+    }
   }
   design->setExpanded(true);
   m_building = false;
@@ -481,6 +509,9 @@ void DrawingPackDialog::collectOutputs() {
     const QString version = design->data(kNameColumn, kVersionRole).toString();
     const QString file = QFileInfo(path).fileName();
     const QJsonArray rows = design->data(kNameColumn, kSurveyRole).toJsonObject().value(QStringLiteral("rows")).toArray();
+    // A face checked twice (picked in the window and under its body) is
+    // one file.
+    QSet<QString> faces;
     for (QTreeWidgetItem* item : rowsOf(design)) {
       const QJsonObject row = item->data(kNameColumn, kRowRole).toJsonObject();
       for (int k = 0; k < pack::kKindCount; ++k) {
@@ -493,7 +524,18 @@ void DrawingPackDialog::collectOutputs() {
           output.design = path;
           output.version = version;
           output.item = value.toObject();
-          const QString own = text(output.item, "name");
+          if (kind == pack::Kind::Faces) {
+            const QString face = pack::faceKey(output.item);
+            if (faces.contains(face)) {
+              continue;
+            }
+            faces.insert(face);
+          }
+          QString own = text(output.item, "name");
+          if (output.item.contains(QStringLiteral("index"))) {
+            //: Export Drawing Pack's Files list: %1 the body, %2 the number of its planar face.
+            own = tr("%1, face %2").arg(own).arg(output.item.value(QStringLiteral("index")).toInt());
+          }
           //: Export Drawing Pack's Files list: %1 the design file, %2 the item, %3 the kind of file.
           output.from = tr("%1: %2 (%3)").arg(file, own.isEmpty() ? text(row, "name") : own, kindFile(kind));
           output.resolution = chosen.value(keyOf(output));

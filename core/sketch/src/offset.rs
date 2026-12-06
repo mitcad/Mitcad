@@ -2833,6 +2833,10 @@ pub fn seed(
     value: &mut dyn FnMut(ParamId) -> Result<f64, String>,
 ) {
     let users = users_of(entities);
+    // The offsets' own points placed, and by how much each moved
+    // ([`carry_attached`]).
+    let mut placed: BTreeSet<EntityUid> = BTreeSet::new();
+    let mut moved: BTreeMap<EntityUid, P2> = BTreeMap::new();
     for offset in offsets.iter().filter(|o| !o.derived) {
         let Some(d) = signed_distance(offset, value) else {
             continue;
@@ -2858,6 +2862,11 @@ pub fn seed(
             match &mut entity.kind {
                 EntityKind::Point { at } => {
                     if let Some((_, p)) = points.iter().find(|(id, _)| *id == entity.id) {
+                        placed.insert(entity.id);
+                        let by = sub(*p, *at);
+                        if norm(by) > SHIFT_ROUNDING {
+                            moved.insert(entity.id, by);
+                        }
                         *at = *p;
                     }
                 }
@@ -2868,6 +2877,102 @@ pub fn seed(
                 }
                 _ => {}
             }
+        }
+    }
+    carry_attached(offsets, entities, &users, &placed, &moved);
+}
+
+/// How far apart (millimetres) the shifts of two placed points may be and
+/// still move the geometry between them as one ([`carry_attached`]).
+const SAME_SHIFT: f64 = 1e-9;
+
+/// The user's geometry that hangs on a point of an offset's results which
+/// [`seed`] moved, moved along by the same shift as the solve's start
+/// (mitcad#3554). The points reached from that point through the user's
+/// curves (their ends, centres), up to the offsets' own points, form a
+/// piece; when every placed point the piece reaches moved by the same
+/// shift and none of its curves or points is fixed or a reference, the
+/// piece is moved by it. Without it a piece the offset's corner carries (a
+/// vise's rectangle standing 1 mm on the groove's offset, its height a
+/// distance from that corner) stayed where it was while the corner moved
+/// 2 mm up past it, and the solve met the distance with the rectangle
+/// below the corner, mirrored. The solve then decides the geometry as
+/// before; only its start is the moved one.
+fn carry_attached(
+    offsets: &[SketchOffset<ParamId>],
+    entities: &mut [Entity],
+    users: &BTreeMap<EntityUid, Vec<EntityUid>>,
+    placed: &BTreeSet<EntityUid>,
+    moved: &BTreeMap<EntityUid, P2>,
+) {
+    if moved.is_empty() {
+        return;
+    }
+    // The offsets' own curves: their results, corner arcs and helpers.
+    let own: BTreeSet<EntityUid> = offsets
+        .iter()
+        .filter(|o| !o.derived)
+        .flat_map(|o| {
+            o.results
+                .iter()
+                .copied()
+                .chain(o.corners.iter().map(|c| c.arc))
+                .chain(o.helpers.iter().copied())
+        })
+        .collect();
+    let index: BTreeMap<EntityUid, usize> = entities
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (e.id, i))
+        .collect();
+    let pinned = |e: &Entity| e.fixed || e.reference;
+    let mut carried: BTreeMap<EntityUid, P2> = BTreeMap::new();
+    for (&anchor, &shift) in moved {
+        let mut piece: BTreeSet<EntityUid> = BTreeSet::new();
+        let mut seen: BTreeSet<EntityUid> = BTreeSet::new();
+        let mut queue = vec![anchor];
+        let mut whole = true;
+        while let Some(p) = queue.pop() {
+            for &c in users.get(&p).into_iter().flatten() {
+                if own.contains(&c) || !seen.insert(c) {
+                    continue;
+                }
+                let Some(curve) = index.get(&c).map(|&i| &entities[i]) else {
+                    continue;
+                };
+                if pinned(curve) {
+                    whole = false;
+                    continue;
+                }
+                for q in curve.kind.points() {
+                    if q == p || piece.contains(&q) {
+                        continue;
+                    }
+                    if placed.contains(&q) {
+                        let same = moved
+                            .get(&q)
+                            .is_some_and(|s| norm(sub(*s, shift)) <= SAME_SHIFT);
+                        whole &= same;
+                        continue;
+                    }
+                    if index.get(&q).is_none_or(|&i| pinned(&entities[i])) {
+                        whole = false;
+                        continue;
+                    }
+                    piece.insert(q);
+                    queue.push(q);
+                }
+            }
+        }
+        if whole {
+            for q in piece {
+                carried.entry(q).or_insert(shift);
+            }
+        }
+    }
+    for entity in entities.iter_mut() {
+        if let (Some(by), EntityKind::Point { at }) = (carried.get(&entity.id), &mut entity.kind) {
+            *at = add(*at, *by);
         }
     }
 }

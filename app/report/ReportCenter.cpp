@@ -49,6 +49,7 @@
 #include "framework/DebugLog.hpp"
 #include "framework/Dialogs.hpp"
 #include "framework/HangWatchdog.hpp"
+#include "framework/PaintWatch.hpp"
 #include "framework/SessionLog.hpp"
 #include "framework/TestSync.hpp"
 #include "platform/MacChrome.hpp"
@@ -351,6 +352,12 @@ QString ReportCenter::diagnostics() const {
       chromeStyle() == ChromeStyle::Floating ? QStringLiteral("floating") : QStringLiteral("docked"),
       m_window.width(), m_window.height(), m_window.devicePixelRatioF());
   lines << QStringLiteral("Locale: %1").arg(QLocale::system().name());
+  // Whether the window's widgets reached the screen the last time it was
+  // shown or left the Start page (mitcad#3565, framework/PaintWatch.hpp):
+  // a page that seems to stay after New Design was left or not.
+  if (const QString check = PaintWatch::lastCheck(); !check.isEmpty()) {
+    lines << QStringLiteral("Paint check %1").arg(check);
+  }
   // Component from Web's browser when the window was used this run (mitcad#1906):
   // how it draws WebGL, the GPU process's failures, the pages' last errors.
   lines << browserdiag::componentBrowserDiagnostics(QCoreApplication::instance());

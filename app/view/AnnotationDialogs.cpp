@@ -36,6 +36,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../drawings/ParameterInsert.hpp"
+#include "ToleranceUnit.hpp"
 
 namespace mitcad {
 namespace {
@@ -97,9 +98,19 @@ bool liesInOwnPlane(const QString& kind) {
 struct ToleranceFields {
   QFormLayout* form = nullptr;
   bool angle = false;
+  // The unit lengths are typed in (mitcad#3420): a drawing sheet's, else
+  // mm; the tolerance is kept in mm.
+  ToleranceUnit unit;
   // The value (mm or degrees) when one annotation is edited: limits are
   // typed as the largest and the smallest size then, not as deviations.
   std::optional<double> nominal;
+  // The lengths (mm or degrees) the fields were given by `set` and what
+  // they showed then: a field still showing it gives the length back
+  // unrounded.
+  std::optional<double> firstStored;
+  std::optional<double> secondStored;
+  double firstShown = 0.0;
+  double secondShown = 0.0;
   QComboBox* type = nullptr;
   QLabel* firstLabel = nullptr;
   QDoubleSpinBox* first = nullptr;
@@ -137,12 +148,16 @@ struct ToleranceFields {
   // dropped); fields the user changed stay, unless the unit changed.
   void retarget(bool isAngle, std::optional<double> measured, const QJsonValue& original, bool originalAngle) {
     const bool crossed = isAngle != angle;
+    const bool remeasured = measured != nominal;
     angle = isAngle;
     nominal = measured;
     quiet = true;
     for (QDoubleSpinBox* box : {first, second}) {
-      box->setSingleStep(angle ? 0.1 : 0.01);
-      box->setSuffix(angle ? QStringLiteral("°") : QObject::tr(" mm"));
+      dress(box);
+    }
+    if (crossed || remeasured) {
+      // What the fields show no longer stands for what `set` gave them.
+      forget();
     }
     const int fitIndex = type->findData(QStringLiteral("fit"));
     if (angle && fitIndex >= 0) {
@@ -165,10 +180,42 @@ struct ToleranceFields {
     follow();
   }
 
-  void build(QFormLayout* into, bool isAngle, std::optional<double> measured, QWidget* parent) {
+  // A value field in degrees for an angle, else in the unit: its decimals,
+  // range, arrows' step and suffix.
+  void dress(QDoubleSpinBox* box) const {
+    box->setDecimals(angle ? 4 : unit.decimals);
+    const double reach = angle ? 1e7 : 1e7 / unit.size;
+    box->setRange(-reach, reach);
+    box->setSingleStep(angle ? 0.1 : unit.step);
+    if (angle) {
+      box->setSuffix(QStringLiteral("°"));
+    } else if (unit.symbol == QLatin1String("mm")) {
+      box->setSuffix(QObject::tr(" mm"));
+    } else {
+      box->setSuffix(QString(QLatin1Char(' ')) + unit.symbol);
+    }
+  }
+
+  // The fields no longer show the lengths `set` gave them.
+  void forget() {
+    firstStored.reset();
+    secondStored.reset();
+  }
+
+  // The unit the fields show: degrees (as they are) for an angle.
+  ToleranceUnit shownUnit() const { return angle ? ToleranceUnit() : unit; }
+  // A stored length (mm or degrees) in the fields' unit, and back.
+  double shownLength(double stored) const { return stored / shownUnit().size; }
+  double storedLength(double typed) const { return toleranceMillimetres(typed, shownUnit()); }
+  // The value limits are typed around, in the fields' unit.
+  double shownBase() const { return nominal ? shownLength(*nominal) : 0.0; }
+
+  void build(QFormLayout* into, bool isAngle, std::optional<double> measured, QWidget* parent,
+             const ToleranceUnit& lengthUnit = ToleranceUnit()) {
     form = into;
     angle = isAngle;
     nominal = measured;
+    unit = lengthUnit;
     type = new QComboBox(parent);
     type->addItem(QObject::tr("None"), QStringLiteral("none"));
     type->addItem(QObject::tr("± symmetric"), QStringLiteral("symmetric"));
@@ -180,10 +227,7 @@ struct ToleranceFields {
     form->addRow(QObject::tr("&Tolerance:"), type);
     const auto spin = [&] {
       auto* box = new QDoubleSpinBox(parent);
-      box->setRange(-1e7, 1e7);
-      box->setDecimals(4);
-      box->setSingleStep(angle ? 0.1 : 0.01);
-      box->setSuffix(angle ? QStringLiteral("°") : QObject::tr(" mm"));
+      dress(box);
       return box;
     };
     first = spin();
@@ -203,13 +247,14 @@ struct ToleranceFields {
     shown = new QCheckBox(QObject::tr("Show d&eviations"), parent);
     form->addRow(QString(), shown);
     QObject::connect(type, &QComboBox::currentIndexChanged, parent, [this] {
-      // Values to start from for the type chosen.
+      // Values to start from for the type chosen, in the fields' unit.
       const QString key = type->currentData().toString();
-      const double step = angle ? 0.5 : 0.1;
+      const double step = angle ? 0.5 : unit.start;
+      forget();
       if (key == QLatin1String("symmetric")) {
         first->setValue(step);
       } else if (key == QLatin1String("deviations") || key == QLatin1String("limits")) {
-        const double base = key == QLatin1String("limits") ? nominal.value_or(0.0) : 0.0;
+        const double base = key == QLatin1String("limits") ? shownBase() : 0.0;
         first->setValue(base + step);
         second->setValue(base - step);
       }
@@ -237,12 +282,22 @@ struct ToleranceFields {
     const QString key = t.value(QStringLiteral("type")).toString(QStringLiteral("none"));
     const QSignalBlocker block(type);
     type->setCurrentIndex(std::max(0, type->findData(key)));
+    forget();
     if (key == QLatin1String("symmetric")) {
-      first->setValue(t.value(QStringLiteral("value")).toDouble());
+      const double value = t.value(QStringLiteral("value")).toDouble();
+      first->setValue(shownLength(value));
+      firstStored = value;
+      firstShown = first->value();
     } else if (key == QLatin1String("deviations") || key == QLatin1String("limits")) {
-      const double base = sizes() ? *nominal : 0.0;
-      first->setValue(base + t.value(QStringLiteral("upper")).toDouble());
-      second->setValue(base + t.value(QStringLiteral("lower")).toDouble());
+      const double base = sizes() ? shownBase() : 0.0;
+      const double upper = t.value(QStringLiteral("upper")).toDouble();
+      const double lower = t.value(QStringLiteral("lower")).toDouble();
+      first->setValue(base + shownLength(upper));
+      second->setValue(base + shownLength(lower));
+      firstStored = upper;
+      secondStored = lower;
+      firstShown = first->value();
+      secondShown = second->value();
     } else if (key == QLatin1String("fit")) {
       fit->setCurrentText(t.value(QStringLiteral("code")).toString());
       shown->setChecked(t.value(QStringLiteral("deviations")).toBool());
@@ -259,7 +314,8 @@ struct ToleranceFields {
         *why = QObject::tr("A symmetric tolerance is more than 0.");
         return QString();
       }
-      return QJsonObject{{QStringLiteral("type"), key}, {QStringLiteral("value"), first->value()}};
+      const double value = toleranceKept(first->value(), firstShown, firstStored, shownUnit());
+      return QJsonObject{{QStringLiteral("type"), key}, {QStringLiteral("value"), value}};
     }
     if (key == QLatin1String("deviations") || key == QLatin1String("limits")) {
       if (!(first->value() > second->value())) {
@@ -268,15 +324,20 @@ struct ToleranceFields {
         return QString();
       }
       // Limits typed as sizes are kept as deviations from the value, to
-      // the fields' precision (20.1 - 20 is 0.1, not 0.10000000000000142).
-      const double base = sizes() ? *nominal : 0.0;
+      // the fields' precision (20.1 - 20 is 0.1, not 0.10000000000000142),
+      // in mm (or degrees); a field still showing what `set` gave it gives
+      // that back.
+      const double base = sizes() ? shownBase() : 0.0;
       const double precision = std::pow(10.0, first->decimals());
-      const auto deviation = [base, precision](double typed) {
-        return std::round((typed - base) * precision) / precision + 0.0;
+      const auto deviation = [this, base, precision](double typed, double shownThen, std::optional<double> stored) {
+        if (stored && typed == shownThen) {
+          return *stored;
+        }
+        return storedLength(std::round((typed - base) * precision) / precision + 0.0);
       };
       return QJsonObject{{QStringLiteral("type"), key},
-                         {QStringLiteral("upper"), deviation(first->value())},
-                         {QStringLiteral("lower"), deviation(second->value())}};
+                         {QStringLiteral("upper"), deviation(first->value(), firstShown, firstStored)},
+                         {QStringLiteral("lower"), deviation(second->value(), secondShown, secondStored)}};
     }
     if (key == QLatin1String("fit")) {
       const QString code = fit->currentText().trimmed();
@@ -694,7 +755,7 @@ std::optional<QJsonValue> askAnnotationTextHeight(QWidget* parent, const QJsonOb
 }
 
 std::optional<QJsonValue> askAnnotationTolerance(QWidget* parent, const QJsonValue& current, bool angle,
-                                                 const QString& what) {
+                                                 const QString& what, const QString& lengthUnit) {
   QDialog dialog(parent);
   dialog.setWindowTitle(QObject::tr("Annotation Tolerance"));
   auto* layout = new QVBoxLayout(&dialog);
@@ -702,11 +763,21 @@ std::optional<QJsonValue> askAnnotationTolerance(QWidget* parent, const QJsonVal
   auto* form = new QFormLayout;
   layout->addLayout(form);
   ToleranceFields fields;
-  fields.build(form, angle, std::nullopt, &dialog);
+  const ToleranceUnit unit = toleranceUnit(lengthUnit);
+  fields.build(form, angle, std::nullopt, &dialog, unit);
   fields.set(current);
   const Buttons buttons = addButtons(dialog, layout);
   fields.type->setFocus();
-  qDebug().noquote() << QStringLiteral("Annotation Tolerance dialog opened: %1 %2").arg(what, compact(current));
+  qDebug().noquote() << QStringLiteral("Annotation Tolerance dialog opened: %1 %2, lengths in %3")
+                            .arg(what, compact(current), angle ? QStringLiteral("deg") : unit.symbol);
+  // What its value fields show (mitcad#3420), for the UI tests.
+  const QString key = fields.type->currentData().toString();
+  if (key == QLatin1String("symmetric")) {
+    qDebug().noquote() << QStringLiteral("Annotation Tolerance dialog shows: %1").arg(fields.first->text());
+  } else if (key == QLatin1String("deviations") || key == QLatin1String("limits")) {
+    qDebug().noquote()
+        << QStringLiteral("Annotation Tolerance dialog shows: %1, %2").arg(fields.first->text(), fields.second->text());
+  }
   prepareModal(&dialog);
   while (execDialog(&dialog) == QDialog::Accepted) {
     QString why;

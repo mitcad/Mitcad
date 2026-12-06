@@ -6,7 +6,7 @@
 //! `sheet_rip`; the corner's geometry and each seam type's ends by the unit
 //! tests of `sheet/folded/seam.rs`.
 
-use mitcad_model::features::SketchPlane;
+use mitcad_model::features::{FeatureDef, GeomRef, SketchPlane};
 use mitcad_model::ids::BodyUid;
 use mitcad_model::test_support::{def, num};
 use mitcad_model::testing::MockKernel;
@@ -121,6 +121,65 @@ fn a_rip_takes_the_inputs_of_its_mode() {
             "edge":edge(body, &sketch, "c1[c4,c2]"),"gap":0}),
     );
     assert!(said.contains("gap must be above 0"), "{said}");
+}
+
+/// Single Point at a picked point (mitcad#3378): a point reference or a
+/// place along the edge, not both, the place from 0 to 1, and neither on a
+/// rip along a sketch line.
+#[test]
+fn a_single_point_rip_takes_one_picked_point() {
+    let (mut doc, body, sketch) = fixture();
+    let panel = json!({"feature":body.feature,"slot":0});
+    let points = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    doc.command(&json!({"cmd":"sketch.add_point","sketch":points,"at":[12,0]}).to_string())
+        .unwrap();
+    let point = json!({"sketch":points,"point":"p1"});
+    let rip = |extra: Value| {
+        let mut rip = json!({"type":"sheet_rip","body":body,"panel":panel,"mode":"single_point",
+            "edge":edge(body, &sketch, "c1[c4,c2]")});
+        for (k, v) in extra.as_object().unwrap() {
+            rip[k] = v.clone();
+        }
+        rip
+    };
+    let said = refused(&mut doc, rip(json!({"point":point,"at":0.5})));
+    assert!(said.contains("starts from one point"), "{said}");
+    let said = refused(&mut doc, rip(json!({"at":1.5})));
+    assert!(
+        said.contains("from 0 at its start to 1 at its end"),
+        "{said}"
+    );
+    let said = refused(
+        &mut doc,
+        rip(json!({"point":{"sketch":points,"point":"p9"}})),
+    );
+    assert!(said.contains("p9"), "{said}");
+    let line_sketch = doc.add_sketch(SketchPlane::Xy).unwrap().uid;
+    let said = refused(
+        &mut doc,
+        json!({"type":"sheet_rip","body":body,"panel":panel,"mode":"face_extents",
+            "line":{"sketch":line_sketch,"curve":"c1"},"at":0.5}),
+    );
+    assert!(said.contains("no point"), "{said}");
+    // A rip at the sketch point and one at a place on the edge are taken;
+    // saved and opened again, their definitions are the same.
+    let at_point = doc
+        .add_feature(&def(rip(json!({"point":point}))), None)
+        .unwrap()
+        .uid;
+    let stored = |doc: &Document<MockKernel>| match &doc.feature(at_point).unwrap().def {
+        FeatureDef::SheetRip(rip) => (rip.point.clone(), rip.at),
+        other => panic!("not a rip: {other:?}"),
+    };
+    let reference: GeomRef = serde_json::from_value(point.clone()).unwrap();
+    assert_eq!(stored(&doc), (Some(reference), None));
+    doc.edit_feature(at_point, &def(rip(json!({"at":0.25,"offset":2}))))
+        .unwrap();
+    assert_eq!(stored(&doc), (None, Some(0.25)));
+    let reopened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
+    for f in doc.features() {
+        assert_eq!(reopened.feature(f.uid).unwrap().def, f.def);
+    }
 }
 
 #[test]

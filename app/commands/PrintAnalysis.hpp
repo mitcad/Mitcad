@@ -176,10 +176,22 @@ struct PrintOverlay {
   // The design's length unit the labels, the legend and the hover's words
   // are in (mitcad#3449, the overlay's "unit", withDesignUnit); empty: mm.
   QString unit;
+  // Curvature Comb (mitcad#3636, CurvatureCombAnalysis.hpp,
+  // addCurvatureCombOverlay): its teeth, envelope and portions under the
+  // limit are `isoLines` in their colors; these are its markers, each
+  // curve's tightest bend with its radius and the inflections, drawn as the
+  // thinnest point's marker is, each in its color (an empty label: the
+  // ring alone).
+  struct Marker {
+    std::array<double, 3> point{};
+    QString label;
+    QColor color;
+  };
+  std::vector<Marker> markers;
   bool isEmpty() const {
     return overhangs.empty() && thin.empty() && gaps.empty() && !thinnest && !narrowest && legend.empty() &&
            draft[0].empty() && draft[1].empty() && draft[2].empty() && cloudPoints.empty() && zebra[0].empty() &&
-           zebra[1].empty() && shaded.empty() && isoLines.empty() && mirror.empty() && !thickest;
+           zebra[1].empty() && shaded.empty() && isoLines.empty() && mirror.empty() && !thickest && markers.empty();
   }
 };
 // A deviation's colour (mitcad#2240): within `tolerance` of the faces the

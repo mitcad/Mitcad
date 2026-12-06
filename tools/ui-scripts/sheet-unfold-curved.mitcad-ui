@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: MIT
+# Unfold and Refold of a curved sheet panel (mitcad#3393; app/COMMANDS-2.md
+# "Unfold"), on sheet-unfold-curved.json (rules F1, the quarter tube F3.b0
+# converted to sheet metal by F4, 1960 pi mm3), run in the Floating and the
+# Docked layout:
+#   1. Unfold: the tube's curved outer face picked as the Fixed Face, Bends
+#      left empty: the preview is ok; OK adds SheetUnfold1 (F5), the face
+#      laid flat with the same volume.
+#   2. SheetUnfold1 edited from the timeline loads its Fixed Face (its
+#      preview ok); Esc cancels.
+#   3. Refold of SheetUnfold1: OK adds F6, the tube folded back.
+# Run by tools/ui-sheet-unfold-curved-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+key F6
+wait-idle
+
+# 1. Unfold of the curved face, no bends.
+mark
+command sheet.unfold
+wait-log '^Pick places:' 30
+wait-idle
+mark
+command view.right
+wait-idle
+command view.fit
+wait-idle
+wait-log '^Pick places:' 30
+mark
+click-logged '^Panel Unfold input stationary at '
+wait-log '^Pick places:' 30
+wait-idle
+mark
+click-pick 'face F3[.]b0/F4:sheet_front[(]0[)] at'
+wait-log '^Preview Unfold: ok' 60
+wait-idle
+expect-never 'Unfold Fixed Face: .* not taken'
+mark
+button '^OK$'
+wait-log '^Added unfold of a curved face$' 60
+wait-log '^Added Unfold as F5$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-bodies 1 6157.5216010359945
+
+# 2. Edited from the timeline: the Fixed Face loaded.
+mark
+dblclick-logged '^Timeline SheetUnfold1 at '
+wait-log '^Editing F5 with Unfold$' 30
+wait-log '^Preview Unfold: ok' 60
+wait-idle
+mark
+key Escape
+wait-log '^Command Unfold cancelled$' 30
+wait-idle
+
+# 3. Refold: the face folded back.
+mark
+command sheet.refold
+wait-log '^Preview Refold: ok' 60
+wait-idle
+mark
+button '^OK$'
+wait-log '^Added refold of SheetUnfold1 ' 60
+wait-log '^Added Refold as F6$' 60
+wait-idle
+expect-never 'Failed features: [^n]'
+expect-model-bodies 1 6157.5216010359945

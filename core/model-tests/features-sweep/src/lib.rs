@@ -40,3 +40,6 @@ mod loft_hollow_tests;
 // Revolve, Sweep and Loft of a profile of two sketches' curves, as of one
 // sketch's profile (mitcad#3447).
 mod profile_curves_3447_tests;
+// Sweep, Pipe, Rib, Loft, Boundary Surface and 3D-sketch paths of 10 mm
+// pieces at the origin and 215 km from it (mitcad#3563).
+mod far_paths_3563_tests;

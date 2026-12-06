@@ -12,6 +12,8 @@
 #include <cstdio>
 
 #include <QChar>
+#include <QPoint>
+#include <QSize>
 #include <QString>
 #include <QUrl>
 
@@ -86,18 +88,89 @@ void linkTests() {
   // The text stays a string of the script; the key is in its answer.
   CHECK(script.contains(QStringLiteral("[\"Next'); alert(1); ('\"]")));
   CHECK(script.contains(QStringLiteral("'mitcad:linkat:") + key + QStringLiteral(":'")));
+  // The page says the size it is laid out for (mitcad#3423).
+  CHECK(script.contains(QStringLiteral("window.innerWidth")) && script.contains(QStringLiteral("window.innerHeight")));
   int x = 0;
   int y = 0;
+  QSize page;
   QString href;
-  CHECK(rules::parseLinkAt(QStringLiteral("mitcad:linkat:") + key + QStringLiteral(":12,34,file:///a,b.html"), key, &x,
-                           &y, &href));
-  CHECK(x == 12 && y == 34 && href == QStringLiteral("file:///a,b.html"));
+  CHECK(rules::parseLinkAt(QStringLiteral("mitcad:linkat:") + key + QStringLiteral(":12,34,360,240,file:///a,b.html"),
+                           key, &x, &y, &page, &href));
+  CHECK(x == 12 && y == 34 && page == QSize(360, 240) && href == QStringLiteral("file:///a,b.html"));
   // A page's own line: no key, another key, or none asked for.
-  CHECK(!rules::parseLinkAt(QStringLiteral("mitcad:linkat:12,34,https://example.com"), key, &x, &y, &href));
-  CHECK(!rules::parseLinkAt(QStringLiteral("mitcad:linkat:") + rules::newClickKey() + QStringLiteral(":1,2,x"), key, &x,
-                            &y, &href));
-  CHECK(!rules::parseLinkAt(QStringLiteral("mitcad:linkat::1,2,x"), QString(), &x, &y, &href));
-  CHECK(!rules::parseLinkAt(QStringLiteral("mitcad:linkat:") + key + QStringLiteral(":a,2,x"), key, &x, &y, &href));
+  CHECK(!rules::parseLinkAt(QStringLiteral("mitcad:linkat:12,34,360,240,https://example.com"), key, &x, &y, &page,
+                            &href));
+  CHECK(!rules::parseLinkAt(QStringLiteral("mitcad:linkat:") + rules::newClickKey() + QStringLiteral(":1,2,3,4,x"),
+                            key, &x, &y, &page, &href));
+  CHECK(!rules::parseLinkAt(QStringLiteral("mitcad:linkat::1,2,3,4,x"), QString(), &x, &y, &page, &href));
+  CHECK(!rules::parseLinkAt(QStringLiteral("mitcad:linkat:") + key + QStringLiteral(":a,2,3,4,x"), key, &x, &y, &page,
+                            &href));
+  // The line of a script without the page's size.
+  CHECK(!rules::parseLinkAt(QStringLiteral("mitcad:linkat:") + key + QStringLiteral(":12,34,x"), key, &x, &y, &page,
+                            &href));
+  CHECK(!rules::parseLinkAt(QStringLiteral("mitcad:linkat:") + key + QStringLiteral(":12,34,x,y,z"), key, &x, &y,
+                            &page, &href));
+}
+
+// A clickLink waits for the page laid out for the view's present size
+// (mitcad#3423): the tutorial pane's move resizes the view, and a page
+// still laid out for its earlier size would get the click beside the link.
+void linkClickTests() {
+  using Step = rules::LinkClick::Step;
+  CHECK(rules::pageFillsView(QSize(360, 240), QSize(360, 240)));
+  CHECK(rules::pageFillsView(QSize(359, 242), QSize(360, 240)));
+  CHECK(!rules::pageFillsView(QSize(1004, 400), QSize(360, 240)));
+  CHECK(!rules::pageFillsView(QSize(360, 300), QSize(360, 240)));
+  CHECK(!rules::pageFillsView(QSize(), QSize(360, 240)));
+
+  rules::LinkClick click;
+  QPoint at;
+  QString detail;
+  // None under way: every line is someone else's.
+  CHECK(click.key().isEmpty() && click.script().isEmpty());
+  CHECK(click.take(QStringLiteral("mitcad:nolink:Next"), QSize(360, 240), 0, &at, &detail) == Step::Ignored);
+
+  const QString script = click.start(QStringLiteral("Go to the right"), true, 1000);
+  const QString key = click.key();
+  CHECK(key.size() == 32);
+  CHECK(script == click.script() && script.contains(key) && script.contains(QStringLiteral("button")));
+  const auto line = [&key](const QString& rest) { return QStringLiteral("mitcad:linkat:") + key + rest; };
+  // Another key's line, a page's own one: nothing.
+  CHECK(click.take(QStringLiteral("mitcad:linkat:") + rules::newClickKey() + QStringLiteral(":5,6,360,240,x"),
+                   QSize(360, 240), 1000, &at, &detail) == Step::Ignored);
+  // Laid out for the pane's earlier size: asked again (said once), the
+  // same key, no click.
+  CHECK(click.take(line(QStringLiteral(":180,120,1004,456,#")), QSize(360, 240), 1100, &at, &detail) == Step::Wait);
+  CHECK(detail.contains(QStringLiteral("1004x456")) && detail.contains(QStringLiteral("360x240")));
+  CHECK(click.key() == key && click.script() == script);
+  CHECK(click.take(line(QStringLiteral(":180,120,1004,456,#")), QSize(360, 240), 1200, &at, &detail) == Step::Again);
+  // Laid out for the view's size: the click, once.
+  CHECK(click.take(line(QStringLiteral(":70,200,360,240,file:///p.html#")), QSize(360, 240), 1300, &at, &detail) ==
+        Step::Click);
+  CHECK(at == QPoint(70, 200) && detail == QStringLiteral("file:///p.html#"));
+  CHECK(click.key().isEmpty() && click.script().isEmpty());
+  CHECK(click.take(line(QStringLiteral(":70,200,360,240,file:///p.html#")), QSize(360, 240), 1400, &at, &detail) ==
+        Step::Ignored);
+
+  // A page that never takes the view's size: no click after kLinkWaitMs.
+  click.start(QStringLiteral("Next"), false, 0);
+  const QString late = QStringLiteral("mitcad:linkat:") + click.key() + QStringLiteral(":1,2,800,600,x");
+  CHECK(click.take(late, QSize(360, 240), rules::kLinkWaitMs - 1, &at, &detail) == Step::Wait);
+  CHECK(click.take(late, QSize(360, 240), rules::kLinkWaitMs, &at, &detail) == Step::Late);
+  CHECK(click.key().isEmpty());
+
+  // No such link: the click ends.
+  click.start(QStringLiteral("Missing"), false, 0);
+  CHECK(click.take(QStringLiteral("mitcad:nolink:Missing"), QSize(360, 240), 10, &at, &detail) == Step::NoLink);
+  CHECK(detail == QStringLiteral("Missing") && click.key().isEmpty());
+
+  // A new click replaces the one under way: the old key's line is nothing.
+  click.start(QStringLiteral("One"), false, 0);
+  const QString first = click.key();
+  click.start(QStringLiteral("Two"), false, 0);
+  CHECK(click.key() != first);
+  CHECK(click.take(QStringLiteral("mitcad:linkat:") + first + QStringLiteral(":1,2,360,240,x"), QSize(360, 240), 10,
+                   &at, &detail) == Step::Ignored);
 }
 
 void webLinkTests() {
@@ -116,6 +189,7 @@ int tutorialPageRulesTests() {
   logTextTests();
   limiterTests();
   linkTests();
+  linkClickTests();
   webLinkTests();
   return failures;
 }

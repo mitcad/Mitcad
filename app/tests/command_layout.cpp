@@ -380,6 +380,8 @@ void shippedDefaultTests() {
   CHECK(home("make.cam_machines") == QStringLiteral("MAKE_CNC/SETUP"));
   CHECK(home("make.cam_contour") == QStringLiteral("MAKE_CNC/2D MILLING"));
   CHECK(home("make.cam_waterline_finish") == QStringLiteral("MAKE_CNC/3D MILLING"));
+  // Router Edge milling beside the 2D milling (mitcad#2604, step 7).
+  CHECK(home("make.cam_router_edge") == QStringLiteral("MAKE_CNC/2D MILLING"));
   CHECK(home("make.cam_turn_thread") == QStringLiteral("MAKE_CNC/TURNING"));
   CHECK(home("make.cam_post") == QStringLiteral("MAKE_CNC/TOOLPATH"));
   CHECK(home("make.dimension") == QStringLiteral("MAKE_PRINT/ANNOTATE"));

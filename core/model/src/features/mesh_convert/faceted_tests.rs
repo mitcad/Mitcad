@@ -973,3 +973,193 @@ fn builder_notes_are_said_in_words() {
         .is_empty()
     );
 }
+
+/// Four corners near one line make a sliver either way round (mitcad#3476):
+/// the sliver is not split, since that would make another, and the two
+/// triangles stay as they are. Splitting them back and forth once
+/// took the whole budget on one such pair of a printed part's mesh (three
+/// times its triangle count), so that no other sliver of it left.
+#[test]
+fn four_corners_near_one_line_are_not_split_back_and_forth() {
+    // a, b and c (0.004 mm off a-b), x beyond b (0.004 mm off the other
+    // side): a-b-c a sliver at 0.01 mm, split it becomes c-a-x and b-c-x,
+    // both slivers too (b only 0.0007 mm off c-x), and b-c-x split again is
+    // a-b-c again.
+    let points = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.3, 0.004, 0.0],
+        [1.5, -0.004, 0.0],
+    ];
+    let mut triangles = [[0, 1, 2], [1, 0, 3]];
+    let removed = super::faceted::remove_slivers(&points, &mut triangles, 0.01);
+    assert_eq!(removed, 0);
+    assert_eq!(triangles, [[0, 1, 2], [1, 0, 3]]);
+}
+
+/// A straight edge along a run of mesh edges that would cross another edge
+/// of its face is found (mitcad#3476, where it made faces' boundaries cross
+/// themselves at a weld of 0.1 mm): a face of z = 0 whose front runs from
+/// (0, 0) through (5, -0.08) to (10, 0), its middle within 0.1 mm of the
+/// straight line between its ends, and a slot from the back reaching down
+/// to y = -0.01 between x = 4.9 and 5.1, beyond that line. Straight, the
+/// front crosses both sides of the slot; as its two mesh edges it crosses
+/// nothing.
+#[test]
+fn a_straight_edge_that_would_cross_its_face_is_found() {
+    use super::faceted::{crossing_pieces, half_key};
+    let points = [
+        [0.0, 0.0, 0.0],
+        [5.0, -0.08, 0.0],
+        [10.0, 0.0, 0.0],
+        [10.0, 10.0, 0.0],
+        [5.1, 10.0, 0.0],
+        [5.1, -0.01, 0.0],
+        [4.9, -0.01, 0.0],
+        [4.9, 10.0, 0.0],
+        [0.0, 10.0, 0.0],
+    ];
+    // The face's loop of mesh edges, counter-clockwise.
+    let loop_edges: Vec<(u32, u32)> = (0..9).map(|k| (k, (k + 1) % 9)).collect();
+    // The front one run of two mesh edges, every other edge a run of its own.
+    let mut runs: Vec<(Vec<u32>, bool)> = vec![(vec![0, 1, 2], false)];
+    runs.extend((2..9).map(|k| (vec![k, (k + 1) % 9], false)));
+    let mut along = std::collections::HashMap::new();
+    for (r, (run, _)) in runs.iter().enumerate() {
+        for k in 0..run.len() - 1 {
+            along.insert(half_key(run[k], run[k + 1]), (r, k));
+            along.insert(half_key(run[k + 1], run[k]), (r, k));
+        }
+    }
+    let face_loops = vec![vec![(0..9).collect::<Vec<usize>>()]];
+    let planes = [[[0.0, 0.0, 1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]];
+    let mut pieces: Vec<Vec<(usize, usize)>> = vec![vec![(0, 1)]; runs.len()];
+    pieces[0] = vec![(0, 2)];
+    let crossing = crossing_pieces(&points, &runs, &pieces, &along, &face_loops, &planes, |h| {
+        loop_edges[h]
+    });
+    assert_eq!(crossing.into_iter().collect::<Vec<_>>(), [(0, 0)]);
+    pieces[0] = vec![(0, 1), (1, 2)];
+    let crossing = crossing_pieces(&points, &runs, &pieces, &along, &face_loops, &planes, |h| {
+        loop_edges[h]
+    });
+    assert!(crossing.is_empty(), "{crossing:?}");
+}
+
+/// A sliver's two sides made straight edges on one line (mitcad#3476, where
+/// the kernel found such a face's boundary crossing itself and its solid
+/// invalid): a face of one triangle a-c-b, c 0.00001 mm off a-b, whose
+/// sides a-c and c-b are one run (to another face) and b-a another. Made
+/// one straight edge, the run would leave a loop of two edges between the
+/// same two corners; it is found and goes back to its two mesh edges.
+#[test]
+fn a_loop_left_with_two_edges_is_found() {
+    use super::faceted::{crossing_pieces, half_key};
+    let points = [[0.0, 0.0, 0.0], [1.0, 0.00001, 0.0], [2.0, 0.0, 0.0]];
+    // The face's loop: a (0) to c (1) to b (2), and back to a.
+    let loop_edges: Vec<(u32, u32)> = vec![(0, 1), (1, 2), (2, 0)];
+    let runs: Vec<(Vec<u32>, bool)> = vec![(vec![0, 1, 2], false), (vec![2, 0], false)];
+    let mut along = std::collections::HashMap::new();
+    for (r, (run, _)) in runs.iter().enumerate() {
+        for k in 0..run.len() - 1 {
+            along.insert(half_key(run[k], run[k + 1]), (r, k));
+            along.insert(half_key(run[k + 1], run[k]), (r, k));
+        }
+    }
+    let face_loops = vec![vec![vec![0, 1, 2]]];
+    let planes = [[[0.0, 0.0, -1.0], [0.0, 0.0, 0.0], [1.0, 0.0, 0.0]]];
+    let straight = vec![vec![(0, 2)], vec![(0, 1)]];
+    let found = crossing_pieces(
+        &points,
+        &runs,
+        &straight,
+        &along,
+        &face_loops,
+        &planes,
+        |h| loop_edges[h],
+    );
+    assert_eq!(found.into_iter().collect::<Vec<_>>(), [(0, 0)]);
+    let apart = vec![vec![(0, 1), (1, 2)], vec![(0, 1)]];
+    let found = crossing_pieces(&points, &runs, &apart, &along, &face_loops, &planes, |h| {
+        loop_edges[h]
+    });
+    assert!(found.is_empty(), "{found:?}");
+}
+
+/// A face's plane lies midway between its corners (mitcad#3476): a 40 by
+/// 10 mm block whose top steps up 0.008 mm over a 1 mm ramp (0.46 degrees)
+/// is one top face at a weld of 0.01 mm. The triangles' mean normal through
+/// the largest triangle's corner left both ends of the top 0.006 mm off its
+/// plane; the plane midway leaves every corner within 0.004 mm of it.
+#[test]
+fn a_face_s_plane_lies_midway_between_its_corners() {
+    let mesh = TriangleMesh {
+        vertices: vec![
+            // The bottom.
+            [0.0, 0.0, 0.0],
+            [40.0, 0.0, 0.0],
+            [40.0, 10.0, 0.0],
+            [0.0, 10.0, 0.0],
+            // The top's front (y = 0), low up to x = 9, high from x = 10.
+            [0.0, 0.0, 1.0],
+            [9.0, 0.0, 1.0],
+            [10.0, 0.0, 1.008],
+            [40.0, 0.0, 1.008],
+            // Its back (y = 10).
+            [0.0, 10.0, 1.0],
+            [9.0, 10.0, 1.0],
+            [10.0, 10.0, 1.008],
+            [40.0, 10.0, 1.008],
+        ],
+        triangles: vec![
+            // The bottom.
+            [0, 2, 1],
+            [0, 3, 2],
+            // The top: the low strip, the ramp, the high strip.
+            [4, 5, 9],
+            [4, 9, 8],
+            [5, 6, 10],
+            [5, 10, 9],
+            [6, 7, 11],
+            [6, 11, 10],
+            // The front and the back, fans of their bottom corners.
+            [0, 1, 7],
+            [0, 7, 6],
+            [0, 6, 5],
+            [0, 5, 4],
+            [3, 8, 9],
+            [3, 9, 10],
+            [3, 10, 11],
+            [3, 11, 2],
+            // The ends.
+            [0, 4, 8],
+            [0, 8, 3],
+            [1, 2, 11],
+            [1, 11, 7],
+        ],
+    };
+    let faceted = faceted_solid(&mesh, 0.01, DEFAULT_ANGLE).unwrap();
+    let b = &faceted.boundary;
+    b.check().unwrap();
+    assert_eq!(b.faces.len(), 6);
+    let mut tops = 0;
+    for face in &b.faces {
+        let crate::boundary::BoundarySurface::Plane { origin, normal, .. } =
+            &b.surfaces[face.surface]
+        else {
+            panic!("a face that is not planar");
+        };
+        if normal[2] < 0.99 {
+            continue;
+        }
+        tops += 1;
+        for &(e, _) in face.loops.iter().flatten() {
+            for v in b.edges[e].vertices {
+                let p = b.vertices[v];
+                let off: f64 = (0..3).map(|i| (p[i] - origin[i]) * normal[i]).sum();
+                assert!(off.abs() <= 0.0045, "a corner {off} mm off the top's plane");
+            }
+        }
+    }
+    assert_eq!(tops, 1, "the top is one face");
+}

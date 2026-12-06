@@ -2,6 +2,7 @@
 #pragma once
 
 #include <functional>
+#include <memory>
 
 #include <QJsonArray>
 #include <QJsonObject>
@@ -17,6 +18,10 @@
 #include "../framework/Selection.hpp"
 
 namespace mitcad {
+
+namespace build {
+struct ProjectBomHost;
+} // namespace build
 
 // What the browser, the timeline and the parameters dialog (U3) ask of the
 // main window, which owns the document and the modes.
@@ -218,6 +223,11 @@ public:
   // The folder of the project the document is in (its library of
   // materials and print profiles, mitcad#640); empty outside a project.
   virtual QString projectFolder() const { return {}; }
+  // The design's project for editing the Bill of Materials (mitcad#3538,
+  // build/ProjectBom.hpp): its designs, read and changed in their own
+  // design, and its part numbering; null without one (its `root` is empty
+  // outside a project).
+  virtual std::shared_ptr<build::ProjectBomHost> projectBom() { return nullptr; }
   // Whether the window holds a design of the user's (mitcad#1135): one
   // opened or saved, or one changed since the window opened. False for
   // the empty Untitled design a window starts with: the print managers
@@ -254,6 +264,10 @@ public:
   // Save Component as Design (mitcad#1057): a component (uid, its name)
   // written as a design file the user chooses.
   virtual void saveComponentAsDesign(const QString& /*component*/, const QString& /*name*/) {}
+  // Save as Single Body (mitcad#3421): the solids the root (`occurrence`
+  // empty) or an occurrence (its path, "O1/O4") shows, written as one body
+  // of a design file the user chooses; `name` is the row's.
+  virtual void saveAsSingleBody(const QString& /*occurrence*/, const QString& /*name*/) {}
 
   // Drawings kept in the design (mitcad#707): a drawing (`D1`) opened in
   // its own view over the 3D view; a new one in a component's Drawings

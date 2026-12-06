@@ -15904,8 +15904,24 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation> 无法确定重放首次偏离之处：文件的历史中未显示。</translation>
     </message>
     <message>
+        <source>&quot;count&quot; is a whole number</source>
+        <translation>“count”是整数</translation>
+    </message>
+    <message>
         <source>&quot;datum&quot; is a construction feature&apos;s uid like &quot;F5&quot; or an origin datum like &quot;xy&quot;</source>
         <translation>“datum”是构造特征的 uid（如“F5”）或原点基准（如“xy”）</translation>
+    </message>
+    <message>
+        <source>&quot;query&quot; and &quot;at&quot; to keep or compare a number of</source>
+        <translation>用于保留或比较数值的 &quot;query&quot; 和 &quot;at&quot;</translation>
+    </message>
+    <message>
+        <source>&quot;used&quot; are text</source>
+        <translation>“used”是文本</translation>
+    </message>
+    <message>
+        <source>&quot;used&quot; must be a list</source>
+        <translation>“used”必须是列表</translation>
     </message>
     <message>
         <source># Mitcad: caches, per-user state and temporary files of interrupted saves.
@@ -15930,6 +15946,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 %2: only one drawn in a view refers to the model</source>
         <translation>%1 %2：只有在视图中绘制的才引用模型</translation>
+    </message>
+    <message>
+        <source>%1 (%2 (%3) comes that close at %4 and %5)</source>
+        <translation>%1（%2（%3）在 %4 和 %5 处靠得这么近）</translation>
+    </message>
+    <message>
+        <source>%1 (%2 (%3), path piece %4, at (%5, %6, %7))</source>
+        <translation>%1（%2（%3），路径段 %4，位于 (%5, %6, %7)）</translation>
     </message>
     <message>
         <source>%1 (%2) has no curve</source>
@@ -16004,6 +16028,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>无法将 %1 改为 %2：%3</translation>
     </message>
     <message>
+        <source>%1 cannot keep its place in a destination placed differently: %2; choose Create New or a destination with the same placement</source>
+        <translation>%1 在放置不同的目标中无法保持其位置：%2；选择新建，或选择放置相同的目标</translation>
+    </message>
+    <message>
         <source>%1 cannot round a corner of the sheet through its thickness: %2</source>
         <translation>%1 无法沿板厚对钣金件的拐角倒圆角：%2</translation>
     </message>
@@ -16040,6 +16068,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>无法创建 %1：%2</translation>
     </message>
     <message>
+        <source>%1 does not solve</source>
+        <translation>%1 无法求解</translation>
+    </message>
+    <message>
         <source>%1 does not use the field %2</source>
         <translation>%1 不使用字段 %2</translation>
     </message>
@@ -16056,12 +16088,28 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 沿循点轮廓 %2：请先更改其“几何”。</translation>
     </message>
     <message>
+        <source>%1 had a chat conversation saved in it: the restored version leaves it out, and it is kept in a copy of the design outside the project, %2</source>
+        <translation>%1 中保存过对话：恢复的版本不包含该对话，它保留在项目之外的设计副本 %2 中</translation>
+    </message>
+    <message>
         <source>%1 had a chat conversation saved in it: the version and the project&apos;s file leave it out</source>
         <translation>%1 中曾保存对话：版本和项目文件中不包含该对话</translation>
     </message>
     <message>
+        <source>%1 had a chat conversation saved in it: the version and the project&apos;s file leave it out, and it is kept in a copy of the design outside the project, %2</source>
+        <translation>%1 中曾保存对话：版本和项目文件中不包含该对话，它保留在项目之外的设计副本 %2 中</translation>
+    </message>
+    <message>
         <source>%1 has a chat conversation saved in it that cannot be taken out, so it is not uploaded</source>
         <translation>%1 中保存的对话无法移除，因此不上传</translation>
+    </message>
+    <message>
+        <source>%1 has a chat conversation saved in it that could not be kept in a copy outside the project, so it is not uploaded: %2</source>
+        <translation>%1 中保存的对话无法保留到项目之外的副本中，因此不上传：%2</translation>
+    </message>
+    <message>
+        <source>%1 has a chat conversation saved in it: the version leaves it out, and the project&apos;s file keeps it, since it could not be kept in a copy outside the project (%2)</source>
+        <translation>%1 中保存了对话：版本中不包含该对话，但由于无法将其保留在项目之外的副本中，项目文件保留了它（%2）</translation>
     </message>
     <message>
         <source>%1 has a chat conversation saved in it: the version leaves it out, but the project&apos;s file could not be written without it (%2)</source>
@@ -16076,6 +16124,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 有多个保留部分</translation>
     </message>
     <message>
+        <source>%1 has no bodies, sketches or construction geometry to link</source>
+        <translation>%1 没有可链接的实体、草图或辅助几何图形</translation>
+    </message>
+    <message>
         <source>%1 has no command for mist coolant; use flood coolant.</source>
         <translation>%1 没有喷雾冷却指令，请使用浇注冷却。</translation>
     </message>
@@ -16088,8 +16140,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 在时间轴标记处没有基准</translation>
     </message>
     <message>
+        <source>%1 has no release</source>
+        <translation>%1 没有发布版</translation>
+    </message>
+    <message>
         <source>%1 has no result at the marker</source>
         <translation>%1 在标记处没有结果</translation>
+    </message>
+    <message>
+        <source>%1 holds a chat conversation saved in it that could not be kept in a copy outside the project, so the design was not saved: %2</source>
+        <translation>%1 中保存的对话无法保留在项目之外的副本中，因此未保存设计：%2</translation>
+    </message>
+    <message>
+        <source>%1 holds a chat conversation saved in it that could not be kept in a copy outside the project, so the version was not restored: %2</source>
+        <translation>%1 中保存的对话无法保留到项目之外的副本中，因此未恢复该版本：%2</translation>
     </message>
     <message>
         <source>%1 in version %2</source>
@@ -16212,6 +16276,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 不是 reference_faces 或 reference_edges</translation>
     </message>
     <message>
+        <source>%1 is not a 3D curve&apos;s geometry</source>
+        <translation>%1 不是 3D 曲线的几何对象</translation>
+    </message>
+    <message>
         <source>%1 is not a Kerf Cuts feature</source>
         <translation>%1 不是弯曲锯缝特征</translation>
     </message>
@@ -16282,6 +16350,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 is not a profile cut to length: it has no joints</source>
         <translation>%1 不是定长切割的型材，没有接头</translation>
+    </message>
+    <message>
+        <source>%1 is not a sketch curve or an edge</source>
+        <translation>%1 既不是草图曲线也不是边</translation>
     </message>
     <message>
         <source>%1 is not a sketch curve&apos;s geometry</source>
@@ -16436,12 +16508,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%2 的 %1 不是侧面，请拾取它的一个长侧面</translation>
     </message>
     <message>
+        <source>%1 of %2 to be the value kept as %3 plus %4, %5, got %6</source>
+        <translation>%2 的 %1 应为保留为 %3 的值加 %4，即 %5，实际为 %6</translation>
+    </message>
+    <message>
         <source>%1 of %2, no line or ellipse</source>
         <translation>%2 的 %1：不是直线或椭圆</translation>
     </message>
     <message>
         <source>%1 of its bodies are not in the design at the timeline marker: edit the check to choose its bodies again</source>
         <translation>有 %1 个实体在时间轴标记处不属于此设计。请编辑检查以重新选择实体</translation>
+    </message>
+    <message>
+        <source>%1 of its curves are not in the design at the timeline marker: edit the analysis to choose its curves again</source>
+        <translation>有 %1 条曲线在时间轴标记处不属于此设计。请编辑分析以重新选择曲线</translation>
     </message>
     <message>
         <source>%1 of its members are occurrences no longer in the design</source>
@@ -16480,6 +16560,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 个重放与文件不同：不同之处由其存储的实体替代。%2</translation>
     </message>
     <message>
+        <source>%1 surface or mesh bodies are left out: only solid bodies go into the single body</source>
+        <translation>已排除 %1 个曲面或网格实体：只有实心实体会合并到单一实体中</translation>
+    </message>
+    <message>
         <source>%1 switches only one output for coolant; use flood coolant.</source>
         <translation>%1 只能切换一个冷却输出，请使用浇注冷却。</translation>
     </message>
@@ -16498,6 +16582,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1 to be refused, got %2</source>
         <translation>%1 应被拒绝，实际得到 %2</translation>
+    </message>
+    <message>
+        <source>%1 to have the volume kept as %2 times %3%4, %5, got %6</source>
+        <translation>%1 的体积应为保留为 %2 的体积乘以 %3%4，即 %5，实际为 %6</translation>
     </message>
     <message>
         <source>%1 turns on the sub-spindle: the program needs a hand-over to it.</source>
@@ -16560,6 +16648,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 将无法继续与 %2 一起使用：%3</translation>
     </message>
     <message>
+        <source>%1 would not keep its place and orientation in the destination; choose Create New or a destination with the same placement</source>
+        <translation>%1 在目标中将无法保持其位置和方向；选择新建，或选择放置相同的目标</translation>
+    </message>
+    <message>
+        <source>%1&apos;s curve %2 has no geometry</source>
+        <translation>%1 的曲线 %2 没有几何</translation>
+    </message>
+    <message>
+        <source>%1&apos;s curve has no geometry</source>
+        <translation>%1 的曲线没有几何</translation>
+    </message>
+    <message>
         <source>%1&apos;s tool changer holds tools 1 to %2; give %3 a number from 1 to %4.</source>
         <translation>%1 的换刀装置容纳 1 至 %2 号刀具，请为 %3 指定 1 至 %4 之间的刀号。</translation>
     </message>
@@ -16584,6 +16684,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1：已排除 %2，该设计必须能够独立打开</translation>
     </message>
     <message>
+        <source>%1: %2 is not in %3 as this design uses it; it keeps its last geometry until the features that use it are given other geometry</source>
+        <translation>%1：%3 中没有本设计所用的 %2；在为使用它的特征指定其他几何图形之前，它保留最后的几何图形</translation>
+    </message>
+    <message>
         <source>%1: %2 lists the choice %3 twice</source>
         <translation>%1：%2 两次列出选项 %3</translation>
     </message>
@@ -16602,6 +16706,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1: %2, so a box of its courtyard stands for it</source>
         <translation>%1：%2，因此以其占位区的方框代替</translation>
+    </message>
+    <message>
+        <source>%1: %2; it keeps the sketches and construction geometry saved with the project</source>
+        <translation>%1：%2；保留随项目保存的草图和辅助几何图形</translation>
     </message>
     <message>
         <source>%1: a Flat Pattern is shown by a base view</source>
@@ -16634,6 +16742,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>%1: a live tool turns at a constant speed.</source>
         <translation>%1：动力刀具以恒定转速旋转。</translation>
+    </message>
+    <message>
+        <source>%1: a local section is cut in a base or projected view</source>
+        <translation>%1：局部剖视在基础视图或投影视图中剖切</translation>
     </message>
     <message>
         <source>%1: a projection of the assembly keeps its last geometry: %2</source>
@@ -16672,6 +16784,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1：无法读取 %2 (%3)</translation>
     </message>
     <message>
+        <source>%1: cannot read %2 (%3); it keeps the sketches and construction geometry saved with the project</source>
+        <translation>%1：无法读取 %2（%3）；保留随项目保存的草图和辅助几何图形</translation>
+    </message>
+    <message>
         <source>%1: curves of a projection of the assembly found nothing like them in its source and keep their last geometry</source>
         <translation>%1：装配投影的曲线在其源几何中找不到对应项，因此保留其最后的几何</translation>
     </message>
@@ -16704,8 +16820,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1：其联接已不存在</translation>
     </message>
     <message>
+        <source>%1: its local sections overlap</source>
+        <translation>%1：其局部剖视相互重叠</translation>
+    </message>
+    <message>
         <source>%1: its pieces: %2</source>
         <translation>%1 的分段：%2</translation>
+    </message>
+    <message>
+        <source>%1: its point goes on into %2, but the geometry its direction is along stays with %3; the direction is lost, and the joint fails until it is given a new one</source>
+        <translation>%1：其点转入 %2，但其方向所沿的几何仍留在 %3；方向已丢失，在指定新方向之前联接将失败</translation>
     </message>
     <message>
         <source>%1: its projection of the assembly stays linked to the assembly&apos;s file; Update Assembly Projections brings it up to date</source>
@@ -16936,6 +17060,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>CAM 工序不能沿草图文字加工。请使用“分解文字”将其转换为草图曲线，再拾取曲线。</translation>
     </message>
     <message>
+        <source>A Diagonal corner is for a flange with one bend on each edge; choose another shape for that corner.</source>
+        <translation>对角拐角适用于每条边上有一个折弯的法兰；请为该拐角选择其他形状。</translation>
+    </message>
+    <message>
+        <source>A Diagonal corner needs a Corner Gap above 0; at 0 the walls would touch along a line.</source>
+        <translation>对角拐角需要大于 0 的角间隙；为 0 时各壁会沿一条线相接触。</translation>
+    </message>
+    <message>
         <source>A Y axis or a B head mills with live tools on a C axis.</source>
         <translation>具备 Y 轴或 B 轴刀头时，可以用动力刀具在 C 轴上进行铣削。</translation>
     </message>
@@ -17156,6 +17288,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>有机床或装夹使用此后处理器写出程序：请先为其选择其他控制器。</translation>
     </message>
     <message>
+        <source>A mirror&apos;s symmetries hold some points twice</source>
+        <translation>镜像的对称约束将部分点约束了两次</translation>
+    </message>
+    <message>
+        <source>A mirror&apos;s symmetries hold some points twice: %1 constraints follow from the others</source>
+        <translation>镜像的对称约束将部分点约束了两次：可由其他项推出的约束：%1</translation>
+    </message>
+    <message>
+        <source>A mirror&apos;s symmetries hold some points twice: 1 constraint follows from the others</source>
+        <translation>镜像的对称约束将部分点约束了两次：1 个约束可由其他项推出</translation>
+    </message>
+    <message>
         <source>A partial-profile insert&apos;s depth is not known for a trapezoidal thread: give the thread&apos;s depth.</source>
         <translation>梯形螺纹无法确定非全牙型刀片的深度：请指定螺纹深度。</translation>
     </message>
@@ -17310,6 +17454,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>All %1 bodies may be sent to a print service.</source>
         <translation>所有 %1 个实体均可发送至打印服务。</translation>
+    </message>
+    <message>
+        <source>Already the current release:</source>
+        <translation>已是当前发布版：</translation>
     </message>
     <message>
         <source>An earlier operation of the setup fails, so the material it leaves is not known.</source>
@@ -17568,6 +17716,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>停用构造集 %1</translation>
     </message>
     <message>
+        <source>Decimate takes a triangle count or a share of the triangles to keep, not both</source>
+        <translation>简化网格接受三角形数量或要保留的三角形比例，不能同时指定</translation>
+    </message>
+    <message>
         <source>Decimate works on mesh bodies (triangles from an STL, OBJ or 3MF file); the body picked is not one</source>
         <translation>“简化网格”作用于网格实体（来自 STL、OBJ 或 3MF 文件的三角形）；所拾取的实体不是网格实体</translation>
     </message>
@@ -17594,6 +17746,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>Design files with a saved conversation: %1</source>
         <translation>保存了对话的设计文件：%1</translation>
+    </message>
+    <message>
+        <source>Diagonal corners with the gap of its own corner settings</source>
+        <translation>使用其自身拐角设置间隙的对角拐角</translation>
     </message>
     <message>
         <source>Drawer Front</source>
@@ -17972,6 +18128,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>在此装配体中加工，其源设计保持原样。</translation>
     </message>
     <message>
+        <source>Made current again:</source>
+        <translation>已再次设为当前：</translation>
+    </message>
+    <message>
         <source>Make Diameter in %1</source>
         <translation>在 %1 中改为直径</translation>
     </message>
@@ -17986,6 +18146,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>Make Radius in %1</source>
         <translation>在 %1 中改为半径</translation>
+    </message>
+    <message>
+        <source>Make release %1 of %2 current (%3)</source>
+        <translation>将 %2 的发布版 %1 设为当前 (%3)</translation>
     </message>
     <message>
         <source>Makera Carvera</source>
@@ -18042,6 +18206,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>No machine was given.</source>
         <translation>未指定机床。</translation>
+    </message>
+    <message>
+        <source>No release has this design&apos;s content</source>
+        <translation>没有发布版具有此设计的内容</translation>
     </message>
     <message>
         <source>No sketch is open; name one: {&quot;query&quot;: &quot;sketch&quot;, &quot;name&quot;: &quot;Sketch1&quot;}</source>
@@ -18308,6 +18476,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>冗余：竖直距离可由其他项推出</translation>
     </message>
     <message>
+        <source>Releases of %1, the current one last:</source>
+        <translation>%1 的发布版，当前的在最后：</translation>
+    </message>
+    <message>
         <source>Remove Property Form %1</source>
         <translation>删除属性表单 %1</translation>
     </message>
@@ -18360,6 +18532,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>已重放：重放得到的实体与文件中存储的实体一致。</translation>
     </message>
     <message>
+        <source>Reserve part number %1</source>
+        <translation>预留零件编号 %1</translation>
+    </message>
+    <message>
+        <source>Reserve part numbers %1 to %2</source>
+        <translation>预留零件编号 %1 至 %2</translation>
+    </message>
+    <message>
         <source>Reset Color of %1</source>
         <translation>重置 %1 的颜色</translation>
     </message>
@@ -18398,14 +18578,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>Router Edge cannot tell which side of an edge the material is on</source>
         <translation>修边铣削无法判断材料位于边的哪一侧</translation>
-    </message>
-    <message>
-        <source>Router Edge cannot yet stop the profile against a round side</source>
-        <translation>修边铣削尚不能在圆形侧面处停止轮廓</translation>
-    </message>
-    <message>
-        <source>Router Edge cannot yet stop the profile at an inside corner of a round edge</source>
-        <translation>修边铣削尚不能在圆边的内角处停止轮廓</translation>
     </message>
     <message>
         <source>Router Edge follows a path of straight lines and arcs, in a plane parallel to the face</source>
@@ -19634,12 +19806,12 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>刀具 %1 是铣削刀具，不能用于车削。</translation>
     </message>
     <message>
-        <source>Tool %1 is a shaped router bit, which the milling operations do not cut with yet.</source>
-        <translation>刀具 %1 是成形铣刀，铣削操作尚不能使用它切削。</translation>
-    </message>
-    <message>
         <source>Tool %1 is not a lathe tool: only lathe tools take an offset number.</source>
         <translation>刀具 %1 不是车刀：只有车刀才有刀补号。</translation>
+    </message>
+    <message>
+        <source>Tool %1 is not a router bit: Router Edge milling cuts with the router bit of its Router Edge.</source>
+        <translation>刀具 %1 不是雕刻机铣刀：修边铣削加工使用其修边铣削的铣刀切削。</translation>
     </message>
     <message>
         <source>Tool %1 needs a depth of cut above zero.</source>
@@ -19932,6 +20104,22 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>Unconnected Height</source>
         <translation>未连接高度</translation>
+    </message>
+    <message>
+        <source>Unfold lays a curved face flat only when it is the sheet&apos;s one face, with no bends or flanges</source>
+        <translation>仅当曲面是钣金件唯一的面且没有折弯或法兰时，“展开”才能将其展平</translation>
+    </message>
+    <message>
+        <source>Unfold lays a cylindrical or conical face flat; a lofted transition is laid flat only by the Flat Pattern</source>
+        <translation>“展开”可展平圆柱面或圆锥面；放样过渡只能由“展开图”展平</translation>
+    </message>
+    <message>
+        <source>Unfold lays a cylindrical or conical face flat; a rolled profile is laid flat only by the Flat Pattern</source>
+        <translation>“展开”可展平圆柱面或圆锥面；卷制轮廓只能由“展开图”展平</translation>
+    </message>
+    <message>
+        <source>Unfold lays a cylindrical or conical face flat; the face of an eccentric cone is laid flat only by the Flat Pattern</source>
+        <translation>“展开”可展平圆柱面或圆锥面；偏心圆锥的面只能由“展开图”展平</translation>
     </message>
     <message>
         <source>Uniform cooling</source>
@@ -20460,6 +20648,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 没有文本</translation>
     </message>
     <message>
+        <source>a %1 has no throat (a worm wheel has)</source>
+        <translation>%1 没有喉部（蜗轮才有）</translation>
+    </message>
+    <message>
         <source>a %1 hem with the parameters %2: not seen</source>
         <translation>未识别参数为 %2 的 %1 卷边</translation>
     </message>
@@ -20840,6 +21032,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>压筋至少需要一条草图直线或圆弧</translation>
     </message>
     <message>
+        <source>a bead or punch was pressed into the face while it lay flat: Refold cannot form it on the curved face</source>
+        <translation>面展平时在其上压制了压筋或冲压：“重新折叠”无法在曲面上成形它们</translation>
+    </message>
+    <message>
         <source>a bead&apos;s bend radius must be above zero</source>
         <translation>压筋的折弯半径必须大于零</translation>
     </message>
@@ -20906,6 +21102,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a bearing&apos;s mount frames are %1</source>
         <translation>轴承的安装坐标系为 %1</translation>
+    </message>
+    <message>
+        <source>a belt drive&apos;s pulleys take no mesh angle</source>
+        <translation>带传动的带轮不使用啮合角</translation>
     </message>
     <message>
         <source>a belt goes round two pulleys</source>
@@ -21004,8 +21204,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>锥齿轮采用渐开线齿形；摆线齿形适用于直齿轮、斜齿轮、人字齿轮、内齿圈和齿条</translation>
     </message>
     <message>
+        <source>a bevel gear has no hand without a spiral angle</source>
+        <translation>没有螺旋角的锥齿轮没有旋向</translation>
+    </message>
+    <message>
         <source>a bevel gear meshes with its mate through its pair option</source>
         <translation>锥齿轮通过配对选项与另一锥齿轮啮合</translation>
+    </message>
+    <message>
+        <source>a bevel gear with spherical involute teeth has no profile shift</source>
+        <translation>球面渐开线齿锥齿轮没有变位</translation>
     </message>
     <message>
         <source>a bevel pair has straight teeth: it takes no helix angle</source>
@@ -21178,6 +21386,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a body cannot trim itself</source>
         <translation>实体不能修剪自身</translation>
+    </message>
+    <message>
+        <source>a body could not be placed: %1</source>
+        <translation>无法放置实体：%1</translation>
+    </message>
+    <message>
+        <source>a body could not be read: %1</source>
+        <translation>无法读取实体：%1</translation>
     </message>
     <message>
         <source>a body did not read: %1</source>
@@ -21582,10 +21798,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a cabinet without a back does not use the field back_thickness</source>
         <translation>无背板的柜体不使用字段 back_thickness</translation>
-    </message>
-    <message>
-        <source>a cabinet without doors does not use the field door_gap</source>
-        <translation>无柜门的柜体不使用字段 door_gap</translation>
     </message>
     <message>
         <source>a cam follower of the kind `%1`</source>
@@ -22344,8 +22556,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>冠齿轮和小齿轮仅由其啮合确定位置，或与冠齿轮一起生成：请省略放置位置</translation>
     </message>
     <message>
+        <source>a crown gear and its pinion have involute teeth: leave out the tooth form</source>
+        <translation>冠齿轮及其小齿轮采用渐开线齿形：请省略齿形</translation>
+    </message>
+    <message>
         <source>a crown gear for so few pinion teeth has no room for its teeth: its pinion&apos;s undercut reaches where its teeth come to a point (give the pinion more teeth)</source>
         <translation>小齿轮齿数如此少时，冠齿轮没有容纳轮齿的空间：小齿轮的根切已到达冠齿轮轮齿变尖处（请增加小齿轮的齿数）</translation>
+    </message>
+    <message>
+        <source>a crown gear has more teeth than its pinion: type the ratio as 2 : 1, the crown gear&apos;s axis first</source>
+        <translation>冠齿轮的齿数多于其小齿轮：请将传动比输入为 2 : 1，冠齿轮的轴在前</translation>
     </message>
     <message>
         <source>a crown gear meshes only with a spur gear</source>
@@ -22372,8 +22592,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>冠齿轮的小齿轮没有变位</translation>
     </message>
     <message>
+        <source>a crown gear&apos;s pinion has straight teeth without a profile shift</source>
+        <translation>冠齿轮的小齿轮为无变位的直齿</translation>
+    </message>
+    <message>
+        <source>a crown gear&apos;s pinion is placed by its mesh: pick its axis in the active component</source>
+        <translation>冠齿轮的小齿轮由其啮合确定位置：请在活动组件中选取其轴</translation>
+    </message>
+    <message>
         <source>a crown gear&apos;s pinion needs at least %1 teeth, got %2</source>
         <translation>冠齿轮的小齿轮至少需要 %1 个齿，实际为 %2</translation>
+    </message>
+    <message>
+        <source>a crown gear&apos;s pinion&apos;s axis must be square to the crown gear&apos;s axis</source>
+        <translation>冠齿轮的小齿轮的轴必须与冠齿轮的轴垂直</translation>
     </message>
     <message>
         <source>a crowned boundary patch (crown %1)</source>
@@ -22562,6 +22794,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a custom mullion without its profile</source>
         <translation>缺少轮廓的自定义竖梃</translation>
+    </message>
+    <message>
+        <source>a custom profile has its points or is drawn in a sketch, not both</source>
+        <translation>自定义轮廓要么有自己的点，要么在草图中绘制，不能两者兼有</translation>
     </message>
     <message>
         <source>a custom profile needs two points or more</source>
@@ -23564,8 +23800,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>面：滚球过渡采用已保存的近似曲面，与原曲面最多可能相差 %1 mm（拟合公差）：%2</translation>
     </message>
     <message>
+        <source>a face: loops of %1 corners, corners twice %2, a sharpest corner deg at %3, closest edges not joined %4 mm near %5, edges crossing %6, corners off its plane up to %7 mm, edges to %8 mm, width %9 mm</source>
+        <translation>一个面：环的角数 %1，重复的角 %2，最尖锐角（度）位于 %3，未连接的最近边 %4 mm（靠近 %5），相交的边 %6，角偏离其平面最多 %7 mm，边最长 %8 mm，宽度 %9 mm</translation>
+    </message>
+    <message>
         <source>a face: none of its loops could be read</source>
         <translation>面：未能读取任何边界环</translation>
+    </message>
+    <message>
+        <source>a face: not in the boundary</source>
+        <translation>一个面：不在边界中</translation>
+    </message>
+    <message>
+        <source>a face: not planar</source>
+        <translation>一个面：不是平面</translation>
     </message>
     <message>
         <source>a facet line</source>
@@ -24856,12 +25104,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>轮廓中的一条直线 (%1 mm) 不长于其折弯的后退量 (%2 mm)：加长该直线或减小折弯半径</translation>
     </message>
     <message>
+        <source>a line of the router bit&apos;s profile is gone</source>
+        <translation>刀具轮廓的一条直线已不存在</translation>
+    </message>
+    <message>
         <source>a line of zero length</source>
         <translation>长度为零的直线</translation>
     </message>
     <message>
         <source>a line or an arc</source>
         <translation>一条直线或一段圆弧</translation>
+    </message>
+    <message>
+        <source>a line or arc drawn in the view bounds a local section: remove the local section first</source>
+        <translation>视图中绘制的直线或圆弧是某个局部剖视的边界：请先删除该局部剖视</translation>
     </message>
     <message>
         <source>a line or arc of the bead is listed more than once</source>
@@ -25030,6 +25286,34 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a live command or message is a JSON object</source>
         <translation>实时命令或消息必须是 JSON 对象</translation>
+    </message>
+    <message>
+        <source>a local section is cut in a base or projected view</source>
+        <translation>局部剖视在基础视图或投影视图中剖切</translation>
+    </message>
+    <message>
+        <source>a local section&apos;s boundary crosses itself</source>
+        <translation>局部剖视的边界自相交</translation>
+    </message>
+    <message>
+        <source>a local section&apos;s boundary encloses no area</source>
+        <translation>局部剖视的边界未围成任何面积</translation>
+    </message>
+    <message>
+        <source>a local section&apos;s boundary needs at least three corners</source>
+        <translation>局部剖视的边界至少需要三个角点</translation>
+    </message>
+    <message>
+        <source>a local section&apos;s corners are points</source>
+        <translation>局部剖视的角点是点</translation>
+    </message>
+    <message>
+        <source>a local section&apos;s depth is more than zero</source>
+        <translation>局部剖视的深度大于零</translation>
+    </message>
+    <message>
+        <source>a local section&apos;s sides are lines and arcs of a size</source>
+        <translation>局部剖视的边是长度不为零的直线和圆弧</translation>
     </message>
     <message>
         <source>a lock whose path is not its topic&apos;s file</source>
@@ -25688,6 +25972,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>注释仍为注释，尺寸仍为尺寸</translation>
     </message>
     <message>
+        <source>a number at %1 in the answer to %2</source>
+        <translation>%2 的应答中 %1 处的数值</translation>
+    </message>
+    <message>
         <source>a number in internal units (%1) without a display unit</source>
         <translation>内部单位为 %1 的数值，未指定显示单位</translation>
     </message>
@@ -25846,6 +26134,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a part of the coordinate system %1</source>
         <translation>坐标系 %1 的一部分</translation>
+    </message>
+    <message>
+        <source>a part of the face lies along several edges of the sheet; Bend Edges join each separate part of the face at one edge</source>
+        <translation>面的某一部分沿板材的多条边分布；折弯边将面的每个独立部分连接在一条边上</translation>
+    </message>
+    <message>
+        <source>a part of the face meets no edge of the sheet; Bend Edges join each separate part of the face at an edge of the sheet</source>
+        <translation>面的某一部分未接触板材的任何边；折弯边将面的每个独立部分连接在板材的一条边上</translation>
+    </message>
+    <message>
+        <source>a part of the face no longer meets a free edge of the sheet once the bends of the face&apos;s other parts are made; keep the parts and their bend reliefs apart along the sheet&apos;s edge</source>
+        <translation>生成面的其他部分的折弯后，面的某一部分不再接触板材的自由边；请沿板材的边使各部分及其折弯止裂槽保持分开</translation>
     </message>
     <message>
         <source>a part of the joint is in a component placed more than once, and the joint would change every placement of it</source>
@@ -26392,6 +26692,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>点不存在</translation>
     </message>
     <message>
+        <source>a point has no copy</source>
+        <translation>有一个点没有副本</translation>
+    </message>
+    <message>
         <source>a point is %1 mm off the sketch plane</source>
         <translation>点距草图平面 %1 mm</translation>
     </message>
@@ -26486,6 +26790,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a point on a cut line is two numbers</source>
         <translation>切割线上的点必须用两个数值表示</translation>
+    </message>
+    <message>
+        <source>a point on a drawn line or arc gives a sketched boundary only</source>
+        <translation>所绘直线或圆弧上的点只能给出草绘边界</translation>
     </message>
     <message>
         <source>a point on a face is a pick of the face alone</source>
@@ -27040,6 +27348,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>测量半径或直径时，请选择圆弧或圆</translation>
     </message>
     <message>
+        <source>a rail crosses or touches itself, so the loft through it would cross itself there; change the curve&apos;s formulas or range so that it does not</source>
+        <translation>导轨自交或自身接触，因此经过它的放样会在该处自交；请更改曲线的公式或范围，使其不再自交</translation>
+    </message>
+    <message>
         <source>a rail point is only taken with a guide rail</source>
         <translation>只有使用引导轨时才接受导轨点</translation>
     </message>
@@ -27200,6 +27512,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>有关系或尺寸标注引用了投影曲线。3D 草图将非直线的投影曲线保留为参考曲线，这些参考曲线只接受曲线上的点和中点。请先使用“转换为草图几何”将其转换为草图自身的几何对象</translation>
     </message>
     <message>
+        <source>a release needs a name</source>
+        <translation>发布版需要名称</translation>
+    </message>
+    <message>
+        <source>a release&apos;s name is at most %1 characters long</source>
+        <translation>发布版名称最多 %1 个字符</translation>
+    </message>
+    <message>
+        <source>a release&apos;s name is one line of text</source>
+        <translation>发布版名称为一行文本</translation>
+    </message>
+    <message>
         <source>a remaining length not in its shortest form</source>
         <translation>剩余长度未使用最短编码</translation>
     </message>
@@ -27348,10 +27672,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>齿圈需要指定轮缘厚度</translation>
     </message>
     <message>
-        <source>a rip along a sketch line takes no edge or offset; those are a single point rip&apos;s</source>
-        <translation>沿草图线的切口不接受边或偏移；它们属于单点切口</translation>
-    </message>
-    <message>
         <source>a rip edge is not taken with the bends the body has formed; leave the rips empty</source>
         <translation>切口边不能与实体已成形的折弯一起使用；请将切口留空</translation>
     </message>
@@ -27450,6 +27770,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a roundover, cove, ogee or beading bit needs its radius</source>
         <translation>圆角刀、凹圆刀、S形线刀或圆珠线刀需要半径</translation>
+    </message>
+    <message>
+        <source>a router bit&apos;s profile drawn in a sketch is made of straight lines</source>
+        <translation>在草图中绘制的刀具轮廓由直线组成</translation>
+    </message>
+    <message>
+        <source>a router bit&apos;s profile drawn in a sketch needs a line</source>
+        <translation>在草图中绘制的刀具轮廓需要一条直线</translation>
     </message>
     <message>
         <source>a ruled loft along guide rails, which MitCad lofts only smooth</source>
@@ -27936,6 +28264,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>草图可以包含“shapes”（旧文件）或“entities”，不能同时包含两者</translation>
     </message>
     <message>
+        <source>a sketch on a curved face gives its profiles to features of its own component only</source>
+        <translation>曲面上的草图只能将其轮廓提供给同一零部件的特征</translation>
+    </message>
+    <message>
         <source>a sketch path</source>
         <translation>草图路径</translation>
     </message>
@@ -27962,6 +28294,30 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a sketch: sketches come with the history</source>
         <translation>草图：草图随历史记录一同导入</translation>
+    </message>
+    <message>
+        <source>a sketched boundary is picked on a line or arc drawn in the view</source>
+        <translation>草绘边界需在视图中绘制的直线或圆弧上拾取</translation>
+    </message>
+    <message>
+        <source>a sketched boundary is picked on a line or arc drawn in the view, or given by its lines and arcs, not both</source>
+        <translation>草绘边界要么在视图中绘制的直线或圆弧上拾取，要么由其直线和圆弧给出，不能两者兼用</translation>
+    </message>
+    <message>
+        <source>a sketched boundary needs the lines and arcs it runs along</source>
+        <translation>草绘边界需要其所沿的直线和圆弧</translation>
+    </message>
+    <message>
+        <source>a sketched boundary runs along each drawn line or arc once</source>
+        <translation>草绘边界沿每条绘制的直线或圆弧只经过一次</translation>
+    </message>
+    <message>
+        <source>a sketched boundary runs along lines and arcs drawn in its view</source>
+        <translation>草绘边界沿其视图中绘制的直线和圆弧走</translation>
+    </message>
+    <message>
+        <source>a sketched boundary takes its lines and arcs, not corners</source>
+        <translation>草绘边界使用其直线和圆弧，而非角点</translation>
     </message>
     <message>
         <source>a skewed cone is not translated</source>
@@ -28062,6 +28418,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a spine of a helix among other edges of %1 is not translated</source>
         <translation>暂不支持转换包含 %1 的螺旋边及其他边的扫掠路径</translation>
+    </message>
+    <message>
+        <source>a spiral bevel gear has no profile shift</source>
+        <translation>螺旋锥齿轮没有变位</translation>
     </message>
     <message>
         <source>a spiral coil has no angle</source>
@@ -28516,6 +28876,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>对称约束需要两个图元和一条直线</translation>
     </message>
     <message>
+        <source>a symmetry without its centres needs two arcs</source>
+        <translation>不含中心的对称约束需要两段圆弧</translation>
+    </message>
+    <message>
         <source>a system page claims %1 bytes from a file of %2</source>
         <translation>系统页声称占用 %1 字节，而文件只有 %2</translation>
     </message>
@@ -28848,6 +29212,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>螺纹面：%1</translation>
     </message>
     <message>
+        <source>a throated worm wheel&apos;s face width must be less than its worm&apos;s root diameter (%1 mm), got %2</source>
+        <translation>包络式蜗轮的齿宽必须小于其蜗杆的齿根圆直径（%1 mm），实际为 %2</translation>
+    </message>
+    <message>
         <source>a tilted part&apos;s foot is cut by its tilt: it takes no miter</source>
         <translation>倾斜构件的底部已按其倾斜切割：不接受斜接</translation>
     </message>
@@ -29064,6 +29432,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>值不是有限值</translation>
     </message>
     <message>
+        <source>a value kept as %1 by an earlier step</source>
+        <translation>由前一步保留为 %1 的值</translation>
+    </message>
+    <message>
         <source>a value with units can only be raised to a simple fraction, not %1</source>
         <translation>带单位的值只能求简单分数次幂，不能求 %1 次幂</translation>
     </message>
@@ -29218,6 +29590,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>a worm drive takes no helix angle: its lead angle slopes the teeth</source>
         <translation>蜗杆传动不接受螺旋角：齿的倾斜由其导程角决定</translation>
+    </message>
+    <message>
+        <source>a worm makes a throated wheel only when it makes its wheel</source>
+        <translation>蜗杆只有在生成其蜗轮时才生成包络式蜗轮</translation>
     </message>
     <message>
         <source>a wrapped extrusion goes a distance, without a taper</source>
@@ -29928,6 +30304,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>沿向上方向的边</translation>
     </message>
     <message>
+        <source>an edge beside an inside corner is too short for the router bit&apos;s bearing</source>
+        <translation>内角旁的边对刀具的轴承来说太短</translation>
+    </message>
+    <message>
         <source>an edge between %1 faces, its own name on no single edge</source>
         <translation>位于 %1 个面之间的边，没有任何单条边使用它原来的名称</translation>
     </message>
@@ -30158,6 +30538,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>an edge: a curved face is converted on its own; bend and rip edges join flat faces only</source>
         <translation>边：曲面必须单独转换，折弯边和切口边只能连接平面</translation>
+    </message>
+    <message>
+        <source>an edge: a width extent on a flange whose corners keep a gap of their own (MitCad&apos;s corner gap covers each edge whole)</source>
+        <translation>一条边：拐角各有自身间隙的法兰上的宽度范围（MitCad 的角间隙覆盖每条完整的边）</translation>
     </message>
     <message>
         <source>an edge: faces laid flat by triangulation are converted on their own; bend and rip edges join flat faces only</source>
@@ -31076,6 +31460,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>其他历史记录</translation>
     </message>
     <message>
+        <source>another release of this design has that name</source>
+        <translation>此设计的另一个发布版已使用该名称</translation>
+    </message>
+    <message>
         <source>another style changes the shape of the box&apos;s blank: make the box again</source>
         <translation>更换样式会改变盒坯的形状，请重新创建标准盒</translation>
     </message>
@@ -31234,6 +31622,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>at most %1</source>
         <translation>至多 %1</translation>
+    </message>
+    <message>
+        <source>at most %1 part numbers are given at once</source>
+        <translation>一次最多分配 %1 个零件编号</translation>
     </message>
     <message>
         <source>at the end</source>
@@ -31486,6 +31878,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>bend_relief.type: the style&apos;s relief shapes (enumerations of record 6bc0d610) are not decoded</source>
         <translation>bend_relief.type：尚未解析样式的止裂槽形状（记录 6bc0d610 的枚举值）</translation>
+    </message>
+    <message>
+        <source>beside the design</source>
+        <translation>在设计旁边</translation>
     </message>
     <message>
         <source>between a circle and itself</source>
@@ -32492,6 +32888,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>已删除的零部件：%1</translation>
     </message>
     <message>
+        <source>components of other documents stay empty, their documents not imported: %1; the documents are looked for in the folder next to the design (%2), in the folders and files given for them, and by the GUIDs their files list, last in the design&apos;s own folder</source>
+        <translation>其他文档的部件保持为空，其文档未导入：%1；在设计旁边的文件夹（%2）、为其指定的文件夹和文件中查找这些文档，并按其文件列出的 GUID 查找，最后在设计自身的文件夹中查找</translation>
+    </message>
+    <message>
         <source>components[%1]: color must be 0 to %2</source>
         <translation>components[%1]：颜色必须为 0 至 %2</translation>
     </message>
@@ -32772,6 +33172,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>边 %1 被列出了不止一次</translation>
     </message>
     <message>
+        <source>edge %1: a width extent on a flange whose corners keep a gap of their own (MitCad&apos;s corner gap covers each edge whole)</source>
+        <translation>边 %1：拐角各有自身间隙的法兰上的宽度范围（MitCad 的角间隙覆盖每条完整的边）</translation>
+    </message>
+    <message>
         <source>edges of the body and no faces</source>
         <translation>实体的边，不含面</translation>
     </message>
@@ -32788,12 +33192,28 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>面 %1 被列出了不止一次</translation>
     </message>
     <message>
+        <source>face %1: loops of %2 corners, corners twice %3, sharpest corner %4 deg at %5, closest edges not joined %6 mm near %7, edges crossing %8, corners off its plane up to %9 mm, edges %10 to %11 mm, width %12 mm</source>
+        <translation>面 %1：环的角数 %2，重复的角 %3，最尖锐角 %4 度位于 %5，未连接的最近边 %6 mm（靠近 %7），相交的边 %8，角偏离其平面最多 %9 mm，边 %10 至 %11 mm，宽度 %12 mm</translation>
+    </message>
+    <message>
+        <source>face %1: not in the boundary</source>
+        <translation>面 %1：不在边界中</translation>
+    </message>
+    <message>
+        <source>face %1: not planar</source>
+        <translation>面 %1：不是平面</translation>
+    </message>
+    <message>
         <source>face mill</source>
         <translation>面铣刀</translation>
     </message>
     <message>
         <source>face to cut</source>
         <translation>要切入的面</translation>
+    </message>
+    <message>
+        <source>face_width is a crown gear pair&apos;s: the length of the crown gear&apos;s teeth along its radius</source>
+        <translation>face_width 属于冠齿轮副：冠齿轮的齿沿其半径方向的长度</translation>
     </message>
     <message>
         <source>features added: %1</source>
@@ -32948,6 +33368,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>保持平行时，居中约束的两个运动面须同为平面或同为圆柱面</translation>
     </message>
     <message>
+        <source>holding each point once would change the sketch&apos;s shape or freedom, or leave the repeats</source>
+        <translation>每个点只约束一次会改变草图的形状或自由度，或保留重复项</translation>
+    </message>
+    <message>
         <source>hypocycloid disc</source>
         <translation>摆线盘</translation>
     </message>
@@ -32970,6 +33394,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>it does not say what kind of tool it is</source>
         <translation>未说明刀具类型</translation>
+    </message>
+    <message>
+        <source>it follows the wall of a sheet-metal flange</source>
+        <translation>它沿钣金法兰的侧壁延伸</translation>
     </message>
     <message>
         <source>it has no axes of its own: pick a coordinate system, a joint origin or a construction plane</source>
@@ -33016,6 +33444,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>这是锥度铣刀，而 MitCad 没有锥度刀具：若按直柄刀具切削，刀尖上方会摩擦侧壁</translation>
     </message>
     <message>
+        <source>it is made on a mount frame</source>
+        <translation>它建在安装坐标系上</translation>
+    </message>
+    <message>
         <source>it is not a flat plate of the panel thickness behind its face (a slanted wall or a varying thickness)</source>
         <translation>其面后方不是厚度等于面板厚度的平板（倾斜的壁或厚度不一）</translation>
     </message>
@@ -33032,6 +33464,26 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>它镜像了多个零部件的实例</translation>
     </message>
     <message>
+        <source>it runs along a fixed path</source>
+        <translation>它沿固定路径延伸</translation>
+    </message>
+    <message>
+        <source>it takes a line from the axis of a face, whose sense the component&apos;s axes set</source>
+        <translation>它取自某个面的轴线，其指向由零部件的轴决定</translation>
+    </message>
+    <message>
+        <source>it turns about the axis of a curved face, whose sense the component&apos;s axes set</source>
+        <translation>它绕曲面的轴线旋转，其指向由零部件的轴决定</translation>
+    </message>
+    <message>
+        <source>it uses %1, which stays</source>
+        <translation>它使用了保留不动的 %1</translation>
+    </message>
+    <message>
+        <source>it uses geometry that is missing</source>
+        <translation>它使用了缺失的几何</translation>
+    </message>
+    <message>
         <source>its %1 is not at the point it refers to</source>
         <translation>%1 不在其引用的点上</translation>
     </message>
@@ -33046,6 +33498,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>its Front view is not along the model axes</source>
         <translation>其前视图未沿模型坐标轴</translation>
+    </message>
+    <message>
+        <source>its axes in the plane follow the component&apos;s, and %1 is made on them</source>
+        <translation>它在平面内的轴随零部件的轴，而 %1 建在这些轴上</translation>
     </message>
     <message>
         <source>its boundary does not lie in its sketch&apos;s plane: such a patch is not decoded</source>
@@ -33084,12 +33540,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>其副本靠近自由曲面</translation>
     </message>
     <message>
+        <source>its corner gap was not read</source>
+        <translation>未读取其角间隙</translation>
+    </message>
+    <message>
         <source>its curves were not read</source>
         <translation>其曲线未读取</translation>
     </message>
     <message>
         <source>its depth was not read</source>
         <translation>其深度未读取</translation>
+    </message>
+    <message>
+        <source>its direction across the face comes from the component&apos;s axes or a reference whose sense they set</source>
+        <translation>它在面上的横向方向来自零部件的轴，或来自其指向由这些轴决定的参考</translation>
     </message>
     <message>
         <source>its direction is along the replacement&apos;s %1 at the same place</source>
@@ -33108,6 +33572,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>其方向位于被替换零部件内部的某个零部件上；方向已丢失，在指定新方向之前联接将失败</translation>
     </message>
     <message>
+        <source>its edge is not in the history state</source>
+        <translation>当前历史状态中没有其边</translation>
+    </message>
+    <message>
         <source>its face was not found in the history state</source>
         <translation>在历史状态中未找到其面</translation>
     </message>
@@ -33118,6 +33586,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>its faces do not agree on which side is inside</source>
         <translation>其各面对哪一侧为内侧不一致</translation>
+    </message>
+    <message>
+        <source>its faces face the other way from FreeCAD&apos;s (signed volume %1 against FreeCAD&apos;s %2)</source>
+        <translation>其各面朝向与 FreeCAD 中相反（有符号体积 %1，FreeCAD 中为 %2）</translation>
     </message>
     <message>
         <source>its mirrored occurrences are not in the design</source>
@@ -33200,6 +33672,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>链接此几何会形成循环引用：它属于此设计本身，只是再次放置在装配中；请关闭“链接到装配”后投影</translation>
     </message>
     <message>
+        <source>linking this geometry would make a circular reference: it is made from this design through another design of the assembly; project it with Link to Assembly off</source>
+        <translation>链接此几何会形成循环引用：它是通过装配中的另一个设计由此设计生成的；请关闭“链接到装配”后投影</translation>
+    </message>
+    <message>
         <source>listed more than once</source>
         <translation>被列出了不止一次</translation>
     </message>
@@ -33218,6 +33694,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>mate face width (a worm or a crown gear making its mate has)</source>
         <translation>配对件齿宽（生成配对件的蜗杆或冠齿轮具有）</translation>
+    </message>
+    <message>
+        <source>material added while the face lay flat reaches past the curved face&apos;s development: Refold wraps only material within it</source>
+        <translation>面展平时添加的材料超出了曲面的展开范围：“重新折叠”只会卷绕其中的材料</translation>
     </message>
     <message>
         <source>materials added: %1</source>
@@ -33354,6 +33834,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>no geometry: its positions are of occurrences no longer in the design</source>
         <translation>没有几何体：其位置属于已不在设计中的实例</translation>
+    </message>
+    <message>
+        <source>no line or arc drawn in the view is there</source>
+        <translation>该处没有视图中绘制的直线或圆弧</translation>
     </message>
     <message>
         <source>no material of the face lies beside the rip&apos;s point on its edge</source>
@@ -33508,8 +33992,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>其选项之一</translation>
     </message>
     <message>
+        <source>one of its curves is not in the design at the timeline marker: edit the analysis to choose its curves again</source>
+        <translation>在时间轴标记处，其某条曲线不在设计中：编辑该分析以重新选择其曲线</translation>
+    </message>
+    <message>
         <source>one of the curves to move is a feature that makes no curve: pick a helix curve, an intersection curve or another feature&apos;s 3D curve</source>
         <translation>要移动的曲线中有一个是不生成曲线的特征：拾取螺旋线、相交曲线或其他特征的 3D 曲线</translation>
+    </message>
+    <message>
+        <source>one surface or mesh body is left out: only solid bodies go into the single body</source>
+        <translation>已排除一个曲面或网格实体：只有实心实体会合并到单一实体中</translation>
     </message>
     <message>
         <source>only a center mark or a centerline has ends and a pattern of its own</source>
@@ -33524,8 +34016,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>此处只能使用构造平面、轴或点</translation>
     </message>
     <message>
+        <source>only a crown gear&apos;s pinion takes a mesh angle: the second gear of another pair is placed on its axis</source>
+        <translation>只有冠齿轮的小齿轮使用啮合角：其他齿轮副的第二个齿轮放置在其轴上</translation>
+    </message>
+    <message>
         <source>only a custom profile has points</source>
         <translation>只有自定义轮廓才有点</translation>
+    </message>
+    <message>
+        <source>only a custom profile is drawn in a sketch</source>
+        <translation>只有自定义轮廓才在草图中绘制</translation>
     </message>
     <message>
         <source>only a cut chooses the walls it leaves in sheet metal</source>
@@ -33588,12 +34088,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>只有剖视图在剖切线上有字母</translation>
     </message>
     <message>
+        <source>only a sketched boundary has sides of its own</source>
+        <translation>只有草绘边界才有自己的边</translation>
+    </message>
+    <message>
+        <source>only a sketched boundary runs along lines drawn in the view</source>
+        <translation>只有草绘边界才沿视图中绘制的直线走</translation>
+    </message>
+    <message>
         <source>only a sliding lid uses the field lid_offset</source>
         <translation>只有滑动盖板使用字段 lid_offset</translation>
     </message>
     <message>
-        <source>only edges and faces of the assembly&apos;s bodies can be linked to the assembly; project this geometry with Link to Assembly off</source>
-        <translation>只有装配中实体的边和面可以链接到装配；请关闭“链接到装配”后投影此几何</translation>
+        <source>only a surface extrusion of sketch curves runs them as they were drawn</source>
+        <translation>只有草图曲线的曲面拉伸会按绘制方向使用这些曲线</translation>
     </message>
     <message>
         <source>ordinary modeling added material to this body and the sheet-domain adapter could not re-derive its material</source>
@@ -33644,6 +34152,38 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>已删除的参数：%1</translation>
     </message>
     <message>
+        <source>part numbering is off: %1</source>
+        <translation>零件编号已关闭：%1</translation>
+    </message>
+    <message>
+        <source>part numbering is off: turn it on in Project Settings first</source>
+        <translation>零件编号已关闭：请先在项目设置中开启</translation>
+    </message>
+    <message>
+        <source>part numbering must be an object with &quot;prefix&quot;, &quot;suffix&quot; and &quot;digits&quot;</source>
+        <translation>零件编号规则必须是包含“prefix”、“suffix”和“digits”的对象</translation>
+    </message>
+    <message>
+        <source>part numbering off</source>
+        <translation>零件编号关闭</translation>
+    </message>
+    <message>
+        <source>part numbering on, %1</source>
+        <translation>零件编号开启，%1</translation>
+    </message>
+    <message>
+        <source>part numbers are being given out in another window: try again in a moment</source>
+        <translation>另一个窗口正在分配零件编号：请稍后重试</translation>
+    </message>
+    <message>
+        <source>part numbers have %1 to %2 digits</source>
+        <translation>零件编号为 %1 至 %2 位</translation>
+    </message>
+    <message>
+        <source>part numbers like %1</source>
+        <translation>零件编号形如 %1</translation>
+    </message>
+    <message>
         <source>pasted into the component it was cut from: the copy stays and the body cut leaves the design, as the file&apos;s design has it (its history keeps the body)</source>
         <translation>已粘贴到剪切来源的零部件中：按文件中的设计，复制件保留，剪切的实体离开设计（其历史仍保留该实体）</translation>
     </message>
@@ -33662,6 +34202,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>pinion&apos;s face width</source>
         <translation>小齿轮齿宽</translation>
+    </message>
+    <message>
+        <source>point %1 has no copy</source>
+        <translation>点 %1 没有副本</translation>
     </message>
     <message>
         <source>portions to keep are for the curves of a boundary loop; a network runs through whole curves</source>
@@ -33710,6 +34254,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>radius mill</source>
         <translation>圆角铣刀</translation>
+    </message>
+    <message>
+        <source>read: there is no item %1 (items run from 0 to %2)</source>
+        <translation>read：没有项 %1（项的范围为 0 到 %2）</translation>
     </message>
     <message>
         <source>references come with the points they are for, `points`</source>
@@ -33780,6 +34328,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>截面 %1：%2该截面不是草图轮廓，而空心放样的每个截面都需要一个只有一个孔的轮廓</translation>
     </message>
     <message>
+        <source>several files in the design&apos;s folder could be this document</source>
+        <translation>设计文件夹中有多个文件可能是此文档</translation>
+    </message>
+    <message>
+        <source>sheet corner exceeds its adjacent material boundaries (%1 rounds tangent to the straight side and the arc)</source>
+        <translation>板材角超出了其相邻的材料边界（%1 个与直边和圆弧相切的倒圆）</translation>
+    </message>
+    <message>
         <source>sheet part %1 has left the sheet list: %2</source>
         <translation>板件 %1 已从板件列表中移除：%2</translation>
     </message>
@@ -33794,6 +34350,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>shells of the mesh cross each other (parts of the surface pass through one another); Faceted solid needs shells that lie apart or wholly inside one another</source>
         <translation>网格的壳相互交叉（曲面的部分相互穿透）；“小平面实心体”需要彼此分离或完全位于另一个壳内部的壳</translation>
+    </message>
+    <message>
+        <source>signed volume</source>
+        <translation>有符号体积</translation>
+    </message>
+    <message>
+        <source>signed volume of its faces %1 against FreeCAD&apos;s %2</source>
+        <translation>其各面的有符号体积为 %1，FreeCAD 中为 %2</translation>
+    </message>
+    <message>
+        <source>signed volume of its faces against FreeCAD&apos;s %1</source>
+        <translation>其各面的有符号体积，FreeCAD 中为 %1</translation>
     </message>
     <message>
         <source>sketch lengths are shown with 0 to %1 decimal places, not %2</source>
@@ -33820,6 +34388,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>源实体 %1%2：%3</translation>
     </message>
     <message>
+        <source>spherical involute teeth are for bevel gears, not for a %1</source>
+        <translation>球面渐开线齿用于锥齿轮，不能用于%1</translation>
+    </message>
+    <message>
+        <source>spherical involute teeth are for bevel gears: a gear pair is spur or helical</source>
+        <translation>球面渐开线齿用于锥齿轮：齿轮副为直齿或斜齿</translation>
+    </message>
+    <message>
         <source>spindle limit</source>
         <translation>主轴限速</translation>
     </message>
@@ -33834,6 +34410,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>spindle, coolant and feed codes</source>
         <translation>主轴、冷却和进给代码</translation>
+    </message>
+    <message>
+        <source>spiral angle (a bevel gear has)</source>
+        <translation>螺旋角（锥齿轮才有）</translation>
     </message>
     <message>
         <source>spot drill</source>
@@ -33882,6 +34462,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>texts whose letters cannot be made in their font are left out: %1</source>
         <translation>已省略无法用其字体生成字母的文字：%1</translation>
+    </message>
+    <message>
+        <source>that version deleted the design: it has nothing to release</source>
+        <translation>该版本删除了设计：没有可发布的内容</translation>
+    </message>
+    <message>
+        <source>that version is not a saved version of this design</source>
+        <translation>该版本不是此设计已保存的版本</translation>
+    </message>
+    <message>
+        <source>the %1 of part numbers is text of at most %2 characters without spaces around it</source>
+        <translation>零件编号的 %1 是最多 %2 个字符的文本，首尾不能有空格</translation>
     </message>
     <message>
         <source>the %1 planar faces of the mesh do not build a closed solid (%2 left out; %3); no geometry was converted</source>
@@ -34004,6 +34596,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>“相切”约束与其他项部分重复，仍会消除一个自由度</translation>
     </message>
     <message>
+        <source>the Unfold has no face of this sheet laid flat to fold back</source>
+        <translation>该“展开”没有可重新折叠的此钣金件展平面</translation>
+    </message>
+    <message>
+        <source>the Unfold laid a curved face flat and opened no bends: leave the bends empty to fold the face back</source>
+        <translation>该“展开”展平了一个曲面且未打开折弯：将折弯留空即可重新折叠该面</translation>
+    </message>
+    <message>
         <source>the Vertical partly repeats the others; it still removes %1 degrees of freedom</source>
         <translation>“竖直”约束与其他项部分重复，仍会消除 %1 个自由度</translation>
     </message>
@@ -34100,6 +34700,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>自动折弯顺序不接受折弯或起始编号</translation>
     </message>
     <message>
+        <source>the axes do not meet: a crown gear&apos;s pinion&apos;s axis must cross the crown gear&apos;s axis</source>
+        <translation>两轴不相交：冠齿轮的小齿轮的轴必须与冠齿轮的轴相交</translation>
+    </message>
+    <message>
         <source>the axis is a curve of the profile: the profile turns about another sketch line</source>
         <translation>轴是轮廓中的曲线：轮廓需绕另一条草图直线旋转</translation>
     </message>
@@ -34182,6 +34786,34 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the best fit stopped after 1 iteration before it settled; the mesh may lie a little off</source>
         <translation>最佳拟合在 1 次迭代后停止，尚未收敛，网格的位置可能略有偏差</translation>
+    </message>
+    <message>
+        <source>the bevel gear&apos;s generating teeth are pointed: use a smaller pressure angle</source>
+        <translation>锥齿轮的产形齿是尖的：请使用较小的压力角</translation>
+    </message>
+    <message>
+        <source>the bevel gear&apos;s generating teeth have no room for their root fillet</source>
+        <translation>锥齿轮的产形齿没有容纳齿根圆角的空间</translation>
+    </message>
+    <message>
+        <source>the bevel gear&apos;s root fillet folds over: the gear has too few teeth</source>
+        <translation>锥齿轮的齿根圆角自相重叠：齿轮齿数太少</translation>
+    </message>
+    <message>
+        <source>the bevel gear&apos;s roots reach its axis: it needs more teeth</source>
+        <translation>锥齿轮的齿根到达其轴线：需要更多齿数</translation>
+    </message>
+    <message>
+        <source>the bevel gear&apos;s teeth are pointed below their tips</source>
+        <translation>锥齿轮的齿在齿顶以下变尖</translation>
+    </message>
+    <message>
+        <source>the bevel gear&apos;s teeth have no involute flank below their tip</source>
+        <translation>锥齿轮的齿在齿顶以下没有渐开线齿面</translation>
+    </message>
+    <message>
+        <source>the bevel gear&apos;s teeth reach past square to its axis: make its pitch angle smaller (fewer teeth than its mate, or a smaller shaft angle)</source>
+        <translation>锥齿轮的齿超过了与其轴线垂直的位置：请减小其节锥角（齿数少于配对齿轮，或减小轴交角）</translation>
     </message>
     <message>
         <source>the bit&apos;s diameter</source>
@@ -34290,6 +34922,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the body has no extent</source>
         <translation>实体没有范围</translation>
+    </message>
+    <message>
+        <source>the body has no planar face</source>
+        <translation>实体没有平面</translation>
     </message>
     <message>
         <source>the body has no solid or sheet to keep</source>
@@ -34420,6 +35056,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>箱柜的 %1：%2</translation>
     </message>
     <message>
+        <source>the center line crosses or touches itself, so the loft along it would cross itself there; change the curve&apos;s formulas or range so that it does not</source>
+        <translation>中心线自交或自身接触，因此沿它的放样会在该处自交；请更改曲线的公式或范围，使其不再自交</translation>
+    </message>
+    <message>
         <source>the center lines&apos; extra reach is at most %1 mm either way</source>
         <translation>中心线的额外延伸在每个方向最多为 %1 mm</translation>
     </message>
@@ -34482,6 +35122,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the chosen file gave nothing for it</source>
         <translation>所选文件没有为其提供任何内容</translation>
+    </message>
+    <message>
+        <source>the chosen occurrence is not in the design any more</source>
+        <translation>所选实例已不在设计中</translation>
+    </message>
+    <message>
+        <source>the chosen occurrence shows no solid body to save as a single body: show the bodies to keep first</source>
+        <translation>所选实例没有显示可保存为单一实体的实心实体：请先显示要保留的实体</translation>
+    </message>
+    <message>
+        <source>the chosen occurrence shows only surface or mesh bodies: only solid bodies go into a single body</source>
+        <translation>所选实例只显示曲面或网格实体：只有实心实体会合并到单一实体中</translation>
     </message>
     <message>
         <source>the clearance must not be negative</source>
@@ -34704,8 +35356,12 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>冠齿轮的值必须为有限数值</translation>
     </message>
     <message>
-        <source>the curve crosses or touches itself: a sweep or pipe along it cannot make a valid solid there</source>
-        <translation>曲线自相交或自相切：沿其扫掠或生成管道无法在该处得到有效实体</translation>
+        <source>the curvature comb needs a sketch curve or an edge</source>
+        <translation>曲率梳需要草图曲线或边</translation>
+    </message>
+    <message>
+        <source>the curvature comb: %1</source>
+        <translation>曲率梳：%1</translation>
     </message>
     <message>
         <source>the curve needs the end of its range</source>
@@ -34730,6 +35386,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the curve runs through %1 points of its formulas, within %2 mm of them</source>
         <translation>曲线在 %2 mm 以内经过其公式的 %1 个点</translation>
+    </message>
+    <message>
+        <source>the curved face the Unfold laid flat is not flat any more: there is nothing to fold back</source>
+        <translation>“展开”所展平的曲面已不再平坦：没有可重新折叠的内容</translation>
     </message>
     <message>
         <source>the curves close into a loop more than one way at %1: choose the portion of each cut curve to keep (the cut curves: %2)</source>
@@ -34792,6 +35452,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>%1 的默认值不是 %2</translation>
     </message>
     <message>
+        <source>the density must be from %1 to %2 teeth, got %3</source>
+        <translation>密度必须为 %1 到 %2 个梳齿，实际为 %3</translation>
+    </message>
+    <message>
         <source>the depth must be greater than zero</source>
         <translation>深度必须大于零</translation>
     </message>
@@ -34830,6 +35494,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the design is not saved yet, so a projection cannot link to its assembly</source>
         <translation>设计尚未保存，因此投影无法链接到其装配</translation>
+    </message>
+    <message>
+        <source>the design shows no solid body to save as a single body: show the bodies to keep first</source>
+        <translation>设计没有显示可保存为单一实体的实心实体：请先显示要保留的实体</translation>
+    </message>
+    <message>
+        <source>the design shows only surface or mesh bodies: only solid bodies go into a single body</source>
+        <translation>设计只显示曲面或网格实体：只有实心实体会合并到单一实体中</translation>
     </message>
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
@@ -34892,6 +35564,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>柜门缝隙之和超过了柜体宽度</translation>
     </message>
     <message>
+        <source>the drawer fronts&apos; gaps are higher than the cabinet</source>
+        <translation>抽屉前板缝隙之和超过了柜体高度</translation>
+    </message>
+    <message>
+        <source>the drawer fronts&apos; gaps are wider than the cabinet</source>
+        <translation>抽屉前板缝隙之和超过了柜体宽度</translation>
+    </message>
+    <message>
         <source>the drawer is too low for its bottom</source>
         <translation>抽屉太矮，放不下底板</translation>
     </message>
@@ -34934,10 +35614,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the edge a single point rip starts from must be an edge of the face it rips</source>
         <translation>单点切口的起始边必须是其切开的面的边</translation>
-    </message>
-    <message>
-        <source>the edge or face the geometry was projected from is no longer in the assembly</source>
-        <translation>投影几何所来自的边或面已不在装配中</translation>
     </message>
     <message>
         <source>the edges do not join end to end into one chain: edit the reference and select edges that follow one another</source>
@@ -35044,6 +35720,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>该面在板材的自由直边上或附近没有直边，无法由“折弯边”接合</translation>
     </message>
     <message>
+        <source>the face has too many parts</source>
+        <translation>面的部分过多</translation>
+    </message>
+    <message>
         <source>the face is shorter than the bend&apos;s setback from the sheet&apos;s edge</source>
         <translation>该面短于折弯相对板材边的后退量</translation>
     </message>
@@ -35052,12 +35732,20 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>未找到其终止面</translation>
     </message>
     <message>
+        <source>the face laid flat is no longer the sheet&apos;s one face (a flange, a bend or another face was added to it): Refold folds a curved face back only on its own</source>
+        <translation>展平的面已不再是钣金件唯一的面（已向其添加了法兰、折弯或其他面）：“重新折叠”只能单独折回曲面</translation>
+    </message>
+    <message>
         <source>the face lies along several edges of the sheet; Bend Edges join it at one</source>
         <translation>该面沿板材的多条边分布；“折弯边”只在一条边处接合</translation>
     </message>
     <message>
         <source>the face lies too far from the sheet&apos;s edge for a bend of the rules&apos; radius; draw it from the edge</source>
         <translation>该面离板材边过远，规则半径的折弯无法到达；从该边开始绘制</translation>
+    </message>
+    <message>
+        <source>the face passes an end of the sheet&apos;s edge, where Bend Edges cut it back beside the bend by the depth of the rules&apos; bend relief; give that relief a depth</source>
+        <translation>面越过了板材边的一端，折弯边会在该处折弯旁按规则中折弯止裂槽的深度将其切回；请为该止裂槽指定深度</translation>
     </message>
     <message>
         <source>the face the router sits on has no normal</source>
@@ -35084,10 +35772,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>要切入的面必须是平面</translation>
     </message>
     <message>
-        <source>the face&apos;s edge at the bend is not as long as the sheet&apos;s edge it bends from; Bend Edges join edges of the same length</source>
-        <translation>该面在折弯处的边与其折弯起始的板材边长度不同；“折弯边”只接合长度相同的边</translation>
-    </message>
-    <message>
         <source>the face&apos;s plane holds no direction</source>
         <translation>该面的平面没有方向</translation>
     </message>
@@ -35102,6 +35786,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the file cannot be read: %1</source>
         <translation>无法读取文件：%1</translation>
+    </message>
+    <message>
+        <source>the file could not be written: %1</source>
+        <translation>无法写入文件：%1</translation>
     </message>
     <message>
         <source>the file is %1 MB, more than the %2 MB a point cloud is read from in memory</source>
@@ -35134,6 +35822,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the file&apos;s own sketch does not follow the projected geometry they tie it to</source>
         <translation>文件自身的草图不跟随它们所关联的投影几何</translation>
+    </message>
+    <message>
+        <source>the file&apos;s place could not be found: %1</source>
+        <translation>找不到文件的位置：%1</translation>
     </message>
     <message>
         <source>the fillet can&apos;t hold</source>
@@ -35186,6 +35878,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the fix would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>固定会使草图过约束。其他约束已经固定它所约束的内容，因此它不会消除任何自由度</translation>
+    </message>
+    <message>
+        <source>the fixed face is already laid flat by an earlier Unfold</source>
+        <translation>固定面已被之前的“展开”展平</translation>
+    </message>
+    <message>
+        <source>the fixed face is flat: select the bends to open</source>
+        <translation>固定面是平面：请选择要展开的折弯</translation>
+    </message>
+    <message>
+        <source>the fixed face is flat: select the bends to open; Unfold with no bends lays a curved face flat</source>
+        <translation>固定面是平面：请选择要展开的折弯；不选折弯的“展开”会将曲面展平</translation>
     </message>
     <message>
         <source>the flat faces on the two sides of a formed bend do not both run its whole length</source>
@@ -35264,6 +35968,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>柜门四周的缝隙不得为负</translation>
     </message>
     <message>
+        <source>the gap round the drawer fronts must not be negative</source>
+        <translation>抽屉前板四周的缝隙不得为负</translation>
+    </message>
+    <message>
         <source>the gear&apos;s %1 is no number</source>
         <translation>齿轮的 %1 不是数字</translation>
     </message>
@@ -35290,6 +35998,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the grain runs along the panel&apos;s width or height</source>
         <translation>纹理须沿板件的宽度或高度方向</translation>
+    </message>
+    <message>
+        <source>the groove is deeper than the router bit&apos;s cutting length</source>
+        <translation>槽比刀具的切削长度更深</translation>
+    </message>
+    <message>
+        <source>the groove&apos;s face has no normal</source>
+        <translation>槽的面没有法向</translation>
     </message>
     <message>
         <source>the hatch spacing is %1 to %2 mm on the sheet</source>
@@ -35354,6 +36070,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the instances of the pattern the components follow could not be numbered</source>
         <translation>无法为零部件跟随的阵列的副本编号</translation>
+    </message>
+    <message>
+        <source>the item has no curve to read</source>
+        <translation>该项没有可读取的曲线</translation>
     </message>
     <message>
         <source>the items from timeline item %1 on took the stored bodies</source>
@@ -35458,6 +36178,18 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the line of an edge could not be built</source>
         <translation>无法构建边的直线</translation>
+    </message>
+    <message>
+        <source>the lines and arcs drawn there branch: a boundary is one closed loop</source>
+        <translation>该处绘制的直线和圆弧有分支：边界必须是一个闭合环</translation>
+    </message>
+    <message>
+        <source>the lines and arcs drawn there do not close a boundary</source>
+        <translation>该处绘制的直线和圆弧未构成闭合边界</translation>
+    </message>
+    <message>
+        <source>the lines and arcs given for a sketched boundary close it before the last one: give only those of one closed loop</source>
+        <translation>为草绘边界给出的直线和圆弧在最后一条之前就已闭合：只给出一个闭合环的直线和圆弧</translation>
     </message>
     <message>
         <source>the lobes reach past the pins: a pin ring would hold less than half of each pin; give the pins more than %1 mm across, or make the eccentricity smaller</source>
@@ -35628,6 +36360,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>新值会使草图过约束。其他约束已经固定它所约束的内容，因此它不会消除任何自由度</translation>
     </message>
     <message>
+        <source>the next part number is a whole number from 1 on</source>
+        <translation>下一个零件编号是从 1 开始的整数</translation>
+    </message>
+    <message>
         <source>the number of output holes must be whole and at least 2, got %1</source>
         <translation>输出孔数必须是不小于 2 的整数，得到 %1</translation>
     </message>
@@ -35666,6 +36402,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the occurrence the plane is picked on is no longer in the design</source>
         <translation>拾取平面所在的实例已不在设计中</translation>
+    </message>
+    <message>
+        <source>the occurrence the profiles were picked at is no longer in the design</source>
+        <translation>拾取轮廓时所在的实例已不在设计中</translation>
+    </message>
+    <message>
+        <source>the occurrence the profiles were picked at no longer shows their sketch</source>
+        <translation>拾取轮廓时所在的实例已不再显示其草图</translation>
     </message>
     <message>
         <source>the offset along the edge must be a number, got %1</source>
@@ -35792,12 +36536,24 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>板件厚度必须大于零</translation>
     </message>
     <message>
+        <source>the part number sequence has no free numbers left</source>
+        <translation>零件编号序列已没有可用编号</translation>
+    </message>
+    <message>
         <source>the part with the edge must be a panel</source>
         <translation>以边缘接合的零件必须是板件</translation>
     </message>
     <message>
         <source>the part with the edge must be a placed BUILD panel</source>
         <translation>以边缘接合的零件必须是已放置的“建造”板件</translation>
+    </message>
+    <message>
+        <source>the path comes within %1 mm of itself, closer than the pipe&apos;s section of %2 mm is wide, so the pipe would pass through itself there; make the section smaller than %3 mm or keep the parts of the curve further apart</source>
+        <translation>路径与自身的距离近至 %1 mm，小于管材截面的宽度 %2 mm，因此管材会在该处穿过自身；请使截面小于 %3 mm，或让曲线的各部分彼此离得更远</translation>
+    </message>
+    <message>
+        <source>the path comes within %1 mm of itself, closer than the profile&apos;s %2 mm width around the path, so the sweep would pass through itself there; keep the parts of the curve further apart or make the profile narrower around the path</source>
+        <translation>路径与自身的距离近至 %1 mm，小于路径周围轮廓的宽度 %2 mm，因此扫掠会在该处穿过自身；请让曲线的各部分彼此离得更远，或使路径周围的轮廓更窄</translation>
     </message>
     <message>
         <source>the path must lie in a plane parallel to the face the router sits on</source>
@@ -35870,6 +36626,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the picked geometry has no lasting name in the assembly, so it cannot be linked; project it with Link to Assembly off</source>
         <translation>拾取的几何在装配中没有持久名称，因此无法链接；请关闭“链接到装配”后投影</translation>
+    </message>
+    <message>
+        <source>the pinion&apos;s axis lies behind the crown gear&apos;s back: pick the crown gear&apos;s axis so that it points towards the pinion</source>
+        <translation>小齿轮的轴位于冠齿轮背面之后：请选取冠齿轮的轴，使其指向小齿轮</translation>
+    </message>
+    <message>
+        <source>the pinion&apos;s axis must lie in front of the crown gear&apos;s back, got %1 mm</source>
+        <translation>小齿轮的轴必须位于冠齿轮背面之前，实际为 %1 mm</translation>
     </message>
     <message>
         <source>the pinion&apos;s bore must be greater than zero</source>
@@ -36084,6 +36848,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>轮廓所在的草图位于曲面上：轮廓旋压的轮廓必须位于草图平面内</translation>
     </message>
     <message>
+        <source>the profiles of one sketch must be picked at one place of the design</source>
+        <translation>同一草图的轮廓必须在设计中的同一位置拾取</translation>
+    </message>
+    <message>
         <source>the projected geometry belongs to this design itself, placed again in the assembly: a circular reference cannot be updated</source>
         <translation>投影几何属于此设计本身，只是再次放置在装配中：无法更新循环引用</translation>
     </message>
@@ -36184,6 +36952,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>其边界围成的区域未测量</translation>
     </message>
     <message>
+        <source>the release cannot be recorded: %1</source>
+        <translation>无法记录发布版：%1</translation>
+    </message>
+    <message>
         <source>the replacement has no %1 that matches its direction by name or by place; the direction is lost, and the joint fails until it is given a new one</source>
         <translation>替换件中没有按名称或位置与其方向匹配的 %1；方向已丢失，在指定新方向之前联接将失败</translation>
     </message>
@@ -36214,10 +36986,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the rip&apos;s gap must be above 0, got %1</source>
         <translation>切口的间隙必须大于 0，实际为 %1</translation>
-    </message>
-    <message>
-        <source>the rip&apos;s point lies off its edge: the offset from the edge&apos;s middle must leave the rip on the edge</source>
-        <translation>切口点位于其边之外：从边中点的偏移必须使切口留在边上</translation>
     </message>
     <message>
         <source>the rip&apos;s sketch line has no length</source>
@@ -36280,6 +37048,14 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>刀具角度必须介于 0 到 90 度之间</translation>
     </message>
     <message>
+        <source>the router bit&apos;s bearing cannot reach into an inside corner of the edges</source>
+        <translation>刀具的轴承无法伸入边的内角</translation>
+    </message>
+    <message>
+        <source>the router bit&apos;s profile lines must join end to end into one open line</source>
+        <translation>刀具轮廓的直线必须首尾相连成一条开放的线</translation>
+    </message>
+    <message>
         <source>the rules bend with an inside radius of %1 mm, but formed bend %2 has %3 mm: choose rules that bend with the body&apos;s radius</source>
         <translation>规则的折弯内半径为 %1 mm，但已成形折弯 %2 为 %3 mm：请选择按实体半径折弯的规则</translation>
     </message>
@@ -36328,10 +37104,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>缩放会使草图过约束。其他约束已经固定它所约束的内容，因此它不会消除任何自由度</translation>
     </message>
     <message>
-        <source>the seam would cut into the bend of a wall; the walls&apos; bends must end short of the seam (give the flanges offsets from the corner)</source>
-        <translation>接缝会切入壁面的折弯；壁面的折弯必须在接缝前终止（为法兰设置距拐角的偏移）</translation>
-    </message>
-    <message>
         <source>the seam would remove a wall whole; make the gap smaller</source>
         <translation>接缝会移除整个壁面；请减小间隙</translation>
     </message>
@@ -36352,8 +37124,16 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>实体中相互分离的分割块</translation>
     </message>
     <message>
+        <source>the share of the triangles to keep</source>
+        <translation>要保留的三角形比例</translation>
+    </message>
+    <message>
         <source>the sheet cannot be the form&apos;s own tool or cutting body</source>
         <translation>板材不能作为成形自身的工具实体或切割实体</translation>
+    </message>
+    <message>
+        <source>the sheet is laid flat approximately, by triangles: Unfold lays flat only a face that develops exactly</source>
+        <translation>该钣金件只能用三角形近似展平：“展开”只展平可精确展开的面</translation>
     </message>
     <message>
         <source>the sheet rules of its sheet parts are not available before it in the timeline</source>
@@ -36428,6 +37208,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>电路板顶面的丝印缺少其 %2 个轮廓（焊盘、走线和绘制的形状）中的 %1 个：几何内核无法构建它们</translation>
     </message>
     <message>
+        <source>the sketch does not solve</source>
+        <translation>草图无法求解</translation>
+    </message>
+    <message>
         <source>the sketch of the blend&apos;s first end has no result: it was suppressed, removed or failed</source>
         <translation>混合曲线第一个端点的草图没有结果：它已被抑制、删除或失败</translation>
     </message>
@@ -36438,6 +37222,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the sliding lid&apos;s groove meets the bottom: make the box higher</source>
         <translation>滑动盖板的槽与底板相碰：请增加箱子的高度</translation>
+    </message>
+    <message>
+        <source>the solids could not be put together: %1</source>
+        <translation>无法合并实心实体：%1</translation>
     </message>
     <message>
         <source>the source body of this reference is no longer in the design: edit the reference and select the edges again</source>
@@ -36452,12 +37240,24 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>冠齿轮的齿槽在齿根上方闭合：请增加冠齿轮的齿数</translation>
     </message>
     <message>
+        <source>the spaces between the throated worm wheel&apos;s teeth close above their roots</source>
+        <translation>包络式蜗轮的齿槽在齿根上方闭合</translation>
+    </message>
+    <message>
         <source>the spacing partly repeats the others; it still removes %1 degrees of freedom</source>
         <translation>间距与其他项部分重复，仍会消除 %1 个自由度</translation>
     </message>
     <message>
         <source>the spacing partly repeats the others; it still removes one degree of freedom</source>
         <translation>间距与其他项部分重复，仍会消除一个自由度</translation>
+    </message>
+    <message>
+        <source>the spiral angle must be at least 0 and less than %1 degrees, got %2 degrees</source>
+        <translation>螺旋角必须不小于 0 且小于 %1 度，实际为 %2 度</translation>
+    </message>
+    <message>
+        <source>the spiral bevel gear&apos;s teeth could not be cut to its blank</source>
+        <translation>无法在坯料上切出螺旋锥齿轮的齿</translation>
     </message>
     <message>
         <source>the split can&apos;t hold</source>
@@ -36616,6 +37416,26 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>螺纹退刀槽超出了孔壁的末端：请收窄退刀槽或缩短螺纹</translation>
     </message>
     <message>
+        <source>the throated worm wheel is made for a worm of %1 starts, the worm has %2</source>
+        <translation>该包络式蜗轮是为 %1 头蜗杆制作的，而蜗杆为 %2 头</translation>
+    </message>
+    <message>
+        <source>the throated worm wheel&apos;s teeth are undercut by its worm so far that no flank is left: give the wheel more teeth</source>
+        <translation>包络式蜗轮的齿被其蜗杆根切过深，齿面已不复存在：请增加蜗轮齿数</translation>
+    </message>
+    <message>
+        <source>the throated worm wheel&apos;s teeth cannot be cut by its worm here: give the wheel more teeth or a smaller face width</source>
+        <translation>蜗杆在此无法切出包络式蜗轮的齿：请增加蜗轮齿数或减小齿宽</translation>
+    </message>
+    <message>
+        <source>the throated worm wheel&apos;s teeth come to a point below their tips: make the pressure angle smaller</source>
+        <translation>包络式蜗轮的齿在齿顶以下变尖：请减小压力角</translation>
+    </message>
+    <message>
+        <source>the throated worm wheel&apos;s teeth would be undercut by its worm: give the wheel more teeth</source>
+        <translation>包络式蜗轮的齿会被其蜗杆根切：请增加蜗轮齿数</translation>
+    </message>
+    <message>
         <source>the tongue (%1 mm) must be thinner than the panel (%2 mm)</source>
         <translation>榫舌（%1 mm）必须比板件（%2 mm）薄</translation>
     </message>
@@ -36656,6 +37476,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>修剪会使草图过约束。其他约束已经固定它所约束的内容，因此它不会消除任何自由度</translation>
     </message>
     <message>
+        <source>the two faces of a center lie in one plane, so there is no width between them</source>
+        <translation>居中约束的两个面位于同一平面，因此它们之间没有宽度</translation>
+    </message>
+    <message>
         <source>the two moving faces of a center are not parallel</source>
         <translation>居中约束的两个运动面不平行</translation>
     </message>
@@ -36682,6 +37506,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>the uncut wood must be thinner than the board</source>
         <translation>保留木材必须比板材薄</translation>
+    </message>
+    <message>
+        <source>the undercut of so few teeth leaves the bevel gear no involute flank</source>
+        <translation>齿数过少导致根切，锥齿轮没有渐开线齿面</translation>
     </message>
     <message>
         <source>the undercut table has no row for this thread&apos;s pitch: give the undercut&apos;s width, diameter and radius</source>
@@ -36768,6 +37596,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>蜗杆的头数必须为 1 到 8 的整数</translation>
     </message>
     <message>
+        <source>the worm&apos;s threads come to a point above the depth that cuts the throated wheel&apos;s roots: make the pressure angle smaller</source>
+        <translation>蜗杆的螺纹在切出包络式蜗轮齿根的深度以上变尖：请减小压力角</translation>
+    </message>
+    <message>
         <source>the zone of this kind of geometric tolerance is no cylinder (Ø)</source>
         <translation>此类几何公差的公差带不是圆柱形（Ø）</translation>
     </message>
@@ -36788,6 +37620,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
         <translation>没有可保存的对话</translation>
     </message>
     <message>
+        <source>there is no folder outside the project to keep it in</source>
+        <translation>项目之外没有可保存它的文件夹</translation>
+    </message>
+    <message>
         <source>there is no property form %1</source>
         <translation>没有属性表单 %1</translation>
     </message>
@@ -36802,6 +37638,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>this body is no longer sheet metal: %1 changed it in a way its sheet metal cannot hold (%2); to add material to sheet metal, use Face, Flange or Extend instead</source>
         <translation>此实体已不再是钣金：%1 对其所做的更改超出了其钣金所能承受的范围（%2）；要向钣金添加材料，请改用面、法兰或延伸</translation>
+    </message>
+    <message>
+        <source>this body is no longer sheet metal: the import could not rebuild %1 (%2) and took the body the file stores for it, which its sheet metal cannot hold (%3); to unfold the finished part, convert it with Convert to Sheet Metal</source>
+        <translation>此实体已不再是钣金：导入无法重建 %1（%2），因而采用了文件为其存储的实体，而其钣金无法承受该实体（%3）；要展开成品零件，请使用转换为钣金进行转换</translation>
     </message>
     <message>
         <source>this body is no longer sheet metal: the import could not rebuild %1 and took the body the file stores for it, which its sheet metal cannot hold (%2); the feature&apos;s import note says why it was not rebuilt; to unfold the finished part, convert it with Convert to Sheet Metal</source>
@@ -36930,6 +37770,10 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>tip (the ball&apos;s radius)</source>
         <translation>刀尖（球头半径）</translation>
+    </message>
+    <message>
+        <source>too many numbers</source>
+        <translation>编号过多</translation>
     </message>
     <message>
         <source>too many panels in one step</source>
@@ -38110,10 +38954,6 @@ The license&apos;s text: https://spdx.org/licenses/%2.html
     <message>
         <source>components nest too deep</source>
         <translation>零部件嵌套过深</translation>
-    </message>
-    <message>
-        <source>components of other documents stay empty, their documents not imported: %1; the documents are looked for in the folder next to the design (%2), in the folders and files given for them, and by the GUIDs their files list</source>
-        <translation>其他文档中的零部件保持为空，未导入对应文档：%1。将根据文件列出的 GUID、在设计旁的文件夹 (%2) 以及为这些文档指定的文件夹和文件中查找文档</translation>
     </message>
     <message>
         <source>components require Pattern at Points</source>
@@ -57012,10 +57852,6 @@ ament_package()
         <translation>板材展开 %1 没有此板材可重新折叠的已展开折弯</translation>
     </message>
     <message>
-        <source>sheet Unfold needs an explicit nonempty set of bends</source>
-        <translation>板材展开需要一组明确且非空的折弯</translation>
-    </message>
-    <message>
         <source>sheet bend angle must be nonzero and at most 180 degrees</source>
         <translation>板材折弯角度必须非零且不超过 180 度</translation>
     </message>
@@ -62678,10 +63514,6 @@ ament_package()
         <translation>%1 的边界框应为保留为 %2 的边界框按 %3 缩放，%4 .. %5，实际为 %6</translation>
     </message>
     <message>
-        <source>%1 to have the volume kept as %2 times %3, %4, got %5</source>
-        <translation>%1 的体积应为保留为 %2 的体积乘以 %3，%4，实际为 %5</translation>
-    </message>
-    <message>
         <source>%1 uses a part that this choice would leave out</source>
         <translation>%1 使用了此选择会排除的部分</translation>
     </message>
@@ -63038,12 +63870,28 @@ ament_package()
         <translation>在相对于所拾取面或平面的此角度下，侧壁将平铺在板材所在平面内；更改角度。</translation>
     </message>
     <message>
+        <source>Cabinet drawer %1: %2</source>
+        <translation>柜体抽屉 %1：%2</translation>
+    </message>
+    <message>
+        <source>Cabinet gap round the drawer fronts</source>
+        <translation>柜体抽屉前板四周的缝隙</translation>
+    </message>
+    <message>
+        <source>Cabinet room for a drawer slide on each side</source>
+        <translation>柜体每侧为抽屉滑轨留出的空间</translation>
+    </message>
+    <message>
         <source>Every cutting setting needs a number.</source>
         <translation>每项切割设置都需要一个数值。</translation>
     </message>
     <message>
         <source>Finishing passes run beside the outline: choose Outside or Inside.</source>
         <translation>精加工走刀在轮廓旁边进行：请选择外切或内切。</translation>
+    </message>
+    <message>
+        <source>Give the setup a machine: Router Edge milling takes the router bit from its tool library.</source>
+        <translation>请为装夹指定机床：修边铣削加工从其刀具库中获取铣刀。</translation>
     </message>
     <message>
         <source>Holding tabs and multiple finishing passes do not go together yet: use one finishing pass with tabs.</source>
@@ -63162,12 +64010,48 @@ ament_package()
         <translation>在 %2 中建议焊接符号 %1</translation>
     </message>
     <message>
+        <source>Router Edge</source>
+        <translation>修边铣削</translation>
+    </message>
+    <message>
+        <source>Router Edge cannot stop the profile against a side that is neither straight nor round</source>
+        <translation>修边铣削无法在既非直线也非圆弧的边处停止轮廓</translation>
+    </message>
+    <message>
+        <source>Router Edge milling cuts from its Router Edge&apos;s face down to its depth: leave Top and Bottom empty.</source>
+        <translation>修边铣削加工从其修边铣削所在的面切削到其深度：请将顶面和底面留空。</translation>
+    </message>
+    <message>
+        <source>Router Edge milling runs a Router Edge: choose one of the design&apos;s Router Edges.</source>
+        <translation>修边铣削加工执行一个修边铣削：请选择设计中的一个修边铣削。</translation>
+    </message>
+    <message>
+        <source>Router Edge milling runs its bit along its Router Edge&apos;s cut: it has no stepover and leaves no stock.</source>
+        <translation>修边铣削加工沿其修边铣削的切口移动铣刀：它没有步距，也不留余量。</translation>
+    </message>
+    <message>
+        <source>Router Edge milling takes its edges and paths from its Router Edge: it has no picks of its own.</source>
+        <translation>修边铣削加工从其修边铣削获取边和路径：它没有自己的拾取对象。</translation>
+    </message>
+    <message>
         <source>Save or discard the pending source edits before finishing.</source>
         <translation>完成前请保存或放弃对源的待处理编辑。</translation>
     </message>
     <message>
         <source>Sheet %1 x %2 mm; work zero: its lower left corner on its top surface</source>
         <translation>板材 %1 x %2 mm；工件零点：其顶面上的左下角</translation>
+    </message>
+    <message>
+        <source>The Router Edge has nothing to cut.</source>
+        <translation>修边铣削没有可切削的部分。</translation>
+    </message>
+    <message>
+        <source>The Router Edge operation has nothing to cut.</source>
+        <translation>修边铣削工序没有可切削的部分。</translation>
+    </message>
+    <message>
+        <source>The Router Edge the operation runs is not built or failed: fix it or move the timeline marker past it.</source>
+        <translation>工序执行的修边铣削尚未构建或已失败：请修复它，或将时间轴标记移到它之后。</translation>
     </message>
     <message>
         <source>The bar (%1 mm) is shorter than the part and the stock in front of its face (%2 mm).</source>
@@ -63188,6 +64072,10 @@ ament_package()
     <message>
         <source>The cut height must be above the sheet: more than 0 mm.</source>
         <translation>切割高度必须在板材上方：大于 0 mm。</translation>
+    </message>
+    <message>
+        <source>The cut is deeper than the router bit&apos;s cutting length.</source>
+        <translation>切削深度超过了铣刀的刃长。</translation>
     </message>
     <message>
         <source>The cut sheet cannot be cut yet. %1</source>
@@ -63214,12 +64102,20 @@ ament_package()
         <translation>用于测量法兰角度的面或平面没有法向。</translation>
     </message>
     <message>
+        <source>The face the Router Edge&apos;s router sits on does not face up the setup&apos;s Z axis: set the setup&apos;s work axes so that the router comes down onto it.</source>
+        <translation>修边铣削的雕刻机所在的面没有沿装夹的 Z 轴朝上：请设置装夹的工件轴，使雕刻机向下作用于该面。</translation>
+    </message>
+    <message>
         <source>The faces are too close together for a Full Radius double bend: they must lie more than the sheet&apos;s thickness apart.</source>
         <translation>两个面相距过近，无法形成“全圆弧”双折弯：其间距必须大于板材厚度。</translation>
     </message>
     <message>
         <source>The faces&apos; edges lie where no double bend of at most 90 degrees reaches from one to the other; move a face, or choose another shape.</source>
         <translation>两个面的边所在位置无法用不超过 90 度的双折弯相互连接；移动一个面，或选择其他形状。</translation>
+    </message>
+    <message>
+        <source>The feature the operation runs is gone or is not a Router Edge.</source>
+        <translation>工序执行的特征已不存在或不是修边铣削。</translation>
     </message>
     <message>
         <source>The finish feedrate must be more than zero.</source>
@@ -63250,6 +64146,10 @@ ament_package()
         <translation>此工序的点轮廓已不在装夹中：请选择其他几何。</translation>
     </message>
     <message>
+        <source>The operation&apos;s tool is not the router bit its Router Edge cuts with: choose a router bit of the same profile and sizes.</source>
+        <translation>工序的刀具不是其修边铣削切削所用的铣刀：请选择轮廓和尺寸相同的铣刀。</translation>
+    </message>
+    <message>
         <source>The pierce delay must be from 0 to 60 seconds.</source>
         <translation>穿孔延时必须在 0 到 60 秒之间。</translation>
     </message>
@@ -63276,6 +64176,10 @@ ament_package()
     <message>
         <source>The setup has no bodies to turn: give the bar&apos;s diameter and length to turn points profiles without a model.</source>
         <translation>装夹中没有要车削的实体：请给出棒料的直径和长度，以便在没有模型的情况下车削点轮廓。</translation>
+    </message>
+    <message>
+        <source>The setup&apos;s machine has no router bit like the one the Router Edge cuts with: add it to the machine&apos;s tool library.</source>
+        <translation>装夹的机床没有与修边铣削所用铣刀相同的铣刀：请将其添加到机床的刀具库。</translation>
     </message>
     <message>
         <source>The sub-spindle takes a part over only in a setup with bodies to turn.</source>
@@ -63344,6 +64248,10 @@ ament_package()
     <message>
         <source>This body stops being sheet metal: the extrusion&apos;s result cannot be read as the sheet&apos;s material. Add material to a sheet with Face or Extend, or join it through the sheet&apos;s thickness in a flat face&apos;s plane.</source>
         <translation>此实体将不再是钣金：拉伸结果无法识别为板材的材料。使用“面”或“延伸”向板材添加材料，或在平坦面所在平面内贯穿板材厚度合并材料。</translation>
+    </message>
+    <message>
+        <source>Tool %1 is a shaped router bit, which only Router Edge milling cuts with.</source>
+        <translation>刀具 %1 是成形铣刀，只有修边铣削加工使用它切削。</translation>
     </message>
     <message>
         <source>Trace Image into %1</source>
@@ -63456,6 +64364,26 @@ ament_package()
     <message>
         <source>a body this reference takes whole needs no faces or edges of it selected as well</source>
         <translation>此参考整体引用的实体无需再选择其面或边</translation>
+    </message>
+    <message>
+        <source>a cabinet has at most %1 drawers</source>
+        <translation>柜体最多有 %1 个抽屉</translation>
+    </message>
+    <message>
+        <source>a cabinet has doors or drawers in front, not both</source>
+        <translation>柜体前面只能有柜门或抽屉，不能两者都有</translation>
+    </message>
+    <message>
+        <source>a cabinet without doors or drawers does not use the field door_gap</source>
+        <translation>既无柜门也无抽屉的柜体不使用字段 door_gap</translation>
+    </message>
+    <message>
+        <source>a cabinet without drawers does not use the field slide_clearance</source>
+        <translation>无抽屉的柜体不使用字段 slide_clearance</translation>
+    </message>
+    <message>
+        <source>a cabinet&apos;s drawers fill it: it has no shelves</source>
+        <translation>抽屉已填满柜体：没有层板</translation>
     </message>
     <message>
         <source>a constraint lost its geometry with the edit of the block</source>
@@ -63730,6 +64658,10 @@ ament_package()
         <translation>矩形阵列没有径向行</translation>
     </message>
     <message>
+        <source>a rip along a sketch line takes no edge or offset, and no point; those are a single point rip&apos;s</source>
+        <translation>沿草图线的切口不使用边、偏移或点；这些属于单点切口</translation>
+    </message>
+    <message>
         <source>a rounding on faces the pattern does not copy (%1)</source>
         <translation>阵列未复制的面上有倒圆 (%1)</translation>
     </message>
@@ -63764,6 +64696,10 @@ ament_package()
     <message>
         <source>a sheet flange&apos;s width between picks is read before it is built</source>
         <translation>板材法兰在两个拾取项之间的宽度在构建之前读取</translation>
+    </message>
+    <message>
+        <source>a single point rip starts from one point: a picked point or a place on its edge, not both</source>
+        <translation>单点切口从一个点开始：拾取的点或其边上的位置，不能两者都有</translation>
     </message>
     <message>
         <source>a sketch on a curved face takes no origin of its own: the face sets it</source>
@@ -64600,6 +65536,10 @@ ament_package()
     <message>
         <source>only curves of the face&apos;s outline that the sketch got when it was made can be chosen to bound profiles</source>
         <translation>只有草图创建时获得的面轮廓曲线才能选作轮廓边界</translation>
+    </message>
+    <message>
+        <source>only edges, faces and vertices of the assembly&apos;s bodies can be linked to the assembly; project this geometry with Link to Assembly off</source>
+        <translation>只有装配中实体的边、面和顶点可以链接到装配；请关闭“链接到装配”后投影此几何</translation>
     </message>
     <message>
         <source>only fillets, chamfers, threads and drafts are repeated on copies</source>
@@ -65586,6 +66526,10 @@ ament_package()
         <translation>该曲线已在此处终止</translation>
     </message>
     <message>
+        <source>the curve crosses or touches itself: a sweep or pipe along it, or a loft through it, would cross itself there and is refused</source>
+        <translation>曲线自交或自身接触：沿它的扫掠或管材，或经过它的放样，会在该处自交，因此被拒绝</translation>
+    </message>
+    <message>
         <source>the curve has no direction at its end to blend from</source>
         <translation>该曲线的端点没有可用于混合的方向</translation>
     </message>
@@ -65816,6 +66760,10 @@ ament_package()
     <message>
         <source>the edge sensitivity must be from 0 to 1</source>
         <translation>边缘灵敏度必须在 0 到 1 之间</translation>
+    </message>
+    <message>
+        <source>the edge, face or vertex the geometry was projected from is no longer in the assembly</source>
+        <translation>投影几何所来自的边、面或顶点已不在装配中</translation>
     </message>
     <message>
         <source>the edit of %1 changes its operation: edit it on its own</source>
@@ -66110,6 +67058,10 @@ ament_package()
         <translation>此面的轴线没有方向</translation>
     </message>
     <message>
+        <source>the face&apos;s bend</source>
+        <translation>面的折弯</translation>
+    </message>
+    <message>
         <source>the face&apos;s center chosen as the sketch&apos;s origin is not found: %1</source>
         <translation>未找到选作草图原点的面中心：%1</translation>
     </message>
@@ -66146,6 +67098,14 @@ ament_package()
         <translation>此面的直径由 %1 的多个尺寸确定</translation>
     </message>
     <message>
+        <source>the face&apos;s edge at the bend does not run along the part of the sheet&apos;s edge the bend joins</source>
+        <translation>面在折弯处的边未沿折弯所连接的板材边部分延伸</translation>
+    </message>
+    <message>
+        <source>the face&apos;s edge at the bend stops short of an end of the sheet&apos;s edge where the bend starts; draw it to that end, past it, or inside the sheet&apos;s edge</source>
+        <translation>面在折弯处的边未到达折弯起始处的板材边端点；请将其画到该端点、超过该端点或在板材边以内</translation>
+    </message>
+    <message>
         <source>the face&apos;s edges do not enclose any of its surface</source>
         <translation>此面的边未在基础曲面上围成任何区域</translation>
     </message>
@@ -66164,6 +67124,10 @@ ament_package()
     <message>
         <source>the face&apos;s outline was not projected: %1</source>
         <translation>未投影此面的轮廓：%1</translation>
+    </message>
+    <message>
+        <source>the face&apos;s panel at the bend is not in its part</source>
+        <translation>面在折弯处的面板不在其部分内</translation>
     </message>
     <message>
         <source>the face&apos;s surface has no valid values</source>
@@ -68470,6 +69434,10 @@ ament_package()
         <translation>实时事件已停止：%1</translation>
     </message>
     <message>
+        <source>the local section overlaps another of the view</source>
+        <translation>局部剖视与该视图的另一个局部剖视重叠</translation>
+    </message>
+    <message>
         <source>the location curve: %1</source>
         <translation>定位曲线：%1</translation>
     </message>
@@ -69882,6 +70850,14 @@ ament_package()
         <translation>路径在一点处分支：%1 条曲线在此相交</translation>
     </message>
     <message>
+        <source>the path crosses or touches itself, so the pipe along it would cross itself there; change the curve&apos;s formulas or range so that it does not</source>
+        <translation>路径自交或自身接触，因此沿它的管材会在该处自交；请更改曲线的公式或范围，使其不再自交</translation>
+    </message>
+    <message>
+        <source>the path crosses or touches itself, so the sweep along it would cross itself there; change the curve&apos;s formulas or range so that it does not</source>
+        <translation>路径自交或自身接触，因此沿它的扫掠会在该处自交；请更改曲线的公式或范围，使其不再自交</translation>
+    </message>
+    <message>
         <source>the path has no curves</source>
         <translation>路径没有曲线</translation>
     </message>
@@ -70232,6 +71208,10 @@ ament_package()
     <message>
         <source>the place must be finite, got %1 at %2</source>
         <translation>位置坐标必须为有限值，%2 处实际为 %1</translation>
+    </message>
+    <message>
+        <source>the place on the edge must be from 0 at its start to 1 at its end, got %1</source>
+        <translation>边上的位置必须在 0（起点）到 1（终点）之间，实际为 %1</translation>
     </message>
     <message>
         <source>the placement of %1 was distorted and has been straightened to a rotation and a translation</source>
@@ -71034,6 +72014,10 @@ ament_package()
         <translation>远程仓库缺少的项目版本中包含一次用 Git 进行的合并 (%1)，MitCad 不会重放它：改用 Git 同步 (git pull)</translation>
     </message>
     <message>
+        <source>the projected geometry is made from this design through another design of the assembly: a circular reference cannot be updated</source>
+        <translation>投影几何是通过装配中的另一个设计由此设计生成的：无法更新循环引用</translation>
+    </message>
+    <message>
         <source>the projection direction has no length</source>
         <translation>投影方向的长度为零</translation>
     </message>
@@ -71802,6 +72786,10 @@ ament_package()
         <translation>环的轮缘必须大于零</translation>
     </message>
     <message>
+        <source>the rip&apos;s point lies off its edge, or so near an end of it that the rip would not fit: pick a point on the edge, away from its ends, or change the offset</source>
+        <translation>切口的点不在其边上，或离边的端点太近，切口放不下：请在边上远离端点处选一个点，或更改偏移</translation>
+    </message>
+    <message>
         <source>the root component cannot be filled with a copy</source>
         <translation>根零部件不能用副本填充</translation>
     </message>
@@ -72050,12 +73038,32 @@ ament_package()
         <translation>脚本省略了 %1 个特征：%2</translation>
     </message>
     <message>
+        <source>the seam cannot trim a wall&apos;s bend: %1</source>
+        <translation>接缝无法修剪壁面的折弯：%1</translation>
+    </message>
+    <message>
         <source>the seam is a fraction of the first profile&apos;s length, 0 to 1, got %1</source>
         <translation>接缝是第一个轮廓长度的比例（0 到 1），实际为 %1</translation>
     </message>
     <message>
+        <source>the seam leaves nothing of the wall&apos;s end to cut</source>
+        <translation>接缝没有留下可切割的壁面端部</translation>
+    </message>
+    <message>
         <source>the seam points are left out: MitCad pairs the chains itself</source>
         <translation>省略了接缝点：MitCad 会自行配对各条链</translation>
+    </message>
+    <message>
+        <source>the seam would cut across where a wall joins a flat face beside it in its plane; a corner seam trims the walls and their bends only</source>
+        <translation>接缝将横切壁面与其平面内相邻平面相接之处；拐角接缝只修剪壁面及其折弯</translation>
+    </message>
+    <message>
+        <source>the seam would cut into a bend of a wall that is not a round bend; only round bends can be trimmed with the seam</source>
+        <translation>接缝将切入壁面上非圆形的折弯；接缝只能修剪圆形折弯</translation>
+    </message>
+    <message>
+        <source>the seam would remove the whole bend that joins a wall to the rest of the sheet; make the gap smaller</source>
+        <translation>接缝将删除连接壁面与钣金其余部分的整个折弯；请减小间隙</translation>
     </message>
     <message>
         <source>the seam&apos;s gap is longer than a profile</source>
@@ -73964,6 +74972,10 @@ ament_package()
         <translation>视图未显示该实体%1</translation>
     </message>
     <message>
+        <source>the view has no such local section</source>
+        <translation>该视图没有这样的局部剖视</translation>
+    </message>
+    <message>
         <source>the view looks at the model from an angle: its lengths along x and y, ordinates and angles would be foreshortened; an aligned dimension measures the true length</source>
         <translation>视图从斜角观察模型，沿 x 和 y 的长度、坐标标注和角度会因投影而失真；对齐尺寸可测量实际长度</translation>
     </message>
@@ -74026,6 +75038,10 @@ ament_package()
     <message>
         <source>the wall %1 fills the section; it must be less than %2</source>
         <translation>壁厚 %1 填满了截面，必须小于 %2</translation>
+    </message>
+    <message>
+        <source>the wall has no material beside the seam to its bend</source>
+        <translation>壁面在接缝旁直到其折弯处没有材料</translation>
     </message>
     <message>
         <source>the wall is found at its point in the feature&apos;s component (the file&apos;s occurrence paths to it are not translated)</source>
@@ -75736,6 +76752,10 @@ ament_package()
         <translation>顶点索引 %1（共有 %2 个顶点）</translation>
     </message>
     <message>
+        <source>vertex mean</source>
+        <translation>顶点平均值</translation>
+    </message>
+    <message>
         <source>vertex positions</source>
         <translation>顶点位置</translation>
     </message>
@@ -76465,6 +77485,12 @@ ament_package()
         <source>%n vertices were smoothed along sharp edges</source>
         <translation>
             <numerusform>沿锐边平滑了 %n 个顶点</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>A mirror&apos;s symmetries hold some points twice: %n constraints follow from the others</source>
+        <translation>
+            <numerusform>镜像的对称约束将部分点约束了两次：%n 个约束可由其他项推出</numerusform>
         </translation>
     </message>
     <message numerus="yes">

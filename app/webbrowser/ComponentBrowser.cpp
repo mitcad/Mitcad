@@ -186,27 +186,43 @@ ComponentBrowser::ComponentBrowser(ComponentBrowserHost* host, QWidget* parent) 
       return;
     }
     const QString url = m_view->url().toDisplayString();
-    int x = 0;
-    int y = 0;
-    QString href;
     if (message.startsWith(QStringLiteral("mitcad:links:"))) {
       // (Not of MitCad's own start page.)
       if (m_view->url().scheme() != QStringLiteral("data")) {
         qDebug().noquote() << QStringLiteral("Component browser page: %1 (%2 links)")
                                   .arg(url, message.mid(int(qstrlen("mitcad:links:"))));
       }
-    } else if (tutorialrules::parseLinkAt(message, m_clickKey, &x, &y, &href)) {
-      // The link's middle: clicked there as real input, which the page takes
-      // as the user's gesture (a script's click is none, and a site's second
-      // download without one is blocked). Only the link clickLink found, by
-      // its one-off key (mitcad#2615).
-      m_clickKey.clear();
-      qDebug().noquote() << QStringLiteral("Component browser followed %1").arg(href);
-      m_view->clickAt(QPoint(x, y));
-    } else if (message.startsWith(QStringLiteral("mitcad:nolink:"))) {
-      m_clickKey.clear();
-      qDebug().noquote() << QStringLiteral("Component browser: no link with %1")
-                                .arg(message.mid(int(qstrlen("mitcad:nolink:"))));
+      return;
+    }
+    // The link's middle: clicked there as real input, which the page takes
+    // as the user's gesture (a script's click is none, and a site's second
+    // download without one is blocked). Only the link clickLink found, by
+    // its one-off key (mitcad#2615), once the page is laid out for the
+    // view's present size (mitcad#3423).
+    QPoint at;
+    QString detail;
+    switch (m_click.take(message, m_view->size(), tutorialrules::monotonicMs(), &at, &detail)) {
+    case tutorialrules::LinkClick::Step::Ignored:
+      break;
+    case tutorialrules::LinkClick::Step::Click:
+      qDebug().noquote() << QStringLiteral("Component browser followed %1").arg(detail);
+      m_view->clickAt(at);
+      break;
+    case tutorialrules::LinkClick::Step::Wait:
+      qDebug().noquote() << QStringLiteral("Component browser: the click waits for the page's layout (%1)")
+                                .arg(detail);
+      askLinkAgain();
+      break;
+    case tutorialrules::LinkClick::Step::Again:
+      askLinkAgain();
+      break;
+    case tutorialrules::LinkClick::Step::Late:
+      qWarning().noquote() << QStringLiteral("Component browser: no click, the page did not take the view's size (%1)")
+                                  .arg(detail);
+      break;
+    case tutorialrules::LinkClick::Step::NoLink:
+      qDebug().noquote() << QStringLiteral("Component browser: no link with %1").arg(detail);
+      break;
     }
   });
   // WebGL failed on the GPU this run (mitcad#1906): CEF starts once per
@@ -363,8 +379,17 @@ void ComponentBrowser::clickLink(const QString& text) {
     qWarning().noquote() << QStringLiteral("Component browser: clickLink is for test runs only");
     return;
   }
-  m_clickKey = tutorialrules::newClickKey();
-  m_view->runJavaScript(tutorialrules::linkAtScript(text, m_clickKey));
+  m_view->runJavaScript(m_click.start(text, false, tutorialrules::monotonicMs()));
+}
+
+void ComponentBrowser::askLinkAgain() {
+  // The same click asked again a moment later, unless another one replaced
+  // it meanwhile (mitcad#3423).
+  QTimer::singleShot(tutorialrules::kLinkAgainMs, this, [this, key = m_click.key()] {
+    if (!key.isEmpty() && m_click.key() == key) {
+      m_view->runJavaScript(m_click.script());
+    }
+  });
 }
 
 

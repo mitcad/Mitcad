@@ -176,6 +176,13 @@ capture-view-height before_zoom
 wheel 50 50 3
 expect-view-zoom ${before_zoom} in
 expect-view-projection orthographic
+# Look At shares this option row, which can scroll below a short card
+# (macOS): the row is scrolled into sight first and the palette logs its
+# places again only when it scrolled. On a card tall enough for the row
+# nothing scrolls and nothing new is logged (mitcad#3582), so the click
+# takes the last logged place once the step is idle, as sketch3d-202 does.
+reveal-widget palette3dSketch
+wait-idle
 mark
 click-logged '^Palette Look At at '
 wait-log '^Sketch plane seen from '

@@ -616,6 +616,17 @@ fn redirect(
                 opened.stationary = Some(to);
             }
         }
+        // A curved panel laid flat (mitcad#3393): one record for the
+        // united panel.
+        if state.opened_panels.iter().any(|o| o.panel == to) {
+            state.opened_panels.retain(|o| o.panel != from);
+        } else {
+            for opened in &mut state.opened_panels {
+                if opened.panel == from {
+                    opened.panel = to;
+                }
+            }
+        }
         // A corner gap beside the united panel (mitcad#2098).
         for gap in &mut state.gaps {
             for panel in &mut gap.panels {
@@ -753,6 +764,9 @@ pub(crate) fn joined<K: Kernel>(
     state.bends.extend(copy.bends.iter().cloned());
     state.joins.extend(copy.joins.iter().cloned());
     state.opened.extend(copy.opened.iter().cloned());
+    state
+        .opened_panels
+        .extend(copy.opened_panels.iter().cloned());
     state.lineage.extend(copy.lineage.iter().cloned());
     state.overlays.extend(copy.overlays.iter().cloned());
     state.gaps.extend(copy.gaps.iter().cloned());

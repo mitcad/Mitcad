@@ -30,3 +30,6 @@ mod visible_export_3191_tests;
 // Export Drawing Pack: what a design offers a pack and its items written by
 // their single exports' commands (mitcad#3493).
 mod drawing_pack_3493_tests;
+// Export Drawing Pack: the planar faces of every design read, each written
+// as Export Face as DXF… writes it (mitcad#3531).
+mod drawing_pack_3531_tests;

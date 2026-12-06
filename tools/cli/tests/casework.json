@@ -36,5 +36,21 @@
 
   {"comment": "Undone in one step: the box's bodies and parameters go."},
   {"cmd": "undo"},
+  {"expect": {"bodies": 6}},
+
+  {"comment": "A cabinet with two drawers (mitcad#2604, step 3): 600 wide, 500 deep, 720 high, 18 mm panels, a 6 mm back (494 in front of it), the drawer fronts' gap 2, 12.7 for a slide on each side. Its sides, bottom, top and back, and for each drawer its box (12 mm sides, front, back, a 6 mm bottom in a groove 6 above its bottom edge, box joints) and its face: 5 + 2 x 6 = 17 bodies more."},
+  {"comment": "The faces over the cabinet's front, 12 thick (the drawer's thickness), 596 wide, (720 - 3 x 2) / 2 = 357 high, 2 apart. A drawer box is 600 - 36 - 25.4 = 538.6 wide, 494 - 10 = 484 deep and (720 - 36) / 2 - 10 = 332 high, from x = 18 + 12.7 = 30.7, y = 0 and z = 18 + 5 (drawer 1) or 18 + 342 + 5 (drawer 2); its bottom 538.6 - 24 + 8 = 522.6 x 484 - 24 + 8 = 468 from 8 in (12 less the 4 deep joints), 6 above the box's bottom edge."},
+  {"cmd": "add_casework", "type": "cabinet", "width": 600, "depth": 500, "height": 720, "drawers": 2,
+   "component": false},
+  {"expect": {"bodies": 23}},
+  {"expect": {"parameter": "Cabinet2_Drawer1_Width", "value": 538.6, "tolerance": 1e-9}},
+  {"expect": {"body": "Drawer 1 Face", "min": [2, -12, 2], "max": [598, 0, 359], "tolerance": 1e-6}},
+  {"expect": {"body": "Drawer 2 Face", "min": [2, -12, 361], "max": [598, 0, 718], "tolerance": 1e-6}},
+  {"expect": {"body": "Drawer 1 Bottom", "min": [38.7, 8, 29], "max": [561.3, 476, 35], "tolerance": 1e-6}},
+  {"expect": {"body": "Drawer 2 Bottom", "min": [38.7, 8, 371], "max": [561.3, 476, 377], "tolerance": 1e-6}},
+  {"expect": {"body": "Drawer 2 Left Side", "min": [30.7, 0, 365], "max": [42.7, 484, 697], "tolerance": 1e-6}},
+
+  {"comment": "Undone in one step."},
+  {"cmd": "undo"},
   {"expect": {"bodies": 6}}
 ]

@@ -1361,3 +1361,269 @@ fn hypocycloid_discs_refuse_what_does_not_roll() {
         assert!(message.contains(expected), "{expected}: {message}");
     }
 }
+
+#[test]
+fn a_spiral_bevel_gear_makes_its_mate_of_the_other_hand() {
+    let mut doc = Document::new(MockKernel::default());
+    // A spiral bevel gear of 20 teeth (mitcad#2607), module 2, for a mate of
+    // 30 at 90 degrees, 8 wide, the spiral 35 degrees left-handed: its
+    // teeth on the spherical involute, lofted through sections, and cut by
+    // the blank; its pair makes the mate (right-handed) the same way.
+    let gear = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "bevel", "plane": "xy", "module": 2, "teeth": 20,
+               "mate_teeth": 30, "face_width": 8, "spiral_angle": "35 deg", "left_handed": true,
+               "pair": true, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, gear), FeatureStatus::Ok);
+    let count = |prefix: &str| specs(&doc).iter().filter(|s| s.starts_with(prefix)).count();
+    assert_eq!(count("gear_loft F1 "), 2, "{:?}", specs(&doc));
+    assert_eq!(count("gear_cone F1 "), 2, "{:?}", specs(&doc));
+    let _ = bounds(&doc, "F1.b1");
+    let values = gear_values(&doc, gear);
+    assert!(values.get("error").is_none(), "{values}");
+    let cone = 20f64.hypot(30.0);
+    for (key, expected) in [
+        ("pitch_diameter", 40.0),
+        ("pitch_angle", (20f64 / 30.0).atan()),
+        ("cone_distance", cone),
+        ("mean_cone_distance", cone - 4.0),
+        ("ratio", 1.5),
+        ("spiral_angle", 35f64.to_radians()),
+    ] {
+        assert!(
+            (number(&values, key) - expected).abs() < 1.0e-9,
+            "{key}: {values}"
+        );
+    }
+    assert_eq!(values["hand"], json!("left"), "{values}");
+    assert_eq!(
+        values["tooth_form"],
+        json!("spherical_involute"),
+        "{values}"
+    );
+    // Written as given: the spiral and its hand, no tooth form (a spiral's
+    // teeth are on the spherical involute).
+    let feature: Value = serde_json::from_str(
+        &doc.query(&json!({"query": "feature", "uid": gear}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(!feature["def"]["spiral_angle"].is_null(), "{feature}");
+    assert_eq!(feature["def"]["left_handed"], json!(true), "{feature}");
+    assert!(feature["def"].get("tooth_form").is_none(), "{feature}");
+}
+
+#[test]
+fn bevel_gears_keep_their_tooth_form() {
+    let mut doc = Document::new(MockKernel::default());
+    // A bevel gear without a tooth form keeps the involute form on its
+    // back cone (the designs saved before mitcad#2607): its outside
+    // diameter m (z + 2 cos(delta)).
+    let old = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "bevel", "plane": "xy", "module": 2, "teeth": 20,
+               "face_width": 8, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, old), FeatureStatus::Ok);
+    let values = gear_values(&doc, old);
+    assert!(values.get("tooth_form").is_none(), "{values}");
+    assert!(values.get("spiral_angle").is_none(), "{values}");
+    let tredgold = 40.0 + 4.0 * std::f64::consts::FRAC_1_SQRT_2;
+    assert!(
+        (number(&values, "outside_diameter") - tredgold).abs() < 1.0e-9,
+        "{values}"
+    );
+    // On the spherical involute: the tips where the tip cone meets the back
+    // cone, R_e (sin(delta) + cos(delta) tan(m / R_e)) from the axis.
+    let spherical = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "bevel", "tooth_form": "spherical_involute", "plane": "xy",
+               "center": [0, 200], "module": 2, "teeth": 20, "face_width": 8, "pair": true,
+               "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, spherical), FeatureStatus::Ok);
+    let values = gear_values(&doc, spherical);
+    assert_eq!(
+        values["tooth_form"],
+        json!("spherical_involute"),
+        "{values}"
+    );
+    let re = 20.0 * 2f64.sqrt();
+    let outside = 40.0 + 40.0 * (2.0 / re).tan();
+    assert!(
+        (number(&values, "outside_diameter") - outside).abs() < 1.0e-9,
+        "{values}"
+    );
+    assert!((number(&values, "ratio") - 1.0).abs() < 1.0e-12, "{values}");
+    let feature: Value = serde_json::from_str(
+        &doc.query(&json!({"query": "feature", "uid": spherical}).to_string())
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        feature["def"]["tooth_form"],
+        json!("spherical_involute"),
+        "{feature}"
+    );
+    // Straight teeth are ruled to the apex: no loft.
+    assert!(
+        !specs(&doc).iter().any(|s| s.starts_with("gear_loft ")),
+        "{:?}",
+        specs(&doc)
+    );
+}
+
+#[test]
+fn spiral_and_spherical_teeth_refuse_what_they_do_not_have() {
+    let mut doc = Document::new(MockKernel::default());
+    let bevel = json!({"type": "gear", "kind": "bevel", "plane": "xy", "module": 2, "teeth": 20,
+                       "mate_teeth": 30, "face_width": 8, "operation": "new_body"});
+    let with = |extra: Value| {
+        let mut def = bevel.clone();
+        for (key, value) in extra.as_object().unwrap() {
+            def[key] = value.clone();
+        }
+        def
+    };
+    for (def, expected) in [
+        (
+            with(json!({"kind": "spur", "mate_teeth": null, "spiral_angle": "30 deg"})),
+            "a spur gear has no spiral angle (a bevel gear has)",
+        ),
+        (
+            with(json!({"kind": "spur", "mate_teeth": null, "tooth_form": "spherical_involute"})),
+            "spherical involute teeth are for bevel gears, not for a spur gear",
+        ),
+        (
+            with(json!({"left_handed": true})),
+            "a bevel gear has no hand without a spiral angle",
+        ),
+        (
+            with(json!({"spiral_angle": "35 deg", "profile_shift": 0.2})),
+            "a spiral bevel gear has no profile shift",
+        ),
+        (
+            with(json!({"tooth_form": "spherical_involute", "profile_shift": 0.2})),
+            "a bevel gear with spherical involute teeth has no profile shift",
+        ),
+        (
+            with(json!({"spiral_angle": "61 deg"})),
+            "the spiral angle must be at least 0 and less than 60 degrees",
+        ),
+        (
+            with(json!({"spiral_angle": "35 deg", "helix_angle": "20 deg"})),
+            "a bevel gear has no helix angle",
+        ),
+    ] {
+        let mut def = def;
+        if def["mate_teeth"].is_null() {
+            def.as_object_mut().unwrap().remove("mate_teeth");
+        }
+        let message = rejected(&mut doc, def);
+        assert!(message.contains(expected), "{expected}: {message}");
+    }
+}
+
+#[test]
+fn a_throated_worm_wheel_wraps_round_its_worm() {
+    let mut doc = Document::new(MockKernel::default());
+    let lead: f64 = 0.09966865249116204;
+    // A worm of one start (mitcad#2607) making a throated wheel of 30
+    // teeth: the wheel lofted through its sections.
+    let worm = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm", "plane": "xy", "module": 2, "teeth": 1,
+               "lead_angle": lead, "face_width": 40, "pair": true, "mate_teeth": 30,
+               "throated": true, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, worm), FeatureStatus::Ok);
+    let lofts: Vec<String> = specs(&doc)
+        .into_iter()
+        .filter(|s| s.starts_with("gear_loft F1 "))
+        .collect();
+    assert_eq!(lofts, vec!["gear_loft F1 sections 13".to_owned()]);
+    let _ = bounds(&doc, "F1.b1");
+    // A throated wheel of its own for that worm: its throat 2 (r2 + m_n)
+    // across in its middle plane, wider at its faces; the worm 40 mm from
+    // its axis.
+    let wheel = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm_wheel", "plane": "xy", "center": [200, 0],
+               "module": 2, "teeth": 30, "lead_angle": lead, "face_width": 12,
+               "throated": true, "mate_teeth": 1, "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, wheel), FeatureStatus::Ok);
+    let values = gear_values(&doc, wheel);
+    assert!(values.get("error").is_none(), "{values}");
+    let normal = 2.0 * lead.cos();
+    assert_eq!(values["throated"], json!(true), "{values}");
+    for (key, expected) in [
+        ("throat_diameter", 2.0 * (30.0 + normal)),
+        ("root_diameter", 2.0 * (30.0 - 1.25 * normal)),
+        ("throat_radius", 10.0 - normal),
+        ("centre_distance", 40.0),
+        ("worm_starts", 1.0),
+    ] {
+        assert!(
+            (number(&values, key) - expected).abs() < 1.0e-9,
+            "{key}: {values}"
+        );
+    }
+    assert!(number(&values, "outside_diameter") > number(&values, "throat_diameter"));
+    // A worm meshing it, as with a plain-face wheel.
+    let meshing = add(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm", "module": 2, "teeth": 1, "lead_angle": lead,
+               "face_width": 40, "mesh_with": {"gear": wheel, "angle": 0},
+               "operation": "new_body"}),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, meshing), FeatureStatus::Ok);
+    // A worm of two starts does not fit it.
+    let message = rejected(
+        &mut doc,
+        json!({"type": "gear", "kind": "worm", "module": 2, "teeth": 2, "lead_angle": lead,
+               "face_width": 40, "mesh_with": {"gear": wheel, "angle": "90 deg"},
+               "operation": "new_body"}),
+    );
+    assert!(
+        message.contains("made for a worm of 1 starts, the worm has 2"),
+        "{message}"
+    );
+    // Only a worm wheel has a throat, a worm's only for the wheel it
+    // makes; the throat round the worm's roots bounds the face width.
+    for (def, expected) in [
+        (
+            json!({"type": "gear", "kind": "spur", "plane": "xy", "center": [0, 300], "module": 2,
+                   "teeth": 20, "face_width": 10, "throated": true, "operation": "new_body"}),
+            "a spur gear has no throat (a worm wheel has)",
+        ),
+        (
+            json!({"type": "gear", "kind": "worm", "plane": "xy", "center": [0, 300], "module": 2,
+                   "teeth": 1, "lead_angle": lead, "face_width": 40, "throated": true,
+                   "operation": "new_body"}),
+            "only when it makes its wheel",
+        ),
+        (
+            json!({"type": "gear", "kind": "worm_wheel", "plane": "xy", "center": [0, 300],
+                   "module": 2, "teeth": 30, "lead_angle": lead, "face_width": 20,
+                   "throated": true, "operation": "new_body"}),
+            "less than its worm's root diameter",
+        ),
+        (
+            json!({"type": "gear", "kind": "worm_wheel", "plane": "xy", "center": [0, 300],
+                   "module": 2, "teeth": 30, "lead_angle": lead, "face_width": 10,
+                   "mate_teeth": 1, "operation": "new_body"}),
+            "has no mate",
+        ),
+    ] {
+        let message = rejected(&mut doc, def);
+        assert!(message.contains(expected), "{expected}: {message}");
+    }
+}

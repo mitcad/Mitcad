@@ -140,6 +140,10 @@ struct NativeMacTreeItem {
   // The Make tab's marker (mitcad#1049, mitcad#1352): a dot in the accent
   // colour after the name with this tooltip; none when empty.
   QString makeTip;
+  // A row at one end of a geometry link between components (mitcad#3288):
+  // the chain marker after the name with this tooltip (the other ends, one
+  // per line); none when empty.
+  QString linkTip;
   // Shown and transparent (mitcad#1093): the half-open eye.
   bool transparent = false;
 };

@@ -261,20 +261,18 @@ QAction* execMenu(QMenu* menu, const QPoint& position) {
   const QPointer<QMenu> shown = menu;
   menu->setProperty(kMenuReleased, QVariant());
   shownMenus().append(shown);
-  // Sort menus (mitcad#3260): a sortable menu (the view's context menu) is
-  // shown as a sorted copy with the same actions, since its own entries
-  // are often connected to the menu itself; both are released together
-  // (releaseMenusOf), the menu with the entries it owns.
-  QPointer<QMenu> sorted;
-  if (menuSortable(menu) && sortMenus()) {
-    sorted = sortedMenuCopy(menu);
-    if (sorted) {
-      sorted->setProperty(kMenuReleased, QVariant());
-      shownMenus().append(sorted);
-      qDebug().noquote() << QStringLiteral("Menu sorted %1: %2")
-                                .arg(menu->objectName().isEmpty() ? QStringLiteral("context menu") : menu->objectName(),
-                                     menuSortLog(sorted));
-    }
+  // Sort menus (mitcad#3260, mitcad#3498): a sortable menu (the view's,
+  // the browser's and the timeline's context menus) is shown as a sorted
+  // copy with the same actions, since its own entries are often connected
+  // to the menu itself; both are released together (releaseMenusOf), the
+  // menu with the entries it owns.
+  const QPointer<QMenu> sorted = sortedMenuToShow(menu);
+  if (sorted) {
+    sorted->setProperty(kMenuReleased, QVariant());
+    shownMenus().append(sorted);
+    qDebug().noquote() << QStringLiteral("Menu sorted %1: %2")
+                              .arg(menu->objectName().isEmpty() ? QStringLiteral("context menu") : menu->objectName(),
+                                   menuSortLog(sorted));
   }
   QAction* chosen = presentMenu(sorted ? sorted.data() : menu, position);
   QMenu* copy = sorted.data();

@@ -2022,6 +2022,9 @@ endif()
 # The Sketch page of Preferences (mitcad#860): the first dimension that
 # scales the whole sketch to it.
 target_sources(mitcad PRIVATE sketch/SketchPreferences.cpp sketch/SketchPreferences.hpp)
+# Hide a sketch when a feature uses it (mitcad#2393, mitcad#3414): the
+# choice and its setting, read by the unit test used_sketch_hiding.
+target_sources(mitcad PRIVATE sketch/UsedSketchHiding.cpp sketch/UsedSketchHiding.hpp)
 
 # 3D mice (mitcad#951, docs/rendering.md "Navigation"): the view's mapping
 # and the controller, the camera's side in OcctViewer, and the platform
@@ -2061,6 +2064,15 @@ else()
       platform/unix/SpaceMouseMagellan.cpp
       platform/unix/SpaceMouseMagellan.hpp)
   endif()
+endif()
+# The three-finger scroll on Windows (mitcad#3624): a precision touchpad's
+# HID reports through Raw Input, the slide handed to the view as Linux's
+# platforms hand it; inline stubs elsewhere.
+target_sources(mitcad PRIVATE platform/PrecisionTouchpad.hpp platform/PrecisionTouchpadReports.hpp)
+if(WIN32)
+  target_sources(mitcad PRIVATE platform/windows/PrecisionTouchpadWindows.cpp)
+  # HidP_* and the touchpad setting's registry value.
+  target_link_libraries(mitcad PRIVATE hid advapi32)
 endif()
 # The AI chat panel (mitcad#947, docs/ai-chat.md): the user's own agent
 # through its own interface (agent/ChatAgent.hpp; Claude Code, Codex), the
@@ -2620,6 +2632,9 @@ target_sources(mitcad PRIVATE
 # The cutters a milling operation's panel offers and starts with
 # (mitcad#2590): the ones its toolpath's generator takes.
 target_sources(mitcad PRIVATE cam/CamToolFit.cpp cam/CamToolFit.hpp)
+# Router Edge milling (mitcad#2604, step 7): the CNC group's panel that mills
+# a Router Edge's cut with its own router bit.
+target_sources(mitcad PRIVATE cam/MainWindowCamRouter.cpp)
 # Machines and Tools…' libraries edited in place and its tool table
 # (mitcad#2839, app/COMMANDS.md "The CNC group"): search, sort, several
 # tools copied, moved, renumbered and edited at once, tool files.
@@ -3833,3 +3848,42 @@ target_sources(mitcad PRIVATE files/DrawingPack.cpp files/DrawingPack.hpp files/
 # with the unit as one set_units; the sketch readouts' texts with them
 # (header only); read by the unit test sketch_length_decimals.
 target_sources(mitcad PRIVATE browser/UnitsDialog.cpp browser/UnitsDialog.hpp sketch/SketchLengthText.hpp)
+
+# Editing the Bill of Materials (mitcad#3538, app/COMMANDS.md "Editing the Bill
+# of Materials"): its Part Number, Supplier and property cells set the row's
+# owner's Property Sets value, in the design or, in the Project scope, in any
+# design of the project (read and changed in its window or its saved file), and
+# the project's part numbering; the shared part read by the unit test project_bom.
+target_sources(mitcad PRIVATE build/ProjectBom.cpp build/ProjectBom.hpp files/MainWindowProjectBom.cpp)
+
+# The preset of a new design (mitcad#3547, app/COMMANDS.md "Design presets' question and icons"): the
+# question with Remember my choice that Quick New and the Projects panel ask, and the presets' icons and
+# names of the design lists and the Browser's Root row; read by the unit test new_design_preset.
+target_sources(mitcad PRIVATE files/NewDesignPreset.cpp files/NewDesignPreset.hpp files/DesignPresetIcons.hpp)
+# A drawing dimension's tolerance typed in the sheet's length unit (mitcad#3420):
+# the Annotation Tolerance dialog's unit, read by the unit test tolerance_unit.
+target_sources(mitcad PRIVATE view/ToleranceUnit.cpp view/ToleranceUnit.hpp)
+
+# Component activation action (mitcad#3417, GitHub mitcad/Mitcad#1151,
+# Preferences › Assembly): when a switch of the active component folds and
+# opens the Browser's rows (header only; BrowserPanel::foldForActivation
+# does the folds); read by the unit test browser_activation_action.
+target_sources(mitcad PRIVATE browser/ActivationFollow.hpp)
+
+# Extrude's Flip Start Offset (mitcad#3416, app/COMMANDS.md "Flip Start Offset"):
+# a value field's sign reversed in its expression's text, a number with its
+# unit, a formula with its parameters; read by the unit test reversed_sign.
+target_sources(mitcad PRIVATE commands/ReversedSign.cpp commands/ReversedSign.hpp)
+
+# One sketch dimension label per offset distance (mitcad#3468, GitHub
+# mitcad/Mitcad#1179): which dimensions sketch mode and Show Dimensions
+# draw; read by the unit test sketch_offset_labels.
+target_sources(mitcad PRIVATE sketch/SketchOffsetLabels.cpp)
+
+# Curvature Comb kept as an analysis, the sketch palettes' Density and Scale
+# and the 3D sketch's live comb (mitcad#3636, app/COMMANDS.md "Curvature
+# Comb"): the definition, its query and its overlay (read by the unit test
+# curvature_comb_analysis), the palettes' fields and Sketch3dController's
+# comb.
+target_sources(mitcad PRIVATE commands/CurvatureCombAnalysis.cpp commands/CurvatureCombAnalysis.hpp
+               sketch/CurvatureCombFields.cpp sketch/CurvatureCombFields.hpp sketch/Sketch3dComb.cpp)

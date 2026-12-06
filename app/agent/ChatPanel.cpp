@@ -660,7 +660,7 @@ ChatPanel::ChatPanel(ChatController& chat, QWidget* parent) : QWidget(parent), m
   inputColumn->addWidget(m_pictureNote);
   auto* input = new ChatInput;
   input->keyCommand = [this](const QKeyEvent* key) { return inputKey(key); };
-  input->pictures = [this](const QMimeData* data, bool test) { return takePictures(data, test); };
+  input->pictures = [this](const QMimeData* mime, bool test) { return takePictures(mime, test); };
   m_input = input;
   m_input->setObjectName(QStringLiteral("chatInput"));
   m_input->setPlaceholderText(tr("Describe a change to the design"));
@@ -914,14 +914,14 @@ void ChatPanel::send(const QString& text, bool withPictures) {
   m_input->setFocus(Qt::OtherFocusReason);
 }
 
-bool ChatPanel::takePictures(const QMimeData* data, bool test) {
-  if (data == nullptr) {
+bool ChatPanel::takePictures(const QMimeData* mime, bool test) {
+  if (mime == nullptr) {
     return false;
   }
-  const QStringList files = pictureFiles(data);
+  const QStringList files = pictureFiles(mime);
   // A picture without text (a screenshot, a copied image); a copy that
   // carries text too (a table, a web page) pastes its text as before.
-  const bool picture = files.isEmpty() && data->hasImage() && !data->hasText();
+  const bool picture = files.isEmpty() && mime->hasImage() && !mime->hasText();
   if (files.isEmpty() && !picture) {
     return false;
   }
@@ -933,14 +933,14 @@ bool ChatPanel::takePictures(const QMimeData* data, bool test) {
     for (const QString& path : files) {
       addPictureFile(path);
     }
-  } else if (data->hasFormat(QStringLiteral("image/jpeg")) || data->hasFormat(QStringLiteral("image/png"))) {
+  } else if (mime->hasFormat(QStringLiteral("image/jpeg")) || mime->hasFormat(QStringLiteral("image/png"))) {
     // The copied bytes as they are: a JPEG stays a JPEG.
-    const bool jpeg = data->hasFormat(QStringLiteral("image/jpeg"));
-    const QByteArray bytes = data->data(jpeg ? QStringLiteral("image/jpeg") : QStringLiteral("image/png"));
+    const bool jpeg = mime->hasFormat(QStringLiteral("image/jpeg"));
+    const QByteArray bytes = mime->data(jpeg ? QStringLiteral("image/jpeg") : QStringLiteral("image/png"));
     addPicture(QStringLiteral("pasted-%1.%2").arg(++m_pasted).arg(jpeg ? QStringLiteral("jpg") : QStringLiteral("png")),
                bytes);
   } else {
-    const QImage image = qvariant_cast<QImage>(data->imageData());
+    const QImage image = qvariant_cast<QImage>(mime->imageData());
     QByteArray bytes;
     QBuffer buffer(&bytes);
     if (!image.isNull() && buffer.open(QIODevice::WriteOnly)) {

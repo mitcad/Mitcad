@@ -1036,7 +1036,7 @@ pub fn turned(d: P2, turn: Option<f64>) -> P2 {
 /// The direction (unit, view) an ordinate dimension measures along and
 /// the one its leader runs along: the view's x and y (vertical: y and x),
 /// as turned with its view.
-pub(crate) fn ordinate_axes(annotation: &ViewAnnotation) -> (P2, P2) {
+pub fn ordinate_axes(annotation: &ViewAnnotation) -> (P2, P2) {
     let (d, n) = match annotation.along {
         Some(Along::Vertical) => ([0.0, 1.0], [1.0, 0.0]),
         _ => ([1.0, 0.0], [0.0, 1.0]),
@@ -2172,6 +2172,148 @@ pub fn centerline(g: &mut Group, a: P2, b: P2, ra: f64, rb: f64) {
     let middle = mid(from, to);
     g.line(Pen::Chain, middle, from);
     g.line(Pen::Chain, middle, to);
+}
+
+/// The round faces' axes seen from the side (`a` to `b`, view
+/// coordinates) as the automatic centrelines draw them (mitcad#3526): the
+/// spans of one line joined into one axis where they overlap or touch, or
+/// lie closer than `join` (view units: where the lines they draw, run on
+/// past their ends, would meet). A stepped shaft and its bore make one
+/// centreline with one chain pattern, not strokes painted over one
+/// another's gaps; axes on other lines, and spans of one line farther
+/// apart, stay apart. Each joined axis runs the way its first span does,
+/// in the order the first spans come.
+pub fn join_axes(axes: &[(P2, P2)], join: f64) -> Vec<(P2, P2)> {
+    // Each line: a point on it, its direction and its spans along it.
+    struct Line {
+        o: P2,
+        d: P2,
+        spans: Vec<[f64; 2]>,
+    }
+    let mut lines: Vec<Line> = Vec::new();
+    for &(a, b) in axes {
+        let length = len2(sub2(b, a));
+        if length < 1e-12 {
+            continue;
+        }
+        let d = mul2(sub2(b, a), 1.0 / length);
+        let tolerance = 1e-6 * length.max(1.0);
+        let on = |l: &Line| {
+            vec2::cross(l.d, d).abs() < 1e-6 && vec2::cross(l.d, sub2(a, l.o)).abs() < tolerance
+        };
+        match lines.iter_mut().find(|l| on(l)) {
+            Some(l) => {
+                let (ta, tb) = (dot2(sub2(a, l.o), l.d), dot2(sub2(b, l.o), l.d));
+                l.spans.push([ta.min(tb), ta.max(tb)]);
+            }
+            None => lines.push(Line {
+                o: a,
+                d,
+                spans: vec![[0.0, length]],
+            }),
+        }
+    }
+    let mut out = Vec::new();
+    for mut l in lines {
+        l.spans.sort_by(|p, q| p[0].total_cmp(&q[0]));
+        let mut joined: Vec<[f64; 2]> = Vec::new();
+        for s in l.spans {
+            match joined.last_mut() {
+                Some(last) if s[0] <= last[1] + join.max(0.0) + 1e-9 => {
+                    last[1] = last[1].max(s[1]);
+                }
+                _ => joined.push(s),
+            }
+        }
+        out.extend(
+            joined
+                .into_iter()
+                .map(|[lo, hi]| (add2(l.o, mul2(l.d, lo)), add2(l.o, mul2(l.d, hi)))),
+        );
+    }
+    out
+}
+
+/// The view's automatic centrelines of the axes of round faces seen from
+/// the side (`axes` in view coordinates, mapped by `map` onto the sheet;
+/// mitcad#3526): one group per joined axis ([`join_axes`]), each run on
+/// past the part by [`CENTER_BEYOND`] at both ends and drawn as a
+/// [`fitted_chain`], so that even a short axis shows its gaps.
+pub fn automatic_centerlines(axes: &[(P2, P2)], map: &ViewMap) -> Vec<Group> {
+    automatic_centerline_ends(axes, map)
+        .into_iter()
+        .map(|(from, to)| {
+            let mut g = Group::new("center-mark");
+            fitted_chain(&mut g, Pen::Chain, from, to);
+            g
+        })
+        .collect()
+}
+
+/// The two ends (sheet) of each of [`automatic_centerlines`]: the joined
+/// axes run on past the part by [`CENTER_BEYOND`] at both ends; what a
+/// pick takes as the whole centreline, its gaps and dots too.
+pub fn automatic_centerline_ends(axes: &[(P2, P2)], map: &ViewMap) -> Vec<(P2, P2)> {
+    let join = 2.0 * CENTER_BEYOND / map.scale.max(1e-12);
+    join_axes(axes, join)
+        .into_iter()
+        .filter_map(|(a, b)| {
+            let (a, b) = (map.at(a), map.at(b));
+            let d = vec2::unit(sub2(b, a))?;
+            Some((
+                sub2(a, mul2(d, CENTER_BEYOND)),
+                add2(b, mul2(d, CENTER_BEYOND)),
+            ))
+        })
+        .collect()
+}
+
+/// The shortest long dash a [`fitted_chain`] draws (paper mm): a line too
+/// short for two of them and a dot between is one dash.
+pub const FITTED_DASH_MIN: f64 = 3.0;
+
+/// A chain line from `from` to `to` (sheet) drawn piece by piece, its
+/// pattern fitted to its length (mitcad#3526, ISO 128): it starts and
+/// ends on a long dash, with as many long dashes as fit, all of one length
+/// and none longer than the pen's long dash, each two parted by the pen's
+/// gap, dot and gap. Every piece is a line of `pen` no longer than the
+/// pen's first dash, so the sheet, the SVG, the PDF and the DXF draw each
+/// one whole where it lies and show the same gaps; a line from its middle
+/// out in the pen's own pattern would draw a short axis as one stroke.
+/// A pen without a dash and dot pattern draws one line.
+pub fn fitted_chain(g: &mut Group, pen: Pen, from: P2, to: P2) {
+    let [long, before, dot, after] = match *pen.dashes() {
+        [long, before, dot, after, ..] => [long, before, dot, after],
+        _ => {
+            g.line(pen, from, to);
+            return;
+        }
+    };
+    let length = len2(sub2(to, from));
+    let Some(d) = vec2::unit(sub2(to, from)) else {
+        return;
+    };
+    let space = before + dot + after;
+    // The fewest long dashes that are no longer than the pen's; two where
+    // one would be no longer but two still fit.
+    let mut count = ((length + space) / (long + space)).ceil().max(1.0);
+    if count < 2.0 && length >= 2.0 * FITTED_DASH_MIN + space {
+        count = 2.0;
+    }
+    let dash = (length - (count - 1.0) * space) / count;
+    let at = |t: f64| add2(from, mul2(d, t));
+    let mut t = 0.0;
+    let n = count as usize;
+    for i in 0..n {
+        // The last dash ends exactly at `to`.
+        let end = if i + 1 == n { length } else { t + dash };
+        g.line(pen, at(t), at(end));
+        t = end;
+        if i + 1 < n {
+            g.line(pen, at(t + before), at(t + before + dot));
+            t += space;
+        }
+    }
 }
 
 /// Whether a center mark or a centerline is drawn as always: its ends and

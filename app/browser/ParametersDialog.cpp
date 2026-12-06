@@ -26,6 +26,7 @@
 #include <QFocusEvent>
 #include <QFontMetrics>
 #include <QFormLayout>
+#include <QHideEvent>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QItemSelectionModel>
@@ -36,7 +37,9 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMessageBox>
+#include <QMouseEvent>
 #include <QPainter>
+#include <QPersistentModelIndex>
 #include <QPixmap>
 #include <QPointer>
 #include <QPushButton>
@@ -71,6 +74,7 @@
 #include "../framework/ParameterUnits.hpp"
 #include "../framework/FormulaEditor.hpp"
 #include "../framework/IdleCall.hpp"
+#include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../framework/UserText.hpp"
@@ -528,6 +532,13 @@ private:
 // or leaving it goes to `closed` with the column it edited and how it
 // closed: the dialog moves along that row or creates the parameter (a tree
 // view's own Tab goes to the row below).
+//
+// A slow second click on the Name of the row that is selected (alone) and
+// current opens its Name's editor, as on a Browser row (mitcad#3412, the
+// Browser's mitcad#177): once the double-click interval has passed without
+// a second click, so that a double-click keeps its own action, and not
+// after a drag, a key, another selection or a refresh of the rows. Which
+// rows take it is the dialog's (`setSlowRename`).
 class ParameterTable : public QTreeWidget {
 public:
   using Closed = std::function<void(int column, QAbstractItemDelegate::EndEditHint hint)>;
@@ -537,6 +548,35 @@ public:
     // repaint with a row whose selection changes.
     QWidget* rows = viewport();
     connect(selectionModel(), &QItemSelectionModel::selectionChanged, rows, [rows] { rows->update(); });
+    // Another selection or current row forgets a slow second click.
+    connect(selectionModel(), &QItemSelectionModel::selectionChanged, this, [this] { cancelSlowClick(); });
+    connect(selectionModel(), &QItemSelectionModel::currentChanged, this, [this] { cancelSlowClick(); });
+    m_renameTimer.setSingleShot(true);
+    connect(&m_renameTimer, &QTimer::timeout, this, &ParameterTable::slowClickRename);
+    TestSync::watch(&m_renameTimer); // UI tests wait for the editor to open
+  }
+
+  // Which rows' Name a slow second click renames: the user parameters'
+  // that may be renamed now.
+  void setSlowRename(std::function<bool(const QTreeWidgetItem*)> renames) { m_renames = std::move(renames); }
+
+  // The dialog's callbacks forgotten, as the dialog goes before the table.
+  void detach() {
+    cancelSlowClick();
+    m_edit = nullptr;
+    m_closed = nullptr;
+    m_dropped = nullptr;
+    m_takesKey = nullptr;
+    m_pressKey = nullptr;
+    m_renames = nullptr;
+  }
+
+  // Forgets a slow second click that has not yet opened the editor (the
+  // dialog calls it when it builds the rows again).
+  void cancelSlowClick() {
+    m_renameTimer.stop();
+    m_renamePress = false;
+    m_renameRow = QPersistentModelIndex();
   }
 
   // Called after a drop with the group's path, empty for User Parameters.
@@ -606,8 +646,55 @@ protected:
     return QTreeWidget::event(event);
   }
 
+  // A press on the Name of the row selected alone and current, without
+  // modifiers: perhaps the slow second click that renames it.
+  void mousePressEvent(QMouseEvent* event) override {
+    cancelSlowClick();
+    const QPoint at = event->position().toPoint();
+    m_renamePress = event->button() == Qt::LeftButton && event->modifiers() == Qt::NoModifier &&
+                    slowRenameAt(itemAt(at), at);
+    m_pressAt = at;
+    QTreeWidget::mousePressEvent(event);
+  }
+
+  void mouseMoveEvent(QMouseEvent* event) override {
+    // A drag is no slow second click.
+    if (m_renamePress &&
+        (event->position().toPoint() - m_pressAt).manhattanLength() >= QApplication::startDragDistance()) {
+      m_renamePress = false;
+    }
+    QTreeWidget::mouseMoveEvent(event);
+  }
+
+  void mouseReleaseEvent(QMouseEvent* event) override {
+    const bool slowClick = m_renamePress && event->button() == Qt::LeftButton;
+    m_renamePress = false;
+    QTreeWidget::mouseReleaseEvent(event);
+    const QPoint at = event->position().toPoint();
+    QTreeWidgetItem* item = itemAt(at);
+    if (slowClick && (at - m_pressAt).manhattanLength() < QApplication::startDragDistance() &&
+        slowRenameAt(item, at)) {
+      // Renamed once the time for a double-click has passed.
+      m_renameRow = QPersistentModelIndex(indexFromItem(item, kNameColumn));
+      m_renameTimer.start(QApplication::doubleClickInterval());
+    }
+  }
+
+  void mouseDoubleClickEvent(QMouseEvent* event) override {
+    // A double-click keeps its own action (the dialog's edit): no slow
+    // second click.
+    cancelSlowClick();
+    QTreeWidget::mouseDoubleClickEvent(event);
+  }
+
+  void hideEvent(QHideEvent* event) override {
+    cancelSlowClick();
+    QTreeWidget::hideEvent(event);
+  }
+
   void keyPressEvent(QKeyEvent* event) override {
-    if (event->key() == Qt::Key_F2 && currentItem() != nullptr &&
+    cancelSlowClick();
+    if (event->key() == Qt::Key_F2 && m_edit && currentItem() != nullptr &&
         state() != QAbstractItemView::EditingState) {
       m_edit(currentItem(), currentColumn() >= 0 ? currentColumn() : 2);
       return;
@@ -656,10 +743,35 @@ protected:
     }
     const int column = currentColumn();
     QTreeWidget::closeEditor(editor, QAbstractItemDelegate::NoHint);
-    m_closed(column, hint);
+    if (m_closed) {
+      m_closed(column, hint);
+    }
   }
 
 private:
+  // The Name column (ParametersDialog::kName).
+  static constexpr int kNameColumn = 0;
+
+  // Whether a click at `at` (in the viewport) on `item` is on a Name a
+  // slow second click renames: the row selected alone and current, no
+  // cell edited.
+  bool slowRenameAt(QTreeWidgetItem* item, const QPoint& at) const {
+    return item != nullptr && m_renames && item == currentItem() && item->isSelected() &&
+           selectedItems().size() == 1 && state() != QAbstractItemView::EditingState &&
+           indexAt(at).column() == kNameColumn && m_renames(item);
+  }
+
+  // The slow second click's time is up: the Name's editor, when the row is
+  // still the one clicked, selected and current.
+  void slowClickRename() {
+    QTreeWidgetItem* item = m_renameRow.isValid() ? itemFromIndex(m_renameRow) : nullptr;
+    m_renameRow = QPersistentModelIndex();
+    if (item != nullptr && isVisible() && item == currentItem() && item->isSelected() &&
+        state() != QAbstractItemView::EditingState && m_renames && m_renames(item)) {
+      m_edit(item, kNameColumn);
+    }
+  }
+
   // A span of a row's Name text, from its first character for its length:
   // its left and right in the viewport, where the style puts the cell's
   // text after its icon.
@@ -694,6 +806,14 @@ private:
   Closed m_closed;
   std::function<bool(const QKeyEvent*)> m_takesKey;
   std::function<void(const QKeyEvent*)> m_pressKey;
+  // A slow second click (mitcad#3412): the rows that take it, the press
+  // that may be one and where it was, and the Name it renames when the
+  // timer fires.
+  std::function<bool(const QTreeWidgetItem*)> m_renames;
+  bool m_renamePress = false;
+  QPoint m_pressAt;
+  QTimer m_renameTimer;
+  QPersistentModelIndex m_renameRow;
 };
 
 // The Name cells (mitcad#2202): the empty row's shows "New parameter" in
@@ -1196,6 +1316,15 @@ ParametersDialog::ParametersDialog(DocumentHost& host, QWidget* parent)
       edit(item, column);
     }
   });
+  // A slow second click on a user parameter's Name renames it, as a
+  // Browser row (mitcad#3412): not a group's, a section's or the empty
+  // row's, nor a model parameter's, nor the open panel's own parameter.
+  static_cast<ParameterTable*>(m_table)->setSlowRename([](const QTreeWidgetItem* item) {
+    return !item->data(kName, kNameRole).toString().isEmpty() &&
+           item->data(kName, kKindRole).toString() == QStringLiteral("user") &&
+           !item->data(kName, kNewRowRole).toBool() && !item->data(kName, kHeldRole).toBool() &&
+           item->flags().testFlag(Qt::ItemIsEditable);
+  });
   connect(m_table, &QTreeWidget::currentItemChanged, this,
           [this](QTreeWidgetItem* current, QTreeWidgetItem* previous) {
             if (!m_building && previous != nullptr && previous != current &&
@@ -1474,6 +1603,17 @@ void ParametersDialog::markOption(QTreeWidgetItem* row, const QJsonObject& param
   }
 }
 
+// The table goes with the dialog's widgets, after this destructor: a cell's
+// editor still open then (a rename the window closed under it, mitcad#3412)
+// commits as it loses the focus, and the table's selection changes as its
+// rows go, which must not reach the dialog any more.
+ParametersDialog::~ParametersDialog() {
+  static_cast<ParameterTable*>(m_table)->detach();
+  m_table->selectionModel()->disconnect(this);
+  m_table->model()->disconnect(this);
+  m_table->disconnect(this);
+}
+
 void ParametersDialog::refresh() {
   updateScope(); // what is edited now (mitcad#564)
   // The configuration's options (mitcad#807); none when the design has no
@@ -1506,6 +1646,8 @@ void ParametersDialog::refresh() {
     current = rowKey(item); // a group's row too (mitcad#2180)
   }
   m_building = true;
+  // Rows built again: no slow second click on the old ones (mitcad#3412).
+  static_cast<ParameterTable*>(m_table)->cancelSlowClick();
   m_table->clear();
   QJsonArray parameters;
   QHash<QString, QString> featureNames;
@@ -1789,12 +1931,15 @@ void ParametersDialog::refresh() {
                               .arg(inUseNames.isEmpty() ? QStringLiteral("none") : inUseNames);
   }
   // A parameter just made in the empty row: the new empty row takes the
-  // keyboard (mitcad#2202), the parameter made stays selected.
-  if (std::exchange(m_editNewRow, false)) {
+  // keyboard (mitcad#2202), the parameter made stays selected. Enter on a
+  // name without an expression: the row's Expression takes it, the typed
+  // name and the message line's reason kept (mitcad#3458, GitHub
+  // mitcad/Mitcad#1168).
+  if (const int column = std::exchange(m_editNewRow, -1); column >= 0) {
     if (QTreeWidgetItem* row = newRow(); row != nullptr && !row->isHidden()) {
       m_table->scrollToItem(row);
       m_table->setFocus();
-      edit(row, kName);
+      edit(row, column);
     }
   }
   m_tablesPage->refresh(); // the tables, with the parameters that use them (mitcad#667)
@@ -2238,6 +2383,11 @@ void ParametersDialog::createFromNewRow(bool asked) {
         return;
       }
       problem = name.isEmpty() ? tr("Give the new parameter a name.") : tr("Give %1 an expression.").arg(name);
+      if (!name.isEmpty()) {
+        // Its Expression edited again, so that the expression can be typed
+        // at once (mitcad#3458, GitHub mitcad/Mitcad#1168).
+        m_editNewRow = kExpression;
+      }
     } else {
       const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("add_parameter")},
                                 {QStringLiteral("name"), name},
@@ -2250,7 +2400,7 @@ void ParametersDialog::createFromNewRow(bool asked) {
         qDebug().noquote() << QStringLiteral("Created user parameter %1 = %2 (%3) in the new row")
                                   .arg(name, expression, unitDisplayText(unit));
         m_select = name;      // selected where the sort puts it (mitcad#1866)
-        m_editNewRow = true;  // and the next one typed in the new empty row
+        m_editNewRow = kName; // and the next one typed in the new empty row
         refresh();
         return;
       }

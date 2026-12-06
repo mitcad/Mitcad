@@ -43,7 +43,36 @@ DrawingProjection project_view(const ShapeList& shapes, const DrawingView& view)
       bound.to = view.section_to;
       spec.section_bound = bound;
     }
-    // The shapes the section leaves whole (mitcad#3135).
+  }
+  // The view's local sections (mitcad#3519).
+  for (const DrawingLocalCut& local : view.local_cuts) {
+    geometry::DrawingLocalCut cut;
+    for (std::size_t k = 0; k + 1 < local.boundary.size(); k += 2) {
+      cut.boundary.push_back({local.boundary[k], local.boundary[k + 1]});
+    }
+    cut.depth = local.depth;
+    // Its boundary's own sides (mitcad#3589): lines, arcs, Bézier curves.
+    std::size_t at = 0;
+    for (const std::uint8_t kind : local.side_kinds) {
+      const std::size_t count = kind == 0 ? 4 : kind == 1 ? 5 : 8;
+      if (at + count > local.side_values.size()) {
+        break;
+      }
+      geometry::DrawingBoundarySide side;
+      side.kind = kind == 0   ? geometry::DrawingBoundarySide::Kind::Line
+                  : kind == 1 ? geometry::DrawingBoundarySide::Kind::Arc
+                              : geometry::DrawingBoundarySide::Kind::Bezier;
+      for (std::size_t k = 0; k < count; ++k) {
+        side.values.push_back(local.side_values[at + k]);
+      }
+      at += count;
+      cut.sides.push_back(std::move(side));
+    }
+    spec.local_cuts.push_back(std::move(cut));
+  }
+  // The shapes the section or the local sections leave whole
+  // (mitcad#3135).
+  if (view.has_section || !view.local_cuts.empty()) {
     for (const std::size_t i : view.uncut) {
       spec.uncut.push_back(i);
     }

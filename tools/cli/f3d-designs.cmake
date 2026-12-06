@@ -287,7 +287,23 @@ set(designs
     # the longer rail too (its end edge splits the last slot's sides), so
     # they match the sketch's regions only in part: its inputs are not all
     # read.
-    "912faa9d|#0,#1,#2,#3|#3||1e-6")
+    "912faa9d|#0,#1,#2,#3|#3||1e-6"
+    # A plate made as an electronics board (2 timeline items, mitcad#3162):
+    # the board item comes as its board's extrusion (mitcad#3002) and its
+    # outline sketch, whose sketch feature no timeline item lists, as a
+    # sketch item before it. The sketch lies on the board component's XY
+    # origin plane, which only that feature's plane input names; it came in
+    # on a fixed plane in its place. On the origin plane now; nothing falls
+    # back and the board's body is the stored volume within 1e-6.
+    "5663f213|#1,#2|||1e-6"
+    # A plate made as an electronics board with one package on it (2
+    # timeline items, mitcad#3516): the package's body is the extrusion of
+    # its outline sketch in the package's component, which the design's
+    # table of item parts lists with the board item; it came in as the
+    # stored body at the end of the replay. The extrusion now comes as a
+    # part of the board's (#4) with its outline sketch before it (#3), on
+    # its feature's plane; the replay matches the stored bodies within 1e-6.
+    "0b7982f1|#1,#2,#3,#4|||1e-6")
 
 # Seconds as the trace gives them (two decimals) in hundredths.
 function(hundredths seconds out)

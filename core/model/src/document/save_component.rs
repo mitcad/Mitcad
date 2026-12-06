@@ -271,6 +271,7 @@ impl<K: Kernel> Document<K> {
                 unlinked: Vec::new(),
                 tree: None,
                 board: None,
+                references: None,
             };
             self.replace_with_link(component, link, bodies, rows)?;
             saved.link = Some(recorded);
@@ -2211,6 +2212,13 @@ fn keep_links(
                     .map(|t| super::link_tree::copied_tree(t, source, design, copy)),
                 // A board's options go with it (mitcad#2648).
                 board: l.board,
+                // The features standing for the sketches and construction
+                // geometry of a design without bodies (mitcad#3537), as
+                // copied.
+                references: l
+                    .references
+                    .as_ref()
+                    .map(|r| super::link_references::copied(r, &copy.features)),
             }
         });
         if let Some(c) = design.assembly.component_mut(target) {

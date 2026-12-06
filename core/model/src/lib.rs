@@ -598,3 +598,14 @@ pub use document::{ContourRequest, ContoursMade, TerrainRequest, TerrainVolume};
 pub use document::{FieldProblem, FormEditor, PropertyForm, PropertyFormField};
 // How the design shows lengths (mitcad#3252).
 pub use document::LengthDisplay;
+// Save as Single Body (mitcad#3421).
+pub use document::{SavedSingleBody, SingleBodyPlan};
+// Which features hide a shown sketch when they start to use it: the
+// user's preference (mitcad#2393, mitcad#3414).
+pub use document::UsedSketchHiding;
+// A feature's direct references to other components' geometry, for the
+// Browser's markers on both ends (mitcad#3288).
+pub mod geometry_links;
+pub use geometry_links::GeometryLink;
+// Curvature Comb kept in the document (mitcad#3636).
+pub use document::{CombPick, CurvatureCombAnalysis, check_comb_limit, check_comb_settings};

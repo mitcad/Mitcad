@@ -342,12 +342,20 @@
 //   capture-view-point <var> <x,y,z>  a model point's place in the view
 //                           (logical pixels) as x,y
 //   capture-view-place <var> <x%> <y%>  a place of the view as x,y
+//   capture-view-place-point <var> <x%> <y%>  the model point at a place of
+//                           the view on the plane through the camera's
+//                           target, as x,y,z (mitcad#3487)
 //   expect-view-point <x,y,z> <x,y> same|moved <px>  wait until the model
 //                           point's place is at most (more than) that far
 //                           from a captured place
 //   click-view-point <x,y,z> [button] [mods]  a click at a model point's
 //                           place
+//   click-view-point-offset <x,y,z> <dx> <dy> [button] [mods]  a click dx
+//                           logical pixels right of and dy below a model
+//                           point's place (beside an outline, mitcad#3583)
 //   drag-view-point <x,y,z> <dx> <dy> [button] [mods]  a drag from it
+//   move-view-point <x,y,z>  the pointer moved there, no button held: the
+//                           view's hover over what is there (mitcad#3467)
 //   tooltip-view-point <x,y,z>  the tooltip request of a pointer resting at
 //                           a model point's place (mitcad#2265)
 //   drag-logged-to-view-point <regex> <x,y,z>  a drag from a logged place
@@ -396,6 +404,8 @@
 //                           (mitcad#1407)
 //   wheel-burst <x%> <y%> <notches> <count> [mods]   <count> wheel events of
 //                           <notches>, one per tick (a quick burst)
+//   wheel-notches <x%> <y%> <notches>...   one wheel event for each count,
+//                           all in one action, before any frame (mitcad#3367)
 //   trackpad-scroll <x%> <y%> <dx> <dy> <mods> [momentum]
 //                           pixel scroll through the viewer's wheel handler
 //   click-logged <regex> [button]       the last log line matching regex that
@@ -521,7 +531,8 @@
 //   focus-document-path <path> activate the already open file's actual window
 //   capture-model-number <var> <query JSON> <dot.path> read a numeric result
 //                           (a number in the path indexes an array)
-//   capture-model-text <var> <query JSON> <dot.path> the same for a text
+//   capture-model-text <var> <query JSON> <dot.path> the same for a text; a
+//                           path part key=value as in expect-model-text
 //   expect-model-text <query JSON> <dot.path> <regex> the answer's value as
 //                           text (null: "null") matches; a path part key=value
 //                           takes an array's object whose key is that text
@@ -958,12 +969,18 @@
 //                           window-resize), within a pixel (mitcad#1710)
 //   expect-window-on-screen the Qt main window's whole frame within the
 //                           primary screen's available area (mitcad#1710)
-//   expect-window-covers-screen the Qt main window in full screen, its
-//                           frame and its own area its screen's whole area
-//                           within a pixel (mitcad#3392; on Windows the
-//                           system's window and client rectangles against
-//                           its monitor's, win::nativeWindowRects); logs "TestDriver:
-//                           window covers its screen: …"
+//   expect-window-covers-screen [available] the Qt main window in full
+//                           screen, its frame and its own area its screen's
+//                           whole area within a pixel (mitcad#3392; on
+//                           Windows the system's window and client
+//                           rectangles against its monitor's,
+//                           win::nativeWindowRects); `available`: maximized,
+//                           its own area filling its screen's available area
+//                           below the title bar (mitcad#3503; on Windows
+//                           zoomed by the system, its client area filling
+//                           the monitor's work area so and its invisible
+//                           borders alike on the sides and the bottom); logs
+//                           "TestDriver: window covers its screen: …"
 //   expect-widget-whole <object-name> the one visible Qt widget of that name
 //                           as high as its text needs (else its minimum
 //                           height) and cut by none of its parents (in view
@@ -1283,6 +1300,8 @@ private:
   void setViewNavigation(const QString& scheme);
   void testNavigationControls(const QString& mode);
   void testMouseGestures(); // mitcad#3225
+  void testThreeFingerNavigation(); // mitcad#3398
+  void testTouchpadThreeFingerNavigation(); // mitcad#3624
   void testAssistantSetup(const QString& mode);
   void agentMenuChoice(const QString& row, const QString& state);
   void testFormulaBuilder();

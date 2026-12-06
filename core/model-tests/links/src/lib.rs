@@ -102,3 +102,19 @@ mod origin_direction_3388_tests;
 // Reference Geometry: its curves' names kept through Detach from Source
 // (mitcad#3475).
 mod reference_curves_detached_3475_tests;
+// Sketch profiles of another component taken through the occurrence
+// they were picked at: Extrude, a loft section, Sheet Face (mitcad#3553).
+mod foreign_profiles_3553_tests;
+// A one-component link with a mount frame that comes back whole: its
+// joints' directions (mitcad#3480).
+mod origin_direction_3480_tests;
+// A component's own Supplier over its library's in the Bill of Materials
+// (mitcad#3538).
+mod bom_supplier_3538_tests;
+// Designs without bodies linked for their sketches and construction
+// geometry: skeleton designs driving part and assembly designs
+// (mitcad#3537).
+mod skeleton_links_3537_tests;
+// The timeline's direct references to other components' geometry, for the
+// Browser's markers on both ends (mitcad#3288).
+mod geometry_links_3288_tests;

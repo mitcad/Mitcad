@@ -602,9 +602,13 @@ public:
   // with their inflection points and read again as the curves change, at
   // each step of a drag (at the scale the drag started with). A UI
   // preference (QSettings sketch/curvatureComb, off by default), not in
-  // the design; drawn with Inspect > Curvature Comb's Density and Scale.
+  // the design; drawn with Inspect > Curvature Comb's Density and Scale,
+  // which the palette sets too (mitcad#3636).
   bool showCurvatureComb() const { return m_showComb; }
   void setShowCurvatureComb(bool on);
+  // The palette's Density or Scale changed (mitcad#3636): the combs read
+  // again with them and drawn at once.
+  void refreshCurvatureComb();
   // The combs as last read, in sketch coordinates (z = 0); empty while the
   // option is off.
   const CurvatureCombDrawing& curvatureComb() const { return m_comb; }

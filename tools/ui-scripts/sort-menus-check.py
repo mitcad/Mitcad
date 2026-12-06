@@ -10,12 +10,15 @@ in the interface language's order, and the same in every submenu.
   sort-menus-check.py first <log>          the first run: the SOLID CREATE
       menu before and after the preference was turned on (the same entries
       in each section, sorted after it), and the face's context menu sorted
-      with Solid and its More holding the entries they were built with.
+      with Solid and its More holding the entries they were built with; the
+      browser's and the timeline's context menus (mitcad#3498) sorted, each
+      with the entries it was built with (its "Context menu: " line).
   sort-menus-check.py language <log> <code>  the run in another language:
       the logged menus sorted in that language's order.
   sort-menus-check.py off <log> <first log>  the run that turned it off: the
       SOLID CREATE menu and the face's Solid and More as in the first run
-      before the preference was on.
+      before the preference was on; the browser's and the timeline's
+      context menus shown as built (no "Menu sorted" line).
 Prints "ok   …" lines; exits 1 with "FAIL: …" lines on a failure.
 """
 
@@ -138,6 +141,34 @@ def flat(text):
 
 
 RIBBON = "Ribbon menu SOLID/CREATE: "
+# The browser's and the timeline's context menus shown sorted (mitcad#3498).
+BROWSER = "Menu sorted browser menu: "
+TIMELINE = "Menu sorted timeline menu: "
+
+
+def check_panel_menus(log, start, language):
+    """The browser's and the timeline's menus logged sorted after the log's
+    line `start`: from A to Z, each with the entries of the "Context menu: "
+    line just before it (the order they were built in)."""
+    built = lines(log, "Context menu: ")
+    for prefix, name in ((BROWSER, "the browser's context menu"), (TIMELINE, "the timeline's context menu")):
+        shown = [(at, rest) for at, rest in lines(log, prefix) if at > start]
+        if not shown:
+            fail(f"{name}: not logged sorted")
+            continue
+        ok = True
+        for at, rest in shown:
+            menu = parse(rest)
+            ok = check_sorted(menu, language, name) and ok
+            before_it = [text for index, text in built if index < at]
+            if not before_it:
+                fail(f"{name}: no entries logged as it was built")
+                ok = False
+            elif Counter(flat(before_it[-1])) != Counter(entry[0] for entry in menu if entry):
+                fail(f"{name}: entries differ from those built: {before_it[-1]} -> {rest}")
+                ok = False
+        if ok:
+            print(f"ok   {name} from A to Z within its sections, the entries it was built with ({language})")
 
 
 def first_run(log):
@@ -177,6 +208,11 @@ def first_run(log):
         fail(f"More's entries differ from those built: {built_more[-1]}")
     else:
         print("ok   Solid and its selection-dependent More hold the entries they were built with")
+    for prefix in (BROWSER, TIMELINE):
+        early = [at for at, _ in lines(log, prefix) if at < on]
+        if early:
+            fail(f"'{prefix.strip()}' logged before the preference was on")
+    check_panel_menus(log, on, "en")
 
 
 def language_run(log, language):
@@ -188,6 +224,7 @@ def language_run(log, language):
             continue
         if check_sorted(parse(found[-1][1]), language, name):
             print(f"ok   {name} from A to Z in the language's order ({language})")
+    check_panel_menus(log, -1, language)
 
 
 def off_run(log, first):
@@ -206,6 +243,11 @@ def off_run(log, first):
             fail(f"{name}: '{shown[-1]}', configured '{configured[0]}'")
         else:
             print(f"ok   {name} in its configured order again")
+    for prefix, name in ((BROWSER, "the browser's context menu"), (TIMELINE, "the timeline's context menu")):
+        if [at for at, _ in lines(log, prefix) if at > off]:
+            fail(f"{name}: shown sorted after the preference was off")
+        else:
+            print(f"ok   {name} as built again")
 
 
 def main(arguments):

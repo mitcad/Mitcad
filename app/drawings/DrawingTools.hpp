@@ -36,7 +36,12 @@ enum class SheetPick {
   ViewThenPlace, // a click on a view, then where what it makes goes (a table)
   Segment,   // two clicks anywhere on the sheet (a line drawn outside the model, mitcad#729)
   ArcPoints, // three clicks anywhere: an arc's centre, start and end (mitcad#729)
+  Polygon,   // the corners of a closed boundary, the first on a view, closed by a click on the first again
+             // (a local section's, mitcad#3519)
 };
+
+// How near the first corner of a Polygon pick a click closes it, pixels.
+constexpr double kPolygonClose = 8.0;
 
 // An option of a tool's panel. `Icons` is a choice shown as a grid of
 // icon buttons, one checked, each choice's icon `choiceIcon` (a weld

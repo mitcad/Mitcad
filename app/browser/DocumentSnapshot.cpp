@@ -375,6 +375,12 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
     feature.sourceLink = text(f, "source_link");
     // Its warning acknowledged (mitcad#1935).
     feature.acknowledged = f.value(QStringLiteral("acknowledged")).toBool();
+    // Its references to other components' geometry (mitcad#3288).
+    for (const QJsonValue& value : f.value(QStringLiteral("geometry_links")).toArray()) {
+      const QJsonObject link = value.toObject();
+      feature.geometryLinks.append({text(link, "feature"), text(link, "source"), text(link, "target"),
+                                    text(link, "body")});
+    }
     // A joint origin's light bulb is construction geometry's (mitcad#55).
     if (feature.isAnySketch() || feature.isConstruction() || feature.type == QStringLiteral("joint_origin")) {
       snapshot.featureShown.insert(feature.uid, feature.visible);
@@ -384,6 +390,7 @@ DocumentSnapshot DocumentSnapshot::read(const CommandContext& model) {
   }
 
   snapshot.activeComponent = components.value(QStringLiteral("active")).toString(kRoot);
+  snapshot.designPreset = components.value(QStringLiteral("design_preset")).toString();
   for (const QJsonValue& value : components.value(QStringLiteral("components")).toArray()) {
     const QJsonObject c = value.toObject();
     Component component;

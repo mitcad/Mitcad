@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: MIT
+# Materials of linked designs under the Assembly policy (mitcad#3485,
+# follow-up of mitcad#3365) through the real UI, on holder.mitcad of
+# tools/ui-scripts/material-linked-holder.json: bracket (C1) and locked (C2)
+# link a design of two blocks, Body1 Test nylon and Body2 Test birch
+# (tools/ui-scripts/material-linked-source.json; locked.mitcad is a file
+# the user cannot write to), slider (C3) links a design of one Test nylon
+# block with an option (tools/ui-scripts/material-linked-slider.json).
+#   0. Set here, saved: Test brass on bracket's Body2 (overriding what its
+#      design gives) and the Assembly policy at the root; D1, the holder's
+#      drawing in the ISO template of slider's occurrence alone (a linked
+#      component takes no drawing of its own here), names Test nylon.
+#   1. The Material tool refuses bracket.
+#   2. locked's Material ▸ (the Browser) shows what its design gives and
+#      sends the change to it; Edit in Place is refused with why.
+#   3. bracket's Material ▸ (the Browser) shows what its design gives, the
+#      material set here instead, Edit in Place: Body1 given Test water in
+#      the design, Save Source, Finish: the holder takes it in one undo
+#      step and bracket's Body2 keeps Test brass.
+#   4. slider's Material ▸ (the 3D view, a body) shows what its design
+#      gives; Open Linked Design: Body1 given Test water in its tab, saved;
+#      Update Link brings it in, and the drawing's ISO MATERIAL field
+#      follows. The holder saved (the wrapper exports the drawing).
+# Nothing is written in the holder by a Material pick on a linked body.
+wait-idle
+focus-main
+capture-document-window holder
+expect-ever '^Browser Root/bracket:1 at '
+expect-ever '^Browser Root/locked:1 at '
+expect-ever '^Browser Root/slider:1 at '
+
+# 0. A material set here on bracket's Body2 and the Assembly policy;
+# saved. The drawing of slider names Test nylon.
+capture-model-text bracketBody2 '{"query":"material_targets","component":"C1"}' 'bodies.1.uid'
+capture-model-text sliderBody '{"query":"material_targets","component":"C3"}' 'bodies.0.uid'
+model-command '{"cmd":"set_body_material","uid":"${bracketBody2}","material":"test_brass"}'
+model-command '{"cmd":"set_policy","component":"C0","preset":"assembly"}'
+wait-idle
+expect-model-text '{"query":"material_targets","component":"C1"}' 'source_edits' '^true$'
+expect-model-text '{"query":"material_targets","component":"C1"}' 'overrides' '^1$'
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.1.material_name' '^Test brass$'
+expect-model-text '{"query":"drawing","drawing":"D1","sheet":0}' 'sheets.0.title_fields.label=MATERIAL.text' '^Test nylon$'
+mark
+command file.save
+wait-log '^Saved .*/holder[.]mitcad$'
+wait-idle
+capture-undo-depth start
+
+# 1. The Material tool refuses a linked design's component.
+mark
+click-logged '^Browser Root/bracket:1 at '
+wait-log '^Browser selected: Root/bracket:1'
+wait-idle
+mark
+command solid.material
+wait-log '^Command Material started' 10
+wait-idle
+key Return
+wait-log '^Panel Material (error|refused): A linked design.s material is set in that design: use Edit in Place or Open Linked Design[.]$' 20
+key Escape
+wait-log '^Command Material cancelled' 10
+wait-idle
+expect-no-log 'Material [a-z_]+ set for '
+expect-undo-depth ${start} 0
+# The selection cleared.
+key Escape
+wait-idle
+
+# 2. A linked design the user cannot write to: its materials shown, the
+# change sent to it, and Edit in Place refused with why.
+mark
+context-menu-logged '^Browser Root/locked:1 at ' 'Material/Edit in Place'
+expect-log '^Context menu Material: from the linked design: Test nylon \| Test birch \| Edit in Place \| Open Linked Design$'
+wait-log '^Material sent to the source: Edit in Place of C2$'
+wait-log '^Status error: locked[.]mitcad is read-only[.] Open the linked design to view it[.]$'
+wait-idle
+expect-no-log '^Edit in Place C[0-9]+: '
+expect-undo-depth ${start} 0
+
+# 3. bracket: what its design gives, the material set here instead, and
+# Edit in Place.
+mark
+context-menu-logged '^Browser Root/bracket:1 at ' 'Material/Edit in Place'
+expect-log '^Context menu Material: from the linked design: Test nylon \| Test birch \| Set here instead: Test brass \(1 body\) \| Edit in Place \| Open Linked Design$'
+wait-log '^Material sent to the source: Edit in Place of C1$'
+wait-log '^Edit in Place C1: bracket[.]mitcad ' 60
+wait-idle
+expect-document-modified no
+# The design's own Material ▸ in place assigns as for a local body.
+wait-log '^Body F1[.]b0 at ' 30
+mark
+click-logged '^Body F1[.]b0 at ' right
+wait-log '^Context menu: ' 20
+popup 'Material/Test water'
+wait-log '^Material assigned from menu: Test water to 1 bodies$'
+wait-idle
+expect-document-modified yes
+# Save Source writes the design's file.
+mark
+command file.save
+wait-log '^Edit in Place: saved .*/bracket[.]mitcad$'
+expect-document-modified no
+# Finish: the holder takes it in one undo step.
+mark
+command assemble.finish_edit_in_place
+wait-log '^Finish Edit in Place C1: changed, saved; ' 60
+wait-idle
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.0.material_name' '^Test water$'
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.0.given_name' '^Test water$'
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.0.override' '^false$'
+# The material set here stays.
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.1.material_name' '^Test brass$'
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.1.given_name' '^Test birch$'
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.1.override' '^true$'
+expect-model-text '{"query":"material_targets","component":"C1"}' 'source_edits' '^true$'
+
+# 4. slider, linked with options: a body's Material ▸ in the 3D view
+# shows what its design gives; Open Linked Design.
+mark
+click-logged '^Body ${sliderBody}( in [^ ]+)? at ' right
+wait-log '^Context menu: ' 20
+popup 'Material/Open Linked Design'
+expect-log '^Context menu Material: from the linked design: Test nylon \| Edit in Place \| Open Linked Design$'
+wait-log '^Material sent to the source: Open Linked Design of C3$'
+wait-log '^Open Linked Design: .*/slider[.]mitcad$' 60
+wait-idle
+expect-document-windows 2
+capture-document-window slider
+# Its own Material ▸ in its tab: Body1 Test water; saved.
+wait-log '^Body F1[.]b0 at ' 30
+mark
+click-logged '^Body F1[.]b0 at ' right
+wait-log '^Context menu: ' 20
+popup 'Material/Test water'
+wait-log '^Material assigned from menu: Test water to 1 bodies$'
+wait-idle
+mark
+command file.save
+wait-log '^Saved .*/slider[.]mitcad$'
+wait-idle
+command file.close
+expect-document-window-gone slider
+expect-document-windows 1
+focus-document-window holder
+wait-idle
+# Nothing was written in the holder until Update Link.
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"material_targets","component":"C3"}' 'bodies.0.material_name' '^Test nylon$'
+mark
+context-menu-logged '^Browser Root/slider:1 at ' 'Update Link'
+wait-log '^Update Link C3: 1 updated' 60
+wait-idle
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"material_targets","component":"C3"}' 'bodies.0.material_name' '^Test water$'
+expect-model-text '{"query":"material_targets","component":"C3"}' 'bodies.0.given_name' '^Test water$'
+expect-model-text '{"query":"material_targets","component":"C3"}' 'bodies.0.override' '^false$'
+# The drawing of slider names what its body is made of now.
+expect-model-text '{"query":"drawing","drawing":"D1","sheet":0}' 'sheets.0.title_fields.label=MATERIAL.text' '^Test water$'
+# bracket's material set here is still there.
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.1.material_name' '^Test brass$'
+expect-model-text '{"query":"material_targets","component":"C1"}' 'bodies.1.override' '^true$'
+mark
+command file.save
+wait-log '^Saved .*/holder[.]mitcad$'
+wait-idle
+quit

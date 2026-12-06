@@ -4,7 +4,7 @@
 // (a removed monitor, half off-screen, larger than the screen, the title
 // bar above the top), a new window cascaded from another, the place
 // kept in and read from the settings, and the states a restored window
-// gets before and after its first show (mitcad#3392).
+// gets before and after its first show (mitcad#3392, mitcad#3503).
 #include "UnitTests.hpp"
 #include "framework/WindowPlace.hpp"
 
@@ -201,42 +201,37 @@ void settingTests() {
 }
 
 // The states a restored window gets before and after its first show
-// (mitcad#1710, mitcad#3392): maximized after the show everywhere; full
-// screen, with a maximized state under it, before the show where the
-// platform gives it so (Windows), else after.
+// (mitcad#1710, mitcad#3392, mitcad#3503): maximized, full screen and full
+// screen over a maximized window all before the show where the platform
+// gives them so (Windows), else all after.
 void restoredStateTests() {
   using mitcad::restoredStates;
   mitcad::WindowPlace place;
   place.geometry = QRect(70, 80, 900, 600);
   for (const bool before : {true, false}) {
+    const auto expect = [before](const mitcad::RestoredStates& states, Qt::WindowStates state) {
+      CHECK(states.beforeShow == (before ? state : Qt::WindowStates()));
+      CHECK(states.afterShow == (before ? Qt::WindowStates() : state));
+    };
     // Normal: nothing to give.
     place.maximized = false;
     place.fullScreen = false;
-    mitcad::RestoredStates states = restoredStates(place, before);
-    CHECK(states.beforeShow == Qt::WindowStates());
-    CHECK(states.afterShow == Qt::WindowStates());
-    // Maximized: after the show, on every platform.
+    expect(restoredStates(place, before), Qt::WindowStates());
+    // Maximized.
     place.maximized = true;
-    states = restoredStates(place, before);
-    CHECK(states.beforeShow == Qt::WindowStates());
-    CHECK(states.afterShow == Qt::WindowStates(Qt::WindowMaximized));
+    expect(restoredStates(place, before), Qt::WindowMaximized);
     // Full screen over a normal window.
     place.maximized = false;
     place.fullScreen = true;
-    states = restoredStates(place, before);
-    CHECK(states.beforeShow == (before ? Qt::WindowStates(Qt::WindowFullScreen) : Qt::WindowStates()));
-    CHECK(states.afterShow == (before ? Qt::WindowStates() : Qt::WindowStates(Qt::WindowFullScreen)));
+    expect(restoredStates(place, before), Qt::WindowFullScreen);
     // Full screen over a maximized window: both states together.
     place.maximized = true;
-    states = restoredStates(place, before);
-    const Qt::WindowStates both = Qt::WindowMaximized | Qt::WindowFullScreen;
-    CHECK(states.beforeShow == (before ? both : Qt::WindowStates()));
-    CHECK(states.afterShow == (before ? Qt::WindowStates() : both));
+    expect(restoredStates(place, before), Qt::WindowMaximized | Qt::WindowFullScreen);
   }
 #ifdef Q_OS_WIN
-  CHECK(mitcad::fullScreenBeforeShow());
+  CHECK(mitcad::statesBeforeShow());
 #else
-  CHECK(!mitcad::fullScreenBeforeShow());
+  CHECK(!mitcad::statesBeforeShow());
 #endif
 }
 

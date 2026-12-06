@@ -42,3 +42,8 @@ miniz_oxide = { version = "0.8.9", default-features = false, features = ["with-a
 # WebSocket frames of the live events; the HTTP upgrade is done here, so
 # none of its optional features (handshake, TLS) is used.
 tungstenite = { version = "0.27", default-features = false }
+
+[dev-dependencies]
+# The mock geometry kernel: a design kept outside a project opens with its
+# chat conversation (mitcad#3620).
+mitcad-model = { workspace = true, features = ["testing"] }

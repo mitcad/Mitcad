@@ -575,8 +575,9 @@ pub(crate) fn corner_reliefs_key(
 }
 
 /// Whether the feature that made `bend` has a relief of its own (a
-/// Flange's, a Bend's or a Fold's `relief`): its corners keep it.
-fn own_relief<K: Kernel>(ctx: &EvalContext<'_, K>, bend: BendId) -> bool {
+/// Flange's, a Bend's or a Fold's `relief`): its corners keep it (a Corner
+/// Seam's corners too, mitcad#3378).
+pub(super) fn own_relief<K: Kernel>(ctx: &EvalContext<'_, K>, bend: BendId) -> bool {
     ctx.feature_entry(bend.feature)
         .is_ok_and(|entry| match &entry.def {
             FeatureDef::SheetFlange(f) => f.relief.is_some(),
@@ -917,6 +918,7 @@ mod tests {
                 port(6, SheetDomainRef::Bend(b3), SheetDomainRef::Panel(p_mid)),
             ],
             opened: Vec::new(),
+            opened_panels: Vec::new(),
             lineage: Vec::new(),
             overlays: Vec::new(),
             gaps: Vec::new(),

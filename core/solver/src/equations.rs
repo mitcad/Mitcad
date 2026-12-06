@@ -254,7 +254,9 @@ pub(crate) enum EqKind {
     /// `p q` perpendicular to the line `a b`.
     SymPerp { p: P, q: P, a: P, b: P },
     /// The direction from `c` to `e` is the mirror image (about the line
-    /// `a b`) of the direction from `rc` to `rp`.
+    /// `a b`) of the direction from `rc` to `rp`: the angle between them
+    /// times the mirrored radius, so the opposite direction is no solution
+    /// (mitcad#3491).
     MirrorDir {
         c: P,
         e: P,
@@ -682,7 +684,13 @@ impl EqKind {
                 let u = pt(x, *b).sub(pt(x, *a)).unit();
                 let r = pt(x, *rp).sub(pt(x, *rc));
                 let m = u.mul(r.dot(u)).mulf(2.0).sub(r);
-                pt(x, *e).sub(pt(x, *c)).unit().cross(m)
+                // The angle from the mirrored direction, times its length:
+                // at the solution the same value and gradient as
+                // `unit(e - c) x m`, but no second root with `e` on the
+                // opposite side of `c` (mitcad#3491: a mirrored arc's end
+                // that nothing else holds would flip there).
+                let w = pt(x, *e).sub(pt(x, *c)).unit();
+                w.cross(m).atan2(w.dot(m)) * m.norm()
             }
             TanLineCircle { a, b, c, r, side } => {
                 sdist(pt(x, *c), pt(x, *a), pt(x, *b)) - rad(x, r).mulf(*side)
@@ -1481,5 +1489,29 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// A mirrored direction has one root (mitcad#3491): the end on the
+    /// mirrored side is a solution, the opposite end is not.
+    #[test]
+    fn a_mirrored_direction_has_no_opposite_root() {
+        let kind = EqKind::MirrorDir {
+            c: [0, 1],
+            e: [2, 3],
+            rc: [4, 5],
+            rp: [6, 7],
+            a: [8, 9],
+            b: [10, 11],
+        };
+        // About the y axis: (3, 1) from (5, 0) mirrors to (-3, 1) from (-5, 0).
+        let at = |e: [f64; 2]| -> f64 {
+            let x = [
+                -5.0, 0.0, e[0], e[1], 5.0, 0.0, 8.0, 1.0, 0.0, -1.0, 0.0, 1.0,
+            ];
+            kind.residual(&x, 0.0, 1.0)
+        };
+        assert!(at([-8.0, 1.0]).abs() < 1e-12);
+        assert!(at([-11.0, 2.0]).abs() < 1e-12, "any distance along it");
+        assert!(at([-2.0, -1.0]).abs() > 1.0, "the opposite direction");
     }
 }

@@ -74,5 +74,29 @@
     "edges": ["E{F1:side2|F1:top}"], "profile": "straight", "diameter": 10, "length": 6, "depth": 8}},
   {"expect": {"feature": "RouterEdge7", "status": "error",
     "error_contains": "the cut is deeper than the router bit's cutting length"}},
-  {"expect": {"body": "F1.b0", "volume": 130750, "tolerance": 1e-9}}
+  {"expect": {"body": "F1.b0", "volume": 130750, "tolerance": 1e-9}},
+
+  {"comment": "A custom profile drawn in a sketch (mitcad#2604, step 6): Box7 F15 a board at y = 1200; Sketch2 F16 three lines left of the Y axis, drawn top down, from (-4, 15) to (-4, 12) to (-6, 10) to (-6, 5): from the lowest end up, r 6 for 5, out to 4 over 2, r 4 for 3 more; 10 high. Along the board's front edge without a bearing (RouterEdge8 F17) it cuts that half profile from the side in, 10 deep (its height): 6 x 5 + (6 + 4) / 2 x 2 + 4 x 3 = 52 along the 100, run out past the corners: 5200."},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
+    "corner": [0, 1200], "length": 100, "width": 60, "height": 22, "operation": "new_body"}},
+  {"cmd": "add_feature", "def": {"type": "sketch", "plane": "xy", "entities": [
+    {"id": "p1", "type": "point", "at": [-4, 15], "fixed": true},
+    {"id": "p2", "type": "point", "at": [-4, 12], "fixed": true},
+    {"id": "p3", "type": "point", "at": [-6, 10], "fixed": true},
+    {"id": "p4", "type": "point", "at": [-6, 5], "fixed": true},
+    {"id": "c5", "type": "line", "start": "p1", "end": "p2", "fixed": true},
+    {"id": "c6", "type": "line", "start": "p2", "end": "p3", "fixed": true},
+    {"id": "c7", "type": "line", "start": "p3", "end": "p4", "fixed": true}]}},
+  {"cmd": "add_feature", "def": {"type": "router_edge", "body": "F15.b0", "face": "F15:top",
+    "edges": ["E{F15:side0|F15:top}"], "profile": "custom",
+    "profile_sketch": {"sketch": "F16", "curves": ["c5", "c6", "c7"]}, "bearing": 0}},
+  {"expect": {"feature": "RouterEdge8", "status": "ok"}},
+  {"expect": {"body": "F15.b0", "volume": 126800, "tolerance": 1e-9}},
+
+  {"comment": "Lines that do not join end to end are refused in words (RouterEdge9 F18)."},
+  {"cmd": "add_feature", "def": {"type": "router_edge", "body": "F15.b0", "face": "F15:top",
+    "edges": ["E{F15:side2|F15:top}"], "profile": "custom",
+    "profile_sketch": {"sketch": "F16", "curves": ["c5", "c7"]}, "bearing": 0}},
+  {"expect": {"feature": "RouterEdge9", "status": "error",
+    "error_contains": "must join end to end into one open line"}}
 ]

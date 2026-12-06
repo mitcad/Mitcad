@@ -120,7 +120,7 @@ CommandDef cellGridCommand(const CommandContext& context) {
   def.init = [](CommandState& state, const CommandContext& model) { newestProfile(state, model); };
   def.enabled = [&context] { return hasProfiles(context) && hasBodies(context); };
 
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     const Selection& profiles = state.items(QStringLiteral("profiles"));
     if (oneSketch(profiles, result, QStringLiteral("profiles")).isEmpty()) {
@@ -128,7 +128,7 @@ CommandDef cellGridCommand(const CommandContext& context) {
     }
     const QString shape = state.choice(QStringLiteral("shape"));
     result.def = {{QStringLiteral("type"), QStringLiteral("cell_grid")},
-                  {QStringLiteral("profiles"), refsOf(profiles)},
+                  {QStringLiteral("profiles"), profileRefsOf(profiles, state, model)},
                   {QStringLiteral("shape"), shape},
                   {QStringLiteral("size"), state.expression(QStringLiteral("size"))},
                   {QStringLiteral("web"), state.expression(QStringLiteral("web"))},
@@ -165,7 +165,7 @@ CommandDef cellGridCommand(const CommandContext& context) {
   };
 
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
-    state.setItems(QStringLiteral("profiles"), profilesOf(feature.value(QStringLiteral("profiles")).toArray()));
+    loadProfiles(state, QStringLiteral("profiles"), feature.value(QStringLiteral("profiles")).toArray());
     state.setChoice(QStringLiteral("shape"), feature.value(QStringLiteral("shape")).toString(QStringLiteral("hexagon")));
     loadCount(state, QStringLiteral("sides"), feature.value(QStringLiteral("sides")), feature, context);
     state.setChoice(QStringLiteral("rows"), feature.value(QStringLiteral("rows")).toString(QStringLiteral("staggered")));

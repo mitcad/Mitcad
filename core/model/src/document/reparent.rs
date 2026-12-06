@@ -194,6 +194,9 @@ struct Rewritten {
     inserted: Vec<(usize, FeatureEntry)>,
     /// Parameters of the parts that went into a new feature.
     owners: Vec<(ParamId, FeatureUid)>,
+    /// Curvature Combs (mitcad#3636) whose curves' occurrence paths follow
+    /// it: the analysis and its definition with the new paths.
+    curvature_combs: Vec<(usize, crate::document::CurvatureCombAnalysis)>,
 }
 
 /// How occurrence paths through the moved occurrence follow it.
@@ -720,6 +723,20 @@ fn rewrite_references(
             }
             // Bodies by uid (mitcad#2639): no occurrence path.
             AnalysisDef::Thickness(_) => {}
+            // Each curve's occurrence path (mitcad#3636), rewritten whole.
+            AnalysisDef::CurvatureComb(comb) => {
+                let mut moved = comb.clone();
+                let mut changed = false;
+                for pick in &mut moved.curves {
+                    if let Some(path) = &mut pick.occurrence {
+                        changed |= absolute_all(rewrites, &mut path.0);
+                    }
+                }
+                if changed {
+                    out.curvature_combs.push((i, moved));
+                    updates.push(analysis.name.clone());
+                }
+            }
         }
     }
     for (i, item) in state.display.isolated.iter().enumerate() {
@@ -1506,6 +1523,8 @@ fn take_changes(state: &mut DocState, changes: &Rewritten) {
             // Rewritten whole below (mitcad#2685).
             AnalysisDef::Interference(_) => {}
             AnalysisDef::Thickness(_) => {}
+            // Rewritten whole below (mitcad#3636).
+            AnalysisDef::CurvatureComb(_) => {}
         }
     }
     for (i, moved) in &changes.minimum_distances {
@@ -1521,6 +1540,11 @@ fn take_changes(state: &mut DocState, changes: &Rewritten) {
     for (i, moved) in &changes.interferences {
         if let AnalysisDef::Interference(interference) = &mut state.analyses[*i].def {
             interference.clone_from(moved);
+        }
+    }
+    for (i, moved) in &changes.curvature_combs {
+        if let AnalysisDef::CurvatureComb(comb) = &mut state.analyses[*i].def {
+            comb.clone_from(moved);
         }
     }
     for (i, text) in &changes.isolated {

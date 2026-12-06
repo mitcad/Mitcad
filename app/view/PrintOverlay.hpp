@@ -66,6 +66,16 @@ private:
   std::optional<gp_Pnt> m_thickPoint;
   QString m_thickLabel;
   QColor m_thickColor;
+  // A Curvature Comb's markers (mitcad#3636, PrintOverlay::markers): each
+  // one's point, label and color, and the cards made for them (kept for
+  // the next overlay, the ones not needed hidden).
+  struct Marker {
+    gp_Pnt point;
+    QString label;
+    QColor color;
+  };
+  std::vector<Marker> m_markers;
+  std::vector<occ::handle<AIS_InteractiveObject>> m_markerCards;
   bool m_shown = false;
   std::optional<gp_Pnt> m_point; // the thinnest point, in the design
   QString m_label;

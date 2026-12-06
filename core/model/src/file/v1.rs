@@ -403,10 +403,7 @@ impl Converter<'_> {
                 FeatureDef::Extrude(ExtrudeDef {
                     profiles: profile_regions
                         .into_iter()
-                        .map(|region| ProfileRef {
-                            sketch: uid(sketch),
-                            region,
-                        })
+                        .map(|region| ProfileRef::new(uid(sketch), region))
                         .collect(),
                     start: Default::default(),
                     extent: Extent::Distance {
@@ -427,6 +424,7 @@ impl Converter<'_> {
                     sheet_walls: None,
                     profile_offset: None,
                     profile_curves: Vec::new(),
+                    curves_as_drawn: false,
                 })
             }
             FileFeature::Fillet {

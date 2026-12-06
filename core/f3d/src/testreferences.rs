@@ -229,6 +229,17 @@ pub fn part_file() -> Vec<u8> {
     )
 }
 
+/// The cube as another document, whose manifest lists `document_guid`
+/// (a file named like the part that is not it, mitcad#3539).
+pub fn other_part_file(document_guid: &str) -> Vec<u8> {
+    archive(
+        document_guid,
+        &[],
+        None,
+        &[("mitcad-test-part", cube_blob())],
+    )
+}
+
 /// `Holder v1.f3d`: places the part.
 pub fn holder_file() -> Vec<u8> {
     holder_listing(&[])
@@ -255,7 +266,7 @@ pub fn assembly_file() -> Vec<u8> {
 }
 
 /// The assembly whose manifest lists the GUIDs `others` too.
-fn assembly_listing(others: &[&str]) -> Vec<u8> {
+pub fn assembly_listing(others: &[&str]) -> Vec<u8> {
     archive(
         ASSEMBLY.document_guid,
         others,

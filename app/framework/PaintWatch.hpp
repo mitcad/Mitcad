@@ -66,6 +66,11 @@ public:
   // A new round (`reason`: "after the Start page was left"), once the
   // layouts queued before it have run.
   void arm(const QString& reason);
+  // The last round's result in this run, for a report's diagnostics
+  // (mitcad#3565): "after the Start page was left: painted, not presented:
+  // toolbar panel, title row", the widgets by name without their places;
+  // empty before the first round ends.
+  static QString lastCheck();
 
 protected:
   bool eventFilter(QObject* watched, QEvent* event) override;

@@ -79,8 +79,9 @@ pub struct PartsListRow {
 
 /// New bodies of a linked component: the component, its link, the new
 /// digest, the bodies, the mount frames (mitcad#525) and what the design
-/// gives each body (mitcad#1921; none for an envelope), and the purchased
-/// items of the design it lists (mitcad#2941).
+/// gives each body (mitcad#1921; none for an envelope), the purchased
+/// items of the design it lists (mitcad#2941), and the sketches and
+/// construction geometry of a design without bodies (mitcad#3537).
 pub(super) type LinkUpdate = (
     ComponentUid,
     ExternalLink,
@@ -89,6 +90,7 @@ pub(super) type LinkUpdate = (
     Vec<SourceMount>,
     Vec<SourceLook>,
     Vec<super::PurchasedRow>,
+    Option<super::link_references::ReferenceUpdate>,
 );
 
 /// A library component's design in a row: the row applied to a copy of
@@ -486,6 +488,7 @@ impl<K: Kernel> Document<K> {
                         unlinked: Vec::new(),
                         tree,
                         board: None,
+                        references: None,
                     });
                     frames
                 }
@@ -853,7 +856,7 @@ impl<K: Kernel> Document<K> {
                     }
                     // Its purchased items in its row (mitcad#2941).
                     let purchased = configured.state.all_purchased_rows();
-                    updates.push((uid, link, digest, bodies, mounts, looks, purchased));
+                    updates.push((uid, link, digest, bodies, mounts, looks, purchased, None));
                 }
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
                 Err(e) => messages.push(format!(
@@ -923,9 +926,17 @@ impl<K: Kernel> Document<K> {
                         .unwrap_or_else(|| c.name.clone()),
                     quantity: placed(a, c.uid, &mut memo, 0),
                     linked: c.link.is_some(),
-                    supplier: library
-                        .as_ref()
-                        .map(|l| l.supplier.clone())
+                    // The component's own Supplier first, then its
+                    // library's (mitcad#3538); the library's stays in its
+                    // Library set and the suppliers' articles.
+                    supplier: self
+                        .own_text(c.uid, "Supplier")
+                        .or_else(|| {
+                            library
+                                .as_ref()
+                                .map(|l| l.supplier.trim().to_owned())
+                                .filter(|s| !s.is_empty())
+                        })
                         .or_else(|| self.stored_text(c.uid, "Supplier"))
                         .unwrap_or_default(),
                     // The component's own number first, then its entry's
@@ -972,21 +983,58 @@ impl<K: Kernel> Document<K> {
     /// (mitcad#1579), and a user may give any component one; its
     /// `Designation` and `Supplier`, which a part converted to features
     /// keeps from its library (mitcad#1815).
-    fn stored_text(&self, component: ComponentUid, key: &str) -> Option<String> {
-        use crate::properties::{PropertyOwner, PropertyValue, same_name};
+    /// A value of the component's own sets comes before one its Library
+    /// set keeps (mitcad#3538).
+    pub(super) fn stored_text(&self, component: ComponentUid, key: &str) -> Option<String> {
+        use crate::properties::{LIBRARY_SET, PropertyOwner, same_name};
+        self.own_text(component, key).or_else(|| {
+            self.state
+                .properties
+                .sets(PropertyOwner::Component(component))
+                .iter()
+                .filter(|group| same_name(&group.name, LIBRARY_SET))
+                .flat_map(|group| group.properties.iter())
+                .find(|p| same_name(&p.key, key))
+                .and_then(|p| plain_text(&p.value))
+        })
+    }
+
+    /// A component's own stored text `key` in a set other than its
+    /// Library set (mitcad#3538): what the user gave it, never what a
+    /// library gave.
+    pub(super) fn own_text(&self, component: ComponentUid, key: &str) -> Option<String> {
+        self.owner_stored_text(crate::properties::PropertyOwner::Component(component), key)
+    }
+
+    /// Any owner's own stored text `key` (`Key` in any set but the
+    /// Library set): a text or a whole number, trimmed; none when empty
+    /// (mitcad#3538: a body listed on its own has its own Part number).
+    pub(crate) fn owner_stored_text(
+        &self,
+        owner: crate::properties::PropertyOwner,
+        key: &str,
+    ) -> Option<String> {
+        use crate::properties::{LIBRARY_SET, same_name};
         self.state
             .properties
-            .sets(PropertyOwner::Component(component))
+            .sets(owner)
             .iter()
+            .filter(|group| !same_name(&group.name, LIBRARY_SET))
             .flat_map(|group| group.properties.iter())
             .find(|p| same_name(&p.key, key))
-            .and_then(|p| match &p.value {
-                PropertyValue::Text(text) => Some(text.trim().to_owned()),
-                PropertyValue::Integer(number) => Some(number.to_string()),
-                _ => None,
-            })
-            .filter(|text| !text.is_empty())
+            .and_then(|p| plain_text(&p.value))
     }
+}
+
+/// A stored text or whole number as text, trimmed; none when empty.
+fn plain_text(value: &crate::properties::PropertyValue) -> Option<String> {
+    use crate::properties::PropertyValue;
+    match value {
+        PropertyValue::Text(text) => Some(text.trim().to_owned()),
+        PropertyValue::Integer(number) => Some(number.to_string()),
+        _ => None,
+    }
+    .filter(|text| !text.is_empty())
 }
 
 /// The part number of a library or BUILD part's entry: its BUILD or

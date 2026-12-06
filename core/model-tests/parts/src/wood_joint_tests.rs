@@ -318,7 +318,9 @@ fn shaped_joints_grow_or_cut_their_parts() {
         (
             "dovetail_sliding",
             json!({"depth": 10, "thickness": 8}),
-            2,
+            // The tongue; the groove routed: one sweep, the bit turned at
+            // both ends (mitcad#2604, step 6).
+            4,
             "join(",
             vec!["F1.b0", "F2.b0"],
         ),

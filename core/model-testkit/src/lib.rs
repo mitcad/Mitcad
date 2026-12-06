@@ -331,6 +331,9 @@ pub struct MockKernel {
     /// Drawings (mitcad#3135): the shapes each `project_view` call was
     /// told to leave whole (`ViewSpec::uncut`), in order.
     pub projected_uncut: RefCell<Vec<Vec<usize>>>,
+    /// Drawings (mitcad#3519): the local sections each `project_view`
+    /// call was given (`ViewSpec::local`), in order.
+    pub projected_locals: RefCell<Vec<Vec<mitcad_model_base::drawing_view::LocalCut>>>,
     /// Drawings (mitcad#1286): lines in the model (polylines through
     /// these points) that `project_view` draws as visible in every view
     /// besides the boxes' edges, as the kernel draws the rim of a hole the
@@ -557,6 +560,19 @@ pub struct MockKernel {
     /// pattern's Tangent Chain), by edge name; empty: the call is
     /// unsupported, as before.
     pub tangent_edge_chains: RefCell<Vec<Vec<String>>>,
+    /// Drawings (mitcad#3499): lines in the model (polylines through these
+    /// points) that `project_view` gives only when asked for hidden edges
+    /// (`ViewSpec::hidden`), as hidden lines: the edges the part hides.
+    pub hidden_curves: RefCell<Vec<Vec<[f64; 3]>>>,
+    /// Drawings (mitcad#3499): lines in the model that `project_view`
+    /// gives only when asked for tangent edges (`ViewSpec::smooth`), as
+    /// visible smooth lines: edges between faces that meet tangentially.
+    pub tangent_curves: RefCell<Vec<Vec<[f64; 3]>>>,
+    /// Drawings (mitcad#3571): lines in the model that `project_view`
+    /// gives only when asked for both hidden and tangent edges, as hidden
+    /// smooth lines: edges between faces that meet tangentially which the
+    /// part hides. The kernel draws those only with both shown.
+    pub hidden_tangent_curves: RefCell<Vec<Vec<[f64; 3]>>>,
 }
 
 /// A definition of a tree `write_step_tree` wrote ([`MockKernel::step_trees`],
@@ -1382,6 +1398,40 @@ impl MockKernel {
 
 fn number(value: f64) -> String {
     format!("{value}")
+}
+
+/// A closed polygon cut to the rectangle from `low` to `high` (the
+/// Sutherland-Hodgman clip, one side of the rectangle after another): a
+/// local section's face on a box in the mock's views (mitcad#3519).
+fn clipped_to_box(polygon: &[[f64; 2]], low: [f64; 2], high: [f64; 2]) -> Vec<[f64; 2]> {
+    let mut out: Vec<[f64; 2]> = polygon.to_vec();
+    for (k, bound, keep_above) in [
+        (0, low[0], true),
+        (0, high[0], false),
+        (1, low[1], true),
+        (1, high[1], false),
+    ] {
+        let inside = |p: [f64; 2]| {
+            if keep_above {
+                p[k] >= bound
+            } else {
+                p[k] <= bound
+            }
+        };
+        let input = std::mem::take(&mut out);
+        let n = input.len();
+        for i in 0..n {
+            let (a, b) = (input[i], input[(i + 1) % n]);
+            if inside(a) {
+                out.push(a);
+            }
+            if inside(a) != inside(b) {
+                let t = (bound - a[k]) / (b[k] - a[k]);
+                out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+            }
+        }
+    }
+    out
 }
 
 /// ` taper <t>` for an emboss's tapered walls (mitcad#1547), empty for 0.
@@ -5622,7 +5672,9 @@ impl Kernel for MockKernel {
     /// section's (mitcad#717) what lies behind its plane of them,
     /// and where the plane cuts the box as its cut face (the `drawn_cuts`
     /// instead when there are any, mitcad#1361); then the `drawn_curves`,
-    /// seen (mitcad#1286).
+    /// seen (mitcad#1286); the `hidden_curves` when asked for hidden edges
+    /// and the `tangent_curves` when asked for tangent ones (mitcad#3499);
+    /// the `hidden_tangent_curves` when asked for both (mitcad#3571).
     fn project_view(
         &self,
         shapes: &[&MockShape],
@@ -5636,6 +5688,23 @@ impl Kernel for MockKernel {
         self.projected_scales.borrow_mut().push(spec.scale);
         self.projected_sections.borrow_mut().push(spec.section);
         self.projected_uncut.borrow_mut().push(spec.uncut.clone());
+        self.projected_locals.borrow_mut().push(spec.local.clone());
+        // The front of the boxes, which local sections measure their depths
+        // from (mitcad#3519).
+        let front = shapes
+            .iter()
+            .filter_map(|s| s.bounds)
+            .flat_map(|b| {
+                (0..8).map(move |i| {
+                    let p = [
+                        if i & 1 == 0 { b.min[0] } else { b.max[0] },
+                        if i & 2 == 0 { b.min[1] } else { b.max[1] },
+                        if i & 4 == 0 { b.min[2] } else { b.max[2] },
+                    ];
+                    (0..3).map(|k| p[k] * spec.toward_eye[k]).sum::<f64>()
+                })
+            })
+            .fold(f64::NEG_INFINITY, f64::max);
         let mut projection = ViewProjection {
             polygonal: self.projects_polygonal.get(),
             ..ViewProjection::default()
@@ -5706,6 +5775,39 @@ impl Kernel for MockKernel {
                 projection.cuts.push(vec![crossings]);
                 projection.cut_sources.push(Some(index));
             }
+            // A local section (mitcad#3519) whose plane crosses the box:
+            // its boundary within the box's outline in the view as its cut
+            // face. The box's edges stay.
+            if spec.section.is_none() && !whole {
+                let along: Vec<f64> = (0..8)
+                    .map(|i| {
+                        (0..3)
+                            .map(|k| corner(i)[k] * spec.toward_eye[k])
+                            .sum::<f64>()
+                    })
+                    .collect();
+                let (near, far) = along
+                    .iter()
+                    .fold((f64::NEG_INFINITY, f64::INFINITY), |(n, f), v| {
+                        (n.max(*v), f.min(*v))
+                    });
+                let seen: Vec<[f64; 2]> = (0..8).map(|i| spec.project(corner(i))).collect();
+                let low =
+                    [0usize, 1].map(|k| seen.iter().map(|p| p[k]).fold(f64::INFINITY, f64::min));
+                let high = [0usize, 1]
+                    .map(|k| seen.iter().map(|p| p[k]).fold(f64::NEG_INFINITY, f64::max));
+                for local in &spec.local {
+                    let level = front - local.depth;
+                    if !(level > far + 1e-9 && level < near - 1e-9) {
+                        continue;
+                    }
+                    let face = clipped_to_box(&local.boundary, low, high);
+                    if face.len() >= 3 {
+                        projection.cuts.push(vec![face]);
+                        projection.cut_sources.push(Some(index));
+                    }
+                }
+            }
         }
         if section.is_some() {
             for face in self.drawn_cuts.borrow().iter() {
@@ -5724,6 +5826,36 @@ impl Kernel for MockKernel {
                 curve: ViewCurve::Polyline(curve.iter().map(|p| spec.project(*p)).collect()),
                 source: None,
             });
+        }
+        // The hidden and the tangent lines, when asked for (mitcad#3499).
+        let extra = [
+            (spec.hidden, false, ViewEdgeKind::Sharp, &self.hidden_curves),
+            (
+                spec.smooth,
+                true,
+                ViewEdgeKind::Smooth,
+                &self.tangent_curves,
+            ),
+            // Hidden tangent lines with both only (mitcad#3571).
+            (
+                spec.hidden && spec.smooth,
+                false,
+                ViewEdgeKind::Smooth,
+                &self.hidden_tangent_curves,
+            ),
+        ];
+        for (asked, visible, kind, curves) in extra {
+            if !asked {
+                continue;
+            }
+            for curve in curves.borrow().iter() {
+                projection.edges.push(ViewEdge {
+                    visible,
+                    kind,
+                    curve: ViewCurve::Polyline(curve.iter().map(|p| spec.project(*p)).collect()),
+                    source: None,
+                });
+            }
         }
         Ok(projection)
     }

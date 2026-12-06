@@ -12,7 +12,9 @@
 #include <string>
 #include <vector>
 
+#include <QDebug>
 #include <QJsonArray>
+#include <QJsonDocument>
 
 // Surface Loft's chains of edges (mitcad#2395).
 #include <BRep_Tool.hxx>
@@ -89,7 +91,8 @@ QVector<InputDef> sheetInputs(const CommandContext& context, bool acrossSketches
 // error) when they are not of one sketch. With `acrossSketches` (Surface
 // Extrude, Revolve and Sweep, mitcad#3212), sketch curves alone of several
 // sketches are one profile of curves joined across them.
-bool addSheetInputs(QJsonObject& def, const CommandState& state, Built& result, bool acrossSketches = false) {
+bool addSheetInputs(QJsonObject& def, const CommandState& state, const CommandContext& context, Built& result,
+                    bool acrossSketches = false) {
   const Selection& picked = state.items(QStringLiteral("profiles"));
   if (acrossSketches && curvesOfSeveralSketches(picked)) {
     def.insert(QStringLiteral("profile_curves"), profileCurvesOf(picked, state.checked(QStringLiteral("chain"))));
@@ -107,7 +110,7 @@ bool addSheetInputs(QJsonObject& def, const CommandState& state, Built& result, 
     (item.kind == SelectKind::Profile ? profiles : curves).append(item);
   }
   if (!profiles.isEmpty()) {
-    def.insert(QStringLiteral("profiles"), refsOf(profiles));
+    def.insert(QStringLiteral("profiles"), profileRefsOf(profiles, state, context));
   }
   if (!curves.isEmpty()) {
     def.insert(QStringLiteral("curves"),
@@ -133,6 +136,8 @@ void loadSheetInputs(const QJsonObject& feature, CommandState& state, const Comm
     }
   }
   state.setItems(QStringLiteral("profiles"), picked);
+  // Another component's regions' links (mitcad#3553).
+  keepProfileLinks(state, feature.value(QStringLiteral("profiles")).toArray());
   state.setChecked(QStringLiteral("chain"), chain);
 }
 
@@ -162,6 +167,58 @@ QString sheetCount(const CommandState& state) {
 
 // --- Surface Extrude
 
+// The arrows of Surface Extrude's distances (mitcad#3534, GitHub #1192),
+// as the solid Extrude's (ExtrudeCommands.cpp, sideInputs): from the
+// profiles' and curves' middle along the normal of the first one's sketch,
+// the way the model extrudes them. Distance's arrow follows that normal
+// (One Side: against it with Flip on); in Symmetric two mirrored arrows
+// both drag Distance, the length each way; Distance 2's goes against the
+// normal (Two Sides only, where its field shows). Symmetric stops at zero:
+// the model takes its distance as a length, without a side to cross to.
+// Two Sides' arrows do not (mitcad#3614, as the solid Extrude's): its
+// distances are signed, and a drag across the start ends that side on the
+// other side's side; an edited extrusion that keeps unsigned distances
+// (`load`) stops at zero. Drawn clear of the profile at zero, so that a
+// click on it still takes it away or adds it (mitcad#2481).
+std::function<std::vector<Manipulator>(const CommandState&, const CommandContext&)> sheetDistanceArrows(
+    bool second) {
+  return [second](const CommandState& state, const CommandContext& context) {
+    std::vector<Manipulator> handles;
+    if (!std::isfinite(state.value(second ? QStringLiteral("distance2") : QStringLiteral("distance")))) {
+      return handles;
+    }
+    const Selection& profiles = state.items(QStringLiteral("profiles"));
+    const std::optional<std::pair<gp_Pnt, gp_Dir>> base = profileNormal(profiles, context);
+    if (!base) {
+      return handles;
+    }
+    const QString direction = state.choice(QStringLiteral("direction"));
+    gp_Dir way = base->second;
+    if (second || (direction == kOneSide && state.checked(QStringLiteral("flip")))) {
+      way.Reverse();
+    }
+    Manipulator handle = arrow(base->first, way);
+    handle.scale = itemsScale(profiles, context); // mitcad#1431
+    handle.clearOfOrigin = true;
+    if (direction == kSymmetric ||
+        (direction == kTwoSides &&
+         state.object(QStringLiteral("kept")).value(QStringLiteral("unsigned_two_sides")).toBool())) {
+      handle.minimum = 0.0;
+    }
+    if (direction == kSymmetric && !second) {
+      Manipulator mirrored = handle;
+      mirrored.direction = way.Reversed();
+      handle.element = 0;
+      mirrored.element = 1;
+      handles.push_back(handle);
+      handles.push_back(mirrored);
+      return handles;
+    }
+    handles.push_back(handle);
+    return handles;
+  };
+}
+
 CommandDef surfaceExtrudeCommand(const CommandContext& context) {
   CommandDef def = surfaceCommand("surface.extrude", QObject::tr("Surface Extrude"), "surface-extrude",
                                   QObject::tr("Pushes profiles' boundaries and sketch curves into surfaces, "
@@ -172,32 +229,51 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
       choiceInput(QStringLiteral("direction"), QObject::tr("Direction"), kDirections, kOneSide),
       // Both at Preferences › General › Default distance when one is set
       // (mitcad#3245).
+      // Their arrows on the preview (mitcad#3534, sheetDistanceArrows).
       valueInput(QStringLiteral("distance"), QObject::tr("Distance"), ValueKind::Length, QStringLiteral("10 mm"))
-          .withDefaultDistance(),
+          .withDefaultDistance()
+          .withManipulators(sheetDistanceArrows(false)),
       valueInput(QStringLiteral("distance2"), QObject::tr("Distance 2"), ValueKind::Length, QStringLiteral("10 mm"))
           .withDefaultDistance()
-          .withVisible(choiceIs(QStringLiteral("direction"), kTwoSides)),
+          .withVisible(choiceIs(QStringLiteral("direction"), kTwoSides))
+          .withManipulators(sheetDistanceArrows(true)),
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withVisible(choiceIs(QStringLiteral("direction"), kOneSide)),
   };
   def.init = newestProfile;
   def.enabled = [&context] { return hasSketches(context, true); };
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("extrude")}};
-    if (!addSheetInputs(definition, state, result, true)) {
+    if (!addSheetInputs(definition, state, model, result, true)) {
       return result;
     }
     const QString direction = state.choice(QStringLiteral("direction"));
     const QJsonObject distance{{QStringLiteral("type"), QStringLiteral("distance")},
                                {QStringLiteral("distance"), state.expression(QStringLiteral("distance"))}};
     if (direction == kTwoSides) {
-      definition.insert(QStringLiteral("extent"),
-                        QJsonObject{{QStringLiteral("type"), kTwoSides},
-                                    {QStringLiteral("side1"), distance},
-                                    {QStringLiteral("side2"),
-                                     QJsonObject{{QStringLiteral("type"), QStringLiteral("distance")},
-                                                 {QStringLiteral("distance"),
-                                                  state.expression(QStringLiteral("distance2"))}}}});
+      QJsonObject extent{{QStringLiteral("type"), kTwoSides},
+                         {QStringLiteral("side1"), distance},
+                         {QStringLiteral("side2"),
+                          QJsonObject{{QStringLiteral("type"), QStringLiteral("distance")},
+                                      {QStringLiteral("distance"), state.expression(QStringLiteral("distance2"))}}}};
+      // Signed distances (mitcad#765), as the solid Extrude's panel sends
+      // them (mitcad#3614; an edited signed extrusion keeps them,
+      // mitcad#3592): a negative one ends on the other side's side, so 10
+      // and -4 make a wall from 4 to 10 off the sketch, and the two must
+      // leave a length between their ends. An edited extrusion saved
+      // without them whose own distances are negative (an import's sizes,
+      // `load`) keeps its meaning.
+      if (!state.object(QStringLiteral("kept")).value(QStringLiteral("unsigned_two_sides")).toBool()) {
+        const double d1 = state.value(QStringLiteral("distance"));
+        const double d2 = state.value(QStringLiteral("distance2"));
+        if (std::isfinite(d1) && std::isfinite(d2) && !(d1 + d2 > 0.0)) {
+          return Built::failure(QObject::tr("The two sides overlap: Distance and Distance 2 must add up to "
+                                            "more than zero (a negative distance ends on the other side)"),
+                                QStringLiteral("distance2"));
+        }
+        extent.insert(QStringLiteral("signed"), true);
+      }
+      definition.insert(QStringLiteral("extent"), extent);
     } else if (direction == kSymmetric) {
       definition.insert(QStringLiteral("extent"),
                         QJsonObject{{QStringLiteral("type"), kSymmetric},
@@ -208,10 +284,42 @@ CommandDef surfaceExtrudeCommand(const CommandContext& context) {
         definition.insert(QStringLiteral("flip"), true);
       }
     }
+    // What an edited extrusion has that the panel does not show, kept as
+    // it is (mitcad#3572): its own direction (mitcad#543) and its curves
+    // run as drawn (mitcad#3448, the FreeCAD import's spatial curves),
+    // which only sketch curves of one sketch take.
+    const QJsonObject kept = state.object(QStringLiteral("kept"));
+    if (kept.contains(QStringLiteral("direction"))) {
+      definition.insert(QStringLiteral("direction"), kept.value(QStringLiteral("direction")));
+    }
+    if (kept.value(QStringLiteral("curves_as_drawn")).toBool() && definition.contains(QStringLiteral("curves"))) {
+      definition.insert(QStringLiteral("curves_as_drawn"), true);
+    }
     return Built::of(definition);
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     loadSheetInputs(feature, state, context);
+    QJsonObject kept;
+    for (const QString& key : {QStringLiteral("direction"), QStringLiteral("curves_as_drawn")}) {
+      if (feature.contains(key)) {
+        kept.insert(key, feature.value(key));
+      }
+    }
+    // A two-sided extrusion saved without signed distances (an import's,
+    // one made before mitcad#3614) with a negative distance goes by the
+    // sizes; `build` keeps that by leaving the flag out. With none negative
+    // both meanings agree, and the edit makes it signed.
+    const QJsonObject keptExtent = feature.value(QStringLiteral("extent")).toObject();
+    if (str(keptExtent, "type") == kTwoSides && !keptExtent.value(QStringLiteral("signed")).toBool() &&
+        (negativeDistance(keptExtent.value(QStringLiteral("side1")).toObject(), context) ||
+         negativeDistance(keptExtent.value(QStringLiteral("side2")).toObject(), context))) {
+      kept.insert(QStringLiteral("unsigned_two_sides"), true);
+    }
+    if (!kept.isEmpty()) {
+      qDebug().noquote() << QStringLiteral("Surface Extrude: keeps %1")
+                                .arg(QString::fromUtf8(QJsonDocument(kept).toJson(QJsonDocument::Compact)));
+    }
+    state.setObject(QStringLiteral("kept"), kept);
     const QJsonObject extent = feature.value(QStringLiteral("extent")).toObject();
     const QString type = str(extent, "type");
     if (type == kTwoSides) {
@@ -278,10 +386,10 @@ CommandDef surfaceRevolveCommand(const CommandContext& context) {
           }),
   };
   def.enabled = [&context] { return hasSketches(context, true); };
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("revolve")}};
-    if (!addSheetInputs(definition, state, result, true)) {
+    if (!addSheetInputs(definition, state, model, result, true)) {
       return result;
     }
     const Selection& axis = state.items(QStringLiteral("axis"));
@@ -367,10 +475,10 @@ CommandDef surfaceHelixCommand(const CommandContext& context) {
       flipInput(QStringLiteral("flip"), QObject::tr("Flip")).withTooltip(QObject::tr("Rise against the axis direction")),
   };
   def.enabled = [&context] { return hasSketches(context, true); };
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("helix")}};
-    if (!addSheetInputs(definition, state, result)) {
+    if (!addSheetInputs(definition, state, model, result)) {
       return result;
     }
     const Selection& axis = state.items(QStringLiteral("axis"));
@@ -456,7 +564,7 @@ CommandDef surfaceSweepCommand(const CommandContext& context) {
   def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     QJsonObject definition{{QStringLiteral("type"), QStringLiteral("sweep")}};
-    if (!addSheetInputs(definition, state, result, true)) {
+    if (!addSheetInputs(definition, state, model, result, true)) {
       return result;
     }
     // An edited 3D sketch's path keeps its direction (mitcad#1550); free
@@ -1140,7 +1248,7 @@ CommandDef patchCommand(const CommandContext& context) {
           .withVisible(picksOpening),
   };
   def.enabled = [&context] { return hasProfiles(context) || hasBodies(context); };
-  def.build = [](const CommandState& state, const CommandContext&) {
+  def.build = [](const CommandState& state, const CommandContext& model) {
     Built result;
     Selection profiles;
     Selection edges;
@@ -1167,7 +1275,7 @@ CommandDef patchCommand(const CommandContext& context) {
       if (oneSketch(profiles, result, QStringLiteral("boundary")).isEmpty()) {
         return result;
       }
-      definition.insert(QStringLiteral("profiles"), refsOf(profiles));
+      definition.insert(QStringLiteral("profiles"), profileRefsOf(profiles, state, model));
     }
     if (!edges.isEmpty() || !openings.isEmpty()) {
       // Whole openings (picked by a free edge with Whole Opening on) and
@@ -1207,6 +1315,8 @@ CommandDef patchCommand(const CommandContext& context) {
   };
   def.load = [](const QJsonObject& feature, CommandState& state, const CommandContext& context) {
     Selection items = profilesOf(feature.value(QStringLiteral("profiles")).toArray());
+    // Another component's regions' links (mitcad#3553).
+    keepProfileLinks(state, feature.value(QStringLiteral("profiles")).toArray());
     const QJsonObject loop = feature.value(QStringLiteral("boundary")).toObject();
     if (!loop.isEmpty()) {
       const QString body = str(loop, "body");
@@ -2096,23 +2206,66 @@ CommandDef blendSurfaceCommand(const CommandContext& context) {
 const QString kLoop = QStringLiteral("loop");
 const QString kNetwork = QStringLiteral("network");
 
-// Each sketch curve picked as a curve of its own.
+// Each sketch curve and each edge picked as a curve of its own, in pick
+// order (a network's curves): a sketch curve `{"sketch", "curves": [c]}`,
+// a named edge of a solid or a surface body `{"body", "edges": [e]}`, an
+// open edge of a surface body `{"body", "openings": [{"opening", "at":
+// [p]}]}` (mitcad#3534, GitHub #1192: the model's BoundaryCurveRef).
 QJsonArray singleCurves(const Selection& items) {
   QJsonArray curves;
   for (const SelectionItem& item : items) {
     if (item.kind == SelectKind::SketchCurve) {
       curves.append(QJsonObject{{QStringLiteral("sketch"), item.owner},
                                 {QStringLiteral("curves"), QJsonArray{item.name}}});
+    } else if (item.kind == SelectKind::Edge && isFreeEdge(item)) {
+      curves.append(QJsonObject{{QStringLiteral("body"), item.owner},
+                                {QStringLiteral("openings"), openingEntries(Selection{item})}});
+    } else if (item.kind == SelectKind::Edge && !isOpeningEdge(item)) {
+      curves.append(
+          QJsonObject{{QStringLiteral("body"), item.owner}, {QStringLiteral("edges"), QJsonArray{item.name}}});
     }
   }
   return curves;
 }
 
-// The sketch curves of single-curve entries; none when an entry is other.
+// The picks of single-curve entries as singleCurves writes them, in their
+// order; none when an entry is other (a chain, several curves or edges, a
+// whole opening, a point, a face beside the edges).
 std::optional<Selection> singleCurveItems(const QJsonArray& entries, const CommandContext& context) {
   Selection items;
   for (const QJsonValue& entry : entries) {
     const QJsonObject o = entry.toObject();
+    if (o.contains(QStringLiteral("body"))) {
+      // A body's edge, named or open (mitcad#3534).
+      const QJsonArray edges = o.value(QStringLiteral("edges")).toArray();
+      const QJsonArray openings = o.value(QStringLiteral("openings")).toArray();
+      if (o.contains(QStringLiteral("sketch")) || o.contains(QStringLiteral("point")) ||
+          o.contains(QStringLiteral("face")) || o.contains(QStringLiteral("continuity")) ||
+          edges.size() + openings.size() != 1) {
+        return std::nullopt;
+      }
+      if (edges.size() == 1) {
+        const auto found =
+            pathItems(QJsonObject{{QStringLiteral("body"), o.value(QStringLiteral("body"))},
+                                  {QStringLiteral("edges"), edges}},
+                      context);
+        if (!found || found->size() != 1) {
+          return std::nullopt;
+        }
+        items += *found;
+        continue;
+      }
+      const QJsonObject opening = openings.first().toObject();
+      if (!pickedOpeningEntry(opening) || opening.value(QStringLiteral("at")).toArray().size() != 1) {
+        return std::nullopt;
+      }
+      const Selection found = openingEntryItems(str(o, "body"), opening);
+      if (found.size() != 1) {
+        return std::nullopt;
+      }
+      items += found;
+      continue;
+    }
     const QJsonArray curves = o.value(QStringLiteral("curves")).toArray();
     if (!o.contains(QStringLiteral("sketch")) || curves.size() != 1 || o.value(QStringLiteral("chain")).toBool()) {
       return std::nullopt;
@@ -2210,11 +2363,19 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
             return loop(state) && (!state.items(QStringLiteral("edges")).isEmpty() ||
                                    !state.items(QStringLiteral("open_faces")).isEmpty());
           }),
-      selectionInput(QStringLiteral("u"), QObject::tr("Curves One Way"), SelectKind::SketchCurve, 0, 0)
-          .withTooltip(QObject::tr("Two or more, the surface lofted through them in order"))
+      // Sketch curves and edges of bodies, open edges of surface bodies
+      // too, each click one curve (mitcad#3534, GitHub #1192: singleCurves).
+      selectionInput(QStringLiteral("u"), QObject::tr("Curves One Way"), SelectKind::SketchCurve | SelectKind::Edge,
+                     0, 0)
+          .withTooltip(QObject::tr("Two or more sketch curves or edges, the surface lofted through them in order"))
+          .withoutMeshes()
+          .withFreeEdges()
           .withVisible(network),
-      selectionInput(QStringLiteral("v"), QObject::tr("Crossing Curves"), SelectKind::SketchCurve, 0, 0)
-          .withTooltip(QObject::tr("None, or two or more crossing every curve one way"))
+      selectionInput(QStringLiteral("v"), QObject::tr("Crossing Curves"), SelectKind::SketchCurve | SelectKind::Edge,
+                     0, 0)
+          .withTooltip(QObject::tr("None, or two or more sketch curves or edges crossing every curve one way"))
+          .withoutMeshes()
+          .withFreeEdges()
           .withVisible(network),
   };
   // Any sketch, 3D sketches too (mitcad#2198), or a body.
@@ -2384,8 +2545,9 @@ CommandDef boundarySurfaceCommand(const CommandContext& context) {
   // The panel shows the curves of one sketch or several (each sketch's in
   // one entry, all chained or none, the planar ones all tangent to their
   // planes or none, a 3D sketch's never) and one chain of a body's edges,
-  // open edges of its faces and its openings (loop), or single curves
-  // (network).
+  // open edges of its faces and its openings (loop), or single curves and
+  // edges (network, singleCurveItems: a body's named edges and single open
+  // edges too since mitcad#3534).
   def.canEdit = [&context](const QJsonObject& feature) {
     if (feature.contains(QStringLiteral("u"))) {
       return singleCurveItems(feature.value(QStringLiteral("u")).toArray(), context).has_value() &&

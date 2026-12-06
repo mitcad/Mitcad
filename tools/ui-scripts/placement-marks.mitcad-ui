@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# The Timeline marks what inserts, moves or joins a pick in the view
+# (mitcad#3536, app/COMMANDS.md "Timeline marks of the occurrences picked
+# in the view"), on placement-marks.json: one component made by Extrude1
+# (F2) and placed twice (O1, and O2 a copy without a timeline feature),
+# Move1 (F3) of O1, Move2 (F4) of O2, Base (O3, made empty) with
+# Extrude2 (F6), AsBuiltJoint1 (F7) from O1 to Base and AsBuiltJoint2 (F8)
+# from Base to O2, the joints in the group Joints:
+#   1. A face of the first occurrence marks Extrude1 (its body's feature
+#      and the insertion), Move1 and AsBuiltJoint1, not Move2 or
+#      AsBuiltJoint2; nothing is selected in the timeline.
+#   2. The second occurrence's face marks Move2 and AsBuiltJoint2 (Base on
+#      its first side, the occurrence on its second); Ctrl+click on the
+#      first adds its marks; Esc clears them. No undo step.
+#   3. Base, placed without a timeline feature, marks its body's feature
+#      and both joints.
+#   4. The group Joints folded and the timeline filtered to Base: the
+#      first occurrence's marks show on the folded group's cell, those the
+#      filter hides have no cell.
+#   5. The History list: the second occurrence's marks; back to the strip.
+# Run by tools/ui-placement-marks-test.sh (Linux), Docked and Floating.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 2 16000
+command view.fit
+wait-idle
+capture-undo-depth baseline
+
+# 1. A face of the first occurrence.
+mark
+idle-pick-places
+wait-log '^Pick occurrence face F2[.]b0/[^ ]+ in O1 at ' 20
+click-pick 'occurrence face F2[.]b0/[^ ]+ in O1 at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F2 [^,]+, F3 Move1, F7 AsBuiltJoint1$'
+wait-idle
+expect-no-log '^Timeline selected: F'
+screenshot '${MITCAD_TEST_WORK}/placement-marks-first-${MITCAD_TEST_CHROME}.png'
+
+# 2. The second occurrence, then both, then none.
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+mark
+idle-pick-places
+wait-log '^Pick occurrence face F2[.]b0/[^ ]+ in O2 at ' 20
+click-pick 'occurrence face F2[.]b0/[^ ]+ in O2 at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F2 [^,]+, F4 Move2, F8 AsBuiltJoint2$'
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick occurrence face F2[.]b0/[^ ]+ in O1 at ' 20
+click-pick 'occurrence face F2[.]b0/[^ ]+ in O1 at ' ctrl
+expect-selection 2 0
+wait-log '^Timeline owner marks: F2 [^,]+, F3 Move1, F4 Move2, F7 AsBuiltJoint1, F8 AsBuiltJoint2$'
+wait-idle
+expect-no-log '^Timeline selected: F'
+screenshot '${MITCAD_TEST_WORK}/placement-marks-both-${MITCAD_TEST_CHROME}.png'
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+expect-undo-depth ${baseline} 0
+
+# 3. Base: no insertion row, its body's feature and both joints.
+mark
+idle-pick-places
+wait-log '^Pick occurrence face F6[.]b0/[^ ]+ in O3 at ' 20
+click-pick 'occurrence face F6[.]b0/[^ ]+ in O3 at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F6 [^,]+, F7 AsBuiltJoint1, F8 AsBuiltJoint2$'
+wait-idle
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+
+# 4. The group folded, the timeline filtered to Base.
+mark
+click-logged '^Timeline group Joints at '
+wait-log '^Timeline group Joints collapsed$'
+wait-idle
+mark
+context-menu-logged '^Browser Root/Base:1 at ' 'Show in Timeline Only'
+wait-log '^Timeline filter: Base( with Subcomponents)?: 4 of 8 features$'
+wait-idle
+mark
+idle-pick-places
+wait-log '^Pick occurrence face F2[.]b0/[^ ]+ in O1 at ' 20
+click-pick 'occurrence face F2[.]b0/[^ ]+ in O1 at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F2 [^,]+, F3 Move1, F7 AsBuiltJoint1$'
+wait-idle
+expect-no-log '^Timeline group Joints expanded$'
+expect-no-log '^Timeline filter: all components$'
+screenshot '${MITCAD_TEST_WORK}/placement-marks-filtered-folded-${MITCAD_TEST_CHROME}.png'
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+
+# 5. The History list.
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+wait-log '^Timeline presentation: history list$'
+wait-idle
+sleep 500
+mark
+idle-pick-places
+wait-log '^Pick occurrence face F2[.]b0/[^ ]+ in O2 at ' 20
+click-pick 'occurrence face F2[.]b0/[^ ]+ in O2 at '
+expect-selection 1 0
+wait-log '^Timeline owner marks: F2 [^,]+, F4 Move2, F8 AsBuiltJoint2$'
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/placement-marks-history-${MITCAD_TEST_CHROME}.png'
+focus-main
+focus-widget modelView
+mark
+key Escape
+expect-selection 0 0
+wait-log '^Timeline owner marks: none$'
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'Strip'
+key Return
+wait-log '^Preferences: timeline strip$'
+focus-main
+wait-log '^Timeline presentation: strip$'
+wait-idle
+expect-undo-depth ${baseline} 0
+expect-never 'TestDriver: FAIL'

@@ -206,6 +206,74 @@ Their first deviations:
 The sphere items with a variable radius (130 to 260 on the sphere of 1200,
 0.22 to 0.44 on the sphere of 2) were not built in DRAW.
 
+## Third round: what is left, traced (mitcad#3484)
+
+No change to the patch. The stress corpus' failing list this family was
+taken from was made on a build before patch 3304, so the items' own MitCad
+scripts still have to be run again on a build with it. The rest was traced
+in the OCCT lab on the chain with 3304 (lab case
+`3484-variable-rim-beside-cylinder-seam`).
+
+- **The small torus** (over the seam, and 1e-4 clear of it): the same fault
+  as mitcad#3433's: a last stretch of the rim shorter than a walk step
+  between the seam and the notch's wall. It is left to that ticket's patch.
+  On the chain with 3304 the loop over the seam is still an inside-out solid
+  (-0.782789), and the rim alone fails. With the notch 1e-4 clear, the rim
+  alone and the loop both fail (a contour of two edges, the short one past
+  the seam).
+- **The thin tori** (500 and 0.5, notch of 0.06, rounded 0.05): the inner
+  rim alone builds (1.99168 taken, with the notch beside the seam or away).
+  The outer rim fails with the notch 1e-5 clear of the seam (with the
+  notch's edge, with the inner rim, and in the loop). With the notch turned
+  away, the outer rim and the notch's edge build an invalid solid (1.99615
+  taken), the loop is invalid too (3.98783), and both rims without the
+  notch's edge fail. So the outer rim is at fault with the notch away as
+  well: its own fault, not the seam's. Not traced further.
+- **The variable-radius cylinders** (r at the notch's vertices to 2r
+  halfway round; the rim and the notch's edge): on the chain with 3304 a
+  cylinder of 20 with a notch of 2.4, r = 2.8, takes -15025.8 beside the seam
+  (away: 220.853). One of 1.5 with a notch of 0.18, r = 0.21, takes -6.33923
+  (away 0.0937924), and one of 0.5 with a notch of 0.06, r = 0.07, takes
+  -0.234786 (away 0.00365531). Each is an inside-out solid, the rim's blend
+  face and the top with self-intersecting wires. With a constant r each
+  builds valid, beside the seam and away (208.192, 0.0878313, 0.00325299). On
+  the cylinder of 1.5, a radius changing by only 1 % (r to 1.01r) is also
+  invalid beside the seam (-6.00881) and valid away (0.0878819). So the fault
+  lies in the walked rim, not in the size of the change. The constant rim
+  is analytic (one torus piece over the spine).
+
+  The first deviation (the cylinder of 1.5): beside the seam the rim is one
+  edge, from the notch's far vertex round to its near one, 9.0646 long on
+  a circle of 9.4248. It is walked as one piece, -0.9097 to 9.8824 along
+  the guide, past both of the spine's ends. That holds before any end cut
+  (`WalkedCutToEnd` and the steps after it). The contact on the side runs
+  from 0 to 9.0646, between the notch's two walls, as it should. The
+  contact on the top has its ends' parameters at 6.6754 and 2.3891, its
+  first after its last. Those are its true ends, -2.75 and 11.81, each moved
+  a whole turn of the rim (9.4248) into the turn from 0. The ends' points on
+  the top's rim edge lie a quarter turn round from the notch, and
+  `CompParam` then trims the contact between them.
+
+  The guide is extended past each end by 0.3 of the spine's length (2.72,
+  `ChFi3d_FilBuilder::ExtentTwoCorner`), along the rim's own circle. The
+  guide then runs from -2.72 to 11.78, more than one turn, so it overlaps
+  itself near the notch. A point on the guide and the point a turn on are
+  then the same point. With the notch away the rim is two edges split at
+  the seam's vertex: two guides and three pieces, a piece over the notch's
+  gap from -1.284 to 0, the rim to the seam (0 to 8.565) and the rest
+  (8.565 to 10.015), each contact running forward, and the solid valid.
+
+  Needed: the ends of a walked piece's contacts on a guide that overlaps
+  itself kept in the walk's own range of the guide, not one turn of the
+  rim off. Not yet found: which step computes those ends' parameters (the
+  walk's crossing of the top's rim edge, or the point's projection on the
+  guide afterwards).
+- Not checked in the lab this round: the tori whose notch wall's edge on the
+  torus is rounded, and the torus items of "cannot join roundings at a
+  vertex" with a sphere, neck or sweep at the seam. Those items were all
+  refused on the build before 3304, and their runs on a build with it are
+  still to be made.
+
 ## Reports and tests
 
 - `geometry.port.3304`
@@ -224,3 +292,6 @@ The sphere items with a variable radius (130 to 260 on the sphere of 1200,
   [opencascade-patch-tests.md](opencascade-patch-tests.md#3304).
 - OCCT lab case `3304-seam-items-left-after-the-rim-fix`: the items of the
   table above, as they build on the chain with 3304.
+- OCCT lab case `3484-variable-rim-beside-cylinder-seam`: the variable-radius
+  cylinders of the third round, beside the seam and away, as they build on
+  the chain with 3304.

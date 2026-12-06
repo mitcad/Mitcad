@@ -625,7 +625,15 @@ impl SketchEdit<'_> {
     /// Sets a dimension's value: a number, an expression (its own parameter
     /// takes it) or another parameter's name. A driven dimension becomes
     /// driving.
+    ///
+    /// A distance dimension of an offset (mitcad#3468,
+    /// [`crate::offset_labels`]) shows the offset's distance: its value is
+    /// set as Edit Offset sets the distance, so that the offset, every one
+    /// of its distance dimensions and a Symmetric pair's other side follow.
     pub fn set_dimension(&mut self, id: ConstraintUid, value: &ValueInput) -> Result<(), String> {
+        if let Some(offset) = crate::offset_labels::offset_of_label(&self.def, id) {
+            return self.edit_offset_sides(offset, Some(value), None, None, false);
+        }
         let i = self.dimension_index(id)?;
         let d = &self.def.dimensions[i];
         let slot = d.slot();
@@ -1521,7 +1529,11 @@ impl SketchEdit<'_> {
     /// Mirrors entities about a line (Mirror): copies with
     /// symmetric constraints; points on the axis are shared. The line
     /// itself among the entities (a window over the sketch takes it too)
-    /// is left out: it mirrors onto itself (mitcad#876).
+    /// is left out: it mirrors onto itself (mitcad#876). The copies of
+    /// lines, circles and arcs hold each point's symmetry once, also where
+    /// they share points (a slot, a chain; mitcad#3491,
+    /// [`crate::mirror_holds::hold`]); a point of theirs on the axis is
+    /// held on it by a Coincident unless the sketch holds it there already.
     pub fn mirror(&mut self, entities: &[Ref], axis: EntityUid) -> Result<Vec<Ref>, String> {
         let (a, b) = match self.curve(axis)?.kind {
             EntityKind::Line { start, end, .. } => (self.at(start)?, self.at(end)?),
@@ -1566,7 +1578,76 @@ impl SketchEdit<'_> {
                 _ => of_others.extend(e.kind.points()),
             }
         }
+        // Lines, circles and arcs: each point's symmetry held once, also
+        // where the curves share points (mitcad#3491). Their points on the
+        // mirror line first, held on it once (one the rest of the sketch
+        // holds there already keeps no Coincident of its own); the
+        // sketch's freedom then is what it keeps with the copies.
+        let curves: Vec<EntityUid> = entities
+            .iter()
+            .map(|r| r.uid())
+            .filter(|id| {
+                self.def.entity(*id).is_some_and(|e| {
+                    matches!(
+                        e.kind,
+                        EntityKind::Line { .. }
+                            | EntityKind::Circle { .. }
+                            | EntityKind::Arc { .. }
+                    )
+                })
+            })
+            .collect();
+        let mut on_line = Vec::new();
+        for kind in crate::mirror_holds::on_line(&self.def, &curves, &keep, axis) {
+            on_line.push(self.add_constraint(kind));
+        }
+        let solved = self.solved().ok();
+        if let Some(solved) = &solved
+            && !on_line.is_empty()
+        {
+            let implied: BTreeSet<ConstraintUid> = solved
+                .status
+                .redundant
+                .iter()
+                .filter_map(|item| match item {
+                    crate::solve::SolverItem::Constraint(k) => Some(*k),
+                    crate::solve::SolverItem::Fixed(_) => None,
+                })
+                .filter(|k| on_line.contains(k))
+                .collect();
+            self.def.constraints.retain(|c| !implied.contains(&c.id));
+            self.report.constraints.retain(|k| !implied.contains(k));
+        }
+        let target = solved
+            .filter(|s| s.status.conflicts.is_empty())
+            .map(|s| s.status.dof);
         let copies = self.copy_entities(&entities, &map, &keep, false)?;
+        let whole: Vec<(EntityUid, EntityUid)> = curves.iter().map(|c| (*c, copies[c])).collect();
+        let holding = target
+            .and_then(|target| crate::mirror_holds::hold(self, &whole, &copies, axis, target).ok());
+        match holding {
+            // Numbered as the sketch numbers its constraints.
+            Some(added) => {
+                let first = self.def.constraints.len() - added;
+                for i in first..self.def.constraints.len() {
+                    let id = self.constraint_id();
+                    self.def.constraints[i].id = id;
+                    self.report.constraints.push(id);
+                }
+            }
+            // A sketch that does not solve: each curve whole, as before.
+            None => {
+                for (original, copy) in &whole {
+                    self.add_constraint(ConstraintKind::Symmetric {
+                        a: Ref::Curve(*original),
+                        b: Ref::Curve(*copy),
+                        axis: Ref::Curve(axis),
+                        radii: true,
+                        centres: true,
+                    });
+                }
+            }
+        }
         let mut made = Vec::new();
         // The points of the other curves given a symmetry so far: one each,
         // also where two of them share a point.
@@ -1586,17 +1667,12 @@ impl SketchEdit<'_> {
                             b: Ref::Point(copy),
                             axis: Ref::Curve(axis),
                             radii: true,
+                            centres: true,
                         });
                     }
                 }
-                EntityKind::Line { .. } | EntityKind::Circle { .. } | EntityKind::Arc { .. } => {
-                    self.add_constraint(ConstraintKind::Symmetric {
-                        a: Ref::Curve(original),
-                        b: Ref::Curve(copy),
-                        axis: Ref::Curve(axis),
-                        radii: true,
-                    });
-                }
+                // Held above.
+                EntityKind::Line { .. } | EntityKind::Circle { .. } | EntityKind::Arc { .. } => {}
                 other => {
                     for p in other.points() {
                         if copies[&p] != p && !held.contains(&p) && symmetric.insert(p) {
@@ -1605,6 +1681,7 @@ impl SketchEdit<'_> {
                                 b: Ref::Point(copies[&p]),
                                 axis: Ref::Curve(axis),
                                 radii: true,
+                                centres: true,
                             });
                         }
                     }

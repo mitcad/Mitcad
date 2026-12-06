@@ -448,7 +448,8 @@ void MainWindow::showDragAnswer(const QJsonObject& answer) {
   // path from the root that moves, also inside a flexible occurrence,
   // mitcad#1793).
   if (answer.contains(QStringLiteral("design"))) {
-    showPreviewPlacements({{QStringLiteral("placements"), answer.value(QStringLiteral("design"))}}, m_drag->bodies);
+    showPreviewPlacements({{QStringLiteral("placements"), answer.value(QStringLiteral("design"))}}, m_drag->bodies,
+                          OcctViewer::BodiesUpdate::Design);
     return;
   }
   // Each occurrence that moves: from where it is shown to where the drag
@@ -813,8 +814,13 @@ void MainWindow::animatePanelMotion(const PanelMotion& motion) {
   animation.inputs = motion.inputs ? motion.inputs(m_session->state(), context) : QByteArray();
   animation.panel = motion;
   // The panel waits while it plays: its preview and handles go, and come
-  // back as they were when it stops.
-  m_session->suspend(QStringLiteral("while its motion is animated"));
+  // back as they were when it stops. The design drawn in the preview's
+  // place is a pose of the playback: View › Turntable turns on
+  // (mitcad#3568).
+  {
+    const OcctViewer::PlaybackPoses poses(*m_viewer);
+    m_session->suspend(QStringLiteral("while its motion is animated"));
+  }
   animation.bodies = m_viewer->shownBodies();
   qDebug().noquote() << QStringLiteral("Animating %1 %2 in its panel: back and forth from %3 to %4, %5 frames a pass in "
                                        "%6 ms, from %7, frames as previews")
@@ -967,7 +973,8 @@ void MainWindow::animationFrame() {
       return;
     }
   }
-  showPreviewPlacements(report, m_animation->bodies);
+  // A frame of the playback: View › Turntable turns on (mitcad#3568).
+  showPreviewPlacements(report, m_animation->bodies, OcctViewer::BodiesUpdate::PlaybackPose);
   ++m_animation->shown;
   ++m_animation->passShown;
   m_animation->last = index;
@@ -995,7 +1002,7 @@ void MainWindow::animationFrame() {
         if (!m_animation && !modelBusy()) {
           clearModelPreview();
           if (m_mode == Mode::Idle) {
-            m_viewer->setBodies(modelBodies());
+            m_viewer->setBodies(modelBodies(), OcctViewer::BodiesUpdate::PlaybackPose);
           }
         }
       });
@@ -1084,14 +1091,16 @@ void MainWindow::stopAnimation(const QString& why) {
   if (!modelBusy()) {
     clearModelPreview();
     if (!panel && m_mode == Mode::Idle) {
-      m_viewer->setBodies(modelBodies()); // the design as it is
+      // The design as it is: the pose it had, back after the playback;
+      // View › Turntable turns on (mitcad#3568).
+      m_viewer->setBodies(modelBodies(), OcctViewer::BodiesUpdate::PlaybackPose);
     }
   }
   qDebug().noquote() << (why.isEmpty() ? QStringLiteral("Animated %1: %2").arg(name, done)
                                        : QStringLiteral("Animation of %1 stopped: %2 (%3)").arg(name, why, done));
   // A panel's: its preview and handles again, as it was.
   if (panel && !session.isNull() && m_session.data() == session.data()) {
-    session->resume();
+    session->resumeAfterPlayback(); // its pose back: View › Turntable turns on (mitcad#3568)
   }
 }
 

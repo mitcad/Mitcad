@@ -278,14 +278,16 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "first": pair_part("gear"),
                 "second": pair_part("gear"),
                 "component": component(),
-                "names": names()
+                "names": names(),
+                "mesh_angle": value_input("A crown gear pair's (the first a crown gear): the direction of its pinion along the crown's radius, the gear_pair candidate's mesh_angle")
             },
             "required": ["first", "second"],
             "examples": [{"cmd": "add_gear_pair",
                           "first": {"kind": "spur", "module": 1, "teeth": 20, "face_width": 8, "operation": "new_body"},
                           "second": {"kind": "spur", "module": 1, "teeth": 40, "face_width": 8, "operation": "new_body"},
                           "names": ["Pinion", "Wheel"]}],
-            "restrictions": ["The second gear must not have a mesh_with of its own: it gets the first's."]
+            "restrictions": ["The second gear must not have a mesh_with of its own: it gets the first's.",
+                             "mesh_angle only when the first is a crown gear; its pinion then has no at of its own."]
         }),
         "add_belt_drive" => json!({
             "description": "Adds two pulleys in one undo step; when either is refused, neither. Result: uids, names.",
@@ -293,12 +295,14 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "first": pair_part("pulley"),
                 "second": pair_part("pulley"),
                 "component": component(),
-                "names": names()
+                "names": names(),
+                "mesh_angle": value_input("Not for pulleys (refused): a crown gear pair's field, shared with add_gear_pair")
             },
             "required": ["first", "second"],
             "examples": [{"cmd": "add_belt_drive",
                           "first": {"kind": "toothed", "profile": "gt2_2mm", "teeth": 20, "belt_width": 6, "operation": "new_body"},
-                          "second": {"kind": "toothed", "profile": "gt2_2mm", "teeth": 40, "belt_width": 6, "center": [60, 0], "operation": "new_body"}}]
+                          "second": {"kind": "toothed", "profile": "gt2_2mm", "teeth": 40, "belt_width": 6, "center": [60, 0], "operation": "new_body"}}],
+            "restrictions": ["mesh_angle is refused: a belt drive's pulleys take no mesh angle."]
         }),
         "add_motion_study" => json!({
             "description": "Adds a motion study: joints' motions keyed at steps. Result: name.",

@@ -1,0 +1,14 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3573 (port patch 3433): a cone frustum of 50 to 20 across over 50 tall, a notch of 2.4 (10 deep) centred on the top's rim, its near side 1e-4 and, on a second body, 0.1 clear of the cone's seam line, and the top's outer loop (the rim and the notch's edge) chamfered 2 across the top and 1 down the side. With 1e-4 the rim's bevel ended at the seam with a piece of its own past it, and the corner of the two bevels failed; with 0.1, once that piece was carried across the seam, the rim's two ends were joined over the notch and the notch's own bevel was dropped (a body 2.8 too large). Each is now one body of the exact mitred volume: the whole rim's chamfer with the notch and the notch's countersink cut out."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "radius": 25.0, "top_radius": 10.0, "height": 50.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 40.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [9.927988021123076, 1.1979373324330131], "diameter": 2.4, "height": 10.0, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F2", "status": "ok", "body": "F1.b0"}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "chamfer", "body": "F1.b0", "sets": [{"edges": ["E{F1:side0|F1:top}#0", "E{F1:top|F2:side0}"], "size": {"type": "two_distances", "distance1": 2.0, "distance2": 1.0}, "reference_face": "F1:top"}]}},
+  {"expect": {"feature": "F3", "status": "ok", "body": "F1.b0", "volume": 50951.7422, "tolerance": 1e-06}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "cone", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "radius": 25.0, "top_radius": 10.0, "height": 50.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 40.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [9.9155254232504, 1.2970565064309865], "diameter": 2.4, "height": 10.0, "operation": "cut", "participants": ["F4.b0"]}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F4.b0"}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "chamfer", "body": "F4.b0", "sets": [{"edges": ["E{F4:side0|F4:top}#0", "E{F4:top|F5:side0}"], "size": {"type": "two_distances", "distance1": 2.0, "distance2": 1.0}, "reference_face": "F4:top"}]}},
+  {"expect": {"feature": "F6", "status": "ok", "body": "F4.b0", "volume": 50951.7422, "tolerance": 1e-06}}
+]

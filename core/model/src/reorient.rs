@@ -968,6 +968,9 @@ pub(crate) fn turn_analysis(def: &mut AnalysisDef, ctx: &Turned<'_>) -> bool {
         AnalysisDef::Interference(_) => false,
         // Bodies by their uids (mitcad#2639): nothing turns.
         AnalysisDef::Thickness(_) => false,
+        // Sketch curves and edges by their ids and names (mitcad#3636): a
+        // turn keeps them.
+        AnalysisDef::CurvatureComb(_) => false,
     }
 }
 

@@ -276,7 +276,7 @@ for group in SETUP "2D MILLING" "3D MILLING" TURNING TOOLPATH MATERIALS ANNOTATE
   ui_expect_new "Ribbon MAKE_CNC/$group at" "its $group group"
 done
 group_menu "MAKE_CNC/SETUP" "New Setup | Machines and Tools…"
-group_menu "MAKE_CNC/2D MILLING" "Facing | Contour | Pocket | Adaptive Clearing | Rest Machining | Drill"
+group_menu "MAKE_CNC/2D MILLING" "Facing | Contour | Pocket | Adaptive Clearing | Rest Machining | Drill | Router Edge Milling"
 group_menu "MAKE_CNC/3D MILLING" "3D Roughing | Raster Finishing | Waterline Finishing"
 group_menu "MAKE_CNC/TURNING" "Turn Facing | Turn Roughing | Turn Finishing | Grooving | Parting Off | Threading | Points Profile"
 group_menu "MAKE_CNC/TOOLPATH" "Generate | Simulate | Post Process…"

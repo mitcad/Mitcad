@@ -168,7 +168,8 @@ impl<K: Kernel> Document<K> {
     fn flat_pattern_with(&self, body: BodyUid, def: &FlatPatternDef) -> FlatOutcome<K::Shape> {
         let result = self.last_result();
         let name = |feature: FeatureUid| self.flat_feature_name(feature);
-        let key = flat::fingerprint(result, body, def, &name);
+        let noted = |feature: FeatureUid| self.flat_feature_note(feature);
+        let key = flat::fingerprint(result, body, def, &name, &noted);
         if let Ok(cache) = self.flat_cache.lock()
             && let Some((cached, outcome)) = cache.get(&body)
             && *cached == key
@@ -179,6 +180,7 @@ impl<K: Kernel> Document<K> {
         let words = FeatureWords {
             name: &name,
             edges: &edges,
+            noted: &noted,
         };
         let outcome = Arc::new(flat::evaluate(&self.kernel, result, body, def, &words));
         if let Ok(mut cache) = self.flat_cache.lock() {
@@ -192,6 +194,12 @@ impl<K: Kernel> Document<K> {
     fn flat_feature_name(&self, feature: FeatureUid) -> String {
         self.feature(feature)
             .map_or_else(|| feature.to_string(), |f| f.name.clone())
+    }
+
+    /// The note an import left on a feature, for the reason of a Flat
+    /// Pattern whose sheet an import's fallback took (mitcad#3560).
+    fn flat_feature_note(&self, feature: FeatureUid) -> Option<String> {
+        self.state.import_notes.get(&feature).cloned()
     }
 
     /// What a fillet or chamfer the sheet keeps does to its edges, for the
@@ -378,6 +386,7 @@ impl<K: Kernel> Document<K> {
                 &FeatureWords {
                     name: &|feature| self.flat_feature_name(feature),
                     edges: &|feature| self.flat_feature_edges(feature),
+                    noted: &|feature| self.flat_feature_note(feature),
                 },
             ))
         };
@@ -579,9 +588,20 @@ impl<K: Kernel> Document<K> {
     ) -> Result<Value, String> {
         let (state, thickness) = self.sheet_at(body)?;
         let answer = crate::sheet::pick::reference(state, thickness, face, edge, at);
+        // An edge between the walls of two panels that its names do not
+        // place (mitcad#3520: a wall's side named after the panel whose
+        // side lies in one plane with it) is placed by where it runs too.
+        let unplaced = match &answer {
+            Err(_) => true,
+            Ok(found) => {
+                edge.is_some_and(crate::sheet::pick::between_panel_walls)
+                    && found.get("corner").is_none()
+                    && found.get("boundary").is_none()
+            }
+        };
         // An edge named after an ordinary feature on a sheet (mitcad#242):
         // a corner found by where the edge runs.
-        if answer.is_err()
+        if unplaced
             && face.is_none()
             && let Some(name) = edge
             && let Ok(name) = name.parse::<crate::topo::EdgeName>()

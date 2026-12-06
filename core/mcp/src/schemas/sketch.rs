@@ -805,7 +805,7 @@ fn planar(name: &str) -> Option<Value> {
                 "context": text("Where the active component is seen"),
                 "section": flag(false, "Where the sketch's plane cuts the source instead"),
                 "construction": flag(false, "The new curves are construction geometry"),
-                "assembly_link": flag(false, "While the design is edited in place: an edge or face of the assembly around it stays linked to the assembly's file (implies linked)")
+                "assembly_link": flag(false, "While the design is edited in place: an edge, face or vertex of the assembly around it stays linked to the assembly's file (implies linked)")
             },
             "required": ["sketch"],
             "examples": [{"cmd": "sketch.project", "sketch": "F3", "source": {"sketch": "F1", "curve": "c4"}, "linked": true}]

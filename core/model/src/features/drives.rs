@@ -455,6 +455,190 @@ pub fn gear_pairs(
 }
 
 // ---------------------------------------------------------------------------
+// Crown gear pairs (mitcad#2607)
+
+/// The least rim a crown gear of a crown pair keeps below its roots
+/// (modules).
+pub const CROWN_MIN_RIM: f64 = 1.0;
+
+/// How many of a module's pinion tooth counts a crown pair's search tries,
+/// from the largest that fits down.
+pub const CROWN_TRIES: usize = 60;
+
+/// What the crown pair search takes: the axes cross at 90 degrees, the
+/// pinion's axis `height` above the crown gear's back (see [`crown_pairs`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CrownPairOptions {
+    /// The pinion's teeth to the crown gear's: z1 / z2, less than 1.
+    pub ratio: f64,
+    /// The pressure angle (radians).
+    pub pressure_angle: f64,
+    /// The least and the largest module (mm).
+    pub modules: (f64, f64),
+    /// ISO 54 series II too.
+    pub second_series: bool,
+    /// The fewest pinion teeth, and the most crown teeth.
+    pub min_teeth: f64,
+    pub max_teeth: f64,
+    /// The relative deviation of the ratio allowed.
+    pub ratio_tolerance: f64,
+    /// The crown gear's teeth's length along its radius (mm).
+    pub face_width: f64,
+    /// The most candidates.
+    pub limit: usize,
+}
+
+impl Default for CrownPairOptions {
+    fn default() -> Self {
+        let pair = GearPairOptions::default();
+        Self {
+            ratio: 0.5,
+            pressure_angle: pair.pressure_angle,
+            modules: pair.modules,
+            second_series: false,
+            min_teeth: pair.min_teeth,
+            max_teeth: pair.max_teeth,
+            ratio_tolerance: pair.ratio_tolerance,
+            face_width: 10.0,
+            limit: pair.limit,
+        }
+    }
+}
+
+/// A crown gear and its spur pinion that fit.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CrownPairCandidate {
+    /// The module (mm).
+    pub module: f64,
+    /// `[crown, pinion]`.
+    pub teeth: [f64; 2],
+    /// The pinion's teeth to the crown's, and its deviation from the ratio
+    /// asked (relative).
+    pub ratio: f64,
+    pub ratio_deviation: f64,
+    /// The crown gear's rim below its roots that puts the pinion's axis at
+    /// the height (mm).
+    pub rim: f64,
+    /// Whether the pinion's teeth are undercut.
+    pub undercut: bool,
+    /// The longest face width the crown gear's teeth can have (mm).
+    pub max_face_width: f64,
+}
+
+/// The modules a search goes through, smallest first.
+fn module_series(modules: (f64, f64), second_series: bool) -> Vec<f64> {
+    let second: &[f64] = if second_series { MODULES_II } else { &[] };
+    let mut out: Vec<f64> = MODULES
+        .iter()
+        .chain(second)
+        .copied()
+        .filter(|m| *m >= modules.0 - 1.0e-12 && *m <= modules.1 + 1.0e-12)
+        .collect();
+    out.sort_by(f64::total_cmp);
+    out
+}
+
+/// The crown gears and spur pinions whose axes cross at 90 degrees with
+/// the pinion's axis `height` above the crown gear's back (mitcad#2607).
+/// The pinion's axis lies its pitch radius above the crown's pitch plane,
+/// which lies the dedendum above the crown's rim: the rim takes up the
+/// height, `height - 1.25 m - m z1 / 2`, at least [`CROWN_MIN_RIM`]
+/// modules. For each module the pair with the ratio nearest in steps of
+/// [`DEVIATION_STEP`] and then the thinnest rim (the largest gears) that
+/// the crown gear's teeth allow at the face width is kept; the pairs with
+/// the pinion free of undercut come first, then the ratio's deviation, the
+/// fewer teeth, the larger module.
+pub fn crown_pairs(
+    height: f64,
+    options: &CrownPairOptions,
+) -> Result<Vec<CrownPairCandidate>, String> {
+    use super::gear_profile::crown::Crown;
+    let o = options;
+    if !(height > 0.0 && height.is_finite()) {
+        return Err(format!(
+            "the pinion's axis must lie in front of the crown gear's back, got {height} mm"
+        ));
+    }
+    if !(o.ratio > 0.0 && o.ratio < 1.0) {
+        return Err(
+            "a crown gear has more teeth than its pinion: type the ratio as 2 : 1, the crown gear's axis first"
+                .to_owned(),
+        );
+    }
+    if !(o.face_width > 0.0 && o.face_width.is_finite()) {
+        return Err(format!(
+            "the crown gear's face width must be greater than zero, got {}",
+            o.face_width
+        ));
+    }
+    let min_teeth = o.min_teeth.max(gear_profile::MIN_TEETH).ceil();
+    let step = |deviation: f64| (deviation.abs() / DEVIATION_STEP).floor();
+    let mut out = Vec::new();
+    for m in module_series(o.modules, o.second_series) {
+        // The most pinion teeth that leave the least rim.
+        let most = (2.0 * (height - (DEDENDUM_MODULES + CROWN_MIN_RIM) * m) / m).floor();
+        let mut best: Option<CrownPairCandidate> = None;
+        let mut z1 = most;
+        let mut tries = 0;
+        while z1 >= min_teeth && tries < CROWN_TRIES {
+            tries += 1;
+            let pinion = z1;
+            z1 -= 1.0;
+            let crown = (pinion / o.ratio).round();
+            if crown > o.max_teeth || crown <= pinion {
+                continue;
+            }
+            let ratio = pinion / crown;
+            let ratio_deviation = ratio / o.ratio - 1.0;
+            if ratio_deviation.abs() > o.ratio_tolerance + 1.0e-12 {
+                continue;
+            }
+            if best.is_some_and(|b| step(b.ratio_deviation) <= step(ratio_deviation)) {
+                continue;
+            }
+            let gear = Crown {
+                module: m,
+                teeth: crown,
+                pinion_teeth: pinion,
+                pressure_angle: o.pressure_angle,
+                backlash: 0.0,
+                face_width: o.face_width,
+            };
+            let Ok(limits) = gear.check() else {
+                continue;
+            };
+            let undercut = gear_profile::external_half(&gear.pinion()).is_ok_and(|h| h.undercut);
+            best = Some(CrownPairCandidate {
+                module: m,
+                teeth: [crown, pinion],
+                ratio,
+                ratio_deviation,
+                rim: height - DEDENDUM_MODULES * m - m * pinion / 2.0,
+                undercut,
+                max_face_width: limits.max_face_width,
+            });
+            if step(ratio_deviation) == 0.0 {
+                break;
+            }
+        }
+        out.extend(best);
+    }
+    out.sort_by(|a, b| {
+        a.undercut
+            .cmp(&b.undercut)
+            .then(step(a.ratio_deviation).total_cmp(&step(b.ratio_deviation)))
+            .then((a.teeth[0] + a.teeth[1]).total_cmp(&(b.teeth[0] + b.teeth[1])))
+            .then(b.module.total_cmp(&a.module))
+    });
+    out.truncate(o.limit);
+    Ok(out)
+}
+
+/// The basic rack's dedendum (modules): a crown gear's roots below its
+/// pitch plane.
+const DEDENDUM_MODULES: f64 = gear_profile::DEDENDUM;
+
+// ---------------------------------------------------------------------------
 // Belts
 
 /// The pitch length of the open belt round pitch radii `r1` and `r2`, `c`
@@ -1394,5 +1578,54 @@ mod tests {
             ..BeltDriveOptions::new(1.0e6, BeltProfile::Gt2Pitch2)
         };
         assert!(belt_drives(40.0, &steep).unwrap().is_empty());
+    }
+
+    /// Crown pairs (mitcad#2607): the rim takes up the pinion's axis height,
+    /// one pair a module, the crown gear's teeth made at the face width.
+    #[test]
+    fn crown_pairs_put_the_pinions_axis_at_the_height() {
+        use crate::features::gear_profile::crown::Crown;
+        let options = CrownPairOptions {
+            ratio: 0.5,
+            face_width: 6.0,
+            ..CrownPairOptions::default()
+        };
+        let pairs = crown_pairs(30.0, &options).unwrap();
+        assert!(!pairs.is_empty());
+        let mut modules: Vec<f64> = pairs.iter().map(|p| p.module).collect();
+        modules.dedup();
+        assert_eq!(modules.len(), pairs.len(), "{pairs:?}");
+        for p in &pairs {
+            let m = p.module;
+            let [crown, pinion] = p.teeth;
+            assert!(p.ratio_deviation.abs() <= 0.02 + 1.0e-12, "{p:?}");
+            assert!((p.ratio - pinion / crown).abs() < 1.0e-12);
+            assert!(p.rim >= CROWN_MIN_RIM * m - 1.0e-9, "{p:?}");
+            assert!((p.rim + 1.25 * m + m * pinion / 2.0 - 30.0).abs() < 1.0e-9);
+            let gear = Crown {
+                module: m,
+                teeth: crown,
+                pinion_teeth: pinion,
+                pressure_angle: options.pressure_angle,
+                backlash: 0.0,
+                face_width: 6.0,
+            };
+            assert!(gear.check().is_ok(), "{p:?}");
+            assert!(p.max_face_width >= 6.0, "{p:?}");
+        }
+        // The exact ratio first, the pinion free of undercut.
+        assert_eq!(pairs[0].ratio_deviation, 0.0, "{pairs:?}");
+        assert!(!pairs[0].undercut);
+        // The crown gear has the more teeth.
+        let error = crown_pairs(
+            30.0,
+            &CrownPairOptions {
+                ratio: 2.0,
+                ..options
+            },
+        )
+        .unwrap_err();
+        assert!(error.contains("more teeth than its pinion"), "{error}");
+        assert!(crown_pairs(-1.0, &options).is_err());
     }
 }

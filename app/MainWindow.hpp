@@ -171,6 +171,7 @@ class WebDownloadFolders;
 struct BrowserComponentInfo;
 struct JointHighlight;
 struct FileVersion;
+struct VersionReleaseResult; // Mark as Release's outcome (mitcad#3548)
 struct MountPart;
 struct EditOptionsCard; // Edit Options as a tool card (mitcad#2778)
 struct RecoverableSession;
@@ -643,6 +644,16 @@ public:
   bool originShown() const override { return m_originShown; }
   QString documentFolder() const override;
   QString projectFolder() const override { return m_project.isProject() ? m_project.root : QString(); }
+  // Editing the Bill of Materials (mitcad#3538; files/MainWindowProjectBom.cpp):
+  // the project's designs, read and changed in their own windows or files,
+  // and its part numbering.
+  std::shared_ptr<build::ProjectBomHost> projectBom() override;
+  // A design open in a window (this one or another tab); null when none has it.
+  MainWindow* windowOfDesign(const QString& file);
+  // Save gives the design's parts that are new since its file was saved
+  // the project's next part numbers, while the project numbers its parts
+  // (mitcad#3538): one undo step before the file is written.
+  void assignNewPartNumbers();
   // A design opened, saved or changed (mitcad#1135; files/MainWindowPrint.cpp).
   bool designOpen() const override;
   // Material Library… of the Material tool (mitcad#1250; files/MainWindowPrint.cpp).
@@ -660,6 +671,8 @@ public:
   QString exportBlocked(const Selection& items) const override;
   // Save Component as Design (mitcad#1057; files/MainWindowSaveComponent.cpp).
   void saveComponentAsDesign(const QString& component, const QString& name) override;
+  // Save as Single Body (mitcad#3421; files/MainWindowSaveComponent.cpp).
+  void saveAsSingleBody(const QString& occurrence, const QString& name) override;
   // Linked designs (mitcad#1416; files/MainWindowLinks.cpp): Open Linked
   // Design, Update Link and Update All Links.
   void openLinkedDesign(const QString& component) override;
@@ -1493,6 +1506,9 @@ private:
   void undo();
   void redo();
   void openCommandSearch();
+  // Recent Commands (R, mitcad#3492): the command search's dialog with the
+  // commands started last.
+  void openRecentCommands();
   // Tools > Keyboard Shortcuts; at a command's row when `id` is given (a
   // group menu row's Change Keyboard Shortcut…, mitcad#1001).
   void editShortcuts(const QString& id = QString());
@@ -1530,6 +1546,11 @@ private:
   // a command started in it (Offset, Mirror, Project, ...) has its panel
   // open (mitcad#223).
   bool sketchShown() const;
+  // Whether a 2D or a 3D sketch is edited, also under a command's panel
+  // opened in it: Recent Commands (R, mitcad#3492) is off and records
+  // nothing then. sketchShown() alone misses a 3D sketch, whose drawing is
+  // not the 2D sketch's.
+  bool sketchEditing() const;
   // The plane the bodies are shown cut at: the sketch's while Hide Above
   // Sketch is on and the sketch is shown, else Section Analysis' (null:
   // whole).
@@ -1871,7 +1892,17 @@ private:
   // selected folder of the current project, made as a version and opened;
   // without a current project an untitled design (newDocument, mitcad#175).
   void newDesign(const QString& preset = QStringLiteral("hybrid"));
+  // File › New Design…: the preset question every time, then newDesign.
   void chooseNewDesignPreset();
+  // Quick New (file.new_design: the quick-access group, the Start page,
+  // the project indicator, Ctrl+N; mitcad#3547): the remembered preset, else
+  // the question, then newDesign; nothing when the question is canceled.
+  void quickNewDesign();
+  // The preset of a new design (mitcad#3547, files/NewDesignPreset.hpp):
+  // without `always`, the remembered one when there is one; else the
+  // question's answer, remembered when Remember my choice is checked. None
+  // when the question is canceled (the preference is then as it was).
+  std::optional<QString> newDesignPresetChoice(bool always);
   // What the panel asks for (paths relative to the project at `root`).
   void createDesignInProject(const QString& root, const QString& path, const QString& preset);
   void createFolderInProject(const QString& root, const QString& path);
@@ -1979,6 +2010,13 @@ private:
   // A version's preview, when it has none: the view as it is, kept by the
   // design file's blob id (versionThumbnailPath).
   void saveVersionThumbnail(const QString& blob);
+  // Releases (mitcad#3548): Version History's Mark as Release of a version
+  // (the author asked as Save asks; recorded as a version of its own and
+  // sent as Save's are), and the release the open design's saved state is,
+  // given to the document for its drawings' {release} field (none while it
+  // has unsaved changes or is no release's content).
+  VersionReleaseResult markVersionRelease(const QString& file, const FileVersion& version, const QString& name);
+  void applyVersionRelease(const Project& project, const QString& path);
   // Remote repositories (P12 remote, files/RemoteController.hpp): what the
   // controller asks the window about the open design.
   void createRemote();
@@ -3518,8 +3556,11 @@ private:
   std::optional<JointAnimation> m_animation;
   QTimer* m_animationTimer = nullptr; // the next frame (not the tests' sync)
   // A motion preview's placements (Animate Joint, a study's playback;
-  // mitcad#454) shown on `bodies`, the bodies as shown before it.
-  void showPreviewPlacements(const QJsonObject& report, const std::vector<BodyDisplay>& bodies);
+  // mitcad#454) shown on `bodies`, the bodies as shown before it. A
+  // playback's frame is a PlaybackPose (View › Turntable turns on,
+  // mitcad#3568); a component's drag passes Design and ends it as before.
+  void showPreviewPlacements(const QJsonObject& report, const std::vector<BodyDisplay>& bodies,
+                             OcctViewer::BodiesUpdate update);
   // The Motion Study panel (mitcad#454), while it is open, and the bodies
   // as shown when it opened.
   QPointer<QDialog> m_motionStudy;
@@ -4137,6 +4178,12 @@ private:
   // could not be done (empty: nothing).
   QString addDefaultCamMachine();
   bool acceptCamOperation(const CommandState& state, const QString& type);
+  // Router Edge milling (mitcad#2604, step 7, cam/MainWindowCamRouter.cpp):
+  // a Router Edge's cut run with its own router bit; the design's Router
+  // Edges (uid, name) its panel offers.
+  CommandDef camRouterEdgeCommand();
+  bool acceptCamRouterEdge(const CommandState& state);
+  QVector<QPair<QString, QString>> camRouterEdges() const;
   // Turning on a lathe setup (mitcad#1869, cam/MainWindowCamTurning.cpp).
   void registerCamTurningCommands();
   CommandDef camTurningCommand(const QString& type);

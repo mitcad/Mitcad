@@ -46,7 +46,9 @@
 #include "../framework/Command.hpp"
 #include "../framework/DialogFolders.hpp"
 #include "../framework/Dialogs.hpp"
+#include "../framework/IdleCall.hpp"
 #include "../framework/Json.hpp"
+#include "../framework/ModelMessages.hpp"
 #include "BuildModel.hpp"
 #include "TimberSections.hpp"
 #include "../library/SupplierShops.hpp"
@@ -491,6 +493,13 @@ QVector<ListTable> partsListTables(const QJsonObject& answer, const QJsonObject&
   }
   parts.columns << keys;
   parts.nameColumn = numbered ? 2 : 1;
+  // The Project scope (mitcad#3538): a Design column first, so that rows of
+  // equal names in several designs are told apart.
+  const bool project = answer.value(QStringLiteral("project")).toBool();
+  if (project) {
+    parts.columns.prepend(QObject::tr("Design"));
+    ++parts.nameColumn;
+  }
   for (const QJsonValue& value : listed) {
     const QJsonObject row = value.toObject();
     // The suppliers' articles of the part's row (mitcad#949): "Würth 0084 6
@@ -527,6 +536,10 @@ QVector<ListTable> partsListTables(const QJsonObject& answer, const QJsonObject&
     const QJsonObject properties = row.value(QStringLiteral("properties")).toObject();
     for (const QString& key : keys) {
       cells << properties.value(key).toString();
+    }
+    // The Project scope (mitcad#3538): the row's design first.
+    if (project) {
+      cells.prepend(text(row, "design"));
     }
     parts.rows.append(cells);
     QStringList names;
@@ -620,8 +633,14 @@ QVector<ListTable> weldsTables(const QJsonArray& welds) {
   return {table};
 }
 
-BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& design, Page page, QWidget* parent)
-    : QDialog(parent), m_model(model), m_design(design) {
+BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& design, Page page, QWidget* parent,
+                                   DocumentHost* host)
+    : QDialog(parent), m_model(model), m_host(host), m_design(design) {
+  // The project the design is in, for the Project scope and part numbering
+  // (mitcad#3538).
+  if (m_host != nullptr) {
+    m_project = m_host->projectBom();
+  }
   setWindowTitle(page == Page::CutList      ? tr("Cut List")
                  : page == Page::SheetMetal ? tr("Sheet Parts")
                  : page == Page::Welds      ? tr("Welds")
@@ -694,6 +713,23 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
   // rows of one kind (mitcad#1980) and of one BOM Structure (the model's
   // `parts_list` filters them).
   auto* filters = new QHBoxLayout;
+  // The Scope (mitcad#3538): this design's parts, or those of every design
+  // of its project; only for a design in a project.
+  m_scope = new QComboBox;
+  m_scope->setObjectName(QStringLiteral("buildPartsScope"));
+  m_scope->setToolTip(tr("Lists this design's parts, or the parts of every design of its project"));
+  m_scope->addItem(tr("Design"), QStringLiteral("design"));
+  m_scope->addItem(tr("Project"), QStringLiteral("project"));
+  auto* scopeLabel = new QLabel(tr("Sc&ope:"));
+  scopeLabel->setBuddy(m_scope);
+  const bool inProject = m_project && !m_project->root.isEmpty() && m_project->designs && m_project->read;
+  scopeLabel->setVisible(inProject);
+  m_scope->setVisible(inProject);
+  filters->addWidget(scopeLabel);
+  filters->addWidget(m_scope);
+  if (inProject) {
+    filters->addSpacing(12);
+  }
   m_view = new QComboBox;
   m_view->setObjectName(QStringLiteral("buildPartsView"));
   m_view->setToolTip(tr("Lists every component, the components as the assembly nests them, or only the parts"));
@@ -742,6 +778,30 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
   parts->addLayout(filters);
   m_partsTable = newTable(QStringLiteral("buildPartsList"));
   parts->addWidget(m_partsTable, 1);
+  // Editing (mitcad#3538): a Part Number, Supplier or property cell that
+  // can be set is typed in place; why another cannot, in its tooltip and
+  // the note below the table after a try.
+  m_partsNote = new QLabel;
+  m_partsNote->setObjectName(QStringLiteral("buildPartsNote"));
+  m_partsNote->setWordWrap(true);
+  m_partsNote->setTextFormat(Qt::PlainText);
+  m_partsNote->setVisible(false);
+  m_assign = new QPushButton(tr("Assign &Missing Part Numbers"));
+  m_assign->setObjectName(QStringLiteral("buildPartsAssign"));
+  m_assign->setToolTip(tr("Gives each part listed without a part number the next number of the project's "
+                          "part numbering"));
+  m_assign->setVisible(false);
+  if (m_host != nullptr) {
+    m_partsTable->setEditTriggers(QAbstractItemView::DoubleClicked | QAbstractItemView::EditKeyPressed |
+                                  QAbstractItemView::AnyKeyPressed);
+    auto* noteRow = new QHBoxLayout;
+    noteRow->addWidget(m_partsNote, 1);
+    noteRow->addWidget(m_assign);
+    parts->addLayout(noteRow);
+  } else {
+    parts->addWidget(m_partsNote);
+    m_assign->setParent(partsPage);
+  }
   m_tabs->addTab(partsPage, tr("Bill of Materials"));
 
   // The Sheet Metal list (mitcad#1980): each sheet part's developed blank.
@@ -830,6 +890,15 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
   connect(m_kind, &QComboBox::currentIndexChanged, this, [this] { load(); });
   connect(m_structure, &QComboBox::currentIndexChanged, this, [this] { load(); });
   connect(m_view, &QComboBox::currentIndexChanged, this, [this] { load(); });
+  // Editing and the Project scope (mitcad#3538).
+  connect(m_scope, &QComboBox::currentIndexChanged, this, [this] {
+    qInfo().noquote() << QStringLiteral("Build BOM scope: %1").arg(m_scope->currentData().toString());
+    m_partsNote->clear();
+    m_partsNote->setVisible(false);
+    load();
+  });
+  connect(m_partsTable, &QTableWidget::itemChanged, this, &BuildListsDialog::cellChanged);
+  connect(m_assign, &QPushButton::clicked, this, &BuildListsDialog::assignMissingNumbers);
   connect(addButton, &QPushButton::clicked, this, &BuildListsDialog::addToCutSheet);
   connect(m_columns, &QLineEdit::editingFinished, this, [this] {
     if (propertyKeys(m_columns->text()) != propertyKeys(lastPropertyColumns())) {
@@ -842,6 +911,7 @@ BuildListsDialog::BuildListsDialog(const CommandContext& model, const QString& d
     QTimer::singleShot(0, this, &BuildListsDialog::logLayout);
   });
   loadCutSheets();
+  readNumbering();
   load();
   mac::styleDialog(this);
 }
@@ -881,7 +951,8 @@ void BuildListsDialog::load() {
       wanted.append(structure);
       query.insert(QStringLiteral("bom_structure"), wanted);
     }
-    parts = m_model.queryObject(query);
+    // The Project scope (mitcad#3538): every design's rows.
+    parts = projectScope() ? projectParts(query) : m_model.queryObject(query);
     // The articles' product links (mitcad#950).
     parts.insert(QStringLiteral("rows"), rowsWithProductLinks(parts.value(QStringLiteral("rows")).toArray()));
   } catch (const std::exception& error) {
@@ -955,7 +1026,18 @@ void BuildListsDialog::load() {
                                     row[7].isEmpty() ? QStringLiteral("none") : row[7]);
     }
   }
-  fill(m_partsTable, m_parts.first());
+  // The rows as listed, for editing (mitcad#3538).
+  m_partRows.clear();
+  for (const QJsonValue& value : parts.value(QStringLiteral("rows")).toArray()) {
+    m_partRows.append(value.toObject());
+  }
+  m_partKeys = keys;
+  {
+    const bool blocked = m_partsTable->blockSignals(true);
+    fill(m_partsTable, m_parts.first());
+    m_partsTable->blockSignals(blocked);
+  }
+  markEditableCells();
   // For UI tests: what the lists hold; a frame's members with their frame
   // (mitcad#522, the last column).
   const bool byFrame = !m_cut[0].columns.isEmpty() && m_cut[0].columns.last() == QObject::tr("Frame");
@@ -1021,7 +1103,8 @@ void BuildListsDialog::load() {
   // The view (mitcad#1985): its rows with their items, quantities and
   // structures, indented by level, and the design's totals.
   const bool numbered = m_view->currentData().toString() != QStringLiteral("list");
-  const int at = numbered ? 1 : 0;
+  // The Project scope's Design column comes first (mitcad#3538).
+  const int at = (numbered ? 1 : 0) + (parts.value(QStringLiteral("project")).toBool() ? 1 : 0);
   qInfo().noquote() << QStringLiteral("Build parts list view: %1").arg(m_view->currentData().toString());
   if (numbered) {
     const QJsonArray viewRows = parts.value(QStringLiteral("rows")).toArray();
@@ -1058,6 +1141,22 @@ void BuildListsDialog::load() {
   for (const QStringList& row : std::as_const(m_parts.first().rows)) {
     qInfo().noquote() << QStringLiteral("Build BOM row: %1 x %2").arg(row.value(at), row.value(1 + at).trimmed());
   }
+  // The Project scope's rows by design, and each row's number (mitcad#3538).
+  if (parts.value(QStringLiteral("project")).toBool()) {
+    for (const QStringList& row : std::as_const(m_parts.first().rows)) {
+      qInfo().noquote() << QStringLiteral("Build BOM project row: %1: %2 x %3")
+                               .arg(row.value(0), row.value(at), row.value(1 + at).trimmed());
+    }
+  }
+  for (const QJsonObject& row : std::as_const(m_partRows)) {
+    if (!text(row, "owner").isEmpty()) {
+      qInfo().noquote() << QStringLiteral("Build BOM part number: %1%2: %3")
+                               .arg(text(row, "design").isEmpty() ? QString() : text(row, "design") + QLatin1Char('/'),
+                                    text(row, "designation").isEmpty() ? text(row, "name") : text(row, "designation"),
+                                    text(row, "part_number").isEmpty() ? QStringLiteral("(none)")
+                                                                       : text(row, "part_number"));
+    }
+  }
   // The property columns (mitcad#496): the keys and each row's values.
   if (!keys.isEmpty()) {
     qInfo().noquote() << QStringLiteral("Build parts list columns: %1").arg(keys.join(QStringLiteral(", ")));
@@ -1068,6 +1167,292 @@ void BuildListsDialog::load() {
     }
   }
   QTimer::singleShot(0, this, &BuildListsDialog::logLayout);
+}
+
+bool BuildListsDialog::projectScope() const {
+  return m_project && m_scope != nullptr && !m_scope->isHidden() &&
+         m_scope->currentData().toString() == QStringLiteral("project");
+}
+
+QJsonObject BuildListsDialog::projectParts(const QJsonObject& query) {
+  QJsonArray rows;
+  QStringList unread;
+  QStringList readOnly;
+  for (const QString& path : m_project->designs()) {
+    const ProjectBomDesign design = m_project->read(path, query);
+    if (!design.error.isEmpty()) {
+      unread << design.name;
+      qWarning().noquote() << QStringLiteral("Build BOM: %1 not read: %2").arg(path, design.error);
+      continue;
+    }
+    if (!design.readOnly.isEmpty()) {
+      readOnly << design.name;
+      qInfo().noquote() << QStringLiteral("Build BOM: %1 read-only: %2").arg(path, design.readOnly);
+    }
+    for (const QJsonValue& value : design.answer.value(QStringLiteral("rows")).toArray()) {
+      QJsonObject row = value.toObject();
+      row.insert(QStringLiteral("design"), design.name);
+      row.insert(QStringLiteral("design_path"), path);
+      if (!design.readOnly.isEmpty()) {
+        row.insert(QStringLiteral("read_only"), design.readOnly);
+      }
+      rows.append(row);
+    }
+  }
+  QStringList problems;
+  if (!unread.isEmpty()) {
+    problems << tr("Not read: %1.").arg(unread.join(QStringLiteral(", ")));
+  }
+  if (!readOnly.isEmpty()) {
+    problems << tr("Read-only here: %1.").arg(readOnly.join(QStringLiteral(", ")));
+  }
+  m_partsProblem = problems.join(QLatin1Char(' '));
+  QJsonObject answer{{QStringLiteral("rows"), rows}, {QStringLiteral("project"), true}};
+  const QString view = query.value(QStringLiteral("view")).toString();
+  if (view == QStringLiteral("structured") || view == QStringLiteral("parts")) {
+    answer.insert(QStringLiteral("view"), view);
+  }
+  return answer;
+}
+
+void BuildListsDialog::readNumbering() {
+  m_numbering = QJsonObject();
+  if (m_project && !m_project->root.isEmpty() && m_project->partNumbers) {
+    m_numbering = m_project->partNumbers();
+  }
+  const bool on = m_numbering.value(QStringLiteral("numbering")).isObject();
+  m_assign->setVisible(m_host != nullptr && on);
+}
+
+QJsonObject BuildListsDialog::targetOf(int row, int column) const {
+  if (m_host == nullptr || row < 0 || row >= m_partRows.size() || m_parts.isEmpty()) {
+    return {};
+  }
+  const ListTable& list = m_parts.first();
+  const QString heading = list.columns.value(column);
+  const QJsonObject& listed = m_partRows[row];
+  if (heading == QObject::tr("Part Number")) {
+    return cellTarget(listed, BomCell::PartNumber);
+  }
+  if (heading == QObject::tr("Supplier")) {
+    return cellTarget(listed, BomCell::Supplier);
+  }
+  const int first = static_cast<int>(list.columns.size() - m_partKeys.size());
+  if (!m_partKeys.isEmpty() && column >= first) {
+    return cellTarget(listed, BomCell::Property, m_partKeys.value(column - first));
+  }
+  return {};
+}
+
+void BuildListsDialog::markEditableCells() {
+  const QString current = m_project ? m_project->currentPath : QString();
+  m_uses = numberUses(m_numbering.value(QStringLiteral("numbers")).toArray(), m_partRows, current);
+  const bool numbering = m_numbering.value(QStringLiteral("numbering")).isObject();
+  const ListTable& list = m_parts.first();
+  const int partColumn = static_cast<int>(list.columns.indexOf(QObject::tr("Part Number")));
+  const int supplierColumn = static_cast<int>(list.columns.indexOf(QObject::tr("Supplier")));
+  const int firstKey = static_cast<int>(list.columns.size() - m_partKeys.size());
+  const bool blocked = m_partsTable->blockSignals(true);
+  m_filling = true;
+  for (int r = 0; r < m_partsTable->rowCount(); ++r) {
+    const QJsonObject row = m_partRows.value(r);
+    for (int c = 0; c < m_partsTable->columnCount(); ++c) {
+      QTableWidgetItem* item = m_partsTable->item(r, c);
+      if (item == nullptr) {
+        continue;
+      }
+      const bool settable = c == partColumn || c == supplierColumn || (!m_partKeys.isEmpty() && c >= firstKey);
+      const QJsonObject target = targetOf(r, c);
+      if (target.isEmpty()) {
+        item->setFlags(item->flags() & ~Qt::ItemIsEditable);
+        if (m_host == nullptr || !settable) {
+          continue;
+        }
+        // Why not, in its tooltip.
+        QString why;
+        if (row.value(QStringLiteral("owners")).toInt() > 1) {
+          why = tr("This row combines %n part(s): turn off Group identical parts to set them one by one", nullptr,
+                   row.value(QStringLiteral("owners")).toInt());
+        } else if (!text(row, "read_only").isEmpty()) {
+          why = text(row, "read_only");
+          if (why.endsWith(QLatin1Char('.'))) {
+            why.chop(1); // a tooltip has no period
+          }
+        } else if (!text(row, "owner").isEmpty()) {
+          why = tr("Worked out from the design or given by a library: it cannot be set here");
+        }
+        if (!why.isEmpty()) {
+          item->setToolTip(item->toolTip().isEmpty() ? why : item->toolTip() + QLatin1Char('\n') + why);
+        }
+        continue;
+      }
+      item->setFlags(item->flags() | Qt::ItemIsEditable);
+      item->setData(Qt::UserRole, item->text());
+      // A number another part has too (mitcad#3538), while the project
+      // numbers its parts.
+      if (numbering && c == partColumn) {
+        const QString design = text(row, "design_path").isEmpty() ? current : text(row, "design_path");
+        if (otherUse(m_uses, item->text(), design, text(row, "owner")) != nullptr) {
+          const QString why = tr("Another part of the project has this number too");
+          item->setToolTip(item->toolTip().isEmpty() ? why : item->toolTip() + QLatin1Char('\n') + why);
+          QFont font = item->font();
+          font.setBold(true);
+          item->setFont(font);
+        }
+      }
+    }
+  }
+  m_filling = false;
+  m_partsTable->blockSignals(blocked);
+  // What is wrong with the list as a whole: designs not read or read-only,
+  // numbers given to several parts.
+  QStringList note;
+  if (projectScope() && !m_partsProblem.isEmpty()) {
+    note << m_partsProblem;
+  }
+  if (numbering) {
+    const QStringList shared = sharedNumbers(m_uses);
+    if (!shared.isEmpty()) {
+      note << tr("Given to more than one part: %1.").arg(shared.join(QStringLiteral(", ")));
+      qInfo().noquote() << QStringLiteral("Build BOM shared part numbers: %1").arg(shared.join(QStringLiteral(", ")));
+    }
+  }
+  if (!note.isEmpty()) {
+    m_partsNote->setText(note.join(QLatin1Char(' ')));
+    m_partsNote->setVisible(true);
+  }
+}
+
+void BuildListsDialog::cellChanged(QTableWidgetItem* item) {
+  if (m_filling || item == nullptr || m_host == nullptr) {
+    return;
+  }
+  const int r = item->row();
+  const int c = item->column();
+  const QJsonObject target = targetOf(r, c);
+  if (target.isEmpty()) {
+    return;
+  }
+  const QString typed = item->text().trimmed();
+  if (typed == item->data(Qt::UserRole).toString().trimmed()) {
+    return;
+  }
+  const QJsonObject row = m_partRows.value(r);
+  const QString heading = m_parts.first().columns.value(c);
+  const QString current = m_project ? m_project->currentPath : QString();
+  const QString design = text(row, "design_path").isEmpty() ? current : text(row, "design_path");
+  const QString name = text(row, "designation").isEmpty() ? text(row, "name") : text(row, "designation");
+  // A number another part of the project has, refused while the project
+  // numbers its parts (mitcad#3538).
+  if (heading == QObject::tr("Part Number") && m_numbering.value(QStringLiteral("numbering")).isObject() &&
+      otherUse(m_uses, typed, design, text(row, "owner")) != nullptr) {
+    m_partsNote->setText(tr("Another part of the project has the number %1: give this part another one.").arg(typed));
+    m_partsNote->setVisible(true);
+    qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3 is taken").arg(name, heading, typed);
+    QTimer::singleShot(0, this, &BuildListsDialog::load);
+    return;
+  }
+  const QJsonObject command = cellCommand(row, target, typed);
+  const bool project = projectScope();
+  // The model command refreshes the window: not while the table is still
+  // handling its edit.
+  afterEventWhenIdle(*m_host, this, [this, command, project, design, name, heading, typed] {
+    QString error;
+    bool done = false;
+    if (project && m_project->run) {
+      QJsonArray commands;
+      commands.append(command);
+      done = m_project->run(design, commands, tr("Set %1 of %2").arg(heading, name), error);
+    } else {
+      done = m_host->runModelCommand(command);
+      if (!done) {
+        error = m_host->lastCancelled() ? tr("Canceled.") : mitcad::modelMessage(m_host->lastError());
+      }
+    }
+    if (done) {
+      m_partsNote->clear();
+      m_partsNote->setVisible(false);
+      qInfo().noquote() << QStringLiteral("Build BOM cell set: %1%2 %3: %4")
+                               .arg(project ? design + QLatin1Char('/') : QString(), name, heading, typed);
+      if (heading == QObject::tr("Part Number")) {
+        readNumbering();
+      }
+    } else {
+      m_partsNote->setText(QStringLiteral("%1: %2").arg(heading, error));
+      m_partsNote->setVisible(true);
+      qInfo().noquote() << QStringLiteral("Build BOM cell refused: %1 %2: %3: %4").arg(name, heading, typed, error);
+    }
+    load();
+  });
+}
+
+void BuildListsDialog::assignMissingNumbers() {
+  if (m_host == nullptr || !m_project || !m_project->reserve) {
+    return;
+  }
+  readNumbering();
+  if (!m_numbering.value(QStringLiteral("numbering")).isObject()) {
+    m_partsNote->setText(tr("The project does not number its parts: turn Part Numbering on in Project Settings."));
+    m_partsNote->setVisible(true);
+    return;
+  }
+  const QString current = m_project->currentPath;
+  // Every row of the scope shown, whatever its filters: the list as it is
+  // shown may leave rows out.
+  const QVector<MissingNumber> missing = missingNumbers(m_partRows, current);
+  if (missing.isEmpty()) {
+    m_partsNote->setText(tr("Every part listed has a part number."));
+    m_partsNote->setVisible(true);
+    qInfo().noquote() << QStringLiteral("Build BOM assign: nothing to number");
+    return;
+  }
+  QStringList used;
+  for (const NumberUse& use : std::as_const(m_uses)) {
+    if (!use.number.isEmpty()) {
+      used << use.number;
+    }
+  }
+  const bool project = projectScope();
+  afterEventWhenIdle(*m_host, this, [this, missing, used, project, current] {
+    QString error;
+    const QStringList numbers = m_project->reserve(static_cast<int>(missing.size()), used, error);
+    if (numbers.size() != missing.size()) {
+      m_partsNote->setText(tr("No part numbers were assigned: %1").arg(error));
+      m_partsNote->setVisible(true);
+      qInfo().noquote() << QStringLiteral("Build BOM assign refused: %1").arg(error);
+      return;
+    }
+    QStringList failed;
+    int assigned = 0;
+    for (const auto& [design, commands] : assignCommands(missing, numbers)) {
+      QString why;
+      bool done = false;
+      if (project && m_project->run) {
+        done = m_project->run(design, commands, tr("Assign Part Numbers"), why);
+      } else if (design == current || current.isEmpty()) {
+        done = m_host->runNamedModelCommands(commands, tr("Assign Part Numbers"));
+        if (!done) {
+          why = mitcad::modelMessage(m_host->lastError());
+        }
+      }
+      if (done) {
+        assigned += static_cast<int>(commands.size());
+      } else {
+        failed << why;
+      }
+      qInfo().noquote() << QStringLiteral("Build BOM assign: %1: %2 number(s)%3")
+                               .arg(design.isEmpty() ? QStringLiteral("this design") : design)
+                               .arg(commands.size())
+                               .arg(done ? QString() : QStringLiteral(" refused: ") + why);
+    }
+    QStringList note;
+    note << tr("%n part number(s) assigned.", nullptr, assigned);
+    note << failed;
+    m_partsNote->setText(note.join(QLatin1Char(' ')));
+    m_partsNote->setVisible(true);
+    readNumbering();
+    load();
+  });
 }
 
 void BuildListsDialog::showEvent(QShowEvent* event) {

@@ -237,7 +237,9 @@ public:
   // log ("dimension aligned", "leader diameter"). A dimension's
   // `direction` (a unit vector on the sheet, mitcad#1272) is what it
   // measures along, as the model says; null: horizontal or vertical,
-  // whichever its points lie further apart along.
+  // whichever its points lie further apart along. "ordinate" (mitcad#3566):
+  // an ordinate's origin and point, `direction` the axis it measures along;
+  // its line from the point across that axis to the pointer's level.
   void setPlacingPreview(const QString& kind, const QVector<QPointF>& points,
                          const QPointF& direction = QPointF());
   // What the placed annotation writes, as the model's `drawing_snap` says

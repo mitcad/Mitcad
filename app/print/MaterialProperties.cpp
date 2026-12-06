@@ -305,7 +305,7 @@ void MaterialPropertiesBox::addCurve(const QJsonObject& entry) {
   m_curve.table->setHorizontalHeaderLabels(
       {text(entry, "strain_name"), symbol.isEmpty() ? stress : QStringLiteral("%1 (%2)").arg(stress, symbol)});
   m_curve.table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-  m_curve.table->verticalHeader()->setVisible(false);
+  mac::styleListTable(m_curve.table);
   m_curve.table->setSelectionMode(QAbstractItemView::SingleSelection);
   // As wide as a field and its unit; a few points high, then it scrolls.
   m_curve.table->setFixedWidth(236);

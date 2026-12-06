@@ -3,6 +3,7 @@
 #include "TutorialPageView.hpp"
 
 #include <QPoint>
+#include <QTimer>
 #include <QUrl>
 #include <QVariant>
 #include <QVBoxLayout>
@@ -48,18 +49,31 @@ TutorialPageView::TutorialPageView(TutorialPageHost* host, const QString& folder
     if (!fromMitCad) {
       return; // a page's line in MitCad's form does nothing (mitcad#2615)
     }
-    int x = 0;
-    int y = 0;
-    QString href;
-    if (tutorialrules::parseLinkAt(message, m_clickKey, &x, &y, &href)) {
-      // The one link clickLink asked about, once, in a test run.
-      m_clickKey.clear();
-      qInfo().noquote() << QStringLiteral("Tutorial page: following %1").arg(tutorialrules::logSafeText(href, 300));
-      m_view->clickAt(QPoint(x, y));
-    } else if (message.startsWith(QStringLiteral("mitcad:nolink:"))) {
-      m_clickKey.clear();
-      qWarning().noquote() << QStringLiteral("Tutorial page: no link %1")
-                                  .arg(tutorialrules::logSafeText(message.mid(14), 300));
+    // The one link clickLink asked about, once, in a test run; clicked when
+    // the page is laid out for the view's present size (mitcad#3423).
+    QPoint at;
+    QString detail;
+    switch (m_click.take(message, m_view->size(), tutorialrules::monotonicMs(), &at, &detail)) {
+    case tutorialrules::LinkClick::Step::Ignored:
+      break;
+    case tutorialrules::LinkClick::Step::Click:
+      qInfo().noquote() << QStringLiteral("Tutorial page: following %1").arg(tutorialrules::logSafeText(detail, 300));
+      m_view->clickAt(at);
+      break;
+    case tutorialrules::LinkClick::Step::Wait:
+      qInfo().noquote() << QStringLiteral("Tutorial page: the click waits for the page's layout (%1)").arg(detail);
+      askAgain();
+      break;
+    case tutorialrules::LinkClick::Step::Again:
+      askAgain();
+      break;
+    case tutorialrules::LinkClick::Step::Late:
+      qWarning().noquote() << QStringLiteral("Tutorial page: no click, the page did not take the view's size (%1)")
+                                  .arg(detail);
+      break;
+    case tutorialrules::LinkClick::Step::NoLink:
+      qWarning().noquote() << QStringLiteral("Tutorial page: no link %1").arg(tutorialrules::logSafeText(detail, 300));
+      break;
     }
   });
   // A link to the web the user clicked (mitcad#2615): the application asks
@@ -85,8 +99,17 @@ void TutorialPageView::clickLink(const QString& text) {
     qWarning().noquote() << QStringLiteral("Tutorial page: clickLink is for test runs only");
     return;
   }
-  m_clickKey = tutorialrules::newClickKey();
-  m_view->runJavaScript(tutorialrules::linkAtScript(text, m_clickKey, true));
+  m_view->runJavaScript(m_click.start(text, true, tutorialrules::monotonicMs()));
+}
+
+void TutorialPageView::askAgain() {
+  // The same click asked again a moment later, unless another one replaced
+  // it meanwhile.
+  QTimer::singleShot(tutorialrules::kLinkAgainMs, this, [this, key = m_click.key()] {
+    if (!key.isEmpty() && m_click.key() == key) {
+      m_view->runJavaScript(m_click.script());
+    }
+  });
 }
 
 } // namespace mitcad

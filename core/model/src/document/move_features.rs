@@ -886,6 +886,16 @@ impl<K: Kernel> Document<K> {
         &mut self,
         edit: impl FnOnce(&mut DocState) -> Result<(String, T), ModelError>,
     ) -> Result<T, ModelError> {
+        self.apply_move_checked(|_| Ok(()), edit)
+    }
+
+    /// [`Document::apply_move`] with `verify` asked about the result before
+    /// the move is kept (mitcad#3413: the moved planes' place).
+    fn apply_move_checked<T>(
+        &mut self,
+        verify: impl FnOnce(&crate::recompute::Recomputed<K::Shape>) -> Result<(), ModelError>,
+        edit: impl FnOnce(&mut DocState) -> Result<(String, T), ModelError>,
+    ) -> Result<T, ModelError> {
         let checked: BTreeSet<FeatureUid> = self
             .state
             .features
@@ -906,7 +916,7 @@ impl<K: Kernel> Document<K> {
             }
         }
         next.normalize_groups();
-        next.follow_sketch_use(&self.state, self.hide_used_sketches());
+        next.follow_sketch_use(&self.state, self.used_sketch_hiding());
         let result = self.compute(&next)?;
         for r in &result.results {
             let worked = self
@@ -920,6 +930,7 @@ impl<K: Kernel> Document<K> {
                 return Err(invalid(format!("{name} would fail: {message}")));
             }
         }
+        verify(&result)?;
         self.commit(label, next);
         self.set_result(result);
         self.name_new_bodies();

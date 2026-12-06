@@ -33,7 +33,9 @@ use crate::kernel::{Curve3, Kernel};
 use crate::profile::{ProfileLoop, ProfileRegion, ProfileSegment, SegmentGeometry, SketchFrame};
 use crate::sweeps::PathCurve;
 use crate::topo::{CurveId, RegionKey, SegmentKey};
-use mitcad_model_base::curves::{bspline_point, conic_point, curve_ends, helix_point, reversed};
+use mitcad_model_base::curves::{
+    bspline_point, conic_point, curve_ends, helix_point, join_tolerance_of, reversed,
+};
 
 const TAU: f64 = std::f64::consts::TAU;
 
@@ -467,15 +469,27 @@ pub(crate) struct Piece {
     pub curve: PathCurve,
 }
 
-/// Ends closer than this join (as [`path::chain`]'s).
+/// Ends closer than this join, and an end this near a curve lies on it:
+/// `curves::join_tolerance` of the pieces' ends, as [`path::chain`]'s (by
+/// the pieces' size wherever they lie, mitcad#3581). A share of the
+/// largest coordinate was 200 mm 200 km from the origin, where the ends of
+/// 10 mm curves became one point and the loop "branched".
 fn tolerance_of(pieces: &[Piece]) -> f64 {
-    let mut size: f64 = 1.0;
-    for piece in pieces {
-        if let Some((a, b)) = curve_ends(&piece.curve.curve) {
-            size = a.iter().chain(&b).fold(size, |m, v| m.max(v.abs()));
-        }
-    }
-    1e-6 * size
+    join_tolerance_of(
+        pieces
+            .iter()
+            .filter_map(|p| curve_ends(&p.curve.curve))
+            .flat_map(|(a, b)| [a, b]),
+    )
+}
+
+/// How far a point of a profile's curves may lie off the first sketch's
+/// plane: ten times [`join_tolerance_of`] the points, by their size
+/// wherever they lie (mitcad#3581), and within 10 m of the origin never
+/// less than the 1e-5 of the largest coordinate it was (that share alone
+/// let a curve 2 m off the plane pass 200 km from the origin).
+fn plane_tolerance(points: &[Vec<[f64; 3]>]) -> f64 {
+    10.0 * join_tolerance_of(points.iter().flatten().copied())
 }
 
 /// The ends of pieces grouped into the points where they meet.
@@ -894,16 +908,12 @@ impl Assembled {
         let frame = self.output.frame;
         let normal = frame.normal();
         // In the plane: each piece's sampled points.
-        let mut size: f64 = 1.0;
         let samples: Vec<Vec<[f64; 3]>> = self
             .pieces
             .iter()
             .map(|p| path::samples(&p.curve.curve))
             .collect();
-        for p in samples.iter().flatten() {
-            size = p.iter().fold(size, |m, v| m.max(v.abs()));
-        }
-        let tolerance = 1e-5 * size;
+        let tolerance = plane_tolerance(&samples);
         for (piece, points) in self.pieces.iter().zip(&samples) {
             if points
                 .iter()

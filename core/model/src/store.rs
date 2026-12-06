@@ -576,6 +576,9 @@ pub(crate) fn storable(def: &FeatureDef) -> bool {
         FeatureDef::ReferenceEdges(_) => false,
         // 3D Equation Curves (mitcad#3222): the curve is made again.
         FeatureDef::EquationCurve(_) => false,
+        // Router Edges (mitcad#2604, step 7): the bit's centre lines the
+        // Router Edge milling operation runs are made again.
+        FeatureDef::RouterEdge(_) => false,
         // Base features too, also those that only bring in bodies
         // (mitcad#887): a stored body keeps the names evaluating derives.
         _ => true,
@@ -1384,6 +1387,8 @@ fn restore<K: Kernel>(
         drawn: None,
         // Not stored: a Kerf Cuts feature is not storable (mitcad/Mitcad#964).
         kerf_cuts: None,
+        // Not stored: a Router Edge is not storable (mitcad#2604, step 7).
+        router: None,
     })
 }
 

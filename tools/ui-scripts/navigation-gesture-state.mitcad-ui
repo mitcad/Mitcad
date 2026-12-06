@@ -27,10 +27,22 @@
 #     preset's orbit, a Custom Alt row's pan, an orbit ended by the pointer
 #     leaving the view) opens no menu; Alt alone and Alt+F still open the
 #     ☰ menu and File where Alt opens the menus (Windows and Linux).
+#   - mitcad#3398: three fingers slid (pan gestures counting three
+#     fingers, as Linux's platforms give them) leave the camera while their
+#     row is unassigned; a Custom table that sets it to Orbit orbits and
+#     lets the drag up at the gesture's end, four fingers leave the camera,
+#     the two-finger scroll still pans and the pinch still zooms.
+#   - mitcad#3624: a Windows precision touchpad's three-finger slide from
+#     synthesized contact reports (plain C++ decoding, every platform):
+#     bound to Orbit it orbits and a lifted finger lets the drag up; two
+#     fingers, resting fingers' jitter and the unassigned row leave the
+#     camera.
 wait-idle
 expect-viewport
 expect-navigation-gesture-state
 expect-pointer-move-navigation
+expect-three-finger-navigation
+expect-touchpad-three-finger-navigation
 key Escape
 expect-selection 0 0
 capture-view-orientation picks

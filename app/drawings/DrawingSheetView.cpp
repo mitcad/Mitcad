@@ -1216,6 +1216,8 @@ void DrawingSheetView::paintPreview(QPainter& painter) const {
   const bool snapped = m_snapped && m_placing && m_pick == SheetPick::Picks;
   const QPointF pointer = snapped ? m_snapAt : m_pointer;
   const QPointF now = toWidget(pointer);
+  // A preview's value on the white paper, a little see-through.
+  const QColor labelBacking(255, 255, 255, 200);
   if (m_placing && m_pick == SheetPick::Picks && !m_previewPoints.isEmpty()) {
     if (m_previewKind.startsWith(QStringLiteral("dimension")) && m_previewPoints.size() >= 2) {
       // As the model lays a linear dimension out: along the direction it
@@ -1248,7 +1250,30 @@ void DrawingSheetView::paintPreview(QPainter& painter) const {
         const double w = metrics.horizontalAdvance(m_previewLabel) + 8.0;
         const double h = metrics.height() + 2.0;
         const QRectF box(middle.x() - w / 2.0, middle.y() - h - 3.0, w, h);
-        painter.fillRect(box, QColor(255, 255, 255, 200));
+        painter.fillRect(box, labelBacking);
+        painter.drawText(box, Qt::AlignCenter, m_previewLabel);
+      }
+    } else if (m_previewKind.startsWith(QStringLiteral("ordinate")) && m_previewPoints.size() >= 2 &&
+               !m_previewDirection.isNull()) {
+      // As the model lays an ordinate out (mitcad#3566): measured along
+      // its Direction (the model's axis), its line from the point across
+      // that axis to the pointer's level, its value at the line's end. The
+      // pointer moving along the axis moves nothing.
+      const QPointF p = m_previewPoints[1];
+      const QPointF n(-m_previewDirection.y(), m_previewDirection.x());
+      const QPointF v = pointer - p;
+      const QPointF end = p + n * (v.x() * n.x() + v.y() * n.y());
+      QPen line(kSelected, 1.5);
+      line.setCosmetic(true);
+      painter.setPen(line);
+      painter.drawLine(toWidget(p), toWidget(end));
+      if (!m_previewLabel.isEmpty()) {
+        const QFontMetricsF metrics(painter.font());
+        const QPointF tip = toWidget(end);
+        const double w = metrics.horizontalAdvance(m_previewLabel) + 8.0;
+        const double h = metrics.height() + 2.0;
+        const QRectF box(tip.x() - w / 2.0, tip.y() - h / 2.0, w, h);
+        painter.fillRect(box, labelBacking);
         painter.drawText(box, Qt::AlignCenter, m_previewLabel);
       }
     } else {
@@ -1756,6 +1781,18 @@ void DrawingSheetView::paintEvent(QPaintEvent* /*event*/) {
       if (m_picks.points.size() > 1) {
         const double r = distance(first, toWidget(m_picks.points[1]));
         painter.drawEllipse(first, r, r);
+      }
+    } else if (m_pick == SheetPick::Polygon) {
+      // A local section's boundary so far (mitcad#3519), on to the
+      // pointer; a ring on the first corner where a click closes it.
+      QPolygonF corners;
+      for (const QPointF& p : m_picks.points) {
+        corners << toWidget(p);
+      }
+      painter.drawPolyline(corners);
+      painter.drawLine(corners.last(), now);
+      if (corners.size() >= 3 && distance(first, now) <= kPolygonClose) {
+        painter.drawEllipse(first, kPolygonClose, kPolygonClose);
       }
     }
   }
@@ -2886,6 +2923,34 @@ void DrawingSheetView::mouseReleaseEvent(QMouseEvent* event) {
       resetPicks();
       emit picked(picks);
     }
+    break;
+  }
+  case SheetPick::Polygon: {
+    // A local section's boundary (mitcad#3519): its first corner on a
+    // view, the others anywhere; a click on the first corner again closes
+    // it, one on the last corner again adds none.
+    if (m_picks.points.isEmpty()) {
+      if (under == 0) {
+        break; // on a view only
+      }
+      m_picks.view = under;
+    } else if (m_picks.points.size() >= 3 &&
+               distance(toWidget(m_picks.points.first()), toWidget(at)) <= kPolygonClose) {
+      const ToolPicks picks = m_picks;
+      resetPicks();
+      qDebug().noquote() << QStringLiteral("Drawing boundary closed: %1 corners on view %2")
+                                .arg(picks.points.size())
+                                .arg(picks.view);
+      emit picked(picks);
+      break;
+    } else if (distance(toWidget(m_picks.points.last()), toWidget(at)) < 1.0) {
+      break;
+    }
+    m_picks.points.append(at);
+    qDebug().noquote() << QStringLiteral("Drawing corner %1 at %2,%3")
+                              .arg(m_picks.points.size())
+                              .arg(at.x(), 0, 'f', 1)
+                              .arg(at.y(), 0, 'f', 1);
     break;
   }
   }

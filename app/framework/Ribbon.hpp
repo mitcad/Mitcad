@@ -54,7 +54,10 @@ class CommandRegistry;
 // with Move Group Left and Move Group Right); a
 // pinned command is a button in its own group, after the group's own
 // buttons (mitcad#1001, mitcad#1084; ToolbarPins: the user's preference),
-// dragged among the group's pinned buttons to reorder.
+// dragged among the group's pinned buttons to reorder. A button's
+// right-click has Move Button Left and Move Button Right (mitcad#3396,
+// GitHub #1005: its own buttons, split and menu buttons and pins alike, the
+// order kept in the user's layout layer; the group's menu keeps its order).
 // The tabs' menu (mitcad#1975), from a right-click on a tab or the + after
 // the last one: the model tabs with ticks (Solid, Surface, Sheet Parts,
 // Build, Make and Manage; each shown by default, Start and the modes'
@@ -157,7 +160,10 @@ public:
   // pin per group (mitcad#2996): with a `group` that holds the command,
   // pin() and unpin() act on that group's pin; without one, pin() pins it
   // in its home group and unpin() takes every pin of it from its tab.
-  // movePin's `group` is the one its button is in.
+  // movePin's `group` is the one its button is in. In a group whose button
+  // order the user set (mitcad#3396), `index` is among the pinned buttons
+  // as the row shows them, and the pins keep the places the order gives
+  // them.
   const ToolbarPins& pins() const { return m_pins; }
   void pin(const QString& tab, const QString& id);
   void pin(const QString& tab, const QString& group, const QString& id);
@@ -550,6 +556,28 @@ private:
   // of its group, CommandDef::pinned, or a split button's default) in that
   // group of the tab (mitcad#2996: a placement of its own).
   bool hasOwnButton(const QString& tab, const QString& group, const QString& id) const;
+  // The order of a group's buttons (mitcad#3396, GitHub #1005): each
+  // button of a group's row carries its key (a command's id,
+  // LayoutUserLayer::submenuButtonKey for a submenu's split or menu
+  // button) and its group's place. orderRow sets the row's buttons in the
+  // order the user's layer keeps for the group (LayoutUserLayer::
+  // orderedButtons; the default's, own buttons then pins, without one) and
+  // logs it as "Ribbon group SKETCH/CREATE button order: submenu:Lines,
+  // submenu:Arcs, ..." when the group has one. rowKeys gives a row's keys
+  // as shown (with `shown`, the buttons in sight only: no folded pin),
+  // defaultRowKeys the default's order of the same buttons, and
+  // groupRowKeys a shown group's keys by its tab and group (empty when the
+  // group is not shown). addButtonMoves adds Move Button Left and Move
+  // Button Right to a button's right-click menu, each only where the
+  // button has a neighbour that way; choosing one keeps the new order in
+  // the user's layer (dropped when it is the default's again) and every
+  // window's toolbar follows. The Select group's filter buttons have no
+  // menu of their own and stay where the others leave them.
+  void orderRow(const QString& place, QWidget* row);
+  static QStringList rowKeys(const QWidget* row, bool shown = false);
+  QStringList defaultRowKeys(const QString& place, const QWidget* row) const;
+  QStringList groupRowKeys(const QString& tab, const QString& group) const;
+  void addButtonMoves(QMenu* menu, const QWidget* button);
   // A group's menu or submenu, its command rows with their ⋮ menus; `path`
   // is "SOLID/CREATE" or "SOLID/CREATE/Pattern".
   QMenu* createGroupMenu(const QString& tab, const QString& path, QWidget* parent);

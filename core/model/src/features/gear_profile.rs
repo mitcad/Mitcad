@@ -14,7 +14,8 @@
 //! external tooth, with a circular fillet at the root. A rack has the basic
 //! rack's straight flanks. A straight bevel gear's teeth follow Tredgold's
 //! approximation: the virtual spur gear on the back cone, wrapped onto it
-//! and projected from the apex.
+//! and projected from the apex; or the spherical involute, which a spiral
+//! bevel gear's teeth always have (mitcad#2607, `gear_profile/spherical.rs`).
 //!
 //! Profiles are closed loops of named segments in a gear's own plane
 //! coordinates: a gear's centre at the origin, tooth 1 centred at `phase`
@@ -36,6 +37,9 @@ pub mod cycloid;
 pub mod hypocycloid;
 /// Lantern gears and their drivers (mitcad#2607).
 pub mod lantern;
+/// Bevel gears' teeth on the spherical involute and spiral bevel gears
+/// (mitcad#2607).
+pub mod spherical;
 /// Worms and worm wheels (mitcad#2607).
 pub mod worm;
 // Named segments and points along segments, below the model with the
@@ -1029,14 +1033,21 @@ pub fn rack_outline(rack: &Rack) -> Result<Vec<NamedSegment>, String> {
 // ---------------------------------------------------------------------------
 // Bevel gears
 
-/// A straight bevel gear's values (ISO 23509 nomenclature): the module and
-/// teeth at the heel (the outer end), the pitch angle delta, the face width
-/// along the pitch cone.
+/// A bevel gear's values (ISO 23509 nomenclature): the module and teeth at
+/// the heel (the outer end), the pitch angle delta, the face width along
+/// the pitch cone.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Bevel {
     pub tooth: Tooth,
     pub pitch_angle: f64,
     pub face_width: f64,
+    /// Teeth on the spherical involute instead of Tredgold's approximation
+    /// (mitcad#2607, `gear_profile/spherical.rs`).
+    pub spherical: bool,
+    /// A spiral bevel gear's spiral angle (0: straight teeth) and its hand
+    /// (mitcad#2607); its teeth lie on the spherical involute.
+    pub spiral_angle: f64,
+    pub left_handed: bool,
 }
 
 /// What a bevel gear is made of: its heel section seen from the apex side,
@@ -1053,6 +1064,10 @@ pub struct BevelSection {
     /// `back_cone`, `back`, `front`, `front_cone` and the rest outside the
     /// teeth.
     pub blank: Vec<NamedSegment>,
+    /// A spiral bevel gear's sections from the heel's plane to the toe's,
+    /// its teeth lofted through them (mitcad#2607); none for straight
+    /// teeth, which are ruled from `outline` to the apex.
+    pub spiral: Vec<spherical::SpiralSection>,
 }
 
 impl Bevel {
@@ -1085,12 +1100,16 @@ impl Bevel {
                 self.face_width
             ));
         }
-        Ok(())
+        self.check_spherical()
     }
 
-    /// The heel section, tooth 1 centred at `phase`.
+    /// The heel section, tooth 1 centred at `phase` (a spiral bevel gear's
+    /// at its mean cone distance, where its teeth are not turned).
     pub fn section(&self, phase: f64) -> Result<BevelSection, String> {
         self.check()?;
+        if self.spherical_teeth() {
+            return self.spherical_section(phase);
+        }
         let delta = self.pitch_angle;
         let (sin_d, cos_d) = delta.sin_cos();
         let t = &self.tooth;
@@ -1190,6 +1209,7 @@ impl Bevel {
             apex: section,
             scale: toe_section / section,
             blank,
+            spiral: Vec::new(),
         })
     }
 }
@@ -1573,6 +1593,9 @@ mod tests {
             tooth: spur(20.0),
             pitch_angle: Bevel::pitch_angle_of(20.0, 20.0, PI / 2.0),
             face_width: 8.0,
+            spherical: false,
+            spiral_angle: 0.0,
+            left_handed: false,
         };
         assert!((bevel.pitch_angle - PI / 4.0).abs() < 1.0e-12);
         let section = bevel.section(0.0).unwrap();

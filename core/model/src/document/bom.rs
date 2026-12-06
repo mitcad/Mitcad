@@ -12,6 +12,7 @@ use super::component_reuse::same_bom_identity;
 use super::{Document, PartsListRow};
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
 use crate::kernel::Kernel;
+use crate::properties::PropertyOwner;
 use crate::transform::Transform;
 
 /// A part's measured geometry in its component's coordinates. Placements,
@@ -52,6 +53,31 @@ pub struct BomRow {
     pub materials: Vec<String>,
     /// Measured only when grouping is requested; None when unsupported.
     pub signature: Option<PartSignature>,
+    /// Whose properties the row shows (mitcad#3538): its component's, or
+    /// the body's for a body listed on its own; several when rows of
+    /// different owners were combined (Group identical parts, components
+    /// with options in the same values), each once.
+    pub owners: Vec<PropertyOwner>,
+}
+
+impl BomRow {
+    /// The one owner whose properties the row's cells set (mitcad#3538);
+    /// None for a row that combines several owners.
+    pub fn owner(&self) -> Option<PropertyOwner> {
+        match self.owners.as_slice() {
+            [owner] => Some(*owner),
+            _ => None,
+        }
+    }
+
+    /// Takes `other`'s owners in (combined rows).
+    fn add_owners(&mut self, other: &[PropertyOwner]) {
+        for owner in other {
+            if !self.owners.contains(owner) {
+                self.owners.push(*owner);
+            }
+        }
+    }
 }
 
 /// A component's identity in the bill of materials when it has options
@@ -93,6 +119,7 @@ impl<K: Kernel> Document<K> {
                 Some(at) => {
                     let kept = &mut merged[at].1;
                     kept.part.quantity += row.part.quantity;
+                    kept.add_owners(&row.owners);
                     kept.names.extend(row.names);
                 }
                 None => merged.push((identity, row)),
@@ -300,6 +327,7 @@ impl<K: Kernel> Document<K> {
                 if !part.component.is_root() {
                     rows.push(BomRow {
                         names: vec![part.name.clone()],
+                        owners: vec![PropertyOwner::Component(part.component)],
                         part,
                         body: None,
                         materials: Vec::new(),
@@ -308,14 +336,7 @@ impl<K: Kernel> Document<K> {
                 }
                 continue;
             }
-            // A part number (Identity › Part number, or a library or BUILD
-            // part's) names one thing to buy or make, whatever its bodies.
-            let numbered = !part.part_number.trim().is_empty();
-            let atomic = numbered
-                || self.assembly().component(part.component).is_some_and(|c| {
-                    c.created_by.is_some() || c.link.is_some() || c.library.is_some()
-                });
-            let separate = part.component.is_root() || (bodies.len() > 1 && !atomic);
+            let separate = self.lists_bodies_alone(&part, bodies.len());
             let sets = if separate {
                 bodies.iter().map(|body| vec![*body]).collect::<Vec<_>>()
             } else {
@@ -332,7 +353,22 @@ impl<K: Kernel> Document<K> {
                     if let Some(flex) = self.flex_length(body.feature) {
                         own.designation = flex.item;
                     }
+                    // A body listed on its own has its own Part number and
+                    // Supplier (mitcad#3538): its Property Sets' values; its
+                    // component's Supplier while it has none.
+                    let owner = PropertyOwner::Body(body);
+                    own.part_number = self
+                        .owner_stored_text(owner, super::properties::PART_NUMBER_KEY)
+                        .unwrap_or_default();
+                    if let Some(supplier) = self.owner_stored_text(owner, "Supplier") {
+                        own.supplier = supplier;
+                    }
                 }
+                let owner = if separate {
+                    PropertyOwner::Body(body)
+                } else {
+                    PropertyOwner::Component(part.component)
+                };
                 own.quantity = 0;
                 let mut by_material: Vec<(Vec<String>, BomRow)> = Vec::new();
                 let measured = if group_identical {
@@ -372,6 +408,7 @@ impl<K: Kernel> Document<K> {
                                 names: vec![name],
                                 materials: material,
                                 signature,
+                                owners: vec![owner],
                             },
                         ));
                     }
@@ -395,6 +432,7 @@ impl<K: Kernel> Document<K> {
                                 materials
                             },
                             signature: measured,
+                            owners: vec![owner],
                         },
                     ));
                 }
@@ -414,11 +452,65 @@ impl<K: Kernel> Document<K> {
             });
             if let Some(group) = found {
                 group.part.quantity += row.part.quantity;
+                group.add_owners(&row.owners);
                 group.names.extend(row.names);
             } else {
                 grouped.push(row);
             }
         }
         grouped
+    }
+
+    /// Whether a component's bodies are each a BOM row of their own: the
+    /// root's, and those of a component of several bodies that is no
+    /// part of its own. A part number (Identity › Part number, or a library
+    /// or BUILD part's) names one thing to buy or make, whatever its
+    /// bodies, as do a component made by a feature, a linked one and a
+    /// library part.
+    fn lists_bodies_alone(&self, part: &PartsListRow, bodies: usize) -> bool {
+        if part.component.is_root() {
+            return true;
+        }
+        let numbered = !part.part_number.trim().is_empty();
+        let atomic = numbered
+            || self
+                .assembly()
+                .component(part.component)
+                .is_some_and(|c| c.created_by.is_some() || c.link.is_some() || c.library.is_some());
+        bodies > 1 && !atomic
+    }
+
+    /// Whether a body is a BOM row of its own (mitcad#3538): a body of the
+    /// root, or of a component of several bodies that is no part of its
+    /// own ([`Document::bom_rows`]). Its Property Sets then list its own
+    /// Part number, which its row and a drawing's parts list read.
+    pub fn body_listed_alone(&self, body: BodyUid) -> bool {
+        let Some(component) = self.result.owners.get(&body).copied() else {
+            return false;
+        };
+        if component.is_root() {
+            return true;
+        }
+        let bodies = self.component_bodies(component).len();
+        if bodies < 2 {
+            return false;
+        }
+        let part_number = self
+            .stored_text(component, super::properties::PART_NUMBER_KEY)
+            .or_else(|| self.library_part_number(component))
+            .unwrap_or_default();
+        let part = PartsListRow {
+            component,
+            name: String::new(),
+            designation: String::new(),
+            quantity: 0,
+            linked: false,
+            library: None,
+            supplier: String::new(),
+            part_number,
+            supplier_url: String::new(),
+            supplier_parts: Vec::new(),
+        };
+        self.lists_bodies_alone(&part, bodies)
     }
 }

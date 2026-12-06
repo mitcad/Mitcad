@@ -13,6 +13,7 @@
 
 #include <BRepBuilderAPI_MakeShape.hxx>
 #include <BRepTools_History.hxx>
+#include <TopoDS_Face.hxx>
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_TShape.hxx>
 
@@ -122,6 +123,9 @@ public:
   // whose history misses some (shape healing of a dressup's result,
   // mitcad#1118); call after the other naming, before finish().
   void carry_by_containment(const Shape& input, double tolerance);
+  // Lets `edit` change each face's names (the face and its names). Call
+  // after the other naming, before finish().
+  void edit_names(const std::function<void(const TopoDS_Face&, NameList&)>& edit);
   // True when a face of the result has the name.
   bool holds(const std::string& name) const;
   // True when the face of the result has a name.

@@ -8,7 +8,10 @@
 // (`add_gear_pair`, `add_belt_drive`). Each part is placed on its axis as
 // Place On places it (`at.axis`), a shaft in another component's
 // occurrence as a seat with its link (mitcad#754); the second gear meshes
-// with the first, so it goes on geometry of the active component.
+// with the first, so it goes on geometry of the active component. Gear
+// Pair's Crown type (mitcad#2607) puts a crown gear on the first axis and
+// its pinion, placed by the mesh at the candidate's `mesh_angle`, on a
+// second axis crossing it at 90 degrees.
 #include <algorithm>
 #include "framework/ModelMessages.hpp"
 #include <cmath>
@@ -287,6 +290,10 @@ void findCandidates(CommandState& state, const CommandContext& context, const QS
     kept = {{QStringLiteral("rows"), answer.value(QStringLiteral("candidates"))},
             {QStringLiteral("center_distance"), answer.value(QStringLiteral("center_distance"))},
             {QStringLiteral("warning"), warnings.join(QStringLiteral("; "))}};
+    // A crown pair's (mitcad#2607).
+    if (answer.contains(QStringLiteral("pinion_axis_height"))) {
+      kept.insert(QStringLiteral("pinion_axis_height"), answer.value(QStringLiteral("pinion_axis_height")));
+    }
     if (!warnings.isEmpty()) {
       qDebug().noquote() << QStringLiteral("%1 warning: %2").arg(command, warnings.join(QStringLiteral("; ")));
     }
@@ -432,6 +439,16 @@ CommandDef gearPairCommand(const CommandContext& context, DocumentHost& host) {
       // A lantern gear (the fewer teeth) and its driver (mitcad#2607): no
       // pressure angle.
       query.insert(QStringLiteral("tooth_form"), QStringLiteral("lantern"));
+    } else if (kind == QStringLiteral("crown")) {
+      // A crown gear on the first axis and its spur pinion on the second,
+      // crossing it at 90 degrees (mitcad#2607): the crown's teeth as long
+      // as Face Width along its radius.
+      query.insert(QStringLiteral("kind"), kind);
+      query.insert(QStringLiteral("pressure_angle"),
+                   state.choice(QStringLiteral("pressure_angle")).toDouble() * kDegree);
+      if (std::isfinite(state.value(QStringLiteral("face_width")))) {
+        query.insert(QStringLiteral("face_width"), state.value(QStringLiteral("face_width")));
+      }
     } else {
       if (kind != QStringLiteral("any")) {
         query.insert(QStringLiteral("kind"), kind);
@@ -469,8 +486,12 @@ CommandDef gearPairCommand(const CommandContext& context, DocumentHost& host) {
               // The distance itself in its heading (mitcad#656).
               [&context](const CommandState& state) {
                 const QJsonValue distance = state.object(kCandidates).value(QStringLiteral("center_distance"));
+                // A crown pair (mitcad#2607): the pinion's axis above the
+                // crown gear's back instead.
+                const QJsonValue height = state.object(kCandidates).value(QStringLiteral("pinion_axis_height"));
                 return QStringList{QObject::tr("Module"), QObject::tr("Teeth"), QObject::tr("Ratio"),
-                                   distance.isDouble()
+                                   height.isDouble() ? QObject::tr("Axis height %1").arg(shortLength(height.toDouble(), context))
+                                   : distance.isDouble()
                                        ? QObject::tr("Center distance %1").arg(shortLength(distance.toDouble(), context))
                                        : QObject::tr("Center distance")};
               })
@@ -496,7 +517,8 @@ CommandDef gearPairCommand(const CommandContext& context, DocumentHost& host) {
                    {QStringLiteral("spur"), QStringLiteral("Spur")},
                    {QStringLiteral("helical"), QStringLiteral("Helical")},
                    {QStringLiteral("cycloid"), QStringLiteral("Cycloid")},
-                   {QStringLiteral("lantern"), QStringLiteral("Lantern")}},
+                   {QStringLiteral("lantern"), QStringLiteral("Lantern")},
+                   {QStringLiteral("crown"), QStringLiteral("Crown")}},
                   QStringLiteral("any"))
           .withOnChange(find)
           .withVisible(folded),
@@ -524,7 +546,15 @@ CommandDef gearPairCommand(const CommandContext& context, DocumentHost& host) {
           .withExactDefault()
           .withOnChange(find)
           .withVisible([folded, ranged](const CommandState& state) { return folded(state) && ranged(state); }),
-      valueInput(QStringLiteral("face_width"), QObject::tr("Face Width"), ValueKind::Length, QStringLiteral("10 mm")).withStepMinimum(0.0, true),
+      valueInput(QStringLiteral("face_width"), QObject::tr("Face Width"), ValueKind::Length, QStringLiteral("10 mm"))
+          .withStepMinimum(0.0, true)
+          .withOnChange([find](CommandState& state, const CommandContext& model) {
+            // A crown pair's candidates depend on its teeth's length
+            // (mitcad#2607).
+            if (state.choice(QStringLiteral("kind")) == QStringLiteral("crown")) {
+              find(state, model);
+            }
+          }),
       valueInput(QStringLiteral("bore_clearance"), QObject::tr("Bore Clearance"), ValueKind::Length, QStringLiteral("0 mm"))
           .withPrintedFit(QStringLiteral("gear"))
           .withVisible([](const CommandState& state) { return onBody(state, kFirst) || onBody(state, kSecond); }),
@@ -540,19 +570,30 @@ CommandDef gearPairCommand(const CommandContext& context, DocumentHost& host) {
     if (candidate.isEmpty()) {
       return nothingChosen(state);
     }
+    // A crown pair (mitcad#2607): the pinion placed by its mesh in the
+    // direction of the second axis, both gears' widths the candidate's.
+    const bool crown = candidate.contains(QStringLiteral("mesh_angle"));
     QJsonArray parts;
     for (const QString& key : {kFirst, kSecond}) {
-      QJsonObject gear = partOf(candidate.value(key).toObject(), state, model, key);
-      gear.insert(QStringLiteral("face_width"), state.expression(QStringLiteral("face_width")));
-      if (onBody(state, key) && std::isfinite(state.value(QStringLiteral("bore_clearance")))) {
+      QJsonObject gear = crown && key == kSecond ? candidate.value(key).toObject()
+                                                 : partOf(candidate.value(key).toObject(), state, model, key);
+      if (!crown) {
+        gear.insert(QStringLiteral("face_width"), state.expression(QStringLiteral("face_width")));
+      }
+      if (onBody(state, key) && std::isfinite(state.value(QStringLiteral("bore_clearance"))) &&
+          !(crown && key == kSecond)) {
         gear.insert(QStringLiteral("bore_clearance"), state.expression(QStringLiteral("bore_clearance")));
       }
       gear.insert(QStringLiteral("operation"), state.choice(QStringLiteral("operation")));
       parts.append(gear);
     }
-    return Built::of({{QStringLiteral("cmd"), QStringLiteral("add_gear_pair")},
-                      {QStringLiteral("first"), parts.at(0)},
-                      {QStringLiteral("second"), parts.at(1)}});
+    QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("add_gear_pair")},
+                        {QStringLiteral("first"), parts.at(0)},
+                        {QStringLiteral("second"), parts.at(1)}};
+    if (crown) {
+      command.insert(QStringLiteral("mesh_angle"), candidate.value(QStringLiteral("mesh_angle")));
+    }
+    return Built::of(command);
   };
 
   // The pair's values under the list, and the model's warning (the gears

@@ -627,6 +627,29 @@ by an earlier MitCad or by git itself): versions are never rewritten.
 MitCad Cloud uploads a design copied into a cloud project without its
 conversation.
 
+A folder of single-file designs that becomes a project (New Project with
+the designs already in the folder), or a design file in a project that
+still holds a saved conversation and is recorded or saved there, keeps
+its conversation outside the project first: before the project's file is
+written without it, MitCad writes a single-file copy of the design with
+the conversation into the folder that holds the project, named
+`<name> with conversation.mitcad` (numbered when that name is taken), as
+Save Conversation to Model does for a design in a project. A notice names
+the copy. No project version holds the conversation, nothing is sent,
+and the chat history on this computer stays as it is. When the copy
+cannot be written, the project's file keeps the conversation (the
+version still leaves it out), and a save in the project is refused with
+the reason.
+
+The same copy is made for a MitCad Cloud project: a folder of designs
+made a MitCad Cloud project, or a design file with a saved conversation in
+a cloud project's folder that is saved or uploaded, keeps its
+conversation in a copy beside the project's folder, and the status names
+it; when the copy cannot be written, the file is not uploaded. Restoring
+an older version over a design file that still holds a saved
+conversation keeps it the same way first (when the copy cannot be
+written, nothing is restored).
+
 ## How it works
 
 ### Claude Code

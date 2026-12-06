@@ -19,8 +19,9 @@
 #     HOME. The root's /usr, /etc and /var are read-only; <home>, every
 #     --bind folder (at the same path), /tmp, the user's runtime folder
 #     (systemd-run --user, which check-all's memory scope uses) and the
-#     network are the host's, and so is the test runner's history
-#     (<home>/.mitcad is the user's own ~/.mitcad). The environment is
+#     network are the host's, and so are the test runner's history
+#     (<home>/.mitcad is the user's own ~/.mitcad) and the cluster's test
+#     queue (its socket in ~/.cache/mitcad, when it runs). The environment is
 #     cleared but for the MITCAD_* variables and the build parallelism
 #     (CMAKE_BUILD_PARALLEL_LEVEL, CARGO_BUILD_JOBS, VCPKG_MAX_CONCURRENCY),
 #     which pass in; a MITCAD_* path outside the bound folders that the root
@@ -159,6 +160,18 @@ bwrap_args() {
   if [ -d "$HOME/.mitcad" ] && [ "$(readlink -f "$HOME")" != "$(readlink -f "$home")" ]; then
     mkdir -p "$home/.mitcad"
     ARGS+=(--bind "$HOME/.mitcad" "$home/.mitcad")
+  fi
+  # The cluster's test queue (mitcad-testrun --serve, tools/testrun/README.md
+  # "One queue for the cluster") at its default socket in the host user's
+  # ~/.cache/mitcad: that one socket, when it is one, so that the root's runs
+  # join the queue with the host's checks. Not the folder, whose caches of
+  # passed tests are the host's own. The bind holds the socket of the
+  # moment: a queue restarted meanwhile makes a new one, and the root's runs
+  # then schedule their tests themselves (the queue's fallback).
+  local queue=$HOME/.cache/mitcad/mitcad-testrun-queue.sock
+  if [ -S "$queue" ] && [ "$(readlink -f "$HOME")" != "$(readlink -f "$home")" ]; then
+    mkdir -p "$home/.cache/mitcad"
+    ARGS+=(--bind "$queue" "$home/.cache/mitcad/mitcad-testrun-queue.sock")
   fi
   ARGS+=(--setenv HOME "$home" --setenv USER "$(id -un)" --setenv LOGNAME "$(id -un)"
     --setenv PATH /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin

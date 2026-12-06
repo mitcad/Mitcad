@@ -1,0 +1,155 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets and chamfers: where the walk runs on past the spine's end (one
+contact left its face into a face at that end, the other still inside its
+face) and the contact still inside reaches an edge of the spine itself, it
+is taken as having reached no edge: the guide's extension there retraces
+the spine round a closed outline, and the line is cut back where the
+other contact left its face (mitcad#3482).
+
+The case: MitCad's closed fitted-spline outline (the solver's clamped cubic
+B-spline through eight points, closing at +X) extruded 1000, a square notch
+150 wide centred on its edge at +Y (side walls 75.97 long), the top's loop
+chamfered 100 or more across and half that down. The rim's stripe runs
+from the notch's -x vertex round to its +x vertex (two edges, joined at the
+closing point); its guide's extension before the spine's start is the
+first edge's curve extended back along itself: over the notch and round
+the outline to the closing point, over the spine's own second edge. At the
+spine's start the side contact leaves the rim's side face into the notch's
+wall while the contact on the top lies inside the top, so
+ChFi3d_Builder::ComputeData walks on back along that extension (Continu,
+the side unclassified). From 100 across the contact on the top crossed the
+rim near the closing point, 1704 back: the start was taken on that edge,
+the piece's contact on the top held only the last bevel width before the
+closing point, the corner of the rim's and the -x side wall's bevels found
+no crossing of their contacts on the top ("failed intersection of tangency
+lines on common face"), and the chamfer failed. With 90 the contact on the
+top stayed inside the face to the walk's end, the walk on counted as not
+completed, and the line was cut back to the side's exit at the vertex.
+
+- ComputeData, after the walk on past the spine's start (and the same past
+  its end): a side that had not reached an edge before and now reaches an
+  edge of the spine itself, more than 10 tolesp past the spine's end, of a
+  spine that is not periodic, is taken as reaching no edge: the line's
+  extremity on that side becomes a point on no edge, as a walk leaves it
+  where a contact stays inside its face. The walk on is then not completed
+  (backwContinueFailed, forwContinueFailed) and the existing truncation
+  cuts the line back where the other contact left its face, as with 90. A contact reaching the edge being blended past the
+  spine's end has come round onto that edge; the blend does not end there.
+  The trace (MITCAD_TRACE_FILLET_WALK) says so.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3482.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index 47f726e2..c9b2da23 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -3323,6 +3323,72 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+     TheWalk.ClassificationOnS2(true);
+     TheWalk.Check2d(false);
+   };
++  // A contact that reaches an edge of the spine itself on the walk on past
++  // the spine's end (mitcad#3482): the guide's extension there retraces the
++  // spine (an edge of a closed curve extended along that curve past the
++  // spine's end, round the outline onto its own other end), and the contact
++  // has come round onto the edge being blended. That is not where the blend
++  // ends: the walk on is taken as not having reached an edge, so the line is
++  // cut back where the other contact left its face, as where the walk on
++  // ends inside the face. (Kept, the piece started there, beyond the spine's
++  // other end, its contact on the face held only the stretch before that
++  // end, and the corner at the spine's end found no crossing of contacts.)
++  const auto aBackOnOwnEdge = [&](const BRepBlend_Extremity& theExt, const bool theAtStart) {
++    if (Spine.IsNull() || Spine->IsPeriodic() || theExt.NbPointOnRst() == 0)
++    {
++      return false;
++    }
++    const double aW    = theExt.ParameterOnGuide();
++    const double aWEnd = theAtStart ? Spine->FirstParameter(1) : Spine->LastParameter(Spine->NbEdges());
++    if (theAtStart ? aW > aWEnd - 10. * tolesp : aW < aWEnd + 10. * tolesp)
++    {
++      return false;
++    }
++    for (int i = 1; i <= theExt.NbPointOnRst(); i++)
++    {
++      const occ::handle<BRepAdaptor_Curve2d> anArc =
++        occ::down_cast<BRepAdaptor_Curve2d>(theExt.PointOnRst(i).Arc());
++      if (!anArc.IsNull() && Spine->Index(anArc->Edge()) != 0)
++      {
++        if (ChFi3d_TracingWalkOnFaces())
++        {
++          std::fprintf(stderr,
++                       "fillet walk: the walk on past the spine's %s reached the spine's own edge %d at w %.9g: "
++                       "taken as reaching no edge\n",
++                       theAtStart ? "start" : "end", Spine->Index(anArc->Edge()), aW);
++        }
++        return true;
++      }
++    }
++    return false;
++  };
++  // (That side's extremity of the line, then a point on no edge, as the
++  // walk leaves it where a contact stays inside its face.)
++  const auto anOffEdge = [&](const int theSide, const bool theAtStart) {
++    const Blend_Point&  aBP = Lin->Point(theAtStart ? 1 : Lin->NbPoints());
++    BRepBlend_Extremity aBE;
++    double              aU = 0., aV = 0.;
++    if (theSide == 1)
++    {
++      aBP.ParametersOnS1(aU, aV);
++      aBE.SetValue(aBP.PointOnS1(), aU, aV, aBP.Parameter(), Precision::Confusion());
++    }
++    else
++    {
++      aBP.ParametersOnS2(aU, aV);
++      aBE.SetValue(aBP.PointOnS2(), aU, aV, aBP.Parameter(), Precision::Confusion());
++    }
++    if (theAtStart)
++    {
++      Lin->SetStartPoints(theSide == 1 ? aBE : Lin->StartPointOnFirst(),
++                          theSide == 1 ? Lin->StartPointOnSecond() : aBE);
++    }
++    else
++    {
++      Lin->SetEndPoints(theSide == 1 ? aBE : Lin->EndPointOnFirst(),
++                        theSide == 1 ? Lin->EndPointOnSecond() : aBE);
++    }
++  };
+   // (At an end of a spine walked again for it, a contact that left its
+   // face across a convex edge into a face at that end rolls on that edge:
+   // PerformSetOfSurf.)
+@@ -3458,6 +3524,16 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+       TheWalk.Check2d(false);
+       narc1 = Lin->StartPointOnFirst().NbPointOnRst();
+       narc2 = Lin->StartPointOnSecond().NbPointOnRst();
++      if (!debarc1 && aBackOnOwnEdge(Lin->StartPointOnFirst(), true))
++      {
++        anOffEdge(1, true);
++        narc1 = 0;
++      }
++      if (!debarc2 && aBackOnOwnEdge(Lin->StartPointOnSecond(), true))
++      {
++        anOffEdge(2, true);
++        narc2 = 0;
++      }
+       //  modified by eap Fri Feb  8 11:43:48 2002 ___BEGIN___
+       if (!debarc1)
+       {
+@@ -3682,6 +3758,16 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+       TheWalk.Check2d(false);
+       narc1 = Lin->EndPointOnFirst().NbPointOnRst();
+       narc2 = Lin->EndPointOnSecond().NbPointOnRst();
++      if (!finarc1 && aBackOnOwnEdge(Lin->EndPointOnFirst(), false))
++      {
++        anOffEdge(1, false);
++        narc1 = 0;
++      }
++      if (!finarc2 && aBackOnOwnEdge(Lin->EndPointOnSecond(), false))
++      {
++        anOffEdge(2, false);
++        narc2 = 0;
++      }
+       //  modified by eap Fri Feb  8 11:44:57 2002 ___BEGIN___
+       if (!finarc1)
+       {

@@ -1,0 +1,105 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets: a full round of closed chains of lines and arcs, the two
+roundings meeting on one contact line all round (mitcad#3578, GitHub
+mitcad/Mitcad#1156).
+
+The case: a plate 40 thick whose outline is a stadium (straight runs of
+150 joined by half circles of 45), its top and bottom outlines rounded
+with 20, half the thickness. Each outline is one closed stripe of four
+SurfData (line, arc, line, arc); on each side face the bottom rounding's
+contact is the top one's, and 0153's pair is recorded there as a ride
+with the face standing for the support. Every blend came out right, but
+the solid was invalid: its shell open along the line where the roundings
+meet.
+
+- ChFi3d_Builder::ApplyRides, where B's points on the line become A's:
+  that step used the stripes' own end points (ChFiDS_Stripe::IndexPoint),
+  right where the ride's SurfData are their stripes' only ones. Here each
+  side face's ride lies between two junctions of the stripes' SurfData,
+  where no stripe has a point of its own, and ChFi3d_FilDS made a point
+  there for each stripe: the common line ended at two pairs of points, and
+  the edges along it bounded one blend each. An end of a whole ride that
+  lies at a junction of A's or B's SurfData, not at the matching end of
+  its stripe, is now recorded (ChFi3d_RideJunctions), and the points there
+  are made one once both stripes are in the data structure (mergePointsAt,
+  as for 1721's part rides); the stripes' end points are left alone there.
+  Rides at the stripes' ends are unchanged.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3578.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index 445205de..1087d751 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -4521,6 +4521,7 @@ static gp_Pnt2d insideNear(const TopoDS_Face&   F,
+ 
+ static NCollection_Sequence<gp_Pnt>&       ChFi3d_PartRideEnds();
+ static NCollection_Sequence<TopoDS_Shape>& ChFi3d_PartRideEndFaces();
++static NCollection_Sequence<gp_Pnt>&       ChFi3d_RideJunctions();
+ // (ChFi3d_Builder_2.cxx.)
+ bool ChFi3d_CutBySections(const occ::handle<Geom_Surface>& S,
+                           const TopoDS_Face&               B,
+@@ -7158,6 +7159,19 @@ static NCollection_Sequence<TopoDS_Shape>& ChFi3d_PartRideEndFaces()
+   return theFaces;
+ }
+ 
++// The points where a whole ride's blends meet at a junction of their
++// stripes' SurfData, not at an end of a stripe (ApplyRides; mitcad#3578:
++// closed chains of lines and arcs rounded on both sides of a band as wide
++// as the two roundings, which consume the band face by face): the stripes'
++// points there are no stripe's own end points, so each stripe makes its
++// own point in the data structure (ChFi3d_FilDS); they are made one once
++// both stripes are in it.
++static NCollection_Sequence<gp_Pnt>& ChFi3d_RideJunctions()
++{
++  static thread_local NCollection_Sequence<gp_Pnt> theJunctions;
++  return theJunctions;
++}
++
+ // The lines of the data structure that a part ride's blends share, with the
+ // range of the piece of the line ridden on (from its first parameter to its
+ // last): each stripe put its own ends on them (ChFi3d_FilDS), the rider's
+@@ -7840,6 +7854,17 @@ void ChFi3d_Builder::ApplyRides()
+           ChFi3d_PartRideEndFaces().Append(F);
+           continue;
+         }
++        // (A whole ride whose end lies at a junction of A's or B's SurfData,
++        // not at an end of its stripe: the stripes' end points are elsewhere,
++        // and their points there are made one once both are in the data
++        // structure, mitcad#3578.)
++        const bool aFirstOfB = (f == 0) != against;
++        if (SA != (f == 0 ? A->SetOfSurfData()->First() : A->SetOfSurfData()->Last())
++            || SB != (aFirstOfB ? B->SetOfSurfData()->First() : B->SetOfSurfData()->Last()))
++        {
++          ChFi3d_RideJunctions().Append(SA->Vertex(f == 0, onA).Point());
++          continue;
++        }
+         if (A->IndexPoint(f == 0, onA) > 0)
+         {
+           const int aNew  = A->IndexPoint(f == 0, onA);
+@@ -8091,6 +8116,7 @@ void ChFi3d_Builder::Compute()
+   ChFi3d_PivotEnds().Clear();
+   ChFi3d_PartRideEnds().Clear();
+   ChFi3d_PartRideEndFaces().Clear();
++  ChFi3d_RideJunctions().Clear();
+   ChFi3d_PartRideLines().Clear();
+   ChFi3d_PartRideRanges().Clear();
+   myStripeFailed.Clear();
+@@ -9797,6 +9823,12 @@ void ChFi3d_Builder::Compute()
+         joinSeamPoints(DStr, TopoDS::Face(ChFi3d_PartRideEndFaces()(ip)), aP);
+       }
+     }
++    // (Where a whole ride's blends meet at a junction of their SurfData,
++    // each stripe made its own point, mitcad#3578.)
++    for (int ip = 1; done && ip <= ChFi3d_RideJunctions().Length(); ip++)
++    {
++      mergePointsAt(DStr, ChFi3d_RideJunctions()(ip), 10. * tolapp3d);
++    }
+     for (int il = 1; done && il <= ChFi3d_PartRideLines().Length(); il++)
+     {
+       const int Ic = ChFi3d_PartRideLines()(il);

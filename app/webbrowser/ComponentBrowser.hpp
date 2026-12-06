@@ -16,6 +16,7 @@
 
 #include "ComponentBrowserHost.hpp"
 #include "ComponentWebFiles.hpp"
+#include "TutorialPageRules.hpp"
 
 class QLabel;
 class QLineEdit;
@@ -39,7 +40,8 @@ public:
   // For the tests (TestDriver's invoke-widget): follows the first link of
   // the page whose text or address contains `text`, as a click would. Only
   // in a test run (MITCAD_TEST_INPUT), and only the link it found, by a
-  // one-off key (mitcad#2615).
+  // one-off key (mitcad#2615); clicked once the page is laid out for the
+  // view's present size (mitcad#3423).
   Q_INVOKABLE void clickLink(const QString& text);
   // The host's note under the page (interface 4, mitcad#2281): a download
   // that waits for the open command, comes in when it closes, or is
@@ -50,6 +52,8 @@ protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+  // The clickLink under way asked again a moment later (mitcad#3423).
+  void askLinkAgain();
   void showStartPage();
   void openAddress(const QString& typed);
   void showSitesMenu();
@@ -74,8 +78,8 @@ private:
   ComponentBrowserHost* m_host = nullptr;
   WebDownloadFolders m_folders;
   CefView* m_view = nullptr;
-  // The key of the clickLink under way (mitcad#2615); empty when none.
-  QString m_clickKey;
+  // The clickLink under way, if any (mitcad#2615, mitcad#3423).
+  tutorialrules::LinkClick m_click;
   QLineEdit* m_address = nullptr;
   // The page's address as the field shows it; the user's edit since the last
   // navigation (kept over the page's address changes); the field follows the

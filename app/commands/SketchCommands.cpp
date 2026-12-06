@@ -692,12 +692,14 @@ bool isDatumSource(const SelectionItem& item) {
   return kConstructionGeometry.testFlag(item.kind) && !isFixedPlane(item) && !isMountFrame(item);
 }
 
-// Whether a pick is an edge or a face of the assembly shown around the
-// design edited in place (mitcad#3496): its occurrence is the one that shows
-// the assembly, or one under it. Link to Assembly takes only these.
+// Whether a pick is an edge, a face or a vertex (mitcad#3557) of the
+// assembly shown around the design edited in place (mitcad#3496): its
+// occurrence is the one that shows the assembly, or one under it. Link to
+// Assembly takes only these.
 bool fromAssembly(const SketchController& c, const SelectionItem& item) {
   const QString around = c.host().inPlaceOccurrence();
-  if (around.isEmpty() || (item.kind != SelectKind::Edge && item.kind != SelectKind::Face)) {
+  if (around.isEmpty() ||
+      (item.kind != SelectKind::Edge && item.kind != SelectKind::Face && item.kind != SelectKind::Vertex)) {
     return false;
   }
   return item.occurrence == around || item.occurrence.startsWith(around + QLatin1Char('/'));
@@ -751,8 +753,8 @@ void addProject(CommandRegistry& registry, SketchController& c) {
     QJsonArray commands;
     for (const SelectionItem& item : s.items(QStringLiteral("geometry"))) {
       QJsonObject cmd = base(c, "sketch.project");
-      // Linked to the assembly's file (mitcad#3496): only a body's edge or
-      // face of the assembly around the design edited in place.
+      // Linked to the assembly's file (mitcad#3496): only a body's edge,
+      // face or vertex of the assembly around the design edited in place.
       if (s.checked(QStringLiteral("assembly_link")) && fromAssembly(c, item)) {
         cmd.insert(QStringLiteral("assembly_link"), true);
       }
@@ -1286,8 +1288,16 @@ std::optional<sketch::V2> blendPick(SketchController& c, const SelectionItem& it
   return c.clickPlace(item.name, picked).value_or(picked);
 }
 
+// The end of `curve` a Blend Curve joins for a pick at `pick`: the nearer
+// one, its start on a tie (as the model's `at1` / `at2` choose it).
+sketch::V2 blendEndNear(const sketch::CurveData& curve, const sketch::V2& pick) {
+  const sketch::V2 start = curve.curve.startPoint();
+  const sketch::V2 end = curve.curve.endPoint();
+  return sketch::dist(pick, end) < sketch::dist(pick, start) ? end : start;
+}
+
 // The end of a Blend Curve input's curve nearest its pick, for the panel's
-// marker; none before both are there.
+// marker; none without a pick.
 std::optional<sketch::V2> blendEnd(SketchController& c, const Selection& items) {
   if (items.size() != 1) {
     return std::nullopt;
@@ -1297,9 +1307,7 @@ std::optional<sketch::V2> blendEnd(SketchController& c, const Selection& items) 
   if (curve == nullptr || !pick) {
     return std::nullopt;
   }
-  const sketch::V2 start = curve->curve.startPoint();
-  const sketch::V2 end = curve->curve.endPoint();
-  return sketch::dist(*pick, end) < sketch::dist(*pick, start) ? end : start;
+  return blendEndNear(*curve, *pick);
 }
 
 // Blend Curve: a spline that joins the ends of two curves with Tangent (G1)
@@ -1358,19 +1366,44 @@ void addBlendCurve(CommandRegistry& registry, SketchController& c) {
     cmd.insert(QStringLiteral("continuity"), s.choice(QStringLiteral("continuity")));
     return Built::of(cmd);
   };
-  // The ends joined, marked while the panel is open.
-  def.previewMarkersIn = [&c](const QJsonObject&, const CommandState& s) {
+  // The ends joined, marked while the panel is open (mitcad#3467): each
+  // from its pick on, in its input's colour, whether the other curve is
+  // picked yet and whatever the preview does, by the same choice of the
+  // nearer end the build's `at1` / `at2` make.
+  def.pickMarkers = [&c](const CommandState& s, const CommandContext&) {
     std::vector<PreviewMarker> markers;
     const std::array<std::pair<const char*, QString>, 2> inputs = {
         std::pair<const char*, QString>{"curve1", QObject::tr("End 1")},
         std::pair<const char*, QString>{"curve2", QObject::tr("End 2")}};
     for (const auto& [id, label] : inputs) {
       if (const auto end = blendEnd(c, s.items(QString::fromLatin1(id)))) {
-        markers.push_back({label, c.model().place(*end)});
+        PreviewMarker marker{label, c.model().place(*end)};
+        marker.input = QString::fromLatin1(id);
+        markers.push_back(marker);
       }
     }
     return markers;
   };
+  // The end a click on the curve under the pointer would join: the hover
+  // gives the view's pick place on the curve as a click in the panel does,
+  // and blendPick reads it as it reads the click's.
+  def.hoverMarker = [&c](const QString& input, const SelectionItem& item, const CommandState&,
+                         const CommandContext&) -> std::optional<PreviewMarker> {
+    const sketch::CurveData* curve = item.owner == c.uid() ? c.model().curve(item.name) : nullptr;
+    std::optional<sketch::V2> pick;
+    if (curve != nullptr) {
+      pick = blendPick(c, item);
+    }
+    if (!pick || (input != QStringLiteral("curve1") && input != QStringLiteral("curve2"))) {
+      return std::nullopt;
+    }
+    PreviewMarker marker{input == QStringLiteral("curve1") ? QObject::tr("End 1") : QObject::tr("End 2"),
+                         c.model().place(blendEndNear(*curve, *pick))};
+    marker.input = input;
+    return marker;
+  };
+  // What to pick next under the title (mitcad#3467).
+  def.pickPromptAbove = true;
   def.describe = [&c](const CommandState& s, const CommandContext&) {
     QStringList ends;
     for (const char* id : {"curve1", "curve2"}) {

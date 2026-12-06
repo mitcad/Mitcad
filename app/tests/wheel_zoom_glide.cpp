@@ -211,6 +211,39 @@ void endTests() {
   CHECK(!glide.active());
 }
 
+// The frames of the UI test ui-wheel-zoom-glide, which counts every frame as
+// 16 ms (MITCAD_TEST_WHEEL_GLIDE_FRAME_MS, mitcad#3487): two notches out in
+// one wheel event over 14 frames, three notches in over 16, two in and one
+// out over 12, each to the notches' zoom; one in and one out cancel before a
+// frame, and nothing is left to glide.
+void testClockTests() {
+  struct Case {
+    std::vector<double> steps;
+    int frames;
+  };
+  const std::vector<Case> cases = {
+      {{-2.0 * kNotch}, 14},
+      {{kNotch, kNotch, kNotch}, 16},
+      {{kNotch, kNotch, -kNotch}, 12},
+  };
+  for (const Case& each : cases) {
+    WheelZoomGlide glide;
+    double expected = 1.0;
+    for (const double step : each.steps) {
+      glide.add(step);
+      expected *= factorOf(step);
+    }
+    int frames = 0;
+    const double zoom = runOut(glide, 16.0, frames);
+    CHECK(frames == each.frames);
+    CHECK(nearlyEqual(zoom, expected, 1e-12));
+  }
+  WheelZoomGlide cancelled;
+  cancelled.add(kNotch);
+  cancelled.add(-kNotch);
+  CHECK(!cancelled.active());
+}
+
 } // namespace
 
 int wheelZoomGlideTests() {
@@ -221,6 +254,7 @@ int wheelZoomGlideTests() {
   reversalTests();
   slowFrameTests();
   endTests();
+  testClockTests();
   return failures;
 }
 MITCAD_UNIT_TEST(wheelZoomGlideTests);

@@ -172,6 +172,39 @@ void test_added_installed_font() {
   CHECK(!font_file("No Such Font Family", false, false).found);
 }
 
+// A family the system lists without the style its face carries in its
+// only style name (mitcad#3514): the lettering font is "osifont" in
+// "Medium", which OCCT's font manager keys "osifont Medium". The system's
+// name finds it, and so does the manager's key (the exact key comes first,
+// which keeps a family the system lists with its style, "Roboto Black",
+// found as before); a family whose own name only starts with the
+// requested one ("Liberation Sans" for "Liberation") is not taken for it.
+void test_family_named_without_its_style() {
+  const std::string file = MITCAD_TEST_LETTERING_FONT;
+  add_installed_font_files({file}); // an installed osifont keeps its file
+  const FontFile found = font_file("osifont", false, false);
+  CHECK(found.found);
+  if (found.path == file) {
+    CHECK(found.family == "osifont Medium");
+    CHECK(font_file("OSIFONT", false, false).path == file);
+    // Bold of a family with only one face: the same file.
+    CHECK(font_file("osifont", true, false).path == file);
+    // The manager's own key still finds it.
+    const FontFile keyed = font_file("osifont Medium", false, false);
+    CHECK(keyed.found && keyed.path == file);
+  }
+  const TextOutlines outlines = text_outlines("osifont", false, false, "O");
+  CHECK(!outlines.fallback);
+  CHECK(outlines.family == found.family);
+  CHECK(outlines.glyphs.size() == 1 && !outlines.glyphs[0].contours.empty());
+  // Not another family that starts with the name, nor a style the family
+  // does not have.
+  add_installed_font_files({std::string(MITCAD_TEST_FONT_DIR) + "/LiberationSans-Regular.ttf"});
+  CHECK(!font_file("Liberation", false, false).found);
+  CHECK(text_outlines("Liberation", false, false, "O").fallback);
+  CHECK(!font_file("osifont Light", false, false).found);
+}
+
 } // namespace
 
 void text_tests() {
@@ -179,6 +212,7 @@ void text_tests() {
   guarded("fallback and styles", test_fallback_and_styles);
   guarded("font list entries", test_font_list_entries);
   guarded("added installed font", test_added_installed_font);
+  guarded("family named without its style", test_family_named_without_its_style);
 }
 
 } // namespace test

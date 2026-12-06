@@ -5,15 +5,29 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <string>
 #include <functional>
 #include <iterator>
 #include <limits>
+#include <optional>
 #include <utility>
 #include <vector>
 
+#include <QDebug>
+#include <QString>
+#include <QtGlobal>
+
+#include <Graphic3d_SequenceOfHClipPlane.hxx>
+#include <Select3D_SensitiveEntity.hxx>
+#include <SelectBasics_PickResult.hxx>
+#include <SelectMgr_FrustumBuilder.hxx>
+#include <SelectMgr_SelectableObject.hxx>
 #include <SelectMgr_SelectingVolumeManager.hxx>
 #include <SelectMgr_SelectionManager.hxx>
+#include <SelectMgr_SensitiveEntity.hxx>
+#include <SelectMgr_SensitiveEntitySet.hxx>
 #include <SelectMgr_SortCriterion.hxx>
+#include <gp_GTrsf.hxx>
 #include <StdSelect_BRepOwner.hxx>
 #include <StdSelect_ViewerSelector3d.hxx>
 #include <TopAbs_ShapeEnum.hxx>
@@ -74,6 +88,7 @@ public:
         mySelectingVolumeMgr.GetActiveSelectionType() != SelectMgr_SelectionType_Point) {
       return;
     }
+    nearestOnRayFirst();
     coveredFirst();
     yieldingBehind();
     narrowFaceFirst();
@@ -95,6 +110,7 @@ public:
   }
   void setSources(PickSourceResolver resolve) { m_sources = std::move(resolve); }
   void setCovers(PickCoverResolver resolve) { m_covers = std::move(resolve); }
+  void setNamer(PickNamer name) { m_namer = std::move(name); }
   // setPickYield().
   void setYield(std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> yields,
                 std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> over) {
@@ -117,6 +133,209 @@ public:
   bool movedFirst() const { return m_movedFirst; }
 
 private:
+  // The width in device pixels of the square around the cursor in which
+  // nearestOnRayFirst() tries the surfaces again: a pixel on each side.
+  static constexpr int kRayWidth = 2;
+
+  // The surface actually under the cursor before one only within its pick
+  // width (mitcad#3583). OCCT finds a surface (a face, a body by its faces)
+  // within the whole square of its pick width around the cursor, and one
+  // only beside the cursor gets the depth of its nearest point to the
+  // cursor's ray. Where a cylinder hides part of a cube's face, a click on
+  // the face that shows, within that width of the cylinder's outline, got
+  // the cylinder: its outline lies nearer the eye than the face under the
+  // cursor (or within both depth tolerances, where OCCT does not compare
+  // the depths of surfaces turned more than 60 degrees apart and the
+  // nearer geometric center decides). When the first item is a surface,
+  // the surfaces are tried again in a square kRayWidth device pixels wide.
+  // Where neither the first nor another surface of its body (a selection
+  // overlay counts as its body, setPickSources) is found there, the
+  // nearest surface of another body of the same layer found there comes
+  // first. The body under the cursor keeps its order: a wall's front face
+  // first beside a door's jamb of the same wall, which is under the
+  // cursor, stays first, not the slab seen through the door. Depths found
+  // in the square are not compared: within a pixel of a crease (a wall's
+  // foot on a slab) the slab in front reaches a few pixels' depth nearer
+  // than the wall under the cursor. Edges and vertices keep their wider
+  // reach: the rules below then put the edges of the face now first
+  // before it.
+  void nearestOnRayFirst() const {
+    if (!mySelectingVolumeMgr.IsScalableActiveVolume()) {
+      return;
+    }
+    const int first = myIndexes.Lower();
+    const int firstIndex = myIndexes(first);
+    const SelectMgr_SortCriterion& firstHit = mystored.FindFromIndex(firstIndex);
+    QString trace; // MITCAD_LOG_PICK_RAY
+    const bool logged = logRay() && m_namer;
+    const auto named = [this](const int index) {
+      return QString::fromStdString(m_namer(mystored.FindKey(index)));
+    };
+    const auto note = [&](const int index, const std::optional<double>& onRay, const QString& what) {
+      if (!logged) {
+        return;
+      }
+      const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
+      trace += QStringLiteral("%1%2 (depth %3, tolerance %4, on the ray %5, layer %6) %7")
+                   .arg(trace.isEmpty() ? QString() : QStringLiteral("; "), named(index))
+                   .arg(hit.Depth, 0, 'g', 6)
+                   .arg(hit.Tolerance, 0, 'g', 3)
+                   .arg(!onRay ? QStringLiteral("unknown") : QString::number(*onRay, 'g', 6))
+                   .arg(hit.ZLayerPosition)
+                   .arg(what);
+    };
+    const auto flush = [&](const QString& end) {
+      if (logged) {
+        qDebug().noquote() << QStringLiteral("Pick ray: %1 -> %2").arg(trace, end);
+      }
+    };
+    if (!surfaceHit(firstHit)) {
+      if (logged) {
+        trace = named(firstIndex);
+        flush(QStringLiteral("first not a surface"));
+      }
+      return;
+    }
+    const std::optional<double> firstDepth = depthOnRay(mystored.FindKey(firstIndex));
+    note(firstIndex, firstDepth, QStringLiteral("first"));
+    if (!firstDepth) {
+      flush(QStringLiteral("kept"));
+      return;
+    }
+    const SelectMgr_SelectableObject* firstSource = source(mystored.FindKey(firstIndex));
+    // The first one's body under the cursor: the first item, or another
+    // surface of its body found in the square.
+    bool bodyFound = std::isfinite(*firstDepth);
+    for (int rank = first + 1; rank <= myIndexes.Upper() && !bodyFound; ++rank) {
+      const int index = myIndexes(rank);
+      const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
+      if (!surfaceHit(hit) || hit.ZLayerPosition != firstHit.ZLayerPosition ||
+          source(mystored.FindKey(index)) != firstSource) {
+        continue;
+      }
+      const std::optional<double> depth = depthOnRay(mystored.FindKey(index));
+      note(index, depth, QStringLiteral("of the first one's body"));
+      // Not told here (a transform persistence): left to OCCT's order.
+      bodyFound = !depth || std::isfinite(*depth);
+    }
+    if (bodyFound) {
+      flush(QStringLiteral("kept: its body is under the cursor"));
+      return;
+    }
+    int bestRank = -1;
+    double bestDepth = std::numeric_limits<double>::infinity();
+    for (int rank = first + 1; rank <= myIndexes.Upper(); ++rank) {
+      const int index = myIndexes(rank);
+      const SelectMgr_SortCriterion& hit = mystored.FindFromIndex(index);
+      if (!surfaceHit(hit) || hit.ZLayerPosition != firstHit.ZLayerPosition ||
+          source(mystored.FindKey(index)) == firstSource) {
+        if (logged && !(surfaceHit(hit) && source(mystored.FindKey(index)) == firstSource)) {
+          note(index, std::nullopt,
+               !surfaceHit(hit) ? QStringLiteral("not a surface") : QStringLiteral("another layer"));
+        }
+        continue;
+      }
+      const std::optional<double> depth = depthOnRay(mystored.FindKey(index));
+      note(index, depth, QStringLiteral("tried"));
+      if (!depth || !std::isfinite(*depth)) {
+        continue;
+      }
+      if (*depth < bestDepth) {
+        bestDepth = *depth;
+        bestRank = rank;
+      }
+    }
+    if (bestRank < 0) {
+      flush(QStringLiteral("kept: nothing else under the cursor"));
+      return;
+    }
+    const int bestIndex = myIndexes(bestRank);
+    for (int rank = bestRank; rank > first; --rank) {
+      myIndexes(rank) = myIndexes(rank - 1);
+    }
+    myIndexes(first) = bestIndex;
+    flush(logged ? QStringLiteral("moved %1 first").arg(named(first)) : QString());
+  }
+
+  static bool logRay() {
+    static const bool on = qEnvironmentVariableIsSet("MITCAD_LOG_PICK_RAY") &&
+                           qEnvironmentVariable("MITCAD_LOG_PICK_RAY") != QLatin1String("0");
+    return on;
+  }
+
+  // A hit on a surface (a triangle of a face): one with the surface's normal.
+  static bool surfaceHit(const SelectMgr_SortCriterion& hit) {
+    return hit.Normal.Modulus() > 0.0f && !hit.Entity.IsNull();
+  }
+
+  // The nearest depth at which the owner's active entities are found in a
+  // square kRayWidth device pixels wide around the cursor, as OCCT finds
+  // them (its object's placement, an entity's own location and the clip
+  // planes as there); infinite where none is. None where that cannot be
+  // told here: an object or entity drawn with a transform persistence (the
+  // view cube, labels), whose frustum OCCT computes from the camera.
+  std::optional<double> depthOnRay(const occ::handle<SelectMgr_EntityOwner>& owner) const {
+    const occ::handle<SelectMgr_SelectableObject> object = owner->Selectable();
+    if (object.IsNull() || !object->TransformPersistence().IsNull()) {
+      return std::nullopt;
+    }
+    const occ::handle<SelectMgr_SensitiveEntitySet>* set = myMapOfObjectSensitives.Seek(object);
+    if (set == nullptr || set->IsNull()) {
+      return std::nullopt;
+    }
+    gp_GTrsf inverse;
+    if (object->HasTransformation()) {
+      inverse = object->InversedTransformation();
+    }
+    const occ::handle<Graphic3d_SequenceOfHClipPlane>& planes = object->ClipPlanes();
+    const bool ownPlanes = !planes.IsNull() && !planes->IsEmpty();
+    const auto narrowed = [&](const gp_GTrsf& transform) {
+      SelectMgr_SelectingVolumeManager narrow = mySelectingVolumeMgr.ScaleAndTransform(kRayWidth, transform, nullptr);
+      if (ownPlanes) {
+        narrow.SetViewClipping(planes->ToOverrideGlobal() ? occ::handle<Graphic3d_SequenceOfHClipPlane>()
+                                                          : mySelectingVolumeMgr.ViewClipping(),
+                               planes, &mySelectingVolumeMgr);
+      } else {
+        narrow.SetViewClipping(mySelectingVolumeMgr);
+      }
+      return narrow;
+    };
+    // The object's square, made once: a body's faces have no location of
+    // their own.
+    std::optional<SelectMgr_SelectingVolumeManager> objectNarrow;
+    double depth = std::numeric_limits<double>::infinity();
+    for (int i = 0; i < (*set)->Size(); ++i) {
+      const occ::handle<SelectMgr_SensitiveEntity>& entity = (*set)->GetSensitiveById(i);
+      if (entity.IsNull() || !entity->IsActiveForSelection()) {
+        continue;
+      }
+      const occ::handle<Select3D_SensitiveEntity>& sensitive = entity->BaseSensitive();
+      if (sensitive.IsNull() || sensitive->OwnerId() != owner) {
+        continue;
+      }
+      if (!sensitive->TransformPersistence().IsNull()) {
+        return std::nullopt;
+      }
+      // Matches() leaves the entity's last found element as found here; the
+      // view reads none of it (a face is highlighted whole).
+      SelectBasics_PickResult result;
+      bool found = false;
+      if (sensitive->HasInitLocation()) {
+        SelectMgr_SelectingVolumeManager narrow = narrowed(sensitive->InvInitLocation() * inverse);
+        found = sensitive->Matches(narrow, result);
+      } else {
+        if (!objectNarrow) {
+          objectNarrow = narrowed(inverse);
+        }
+        found = sensitive->Matches(*objectNarrow, result);
+      }
+      if (found) {
+        depth = std::min(depth, result.Depth());
+      }
+    }
+    return depth;
+  }
+
   // The edited sketch's curves and points under the cursor moved in front
   // of the first other item of the model (a boss's top edge over a curve
   // of the face's outline in the top view, mitcad#2729). Last before the
@@ -421,6 +640,7 @@ private:
 
   PickSourceResolver m_sources;
   PickCoverResolver m_covers;
+  PickNamer m_namer;
   std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_preferred;
   std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_last;
   std::function<bool(const occ::handle<SelectMgr_EntityOwner>&)> m_yields;
@@ -473,6 +693,13 @@ void setPickCovers(const occ::handle<AIS_InteractiveContext>& context, PickCover
   const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
   if (!selector.IsNull()) {
     selector->setCovers(std::move(resolve));
+  }
+}
+
+void setPickNamer(const occ::handle<AIS_InteractiveContext>& context, PickNamer name) {
+  const auto selector = occ::handle<EdgeFirstSelector>::DownCast(context->MainSelector());
+  if (!selector.IsNull()) {
+    selector->setNamer(std::move(name));
   }
 }
 

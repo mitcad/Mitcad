@@ -41,6 +41,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
+use super::assembly_projection_cycles::HolderDesign;
 use super::components::{digest, followed_link};
 use super::link_updates::{LinkRead, LinksUpdated};
 use super::save_component::{CutKind, CutReference};
@@ -72,6 +73,10 @@ pub struct InPlaceContext<S> {
     /// The holder's file, when the application gives it: projections
     /// linked to the assembly record it.
     pub file: Option<std::path::PathBuf>,
+    /// The holder's definition, its folder and the design's file as it
+    /// links it: Link to Assembly refuses geometry made from the design
+    /// through other designs (mitcad#3557).
+    pub(crate) holder: Option<Arc<HolderDesign>>,
 }
 
 /// Where a body of the assembly shown around a design edited in place is
@@ -103,6 +108,7 @@ pub(crate) struct InPlaceLinks<S> {
     pub(crate) edited_name: String,
     pub(crate) file: Option<std::path::PathBuf>,
     pub(crate) sources: Vec<InPlaceSource<S>>,
+    pub(crate) holder: Option<Arc<HolderDesign>>,
 }
 
 /// A design edited in place (runtime only, never saved or undone).
@@ -253,6 +259,8 @@ impl<K: Kernel> Document<K> {
                 shape: placed,
             });
         }
+        // The design's file as the holder follows its link (mitcad#3557).
+        let design = followed_link(&link.path, base.as_deref()).ok();
         Ok(InPlaceContext {
             component,
             name: a.name(component),
@@ -261,6 +269,11 @@ impl<K: Kernel> Document<K> {
             edited_name: a.path_name(&path),
             edited: path,
             file: None,
+            holder: Some(Arc::new(HolderDesign {
+                state: self.state.clone(),
+                base,
+                design,
+            })),
         })
     }
 
@@ -329,6 +342,7 @@ impl<K: Kernel> Document<K> {
             edited_name: context.edited_name,
             file: context.file,
             sources: context.sources,
+            holder: context.holder,
         }));
         Ok(mode)
     }

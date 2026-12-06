@@ -266,12 +266,13 @@ impl ToolKind {
                 tip_diameter,
             } => json!({"kind": "v_bit", "angle": angle, "tip_diameter": tip_diameter}),
             // A straight router bit cuts as a flat end mill; the other
-            // profiles are no milling operation's tools yet
-            // ([`CamTool::engine`]).
+            // profiles only in Router Edge milling ([`CamTool::engine`],
+            // [`CamTool::engine_router`]), seen from below (mitcad#2604,
+            // step 7).
             ToolKind::Router { bit } if bit.profile == engine::RouterProfile::Straight => {
                 json!({"kind": "flat_end_mill"})
             }
-            ToolKind::Router { .. } => Value::Null,
+            ToolKind::Router { bit } => json!({"kind": "router", "below": bit.heights_below()}),
             // Lathe tools are not milling tools ([`CamTool::engine`]).
             ToolKind::Turning { .. }
             | ToolKind::Boring { .. }
@@ -555,15 +556,34 @@ impl CamTool {
                 self.number
             ));
         }
-        // Router bits other than straight ones (mitcad#2604).
+        // Router bits other than straight ones (mitcad#2604): Router Edge
+        // milling's only ([`CamTool::engine_router`]).
         if let ToolKind::Router { bit } = &self.shape
             && bit.profile != engine::RouterProfile::Straight
         {
             return Err(format!(
-                "Tool {} is a shaped router bit, which the milling operations do not cut with yet.",
+                "Tool {} is a shaped router bit, which only Router Edge milling cuts with.",
                 self.number
             ));
         }
+        self.engine_tool()
+    }
+
+    /// The router bit as Router Edge milling cuts with it (mitcad#2604,
+    /// step 7): a shaped bit seen from below, a straight one as a flat end
+    /// mill. Refused for any other tool.
+    pub fn engine_router(&self) -> Result<engine::Tool, String> {
+        if !matches!(self.shape, ToolKind::Router { .. }) {
+            return Err(format!(
+                "Tool {} is not a router bit: Router Edge milling cuts with the router bit of its Router Edge.",
+                self.number
+            ));
+        }
+        self.engine_tool()
+    }
+
+    /// The tool as the engine's JSON reads it.
+    fn engine_tool(&self) -> Result<engine::Tool, String> {
         let name = if self.name.trim().is_empty() {
             self.default_name()
         } else {
@@ -1736,6 +1756,18 @@ pub enum OperationKind {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         depth: Option<CamValue>,
     },
+    /// Router Edge milling (mitcad#2604, step 7): the cut of the Router
+    /// Edge `feature` with the same router bit, its centre run along the
+    /// edges (past the bearing) or the path, down to the Router Edge's
+    /// depth below its face, in passes of the step down (one pass for a
+    /// bit that narrows going up). `occurrence` is the one its body was
+    /// picked in, as an input's. The tool must be that router bit: the
+    /// same profile and sizes.
+    RouterEdge {
+        feature: FeatureUid,
+        #[serde(default, skip_serializing_if = "OccurrencePath::is_empty")]
+        occurrence: OccurrencePath,
+    },
 }
 
 /// A thread of the thread table a Turn Threading was filled from: its
@@ -1802,6 +1834,7 @@ impl OperationKind {
             OperationKind::TurnGroove { .. } => "turn_groove",
             OperationKind::TurnPartOff { .. } => "turn_part_off",
             OperationKind::TurnThread { .. } => "turn_thread",
+            OperationKind::RouterEdge { .. } => "router_edge",
         }
     }
 
@@ -1860,6 +1893,7 @@ impl OperationKind {
             OperationKind::TurnGroove { .. } => "Grooving",
             OperationKind::TurnPartOff { .. } => "Parting Off",
             OperationKind::TurnThread { .. } => "Threading",
+            OperationKind::RouterEdge { .. } => "Router Edge",
         }
     }
 }

@@ -1,0 +1,10 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Unfold and Refold of a curved sheet panel (mitcad#3393; tools/ui-sheet-unfold-curved-test.sh): sheet rules F1 (t = 2, r = 3, K = 0.5), Sketch F2's rectangle (48, 0)-(50, 40) revolved a quarter turn about Y (F3, F3.b0), its outer face converted to sheet metal (F4): a cylindrical panel of neutral radius 49, 1960 pi mm3 folded and laid flat."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","thickness":2,"bend_radius":3,"allowance":{"type":"k_factor","k":0.5},"reference_side":"front","bend_relief":{"type":"rectangular","width":2,"depth":3},"corner_relief":{"type":"round","width":2,"depth":3}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[48,0],"width":2,"height":40},
+  {"cmd":"add_feature","def":{"type":"revolve","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"axis":"y","extent":{"type":"angle","angle":1.5707963267948966},"operation":"new_body"}},
+  {"cmd":"add_feature","def":{"type":"sheet_convert","rules":"F1","body":"F3.b0","face":"F3:side(c2[c1,c3])"}},
+  {"expect":{"feature":"F4","status":"ok","bodies":1,"body":"F3.b0","volume":6157.5216010359945}}
+]

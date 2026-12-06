@@ -253,6 +253,27 @@ impl ProjectRepo {
                 answer["plain_text"] = json!(diff.to_plain_text());
                 answer
             }
+            // Releases of designs (mitcad#3548).
+            "releases" => {
+                let file = path()?;
+                let releases = self.releases(&file)?;
+                let current = releases.iter().find(|r| r.current).map(|r| r.id.clone());
+                json!({"path": self.relative(&file)?, "releases": releases, "current": current})
+            }
+            "release_of" => {
+                let file = path()?;
+                let rev = optional(&command, "rev");
+                json!({"path": self.relative(&file)?, "release": self.release_of(&file, rev)?})
+            }
+            "mark_release" => {
+                let file = path()?;
+                let rev = text(&command, "rev")?;
+                let name = optional(&command, "name");
+                let outcome = self.mark_release(&file, rev, name, &self.author(&command)?)?;
+                let mut answer = serde_json::to_value(&outcome).expect("serializable");
+                answer["path"] = json!(self.relative(&file)?);
+                answer
+            }
             other => {
                 return Err(invalid(format!(
                     "unknown version history command “{other}”"
@@ -312,6 +333,23 @@ pub fn projects_command_text(json: &str, control: Option<&Control>) -> Result<St
         return Err(error.into());
     }
     Ok(crate::projects::describe(&name, &answer))
+}
+
+/// A release in one line: `R1 (v3 abc1234, current)`.
+fn release_line(release: &Value) -> String {
+    let get = |key: &str| release[key].as_str().unwrap_or("");
+    let id = get("version");
+    let mut line = format!(
+        "{} (v{} {}",
+        get("name"),
+        release["number"].as_u64().unwrap_or(0),
+        &id[..7.min(id.len())]
+    );
+    if release["current"].as_bool() == Some(true) {
+        line.push_str(", current");
+    }
+    line.push(')');
+    line
 }
 
 /// A command's answer as text.
@@ -452,6 +490,35 @@ fn describe(name: &str, answer: &Value) -> String {
         }
         "identity" => {
             let _ = writeln!(out, "{} <{}>", field("name"), field("email"));
+        }
+        // Releases of designs (mitcad#3548).
+        "releases" => {
+            let releases = answer["releases"].as_array().cloned().unwrap_or_default();
+            if releases.is_empty() {
+                let _ = writeln!(out, "{} has no release", field("path"));
+            } else {
+                let _ = writeln!(out, "Releases of {}, the current one last:", field("path"));
+            }
+            for release in &releases {
+                let _ = writeln!(out, "  {}", release_line(release));
+            }
+        }
+        "release_of" => {
+            let _ = match answer.get("release").filter(|r| r.is_object()) {
+                Some(release) => writeln!(out, "{}", release_line(release)),
+                None => writeln!(out, "No release has this design's content"),
+            };
+        }
+        "mark_release" => {
+            let release = &answer["release"];
+            let what = if answer["created"].as_bool() == Some(true) {
+                "Marked"
+            } else if answer["commit"].is_null() {
+                "Already the current release:"
+            } else {
+                "Made current again:"
+            };
+            let _ = writeln!(out, "{what} {}", release_line(release));
         }
         _ => {
             let _ = writeln!(

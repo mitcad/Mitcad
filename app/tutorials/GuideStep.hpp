@@ -244,9 +244,9 @@ struct GuideStep {
   // command id or kGuideSelectionTool, mitcad#3253). False for any other
   // step.
   bool waitsForTool(const QString& tool) const;
-  // Whether a tool that ended with `outcome` (guideToolOutcomes()) ended as
+  // Whether a tool that ended with `ended` (guideToolOutcomes()) ended as
   // a ToolLeft step wants: any outcome when it names none.
-  bool outcomeMatches(const QString& outcome) const { return this->outcome.isEmpty() || outcome == this->outcome; }
+  bool outcomeMatches(const QString& ended) const { return outcome.isEmpty() || ended == outcome; }
   // Whether the window's mode once the tool ended is the one a ToolLeft
   // step wants: any mode when it names none.
   bool modeAfterMatches(const QString& mode) const { return modeAfter.isEmpty() || mode == modeAfter; }

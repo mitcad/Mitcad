@@ -215,9 +215,15 @@ fn unfold_and_refold_refuse_unknown_bends_and_unrelated_operations() {
     let (mut doc, rules, body) = fixture();
     let face = body.feature;
     let panel = json!({"feature":face,"slot":0});
+    // No bends lays a curved face flat (mitcad#3393): a flat Face is
+    // refused saying so.
     let empty = json!({"type":"sheet_unfold","body":body,"stationary":panel,"bends":[]});
-    let error = doc.add_feature(&def(empty), None).unwrap_err().to_string();
-    assert!(error.contains("nonempty"), "{error}");
+    let flat = doc.add_feature(&def(empty), None).unwrap().uid;
+    let Some(FeatureStatus::Failed(message)) = doc.status(flat) else {
+        panic!("an Unfold of a flat face with no bends fails");
+    };
+    assert!(message.contains("the fixed face is flat"), "{message}");
+    doc.undo();
     let twice = json!({"type":"sheet_unfold","body":body,"stationary":panel,
         "bends":[{"feature":face,"slot":0},{"feature":face,"slot":0}]});
     let error = doc.add_feature(&def(twice), None).unwrap_err().to_string();

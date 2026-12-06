@@ -48,7 +48,7 @@ use super::base::apply_tool;
 use super::face_refs::{add_faces, check_faces, kernel_error, require_faces};
 use super::mapping::map_params;
 use super::mortise_tenon::{curve, one_shape};
-use super::path::CurvePath;
+use super::path::{CurvePath, SketchCurves};
 use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
 use crate::ids::BodyUid;
 use crate::kernel::{Axis, BooleanOp, Curve3, Kernel, RevolveSpec};
@@ -144,6 +144,12 @@ pub struct RouterEdgeDef<P = ParamId> {
     /// A custom profile's points (r, h) from the bottom of the cutter up.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub points: Vec<[f64; 2]>,
+    /// A custom profile drawn in a sketch (mitcad#2604, step 6), instead
+    /// of `points`: straight lines joined end to end, r each point's
+    /// distance from the sketch's Y axis, h its height above the lowest
+    /// end; parametric, the bit follows the sketch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_sketch: Option<SketchCurves>,
     /// How deep the cutter's lowest point goes below the face; the
     /// profile's height without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -171,6 +177,7 @@ impl<P> RouterEdgeDef<P> {
             quirk: option,
             bearing: option,
             points: clone,
+            profile_sketch: clone,
             depth: option,
             ends: copy,
         }
@@ -218,6 +225,9 @@ impl FeatureInfo for RouterEdgeDef {
         if let Some(path) = &self.path {
             path.add_references(&mut references);
         }
+        if let Some(profile) = &self.profile_sketch {
+            profile.add_references(&mut references);
+        }
         references
     }
 
@@ -239,11 +249,26 @@ impl FeatureInfo for RouterEdgeDef {
                 }
             }
         }
-        if self.profile == RouterProfile::Custom && self.points.len() < 2 {
-            return Err("a custom profile needs two points or more".to_owned());
-        }
-        if self.profile != RouterProfile::Custom && !self.points.is_empty() {
-            return Err("only a custom profile has points".to_owned());
+        match &self.profile_sketch {
+            Some(_) if self.profile != RouterProfile::Custom => {
+                return Err("only a custom profile is drawn in a sketch".to_owned());
+            }
+            Some(_) if !self.points.is_empty() => {
+                return Err(
+                    "a custom profile has its points or is drawn in a sketch, not both".to_owned(),
+                );
+            }
+            Some(profile) => profile
+                .check(ctx)
+                .map_err(|e| format!("profile_sketch: {e}"))?,
+            None => {
+                if self.profile == RouterProfile::Custom && self.points.len() < 2 {
+                    return Err("a custom profile needs two points or more".to_owned());
+                }
+                if self.profile != RouterProfile::Custom && !self.points.is_empty() {
+                    return Err("only a custom profile has points".to_owned());
+                }
+            }
         }
         Ok(())
     }
@@ -335,7 +360,10 @@ impl RouterEdgeDef {
             },
             quirk: quirk.unwrap_or(0.0),
             bearing: bearing.unwrap_or(0.0),
-            points: self.points.clone(),
+            points: match &self.profile_sketch {
+                Some(profile) => sketch_profile(ctx, profile)?,
+                None => self.points.clone(),
+            },
         };
         bit.check().map_err(|e| lower_first(&e))?;
         let depth = depth.unwrap_or_else(|| bit.default_depth());
@@ -344,6 +372,65 @@ impl RouterEdgeDef {
         }
         Ok((bit, depth))
     }
+}
+
+/// A custom profile's points from its sketch (mitcad#2604, step 6): the
+/// straight lines picked, joined end to end into one open line, from its
+/// lower end up; each point's r its distance from the sketch's Y axis, its
+/// h its height above that lower end (in the sketch's own coordinates).
+fn sketch_profile<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    profile: &SketchCurves,
+) -> Result<Vec<[f64; 2]>, String> {
+    let output = ctx.sketch(profile.sketch)?;
+    let mut lines: Vec<(P2, P2)> = Vec::with_capacity(profile.curves.len());
+    for uid in &profile.curves {
+        match output.solved.curves.get(uid) {
+            Some(crate::sketch::geometry::Curve2::Line { a, b }) => lines.push((*a, *b)),
+            Some(_) => {
+                return Err(
+                    "a router bit's profile drawn in a sketch is made of straight lines".to_owned(),
+                );
+            }
+            None => return Err("a line of the router bit's profile is gone".to_owned()),
+        }
+    }
+    profile_points(lines)
+}
+
+/// Lines joined end to end into one open line, from its lower end up, as
+/// (r, h) points: r the distance from x = 0, h the height above the lower
+/// end.
+fn profile_points(mut lines: Vec<(P2, P2)>) -> Result<Vec<[f64; 2]>, String> {
+    let join = |p: P2, q: P2| len2(sub2(p, q)) <= 1e-6;
+    let not_joined =
+        || "the router bit's profile lines must join end to end into one open line".to_owned();
+    if lines.is_empty() {
+        return Err("a router bit's profile drawn in a sketch needs a line".to_owned());
+    }
+    // Start at an end no other line meets.
+    let ends: Vec<P2> = lines.iter().flat_map(|(a, b)| [*a, *b]).collect();
+    let lonely = |p: P2| ends.iter().filter(|q| join(p, **q)).count() == 1;
+    let start = ends
+        .iter()
+        .copied()
+        .find(|p| lonely(*p))
+        .ok_or_else(not_joined)?;
+    let mut points = vec![start];
+    while !lines.is_empty() {
+        let at = *points.last().expect("a point");
+        let i = lines
+            .iter()
+            .position(|(a, b)| join(*a, at) || join(*b, at))
+            .ok_or_else(not_joined)?;
+        let (a, b) = lines.remove(i);
+        points.push(if join(a, at) { b } else { a });
+    }
+    if points.first().map(|p| p[1]) > points.last().map(|p| p[1]) {
+        points.reverse();
+    }
+    let low = points[0][1];
+    Ok(points.iter().map(|p| [p[0].abs(), p[1] - low]).collect())
 }
 
 /// A sentence of the bit's check as a part of the feature's message.
@@ -376,21 +463,42 @@ impl<K: Kernel> Evaluate<K> for RouterEdgeDef {
             frame,
         };
         let mut edges = Vec::new();
-        let tools = match &self.path {
+        // Past a free end the bit's centre runs out until the bit is clear
+        // of the work (for the milling operation, mitcad#2604 step 7).
+        let clear = bit.cutting_diameter() / 2.0 + MARGIN;
+        let (tools, centres) = match &self.path {
             None => {
                 edges = ctx.require_edges(self.body, &shape, &self.edges)?;
-                let plan = edge_plan(ctx.kernel, &shape, &face, &edges, &cut)?;
-                build(ctx, &cut, &plan)?
+                let (plan, centres) = edge_plan(ctx.kernel, &shape, &face, &edges, &cut, clear)?;
+                (build(ctx, &cut, &plan)?, centres)
             }
             Some(path) => {
                 let pieces = path.resolve(ctx).map_err(|e| format!("path: {e}"))?;
-                let reach = match ctx.kernel.bounding_box(&shape).map_err(kernel_error)? {
-                    Some(b) => norm(sub(b.max, b.min)) + bit.cutting_diameter() + MARGIN,
-                    None => return Err("the body has no extent".to_owned()),
-                };
+                let bounds = ctx
+                    .kernel
+                    .bounding_box(&shape)
+                    .map_err(kernel_error)?
+                    .ok_or("the body has no extent")?;
+                let reach = norm(sub(bounds.max, bounds.min)) + bit.cutting_diameter() + MARGIN;
                 let plan = path_plan(&pieces, &cut, self.ends, reach)?;
-                build(ctx, &cut, &plan)?
+                let extent = Extent::of(&frame, bounds.min, bounds.max);
+                let centres =
+                    path_centre(&pieces, &cut, self.ends, &|p, t| extent.exit(p, t) + clear);
+                (build(ctx, &cut, &plan)?, centres)
             }
+        };
+        let router = RouterRun {
+            bit: bit.clone(),
+            origin: frame.origin,
+            axis: frame.u,
+            depth,
+            chains: centres
+                .into_iter()
+                .map(|(pieces, closed)| RouterChain {
+                    curves: pieces.iter().map(|p| p.curve3(&frame, -depth)).collect(),
+                    closed,
+                })
+                .collect(),
         };
         let tool = fuse(ctx, tools)?;
         let changes = apply_tool(
@@ -414,8 +522,78 @@ impl<K: Kernel> Evaluate<K> for RouterEdgeDef {
             changes,
             tool: Some(tool),
             inputs,
+            router: Some(router),
             ..FeatureOutput::default()
         })
+    }
+}
+
+/// What the Router Edge milling operation runs of a Router Edge
+/// (mitcad#2604, step 7; docs/cam.md, "Router Edge milling"), in the body's
+/// component's coordinates: the bit, the face's plane and the bit's centre
+/// lines at the cutter's lowest point. Along edges a centre line is the
+/// edges moved out by the bearing's radius, round an outside corner on the
+/// bearing about it, stopped where the bearing touches the next side at an
+/// inside corner; along a path it is the path. A free end that runs out
+/// runs on until the bit is clear of the work; a stopped one ends where
+/// the model turns the bit.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RouterRun {
+    pub bit: RouterBit,
+    /// A point of the face the router sits on.
+    pub origin: [f64; 3],
+    /// The face's outward normal: the bit's axis, towards the router.
+    pub axis: [f64; 3],
+    /// How deep the cutter's lowest point goes below the face.
+    pub depth: f64,
+    pub chains: Vec<RouterChain>,
+}
+
+/// A centre line: lines and arcs joined end to end, run from the first's
+/// start; closed when the last ends where the first starts.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RouterChain {
+    pub curves: Vec<Curve3>,
+    pub closed: bool,
+}
+
+/// The body's extent in the face's plane: its bounding box's corners'
+/// rectangle there.
+struct Extent {
+    min: P2,
+    max: P2,
+}
+
+impl Extent {
+    fn of(plane: &FacePlane, lo: [f64; 3], hi: [f64; 3]) -> Extent {
+        let mut min = [f64::INFINITY; 2];
+        let mut max = [f64::NEG_INFINITY; 2];
+        for k in 0..8 {
+            let corner = [
+                if k & 1 == 0 { lo[0] } else { hi[0] },
+                if k & 2 == 0 { lo[1] } else { hi[1] },
+                if k & 4 == 0 { lo[2] } else { hi[2] },
+            ];
+            let p = plane.to2(corner);
+            for i in 0..2 {
+                min[i] = min[i].min(p[i]);
+                max[i] = max[i].max(p[i]);
+            }
+        }
+        Extent { min, max }
+    }
+
+    /// How far from `p` along the unit direction `t` the extent is left
+    /// behind (zero outside it).
+    fn exit(&self, p: P2, t: P2) -> f64 {
+        let mut out = f64::INFINITY;
+        for i in 0..2 {
+            if t[i].abs() > 1e-12 {
+                let side = if t[i] > 0.0 { self.max[i] } else { self.min[i] };
+                out = out.min((side - p[i]) / t[i]);
+            }
+        }
+        if out.is_finite() { out.max(0.0) } else { 0.0 }
     }
 }
 
@@ -603,7 +781,8 @@ impl Piece {
         matches!(*self, Piece::Arc { sweep, .. } if sweep.abs() >= TAU - 1e-9)
     }
 
-    /// A line shortened by `from_start` and `from_end`.
+    /// The piece shortened by the lengths `from_start` and `from_end`
+    /// along it.
     fn trimmed(&self, from_start: f64, from_end: f64) -> Piece {
         match *self {
             Piece::Line { start, end } => {
@@ -613,7 +792,48 @@ impl Piece {
                     end: sub2(end, scale2(t, from_end)),
                 }
             }
-            arc => arc,
+            Piece::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            } => {
+                let s = sweep.signum();
+                let (a0, a1) = (from_start / radius, from_end / radius);
+                Piece::Arc {
+                    center,
+                    radius,
+                    start: start + s * a0,
+                    sweep: sweep - s * (a0 + a1),
+                }
+            }
+        }
+    }
+
+    /// Where along the piece (0 at its start, 1 at its end) the point
+    /// nearest `p` is: a line's projection, an arc's angle (counted on
+    /// from the start the way the arc runs).
+    fn parameter(&self, p: P2) -> f64 {
+        match *self {
+            Piece::Line { start, end } => {
+                let d = sub2(end, start);
+                dot2(sub2(p, start), d) / dot2(d, d).max(1e-300)
+            }
+            Piece::Arc {
+                center,
+                start,
+                sweep,
+                ..
+            } => {
+                let d = sub2(p, center);
+                let mut delta = (d[1].atan2(d[0]) - start) * sweep.signum();
+                delta = delta.rem_euclid(TAU);
+                // Just before the start reads as a little below zero.
+                if delta > TAU - 1e-9 {
+                    delta -= TAU;
+                }
+                delta / sweep.abs().max(1e-300)
+            }
         }
     }
 
@@ -826,9 +1046,9 @@ enum End {
 /// (left positive, the material on the left) between the pieces `a`
 /// (arriving) and `b` (leaving): what `a`'s run does at its end and `b`'s
 /// at its start.
-fn corner(a: &Piece, b_tangent: P2, b_line: bool, bearing: f64) -> Result<(End, End), String> {
+fn corner(a: &Piece, b: &Piece, bearing: f64) -> Result<(End, End), String> {
     let ta = a.tangent(1.0);
-    let angle = turn(ta, b_tangent);
+    let angle = turn(ta, b.tangent(0.0));
     if angle > 0.0 {
         // An outside corner: the runs meet, each past the corner where it
         // runs on outside the material.
@@ -840,17 +1060,97 @@ fn corner(a: &Piece, b_tangent: P2, b_line: bool, bearing: f64) -> Result<(End, 
         return Ok((end, end));
     }
     // An inside corner: the bearing stops where it touches the next side.
-    if !(matches!(a, Piece::Line { .. }) && b_line) {
+    let v = a.end();
+    if let (Piece::Line { .. }, Piece::Line { .. }) = (a, b) {
+        let by = bearing * (-angle / 2.0).tan();
+        let out = scale2(left(ta), -1.0);
+        let at = add2(add2(v, scale2(out, bearing)), scale2(ta, -by));
+        return Ok((End::Stop { by, turn: at }, End::Stop { by, turn: at }));
+    }
+    // A round edge on either side (mitcad#2604, step 6): the bearing's
+    // centre touching both is where the edges moved out by its radius
+    // cross, nearest the corner; each edge stops at the foot of it.
+    let unreachable =
+        || "the router bit's bearing cannot reach into an inside corner of the edges".to_owned();
+    let at = crossing(&offset_right(a, bearing), &offset_right(b, bearing), v)
+        .ok_or_else(unreachable)?;
+    let (ta_at, tb_at) = (a.parameter(at), b.parameter(at));
+    if !(-1e-9..=1.0 + 1e-9).contains(&ta_at) || !(-1e-9..=1.0 + 1e-9).contains(&tb_at) {
         return Err(
-            "Router Edge cannot yet stop the profile at an inside corner of a round edge"
-                .to_owned(),
+            "an edge beside an inside corner is too short for the router bit's bearing".to_owned(),
         );
     }
-    let by = bearing * (-angle / 2.0).tan();
-    let v = a.end();
-    let out = scale2(left(ta), -1.0);
-    let at = add2(add2(v, scale2(out, bearing)), scale2(ta, -by));
-    Ok((End::Stop { by, turn: at }, End::Stop { by, turn: at }))
+    let by_a = (1.0 - ta_at).max(0.0) * a.length();
+    let by_b = tb_at.max(0.0) * b.length();
+    Ok((
+        End::Stop { by: by_a, turn: at },
+        End::Stop { by: by_b, turn: at },
+    ))
+}
+
+/// Where two pieces taken whole (a line as its line, an arc as its
+/// circle) cross, the crossing nearest `near_to`; None where they do not.
+fn crossing(a: &Piece, b: &Piece, near_to: P2) -> Option<P2> {
+    let mut found: Vec<P2> = Vec::new();
+    match (*a, *b) {
+        (Piece::Line { start, end }, Piece::Line { start: s2, end: e2 }) => {
+            let (d1, d2) = (sub2(end, start), sub2(e2, s2));
+            let den = cross2(d1, d2);
+            if den.abs() > 1e-12 {
+                let t = cross2(sub2(s2, start), d2) / den;
+                found.push(add2(start, scale2(d1, t)));
+            }
+        }
+        (Piece::Line { start, end }, Piece::Arc { center, radius, .. })
+        | (Piece::Arc { center, radius, .. }, Piece::Line { start, end }) => {
+            let d = sub2(end, start);
+            let l = len2(d);
+            if l <= 1e-12 || radius <= 0.0 {
+                return None;
+            }
+            let u = scale2(d, 1.0 / l);
+            let w = sub2(start, center);
+            let b = dot2(w, u);
+            let disc = b * b - (dot2(w, w) - radius * radius);
+            if disc >= -1e-12 {
+                let root = disc.max(0.0).sqrt();
+                for s in [-b - root, -b + root] {
+                    found.push(add2(start, scale2(u, s)));
+                }
+            }
+        }
+        (
+            Piece::Arc {
+                center: c1,
+                radius: r1,
+                ..
+            },
+            Piece::Arc {
+                center: c2,
+                radius: r2,
+                ..
+            },
+        ) => {
+            let d = sub2(c2, c1);
+            let l = len2(d);
+            if l <= 1e-12 || r1 <= 0.0 || r2 <= 0.0 {
+                return None;
+            }
+            let x = (l * l + r1 * r1 - r2 * r2) / (2.0 * l);
+            let h2 = r1 * r1 - x * x;
+            if h2 >= -1e-12 {
+                let h = h2.max(0.0).sqrt();
+                let u = scale2(d, 1.0 / l);
+                let base = add2(c1, scale2(u, x));
+                for s in [-h, h] {
+                    found.push(add2(base, scale2(left(u), s)));
+                }
+            }
+        }
+    }
+    found
+        .into_iter()
+        .min_by(|p, q| len2(sub2(*p, near_to)).total_cmp(&len2(sub2(*q, near_to))))
 }
 
 /// The edges' pieces with the material on their left, joined into chains:
@@ -887,14 +1187,15 @@ fn chains(mut left_over: Vec<Piece>) -> Result<Vec<(Vec<Piece>, bool)>, String> 
 
 /// The face's sides at a free end: the tangent of the side leaving `at`
 /// along the outline (`leaving`) or arriving there, other than `own`, and
-/// whether it is straight.
+/// the side as a piece running that way when it is straight or round (in
+/// the face's plane).
 fn neighbour(
     outline: &[Curve3],
     plane: &FacePlane,
     at: P2,
     own: &Piece,
     leaving: bool,
-) -> Option<(P2, bool)> {
+) -> Option<(P2, Option<Piece>)> {
     for curve in outline {
         let Some([(s, ts), (e, te)]) = curve_ends(curve, plane) else {
             continue;
@@ -905,7 +1206,6 @@ fn neighbour(
         if same {
             continue;
         }
-        let straight = matches!(curve, Curve3::Line { .. });
         // The side's direction away from `at`, then as the outline runs.
         let away = if near(s, at) {
             ts
@@ -914,19 +1214,33 @@ fn neighbour(
         } else {
             continue;
         };
-        return Some((if leaving { away } else { scale2(away, -1.0) }, straight));
+        // The side itself, running from `at` when it leaves, to it when it
+        // arrives.
+        let side = piece_of(curve, plane).map(|(piece, _)| {
+            let from_at = near(piece.start(), at);
+            if from_at == leaving {
+                piece
+            } else {
+                piece.reversed()
+            }
+        });
+        return Some((if leaving { away } else { scale2(away, -1.0) }, side));
     }
     None
 }
 
-/// The plan of a cut along edges of the face.
+/// A centre line of the bit: its pieces in order and whether it closes.
+type Centre = (Vec<Piece>, bool);
+
+/// The plan of a cut along edges of the face, and the bit's centre lines.
 fn edge_plan<K: Kernel>(
     kernel: &K,
     shape: &K::Shape,
     face: &FaceName,
     edges: &[EdgeName],
     cut: &Cut<'_>,
-) -> Result<Plan, String> {
+    clear: f64,
+) -> Result<(Plan, Vec<Centre>), String> {
     let plane = &cut.frame;
     let mut pieces = Vec::new();
     for edge in edges {
@@ -972,6 +1286,7 @@ fn edge_plan<K: Kernel>(
     let bearing = cut.bit.bearing_radius();
     let reach = cut.bit.reach_to(cut.top()) - bearing;
     let mut plan = Plan::default();
+    let mut centres = Vec::new();
     for (chain, closed) in chains(pieces)? {
         // Round edges: the profile must fit inside an outside round, and
         // the bearing (and the margin outside) inside an inside one.
@@ -1015,12 +1330,7 @@ fn edge_plan<K: Kernel>(
                     if turn(chain[i].tangent(1.0), tb).abs() < SMOOTH {
                         None
                     } else {
-                        Some(corner(
-                            &chain[i],
-                            tb,
-                            matches!(chain[j], Piece::Line { .. }),
-                            bearing,
-                        )?)
+                        Some(corner(&chain[i], &chain[j], bearing)?)
                     }
                 }
                 None => None,
@@ -1031,40 +1341,59 @@ fn edge_plan<K: Kernel>(
         let mut last_end = End::Exact;
         if !closed {
             let first = &chain[0];
-            if let Some((t_in, straight)) = neighbour(&outline, plane, first.start(), first, false)
-            {
-                // The side arriving at the start, as a piece ending there.
-                let arriving = Piece::Line {
-                    start: sub2(first.start(), t_in),
-                    end: first.start(),
-                };
-                if !straight && turn(t_in, first.tangent(0.0)) < -SMOOTH {
-                    return Err(
-                        "Router Edge cannot yet stop the profile against a round side".to_owned(),
-                    );
-                }
-                if turn(t_in, first.tangent(0.0)).abs() >= SMOOTH {
-                    first_end = corner(
-                        &arriving,
-                        first.tangent(0.0),
-                        matches!(first, Piece::Line { .. }),
-                        bearing,
-                    )?
-                    .1;
+            // A side that is neither straight nor round stops nothing: only
+            // its tangent is known.
+            let other_side = || {
+                "Router Edge cannot stop the profile against a side that is neither straight nor round"
+                    .to_owned()
+            };
+            if let Some((t_in, side)) = neighbour(&outline, plane, first.start(), first, false) {
+                let angle = turn(t_in, first.tangent(0.0));
+                if angle.abs() >= SMOOTH {
+                    // The side arriving at the start, as a piece ending
+                    // there (by its tangent, for an outside corner).
+                    let arriving = match side {
+                        Some(piece) => piece,
+                        None if angle > 0.0 => Piece::Line {
+                            start: sub2(first.start(), t_in),
+                            end: first.start(),
+                        },
+                        None => return Err(other_side()),
+                    };
+                    first_end = corner(&arriving, first, bearing)?.1;
                 }
             }
             let last = &chain[n - 1];
-            if let Some((t_out, straight)) = neighbour(&outline, plane, last.end(), last, true) {
-                if !straight && turn(last.tangent(1.0), t_out) < -SMOOTH {
-                    return Err(
-                        "Router Edge cannot yet stop the profile against a round side".to_owned(),
-                    );
+            if let Some((t_out, side)) = neighbour(&outline, plane, last.end(), last, true) {
+                let angle = turn(last.tangent(1.0), t_out);
+                if angle.abs() >= SMOOTH {
+                    let leaving = match side {
+                        Some(piece) => piece,
+                        None if angle > 0.0 => Piece::Line {
+                            start: last.end(),
+                            end: add2(last.end(), t_out),
+                        },
+                        None => return Err(other_side()),
+                    };
+                    last_end = corner(last, &leaving, bearing)?.0;
                 }
-                if turn(last.tangent(1.0), t_out).abs() >= SMOOTH {
-                    last_end = corner(last, t_out, straight, bearing)?.0;
+            }
+            // A free end that neither runs out past an outside corner nor
+            // stops at an inside one ends where the bit stops: its round
+            // there, as the bit leaves it (mitcad#2604, step 7).
+            for (end, at) in [
+                (first_end, offset_right(&chain[0], bearing).start()),
+                (last_end, offset_right(&chain[n - 1], bearing).end()),
+            ] {
+                if end == End::Exact && !plan.turns.iter().any(|t| near(*t, at)) {
+                    plan.turns.push(at);
                 }
             }
         }
+        centres.push((
+            edge_centre(&chain, closed, &joins, first_end, last_end, bearing, clear)?,
+            closed,
+        ));
         // The runs between the corners: start at a corner on a loop.
         let start = if closed {
             match joins.iter().position(Option::is_some) {
@@ -1120,7 +1449,164 @@ fn edge_plan<K: Kernel>(
             }
         }
     }
-    Ok(plan)
+    Ok((plan, centres))
+}
+
+/// A piece moved `by` to its right: away from the material on its left.
+fn offset_right(piece: &Piece, by: f64) -> Piece {
+    match *piece {
+        Piece::Line { start, end } => {
+            let out = scale2(left(piece.tangent(0.0)), -by);
+            Piece::Line {
+                start: add2(start, out),
+                end: add2(end, out),
+            }
+        }
+        // Turning left the centre is on the material's side: out is away
+        // from it; turning right towards it.
+        Piece::Arc {
+            center,
+            radius,
+            start,
+            sweep,
+        } => Piece::Arc {
+            center,
+            radius: if sweep > 0.0 {
+                radius + by
+            } else {
+                radius - by
+            },
+            start,
+            sweep,
+        },
+    }
+}
+
+/// The bit's centre line along a chain of edges (material on the left),
+/// with the corners and free ends [`edge_plan`] found (`joins[i]` the
+/// corner after piece `i`): the edges moved out by the bearing's radius,
+/// round each outside corner on the bearing about the corner, stopped
+/// where the bearing touches the next side at an inside corner (where the
+/// model turns the bit), run on `clear` past a free end that runs out.
+fn edge_centre(
+    chain: &[Piece],
+    closed: bool,
+    joins: &[Option<(End, End)>],
+    first_end: End,
+    last_end: End,
+    bearing: f64,
+    clear: f64,
+) -> Result<Vec<Piece>, String> {
+    let n = chain.len();
+    let mut out = Vec::with_capacity(2 * n + 2);
+    for i in 0..n {
+        let before = if i > 0 {
+            joins[i - 1].map(|j| j.1)
+        } else if closed {
+            joins[n - 1].map(|j| j.1)
+        } else {
+            Some(first_end)
+        };
+        let corner_after = if i + 1 < n || closed { joins[i] } else { None };
+        let after = if i + 1 < n || closed {
+            corner_after.map(|j| j.0)
+        } else {
+            Some(last_end)
+        };
+        let stop = |end: Option<End>| match end {
+            Some(End::Stop { by, .. }) => by,
+            _ => 0.0,
+        };
+        let (from_start, from_end) = (stop(before), stop(after));
+        let mut piece = chain[i];
+        if from_start + from_end > 0.0 {
+            if from_start + from_end >= piece.length() - 1e-9 {
+                return Err(
+                    "an edge between inside corners is too short for the router bit's bearing"
+                        .to_owned(),
+                );
+            }
+            piece = piece.trimmed(from_start, from_end);
+        }
+        let centre = offset_right(&piece, bearing);
+        if i == 0 && !closed && matches!(first_end, End::Extend(_)) {
+            let t = centre.tangent(0.0);
+            out.push(Piece::Line {
+                start: sub2(centre.start(), scale2(t, clear)),
+                end: centre.start(),
+            });
+        }
+        out.push(centre);
+        // An outside corner: the bearing rolls round it.
+        if let Some((End::Exact | End::Extend(_), _)) = corner_after
+            && bearing > JOIN
+        {
+            let next = chain[(i + 1) % n];
+            let ta = chain[i].tangent(1.0);
+            let out_a = scale2(left(ta), -1.0);
+            out.push(Piece::Arc {
+                center: chain[i].end(),
+                radius: bearing,
+                start: out_a[1].atan2(out_a[0]),
+                sweep: turn(ta, next.tangent(0.0)),
+            });
+        }
+        if i + 1 == n && !closed && matches!(last_end, End::Extend(_)) {
+            let t = centre.tangent(1.0);
+            out.push(Piece::Line {
+                start: centre.end(),
+                end: add2(centre.end(), scale2(t, clear)),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// The bit's centre line along a path ([`path_plan`]'s pieces): the path,
+/// run on past an end that runs out through the body by `run_out` (the way
+/// out of the work from a point along a direction).
+fn path_centre(
+    curves: &[PathCurve],
+    cut: &Cut<'_>,
+    ends: RouterEnds,
+    run_out: &dyn Fn(P2, P2) -> f64,
+) -> Vec<Centre> {
+    let mut pieces: Vec<Piece> = curves
+        .iter()
+        .filter_map(|c| piece_of(&c.curve, &cut.frame).map(|(piece, _)| piece))
+        .collect();
+    let n = pieces.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let closed = pieces[0].closed() || (n > 1 && near(pieces[n - 1].end(), pieces[0].start()));
+    if closed {
+        return vec![(pieces, true)];
+    }
+    let (stop_start, stop_end) = ends.stops();
+    if !stop_start {
+        let p = pieces[0].start();
+        let back = scale2(pieces[0].tangent(0.0), -1.0);
+        let by = run_out(p, back);
+        pieces.insert(
+            0,
+            Piece::Line {
+                start: add2(p, scale2(back, by)),
+                end: p,
+            },
+        );
+    }
+    if !stop_end {
+        let last = pieces[pieces.len() - 1];
+        let p = last.end();
+        let t = last.tangent(1.0);
+        let by = run_out(p, t);
+        pieces.push(Piece::Line {
+            start: p,
+            end: add2(p, scale2(t, by)),
+        });
+    }
+    vec![(pieces, false)]
 }
 
 /// A run's pieces with its ends extended or stopped short.
@@ -1441,6 +1927,38 @@ fn build<K: Kernel>(
     Ok(solids)
 }
 
+/// A groove as `bit` routes it along the straight line from `start` to
+/// `end`, its cutter's lowest point `depth` below the face the router
+/// sits on (a plane through `origin` with the outward normal `normal`; the
+/// line lies in it), both ends stopped with the bit's round: Router Edge's
+/// cut along a path, for Wood Joint's sliding dovetail (mitcad#2604, step
+/// 6), which places the line where the parts meet. Its faces are named as
+/// a Router Edge's (the section's curves from 1, the turns' from 1001).
+pub(crate) fn routed_groove<K: Kernel>(
+    ctx: &mut EvalContext<'_, K>,
+    bit: &RouterBit,
+    depth: f64,
+    origin: [f64; 3],
+    normal: [f64; 3],
+    start: [f64; 3],
+    end: [f64; 3],
+) -> Result<K::Shape, String> {
+    bit.check().map_err(|e| lower_first(&e))?;
+    check_depth(depth)?;
+    if depth > bit.cutting_length() + 1e-9 {
+        return Err("the groove is deeper than the router bit's cutting length".to_owned());
+    }
+    let frame = FacePlane::new(origin, normal).ok_or("the groove's face has no normal")?;
+    let cut = Cut { bit, depth, frame };
+    let path = [PathCurve {
+        name: "c1".to_owned(),
+        curve: Curve3::Line { start, end },
+    }];
+    let plan = path_plan(&path, &cut, RouterEnds::Stopped, 0.0)?;
+    let tools = build(ctx, &cut, &plan)?;
+    fuse(ctx, tools)
+}
+
 /// The tool's solids joined where they meet.
 fn fuse<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
@@ -1552,7 +2070,15 @@ mod tests {
             start: [0.0, 0.0],
             end: [50.0, 0.0],
         };
-        let (end, start) = corner(&a, [0.0, -1.0], true, 5.0).unwrap();
+        let (end, start) = corner(
+            &a,
+            &Piece::Line {
+                start: [50.0, 0.0],
+                end: [50.0, -40.0],
+            },
+            5.0,
+        )
+        .unwrap();
         let End::Stop { by, turn } = end else {
             panic!("{end:?}");
         };
@@ -1560,7 +2086,15 @@ mod tests {
         assert!(near(turn, [45.0, -5.0]), "{turn:?}");
         assert_eq!(end, start);
         // An outside corner at a right angle runs on past it.
-        let (end, _) = corner(&a, [0.0, 1.0], true, 5.0).unwrap();
+        let (end, _) = corner(
+            &a,
+            &Piece::Line {
+                start: [50.0, 0.0],
+                end: [50.0, 40.0],
+            },
+            5.0,
+        )
+        .unwrap();
         assert_eq!(end, End::Extend(MARGIN));
     }
 
@@ -1657,6 +2191,95 @@ mod tests {
     }
 
     #[test]
+    fn an_inside_corner_into_a_round_edge_stops_where_the_bearing_touches_both() {
+        // Along +x to (50, 0), then round a circle of 20 about (70, 0)
+        // starting down -y (counter-clockwise from its left): a turn to the
+        // right, an inside corner. The bearing of radius 5 touches the line
+        // 5 below it and the circle 5 outside it: at (70 - sqrt(600), -5).
+        let a = Piece::Line {
+            start: [0.0, 0.0],
+            end: [50.0, 0.0],
+        };
+        let b = Piece::Arc {
+            center: [70.0, 0.0],
+            radius: 20.0,
+            start: PI,
+            sweep: FRAC_PI_2,
+        };
+        let (end, start) = corner(&a, &b, 5.0).unwrap();
+        let x = 70.0 - 600f64.sqrt();
+        let End::Stop { by, turn } = end else {
+            panic!("{end:?}");
+        };
+        assert!(near(turn, [x, -5.0]), "{turn:?}");
+        assert!((by - (50.0 - x)).abs() < 1e-9, "{by}");
+        let End::Stop {
+            by: by_b,
+            turn: turn_b,
+        } = start
+        else {
+            panic!("{start:?}");
+        };
+        assert!(near(turn_b, turn));
+        let angle = (5.0 / 600f64.sqrt()).atan();
+        assert!((by_b - 20.0 * angle).abs() < 1e-9, "{by_b}");
+        // The arc trimmed by it starts at the foot below the bearing, and
+        // the bit's centre there moved out by 5 is the turn.
+        let trimmed = b.trimmed(by_b, 0.0);
+        let foot = trimmed.start();
+        assert!((len2(sub2(foot, [70.0, 0.0])) - 20.0).abs() < 1e-9);
+        assert!(near(offset_right(&trimmed, 5.0).start(), turn));
+        // Two round edges: a quarter circle about (50, 20) arriving at
+        // (50, 0) along +x, then the same turn down: the stop is where the
+        // circles of 25 about both centres cross, nearest the corner.
+        let c = Piece::Arc {
+            center: [50.0, 20.0],
+            radius: 20.0,
+            start: PI,
+            sweep: FRAC_PI_2,
+        };
+        assert!(near(c.end(), [50.0, 0.0]));
+        let (end, _) = corner(&c, &b, 5.0).unwrap();
+        let End::Stop { turn, .. } = end else {
+            panic!("{end:?}");
+        };
+        assert!((len2(sub2(turn, [50.0, 20.0])) - 25.0).abs() < 1e-9);
+        assert!((len2(sub2(turn, [70.0, 0.0])) - 25.0).abs() < 1e-9);
+        assert!(turn[0] < 50.0 && turn[1] < 0.0, "{turn:?}");
+    }
+
+    #[test]
+    fn a_profile_drawn_in_a_sketch_runs_from_its_lower_end_up() {
+        // Three lines drawn top down and out of order, left of the Y axis:
+        // a step out from the axis and up, as (r, h) from the lowest end.
+        let lines = vec![
+            ([-4.0, 12.0], [-4.0, 15.0]),
+            ([-6.0, 10.0], [-4.0, 12.0]),
+            ([-6.0, 5.0], [-6.0, 10.0]),
+        ];
+        let points = profile_points(lines).unwrap();
+        assert_eq!(
+            points,
+            vec![[6.0, 0.0], [6.0, 5.0], [4.0, 7.0], [4.0, 10.0]]
+        );
+        // A bit of those points is a custom router bit.
+        let bit = RouterBit {
+            profile: RouterProfile::Custom,
+            points,
+            ..RouterBit::default()
+        };
+        bit.check().unwrap();
+        // Lines that do not join, or that close, are refused.
+        assert!(profile_points(vec![([0.0, 0.0], [1.0, 1.0]), ([3.0, 3.0], [4.0, 4.0])]).is_err());
+        let closed = vec![
+            ([0.0, 0.0], [5.0, 0.0]),
+            ([5.0, 0.0], [5.0, 5.0]),
+            ([5.0, 5.0], [0.0, 0.0]),
+        ];
+        assert!(profile_points(closed).is_err());
+    }
+
+    #[test]
     fn edges_chain_end_to_end_and_close() {
         let square = vec![
             Piece::Line {
@@ -1694,5 +2317,123 @@ mod tests {
         assert_eq!(open.len(), 1);
         assert!(!open[0].1);
         assert_eq!(open[0].0[0].start(), [0.0, 0.0]);
+    }
+
+    #[test]
+    fn the_bits_centre_rolls_round_outside_corners_on_the_bearing() {
+        // A 10 x 10 square, material inside (counter-clockwise), a bearing
+        // of radius 5: four sides 5 out, joined by quarter circles of 5
+        // about the corners, closed.
+        let square = vec![
+            Piece::Line {
+                start: [0.0, 0.0],
+                end: [10.0, 0.0],
+            },
+            Piece::Line {
+                start: [10.0, 0.0],
+                end: [10.0, 10.0],
+            },
+            Piece::Line {
+                start: [10.0, 10.0],
+                end: [0.0, 10.0],
+            },
+            Piece::Line {
+                start: [0.0, 10.0],
+                end: [0.0, 0.0],
+            },
+        ];
+        let joins: Vec<Option<(End, End)>> = (0..4)
+            .map(|i| Some(corner(&square[i], &square[(i + 1) % 4], 5.0).unwrap()))
+            .collect();
+        let centre = edge_centre(&square, true, &joins, End::Exact, End::Exact, 5.0, 20.0).unwrap();
+        assert_eq!(centre.len(), 8);
+        assert!(near(centre[0].start(), [0.0, -5.0]) && near(centre[0].end(), [10.0, -5.0]));
+        let Piece::Arc {
+            center,
+            radius,
+            sweep,
+            ..
+        } = centre[1]
+        else {
+            panic!("{:?}", centre[1]);
+        };
+        assert!(near(center, [10.0, 0.0]) && (radius - 5.0).abs() < 1e-12);
+        assert!((sweep - FRAC_PI_2).abs() < 1e-12);
+        assert!(near(centre[1].end(), [15.0, 0.0]));
+        for i in 0..8 {
+            assert!(near(centre[i].end(), centre[(i + 1) % 8].start()), "{i}");
+        }
+        // Without a bearing the centre is on the edges, sharp at corners.
+        let sharp = edge_centre(&square, true, &joins, End::Exact, End::Exact, 0.0, 20.0).unwrap();
+        assert_eq!(sharp.len(), 4);
+    }
+
+    #[test]
+    fn the_bits_centre_stops_at_an_inside_corner_and_runs_out_past_free_ends() {
+        // Along +x then turning right down -y (material on the left): an
+        // inside corner. The bit's centre lines 5 out meet where the
+        // bearing touches both sides; the free ends run out 20.
+        let chain = vec![
+            Piece::Line {
+                start: [0.0, 0.0],
+                end: [50.0, 0.0],
+            },
+            Piece::Line {
+                start: [50.0, 0.0],
+                end: [50.0, -40.0],
+            },
+        ];
+        let joins = vec![Some(corner(&chain[0], &chain[1], 5.0).unwrap()), None];
+        let centre = edge_centre(
+            &chain,
+            false,
+            &joins,
+            End::Extend(MARGIN),
+            End::Extend(MARGIN),
+            5.0,
+            20.0,
+        )
+        .unwrap();
+        assert_eq!(centre.len(), 4);
+        assert!(near(centre[0].start(), [-20.0, -5.0]));
+        assert!(near(centre[1].end(), [45.0, -5.0]));
+        assert!(near(centre[2].start(), [45.0, -5.0]));
+        assert!(near(centre[3].end(), [45.0, -60.0]));
+    }
+
+    #[test]
+    fn a_path_is_the_bits_centre_run_out_past_its_through_ends() {
+        let bit = RouterBit {
+            profile: RouterProfile::Straight,
+            diameter: 10.0,
+            length: 20.0,
+            ..RouterBit::default()
+        };
+        let cut = Cut {
+            bit: &bit,
+            depth: 8.0,
+            frame: plane(),
+        };
+        let path = [PathCurve {
+            name: "c1".to_owned(),
+            curve: Curve3::Line {
+                start: [50.0, 0.0, 0.0],
+                end: [50.0, 40.0, 0.0],
+            },
+        }];
+        let extent = Extent::of(&plane(), [0.0, 0.0, 0.0], [100.0, 60.0, 22.0]);
+        let out = |p: P2, t: P2| extent.exit(p, t) + 6.0;
+        let through = path_centre(&path, &cut, RouterEnds::Through, &out);
+        assert_eq!(through.len(), 1);
+        let (pieces, closed) = &through[0];
+        assert!(!closed);
+        assert_eq!(pieces.len(), 3);
+        // The start is on the board's edge: 6 out; the end 20 in: 26 on.
+        let p0 = plane().to2([50.0, -6.0, 0.0]);
+        let p1 = plane().to2([50.0, 66.0, 0.0]);
+        assert!(near(pieces[0].start(), p0), "{:?}", pieces[0]);
+        assert!(near(pieces[2].end(), p1), "{:?}", pieces[2]);
+        let stopped = path_centre(&path, &cut, RouterEnds::Stopped, &out);
+        assert_eq!(stopped[0].0.len(), 1);
     }
 }

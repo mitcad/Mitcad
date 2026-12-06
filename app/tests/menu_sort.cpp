@@ -8,7 +8,9 @@
 // separators and pinned entries in place; a menu watched sorts as it is
 // about to show only while the setting is on, its submenus too; a sorted
 // copy has the same actions and leaves the menu and the connections to it
-// as they were.
+// as they were. The timeline's and the browser's context menus
+// (mitcad#3498): shown as a sorted copy only while the setting is on, the
+// copy's submenus filled as their sources fill themselves when they open.
 #include "UnitTests.hpp"
 #include "framework/MenuSort.hpp"
 
@@ -233,6 +235,165 @@ void copyTests() {
   CHECK(mitcad::sortedMenuCopy(&sorted) == nullptr);
 }
 
+// The timeline's context menu of a feature (mitcad#3498), as the browser
+// controller makes it: named, sortable, its entries connected to the menu
+// itself. Off: shown as it is; on: a sorted copy with the same actions;
+// off again: as it is.
+void timelineMenuTests() {
+  QMenu menu;
+  menu.setObjectName(QStringLiteral("timeline menu"));
+  mitcad::setMenuSortable(&menu);
+  int rolled = 0;
+  for (const char* text : {"Edit Feature", "Rename", "Suppress Features", "Delete"}) {
+    menu.addAction(QString::fromLatin1(text));
+  }
+  menu.addSeparator();
+  QAction* roll = menu.addAction(QStringLiteral("Roll Timeline Marker Here"));
+  QObject::connect(roll, &QAction::triggered, &menu, [&rolled] { ++rolled; });
+  menu.addAction(QStringLiteral("Add Comment…"));
+  menu.addAction(QStringLiteral("Find in Browser"));
+  const QStringList configured{QStringLiteral("Edit Feature"),    QStringLiteral("Rename"),
+                               QStringLiteral("Suppress Features"), QStringLiteral("Delete"),
+                               QStringLiteral("-"),               QStringLiteral("Roll Timeline Marker Here"),
+                               QStringLiteral("Add Comment…"),    QStringLiteral("Find in Browser")};
+
+  mitcad::saveSortMenus(false);
+  CHECK(mitcad::sortedMenuToShow(&menu) == nullptr);
+
+  mitcad::saveSortMenus(true);
+  QMenu* copy = mitcad::sortedMenuToShow(&menu);
+  CHECK(copy != nullptr);
+  if (copy != nullptr) {
+    CHECK(copy->objectName() == QStringLiteral("timeline menu"));
+    CHECK((labels(*copy) == QStringList{QStringLiteral("Delete"), QStringLiteral("Edit Feature"),
+                                        QStringLiteral("Rename"), QStringLiteral("Suppress Features"),
+                                        QStringLiteral("-"), QStringLiteral("Add Comment…"),
+                                        QStringLiteral("Find in Browser"),
+                                        QStringLiteral("Roll Timeline Marker Here")}));
+    CHECK(copy->actions().at(7) == roll);
+    // As it shows: the same order again.
+    emit copy->aboutToShow();
+    CHECK(copy->actions().at(7) == roll);
+    copy->actions().at(7)->trigger();
+    CHECK(rolled == 1);
+    delete copy;
+  }
+  // The menu and its connections as they were.
+  CHECK(labels(menu) == configured);
+  roll->trigger();
+  CHECK(rolled == 2);
+  // Not sortable (the warnings badge's list): never a copy.
+  QMenu list;
+  list.addAction(QStringLiteral("Zulu"));
+  list.addAction(QStringLiteral("Alpha"));
+  CHECK(mitcad::sortedMenuToShow(&list) == nullptr);
+
+  mitcad::saveSortMenus(false);
+  CHECK(mitcad::sortedMenuToShow(&menu) == nullptr);
+  CHECK(labels(menu) == configured);
+}
+
+// A body's context menu in the browser (mitcad#3498): its Material submenu
+// has More… from the start and gets the materials as it opens, a material
+// with appearances as a checked submenu of its own that gets them as it
+// opens; the menu's "when it closes" is connected to the menu. The sorted
+// copy's submenus show what their sources got, sorted; the checked row
+// stays checked; the copy's closing is the menu's.
+void browserMenuTests() {
+  QMenu menu;
+  menu.setObjectName(QStringLiteral("browser menu"));
+  mitcad::setMenuSortable(&menu);
+  int closed = 0;
+  int assigned = 0;
+  QObject::connect(&menu, &QMenu::aboutToHide, &menu, [&closed] { ++closed; });
+  menu.addAction(QStringLiteral("Hide"));
+  menu.addAction(QStringLiteral("Appearance…"));
+  auto* material = new QMenu(QStringLiteral("Material"), &menu);
+  QAction* more = material->addAction(QStringLiteral("More…"));
+  int fills = 0;
+  QObject::connect(material, &QMenu::aboutToShow, material, [material, more, &fills, &assigned] {
+    if (fills++ > 0) {
+      return;
+    }
+    auto* steel = new QAction(QStringLiteral("Steel"), material);
+    QObject::connect(steel, &QAction::triggered, material, [&assigned] { ++assigned; });
+    material->insertAction(more, steel);
+    auto* pla = new QMenu(QStringLiteral("PLA Basic"), material);
+    pla->menuAction()->setCheckable(true);
+    pla->menuAction()->setChecked(true);
+    QObject::connect(pla, &QMenu::aboutToShow, pla, [pla] {
+      if (pla->actions().isEmpty()) {
+        pla->addAction(QStringLiteral("Translucent Blue"));
+        pla->addAction(QStringLiteral("Bright Green"));
+      }
+    });
+    material->insertMenu(more, pla);
+    material->insertAction(more, new QAction(QStringLiteral("Aluminum"), material));
+    material->insertSeparator(more);
+  });
+  menu.addMenu(material);
+  menu.addSeparator();
+  menu.addAction(QStringLiteral("Isolate"));
+  menu.addAction(QStringLiteral("Find in Timeline"));
+
+  mitcad::saveSortMenus(false);
+  CHECK(mitcad::sortedMenuToShow(&menu) == nullptr);
+
+  mitcad::saveSortMenus(true);
+  QMenu* copy = mitcad::sortedMenuToShow(&menu);
+  CHECK(copy != nullptr);
+  if (copy != nullptr) {
+    CHECK((labels(*copy) == QStringList{QStringLiteral("Appearance…"), QStringLiteral("Hide"),
+                                        QStringLiteral("Material"), QStringLiteral("-"),
+                                        QStringLiteral("Find in Timeline"), QStringLiteral("Isolate")}));
+    QMenu* materialCopy = copy->actions().at(2)->menu();
+    CHECK(materialCopy != nullptr && materialCopy != material);
+    if (materialCopy != nullptr) {
+      // Before it opens only More…; as it opens, the source's materials.
+      CHECK((labels(*materialCopy) == QStringList{QStringLiteral("More…")}));
+      emit materialCopy->aboutToShow();
+      CHECK(fills == 1);
+      CHECK((labels(*materialCopy) == QStringList{QStringLiteral("Aluminum"), QStringLiteral("PLA Basic"),
+                                                  QStringLiteral("Steel"), QStringLiteral("-"),
+                                                  QStringLiteral("More…")}));
+      QAction* plaRow = materialCopy->actions().at(1);
+      CHECK(plaRow->isCheckable() && plaRow->isChecked());
+      QMenu* plaCopy = plaRow->menu();
+      CHECK(plaCopy != nullptr);
+      if (plaCopy != nullptr) {
+        emit plaCopy->aboutToShow();
+        CHECK((labels(*plaCopy) == QStringList{QStringLiteral("Bright Green"), QStringLiteral("Translucent Blue")}));
+      }
+      // Opened again: filled from the source once more, the same order.
+      emit materialCopy->aboutToShow();
+      CHECK((labels(*materialCopy) == QStringList{QStringLiteral("Aluminum"), QStringLiteral("PLA Basic"),
+                                                  QStringLiteral("Steel"), QStringLiteral("-"),
+                                                  QStringLiteral("More…")}));
+      // A moved entry runs its own call.
+      materialCopy->actions().at(2)->trigger();
+      CHECK(assigned == 1);
+    }
+    // Closing the copy is closing the menu.
+    emit copy->aboutToHide();
+    CHECK(closed == 1);
+    delete copy;
+  }
+  // The source's submenu in its own order.
+  CHECK((labels(*material) == QStringList{QStringLiteral("Steel"), QStringLiteral("PLA Basic"),
+                                          QStringLiteral("Aluminum"), QStringLiteral("-"), QStringLiteral("More…")}));
+  // A sorted menu with a submenu: a copy all the same, since the submenu
+  // may fill itself as it opens.
+  QMenu sorted;
+  sorted.addAction(QStringLiteral("Alpha"));
+  sorted.addMenu(new QMenu(QStringLiteral("Beta"), &sorted));
+  QMenu* sortedCopy = mitcad::sortedMenuCopy(&sorted);
+  CHECK(sortedCopy != nullptr);
+  delete sortedCopy;
+
+  mitcad::saveSortMenus(false);
+  CHECK(mitcad::sortedMenuToShow(&menu) == nullptr);
+}
+
 } // namespace
 
 int menuSortTests() {
@@ -253,6 +414,8 @@ int menuSortTests() {
   inPlaceTests();
   watchedTests();
   copyTests();
+  timelineMenuTests();
+  browserMenuTests();
 
   QSettings().clear();
   QCoreApplication::setOrganizationName(organization);

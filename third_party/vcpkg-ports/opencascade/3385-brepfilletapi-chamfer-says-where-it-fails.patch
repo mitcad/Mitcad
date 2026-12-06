@@ -1,0 +1,66 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: where a chamfer's computation stopped, as for fillets
+(mitcad#3385).
+
+BRepFilletAPI_MakeFillet tells where its computation stopped (patches
+0320 and 0330: Failure, FailedContour, the faulty vertices and the corner
+tried at each, with the exception's message). BRepFilletAPI_MakeChamfer
+runs the same ChFi3d_Builder, which records the same, but keeps its
+builder private and tells none of it, so a failed chamfer could only be
+refused as "the distance may be too large for the edges" (the stress
+corpus' chamfers of a top's rim with a boss overhanging the rim by
+0.000001 mm). BRepFilletAPI_MakeChamfer now gives Failure, FailedContour,
+NbFaultyVertices, FaultyVertex, FailedCorner, FailedCornerBlends,
+FailedCornerEdges and FailedCornerMessage from its builder, inline. The
+computation is unchanged.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3385.
+diff --git a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
+index e3419321fc..ddcc523a03 100644
+--- a/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
++++ b/src/ModelingAlgorithms/TKFillet/BRepFilletAPI/BRepFilletAPI_MakeChamfer.hxx
+@@ -32,6 +32,7 @@
+ #include <ChFiDS_CircSection.hxx>
+ #include <NCollection_Array1.hxx>
+ #include <NCollection_HArray1.hxx>
++#include <TopoDS_Vertex.hxx>
+ class TopoDS_Shape;
+ class TopoDS_Edge;
+ class TopoDS_Face;
+@@ -313,6 +314,33 @@ public:
+     const int IC,
+     const int IS) const override;
+
++  //! Where the computation stopped when it is not done, as
++  //! BRepFilletAPI_MakeFillet::Failure (ChFi3d_Builder::FailureKind).
++  ChFi3d_Builder::FailureKind Failure() const { return myBuilder.Failure(); }
++
++  //! The contour (its index IC) the computation stopped at; 0 for none or
++  //! a corner.
++  int FailedContour() const { return myBuilder.FailedContour(); }
++
++  //! The number of vertices where the computation failed, and the IV'th
++  //! of them.
++  int NbFaultyVertices() const { return myBuilder.NbFaultyVertices(); }
++
++  TopoDS_Vertex FaultyVertex(const int IV) const { return myBuilder.FaultyVertex(IV); }
++
++  //! The corner the computation failed to build at faulty vertex IV (as
++  //! FaultyVertex(IV); ChFi3d_Builder::CornerKind, Corner_None out of
++  //! range), how many blends end or meet there, how many sharp edges meet
++  //! there, and the message of the exception it failed with (empty for
++  //! none).
++  ChFi3d_Builder::CornerKind FailedCorner(const int IV) const { return myBuilder.FailedCorner(IV); }
++
++  int FailedCornerBlends(const int IV) const { return myBuilder.FailedCornerBlends(IV); }
++
++  int FailedCornerEdges(const int IV) const { return myBuilder.FailedCornerEdges(IV); }
++
++  TCollection_AsciiString FailedCornerMessage(const int IV) const { return myBuilder.FailedCornerMessage(IV); }
++
+ private:
+   ChFi3d_ChBuilder                                       myBuilder;
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myMap;

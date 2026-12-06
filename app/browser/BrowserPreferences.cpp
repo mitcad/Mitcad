@@ -197,6 +197,53 @@ void setBrowserSketchButtonClick(SketchButtonClick click) {
   }
 }
 
+// The Browser's folds when the active component changes (mitcad#3417).
+namespace {
+const char* const kComponentActivationActionSetting = "browser/componentActivationAction";
+} // namespace
+
+QString componentActivationActionId(ComponentActivationAction action) {
+  switch (action) {
+  case ComponentActivationAction::CollapsePreviousCollapseTarget:
+    return QStringLiteral("collapse-previous-collapse-target");
+  case ComponentActivationAction::CollapsePreviousExpandTarget:
+    return QStringLiteral("collapse-previous-expand-target");
+  case ComponentActivationAction::CollapseTarget:
+    return QStringLiteral("collapse-target");
+  case ComponentActivationAction::ExpandTarget:
+    return QStringLiteral("expand-target");
+  case ComponentActivationAction::None:
+    break;
+  }
+  return QStringLiteral("none");
+}
+
+ComponentActivationAction componentActivationActionFromId(const QString& id) {
+  for (const ComponentActivationAction action :
+       {ComponentActivationAction::CollapsePreviousCollapseTarget, ComponentActivationAction::CollapsePreviousExpandTarget,
+        ComponentActivationAction::CollapseTarget, ComponentActivationAction::ExpandTarget}) {
+    if (id == componentActivationActionId(action)) {
+      return action;
+    }
+  }
+  return ComponentActivationAction::None;
+}
+
+ComponentActivationAction componentActivationAction() {
+  return componentActivationActionFromId(
+      QSettings().value(QLatin1String(kComponentActivationActionSetting)).toString());
+}
+
+bool setComponentActivationAction(ComponentActivationAction action) {
+  const QString key = QLatin1String(kComponentActivationActionSetting);
+  if (QSettings().contains(key) && componentActivationAction() == action) {
+    return false;
+  }
+  const bool changed = componentActivationAction() != action;
+  QSettings().setValue(key, componentActivationActionId(action));
+  return changed;
+}
+
 BrowserPreferencesNotifier& BrowserPreferencesNotifier::instance() {
   static BrowserPreferencesNotifier notifier;
   return notifier;

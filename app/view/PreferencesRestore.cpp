@@ -329,7 +329,7 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
     sketch::saveEscLeavesUnchangedSketch(false);
     sketch::saveShowProfilesOnOpen(true);
     sketch::resetProjectFaceOnCreate();
-    sketch::saveHideUsedSketches(true);
+    sketch::saveUsedSketchHiding(sketch::UsedSketchHiding::All); // mitcad#2393, mitcad#3414
     sketch::saveFitOnEdit(false); // mitcad#3214
     sketch::saveFitZoom(sketch::kDefaultFitZoom);
     sketch::saveCircleDimension(sketch::CircleDimension::Auto); // mitcad#3213
@@ -345,6 +345,9 @@ void ViewController::restorePreferenceDefaults(const QStringList& pages, bool al
 
   if (resets("assembly")) {
     saveJointHolderPreference(JointHolderChoice::Ask);
+    // The Browser's rows as they are on a switch of the active component
+    // (mitcad#3417).
+    setComponentActivationAction(ComponentActivationAction::None);
   }
 
   // MitCad links (mitcad#2403): opened, and asked about first.

@@ -1124,6 +1124,7 @@ void MainWindow::refreshNativeWindow() {
       item.eyeTip = row.eyeTip;
       item.eyeBound = row.eyeBound;
       item.makeTip = row.makeTip;         // mitcad#1049
+      item.linkTip = row.linkTip;         // mitcad#3288
       item.transparent = row.transparent; // mitcad#1093
       rows.append(item);
       m_nativeNodes.insert(row.key, row.node);

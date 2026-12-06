@@ -237,6 +237,82 @@ fn a_tongue_grows_out_of_the_panel_into_a_groove() {
 }
 
 #[test]
+fn a_panel_flush_with_the_other_sheets_edge_goes_into_a_rabbet() {
+    // Joists on edge along Y at x 0, 1000 and 1018 (the last one's top from
+    // x 994 to 1042); a sheet on the tops of the first and the last only
+    // (`faces`): x -24 to 1042. A sheet on the middle joist's side stands
+    // from x 1024 to 1042: its outer face flush with the lying sheet's edge.
+    let mut doc = design();
+    let joist = |doc: &mut Document<MockKernel>, x: f64| {
+        place(
+            doc,
+            json!({"part": part("beam148"), "at": {"point": [x, 0.0, 0.0]},
+                   "to": {"point": [x, 2000.0, 0.0]}, "lie": "edge"}),
+        )
+    };
+    let j1 = joist(&mut doc, 0.0);
+    let j2 = joist(&mut doc, 1000.0);
+    let j3 = joist(&mut doc, 1018.0);
+    let top = mount(&doc, &j1, "face_xp");
+    let other_top = mount(&doc, &j3, "face_xp");
+    let lying = command(
+        &mut doc,
+        json!({"cmd": "build_panel", "part": part("plywood"),
+               "at": {"occurrence": j1["occurrence"], "geometry": top},
+               "faces": [{"occurrence": j3["occurrence"], "geometry": other_top}],
+               "thickness": 18}),
+    )
+    .unwrap();
+    let side = mount(&doc, &j2, "face_yp");
+    let standing = command(
+        &mut doc,
+        json!({"cmd": "build_panel", "part": part("plywood"),
+               "at": {"occurrence": j2["occurrence"], "geometry": side}, "thickness": 18}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    let sheet = world_box(&doc, &lying);
+    assert!(
+        near(sheet.min[0], -24.0) && near(sheet.max[0], 1042.0),
+        "{sheet:?}"
+    );
+    let before = world_box(&doc, &standing);
+    assert!(
+        near(before.min[0], 1024.0) && near(before.max[0], 1042.0),
+        "{before:?}"
+    );
+    let answer = command(
+        &mut doc,
+        json!({"cmd": "build_panel_joint", "panel": standing["component"],
+               "into": lying["component"], "kind": "rabbet", "depth": 6}),
+    )
+    .unwrap();
+    all_ok(&doc);
+    assert_eq!(answer["kind"], "rabbet");
+    assert_eq!(answer["size"], 154.0);
+    // The standing sheet 6 mm higher, its bottom edge where it was.
+    let after = world_box(&doc, &standing);
+    assert!(
+        near(after.min[2], -74.0) && near(after.max[2], 80.0),
+        "{after:?}"
+    );
+    // The lying sheet's rabbet: from the clearance inside the standing
+    // sheet's inner face out past the lying sheet's edge (open there), the
+    // joint depth and the clearance deep from 1 mm below its face.
+    let lying_cuts = cuts(&doc, &lying);
+    assert_eq!(lying_cuts.len(), 1);
+    assert_eq!(lying_cuts[0].0, "rabbet");
+    let rabbet = &lying_cuts[0].1;
+    assert!(near(rabbet.min[0], 1023.9), "{rabbet:?}");
+    assert!(rabbet.max[0] > 1042.0 + 0.5, "{rabbet:?}");
+    assert!(
+        near(rabbet.min[2], 73.0) && near(rabbet.max[2], 80.1),
+        "{rabbet:?}"
+    );
+    assert!(cuts(&doc, &standing).is_empty());
+}
+
+#[test]
 fn panel_joints_are_refused_in_words_and_change_nothing() {
     let (mut doc, lying, standing) = shelf();
     let revision = doc.revision();

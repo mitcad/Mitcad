@@ -1891,6 +1891,17 @@ fn rebind_merged(
             opened.stationary = Some(kept);
         }
     }
+    // A curved panel laid flat (mitcad#3393) united with material added in
+    // its plane keeps its record under the panel that holds it.
+    if after.opened_panels.iter().any(|o| o.panel == kept) {
+        after.opened_panels.retain(|o| o.panel != gone_panel);
+    } else {
+        for opened in &mut after.opened_panels {
+            if opened.panel == gone_panel {
+                opened.panel = kept;
+            }
+        }
+    }
     for gap in &mut after.gaps {
         for panel in &mut gap.panels {
             if *panel == gone_panel {

@@ -3,6 +3,7 @@
 
 #include <functional>
 
+#include <QByteArray>
 #include <QObject>
 #include <QPoint>
 #include <QHash>
@@ -14,6 +15,7 @@
 #include <QVector>
 
 #include "../framework/HybridAssembly.hpp"
+#include "ActivationFollow.hpp"
 #include "BindingList.hpp"
 #include "BrowserPanel.hpp"
 #include "DocumentSnapshot.hpp"
@@ -101,6 +103,19 @@ public:
   // rebuilt with the rows' default states, folded when they would not fit
   // (BrowserPanel::designOpened).
   void designOpened();
+  // Component activation action (mitcad#3417, Preferences > Assembly): an
+  // activation of `component` from the row or pick in `occurrence` (its
+  // occurrence path, "" for the root or none known) is about to run; an
+  // empty `component`: Undo or Redo, any change of the active component.
+  // The refresh that shows the active component changed to it applies the
+  // saved action (BrowserPanel::foldForActivation) once; a refresh without
+  // such an expectation (New Component, a deletion, an opened design) does
+  // not. dropActivation forgets it: the activation failed, or Undo or Redo
+  // is shown.
+  void expectActivation(const QString& component, const QString& occurrence) {
+    m_activationFollow.expect(component, occurrence);
+  }
+  void dropActivation() { m_activationFollow.drop(); }
   // Whether the row's light bulb works in every mode, during commands and
   // while Create Sketch asks for a plane too (mitcad#295); the others only
   // when the model can change.
@@ -131,7 +146,10 @@ public:
   void openAppearances(const Selection& targets);
   // Design Policy (mitcad#220) of a component (C0 the root): its seven
   // settings, presets and violations; OK sets it as one undo step.
-  void openPolicy(const QString& component);
+  // `presetChecks` (mitcad#3547: from the Browser Root's preset icon): the
+  // presets the owner's present contents would break are unavailable, with
+  // the reason.
+  void openPolicy(const QString& component, bool presetChecks = false);
   // Edit Options… (mitcad#810) of an inserted component (its uid): its
   // options chosen or bound to the design's parameters; OK keeps them as
   // one undo step (`set_component_parameters`). `occurrence` is the
@@ -533,6 +551,21 @@ private:
   // the interface language; every parent refused while the design cannot
   // be changed.
   browser_order::ParentVerdicts parentVerdicts(const QStringList& occurrences);
+  // Body, sketch and construction rows of one occurrence dropped onto a
+  // component's row or the root's (mitcad#3413, GitHub mitcad/Mitcad#1143):
+  // Move to Component into that component, checked by the model again
+  // first; a refusal changes nothing and says why in the status line. When
+  // more goes with them than was dragged (the features that use a sketch
+  // or a plane, bodies a feature ties), the Move to Component dialog asks,
+  // on that destination; else the one `move_to_component` (one undo step),
+  // logged "Moved Plane1 to Root/Child:1".
+  void moveDropped(const QVector<BrowserNode>& sources, const BrowserNode& target);
+  // What the model says of each component the dragged body, sketch or
+  // construction rows could move into (BrowserPanel::setMoveCheck): Move to
+  // Component's destinations for them, by occurrence path, the reasons in
+  // the interface language; every one refused while the design cannot be
+  // changed or the move has a problem of its own.
+  browser_order::ParentVerdicts moveVerdicts(const QVector<BrowserNode>& sources);
   // The order of components among their siblings (mitcad#2104,
   // BrowserOrder.hpp): occurrences (paths, of one parent) put into the
   // group `folder` of their siblings (empty: no folder) before `anchor`
@@ -778,6 +811,10 @@ private:
   DocumentSnapshot m_snapshot;
   bool m_shown = false;      // something was shown
   bool m_originShown = false; // as the browser shows it
+  // Component activation action (mitcad#3417): the switch asked for and
+  // not yet shown (expectActivation), and the occurrence of the active
+  // component's row it went to.
+  ActivationFollow m_activationFollow;
   QString m_clipboard;        // a copied occurrence's path
   QString m_clipboardName;
   QString m_sketchClipboard; // a copied sketch's uid (mitcad#2904)
@@ -796,6 +833,14 @@ private:
   // first shown; and the marks for a selection.
   bool m_shownFromRows = false;
   void showOwners(const Selection& items, bool scroll);
+  // The features that insert, move or join picked bodies and occurrences
+  // (mitcad#3536: the model's `placement_features` query, each pick
+  // {occurrence, body}), in timeline order; the last answer kept for the
+  // same picks of the same snapshot.
+  QStringList placementFeatures(const QJsonArray& picks);
+  QJsonArray m_placementPicks;
+  QByteArray m_placementKey;
+  QStringList m_placementFeatures;
   // What was selected when the timeline's search began (mitcad#179).
   Selection m_searchItems;
   QStringList m_searchFeatures;

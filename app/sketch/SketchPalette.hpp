@@ -23,6 +23,7 @@ struct CommandDef;
 
 namespace sketch {
 
+class CurvatureCombFields;
 class PaletteWarnings;
 class SketchController;
 
@@ -167,7 +168,9 @@ private:
   QCheckBox* m_dimensions = nullptr;
   QCheckBox* m_constraints = nullptr;
   QCheckBox* m_points = nullptr; // Show points (mitcad#1705)
-  QCheckBox* m_comb = nullptr;   // Curvature comb, on Show profiles' row (mitcad#2520)
+  QCheckBox* m_comb = nullptr;   // Curvature Comb, on Show points' row (mitcad#2520)
+  // Its Density and Scale, under it while it is checked (mitcad#3636).
+  CurvatureCombFields* m_combFields = nullptr;
   QCheckBox* m_profiles = nullptr;
   QCheckBox* m_hideAbove = nullptr;
   QCheckBox* m_hideBodies = nullptr; // Hide Bodies (mitcad#3236), below Hide Above Sketch

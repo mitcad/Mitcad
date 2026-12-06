@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/commands/GearCommands.cpp app/framework/CommandSession.cpp
 # check-all sources: core/model/src/features/gear.rs core/model/src/features/gear_profile.rs geometry/src/gear.cpp
+# check-all sources: core/model/src/features/gear_profile/cycloid.rs core/model/src/features/gear_profile/worm.rs
+# check-all sources: core/model/src/features/gear_profile/crown.rs core/model/src/features/gear_profile/lantern.rs
+# check-all sources: core/model/src/features/gear_profile/hypocycloid.rs core/model/src/features/gear_profile/spherical.rs
 # check-all sources: app/commands/PlaceInputs.cpp core/model/src/features/seat.rs core/model-api/src/seats.rs tools/cli
 # Input-driven Windows UI test of Gear (mitcad#472) in the build VM
 # (tools/ui-windows-lib.ps1 says how the input is posted); the Linux
@@ -23,6 +26,36 @@
 #      gives with the printed fit (8.2 mm); an offset of 5 mm; OK makes the
 #      gear on the shaft (F2.b0: Gear1's volume less the 8.2 mm bore
 #      through its 10 mm, 12283.094 - 528.102 = 11754.992 mm3).
+# The tooth types of mitcad#2607, each in an empty design, as parts 6 to 12
+# of tools/ui-gear-test.sh (mitcad#3639):
+#   4. Cycloid picked in the Type list, placed on XY: the note shows its
+#      diameters (pitch 40, outside 44, root 35); OK makes Gear1 (Cycloid).
+#      Then Cycloid Rack meshing it, 10 teeth, 12 high: the note shows its
+#      pitch line and the centre distance (20 mm); OK makes the rack.
+#   5. Worm picked in the Type list, placed on XY (Make the Pair on): the
+#      note shows the pair's ratio (20 teeth on one start); OK makes the
+#      worm and its wheel.
+#   6. Crown picked in the Type list, 40 teeth, its teeth 4 mm long, placed
+#      on XY: the note shows the ratio to its pinion of 20 teeth (2); OK
+#      makes the crown gear and its pinion.
+#   7. Lantern picked in the Type list (10 pins of module 2), placed on XY:
+#      the note shows its pin circle (20), its discs (24 + pi) and inside
+#      its pins (20 - pi); OK makes Gear1. Then Lantern Driver, 30 teeth,
+#      placed on XY 40 mm along X and meshing with a pin of Gear1: the note
+#      shows the centre distance (40 mm) and the contact ratio; OK makes it.
+#   8. Hypocycloid Disc picked in the Type list (11 lobes of module 2),
+#      placed on XY, Make the Pair on: the note shows its pin circle (24),
+#      the pin ring 0.7 mm off its centre and the ratio (11); OK makes the
+#      disc and its pin ring. Then a disc without its pair 100 mm along X,
+#      and a Lantern gear of 12 pins meshing with it (the mesh places it):
+#      the note shows the centre distance (0.7 mm) and the ratio; OK.
+#   9. Spiral Bevel picked in the Type list (20 teeth and a mate of 20,
+#      the spiral 35 degrees), Left-Handed on, placed on XY: the note shows
+#      its pitch angle (45 degrees) and the pair's ratio (1); OK makes the
+#      gear and its mate of the other hand.
+#  10. Worm picked in the Type list, Throated on, placed on XY: the note
+#      shows the pair's ratio (20 teeth on one start); OK makes the worm
+#      and the wheel that wraps round it.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-gear-test.ps1 [-App build\dev\mitcad.exe] [-Out dir] [-QtBin dir]
 param(
@@ -117,5 +150,167 @@ Ui-Mark
 Ui-Step 'OK (Enter)'                     { Ui-Key 'Return' }
 Ui-ExpectNew 'Added gear (Spur), 20 teeth, module 2' 'the gear on the shaft added' 30
 Ui-ExpectVolume 'New body \S+ \(F2\.b0\): volume ([0-9.]+) mm3' 11754.992 'the gear with the shaft''s bore' 1e-5
+
+# The steps parts 4 to 10 share (mitcad#3639).
+function Gear-Open {
+  Ui-Mark
+  Ui-Step 'gear (F7)'                    { Ui-Key 'F7' }
+  Ui-ExpectNew 'Command Gear started' 'the panel opened, waiting for a pick' 30
+}
+
+function Gear-Kind([string]$Kind, [string]$Label) {
+  Ui-Mark
+  Ui-Step $Label                         { Ui-ClickLogged "Panel Gear input kind=$Kind" }
+  Ui-ExpectNew "Gear: Type = $Label" "$Label taken"
+}
+
+function Gear-Check([string]$Id, [string]$Label, [string]$Logged, [string]$Description) {
+  Ui-Mark
+  Ui-Step $Label                         { Ui-ClickLogged "Panel Gear input $Id" }
+  Ui-ExpectNew $Logged $Description
+}
+
+function Gear-Distance1([string]$Value) {
+  Ui-Mark
+  Ui-Step "Distance 1: $Value"           { Ui-TypeIn 'Panel Gear input at_offset1' $Value }
+  Ui-ExpectNew "Gear Distance 1: $Value = $Value mm" 'Distance 1 typed' 30
+}
+
+# Mesh With a face of the body made by feature $Feature (F1, F2); the caller
+# expects the note after the click (its mark is set before it).
+function Gear-MeshWith([string]$Feature, [string]$What) {
+  Ui-Mark
+  Ui-Step 'Mesh With'                    { Ui-ClickLogged 'Panel Gear input mesh_with' }
+  Ui-ExpectNew 'Pick places:' 'the picks are logged'
+  Ui-ExpectNew "Pick face ${Feature}.b0/${Feature}:" "a face of $What can be picked"
+  $face = Ui-LastMatch "Pick face ${Feature}\.b0/(${Feature}:[a-z_]+\(\d+\)) at"
+  if (-not $face) { Ui-Fail "no face of $What to pick" }
+  Ui-Mark
+  Ui-Step "click $face"                  { Ui-ClickPick "face ${Feature}.b0/$face at" }
+}
+
+function Gear-Note {
+  $note = Ui-LastLineWith 'Panel Gear note: ' -Start
+  Write-Host "     $note"
+}
+
+function Gear-Ok([string]$Added, [string]$Description) {
+  Ui-Mark
+  Ui-Step 'OK (Enter)'                   { Ui-Key 'Return' }
+  Ui-ExpectNew $Added $Description 30
+}
+
+function Gear-NoRecomputeFailure {
+  if (Ui-LogLines | Where-Object { $_.Contains('Recompute failed') }) { Ui-Fail 'a recompute failed' }
+}
+
+Write-Host '--- Cycloidal teeth (mitcad#2607): a gear and a rack meshing it'
+Ui-StartApp 'gear-cycloid'
+Gear-Open
+Gear-Kind 'cycloid' 'Cycloid'
+Ui-PlaceOnXy 'Gear'
+Ui-ExpectNew 'Panel Gear note: Pitch diameter 40 mm, outside 44 mm, root 35 mm' 'the cycloid gear''s diameters shown'
+Gear-Ok 'Added gear (Cycloid), 20 teeth, module 2' 'the cycloid gear added'
+Gear-Open
+Gear-Kind 'cycloid_rack' 'Cycloid Rack'
+Ui-Step 'teeth 10'                       { Ui-TypeIn 'Panel Gear input teeth' '10' }
+Ui-Step 'height 12'                      { Ui-TypeIn 'Panel Gear input height' '12' }
+Gear-MeshWith 'F1' 'the cycloid gear'
+Ui-ExpectNew 'Panel Gear note: Pitch line 62.8319 mm, center distance 20 mm' 'the cycloid rack''s pitch line and centre distance shown' 30
+Gear-Ok 'Added gear (Cycloid Rack), 10 teeth, module 2' 'the cycloid rack added'
+Gear-NoRecomputeFailure
+
+Write-Host '--- A worm and its wheel (mitcad#2607)'
+Ui-StartApp 'gear-worm'
+Gear-Open
+Gear-Kind 'worm' 'Worm'
+Ui-PlaceOnXy 'Gear'
+Ui-ExpectNew 'ratio 20' 'the worm and its wheel of 20 teeth shown with their ratio' 30
+Gear-Note
+Gear-Ok 'Added gear (Worm), 1 starts, module 2' 'the worm and its wheel added'
+Gear-NoRecomputeFailure
+
+Write-Host '--- A crown gear and its pinion (mitcad#2607)'
+Ui-StartApp 'gear-crown'
+Gear-Open
+Gear-Kind 'crown' 'Crown'
+Ui-Step 'teeth 40'                       { Ui-TypeIn 'Panel Gear input teeth' '40' }
+Ui-Step 'face width 4'                   { Ui-TypeIn 'Panel Gear input face_width' '4' }
+Ui-PlaceOnXy 'Gear'
+Ui-ExpectNew 'ratio 2' 'the crown gear and its pinion of 20 teeth shown with their ratio' 30
+Gear-Note
+Gear-Ok 'Added gear (Crown), 40 teeth, module 2' 'the crown gear and its pinion added'
+Gear-NoRecomputeFailure
+
+Write-Host '--- A lantern gear and its driver (mitcad#2607)'
+Ui-StartApp 'gear-lantern'
+Gear-Open
+Gear-Kind 'lantern' 'Lantern'
+Ui-PlaceOnXy 'Gear'
+Ui-ExpectNew 'Panel Gear note: Pitch diameter 20 mm, outside 27.1416 mm, inside 16.8584 mm' 'the lantern gear''s pin circle, discs and inside shown' 30
+Gear-Ok 'Added gear (Lantern), 10 pins, module 2' 'the lantern gear added'
+Gear-Open
+Gear-Kind 'lantern_driver' 'Lantern Driver'
+Ui-Step 'teeth 30'                       { Ui-TypeIn 'Panel Gear input teeth' '30' }
+Ui-PlaceOnXy 'Gear'
+Gear-Distance1 '40'
+Gear-MeshWith 'F1' 'the lantern gear'
+Ui-ExpectNew 'center distance 40 mm, ratio 0.3333, contact ratio ' 'the driver''s centre distance, ratio and contact ratio shown' 30
+Gear-Note
+Gear-Ok 'Added gear (Lantern Driver), 30 teeth, module 2' 'the driver added'
+Gear-NoRecomputeFailure
+
+Write-Host '--- A hypocycloid disc and its pin rings (mitcad#2607)'
+Ui-StartApp 'gear-hypocycloid'
+Gear-Open
+Gear-Kind 'hypocycloid_disc' 'Hypocycloid Disc'
+Ui-PlaceOnXy 'Gear'
+Ui-ExpectNew 'center distance 0.7 mm, ratio 11' 'the disc''s pin ring 0.7 mm off its centre and the drive''s ratio shown' 30
+$note = Ui-LastLineWith 'Panel Gear note: ' -Start
+if (-not "$note".StartsWith('Panel Gear note: Pin circle 24 mm, outside ')) { Ui-Fail "the disc's pin circle not shown: $note" }
+Gear-Note
+Gear-Ok 'Added gear (Hypocycloid Disc), 11 lobes, module 2' 'the disc and its pin ring added'
+Gear-NoRecomputeFailure
+Gear-Open
+Gear-Kind 'hypocycloid_disc' 'Hypocycloid Disc'
+Gear-Check 'pair' 'Make the Pair off' 'Gear: Make the Pair = off' 'the disc alone'
+Ui-PlaceOnXy 'Gear'
+Gear-Distance1 '100'
+Gear-Ok 'Added gear (Hypocycloid Disc), 11 lobes, module 2' 'the disc alone added'
+Gear-Open
+Gear-Kind 'lantern' 'Lantern'
+Ui-Step 'pins 12'                        { Ui-TypeIn 'Panel Gear input pins' '12' }
+Gear-MeshWith 'F2' 'the second disc'
+Ui-ExpectNew 'center distance 0.7 mm, ratio 11' 'the lantern gear''s centre 0.7 mm off the disc''s, the ratio shown' 30
+Gear-Note
+Gear-Ok 'Added gear (Lantern), 12 pins, module 2' 'the lantern gear around the disc added'
+Gear-NoRecomputeFailure
+
+Write-Host '--- A spiral bevel pair (mitcad#2607)'
+Ui-StartApp 'gear-spiral-bevel'
+Gear-Open
+Gear-Kind 'spiral_bevel' 'Spiral Bevel'
+Gear-Check 'left_handed' 'Left-Handed on' 'Gear: Left-Handed = on' 'a left-hand spiral'
+Ui-PlaceOnXy 'Gear'
+# "pitch angle 45<degree sign>, ratio 1": the sign left out of the pattern,
+# as this file is ASCII.
+Ui-ExpectNew 'pitch angle 45' 'the pair''s pitch angle shown' 30
+$note = Ui-LastLineWith 'Panel Gear note: ' -Start
+if ("$note" -notmatch 'pitch angle 45\D{0,2}, ratio 1(?![0-9.])') { Ui-Fail "the pair's pitch angle 45 and ratio 1 not shown: $note" }
+Write-Host 'ok   the pair''s ratio shown'
+Gear-Note
+Gear-Ok 'Added gear (Spiral Bevel), 20 teeth, module 2' 'the spiral bevel gear and its mate added'
+Gear-NoRecomputeFailure
+
+Write-Host '--- A worm and its throated wheel (mitcad#2607)'
+Ui-StartApp 'gear-worm-throated'
+Gear-Open
+Gear-Kind 'worm' 'Worm'
+Gear-Check 'throated' 'Throated on' 'Gear: Throated = on' 'the wheel the pair makes throated'
+Ui-PlaceOnXy 'Gear'
+Ui-ExpectNew 'ratio 20' 'the worm and its throated wheel of 20 teeth shown with their ratio' 30
+Gear-Note
+Gear-Ok 'Added gear (Worm), 1 starts, module 2' 'the worm and its throated wheel added'
+Gear-NoRecomputeFailure
 
 Ui-Finish 'UI Windows gear test'

@@ -49,7 +49,7 @@ endif()
 include(cmake/VcpkgCompilerCache.cmake)
 
 project(Mitcad
-  VERSION 0.82.0
+  VERSION 0.83.0
   DESCRIPTION "Open source parametric desktop CAD"
   LANGUAGES CXX)
 mitcad_vcpkg_compiler_cache_done()
@@ -464,6 +464,11 @@ if(BUILD_TESTING)
     add_test(NAME repo.scope-memory
       COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/scope-memory.sh" --self-test
         "${CMAKE_CURRENT_BINARY_DIR}/scope-memory-self-test")
+    # The Linux UI test library leaves no application log of a passed test
+    # in /tmp and keeps a failed test's (mitcad#3612).
+    add_test(NAME repo.ui-test-logs
+      COMMAND "${BASH_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/check-ui-test-logs.sh"
+        "${CMAKE_CURRENT_BINARY_DIR}/ui-test-logs-self-test")
   endif()
 endif()
 

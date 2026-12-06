@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: MIT
+# The recent designs of tools/ui-scripts/start-page-open.mitcad-ui
+# (mitcad#3565, GitHub mitcad/Mitcad#1205): open-a.mitcad (opened by the
+# runner) and open-b.mitcad opened here, so that both are in the recent list
+# of the next start; every other setting stays as a new user has it.
+expect-ever '^Start page at launch: off \(a file opens\)$' 30
+expect-ever 'View area' 30
+wait-idle
+mark
+open-file ${MITCAD_TEST_WORK}/open-b.mitcad
+wait-log '^Opened .*open-b\.mitcad$' 60
+wait-idle
+expect-never 'TestDriver: FAIL'

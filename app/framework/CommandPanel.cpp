@@ -1214,7 +1214,33 @@ CommandPanel::CommandPanel(const CommandDef& def, const CommandState& state, boo
               : QString()));
   header->addWidget(icon);
   header->addWidget(title, 1);
-  layout->addLayout(header);
+  if (def.pickPromptAbove) {
+    // What to pick next under the title (mitcad#3467): the prompt of an
+    // input still to be picked, 4 px below it, in the window's text (not
+    // the secondary text of the hints under the fields: a deliberate
+    // exception for this prompt, docs/ui-conventions.md "Messages and
+    // severity") at body size in DemiBold, wrapped in a narrow panel;
+    // hidden while every input has its picks.
+    auto* top = new QVBoxLayout;
+    top->setSpacing(4);
+    top->addLayout(header);
+    m_pickPrompt = new QLabel(this);
+    m_pickPrompt->setObjectName(QStringLiteral("commandPickPrompt"));
+    m_pickPrompt->setWordWrap(true);
+    m_pickPrompt->setTextFormat(Qt::PlainText);
+    QFont prompt = m_pickPrompt->font();
+    prompt.setWeight(QFont::DemiBold);
+    m_pickPrompt->setFont(prompt);
+    // (The weight in the style sheet too: a style sheet's font rules
+    // would else win over the label's own font.)
+    setRoleStyleSheet(m_pickPrompt, ColorRole::Text,
+                      QStringLiteral("QLabel { color: %1; background: transparent; font-weight: 600; }"));
+    m_pickPrompt->hide();
+    top->addWidget(m_pickPrompt);
+    layout->addLayout(top);
+  } else {
+    layout->addLayout(header);
+  }
 
   m_form = new PanelFormLayout;
   m_form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
@@ -1965,6 +1991,8 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
       // The options' pictures (a material's swatch smaller, mitcad#1059).
       row.combo->setIconSize(uiIconSize(input.choiceImageSize, input.choiceImageSize));
     }
+    // The wheel over it does not choose (mitcad#3593, eventFilter).
+    row.combo->installEventFilter(this);
     // Options that follow other inputs are filled by refreshRow.
     if (!input.choicesFor) {
       for (const auto& [value, label] : input.choices) {
@@ -2058,9 +2086,14 @@ CommandPanel::Row* CommandPanel::createRow(const InputDef& input, const QString&
     auto* flip = new QToolButton;
     flip->setIcon(themeIcon(QStringLiteral("flip")));
     flip->setIconSize(uiIconSize(20, 20));
-    flip->setCheckable(true);
+    // An action (InputDef::flipAction, mitcad#3416) does not stay pressed:
+    // each click reverses once.
+    flip->setCheckable(!input.flipAction);
     flip->setFocusPolicy(Qt::NoFocus);
     flip->setToolTip(input.tooltip.isEmpty() ? tr("Flip the direction") : input.tooltip);
+    // Its label as its name: beside another field (besidePrevious) it has
+    // no label of its own to name it (mitcad#3416: Flip Start Offset).
+    flip->setAccessibleName(input.label);
     connect(flip, &QToolButton::clicked, this, [this, key](bool on) { emit checkChanged(key, on); });
     row.check = flip;
     field = flip;
@@ -3460,6 +3493,24 @@ void CommandPanel::setMessageAction(const QString& text, const QString& tooltip)
   scheduleLogLayout();
 }
 
+bool CommandPanel::setPickPrompt(const QString& prompt) {
+  if (m_pickPrompt == nullptr) {
+    return false;
+  }
+  // In the interface language, as the messages are (mitcad#1284).
+  const QString shown = modelMessage(prompt);
+  if (shown == m_pickPrompt->text() && m_pickPrompt->isHidden() == shown.isEmpty()) {
+    return true;
+  }
+  m_pickPrompt->setText(shown);
+  m_pickPrompt->setVisible(!shown.isEmpty());
+  qDebug().noquote() << (shown.isEmpty() ? QStringLiteral("Panel %1 prompt cleared").arg(m_def.name)
+                                         : QStringLiteral("Panel %1 prompt: %2").arg(m_def.name, shown));
+  // The rows it moved, and its own place, for the UI tests.
+  scheduleLogLayout();
+  return true;
+}
+
 void CommandPanel::scheduleLogFit() {
   if (m_fitTimer == nullptr) {
     m_fitTimer = new QTimer(this);
@@ -3860,6 +3911,11 @@ QStringList CommandPanel::layoutLines() const {
     const QPoint center = placeOf(widget);
     return QStringLiteral("%1,%2").arg(center.x()).arg(center.y());
   };
+  // The prompt under the title while it shows (mitcad#3467): above the
+  // inputs' places.
+  if (m_pickPrompt != nullptr && m_pickPrompt->isVisibleTo(this)) {
+    lines << QStringLiteral("Panel %1 prompt at %2").arg(m_def.name, position(m_pickPrompt));
+  }
   for (const Row* row : orderedRows()) {
     const QWidget* widget = placedWidget(*row);
     const bool hidden = !row->field->isVisibleTo(this);
@@ -4143,6 +4199,20 @@ QStringList CommandPanel::layoutLines() const {
 }
 
 bool CommandPanel::eventFilter(QObject* watched, QEvent* event) {
+  // The wheel over a closed drop-down of a choice row (mitcad#3593): not
+  // QComboBox's, which steps the choice and reports each step as chosen,
+  // so that a zoom with the pointer passing over a floating card turned
+  // Extrude's Extent from Distance to To Object and its arrow went with
+  // it. It goes on to the panel or card under the field, as a picker's
+  // does (mitcad#2924); the open list still scrolls. Not in the Windows UI
+  // tests (MITCAD_TEST_WHEEL_CHOOSES=1, tools/ui-windows-lib.ps1): in
+  // session 0 a drop-down's list closes as soon as it opens, and they
+  // choose with the wheel over the closed field instead (0.83.0-rc1).
+  static const bool wheelChooses = qEnvironmentVariableIntValue("MITCAD_TEST_WHEEL_CHOOSES") == 1;
+  if (event->type() == QEvent::Wheel && !wheelChooses && qobject_cast<QComboBox*>(watched) != nullptr) {
+    event->ignore();
+    return true;
+  }
   // A value field the panel gave the keyboard by itself (mitcad#3236): an
   // action's key marked kPassesUntouchedFields runs the action instead of
   // typing, until the field is typed into, clicked or left.

@@ -1126,7 +1126,9 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
                 for e in set["edges"].as_array().into_iter().flatten() {
                     let name = e.as_str()?;
                     let a = self.sheet_reference(body, name, None).ok()?;
-                    if !a["corner"].is_object() || a["straight"] != true {
+                    // (A round also where a straight side meets an arc,
+                    // mitcad#3520: the model's round says whether it fits.)
+                    if !a["corner"].is_object() || (a["straight"] != true && !round) {
                         return None;
                     }
                     corners.push(a["corner"].clone());
@@ -1763,8 +1765,22 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
         // the style's settings Mitcad's trim across the earlier bend gives
         // the file's corners *(verified: the corpus's flanges on adjacent
         // edges)*.
+        // Settings of its own with a relief shape the style's settings have
+        // in the corpora (102 and 103) and a gap of its own: the flange's
+        // walls meet at Diagonal corners with that gap (mitcad#3520, below).
         let corner = sheet.get("corner").unwrap_or(&Value::Null);
-        if edges > 1 && corner["style"] == false {
+        let own_gap = edges > 1
+            && corner["style"] == false
+            && matches!(corner["relief_shape"].as_i64(), Some(102 | 103));
+        let corner_gap = if own_gap {
+            Some(
+                self.value(&corner.get("gap").and_then(reference))
+                    .ok_or("its corner gap was not read")?,
+            )
+        } else {
+            None
+        };
+        if edges > 1 && corner["style"] == false && corner_gap.is_none() {
             return Err(format!(
                 "a flange on {edges} edges with corner settings of its own (corner relief \
                  shape {}, gap {}): the corners its walls make are not decoded",
@@ -2062,7 +2078,17 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
                 let (key, v) = self
                     .sheet_offsets(&state, &b, x)
                     .map_err(|why| format!("edge {}: its width extent: {why}", k + 1))?;
+                if corner_gap.is_some() {
+                    return Err(format!(
+                        "edge {}: a width extent on a flange whose corners keep a gap of \
+                         their own (MitCad's corner gap covers each edge whole)",
+                        k + 1
+                    ));
+                }
                 d[key] = v;
+            }
+            if let Some(gap) = &corner_gap {
+                d["corner_gap"] = gap.clone();
             }
             d["boundary"] = b;
             defs.push(d);
@@ -2074,10 +2100,30 @@ impl<K: ImportKernel> Sheets<K> for Importer<'_, K> {
         if sides.iter().any(|&s| s != side) {
             return Err("its edges lie on both surfaces of the sheet".to_owned());
         }
-        let mut c = Candidate::new(defs.remove(0));
-        c.defs.extend(defs);
+        // Corner settings of its own (mitcad#3520): one flange on all its
+        // edges whose corners are Diagonal with the file's gap: each wall
+        // ends square where it clears the corner's bisecting plane half the
+        // gap off it, each bend on the straight line in the flat from where
+        // its tangent line ends to its wall's end *(verified: the reported
+        // tray's two four-edge flanges give their history states)*.
+        let mut c = if corner_gap.is_some() {
+            let mut one = defs.remove(0);
+            let rest: Vec<Value> = defs.iter().map(|d| d["boundary"].clone()).collect();
+            if !rest.is_empty() {
+                one["boundaries"] = json!(rest);
+            }
+            one["corner_shape"] = json!("diagonal");
+            Candidate::new(one)
+        } else {
+            let mut c = Candidate::new(defs.remove(0));
+            c.defs.extend(defs);
+            c
+        };
         c.input_provenance = InputProvenance::Inferred;
         notes[0] = format!("edges: {} read from the file by their names", decoded.len());
+        if corner_gap.is_some() {
+            notes.push("Diagonal corners with the gap of its own corner settings".to_owned());
+        }
         c.note = Some(notes.join("; "));
         Ok(vec![c])
     }

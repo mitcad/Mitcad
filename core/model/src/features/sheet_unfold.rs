@@ -20,7 +20,8 @@ pub struct SheetUnfoldDef<P = ParamId> {
     pub body: BodyUid,
     /// The panel held fixed while the selected bends are developed.
     pub stationary: PanelId,
-    /// An explicit nonempty set; unselected bends keep their folded shape.
+    /// The bends to open; unselected bends keep their folded shape. Empty:
+    /// the curved panel `stationary` is laid flat (mitcad#3393).
     pub bends: Vec<BendId>,
     #[serde(skip)]
     pub marker: PhantomData<P>,
@@ -86,9 +87,8 @@ impl FeatureInfo for SheetUnfoldDef {
         r
     }
     fn check(&self, c: &CheckContext<'_>) -> Result<(), String> {
-        if self.bends.is_empty() {
-            return Err("sheet Unfold needs an explicit nonempty set of bends".into());
-        }
+        // No bends lays a curved fixed face flat (mitcad#3393); whether it
+        // is one is known when the sheet is evaluated.
         distinct(&self.bends)?;
         c.body(self.body)?;
         for f in self.references().features {

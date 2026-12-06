@@ -1,0 +1,15 @@
+[
+  {"comment": "Gears (mitcad#472): a crown gear pair of Gear Pair (mitcad#2607), one of the gear scripts by kind (mitcad#2845). The crown gear on the Z axis, its back 27.5 below the origin, its pinion's axis the X axis: the query gives the pinion's axis 27.5 above the crown's back. Then the pair of 40 and 20 teeth of module 2 (the rim 5: 5 + 1.25 x 2 + 20 = 27.5), the crown's teeth 4 long, 0.1 backlash, made by add_gear_pair with the pinion's mesh angle 0: two bodies that clear each other."},
+  {"expect": {"query": {"query": "gear_pair", "kind": "crown", "ratio": 0.5, "face_width": 4, "modules": [2, 2],
+    "first": {"axis": "z", "offset": -27.5}, "second": {"axis": "x"}},
+    "result": {"pinion_axis_height": 27.5}, "tolerance": 1e-9}},
+  {"cmd": "add_gear_pair",
+    "first": {"kind": "crown", "module": 2, "teeth": 40, "mate_teeth": 20, "rim": 5, "face_width": 4,
+      "backlash": 0.1, "at": {"axis": "z", "offset": -27.5}, "operation": "new_body"},
+    "second": {"kind": "spur", "module": 2, "teeth": 20, "face_width": 8, "backlash": 0.1,
+      "operation": "new_body"},
+    "mesh_angle": 0},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b0"}},
+  {"expect": {"feature": "Gear2", "status": "ok", "body": "F2.b0"}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F2.b0"]}, "result": {"bodies": 2, "pairs": []}}}
+]

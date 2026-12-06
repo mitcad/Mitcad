@@ -3,6 +3,7 @@
 #include "ModelMessages.hpp"
 
 #include <exception>
+#include <utility>
 
 #include <QCheckBox>
 #include <QCoreApplication>
@@ -32,7 +33,8 @@ class MoveToComponentDialog final : public QDialog {
   Q_DECLARE_TR_FUNCTIONS(mitcad::MoveToComponentDialog)
 
 public:
-  MoveToComponentDialog(QWidget* parent, const HybridModel& model, const QJsonObject& selection)
+  MoveToComponentDialog(QWidget* parent, const HybridModel& model, const QJsonObject& selection,
+                        const QJsonObject& destination)
       : QDialog(parent), m_model(model), m_selection(selection) {
     setObjectName(QStringLiteral("moveToComponentDialog"));
     setWindowTitle(tr("Move to Component"));
@@ -83,6 +85,12 @@ public:
     m_together = new QCheckBox(tr("&Keep them together"));
     m_together->setObjectName(QStringLiteral("moveTogether"));
     layout->addWidget(m_together);
+    // Activate the component that received the move (mitcad#3415): off on
+    // each opening; only a successful move activates it.
+    m_activate = new QCheckBox(tr("Ac&tivate destination after move"));
+    m_activate->setObjectName(QStringLiteral("moveActivate"));
+    m_activate->setToolTip(tr("Makes the destination component active, so that new features go into it"));
+    layout->addWidget(m_activate);
     m_buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     m_buttons->button(QDialogButtonBox::Ok)->setText(tr("&Move"));
     layout->addWidget(m_buttons);
@@ -121,6 +129,21 @@ public:
       }
     }
     m_targets->expandAll();
+    // A Browser drop's destination (mitcad#3413): its row current, to be
+    // confirmed with what goes along.
+    if (!destination.isEmpty()) {
+      const QString component = destination.value(QStringLiteral("component")).toString();
+      const QString occurrence = destination.value(QStringLiteral("occurrence")).toString();
+      for (QTreeWidgetItem* item : std::as_const(m_rows)) {
+        const QJsonObject row = item->data(0, Qt::UserRole).toJsonObject();
+        if (row.value(QStringLiteral("component")).toString() == component &&
+            row.value(QStringLiteral("occurrence")).toString() == occurrence) {
+          m_targets->setCurrentItem(item);
+          m_targets->scrollToItem(item);
+          break;
+        }
+      }
+    }
     connect(m_targets, &QTreeWidget::currentItemChanged, this, [this] { refresh(); });
     connect(m_create, &QRadioButton::toggled, this, [this] { refresh(); });
     connect(m_name, &QLineEdit::textChanged, this, [this] { refresh(); });
@@ -217,7 +240,29 @@ private:
                              .arg(m_transferNames.join(QStringLiteral(", ")),
                                   result.value(QStringLiteral("component_name")).toString(),
                                   result.value(QStringLiteral("name")).toString());
+    activateDestination(result.value(QStringLiteral("component")).toString(),
+                        result.value(QStringLiteral("component_name")).toString());
     accept();
+  }
+
+  // After a successful move, with Activate destination after move checked:
+  // the component the move returned becomes active (`activate_component`,
+  // as the Browser's Activate Component), unless it is active already. A
+  // refused activation is shown as any refused command; the move stays
+  // and the dialog closes, so that Move is not run a second time.
+  void activateDestination(const QString& component, const QString& name) {
+    if (!m_activate->isChecked() || component.isEmpty()) { return; }
+    try {
+      const QJsonObject components = m_model.query({{QStringLiteral("query"), QStringLiteral("components")}});
+      if (components.value(QStringLiteral("active")).toString() == component) { return; }
+    } catch (const std::exception&) {
+      // Unknown: the model's activation is a no-op for the active component.
+    }
+    if (m_model.run({{QStringLiteral("cmd"), QStringLiteral("activate_component")},
+                     {QStringLiteral("component"), component}},
+                    nullptr)) {
+      qDebug().noquote() << QStringLiteral("Activated %1 after the move").arg(name);
+    }
   }
 
   QJsonObject destination() const {
@@ -327,6 +372,16 @@ private:
     m_details->setPlainText(lines.join(QLatin1Char('\n')));
     m_buttons->button(QDialogButtonBox::Ok)->setEnabled(
         problems.isEmpty() && (conflicts.isEmpty() || m_together->isChecked()));
+    // For the UI tests (mitcad#3413): the destination and what goes, by
+    // name.
+    if (const QTreeWidgetItem* item = m_targets->currentItem()) {
+      qDebug().noquote() << QStringLiteral("Move to Component destination: %1, %2")
+                               .arg(item->text(1), problems.isEmpty() ? QStringLiteral("ok")
+                                                                      : problems.join(QStringLiteral(" | ")));
+    }
+    qDebug().noquote() << QStringLiteral("Move to Component will move: %1")
+                             .arg(m_details->toPlainText().split(QLatin1Char('\n'), Qt::SkipEmptyParts)
+                                      .join(QStringLiteral(", ")));
   }
 
   void move() {
@@ -365,6 +420,11 @@ private:
     }
     qDebug().noquote() << QStringLiteral("Move to Component completed: %1")
                              .arg(m_targets->currentItem()->text(1));
+    // An explicit destination moves into one component: the chosen one, or
+    // for Create New the component the move made.
+    const QJsonObject received = result.value(QStringLiteral("components")).toArray().at(0).toObject();
+    activateDestination(received.value(QStringLiteral("component")).toString(),
+                        received.value(QStringLiteral("name")).toString());
     accept();
   }
 
@@ -382,14 +442,16 @@ private:
   QPlainTextEdit* m_details = nullptr;
   QCheckBox* m_together = nullptr;
   QCheckBox* m_transfer = nullptr;
+  QCheckBox* m_activate = nullptr;
   QStringList m_transferNames;
   QDialogButtonBox* m_buttons = nullptr;
 };
 
 } // namespace
 
-bool moveToComponent(QWidget* parent, const HybridModel& model, const QJsonObject& selection) {
-  MoveToComponentDialog dialog(parent, model, selection);
+bool moveToComponent(QWidget* parent, const HybridModel& model, const QJsonObject& selection,
+                     const QJsonObject& destination) {
+  MoveToComponentDialog dialog(parent, model, selection, destination);
   prepareModal(&dialog);
   return execDialog(&dialog) == QDialog::Accepted;
 }

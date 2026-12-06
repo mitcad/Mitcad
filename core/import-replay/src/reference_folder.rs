@@ -16,7 +16,15 @@
 //! - any `.f3d` file of those folders whose `Manifest.dat` lists the GUID
 //!   the design keeps after the document's URN (so a file is found without
 //!   `references.json`, and a chosen file's folder is searched for the
-//!   other documents).
+//!   other documents);
+//! - last, an `.f3d` file in the design's own folder (mitcad#3539: an
+//!   ordinary folder holding the assembly and its documents side by side)
+//!   that is the document itself: its manifest lists the GUID, it does not
+//!   refer to that document, and no other such file lists fewer of its
+//!   GUIDs; one named for the version the design uses before the others.
+//!   Several such files, or none, leave the document missing (the
+//!   application asks for it); the design's own file and those of the
+//!   designs being imported around it are never taken.
 //!
 //! The import (`mitcad-ffi`) then imports each found document on its own,
 //! with its own references, and fills the components standing for its
@@ -121,7 +129,37 @@ pub struct Resolver {
     /// refers to.
     own: Option<PathBuf>,
     warnings: Vec<String>,
+    /// The folder the design is in, searched last for a document that is
+    /// a file of it itself (mitcad#3539).
+    beside: Option<PathBuf>,
+    /// The files of the designs being imported around this one
+    /// (canonical): never taken for a document found beside the design.
+    importing: Vec<PathBuf>,
+    /// The GUIDs of the documents each scanned file refers to itself (None:
+    /// its design could not be read).
+    refers: HashMap<PathBuf, Option<Vec<String>>>,
 }
+
+/// What the design's own folder holds for a document.
+enum Beside {
+    None,
+    /// The one file that is the document.
+    Found(PathBuf),
+    /// Several files that could be it.
+    Several,
+}
+
+/// The folder the file `path` is in, as the path names it (the current
+/// folder for a bare file name).
+fn folder_of(path: &Path) -> Option<PathBuf> {
+    match path.parent()? {
+        p if p.as_os_str().is_empty() => Some(PathBuf::from(".")),
+        p => Some(p.to_path_buf()),
+    }
+}
+
+/// The message of a document several files beside the design could be.
+const SEVERAL_BESIDE: &str = "several files in the design's folder could be this document";
 
 /// Whether `folder` is a reference folder: it holds a `references.json`
 /// of the reference format.
@@ -137,10 +175,12 @@ impl Resolver {
     /// vN.refs`), then the folder `path` is in where that is a reference
     /// folder itself (a design of another design's reference folder: the
     /// documents it refers to are beside it, mitcad#3120), and the files
-    /// given by URN.
+    /// given by URN; last the folder `path` is in, for the documents that
+    /// are files of it themselves (mitcad#3539).
     pub fn new(path: &Path, folders: &[String], files: &HashMap<String, String>) -> Self {
         let mut r = Resolver {
             own: std::fs::canonicalize(path).ok(),
+            beside: folder_of(path),
             ..Resolver::default()
         };
         for f in folders {
@@ -279,6 +319,23 @@ impl Resolver {
         &self.warnings
     }
 
+    /// The files of the designs being imported around this one: never
+    /// taken for a document found in the design's own folder.
+    pub fn set_importing(&mut self, files: &[PathBuf]) {
+        self.importing = files
+            .iter()
+            .map(|f| std::fs::canonicalize(f).unwrap_or_else(|_| f.clone()))
+            .collect();
+    }
+
+    /// The documents of the design `path` are looked for next, with the
+    /// designs `around` being imported around it (the listing follows the
+    /// documents' own references with one resolver).
+    fn design_at(&mut self, path: &Path, around: &[PathBuf]) {
+        self.beside = folder_of(path);
+        self.set_importing(around);
+    }
+
     /// Where the document `urn` (whose file's manifest lists
     /// `document_guid`) is.
     pub fn resolve(&mut self, urn: &str, document_guid: Option<&str>) -> Found {
@@ -382,8 +439,121 @@ impl Resolver {
             found.note = named.and_then(|v| other_version(Some(v), found.version));
             found.file = Some(file);
             found.how = Some("by its GUID");
+            return found;
+        }
+        // Last, the design's own folder (mitcad#3539).
+        match self.beside(&guid, found.version) {
+            Beside::Found(file) => {
+                let named = stem_version(&file.to_string_lossy());
+                found.note = named.and_then(|v| other_version(Some(v), found.version));
+                found.file = Some(file);
+                found.how = Some("beside the design");
+            }
+            Beside::Several => found.note = Some(SEVERAL_BESIDE.to_owned()),
+            Beside::None => {}
         }
         found
+    }
+
+    /// The GUIDs `file`'s manifest lists (read once).
+    fn manifest(&mut self, file: &Path) -> &[String] {
+        self.scanned.entry(file.to_path_buf()).or_insert_with(|| {
+            F3dFile::open(file)
+                .map(|f| manifest_guids(&f))
+                .unwrap_or_default()
+        })
+    }
+
+    /// The GUIDs of the documents `file`'s design refers to (read once;
+    /// None: its design cannot be read).
+    fn referred(&mut self, file: &Path) -> Option<&[String]> {
+        self.refers
+            .entry(file.to_path_buf())
+            .or_insert_with(|| {
+                let doc = F3dFile::open(file).ok()?;
+                let documents = referenced_documents(&doc).ok()?;
+                Some(documents.into_iter().map(|d| d.document_guid).collect())
+            })
+            .as_deref()
+    }
+
+    /// The `.f3d` file of the design's own folder that is the document of
+    /// `guid` (mitcad#3539), where the folder is none searched already: of
+    /// the files whose manifests list the GUID and whose designs do not
+    /// refer to it (those place the document, they are not it), those
+    /// named for `version` (`… v<version>.f3d`) where there are, then
+    /// without those listing all the GUIDs of another one and more (a
+    /// design lists the GUIDs of the documents it refers to as well as its
+    /// own). Never the design's own file or one being imported around it.
+    fn beside(&mut self, guid: &str, version: Option<u32>) -> Beside {
+        let Some(folder) = self.beside.clone() else {
+            return Beside::None;
+        };
+        let canonical = std::fs::canonicalize(&folder).ok();
+        if self
+            .folders
+            .iter()
+            .any(|f| f == &folder || std::fs::canonicalize(f).ok() == canonical)
+        {
+            return Beside::None;
+        }
+        let Ok(dir) = std::fs::read_dir(&folder) else {
+            return Beside::None;
+        };
+        let mut files: Vec<PathBuf> = dir
+            .flatten()
+            .filter(|e| {
+                e.path()
+                    .extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("f3d"))
+                    && e.metadata()
+                        .is_ok_and(|m| m.is_file() && m.len() <= MAX_SCANNED_SIZE)
+            })
+            .map(|e| e.path())
+            .filter(|p| {
+                let canonical = std::fs::canonicalize(p).unwrap_or_else(|_| p.clone());
+                self.own.as_ref() != Some(&canonical) && !self.importing.contains(&canonical)
+            })
+            .collect();
+        files.sort();
+        files.truncate(MAX_SCANNED);
+        let mut matching: Vec<(PathBuf, Vec<String>)> = Vec::new();
+        for p in files {
+            let guids = self.manifest(&p).to_vec();
+            if !guids.iter().any(|g| g == guid) {
+                continue;
+            }
+            // A design that cannot be read is not known to be the document.
+            if self
+                .referred(&p)
+                .is_some_and(|r| !r.iter().any(|g| g == guid))
+            {
+                matching.push((p, guids));
+            }
+        }
+        let named: Vec<&(PathBuf, Vec<String>)> = matching
+            .iter()
+            .filter(|(p, _)| version.is_some() && stem_version(&p.to_string_lossy()) == version)
+            .collect();
+        let pool: Vec<&(PathBuf, Vec<String>)> = if named.is_empty() {
+            matching.iter().collect()
+        } else {
+            named
+        };
+        let kept: Vec<&PathBuf> = pool
+            .iter()
+            .filter(|(_, g)| {
+                !pool
+                    .iter()
+                    .any(|(_, o)| o.len() < g.len() && o.iter().all(|x| g.contains(x)))
+            })
+            .map(|(p, _)| p)
+            .collect();
+        match kept.as_slice() {
+            [] => Beside::None,
+            [one] => Beside::Found((*one).clone()),
+            _ => Beside::Several,
+        }
     }
 
     /// The `.f3d` file of the folders whose manifest lists `guid`; files
@@ -445,6 +615,7 @@ pub fn list(
     let mut resolver = Resolver::new(Path::new(path), folders, files);
     let mut out = Vec::new();
     let mut seen: Vec<String> = Vec::new();
+    let mut around: Vec<PathBuf> = Vec::new();
     list_file(
         &mut resolver,
         Path::new(path),
@@ -452,6 +623,7 @@ pub fn list(
         None,
         0,
         &mut seen,
+        &mut around,
         &mut out,
     )?;
     Ok(json!({
@@ -469,6 +641,7 @@ fn list_file(
     parent: Option<&str>,
     depth: usize,
     seen: &mut Vec<String>,
+    around: &mut Vec<PathBuf>,
     out: &mut Vec<Value>,
 ) -> Result<(), String> {
     let package = mitcad_f3d_design::package(path)?;
@@ -487,11 +660,16 @@ fn list_file(
     let references = referenced_documents(&doc)?;
     drop(doc);
     drop(package);
+    // The design's own folder and the designs around it, as its own
+    // import's resolver has them (mitcad#3539: the listing and the import
+    // find the same files).
+    around.push(path.to_path_buf());
     for r in references {
         if r.occurrences == 0 || seen.contains(&r.urn) {
             continue;
         }
         seen.push(r.urn.clone());
+        resolver.design_at(path, around);
         let found = resolver.resolve_avoiding(&r.urn, Some(&r.document_guid), &avoid);
         out.push(json!({
             "document": r.urn,
@@ -516,10 +694,12 @@ fn list_file(
                 Some(&r.urn),
                 depth + 1,
                 seen,
+                around,
                 out,
             );
         }
     }
+    around.pop();
     Ok(())
 }
 
@@ -647,13 +827,118 @@ mod tests {
         assert_eq!(found.file, Some(refs.join(t::file_name(&PART))));
 
         // A folder without references.json is no reference folder: the
-        // design's own folder is not searched.
+        // design's own folder is searched last, for the file that is the
+        // document itself (mitcad#3539).
         std::fs::remove_file(refs.join("references.json")).unwrap();
         let mut resolver = Resolver::new(&holder, &[], &HashMap::new());
+        let found = resolver.resolve(PART.urn, Some(PART.document_guid));
+        assert_eq!(found.how, Some("beside the design"));
+        assert_eq!(found.file, Some(refs.join(t::file_name(&PART))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The assembly and its documents side by side in an ordinary folder
+    /// (mitcad#3539): each document is the file that is it, whatever the
+    /// names of the others, and the listing finds what the import of each
+    /// design finds.
+    #[test]
+    fn documents_beside_the_design_are_found_by_their_identity() {
+        // (Canonical, as the files found in it are named.)
+        let dir = std::fs::canonicalize(mitcad_model::testing::unique_temp_dir(
+            "references-same-folder",
+        ))
+        .unwrap();
+        let assembly = dir.join(t::file_name(&ASSEMBLY));
+        let holder = dir.join(t::file_name(&HOLDER));
+        let part = dir.join(t::file_name(&PART));
+        // The assembly's and the holder's manifests list the GUIDs of the
+        // documents they place too.
+        std::fs::write(
+            &assembly,
+            t::assembly_listing(&[HOLDER.document_guid, PART.document_guid]),
+        )
+        .unwrap();
+        std::fs::write(&holder, t::holder_listing(&[PART.document_guid])).unwrap();
+        std::fs::write(&part, t::part_file()).unwrap();
+        // Named like the part, another document.
+        std::fs::write(
+            dir.join("Part v2 copy.f3d"),
+            t::other_part_file("5d7c3a10-0000-4000-8000-0000000000ff"),
+        )
+        .unwrap();
+
+        let listed = list(&assembly.to_string_lossy(), &[], &HashMap::new()).unwrap();
+        let docs = listed["documents"].as_array().unwrap();
+        assert_eq!(docs.len(), 2, "{listed}");
+        for (doc, file) in [(&docs[0], &part), (&docs[1], &holder)] {
+            assert_eq!(doc["found"], "beside the design", "{listed}");
+            assert_eq!(doc["file"], file.to_string_lossy().as_ref(), "{listed}");
+            assert_eq!(doc["note"], Value::Null, "{listed}");
+        }
+        assert_eq!(docs[0]["name"], "Part");
+        assert_eq!(docs[0]["version"], 2);
+        assert_eq!(listed["folders"], json!([]), "{listed}");
+
+        // The holder's own import finds the part beside it too, never the
+        // assembly being imported around it (whose manifest lists the
+        // part's GUID).
+        let mut resolver = Resolver::new(&holder, &[], &HashMap::new());
+        resolver.set_importing(std::slice::from_ref(&assembly));
+        let found = resolver.resolve(PART.urn, Some(PART.document_guid));
+        assert_eq!(found.file.as_ref(), Some(&part));
+        // The design's own file and the designs that place the document are
+        // never it: without the part's file it is missing.
+        std::fs::rename(&part, dir.join("parked.bin")).unwrap();
+        let mut resolver = Resolver::new(&holder, &[], &HashMap::new());
+        let found = resolver.resolve(PART.urn, Some(PART.document_guid));
+        assert_eq!((found.file, found.how, found.note), (None, None, None));
+        let mut resolver = Resolver::new(&assembly, &[], &HashMap::new());
         assert_eq!(
-            resolver.resolve(PART.urn, Some(PART.document_guid)).file,
-            None
+            resolver
+                .resolve(HOLDER.urn, Some(HOLDER.document_guid))
+                .file,
+            Some(holder.clone())
         );
+
+        // Another version of the part only: found, with a note.
+        let older = dir.join("Part v1.f3d");
+        std::fs::rename(dir.join("parked.bin"), &older).unwrap();
+        let mut resolver = Resolver::new(&assembly, &[], &HashMap::new());
+        let found = resolver.resolve(PART.urn, Some(PART.document_guid));
+        assert_eq!(found.file.as_ref(), Some(&older));
+        assert!(found.note.unwrap().contains("version 1"));
+
+        // The file named for the version wanted before the others.
+        std::fs::write(&part, t::part_file()).unwrap();
+        let mut resolver = Resolver::new(&assembly, &[], &HashMap::new());
+        let found = resolver.resolve(PART.urn, Some(PART.document_guid));
+        assert_eq!(found.file.as_ref(), Some(&part));
+        assert_eq!(found.note, None);
+
+        // Two files that could be it, neither named for the version: none
+        // is taken, the document is missing with a note (the application
+        // asks for it).
+        std::fs::rename(&part, dir.join("Part spare.f3d")).unwrap();
+        std::fs::rename(&older, dir.join("Part kept.f3d")).unwrap();
+        let mut resolver = Resolver::new(&assembly, &[], &HashMap::new());
+        let found = resolver.resolve(PART.urn, Some(PART.document_guid));
+        assert_eq!(found.file, None);
+        assert_eq!(found.how, None);
+        assert_eq!(found.note.as_deref(), Some(SEVERAL_BESIDE));
+        let listed = list(&assembly.to_string_lossy(), &[], &HashMap::new()).unwrap();
+        let docs = listed["documents"].as_array().unwrap();
+        assert_eq!(docs[0]["file"], Value::Null, "{listed}");
+        assert_eq!(docs[1]["found"], "beside the design", "{listed}");
+
+        // A folder given is searched as before, the design's own folder
+        // never twice.
+        let mut resolver = Resolver::new(
+            &assembly,
+            &[dir.to_string_lossy().into_owned()],
+            &HashMap::new(),
+        );
+        let found = resolver.resolve(HOLDER.urn, Some(HOLDER.document_guid));
+        assert_eq!(found.how, Some("by its GUID"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

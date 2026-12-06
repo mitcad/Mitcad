@@ -455,7 +455,12 @@ with an embedded XPC service and leased IOSurfaces instead; see
   `view/LiveTurntableView.cpp`) navigates while the view turns
   (`ViewNavigation::setTurning`): the rendered view does not follow the
   turn and renders the view the turn stopped at; a rendered video of a
-  turn is Export Turntable's Style Rendered. The view never draws a rendered
+  turn is Export Turntable's Style Rendered. While input or an animation
+  moves the camera (`ViewNavigation::moving`, the turntable's turn alone
+  not counted) the view picks no hover, and once the navigation ends it
+  picks the hover once where the pointer rests (mitcad#3481,
+  app/COMMANDS.md "The view's hover and after-frame work during a
+  navigation"). The view never draws a rendered
   image over a camera or size other than the one it was made for: once
   the camera or the size changes, or an animation starts, the frame that
   shows it draws the bodies shaded (`OcctViewer::setRenderedImage`, the

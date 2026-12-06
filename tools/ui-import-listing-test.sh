@@ -12,7 +12,13 @@
 #   2. The same with the part's file chosen: listed again in the import
 #      process, the other document found next to the part, no second
 #      dialog; both documents imported.
-#   3. The assembly with its MetaStream.dat replaced by a deliberately
+#   3. The assembly with its documents side by side in one ordinary folder
+#      (mitcad#3539): the listing finds both beside it, nothing is asked,
+#      both documents imported.
+#   4. The same folder with two files that could both be the part, neither
+#      named for its version: only the part is asked for (the sub-assembly
+#      is found beside the assembly); one of them chosen, both imported.
+#   5. The assembly with its MetaStream.dat replaced by a deliberately
 #      corrupt stream, its reader made to panic on it as a parser bug would
 #      (MITCAD_TEST_PARSER_PANIC, a test hook): the import fails with "the
 #      import process stopped", the crash report is the import process's,
@@ -122,7 +128,41 @@ fi
 ui_expect_new "Imported Assembly v1.f3d: 2 bodies" "both documents imported" 120
 ui_stop_app
 
-echo "--- 3. A reader's panic on a corrupt design stream: the import process stops, MitCad goes on"
+echo "--- 3. The documents beside the assembly in one ordinary folder: found, nothing asked"
+mkdir -p "$WORK/beside"
+"$TEST_EXCHANGE" --write-f3d-references "$WORK/beside" . || ui_fail "cannot write the test assembly beside its documents"
+ui_start_app --demo --no-native-dialogs
+ui_mark
+ui_step "open the assembly (Ctrl+O)"       open_file "$WORK/beside/Assembly v1.f3d"
+ui_expect_new "Import references of Assembly v1.f3d: 2 found, 0 skipped" \
+  "both documents found beside the assembly" 60
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "References dialog:"; then
+  ui_fail "asked for a document that is beside the assembly"
+fi
+echo "ok   nothing asked"
+ui_expect_new "Imported Assembly v1.f3d: 2 bodies" "both documents imported" 120
+ui_stop_app
+
+echo "--- 4. Two files beside the assembly that could be the part: the part asked for, then chosen"
+mkdir -p "$WORK/ambiguous"
+"$TEST_EXCHANGE" --write-f3d-references "$WORK/ambiguous" . || ui_fail "cannot write the test assembly beside its documents"
+mv "$WORK/ambiguous/Part v2.f3d" "$WORK/ambiguous/Part kept.f3d"
+cp "$WORK/ambiguous/Part kept.f3d" "$WORK/ambiguous/Part spare.f3d"
+ui_start_app --demo --no-native-dialogs
+ui_mark
+ui_step "open the assembly (Ctrl+O)"       open_file "$WORK/ambiguous/Assembly v1.f3d"
+ui_expect_new "References dialog: ? version 2 of Assembly v1.f3d" "asked for the part" 60
+ui_step "choose one of the part's files"   ui_type_path "$FIND_PART" "$WORK/ambiguous/Part kept.f3d"
+ui_expect_new "References dialog: chose Part kept.f3d" "the part chosen"
+ui_expect_new "Import references of Assembly v1.f3d: 2 found, 0 skipped" "the sub-assembly found beside it" 60
+if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -q "References dialog: ? version 1"; then
+  ui_fail "asked for the sub-assembly too"
+fi
+echo "ok   only the part asked for"
+ui_expect_new "Imported Assembly v1.f3d: 2 bodies" "both documents imported" 120
+ui_stop_app
+
+echo "--- 5. A reader's panic on a corrupt design stream: the import process stops, MitCad goes on"
 # The assembly with its MetaStream.dat a deliberately corrupt stream.
 mkdir -p "$WORK/broken"
 (cd "$WORK/broken" && cmake -E tar xf "$ASSEMBLY") || ui_fail "cannot unpack the test assembly"

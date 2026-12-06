@@ -311,6 +311,7 @@ fn cutter_reach(shape: &ToolShape, r: f64, h: f64) -> f64 {
             let t = (angle.to_radians() / 2.0).tan();
             (0.5 * tip_diameter + h * t).min(r)
         }
+        ToolShape::Router { ref below } => crate::router::reach_below(below, r, h),
     }
 }
 

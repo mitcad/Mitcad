@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: MIT
+# A toolbar group's buttons reordered (mitcad#3396, GitHub #1005) through
+# the real UI, run in the layout the wrapper starts (Floating and Docked),
+# in a sketch on XY of a new design (Sketch › Create's buttons, in the
+# default's order: Lines, Point, Rectangles, Circles, Arcs, Dimension):
+#   1. The first button (the Lines split button) has Move Button Right and
+#      no Move Button Left; the last (Dimension) Move Button Left and no
+#      Move Button Right.
+#   2. The Arcs split button moved left three times: right after Lines;
+#      the group's menu keeps its order.
+#   3. Two-Point Circle pinned in Create: its button at the group's end;
+#      moved left past Dimension.
+#   4. Chamfer pinned in Modify, then moved to Create with its pin (Move
+#      to Group…): its button at Create's end; moved left past Dimension.
+# The wrapper then starts the application again on the same settings with
+# toolbar-button-order-restart.mitcad-ui: the order kept, Reset This Group
+# and Restore Default Layout.
+expect-ever 'View area' 30
+wait-idle
+command sketch.create
+expect-log 'Datum xy at '
+click-logged '^Datum xy at '
+expect-log 'Sketch started on xy'
+command view.fit
+wait-idle
+expect-ever '^Ribbon split SKETCH/CREATE/Arcs at ' 30
+expect-ever '^Ribbon button sketch\.dimension at ' 30
+wait-idle
+
+# 1. The first and the last button's moves.
+mark
+context-menu-logged '^Ribbon split SKETCH/CREATE/Lines at ' cancel
+wait-log '^Toolbar menu SKETCH/CREATE/Lines sketch\.line: .*Move Button Right'
+expect-no-log '^Toolbar menu SKETCH/CREATE/Lines sketch\.line: .*Move Button Left'
+wait-idle
+mark
+context-menu-logged '^Ribbon button sketch\.dimension at ' cancel
+wait-log '^Toolbar menu SKETCH/CREATE sketch\.dimension: .*Move Button Left'
+expect-no-log '^Toolbar menu SKETCH/CREATE sketch\.dimension: .*Move Button Right'
+wait-idle
+
+# 2. Arcs moved left three times: past Circles, Rectangles and Point.
+mark
+context-menu-logged '^Ribbon split SKETCH/CREATE/Arcs at ' 'Move Button Left'
+wait-log '^Layout: moved the button submenu:Arcs in SKETCH/CREATE: submenu:Lines, sketch\.point, submenu:Rectangles, submenu:Arcs, submenu:Circles, sketch\.dimension$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon split SKETCH/CREATE/Arcs at '
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Ribbon split SKETCH/CREATE/Arcs at ' 'Move Button Left'
+wait-log '^Layout: moved the button submenu:Arcs in SKETCH/CREATE: submenu:Lines, sketch\.point, submenu:Arcs, submenu:Rectangles, submenu:Circles, sketch\.dimension$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon split SKETCH/CREATE/Arcs at '
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Ribbon split SKETCH/CREATE/Arcs at ' 'Move Button Left'
+wait-log '^Layout: moved the button submenu:Arcs in SKETCH/CREATE: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.dimension$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon group SKETCH/CREATE button order: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.dimension$'
+wait-log '^Ribbon split SKETCH/CREATE/Arcs at '
+wait-idle
+sleep 300
+# The group's menu as the default has it.
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+expect-popup-entries '^Lines \| Point \| Rectangles \| Circles \| Arcs \| Other Geometry \| Text \| Blocks \| Patterns \| Project / Include \| Sketch Dimension$'
+key Escape
+wait-idle
+
+# 3. Two-Point Circle pinned in Create (its row in the Circles split
+# button's submenu): last; then moved left past Dimension.
+mark
+click-logged '^Ribbon split SKETCH/CREATE/Circles arrow at '
+wait-log '^Ribbon menu SKETCH/CREATE/Circles: '
+row-menu sketch.circle_2pt
+wait-log '^Toolbar menu SKETCH/CREATE/Circles sketch\.circle_2pt: Pin to Toolbar'
+popup 'Pin to Toolbar'
+wait-log '^Pinned to toolbar: '
+wait-log '^Ribbon group SKETCH/CREATE button order: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.dimension, sketch\.circle_2pt$'
+wait-log '^Ribbon pinned SKETCH/CREATE/sketch\.circle_2pt at '
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Ribbon pinned SKETCH/CREATE/sketch\.circle_2pt at ' 'Move Button Left'
+wait-log '^Layout: moved the button sketch\.circle_2pt in SKETCH/CREATE: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.circle_2pt, sketch\.dimension$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon pinned SKETCH/CREATE/sketch\.circle_2pt at '
+wait-idle
+sleep 300
+
+# 4. Chamfer pinned in Modify, moved to Create with its pin: last in
+# Create; then moved left past Dimension.
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: .*\bChamfer\b'
+row-menu sketch.chamfer
+wait-log '^Toolbar menu SKETCH/MODIFY sketch\.chamfer: Pin to Toolbar'
+popup 'Pin to Toolbar'
+wait-log '^Pinned to toolbar: '
+wait-log '^Ribbon group SKETCH/MODIFY pinned: .*sketch\.chamfer'
+wait-idle
+sleep 300
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: .*\bChamfer\b'
+row-menu sketch.chamfer
+wait-log '^Toolbar menu SKETCH/MODIFY sketch\.chamfer: Unpin from Toolbar'
+popup 'Move to Group'
+focus-dialog '^Move to Group$'
+qt-choice layoutGroupChoice 'Create'
+key Return
+focus-main
+wait-log '^Layout: moved sketch\.chamfer from SKETCH/MODIFY to SKETCH/CREATE$'
+wait-log '^Toolbar pins: moved sketch\.chamfer from SKETCH/MODIFY to SKETCH/CREATE$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon group SKETCH/CREATE button order: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.circle_2pt, sketch\.dimension, sketch\.chamfer$'
+wait-log '^Ribbon pinned SKETCH/CREATE/sketch\.chamfer at '
+wait-idle
+sleep 300
+mark
+context-menu-logged '^Ribbon pinned SKETCH/CREATE/sketch\.chamfer at ' 'Move Button Left'
+wait-log '^Layout: moved the button sketch\.chamfer in SKETCH/CREATE: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.circle_2pt, sketch\.chamfer, sketch\.dimension$'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon group SKETCH/CREATE button order: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.circle_2pt, sketch\.chamfer, sketch\.dimension$'
+wait-idle
+sleep 300

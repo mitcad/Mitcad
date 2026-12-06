@@ -3,6 +3,9 @@
 // TutorialPageRules.hpp.
 #include "TutorialPageRules.hpp"
 
+#include <chrono>
+#include <cstdlib>
+
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QRandomGenerator>
@@ -105,11 +108,12 @@ QString linkAtScript(const QString& text, const QString& key, bool buttons) {
                         "if(!a){console.log('mitcad:nolink:'+t);return;}"
                         "a.scrollIntoView({block:'center'});var r=a.getBoundingClientRect();"
                         "console.log('mitcad:linkat:%2:'+Math.round(r.left+r.width/2)+','+"
-                        "Math.round(r.top+r.height/2)+','+(a.href||a.textContent));})(%1[0])")
+                        "Math.round(r.top+r.height/2)+','+window.innerWidth+','+window.innerHeight+','+"
+                        "(a.href||a.textContent));})(%1[0])")
       .arg(quoted, key, found);
 }
 
-bool parseLinkAt(const QString& message, const QString& key, int* x, int* y, QString* href) {
+bool parseLinkAt(const QString& message, const QString& key, int* x, int* y, QSize* page, QString* href) {
   if (key.isEmpty()) {
     return false;
   }
@@ -118,15 +122,82 @@ bool parseLinkAt(const QString& message, const QString& key, int* x, int* y, QSt
     return false;
   }
   const QStringList parts = message.mid(prefix.size()).split(QLatin1Char(','));
-  if (parts.size() < 3) {
+  if (parts.size() < 5) {
     return false;
   }
   bool xOk = false;
   bool yOk = false;
+  bool widthOk = false;
+  bool heightOk = false;
   *x = parts.at(0).toInt(&xOk);
   *y = parts.at(1).toInt(&yOk);
-  *href = parts.mid(2).join(QLatin1Char(','));
-  return xOk && yOk;
+  const int width = parts.at(2).toInt(&widthOk);
+  const int height = parts.at(3).toInt(&heightOk);
+  *page = QSize(width, height);
+  *href = parts.mid(4).join(QLatin1Char(','));
+  return xOk && yOk && widthOk && heightOk;
+}
+
+bool pageFillsView(const QSize& page, const QSize& view) {
+  return page.isValid() && view.isValid() && std::abs(page.width() - view.width()) <= kLinkSizeSlack &&
+         std::abs(page.height() - view.height()) <= kLinkSizeSlack;
+}
+
+qint64 monotonicMs() {
+  return static_cast<qint64>(
+      std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+          .count());
+}
+
+QString LinkClick::start(const QString& text, bool buttons, qint64 nowMs) {
+  m_key = newClickKey();
+  m_text = text;
+  m_buttons = buttons;
+  m_startMs = nowMs;
+  m_waited = false;
+  return script();
+}
+
+QString LinkClick::script() const { return m_key.isEmpty() ? QString() : linkAtScript(m_text, m_key, m_buttons); }
+
+LinkClick::Step LinkClick::take(const QString& message, const QSize& view, qint64 nowMs, QPoint* at,
+                                QString* detail) {
+  if (m_key.isEmpty()) {
+    return Step::Ignored;
+  }
+  static const QString noLink = QStringLiteral("mitcad:nolink:");
+  if (message.startsWith(noLink)) {
+    *detail = message.mid(noLink.size());
+    m_key.clear();
+    return Step::NoLink;
+  }
+  int x = 0;
+  int y = 0;
+  QSize page;
+  QString href;
+  if (!parseLinkAt(message, m_key, &x, &y, &page, &href)) {
+    return Step::Ignored;
+  }
+  if (pageFillsView(page, view)) {
+    *at = QPoint(x, y);
+    *detail = href;
+    m_key.clear();
+    return Step::Click;
+  }
+  *detail = QStringLiteral("the page is laid out for %1x%2, the view is %3x%4")
+                .arg(page.width())
+                .arg(page.height())
+                .arg(view.width())
+                .arg(view.height());
+  if (nowMs - m_startMs >= kLinkWaitMs) {
+    m_key.clear();
+    return Step::Late;
+  }
+  if (!m_waited) {
+    m_waited = true;
+    return Step::Wait;
+  }
+  return Step::Again;
 }
 
 bool webLinkAddress(const QUrl& url) {

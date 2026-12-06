@@ -56,6 +56,37 @@ struct DrawingSectionBound {
   double to = 0.0;
 };
 
+// A local section of a view (mitcad#3519): an in-place cut within a closed
+// boundary drawn on the view. What lies inside the boundary seen along the
+// view and less than `depth` behind the front of the shapes projected
+// (their nearest point to the eye, over all the shapes) goes; the faces
+// where the plane `depth` behind the front cuts the shapes within the
+// boundary are the view's cut faces (analysis::clip_in_region,
+// analysis::section_in_region). The rest of the view stays as it is.
+// One side of a local section's boundary in the view's coordinates
+// (mitcad#3589): a line (`values` from x, y, to x, y), an arc (centre x, y,
+// radius, start angle, signed sweep in radians) or a cubic Bézier curve
+// (its four points' x, y).
+struct DrawingBoundarySide {
+  enum class Kind { Line, Arc, Bezier };
+  Kind kind = Kind::Line;
+  std::vector<double> values;
+};
+
+struct DrawingLocalCut {
+  // The boundary's corners in the view's coordinates: a closed polygon,
+  // the last corner not repeated, its sides not crossing. With `sides`,
+  // the points along them.
+  std::vector<Point2> boundary;
+  // Model millimetres, more than zero.
+  double depth = 0.0;
+  // The boundary's own sides when it is not straight (mitcad#3589: a
+  // freehand line, a spline, lines and arcs drawn in the view), joined end
+  // to end; the cut follows them exactly. Empty: `boundary`'s straight
+  // sides.
+  std::vector<DrawingBoundarySide> sides;
+};
+
 struct DrawingViewSpec {
   gp_Dir toward_eye{0.0, 0.0, 1.0};
   // At right angles to toward_eye.
@@ -91,8 +122,12 @@ struct DrawingViewSpec {
   // given, that the plane leaves whole (mitcad#3135, ISO 128-44: a ball, a
   // pin or a screw cut along its axis is drawn in its outline). They are
   // neither cut nor give cut faces; their edges hide and are hidden as
-  // any other shape's.
+  // any other shape's. With `local_cuts` (and no `section`) the shapes the
+  // local sections leave whole.
   std::vector<std::size_t> uncut;
+  // Without `section`: the view's local sections (mitcad#3519), their
+  // boundaries apart. A shape of mesh faces alone is not cut by them.
+  std::vector<DrawingLocalCut> local_cuts;
   // The largest distance of a polyline from the curve it stands for.
   double deflection = 0.01;
   // How far the polygonal algorithm's drawn lines may lie from the edges

@@ -4,6 +4,7 @@
 // Helpers shared by the geometry sources; not part of the public headers.
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -217,6 +218,51 @@ void interruptible(Step&& step) {
 template <class Algorithm>
 void build(Algorithm& algorithm) {
   interruptible([&](const Message_ProgressRange& range) { algorithm.Build(range); });
+}
+
+// What stops this thread's operations once a time has passed (mitcad#3614),
+// beside the source that stopped them before (a cancel request still stops
+// them, and their progress still reaches it). Once the time is up it keeps
+// saying so.
+class TimeLimit final : public CancelSource {
+public:
+  explicit TimeLimit(double seconds)
+      : m_outer(cancel_source()),
+        m_until(std::chrono::steady_clock::now() +
+                std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                    std::chrono::duration<double>(seconds))) {}
+
+  bool cancel_requested() const noexcept override { return outer_cancelled() || expired(); }
+  void progressed() const noexcept override {
+    if (m_outer != nullptr) {
+      m_outer->progressed();
+    }
+  }
+  bool outer_cancelled() const noexcept { return m_outer != nullptr && m_outer->cancel_requested(); }
+  bool expired() const noexcept { return std::chrono::steady_clock::now() >= m_until; }
+
+private:
+  const CancelSource* m_outer;
+  std::chrono::steady_clock::time_point m_until;
+};
+
+// Builds an OCCT algorithm as build() does, stopped once `seconds` have
+// passed (mitcad#3614: a kernel step that would run for minutes on a way
+// with another to go to): false when the time ran out (what it made
+// goes), true when it finished. A cancel request still throws Cancelled.
+template <class Algorithm>
+bool build_within(Algorithm& algorithm, double seconds) {
+  const TimeLimit limit(seconds);
+  try {
+    const CancelScope scope(limit);
+    build(algorithm);
+  } catch (const Cancelled&) {
+    if (limit.outer_cancelled()) {
+      throw;
+    }
+    return false;
+  }
+  return true;
 }
 
 // Sort key of a shape's position, used wherever several pieces need a

@@ -389,9 +389,16 @@ feature of their own, `elements.rs` references.
     extrusion to `parametric` (`# Mitcad expects: parametric Ribbon`).
     Not settled by these files: none has a left-handed helix (an edge
     is read as its B-spline whatever its hand; a Part helix's hand is
-    its LocalCoord), and the walls' face orientation is not compared
-    (areas and centres do not depend on it, and the kernel measures no
-    volume of a sheet; FreeCAD's dump has the shell's signed volume).
+    its LocalCoord). The walls' face orientation is compared since
+    mitcad#3448 (the sheet's signed volume, Tests below): the surface
+    extrusion of these curves runs them as drawn (`curves_as_drawn`),
+    as FreeCAD's prism follows its edges; before, its chains ran as thin
+    walls do, bending to the left about the sketch normal, and the
+    spline bending to the right (`Arch`) came in with its faces turned
+    over (signed volume -1.4517 against FreeCAD's 1.4517). In the import
+    lab all five surfaces of the 12 models (and the 6 changed runs)
+    agree with FreeCAD's signed volumes (Ribbon, Kinked, Cone, Mixed,
+    Arch; within 1e-6 relative).
   - A spline in no plane (mitcad#2829; Solid off, along `Dir`, alone or
     among other edges): a 3D sketch on the component's XY plane holding
     the spline through control points fixed at the stored curve's poles,
@@ -1051,4 +1058,28 @@ stored them where FreeCAD's are those of OCCT's plain fixed Gauss points
 (`Kernel::fixed_point_properties`, `placed[].fixed`): MitCad integrates
 faces bounded by B-splines of many spans more exactly (mitcad#139; 2e-6 of
 the volume on the hydraulic cylinders of the assembly example).
+
+A surface without solids is also compared by which way its faces face
+(mitcad#3448): its area and centre do not depend on that, but FreeCAD's
+volume of a sheet (the dump's `volume`) is its faces' signed volume, a
+third of the integral of `(p - r) · n`, which changes sign when the faces
+are turned over. The point `r` is not the origin: the kernel's volume
+integration (`BRepGProp::VolumeProperties`) takes the faces about the mean
+of the shape's vertices as its edges use them (each vertex as often as an
+edge has it), which for a closed shell changes nothing and for an open
+sheet decides the number. With `--reference` the import measures each such
+place's faces (`placed[].sheet`: the signed volume about the place's
+centre and the vector area, in world coordinates, from
+`Kernel::signed_volume_about` at four points of each body; a replayed
+body's stored shape too, `placed[].stored_sheet`), takes `r` from the shape
+FreeCAD stored for the object (`Kernel::vertex_mean`,
+`placed[].sheet_reference`), moves the signed volume there and compares it
+with FreeCAD's within the place's tolerance of the faces' area times their
+reach from that point. A part's or a link array's compound of FreeCAD's
+shapes is not read, so its places are not compared so. Faces turned over
+are reported as such (`its faces face the other way from FreeCAD's`) and
+are a difference whatever the integration; only an invalid shape, or one
+FreeCAD's mesh disagrees with, is no reference for them. A plane face
+through `r` has a signed volume of zero either way: the check says nothing
+there.
 

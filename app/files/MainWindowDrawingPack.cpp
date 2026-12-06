@@ -8,7 +8,8 @@
 // writes again come from the same reading. Nothing changes a design: the
 // designs read are copies that are never saved. The planar faces selected
 // in this window, when its design is in the project, are offered as Face
-// DXFs of that design.
+// DXFs of that design; every design read offers its bodies' planar faces
+// as well (mitcad#3531), whether it is open in a window or not.
 #include "../MainWindow.hpp"
 #include "../WindowManager.hpp"
 

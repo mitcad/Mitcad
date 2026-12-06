@@ -12,7 +12,11 @@
 #      message line says why, no new empty row; a name with a space is
 #      refused in the same way; the name corrected and left with Tab takes
 #      the refusal from the message line (mitcad#3049), and Enter then makes
-#      it a parameter with the value typed first.
+#      it a parameter with the value typed first. A name and Enter without
+#      an expression, after a click on the row and after Add User
+#      Parameter (mitcad#3458): the message line asks for the expression,
+#      the row's Expression takes the keyboard at once, no parameter yet;
+#      the expression typed and Enter make one parameter, one undo step.
 #   4. spare deleted by its row's button; used's button is disabled, its
 #      tooltip saying what uses it.
 #   5. Sorted by Name both ways and back: the empty row stays last; the
@@ -110,6 +114,59 @@ expect-widget-property parametersMessage visible false
 key Escape
 focus-dialog '^Parameters$'
 wait-idle
+# A name and Enter without an expression (mitcad#3458, GitHub
+# mitcad/Mitcad#1168), from a click on the row: the message line asks for
+# the expression and the row's Expression takes the keyboard at once, the
+# name kept; the expression typed and Enter make the one parameter.
+capture-undo-depth beforeA5
+mark
+dialog-click-logged '^Parameters new name at '
+wait-log '^Editing new parameter name$'
+type a5
+key Return
+wait-log '^New user parameter a5 refused: Give a5 an expression[.]$'
+wait-log '^Parameters new row: unit mm, after a4, typed a5 = , refused: Give a5 an expression[.]$'
+wait-log '^Editing new parameter expression$'
+expect-widget-property parametersMessage visible true
+expect-widget-property parametersMessage text 'New parameter a5: Give a5 an expression.'
+expect-no-log '^Created user parameter a5'
+expect-undo-depth ${beforeA5} 0
+wait-idle
+mark
+type 5
+key Return
+wait-log '^Created user parameter a5 = 5 mm [(]mm[)] in the new row$'
+wait-log '^Parameters new row: unit mm, after a5$'
+wait-log '^Editing new parameter name$'
+expect-widget-property parametersMessage visible false
+expect-undo-depth ${beforeA5} 1
+key Escape
+focus-dialog '^Parameters$'
+wait-idle
+# The same from Add User Parameter.
+capture-undo-depth beforeA6
+mark
+dialog-click-logged '^Parameters add parameter at '
+wait-log '^Editing new parameter name$'
+type a6
+key Return
+wait-log '^New user parameter a6 refused: Give a6 an expression[.]$'
+wait-log '^Editing new parameter expression$'
+expect-widget-property parametersMessage visible true
+expect-no-log '^Created user parameter a6'
+expect-undo-depth ${beforeA6} 0
+wait-idle
+mark
+type 6
+key Return
+wait-log '^Created user parameter a6 = 6 mm [(]mm[)] in the new row$'
+wait-log '^Parameters new row: unit mm, after a6$'
+wait-log '^Editing new parameter name$'
+expect-widget-property parametersMessage visible false
+expect-undo-depth ${beforeA6} 1
+key Escape
+focus-dialog '^Parameters$'
+wait-idle
 
 # 4. Deleting: spare by its row's button; used's button is disabled.
 expect-ever '^Parameters in use: used [(][^)]*First block'
@@ -118,7 +175,7 @@ expect-widget-property parameterDelete_spare enabled true
 mark
 dialog-click-logged '^Parameters spare delete at '
 wait-log '^Deleted user parameter spare by its row button$'
-wait-log '^Parameters order: [[]User Parameters[]] used, slide, a1, a2, a3, a4 [[]Model Parameters[]] '
+wait-log '^Parameters order: [[]User Parameters[]] used, slide, a1, a2, a3, a4, a5, a6 [[]Model Parameters[]] '
 expect-parameter-cell spare 0 '^spare$' absent
 expect-parameter-cell used 0 '^used$' visible
 wait-idle
@@ -137,7 +194,7 @@ wait-idle
 mark
 dialog-click-logged '^Parameters header name at '
 wait-log '^Parameters sorted in creation order$'
-wait-log '^Parameters new row: unit mm, after a4$'
+wait-log '^Parameters new row: unit mm, after a6$'
 expect-setting parameters/sort none
 wait-idle
 mark

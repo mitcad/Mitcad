@@ -124,6 +124,11 @@ public:
   // hides it. A click calls Actions::messageAction. A frontend without it
   // shows none (an agent reads the offer from the script state).
   virtual void setMessageAction(const QString& /*text*/, const QString& /*tooltip*/) {}
+  // The prompt for a selection input still to be picked under the panel's
+  // title (CommandDef::pickPromptAbove, mitcad#3467); empty: none. True
+  // when the frontend shows it there; a frontend without the place returns
+  // false and the prompt stays with the messages (setMessage).
+  virtual bool setPickPrompt(const QString& /*prompt*/) { return false; }
   // Work under way for the panel, its text the description ("Computing
   // preview…"); empty: none (mitcad#1907, GitHub mitcad/Mitcad#361). Shown
   // without changing the panel's size: the Qt panel's busy mark beside OK

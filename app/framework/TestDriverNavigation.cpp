@@ -3,6 +3,7 @@
 
 #include "../MainWindow.hpp"
 #include "../view/MouseGestureGuide.hpp"
+#include "../platform/PrecisionTouchpad.hpp"
 #include "../view/NavigationPreferences.hpp"
 #include "GlassCard.hpp"
 #include "MenuBarReveal.hpp"
@@ -10,8 +11,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include <QApplication>
 #include <QGuiApplication>
@@ -19,6 +22,7 @@
 #include <QComboBox>
 #include <QMouseEvent>
 #include <QKeyEvent>
+#include <QNativeGestureEvent>
 #include <QMenu>
 #include <QMenuBar>
 #include <QPointer>
@@ -893,7 +897,7 @@ void TestDriver::testDragZoom() {
   const auto zoom = std::find_if(bindings.cbegin(), bindings.cend(), [](const NavigationBinding& binding) {
     return binding.action == NavigationAction::Zoom && !binding.f4 && !navigationInputIsChord(binding.input) &&
            binding.input != NavigationInput::TrackpadScroll && binding.input != NavigationInput::PointerMove &&
-           navigationBindingAllowed(binding);
+           binding.input != NavigationInput::ThreeFingerScroll && navigationBindingAllowed(binding);
   });
   if (zoom == bindings.cend()) {
     fail(m_line, QStringLiteral("drag zoom: the view's navigation binds no drag to Zoom"));
@@ -2050,6 +2054,11 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"expect-middle-right-navigation", 1, 1, TestDriver::kIdle},
     // Mouse gestures in the view (mitcad#3225).
     {"expect-mouse-gestures", 0, 0, TestDriver::kIdle},
+    // Three fingers slid on a trackpad (mitcad#3398).
+    {"expect-three-finger-navigation", 0, 0, TestDriver::kIdle},
+    // A Windows precision touchpad's three-finger slide from its reports
+    // (mitcad#3624).
+    {"expect-touchpad-three-finger-navigation", 0, 0, TestDriver::kIdle},
 };
 
 } // namespace
@@ -2102,7 +2111,302 @@ void TestDriver::runNavigationStep(const QString& name, const QStringList& a, in
           return false;
         },
         6, QStringLiteral("no visible Navigation page with the tab '%1'").arg(title));
+  } else if (name == QLatin1String("expect-three-finger-navigation")) {
+    testThreeFingerNavigation(); // mitcad#3398
+  } else if (name == QLatin1String("expect-touchpad-three-finger-navigation")) {
+    testTouchpadThreeFingerNavigation(); // mitcad#3624
   }
+}
+
+// expect-three-finger-navigation (mitcad#3398, GitHub mitcad/Mitcad#1084):
+// three fingers slid on a trackpad as Linux's platforms give them (pan
+// gestures with a finger count of three, an end that counts none) in the
+// view. Unassigned, every scheme's default, they leave the camera; with a
+// Custom table from the Trackpad scheme whose Three-finger scroll row
+// orbits, they orbit while the drag's button is down and let it up at
+// their end, four fingers leave the camera (the desktop's), the two-finger
+// scroll still pans and the pinch still zooms. Application events, a frame
+// after each step.
+void TestDriver::testThreeFingerNavigation() {
+  auto* window = qobject_cast<MainWindow*>(m_main.data());
+  if (!window || window->modelBusy()) {
+    fail(m_line, QStringLiteral("three-finger navigation requires an idle document"));
+    return;
+  }
+  struct State {
+    QPointer<OcctViewer> view;
+    NavigationSettings original;
+    CameraState camera;
+    CameraState before;
+    QPointF at;
+  };
+  auto state = std::make_shared<State>();
+  state->view = &window->viewer();
+  state->view->settleCamera();
+  state->original = state->view->navigation();
+  state->camera = state->view->camera();
+  // The Trackpad scheme, or a Custom table from it with the three-finger
+  // row set to `threeFingers`.
+  const auto use = [state](bool custom, NavigationAction threeFingers) {
+    auto settings = state->original;
+    settings.animate = false;
+    settings.scheme = custom ? NavigationScheme::Custom : NavigationScheme::Trackpad;
+    settings.customBindings = navigationBindings(NavigationScheme::Trackpad);
+    for (auto& row : settings.customBindings) {
+      if (row.input == NavigationInput::ThreeFingerScroll) {
+        row.action = threeFingers;
+      }
+    }
+    state->view->setNavigation(settings);
+    state->view->setCamera(state->camera);
+    state->view->settleCamera();
+    state->view->setFocus(Qt::OtherFocusReason);
+    state->at = QPointF(state->view->width() * 0.48, state->view->height() * 0.50);
+    state->before = state->view->camera();
+  };
+  const auto gesture = [state](Qt::NativeGestureType type, int fingers, QPointF delta, double value) {
+    const QPoint at = state->at.toPoint();
+    QNativeGestureEvent event(type, QPointingDevice::primaryPointingDevice(), fingers, state->at,
+                              QPointF(state->view->mapTo(state->view->window(), at)),
+                              QPointF(state->view->mapToGlobal(at)), value, delta);
+    QCoreApplication::sendEvent(state->view, &event);
+  };
+  const auto frame = [state] { state->view->grabFramebuffer(); };
+  // A slide of `fingers` by `delta` pixels in four steps, a frame after
+  // each; its end (counting no fingers, as xcb's) only with `end`.
+  const auto slide = [gesture, frame](int fingers, QPointF delta, bool end) {
+    gesture(Qt::BeginNativeGesture, fingers, QPointF(), 0.0);
+    for (int step = 0; step < 4; ++step) {
+      gesture(Qt::PanNativeGesture, fingers, delta / 4.0, 0.0);
+      frame();
+    }
+    if (end) {
+      gesture(Qt::EndNativeGesture, 0, QPointF(), 0.0);
+      frame();
+    }
+  };
+  const auto sameCamera = [](const CameraState& a, const CameraState& b) {
+    return a.eye.Distance(b.eye) < 1e-6 && a.target.Distance(b.target) < 1e-6 &&
+           a.up.Angle(b.up) < 1e-9 && std::abs(a.height - b.height) < 1e-6;
+  };
+  const auto turned = [](const CameraState& a, const CameraState& b) {
+    return gp_Vec(a.eye, a.target).Angle(gp_Vec(b.eye, b.target)) > 1e-4;
+  };
+  const auto held = [state](Aspect_VKeyMouse buttons) { return state->view->PressedMouseButtons() == buttons; };
+  const auto check = [this](bool ok, const QString& why) {
+    if (!ok) fail(m_line, why);
+    return ok;
+  };
+  // Unassigned: the Trackpad scheme, and a Custom table that leaves the row.
+  for (const bool custom : {false, true}) {
+    queue([state, use, slide, sameCamera, held, check, custom] {
+      use(custom, NavigationAction::None);
+      slide(3, QPointF(80, 30), true);
+      check(sameCamera(state->before, state->view->camera()) && held(Aspect_VKeyMouse_NONE),
+            QStringLiteral("an unassigned three-finger slide moved the view (%1)")
+                .arg(custom ? QStringLiteral("Custom") : QStringLiteral("Trackpad")));
+    });
+  }
+  // Bound to Orbit: the drag is down while the fingers slide, up at the
+  // end, and the view turned.
+  queue([state, use, slide, gesture, frame, sameCamera, turned, held, check] {
+    use(true, NavigationAction::Orbit);
+    slide(3, QPointF(80, 30), false);
+    if (!check(held(Aspect_VKeyMouse_LeftButton),
+               QStringLiteral("a three-finger slide bound to Orbit did not begin the view's drag"))) {
+      return;
+    }
+    gesture(Qt::EndNativeGesture, 0, QPointF(), 0.0);
+    frame();
+    const CameraState orbited = state->view->camera();
+    if (!check(held(Aspect_VKeyMouse_NONE) && turned(state->before, orbited),
+               QStringLiteral("a three-finger slide bound to Orbit did not orbit the view and end its drag"))) {
+      return;
+    }
+    // Four fingers are the desktop's: the camera stays.
+    state->before = orbited;
+    slide(4, QPointF(80, 30), true);
+    check(sameCamera(state->before, state->view->camera()) && held(Aspect_VKeyMouse_NONE),
+          QStringLiteral("a four-finger slide moved the view"));
+  });
+  // The two-finger scroll still pans and the pinch still zooms.
+  queue([state, use, gesture, frame, sameCamera, turned, held, check] {
+    use(true, NavigationAction::Orbit);
+    const QPointF global(state->view->mapToGlobal(state->at.toPoint()));
+    for (const Qt::ScrollPhase phase : {Qt::ScrollBegin, Qt::ScrollUpdate, Qt::ScrollUpdate, Qt::ScrollEnd}) {
+      const QPoint pixels = phase == Qt::ScrollUpdate ? QPoint(0, 60) : QPoint();
+      QWheelEvent event(state->at, global, pixels, QPoint(), Qt::NoButton, Qt::NoModifier, phase, false);
+      QCoreApplication::sendEvent(state->view, &event);
+      frame();
+    }
+    const CameraState panned = state->view->camera();
+    if (!check(!sameCamera(state->before, panned) && !turned(state->before, panned) && held(Aspect_VKeyMouse_NONE),
+               QStringLiteral("the two-finger scroll did not pan beside a three-finger orbit"))) {
+      return;
+    }
+    gesture(Qt::BeginNativeGesture, 2, QPointF(), 0.0);
+    gesture(Qt::ZoomNativeGesture, 2, QPointF(), 0.2);
+    gesture(Qt::EndNativeGesture, 2, QPointF(), 0.0);
+    frame();
+    check(state->view->camera().height < panned.height * 0.97,
+          QStringLiteral("the pinch did not zoom beside a three-finger orbit"));
+  });
+  queue([state] {
+    state->view->setNavigation(state->original);
+    state->view->setCamera(state->camera);
+    state->view->settleCamera();
+    qInfo() << "Three-finger navigation: unassigned it left the camera; bound to Orbit it orbited and let its "
+               "drag up at its end; four fingers left the camera; the two-finger scroll panned and the pinch zoomed";
+  });
+}
+
+// expect-touchpad-three-finger-navigation (mitcad#3624, GitHub
+// mitcad/Mitcad#1084): a Windows precision touchpad's three-finger slide
+// without a touchpad. Synthesized contact reports, as a hybrid touchpad
+// sends them (a scan's contact count in its first report, two finger slots
+// a report), go through the frames and the slide
+// (platform/PrecisionTouchpadReports.hpp) and are handed to the view as the
+// Windows backend hands them (deliverThreeFingerStep). With a Custom table
+// from the Trackpad scheme whose Three-finger scroll row orbits, the slide
+// holds the view's drag and orbits, and a finger lifting lets the drag up;
+// two fingers sliding and three resting fingers' jitter leave the camera,
+// and so does a slide while the row is unassigned. Application events, a
+// frame after each scan; the decoding is plain C++, so every platform runs
+// it.
+void TestDriver::testTouchpadThreeFingerNavigation() {
+  auto* window = qobject_cast<MainWindow*>(m_main.data());
+  if (!window || window->modelBusy()) {
+    fail(m_line, QStringLiteral("touchpad three-finger navigation requires an idle document"));
+    return;
+  }
+  struct State {
+    QPointer<OcctViewer> view;
+    NavigationSettings original;
+    CameraState camera;
+    CameraState before;
+    QPointF at;
+    TouchpadFrameAssembler frames;
+    ThreeFingerTracker tracker;
+    quint64 stamp = 0;
+  };
+  auto state = std::make_shared<State>();
+  state->view = &window->viewer();
+  state->view->settleCamera();
+  state->original = state->view->navigation();
+  state->camera = state->view->camera();
+  // A Custom table from the Trackpad scheme, its three-finger row set to
+  // `threeFingers`.
+  const auto use = [state](NavigationAction threeFingers) {
+    auto settings = state->original;
+    settings.animate = false;
+    settings.scheme = NavigationScheme::Custom;
+    settings.customBindings = navigationBindings(NavigationScheme::Trackpad);
+    for (auto& row : settings.customBindings) {
+      if (row.input == NavigationInput::ThreeFingerScroll) {
+        row.action = threeFingers;
+      }
+    }
+    state->view->setNavigation(settings);
+    state->view->setCamera(state->camera);
+    state->view->settleCamera();
+    state->view->setFocus(Qt::OtherFocusReason);
+    state->at = QPointF(state->view->width() * 0.48, state->view->height() * 0.50);
+    state->before = state->view->camera();
+    state->frames.reset();
+    state->tracker.reset();
+  };
+  const auto finger = [](int id, double x, double y, bool tip) {
+    TouchpadContact contact;
+    contact.id = id;
+    contact.tip = tip;
+    contact.x = x;
+    contact.y = y;
+    return contact;
+  };
+  // Three fingers moved by (dx, dy) millimeters, the third lifted without
+  // `thirdDown`.
+  const auto three = [finger](double dx, double dy, bool thirdDown) {
+    return std::vector<TouchpadContact>{finger(11, 20.0 + dx, 30.0 + dy, true), finger(12, 35.0 + dx, 28.0 + dy, true),
+                                        finger(13, 50.0 + dx, 31.0 + dy, thirdDown)};
+  };
+  // One scan of `contacts` in reports of two slots, a frame after it.
+  const auto scan = [state, finger](const std::vector<TouchpadContact>& contacts) {
+    std::size_t first = 0;
+    do {
+      TouchpadReport report;
+      report.contactCount = first == 0 ? static_cast<int>(contacts.size()) : 0;
+      for (std::size_t slot = first; slot < first + 2; ++slot) {
+        report.contacts.push_back(slot < contacts.size() ? contacts[slot] : finger(99, 0.0, 0.0, false));
+      }
+      std::vector<TouchpadContact> frame;
+      if (state->frames.add(report, frame)) {
+        deliverThreeFingerStep(state->view, state->at, state->tracker.frame(frame), ++state->stamp);
+      }
+      first += 2;
+    } while (first < contacts.size());
+    state->view->grabFramebuffer();
+  };
+  const auto sameCamera = [](const CameraState& a, const CameraState& b) {
+    return a.eye.Distance(b.eye) < 1e-6 && a.target.Distance(b.target) < 1e-6 && a.up.Angle(b.up) < 1e-9 &&
+           std::abs(a.height - b.height) < 1e-6;
+  };
+  const auto turned = [](const CameraState& a, const CameraState& b) {
+    return gp_Vec(a.eye, a.target).Angle(gp_Vec(b.eye, b.target)) > 1e-4;
+  };
+  const auto held = [state](Aspect_VKeyMouse buttons) { return state->view->PressedMouseButtons() == buttons; };
+  const auto check = [this](bool ok, const QString& why) {
+    if (!ok) fail(m_line, why);
+    return ok;
+  };
+  // Bound to Orbit: three fingers slide 2 mm across and 0.8 mm down a scan,
+  // the drag down while they slide; then the third finger lifts.
+  queue([state, use, three, scan, turned, held, check] {
+    use(NavigationAction::Orbit);
+    for (int step = 0; step <= 8; ++step) {
+      scan(three(2.0 * step, 0.8 * step, true));
+    }
+    if (!check(held(Aspect_VKeyMouse_LeftButton),
+               QStringLiteral("a touchpad three-finger slide bound to Orbit did not begin the view's drag"))) {
+      return;
+    }
+    scan(three(16.0, 6.4, false));
+    check(held(Aspect_VKeyMouse_NONE) && turned(state->before, state->view->camera()),
+          QStringLiteral("a touchpad three-finger slide bound to Orbit did not orbit the view and end its drag "
+                         "as a finger lifted"));
+    scan({});
+  });
+  // Two fingers sliding and three resting fingers' jitter: the camera stays.
+  queue([state, use, finger, three, scan, sameCamera, held, check] {
+    use(NavigationAction::Orbit);
+    for (int step = 0; step <= 8; ++step) {
+      scan({finger(11, 20.0 + 2.0 * step, 30.0, true), finger(12, 35.0 + 2.0 * step, 28.0, true)});
+    }
+    scan({});
+    for (int step = 0; step < 12; ++step) {
+      const double shake = step % 2 == 0 ? 0.4 : -0.4;
+      scan(three(shake, -shake, true));
+    }
+    scan({});
+    check(sameCamera(state->before, state->view->camera()) && held(Aspect_VKeyMouse_NONE),
+          QStringLiteral("two fingers or resting fingers' jitter on the touchpad moved the view"));
+  });
+  // Unassigned: the slide leaves the camera.
+  queue([state, use, three, scan, sameCamera, held, check] {
+    use(NavigationAction::None);
+    for (int step = 0; step <= 8; ++step) {
+      scan(three(2.0 * step, 0.8 * step, true));
+    }
+    scan({});
+    check(sameCamera(state->before, state->view->camera()) && held(Aspect_VKeyMouse_NONE),
+          QStringLiteral("an unassigned touchpad three-finger slide moved the view"));
+  });
+  queue([state] {
+    state->view->setNavigation(state->original);
+    state->view->setCamera(state->camera);
+    state->view->settleCamera();
+    qInfo() << "Touchpad three-finger navigation: decoded reports orbited with Orbit bound and let the drag up as "
+               "a finger lifted; two fingers, resting fingers' jitter and the unassigned row left the camera";
+  });
 }
 
 } // namespace mitcad

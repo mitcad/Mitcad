@@ -22,6 +22,8 @@
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Defeaturing.hxx>
+#include <BRepAlgoAPI_Fuse.hxx>
+#include <BRepAlgoAPI_Section.hxx>
 #include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
@@ -32,12 +34,15 @@
 #include <BRepGProp.hxx>
 #include <BRepLib.hxx>
 #include <BRepOffset_MakeOffset.hxx>
+#include <BRepPrimAPI_MakeCylinder.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
+#include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRepTools.hxx>
 #include <BRepTools_History.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <ElCLib.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom2d_Curve.hxx>
 #include <GeomLProp_SLProps.hxx>
@@ -61,6 +66,9 @@
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Cylinder.hxx>
 #include <gp_Lin.hxx>
 
 #include "face_select.hpp"
@@ -1208,11 +1216,340 @@ bool solid_where_void_belongs(const std::string& feature, const Shape& body, con
   return false;
 }
 
-} // namespace
+// A cut of the body along a cylinder (mitcad#2968): a bore, a blind hole or
+// a notch, its faces on one cylinder with the material outside it, and the
+// flat floors across its ends.
+struct CylinderCut {
+  // The cylinder's axis and radius.
+  gp_Ax1 axis;
+  double radius = 0.0;
+  // The cut's faces on the cylinder and its floors (indices into the body).
+  std::vector<int> walls;
+  std::vector<int> floors;
+  // How far the cut runs along the axis (from the axis's location), and
+  // whether a floor closes it there (else it is open past the body).
+  double from = 0.0;
+  double to = 0.0;
+  bool floor_from = false;
+  bool floor_to = false;
+  // A removed face among its floors: no cut to fill.
+  bool open = false;
+  // The angle its faces on the cylinder span (radians).
+  double span = 0.0;
+};
 
-ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const std::set<int>& removed,
-                         double thickness, GeomAbs_JoinType join, const Shape& from) {
+// Half a turn, a little less (CylinderCut::span).
+constexpr double kHalfRound = 3.14159265358979323846 * (1.0 - 1.0e-6);
+
+// Points along the face's edges, for its extent.
+std::vector<gp_Pnt> edge_points(const TopoDS_Shape& face) {
+  std::vector<gp_Pnt> points;
+  for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(e.Current());
+    if (BRep_Tool::Degenerated(edge)) {
+      continue;
+    }
+    const BRepAdaptor_Curve curve(edge);
+    constexpr int kSteps = 8;
+    for (int k = 0; k <= kSteps; ++k) {
+      points.push_back(curve.Value(curve.FirstParameter() +
+                                   (curve.LastParameter() - curve.FirstParameter()) * k / kSteps));
+    }
+  }
+  return points;
+}
+
+// The body's cuts along cylinders, of the kept faces: each cylinder face
+// whose material is outside it, with the other faces on the same cylinder,
+// and the planar faces beside them across the axis at their ends, all of
+// whose boundary lies within the cylinder (a hole's flat bottom).
+std::vector<CylinderCut> cylinder_cuts(const Shape& body, const std::set<int>& removed) {
+  std::vector<CylinderCut> cuts;
+  for (int f = 0; f < body.face_count(); ++f) {
+    if (removed.count(f) > 0) {
+      continue;
+    }
+    const TopoDS_Face& face = body.face(f);
+    const BRepAdaptor_Surface surface(face, false);
+    if (surface.GetType() != GeomAbs_Cylinder) {
+      continue;
+    }
+    const gp_Cylinder cylinder = surface.Cylinder();
+    // The face's normal out of the material points to the axis: the
+    // material is outside the cylinder.
+    double u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+    BRepTools::UVBounds(face, u0, u1, v0, v1);
+    gp_Pnt point;
+    gp_Vec du, dv;
+    surface.D1(0.5 * (u0 + u1), 0.5 * (v0 + v1), point, du, dv);
+    gp_Vec normal = du.Crossed(dv);
+    if (normal.Magnitude() < 1.0e-12) {
+      continue;
+    }
+    if (face.Orientation() == TopAbs_REVERSED) {
+      normal.Reverse();
+    }
+    const gp_Lin line(cylinder.Axis());
+    const gp_Vec to_axis(point, ElCLib::Value(ElCLib::Parameter(line, point), line));
+    if (!(normal.Dot(to_axis) > 0.0)) {
+      continue;
+    }
+    const double tolerance = kTolerance * std::max(1.0, cylinder.Radius());
+    CylinderCut* same = nullptr;
+    for (CylinderCut& cut : cuts) {
+      if (std::abs(cut.radius - cylinder.Radius()) < tolerance &&
+          cut.axis.Direction().IsParallel(cylinder.Axis().Direction(), 1.0e-9) &&
+          gp_Lin(cut.axis).Distance(cylinder.Location()) < tolerance) {
+        same = &cut;
+        break;
+      }
+    }
+    if (same == nullptr) {
+      cuts.emplace_back();
+      same = &cuts.back();
+      same->axis = cylinder.Axis();
+      same->radius = cylinder.Radius();
+    }
+    same->walls.push_back(f);
+    same->span += u1 - u0;
+  }
+  const EdgeFaces edge_faces(body);
+  for (CylinderCut& cut : cuts) {
+    const gp_Dir& direction = cut.axis.Direction();
+    const gp_Pnt& origin = cut.axis.Location();
+    const auto along = [&](const gp_Pnt& p) { return gp_Vec(origin, p).Dot(gp_Vec(direction)); };
+    cut.from = std::numeric_limits<double>::infinity();
+    cut.to = -std::numeric_limits<double>::infinity();
+    for (const int w : cut.walls) {
+      for (const gp_Pnt& p : edge_points(body.face(w))) {
+        cut.from = std::min(cut.from, along(p));
+        cut.to = std::max(cut.to, along(p));
+      }
+    }
+    const double tolerance = kTolerance * std::max(1.0, cut.radius);
+    std::set<int> seen(cut.walls.begin(), cut.walls.end());
+    for (const int w : cut.walls) {
+      for (TopExp_Explorer e(body.face(w), TopAbs_EDGE); e.More(); e.Next()) {
+        const int edge = body.edge_index(e.Current());
+        if (edge < 0) {
+          continue;
+        }
+        for (const int g : edge_faces.at(edge)) {
+          if (!seen.insert(g).second) {
+            continue;
+          }
+          const std::optional<gp_Pln> plane = face_plane(body.face(g));
+          if (!plane || !plane->Axis().Direction().IsParallel(direction, 1.0e-9)) {
+            continue;
+          }
+          bool within = true;
+          double at = 0.0;
+          bool first = true;
+          for (const gp_Pnt& p : edge_points(body.face(g))) {
+            const double t = along(p);
+            within = within && gp_Lin(cut.axis).Distance(p) < cut.radius + tolerance &&
+                     (first || std::abs(t - at) < tolerance);
+            at = first ? t : at;
+            first = false;
+          }
+          if (!within || first) {
+            continue;
+          }
+          // The floor's normal out of the material (face_plane's) points
+          // into the cut.
+          const bool up = plane->Axis().Direction().Dot(direction) > 0.0;
+          if (up && std::abs(at - cut.from) < tolerance) {
+            cut.floor_from = true;
+          } else if (!up && std::abs(at - cut.to) < tolerance) {
+            cut.floor_to = true;
+          } else {
+            continue;
+          }
+          cut.floors.push_back(g);
+          cut.open = cut.open || removed.count(g) > 0;
+        }
+      }
+    }
+  }
+  // Only cuts at least half round: a concave rounding in a corner (a
+  // cylinder with the material outside it too, a quarter round) is no cut
+  // the filled body less its cylinder gives back, and is not tried.
+  cuts.erase(std::remove_if(cuts.begin(), cuts.end(),
+                            [](const CylinderCut& cut) { return cut.open || cut.span < kHalfRound; }),
+             cuts.end());
+  return cuts;
+}
+
+// The cut's cylinder, running past the body where no floor closes it
+// (`past` along the axis from the body's extent `[low, high]`), and grown
+// by `grow` all round (sharp joins: its floors moved out by as much;
+// rounded joins: the rims of its floors rounded).
+TopoDS_Shape cut_cylinder(const CylinderCut& cut, double low, double high, double past, double grow,
+                          GeomAbs_JoinType join) {
+  const double start = cut.floor_from ? cut.from : std::min(cut.from, low) - past;
+  const double end = cut.floor_to ? cut.to : std::max(cut.to, high) + past;
+  const gp_Dir& direction = cut.axis.Direction();
+  const auto at = [&](double t) { return cut.axis.Location().Translated(gp_Vec(direction) * t); };
+  const auto cylinder = [&](double radius, double a, double b) {
+    return BRepPrimAPI_MakeCylinder(gp_Ax2(at(a), direction), radius, b - a).Shape();
+  };
+  if (grow <= 0.0) {
+    return cylinder(cut.radius, start, end);
+  }
+  const double below = cut.floor_from ? grow : 0.0;
+  const double above = cut.floor_to ? grow : 0.0;
+  if (join != GeomAbs_Arc || (!cut.floor_from && !cut.floor_to)) {
+    return cylinder(cut.radius + grow, start - below, end + above);
+  }
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(cylinder(cut.radius + grow, start, end));
+  NCollection_List<TopoDS_Shape> tools;
+  tools.Append(cylinder(cut.radius, start - below, end + above));
+  if (cut.floor_from) {
+    tools.Append(BRepPrimAPI_MakeTorus(gp_Ax2(at(start), direction), cut.radius, grow).Shape());
+  }
+  if (cut.floor_to) {
+    tools.Append(BRepPrimAPI_MakeTorus(gp_Ax2(at(end), direction), cut.radius, grow).Shape());
+  }
+  BRepAlgoAPI_Fuse fuse;
+  fuse.SetArguments(arguments);
+  fuse.SetTools(tools);
+  build(fuse);
+  if (!fuse.IsDone() || fuse.HasErrors()) {
+    return TopoDS_Shape();
+  }
+  return fuse.Shape();
+}
+
+// The body's extent along the axis.
+std::pair<double, double> extent_along(const TopoDS_Shape& shape, const gp_Ax1& axis) {
+  Bnd_Box box;
+  BRepBndLib::Add(shape, box);
+  double x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
+  box.Get(x1, y1, z1, x2, y2, z2);
+  double low = std::numeric_limits<double>::infinity();
+  double high = -std::numeric_limits<double>::infinity();
+  for (const double x : {x1, x2}) {
+    for (const double y : {y1, y2}) {
+      for (const double z : {z1, z2}) {
+        const double t = gp_Vec(axis.Location(), gp_Pnt(x, y, z)).Dot(gp_Vec(axis.Direction()));
+        low = std::min(low, t);
+        high = std::max(high, t);
+      }
+    }
+  }
+  return {low, high};
+}
+
+// The body with the cuts filled (their faces taken away, the faces round
+// them extended over them), with its faces' names, and the removed faces'
+// indices in it; null where the cuts cannot be filled so.
+ShapePtr filled_cuts(const Shape& body, const std::vector<CylinderCut>& cuts, const std::set<int>& removed,
+                     std::set<int>& removed_in_filled) {
+  BRepAlgoAPI_Defeaturing defeature;
+  defeature.SetShape(body.occt());
+  for (const CylinderCut& cut : cuts) {
+    for (const int f : cut.walls) {
+      defeature.AddFaceToRemove(body.face(f));
+    }
+    for (const int f : cut.floors) {
+      defeature.AddFaceToRemove(body.face(f));
+    }
+  }
+  defeature.SetRunParallel(false);
+  defeature.SetToFillHistory(true);
+  build(defeature);
+  if (!defeature.IsDone() || defeature.HasErrors() ||
+      defeature.HasWarning(STANDARD_TYPE(BOPAlgo_AlertUnableToRemoveTheFeature)) ||
+      !is_valid(defeature.Shape())) {
+    return nullptr;
+  }
+  const History history = defeature.History();
+  const ShapeMap result_faces = faces_of(defeature.Shape());
+  std::vector<Shape::NamedFace> named;
+  std::vector<TopoDS_Shape> removed_images;
+  for (int f = 0; f < body.face_count(); ++f) {
+    for (const TopoDS_Shape& image : face_images({history}, body.face(f), result_faces)) {
+      named.push_back({image, body.face_names(f)});
+      if (removed.count(f) > 0) {
+        removed_images.push_back(image);
+      }
+    }
+  }
+  ShapePtr filled = std::make_shared<Shape>(defeature.Shape(), named);
+  removed_in_filled.clear();
+  for (const TopoDS_Shape& image : removed_images) {
+    const int index = filled->face_index(image);
+    if (index < 0) {
+      return nullptr;
+    }
+    removed_in_filled.insert(index);
+  }
+  if (removed_in_filled.size() < removed.size()) {
+    return nullptr;
+  }
+  return filled;
+}
+
+// The volume of `shape` less the solids.
+double volume_less(const TopoDS_Shape& shape, const TopoDS_Shape& solids) {
+  BRepAlgoAPI_Cut cut;
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(shape);
+  NCollection_List<TopoDS_Shape> tools;
+  for (TopExp_Explorer it(solids, TopAbs_SOLID); it.More(); it.Next()) {
+    tools.Append(it.Current());
+  }
+  cut.SetArguments(arguments);
+  cut.SetTools(tools);
+  cut.SetNonDestructive(true);
+  build(cut);
+  if (!cut.IsDone() || cut.HasErrors()) {
+    return -1.0;
+  }
+  return solid_volume(cut.Shape());
+}
+
+// The cuts filled before the cavity was built (mitcad#2968): the body as it
+// is, its removed faces, and the cuts' cylinders grown by the wall, their
+// faces named as the inside of the wall of the cut's faces.
+struct FilledCuts {
+  const Shape* body = nullptr;
+  const std::set<int>* removed = nullptr;
+  ShapePtr grown;
+};
+
+// The named cavity less the grown cuts, the names carried; null where the
+// geometry kernel cannot cut them out of it.
+ShapePtr less_grown(const Shape& cavity, const Shape& grown) {
+  BRepAlgoAPI_Cut cut;
+  NCollection_List<TopoDS_Shape> arguments;
+  arguments.Append(cavity.occt());
+  NCollection_List<TopoDS_Shape> tools;
+  for (TopExp_Explorer it(grown.occt(), TopAbs_SOLID); it.More(); it.Next()) {
+    tools.Append(it.Current());
+  }
+  cut.SetArguments(arguments);
+  cut.SetTools(tools);
+  cut.SetNonDestructive(true);
+  build(cut);
+  if (!cut.IsDone() || cut.HasErrors() || !TopExp_Explorer(cut.Shape(), TopAbs_SOLID).More()) {
+    return nullptr;
+  }
+  FaceNamer namer(cut.Shape());
+  namer.carry(cut, cavity);
+  namer.carry(cut, grown);
+  return namer.shape();
+}
+
+// shell_by_cavity on `body`; with `cuts`, `body` is the body with its cuts
+// filled, the cavity built on it loses the grown cuts, and the rest (the
+// hollowing, its checks and notes) is done on the body as it is.
+ShapePtr cavity_shell_of(const std::string& feature, const Shape& body, const std::set<int>& removed,
+                         double thickness, GeomAbs_JoinType join, const Shape& from, const FilledCuts* cuts) {
   cavity_offsets_run = 0;
+  const Shape& own = cuts != nullptr ? *cuts->body : body;
+  const std::set<int>& own_removed = cuts != nullptr ? *cuts->removed : removed;
   const double margin = 0.25 * thickness;
   // The faces' names, for the trace.
   const auto named = [&body](const auto& faces) {
@@ -1590,7 +1927,17 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
         name_made(body.vertex(v), TopAbs_VERTEX, face_name(feature, "offset", body.vertex_name(v)));
       }
     }
-    const ShapePtr named_cavity = cavity_names.shape();
+    ShapePtr named_cavity = cavity_names.shape();
+    if (cuts != nullptr) {
+      // The cavity of the body with its cuts filled less the cuts grown by
+      // the wall (mitcad#2968).
+      named_cavity = less_grown(*named_cavity, *cuts->grown);
+      if (!named_cavity) {
+        shell_trace("cavity: the cuts grown by the wall could not be cut out of the cavity");
+        return nullptr;
+      }
+      cavity = named_cavity->occt();
+    }
 
     // `from` less the cavity.
     BRepAlgoAPI_Cut cut;
@@ -1611,8 +1958,8 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
     FaceNamer namer(hollowed);
     // The removed faces of `from` are the body's own when it is the body.
     std::vector<int> except;
-    if (&from == &body) {
-      except.assign(removed.begin(), removed.end());
+    if (&from == &own) {
+      except.assign(own_removed.begin(), own_removed.end());
     }
     // The cavity keeps the wall's thickness from the kept faces: one that
     // cuts into a kept face is wrong (the kernel's offset dropped faces it
@@ -1636,11 +1983,11 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
     namer.carry(*history, from, except);
     namer.carry(*history, *named_cavity);
     for (int f : except) {
-      const std::string name = primary_name(body, f);
+      const std::string name = primary_name(own, f);
       if (name.empty()) {
         continue;
       }
-      for (const TopoDS_Shape& image : face_images({history}, body.face(f), faces_of(hollowed))) {
+      for (const TopoDS_Shape& image : face_images({history}, own.face(f), faces_of(hollowed))) {
         namer.add(image, face_name(feature, "offset_cap", name));
       }
     }
@@ -1652,7 +1999,7 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
       // kept face, the void belongs there: the cavity is wrong, not the wall
       // too thick for the body, mitcad#2968.)
       const auto asked = std::chrono::steady_clock::now();
-      const bool thick = solid_where_void_belongs(feature, body, removed, thickness, join, *result, true);
+      const bool thick = solid_where_void_belongs(feature, own, own_removed, thickness, join, *result, true);
       if (shell_tracing()) {
         const auto ms =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - asked).count();
@@ -1664,9 +2011,9 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
         return nullptr;
       }
       std::vector<std::string> names;
-      for (int f = 0; f < body.face_count(); ++f) {
-        if (removed.count(f) == 0 && !primary_name(body, f).empty()) {
-          names.push_back(primary_name(body, f));
+      for (int f = 0; f < own.face_count(); ++f) {
+        if (own_removed.count(f) == 0 && !primary_name(own, f).empty()) {
+          names.push_back(primary_name(own, f));
         }
       }
       std::sort(names.begin(), names.end());
@@ -1677,10 +2024,10 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
     }
     // A cavity that leaves the body solid where the void belongs is no
     // shell (mitcad#2968): the kernel's failure stands.
-    if (solid_where_void_belongs(feature, body, removed, thickness, join, *result)) {
+    if (solid_where_void_belongs(feature, own, own_removed, thickness, join, *result)) {
       return nullptr;
     }
-    note_missing_walls(feature, body, removed, thickness, *result);
+    note_missing_walls(feature, own, own_removed, thickness, *result);
     return result;
   } catch (const Cancelled&) {
     throw;
@@ -1691,6 +2038,152 @@ ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const st
                 failure.what());
     return nullptr;
   }
+}
+
+// At most this many cuts are filled.
+constexpr std::size_t kMostCuts = 64;
+
+// The cavity with the body's cuts along cylinders filled (mitcad#2968): the
+// body less B, where B is the inward offset of the body with its cuts filled
+// less each cut's cylinder grown by the wall. The inside of a wall at least
+// the wall's thickness from the faces of the filled body and from the cut's
+// cylinder is at least that far from the body's own faces: the same wall,
+// built without the geometry kernel's offset having to intersect the offset
+// of a hole's wall with the offsets of faces it shares no edge with (a hole
+// biting into a pad on the face beside it, a notch next to a corner, a bore
+// passing near a face: their offsets cross away from any common edge).
+// Only cuts the filled body less their cylinders gives back exactly (a
+// cylinder running past the body where no floor closes it) are filled. Null
+// where there are none, or the cavity cannot be built so either.
+ShapePtr shell_by_filled_cuts(const std::string& feature, const Shape& body, const std::set<int>& removed,
+                              double thickness, GeomAbs_JoinType join, const Shape& from) {
+  try {
+    std::vector<CylinderCut> cuts = cylinder_cuts(body, removed);
+    // (Rounded joins round the rim of a floor: by a torus, which needs the
+    // wall thinner than the cut's radius.)
+    cuts.erase(std::remove_if(cuts.begin(), cuts.end(),
+                              [&](const CylinderCut& cut) {
+                                return join == GeomAbs_Arc && (cut.floor_from || cut.floor_to) &&
+                                       !(thickness < cut.radius);
+                              }),
+               cuts.end());
+    if (cuts.empty() || cuts.size() > kMostCuts) {
+      return nullptr;
+    }
+    const double volume = solid_volume(body.occt());
+    const double tolerance = 1.0e-5 * std::max(1.0, volume);
+    const double past = 1.0 + 2.0 * thickness;
+    // The cuts' cylinders (grown by `grow`), or null where one cannot be made.
+    const auto cylinders = [&](const std::vector<CylinderCut>& chosen, double grow) {
+      BRep_Builder builder;
+      TopoDS_Compound all;
+      builder.MakeCompound(all);
+      for (const CylinderCut& cut : chosen) {
+        const auto [low, high] = extent_along(body.occt(), cut.axis);
+        const TopoDS_Shape cylinder = cut_cylinder(cut, low, high, past, grow, join);
+        if (cylinder.IsNull()) {
+          return TopoDS_Compound();
+        }
+        builder.Add(all, cylinder);
+      }
+      return all;
+    };
+    // Whether the filled body less the cuts' cylinders is the body: they cut
+    // nothing of the body, and take from the filled body what the body has
+    // not.
+    const auto exact = [&](const Shape& filled, const std::vector<CylinderCut>& chosen) {
+      const TopoDS_Compound tools = cylinders(chosen, 0.0);
+      if (tools.IsNull()) {
+        return false;
+      }
+      const double kept = volume_less(body.occt(), tools);
+      const double left = volume_less(filled.occt(), tools);
+      return std::abs(kept - volume) < tolerance && std::abs(left - volume) < tolerance;
+    };
+    std::set<int> removed_in_filled;
+    ShapePtr filled = filled_cuts(body, cuts, removed, removed_in_filled);
+    if (!filled || !exact(*filled, cuts)) {
+      // Each cut alone; those that fill exactly, together.
+      std::vector<CylinderCut> fitting;
+      for (const CylinderCut& cut : cuts) {
+        std::set<int> alone_removed;
+        const ShapePtr alone = filled_cuts(body, {cut}, removed, alone_removed);
+        if (alone && exact(*alone, {cut})) {
+          fitting.push_back(cut);
+        }
+      }
+      if (fitting.empty() || fitting.size() == cuts.size()) {
+        shell_trace("cavity: no cut along a cylinder can be filled exactly");
+        return nullptr;
+      }
+      cuts = fitting;
+      filled = filled_cuts(body, cuts, removed, removed_in_filled);
+      if (!filled || !exact(*filled, cuts)) {
+        shell_trace("cavity: the cuts along cylinders cannot be filled together");
+        return nullptr;
+      }
+    }
+    shell_trace("cavity: " + std::to_string(cuts.size()) + " cuts along cylinders filled");
+    shell_dump("cavity-filled", filled->occt());
+    // The cuts' cylinders grown by the wall, their faces named as the inside
+    // of the wall of the cut's faces (the floors' where they come from a
+    // floor).
+    std::vector<Shape::NamedFace> named;
+    BRep_Builder builder;
+    TopoDS_Compound grown;
+    builder.MakeCompound(grown);
+    for (const CylinderCut& cut : cuts) {
+      const auto [low, high] = extent_along(body.occt(), cut.axis);
+      const TopoDS_Shape cylinder = cut_cylinder(cut, low, high, past, thickness, join);
+      if (cylinder.IsNull()) {
+        return nullptr;
+      }
+      builder.Add(grown, cylinder);
+      const auto names_of = [&](const std::vector<int>& faces) {
+        NameList names;
+        for (const int f : faces) {
+          for (const std::string& name : body.face_names(f)) {
+            const std::string inside = face_name(feature, "offset", name);
+            if (std::find(names.begin(), names.end(), inside) == names.end()) {
+              names.push_back(inside);
+            }
+          }
+        }
+        return names;
+      };
+      const NameList walls = names_of(cut.walls);
+      const NameList floors = cut.floors.empty() ? walls : names_of(cut.floors);
+      for (TopExp_Explorer it(cylinder, TopAbs_FACE); it.More(); it.Next()) {
+        const bool wall = BRepAdaptor_Surface(TopoDS::Face(it.Current()), false).GetType() == GeomAbs_Cylinder;
+        named.push_back({it.Current(), wall ? walls : floors});
+      }
+    }
+    FilledCuts info;
+    info.body = &body;
+    info.removed = &removed;
+    info.grown = std::make_shared<Shape>(grown, named);
+    return cavity_shell_of(feature, *filled, removed_in_filled, thickness, join, from, &info);
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure& failure) {
+    shell_trace(std::string("cavity: the geometry kernel raised ") + typeid(failure).name() + ": " +
+                failure.what() + " filling the cuts along cylinders");
+    return nullptr;
+  }
+}
+
+} // namespace
+
+ShapePtr shell_by_cavity(const std::string& feature, const Shape& body, const std::set<int>& removed,
+                         double thickness, GeomAbs_JoinType join, const Shape& from) {
+  ShapePtr result = cavity_shell_of(feature, body, removed, thickness, join, from, nullptr);
+  if (!result) {
+    // (mitcad#2968) The cuts along cylinders filled, and grown by the wall.
+    result = shell_by_filled_cuts(feature, body, removed, thickness, join, from);
+  }
+  return result;
 }
 
 void note_missing_walls(const std::string& feature, const Shape& body, const std::set<int>& removed,
@@ -1804,6 +2297,29 @@ std::optional<WallThroughOpening> wall_through_opening(const Shape& body, int fa
     }
   }
   return least;
+}
+
+bool offset_meets_body(const TopoDS_Shape& body, const TopoDS_Shape& offset) {
+  try {
+    BRepAlgoAPI_Section section;
+    section.Init1(body);
+    section.Init2(offset);
+    section.Approximation(false);
+    section.ComputePCurveOn1(false);
+    section.ComputePCurveOn2(false);
+    build(section);
+    if (!section.IsDone() || section.HasErrors()) {
+      return false;
+    }
+    return TopExp_Explorer(section.Shape(), TopAbs_EDGE).More() ||
+           TopExp_Explorer(section.Shape(), TopAbs_VERTEX).More();
+  } catch (const Cancelled&) {
+    throw;
+  } catch (const Standard_OutOfMemory&) {
+    throw;
+  } catch (const Standard_Failure&) {
+    return false;
+  }
 }
 
 bool offset_crosses_itself(const TopoDS_Shape& offset) {

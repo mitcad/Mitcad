@@ -3,7 +3,7 @@
 //! reference decoder does: only what the streams support is written;
 //! decoder-only data goes under `_f3d`.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::classes::{self, *};
 use super::decode::{self, Decoded, ParameterEntry, TimelineEntry};
@@ -1388,6 +1388,10 @@ struct Builder<'a> {
     /// The timeline item of each sub-feature that is not itself on the
     /// timeline (mitcad#641): a paste's or derive's base feature.
     sub_item: HashMap<u64, u64>,
+    /// The sketch feature of a loose sketch that has one which no timeline
+    /// item lists (a board's outline sketch, mitcad#3162), by the sketch:
+    /// its inputs name the sketch's plane.
+    loose_feature: HashMap<u64, u64>,
 }
 
 impl Builder<'_> {
@@ -1597,21 +1601,25 @@ impl Builder<'_> {
     /// it; the extrusion's profile source names it by its id. (The sketch
     /// item that follows the extrusion there is another sketch, on its
     /// face.) So is the outline sketch of a board's extrusion (`boards`,
-    /// mitcad#3002), whose sketch feature no timeline item lists.
+    /// mitcad#3002) and of a package's extrusion the board places
+    /// (mitcad#3516), whose sketch features no timeline item lists
+    /// (`outlines`: the extrusions whose sketches are such). `users` are
+    /// the items and the parts that follow them, in timeline order.
     fn loose_sketches(
         &self,
+        users: &[&TimelineEntry],
         items: &[TimelineEntry],
-        boards: &HashMap<u64, u64>,
+        outlines: &HashSet<u64>,
     ) -> Vec<(u64, u64)> {
         let mut out: Vec<(u64, u64)> = Vec::new();
-        for it in items {
+        for it in users {
             let Some(s) = self.profile_sketch(it.id) else {
                 continue;
             };
             let held = self
                 .feat_of_sk
                 .get(&s)
-                .is_some_and(|f| !boards.contains_key(&it.id) || items.iter().any(|t| t.id == *f));
+                .is_some_and(|f| !outlines.contains(&it.id) || items.iter().any(|t| t.id == *f));
             if !held && !out.iter().any(|&(_, o)| o == s) {
                 out.push((it.id, s));
             }
@@ -2325,10 +2333,17 @@ impl Builder<'_> {
                     .unwrap_or_default();
                 sd.name = Some(it.name.clone());
                 // A loose sketch (mitcad#2493) has no feature with inputs:
-                // its frame alone places it.
-                if sid == fid {
-                    return Detail::Sketch(Box::new(sd));
-                }
+                // its frame alone places it. A board's outline sketch has
+                // one that no timeline item lists, whose inputs name its
+                // plane (mitcad#3162).
+                let fid = if sid == fid {
+                    match self.loose_feature.get(&sid) {
+                        Some(&f) => f,
+                        None => return Detail::Sketch(Box::new(sd)),
+                    }
+                } else {
+                    fid
+                };
                 if let Some(e) = inputs_of(seg, fid, ENTITY_REF).first() {
                     sd.reference_plane = self.plane_ref(*e);
                 }
@@ -3564,6 +3579,7 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
             })
             .filter(|&(s, _)| !items.iter().any(|it| it.id == s) && seg.is_kind_of(s, BASE_FEATURE))
             .collect(),
+        loose_feature: HashMap::new(),
     };
     for s in seg.objects_of(SKETCH) {
         for r in seg.ref_ids(seg.data(s)) {
@@ -3588,11 +3604,55 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
             b.feat_of_sk.insert(s, f.id);
         }
     }
+    let mut owners = item_owners(seg);
+    // A board's extrusion is in its board item's component (mitcad#3002).
+    for (&extrusion, item) in &boards {
+        if let Some(&component) = owners.get(item) {
+            owners.entry(extrusion).or_insert(component);
+        }
+    }
+    // The parts of items in other components (mitcad#169), by their items;
+    // a board's extrusion has those its board item is listed with: the
+    // extrusions of the packages the board places (mitcad#3516).
+    let item_parts = parts::item_parts(seg);
+    let parts_of: HashMap<u64, Vec<TimelineEntry>> = items
+        .iter()
+        .map(|it| {
+            let listed_as = boards.get(&it.id).copied().unwrap_or(it.id);
+            let parts = parts::part_entries(seg, it, listed_as, &item_parts, &b.pos_of, &owners);
+            (it.id, parts)
+        })
+        .filter(|(_, parts)| !parts.is_empty())
+        .collect();
+    // The extrusions whose outline sketches no timeline item holds: the
+    // boards' and their packages'.
+    let outlines: HashSet<u64> = boards
+        .keys()
+        .copied()
+        .chain(
+            boards
+                .keys()
+                .filter_map(|e| parts_of.get(e))
+                .flatten()
+                .map(|p| p.id),
+        )
+        .collect();
+    let users: Vec<&TimelineEntry> = items
+        .iter()
+        .flat_map(|it| std::iter::once(it).chain(parts_of.get(&it.id).into_iter().flatten()))
+        .collect();
     // Sketches no sketch item holds that an item's profile names
     // (mitcad#2493): each stands for its own item (the sketch object's id
     // as the feature's), given before the first item that names it.
-    let loose = b.loose_sketches(items, &boards);
+    let loose = b.loose_sketches(&users, items, &outlines);
     for &(_, s) in &loose {
+        // A board's outline sketch keeps its own feature, which no
+        // timeline item lists, for its plane (mitcad#3162).
+        if let Some(&f) = b.feat_of_sk.get(&s)
+            && f != s
+        {
+            b.loose_feature.insert(s, f);
+        }
         b.sk_of_feat.insert(s, s);
         b.feat_of_sk.insert(s, s);
     }
@@ -3703,19 +3763,14 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
                 .or_insert_with(|| format!("Component{}", t.index));
         }
     }
-    let mut owners = item_owners(seg);
-    // A board's extrusion is in its board item's component (mitcad#3002).
-    for (&extrusion, item) in &boards {
-        if let Some(&component) = owners.get(item) {
-            owners.entry(extrusion).or_insert(component);
-        }
-    }
-    let item_parts = parts::item_parts(seg);
     let mut tl_items = Vec::new();
     // The parts of items in other components follow their items, numbered
     // after the timeline's items (mitcad#169); a loose sketch (mitcad#2493)
-    // comes before the item that first names it, numbered the same way.
+    // comes before the item or part that first names it, numbered the same
+    // way. A part's loose sketch (a board package's outline, mitcad#3516)
+    // is in the part's component when its frame names none.
     let mut entries: Vec<(&TimelineEntry, Option<TimelineEntry>)> = Vec::new();
+    let mut part_sketch_owner: HashMap<u64, u64> = HashMap::new();
     for it in items {
         for &(_, s) in loose.iter().filter(|(user, _)| *user == it.id) {
             if let Some(entry) = loose_sketch_entry(seg, it, s) {
@@ -3723,8 +3778,16 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
             }
         }
         entries.push((it, None));
-        for part in parts::part_entries(seg, it, &item_parts, &b.pos_of, &owners) {
-            entries.push((it, Some(part)));
+        for part in parts_of.get(&it.id).into_iter().flatten() {
+            for &(_, s) in loose.iter().filter(|(user, _)| *user == part.id) {
+                if let Some(entry) = loose_sketch_entry(seg, it, s) {
+                    if let Some(&c) = owners.get(&part.id) {
+                        part_sketch_owner.insert(s, c);
+                    }
+                    entries.push((it, Some(entry)));
+                }
+            }
+            entries.push((it, Some(part.clone())));
         }
     }
     let mut next_index = items.len() as i64;
@@ -3749,9 +3812,11 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
         let it = part.as_ref().unwrap_or(master);
         let loose_sketch = it.class == SKETCH;
         // A loose sketch is in the component its frame names, else in its
-        // item's.
+        // part's or item's.
         let owner = if loose_sketch {
-            sketch_component(seg, it.id).or_else(|| owners.get(&master.id).copied())
+            sketch_component(seg, it.id)
+                .or_else(|| part_sketch_owner.get(&it.id).copied())
+                .or_else(|| owners.get(&master.id).copied())
         } else {
             owners.get(&it.id).copied()
         };
@@ -3818,10 +3883,16 @@ pub fn build(seg: &Segment, dec: &Decoded, file: &str, segment_dir: &str) -> Dum
         // reference decoder, so checked against the reference dumps of the
         // reference models instead (core/f3d/tests/read/design_models.rs).
         let bulb = match it.type_name {
-            // A loose sketch's own (mitcad#2493).
-            Some("SketchFeature") if loose_sketch => seg
-                .object(it.id)
-                .and_then(|s| sketch::loose_light_bulb(seg, s)),
+            // A loose sketch's own (mitcad#2493); a board's outline
+            // sketch has a feature, and the light bulb of such a sketch
+            // (mitcad#3162).
+            Some("SketchFeature") if loose_sketch => seg.object(it.id).and_then(|s| {
+                if b.loose_feature.contains_key(&it.id) {
+                    sketch::light_bulb(seg, s)
+                } else {
+                    sketch::loose_light_bulb(seg, s)
+                }
+            }),
             Some("SketchFeature") => b
                 .sk_of_feat
                 .get(&it.id)

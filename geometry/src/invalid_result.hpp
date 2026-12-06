@@ -17,9 +17,11 @@
 //     each other, and the faces there no longer fit together;
 //   - the tool body runs along the seam of a body's face within kAlongSeam
 //     (tool_along_seam): OCCT takes the seam for an edge lying on the
-//     tool's face and builds the faces on both sides of it wrong, where the
-//     same cut with the seam turned away is right (looked at before the
-//     widened edges below, which it leaves where it does);
+//     tool's face and builds the faces on both sides of it wrong, or finds
+//     no section line beside it (a notch crossing a spline plate's side
+//     1e-6 mm past its closing point, mitcad#3620), where the same cut
+//     with the seam turned away is right (looked at before the widened
+//     edges below, which it leaves where it does);
 //   - the face it is about closes on itself (a cylinder, a torus, the side
 //     of a closed outline's extrusion) and the tool body meets its seam or
 //     comes within kNearSeam of it: the crossing lies on or right beside

@@ -231,6 +231,12 @@ trait PolicyLocal<K: Kernel> {
     fn policy_component(&self, text: Option<&str>) -> Result<ComponentUid, ApiError>;
 
     fn report_json(&self, report: &PolicyReport) -> Value;
+
+    /// The `policy` query's `presets` (mitcad#3547): for each preset, the
+    /// blocked settings the owner's present contents would break under it,
+    /// each with how many objects break it; an empty list when the preset
+    /// fits the owner as it is.
+    fn preset_conflicts_json(&self, component: ComponentUid) -> Value;
 }
 
 impl<K: Kernel> PolicyLocal<K> for Document<K> {
@@ -278,6 +284,25 @@ impl<K: Kernel> PolicyLocal<K> for Document<K> {
             "policy": policy_json(&report.policy),
             "settings": settings,
             "refusals": refusals,
+            "presets": self.preset_conflicts_json(report.component),
         })
+    }
+
+    fn preset_conflicts_json(&self, component: ComponentUid) -> Value {
+        let presets: Vec<Value> = ["hybrid", "part", "assembly"]
+            .into_iter()
+            .filter_map(|name| {
+                let policy = Policy::preset(name)?;
+                let report = self.policy_report(component, Some(policy)).ok()?;
+                let conflicts: Vec<Value> = report
+                    .settings
+                    .iter()
+                    .filter(|(setting, items)| !policy.allows(*setting) && !items.is_empty())
+                    .map(|(setting, items)| json!({"setting": setting.key(), "count": items.len()}))
+                    .collect();
+                Some(json!({"preset": name, "conflicts": conflicts}))
+            })
+            .collect();
+        Value::Array(presets)
     }
 }

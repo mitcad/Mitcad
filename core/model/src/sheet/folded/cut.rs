@@ -598,6 +598,8 @@ pub(crate) fn developed_cut<K: Kernel>(
         .collect();
     work.opened
         .retain(|o| !removed.contains(&SheetDomainRef::Bend(o.bend)));
+    work.opened_panels
+        .retain(|o| !removed.contains(&SheetDomainRef::Panel(o.panel)));
     Ok(CutOutcome {
         state: work,
         removed: settled.removed,
@@ -622,7 +624,9 @@ fn sketch_tools<K: Kernel>(
     sketches.sort();
     sketches.dedup();
     for sketch_uid in sketches {
-        let sketch = ctx.sketch(sketch_uid)?;
+        // Another component's sketch through its link (mitcad#3553).
+        let link = crate::features::extrude::sketch_link(&d.profiles, sketch_uid);
+        let sketch = ctx.linked_sketch(sketch_uid, link)?;
         let Some(to_chart) = sketch_surface_map(sketch.frame, frame, parity, thickness) else {
             return Err(format!(
                 "the cut sketch {sketch_uid} is not on a surface of the developed {}",
@@ -805,7 +809,9 @@ pub(crate) fn straight_profiles<K: Kernel>(
     String,
 > {
     let sketch_uid = d.profiles.first().ok_or("no profiles selected")?.sketch;
-    let sketch = ctx.sketch(sketch_uid)?;
+    // Another component's sketch through its link (mitcad#3553).
+    let link = crate::features::extrude::sketch_link(&d.profiles, sketch_uid);
+    let sketch = ctx.linked_sketch(sketch_uid, link)?;
     let frame = sketch.frame;
     let mut profiles = Vec::new();
     for profile in &d.profiles {

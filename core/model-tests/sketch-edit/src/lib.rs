@@ -48,3 +48,6 @@ mod sketch_trim_cap_2788_tests;
 // A linear diameter's placed value follows its span, from the circle's
 // centre to its mirror image across the centre line (mitcad#2999).
 mod sketch_linear_diameter_text_2999_tests;
+// Mirror holds each point's symmetry once; Auto Fix rewrites what it wrote
+// before (mitcad#3491).
+mod sketch_mirror_3491_tests;

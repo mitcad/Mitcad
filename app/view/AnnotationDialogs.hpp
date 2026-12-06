@@ -49,9 +49,13 @@ std::optional<QJsonValue> askAnnotationDecimals(QWidget* parent, const QJsonValu
 // any other typed).
 std::optional<QJsonValue> askAnnotationTextHeight(QWidget* parent, const QJsonObject& current);
 // A tolerance as the model takes it, null for none; `angle`: in degrees
-// and without fit codes.
+// and without fit codes. `lengthUnit` (mitcad#3420, a drawing sheet's
+// length unit, "in"): the unit a length's Value, Upper deviation and Lower
+// deviation are shown and typed in (view/ToleranceUnit.hpp); the
+// tolerance stays in mm, a field left as it was keeps its stored value.
+// Empty: mm.
 std::optional<QJsonValue> askAnnotationTolerance(QWidget* parent, const QJsonValue& current, bool angle,
-                                                 const QString& what);
+                                                 const QString& what, const QString& lengthUnit = QString());
 // A note's text (several lines), `current` to start with (a note's own
 // when it is changed); none when cancelled or empty. With `parameters`
 // (the model's `parameters` query; a drawing's Text and Note, mitcad#2483)

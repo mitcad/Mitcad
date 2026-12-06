@@ -2,16 +2,26 @@
 #include "mitcad/analysis/section.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <limits>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Section.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakePolygon.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <Geom_BezierCurve.hxx>
+#include <Geom_Circle.hxx>
+#include <Geom_Curve.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakePrism.hxx>
 #include <GProp_GProps.hxx>
@@ -27,7 +37,12 @@
 #include <TopTools_ShapeMapHasher.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
+#include <NCollection_Array1.hxx>
+#include <TopoDS_Edge.hxx>
 #include <TopoDS_Face.hxx>
+#include <TopoDS_Vertex.hxx>
+#include <TopoDS_Wire.hxx>
+#include <gp_Ax2.hxx>
 #include <gp_Ax3.hxx>
 #include <gp_Pln.hxx>
 
@@ -83,13 +98,200 @@ gp_Dir strip_direction(const Plane& plane, const Strip& strip) {
   return gp_Dir(along);
 }
 
+// A region's axes in the plane: u (its part along the normal left out) and
+// normal x u (mitcad#3519).
+std::pair<gp_Dir, gp_Dir> region_axes(const Plane& plane, const Region& region) {
+  const gp_Dir normal = direction(plane);
+  gp_Vec u(region.u_axis.x, region.u_axis.y, region.u_axis.z);
+  u -= gp_Vec(normal) * u.Dot(gp_Vec(normal));
+  if (u.Magnitude() <= gp::Resolution()) {
+    throw Error("the section region needs a direction in the plane");
+  }
+  const gp_Dir along(u);
+  return {along, normal.Crossed(along)};
+}
+
+// Whether the segments a-b and c-d of a region meet (touching included).
+bool segments_meet(const std::array<double, 2>& a, const std::array<double, 2>& b, const std::array<double, 2>& c,
+                   const std::array<double, 2>& d) {
+  constexpr double kEps = 1e-12;
+  const auto orient = [](const std::array<double, 2>& p, const std::array<double, 2>& q,
+                         const std::array<double, 2>& r) {
+    return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  };
+  const auto on = [](const std::array<double, 2>& p, const std::array<double, 2>& q, const std::array<double, 2>& r) {
+    return r[0] >= std::min(p[0], q[0]) - kEps && r[0] <= std::max(p[0], q[0]) + kEps &&
+           r[1] >= std::min(p[1], q[1]) - kEps && r[1] <= std::max(p[1], q[1]) + kEps;
+  };
+  const double o1 = orient(a, b, c);
+  const double o2 = orient(a, b, d);
+  const double o3 = orient(c, d, a);
+  const double o4 = orient(c, d, b);
+  if (((o1 > kEps && o2 < -kEps) || (o1 < -kEps && o2 > kEps)) &&
+      ((o3 > kEps && o4 < -kEps) || (o3 < -kEps && o4 > kEps))) {
+    return true;
+  }
+  return (std::abs(o1) <= kEps && on(a, b, c)) || (std::abs(o2) <= kEps && on(a, b, d)) ||
+         (std::abs(o3) <= kEps && on(c, d, a)) || (std::abs(o4) <= kEps && on(c, d, b));
+}
+
+// The region's corners checked: at least three, enclosing an area, its
+// sides not crossing.
+void check_region(const Region& region) {
+  const std::vector<std::array<double, 2>>& p = region.corners;
+  const std::size_t n = p.size();
+  if (n < 3) {
+    throw Error("the section region needs at least three corners");
+  }
+  double area = 0.0;
+  for (std::size_t i = 0; i < n; ++i) {
+    const std::array<double, 2>& a = p[i];
+    const std::array<double, 2>& b = p[(i + 1) % n];
+    if (!(std::isfinite(a[0]) && std::isfinite(a[1]))) {
+      throw Error("the section region's corners are points");
+    }
+    area += a[0] * b[1] - b[0] * a[1];
+  }
+  for (std::size_t i = 0; i < n; ++i) {
+    for (std::size_t j = i + 1; j < n; ++j) {
+      if (j == i + 1 || (i == 0 && j == n - 1)) {
+        continue;
+      }
+      if (segments_meet(p[i], p[(i + 1) % n], p[j], p[(j + 1) % n])) {
+        throw Error("the section region's boundary crosses itself");
+      }
+    }
+  }
+  if (std::abs(area) < 1e-9) {
+    throw Error("the section region encloses no area");
+  }
+}
+
+// A region side's start and end in (u, v) (mitcad#3589).
+std::array<double, 2> side_point(const RegionSide& side, bool end) {
+  if (side.kind == RegionSide::Kind::Arc) {
+    const double a = end ? side.start + side.sweep : side.start;
+    return {side.center[0] + side.radius * std::cos(a), side.center[1] + side.radius * std::sin(a)};
+  }
+  if (side.points.empty()) {
+    throw Error("the section region's side has no points");
+  }
+  return end ? side.points.back() : side.points.front();
+}
+
+// The wire of a region's own sides (mitcad#3589): each side an edge from
+// the vertex where it starts to the one where the next starts, a vertex's
+// tolerance the gap between the two sides' ends it joins (at most
+// kRegionJoin), so that the edges share their vertices exactly.
+TopoDS_Wire region_sides_wire(const Plane& plane, const Region& region, const gp_Dir& u, const gp_Dir& v) {
+  const gp_Pnt origin = detail::pnt(plane.origin);
+  const gp_Dir normal = direction(plane);
+  const auto at = [&](const std::array<double, 2>& p) {
+    return origin.Translated(gp_Vec(u) * p[0] + gp_Vec(v) * p[1]);
+  };
+  const std::vector<RegionSide>& sides = region.sides;
+  const std::size_t n = sides.size();
+  BRep_Builder builder;
+  std::vector<TopoDS_Vertex> vertices(n);
+  for (std::size_t k = 0; k < n; ++k) {
+    const std::array<double, 2> start = side_point(sides[k], false);
+    const std::array<double, 2> before = side_point(sides[(k + n - 1) % n], true);
+    const double gap = std::hypot(start[0] - before[0], start[1] - before[1]);
+    if (!(gap <= kRegionJoin)) {
+      throw Error("the section region's sides do not join");
+    }
+    builder.MakeVertex(vertices[k], at(start), std::max(Precision::Confusion(), 1.5 * gap));
+  }
+  BRepBuilderAPI_MakeWire wire;
+  for (std::size_t k = 0; k < n; ++k) {
+    const RegionSide& side = sides[k];
+    const TopoDS_Vertex& from = vertices[k];
+    const TopoDS_Vertex& to = vertices[(k + 1) % n];
+    TopoDS_Edge edge;
+    if (side.kind == RegionSide::Kind::Line) {
+      BRepBuilderAPI_MakeEdge made(from, to);
+      if (!made.IsDone()) {
+        throw Error("the section region's line could not be made");
+      }
+      edge = made.Edge();
+    } else if (side.kind == RegionSide::Kind::Arc) {
+      if (!(side.radius > 0.0) || side.sweep == 0.0) {
+        throw Error("the section region's arc has no size");
+      }
+      const Handle(Geom_Curve) circle = new Geom_Circle(gp_Ax2(at(side.center), normal, u), side.radius);
+      // The circle's parameters run from u towards v; a clockwise arc is
+      // made the other way and turned round.
+      const bool ccw = side.sweep > 0.0;
+      const double low = ccw ? side.start : side.start + side.sweep;
+      const double high = ccw ? side.start + side.sweep : side.start;
+      BRepBuilderAPI_MakeEdge made(circle, ccw ? from : to, ccw ? to : from, low, high);
+      if (!made.IsDone()) {
+        throw Error("the section region's arc could not be made");
+      }
+      edge = made.Edge();
+      if (!ccw) {
+        edge.Reverse();
+      }
+    } else {
+      if (side.points.size() != 4) {
+        throw Error("the section region's curve needs four points");
+      }
+      NCollection_Array1<gp_Pnt> poles(1, 4);
+      for (int i = 0; i < 4; ++i) {
+        poles.SetValue(i + 1, at(side.points[static_cast<std::size_t>(i)]));
+      }
+      const Handle(Geom_Curve) curve = new Geom_BezierCurve(poles);
+      BRepBuilderAPI_MakeEdge made(curve, from, to, 0.0, 1.0);
+      if (!made.IsDone()) {
+        throw Error("the section region's curve could not be made");
+      }
+      edge = made.Edge();
+    }
+    wire.Add(edge);
+    if (!wire.IsDone()) {
+      throw Error("the section region's sides could not be joined");
+    }
+  }
+  return wire.Wire();
+}
+
+// The region as a face in the plane (mitcad#3519); along its own sides
+// when it has them (mitcad#3589).
+TopoDS_Face region_face(const Plane& plane, const Region& region) {
+  check_region(region);
+  const auto [u, v] = region_axes(plane, region);
+  const gp_Pnt origin = detail::pnt(plane.origin);
+  if (!region.sides.empty()) {
+    const TopoDS_Wire wire = region_sides_wire(plane, region, u, v);
+    BRepBuilderAPI_MakeFace face(gp_Pln(origin, direction(plane)), wire, true);
+    if (!face.IsDone()) {
+      throw Error("the section region could not be made a face");
+    }
+    return face.Face();
+  }
+  BRepBuilderAPI_MakePolygon polygon;
+  for (const std::array<double, 2>& c : region.corners) {
+    polygon.Add(origin.Translated(gp_Vec(u) * c[0] + gp_Vec(v) * c[1]));
+  }
+  polygon.Close();
+  if (!polygon.IsDone()) {
+    throw Error("the section region's corners could not be joined");
+  }
+  // Inside: the face is the area the wire bounds, whichever way it runs.
+  BRepBuilderAPI_MakeFace face(gp_Pln(origin, direction(plane)), polygon.Wire(), true);
+  if (!face.IsDone()) {
+    throw Error("the section region could not be made a face");
+  }
+  return face.Face();
+}
+
 // A square face in the plane, centred where the plane meets the line from
 // the box centre along the normal, large enough to cover the box; with a
 // strip, the part of it within the strip (a null face when the strip
-// misses it, mitcad#2479). `distance` is the signed distance of the box
-// centre from the plane.
+// misses it, mitcad#2479); with a region, the region (mitcad#3519).
+// `distance` is the signed distance of the box centre from the plane.
 TopoDS_Face cover(const Bounds& box, const Plane& plane, double& size, double& distance,
-                  const Strip* strip = nullptr) {
+                  const Strip* strip = nullptr, const Region* region = nullptr) {
   const Vec3 extent = box.size();
   size = std::sqrt(extent.x * extent.x + extent.y * extent.y + extent.z * extent.z) + 1.0;
   const gp_Dir normal = direction(plane);
@@ -97,6 +299,9 @@ TopoDS_Face cover(const Bounds& box, const Plane& plane, double& size, double& d
                       0.5 * (box.min.z + box.max.z));
   distance = gp_Vec(detail::pnt(plane.origin), center).Dot(gp_Vec(normal));
   const gp_Pnt on_plane = center.Translated(gp_Vec(normal) * -distance);
+  if (region != nullptr) {
+    return region_face(plane, *region);
+  }
   if (strip == nullptr) {
     return BRepBuilderAPI_MakeFace(gp_Pln(on_plane, normal), -size, size, -size, size).Face();
   }
@@ -172,23 +377,29 @@ TopoDS_Shape section_curves(BRepAlgoAPI_Section& curves) {
   return curves.Shape();
 }
 
-// section and section_within: the whole plane, or the strip of it.
-Section section_of(const TopoDS_Shape& shape, const Plane& plane, const Strip* strip) {
+// section, section_within and section_in_region: the whole plane, the
+// strip of it or the region of it.
+Section section_of(const TopoDS_Shape& shape, const Plane& plane, const Strip* strip,
+                   const Region* region = nullptr) {
   if (shape.IsNull()) {
     throw Error("cannot section a null shape");
   }
+  const bool limited = strip != nullptr || region != nullptr;
   if (detail::mesh_only(shape)) {
     if (strip != nullptr) {
       throw Error("a section limited to a strip cuts bodies with surfaces only");
+    }
+    if (region != nullptr) {
+      throw Error("a section limited to a region cuts bodies with surfaces only");
     }
     return detail::mesh_section(shape, plane);
   }
   Section result;
   TopoDS_Face band;
-  if (strip != nullptr) {
+  if (limited) {
     double size = 0.0;
     double distance = 0.0;
-    band = cover(box_of(shape), plane, size, distance, strip);
+    band = cover(box_of(shape), plane, size, distance, strip, region);
     if (band.IsNull()) {
       // The strip misses the shape.
       result.curves = nothing();
@@ -196,7 +407,7 @@ Section section_of(const TopoDS_Shape& shape, const Plane& plane, const Strip* s
       return result;
     }
   }
-  if (strip != nullptr) {
+  if (limited) {
     BRepAlgoAPI_Section curves(shape, band, false);
     result.curves = section_curves(curves);
   } else {
@@ -216,12 +427,13 @@ Section section_of(const TopoDS_Shape& shape, const Plane& plane, const Strip* s
   }
   double size = 0.0;
   double distance = 0.0;
-  const TopoDS_Face disk = cover(box_of(solids), plane, size, distance, strip);
+  const TopoDS_Face disk = cover(box_of(solids), plane, size, distance, strip, region);
   if (disk.IsNull()) {
     result.faces = nothing();
     return result;
   }
-  // The part of the plane (of the strip) inside the solids, holes included.
+  // The part of the plane (of the strip, of the region) inside the solids,
+  // holes included.
   BRepAlgoAPI_Common common;
   build_keeping_inputs(common, disk, solids);
   if (!common.IsDone() || common.HasErrors()) {
@@ -241,6 +453,10 @@ Section section(const TopoDS_Shape& shape, const Plane& plane) { return section_
 
 Section section_within(const TopoDS_Shape& shape, const Plane& plane, const Strip& strip) {
   return section_of(shape, plane, &strip);
+}
+
+Section section_in_region(const TopoDS_Shape& shape, const Plane& plane, const Region& region) {
+  return section_of(shape, plane, nullptr, &region);
 }
 
 namespace {
@@ -300,12 +516,13 @@ TopoDS_Shape whole(const TopoDS_Shape& shape, bool kept, std::vector<ClippedFace
 // The shape cut by the slab from the plane over the whole shape (its box
 // `box`) on the normal side, with the fuzzy value (0: none), and with
 // `faces` what became of each face; Error when the boolean fails. With a
-// strip, the slab is the strip's prism (mitcad#2479).
+// strip, the slab is the strip's prism (mitcad#2479); with a region, the
+// region's (mitcad#3519).
 TopoDS_Shape cut_at(const TopoDS_Shape& shape, const Bounds& box, const Plane& plane, double fuzzy,
-                    std::vector<ClippedFace>* faces, const Strip* strip) {
+                    std::vector<ClippedFace>* faces, const Strip* strip, const Region* region) {
   double size = 0.0;
   double distance = 0.0;
-  const TopoDS_Face disk = cover(box, plane, size, distance, strip);
+  const TopoDS_Face disk = cover(box, plane, size, distance, strip, region);
   if (disk.IsNull()) {
     // The strip misses the shape: nothing goes.
     return whole(shape, true, faces);
@@ -350,7 +567,8 @@ TopoDS_Shape cut_at(const TopoDS_Shape& shape, const Bounds& box, const Plane& p
 
 // One attempt on a shape with surfaces whose box is `box`.
 TopoDS_Shape attempt_clip(const TopoDS_Shape& shape, const Bounds& box, const Plane& plane, ClipAttempt attempt,
-                          std::vector<ClippedFace>* faces, ClipReport* report, const Strip* strip = nullptr) {
+                          std::vector<ClippedFace>* faces, ClipReport* report, const Strip* strip = nullptr,
+                          const Region* region = nullptr) {
   double fuzzy = 0.0;
   double shift = 0.0;
   if (attempt == ClipAttempt::Fuzzy) {
@@ -359,9 +577,10 @@ TopoDS_Shape attempt_clip(const TopoDS_Shape& shape, const Bounds& box, const Pl
     shift = kClipShift;
   }
   try {
-    // The plane moves along its normal: the strip's ends stay where they
-    // are along it.
-    TopoDS_Shape result = cut_at(shape, box, shift != 0.0 ? moved(plane, shift) : plane, fuzzy, faces, strip);
+    // The plane moves along its normal: the strip's ends and the region's
+    // corners stay where they are along it.
+    TopoDS_Shape result =
+        cut_at(shape, box, shift != 0.0 ? moved(plane, shift) : plane, fuzzy, faces, strip, region);
     if (report) {
       report->attempt = attempt;
       report->fuzzy = fuzzy;
@@ -431,20 +650,72 @@ ClipSide strip_side(const Bounds& box, const Plane& plane, const Strip& strip) {
   return side == ClipSide::Removed && within ? ClipSide::Removed : ClipSide::Cut;
 }
 
-// clip and clip_within: the half-space beyond the whole plane, or the
-// strip's prism of it; `known`, when not null, the shape's box as the
-// caller has it (clip_in_box), else it is measured here.
+// What clip_in_region does with a shape whose box is `box` (mitcad#3519):
+// clip_side's answer for the plane, and a box wholly beside the region's
+// box in the plane is kept; any other is cut.
+ClipSide region_side(const Bounds& box, const Plane& plane, const Region& region) {
+  const ClipSide side = clip_side(box, plane);
+  if (box.empty || side == ClipSide::Kept) {
+    return side;
+  }
+  const auto [u, v] = region_axes(plane, region);
+  for (int k = 0; k < 2; ++k) {
+    const gp_Dir& axis = k == 0 ? u : v;
+    Plane across;
+    across.origin = plane.origin;
+    across.normal = {axis.X(), axis.Y(), axis.Z()};
+    const PlaneReach reach = plane_reach(box, across);
+    double low = std::numeric_limits<double>::infinity();
+    double high = -std::numeric_limits<double>::infinity();
+    const std::size_t i = static_cast<std::size_t>(k);
+    for (const std::array<double, 2>& c : region.corners) {
+      low = std::min(low, c[i]);
+      high = std::max(high, c[i]);
+    }
+    // Curved sides within their control points or their whole circles
+    // (mitcad#3589), which the points along them may not reach.
+    for (const RegionSide& bound : region.sides) {
+      if (bound.kind == RegionSide::Kind::Arc) {
+        low = std::min(low, bound.center[i] - bound.radius);
+        high = std::max(high, bound.center[i] + bound.radius);
+      }
+      for (const std::array<double, 2>& c : bound.points) {
+        low = std::min(low, c[i]);
+        high = std::max(high, c[i]);
+      }
+    }
+    if (reach.max <= low + Precision::Confusion() || reach.min >= high - Precision::Confusion()) {
+      return ClipSide::Kept;
+    }
+  }
+  return ClipSide::Cut;
+}
+
+// clip, clip_within and clip_in_region: the half-space beyond the whole
+// plane, or the strip's or the region's prism of it; `known`, when not
+// null, the shape's box as the caller has it (clip_in_box), else it is
+// measured here.
 TopoDS_Shape clip_of(const TopoDS_Shape& shape, const Plane& plane, const Strip* strip,
-                     std::vector<ClippedFace>* faces, ClipReport* report, const Bounds* known = nullptr) {
+                     std::vector<ClippedFace>* faces, ClipReport* report, const Bounds* known = nullptr,
+                     const Region* region = nullptr) {
   if (shape.IsNull()) {
     throw Error("cannot clip a null shape");
   }
   if (report) {
     *report = ClipReport{};
   }
+  if (region != nullptr) {
+    // A region that is no closed boundary fails at once, not in every
+    // attempt.
+    check_region(*region);
+    region_axes(plane, *region);
+  }
   if (detail::mesh_only(shape)) {
     if (strip != nullptr) {
       throw Error("a section limited to a strip cuts bodies with surfaces only");
+    }
+    if (region != nullptr) {
+      throw Error("a section limited to a region cuts bodies with surfaces only");
     }
     return detail::mesh_clip(shape, plane, faces);
   }
@@ -452,7 +723,9 @@ TopoDS_Shape clip_of(const TopoDS_Shape& shape, const Plane& plane, const Strip*
   // A shape the plane does not reach is kept or removed as a whole without
   // a boolean (mitcad#438): Section Analysis clips every body shown, and
   // most lie on one side.
-  const ClipSide side = strip != nullptr ? strip_side(box, plane, *strip) : clip_side(box, plane);
+  const ClipSide side = region != nullptr  ? region_side(box, plane, *region)
+                        : strip != nullptr ? strip_side(box, plane, *strip)
+                                           : clip_side(box, plane);
   if (side != ClipSide::Cut) {
     return whole(shape, side == ClipSide::Kept, faces);
   }
@@ -462,7 +735,7 @@ TopoDS_Shape clip_of(const TopoDS_Shape& shape, const Plane& plane, const Strip*
   std::string failed;
   for (const ClipAttempt attempt : {ClipAttempt::Plain, ClipAttempt::Fuzzy, ClipAttempt::Moved}) {
     try {
-      TopoDS_Shape result = attempt_clip(shape, box, plane, attempt, faces, report, strip);
+      TopoDS_Shape result = attempt_clip(shape, box, plane, attempt, faces, report, strip, region);
       if (report) {
         report->failed = failed;
       }
@@ -488,6 +761,11 @@ TopoDS_Shape clip_in_box(const TopoDS_Shape& shape, const Bounds& box, const Pla
 
 TopoDS_Shape clip_within(const TopoDS_Shape& shape, const Plane& plane, const Strip& strip, ClipReport* report) {
   return clip_of(shape, plane, &strip, nullptr, report);
+}
+
+TopoDS_Shape clip_in_region(const TopoDS_Shape& shape, const Plane& plane, const Region& region,
+                            ClipReport* report) {
+  return clip_of(shape, plane, nullptr, nullptr, report, nullptr, &region);
 }
 
 } // namespace mitcad::analysis

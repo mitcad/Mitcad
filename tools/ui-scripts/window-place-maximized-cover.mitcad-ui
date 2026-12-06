@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: MIT
+# The design window's kept maximized state (mitcad#3503), a start after one
+# that ended maximized: the window opens maximized, covering its screen's
+# available area exactly (on Windows the state given before the window's
+# first show), in the layout and at the display scale the test starts
+# MitCad with; kept maximized, with its normal place, when MitCad ends
+# after the script.
+# Run by tools/ui-windows-window-place-test.ps1.
+expect-ever '^Window place restored: .*, maximized(, moved onto the screen from .*)?$' 10
+wait-idle
+expect-window-state maximized
+expect-window-covers-screen available

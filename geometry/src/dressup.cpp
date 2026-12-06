@@ -2118,8 +2118,10 @@ std::string took_face_beyond_reach(BRepFilletAPI_LocalOperation& maker, const Sh
 // (port patch 0330, mitcad#323): which corner (a rounding's end, two or
 // more roundings meeting) and why, from the computation's exception. The
 // text always names a vertex: the import then tries more edges, which can
-// end a rounding at a vertex.
-std::string corner_failure(const BRepFilletAPI_MakeFillet& maker) {
+// end a rounding at a vertex. (The chamfer's maker tells the same since
+// port patch 3385; chamfer_failure says "bevel" for "rounding".)
+template <class Maker>
+std::string corner_failure(const Maker& maker) {
   std::string what;
   switch (maker.FailedCorner(1)) {
   case ChFi3d_Builder::Corner_End:
@@ -2202,7 +2204,11 @@ std::string corner_failure(const BRepFilletAPI_MakeFillet& maker) {
 // agents read the edge's name (mitcad#1612).
 std::string fillet_failure_along(const BRepFilletAPI_MakeFillet& maker, const std::string& along);
 
-std::string fillet_failure(const BRepFilletAPI_MakeFillet& maker, const Shape& body) {
+// The text `along(where)` gives (where: " along an edge" or the edge's
+// name), with the failed contour's edges and the faulty corners' vertices
+// as its places: fillet_failure's and chamfer_failure's.
+template <class Maker, class Along>
+std::string placed_failure(const Maker& maker, const Shape& body, Along&& along) {
   const int ic = maker.FailedContour();
   std::string said;
   std::string named;
@@ -2233,9 +2239,13 @@ std::string fillet_failure(const BRepFilletAPI_MakeFillet& maker, const Shape& b
     }
   }
   if (places.empty()) {
-    return fillet_failure_along(maker, said);
+    return along(said);
   }
-  return placed_error(fillet_failure_along(maker, said), fillet_failure_along(maker, named), places);
+  return placed_error(along(said), along(named), places);
+}
+
+std::string fillet_failure(const BRepFilletAPI_MakeFillet& maker, const Shape& body) {
+  return placed_failure(maker, body, [&maker](const std::string& where) { return fillet_failure_along(maker, where); });
 }
 
 // fillet_failure's text with `along` (" along an edge") where it names the
@@ -2275,6 +2285,62 @@ std::string fillet_failure_along(const BRepFilletAPI_MakeFillet& maker, const st
     break;
   }
   return maker.NbFaultyVertices() > 0 ? corner_failure(maker) : "the radius may be too large for the edges";
+}
+
+// The text with each "rounding" a "bevel" (the corner's words, made for
+// the fillet, for the chamfer).
+std::string as_bevel(std::string text) {
+  static const std::string rounding = "rounding";
+  static const std::string bevel = "bevel";
+  for (std::size_t at = text.find(rounding); at != std::string::npos; at = text.find(rounding, at + bevel.size())) {
+    text.replace(at, rounding.size(), bevel);
+  }
+  return text;
+}
+
+// The chamfer's fillet_failure_along: where OCCT's chamfer stopped (port
+// patch 3385 tells it, as patches 0320 and 0330 the fillet's), the bevel
+// that could not be built along an edge, bevels of contours that overlap,
+// cross or intersect each other, or a corner (mitcad#3385). Without a
+// record, the old guess.
+std::string chamfer_failure_along(const BRepFilletAPI_MakeChamfer& maker, const std::string& along) {
+  switch (maker.Failure()) {
+  case ChFi3d_Builder::Failure_NoStart:
+    return "the geometry kernel finds no start for the bevel" + along +
+           ": the bevel at its distances does not fit between the two faces there";
+  case ChFi3d_Builder::Failure_Walk:
+    return "the bevel" + along + " stops part of the way: the geometry kernel's walk between the two faces fails";
+  case ChFi3d_Builder::Failure_WalkOnEdge:
+    return "the bevel" + along + " stops part of the way where it reaches an edge of a neighbouring face";
+  case ChFi3d_Builder::Failure_Twisted:
+    return "the bevel's surface" + along + " twists";
+  case ChFi3d_Builder::Failure_Stripe:
+    return "the geometry kernel's computation of the bevel" + along + " fails";
+  case ChFi3d_Builder::Failure_Overlap:
+    return "the bevels of two edges overlap on the face between them" +
+           (along.empty() ? std::string() : " (one" + along + ")") +
+           ", and the geometry kernel cannot run them across that face";
+  case ChFi3d_Builder::Failure_Crossing:
+    return "the contacts of two bevels cross on a face" +
+           (along.empty() ? std::string() : " (one" + along + ")") +
+           ", and the geometry kernel cannot cut them by each other";
+  case ChFi3d_Builder::Failure_Intersecting:
+    return "the bevel" + along + " and the bevel of another edge intersect each other";
+  case ChFi3d_Builder::Failure_Corner:
+    return as_bevel(corner_failure(maker));
+  case ChFi3d_Builder::Failure_PartialCorner:
+    return "the geometry kernel builds the corner at a vertex where the bevels meet only in part";
+  case ChFi3d_Builder::Failure_NoResult:
+    return "the geometry kernel computes the bevels but cannot rebuild the body with them";
+  case ChFi3d_Builder::Failure_None:
+    break;
+  }
+  return maker.NbFaultyVertices() > 0 ? as_bevel(corner_failure(maker)) : "the distance may be too large for the edges";
+}
+
+std::string chamfer_failure(const BRepFilletAPI_MakeChamfer& maker, const Shape& body) {
+  return placed_failure(maker, body,
+                        [&maker](const std::string& where) { return chamfer_failure_along(maker, where); });
 }
 
 // Where OCCT's fillet failed because the roundings of a convex and a
@@ -3190,9 +3256,21 @@ ShapePtr round_edges(const std::string& feature, const Shape& body, const std::v
   return setbacks.empty() ? rounded : detail::setback_corners(feature, "fillet", body, *rounded, setbacks);
 }
 
+// The name of the face a piece's name (`F2:end#1`) is a piece of
+// (`F2:end`); a name with no piece index as it is.
+std::string without_piece_index(const std::string& name) {
+  const std::size_t mark = name.rfind('#');
+  if (mark == std::string::npos || mark == 0 || mark + 1 == name.size() ||
+      name.find_first_not_of("0123456789", mark + 1) != std::string::npos) {
+    return name;
+  }
+  return name.substr(0, mark);
+}
+
 // The face of a body edge that a distance is measured on: the face that
-// matches `reference`, or without one the first face of the edge's name;
-// `flip` takes the other face.
+// matches `reference` (or another piece of the face it names a piece of),
+// or without one the first face of the edge's name; `flip` takes the other
+// face.
 int measured_face(const Shape& body, int edge, const std::string& reference, bool flip) {
   if (reference.empty()) {
     const std::array<int, 2> faces = body.edge_faces(edge);
@@ -3204,8 +3282,24 @@ int measured_face(const Shape& body, int edge, const std::string& reference, boo
     return measured;
   }
   const auto [a, b] = edge_face_pair(body, edge);
-  const bool on_a = face_matches(body.face_names(a), reference);
-  const bool on_b = face_matches(body.face_names(b), reference);
+  bool on_a = face_matches(body.face_names(a), reference);
+  bool on_b = face_matches(body.face_names(b), reference);
+  // A reference naming one piece of a face (`F2:end#1`) where the edge
+  // borders another piece of the same face (`F2:end#0`): a step before
+  // split the face (a cut through its rim), and which piece is #0 depends
+  // on that step, not on the face the distance is measured on. The edge
+  // borders the face: it is measured on its piece (mitcad#3385).
+  if (!on_a && !on_b) {
+    const std::string whole = without_piece_index(reference);
+    if (whole != reference) {
+      const bool piece_a = face_matches(body.face_names(a), whole);
+      const bool piece_b = face_matches(body.face_names(b), whole);
+      if (piece_a != piece_b) {
+        on_a = piece_a;
+        on_b = piece_b;
+      }
+    }
+  }
   if (on_a == on_b) {
     throw std::invalid_argument(placed_error(
         on_a ? "an edge lies between two pieces of the face its distance is measured on"
@@ -3373,7 +3467,7 @@ ShapePtr miter(const std::string& feature, const Shape& body, const std::vector<
     add_chamfers(maker, *own, sets, owner, scale, &only);
     detail::build(maker);
     if (!maker.IsDone()) {
-      throw std::runtime_error("chamfer failed; the distance may be too large for the edges");
+      throw std::runtime_error("chamfer failed; " + chamfer_failure(maker, *own));
     }
     bevelled.push_back(name_result(maker, feature, "chamfer", *own));
   }
@@ -4041,7 +4135,7 @@ ShapePtr bevel(const std::string& feature, const Shape& body, const std::vector<
   }
   detail::build(maker);
   if (!maker.IsDone()) {
-    throw std::runtime_error("chamfer failed; the distance may be too large for the edges");
+    throw std::runtime_error("chamfer failed; " + chamfer_failure(maker, body));
   }
   // (As the fillet's: a bevel built away from its edges, mitcad#1953.)
   const std::string beyond = took_face_beyond_reach(maker, body, "chamfer", [&](int ic, const TopoDS_Edge&) {
@@ -8166,6 +8260,79 @@ ShapePtr groups_one_by_one(const Shape& input, const std::vector<std::vector<int
   return result;
 }
 
+// For each fillet set, the first set with the same sizes and shape (a
+// pattern's rounding repeated on its copies has a set for each element,
+// all alike, mitcad#3375); a set that names a vertex or a face is alike to
+// itself only.
+std::vector<int> alike_sets(const std::vector<FilletSet>& sets) {
+  const auto same = [](const FilletSet& a, const FilletSet& b) {
+    return a.start_vertex.empty() && b.start_vertex.empty() && a.reference_face.empty() &&
+           b.reference_face.empty() && a.size == b.size && a.radius == b.radius && a.radius2 == b.radius2 &&
+           a.chord == b.chord && a.mid == b.mid && a.flip == b.flip && a.curvature == b.curvature &&
+           a.weight == b.weight && a.tangent_chain == b.tangent_chain && a.knots == b.knots && a.radii == b.radii;
+  };
+  std::vector<int> first(sets.size());
+  for (std::size_t s = 0; s < sets.size(); ++s) {
+    first[s] = static_cast<int>(s);
+    for (std::size_t t = 0; t < s; ++t) {
+      if (same(sets[t], sets[s])) {
+        first[s] = static_cast<int>(t);
+        break;
+      }
+    }
+  }
+  return first;
+}
+
+// The groups of independent_edge_groups (owner lists of `body`'s edges) in
+// kinds (mitcad#3375): two groups are of one kind where their edges are
+// alike, of alike sets (`alike`: alike_sets), of the same curve type and
+// the same length within a micrometre, as the copies of a pattern's
+// rounding at its elements are. One group of each kind, by its index;
+// empty where the groups are not more than twice as many as their kinds
+// (one group of each kind built alone would then cost more than half of
+// all of them together where they build) or an edge cannot be measured.
+std::vector<std::size_t> one_group_of_each_kind(const Shape& body, const std::vector<std::vector<int>>& groups,
+                                                const std::vector<int>& alike) {
+  using Kind = std::vector<std::array<long long, 3>>;
+  std::map<Kind, std::size_t> kinds;
+  try {
+    OCC_CATCH_SIGNALS
+    for (std::size_t g = 0; g < groups.size(); ++g) {
+      const std::vector<int>& group = groups[g];
+      Kind kind;
+      for (int e = 0; e < body.edge_count() && e < static_cast<int>(group.size()); ++e) {
+        int set = group[static_cast<std::size_t>(e)];
+        if (set < 0) {
+          continue;
+        }
+        if (set < static_cast<int>(alike.size())) {
+          set = alike[static_cast<std::size_t>(set)];
+        }
+        GProp_GProps props;
+        BRepGProp::LinearProperties(body.edge(e), props);
+        const BRepAdaptor_Curve curve(body.edge(e));
+        kind.push_back({static_cast<long long>(set), static_cast<long long>(curve.GetType()),
+                        std::llround(props.Mass() * 1.0e3)});
+      }
+      std::sort(kind.begin(), kind.end());
+      kinds.emplace(std::move(kind), g);
+    }
+  } catch (const Standard_Failure&) {
+    return {};
+  }
+  if (2 * kinds.size() >= groups.size()) {
+    return {};
+  }
+  std::vector<std::size_t> first;
+  first.reserve(kinds.size());
+  for (const auto& kind : kinds) {
+    first.push_back(kind.second);
+  }
+  std::sort(first.begin(), first.end());
+  return first;
+}
+
 // Groups apart (mitcad#2165): at most this many groups are built one after
 // the other (each group is built twice, alone and in turn).
 constexpr std::size_t kMostGroupsApart = 6;
@@ -8564,6 +8731,12 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
     if (!result) {
       result = canonical(input, with_own_chains("fillet", input, sets, owner,
                                                       [&](const std::vector<int>& selected) {
+      // A group of edges already tried alone on the input at its exact size
+      // and failed so (the groups of one kind below): the same try is not
+      // made again where the groups are built one by one.
+      std::exception_ptr known_failure;
+      std::vector<int> known_edges;
+      bool probing = false;
       const auto build = [&](const Shape& target, const std::vector<int>& own_edges) {
         // A way that leaves a closed body open is a failed try, so that the
         // next way runs (the narrow faces continued, a chain ended on its
@@ -8610,6 +8783,9 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
               return kept_closed(at_size());
             }
             try {
+              if (known_failure && &target == &input && own_edges == known_edges) {
+                std::rethrow_exception(known_failure);
+              }
               ShapePtr made = kept_closed(at_size());
               // (Where the kernel ran the rounding on past a chain's end
               // into the material beyond the end face's plane, ended on
@@ -8651,6 +8827,10 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
               throw;
             } catch (...) {
               if (quick) {
+                if (probing && &target == &input) {
+                  known_failure = std::current_exception();
+                  known_edges = own_edges;
+                }
                 throw;
               }
               const auto ends = [&](const Shape& body) {
@@ -8784,20 +8964,53 @@ ShapePtr fillet(const std::string& feature, const Shape& given, const std::vecto
       }
       const std::vector<std::vector<int>> groups = independent_edge_groups(input, selected, 2.0 * reach);
       if (!groups.empty()) {
+        // Groups of one kind (the copies of a pattern's rounding,
+        // one_group_of_each_kind) are tried first one of each kind alone
+        // at its exact size (mitcad#3375): where one of them fails so, all
+        // of them together fail too, as the kernel rounds the groups apart,
+        // and they are not tried together. Failing together cost the
+        // kernel each group's failure: 16 s on a pattern's four copies of a
+        // fin's rounding whose foot edges the kernel fails at their exact
+        // size (3.2 s a copy), before the groups one by one built them.
+        // The group that failed is then built first, on the input, where
+        // its try at its exact size is not made again.
+        bool together = true;
+        std::vector<std::vector<int>> ordered = groups;
         quick = true;
-        try {
-          ShapePtr together = build(input, selected);
-          quick = false;
-          return together;
-        } catch (const Cancelled&) {
-          quick = false;
-          throw;
-        } catch (...) {
-          quick = false;
+        for (const std::size_t g : one_group_of_each_kind(input, groups, alike_sets(sets))) {
+          probing = true;
+          try {
+            build(input, groups[g]);
+          } catch (const Cancelled&) {
+            quick = false;
+            probing = false;
+            throw;
+          } catch (...) {
+            together = false;
+            std::rotate(ordered.begin(), ordered.begin() + static_cast<std::ptrdiff_t>(g),
+                        ordered.begin() + static_cast<std::ptrdiff_t>(g) + 1);
+          }
+          probing = false;
+          if (!together) {
+            break;
+          }
         }
-        if (ShapePtr apart = groups_one_by_one(input, groups, build)) {
+        if (together) {
+          try {
+            ShapePtr all = build(input, selected);
+            quick = false;
+            return all;
+          } catch (const Cancelled&) {
+            quick = false;
+            throw;
+          } catch (...) {
+          }
+        }
+        quick = false;
+        if (ShapePtr apart = groups_one_by_one(input, ordered, build)) {
           return apart;
         }
+        known_failure = nullptr;
       }
       try {
         return build(input, selected);

@@ -787,6 +787,28 @@ bool revealedPanelPlace(QWidget* main, QWidget* top, const QString& logged, QPoi
       revealedResultPlace(main, top, logged, at) || revealedMeasureHistoryPlace(main, top, logged, at)) {
     return true;
   }
+  // The button beside a choice ("Panel Joint button_animate at x,y"):
+  // scrolled into view as its row is, and aimed at where it is now (0.83.0
+  // on Windows: Joint's Play lay below the Command card's fold in the
+  // 1024 x 768 screen, and the click at its logged place hit nothing).
+  static const QRegularExpression buttonLine(QStringLiteral("^Panel .* button_(\\S+) at "));
+  if (const QRegularExpressionMatch found = buttonLine.match(logged); found.hasMatch()) {
+    QWidget* button = main != nullptr && top != nullptr
+                          ? namedWidget(main, QStringLiteral("button_") + found.captured(1))
+                          : nullptr;
+    if (button == nullptr || !button->isVisible()) {
+      return false;
+    }
+    if (!button->visibleRegion().contains(button->rect().center())) {
+      for (QWidget* parent = button->parentWidget(); parent; parent = parent->parentWidget()) {
+        if (auto* scroll = qobject_cast<QScrollArea*>(parent)) {
+          scroll->ensureWidgetVisible(button);
+        }
+      }
+    }
+    at = top->mapFromGlobal(button->mapToGlobal(button->rect().center()));
+    return true;
+  }
   const QRegularExpressionMatch match = line.match(logged);
   const bool isMessage = !match.hasMatch() && message.match(logged).hasMatch();
   if ((!match.hasMatch() && !isMessage) || main == nullptr || top == nullptr) {
@@ -1852,6 +1874,8 @@ void TestDriver::queueClickFollowing(const QString& logged, const QPoint& at, Qt
       *point = now;
     }
   };
+  static const QRegularExpression panelButton(QStringLiteral("^Panel .* button_\\S+ at "));
+  const bool reaimRelease = panelButton.match(logged).hasMatch();
   queue([this, aim, point, modifiers] {
     aim();
     sendMouse(QEvent::MouseMove, *point, Qt::NoButton, Qt::NoButton, modifiers);
@@ -1864,7 +1888,14 @@ void TestDriver::queueClickFollowing(const QString& logged, const QPoint& at, Qt
       }
       sendMouse(press, *point, button, button, modifiers);
     });
-    queue([this, point, button, modifiers] {
+    // A panel's button aimed at again for the release too: the band's row
+    // freed between the press and the release moves a Command card
+    // scrolled to its end, and a release off the button is no click
+    // (0.83.0 on Windows: Joint's Play moved from 968,581 to 968,633).
+    queue([this, aim, point, button, modifiers, reaimRelease] {
+      if (reaimRelease) {
+        aim();
+      }
       sendMouse(QEvent::MouseButtonRelease, *point, button, Qt::NoButton, modifiers);
     });
   }

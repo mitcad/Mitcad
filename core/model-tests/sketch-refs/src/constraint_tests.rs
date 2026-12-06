@@ -679,11 +679,24 @@ fn a_width_center_holds_an_insert_parallel_in_a_slot_it_slides_down() {
     assert_eq!(rig.pin_dof(), 5);
 }
 
-#[test]
-fn two_width_centers_at_right_angles_center_a_box_in_a_box() {
-    let mut rig = rig_with_pin_at(turned_pin(0.0, 0.25));
-    // The outer box's walls (the plate's sides, 10 x 10) and the inner
-    // box's (the pin's, 4 x 4 about its middle).
+/// The degrees of freedom of the rig's root: none of its joints and
+/// constraints redundant or conflicting.
+fn assert_not_overconstrained(rig: &Rig) {
+    let joints = query(&rig.doc, json!({"query": "joints"}));
+    let dof = &joints["dof"][0];
+    assert_eq!(dof["overconstrained"], false, "{dof}");
+    assert_eq!(dof["redundant"], json!([]), "{dof}");
+    assert_eq!(dof["conflicting"], json!([]), "{dof}");
+}
+
+/// The rig with a box (the pin's block, its sides 4 x 4 about its middle)
+/// in a box (the plate's, 10 x 10), turned, and the rows of a width
+/// center held parallel between their x sides (`row(0)`) and y sides
+/// (`row(2)`).
+fn box_in_a_box() -> (Rig, impl Fn(usize) -> Value) {
+    // Off the middle up and across too, so each width moves it.
+    let start = Transform::translation([0.0, 2.0, 1.0]).after(&turned_pin(0.0, 0.25));
+    let rig = rig_with_pin_at(start);
     let walls = [
         ([0.0, 5.0, 2.5], [-1.0, 0.0, 0.0]),
         ([10.0, 5.0, 2.5], [1.0, 0.0, 0.0]),
@@ -702,15 +715,16 @@ fn two_width_centers_at_right_angles_center_a_box_in_a_box() {
     let boxed: Vec<Value> = (0..4)
         .map(|i| side_plane(&rig, rig.pin, i, inner[i].0, inner[i].1))
         .collect();
-    let row = |k: usize| {
+    let row = move |k: usize| {
         json!({"type": "center", "a": boxed[k], "a2": boxed[k + 1],
                "b": outer[k], "b2": outer[k + 1], "parallel": true})
     };
-    let uid = rig.constrain(json!([row(0), row(2)]));
-    let set = rig.set_json(&uid);
-    assert_eq!(set["state"], "placed", "{set}");
-    assert_eq!(set["rows"][0]["holds"], true, "{set}");
-    assert_eq!(set["rows"][1]["holds"], true, "{set}");
+    (rig, row)
+}
+
+/// The pin's box centred in the plate's in x and y, its sides along the
+/// walls.
+fn assert_centred_in_the_box(rig: &Rig) {
     let placed = rig.placement(rig.o2);
     let middle = placed.apply_point([5.0, 5.0, 2.5]);
     assert!(
@@ -720,8 +734,57 @@ fn two_width_centers_at_right_angles_center_a_box_in_a_box() {
     assert_along_x(&placed, [1.0, 0.0, 0.0]);
     let y = placed.apply_vector([0.0, 1.0, 0.0]);
     assert!((y[1].abs() - 1.0).abs() < 1e-7, "{y:?}");
-    // Only up and down stays free.
+}
+
+#[test]
+fn two_width_centers_at_right_angles_are_not_redundant() {
+    // mitcad#3530: both rows hold the turn about their common direction
+    // (up and down); it is counted once, in one set and in two
+    // constraints, and a third row across both takes no turn either.
+    let (mut rig, row) = box_in_a_box();
+    let uid = rig.constrain(json!([row(0), row(2)]));
+    let set = rig.set_json(&uid);
+    assert_eq!(set["state"], "placed", "{set}");
+    assert_eq!(set["rows"][0]["holds"], true, "{set}");
+    assert_eq!(set["rows"][1]["holds"], true, "{set}");
+    assert_centred_in_the_box(&rig);
     assert_eq!(rig.pin_dof(), 1);
+    assert_not_overconstrained(&rig);
+
+    let (mut rig, row) = box_in_a_box();
+    let first = rig.constrain(json!([row(0)]));
+    let second = rig.constrain(json!([row(2)]));
+    // In effect: placed when it moved the box, satisfied when the box was
+    // already where it holds.
+    let in_effect = |set: &Value| {
+        assert!(
+            set["state"] == "placed" || set["state"] == "satisfied",
+            "{set}"
+        );
+        assert_eq!(set["rows"][0]["holds"], true, "{set}");
+    };
+    for uid in [&first, &second] {
+        in_effect(&rig.set_json(uid));
+    }
+    assert_centred_in_the_box(&rig);
+    assert_eq!(rig.pin_dof(), 1);
+    assert_not_overconstrained(&rig);
+    // Up and down too: the box's bottom and top centred between the
+    // plate's (both 5 high), the turns all held already.
+    let third = rig.constrain(json!([{"type": "center", "parallel": true,
+        "a": rig.pin_face("start"), "a2": rig.pin_face("end"),
+        "b": rig.plate_face("start"), "b2": rig.plate_face("end")}]));
+    in_effect(&rig.set_json(&third));
+    assert_centred_in_the_box(&rig);
+    let middle = rig.placement(rig.o2).apply_point([5.0, 5.0, 2.5]);
+    assert!((middle[2] - 2.5).abs() < 1e-7, "{middle:?}");
+    assert_eq!(rig.pin_dof(), 0);
+    assert_not_overconstrained(&rig);
+
+    // Without the first, the second holds both of its turns again.
+    rig.run(json!({"cmd": "suppress_feature", "uid": first}));
+    assert_eq!(rig.set_json(&second)["rows"][0]["holds"], true);
+    assert_not_overconstrained(&rig);
 }
 
 #[test]
@@ -800,9 +863,8 @@ fn a_center_refuses_pairs_that_give_no_parallel_at_their_field() {
             "{answer}"
         );
     };
-    // A point has no direction; two moving faces across each other, or a
-    // planar and a round one, give none; without Parallel they center as
-    // before.
+    // A point has no direction; a planar and a round moving face give
+    // none; without Parallel they center as before.
     refused(
         check(&point, None, &right, true),
         "a",
@@ -810,28 +872,51 @@ fn a_center_refuses_pairs_that_give_no_parallel_at_their_field() {
     );
     assert_eq!(check(&point, None, &right, false)["fits"], true);
     refused(
-        check(&near, Some(&across), &right, true),
-        "a2",
-        "the two moving faces of a center are not parallel",
-    );
-    assert_eq!(check(&near, Some(&across), &right, false)["fits"], true);
-    refused(
         check(&near, Some(&round), &right, true),
         "a2",
         "both planar or both cylindrical",
     );
+    assert_eq!(check(&near, Some(&round), &right, false)["fits"], true);
+    // Two planar moving faces across each other have no middle, with
+    // Parallel or not (mitcad#3530).
+    for parallel in [true, false] {
+        refused(
+            check(&near, Some(&across), &right, parallel),
+            "a2",
+            "the two moving faces of a center are not parallel",
+        );
+    }
     // Faces across each other on the other side, with Parallel or not.
     refused(
         check(&near, None, &floor, false),
         "b2",
         "the two faces of a center are not parallel",
     );
+    // The same face twice, or a face in Geometry 2's plane facing the
+    // other way, leave no width between them (mitcad#3530).
+    let flush = side_plane(&rig, rig.plate, 3, [0.0, 8.0, 1.0], [1.0, 0.0, 0.0]);
+    for b2 in [&left, &flush] {
+        for parallel in [true, false] {
+            refused(
+                check(&near, None, b2, parallel),
+                "b2",
+                "the two faces of a center lie in one plane",
+            );
+        }
+    }
     // At recompute the row is named; Parallel is a center's only.
     let error = rig.fails(json!({"cmd": "add_constraint_set",
         "rows": [{"type": "center", "a": near, "a2": across, "b": left, "b2": right,
                   "parallel": true}]}));
     assert!(
         error.contains("row 1 (center): the two moving faces of a center are not parallel"),
+        "{error}"
+    );
+    rig.run(json!({"cmd": "undo"}));
+    let error = rig.fails(json!({"cmd": "add_constraint_set",
+        "rows": [{"type": "center", "a": near, "b": left, "b2": left}]}));
+    assert!(
+        error.contains("row 1 (center): the two faces of a center lie in one plane"),
         "{error}"
     );
     rig.run(json!({"cmd": "undo"}));

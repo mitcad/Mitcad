@@ -34,6 +34,7 @@
 
 #include "browser/ActivateOnPick.hpp"
 #include "browser/ActivateQuestion.hpp"
+#include "browser/BrowserController.hpp"
 #include "browser/ComponentOrigin.hpp"
 #include "framework/CommandLayout.hpp"
 
@@ -44,6 +45,21 @@ namespace {
 // The model's command that activates a component (the browser's radio).
 QJsonObject activateCommand(const QString& component) {
   return {{QStringLiteral("cmd"), QStringLiteral("activate_component")}, {QStringLiteral("component"), component}};
+}
+
+// Component activation action (mitcad#3417): the Browser folds and opens
+// its rows from the picked occurrence once the activation shows; a refused
+// one changes no row.
+void expectActivation(BrowserController* controller, const QString& component, const QString& occurrence) {
+  if (controller != nullptr) {
+    controller->expectActivation(component, occurrence);
+  }
+}
+
+void activationRefused(BrowserController* controller) {
+  if (controller != nullptr) {
+    controller->dropActivation();
+  }
 }
 
 } // namespace
@@ -95,6 +111,7 @@ bool MainWindow::askToActivatePicked(const SelectionItem& item, const QString& r
   }
   const QJsonObject command = activateCommand(question.component);
   bool activated = false;
+  expectActivation(m_controller, question.component, question.occurrence);
   if (m_session) {
     // Inside a command's panel: outside its undo range, kept on Cancel.
     QJsonArray commands;
@@ -105,6 +122,8 @@ bool MainWindow::askToActivatePicked(const SelectionItem& item, const QString& r
   }
   if (activated) {
     qDebug().noquote() << QStringLiteral("Activated %1").arg(m_snapshot.componentName(question.component));
+  } else {
+    activationRefused(m_controller);
   }
   return activated;
 }
@@ -176,7 +195,9 @@ bool MainWindow::activateForPick(const CommandDef& def, const InputDef& input, c
   commands.append(activateCommand(activation.component));
   // Outside the panel's undo range: its own undo step, kept on Cancel; the
   // previews cached for the old component dropped.
+  expectActivation(m_controller, activation.component, item.occurrence);
   if (!m_session->runActivation(commands, tr("Activate %1").arg(activation.name))) {
+    activationRefused(m_controller);
     qDebug().noquote() << QStringLiteral("Activate %1 for %2 refused: %3")
                               .arg(activation.name, def.name, m_lastError);
     return false;
@@ -217,7 +238,9 @@ QString MainWindow::activateForPreselection(const CommandDef& def, const Selecti
   if (activation.isEmpty()) {
     return linked;
   }
+  expectActivation(m_controller, activation.component, activation.picked.occurrence);
   if (!runModelCommand(activateCommand(activation.component))) {
+    activationRefused(m_controller);
     return QString();
   }
   qDebug().noquote() << QStringLiteral("Activated %1 for %2 (picked %3)")
@@ -249,7 +272,9 @@ void MainWindow::takeActivationOffer(CommandSession& session) {
   }
   QJsonArray commands;
   commands.append(activateCommand(offer.component));
+  expectActivation(m_controller, offer.component, offer.picked.occurrence);
   if (!session.runActivation(commands, tr("Activate %1").arg(offer.name))) {
+    activationRefused(m_controller);
     qDebug().noquote() << QStringLiteral("Activate %1 for %2 refused: %3")
                               .arg(offer.name, session.def().name, m_lastError);
     return;

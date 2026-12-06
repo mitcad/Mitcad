@@ -39,7 +39,9 @@
 #     picked on its edges and placed by a click, the hole's diameter picked
 #     on its wall in the section, a centre mark (the hole's centreline), a
 #     note on a leader; the dimension's ± tolerance from the annotations'
-#     tolerance dialog; the dimension dragged; the edge under the pointer
+#     tolerance dialog, then on an inch sheet in inches (mitcad#3420:
+#     ±0.005 in is 0.127 mm, offered again as 0.005 in from the sheet's
+#     menu); the dimension dragged; the edge under the pointer
 #     highlighted before its click and the dimension's lines previewed
 #     while it is placed (mitcad#725). The dimension undone and redone
 #     (the redo made 1.5 s longer) right after the pointer moved onto an
@@ -618,6 +620,66 @@ ui_expect_new "Drawing annotation 1 dragged by" "the dimension dragged"
 ui_expect_new '"cmd":"edit_drawing_annotation"' "moved, an undo step"
 no_refusal
 ui_step "Esc"                              ui_key Escape
+# The tolerance in the sheet's unit (mitcad#3420): on an inch sheet the
+# dialog shows the ±0.1 mm as 0.003937 in; ±0.005 in typed is stored as
+# 0.127 mm and drawn ±0.005; the sheet's menu (Tolerance…) offers 0.005 in
+# again, and OK without a change sends nothing. Undone, and the sheet in
+# the design's unit again: 20 ±0.1 as before.
+ui_mark
+settled "Drawing Sheet"
+ui_step "Sheet…"                           ui_click_logged "Drawing Sheet"
+ui_expect_new "Drawing sheet dialog opened: A3" "the sheet's dialog"
+ui_focus_dialog '^Sheet$'
+ui_step "Units: Inches (Alt+U, i)"         ui_key alt+u i
+ui_step "OK"                               ui_key Return
+ui_focus_main
+ui_expect_new '"units":"in"' "the sheet in inches"
+no_refusal
+ui_mark
+settled "Drawing annotation 1"
+ui_step "select the dimension"             ui_click_logged "Drawing annotation 1"
+ui_expect_new "Drawing annotation 1 selected" "the dimension selected"
+ui_expect_new "Drawing panel drawingAnnotationTolerance at" "its panel"
+settled "Drawing panel drawingAnnotationTolerance"
+ui_step "Tolerance…"                       ui_click_logged "Drawing panel drawingAnnotationTolerance"
+ui_expect_new "Annotation Tolerance dialog opened" "the tolerance dialog"
+ui_expect_new "lengths in in" "its lengths in the sheet's inches"
+ui_expect_new "Annotation Tolerance dialog shows: 0.003937 in" "±0.1 mm shown in inches"
+ui_focus_dialog '^Annotation Tolerance$'
+ui_step "Value (Alt+V), all selected"      ui_key alt+v ctrl+a
+xdotool type --delay 40 -- "0.005"
+ui_step "OK (Enter)"                       ui_key Return
+ui_focus_main
+ui_expect_new '"tolerance":{"type":"symmetric","value":0.127}' "±0.005 in stored as 0.127 mm"
+ui_expect_new "±0.005" "drawn ±0.005 (in)"
+no_refusal
+ui_step "Esc"                              ui_key Escape
+ui_mark
+settled "Drawing annotation 1"
+ui_step "right-click the dimension"        ui_click_logged "Drawing annotation 1" 3
+ui_step "choose Tolerance…"                ui_menu_choose "Tolerance…"
+ui_expect_new "Annotation Tolerance dialog shows: 0.005000 in" "0.005 in offered again"
+ui_focus_dialog '^Annotation Tolerance$'
+ui_step "OK (Enter)"                       ui_key Return
+ui_focus_main
+ui_expect_new 'Annotation Tolerance dialog: {"type":"symmetric","value":0.127}' "0.127 mm kept"
+grep -qF '"cmd":"edit_drawing_annotation"' <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+  ui_fail "the tolerance opened and accepted unchanged was sent again"
+ui_step "Esc"                              ui_key Escape
+ui_mark
+ui_step "undo (Ctrl+Z)"                    ui_key ctrl+z
+ui_expect_new "Drawing annotations drawn:" "the tolerance undone"
+ui_mark
+settled "Drawing Sheet"
+ui_step "Sheet…"                           ui_click_logged "Drawing Sheet"
+ui_expect_new "Drawing sheet dialog opened: A3" "the sheet's dialog"
+ui_focus_dialog '^Sheet$'
+ui_step "Units: The Design's (Alt+U, Home)" ui_key alt+u Home
+ui_step "OK"                               ui_key Return
+ui_focus_main
+ui_expect_new '"units":""' "the design's units again"
+ui_expect_new "1 = 20 ±0.1" "the ±0.1 mm tolerance as before"
+no_refusal
 
 echo "--- Several selected, the sheet's menu, a note's text (mitcad#725)"
 ui_mark

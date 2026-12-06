@@ -236,6 +236,22 @@ fn nullable(description: &str, kind: &str) -> Value {
     json!({"type": [kind, "null"], "description": format!("{description}; null sets it back to its default")})
 }
 
+fn local_section_input() -> Value {
+    json!({
+        "type": "object",
+        "description": "A local section of a base or projected view (an in-place cut): what lies inside the closed boundary and less than depth behind the front of what the view shows goes, the cut faces within the boundary hatched",
+        "properties": {
+            "boundary": {"type": "array", "minItems": 3, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}, "description": "The boundary's corners as sheet points (mm), the last not repeated, its sides not crossing; none with sketch_at"},
+            "depth": {"type": "number", "exclusiveMinimum": 0, "description": "Model mm from the front of what the view shows"},
+            "shape": {"type": "string", "enum": ["straight", "freehand", "spline", "sketched"], "description": "How the boundary runs between its corners: straight (the default), a thin freehand line in gentle waves, a smooth spline through them; sketched with sketch_at or sketch"},
+            "sketch_at": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}, "description": "A sheet point on a line or arc drawn in the view: the boundary is the closed loop of the lines and arcs drawn there, linked to them (their later edits move it)"},
+            "sketch": {"type": "array", "minItems": 1, "items": {"type": "integer", "minimum": 1}, "description": "The ids of the lines and arcs drawn in the view that the boundary runs along (a linked sketched boundary's sketch, as the drawing query lists it), in place of sketch_at: the closed loop of those"}
+        },
+        "required": ["depth"],
+        "additionalProperties": false
+    })
+}
+
 fn break_input() -> Value {
     json!({
         "type": "object",
@@ -419,6 +435,10 @@ fn drawings(name: &str) -> Option<Value> {
                 "radius": number("A detail's circle: its radius on the sheet, mm"),
                 "breaks": {"type": "array", "items": break_input(), "description": "The breaks, all of them (an empty list removes them)"},
                 "add_break": break_input(),
+                "local_sections": {"type": "array", "items": local_section_input(), "description": "A base or projected view's local sections, all of them (an empty list removes them)"},
+                "add_local_section": local_section_input(),
+                "local_section_depth": json!({"type": "object", "properties": {"index": {"type": "integer", "minimum": 0}, "depth": {"type": "number", "exclusiveMinimum": 0}}, "required": ["index", "depth"], "additionalProperties": false, "description": "A local section's new depth (model mm), by its index among the view's"}),
+                "remove_local_section": json!({"type": "integer", "minimum": 0, "description": "A local section taken out, by its index among the view's"}),
                 "aligned": json!({"type": "boolean", "description": "Kept in line with its parent"}),
                 "center_marks": json!({"type": "boolean", "description": "Centre marks and centre lines worked out from the model"}),
                 "retrieved_dimensions": json!({"type": "boolean", "description": "The sketch dimensions it sees square on"}),

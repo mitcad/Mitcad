@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MIT
+# mitcad#3553: editing an Extrude of the active component (Avant) whose
+# profile is a region of another component's sketch picked at that
+# component's second occurrence (foreign-profiles-edit.json). The edit
+# loads the region where its link saw it (Support:2, O2), not where the
+# view shows the sketch first (Support:1, O1); a new distance keeps the
+# link and the body stays the active component's. All geometry is
+# synthetic.
+wait-idle
+window-resize 1400 990
+command view.fit
+expect-model-bodies 1 1000
+mark
+dblclick-logged '^Timeline Extrude1 at '
+wait-log 'Editing F2 with Extrude'
+wait-log '^Extrude Profiles: 1 profile \[profile r\{c1\[c4,c2\],c2\[c1,c3\],c3\[c2,c4\],c4\[c3,c1\]\} of F1 in O2\]'
+wait-log '^Preview Extrude: ok' 30
+expect-no-log 'cannot use it'
+mark
+type-in '^Panel Extrude input distance at ' '8 mm'
+wait-log '^Preview Extrude: ok' 30
+mark
+button '^OK$'
+expect-log 'Edited F2' 30
+expect-model-bodies 1 1600
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.profiles.0.link.source' '^O2$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'def.profiles.0.link.target' '^O3$'
+expect-model-text '{"query":"feature","uid":"F2"}' 'component' '^C2$'
+expect-never 'cannot use it'
+expect-never 'Recompute failed'
+expect-never 'TestDriver: FAIL'

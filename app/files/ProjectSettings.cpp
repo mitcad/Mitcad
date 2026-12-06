@@ -237,6 +237,13 @@ private:
   QGroupBox* m_webBox = nullptr;
   QCheckBox* m_webUpdate = nullptr;
   QLabel* m_webNote = nullptr;
+  // Part numbering (mitcad#3538): for everyone, a version when changed.
+  void writePartNumbering();
+  QCheckBox* m_numbering = nullptr;
+  QLineEdit* m_numberPrefix = nullptr;
+  QLineEdit* m_numberSuffix = nullptr;
+  QSpinBox* m_numberDigits = nullptr;
+  QLabel* m_numberingNote = nullptr;
 };
 
 ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, const ProjectSettingsHost& host)
@@ -355,6 +362,45 @@ ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, cons
   webColumn->addWidget(m_webNote);
   layout->addWidget(m_webBox);
 
+  // Part numbering (mitcad#3538): the project's own part numbers, for
+  // everyone (a version).
+  auto* numberingBox = new QGroupBox(Text::tr("Part numbering (saved as a version)"));
+  mac::styleSection(numberingBox);
+  auto* numberingForm = new QFormLayout(numberingBox);
+  m_numbering = new QCheckBox(Text::tr("&Number parts automatically"));
+  m_numbering->setObjectName(QStringLiteral("projectPartNumbering"));
+  m_numbering->setToolTip(Text::tr("Gives each new part of the project's designs the next part number when its "
+                                   "design is saved"));
+  numberingForm->addRow(m_numbering);
+  m_numberPrefix = new QLineEdit;
+  m_numberPrefix->setObjectName(QStringLiteral("projectPartNumberPrefix"));
+  m_numberPrefix->setMaxLength(32);
+  m_numberPrefix->setPlaceholderText(Text::tr("None"));
+  m_numberPrefix->setToolTip(Text::tr("Text before each number, such as the project's code"));
+  auto* prefixLabel = new QLabel(Text::tr("&Prefix:"));
+  prefixLabel->setBuddy(m_numberPrefix);
+  numberingForm->addRow(prefixLabel, m_numberPrefix);
+  m_numberSuffix = new QLineEdit;
+  m_numberSuffix->setObjectName(QStringLiteral("projectPartNumberSuffix"));
+  m_numberSuffix->setMaxLength(32);
+  m_numberSuffix->setPlaceholderText(Text::tr("None"));
+  m_numberSuffix->setToolTip(Text::tr("Text after each number, such as a version or release"));
+  auto* suffixLabel = new QLabel(Text::tr("Su&ffix:"));
+  suffixLabel->setBuddy(m_numberSuffix);
+  numberingForm->addRow(suffixLabel, m_numberSuffix);
+  m_numberDigits = new QSpinBox;
+  m_numberDigits->setObjectName(QStringLiteral("projectPartNumberDigits"));
+  m_numberDigits->setRange(1, 9);
+  m_numberDigits->setValue(4);
+  m_numberDigits->setToolTip(Text::tr("The number has at least these digits, with zeros before it"));
+  auto* digitsLabel = new QLabel(Text::tr("&Digits:"));
+  digitsLabel->setBuddy(m_numberDigits);
+  numberingForm->addRow(digitsLabel, m_numberDigits);
+  m_numberingNote = note();
+  m_numberingNote->setObjectName(QStringLiteral("projectPartNumberingNote"));
+  numberingForm->addRow(m_numberingNote);
+  layout->addWidget(numberingBox);
+
   m_problem = note();
   setErrorStyleSheet(m_problem);
   layout->addWidget(m_problem);
@@ -454,6 +500,20 @@ ProjectSettingsDialog::ProjectSettingsDialog(QWidget* parent, QString root, cons
   connect(m_fields->m_hereBroker, &QLineEdit::editingFinished, this, [this] { writeLocal(); });
   connect(m_fields->m_herePrefix, &QLineEdit::editingFinished, this, [this] { writeLocal(); });
   connect(m_webUpdate, &QCheckBox::toggled, this, [this] { writeWebViewer(); });
+  // Part numbering (mitcad#3538).
+  connect(m_numbering, &QCheckBox::toggled, this, [this] { writePartNumbering(); });
+  for (QLineEdit* field : {m_numberPrefix, m_numberSuffix}) {
+    connect(field, &QLineEdit::editingFinished, this, [this] {
+      if (m_numbering->isChecked()) {
+        writePartNumbering();
+      }
+    });
+  }
+  connect(m_numberDigits, &QSpinBox::editingFinished, this, [this] {
+    if (m_numbering->isChecked()) {
+      writePartNumbering();
+    }
+  });
   connect(buttons, &QDialogButtonBox::rejected, this, &ProjectSettingsDialog::reject);
   qInfo().noquote() << QStringLiteral("Project Settings: storage choices %1")
                            .arg(projectStorageChoicesText(static_cast<bool>(m_host.moveToMitCadCloud)));
@@ -496,6 +556,30 @@ void ProjectSettingsDialog::read() {
                               "static web host serve the repository.")
                          : Text::tr("Not turned on: File › Share › Web Viewer… writes a page per design into the "
                               "project's web folder."));
+  // Part numbering (mitcad#3538): its rules and the next number given.
+  {
+    const QJsonValue numbering = shared.value(QStringLiteral("part_numbering"));
+    const QJsonObject rules = numbering.toObject();
+    m_numbering->setChecked(numbering.isObject());
+    m_numberPrefix->setText(rules.value(QStringLiteral("prefix")).toString());
+    m_numberSuffix->setText(rules.value(QStringLiteral("suffix")).toString());
+    m_numberDigits->setValue(rules.value(QStringLiteral("digits")).toInt(4));
+    for (QWidget* field : {static_cast<QWidget*>(m_numberPrefix), static_cast<QWidget*>(m_numberSuffix),
+                           static_cast<QWidget*>(m_numberDigits)}) {
+      field->setEnabled(numbering.isObject());
+    }
+    const qint64 next = static_cast<qint64>(rules.value(QStringLiteral("next")).toDouble(1));
+    const QString example = rules.value(QStringLiteral("prefix")).toString() +
+                            QStringLiteral("%1").arg(next, m_numberDigits->value(), 10, QLatin1Char('0')) +
+                            rules.value(QStringLiteral("suffix")).toString();
+    m_numberingNote->setText(
+        numbering.isObject()
+            ? Text::tr("The next number is %1. New parts get theirs when their design is saved; the Bill of "
+                       "Materials' Assign Missing Part Numbers numbers the others. Numbers given stay as they are "
+                       "when these rules change.")
+                  .arg(example)
+            : Text::tr("Off: parts have the numbers typed in their Property Sets or the Bill of Materials."));
+  }
   m_fields->m_test->setVisible(true);
   m_fields->m_test->setEnabled(static_cast<bool>(m_host.testBroker));
   const QJsonObject local = m_settings.value(QStringLiteral("local")).toObject();
@@ -993,6 +1077,51 @@ void ProjectSettingsDialog::writeDisplayName() {
   m_settings = projectCommand(m_root, named("project_settings"));
   qInfo().noquote() << (name.isEmpty() ? QStringLiteral("Project Settings: display name cleared: %1").arg(defaultName())
                                        : QStringLiteral("Project Settings: display name %1").arg(name));
+  if (m_host.settingsChanged) {
+    m_host.settingsChanged(m_settings);
+  }
+}
+
+void ProjectSettingsDialog::writePartNumbering() {
+  if (m_reading) {
+    return;
+  }
+  const bool on = m_numbering->isChecked();
+  const auto back = [this](const QString& problem) {
+    m_problem->setText(problem);
+    read(); // the fields as the project has them
+  };
+  if (author().isEmpty()) {
+    back(Text::tr("A change for everyone is recorded as a version: give the project's author first."));
+    return;
+  }
+  // The rules only: the sequence's next number stays as the project has it.
+  const QJsonValue numbering =
+      on ? QJsonValue(QJsonObject{{QStringLiteral("prefix"), m_numberPrefix->text().trimmed()},
+                                  {QStringLiteral("suffix"), m_numberSuffix->text().trimmed()},
+                                  {QStringLiteral("digits"), m_numberDigits->value()}})
+         : QJsonValue();
+  const QJsonObject answer =
+      projectCommand(m_root, {{QStringLiteral("cmd"), QStringLiteral("set_project_settings")},
+                              {QStringLiteral("shared"), QJsonObject{{QStringLiteral("part_numbering"), numbering}}},
+                              {QStringLiteral("author"), author()}});
+  if (!errorClassOf(answer).isEmpty()) {
+    qInfo().noquote() << QStringLiteral("Project Settings: part numbering refused: %1").arg(errorMessageOf(answer));
+    back(errorMessageOf(answer));
+    return;
+  }
+  m_problem->clear();
+  const QString commit = answer.value(QStringLiteral("commit")).toString();
+  qInfo().noquote() << QStringLiteral("Project Settings: part numbering %1, recorded: %2")
+                           .arg(on ? QStringLiteral("on, prefix '%1', suffix '%2', %3 digits")
+                                         .arg(m_numberPrefix->text().trimmed(), m_numberSuffix->text().trimmed())
+                                         .arg(m_numberDigits->value())
+                                   : QStringLiteral("off"),
+                                commit.isEmpty() ? QStringLiteral("no change") : commit.left(7));
+  read();
+  if (!commit.isEmpty() && m_host.versionRecorded) {
+    m_host.versionRecorded();
+  }
   if (m_host.settingsChanged) {
     m_host.settingsChanged(m_settings);
   }

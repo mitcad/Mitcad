@@ -41,3 +41,6 @@ mod sketch_offset_sides_3215_tests;
 // Edit Offset's Direction between One Side and a Two Sides or Symmetric
 // pair, both ways, in one undo step (mitcad#3374).
 mod sketch_offset_switch_sides_3374_tests;
+// One sketch dimension label per exact-offset distance: the `sketch`
+// query's `offset_label`, a value set on it edits the offset (mitcad#3468).
+mod sketch_offset_labels_3468_tests;

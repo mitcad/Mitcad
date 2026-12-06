@@ -33,6 +33,7 @@
 #include <initializer_list>
 #include <utility>
 
+#include "CurvatureCombFields.hpp"
 #include "../framework/CommandLayout.hpp"
 #include "../framework/ChromeStyle.hpp"
 #include "../framework/Command.hpp"
@@ -319,18 +320,36 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
   m_points = check(tr("Show points"), QStringLiteral("palettePoints"),
                    tr("Draw the end, center and sketch points; hidden points still snap and show under the "
                       "pointer"));
-  m_profiles = check(tr("Show profiles"), QStringLiteral("paletteProfiles"),
-                     tr("Shade the closed regions, which Extrude and Revolve take"));
-  // Curvature comb (mitcad#2520) on Show profiles' row: the settings take
+  // Curvature Comb (mitcad#2520) on Show points' row: the settings take
   // no taller a section for it, so that the Create buttons below stay in
-  // sight in a 1024x768 window (as Line extensions' row, mitcad#2035).
-  m_comb = check(tr("Curvature comb"), QStringLiteral("paletteCurvatureComb"),
+  // sight in a 1024x768 window (as Line extensions' row, mitcad#2035). Not
+  // on Show profiles' row, beside its settings button: that row was the
+  // section's widest and made the palette wider than the Docked Command
+  // panel (0.83.0 on Windows: Slot and Fix cut off at its right edge).
+  m_comb = check(tr("Curvature Comb"), QStringLiteral("paletteCurvatureComb"),
                  tr("Comb the selected curves, else the splines, with their inflection points"));
   {
     auto* row = new QHBoxLayout;
     row->setContentsMargins(0, 0, 0, 0);
-    optionLayout->removeWidget(m_profiles);
+    optionLayout->removeWidget(m_points);
     optionLayout->removeWidget(m_comb);
+    row->addWidget(m_points);
+    row->addWidget(m_comb);
+    row->addStretch(1);
+    optionLayout->addLayout(row);
+  }
+  // The comb's Density and Scale (mitcad#3636), right under it while it is
+  // checked: the section is no taller while it is not.
+  m_combFields = new CurvatureCombFields(QStringLiteral("palette"));
+  m_combFields->setVisible(false);
+  optionLayout->addWidget(m_combFields);
+  connect(m_combFields, &CurvatureCombFields::changed, &m_c, &SketchController::refreshCurvatureComb);
+  m_profiles = check(tr("Show profiles"), QStringLiteral("paletteProfiles"),
+                     tr("Shade the closed regions, which Extrude and Revolve take"));
+  {
+    auto* row = new QHBoxLayout;
+    row->setContentsMargins(0, 0, 0, 0);
+    optionLayout->removeWidget(m_profiles);
     row->addWidget(m_profiles);
     // Show profiles' settings button (mitcad#3246, GitHub
     // mitcad/Mitcad#857): each sketch opens with Show profiles as
@@ -340,7 +359,6 @@ SketchPalette::SketchPalette(SketchController& controller, CommandRegistry& regi
       link->setObjectName(QStringLiteral("preference_paletteProfiles"));
       row->addWidget(link, 0, Qt::AlignVCenter);
     }
-    row->addWidget(m_comb);
     row->addStretch(1);
     optionLayout->addLayout(row);
   }
@@ -1194,6 +1212,11 @@ void SketchPalette::refresh() {
   set(m_points, m_c.showPoints());
   set(m_profiles, m_c.showProfiles());
   set(m_comb, m_c.showCurvatureComb());
+  // Its Density and Scale while it is on, as kept now (mitcad#3636).
+  if (m_c.showCurvatureComb() && !m_combFields->isVisible()) {
+    m_combFields->reload();
+  }
+  m_combFields->setVisible(m_c.showCurvatureComb());
   set(m_hideAbove, m_c.hideAbove());
   // Follows the key and the sketch's menu at once (mitcad#3236); logged
   // when it changes, for UI tests.

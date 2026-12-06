@@ -1,0 +1,21 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "Geometry links between components in the Browser (mitcad#3288), tools/ui-browser-geometry-links-test.sh: Bracket placed twice in the root (Bracket:1, O1, at the origin; Bracket:2, O2, at x 60; one definition) with a 20 x 20 x 10 block (Sketch1 F1, Extrude1 F2, its body F2.b0); Plate (Plate:1, O3, at y 40) with Mount (F3), a sketch on the block's top face picked at Bracket:2, and Trace (F4), a sketch on Plate's XY with the top face projected, linked, from Bracket:1; Plate active."},
+  {"cmd": "create_component", "name": "Bracket", "transform": {"translation": [0, 0, 0]}},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 20, "height": 20},
+  {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],
+    "extent": {"type": "distance", "distance": 10}, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "copy_occurrence", "occurrence": "O1", "transform": [[1, 0, 0, 60], [0, 1, 0, 0], [0, 0, 1, 0]]},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Plate", "transform": {"translation": [0, 40, 0]}},
+  {"cmd": "sketch.create", "plane": {"face": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})", "body": "F2.b0"},
+    "occurrence": "O2"},
+  {"cmd": "rename_feature", "uid": "F3", "name": "Mount"},
+  {"cmd": "sketch.create"},
+  {"cmd": "sketch.project", "sketch": "F4", "source": "F2:end(r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]})",
+    "body": "F2.b0", "linked": true, "occurrence": "O1"},
+  {"cmd": "rename_feature", "uid": "F4", "name": "Trace"},
+  {"expect": {"bodies": 1}}
+]

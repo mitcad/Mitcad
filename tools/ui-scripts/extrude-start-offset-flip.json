@@ -1,0 +1,18 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT"},
+  {"comment":"Extrude's Flip Start Offset (mitcad#3416, tools/ui-extrude-start-offset-flip-test.sh): a 20 x 20 x 20 block behind the XY plane's origin (x -10..10, y 20..40, z 0..20; Sketch1 F1, Extrude1 F2, F2.b0, 8000 mm3); a 4 x 4 mm square inside its footprint (x -2..2, y 28..32; Sketch2 F3) cut by Extrude2 (F4) with Start: Offset -10 mm, Extent All, One Side: from z = -10 through the whole block (7680 mm3); an unused 4 x 4 mm square beside the block (Sketch3 F5), the newest sketch, which a new Extrude starts with; the parameter start_depth = 5 mm."},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F1","corner":[-10,20],"width":20,"height":20},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F1","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"extent":{"type":"distance","distance":20},"operation":"new_body"}},
+  {"expect":{"feature":"F2","status":"ok"}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F3","corner":[-2,28],"width":4,"height":4},
+  {"expect":{"feature":"F3","status":"ok"}},
+  {"cmd":"add_feature","def":{"type":"extrude","profiles":[{"sketch":"F3","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}],"start":{"type":"offset","offset":-10},"extent":{"type":"through_all"},"operation":"cut","participants":["F2.b0"]}},
+  {"expect":{"feature":"F4","status":"ok"}},
+  {"expect":{"body":"Body1","volume":7680,"tolerance":1e-6}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F5","corner":[30,20],"width":4,"height":4},
+  {"expect":{"feature":"F5","status":"ok"}},
+  {"cmd":"add_parameter","name":"start_depth","expression":"5 mm"}
+]

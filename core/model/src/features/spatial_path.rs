@@ -77,7 +77,7 @@ use crate::notice::{NoticePlace, said, said_at};
 use crate::profile::SketchFrame;
 use crate::sketch::{ConstraintKind, Ref};
 use crate::sweeps::PathCurve;
-use mitcad_model_base::curves::{curve_ends, reversed, tolerance};
+use mitcad_model_base::curves::{curve_ends, join_tolerance, reversed};
 use mitcad_vec3::distance;
 
 /// A path along curves of a 3D sketch (see the module documentation).
@@ -594,7 +594,8 @@ pub fn pieces(
             curve: if leg.forward { curve } else { reversed(curve) },
         });
     }
-    let tolerance = tolerance(&pieces);
+    // By the pieces' size wherever they lie (mitcad#3563).
+    let tolerance = join_tolerance(&pieces);
     for pair in pieces.windows(2) {
         let (Some((_, end)), Some((start, _))) =
             (curve_ends(&pair[0].curve), curve_ends(&pair[1].curve))

@@ -20,6 +20,7 @@
 #include <QPolygonF>
 #include <QRectF>
 #include <QResizeEvent>
+#include <QSettings>
 #include <QSizeF>
 #include <QStringList>
 #include <QWidget>
@@ -470,6 +471,8 @@ protected:
     for (const QPolygonF& polygon : controlPolygons()) {
       painter.drawPolyline(polygon);
     }
+    // The curvature comb (mitcad#3636), also during a drag.
+    paintComb(painter, halo, dark);
     // End tangent handles: a line with a round grip.
     painter.setPen(QPen(ink, 1.5));
     for (const Handle& handle : handles()) {
@@ -546,6 +549,34 @@ protected:
   }
 
 private:
+  // The curvature comb (mitcad#3636) as the 2D sketch's overlay draws it
+  // (SketchOverlay::paintCurvatureComb): the teeth, the envelope and a ring
+  // at each inflection, in what an inspection points at.
+  void paintComb(QPainter& painter, const QColor& halo, bool dark) {
+    const CurvatureCombDrawing& comb = m_c.curvatureComb();
+    if (!m_c.showCurvatureComb() || comb.empty()) {
+      return;
+    }
+    const QColor color = viewColor(ColorRole::PreviewTarget, dark);
+    const auto at = [this](const CombPoint& p) { return onScreen(Xyz{p[0], p[1], p[2]}); };
+    painter.save();
+    painter.setBrush(Qt::NoBrush);
+    painter.setPen(QPen(color, 1.0));
+    for (const auto& [from, to] : comb.teethLines()) {
+      painter.drawLine(at(from), at(to));
+    }
+    painter.setPen(QPen(color, 1.6));
+    for (const auto& [from, to] : comb.envelopeLines()) {
+      painter.drawLine(at(from), at(to));
+    }
+    painter.setPen(QPen(color, 2.0));
+    painter.setBrush(halo);
+    for (const CombPoint& p : comb.inflections) {
+      painter.drawEllipse(at(p), 5.0, 5.0);
+    }
+    painter.restore();
+  }
+
   // A text box beside a place, as the tools' badge.
   void paintBadge(QPainter& painter, const QColor& ink, const QColor& halo, const QPointF& at, const QString& text,
                   const QColor& border) {
@@ -706,6 +737,8 @@ Sketch3dController::Sketch3dController(SketchHost& host, OcctViewer& viewer, QOb
   m_overlay = new Sketch3dOverlay(*this, &viewer);
   m_overlay->hide();
   viewer.installEventFilter(this);
+  // A UI preference, as the 2D sketch's (mitcad#3636).
+  m_showComb = QSettings().value(QStringLiteral("sketch3d/curvatureComb"), false).toBool();
   // The overlay follows the camera; the places are logged once it rests.
   connect(&viewer, &OcctViewer::viewChanged, m_overlay, [this] {
     if (isActive()) {
@@ -876,6 +909,8 @@ void Sketch3dController::reload() {
     }
     updateHover();
   }
+  // The curvature comb of the curves read again (mitcad#3636).
+  updateCurvatureComb();
   emit changed();
   refreshView();
 }

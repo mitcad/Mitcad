@@ -58,6 +58,10 @@ mod annotation_color_tests;
 // (mitcad#3466).
 #[cfg(test)]
 mod center_reach_tests;
+// A view's automatic centrelines of a stepped shaft and its bore, one
+// chain line per axis (mitcad#3526).
+#[cfg(test)]
+mod centerline_axis_tests;
 
 use std::sync::Arc;
 

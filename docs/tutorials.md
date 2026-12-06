@@ -982,7 +982,10 @@ F4 held:
   the Trackpad schemes it pans, orbits with one key and zooms with
   another (with the macOS default, Option and a two-finger slide orbits:
   `{"input": "slide", "modifiers": ["alt"]}`), with Custom as the user set
-  it, in the other schemes every slide zooms; `pinch`, two fingers moved apart or together, which zooms
+  it, in the other schemes every slide zooms; then a `slide` of three
+  fingers (`"fingers": 3`) where the user set the Three-finger scroll row
+  and the platform delivers it (mitcad#3398; it is not in the first form
+  below); `pinch`, two fingers moved apart or together, which zooms
   in every scheme whatever keys are held; `drag`, the pad (or its button)
   pressed and moved (`"fingers": 1`), which is the mouse's left button;
   `move`, one finger moved without pressing the pad (`"fingers": 1`),
@@ -1039,7 +1042,7 @@ the web browser component; MitCad offers its download when it is missing
 
 The model's commands `tutorial_list`, `tutorial_install` and
 `tutorial_picture` do the listing, the installing and the cards' pictures
-([commands.md](../core/model-api/src/commands.md#in-app-tutorials)).
+([commands.md](../core/model-api/src/commands.md#in-app-tutorials-mitcad2012)).
 
 A course from MitCad Cloud is a source of its own kind (mitcad#2401):
 installed by its **Open in MitCad** link into `tutorials/_cloud/<course

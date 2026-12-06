@@ -463,7 +463,7 @@ pub use equation_curve::EquationCurveDef;
 // Router Edge: a router bit's profile along edges of a face or along a
 // path on it (mitcad#2604, step 6).
 pub mod router_edge;
-pub use router_edge::{RouterEdgeDef, RouterEnds};
+pub use router_edge::{RouterChain, RouterEdgeDef, RouterEnds, RouterRun};
 
 use crate::assembly::Assembly;
 use crate::datum::Datum;
@@ -781,6 +781,40 @@ impl FeatureDef {
         references
     }
 
+    /// The links of the sketch profiles it takes from sketches of other
+    /// components (mitcad#3553), each with its sketch: its profile
+    /// references' (`FeatureInfo::profiles`), a loft's profile sections'
+    /// and a Flex item's custom profile's.
+    pub fn profile_links(&self) -> Vec<(FeatureUid, &crate::links::OccurrenceLink)> {
+        let mut out: Vec<(FeatureUid, &crate::links::OccurrenceLink)> = self
+            .info()
+            .profiles()
+            .iter()
+            .filter_map(|p| p.link.as_ref().map(|link| (p.sketch, link)))
+            .collect();
+        match self {
+            FeatureDef::Loft(loft) => {
+                out.extend(loft.sections.iter().filter_map(|section| match section {
+                    LoftSectionDef::Profile {
+                        sketch,
+                        link: Some(link),
+                        ..
+                    } => Some((*sketch, link)),
+                    _ => None,
+                }));
+            }
+            FeatureDef::Flex(flex) => {
+                out.extend(
+                    flex.profile
+                        .iter()
+                        .filter_map(|p| p.link.as_ref().map(|link| (p.sketch, link))),
+                );
+            }
+            _ => {}
+        }
+        out
+    }
+
     /// The motion of a Move, a Move of occurrences or a Move Face, whose
     /// points and axes may be picked in occurrences (mitcad#699).
     pub(crate) fn move_spec(&self) -> Option<&MoveSpec> {
@@ -1009,6 +1043,9 @@ pub struct FeatureOutput<S> {
     /// material or appearance of its own shows and weighs as that body
     /// does (`Document::made_from`).
     pub made_from: BTreeMap<BodyUid, BodyUid>,
+    /// What the Router Edge milling operation runs of a Router Edge
+    /// (mitcad#2604, step 7): its bit and centre lines.
+    pub router: Option<router_edge::RouterRun>,
 }
 
 impl<S> Default for FeatureOutput<S> {
@@ -1032,6 +1069,7 @@ impl<S> Default for FeatureOutput<S> {
             drawn: None,
             machined: Vec::new(),
             made_from: BTreeMap::new(),
+            router: None,
         }
     }
 }
@@ -1365,6 +1403,16 @@ pub struct EvalContext<'a, K: Kernel> {
 impl<'a, K: Kernel> EvalContext<'a, K> {
     pub(crate) fn new(kernel: &'a K, uid: FeatureUid, env: Env<'a, K::Shape>) -> Self {
         let pieces = pieces::PieceState::new(uid, env.split_pieces.get(&uid).cloned());
+        // The sketches whose profiles it takes from other components
+        // (mitcad#3553), so that its other picks in them follow them too
+        // (`EvalContext::linked_sketch`). A construction feature's or
+        // Flex item's own `datum_links` replace these when it evaluates.
+        let mut datum_links = std::collections::BTreeMap::new();
+        if let Some(entry) = env.feature(uid) {
+            for (sketch, link) in entry.def.profile_links() {
+                datum_links.entry(sketch).or_insert_with(|| link.clone());
+            }
+        }
         Self {
             pieces,
             sheet_footprint: BTreeSet::new(),
@@ -1386,7 +1434,7 @@ impl<'a, K: Kernel> EvalContext<'a, K> {
             spatial: None,
             flex: None,
             geom_links: std::collections::BTreeMap::new(),
-            datum_links: std::collections::BTreeMap::new(),
+            datum_links,
             next_body: 0,
             unpack_time: std::time::Duration::ZERO,
             piece_choices: Vec::new(),

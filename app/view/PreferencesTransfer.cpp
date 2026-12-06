@@ -511,9 +511,9 @@ void ViewController::applyImportedSettings(const SettingsBeforeImport& was, cons
     if (generalNow.temperatureUnit != was.general.temperatureUnit) {
       applyTemperaturePreference();
     }
-    // Sketch: whether a sketch hides when a feature uses it (mitcad#2393),
+    // Sketch: which features hide a sketch they use (mitcad#2393, mitcad#3414),
     // which the model reads for the whole process.
-    sketch::applyHideUsedSketches();
+    sketch::applyUsedSketchHiding();
     // Show viewport size (mitcad#3234): an open sketch shows or hides it as
     // imported (one showing it already keeps it).
     emit sketch::SketchPreferenceNotifier::instance().viewportSizeChanged(sketch::showViewportSize());

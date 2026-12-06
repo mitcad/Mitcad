@@ -87,6 +87,7 @@ const SettingsRule kRules[] = {
     {"documents/openDesignsIn", "preferences", PathKind::None},
     {"documents/quitOnLastClose", "preferences", PathKind::None},
     {"documents/newDesignSave", "preferences", PathKind::None},
+    {"documents/newDesignPreset", "preferences", PathKind::None}, // mitcad#3547
     {"interface/language", "preferences", PathKind::None},
     {"components/askActivate", "preferences", PathKind::None},
     {"view/showVersion", "preferences", PathKind::None},
@@ -198,6 +199,7 @@ const SettingsRule kRules[] = {
     {"suppliers/region", "preferences", PathKind::None},
     {"suppliers/shops", "preferences", PathKind::None},
     {"assembly/jointComponent", "preferences", PathKind::None},
+    {"browser/componentActivationAction", "preferences", PathKind::None}, // mitcad#3417
 
     // Keyboard shortcuts: "shortcuts/<id>" and "shortcuts.<context>/<id>".
     {"shortcuts/", "shortcuts", PathKind::None},

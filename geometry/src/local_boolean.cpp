@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <limits>
 #include <map>
 #include <optional>
 #include <set>
@@ -24,19 +25,31 @@
 #include <BRepAlgoAPI_Fuse.hxx>
 #include <BRepBndLib.hxx>
 #include <BRepCheck_Analyzer.hxx>
+#include <BRepTools.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
 #include <Bnd_Box.hxx>
+#include <GeomConvert_BSplineSurfaceToBezierSurface.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <Geom_BezierSurface.hxx>
+#include <Geom_CylindricalSurface.hxx>
+#include <Geom_RectangularTrimmedSurface.hxx>
+#include <Geom_Surface.hxx>
 #include <IntTools_Context.hxx>
+#include <NCollection_Array2.hxx>
 #include <NCollection_IndexedDataMap.hxx>
 #include <NCollection_List.hxx>
 #include <Precision.hxx>
+#include <Standard_Failure.hxx>
 #include <TopExp.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Compound.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
+#include <gp_Ax1.hxx>
+#include <gp_Lin.hxx>
+#include <gp_XYZ.hxx>
 
 #include "history.hpp"
 #include "util.hpp"
@@ -57,6 +70,14 @@ std::atomic<int> g_local_cut_faces{2000};
 std::atomic<std::size_t> g_local{0};
 std::atomic<std::size_t> g_tool_groups_by_point{0};
 std::atomic<std::size_t> g_named{0};
+std::atomic<std::size_t> g_tool_faces_left_out{0};
+std::atomic<std::size_t> g_kept_near_other{0};
+std::atomic<std::size_t> g_kept_crossing{0};
+std::atomic<std::size_t> g_kept_unproven{0};
+std::atomic<std::size_t> g_kept_unbounded{0};
+
+// leave_out_clear_faces().
+std::atomic<bool> g_leave_out_clear{true};
 
 // Whether MITCAD_BOOLEAN_TRACE asks for a line per local boolean on
 // standard error: the body's faces, the near ones and their edges, and the
@@ -151,6 +172,296 @@ LocalResult ordinary(const Shape& body, const TopoDS_Shape& tool, LocalOperation
   namer.carry(boolean, body);
   namer.carry(boolean, tool_shape);
   return {edge_names ? namer.shape() : namer.shape_with_face_names(), false};
+}
+
+// The tools' faces that cannot meet any near face of the body stay out of
+// the intersection (mitcad#3167): each batch of a modelled thread's grooves
+// is a sweep of about 125 turns, four faces a turn (the groove's root, its
+// two flanks and its top), and every one of the 500 faces' boxes reaches
+// the box of the rod's side, so the general fuse intersected each with the
+// side, about 0.9 s of each batch's 1.3 s under load. Only the flanks cross
+// the side: the root lies wholly inside its cylinder, the top wholly
+// outside. Such a face is left as it is, as the general fuse leaves a face
+// it finds no intersection on, and its edges, which then meet no near face
+// either, are those of its neighbours' pieces; the classification and the
+// result's shells are as before.
+
+// The greatest tolerance of a face, its edges and its vertices.
+double max_tolerance(const TopoDS_Shape& face) {
+  double most = BRep_Tool::Tolerance(TopoDS::Face(face));
+  for (TopExp_Explorer e(face, TopAbs_EDGE); e.More(); e.Next()) {
+    most = std::max(most, BRep_Tool::Tolerance(TopoDS::Edge(e.Current())));
+  }
+  for (TopExp_Explorer v(face, TopAbs_VERTEX); v.More(); v.Next()) {
+    most = std::max(most, BRep_Tool::Tolerance(TopoDS::Vertex(v.Current())));
+  }
+  return most;
+}
+
+// A face's surface where it is located (BRep_Tool's copy for a located
+// face), without the trimming of a rectangular trimmed surface.
+occ::handle<Geom_Surface> surface_of(const TopoDS_Face& face) {
+  occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face);
+  while (const occ::handle<Geom_RectangularTrimmedSurface> trimmed =
+             occ::down_cast<Geom_RectangularTrimmedSurface>(surface)) {
+    surface = trimmed->BasisSurface();
+  }
+  return surface;
+}
+
+// A near face of the body: its box and tolerance, and where it lies on a
+// cylinder, the cylinder's axis and radius.
+struct NearFace {
+  Bnd_Box box;
+  double tolerance = 0.0;
+  bool cylinder = false;
+  gp_Ax1 axis;
+  double radius = 0.0;
+};
+
+NearFace near_face_of(const TopoDS_Shape& face) {
+  NearFace nearby;
+  BRepBndLib::Add(face, nearby.box, false);
+  nearby.tolerance = max_tolerance(face);
+  if (const occ::handle<Geom_CylindricalSurface> cylinder =
+          occ::down_cast<Geom_CylindricalSurface>(surface_of(TopoDS::Face(face)))) {
+    nearby.cylinder = true;
+    nearby.axis = cylinder->Axis();
+    nearby.radius = cylinder->Radius();
+  }
+  return nearby;
+}
+
+// The distances from `line` of the points of a face (its box `box`) on a
+// cylinder whose axis runs along the line, as the least and the greatest;
+// false where its axis is not the line's.
+bool coaxial_radii(const Geom_CylindricalSurface& cylinder, const gp_Lin& line, const Bnd_Box& box, double& least,
+                   double& most) {
+  constexpr double kHalfTurn = 3.14159265358979323846;
+  const gp_Ax1 axis = cylinder.Axis();
+  const double angle = axis.Direction().Angle(line.Direction());
+  const double tilt = std::min(angle, kHalfTurn - angle);
+  if (tilt > 1.0e-9 || box.IsVoid()) {
+    return false;
+  }
+  // (Its axis off the line by `off` where it starts, and tilted away by
+  // `tilt` over the farthest the face's points lie along it from there.)
+  const double reach = axis.Location().Distance(box.CornerMin()) + std::sqrt(box.SquareExtent());
+  const double off = line.Distance(axis.Location()) + tilt * reach;
+  least = cylinder.Radius() - off;
+  most = cylinder.Radius() + off;
+  return true;
+}
+
+// Whether every point of a face lies nearer to `line` than `limit`: a
+// B-spline or Bezier surface lies within the convex hull of its poles, and
+// the distance from a line is greatest over a convex hull at one of its
+// corners, so the farthest pole bounds the surface's points.
+template <class Poles>
+double farthest(const Poles& poles, const gp_Lin& line) {
+  double most = 0.0;
+  for (int i = poles.LowerRow(); i <= poles.UpperRow(); ++i) {
+    for (int j = poles.LowerCol(); j <= poles.UpperCol(); ++j) {
+      most = std::max(most, line.Distance(poles(i, j)));
+    }
+  }
+  return most;
+}
+
+// A bound below the distances from `line` of the points of a Bezier patch
+// with these poles: the patch lies within the poles' convex hull, and so
+// within the half-space of the points whose part across the line, along
+// the direction from the line to the poles' middle, is at least the least
+// such part of a pole (0 where that is not positive).
+template <class Poles>
+double nearest_bound(const Poles& poles, const gp_Lin& line) {
+  const gp_XYZ origin = line.Location().XYZ();
+  const gp_XYZ along = line.Direction().XYZ();
+  const auto across = [&](const gp_Pnt& p) {
+    const gp_XYZ d = p.XYZ() - origin;
+    return d - along * d.Dot(along);
+  };
+  gp_XYZ middle(0.0, 0.0, 0.0);
+  for (int i = poles.LowerRow(); i <= poles.UpperRow(); ++i) {
+    for (int j = poles.LowerCol(); j <= poles.UpperCol(); ++j) {
+      middle += across(poles(i, j));
+    }
+  }
+  const double length = middle.Modulus();
+  if (length <= Precision::Confusion()) {
+    return 0.0;
+  }
+  const gp_XYZ toward = middle / length;
+  double least = std::numeric_limits<double>::infinity();
+  for (int i = poles.LowerRow(); i <= poles.UpperRow(); ++i) {
+    for (int j = poles.LowerCol(); j <= poles.UpperCol(); ++j) {
+      least = std::min(least, across(poles(i, j)).Dot(toward));
+    }
+  }
+  return std::max(0.0, least);
+}
+
+// What radially_clear finds of a face.
+enum class Radial {
+  // Wholly inside or wholly outside.
+  Clear,
+  // Points of it on both sides (it crosses the cylinder, or may).
+  Crosses,
+  // On one side at the points tried, but the bounds do not show it.
+  Unproven,
+  // A surface whose points it cannot bound (not a B-spline, a Bezier or
+  // a cylinder along the line), or a face reaching past its surface's
+  // bounds.
+  Unbounded,
+};
+
+// The pieces each direction of a face's part of a B-spline surface is cut
+// into for the bounds (radially_clear): a sweep's surface spans a whole
+// turn of the helix in a few spans of high degree, whose poles lie far
+// off the surface (the farthest pole of a groove's root, at 0.36 mm from
+// the axis, lay outside the rod's side at 0.49 mm, mitcad#3167); the poles
+// of a 32nd of a turn lie within 0.5 % of the radius, and its Bezier
+// patch's bound from below at 99.5 % of it.
+constexpr int kBoundPieces = 32;
+
+// Whether every point of `face` (on `surface`) lies nearer to `line` than
+// `inside`, or every one farther from it than `outside`: bounds from the
+// poles of a B-spline surface with knots inserted kBoundPieces apart over
+// the face's parameters in each curved direction (farthest over them all
+// from above, nearest_bound over its Bezier patches from below), or a
+// cylinder's radius along the line. A
+// face with points on both sides at a few parameters (a groove's flank,
+// which crosses the side) is not bounded.
+Radial radially_clear(const TopoDS_Face& face, const occ::handle<Geom_Surface>& surface, const Bnd_Box& box,
+                      const gp_Lin& line, double inside, double outside) {
+  if (const occ::handle<Geom_CylindricalSurface> cylinder = occ::down_cast<Geom_CylindricalSurface>(surface)) {
+    double least = 0.0;
+    double most = 0.0;
+    if (!coaxial_radii(*cylinder, line, box, least, most)) {
+      return Radial::Unbounded;
+    }
+    return most < inside || least > outside ? Radial::Clear : Radial::Crosses;
+  }
+  if (const occ::handle<Geom_BezierSurface> bezier = occ::down_cast<Geom_BezierSurface>(surface)) {
+    const auto& poles = bezier->Poles();
+    return farthest(poles, line) < inside || nearest_bound(poles, line) > outside ? Radial::Clear
+                                                                                    : Radial::Unproven;
+  }
+  const occ::handle<Geom_BSplineSurface> spline = occ::down_cast<Geom_BSplineSurface>(surface);
+  if (spline.IsNull()) {
+    return Radial::Unbounded;
+  }
+  double u0 = 0.0;
+  double u1 = 0.0;
+  double v0 = 0.0;
+  double v1 = 0.0;
+  BRepTools::UVBounds(face, u0, u1, v0, v1);
+  double su0 = 0.0;
+  double su1 = 0.0;
+  double sv0 = 0.0;
+  double sv1 = 0.0;
+  spline->Bounds(su0, su1, sv0, sv1);
+  if (!(u0 < u1 && v0 < v1) || u0 < su0 || u1 > su1 || v0 < sv0 || v1 > sv1) {
+    return Radial::Unbounded;
+  }
+  // Which side it may lie on, by points of the surface over the face's
+  // parameters.
+  constexpr int kSamples = 6;
+  bool in = true;
+  bool out = true;
+  for (int a = 0; a <= kSamples && (in || out); ++a) {
+    for (int b = 0; b <= kSamples && (in || out); ++b) {
+      const double distance =
+          line.Distance(spline->Value(u0 + (u1 - u0) * a / kSamples, v0 + (v1 - v0) * b / kSamples));
+      in = in && distance < inside;
+      out = out && distance > outside;
+    }
+  }
+  if (!in && !out) {
+    return Radial::Crosses;
+  }
+  // The face's part in small patches: knots inserted kBoundPieces apart
+  // in each direction of a degree above one.
+  const occ::handle<Geom_BSplineSurface> fine = occ::down_cast<Geom_BSplineSurface>(spline->Copy());
+  for (int k = 1; k < kBoundPieces; ++k) {
+    if (fine->UDegree() > 1) {
+      fine->InsertUKnot(u0 + (u1 - u0) * k / kBoundPieces, 1, Precision::PConfusion(), false);
+    }
+    if (fine->VDegree() > 1) {
+      fine->InsertVKnot(v0 + (v1 - v0) * k / kBoundPieces, 1, Precision::PConfusion(), false);
+    }
+  }
+  if (in) {
+    // (The whole surface lies within the convex hull of the poles, which
+    // the inserted knots have brought near it: the farthest bounds it.)
+    return farthest(fine->Poles(), line) < inside ? Radial::Clear : Radial::Unproven;
+  }
+  GeomConvert_BSplineSurfaceToBezierSurface patches(fine, u0, u1, v0, v1, Precision::PConfusion());
+  for (int i = 1; i <= patches.NbUPatches(); ++i) {
+    for (int j = 1; j <= patches.NbVPatches(); ++j) {
+      if (nearest_bound(patches.Patch(i, j)->Poles(), line) <= outside) {
+        return Radial::Unproven;
+      }
+    }
+  }
+  return Radial::Clear;
+}
+
+// Why the tools' faces of a local boolean went into the intersection
+// (meets_no_near_face), for the trace: a near face not on a cylinder
+// within its box, or at a near cylinder what radially_clear found.
+struct ClearTally {
+  std::size_t near_other = 0;
+  std::size_t crossing = 0;
+  std::size_t unproven = 0;
+  std::size_t unbounded = 0;
+};
+
+// Whether a tool's face can meet none of the near faces: its box apart
+// from each one's, or, where a near face lies on a cylinder, the face
+// wholly inside or wholly outside that cylinder (radially_clear), with the
+// faces' tolerances to spare. Where it can, `tally` counts why.
+bool meets_no_near_face(const TopoDS_Shape& face, const std::vector<NearFace>& near_faces, ClearTally& tally) {
+  Bnd_Box box;
+  BRepBndLib::Add(face, box, false);
+  box.Enlarge(Precision::Confusion());
+  double tolerance = -1.0;
+  occ::handle<Geom_Surface> surface;
+  for (const NearFace& nearby : near_faces) {
+    if (box.IsOut(nearby.box)) {
+      continue;
+    }
+    if (!nearby.cylinder) {
+      ++tally.near_other;
+      return false;
+    }
+    if (tolerance < 0.0) {
+      tolerance = max_tolerance(face);
+      surface = surface_of(TopoDS::Face(face));
+    }
+    const double spare = tolerance + nearby.tolerance + Precision::Confusion();
+    Radial found = Radial::Unbounded;
+    try {
+      found = radially_clear(TopoDS::Face(face), surface, box, gp_Lin(nearby.axis), nearby.radius - spare,
+                             nearby.radius + spare);
+    } catch (const Standard_Failure&) {
+      found = Radial::Unbounded;
+    }
+    switch (found) {
+    case Radial::Clear:
+      continue;
+    case Radial::Crosses:
+      ++tally.crossing;
+      return false;
+    case Radial::Unproven:
+      ++tally.unproven;
+      return false;
+    case Radial::Unbounded:
+      ++tally.unbounded;
+      return false;
+    }
+  }
+  return true;
 }
 
 // A piece of a face after the general fuse, oriented as the face it comes
@@ -293,11 +604,51 @@ std::optional<LocalResult> local(const Shape& body, const std::vector<NamedTool>
   // build its split solid besides, classifying the other arguments' pieces
   // in it and joining the tool's pieces of a thread's batch, hundreds of
   // them, into shells. The faces are split alike either way.
+  // The tools' faces that cannot meet a near face stay out of it
+  // (meets_no_near_face, mitcad#3167); a tool none of whose faces meets
+  // one goes in whole, as before.
+  std::vector<NearFace> near_info;
+  if (g_leave_out_clear.load()) {
+    for (const TopoDS_Shape& face : near_faces) {
+      near_info.push_back(near_face_of(face));
+    }
+  }
   NCollection_List<TopoDS_Shape> arguments;
   arguments.Append(compound_of(near_faces));
+  std::size_t left_out = 0;
+  ClearTally tally;
   for (const NamedTool& tool : tools) {
-    arguments.Append(compound_of(sub_shapes(tool.shape, TopAbs_FACE)));
+    const std::vector<TopoDS_Shape> all = sub_shapes(tool.shape, TopAbs_FACE);
+    std::vector<TopoDS_Shape> meeting;
+    for (const TopoDS_Shape& face : all) {
+      if (near_info.empty() || !meets_no_near_face(face, near_info, tally)) {
+        meeting.push_back(face);
+      }
+    }
+    if (meeting.empty()) {
+      meeting = all;
+    }
+    left_out += all.size() - meeting.size();
+    arguments.Append(compound_of(meeting));
   }
+  g_tool_faces_left_out += left_out;
+  g_kept_near_other += tally.near_other;
+  g_kept_crossing += tally.crossing;
+  g_kept_unproven += tally.unproven;
+  g_kept_unbounded += tally.unbounded;
+  if (tracing()) {
+    // (Why the others went in: a near face not on a cylinder in their box,
+    // or at a near cylinder points on both sides, the bounds not showing
+    // a side, a surface without bounds.)
+    const auto cylinders = std::count_if(near_info.begin(), near_info.end(),
+                                         [](const NearFace& nearby) { return nearby.cylinder; });
+    trace.note("left-out=" + std::to_string(left_out) + " near-cylinders=" + std::to_string(cylinders) +
+               " kept-near-other=" + std::to_string(tally.near_other) +
+               " kept-crossing=" + std::to_string(tally.crossing) +
+               " kept-unproven=" + std::to_string(tally.unproven) +
+               " kept-unbounded=" + std::to_string(tally.unbounded));
+  }
+  trace.mark("clear");
   BOPAlgo_PaveFiller filler;
   filler.SetArguments(arguments);
   filler.SetNonDestructive(true);
@@ -828,8 +1179,17 @@ LocalCounts local_counts() {
   counts.local = g_local.load();
   counts.tool_groups_by_point = g_tool_groups_by_point.load();
   counts.named = g_named.load();
+  counts.tool_faces_left_out = g_tool_faces_left_out.load();
+  counts.kept_near_other = g_kept_near_other.load();
+  counts.kept_crossing = g_kept_crossing.load();
+  counts.kept_unproven = g_kept_unproven.load();
+  counts.kept_unbounded = g_kept_unbounded.load();
   return counts;
 }
+
+bool leave_out_clear_faces() { return g_leave_out_clear.load(); }
+
+bool set_leave_out_clear_faces(bool on) { return g_leave_out_clear.exchange(on); }
 
 void require_valid_near(const TopoDS_Shape& result, const TopoDS_Shape& changed, const char* operation) {
   // The changed faces themselves.

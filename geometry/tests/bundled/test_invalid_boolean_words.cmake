@@ -5,6 +5,7 @@
 # detail; a finding kept only in a holder's context, a body with an edge
 # left far off its faces, a tool running along a face's seam, and the stress
 # corpus's hole leaving a 1e-7 mm wall on a rounded cylinder's seam
-# (refused in words; turned off the seam, it cuts).
+# (built since port patch 3382, mitcad#3382, removing what the hole turned
+# off the seam removes).
 target_sources(test_geometry_booleans PRIVATE tests/test_invalid_boolean_words.cpp)
 add_test(NAME geometry.invalid_boolean_words COMMAND test_geometry_booleans invalid_boolean_words)

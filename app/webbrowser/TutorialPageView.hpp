@@ -16,6 +16,7 @@
 #include <QWidget>
 
 #include "ComponentBrowserHost.hpp"
+#include "TutorialPageRules.hpp"
 
 namespace mitcad {
 
@@ -35,15 +36,19 @@ public:
   // follows the first link whose text or address contains `text`, or
   // presses the first button whose text contains it (mitcad#2610), as a
   // click there would. Only in a test run (MITCAD_TEST_INPUT), and only
-  // the link or button it found, by a one-off key (mitcad#2615).
+  // the link or button it found, by a one-off key (mitcad#2615); clicked
+  // once the page is laid out for the view's present size (mitcad#3423).
   Q_INVOKABLE void clickLink(const QString& text);
 
 private:
+  // The clickLink under way asked again a moment later (mitcad#3423).
+  void askAgain();
+
   TutorialPageHost* m_host = nullptr;
   QString m_folder;
   CefView* m_view = nullptr;
-  // The key of the clickLink under way; empty when none.
-  QString m_clickKey;
+  // The clickLink under way, if any.
+  tutorialrules::LinkClick m_click;
 };
 
 } // namespace mitcad

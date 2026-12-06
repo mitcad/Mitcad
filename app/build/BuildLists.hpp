@@ -12,6 +12,8 @@
 // (`welds`, mitcad#2644). PDFs carry the design's name
 // and the date, with the same layout used for printing (mitcad#1089).
 
+#include <memory>
+
 #include <QDialog>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -21,19 +23,23 @@
 
 #include "ListPages.hpp"
 #include "ListTables.hpp"
+#include "ProjectBom.hpp"
 
 class QCheckBox;
 class QComboBox;
 class QLabel;
 class QDoubleSpinBox;
 class QLineEdit;
+class QPushButton;
 class QShowEvent;
 class QTabWidget;
 class QTableWidget;
+class QTableWidgetItem;
 
 namespace mitcad {
 
 class CommandContext;
+class DocumentHost;
 
 namespace build {
 
@@ -53,7 +59,9 @@ QVector<ListTable> cutListTables(const QJsonObject& answer);
 // `properties` (the `parts_list` query's `properties`). A structured or
 // parts-only view (the answer's `view`, mitcad#1985) adds an Item column
 // first and Mass (kg) after the component, indents the component by its
-// level, and shows a Reference's quantity as Ref.
+// level, and shows a Reference's quantity as Ref. The Project scope's
+// answer (`project`, mitcad#3538) has a Design column first: each row's
+// `design`.
 QVector<ListTable> partsListTables(const QJsonObject& answer, const QJsonObject& cut = QJsonObject(),
                                    const QStringList& keys = QStringList());
 // The Sheet Metal list's table from `sheet_metal_list`'s rows
@@ -78,8 +86,12 @@ class BuildListsDialog : public QDialog {
 public:
   enum class Page { CutList, PartsList, SheetMetal, Welds };
 
-  // `design` is the design's name for the PDF.
-  BuildListsDialog(const CommandContext& model, const QString& design, Page page, QWidget* parent = nullptr);
+  // `design` is the design's name for the PDF. With `host` (the window's),
+  // the Bill of Materials' Part Number, Supplier and property cells are set
+  // in place, and a design in a project has the Project scope and part
+  // numbering (mitcad#3538, ProjectBom.hpp).
+  BuildListsDialog(const CommandContext& model, const QString& design, Page page, QWidget* parent = nullptr,
+                   DocumentHost* host = nullptr);
 
   // Prints the tab shown as its PDF lays it out (mitcad#1089): its Print…
   // button, Ctrl+P, and File › Print while the window is open.
@@ -113,8 +125,35 @@ private:
   void loadCutSheets();
   // Logs where the property columns field is, for UI tests.
   void logLayout();
+  // Editing the Bill of Materials (mitcad#3538): whether the Project scope
+  // is chosen; the rows of every design of the project for `query`; the
+  // cells that can be set made editable, the others with why not; a cell
+  // set (one set_property in the row's own design); the project's part
+  // numbering read again; Assign Missing Part Numbers.
+  bool projectScope() const;
+  QJsonObject projectParts(const QJsonObject& query);
+  void markEditableCells();
+  void cellChanged(QTableWidgetItem* item);
+  void readNumbering();
+  void assignMissingNumbers();
+  // What the row's cell `column` sets (its {set, key}); empty when none.
+  QJsonObject targetOf(int row, int column) const;
 
   const CommandContext& m_model;
+  DocumentHost* m_host = nullptr;
+  std::shared_ptr<ProjectBomHost> m_project;
+  QComboBox* m_scope = nullptr;
+  QPushButton* m_assign = nullptr;
+  QLabel* m_partsNote = nullptr;
+  // The Bill of Materials' rows as listed (each with `design` and
+  // `design_path` in the Project scope), its property keys, and the
+  // project's numbering (`part_numbers`) with every number's use.
+  QVector<QJsonObject> m_partRows;
+  QStringList m_partKeys;
+  QJsonObject m_numbering;
+  QVector<NumberUse> m_uses;
+  QString m_partsProblem; // designs not read, read-only (the note's start)
+  bool m_filling = false;
   QString m_design;
   QTabWidget* m_tabs = nullptr;
   QDoubleSpinBox* m_kerf = nullptr;

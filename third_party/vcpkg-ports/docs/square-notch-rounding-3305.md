@@ -108,7 +108,7 @@ notch turned 0.3 rad away from it where a seam is near.
 | square notch, variable radius (from R at each edge's ends to 2 R at its middle) | block of 4 by 3 by 2, notch of 0.36 (walls 0.18), 0.21 to 0.42 | the corner at a reflex vertex of the notch (PerformTwoCornerbyInter): the two roundings' contacts on the top do not meet ("failed intersection of tangency lines on common face"); the side wall's rounding must run on past its edge's end by about its radius, and its law (0.21 to 0.42 within 0.09) is carried on there. One reflex corner is then built another way, the other fails ("the corner's computation gives no result"). With 0.21 to 0.3 it builds. | wrong: the corner needs the rounding's radius at its end, not the law run on (solved for the blocks by 3425, [square-notch-variable-radius-3425.md](square-notch-variable-radius-3425.md), which also lets the walk past the vertex leave the 0.18 wall; the cylinder items have another first deviation there) |
 | square notch on a hollowed body (the notch cut through a wall into the inner void) | block of 60 by 40 by 25 hollowed to 2.4 (an inner box), notch of 4.8, 12.5 deep | the notch's back wall above the opening into the void is 2.4 high, the top behind it 2.4 thick: 2.3 builds (one valid solid); 2.8 fails at the notch's reflex corner (Corner_Two), the corner's computation stopped by a caught segmentation fault. A rounding of 2.8 would run through the top into the void. | right (though reached through a caught crash) |
 | square notch, chamfer | the spline outline with a notch of 150, chamfered 128 across the top and 64 down | none in OCCT alone: the chamfer builds (one valid solid) on the current chain, as do 70 and 75 across (3305 does not touch chamfers: its test is for fillets of constant radius); on the block with 2.8 across walls of 2.4 too | not reproduced; MitCad's own run decides (the refusals date from before ports 3163 to 3056) |
-| chamfer across a hole beside the edge | the outline of 30, a hole of 3.2 whose rim is about 1 from the outline, chamfered 1.5 across, 0.75 down | where the bevel's contact on the top reaches the hole's rim, the walk turns to its form for a contact rolling on an edge; for chamfers that form is not implemented (ChFi3d_ChBuilder::PerformSurf: "PerformSurf Not Implemented"). A symmetric 1 builds; a rounding of 2 builds there (the hole pierces it). | wrong: the hole would pierce the bevel |
+| chamfer across a hole beside the edge | the outline of 30, a hole of 3.2 whose rim is about 1 from the outline, chamfered 1.5 across, 0.75 down | where the bevel's contact on the top reaches the hole's rim, the walk turns to its form for a contact rolling on an edge; for chamfers that form is not implemented (ChFi3d_ChBuilder::PerformSurf: "PerformSurf Not Implemented"). A symmetric 1 builds; a rounding of 2 builds there (the hole pierces it). | wrong: the hole would pierce the bevel; solved by [3426](chamfers.md#3426-chfi3d-chamfer-across-a-hole-beside-its-edge) (the rounding rolls on the rim) |
 | chamfer of a sphere cap's rim and a notch beside the seam | sphere of 25 cut at z = 15, notch of 2.4, chamfered 4 across, 2 down | the corner of the rim's and the notch's bevels at the notch's vertex 0.0013 past the seam (Corner_Two) fails; with the notch turned away it builds | wrong: the seam-split stripe of mitcad#3304; on the chain with 3304 it builds (412.257, as with the notch away; [3304](fillet-rim-beside-a-seam-3304.md#the-items-left-after-the-first-merge)) |
 | "distance too large": a cone's rim and a notch beside the seam | cone of 25 to 10 over 50, notch of 2.4, chamfered 2 across, 1 down | the same with the notch turned away: not the seam. The notch's arc alone fails once the width across the top reaches the notch's radius (1.1 builds, 1.2 fails, symmetric too; 0.6 across and 1.2 down builds): ChFi3d_PerformElSpine is asked for the guide piece from -0.0109 to -0.0226, its start after its end, and Geom_BSplineCurve::Segment refuses it. The rim alone fails at its end corners at the notch with 1.2 and gives an invalid solid with 2. | wrong: the bevels exist (a mitred corner of two cones); the reversed guide solved by [3427](chamfer-cone-rim-and-round-notch-3427.md), the notch beside the seam and the rim alone not |
 | "cannot join roundings at a vertex": a torus's rims and a notch beside its seam | half torus of 1.8 by 0.6, notch of 0.14 0.0001 from the seam, rounded 0.084 | the walk of the outer rim's rounding fails (Failure_Walk); with the notch turned away it builds. The items with a sphere, a neck or a sweep at the seam besides ("an edge met twice" in PerformMoreThreeCorner) were not traced apart: their notch is 1e-5 from the same seam. | wrong: the torus seam of mitcad#3304; still failing on the chain with 3304 ([3304](fillet-rim-beside-a-seam-3304.md#the-items-left-after-the-first-merge)) |
@@ -164,6 +164,13 @@ rounded 0.07. That is the top of S1693 and S4353.
   boundary at the spine's end, taken as one section (the walk's end at the
   seam carried on to the notch's wall), so that the stripe ends at the
   notch's vertex and its corner is built there. Filed as mitcad#3433.
+  Traced there for the cones (port patch 3433,
+  [fillet-rim-sliver-beside-a-seam-3433.md](fillet-rim-sliver-beside-a-seam-3433.md)):
+  the rim's rounding is a torus up to the seam and a torus of its own past
+  it, and the first wrong point is the end corner taking the contacts'
+  crossing round that piece's period; the torus is now carried across the
+  seam and the cone items build. The spline outlines remain as traced for
+  mitcad#3443.
 - The cylinder item of the same message (S4639, a variable radius, the
   notch over the seam by 1e-5) is 3304's untraced variable rounding of a
   notched cylinder rim, not this group.
@@ -211,20 +218,28 @@ plate outline with its notch of 0.48 (S1120, S3224) builds with
 - The change is made in `ChFi3d_Builder::ComputeData`'s handling of the
   walked piece's first end (the walk run backwards from the spine's start).
   The guide there runs from -1723.84 to 9351.74 for a spine of 0 to 6249.54:
-  extended past both ends round the closed outline, it overlaps itself. My
-  reading (not yet shown) is that a search along that extension for the
-  top's edge found the rim past the closing point. The exact line is left
-  to the follow-up.
+  extended past both ends round the closed outline, it overlaps itself.
+  mitcad#3482 found the line: at the vertex the side contact leaves into
+  the notch's wall, so the walk runs on back along that extension until
+  the contact on the top reaches an edge too. From 100 across it reached
+  the rim, the spine's own first edge, near the closing point, and the
+  start was kept there; with 90 it reached no edge, and the line was cut
+  back to the vertex.
 - Refusal: wrong. The bevels exist (90 builds on the same body; 128 builds
-  on DRAW's outline and with the notch elsewhere). Filed as mitcad#3482.
+  on DRAW's outline and with the notch elsewhere). Fixed by port patch 3482
+  ([chamfers.md](chamfers.md#3482-a-walk-past-the-spines-end-round-a-closed-outline)):
+  a contact reaching the spine's own edge past the spine's end is taken as
+  reaching no edge, and 100, 110 and 128 build.
 
 The narrow test cli.chamfer_square_notch_spline_past_its_walls checks what
-builds on MitCad's own body: S8968's outline chamfered 90 x 45 (over walls
-of 75.97) and S1120's plate 0.4 x 0.2 (over walls of 0.24). Each must be
-ok, one body, with the volume of the bevel's triangle swept round the
-rim. That volume is the triangle's area times the rim's length less 2 pi
-times the triangle's centroid's distance from the rim: about 12.58e6 and
-84.15 mm3, checked within what the notch's corners change. mitcad#3482
-moves it to the corpus' 128 x 64. S4659 and S9026 also have the holes of the
+builds on MitCad's own body: S8968's outline chamfered as the corpus does,
+128 x 64 (over walls of 75.97; 90 x 45 before mitcad#3482), and S1120's
+plate 0.4 x 0.2 (over walls of 0.24). Each must be ok, one body. The volume
+taken is about the bevel's triangle swept round the rim: the triangle's
+area times the rim's length less 2 pi times the triangle's centroid's
+distance from the rim, about 25.1e6 and 84.15 mm3. The large one is checked
+within 1e-4 against what the same chamfer takes in OCCT alone on the same
+outline (25747104.2), the plate within what the notch's corners change.
+S4659 and S9026 also have the holes of the
 "chamfer across a hole beside the edge" row above, whose bevel the hole
 pierces; they are refused by that cause whatever the notch does.

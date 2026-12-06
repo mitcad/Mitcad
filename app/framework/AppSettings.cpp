@@ -58,6 +58,13 @@ GeneralSettings GeneralSettings::load() {
       newDesignSave == QStringLiteral("project")) {
     general.newDesignSave = newDesignSave;
   }
+  // Another text (an edited settings file) is the question too.
+  const QString newDesignPreset =
+      settings.value(QStringLiteral("documents/newDesignPreset"), general.newDesignPreset).toString();
+  if (newDesignPreset == QStringLiteral("ask") || newDesignPreset == QStringLiteral("hybrid") ||
+      newDesignPreset == QStringLiteral("assembly") || newDesignPreset == QStringLiteral("part")) {
+    general.newDesignPreset = newDesignPreset;
+  }
   return general;
 }
 
@@ -72,6 +79,7 @@ void GeneralSettings::save() const {
   settings.setValue(QStringLiteral("documents/openDesignsIn"), openDesignsIn);
   settings.setValue(QStringLiteral("documents/quitOnLastClose"), quitOnLastClose);
   settings.setValue(QStringLiteral("documents/newDesignSave"), newDesignSave);
+  settings.setValue(QStringLiteral("documents/newDesignPreset"), newDesignPreset);
 }
 
 bool VersionSettings::complete() const {

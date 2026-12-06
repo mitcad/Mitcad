@@ -89,6 +89,9 @@ mod contour_part;
 // A Pocket's Stock Contours: its areas read against the setup's part,
 // open where the part drops away (GitHub #1109).
 mod stock_contours;
+// Router Edge milling: a Router Edge's cut run with its own router bit
+// (mitcad#2604, step 7).
+mod router;
 
 /// A setup's work coordinates and stock at the timeline marker.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -439,6 +442,9 @@ fn default_step_down(kind: &OperationKind, tool: &crate::cam::CamTool) -> ToolSh
             of: "diameter",
             share: 0.1,
         },
+        // A router bit's cut in one pass as deep as the bit cuts
+        // (mitcad#2604, step 7).
+        OperationKind::RouterEdge { .. } => whole(tool.flute_length, "flutes"),
         _ if tool.flute_length <= tool.diameter => whole(tool.flute_length, "flutes"),
         _ => whole(tool.diameter, "diameter"),
     }
@@ -1451,7 +1457,12 @@ impl<K: Kernel> Document<K> {
         let tool = machine.tools.get(op.tool).ok_or_else(|| {
             "The operation's tool is not in the machine's tool library.".to_owned()
         })?;
-        let engine_tool = tool.engine()?;
+        // Router Edge milling cuts with the Router Edge's own router bit,
+        // shaped ones too (mitcad#2604, step 7).
+        let engine_tool = match op.kind {
+            OperationKind::RouterEdge { .. } => tool.engine_router()?,
+            _ => tool.engine()?,
+        };
         let defaults = tool.cutting;
         let rpm = match self.cam_value(&op.cutting.spindle_rpm, Number)? {
             Some(v) => v,
@@ -1878,6 +1889,22 @@ impl<K: Kernel> Document<K> {
                     |o| engine::ops::drill(o, &engine_tool),
                 )?
             }
+            // A Router Edge's cut with its own bit (mitcad#2604, step 7):
+            // from its face down to its depth, the step down the
+            // operation's (by default the bit's cutting length: one pass).
+            OperationKind::RouterEdge {
+                feature,
+                occurrence,
+            } => {
+                let lines = self.cam_router_paths(*feature, occurrence, sf, tool)?;
+                run::<mitcad_cam::ops::RouterOp>(
+                    json!({"paths": lines.paths,
+                           "depths": {"top": lines.top, "bottom": lines.bottom, "step_down": step_down},
+                           "heights": heights, "cutting": cutting, "one_pass": lines.one_pass}),
+                    &extra,
+                    |o| engine::ops::router_edge(o, &engine_tool),
+                )?
+            }
             OperationKind::TurnFace
             | OperationKind::TurnRough { .. }
             | OperationKind::TurnFinish { .. }
@@ -2135,6 +2162,15 @@ impl<K: Kernel> Document<K> {
                     }
                 }
             }
+        }
+        // Router Edge milling follows its Router Edge's last build and its
+        // body's placement (mitcad#2604, step 7).
+        if let OperationKind::RouterEdge {
+            feature,
+            occurrence,
+        } = &op.kind
+        {
+            self.cam_router_fingerprint(*feature, occurrence, &mut f);
         }
         f.finish()
     }
@@ -2546,11 +2582,39 @@ impl<K: Kernel> Document<K> {
                     | OperationKind::Facing
                     | OperationKind::RasterFinish { .. }
                     | OperationKind::WaterlineFinish { .. }
+                    | OperationKind::RouterEdge { .. }
             )
         {
             return Err(invalid(
                 "Ramp and helix entries are for contours and the clearing operations.",
             ));
+        }
+        // Router Edge milling takes its cut from its Router Edge
+        // (mitcad#2604, step 7).
+        if let OperationKind::RouterEdge { feature, .. } = &op.kind {
+            if !matches!(
+                self.feature(*feature).map(|e| &e.def),
+                Some(crate::features::FeatureDef::RouterEdge(_))
+            ) {
+                return Err(invalid(
+                    "Router Edge milling runs a Router Edge: choose one of the design's Router Edges.",
+                ));
+            }
+            if !op.inputs.is_empty() {
+                return Err(invalid(
+                    "Router Edge milling takes its edges and paths from its Router Edge: it has no picks of its own.",
+                ));
+            }
+            if op.depths.top.is_some() || op.depths.bottom.is_some() {
+                return Err(invalid(
+                    "Router Edge milling cuts from its Router Edge's face down to its depth: leave Top and Bottom empty.",
+                ));
+            }
+            if op.stepover.is_some() || op.stock_to_leave.is_some() {
+                return Err(invalid(
+                    "Router Edge milling runs its bit along its Router Edge's cut: it has no stepover and leaves no stock.",
+                ));
+            }
         }
         if op.tabs.is_some() && !matches!(op.kind, OperationKind::Contour { .. }) {
             return Err(invalid("Holding tabs are for contours."));
@@ -2786,9 +2850,19 @@ impl<K: Kernel> Document<K> {
             )));
         }
         let kind = input.kind.clone().ok_or_else(|| invalid(NO_KIND))?;
-        let tool = input
-            .tool
-            .ok_or_else(|| invalid("An operation needs its tool's number."))?;
+        let tool = match (input.tool, &kind) {
+            (Some(tool), _) => tool,
+            // Router Edge milling takes its Router Edge's bit from the
+            // machine's tool library (mitcad#2604, step 7).
+            (None, OperationKind::RouterEdge { feature, .. }) => {
+                let machine = cam.setups[s]
+                    .machine
+                    .as_deref()
+                    .and_then(|m| cam.machine(m));
+                self.cam_router_tool(*feature, machine).map_err(invalid)?
+            }
+            (None, _) => return Err(invalid("An operation needs its tool's number.")),
+        };
         let id = cam.take_id();
         let count = cam.setups[s]
             .operations

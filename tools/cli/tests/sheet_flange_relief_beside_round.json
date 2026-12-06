@@ -1,0 +1,15 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. A flange on a whole edge that runs on into a corner round (mitcad#3560, the reported bracket's flange on the base's end): t = r = 1.6, K = 0.47, the rules' bend relief rectangular 1.6 wide and 0.8 deep. A 100 x 60 face (x 0..100, y 0..60) with its corner at (0, 60) rounded, radius 6 (the arc about (6, 54), tangent to the top edge at x = 6): 6000 - (36 - 9 pi) = 5992.27433 mm2. A 90 degree flange Inside on the top edge (x 6..100, 94 long), its wall 10 long from its root: the face cut back to the setback line y = 56.8 (3.2 x 94), a bend pi/4 (3.2^2 - 1.6^2) x 94 and a wall 10 x 94 x 1.6. Past the edge's end at x = 6 the round's material goes on beside the bend's end up to the arc, so the bend relief is cut beside the end, outside the flange's span: x 4.4..6, from y = 56.0 (0.8 past the setback line) up to the arc, 6.28498 mm2 (without it the face would hold on to the bend's end: 10.056 mm3 more). In all 11167.29761 mm3; the flat pattern the face less the cut and the relief, the bend's 94 x BA (BA = pi/2 (1.6 + 0.47 1.6)) and the wall's 10 x 94: 6972.47358 mm2."},
+  {"cmd":"add_feature","def":{"type":"sheet_rules","flange_corner_relief":false,"thickness":1.6,"bend_radius":1.6,"allowance":{"type":"k_factor","k":0.47},"reference_side":"front","bend_relief":{"type":"rectangular","width":1.6,"depth":0.8},"corner_relief":{"type":"round","width":6.4,"depth":6.4}}},
+  {"cmd":"sketch.create"},
+  {"cmd":"sketch.add_rectangle","sketch":"F2","corner":[0,0],"width":100,"height":60},
+  {"cmd":"add_feature","def":{"type":"sheet_face","rules":"F1","profiles":[{"sketch":"F2","region":"r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]}"}]}},
+  {"cmd":"add_feature","def":{"type":"sheet_corner_round","body":"F3.b0","corners":[{"panel":{"feature":"F3","slot":0},"incoming":{"type":"sketch","sketch":"F2","segment":"c3[c2,c4]"},"outgoing":{"type":"sketch","sketch":"F2","segment":"c4[c3,c1]"}}],"radius":6}},
+  {"expect":{"feature":"F4","status":"ok","body":"F3.b0","volume":9587.638934211693,"tolerance":1e-06}},
+  {"cmd":"add_feature","def":{"type":"sheet_flange","body":"F3.b0","boundary":{"panel":{"feature":"F3","slot":0},"curve":{"type":"sketch","sketch":"F2","segment":"c3[c2,c4]"}},"angle":1.5707963267948966,"length":{"mode":"tangent","value":10},"position":"inside"}},
+  {"expect":{"feature":"F5","status":"ok","bodies":1}},
+  {"expect":{"body":"F3.b0","volume":11167.29761367664,"tolerance":1e-06}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid"}}},
+  {"cmd":"set_flat_pattern","body":"F3.b0"},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":6972.4735755214015,"regions":[{}]},"tolerance":1e-06}}
+]

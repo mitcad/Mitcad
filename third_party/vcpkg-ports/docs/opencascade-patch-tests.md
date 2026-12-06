@@ -6954,3 +6954,430 @@ without the patch (2006 cases): nothing fixed, broken or random; 682 the
 same, 130 failing in both, 1193 skipped, and offset/shape_type_a/A1 (the
 complete intersection, arc join) OK both ways, its volume 0.0709518 before
 and 0.0709586 with the patch (OCCT's reference 0.0709583).
+
+## 3426
+
+[3426-chfi3d-chamfer-across-a-hole-beside-its-edge.patch](../opencascade/3426-chfi3d-chamfer-across-a-hole-beside-its-edge.patch)
+
+Test: geometry/tests/port/p3426-chamfer-across-a-hole-beside-its-edge.cpp
+(ctest geometry.port.3426), OCCT alone (BRepFilletAPI_MakeChamfer, two
+distances across the top and down the side): a closed spline outline of 30
+extruded 25 with holes of 3.2 at x = -26.8 (y = -4.8, 0, 4.8), 10 deep, the
+one at y = -4.8 breaking the outline, chamfered 1.5/0.75, 3.2/1.6 (the
+contact through the holes' centres, the bevel joined over the breaking
+hole) and 3.6/1.8; the outline at a fifteenth of the size with holes of
+0.24 chamfered 0.24/0.12; a sphere of 4 cut at z = 1.2 with holes of 0.32
+and a round notch on its rim chamfered 0.32/0.16. Each is one valid solid
+whose volume is that of the same chamfer of the body without the holes,
+less the holes, within a ten-thousandth of what the bevel takes. Without
+the patch each chamfer fails ("PerformSurf Not Implemented" where the
+contact reaches a rim).
+In the OCCT lab (case 3426-chamfer-across-holes-beside-the-edge, those
+bodies with mitcadchamf, plus 2/2, the small outline moved 10000 along x,
+the outline of 30 with a square notch of 3.8 on the top's edge and the
+outline of 1200 with holes of 130 and a notch of 150 chamfered 128/64):
+every one valid and pierced, every one failed without the patch. Of the
+lab's shared set (122 cases with this one) two others differ, both now exact: 3172's chamfer at
+the plate's round notch (the plate's chamfer less the notch, 0.0219 mm³
+off before) and 3304's sphere cap chamfered 4/2 with a notch away from the
+seam (385.50 taken, the plain cap's chamfer less the notch; 412.26 before).
+OCCT's blend and chamfer groups against the chain without the patch (754
+cases): nothing fixed, broken or changed; 670 the same, 37 failing in both,
+47 skipped.
+
+## 3433
+
+[3433-chfi3d-rim-piece-shorter-than-a-step-between-a-seam-and-a-notch.patch](../opencascade/3433-chfi3d-rim-piece-shorter-than-a-step-between-a-seam-and-a-notch.patch)
+
+Test: geometry/tests/port/p3433-cone-rim-rounded-beside-its-seam.cpp
+(ctest geometry.port.3433), OCCT alone: cone frustums (BRepPrimAPI_MakeCone,
+the seam at +x) with a round notch centred on the top's rim, its near side
+1e-4 along the rim from the seam, the top's outer loop rounded as MitCad's
+Fillet does (StopChainsAtTurns, CarryChainsAcrossNotches): 2 to 1 over 3
+with a notch of 0.12 radius, 1 deep, rounded 0.1 and 0.14, and 3 to 0.5 over
+1000 with a notch of 0.06 radius, 0.5 deep, rounded 0.07. Each is one valid
+solid whose volume taken (in a box about the top) is within 1e-5 of the same
+rounding with the notch turned 0.3 rad away (0.0065991, 0.0129386,
+0.003236). Without the patch each is an invalid solid.
+In the OCCT lab (case 3433-rim-sliver-between-seam-and-notch, mitcadblend):
+those three, the tall frustum with the notch 1e-5 clear (valid before too)
+and rounded 0.05, and the frustum of 1000 to 400 over 2000 with a notch of
+48 radius 2e-5 clear rounded 56: each valid with the volume of the notch
+turned away (886100.1 on the large one), each invalid without the patch but
+the 1e-5 one; the spline plate with the notch 2e-5 and 1e-4 from its
+closing point (rounded 0.28, chamfered 0.4/0.2) and the cone chamfered
+beside its seam fail with and without it. Of the lab's shared set (136
+cases with this one) no other case differs. OCCT's blend and chamfer groups
+against the chain without the patch (754 cases): nothing fixed, broken or
+changed; 670 the same, 37 failing in both, 47 skipped.
+
+mitcad#3573 (chamfers, and the join over a notch beside an end carried
+across the seam): the same test, test_cone_rim_and_notch_chamfered_beside_the_seam:
+a frustum of 25 to 10 over 50 with a notch of 1.2 (10 deep) centred on the
+top's rim, its near side 1e-4, 0.1 and 0.5 clear of the seam, the rim and
+the notch's edge chamfered 2 across the top and 1 down
+(BRepFilletAPI_MakeChamfer with SetTangentEdges): one valid solid each
+whose volume taken is within 1e-6 of the exact mitre's (the whole rim
+chamfered, the notch and its countersink cut). Without the patch each
+fails (0.5: an invalid solid). In the OCCT lab (case
+3573-cone-notch-chamfer-and-hollowed-items-beside-the-seam): the notch 6e-4
+past the seam and 1e-5 to 0.5 clear and 3 clear give the exact 50951.7422,
+each failing without the patch but the 3 clear one (0.5: invalid,
+51163.97); 1 clear stays an invalid solid. The stress cones hollowed first:
+S7588's rounding beside the seam one valid solid with no
+self-intersection taking 0.01294 (invalid without the patch), S4353's
+failing with and without it (the notch opens the void; the rounding is
+wider than the notch's wall above it). Of the lab's shared set (142 cases
+with this one) four others differ, each as expected:
+3433-rim-sliver-between-seam-and-notch (its roundings as before),
+3427-cone-rim-and-round-notch-chamfered (the notch beside the seam now
+built, 50951.742263, the exact mitre), 3470-cone-torus-and-plate-rims-chamfered-beside-the-seam
+(S9922, S4304, S4776, S5790 failed, now valid with the exact volumes
+50951.74224, 8962.454543, 3260911503, 573597090.7) and
+3470-cone-rim-chamfered-alone-across-the-notch (the rim alone beside the
+seam, invalid before and after, its volumes changed by up to 18). With the
+check of the join on all joins (not kept) 2970's ring, 3172's plate and
+3304's sphere cap had changed and 3433's plate with the notch away became
+invalid. OCCT's blend and chamfer groups against the chain without the
+patch (754 cases): nothing fixed, broken or changed; 670 the same, 37
+failing in both, 47 skipped.
+
+## 3383
+
+[3383-chfi3d-contact-on-an-edge-past-a-cut-away-extension-no-longer-on-it.patch](../opencascade/3383-chfi3d-contact-on-an-edge-past-a-cut-away-extension-no-longer-on-it.patch)
+
+Test: geometry/tests/port/p3383-variable-rim-rounding-past-a-shallow-notch.cpp
+(ctest geometry.port.3383), OCCT alone: a cylinder of radius 600 and 2400
+tall, a notch (a cylinder of 70 from z = 1800 up through the top) centred
+on the top's rim, and the top's loop (the rim and the notch's edge) rounded
+with each edge's law (0, 84), (0.5, 168), (1, 84) (BRepFilletAPI_MakeFillet):
+for the stress corpus' two notch centres (a corner 0.04 before the side's
+seam line) and the notch turned 30 mm away from the seam, each one valid
+solid with tolerances within 0.01, taking 14010370.8 within 1e-3; the rim
+alone one valid solid taking 13284541.8 (its tolerances within 1.1: the
+notch's wall cuts it with edges of 1.05, as a constant radius does); the
+loop with a constant 84 takes 5618685.8 as before. Without the patch the
+variable loop is invalid (a wire crossing itself, an unorientable shell,
+edge tolerances of 1744) and the rim alone fails.
+In the OCCT lab (case 3383-variable-rim-rounding-past-a-shallow-notch): the
+same bodies, without the patch the loop invalid for the three notch
+centres (2537897953 left of 2709832284, tolerances 1e4) and the rim alone
+not built; with it each one valid solid (2695821913 left, tolerances within
+1e-3), the rim alone 2696547742, the constant loop 2704213598 both ways. Of
+the lab's shared set (136 cases, on the chain with 3426) five differ: that
+case; 3428-square-notch-chamfer-on-mitcad-outline, whose chamfers across
+100 and 128 failed and are one valid solid with the patch;
+3482-square-notch-chamfer-volumes-on-mitcad-outline, whose chamfers across
+100, 110 and 128 failed and are one valid solid each, taking 1.0003 to
+1.0004 times the swept estimate; 3484-variable-rim-beside-cylinder-seam,
+whose variable rims with the notch 1e-5 over or clear of the seam were
+inside-out solids (cylinders of 20, 1.5 and 0.5) and are valid, taking
+493.555, 0.20822 and 0.00771178 (2.37 times the constant radius' 208.192,
+0.0878313 and 0.00325299 each, as the law r to 2r takes), the rims with
+the notch away taking 220.841 and 0.0937873 instead of 220.853 and
+0.0937924 (valid both ways); and 3425-variable-square-notch, whose spline
+outline rounded from 0.17 to 0.34 takes 0.15184427 instead of 0.15184425
+(valid both ways). OCCT's blend and chamfer groups against the chain
+without the patch (754 cases): nothing fixed, broken, random or changed;
+670 the same, 37 failing in both, 47 skipped.
+MitCad: cli.fillet_variable_rim_over_shallow_notch and
+cli.fillet_variable_rim_over_shallow_notch_turned (the two items with
+MitCad's commands: the rounding ok taking the same volume, the body valid,
+the three holes after it ok, the turned body's volume kept).
+
+## 3443
+
+[3443-brepoffset-section-across-a-closed-sides-seam-beside-a-notch.patch](../opencascade/3443-brepoffset-section-across-a-closed-sides-seam-beside-a-notch.patch)
+
+Test: geometry/tests/port/p3443-notched-spline-plate-hollowed-beside-its-seam.cpp
+(ctest geometry.port.3443), OCCT alone: the 1 mm spline plate of p2979 and
+p3172 (closing at (500, 0), its side closed but not periodic) with a notch
+(a cylinder of 0.24 from z = 0.5 to 1) whose axis lies 0.24 along the
+outline from the closing point, its near side 0.0001 from it; hollowed with
+BRepOffsetAPI_MakeThickSolid::MakeThickSolidByJoin (walls 0.2 inward, Skin,
+sharp joins, the top removed, as MitCad's Shell). One valid solid, the same
+as the walls built by hand by booleans (the notched plate less the outline
+offset 0.2 inward from z = 0.2 up, less a cylinder of 0.44 about the
+notch's axis from z = 0.3 up) to 1e-6 both ways in boxes 10 across at the
+notch, at each fitted point and on the floor.
+In the OCCT lab (case 3443-notched-spline-plate-hollowed-beside-its-seam):
+the same, 0.000000 in each box; without the patch the thick solid is not
+done. Of the lab's shared set (136 cases) three others differ:
+3442-offset-top-beside-a-closed-sides-seam builds (the hole 1e-3 from the
+seam: one valid solid of five faces, before no shape), and
+2457-spindle-torus-quarter and 2800-boss-wall-in-rib-past-the-seam give no
+shape where they gave wrong ones (bodies of no volume, valid by the check;
+an invalid body). OCCT's offset group against the chain without the patch:
+nothing fixed or broken (twice, on the first form and the final one: 682
+and 681 the same, 130 failing in both, 1193 skipped); the changed result
+(offset/shape_type_a/A1, OK both ways, 0.0709586 to 0.0709518) is DRAW's
+default integration, 0.0709586 both ways at 1e-9; the one counted random
+on the final run, offset/compshape/A3 (its TODO names OCC23068 as a random
+failure), comes out right or wrong from run to run in one session with
+the patch and with its BRepAlgo_Loop change taken out (wrong in 3 of 5),
+which is the only part of the patch on its way.
+
+## 3385
+
+[3385-brepfilletapi-chamfer-says-where-it-fails.patch](../opencascade/3385-brepfilletapi-chamfer-says-where-it-fails.patch)
+
+Test: geometry/tests/test_overhanging_boss_words.cpp (ctest
+geometry.overhanging_boss_words, test_chamfer_says_where_the_kernel_stops):
+the stress corpus' closed spline plate (through (500, 0) to (329, -65.7),
+1 thick) with a boss of radius 0.24 overhanging its rim by 0.000001 mm at
+the outline's closing point, the top's loop chamfered 0.4 across the top
+and 0.2 down through MitCad's facade: one valid solid, or refused in the
+words of where the chamfer's computation stopped, never "the distance may
+be too large for the edges". The patch only adds accessors (the
+computation is unchanged): without it MitCad's chamfer_failure does not
+compile, so there is no before/after run of the test; OCCT's own blend and
+chamfer groups cannot change.
+
+## 3482
+
+[3482-chfi3d-walked-piece-keeps-its-start-inside-the-face-on-a-closed-spine.patch](../opencascade/3482-chfi3d-walked-piece-keeps-its-start-inside-the-face-on-a-closed-spine.patch)
+
+Test: geometry/tests/port/p3482-square-notch-chamfer-on-a-fitted-outline.cpp
+(ctest geometry.port.3482), OCCT alone: MitCad's closed fitted-spline
+outline (the solver's clamped cubic B-spline through eight points, closing
+at +X) extruded 1000, a square notch 150 wide and 500 deep centred on its
+edge at +Y (side walls 75.97 long), the top's loop (five edges) chamfered
+100/50 and 128/64 (BRepFilletAPI_MakeChamfer, SetTangentEdges as MitCad's).
+Each is one valid solid taking the bevel's triangle times its centroid's
+path along the top's loop within 2e-3 (in the lab 3e-4 to 4e-4 over it).
+Without the patch both fail at the corner of the rim's and the -x side
+wall's bevels ("failed intersection of tangency lines on common face").
+In the OCCT lab (cases 3428-square-notch-chamfer-on-mitcad-outline and
+3482-square-notch-chamfer-volumes-on-mitcad-outline, mitcadchamf): 100,
+110 and 128 across, which failed, are valid, taking 15859836, 19127708 and
+25747104 (the notched body 3000630119.5, Gauss-Kronrod); 76 and 90 as
+before (90 takes 12888444), and so the notch at -Y and DRAW's interpolated
+outline with 128. Stress item S4659 (the same body with three holes
+of 130 at x = -1072, 400 deep) chamfered 128/64 is one valid solid holding
+the notched body's chamfer less the holes (2960091780.4 against
+2960091779.8). Of the lab's shared set (135 cases with this one) four
+others differ: 3383's variable rim roundings past a shallow notch (S5855,
+S5945, the notch turned, and the rim alone), invalid before, are valid
+(the rim alone with an edge tolerance up to 10); 3484's variable rim
+roundings over or beside the cylinder's seam, invalid before, are valid,
+and its rims away from the seam take 5e-5 less (220.841 for 220.853 on the
+cylinder of 20); 3425's spline-2 rounding takes 1.3e-7 more; 3227's
+drafted notched prism's rim piece rounded alone, an invalid result with
+vertices hundreds of mm away before, is now refused (Standard_ConstructionError
+after the line is cut back; mitcad#3227, unsolved either way). Each of those
+walks on past its spine's end came round onto the spine's own edge, the
+cause this patch takes away. OCCT's blend and chamfer groups against the
+chain without the patch (754 cases): nothing fixed, broken or changed; 670
+the same, 37 failing in both, 47 skipped.
+## 3442
+
+[3442-brepoffset-offset-face-beside-a-closed-sides-seam.patch](../opencascade/3442-brepoffset-offset-face-beside-a-closed-sides-seam.patch)
+
+Test: geometry/tests/port/p3442-offset-top-beside-a-closed-sides-seam.cpp
+(ctest geometry.port.3442), OCCT alone, on patch 3171's plate (its outline
+rebuilt from the solver's poles and knots, extruded 1): a hole 0.48 across
+and 0.5 deep from the top centred (499.75999, 0) and (499.7599, 0), its
+wall crossing the outline 0.0001 and 0.001 mm beside the side's seam, cut
+as MitCad's boolean; the top offset 0.4 as MitCad's Offset Face
+(BRepOffset_MakeOffset, Skin, sharp joins, tolerance 1e-6): done, one
+valid solid of five faces, the hole's wall (a cylinder) and floor (z = 0.5)
+kept, the top at z = 1.4. No volume there: OCCT's integration over this
+plate's spline side gave the plate 161284 mm³ by default and 143960
+adaptively in the lab.
+In the OCCT lab (case 3442-offset-top-beside-a-closed-sides-seam, the same
+plate in DRAW), on the chain with port patch 3443 before it: without the
+patch the hole 0.0001 mm beside the seam gave a valid solid of two faces
+(a wrong body); with it one valid solid of five faces. 0.001 mm is one
+valid solid of five faces both ways (3443's trim; before 3443 it gave no
+shape without this patch). 0.00001 mm gives no shape both ways (the cut
+merges the top's seam vertex with the hole's crossing, its notes), the
+hole straddling the seam a valid solid both ways. Of the lab's shared set
+(139 cases) two other cases differ: 2418-pipe-shell's unrounded pipe 2 mm
+inward Sharp, 1018496.259 to 1018495.543 mm³ by DRAW's default integration
+(valid both ways; integrated adaptively, case
+3442-pipe-shell-crotch-sharp-volume, 1019549.133 on both chains: noise),
+and 3384-neck-thinner-than-twice-the-wall's offset 0.2 inside, done and
+invalid before, not done now (MitCad refuses both). OCCT's offset group
+against the chain without the patch (before 3443 came in, with this
+patch's own trim): 1062 the same, 166 failing in both, 1193 skipped, none
+fixed or broken (offset/compshape/A3 marked random).
+MitCad: cli.closing_point_offset_top_hole (the plate rebuilt from its
+sketch's points, the hole 0.0001 and 0.001 mm beside the seam, each top
+offset 0.4: status ok, one body of five faces each, the plate's volume
+times 1.4 less the hole's 0.48 diameter over 0.9 mm, as MitCad measures).
+
+## 3384
+
+[3384-brepoffset-connected-intersection-of-an-edge-without-an-image.patch](../opencascade/3384-brepoffset-connected-intersection-of-an-edge-without-an-image.patch)
+
+Test: geometry/tests/port/p3384-neck-thinner-than-twice-the-wall.cpp
+(ctest geometry.port.3384): a 10 x 10 x 1 plate with a neck lofted on its
+top by MitCad's loft, from a 0.4 x 0.4 square at z 1 to a circle of
+diameter 0.4 at z 1.4 with tangent edges merged (as a new loft from the
+panel or MCP takes it; without the merge the side across the circle's
+start is two faces and the offset goes another way), joined by OCCT's fuse
+with faces on one surface merged (11 faces), offset 0.24 inside with sharp
+joins (BRepOffset_MakeOffset, Skin, tolerance 1e-6): no exception, not
+done, with BRepOffset_CannotExtentEdge. Without the patch the offset
+crashes the test (a segmentation fault in BRep_Tool::IsClosed; no crash
+handlers are installed). MitCad: geometry.shell_neck_thinner_than_the_wall,
+the same plate and neck through MitCad's Join and Shell 0.24 with no face
+removed: built by the cavity, one valid solid of 52.929 mm3 (within 0.01),
+the plate hollow and the neck solid, the body unchanged; without the patch
+the shell's first offset crashes it. (The same plate and neck through the
+model on a build before the patch, the crash caught by the handler of
+mitcad#2968: the first offset crashed and the cavity built 52.929 mm3.)
+In the OCCT lab (case 3384-neck-thinner-than-twice-the-wall: the 10 x 10
+piece round the neck of the stress corpus item's body): offset 0.24 inside
+with sharp joins, without the patch OSD_SIGSEGV (address 0x60), with it not
+done ("Can not extent edge"); the rounded join at 0.24 (done, invalid) and
+sharp joins at 0.2 (done, invalid) and 0.3 (done, valid) the same both ways.
+Of the lab's shared set (131 cases, one of them added during the run
+without a reference result yet) only that case differs.
+OCCT's offset group against the chain without the patch (2006 cases):
+nothing fixed, broken or random; 681 the same, 131 failing in both, 1193
+skipped, and offset/shape_type_a/A1 (the complete intersection, arc join)
+OK both ways, its volume 0.0709586 before and 0.0709518 with the patch
+(OCCT's reference 0.0709583): the same two volumes the proof of patch
+2968 records the other way round, and the patch changes nothing on an
+offset that is done (its lines are reached only where the offset crashed
+or raised before).
+(The lab runs were on the chain before patch 3426, which changes only the
+blends.)
+
+## 3578
+
+[3578-chfi3d-full-round-of-closed-chains-meeting-on-one-contact-line.patch](../opencascade/3578-chfi3d-full-round-of-closed-chains-meeting-on-one-contact-line.patch)
+
+Test: geometry/tests/port/p3578-full-round-of-closed-chains.cpp
+(ctest geometry.port.3578), OCCT alone: a stadium plate (straight runs of
+150 joined by half circles of 45) and a box 150 x 90 x 40 whose upright
+edges are rounded with 20 first, both 40 thick, their top and bottom
+outlines rounded with 20 (a full round): one valid closed solid each,
+every edge between two faces, no side face left, the volume the core's
+prism plus the half disc of 20 swept along the core's outline within 1e-6
+relative; 0.1 % smaller (19.98), valid. With MitCad's dressup:
+geometry/tests/test_fillet_full_round_closed_chain.cpp (ctest
+geometry.fillet_full_round_closed_chain): the same bodies at 20 with no
+note or information (before, built 0.1 % smaller with an info).
+In the OCCT lab (case 3578-full-round-of-closed-chains): without the patch
+both full rounds are invalid (the shells open along the meeting line, the
+stadium's 10 faces right and its volume 699241.741204 the exact one), with
+it valid with the same faces and volumes; at 19.98 the same both ways.
+Of the lab's shared set (142 cases) only that case differs; OCCT's blend
+and chamfer groups against the chain without the patch: nothing fixed,
+broken or changed (670 the same, 37 failing in both, 47 skipped).
+
+## 3576
+
+[3576-brepoffset-edge-image-vanishing-inside-a-notchs-offset.patch](../opencascade/3576-brepoffset-edge-image-vanishing-inside-a-notchs-offset.patch)
+
+Test: geometry/tests/port/p3576-closed-offset-of-notched-plate-beside-its-seam.cpp
+(ctest geometry.port.3576), OCCT alone: the 1 mm spline plate of p3443
+(closing at (500, 0), its side closed but not periodic) with a notch (a
+cylinder of 0.24 from z = 0.5 to 1) beside the closing point, its near side
+0.00001 and 0.0001 from it (the stress corpus' S0705 and S8631), the side
+undrafted and drafted 3 degrees either way; offset by -0.24 with
+BRepOffsetAPI_MakeOffsetShape::PerformByJoin (Skin, sharp joins, as
+MitCad's closed Shell's cavity). One valid solid each, the same as the
+cavity built by hand (the plate without the notch, drafted alike, offset
+alike, less a cylinder of 0.48 about the notch's axis from z = 0.26 up) to
+1e-6 both ways in boxes 10 across round the outline, undrafted at the notch its volume
+there to 1e-6 (the booleans of the cavity with the one by hand at the notch,
+which share faces cut at the seam, are not reliable), its faces 0.24 from the body's to 1e-6, and the
+body less it one valid solid. In the OCCT lab (case
+3576-closed-offset-of-notched-plate-beside-its-seam): the same, 0.000000 in
+each box, the faces 0.2400000 apart (drafted outward 0.2399996); without
+the patch the offset is not done at either place, drafted or not.
+Of the lab's shared set (142 cases) no other case differs.
+OCCT's offset group against the chain without the patch: nothing fixed or
+broken (682 the same, 130 failing in both, 1193 skipped); the changed
+result (offset/shape_type_a/A1, OK both ways, 0.0709518 to 0.0709586) is
+the one section 3443 found to be DRAW's default integration.
+With its ctest the failure is still to be shown in the port's before/after
+run (tools/occt-port-proof.py).
+Drafted outward on the chain with patch 3459 (the drafted side periodic),
+the offset was a valid solid of two faces, nothing at the boxes and its
+faces 0 from the body's (mitcad#3626: geometry.port.3576 failed on dev from
+bundle-dev-460; the chain without 3459 and the chain with 3433's earlier
+form and without 3382 were checked in the lab: 3459 alone makes the
+difference). With the arcs' middles taken by length in TrimOverOrigins, the
+lab's case gives at both places, undrafted and drafted 3 degrees either
+way, 0.000000 in each box and the faces 0.2400000 apart, the hollow valid.
+
+## 3382
+
+[3382-bop-seam-edge-along-a-tools-face-within-tolerance.patch](../opencascade/3382-bop-seam-edge-along-a-tools-face-within-tolerance.patch)
+
+Test: geometry/tests/port/p3382-tool-along-a-seam-within-tolerance.cpp
+(ctest geometry.port.3382), OCCT alone: a cylinder 1200 mm across and 2400
+tall, its top edge rounded with 60 mm, and a hole 140 mm across and 600
+deep from z = 1800 at x = 529.9999999, leaving a wall of 1e-7 mm on the
+side's seam: a valid cut of one solid, its common part 9177423.81 mm3, as
+with the hole turned 10 degrees (test_hole_along_the_seam_of_a_rounded_cylinder);
+a plate 1 mm thick from a closed cubic outline 2100 mm around over [0, 1]
+and a notch 0.48 mm across and 0.5 deep centred on the outline beside the
+closing point, which lies 1.4e-6 mm inside it: a valid cut of one solid,
+its common part 0.0450919 mm3, as with the notch moved 1e-5 mm off the
+closing point (test_notch_across_the_closing_point_of_a_spline_plate).
+MitCad's own: geometry/tests/test_invalid_boolean_words.cpp (ctest
+geometry.invalid_boolean_words), MitCad's Cut of the same hole, refused in
+words before, built now and leaving what the turned hole leaves.
+In the OCCT lab (case 3382-hole-and-notch-along-a-seam-within-tolerance)
+the chain without the patch gives an invalid cut and no common part for the
+hole on the seam, for the notch as placed on the stored plate
+(3037-spline-plate.brep) and for it on the rebuilt plate; with it all three
+are valid, 9177423.813 and 0.0450919 mm3, the values of the hole turned 10
+degrees and of the notch moved 1e-7 or 1e-5 mm off the closing point. The
+notch on the rebuilt plate with the closing point 1e-6 mm outside it (its
+side clear of the seam) was valid but took out the whole notch (0.0904779
+mm3) and is invalid with the patch: the face/face step finds no section
+line beside the seam there (mitcad#3620: MitCad's Cut refuses it in words,
+the tool body running along the face's seam where the faces' crossing
+beside it cannot be told; geometry.invalid_boolean_words's
+test_notch_past_the_closing_point, which also takes a cut built right).
+Of the lab's shared set
+(131 cases) only this case and 3157-hole-along-cylinder-seam-under-rounding
+differ, whose hole on the seam is valid now. The check after the
+face/face step takes pave blocks of different arguments only since
+bundle-dev-434, whose f3d.corpus_designs failed with it taking any: a
+design's dent hole of two coincident drills was cut whole, the import
+took that definition and the circular pattern of it could not be cut
+(C-Pattern3, R-Pattern1 fell back); with the narrower check the dent's
+cut is as without the patch and the seam cases are unchanged (of the
+lab's shared set, then 137 cases, the same two differ; the groups as below). OCCT's boolean, blend and chamfer groups against the chain without the patch: 3975 the same, 39 failing both ways, 833 skipped, none fixed, broken or changed.
+
+## 3500
+
+[3500-chfi3d-variable-radius-walk-on-a-short-wall-past-a-reflex-vertex.patch](../opencascade/3500-chfi3d-variable-radius-walk-on-a-short-wall-past-a-reflex-vertex.patch)
+
+Test: geometry/tests/port/p3500-square-notch-variable-radius-on-cylinders.cpp
+(geometry.port.3500), OCCT alone, with MitCad's laws (the rim one contour
+through the seam, its law over the contour's abscissa as dressup.cpp's
+add_variable gives it; each notch edge (0, R), (0.5, 2 R), (1, R)): a
+cylinder of 1 by 1000 with a square notch of 0.12, 0.5 deep, centred on the
+rim at +y, its top's loop rounded 0.05 to 0.07 (one valid solid of 12 faces
+within 1e-4, taking 0.0025212773) and its notch's edges rounded 0.07 to
+0.14 (10 faces, 0.00063853683); a cylinder of 3 by 4 with a notch of 0.36,
+1.5 deep, its notch's edges rounded 0.21 to 0.42 (10 faces within 1e-4,
+0.017240447); the two whole loops as the stress items have them, 0.07 to
+0.14 and 0.21 to 0.42 (12 faces within 1e-4, 0.0079225739 and 0.21391826;
+on this chain after 3383); volumes within 1e-5.
+In the OCCT lab (case 3500-variable-square-notch-cylinders, on the chain
+with 3433 and 3383): without the patch the thin cylinder fails each way (the
+walk drags at its start) and the 3 by 4 cylinder takes the same volumes with
+its corners' tolerances at 0.0177 (the notch) and 0.07 (the loop); with it
+as above. Of the lab's shared set (137 cases)
+only 3425-variable-square-notch also differs: its block of 2400 by 1600 by
+1000 keeps its volume with its largest tolerance 1.58e-4 (8.0e-5 before),
+the block of 1000 by 200 by 1 (notch 0.6 deep) and the spline outline of 2
+come within 1e-4, and the block with the notch 0.5 deep (no rounding exists)
+gives an invalid solid instead of failing.
+OCCT's blend and chamfer groups against the chain without the patch (754
+cases, on the chain with 3433 and 3383 and before them alike): nothing
+fixed, broken or changed; 670 the same, 37 failing in both, 47 skipped.
+MitCad: cli.fillet_square_notch_variable_cylinders (the two cylinders'
+notches and loops, as the stress items without their holes and placement:
+ok, with the lab's volumes) and
+cli.fillet_square_notch_variable_hollowed (the hollowed block: one body,
+the back face taken away by MitCad's rounding over narrow faces).

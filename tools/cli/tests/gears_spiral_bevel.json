@@ -1,0 +1,20 @@
+[
+  {"comment": "Gears (mitcad#472): spiral bevel gears and bevel gears on the spherical involute (mitcad#2607), one of the gear scripts by kind (mitcad#2845; gears.json the spur gears). Gear1 F1: a spiral bevel pair of 20 and 30 teeth, module 2, 8 wide at 90 degrees, the spiral 35 degrees left-handed (its mate right-handed), 0.1 backlash: two bodies that clear each other (the model's unit tests check the mesh on every sphere at zero backlash)."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "bevel", "plane": "xy", "center": [-200, 0], "module": 2,
+    "teeth": 20, "mate_teeth": 30, "face_width": 8, "spiral_angle": "35 deg", "left_handed": true, "backlash": 0.1,
+    "pair": true, "operation": "new_body"}},
+  {"expect": {"feature": "Gear1", "status": "ok", "body": "F1.b1", "has_face": "F1:flank_a(3)"}},
+  {"expect": {"body": "F1.b0", "has_face": "F1:back_cone"}},
+  {"expect": {"query": {"query": "gear_values", "uid": "F1"},
+    "result": {"pitch_angle": 0.5880026035475675, "cone_distance": 36.05551275463989, "ratio": 1.5,
+      "spiral_angle": 0.6108652381980153, "hand": "left", "tooth_form": "spherical_involute"},
+    "tolerance": 1e-9}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F1.b0", "F1.b1"]}, "result": {"bodies": 2, "pairs": []}}},
+
+  {"comment": "Gear2 F2: a straight bevel pair of 18 and 27 teeth on the spherical involute, 8 wide, 0.1 backlash, its teeth ruled to the apex: two bodies that clear each other."},
+  {"cmd": "add_feature", "def": {"type": "gear", "kind": "bevel", "tooth_form": "spherical_involute", "plane": "xy",
+    "center": [-200, 200], "module": 2, "teeth": 18, "mate_teeth": 27, "face_width": 8, "backlash": 0.1, "pair": true,
+    "operation": "new_body"}},
+  {"expect": {"feature": "Gear2", "status": "ok", "body": "F2.b1", "has_face": "F2:fillet_b(5)"}},
+  {"expect": {"query": {"query": "interference", "bodies": ["F2.b0", "F2.b1"]}, "result": {"bodies": 2, "pairs": []}}}
+]

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # check-all sources: app/build app/commands/BuildCommands.cpp app/framework app/library app/OcctViewer.cpp
-# check-all sources: core/model/src/build core/model-build core/model-api/src core/vcs/src/library tools/cli tools/ui-timber-lib.sh
+# check-all sources: core/model/src/build core/model-build core/model-api/src core/vcs/src/library tools/cli tools/ui-timber-lib.sh app/PickContext.cpp
 # The TIMBER group's Wall (mitcad#479, mitcad#520) through the real UI,
 # with a small library of synthetic parts (tools/ui-timber-lib.sh: a 48 x
 # 98 timber member and a wood screw):
@@ -311,17 +311,31 @@ ui_start_app --open "$FILE" --no-native-dialogs
 start_wall
 # solid_face TEXT DESCRIPTION: a click on each face of the solid wall (F2.b0)
 # a click on Start picks, Start picked again before each, until the
-# preview's inspection has TEXT.
+# preview's inspection has TEXT. The places are read again after each
+# Start (mitcad#3583): its fit (F6) frames the preview of the start
+# clicked before, which a click on the picked face removes, so the camera
+# and the places move between the clicks.
 solid_face() {
-  local at line start i=0
+  local at line start i=0 count last
   local -a places
-  start_picks Wall
-  start=$(grep -n "Pick places:" "$UI_LOG" | tail -1 | cut -d: -f1)
-  mapfile -t places < <(tail -n +"${start:-1}" "$UI_LOG" |
-    sed -n -E 's/^Pick face F2\.b0\/[^ ]* at ([0-9]+),([0-9]+)$/\1 \2/p')
-  [ "${#places[@]}" -gt 0 ] || ui_fail "no face of the solid wall to click"
-  for at in "${places[@]}"; do
-    [ $i -gt 0 ] && start_picks Wall
+  while :; do
+    ui_mark
+    start_picks Wall
+    # The places of this camera: a list after the fit, then none newer
+    # for half a second.
+    last=-1
+    for _ in $(seq 1 30); do
+      count=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -c "^Pick places:")
+      [ "$count" -gt 0 ] && [ "$count" -eq "$last" ] && break
+      last=$count
+      sleep 0.5
+    done
+    start=$(grep -n "Pick places:" "$UI_LOG" | tail -1 | cut -d: -f1)
+    mapfile -t places < <(tail -n +"${start:-1}" "$UI_LOG" |
+      sed -n -E 's/^Pick face F2\.b0\/[^ ]* at ([0-9]+),([0-9]+)$/\1 \2/p')
+    [ "${#places[@]}" -gt 0 ] || ui_fail "no face of the solid wall to click"
+    [ $i -lt "${#places[@]}" ] || break
+    at=${places[$i]}
     i=$((i + 1))
     ui_mark
     ui_step "a face of the solid wall"     click_place "$at"

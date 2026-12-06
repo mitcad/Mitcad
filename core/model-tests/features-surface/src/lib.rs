@@ -35,3 +35,6 @@ mod keep_pieces_tests;
 // Panelize's Sheet Parts: each panel a sheet part in the sheet list
 // (mitcad#3337).
 mod panelize_sheet_tests;
+// Profiles of curves and Boundary Surface loops of 10 mm curves 200 km from
+// the origin, joined by their size (mitcad#3581).
+mod far_curve_loops_3581_tests;

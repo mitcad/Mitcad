@@ -22,6 +22,12 @@ namespace {
 
 QString scaleText(qreal ratio) { return QString::number(ratio, 'g', 3); }
 
+// The last round's result (PaintWatch::lastCheck), of any window.
+QString& lastCheckText() {
+  static QString text;
+  return text;
+}
+
 // "the window exposed, platform wayland" for the window `widget` is in.
 QString exposureText(const QWidget* widget) {
   const QWindow* handle = widget != nullptr ? widget->window()->windowHandle() : nullptr;
@@ -197,6 +203,9 @@ void PaintWatch::finish() {
   QStringList notPainted;
   QStringList notPresented;
   QStringList covered;
+  // The same by name alone, for a report (lastCheck).
+  QStringList notPaintedNames;
+  QStringList coveredNames;
   for (const Entry& entry : m_entries) {
     if (!entry.expected || entry.widget.isNull() || !entry.widget->isVisible()) {
       continue; // not shown, or hidden meanwhile
@@ -205,8 +214,10 @@ void PaintWatch::finish() {
       // Shown, but other widgets or the window's edge leave nothing of it
       // to paint.
       covered << QStringLiteral("%1 (at %2)").arg(entry.name, placeText(entry.widget.data()));
+      coveredNames << entry.name;
     } else if (!entry.painted) {
       notPainted << QStringLiteral("%1 (shown at %2)").arg(entry.name, placeText(entry.widget.data()));
+      notPaintedNames << entry.name;
     } else if (!entry.presented) {
       notPresented << entry.name;
     } else {
@@ -229,9 +240,23 @@ void PaintWatch::finish() {
   if (parts.isEmpty()) {
     parts << QStringLiteral("nothing shown");
   }
+  QStringList named;
+  const auto name = [&named](const QString& what, const QStringList& names) {
+    if (!names.isEmpty()) {
+      named << QStringLiteral("%1: %2").arg(what, names.join(QStringLiteral(", ")));
+    }
+  };
+  name(QStringLiteral("painted and presented"), presented);
+  name(QStringLiteral("not painted"), notPaintedNames);
+  name(QStringLiteral("painted, not presented"), notPresented);
+  name(QStringLiteral("shown but covered"), coveredNames);
+  lastCheckText() = QStringLiteral("%1: %2").arg(
+      m_reason, named.isEmpty() ? QStringLiteral("nothing shown") : named.join(QStringLiteral("; ")));
   qInfo().noquote() << QStringLiteral("Paint check %1: %2 (%3)")
                            .arg(m_reason, parts.join(QStringLiteral("; ")), windowText());
 }
+
+QString PaintWatch::lastCheck() { return lastCheckText(); }
 
 QWindow* PaintWatch::viewWindow() const {
   const QWidget* reference = m_view.data();

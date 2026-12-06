@@ -1,0 +1,27 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT. Panel joints between BUILD parts (mitcad#2604, step 2; build_panel_joint) on the geometry kernel, opened on build_panels.mitcad (S1 a 48 x 148 board, S2 a plywood sheet). Three joists on edge along Y at x 0, 1000 and 2000, 2000 long (C1 to C3, their tops at z 74): 148 x 48 x 2000 = 14208000 each. An 18 mm sheet on the first joist's top (C4), sized to the joists: x -24 to 2024, y 0 to 2000, z 74 to 92, 2048 x 2000 x 18 = 73728000. An 18 mm sheet on the middle joist's side (C5): y 0 to 2000, z -74 to 74, 2000 x 148 x 18 = 5328000; its top edge lies under the first sheet. Together 3 x 14208000 + 73728000 + 5328000 = 121680000."},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [0, 0, 0]}, "to": {"point": [0, 2000, 0]}, "lie": "edge"},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [1000, 0, 0]}, "to": {"point": [1000, 2000, 0]}, "lie": "edge"},
+  {"cmd": "build_place", "part": {"source": "S1"}, "at": {"point": [2000, 0, 0]}, "to": {"point": [2000, 2000, 0]}, "lie": "edge"},
+  {"cmd": "build_panel", "part": {"source": "S2"},
+   "at": {"occurrence": "O1", "geometry": {"mount": "F1:mount(face_xp)"}}, "thickness": 18},
+  {"cmd": "build_panel", "part": {"source": "S2"},
+   "at": {"occurrence": "O2", "geometry": {"mount": "F2:mount(face_yp)"}}, "thickness": 18},
+  {"expect": {"total_volume": 121680000, "tolerance": 1e-9}},
+  {"comment": "A rabbet needs the panel's face flush with the other part's edge: the standing sheet stands in the middle of the lying one, refused in words."},
+  {"expect": {"command": {"cmd": "build_panel_joint", "panel": "C5", "into": "C4", "kind": "rabbet", "depth": 6},
+              "error_contains": "flush with that edge"}},
+
+  {"comment": "A dado 6 deep (Wood Joint Dado): the standing sheet grows 6 up into the lying one, 2000 x 6 x 18 = 216000 more; the lying sheet loses the standing one's edge grown by 0.1 on each side and at the bottom, open past its ends along Y: 18.2 across, 6.1 deep, its whole 2000: 222040. 121680000 + 216000 - 222040 = 121673960."},
+  {"cmd": "build_panel_joint", "panel": "C5", "into": "C4", "kind": "dado", "depth": 6},
+  {"expect": {"total_volume": 121673960, "tolerance": 1e-9}},
+
+  {"comment": "Undone in one step: as before."},
+  {"cmd": "undo"},
+  {"expect": {"total_volume": 121680000, "tolerance": 1e-9}},
+
+  {"comment": "A tongue and groove 8 deep, the tongue 6 thick, a clearance of 0.2: the standing sheet grows 8 to 156 high (2000 x 8 x 18 = 288000 more) and loses the shoulders beside the tongue, 6 thick on each side for the 8 it grew: 2 x 6 x 8 x 2000 = 192000; the lying sheet's groove is 6.4 across and 8.2 deep in it along the 2000: 104960. 121680000 + 288000 - 192000 - 104960 = 121671040."},
+  {"cmd": "build_panel_joint", "panel": "C5", "into": "C4", "kind": "tongue_and_groove", "depth": 8,
+   "thickness": 6, "clearance": 0.2},
+  {"expect": {"total_volume": 121671040, "tolerance": 1e-9}}
+]

@@ -1,0 +1,109 @@
+# SPDX-License-Identifier: MIT
+# Pattern on Path's run markers in the preview (mitcad#3477, after
+# mitcad#3419), on path-pattern-edges.json (a 60 x 40 x 20 block whose two
+# vertical edges at x = 60 are rounded 5 mm, and a small cube F4.b0 at the
+# origin). The path is the block's top edge along c1 with its tangent chain:
+# open, from (0, 0, 20) along +x to the first rounded corner at x = 55, up
+# the side at x = 60 (y = 5 to 35) and back along y = 40; 140 + 5 pi mm.
+#   1. The cube along the path, three copies 5 mm apart, Start Point 0: the
+#      Start Point marker at the path's start (0, 0, 20) with its arrow along
+#      +x, End of run at (10, 0, 20), First bend at the corner, 55 mm on.
+#   2. Start Point 0.5 (the middle of the side at x = 60, (60, 20, 20)): the
+#      arrow along +y, End of run at (60, 30, 20), First bend 15 mm on at
+#      (60, 35, 20).
+#   3. Flip: the arrow along -y, End of run at (60, 10, 20), First bend at
+#      (60, 5, 20). OK.
+# Run by tools/ui-path-pattern-run-test.sh (Linux).
+expect-ever 'View area'
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The cube along the block's top edge, Start Point 0.
+mark
+command solid.path_pattern
+expect-log '^Command Pattern on Path started'
+wait-idle 30
+click-logged '^Body F4[.]b0 at '
+wait-log '^Pattern on Path Objects: 1 bod' 30
+wait-idle 30
+mark
+click-logged '^Panel Pattern on Path input path at '
+wait-log '^Pick places:' 30
+wait-idle 30
+hover-logged '^Pick edge F2[.]b0/E[{]F2:end[^|]*[|]F2:side[(]c1[[]c4,c2[]][)][}] '
+wait-log '^Hover chain: 5 edge[(]s[)] of F2[.]b0$' 30
+mark
+click-pick 'edge F2[.]b0/E[{]F2:end[^|]*[|]F2:side[(]c1[[]c4,c2[]][)][}] '
+wait-log '^Pattern on Path Path: ' 30
+wait-log '^Panel Pattern on Path input tangent_chain at ' 30
+wait-idle 30
+mark
+type-in '^Panel Pattern on Path input distance at ' '5 mm'
+wait-log '^Preview Pattern on Path: ok' 120
+wait-idle 120
+wait-log '^Preview marker direction Pattern on Path Start Point: 1[.]000,0[.]000,0[.]000$' 30
+wait-log '^Preview marker Pattern on Path End of run world ' 30
+wait-log '^Preview marker Pattern on Path First bend world ' 30
+capture sx '^Preview marker Pattern on Path Start Point world ([-0-9.e+]+),'
+capture sy '^Preview marker Pattern on Path Start Point world [-0-9.e+]+,([-0-9.e+]+),'
+capture sz '^Preview marker Pattern on Path Start Point world [-0-9.e+]+,[-0-9.e+]+,([-0-9.e+]+) '
+expect-near ${sx} 0 0 0.01
+expect-near ${sy} 0 0 0.01
+expect-near ${sz} 20 0 0.01
+capture ex '^Preview marker Pattern on Path End of run world ([-0-9.e+]+),'
+capture ey '^Preview marker Pattern on Path End of run world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${ex} 10 0 0.01
+expect-near ${ey} 0 0 0.01
+capture bx '^Preview marker Pattern on Path First bend world ([-0-9.e+]+),'
+capture by '^Preview marker Pattern on Path First bend world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${bx} 55 0 0.05
+expect-near ${by} 0 0 0.05
+# The run ends short of the bend: the copies stand in a straight row.
+expect-less ${ex} ${bx}
+screenshot '${MITCAD_TEST_WORK}/path-pattern-run-start.png'
+
+# 2. Start Point 0.5: the middle of the side at x = 60.
+mark
+type-in '^Panel Pattern on Path input start at ' '0.5'
+wait-log '^Preview Pattern on Path: ok' 120
+wait-idle 120
+wait-log '^Preview marker direction Pattern on Path Start Point: 0[.]000,1[.]000,0[.]000$' 30
+capture sx '^Preview marker Pattern on Path Start Point world ([-0-9.e+]+),'
+capture sy '^Preview marker Pattern on Path Start Point world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${sx} 60 0 0.01
+expect-near ${sy} 20 0 0.01
+capture ex '^Preview marker Pattern on Path End of run world ([-0-9.e+]+),'
+capture ey '^Preview marker Pattern on Path End of run world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${ex} 60 0 0.01
+expect-near ${ey} 30 0 0.01
+capture bx '^Preview marker Pattern on Path First bend world ([-0-9.e+]+),'
+capture by '^Preview marker Pattern on Path First bend world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${bx} 60 0 0.05
+expect-near ${by} 35 0 0.05
+screenshot '${MITCAD_TEST_WORK}/path-pattern-run-middle.png'
+
+# 3. Flip: the run goes back down the side.
+mark
+click-logged '^Panel Pattern on Path input flip at '
+wait-log '^Preview Pattern on Path: ok' 120
+wait-idle 120
+wait-log '^Preview marker direction Pattern on Path Start Point: 0[.]000,-1[.]000,0[.]000$' 30
+capture sx '^Preview marker Pattern on Path Start Point world ([-0-9.e+]+),'
+capture sy '^Preview marker Pattern on Path Start Point world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${sx} 60 0 0.01
+expect-near ${sy} 20 0 0.01
+capture ex '^Preview marker Pattern on Path End of run world ([-0-9.e+]+),'
+capture ey '^Preview marker Pattern on Path End of run world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${ex} 60 0 0.01
+expect-near ${ey} 10 0 0.01
+capture bx '^Preview marker Pattern on Path First bend world ([-0-9.e+]+),'
+capture by '^Preview marker Pattern on Path First bend world [-0-9.e+]+,([-0-9.e+]+),'
+expect-near ${bx} 60 0 0.05
+expect-near ${by} 5 0 0.05
+screenshot '${MITCAD_TEST_WORK}/path-pattern-run-flipped.png'
+mark
+button '^OK$'
+wait-log '^Added Pattern on Path' 60
+wait-idle 60
+expect-never 'Preview Pattern on Path: failed|TestDriver: FAIL'

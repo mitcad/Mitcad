@@ -14,7 +14,10 @@
 // faces at their section edges, never by a point in the whole body
 // (mitcad#3081: that took a minute a batch, growing with the turns cut
 // before, over half an hour for the metre), also on a hollow rod (one
-// solid of two shells), whose cavity stays the result's second shell.
+// solid of two shells), whose cavity stays the result's second shell. The
+// tool's faces that can meet no near face of the rod (the grooves' roots
+// and tops) stay out of each batch's intersection, the thread the same
+// (mitcad#3167).
 
 #include <algorithm>
 #include <chrono>
@@ -257,6 +260,51 @@ void test_hollow_rod() {
   CHECK(!hollow->find_faces("T:thread(R:side(c1))").empty());
 }
 
+void test_clear_faces_left_out() {
+  // (mitcad#3167) Each later batch's local cut leaves out of its
+  // intersection the tool's faces that can meet no near face of the rod:
+  // the grooves' roots, wholly inside the side's cylinder by their poles,
+  // and the tops wholly outside it. The rod 60 mm long (243 turns in 8
+  // batches of 32) gets the same thread either way: its faces, their names
+  // and its volume, a valid solid, every later batch cut as locally; and
+  // faces are left out, at least ten a later local batch (a batch holds
+  // about 30 turns, a root and a top each).
+  const double length = 60.0;
+  const ThreadSpec spec = m1_thread();
+  const ShapePtr body = rod(length);
+  const bool was = detail::set_leave_out_clear_faces(false);
+  const detail::ThreadCounts all_before = detail::thread_counts();
+  const detail::LocalCounts all_local_before = detail::local_counts();
+  const ShapePtr all = threaded(*body, spec, 32, true);
+  const detail::ThreadCounts all_after = detail::thread_counts();
+  const detail::LocalCounts all_local_after = detail::local_counts();
+  detail::set_leave_out_clear_faces(true);
+  const ShapePtr clear = threaded(*body, spec, 32, true);
+  const detail::ThreadCounts clear_after = detail::thread_counts();
+  const detail::LocalCounts clear_local_after = detail::local_counts();
+  detail::set_leave_out_clear_faces(was);
+  const std::size_t local_all = all_after.local_batched_cuts - all_before.local_batched_cuts;
+  const std::size_t local_clear = clear_after.local_batched_cuts - all_after.local_batched_cuts;
+  const std::size_t left_out = clear_local_after.tool_faces_left_out - all_local_after.tool_faces_left_out;
+  std::printf("thread batches: clear faces left out, %d faces, %zu later batches local (%zu with every face), "
+              "%zu tool faces left out; in: %zu by a near face not on a cylinder, %zu crossing, %zu unproven, "
+              "%zu unbounded\n",
+              clear->face_count(), local_clear, local_all, left_out,
+              clear_local_after.kept_near_other - all_local_after.kept_near_other,
+              clear_local_after.kept_crossing - all_local_after.kept_crossing,
+              clear_local_after.kept_unproven - all_local_after.kept_unproven,
+              clear_local_after.kept_unbounded - all_local_after.kept_unbounded);
+  CHECK(all_local_after.tool_faces_left_out == all_local_before.tool_faces_left_out);
+  CHECK(local_all >= 5);
+  CHECK(local_clear == local_all);
+  CHECK(left_out >= 10 * local_clear);
+  CHECK(solid_count(*clear) == 1);
+  CHECK(clear->face_count() == all->face_count());
+  CHECK(name_lists(*clear) == name_lists(*all));
+  CHECK_NEAR_TOL(volume(*clear), volume(*all), 1e-9);
+  CHECK(BRepCheck_Analyzer(clear->occt()).IsValid());
+}
+
 void test_long_rod() {
   // The reported case's thread, M1x0.25 over the whole side of a 1 mm rod
   // a metre long: 4005 turns of the helix in 32 batches. Short rods of 10
@@ -310,6 +358,7 @@ MITCAD_BUNDLED_TEST_ARGS(thread_batches) {
   } else {
     test::guarded("test_batches_as_one_sweep", test::test_batches_as_one_sweep);
     test::guarded("test_hollow_rod", test::test_hollow_rod);
+    test::guarded("test_clear_faces_left_out", test::test_clear_faces_left_out);
   }
   if (test::failures == 0) {
     std::puts("test_thread_batches: all checks passed");

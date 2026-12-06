@@ -36,6 +36,12 @@ struct ProjectDesignRow {
   // When the file last changed (`project_tree`'s `modified`; invalid: not
   // given), the Start page's cards (mitcad#1301).
   QDateTime modified;
+  // Its preset as its file says, read on the reading thread without opening
+  // the design (mitcad#3547: the row's icon, files/DesignPresetIcons.hpp):
+  // hybrid, assembly, part, or "" for a custom layout; `presetRead` false
+  // when the file could not be read (or is not there).
+  QString preset;
+  bool presetRead = false;
 };
 
 // Another file of a project (mitcad#2204): a picture, a PDF, a spreadsheet

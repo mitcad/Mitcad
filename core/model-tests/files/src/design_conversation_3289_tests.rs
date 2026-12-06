@@ -163,3 +163,91 @@ fn a_file_without_one_reads_as_before_and_a_bad_one_is_left_out() {
     );
     assert_eq!(doc.design_conversation(), None);
 }
+
+/// mitcad#3472: a folder of single-file designs made a project, and one of
+/// its designs that holds a saved conversation opened and saved there
+/// before any version holds it: the save keeps the conversation in a
+/// single-file copy outside the project, in the folder that holds the
+/// project, before the project's file is written without it.
+#[test]
+fn a_save_in_a_folder_made_a_project_keeps_its_conversation_outside() {
+    let dir = unique_temp_dir("design-conversation-folder");
+    let folder = dir.join("folder");
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("block.mitcad");
+    let b = block();
+    b.doc.set_design_conversation(Some(snapshot(4))).unwrap();
+    b.doc.save_file(&file, FileFormat::Single).unwrap();
+    Project::init(&folder).unwrap();
+
+    let opened = Document::load_design(&file, MockKernel::default()).unwrap();
+    assert_eq!(opened.design_conversation(), Some(snapshot(4)));
+    opened.save_file(&file, FileFormat::Auto).unwrap();
+    assert!(!conversation::has_conversation(&file_text(&file)));
+    assert_eq!(opened.design_conversation(), None);
+    let kept = dir.join("block with conversation.mitcad");
+    assert_eq!(
+        opened.take_conversation_copy().as_deref(),
+        Some(kept.as_path())
+    );
+    assert_eq!(opened.take_conversation_copy(), None);
+    // The copy is in no project and opens with the chat and the design.
+    assert!(Project::find(&kept).is_none());
+    let copy = Document::load_design(&kept, MockKernel::default()).unwrap();
+    assert_eq!(copy.design_conversation(), Some(snapshot(4)));
+    assert!(
+        copy.load_warnings().is_empty(),
+        "{:?}",
+        copy.load_warnings()
+    );
+    let features = |text: &str| serde_json::from_str::<Value>(text).unwrap()["features"].clone();
+    assert_eq!(features(&file_text(&kept)), features(&b.doc.to_json()));
+    // Saved again: its file holds none now, so no other copy is made.
+    opened.save_file(&file, FileFormat::Auto).unwrap();
+    assert_eq!(opened.take_conversation_copy(), None);
+    assert!(!dir.join("block with conversation 2.mitcad").exists());
+
+    // Another design of the folder recorded the same way while that name
+    // is taken by another file: the copy is numbered.
+    let other = folder.join("other.mitcad");
+    let c = block();
+    c.doc.set_design_conversation(Some(snapshot(2))).unwrap();
+    std::fs::write(
+        dir.join("other with conversation.mitcad"),
+        "not this design",
+    )
+    .unwrap();
+    let text = {
+        let single = unique_temp_dir("design-conversation-single").join("other.mitcad");
+        c.doc.save_file(&single, FileFormat::Single).unwrap();
+        let text = file_text(&single);
+        remove_temp(single.parent().unwrap());
+        text
+    };
+    std::fs::write(&other, &text).unwrap();
+    let numbered = conversation::keep_outside_project(&other, &text)
+        .unwrap()
+        .unwrap();
+    assert_eq!(numbered, dir.join("other with conversation 2.mitcad"));
+    assert_eq!(
+        conversation::conversation_of(&file_text(&numbered)),
+        Some(snapshot(2))
+    );
+    // The same design and conversation again: where it went, not a third.
+    assert_eq!(
+        conversation::keep_outside_project(&other, &text).unwrap(),
+        Some(numbered)
+    );
+    assert!(!dir.join("other with conversation 3.mitcad").exists());
+    // A file outside projects, or one without a conversation, keeps its
+    // own: nothing is written.
+    assert_eq!(
+        conversation::keep_outside_project(&kept, &file_text(&kept)).unwrap(),
+        None
+    );
+    assert_eq!(
+        conversation::keep_outside_project(&file, &file_text(&file)).unwrap(),
+        None
+    );
+    remove_temp(&dir);
+}

@@ -958,7 +958,9 @@ pub(crate) fn constraint_entities(c: &Constraint) -> Vec<EntityId> {
         | EqualSize(a, b)
         | TangentAt { a, b, .. }
         | SmoothAt { a, b, .. } => vec![a, b],
-        SymmetricEntities { a, b, axis } | SymmetricCentres { a, b, axis } => vec![a, b, axis],
+        SymmetricEntities { a, b, axis }
+        | SymmetricCentres { a, b, axis }
+        | SymmetricEnds { a, b, axis } => vec![a, b, axis],
         // Symmetry about a point (mitcad#3394).
         SymmetricAbout { a, b, .. } => vec![a, b],
         // Points on offsets of curves (mitcad#2278).
@@ -1263,6 +1265,18 @@ impl System {
             }
             SymmetricPoints { axis, .. } => {
                 self.line(axis)?;
+            }
+            // Two arcs' ends, their centres held elsewhere (mitcad#3491).
+            SymmetricEnds { a, b, axis } => {
+                self.line(axis)?;
+                match (self.ent(a)?, self.ent(b)?) {
+                    (EntityData::Arc { .. }, EntityData::Arc { .. }) => {}
+                    _ => {
+                        return Err(Error::Unsupported(
+                            "a symmetry without its centres needs two arcs",
+                        ));
+                    }
+                }
             }
             SymmetricEntities { a, b, axis } | SymmetricCentres { a, b, axis } => {
                 let (x1, x2) = self.line(axis)?;

@@ -434,8 +434,8 @@ int runApplication(int argc, char* argv[]) {
   // The preferred temperature unit, which every temperature of materials
   // follows (mitcad#1213).
   mitcad::applyTemperaturePreference();
-  // Whether a sketch hides when a feature uses it (mitcad#2393).
-  mitcad::sketch::applyHideUsedSketches();
+  // Which features hide a sketch they use (mitcad#2393, mitcad#3414).
+  mitcad::sketch::applyUsedSketchHiding();
   // The folders for the variables of circuit boards' 3D model paths
   // (mitcad#3110).
   mitcad::applyBoardModelFolders();
@@ -860,7 +860,10 @@ int runApplication(int argc, char* argv[]) {
         // sketches only: A (V is Hide/Show Bodies there).
         {"sketch.toggle_annotations", "A"},
         // Cycle Bodies in the 3D view (mitcad#3251); End Cycle has no key.
-        {"view.cycle_bodies", "N"},                           {"view.end_body_cycle", ""}};
+        {"view.cycle_bodies", "N"},                           {"view.end_body_cycle", ""},
+        // Command Search and Recent Commands (mitcad#3492), R outside
+        // sketches only (2-Point Rectangle's there).
+        {"tools.search", "S"},                                {"tools.recent", "R"}};
     bool expectedKeys = true;
     for (const auto& entry : expected) {
       const QString id = QString::fromLatin1(entry[0]);
@@ -883,8 +886,18 @@ int runApplication(int argc, char* argv[]) {
         qCritical().noquote() << QStringLiteral("%1 is not in the Sketch and Command Panel contexts").arg(id);
         expectedKeys = false;
       }
+      // In the 3D view and over a command's panel, never in a sketch.
+      if (id == QLatin1String("tools.recent") &&
+          registry->shortcutContexts(id) !=
+              unsigned(mitcad::ModelShortcutContext | mitcad::CommandShortcutContext)) {
+        qCritical().noquote() << QStringLiteral("%1 is not in the 3D View and Command Panel contexts only").arg(id);
+        expectedKeys = false;
+      }
     }
     if (!expectedKeys) return 1;
+    qInfo().noquote() << QStringLiteral("Default keys: tools.search %1, tools.recent %2")
+                             .arg(registry->defaultShortcut(QStringLiteral("tools.search")).toString(QKeySequence::PortableText),
+                                  registry->defaultShortcut(QStringLiteral("tools.recent")).toString(QKeySequence::PortableText));
     qInfo() << "Registered default shortcuts have no conflicts";
     return 0;
   }

@@ -20,6 +20,22 @@ hollow running into a small notch in a 1 mm spline plate's top edge
 - Not solved here, traced: the same items with the notch at the closing
   point (the corpus' own place), and the spline plate's hollow, which
   fails one step later (below).
+- **3443** (mitcad#3443) fixes the spline plate's hollow with the notch at
+  the corpus' place beside the closing point: the floor's section on the
+  side's offset runs across the closed side's seam, and was trimmed the
+  wrong way round the plate, its pieces then dropped as of no size and
+  found again as a copy (`TrimEdge`, `BRepAlgo_Loop::CutEdge`,
+  `BRepOffset_Inter3d::ConnexIntByArc`; [below](#3443-the-hollow-with-the-notch-beside-the-sides-seam)).
+  The rounding and the chamfer at the closing point are mitcad#3433's.
+- **3576** (mitcad#3576) fixes the plate's closed hollow (S0705, after
+  its draft) with the notch beside the closing point: the short top edge's
+  image turned over onto the long one's inside the notch walls' offset,
+  and the merge of such pieces (port patch 2800) took periodic curves only
+  (`MergeOverlappingPiecesOfPeriodicCurves`;
+  [below](#3576-the-closed-hollow-with-the-notch-beside-the-sides-seam)).
+  The chamfer at the notch is the plate's chamfer less the notch since port
+  patch 3426, and S9605's refusal is traced
+  ([below](#the-other-stress-items-of-the-plate-mitcad3443)).
 
 ## The case
 
@@ -35,7 +51,7 @@ the same failures. Then:
 |---|---|---|---|
 | S0535, S5996 | top loop rounded 0.28 | the rim's rounding fails | one valid solid: the plate's rounding less the notch |
 | S7772, S7922 | top loop chamfered 0.4 across, 0.2 down | the rim's chamfer fails | one valid solid; at the seam the plate's chamfer |
-| S8631 | hollow 0.2 inward, the top removed | the offset fails | fails one step later (below) |
+| S8631 | hollow 0.2 inward, the top removed | the offset fails | fails one step later (below); with 3443, at the corpus' place, one valid solid |
 
 Every one of them builds on the plate without the notch. In the OCCT lab,
 with the rim alone and with the notch's edge, with radii 0.2 to 0.4
@@ -193,11 +209,128 @@ face changes its topology (its seam no longer reaches the top; it ends at
 the notch floor's offset, z = 0.3, and the face's top runs from one crossing
 round to the other and down the offset notch walls). The offset keeps the
 input's topology, each edge with an image on the top, and the top's inner
-loop is not built. What would be needed: an image of a top edge that lies
-wholly inside another face's offset dropped (an edge vanishing, as the
-offset does for faces beside a removed face, mitcad#2433 and mitcad#2698),
-and the side offset's seam limited at the floor's offset. Not retraced with
-the notch at (0, -110).
+loop is not built. (Retraced in mitcad#3443's second round: the short
+edge's image is harmless, a hanging edge the loops drop; the first wrong
+point is the floor's section on the side, and the cap's inner loop and the
+side's face are built once that is right:
+[below](#3443-the-hollow-with-the-notch-beside-the-sides-seam).)
+
+## 3443: the hollow with the notch beside the side's seam
+
+### 3443-brepoffset-section-across-a-closed-sides-seam-beside-a-notch
+
+The stress corpus' S8631: the notch's axis 0.24 along the outline from the
+closing point, its near side 0.0001 from it; walls 0.2 inward, sharp joins,
+the top removed. Traced in the OCCT lab with the offset's intermediate
+faces dumped. The offset of the notch's floor (the plane z = 0.3) cuts the
+side's offset all round: one edge closed in one vertex at the side
+offset's seam point (499.80, -0.02), on a closed B-spline that is not
+periodic (the side is the extrusion of the clamped outline). Its crossings
+with the offsets of the notch's walls lie at y = -0.171 and 0.602, and the
+seam point between them, so the floor's own stretch of it, 0.78 long, runs
+across the curve's origin. Three faults, each hiding the next:
+
+1. `TrimEdge` (BRepOffset_MakeOffset.cxx) trimmed the image of the floor's
+   edge on the side between its two crossings by parameter, which on this
+   curve is the rest of the section, 2102.5 mm round the whole plate. The
+   side's offset face was then closed along it, the band below the floor's
+   offset only. Port patch 2050 trims an edge running all round a periodic
+   curve over the edges it is the image of (`TrimOverOrigins`), in two
+   pieces where that run crosses the origin; an edge closed in one vertex
+   all along a closed curve that is not periodic now takes the same way:
+   its range is its period, and its own vertex, at the origin, is where
+   the two pieces meet (0.626 and 0.152 long).
+2. `BRepAlgo_Loop::CutEdge` removes a piece whose ends lie within 0.001 of
+   each other in the face's parameters as of no size. The side's
+   parameter runs 0 to 1 round 2104 mm: the two pieces span 3e-4 and 7e-5
+   of it, and the side's loops lost them (the side was left the enlarged
+   face). A piece is now of no size only where it is also that small in
+   space (degenerated edges, and edges without a 3d curve, as before).
+3. `BRepOffset_Inter3d::ConnexIntByArc` intersects the offsets of faces
+   again once their faces are built, in an Inter3d of its own that does
+   not know the first intersection. The floor's and the side's offsets
+   gave the 0.626 piece again, whole, and it was stored beside the first:
+   the two faces were rebuilt, the side with the copy and the floor with
+   the original, and the shell did not close. A section lying wholly on
+   edges already stored on both faces is no longer stored again (patch
+   3172's `sectionStoredOn`).
+
+The hollow is then one valid solid, the same as the walls built by hand
+(the notched plate less the cavity: the outline offset 0.2 inward from
+z = 0.2 up, less a cylinder of 0.44 about the notch's axis from z = 0.3 up)
+to 1e-6 in boxes 10 across at the notch, at each fitted point and on the
+floor. (The plate's own volume integrates poorly: four ways of taking it
+gave 21257 to 51608 mm3 for the same walls.)
+
+mitcad#3442 (the top offset beside the seam of the same plate) extends
+`TrimOverOrigins` to closed curves too; its lab case
+3442-offset-top-beside-a-closed-sides-seam builds with this patch alone
+(the hole 1e-3 from the seam: one valid solid, before none). Where both
+patches are in the chain they meet in `TrimOverOrigins` and `TrimEdge`:
+this one's own part there is the edge's closed vertex added to the
+vertices the run is taken between (no vertex of the trim lies at the
+origin here, so the run across it could not be split there).
+
+Of the lab's shared set, apart from 3442's case, two offsets that gave
+wrong bodies give none: 2457's spindle torus with one face moved (bodies of
+no volume, valid by the check) and 2800's rib past the seam moved inward
+(an invalid body).
+
+## 3576: the closed hollow with the notch beside the side's seam
+
+### 3576-brepoffset-edge-image-vanishing-inside-a-notchs-offset
+
+The stress corpus' S0705: the plate with the notch beside the closing
+point (its near side 0.00001 from it), the side drafted 3 degrees, then
+hollowed closed, walls 0.24 inside: MitCad's Shell takes the body's offset
+by -0.24 (sharp joins) out of the body, and that offset was not done. The
+plate undrafted fails alike, and so does the notch at S8631's place (0.0001
+from the closing point). Traced in the OCCT lab with the offset faces'
+edges and loops dumped (after the 2D intersections and after
+`BRepOffset_MakeLoops::Build`):
+
+- The side's offset got eight edges: the bottom's section (closed, from the
+  seam point at y = -0.024), the seam's image from z = 0.24 to 0.76, the
+  floor's section in two pieces meeting at the seam (port patch 3443), the
+  sections with the notch walls' offsets at y = -0.199 and 0.620 (vertical,
+  z = 0.26 to 0.76), and the images of the top's two outline edges: the
+  long one from the crossing at 0.620 round the plate to the seam point
+  (2102.39 of the section's 2103.04), the short one (0.176) from the seam
+  point back to the crossing at -0.199, over the long one's last piece.
+- The top's offset got the long and short images and the notch's arc
+  (0.99, from -0.199 to 0.620). Its loops built no face; the side's face was
+  built round the doubled piece; the unwinding dropped the shell.
+
+The short edge (0.00001 or 0.0001, from the closing point to the notch)
+vanishes in the offset: its vertices' images, the seam point and the
+crossing at -0.199, lie the other way round along the section, its image
+turned over onto the long edge's. Port patch 2800 merges exactly such
+pieces in `TrimEdges` (`MergeOverlappingPiecesOfPeriodicCurves`: two trimmed
+pieces of one curve that share an end and overlap, the far end of one
+inside the other, are one arc between their far ends), but took periodic
+curves only (the section here is a closed B-spline that is not periodic)
+and kept the shorter piece, the one that holds the other's far end in
+2800's case (here the longer one does). Now a closed curve that is not
+periodic is taken too (its range as its period; no piece runs across its
+origin, so the overlap is one range, measured in space as its parameter is
+not its length), and the piece kept is the one that holds the other's far
+end: the shorter one where both do, as before, else the longer one. The
+long edge's image ends at the crossing at -0.199 and the short one's leaves
+the faces; the seam's image above the floor's offset and the closing
+point's image are left hanging, and the side's loops drop them.
+
+The offset is then one valid solid of five faces at both places, undrafted
+and drafted 3 degrees either way, the same as the cavity built by hand
+(the plate without the notch, drafted alike, offset by -0.24, less a
+cylinder of 0.48 about the notch's axis from z = 0.26 up) to 1e-6 in boxes
+10 across round the outline, undrafted at the notch too, its faces 0.24
+from the body's (drafted outward 0.2399996), and the body less it (the
+closed hollow) is one valid solid. (Drafted, the booleans of the plain
+plate's cavity with a box at its seam are not reliable in DRAW: the box's
+common with that valid solid came out empty, so there the faces' distance
+is the check.) Of the lab's shared set (142 cases) no other case differs,
+2800's own case among them. OCCT's offset group: nothing fixed or broken.
+Without the patch the offset fails at both places, drafted or not.
 
 ## The chamfer at the notch (mitcad#3443)
 
@@ -208,10 +341,93 @@ The notch reaches 0.24 in from the outline, so its edge on the top lies
 wholly within what the rim's chamfer takes away, as it does under the
 rounding: the right result is the plate's chamfer less the notch, the
 notch's edge consumed and its walls cut by the chamfer. Making the chamfer
-match needs port patch 2970's join over the notch for chamfers:
-`ChFi3d_Builder::JoinOverNarrowFaces` takes only roundings of constant
-radius (its ends must be of a `ChFiDS_FilSpine` of constant radius). Not
-done yet.
+match needed port patch 2970's join over the notch for chamfers:
+`ChFi3d_Builder::JoinOverNarrowFaces` took only roundings of constant
+radius.
+
+Done by port patch 3426 (mitcad#3426, the join takes classic chamfers of
+one kind and size too: `blendSize`, `sameBlend`), checked in mitcad#3576:
+the lab's case 3172-notched-plate-rim-and-hollow, on every chain with 3426,
+gives the chamfered plate with the notch at (0, -110) the same as the
+plate's chamfer less the notch in a box of 6 mm about the notch, 0.000000
+both ways (chains before 3426: 0.021903 more, the notch's edge chamfered),
+and at the seam the plate's chamfer. cli.notched_plate_top_loop_dressups
+now holds MitCad's Chamfer to the plate chamfered first and notched after
+within 6e-8 of the volume (0.0096 mm3, below the 0.022 of the notch's own
+edge's chamfer).
+
+## The other stress items of the plate (mitcad#3443)
+
+Rebuilt in DRAW from the plate's points, on the chain with 3443:
+
+- S8631, after its hollow: the hollow's top loop (the outline and the
+  notch's edge at z = 1, the outer loop of the walls' top) rounded 0.1
+  fails. That loop again has the 0.0001 edge from the closing point to the
+  notch, the rounding's fault at the closing point (above), which
+  mitcad#3433 takes on.
+- S0705: the side drafted 3 degrees (the notch's axis off the closing
+  point by its radius, at (499.97445, 0.23864)) is one valid solid (port
+  patch 3171). Its closed hollow, 0.24 inside (MitCad takes the body's
+  offset by -0.24 out of the body), fails; the notched plate undrafted
+  fails the same way. First wrong point: the top's offset (z = 0.76) cuts
+  the side's offset in a closed section from its seam point; the long top
+  edge's image there is trimmed from the notch walls' crossing at
+  y = 0.620 the long way round to the seam point (-0.024), past the other
+  crossing at y = -0.199, and the short top edge (0.0001, from the closing
+  point to the notch) has as its image the piece from the seam point to
+  that crossing, wholly inside the notch walls' offset (a cylinder of
+  0.48). The two coincide between the seam point and the crossing, and the
+  top's and the side's offset faces are built with that piece (the side's
+  face up to the top's offset over the notch). What is needed: the short
+  edge's image dropped as an edge that vanishes inside another face's
+  offset, and the long edge's image ended at the notch wall's crossing.
+  Done by port patch 3576
+  ([below](#3576-the-closed-hollow-with-the-notch-beside-the-sides-seam)).
+- S6718 (the top offset 0.4 with the hole 0.00001 from the seam) is
+  mitcad#3442's; that ticket's lab case builds with this patch for the
+  hole 0.001 from the seam (above), and its notes find the hole 0.00001
+  from the seam merged with the seam's vertex by the cut itself.
+- S9605 (a chamfer over a boss on the hollowed plate; the corpus accepts a
+  refusal): traced in mitcad#3576 (below).
+
+### S9605: the chamfer under a boss (mitcad#3576)
+
+The plate hollowed closed (walls 0.24), a boss (a cylinder of 0.24, 0.48
+high) on its top centred at (499.759999, 0), its foot 0.000001 inside the
+closing point, then the top's outline (one closed edge from the closing
+point) chamfered 0.4 across the top and 0.2 down. Rebuilt in DRAW on the
+dev chain with 3576 (`mitcadchamf`, the walk traced with
+`MITCAD_TRACE_FILLET_WALK`): the same chamfer of the plate without the boss
+builds; with the boss it fails with Failure_Stripe, contour 1 (MitCad says
+"the geometry kernel's computation of the bevel along an edge fails").
+
+1. The walk is right as far as it goes: from the spine's point 7.6 along
+   the edge it runs all round the plate, 139 points from 0.31 to 2104.19
+   along the guide, and ends at both sides on the top's arc it meets, the
+   boss's foot circle, at (499.581, 0.160) and (499.616, -0.192): the
+   chamfer's contact on the top, 0.4 in from the outline, runs into the
+   boss's foot, which reaches 0.48 in, for 0.35 mm across the closing
+   point.
+2. The first wrong point: the stripe is then walked on past the spine's
+   end over that gap (the run-on of port patch 2970, as over a notch), but
+   the edge is closed and its spine is not periodic (the trace's
+   "periodic 0"; its curve is the clamped B-spline, closed but not
+   periodic), so the guide past the end is the spine's straight extension
+   (port patch 2993): the run-on starts at (998.36, 0.04, 1),
+   498 mm off the plate, and the chamfer's section function finds a
+   degenerate section there (`BlendFunc_Corde::TangentOnS`,
+   Standard_DomainError), which fails the stripe.
+3. There is no chamfer to build across the gap even with the run-on taken
+   round the loop: the boss stands on the material the chamfer would take
+   away, and its wall would have to be carried down onto the chamfer's
+   face. The join over a narrow face (2970, `JoinOverNarrowFaces`) cuts the
+   face between the two ends (a notch's wall, which keeps what lies
+   beyond the cut); it never extends one, and a dressup that extends
+   another feature's face is not what ChFi3d does. A refusal is the right
+   answer, as the corpus allows; what would make it say why is a test
+   before the walk that the contour's contact runs into a face standing
+   on the contact's face (a boss's foot) across the spine, not a narrow
+   face the blend can cut.
 
 ## Tests
 
@@ -220,3 +436,22 @@ done yet.
   boxes hollowed.
 - cli.notched_plate_top_loop_dressups (tools/cli/tests): MitCad's Fillet
   and Chamfer of the plate's top face's loop with the notch at (0, -110).
+- geometry.port.3443
+  (geometry/tests/port/p3443-notched-spline-plate-hollowed-beside-its-seam.cpp,
+  OCCT alone): the plate with the notch 0.0001 from the closing point
+  hollowed 0.2 inward, the top removed, against the walls built by hand.
+- cli.notched_plate_hollowed_beside_seam (tools/cli/ctests): MitCad's Shell
+  of the plate with that notch, the top removed, 0.2 inside: one body, and
+  in a box at the outline's far end the same walls as the plate shelled
+  without the notch.
+- geometry.port.3576
+  (geometry/tests/port/p3576-closed-offset-of-notched-plate-beside-its-seam.cpp,
+  OCCT alone): the plate with the notch at S0705's and S8631's places,
+  undrafted and drafted 3 degrees either way, offset by -0.24 with sharp
+  joins: one valid solid each, against the cavity built by hand, and the
+  body less it one valid solid.
+- cli.notched_plate_closed_hollow_beside_seam (tools/cli/ctests): MitCad's
+  closed Shell (0.24 inside, no face removed) of the plate with the notch
+  at S0705's place, drafted 3 degrees, and at S8631's, undrafted: one body
+  each, and in a box at the outline's far end the same walls as the plate
+  without the notch, drafted alike, shelled the same way.

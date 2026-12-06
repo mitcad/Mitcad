@@ -49,4 +49,13 @@ impl Document {
             .save_copy_with_conversation(Path::new(previous), Path::new(path), &snapshot)
             .map_err(|e| ApiError(e.to_string()))
     }
+
+    /// Where a save kept the conversation the project's file held
+    /// (mitcad#3472); empty: none.
+    pub(crate) fn take_conversation_copy(&self) -> String {
+        self.0
+            .take_conversation_copy()
+            .map(|path| path.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    }
 }

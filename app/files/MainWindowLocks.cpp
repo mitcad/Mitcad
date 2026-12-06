@@ -118,6 +118,8 @@ bool MainWindow::readOnlyCommand(const CommandDef& def) {
       // A script of the timeline, and the macro recorder, which records
       // what this window sends (mitcad#2245); Run Script changes the design.
       QStringLiteral("file.export_script"), QStringLiteral("tools.macro_record"),
+      // Recent Commands opens the command search's dialog (mitcad#3492).
+      QStringLiteral("tools.recent"),
       QStringLiteral("tools.macro_save"),
       // Close Project closes designs, as Close (mitcad#2628).
       QStringLiteral("file.close_project"),
@@ -145,6 +147,8 @@ bool MainWindow::readOnlyModelCommand(const QString& name) {
       QStringLiteral("set_isolation"),    QStringLiteral("set_origin_visible"), QStringLiteral("add_analysis"),
       QStringLiteral("edit_analysis"),    QStringLiteral("delete_analysis"),  QStringLiteral("rename_analysis"),
       QStringLiteral("set_analysis_visible"), QStringLiteral("merge_undo"),
+      // The release the saved state is (mitcad#3548): the file's own state.
+      QStringLiteral("set_version_release"),
       QStringLiteral("begin_command"),    QStringLiteral("restore_command"), QStringLiteral("discard_command"),
       // A Flat Pattern's drawing (mitcad#210), a drawing's file
       // (mitcad#707; one kept is only read).

@@ -10,6 +10,7 @@
 #include <QCollator>
 #include <QLatin1String>
 #include <QMenu>
+#include <QPointer>
 #include <QSettings>
 #include <QStringList>
 #include <QVariant>
@@ -56,12 +57,27 @@ bool inSortedOrder(const QMenu* menu) {
   return true;
 }
 
-QMenu* sortedCopyOf(const QMenu* source, QWidget* parent) {
-  auto* copy = new QMenu(source->title(), parent);
-  copy->setObjectName(source->objectName());
-  copy->setIcon(source->icon());
-  copy->setToolTipsVisible(source->toolTipsVisible());
-  copy->setSeparatorsCollapsible(source->separatorsCollapsible());
+// Whether the menu has a submenu, which may fill itself as it opens.
+bool hasSubmenu(const QMenu* menu) {
+  const QList<QAction*> actions = menu->actions();
+  return std::any_of(actions.cbegin(), actions.cend(), [](const QAction* action) { return action->menu() != nullptr; });
+}
+
+QMenu* sortedCopyOf(QMenu* source, QWidget* parent);
+
+// Fills the copy with the source's entries in the sorted order: the
+// source's own actions, a separator and a submenu's row the copy's own (a
+// submenu a sorted copy of its own). What an earlier fill made goes.
+void fillSortedCopy(QMenu* copy, QMenu* source) {
+  const QList<QAction*> earlier = copy->actions();
+  for (QAction* action : earlier) {
+    copy->removeAction(action);
+    if (QMenu* submenu = action->menu(); submenu != nullptr && submenu->parent() == copy) {
+      submenu->deleteLater(); // an earlier submenu copy, with its row
+    } else if (action->parent() == copy) {
+      action->deleteLater(); // an earlier separator
+    }
+  }
   for (QAction* action : sortedMenuActions(source->actions())) {
     if (action->isSeparator()) {
       QAction* separator = copy->addSeparator();
@@ -69,18 +85,48 @@ QMenu* sortedCopyOf(const QMenu* source, QWidget* parent) {
       separator->setVisible(action->isVisible());
       continue;
     }
-    if (const QMenu* submenu = action->menu()) {
-      // The submenu's row as the source has it: enabled, shown, its tip.
+    if (QMenu* submenu = action->menu()) {
+      // The submenu's row as the source has it: enabled, shown, checked
+      // (a material whose appearance is chosen inside), its tip.
       QAction* row = copy->addMenu(sortedCopyOf(submenu, copy));
       row->setText(action->text());
       row->setIcon(action->icon());
+      row->setIconVisibleInMenu(action->isIconVisibleInMenu());
       row->setToolTip(action->toolTip());
+      row->setCheckable(action->isCheckable());
+      row->setChecked(action->isChecked());
       row->setEnabled(action->isEnabled());
       row->setVisible(action->isVisible());
       continue;
     }
     copy->addAction(action);
   }
+}
+
+// A sorted copy of the source with its parent: filled now and again each
+// time it is about to show, after the source's own aboutToShow has run (a
+// submenu that fills itself as it opens, the browser's Material); its
+// aboutToHide, triggered and hovered also the source's, so that what is
+// connected to the source (a context menu's "when it closes") still runs.
+QMenu* sortedCopyOf(QMenu* source, QWidget* parent) {
+  auto* copy = new QMenu(source->title(), parent);
+  copy->setObjectName(source->objectName());
+  copy->setIcon(source->icon());
+  copy->setToolTipsVisible(source->toolTipsVisible());
+  copy->setSeparatorsCollapsible(source->separatorsCollapsible());
+  fillSortedCopy(copy, source);
+  const QPointer<QMenu> from(source);
+  QObject::connect(copy, &QMenu::aboutToShow, copy, [copy, from] {
+    if (from) {
+      emit from->aboutToShow();
+    }
+    if (from) {
+      fillSortedCopy(copy, from);
+    }
+  });
+  QObject::connect(copy, &QMenu::aboutToHide, source, &QMenu::aboutToHide);
+  QObject::connect(copy, &QMenu::triggered, source, &QMenu::triggered);
+  QObject::connect(copy, &QMenu::hovered, source, &QMenu::hovered);
   return copy;
 }
 
@@ -240,11 +286,20 @@ void setMenuSortable(QMenu* menu) {
 
 bool menuSortable(const QMenu* menu) { return menu != nullptr && menu->property(kSortableProperty).toBool(); }
 
-QMenu* sortedMenuCopy(const QMenu* menu) {
-  if (menu == nullptr || inSortedOrder(menu)) {
+QMenu* sortedMenuCopy(QMenu* menu) {
+  // A submenu may fill itself as it opens (the browser's Material): only
+  // its copy sorts what it gets then.
+  if (menu == nullptr || (inSortedOrder(menu) && !hasSubmenu(menu))) {
     return nullptr;
   }
   return sortedCopyOf(menu, menu->parentWidget());
+}
+
+QMenu* sortedMenuToShow(QMenu* menu) {
+  if (!menuSortable(menu) || !sortMenus()) {
+    return nullptr;
+  }
+  return sortedMenuCopy(menu);
 }
 
 QString menuSortLog(const QMenu* menu) {

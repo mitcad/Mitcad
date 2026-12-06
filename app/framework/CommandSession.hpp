@@ -446,6 +446,10 @@ public:
   // bodies shown; resume draws the preview again over them.
   void suspend(const QString& why = QStringLiteral("while a sketch is edited"));
   void resume(bool viewTaken = false);
+  // resume() after the panel's Animate (mitcad#3568): the preview it draws
+  // first is the pose the panel showed before the playback, back again, so
+  // that View › Turntable turns on (OcctViewer::BodiesUpdate::PlaybackPose).
+  void resumeAfterPlayback();
   bool suspended() const { return m_suspended; }
   // The design changed beside a panel that changes nothing in it
   // (CommandDef::changesNoDesign, mitcad#2281: a download or a dropped file
@@ -863,7 +867,8 @@ private:
   ItemResolver resolver() const;
   // The selections filled from elsewhere than clicks (the definition
   // edited, the selection before the command, `init`) in their canonical
-  // form: profiles placed where the view shows them, each region once.
+  // form: profiles without an occurrence placed where the view shows them
+  // (one given stays, mitcad#3553), each region once.
   void canonicalizeSelections();
   void finish(bool committed);
   // False when the roll-back stays (its computation was cancelled).
@@ -978,6 +983,7 @@ private:
   int m_insertedDepth = -1;
   int m_insertedCount = 0;
   bool m_suspended = false; // a sketch the command uses is edited (suspend)
+  bool m_previewAfterPlayback = false; // resumeAfterPlayback: the next preview shown is a pose back (mitcad#3568)
   CommandState m_state;
   Selection m_previewHighlights;
   QPointer<CommandPanel> m_panel; // only the legacy Qt frontend
@@ -1215,6 +1221,17 @@ private:
   // The point under the mouse moved (CommandDef::hoverPreview, mitcad#417):
   // the command's preview again when the command says so.
   void hoverMoved(const SelectionItem& item);
+  // The provisional marker of what a click on the item under the pointer
+  // would give the active input (CommandDef::hoverMarker, mitcad#3467;
+  // CommandSessionHover.cpp): asked again as the pointer moves over an item
+  // the input takes, gone off it, off the view, on a refused item, when
+  // another input takes the picks and once a click picks.
+  void updateHoverMarker(const SelectionItem& item);
+  void clearHoverMarker();
+  std::optional<PreviewMarker> m_hoverMarker;
+  SelectionItem m_hoverMarkerItem; // the item it is of
+  // The pick markers as last logged (CommandDef::pickMarkers), for UI tests.
+  QString m_loggedPickMarkers;
   // The preview a move of the pointer asks for: the command's light one
   // (CommandDef::lightPreview, mitcad#1713) with the feature's own once
   // the pointer rests, else the feature's.

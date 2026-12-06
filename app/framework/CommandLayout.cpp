@@ -663,6 +663,15 @@ LayoutUserLayer LayoutUserLayer::fromJson(const QJsonObject& json, QString* erro
       layer.submenuButtons.insert(renamedTabPlace(it.key()), SubmenuButton::Menu);
     }
   }
+  // The groups' button orders (mitcad#3396); an empty one is left out.
+  const QJsonObject orders = json.value(QStringLiteral("buttonOrder")).toObject();
+  for (auto it = orders.begin(); it != orders.end(); ++it) {
+    QStringList keys = stringList(it.value());
+    keys.removeDuplicates();
+    if (!keys.isEmpty()) {
+      layer.buttonOrders.insert(renamedTabPlace(it.key()), keys);
+    }
+  }
   const QJsonValue pins = json.value(QStringLiteral("pins"));
   if (!pins.isUndefined() && !pins.isObject()) {
     return fail(QStringLiteral("the pins are no object"));
@@ -744,6 +753,13 @@ QJsonObject LayoutUserLayer::toJson() const {
       }
     }
     json.insert(QStringLiteral("submenuButtons"), submenus);
+  }
+  if (!buttonOrders.isEmpty()) {
+    QJsonObject orders;
+    for (auto it = buttonOrders.cbegin(); it != buttonOrders.cend(); ++it) {
+      orders.insert(it.key(), QJsonArray::fromStringList(it.value()));
+    }
+    json.insert(QStringLiteral("buttonOrder"), orders);
   }
   return json;
 }
@@ -850,6 +866,9 @@ void LayoutUserLayer::resetTab(const QString& tab) {
   for (auto it = submenuButtons.begin(); it != submenuButtons.end();) {
     it = it.key().startsWith(prefix) ? submenuButtons.erase(it) : std::next(it);
   }
+  for (auto it = buttonOrders.begin(); it != buttonOrders.end();) {
+    it = it.key().startsWith(prefix) ? buttonOrders.erase(it) : std::next(it);
+  }
 }
 
 namespace {
@@ -873,12 +892,14 @@ void LayoutUserLayer::resetGroup(const QString& tab, const QString& group) {
   for (auto it = submenuButtons.begin(); it != submenuButtons.end();) {
     it = inGroupPlace(it.key(), place) ? submenuButtons.erase(it) : std::next(it);
   }
+  buttonOrders.remove(place);
 }
 
 bool LayoutUserLayer::groupChanged(const QString& tab, const QString& group) const {
   const QString place = tab + QLatin1Char('/') + group;
   const auto keys = submenuButtons.keys();
-  return std::any_of(changes.begin(), changes.end(),
+  return buttonOrders.contains(place) ||
+         std::any_of(changes.begin(), changes.end(),
                      [&place](const LayoutChange& change) {
                        return change.op != LayoutChange::Op::Group && inGroupPlace(change.place, place);
                      }) ||
@@ -890,6 +911,79 @@ void LayoutUserLayer::setSubmenuButton(const QString& place, SubmenuButton choic
     submenuButtons.remove(place);
   } else {
     submenuButtons.insert(place, choice);
+  }
+}
+
+void LayoutUserLayer::setButtonOrder(const QString& group, const QStringList& keys) {
+  QStringList kept = keys;
+  kept.removeAll(QString());
+  kept.removeDuplicates();
+  if (kept.isEmpty()) {
+    buttonOrders.remove(group);
+  } else {
+    buttonOrders.insert(group, kept);
+  }
+}
+
+QStringList LayoutUserLayer::orderedButtons(const QStringList& row, const QStringList& saved) {
+  QStringList ordered;
+  for (const QString& key : saved) {
+    if (row.contains(key) && !ordered.contains(key)) {
+      ordered << key;
+    }
+  }
+  for (const QString& key : row) {
+    if (!ordered.contains(key)) {
+      ordered << key;
+    }
+  }
+  return ordered;
+}
+
+QStringList LayoutUserLayer::movedButton(const QStringList& order, const QStringList& shown, const QString& key,
+                                         int step) {
+  const qsizetype at = shown.indexOf(key);
+  const qsizetype next = at + step;
+  if (at < 0 || (step != -1 && step != 1) || next < 0 || next >= shown.size() || !order.contains(key)) {
+    return {};
+  }
+  const QString& neighbour = shown.at(next);
+  QStringList moved = order;
+  moved.removeAll(key);
+  const qsizetype to = moved.indexOf(neighbour);
+  if (to < 0) {
+    return {};
+  }
+  // Just before the neighbour on the left, just after the one on the right
+  // (past a folded button between them, which is not in sight).
+  moved.insert(step < 0 ? to : to + 1, key);
+  return moved;
+}
+
+void LayoutUserLayer::placeButtonLast(const QString& group, const QString& key, const QStringList& row,
+                                      bool pinsAfter) {
+  QStringList order = buttonOrder(group);
+  if (order.isEmpty()) {
+    if (!pinsAfter || row.isEmpty()) {
+      return; // its menu entry is the group's last, and so is its button
+    }
+    order = row;
+  }
+  order.removeAll(key);
+  order << key;
+  setButtonOrder(group, order);
+}
+
+void LayoutUserLayer::reorderPins(const QString& group, const QStringList& pinned) {
+  QStringList order = buttonOrder(group);
+  qsizetype next = 0;
+  for (QString& key : order) {
+    if (pinned.contains(key) && next < pinned.size()) {
+      key = pinned.at(next++);
+    }
+  }
+  if (!order.isEmpty()) {
+    setButtonOrder(group, order);
   }
 }
 

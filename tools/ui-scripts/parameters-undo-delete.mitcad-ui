@@ -134,7 +134,9 @@ key Escape
 wait-idle
 focus-dialog '^Parameters$'
 mark
-click-parameter used 0
+# used is still selected: a click on its Value cell, not its Name, which
+# would be a slow second click that renames it (mitcad#3412).
+click-parameter used 3
 focus-widget parametersTable
 key Delete
 wait-log '^Parameters Delete key refused for used: .+'

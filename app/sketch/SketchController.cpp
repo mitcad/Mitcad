@@ -2274,7 +2274,15 @@ void SketchController::editDimension(const QString& id) {
   if (d == nullptr) {
     return;
   }
-  const QRectF rect = m_overlay->dimensionTextRect(id);
+  QRectF rect = m_overlay->dimensionTextRect(id);
+  // A distance dimension of an offset that is not drawn, its offset
+  // distance's label is (mitcad#3468; the list of work steps edits it): the
+  // editor opens on the label, which shows the same distance.
+  for (std::size_t i = 0; rect.isNull() && !d->offsetLabel.isEmpty() && i < m_model.dimensions.size(); ++i) {
+    if (m_model.dimensions[i].offsetLabel == d->offsetLabel) {
+      rect = m_overlay->dimensionTextRect(m_model.dimensions[i].id);
+    }
+  }
   const FieldSpec::Kind kind =
       d->type == QStringLiteral("angle") || d->type == QStringLiteral("arc_angle") ? FieldSpec::Kind::Angle
                                                                                    : FieldSpec::Kind::Length;
@@ -3001,6 +3009,13 @@ void SketchController::setShowCurvatureComb(bool on) {
   qDebug().noquote() << QStringLiteral("Curvature comb %1").arg(on ? QStringLiteral("on") : QStringLiteral("off"));
   updateCurvatureComb();
   emit optionsChanged();
+  m_overlay->update();
+}
+
+void SketchController::refreshCurvatureComb() {
+  // A new scale is the comb's own, not one a drag keeps.
+  m_combScale = 0.0;
+  updateCurvatureComb();
   m_overlay->update();
 }
 

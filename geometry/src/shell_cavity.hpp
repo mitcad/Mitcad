@@ -53,6 +53,20 @@ namespace mitcad::geometry::detail {
 // or a crash inside it, counts as that offset failing: the next of the steps
 // above is tried (mitcad#2968).
 //
+// Where no cavity comes of those steps, the body's cuts along cylinders (a
+// bore, a blind hole with a flat floor, a notch: faces on one cylinder with
+// the material outside it, at least half round) are filled, and the cavity
+// is that of the filled body less each cut's cylinder grown by the wall (its
+// floors moved out by the wall; with rounded joins their rims rounded):
+// exactly the wall the body's own offset would give, without the geometry
+// kernel having to intersect a cut's offset with the offsets of faces it
+// shares no edge with (a hole biting into a pad beside it, a notch next to a
+// corner, a bore passing near a face: their offsets cross away from any
+// common edge, mitcad#2968). Only cuts the filled body less their cylinders
+// (running past the body where no floor closes them) gives back exactly are
+// filled; the faces of the grown cylinders are named as the inside of the
+// wall of the cut's faces.
+//
 // Returns null when the geometry kernel cannot build the cavity; throws
 // std::runtime_error when the wall fits under no face (the cavity hollows
 // nothing and the body has no point further than twice the wall from every
@@ -102,6 +116,13 @@ std::optional<WallThroughOpening> wall_through_opening(const Shape& body, int fa
 // twice the wall comes out so (a tube of wall round each bore, the tubes
 // crossing), valid by the shape check, and a shell made of it is wrong.
 bool offset_crosses_itself(const TopoDS_Shape& offset);
+
+// Whether the geometry kernel's inward offset of a body (the inside of a
+// closed shell's wall) meets the body's own faces anywhere (mitcad#2968): the
+// kernel's offset of a block with a hole biting into a pad on its top came
+// back valid by the shape check but without the hole's wall, the hole
+// running through the void. False where the kernel cannot tell.
+bool offset_meets_body(const TopoDS_Shape& body, const TopoDS_Shape& offset);
 
 // Whether MITCAD_SHELL_TRACE is set (mitcad#2050): the shell then writes to
 // stderr why the geometry kernel's offset failed and where the cavity

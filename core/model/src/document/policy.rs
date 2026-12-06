@@ -52,16 +52,25 @@ impl DocState {
         Self::new_design_with_preset(DesignPreset::Hybrid)
     }
 
+    /// A new design's state for `preset`: Hybrid as [`DocState::new_design`];
+    /// Assembly the root alone, active, with the Assembly policy; Component
+    /// the root alone, active, with the Component policy (mitcad#3547: the
+    /// first sketches, features and bodies are the root's own, and the
+    /// root takes no components).
     fn new_design_with_preset(preset: DesignPreset) -> Self {
         let mut state = Self::default();
-        if preset == DesignPreset::Assembly {
-            state.assembly.root_policy = Policy::ASSEMBLY;
-            return state;
+        match preset {
+            DesignPreset::Assembly => {
+                state.assembly.root_policy = Policy::ASSEMBLY;
+                return state;
+            }
+            DesignPreset::Component => {
+                state.assembly.root_policy = Policy::PART;
+                return state;
+            }
+            DesignPreset::Hybrid => {}
         }
         let component = state.assembly.create(Some(NEW_DESIGN_COMPONENT), None);
-        if preset == DesignPreset::Component {
-            state.assembly.set_policy(component, Policy::PART);
-        }
         state
             .assembly
             .place(component, ComponentUid::ROOT, Transform::IDENTITY);
@@ -262,6 +271,16 @@ impl<K: Kernel> Document<K> {
         let out = f(self);
         (self.policy_checks, self.policy_suspended) = before;
         out
+    }
+
+    /// The preset the design is by its root's policy and structure
+    /// ([`DesignPreset::of_design`], mitcad#3547), or None for a custom
+    /// layout.
+    pub fn design_preset(&self) -> Option<DesignPreset> {
+        DesignPreset::of_design(
+            &self.state.assembly,
+            self.state.features.iter().map(|f| &**f),
+        )
     }
 
     /// A component's policy.

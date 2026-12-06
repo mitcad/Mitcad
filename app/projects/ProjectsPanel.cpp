@@ -45,6 +45,7 @@
 #include <QtLogging>
 
 #include "../files/BackgroundSync.hpp"
+#include "../files/DesignPresetIcons.hpp"
 #include "../files/RemoteTask.hpp"
 #include "../files/SyncState.hpp"
 #include "../framework/AppSettings.hpp"
@@ -151,6 +152,9 @@ RowMarks designState(const ProjectDesignRow& design) { return designMarks(design
 QString designTip(const QString& root, const ProjectDesignRow& design) {
   QStringList tip{designName(design.path), QDir::toNativeSeparators(QDir(root).filePath(design.path)),
                   designMarks(design).full};
+  // Its preset as its file says (mitcad#3547), as the row's icon shows it.
+  tip << (design.presetRead ? designPresetName(design.preset)
+                            : ProjectsPanel::tr("Its preset could not be read from the file"));
   if (design.version > 0) {
     const QDateTime when = QDateTime::fromSecsSinceEpoch(design.versionTime).toLocalTime();
     tip << ProjectsPanel::tr("Version %1 (%2), saved %3 by %4")
@@ -1219,7 +1223,9 @@ QTreeWidgetItem* ProjectsPanel::addProjectRow(const ProjectRow& row, const QStri
   for (const ProjectDesignRow& design : row.designs) {
     auto* item = new QTreeWidgetItem(ensure(dirOf(design.path)));
     item->setText(kName, designName(design.path));
-    item->setIcon(kName, themeIcon(QStringLiteral("project")));
+    // Its preset's icon and name (mitcad#3547), read from its file.
+    item->setIcon(kName, themeIcon(designPresetIcon(design.presetRead ? design.preset : QString())));
+    item->setData(kName, Qt::AccessibleDescriptionRole, designPresetName(design.preset, design.presetRead));
     item->setData(kName, kTypeRole, static_cast<int>(RowType::Design));
     item->setData(kName, kRootRole, row.root);
     item->setData(kName, kPathRole, design.path);
@@ -1325,6 +1331,10 @@ void ProjectsPanel::logTree() {
   QStringList projects;
   QStringList names;
   QHash<QString, QString> lines;
+  // The design rows' presets (mitcad#3547), for the UI tests: "Projects
+  // presets: Shop/Bracket.mitcad part | Shop/Frame.mitcad custom | …"
+  // ("unread" for a file that could not be read).
+  QStringList presets;
   for (QTreeWidgetItemIterator it(m_tree); *it != nullptr; ++it) {
     QTreeWidgetItem* item = *it;
     if (typeOf(item) != RowType::Project) {
@@ -1336,6 +1346,12 @@ void ProjectsPanel::logTree() {
     }
     const QString key = keyOf(item);
     projects << key;
+    for (const ProjectDesignRow& design : row->designs) {
+      presets << QStringLiteral("%1/%2 %3").arg(key, design.path,
+                                                !design.presetRead      ? QStringLiteral("unread")
+                                                : design.preset.isEmpty() ? QStringLiteral("custom")
+                                                                          : design.preset);
+    }
     names << QStringLiteral("%1 = %2%3").arg(key, item->text(kName),
                                              row->displayName.isEmpty() ? QString() : QStringLiteral(" (set)"));
     const bool isCurrent = !current.isEmpty() && sameRoot(row->root, current);
@@ -1388,6 +1404,11 @@ void ProjectsPanel::logTree() {
   if (!names.isEmpty() && named != m_loggedNames) {
     m_loggedNames = named;
     qInfo().noquote() << named;
+  }
+  const QString presetLine = QStringLiteral("Projects presets: %1").arg(presets.join(QStringLiteral(" | ")));
+  if (!presets.isEmpty() && presetLine != m_loggedPresets) {
+    m_loggedPresets = presetLine;
+    qInfo().noquote() << presetLine;
   }
   for (auto it = lines.cbegin(); it != lines.cend(); ++it) {
     if (m_loggedTrees.value(it.key()) != it.value()) {
@@ -1714,7 +1735,19 @@ void ProjectsPanel::reveal(const QString& root) {
 // Names typed in place
 
 void ProjectsPanel::startNewDesign(const QString& root, const QString& folder, const QString& preset) {
-  startNew(false, root, folder, preset);
+  QString chosen = preset;
+  if (chosen.isEmpty()) {
+    // The preset first (mitcad#3547): remembered, or asked; the folder and
+    // the naming that follow are as before.
+    const std::optional<QString> answer =
+        m_host.chooseDesignPreset ? m_host.chooseDesignPreset() : std::optional<QString>(QStringLiteral("hybrid"));
+    if (!answer) {
+      qInfo().noquote() << QStringLiteral("Projects panel: New Design canceled at the preset");
+      return;
+    }
+    chosen = *answer;
+  }
+  startNew(false, root, folder, chosen);
 }
 
 void ProjectsPanel::startNewFolder(const QString& root, const QString& folder) { startNew(true, root, folder); }

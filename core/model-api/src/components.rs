@@ -1517,6 +1517,9 @@ impl<K: Kernel> ComponentsCrateOps<K> for Document<K> {
         components.extend(a.components.iter().map(|c| component(c.uid)));
         json!({
             "active": a.active,
+            // The preset the design is by its root's policy and structure
+            // (mitcad#3547: the Browser Root's icon); null for a custom one.
+            "design_preset": self.design_preset().map(|p| p.id()),
             "components": components,
             "occurrences": self.occurrence_tree(ComponentUid::ROOT, &[], Transform::IDENTITY),
         })

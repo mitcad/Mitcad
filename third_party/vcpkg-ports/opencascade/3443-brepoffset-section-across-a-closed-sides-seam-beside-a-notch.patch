@@ -1,0 +1,235 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Thick solids: a spline plate whose removed top has a notch beside the
+closing point of its outline, the closed side's seam (mitcad#3443, after
+mitcad#3172).
+
+The case: a plate 1 mm thick on MitCad's closed fitted spline through
+(500, 0) ... (329, -65.7) (a clamped cubic B-spline closing at (500, 0):
+the prism's side is closed but not periodic, its seam there), a notch (a
+cylinder of 0.24 from z = 0.5 to 1) centred on the outline 0.24 along it
+from the closing point, its near side 0.0001 from it; hollowed 0.2
+inward, sharp joins, the top removed (the stress corpus' item of a shell
+with a feature at the seam). The offset failed ("the offset faces do not
+close up"). The offset of the notch's floor (z = 0.3) cuts the side's
+offset all round, a closed section from the side's seam back to it, and
+its crossings with the notch walls' offsets lie at y = -0.171 and 0.602,
+the side offset's seam point (y = -0.020) between them: the arc over the
+floor runs across the curve's origin. Three faults, each hiding the next:
+
+1. TrimEdge (BRepOffset_MakeOffset.cxx) trimmed the image of the floor's
+   edge on the side between its crossings by parameter: the rest of the
+   section, round the whole plate (2102.5 mm instead of 0.78). Port patch
+   2050 trims an edge running all round a periodic curve over the edges
+   it is the image of (TrimOverOrigins), in two pieces where that run
+   crosses the origin; an edge closed in one vertex all along a closed
+   curve that is not periodic now takes the same way, its range as its
+   period and its vertex as the one at the origin.
+2. BRepAlgo_Loop::CutEdge removed a piece whose ends lie within 0.001 of
+   each other in the face's parameters as of no size. On the side's
+   offset the parameter runs 0 to 1 round 2104 mm, and the floor's two
+   pieces (0.15 and 0.63 mm) span 7e-5 and 3e-4: the side lost the edge
+   it is split along. A piece is now of no size only where it is that
+   small in space too (degenerated edges, and edges without a 3d curve,
+   as before).
+3. BRepOffset_Inter3d::ConnexIntByArc intersects the offsets of faces
+   again once their faces are built, in an Inter3d of its own that does
+   not know the first intersection. The floor's and the side's offsets
+   gave one of the floor's pieces again, whole, and it was stored beside
+   the first: the faces were rebuilt with the copy on one and the original
+   on the other, and the shell did not close. A section lying wholly on
+   edges already stored on both faces is no longer stored again (patch
+   3172's test for the cap's sections).
+
+Result in the OCCT lab (case 3443-notched-spline-plate-hollowed-beside-its-
+seam): one valid solid, the same as the walls built by hand (the plate less
+the notch, less the outline offset 0.2 inward from z = 0.2 up, less a
+cylinder of 0.44 about the notch's axis from z = 0.3 up) to 1e-6 in boxes
+at the notch, at each fitted point and on the floor (before: not done).
+Of the lab's shared set (136 cases) three others differ: 3442's top
+offset beside a closed side's seam builds (one valid solid, before none),
+and two offsets that gave wrong bodies give none (2457's spindle torus
+with a face moved: bodies of no volume, valid by the check; 2800's rib
+past the seam moved inward: an invalid body). OCCT's offset group against
+the chain without the patch: nothing fixed or broken (the one changed
+volume, offset/shape_type_a/A1, is DRAW's default integration: 0.0709586
+both ways at 1e-9; offset/compshape/A3, OCC23068's known random failure,
+comes out wrong in some runs with and without the patch's loop change).
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3443.
+
+diff --git a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+index 7656cc76..0219d0e3 100644
+--- a/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
++++ b/src/ModelingAlgorithms/TKBool/BRepAlgo/BRepAlgo_Loop.cxx
+@@ -21,6 +21,7 @@
+ #include <BRepAlgo_FaceRestrictor.hxx>
+ #include <BRepAlgo_Loop.hxx>
+ #include <Geom2d_Curve.hxx>
++#include <Geom_Curve.hxx>
+ #include <Geom_Surface.hxx>
+ #include <GeomLib.hxx>
+ #include <gp_Pnt.hxx>
+@@ -947,7 +948,23 @@ void BRepAlgo_Loop::CutEdge(const TopoDS_Edge&                    E,
+     {
+       gp_Pnt2d pf, pl;
+       BRep_Tool::UVPoints(EE, myFace, pf, pl);
+-      if (pf.Distance(pl) <= Tol && !BRep_Tool::IsClosed(EE))
++      bool isSmall = pf.Distance(pl) <= Tol && !BRep_Tool::IsClosed(EE);
++      // Small in the face's parameters, but not in space (mitcad#3443): on
++      // a surface whose parameter runs over a long stretch (the offset of
++      // a spline plate's side, 0 to 1 round its 2104 mm), a piece of a
++      // section 0.15 mm long spans 7e-5 and was removed as of no size:
++      // the face then lost the image of the edge it was split along.
++      if (isSmall && !BRep_Tool::Degenerated(EE))
++      {
++        double                        aCF = 0., aCL = 0.;
++        const occ::handle<Geom_Curve> aC3d = BRep_Tool::Curve(EE, aCF, aCL);
++        if (!aC3d.IsNull())
++        {
++          const gp_Pnt aPF = aC3d->Value(fpar);
++          isSmall = aPF.Distance(aC3d->Value(lpar)) <= Tol && aPF.Distance(aC3d->Value(0.5 * (fpar + lpar))) <= Tol;
++        }
++      }
++      if (isSmall)
+       {
+         NE.Remove(it);
+       }
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 6289081c..2927d810 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -617,6 +617,10 @@ void BRepOffset_Inter3d::FaceInter(const TopoDS_Face&    F1,
+   Store(F1, F2, LInt1, LInt2);
+ }
+ 
++static bool sectionStoredOn(const occ::handle<BRepAlgo_AsDes>&    theAsDes,
++                            const TopoDS_Shape&                   theCap,
++                            const NCollection_List<TopoDS_Shape>& theSection);
++
+ //=================================================================================================
+ 
+ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*SetOfFaces*/,
+@@ -670,6 +674,21 @@ void BRepOffset_Inter3d::ConnexIntByArc(const NCollection_List<TopoDS_Shape>& /*
+         if (!IsDone(F1, F2))
+         {
+           BRepOffset_Tool::Inter3D(F1, F2, LInt1, LInt2, mySide, E, InitF1, InitF2);
++          // (mitcad#3443) The offsets of two faces intersected again after
++          // their offset faces were built (an Inter3d of its own, which
++          // knows nothing of the first): a section lying wholly on edges
++          // already stored on both faces is the same section, not a new
++          // one. Stored again, it came in beside the first one's pieces
++          // (a notch's floor beside a spline plate's seam, whose section
++          // with the side's offset runs across the seam: one of its
++          // pieces was found again, whole), the faces were rebuilt with a
++          // copy of it on one face and the original on the other, and the
++          // shell did not close.
++          if (!LInt1.IsEmpty() && sectionStoredOn(myAsDes, F1, LInt1) && sectionStoredOn(myAsDes, F2, LInt2))
++          {
++            LInt1.Clear();
++            LInt2.Clear();
++          }
+           Store(F1, F2, LInt1, LInt2);
+         }
+       }
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 00dd77ec..1dadac9c 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -7180,6 +7180,11 @@ static bool IsOverOrigins(const gp_Pnt& thePnt, const NCollection_List<TopoDS_Sh
+ //            the quarter left over (mitcad#2050). Where the run crosses the
+ //            origin, theV0 is the vertex there (null where there is none).
+ //            False where the arcs kept are not one such run.
++//            The same for an edge all along a closed curve that is not
++//            periodic, from its first parameter to its last (the section
++//            of a plane with the offset of the extrusion of a closed
++//            B-spline, the side of a spline plate, mitcad#3443): its range
++//            is its period.
+ //=======================================================================
+ static bool TrimOverOrigins(const TopoDS_Edge&                                theNE,
+                             const NCollection_List<TopoDS_Shape>&             theOrigins,
+@@ -7192,11 +7197,15 @@ static bool TrimOverOrigins(const TopoDS_Edge&                                th
+ {
+   double                        aF = 0., aL = 0.;
+   const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(theNE, aF, aL);
+-  if (aC.IsNull() || !aC->IsPeriodic() || theParams.size() < 2)
++  const bool                    aClosedOnly =
++    !aC.IsNull() && !aC->IsPeriodic() && aC->IsClosed()
++    && std::abs(aF - aC->FirstParameter()) < Precision::PConfusion()
++    && std::abs(aL - aC->LastParameter()) < Precision::PConfusion();
++  if (aC.IsNull() || (!aC->IsPeriodic() && !aClosedOnly) || theParams.size() < 2)
+   {
+     return false;
+   }
+-  const double aPeriod = aC->Period();
++  const double aPeriod = aClosedOnly ? aL - aF : aC->Period();
+   for (std::pair<double, TopoDS_Vertex>& aP : theParams)
+   {
+     aP.first = ElCLib::InPeriod(aP.first, aF, aF + aPeriod);
+@@ -7231,7 +7240,12 @@ static bool TrimOverOrigins(const TopoDS_Edge&                                th
+   {
+     const double aU1 = aParams[i].first;
+     const double aU2 = i + 1 < aNb ? aParams[i + 1].first : aParams[0].first + aPeriod;
+-    aKept[i]         = IsOverOrigins(aC->Value(0.5 * (aU1 + aU2)), theOrigins);
++    double       aUm = 0.5 * (aU1 + aU2);
++    if (aClosedOnly && aUm > aL)
++    {
++      aUm -= aPeriod; // (a closed curve is not evaluated past its end)
++    }
++    aKept[i] = IsOverOrigins(aC->Value(aUm), theOrigins);
+     aNbKept += aKept[i] ? 1 : 0;
+   }
+   if (aNbKept == 0 || aNbKept == aNb)
+@@ -7294,6 +7308,8 @@ bool TrimEdge(
+   //
+   TopExp::Vertices(NE, V1, V2);
+   BRep_Tool::Range(NE, aT1, aT2);
++  // (An edge closed in one vertex, mitcad#3443.)
++  const TopoDS_Vertex aVClosed = !V1.IsNull() && V1.IsSame(V2) ? V1 : TopoDS_Vertex();
+   //
+   BOPTools_AlgoTools::MakeSplitEdge(NE, V1, aT1, V2, aT2, aSourceEdge);
+   //
+@@ -7350,8 +7366,23 @@ bool TrimEdge(
+     // curve's origin (mitcad#2050).
+     double                        aCF = 0., aCL = 0.;
+     const occ::handle<Geom_Curve> aCurve = BRep_Tool::Curve(NE, aCF, aCL);
+-    if (theBuild != nullptr && !aCurve.IsNull() && aCurve->IsPeriodic()
+-        && aT2 - aT1 > aCurve->Period() - Precision::PConfusion())
++    // Or an edge closed in one vertex all along a closed curve that is not
++    // periodic, from its start to its end (mitcad#3443): the plane of a
++    // notch's floor, offset, cuts the offset of a spline plate's side all
++    // round, the section closed at the side's seam, and the notch beside
++    // the seam puts the seam's point between the section's crossings with
++    // the notch's walls' offsets. The arc over the floor's edge then runs
++    // across the curve's origin, and the range between the crossings was
++    // the rest of the section, round the whole plate (the side's offset
++    // face was built below the floor's offset only, the hollow not done).
++    // The edge's own vertex, at the curve's origin, is then the vertex the
++    // two pieces across it meet at (no other vertex lies there).
++    const bool aWholeClosed = !aCurve.IsNull() && !aCurve->IsPeriodic() && !aVClosed.IsNull()
++                              && aCurve->IsClosed()
++                              && std::abs(aT1 - aCurve->FirstParameter()) < Precision::PConfusion()
++                              && std::abs(aT2 - aCurve->LastParameter()) < Precision::PConfusion();
++    if (theBuild != nullptr && !aCurve.IsNull()
++        && ((aCurve->IsPeriodic() && aT2 - aT1 > aCurve->Period() - Precision::PConfusion()) || aWholeClosed))
+     {
+       NCollection_List<TopoDS_Shape> aOrigins;
+       for (NCollection_DataMap<TopoDS_Shape, TopoDS_Shape, TopTools_ShapeMapHasher>::Iterator itB(
+@@ -7378,7 +7409,12 @@ bool TrimEdge(
+           && TrimOverOrigins(NE, aOrigins, aParams, aUMin, aUMax, aV1, aV2, aV0)
+           && !(aV1.IsSame(V1) && aV2.IsSame(V2)))
+       {
+-        const double aPeriod = aCurve->Period();
++        const double aPeriod = aWholeClosed ? aCL - aCF : aCurve->Period();
++        if (aV0.IsNull() && aWholeClosed)
++        {
++          // (No vertex of the trim at the origin: the edge's own.)
++          aV0 = aVClosed;
++        }
+         if (aUMax <= aCF + aPeriod + Precision::PConfusion())
+         {
+           UMin = aUMin;

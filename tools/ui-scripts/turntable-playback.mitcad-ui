@@ -1,0 +1,289 @@
+# SPDX-License-Identifier: MIT
+# View › Turntable while an assembly plays (mitcad#3568, GitHub
+# mitcad/Mitcad#1208; app/COMMANDS.md "Turntable") on turntable-playback.json:
+# Base:1 (grounded), Arm:1 turning on it by the revolute Joint1, Knob:1 free
+# beside them, and the motion study Swing; with fresh settings, in the layout
+# the runner chose (Floating, Docked). The camera's turn and a playback's
+# poses go on independently: a playback's frames and the pose shown again
+# after it do not stop the turn, and the turn does not stop the playback.
+#   1. The reported sequence: Animate Joint plays Joint1, then a click on the
+#      navigation bar's Turntable turns the view: both go on over several
+#      passes; a second click stops the turn after it turned on through the
+#      frames (about its starting axis, tilt, target and zoom as at the
+#      start) while the animation plays on; Animate Joint again stops it.
+#   2. Turntable first, from the View menu, then Animate Joint: both go on;
+#      Animate Joint again stops the animation and puts the design's pose
+#      back, and the view turns on about the axis it began with until the
+#      bar's second click.
+#   3. A panel's Animate: Joint from the knob's top onto the base's top,
+#      Revolute; Turntable on; Animate sets the panel aside and plays the
+#      turn, Esc stops it and the panel's preview comes back: the view turns
+#      on through all of it until the bar's second click.
+#   4. Motion Study: Turntable on; Play plays Swing to its end; closing the
+#      panel puts the design's pose back: the view turns on through it.
+#   5. Explode…: Auto Explode makes an exploded view (a change of the
+#      design, before the turn); Turntable on; Play Back plays the steps to
+#      the design assembled and closing the panel shows it exploded again:
+#      the view turns on through it.
+# In every round the design's revision after the turn is the one it had as
+# the turn started, and the design stays unmodified.
+# Run by tools/ui-turntable-playback-test.sh (Linux),
+# tools/ui-windows-turntable-playback-test.ps1 (Windows) and
+# tools/ui-macos-turntable-playback-test.sh (macOS).
+expect-ever 'View area' 30
+wait-idle
+window-resize 1400 990
+command view.fit
+wait-idle
+expect-ever '^Navigation bar Turntable at '
+expect-ever '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+
+# 1. Animate Joint first, then the navigation bar's Turntable.
+mark
+command assemble.animate_joint
+wait-log '^Animating Joint1 rz: back and forth from ' 30
+wait-log '^Animation of Joint1: pass ' 30
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^Navigation bar: Turntable$'
+wait-log '^View turntable on: about the design.s Z axis through '
+wait-log '^Navigation bar states: .*, Turntable on [(]View menu on[)]$'
+wait-log '^View turntable: design revision [0-9]+, unmodified, as the turn starts$'
+capture before '^View turntable: design revision ([0-9]+), unmodified, as the turn starts$'
+capture startTilt '^View turntable on: .*, tilt ([0-9.]+) deg, '
+wait-log '^View turntable: turns on while a playback poses the bodies, at [0-9.]+ deg$'
+capture posed '^View turntable: turns on while a playback poses the bodies, at ([0-9.]+) deg$'
+wait-log '^Animation of Joint1: pass ' 30
+mark
+wait-log '^Animation of Joint1: pass ' 30
+expect-no-log '^View turntable off '
+expect-no-log '^Animation of Joint1 stopped'
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^View turntable off [(]a second click[)]: '
+capture turned '^View turntable off [(]a second click[)]: ([0-9.]+) deg in '
+capture off '^View turntable off [(]a second click[)]: .* off by ([0-9.]+) deg'
+capture tilt '^View turntable off [(]a second click[)]: .*; tilt ([0-9.]+) deg'
+capture target '^View turntable off [(]a second click[)]: .*, target ([0-9.]+) mm from the axis'
+capture targetThen '^View turntable off [(]a second click[)]: .* mm from the axis [(]([0-9.]+) at the start[)]'
+capture zoom '^View turntable off [(]a second click[)]: .*, zoom ([0-9.]+) of the start.s$'
+expect-less ${posed} ${turned}
+expect-less 10 ${turned}
+expect-near ${off} 0 0 0.01
+expect-near ${tilt} ${startTilt} 0 0.01
+expect-near ${target} ${targetThen} 0 0.01
+expect-near ${zoom} 1 0 0.0001
+wait-log '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+wait-log '^View turntable: design revision [0-9]+, unmodified, after the turn$'
+capture after '^View turntable: design revision ([0-9]+), unmodified, after the turn$'
+expect-near ${after} ${before} 0 0
+# The animation plays on without the turn.
+mark
+wait-log '^Animation of Joint1: pass ' 30
+expect-no-log '^Animation of Joint1 stopped'
+expect-no-log '^View turntable on: '
+mark
+command assemble.animate_joint
+wait-log '^Animation of Joint1 stopped: Animate Joint again' 30
+wait-idle
+
+# 2. Turntable first (the View menu's command), then Animate Joint; the
+#    animation stopped first puts the pose back, and the view turns on.
+mark
+command view.turntable
+wait-log '^View turntable on: about the design.s Z axis through '
+wait-log '^Navigation bar states: .*, Turntable on [(]View menu on[)]$'
+wait-log '^View turntable: design revision [0-9]+, unmodified, as the turn starts$'
+capture before '^View turntable: design revision ([0-9]+), unmodified, as the turn starts$'
+capture startTilt '^View turntable on: .*, tilt ([0-9.]+) deg, '
+mark
+command assemble.animate_joint
+wait-log '^Animating Joint1 rz: back and forth from ' 30
+wait-log '^View turntable: turns on while a playback poses the bodies, at [0-9.]+ deg$'
+capture posed '^View turntable: turns on while a playback poses the bodies, at ([0-9.]+) deg$'
+wait-log '^Animation of Joint1: pass ' 30
+mark
+wait-log '^Animation of Joint1: pass ' 30
+expect-no-log '^View turntable off '
+mark
+command assemble.animate_joint
+wait-log '^Animation of Joint1 stopped: Animate Joint again' 30
+wait-idle
+sleep 1000
+expect-no-log '^View turntable off '
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^View turntable off [(]a second click[)]: '
+capture turned '^View turntable off [(]a second click[)]: ([0-9.]+) deg in '
+capture off '^View turntable off [(]a second click[)]: .* off by ([0-9.]+) deg'
+capture tilt '^View turntable off [(]a second click[)]: .*; tilt ([0-9.]+) deg'
+capture target '^View turntable off [(]a second click[)]: .*, target ([0-9.]+) mm from the axis'
+capture targetThen '^View turntable off [(]a second click[)]: .* mm from the axis [(]([0-9.]+) at the start[)]'
+capture zoom '^View turntable off [(]a second click[)]: .*, zoom ([0-9.]+) of the start.s$'
+expect-less ${posed} ${turned}
+expect-less 10 ${turned}
+expect-near ${off} 0 0 0.01
+expect-near ${tilt} ${startTilt} 0 0.01
+expect-near ${target} ${targetThen} 0 0.01
+expect-near ${zoom} 1 0 0.0001
+wait-log '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+wait-log '^View turntable: design revision [0-9]+, unmodified, after the turn$'
+capture after '^View turntable: design revision ([0-9]+), unmodified, after the turn$'
+expect-near ${after} ${before} 0 0
+wait-idle
+
+# 3. A panel's Animate: Joint's panel set aside while it plays.
+mark
+command assemble.joint
+expect-log '^Command Joint started'
+wait-log '^Pick places:' 20
+wait-idle
+click-pick 'face F3[.]b0/F3:top in O3 at '
+wait-log '^Joint Origin A: 1 face' 30
+wait-idle 30
+click-pick 'face F1[.]b0/F1:top in O1 at '
+wait-log '^Joint Origin B: 1 face' 30
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+mark
+qt-choice input_kind 'Revolute'
+wait-log '^Joint: Type = Revolute'
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^View turntable on: about the design.s Z axis through '
+wait-log '^View turntable: design revision [0-9]+, (un)?modified, as the turn starts$'
+capture startTilt '^View turntable on: .*, tilt ([0-9.]+) deg, '
+mark
+click-logged '^Panel Joint button_animate at '
+wait-log '^Animating Joint rz in its panel: ' 30
+wait-log '^Joint set aside while its motion is animated$'
+wait-log '^View turntable: turns on while a playback poses the bodies, at [0-9.]+ deg$'
+capture posed '^View turntable: turns on while a playback poses the bodies, at ([0-9.]+) deg$'
+wait-log '^Animation of Joint: pass ' 30
+expect-no-log '^View turntable off '
+mark
+key Escape
+wait-log '^Animation of Joint stopped: Esc' 30
+wait-log '^Joint resumed$'
+wait-log '^Preview Joint: ok' 60
+wait-idle 30
+sleep 1000
+expect-no-log '^View turntable off '
+expect-no-log '^Command Joint cancelled'
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^View turntable off [(]a second click[)]: '
+capture turned '^View turntable off [(]a second click[)]: ([0-9.]+) deg in '
+capture off '^View turntable off [(]a second click[)]: .* off by ([0-9.]+) deg'
+capture tilt '^View turntable off [(]a second click[)]: .*; tilt ([0-9.]+) deg'
+capture target '^View turntable off [(]a second click[)]: .*, target ([0-9.]+) mm from the axis'
+capture targetThen '^View turntable off [(]a second click[)]: .* mm from the axis [(]([0-9.]+) at the start[)]'
+expect-less ${posed} ${turned}
+expect-near ${off} 0 0 0.01
+expect-near ${tilt} ${startTilt} 0 0.01
+expect-near ${target} ${targetThen} 0 0.01
+wait-log '^Navigation bar states: .*, Turntable off [(]View menu off[)]$'
+wait-idle
+mark
+key Escape
+wait-log '^Command Joint cancelled'
+wait-idle
+
+# 4. Motion Study: Play, then the panel closed.
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^View turntable on: about the design.s Z axis through '
+wait-log '^View turntable: design revision [0-9]+, unmodified, as the turn starts$'
+capture before '^View turntable: design revision ([0-9]+), unmodified, as the turn starts$'
+capture startTilt '^View turntable on: .*, tilt ([0-9.]+) deg, '
+mark
+command assemble.motion_study
+wait-log '^Motion study Swing opened: ' 30
+focus-dialog '^Motion Study$'
+wait-idle
+mark
+key alt+p
+wait-log '^Playing Swing from step ' 30
+wait-log '^Played Swing to step 20: ' 60
+wait-log '^View turntable: turns on while a playback poses the bodies, at [0-9.]+ deg$'
+capture posed '^View turntable: turns on while a playback poses the bodies, at ([0-9.]+) deg$'
+expect-no-log '^View turntable off '
+mark
+key Escape
+wait-log '^Motion study Swing closed$' 30
+focus-main
+wait-idle
+sleep 1000
+expect-no-log '^View turntable off '
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^View turntable off [(]a second click[)]: '
+capture turned '^View turntable off [(]a second click[)]: ([0-9.]+) deg in '
+capture off '^View turntable off [(]a second click[)]: .* off by ([0-9.]+) deg'
+capture tilt '^View turntable off [(]a second click[)]: .*; tilt ([0-9.]+) deg'
+capture target '^View turntable off [(]a second click[)]: .*, target ([0-9.]+) mm from the axis'
+capture targetThen '^View turntable off [(]a second click[)]: .* mm from the axis [(]([0-9.]+) at the start[)]'
+expect-less ${posed} ${turned}
+expect-near ${off} 0 0 0.01
+expect-near ${tilt} ${startTilt} 0 0.01
+expect-near ${target} ${targetThen} 0 0.01
+wait-log '^View turntable: design revision [0-9]+, unmodified, after the turn$'
+capture after '^View turntable: design revision ([0-9]+), unmodified, after the turn$'
+expect-near ${after} ${before} 0 0
+wait-idle
+
+# 5. Explode…: Auto Explode (a change of the design) before the turn; Play
+#    Back and the panel closed while it turns.
+mark
+command assemble.explode
+wait-log '^Explode panel: no view yet$'
+focus-dialog '^Explode$'
+wait-idle
+mark
+button '^Auto Explode$' explodeAuto
+wait-log '^Auto Explode Explode1: [0-9]+ step[(]s[)]'
+wait-log '^Explode view shown: Explode1$'
+wait-log '^Explode view Explode1 at the end: [1-9][0-9]* bodies moved, ' 30
+wait-idle
+focus-main
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^View turntable on: about the design.s Z axis through '
+wait-log '^View turntable: design revision [0-9]+, (un)?modified, as the turn starts$'
+capture before '^View turntable: design revision ([0-9]+), (un)?modified, as the turn starts$'
+capture startTilt '^View turntable on: .*, tilt ([0-9.]+) deg, '
+mark
+focus-dialog '^Explode$'
+button '^Play Back$' explodePlayBack
+wait-log '^Explode playback Explode1 back from '
+wait-log '^Explode playback Explode1 ended assembled at 0[.]00 s$' 60
+wait-log '^View turntable: turns on while a playback poses the bodies, at [0-9.]+ deg$'
+capture posed '^View turntable: turns on while a playback poses the bodies, at ([0-9.]+) deg$'
+expect-no-log '^View turntable off '
+mark
+key Escape
+wait-log '^Explode panel Explode1 closed$'
+focus-main
+wait-idle
+sleep 1000
+expect-no-log '^View turntable off '
+mark
+click-logged '^Navigation bar Turntable at '
+wait-log '^View turntable off [(]a second click[)]: '
+capture turned '^View turntable off [(]a second click[)]: ([0-9.]+) deg in '
+capture off '^View turntable off [(]a second click[)]: .* off by ([0-9.]+) deg'
+capture tilt '^View turntable off [(]a second click[)]: .*; tilt ([0-9.]+) deg'
+capture target '^View turntable off [(]a second click[)]: .*, target ([0-9.]+) mm from the axis'
+capture targetThen '^View turntable off [(]a second click[)]: .* mm from the axis [(]([0-9.]+) at the start[)]'
+expect-less ${posed} ${turned}
+expect-near ${off} 0 0 0.01
+expect-near ${tilt} ${startTilt} 0 0.01
+expect-near ${target} ${targetThen} 0 0.01
+wait-log '^View turntable: design revision [0-9]+, (un)?modified, after the turn$'
+capture after '^View turntable: design revision ([0-9]+), (un)?modified, after the turn$'
+expect-near ${after} ${before} 0 0
+expect-never '^View turntable off [(]the shown bodies changed[)]'
+expect-never '^View turntable off [(]the camera moved[)]'
+wait-idle

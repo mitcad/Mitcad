@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: MIT
+# Router Edge Milling (mitcad#2604, step 7; app/COMMANDS.md "Router Edge
+# Milling"), the input script of tools/ui-cam-router-edge-test.sh, on
+# tools/ui-scripts/cam-router-edge.json (a board with a roundover along its
+# front edge, RouterEdge1, and a stopped dovetail groove, RouterEdge2; a
+# router whose tool 2 is that roundover bit and tool 3 that dovetail bit;
+# Setup 1 on it):
+#
+#   1. Router Edge Milling starts on the last Router Edge; RouterEdge1
+#      chosen, the Tool left at the Router Edge's bit: OK adds Router Edge
+#      1 with tool 2;
+#   2. again on RouterEdge2 with a Step Down of 2: added with tool 3;
+#   3. Generate: both up to date;
+#   4. Router Edge 1 edited from its Browser row: its Router Edge and tool
+#      shown, a Step Down of 3 typed, OK edits it.
+wait-idle
+command view.fit
+wait-idle
+
+mark
+workspace MAKE
+click-logged '^Ribbon tab MAKE_CNC at '
+wait-log '^Ribbon tab shown: MAKE_CNC$'
+
+# 1. The roundover along the front edge, its bit taken from the library.
+mark
+command make.cam_router_edge
+wait-log '^Command Router Edge Milling started'
+wait-log '^CAM router edge panel: setup Setup 1, Router Edge RouterEdge2$'
+qt-choice input_router_edge 'RouterEdge1'
+expect-choice-text router_edge '^RouterEdge1$'
+expect-choice-text tool '^The Router Edge.s bit$'
+key Return
+wait-log '^CAM operation added: Router Edge 1 to Setup 1 with tool 2$' 30
+
+# 2. The dovetail groove in passes of 2 (one pass all the same).
+mark
+command make.cam_router_edge
+wait-log '^Command Router Edge Milling started'
+expect-choice-text router_edge '^RouterEdge2$'
+type-in '^Panel Router Edge Milling input step_down at ' '2 mm'
+key Return
+wait-log '^CAM operation added: Router Edge 2 to Setup 1 with tool 3$' 30
+
+# 3. Generate: both up to date.
+mark
+command make.cam_generate
+wait-log '^CAM generate Setup 1: Router Edge 1 up_to_date, [1-9][0-9]* moves, .*; Router Edge 2 up_to_date, [1-9][0-9]* moves, ' 120
+expect-never 'CAM generate Setup 1: .*failed'
+
+# 4. Router Edge 1 edited: its Router Edge and its tool shown.
+mark
+dblclick-logged '^Browser Root/CAM/Setup 1/Router Edge 1 at '
+wait-log '^Editing CAM operation Router Edge 1 with Router Edge Milling$'
+expect-choice-text router_edge '^RouterEdge1$'
+expect-choice-text tool '^2: '
+type-in '^Panel Router Edge Milling input step_down at ' '3 mm'
+key Return
+wait-log '^CAM operation edited: Router Edge 1 in Setup 1$' 30
+expect-never 'TestDriver: FAIL|CAM operation refused'

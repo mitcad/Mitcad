@@ -65,7 +65,8 @@ bool guideShortcutAnswer(const CommandRegistry& registry, const QString& id, QJs
 // - the mouse's "left", "middle" and "right" drags, then the "wheel" (it
 //   zooms in every scheme, whatever keys are held), then its "move" with
 //   every button up (mitcad#2784);
-// - the trackpad's "slide" (two fingers, "fingers": 2), "pinch" (two
+// - the trackpad's "slide" (two fingers, "fingers": 2; then three fingers,
+//   "fingers": 3, where the platform delivers them, mitcad#3398), "pinch" (two
 //   fingers; it zooms in every scheme, whatever keys are held), "drag"
 //   (the pad pressed, or its button, and moved: the left button;
 //   "fingers": 1) and "move" (one finger moved without pressing the pad;

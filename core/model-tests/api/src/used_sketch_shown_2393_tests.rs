@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
 //! Preferences › Sketch › Hide a sketch when a feature uses it
-//! (mitcad#2393, GitHub mitcad/Mitcad#652): with it off
-//! ([`Document::set_hide_used_sketches`]) a shown planar sketch that a
+//! (mitcad#2393, GitHub mitcad/Mitcad#652): set to None
+//! ([`Document::set_used_sketch_hiding`]) a shown planar sketch that a
 //! feature starts to use keeps its light bulb on, set in the feature's own
 //! undo step; a hidden one stays hidden, sketches already hidden are not
-//! touched, and on again the default of mitcad#7 applies.
+//! touched, and with All features again the default of mitcad#7 applies.
+//! Non-construction features (mitcad#3414, GitHub mitcad/Mitcad#1145):
+//! the same while construction features (Helix Curve, Plane Along Path)
+//! are all that use it; the first other consumer (Extrude) hides it.
 
 use serde_json::{Value, json};
 
-use mitcad_model::Document;
 use mitcad_model::testing::MockKernel;
+use mitcad_model::{Document, UsedSketchHiding};
 use mitcad_model_api::DocumentApi;
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
@@ -79,9 +82,9 @@ fn extrude(doc: &mut Document<MockKernel>, sketch: &str, region: &Value) -> Stri
 #[test]
 fn a_shown_sketch_stays_shown_when_extruded_with_the_preference_off() {
     let mut doc = Document::new(MockKernel::default());
-    assert!(doc.hide_used_sketches());
-    doc.set_hide_used_sketches(false);
-    assert!(!doc.hide_used_sketches());
+    assert_eq!(doc.used_sketch_hiding(), UsedSketchHiding::All);
+    doc.set_used_sketch_hiding(UsedSketchHiding::None);
+    assert_eq!(doc.used_sketch_hiding(), UsedSketchHiding::None);
     let (first, region) = sketch_with_rectangle(&mut doc, [0, 0]);
     assert_eq!(light_bulb(&doc, &first), SHOWN);
 
@@ -110,7 +113,7 @@ fn a_shown_sketch_stays_shown_when_extruded_with_the_preference_off() {
     assert_eq!(light_bulb(&doc, &first), SHOWN);
 
     // On again: a second sketch hides when extruded.
-    doc.set_hide_used_sketches(true);
+    doc.set_used_sketch_hiding(UsedSketchHiding::All);
     let (second, region) = sketch_with_rectangle(&mut doc, [100, 0]);
     assert_eq!(light_bulb(&doc, &second), SHOWN);
     extrude(&mut doc, &second, &region);
@@ -129,7 +132,7 @@ fn hidden_sketches_stay_hidden_with_the_preference_off() {
     extrude(&mut doc, &used, &used_region);
     assert_eq!(light_bulb(&doc, &used), HIDDEN);
 
-    doc.set_hide_used_sketches(false);
+    doc.set_used_sketch_hiding(UsedSketchHiding::None);
     assert_eq!(light_bulb(&doc, &used), HIDDEN);
     extrude(&mut doc, &used, &used_region);
     assert_eq!(light_bulb(&doc, &used), HIDDEN);
@@ -151,7 +154,7 @@ fn an_edit_that_takes_another_sketch_keeps_it_shown_with_the_preference_off() {
     let extrusion = extrude(&mut doc, &first, &first_region);
     assert_eq!(light_bulb(&doc, &first), HIDDEN);
 
-    doc.set_hide_used_sketches(false);
+    doc.set_used_sketch_hiding(UsedSketchHiding::None);
     command(
         &mut doc,
         json!({"cmd": "edit_feature", "uid": extrusion, "def": {"type": "extrude",
@@ -160,4 +163,163 @@ fn an_edit_that_takes_another_sketch_keeps_it_shown_with_the_preference_off() {
     );
     assert_eq!(light_bulb(&doc, &first), SHOWN);
     assert_eq!(light_bulb(&doc, &second), SHOWN_BY_HAND);
+}
+
+/// A new sketch on XY with a 60 x 40 rectangle at `corner` and a line
+/// below it: its uid, the rectangle's region and the line.
+fn sketch_with_rectangle_and_line(
+    doc: &mut Document<MockKernel>,
+    corner: [i32; 2],
+) -> (String, Value, String) {
+    let (sketch, region) = sketch_with_rectangle(doc, corner);
+    let made = command(
+        doc,
+        json!({"cmd": "sketch.add_line", "sketch": sketch,
+               "start": [corner[0], corner[1] - 20], "end": [corner[0] + 60, corner[1] - 20]}),
+    );
+    let line = made["made"][0].as_str().unwrap().to_owned();
+    (sketch, region, line)
+}
+
+/// A Helix Curve about a sketch line (construction).
+fn helix_about(doc: &mut Document<MockKernel>, sketch: &str, line: &str) -> String {
+    let added = command(
+        doc,
+        json!({"cmd": "add_feature", "def": {"type": "helix_curve",
+               "axis": {"sketch": sketch, "curve": line},
+               "radius": 10, "pitch": 5, "revolutions": 2}}),
+    );
+    added["uid"].as_str().unwrap().to_owned()
+}
+
+/// A Plane Along Path on a sketch line (construction).
+fn plane_along(doc: &mut Document<MockKernel>, sketch: &str, line: &str) -> String {
+    let added = command(
+        doc,
+        json!({"cmd": "add_feature", "def": {"type": "construction_plane",
+               "definition": {"type": "along_path",
+                              "path": {"sketch": sketch, "curve": line}, "distance": 0.5}}}),
+    );
+    added["uid"].as_str().unwrap().to_owned()
+}
+
+/// Each choice on fresh shown sketches: a Helix Curve, a Plane Along Path
+/// and an Extrude, each the sketch's first consumer. None keeps all three
+/// shown, All features hides all three, Non-construction features keeps
+/// the two used by construction features shown and hides the extruded one.
+#[test]
+fn each_choice_on_helix_curve_plane_along_path_and_extrude() {
+    for (hiding, construction, extruded) in [
+        (UsedSketchHiding::None, SHOWN_BY_HAND, SHOWN_BY_HAND),
+        (UsedSketchHiding::All, HIDDEN, HIDDEN),
+        (UsedSketchHiding::NonConstruction, SHOWN_BY_HAND, HIDDEN),
+    ] {
+        let mut doc = Document::new(MockKernel::default());
+        doc.set_used_sketch_hiding(hiding);
+        assert_eq!(doc.used_sketch_hiding(), hiding);
+
+        let (helix_sketch, _, line) = sketch_with_rectangle_and_line(&mut doc, [0, 0]);
+        assert_eq!(light_bulb(&doc, &helix_sketch), SHOWN);
+        helix_about(&mut doc, &helix_sketch, &line);
+        assert_eq!(
+            light_bulb(&doc, &helix_sketch),
+            construction,
+            "{hiding:?}: Helix Curve"
+        );
+
+        let (plane_sketch, _, line) = sketch_with_rectangle_and_line(&mut doc, [100, 0]);
+        plane_along(&mut doc, &plane_sketch, &line);
+        assert_eq!(
+            light_bulb(&doc, &plane_sketch),
+            construction,
+            "{hiding:?}: Plane Along Path"
+        );
+
+        let (extruded_sketch, region) = sketch_with_rectangle(&mut doc, [200, 0]);
+        extrude(&mut doc, &extruded_sketch, &region);
+        assert_eq!(
+            light_bulb(&doc, &extruded_sketch),
+            extruded,
+            "{hiding:?}: Extrude"
+        );
+    }
+    assert_eq!(UsedSketchHiding::default(), UsedSketchHiding::All);
+    for hiding in UsedSketchHiding::ALL {
+        assert_eq!(UsedSketchHiding::from_id(hiding.id()), Some(hiding));
+    }
+    assert_eq!(
+        UsedSketchHiding::from_id("non_construction"),
+        Some(UsedSketchHiding::NonConstruction)
+    );
+    assert_eq!(UsedSketchHiding::from_id("some"), None);
+}
+
+/// Non-construction features, the mixed sequence: a Helix Curve keeps its
+/// sketch shown, a second construction consumer (Plane Along Path) changes
+/// nothing, an Extrude of the same sketch hides it, in its own undo step;
+/// Undo and Redo bring the light bulbs back with each step. An unrelated
+/// sketch is untouched, a sketch hidden by hand stays hidden, deleting the
+/// Extrude while the Helix Curve still uses the sketch leaves it hidden
+/// (it shows only when its last consumer goes), and changing the
+/// preference rewrites no light bulb.
+#[test]
+fn construction_keeps_a_sketch_shown_until_another_feature_uses_it() {
+    let mut doc = Document::new(MockKernel::default());
+    doc.set_used_sketch_hiding(UsedSketchHiding::NonConstruction);
+    let (sketch, region, line) = sketch_with_rectangle_and_line(&mut doc, [0, 0]);
+    let (unrelated, _) = sketch_with_rectangle(&mut doc, [100, 0]);
+
+    let helix = helix_about(&mut doc, &sketch, &line);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    let plane = plane_along(&mut doc, &sketch, &line);
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    let extrusion = extrude(&mut doc, &sketch, &region);
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+    assert_eq!(light_bulb(&doc, &unrelated), SHOWN);
+
+    // Undo and Redo, step by step.
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    command(&mut doc, json!({"cmd": "redo"}));
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+    command(&mut doc, json!({"cmd": "undo"}));
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    command(&mut doc, json!({"cmd": "undo"}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN);
+    command(&mut doc, json!({"cmd": "redo"}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN_BY_HAND);
+    command(&mut doc, json!({"cmd": "redo"}));
+    command(&mut doc, json!({"cmd": "redo"}));
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+    assert_eq!(light_bulb(&doc, &unrelated), SHOWN);
+
+    // Without the Extrude, the construction features still use it: hidden.
+    command(&mut doc, json!({"cmd": "delete_feature", "uid": extrusion}));
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+
+    // A sketch hidden by hand stays hidden under a Helix Curve and an
+    // Extrude.
+    let (hidden, hidden_region, hidden_line) = sketch_with_rectangle_and_line(&mut doc, [200, 0]);
+    set_visible(&mut doc, &hidden, false);
+    assert_eq!(light_bulb(&doc, &hidden), HIDDEN_BY_HAND);
+    helix_about(&mut doc, &hidden, &hidden_line);
+    assert_eq!(light_bulb(&doc, &hidden), HIDDEN);
+    extrude(&mut doc, &hidden, &hidden_region);
+    assert_eq!(light_bulb(&doc, &hidden), HIDDEN);
+
+    // A preference change applies to the next commands only.
+    let (kept, _, kept_line) = sketch_with_rectangle_and_line(&mut doc, [300, 0]);
+    plane_along(&mut doc, &kept, &kept_line);
+    assert_eq!(light_bulb(&doc, &kept), SHOWN_BY_HAND);
+    doc.set_used_sketch_hiding(UsedSketchHiding::All);
+    assert_eq!(light_bulb(&doc, &kept), SHOWN_BY_HAND);
+    assert_eq!(light_bulb(&doc, &unrelated), SHOWN);
+
+    // The first sketch's consumers deleted: hidden while the Plane Along
+    // Path still uses it, shown by default when its last consumer goes.
+    command(&mut doc, json!({"cmd": "delete_feature", "uid": helix}));
+    assert_eq!(light_bulb(&doc, &sketch), HIDDEN);
+    command(&mut doc, json!({"cmd": "delete_feature", "uid": plane}));
+    assert_eq!(light_bulb(&doc, &sketch), SHOWN);
 }

@@ -4,6 +4,7 @@
 # check-all sources: app/files/MainWindowFiles.cpp app/framework/TestDriver.cpp app/framework/TestDriverOrbitCenter.cpp
 # check-all sources: core/model/src/features/moves.rs core/model/src/features/point_pattern.rs tools/cli
 # check-all sources: tools/ui-scripts/move-imported-p2p.mitcad-ui tools/ui-scripts/move-imported-p2p.json
+# check-all sources: app/OcctViewer.cpp app/view/PickSpread.hpp app/PickContext.cpp
 # Move/Copy Point to Point of an imported plate against a body of another
 # component (mitcad#3409, GitHub #1144), through the real UI: the input
 # script tools/ui-scripts/move-imported-p2p.mitcad-ui on the design

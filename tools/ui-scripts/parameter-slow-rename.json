@@ -1,0 +1,6 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/parameter-slow-rename.mitcad-ui (mitcad#3412): the user parameters width = 600 mm and depth = width / 2, in this creation order, and no feature."},
+  {"cmd": "add_parameter", "name": "width", "unit": "mm", "expression": "600 mm"},
+  {"cmd": "add_parameter", "name": "depth", "unit": "mm", "expression": "width / 2"}
+]

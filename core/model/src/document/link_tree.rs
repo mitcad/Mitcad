@@ -780,6 +780,28 @@ fn fixed_origin(origin: &JointOrigin, frame: &Transform) -> JointOrigin {
     }
 }
 
+/// A fixed frame or an origin plane, axis or point: geometry of any
+/// component, which goes along with the path it is seen through.
+fn fixed_frame(geometry: &GeomRef) -> bool {
+    matches!(
+        geometry,
+        GeomRef::Origin(_)
+            | GeomRef::FixedPlane { .. }
+            | GeomRef::FixedAxis { .. }
+            | GeomRef::FixedPoint(_)
+    )
+}
+
+/// The geometry a joint origin's direction takes when it cannot go along
+/// with its point (mitcad#3480): on `body`, a face no face is, as Replace
+/// Component marks a direction it finds no match for (mitcad#3388).
+fn lost_direction(body: BodyUid) -> GeomRef {
+    GeomRef::Face {
+        body,
+        face: crate::topo::FaceName::new(body.feature, crate::topo::REPLACED_ROLE, None),
+    }
+}
+
 fn flexible_components(assembly: &Assembly, root: ComponentUid) -> BTreeSet<ComponentUid> {
     let mut components = BTreeSet::from([root]);
     let mut todo = vec![root];
@@ -1762,7 +1784,10 @@ impl DocState {
             &bodies,
             !read.root.is_empty(),
         );
-        self.deepen_fixed_origins(made, occurrence, &skip);
+        // A direction that cannot go along with its fixed point is marked
+        // on a body of the one component (mitcad#3480).
+        let marker = bodies.first().copied().unwrap_or(BodyUid::new(old, 0));
+        let lost = self.deepen_fixed_origins(made, occurrence, marker, &skip);
         self.deepen_picked_points(made, occurrence, &BTreeSet::from([old]), &skip);
         // The parts placed in it, one level down: those made for them
         // before, placed in the linked component (`tree_selection` looks
@@ -1788,7 +1813,8 @@ impl DocState {
                 moves.push((old, new));
             }
         }
-        let stuck = super::reparent::follow_moved_down(self, &moves, &skip);
+        let mut stuck = super::reparent::follow_moved_down(self, &moves, &skip);
+        stuck.extend(lost);
         for part in &inside {
             if let Some(x) = self.assembly.occurrence_mut(*part) {
                 x.parent = component;
@@ -1905,35 +1931,56 @@ impl DocState {
     /// fixed or origin axis with its point here, the bodies' geometry in
     /// `follow_into` before (`move_features::follow_origin` reads the
     /// direction's references too), whose path then no longer ends at
-    /// `made`.
+    /// `made`. A direction on geometry that stays with `made` while its
+    /// point goes on (one of its mount frames, mitcad#3480) cannot follow:
+    /// it is marked on `marker`, a body of the one component, on a face no
+    /// face is ([`crate::topo::FaceName`]'s `replaced` role), so that the
+    /// joint keeps its direction field and fails saying in words that its
+    /// direction is gone (`OriginDirection::kept`). Returns a line for each
+    /// joint whose direction was lost, as `name: why`, for the update's
+    /// line.
     fn deepen_fixed_origins(
         &mut self,
         made: ComponentUid,
         occurrence: OccurrenceUid,
+        marker: BodyUid,
         skip: &BTreeSet<FeatureUid>,
-    ) {
+    ) -> Vec<String> {
         let assembly = self.assembly.clone();
+        let made_name = assembly.name(made);
+        let inner_name = assembly
+            .occurrence(occurrence)
+            .map(|o| assembly.name(o.component))
+            .unwrap_or_default();
+        let mut lost_lines = Vec::new();
         for f in &mut self.features {
             if skip.contains(&f.uid) {
                 continue;
             }
             let component = f.component;
             let deepen = |path: &mut OccurrencePath, geometry: &GeomRef| -> bool {
-                let fixed = matches!(
-                    geometry,
-                    GeomRef::Origin(_)
-                        | GeomRef::FixedPlane { .. }
-                        | GeomRef::FixedAxis { .. }
-                        | GeomRef::FixedPoint(_)
-                );
-                if fixed && crate::joints::path_component(&assembly, component, &path.0) == Ok(made)
+                if fixed_frame(geometry)
+                    && crate::joints::path_component(&assembly, component, &path.0) == Ok(made)
                 {
                     path.0.push(occurrence);
                     return true;
                 }
                 false
             };
-            let origin = |o: &mut JointOrigin| deepen(&mut o.occurrence, &o.geometry);
+            let mut lost = false;
+            let mut origin = |o: &mut JointOrigin| {
+                let deepened = deepen(&mut o.occurrence, &o.geometry);
+                // A fixed or origin axis goes along on the same path; any
+                // other direction names geometry that stays with `made`.
+                if deepened
+                    && let Some(d) = o.direction.as_mut()
+                    && !fixed_frame(&d.geometry)
+                {
+                    d.geometry = lost_direction(marker);
+                    lost = true;
+                }
+                deepened
+            };
             let mut def = f.def.clone();
             let mut changed = false;
             match &mut def {
@@ -1968,10 +2015,19 @@ impl DocState {
                 }
                 _ => {}
             }
+            if lost {
+                lost_lines.push(format!(
+                    "{}: its point goes on into {inner_name}, but the geometry its direction is \
+                     along stays with {made_name}; the direction is lost, and the joint fails \
+                     until it is given a new one",
+                    f.name
+                ));
+            }
             if changed {
                 Arc::make_mut(f).def = def;
             }
         }
+        lost_lines
     }
 
     /// A linked design kept with its components read again: everything

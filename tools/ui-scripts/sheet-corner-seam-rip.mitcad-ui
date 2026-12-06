@@ -1,0 +1,275 @@
+# SPDX-License-Identifier: MIT
+# Corner Seam and Rip through their panels (mitcad#3378; app/COMMANDS.md
+# "Corner Seam over bends and Rip at a picked point"), on
+# sheet-corner-seam-rip.json: the box F3.b0 with walls A (F4) and C (F5)
+# meeting at the open corner (100, 0) that faces the default view, the
+# closed section F9.b0 with its lid F12, and the frame F14.b0 (an 80 x 40
+# face with a 60 x 20 hole, the hole's top edge c11 of Sketch F13); the line
+# F16 c1 across the lid, the point F17 p1 above the hole's middle (40, 150).
+# The numbers are those of cli.sheet_corner_seam, mirrored, and
+# cli.sheet_rip.
+#   1. Corner Seam: the ends of A and C picked in the view zoomed in on
+#      their corner, Symmetric Gap, Gap 0.5, Extend Corner on; OK adds
+#      SheetCornerSeam1 (F18).
+#   2. to 4. SheetCornerSeam1 opened from the timeline three times: Overlap,
+#      Reverse Overlap, 45° Miter, each with its volume.
+#   5. Opened again: Overlap with Gap 1.5, which ends C past its end and
+#      trims C's bend with it.
+#   6. The design fitted again. Rip, Face Extents: the lid and the line
+#      F16 c1, Gap 1: the lid's end cut free of its wall (SheetRip1, F19).
+#   7. Rip, Single Point: the frame, the hole's top edge as the Edge (its
+#      1 mm wall or an edge along it, whichever the view lets a click hit), the
+#      sketch point as the Point: a slot across the frame's top strip at
+#      x = 40 (SheetRip2, F20).
+#   8. SheetRip2 opened again: the Point replaced by a point clicked on the
+#      edge itself, kept as a place along it.
+# Run by tools/ui-sheet-corner-seam-rip-test.sh (Linux) and
+# tools/ui-windows-sheet-corner-seam-rip-test.ps1 (Windows).
+expect-ever 'View area'
+wait-idle
+command view.iso
+wait-idle
+command view.fit
+wait-idle 30
+
+# 1. Corner Seam, Symmetric Gap 0.5, Extend Corner: A to x = 100.5, C to
+#    y = -0.5.
+mark
+command sheet.corner_seam
+wait-log '^Command Corner Seam started' 30
+wait-log '^Panel Corner Seam input edges at [0-9]+,[0-9]+$' 30
+wait-idle
+mark
+click-logged '^Panel Corner Seam input edges at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+# The open corner zoomed in on about its corner, so that the walls' 1 mm
+# ends are wide enough to pick at any window size: in session 0's
+# 1024x768 desktop the Docked view is 460 x 497 px, where an end is about
+# a pixel wide and only its edges get a pick place.
+wheel-logged '^Pick edge F3[.]b0/E[{]F4:sheet_front[(]0[)][|]F4:sheet_side0[(]F4:sheet_curve[(]50[)][)][}] at ' 8
+wait-idle
+click-pick 'face F3[.]b0/F4:sheet_side0[(]F4:sheet_curve[(]5[02][)][)] at '
+wait-log '^Corner Seam Wall Ends: 1 face' 30
+click-pick 'face F3[.]b0/F5:sheet_side0[(]F5:sheet_curve[(]5[02][)][)] at '
+wait-log '^Corner Seam Wall Ends: 2 faces' 30
+wait-idle
+expect-choice-text seam '^Symmetric Gap$'
+mark
+type-in '^Panel Corner Seam input gap at ' '0.5'
+wait-log '^Preview Corner Seam: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added Corner Seam as F18$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F18"}' 'def.seam' '^symmetric$'
+expect-model-text '{"query":"feature","uid":"F18"}' 'def.extend' '^true$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+capture-model-number volume '{"query":"properties","bodies":["F3.b0"]}' total.volume
+expect-near ${volume} 17878.230016469244 0 0.001
+
+# 2. Overlap: A runs over C's end to x = 102, C ends 0.5 short of A.
+mark
+dblclick-logged '^Timeline SheetCornerSeam1 at '
+wait-log '^Editing F18 with Corner Seam$' 30
+wait-log '^Corner Seam Wall Ends: 2 faces' 30
+wait-log '^Preview Corner Seam: ok' 60
+wait-idle 60
+expect-choice-text seam '^Symmetric Gap$'
+expect-input-text gap '0[.]5'
+mark
+qt-choice input_seam 'Overlap'
+wait-log '^Corner Seam: Seam = Overlap' 30
+wait-log '^Preview Corner Seam: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F18' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F18"}' 'def.seam' '^overlap$'
+capture-model-number volume '{"query":"properties","bodies":["F3.b0"]}' total.volume
+expect-near ${volume} 17923.230016469244 0 0.001
+
+# 3. Reverse Overlap: C runs over A's end to y = -2.
+mark
+dblclick-logged '^Timeline SheetCornerSeam1 at '
+wait-log '^Editing F18 with Corner Seam$' 30
+wait-log '^Preview Corner Seam: ok' 60
+wait-idle 60
+mark
+qt-choice input_seam 'Reverse Overlap'
+wait-log '^Corner Seam: Seam = Reverse Overlap' 30
+wait-log '^Preview Corner Seam: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F18' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F18"}' 'def.seam' '^reverse_overlap$'
+capture-model-number volume '{"query":"properties","bodies":["F3.b0"]}' total.volume
+expect-near ${volume} 17923.230016469244 0 0.001
+
+# 4. 45° Miter: both walls a quarter of the gap off the bisecting plane.
+mark
+dblclick-logged '^Timeline SheetCornerSeam1 at '
+wait-log '^Editing F18 with Corner Seam$' 30
+wait-log '^Preview Corner Seam: ok' 60
+wait-idle 60
+mark
+qt-choice input_seam '45° Miter'
+wait-log '^Corner Seam: Seam = 45° Miter' 30
+wait-log '^Preview Corner Seam: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F18' 60
+wait-idle 60
+expect-model-text '{"query":"feature","uid":"F18"}' 'def.seam' '^miter$'
+capture-model-number volume '{"query":"properties","bodies":["F3.b0"]}' total.volume
+expect-near ${volume} 17887.016813033648 0 0.001
+
+# 5. Overlap with Gap 1.5: C ends at y = 0.5, past its end y = 0, and its
+#    bend is trimmed with it (wall and bend each 0.5 shorter).
+mark
+dblclick-logged '^Timeline SheetCornerSeam1 at '
+wait-log '^Editing F18 with Corner Seam$' 30
+wait-log '^Preview Corner Seam: ok' 60
+wait-idle 60
+mark
+qt-choice input_seam 'Overlap'
+wait-log '^Corner Seam: Seam = Overlap' 30
+wait-log '^Preview Corner Seam: ok' 60
+wait-idle 60
+mark
+type-in '^Panel Corner Seam input gap at ' '1.5'
+wait-log '^Preview Corner Seam: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F18' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F18"}' 'def.seam' '^overlap$'
+expect-model-text '{"query":"sheet_state","body":"F3.b0"}' 'status' '^valid$'
+capture-model-number volume '{"query":"properties","bodies":["F3.b0"]}' total.volume
+expect-near ${volume} 17892.051919224148 0 0.001
+
+# 6. Rip, Face Extents, on the lid along F16 c1, Gap 1: the lid's
+#    end cut free of its wall, 100 mm3 less. The whole design fitted again
+#    after step 1's zoom.
+command view.fit
+wait-idle 30
+mark
+command sheet.rip
+wait-log '^Command Rip started' 30
+wait-log '^Panel Rip input face at [0-9]+,[0-9]+$' 30
+wait-idle
+mark
+click-logged '^Panel Rip input face at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F9[.]b0/F12:sheet_(front|back)[(]0[)] at '
+wait-log '^Rip Face: 1 face' 30
+wait-idle
+expect-choice-text mode '^Face Extents$'
+mark
+click-logged '^Panel Rip input line at [0-9]+,[0-9]+$'
+wait-log '^Sketch entity F16/c1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F16/c1 at '
+wait-log '^Rip Rip Line: 1 sketch curve' 30
+wait-idle
+mark
+type-in '^Panel Rip input gap at ' '1'
+wait-log '^Preview Rip: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added Rip as F19$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F19"}' 'def.mode' '^face_extents$'
+expect-model-text '{"query":"sheet_state","body":"F9.b0"}' 'status' '^valid$'
+capture-model-number volume '{"query":"properties","bodies":["F9.b0"]}' total.volume
+expect-near ${volume} 4006.8583470577035 0 0.001
+
+# 7. Rip, Single Point, on the frame from the hole's top edge (y = 160) at
+#    the sketch point, taken square onto the edge: a slot across the
+#    frame's top strip at x in [39.5, 40.5], 10 mm3 less, one piece.
+mark
+command sheet.rip
+wait-log '^Command Rip started' 30
+wait-idle
+mark
+click-logged '^Panel Rip input face at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick 'face F14[.]b0/F14:sheet_(front|back)[(]0[)] at '
+wait-log '^Rip Face: 1 face' 30
+wait-idle
+mark
+qt-choice input_mode 'Single Point'
+wait-log '^Rip: Type = Single Point' 30
+wait-log '^Panel Rip input edge at [0-9]+,[0-9]+$' 30
+wait-idle
+mark
+click-logged '^Panel Rip input edge at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick '(face F14[.]b0/F14:sheet_side0[(]F13:sheet_curve[(]c11[[]c10,c12[]][)][)]|edge F14[.]b0/E[{]F14:sheet_(front|back)[(]0[)][|]F14:sheet_side0[(]F13:sheet_curve[(]c11[[]c10,c12[]][)][)][}]) at '
+wait-log '^Rip Edge: 1 (face|edge)' 30
+wait-idle
+mark
+click-logged '^Panel Rip input point at [0-9]+,[0-9]+$'
+wait-log '^Sketch entity F17/p1 at ' 30
+wait-idle
+mark
+click-logged '^Sketch entity F17/p1 at '
+wait-log '^Rip Point: 1 ' 30
+wait-idle
+mark
+type-in '^Panel Rip input gap at ' '1'
+wait-log '^Preview Rip: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Added Rip as F20$' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F20"}' 'def.mode' '^single_point$'
+expect-model-text '{"query":"feature","uid":"F20"}' 'def.point.point' '^p1$'
+expect-model-text '{"query":"sheet_state","body":"F14.b0"}' 'status' '^valid$'
+capture-model-number volume '{"query":"properties","bodies":["F14.b0"]}' total.volume
+expect-near ${volume} 1990 0 0.001
+capture-model-number slot '{"query":"faces","body":"F14.b0","geometry":true,"normal":[1,0,0],"normal_tolerance":1e-05,"min_area":5,"max_area":15}' 'faces.0.bbox.min.0'
+expect-near ${slot} 39.5 0 0.0001
+
+# 8. SheetRip2 opened again: a point clicked on the hole's top edge itself
+#    replaces the sketch point, kept as a place along the edge.
+mark
+dblclick-logged '^Timeline SheetRip2 at '
+wait-log '^Editing F20 with Rip$' 30
+wait-log '^Rip Point: 1 ' 30
+wait-log '^Preview Rip: ok' 60
+wait-idle 60
+expect-choice-text mode '^Single Point$'
+mark
+click-logged '^Panel Rip input point at [0-9]+,[0-9]+$'
+wait-log '^Pick places:' 30
+wait-idle
+click-pick '(face F14[.]b0/F14:sheet_side0[(]F13:sheet_curve[(]c11[[]c10,c12[]][)][)]|edge F14[.]b0/E[{]F14:sheet_(front|back)[(]0[)][|]F14:sheet_side0[(]F13:sheet_curve[(]c11[[]c10,c12[]][)][)][}]) at '
+wait-log '^Preview Rip: ok' 60
+wait-idle 60
+mark
+button '^OK$'
+wait-log '^Edited F20' 60
+wait-idle 60
+expect-never 'Failed features: [^n]'
+expect-model-text '{"query":"feature","uid":"F20"}' 'def.at' '^0[.][0-9]+'
+expect-model-text '{"query":"feature","uid":"F20"}' 'def.point' '^null$'
+capture-model-number volume '{"query":"properties","bodies":["F14.b0"]}' total.volume
+expect-near ${volume} 1990 0 0.001
+expect-never 'TestDriver: FAIL'

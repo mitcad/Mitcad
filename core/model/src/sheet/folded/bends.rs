@@ -624,7 +624,7 @@ pub(super) fn construction(
     }
 }
 
-fn relief_tool(
+pub(super) fn relief_tool(
     feature: FeatureUid,
     slot: u32,
     relief: &Relief<f64>,
@@ -1389,6 +1389,56 @@ pub(super) fn concave_ends(
     Ok((goes_on([0.0, 0.0], -1.0), goes_on([0.0, frame.width], 1.0)))
 }
 
+/// Whether each end of a flange's whole edge `boundary` (`whole`, at the
+/// start and the end of the port frame's axial `0..width`; along its
+/// straight run where `run` is set) leaves the panel's material beside the
+/// bend's end (mitcad#3560): the outline goes on past the end before it
+/// reaches the setback line `tangent`, as a corner round tangent to the
+/// edge does, so the panel would hold on to the bend's end there. Such an
+/// end takes the bend relief `relief` beside it, outside the flange's span,
+/// as an end set off from the edge's end does. The material is looked for
+/// halfway to the setback line, half the relief's width past the end. Not
+/// where the cut already follows the outline past the end (`reach`,
+/// [`outline_overreach`]), at a concave corner (its relief is the
+/// flange's `relieve_ends`, inside the span), without a setback or with no
+/// relief to cut.
+fn beside_ends(
+    state: &SheetState,
+    (boundary, run): (&BoundaryRef, bool),
+    frame: &PortFrame,
+    tangent: f64,
+    (whole, reach): ((bool, bool), (f64, f64)),
+    relief: &Relief<f64>,
+) -> (bool, bool) {
+    let none = (false, false);
+    if tangent > -TOLERANCE
+        || [relief.width, relief.depth]
+            .iter()
+            .any(|v| !v.is_finite() || *v <= TOLERANCE)
+    {
+        return none;
+    }
+    let Ok((concave_start, concave_end)) = concave_ends(state, boundary, frame, run) else {
+        return none;
+    };
+    let Ok(patch) = chart(state, boundary.panel) else {
+        return none;
+    };
+    let to_chart = super::develop::inverse(frame.to_operation);
+    let inside = |v: f64| {
+        let p = to_chart.point([tangent / 2.0, v]);
+        patch
+            .regions
+            .iter()
+            .any(|region| crate::sheet::flat::contains(region, p))
+    };
+    let half = relief.width / 2.0;
+    (
+        whole.0 && reach.0 <= TOLERANCE && !concave_start && inside(-half),
+        whole.1 && reach.1 <= TOLERANCE && !concave_end && inside(frame.width + half),
+    )
+}
+
 /// [`outline_overreach`] from the ends of the boundary's straight run
 /// ([`collinear_run`]) where `run` is set (mitcad#2117).
 pub(super) fn outline_overreach_run(
@@ -1659,6 +1709,27 @@ fn flange_built<K: Kernel>(
         if whole.1 { reach.1 } else { 0.0 },
     );
     let relief = d.relief.as_ref().unwrap_or(&rules.bend_relief);
+    // An end of the whole edge with the panel's material beside the bend's
+    // end takes the bend relief beside it, as an offset end does
+    // (mitcad#3560, [`beside_ends`]).
+    // (A concave corner's relief is `relieve_ends`', inside the span; at
+    // Edge there is no setback.)
+    let beside = if lofted.is_some()
+        || profile.is_some()
+        || d.relieve_ends
+        || d.position == SheetPosition::Edge
+    {
+        (false, false)
+    } else {
+        beside_ends(
+            &state,
+            (&d.boundary, d.run),
+            &frame,
+            tangent,
+            (whole, reach),
+            relief,
+        )
+    };
     // Where the overhangs start along the wall: cut back by the relief
     // depth, or by the width's own `root` (mitcad#242).
     let root = match &d.width {
@@ -1682,10 +1753,10 @@ fn flange_built<K: Kernel>(
         (start - reach.0, end - reach.1),
         |far| {
             let mut tools = Vec::new();
-            if start > TOLERANCE {
+            if start > TOLERANCE || beside.0 {
                 tools.push(relief_tool(uid, 20, relief, tangent, start, false, far)?);
             }
-            if end > TOLERANCE {
+            if end > TOLERANCE || beside.1 {
                 tools.push(relief_tool(
                     uid,
                     30,
@@ -3221,7 +3292,9 @@ fn positioned_bend<K: Kernel>(
 /// face's panel `moving`, which the caller placed where the bend's tangent
 /// construction from that edge puts it ([`construction`] at 0), its edge
 /// `moving_edge` on the bend's far tangent line over the same width. The
-/// moving panel is added to the sheet with the bend.
+/// moving panel is added to the sheet with the bend. `slot` is the bend's
+/// slot in the feature (its strip curves `40 + 100 slot`): a face joined
+/// along several edges makes one bend per edge (mitcad#3381).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn add_face_bend<K: Kernel>(
     ctx: &EvalContext<'_, K>,
@@ -3232,6 +3305,7 @@ pub(super) fn add_face_bend<K: Kernel>(
     fixed: &MaterialEdge,
     moving: SheetPatch,
     moving_edge: &MaterialEdge,
+    slot: u32,
 ) -> Result<(), String> {
     let constructed = construction(frame, 0.0, 0.0, metrics);
     let SheetEmbedding::Plane {
@@ -3249,17 +3323,19 @@ pub(super) fn add_face_bend<K: Kernel>(
         y_axis: [0.0, dot(moving_frame.y_axis, frame.e)],
     };
     let moving_side = port_side(&moving, moving_edge, moving_axial)?;
-    add_strip(
+    add_bend_strip(
         ctx,
         state,
         metrics,
-        constructed,
-        moving,
+        constructed.cylinder,
         vec![stationary],
         vec![moving_side],
         frame.width,
         None,
-    )
+        slot,
+    )?;
+    state.charts.push(moving);
+    Ok(())
 }
 
 /// The join of a Contour Roll to a sheet's edge (mitcad#3216): from the
@@ -3752,6 +3828,7 @@ mod tests {
             bends: Vec::new(),
             joins: Vec::new(),
             opened: Vec::new(),
+            opened_panels: Vec::new(),
             lineage: Vec::new(),
             overlays: Vec::new(),
             gaps: Vec::new(),

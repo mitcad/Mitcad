@@ -61,10 +61,15 @@ ParameterPicker::ParameterPicker(OcctViewer& viewer, const QString& command)
   show();
   raise();
   m_viewerFilter.install(&viewer);
+  // The labels' places for the UI tests not at each frame of a navigation,
+  // which laid every label out again, but where it ended (mitcad#3481).
   connect(&viewer, &OcctViewer::viewChanged, this, [this] {
     update();
-    logPlaces();
+    if (!m_viewer.isNavigating()) {
+      logPlaces();
+    }
   });
+  connect(&viewer, &OcctViewer::navigationFinished, this, [this] { logPlaces(); });
   // Drawn again once the camera rests (mitcad#1179): the repaints above are
   // asked for while the view draws its frame, and a platform that drops
   // such a request would leave the labels where the camera had them

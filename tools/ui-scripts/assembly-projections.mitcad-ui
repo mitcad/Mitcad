@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: MIT
+# Assembly projections in the UI (mitcad#3557, follow-up of mitcad#3496),
+# on the Edit in Place fixtures: holder.mitcad holds a 40 x 40 x 5 plate of
+# its own (Plate) and links part.mitcad (a 10 mm cube) on it at z = 5, both
+# in one folder, so that in the part's coordinates the plate's top face
+# lies in XY, from (0, 0) to (40, 40). Run in the Floating and the Docked
+# layout by the platforms' wrappers.
+#   1. Edit in Place on the part (the Browser's context menu).
+#   2. A sketch on the part's XY plane, opened from the timeline.
+#   3. Project: Link to Assembly is hidden until the Geometry input holds a
+#      pick of the assembly; the plate's top face picked, it shows;
+#      checked, the projection is recorded linked to holder.mitcad.
+#   4. The projected line at x = 40 selected at its middle: Freeze
+#      Projection is enabled and in the SKETCH tab's MODIFY menu; the
+#      line's context menu offers Freeze Projection and Update Assembly
+#      Projections.
+#   5. The sketch finished, Update Assembly Projections from the command
+#      search reads the holder's own document and finds nothing to move.
+#   6. In the sketch again, Freeze Projection from the line's context
+#      menu: no projection of the assembly is left; Undo links it again.
+wait-idle
+expect-model-bodies 2 9000
+
+# 1. Edit in Place: the part with the plate around it.
+mark
+context-menu-logged '^Browser Root/part:1 at ' 'Edit in Place'
+wait-log '^Edit in Place C[0-9]+: part[.]mitcad .*1 bodies of the assembly$' 60
+wait-idle
+expect-model-bodies 2 9000
+
+# 2. A sketch on the part's XY plane (made by the model: the XY datum's
+#    logged place lies over the part's cube, which a click there picks),
+#    opened from its timeline row. The part's timeline: Box1, Sketch1.
+mark
+model-command '{"cmd":"sketch.create"}'
+wait-idle
+capture-model-text sketch '{"query":"timeline"}' 'features.1.uid'
+wait-log '^Timeline Sketch1 at ' 20
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch ${sketch} ' 20
+wait-idle
+
+# 3. Project: Link to Assembly only for a pick of the assembly. The picks
+#    stay near the sketch's x axis, clear of the cube (0 to 10), so that
+#    they are well inside the view at the view's scale.
+mark
+command sketch.project
+wait-log '^Command Project started' 10
+wait-log '^Panel Project input assembly_link at [0-9]+,[0-9]+ [(]hidden[)]$' 10
+wait-idle
+sketch-click 25 5
+wait-log '^Project Geometry: 1 face' 10
+wait-log '^Panel Project input assembly_link at [0-9]+,[0-9]+$' 10
+wait-idle
+screenshot '${MITCAD_TEST_WORK}/assembly-projections-link.png'
+mark
+click-logged '^Panel Project input assembly_link at [0-9]+,[0-9]+$'
+wait-log '^Project: Link to Assembly = on$' 10
+wait-log '^Preview Project: ok' 30
+wait-idle
+expect-no-log '^Panel Project error: '
+mark
+click-logged '^Panel Project OK at '
+wait-log '^Projected 1 item\(s\)' 30
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'assembly_projections.0.assembly' '^holder[.]mitcad$'
+
+# 4. The projected line at x = 40: Freeze Projection in the MODIFY menu and
+#    in the context menu, with Update Assembly Projections. Clicked at its
+#    middle (40, 20): in session 0's 1024x768 desktop the Floating command
+#    panel at the view's right covers the line's lower part, (40, 5) too.
+mark
+sketch-click 40 20
+wait-log '^Selected: 1 sketch curve \[sketch curve c[0-9]+ of ${sketch}\]' 10
+wait-idle
+expect-command-enabled sketch.freeze_projection true
+mark
+click-logged '^Ribbon SKETCH/MODIFY at '
+wait-log '^Ribbon menu SKETCH/MODIFY: .*Freeze Projection' 10
+key Escape
+wait-idle
+mark
+sketch-click 40 20 right
+wait-log '^Context menu: .*Freeze Projection' 10
+expect-log '^Context menu: .*Update Assembly Projections'
+key Escape
+wait-idle
+
+# 5. Update Assembly Projections from the command search: the holder's own
+#    document gives the sources; nothing moved.
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+command tools.search
+focus-widget commandSearchInput
+type 'Update Assembly Projections'
+expect-command-search 'Update Assembly Projections' assemble.update_assembly_projections
+mark
+key Return
+expect-log '^Command search chose assemble.update_assembly_projections$'
+wait-log '^Update Assembly Projections from holder[.]mitcad: 0 sketches updated$' 30
+focus-main
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'assembly_projections.0.assembly' '^holder[.]mitcad$'
+
+# 6. Freeze Projection from the line's context menu; Undo links it again.
+mark
+dblclick-logged '^Timeline Sketch[0-9]+ at '
+wait-log '^Editing sketch ${sketch} ' 20
+wait-idle
+mark
+sketch-click 40 20 right
+wait-log '^Context menu: .*Freeze Projection' 10
+popup 'Freeze Projection'
+wait-log '^Froze projected geometry: ([pc][0-9]+(, )?)+$' 10
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'assembly_projections' '^null$'
+command edit.undo
+wait-idle
+expect-model-text '{"query":"sketch","uid":"${sketch}"}' 'assembly_projections.0.assembly' '^holder[.]mitcad$'
+mark
+command sketch.finish
+wait-log '^Sketch finished$'
+wait-idle
+expect-never 'OCCT view event failed|Recompute failed'
+quit

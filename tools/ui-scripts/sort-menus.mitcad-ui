@@ -2,16 +2,21 @@
 # Sort menus alphabetically (mitcad#3260, GitHub mitcad/Mitcad#1001), first
 # run, on part.mitcad (a 20 mm cube, opened by the runner) in the Floating
 # layout:
-#   1. With the preference off (the default) the SOLID CREATE menu and the
-#      cube's face's context menu in their configured order: no "Menu
-#      sorted" line.
+#   1. With the preference off (the default) the SOLID CREATE menu, the
+#      cube's face's context menu and the browser's and the timeline's
+#      context menus in their configured order: no "Menu sorted" line.
 #   2. Preferences › General › Sort menus alphabetically turned on: every
 #      window's toolbar made again.
 #   3. The SOLID CREATE menu sorted within its sections, its submenus too;
 #      Cylinder, moved within the primitives' section, starts Cylinder.
 #   4. The face's context menu sorted, Solid and its selection-dependent
 #      More too; Solid › Fillet, moved, starts Fillet on the face.
-#   5. In a sketch the Rectangles split button's arrow shows its variants
+#   5. The browser's context menu of the cube's body and the timeline's of
+#      its features (mitcad#3498) sorted, their submenus too: Material,
+#      which gets its materials as it opens, shows them and its More…,
+#      moved, starts the Material tool on the body; Roll Timeline Marker
+#      Here, moved, rolls the marker.
+#   6. In a sketch the Rectangles split button's arrow shows its variants
 #      from A to Z, and the button itself still starts 2-Point Rectangle.
 # The runner (tools/ui-sort-menus-test.sh) checks the logged orders.
 expect-ever 'View area'
@@ -31,6 +36,18 @@ click 50 50 right
 wait-log '^Context menu: Solid [|] '
 wait-log '^Context menu Solid More: '
 key Escape
+wait-idle
+expect-no-log '^Menu sorted '
+mark
+expect-ever '^Browser Root/Bodies/Body1 at ' 30
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'cancel'
+wait-log '^Context menu: '
+wait-idle
+expect-no-log '^Menu sorted '
+mark
+expect-ever '^Timeline Extrude1 at ' 30
+context-menu-logged '^Timeline Extrude1 at ' 'cancel'
+wait-log '^Context menu: Edit Feature [|] '
 wait-idle
 expect-no-log '^Menu sorted '
 
@@ -69,7 +86,34 @@ key Escape
 wait-log '^Command Fillet cancelled' 10
 wait-idle
 
-# 5. A split button keeps its own command. The cube stands over XY's
+# 5. The browser's and the timeline's context menus from A to Z (mitcad#3498);
+# a moved entry runs its own command, a submenu that fills itself as it
+# opens shows what it got.
+mark
+context-menu-logged '^Browser Root/Bodies/Body1 at ' 'Material/More…'
+wait-log '^Menu sorted browser menu: '
+wait-log '^Context menu Material: '
+wait-log '^Material tool for bodies ' 10
+wait-log '^Command Material started' 10
+# The panel's Cancel: Escape goes to the browser, which keeps the keyboard
+# focus after its menu.
+wait-log '^Panel Material Cancel at ' 10
+wait-idle
+click-logged '^Panel Material Cancel at '
+wait-log '^Command Material cancelled' 10
+wait-idle
+mark
+context-menu-logged '^Timeline Sketch1 at ' 'Roll Timeline Marker Here'
+wait-log '^Menu sorted timeline menu: '
+wait-log '^Marker at 1 of 2$' 10
+wait-idle
+mark
+context-menu-logged '^Timeline Extrude1 at ' 'Roll Timeline Marker Here'
+wait-log '^Menu sorted timeline menu: '
+wait-log '^Marker at 2 of 2$' 10
+wait-idle
+
+# 6. A split button keeps its own command. The cube stands over XY's
 # logged place, so the click starts the sketch on the cube's face there;
 # any plane will do.
 mark

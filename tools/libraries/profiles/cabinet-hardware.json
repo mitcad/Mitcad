@@ -1,0 +1,106 @@
+{
+  "comment": "SPDX-License-Identifier: MIT. Generic cabinet hardware (mitcad#2604, step 3): parametric hinges and drawer slides modelled from their usual dimensions, no supplier's files, for Casework's doors, lids and drawers.",
+  "categories": [{"id": "cabinet-hardware", "name": "Cabinet hinges and slides"}],
+  "parts": [
+    {
+      "id": "hinge-concealed-35",
+      "name": "Concealed cup hinge 35 mm",
+      "description": "A concealed (cup) hinge for a cabinet door: a 35 mm cup bored C deep into the door's back (z = 0 the door's back face, the cup below it), an arm A long along +X to the side, and a plate on the cabinet's side, taller by the crank K of a half overlay or inset door.",
+      "category": "cabinet-hardware",
+      "make": "model",
+      "keywords": ["hinge", "cup hinge", "concealed hinge", "cabinet", "door", "woodwork"],
+      "dimensions": {
+        "shape": "none",
+        "parameters": {"D": "35 mm", "C": "12 mm", "A": "52 mm", "W": "16 mm", "H": "11 mm",
+                       "T": "4 mm", "P": "40 mm", "K": "0 mm"}
+      },
+      "commands": [
+        {"cmd": "add_feature", "name": "Cup", "def": {
+          "type": "cylinder", "plane": "xy", "center": [0, 0], "diameter": "D", "height": "-C",
+          "operation": "new_body"}},
+        {"cmd": "add_feature", "name": "Arm", "def": {
+          "type": "box", "plane": "xy", "corner": [0, "-W / 2"], "length": "A", "width": "W",
+          "height": "H", "operation": "join"}},
+        {"cmd": "add_feature", "name": "Plate", "def": {
+          "type": "box", "plane": "xy", "corner": ["A - T", "-P / 2"], "length": "T", "width": "P",
+          "height": "H + K", "operation": "join"}}
+      ],
+      "designation": "Concealed hinge 35 mm {Overlay}",
+      "default": "Full overlay",
+      "rows": [
+        {"name": "Full overlay", "select": {"Overlay": "Full overlay"}, "values": {"K": "0 mm"},
+         "designation": "Concealed hinge 35 mm, full overlay"},
+        {"name": "Half overlay", "select": {"Overlay": "Half overlay"}, "values": {"K": "9 mm"},
+         "designation": "Concealed hinge 35 mm, half overlay"},
+        {"name": "Inset", "select": {"Overlay": "Inset"}, "values": {"K": "18 mm"},
+         "designation": "Concealed hinge 35 mm, inset"}
+      ]
+    },
+    {
+      "id": "hinge-butt",
+      "name": "Butt hinge",
+      "description": "A butt hinge for a box's lid or a small door: two leaves B wide and T thick, L long along +X, either side of the knuckle of diameter P on the X axis.",
+      "category": "cabinet-hardware",
+      "make": "model",
+      "keywords": ["hinge", "butt hinge", "box", "lid", "woodwork"],
+      "dimensions": {
+        "shape": "none",
+        "parameters": {"L": "50 mm", "B": "20 mm", "T": "1.5 mm", "P": "5 mm"}
+      },
+      "commands": [
+        {"cmd": "add_feature", "name": "Leaf A", "def": {
+          "type": "box", "plane": "xy", "corner": [0, 0], "length": "L", "width": "B", "height": "T",
+          "operation": "new_body"}},
+        {"cmd": "add_feature", "name": "Leaf B", "def": {
+          "type": "box", "plane": "xy", "corner": [0, "-B"], "length": "L", "width": "B", "height": "T",
+          "operation": "join"}},
+        {"cmd": "add_feature", "name": "Knuckle", "def": {
+          "type": "cylinder", "plane": {"origin": [0, 0, 0], "normal": [1, 0, 0], "x_axis": [0, 1, 0]},
+          "center": [0, 0], "diameter": "P", "height": "L", "operation": "join"}}
+      ],
+      "designation": "Butt hinge {Length}",
+      "default": "50",
+      "rows": [
+        {"name": "25", "select": {"Length": "25"}, "values": {"L": "25 mm", "B": "10 mm", "T": "1 mm", "P": "3 mm"},
+         "designation": "Butt hinge 25 mm"},
+        {"name": "40", "select": {"Length": "40"}, "values": {"L": "40 mm", "B": "16 mm", "T": "1.2 mm", "P": "4 mm"},
+         "designation": "Butt hinge 40 mm"},
+        {"name": "50", "select": {"Length": "50"}, "values": {"L": "50 mm", "B": "20 mm", "T": "1.5 mm", "P": "5 mm"},
+         "designation": "Butt hinge 50 mm"},
+        {"name": "75", "select": {"Length": "75"}, "values": {"L": "75 mm", "B": "25 mm", "T": "2 mm", "P": "6 mm"},
+         "designation": "Butt hinge 75 mm"}
+      ]
+    },
+    {
+      "id": "drawer-slide-ball-bearing",
+      "name": "Ball-bearing drawer slide",
+      "description": "A full-extension ball-bearing drawer slide, closed: the cabinet member L long along +X, H high, against the cabinet's side at y = 0, and the drawer member beside it, together T thick (the room Casework leaves for a slide on each side of a drawer, 12.7 mm).",
+      "category": "cabinet-hardware",
+      "make": "model",
+      "keywords": ["drawer slide", "drawer runner", "ball bearing", "full extension", "cabinet", "drawer"],
+      "dimensions": {
+        "shape": "none",
+        "parameters": {"L": "450 mm", "H": "45 mm", "T": "12.7 mm", "G": "5 mm"}
+      },
+      "commands": [
+        {"cmd": "add_feature", "name": "Cabinet member", "def": {
+          "type": "box", "plane": "xy", "corner": [0, 0], "length": "L", "width": "T / 2", "height": "H",
+          "operation": "new_body"}},
+        {"cmd": "add_feature", "name": "Drawer member", "def": {
+          "type": "box", "plane": "xy", "corner": [0, "T / 2"], "length": "L - G", "width": "T / 2",
+          "height": "H - G", "operation": "join"}}
+      ],
+      "designation": "Drawer slide {Length}",
+      "default": "450",
+      "rows": [
+        {"name": "250", "select": {"Length": "250"}, "values": {"L": "250 mm"}, "designation": "Drawer slide 250 mm"},
+        {"name": "300", "select": {"Length": "300"}, "values": {"L": "300 mm"}, "designation": "Drawer slide 300 mm"},
+        {"name": "350", "select": {"Length": "350"}, "values": {"L": "350 mm"}, "designation": "Drawer slide 350 mm"},
+        {"name": "400", "select": {"Length": "400"}, "values": {"L": "400 mm"}, "designation": "Drawer slide 400 mm"},
+        {"name": "450", "select": {"Length": "450"}, "values": {"L": "450 mm"}, "designation": "Drawer slide 450 mm"},
+        {"name": "500", "select": {"Length": "500"}, "values": {"L": "500 mm"}, "designation": "Drawer slide 500 mm"},
+        {"name": "550", "select": {"Length": "550"}, "values": {"L": "550 mm"}, "designation": "Drawer slide 550 mm"}
+      ]
+    }
+  ]
+}

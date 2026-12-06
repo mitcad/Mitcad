@@ -1,0 +1,13 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. -->
+<!-- A Hybrid design (mitcad#3547): the design's page holding a block and a small one, geometry and components side by side. Component has one block (design-component), Assembly three small blocks (design-assembly). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M5 2 H14 L19 7 V21 H5 Z" fill="#eef4fc"/>
+  <path d="M14 2 V7 H19"/>
+  <path d="M7.3 11.1 L10.5 9.5 L13.7 11.1 L10.5 12.7 Z" fill="#c9ddf6"/>
+  <path d="M7.3 11.1 V14.5 L10.5 16.1 V12.7" fill="#9cc0ec"/>
+  <path d="M10.5 16.1 L13.7 14.5 V11.1 L10.5 12.7" fill="#7aa6dc"/>
+  <path d="M13 15.5 L15 14.5 L17 15.5 L15 16.5 Z" fill="#c9ddf6"/>
+  <path d="M13 15.5 V17.5 L15 18.5 V16.5" fill="#9cc0ec"/>
+  <path d="M15 18.5 L17 17.5 V15.5 L15 16.5" fill="#7aa6dc"/>
+</svg>

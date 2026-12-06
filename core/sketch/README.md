@@ -28,6 +28,8 @@ commands make (`SketchEdit`). It sits below the model's core, on
 | `offset_hold` | Points held on derived offsets (mitcad#2278): a `coincident` with what a derived offset computes, solved as the exact offset of its source curve (`PointOnOffset`, `PointOnOffsetCorner` of the solver) |
 | `size_switch` | A placed radius made a diameter and back (mitcad#3213, `SketchEdit::set_diameter`): the value scaled or wrapped in `2 * (…)` / `0.5 * (…)`, which switching back takes off, and what uses its parameter kept at its scale |
 | `spline_tangents` | Tangent handles of fit point splines (mitcad#2627): a fit point's own tangent (`FitTangent`, `dC/ds` in the chord length), solved through `System::add_fitted_spline_with_tangents`; the handles the sketch query lists (`tangent_handles`) and their drags (`SketchEdit::set_spline_tangent`) |
+| `mirror_holds` | Mirror's constraints for copied lines, circles and arcs, each point held once (mitcad#3491, `hold`: each candidate kept only when the sketch's solve loses as much freedom as it has equations, nothing more redundant); the warning of a sketch whose older Mirror held points twice (`repeats_warning`) and Auto Fix's rewrite of it (`hold_once`) |
+| `offset_labels` | One sketch dimension label per offset distance (mitcad#3468): the dimensions an exact offset holds its distance with, grouped by the offset whose distance they show (a Symmetric pair one, Two Sides two) and ranked for the label (`offset_labels`, the `sketch` query's `offset_label`); `SketchEdit::set_dimension` of one edits the offset |
 
 The model re-exports the crate as `mitcad_model::sketch` and the
 definition as `mitcad_model::features::sketch`, so code above the model

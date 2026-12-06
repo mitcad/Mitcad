@@ -1,0 +1,115 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Fillets of a variable radius: the first section of a walk on a very short
+spine end edge is sought three walk tolerances inside the edge, and the
+walk past a reflex vertex may leave a narrow face by a fiftieth of the
+guide's length more than the three radii of port patch 3425 (mitcad#3500,
+follow-up of mitcad#3425).
+
+The case: the stress corpus' square notches centred on a cylinder's top
+rim, the top's outer loop rounded with a variable radius, R at each
+contour's ends and 2 R at its middle (MitCad's laws: the rim one contour
+of two edges split at the seam). A cylinder of 1 by 1000 with a notch of
+0.12 (side walls 0.056), rounded 0.07 to 0.14; a cylinder of 3 by 4 with a
+notch of 0.36 (side walls 0.169), rounded 0.21 to 0.42.
+
+Two deviations, both on a side wall's rounding:
+
+- ChFi3d_Builder::StartSol sought the first section 0.0019 of the edge
+  from the spine's start: on the wall of 0.056, 1.07e-4 from the reflex
+  vertex, within the walk's tolerance (1e-4) of the wall's edge there. The
+  walk towards the vertex counted every first step as leaving the face and
+  dragged; the fillet failed. On a spine end edge of a variable radius whose
+  first (last) place lies within two tolerances of its end (the larger of
+  tolesp and the 3d approximation's tolerance), that place is now three
+  tolerances inside it. Constant radii and chamfers are not touched.
+- BlendFunc_EvolRad::GetBounds (port patch 3425) let the solution leave a
+  face's parameter range by three radii at the section. The corner at the
+  reflex vertex prolongs the guide by three radii past it, and the walk runs
+  on a hundredth of the guide further: on the wall of 0.169 to 0.665 past
+  the vertex, where past 0.63 the solution was held at the bound. Those
+  sections were no solutions, and the contact curves of the wall's rounding
+  failed OCCT's same-parameter check by 0.042 and 0.070: every corner of the
+  wall's face took those tolerances (0.0177 with the notch's edges alone). In
+  a direction that is not periodic the three radii now go on by a fiftieth
+  of the guide's length.
+
+With port patch 3383 before it in the chain (the rim's walk past its end,
+whose contact on the top reached the rim only on the far side), both
+cylinders are one valid solid within 1e-4.
+
+Upstream: new.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3500.
+diff --git a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_EvolRad.cxx b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_EvolRad.cxx
+index 067952d0..bc4e70a1 100644
+--- a/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_EvolRad.cxx
++++ b/src/ModelingAlgorithms/TKFillet/BlendFunc/BlendFunc_EvolRad.cxx
+@@ -892,14 +892,28 @@ void BlendFunc_EvolRad::GetBounds(math_Vector& InfBound, math_Vector& SupBound)
+   // a reflex vertex, up to where the other blend's contact meets it, about
+   // a radius past the vertex) is not stopped by the width of a face
+   // narrower than the radius (mitcad#3425).
++  // In a direction that is not periodic, the three radii go on by a
++  // fiftieth of the guide's length: the corner prolongs the guide by three
++  // radii past the vertex, and the walk runs on past that by a hundredth of
++  // the guide (a square notch's side wall of 0.169 on a cylinder, rounded
++  // from 0.21 to 0.42, its guide run to 0.665 past the reflex vertex: past
++  // 0.63 the solution was held at the bound, and the sections there, no
++  // solutions, spoilt the contact curves by 0.07; mitcad#3500).
+   const double aRadius = std::abs(fevol->Value(param));
++  const double aGuide  = curv->LastParameter() - curv->FirstParameter();
+   for (int i = 1; i <= 4; i++)
+   {
+     if (!Precision::IsInfinite(InfBound(i)) && !Precision::IsInfinite(SupBound(i)))
+     {
+       const occ::handle<Adaptor3d_Surface>& aSurf = i <= 2 ? surf1 : surf2;
+-      const double aBall = 3. * (i % 2 == 1 ? aSurf->UResolution(aRadius) : aSurf->VResolution(aRadius));
+-      double       range = std::max(SupBound(i) - InfBound(i), aBall);
++      const bool   anU       = i % 2 == 1;
++      double       aBall     = 3. * (anU ? aSurf->UResolution(aRadius) : aSurf->VResolution(aRadius));
++      const bool   aPeriodic = anU ? aSurf->IsUPeriodic() : aSurf->IsVPeriodic();
++      if (!aPeriodic && !Precision::IsInfinite(aGuide))
++      {
++        aBall += 0.02 * (anU ? aSurf->UResolution(aGuide) : aSurf->VResolution(aGuide));
++      }
++      double range = std::max(SupBound(i) - InfBound(i), aBall);
+       InfBound(i) -= range;
+       SupBound(i) += range;
+     }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index feb5e0d9..eeb09fc0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -1293,6 +1293,30 @@ void ChFi3d_Builder::StartSol(const occ::handle<ChFiDS_Stripe>&      Stripe,
+   double unsurnbessaimax = 1. / nbessaimax;
+   double wf              = 0.9981 * Spine->FirstParameter(1) + 0.0019 * Spine->LastParameter(1);
+   double wl = 0.9973 * Spine->LastParameter(nbed) + 0.0027 * Spine->FirstParameter(nbed);
++  // On a spine end edge of a variable radius so short that these places lie
++  // within two walk tolerances of its ends, the first and last places are
++  // kept three tolerances inside them: a section there has its contact on
++  // the face beside the end within the walk's tolerance of that face's edge,
++  // and the walk from it towards the end counts every first step as leaving
++  // the face (a square notch's side wall of 0.056 on a cylinder of 1,
++  // rounded from 0.05 to 0.07, its section 1.07e-4 from the reflex vertex:
++  // the walk dragged; mitcad#3500).
++  const occ::handle<ChFiDS_FilSpine> aVariable = occ::down_cast<ChFiDS_FilSpine>(Spine);
++  if (!aVariable.IsNull() && !aVariable->IsConstant())
++  {
++    const double aTol = std::max(tolesp, tolapp3d);
++    const double aIn  = 3. * aTol;
++    if (wf - Spine->FirstParameter(1) < 2. * aTol
++        && Spine->LastParameter(1) - Spine->FirstParameter(1) > 4. * aIn)
++    {
++      wf = Spine->FirstParameter(1) + aIn;
++    }
++    if (Spine->LastParameter(nbed) - wl < 2. * aTol
++        && Spine->LastParameter(nbed) - Spine->FirstParameter(nbed) > 4. * aIn)
++    {
++      wl = Spine->LastParameter(nbed) - aIn;
++    }
++  }
+ 
+   double              TolE = 1.0e-7;
+   BRepAdaptor_Surface AS;

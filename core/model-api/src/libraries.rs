@@ -422,6 +422,13 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
             value["quantity"] = json!(row.part.quantity);
             value["body"] = json!(row.body);
             value["group_names"] = json!(row.names);
+            // A body listed on its own: its own Part number, Supplier and
+            // properties (mitcad#3538).
+            if let Some(body) = row.body {
+                value["part_number"] = json!(row.part.part_number);
+                value["supplier"] = json!(row.part.supplier);
+                add_body_values(self, &mut value, body, keys);
+            }
             // A row of one body says that body's kind; a row of bodies of
             // no listed component its component's (mitcad#1980).
             if let Some(body) = row.body {
@@ -487,6 +494,7 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
                     value["properties"][key.as_str()] = json!(text);
                 }
             }
+            add_edit_targets(self, &mut value, &row.owners, keys);
             rows.push(value);
         }
         // Purchased hardware has no shape and must not be geometry-grouped.
@@ -505,6 +513,7 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
         // A grouped row's members by name, as the list's tooltips have them
         // (mitcad#2215).
         use mitcad_model::ids::{BodyUid, ComponentUid};
+        use mitcad_model::properties::PropertyOwner;
         let member_name = |(component, body): &(ComponentUid, Option<BodyUid>)| match body {
             Some(body) => self.body_name(*body),
             None => legacy["rows"]
@@ -528,13 +537,21 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
                 // A body of the root's own: its name.
                 Some(body) => {
                     let name = self.body_name(body);
+                    // Its own Part number and Supplier (mitcad#3538).
+                    let own = |key: &str| {
+                        self.owner_property_text(PropertyOwner::Body(body), key)
+                            .unwrap_or_default()
+                    };
                     let mut value = json!({"component": row.component, "name": name,
                                            "designation": name, "body": body,
-                                           "kind": self.body_kind(body).as_str()});
+                                           "kind": self.body_kind(body).as_str(),
+                                           "part_number": own("Part number"),
+                                           "supplier": own("Supplier")});
                     if !keys.is_empty() {
                         let none: serde_json::Map<String, Value> =
                             keys.iter().map(|k| (k.clone(), Value::Null)).collect();
                         value["properties"] = Value::Object(none);
+                        add_body_values(self, &mut value, body, keys);
                     }
                     value
                 }
@@ -556,6 +573,19 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
             value["mass"] = json!(row.mass);
             value["volume"] = json!(row.volume);
             value["group_names"] = json!(row.members.iter().map(member_name).collect::<Vec<_>>());
+            // Whose properties it shows (mitcad#3538): each member's body
+            // or component, once.
+            let mut owners: Vec<PropertyOwner> = Vec::new();
+            for (component, body) in &row.members {
+                let owner = match body {
+                    Some(body) => PropertyOwner::Body(*body),
+                    None => PropertyOwner::Component(*component),
+                };
+                if !owners.contains(&owner) {
+                    owners.push(owner);
+                }
+            }
+            add_edit_targets(self, &mut value, &owners, keys);
             rows.push(value);
         }
         let mut quantity: usize = list.rows.iter().map(|r| r.quantity).sum();
@@ -638,6 +668,61 @@ impl<K: Kernel> LibrariesCrateOps<K> for Document<K> {
             })
             .collect();
         json!({ "parts": parts })
+    }
+}
+
+/// A bill of materials' row's owner and where its cells are set
+/// (mitcad#3538): with one owner, its id as `owner` (a component's `C3`, a
+/// body's listed on its own `F7.b0`) and `edit`: `part_number`, `supplier`
+/// and each property column's key in `properties`, each `{set, key}` the
+/// value is set as (`set_property`), or null where it is worked out or a
+/// library's alone. A row that combines several owners has `owners`, how
+/// many, and no `edit`: it is set row by row, with the rows shown
+/// separately.
+fn add_edit_targets<K: Kernel>(
+    doc: &Document<K>,
+    value: &mut Value,
+    owners: &[mitcad_model::properties::PropertyOwner],
+    keys: &[String],
+) {
+    let [owner] = owners else {
+        if owners.len() > 1 {
+            value["owners"] = json!(owners.len());
+        }
+        return;
+    };
+    let target = |key: &str| {
+        doc.bom_cell_target(*owner, key)
+            .map_or(Value::Null, |(set, key)| json!({"set": set, "key": key}))
+    };
+    let properties: serde_json::Map<String, Value> =
+        keys.iter().map(|key| (key.clone(), target(key))).collect();
+    value["owner"] = json!(owner.to_string());
+    value["edit"] = json!({
+        "part_number": target("Part number"),
+        "supplier": target("Supplier"),
+        "properties": properties,
+    });
+}
+
+/// A body row's own values (mitcad#3538): its Part number and Supplier
+/// (its component's Supplier while it has none, as the row has it) and
+/// the property columns it stores itself.
+fn add_body_values<K: Kernel>(
+    doc: &Document<K>,
+    value: &mut Value,
+    body: mitcad_model::ids::BodyUid,
+    keys: &[String],
+) {
+    use mitcad_model::properties::PropertyOwner;
+    let owner = PropertyOwner::Body(body);
+    for key in keys {
+        if let Some(text) = doc.owner_property_text(owner, key) {
+            if !value["properties"].is_object() {
+                value["properties"] = json!({});
+            }
+            value["properties"][key.as_str()] = json!(text);
+        }
     }
 }
 

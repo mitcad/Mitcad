@@ -1,0 +1,142 @@
+# SPDX-License-Identifier: MIT
+# Recent Commands (R, mitcad#3492) on recent-commands.json (Sketch1 and
+# the body extruded from it), with settings of the test's own:
+#   1. Nothing recorded yet: R opens the command search's dialog with an
+#      empty field, no rows and the line that says so; Esc closes it.
+#   2. Extrude, Fillet and Extrude again, each cancelled: R lists Extrude,
+#      then Fillet, Extrude selected.
+#   3. "fil" keeps Fillet at the top (the search alone would put Fill
+#      first); Enter starts it.
+#   4. R again: Fillet, started from the list, at the top; Esc closes the
+#      list and starts nothing.
+#   5. Extrude's Distance field has the keyboard: R types the letter and
+#      opens nothing.
+#   6. In Sketch1 R starts 2-Point Rectangle; Recent Commands is off there.
+#   7. After the sketch R lists Extrude first: the sketch's own starts
+#      (2-Point Rectangle, Finish Sketch) are not recorded.
+# Run by tools/ui-recent-commands-test.sh (Linux); the steps are shared so
+# that a Windows UI test can run them.
+expect-ever 'View area'
+wait-idle
+
+# 1. Nothing recorded yet.
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearchInput text ''
+expect-widget-property commandSearchNote visible true
+expect-widget-property commandSearchResults topLevelItemCount 0
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+
+# 2. Extrude, Fillet and Extrude again.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle
+mark
+command solid.fillet
+wait-log '^Command Fillet started'
+key Escape
+wait-log '^Command Fillet cancelled'
+wait-idle
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+key Escape
+wait-log '^Command Extrude cancelled'
+wait-idle
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearchNote visible false
+expect-widget-property commandSearchResults topLevelItemCount 2
+expect-command-search '' solid.extrude no-hint
+expect-command-search-order '' solid.extrude solid.fillet
+
+# 3. "fil": Fillet first; Enter starts it.
+type fil
+expect-command-search fil solid.fillet
+mark
+key Return
+wait-log '^Command search chose "?solid[.]fillet"?$'
+wait-log '^Command Fillet started'
+key Escape
+wait-log '^Command Fillet cancelled'
+wait-idle
+
+# 4. Fillet at the top now; Esc closes the list.
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-command-search '' solid.fillet
+expect-command-search-order '' solid.fillet solid.extrude
+key Escape
+wait-log '^Command search closed$'
+expect-no-log '^Command search chose'
+focus-main
+wait-idle
+
+# 5. A value field types R.
+mark
+command solid.extrude
+wait-log '^Command Extrude started'
+focus-widget input_distance
+key ctrl+a
+mark
+key r
+expect-input-text distance '^r$'
+expect-no-log '^Recent commands opened'
+# Esc in the field (it may close the field's suggestions or put its value
+# back), then Esc in the view cancels Extrude.
+key Escape
+focus-widget modelView
+key Escape
+wait-log '^Command Extrude cancelled'
+focus-main
+wait-idle
+
+# 6. In a sketch R is 2-Point Rectangle.
+mark
+dblclick-logged '^Timeline Sketch1 at '
+wait-log '^Editing sketch F1 \(Sketch1\)'
+wait-idle
+expect-command-enabled tools.recent false
+focus-widget modelView
+mark
+key r
+wait-log '^Sketch tool 2-Point Rectangle$'
+expect-no-log '^Recent commands opened'
+key Escape
+wait-log '^Sketch tool ended: 2-Point Rectangle'
+wait-idle
+mark
+command sketch.finish
+wait-log '^Sketch finished'
+wait-idle
+expect-command-enabled tools.recent true
+
+# 7. The sketch's starts are not in the list.
+focus-widget modelView
+mark
+key r
+wait-log '^Recent commands opened$'
+focus-widget commandSearchInput
+expect-widget-property commandSearchResults topLevelItemCount 2
+expect-command-search '' solid.extrude
+expect-command-search-order '' solid.extrude solid.fillet
+key Escape
+wait-log '^Command search closed$'
+focus-main
+wait-idle
+expect-never 'TestDriver: FAIL'

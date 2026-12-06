@@ -32,10 +32,21 @@
 //     the words say the tool runs along the seam; turned away from the
 //     seam, or 1e-5 mm inside it, they do not;
 //   - the stress corpus's hole leaving a wall of 1e-7 mm under a rounded
-//     top edge, on the side's seam, rebuilt: the cut is refused with those
-//     words (OCCT's result is invalid, larger than the body); the same hole
-//     turned 10 degrees about the axis cuts, removing what it removes in
-//     OCCT alone.
+//     top edge, on the side's seam, rebuilt: since port patch 3382
+//     (mitcad#3382) the cut is built, removing what the same hole turned
+//     10 degrees about the axis removes (before, OCCT's result was invalid,
+//     larger than the body, and the cut was refused with those words).
+//
+// mitcad#3620 (follow-up of mitcad#3382):
+//   - a notch 0.48 mm across centred on a spline plate's outline beside its
+//     closing point, the closing point 1e-6 mm outside it (its side crosses
+//     the plate's side 1e-6 mm past the seam): with port patch 3382 OCCT's
+//     face/face step finds no section line there and the cut is invalid
+//     (before the patch it was valid and took out the whole notch). MitCad's
+//     Cut either builds it, removing what the notch 1e-5 mm off the closing
+//     point removes, or refuses it in words that say the tool body runs
+//     along the face's seam and the faces' crossing beside it cannot be
+//     told; never a body with the whole notch taken out.
 
 #include <cmath>
 #include <cstdio>
@@ -44,14 +55,23 @@
 #include <string>
 #include <vector>
 
+#include <BRepAlgoAPI_Common.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepGProp.hxx>
 #include <BRepBuilderAPI_Transform.hxx>
 #include <BRepFilletAPI_MakeFillet.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepPrimAPI_MakeCylinder.hxx>
+#include <BRepPrimAPI_MakePrism.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <GProp_GProps.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <Geom_Curve.hxx>
+#include <NCollection_Array1.hxx>
 #include <TopAbs_ShapeEnum.hxx>
 #include <TopExp_Explorer.hxx>
 #include <TopoDS.hxx>
@@ -60,11 +80,13 @@
 #include <TopoDS_Shape.hxx>
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
+#include <TopoDS_Wire.hxx>
 #include <gp_Ax1.hxx>
 #include <gp_Ax2.hxx>
 #include <gp_Dir.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Trsf.hxx>
+#include <gp_Vec.hxx>
 
 #include "../src/invalid_result.hpp"
 #include "../src/util.hpp"
@@ -338,41 +360,162 @@ TopoDS_Shape hole_at(double x, double degrees) {
   return degrees == 0.0 ? hole : BRepBuilderAPI_Transform(hole, turn_about_z(degrees), true).Shape();
 }
 
+// The volume integrated to a relative error of 1e-9 (the plain integration
+// differs by thousands of mm3 between two splits of the same body here).
+double accurate_volume_of(const TopoDS_Shape& shape) {
+  GProp_GProps props;
+  BRepGProp::VolumeProperties(shape, props, 1e-9, true);
+  return props.Mass();
+}
+
+// The body left by MitCad's Cut of `hole` from `body`; null when refused.
+TopoDS_Shape cut_by(const g::Shape& body, const TopoDS_Shape& hole, const char* what) {
+  const g::Shape tool(hole);
+  g::BooleanResult cut;
+  try {
+    cut = g::boolean(g::BooleanOp::Cut, {&body}, tool);
+  } catch (const std::exception& error) {
+    const std::string message = error.what();
+    std::printf("  %s refused: %s\n", what, message.substr(0, message.find('\n')).c_str());
+    return TopoDS_Shape();
+  }
+  CHECK(cut.pieces.size() == 1);
+  return cut.pieces.size() == 1 ? cut.pieces.front().shape->occt() : TopoDS_Shape();
+}
+
 // The hole at 529.9999999 mm from the axis leaves a wall of 1e-7 mm to the
-// side, on the side's seam: OCCT's cut takes the side's seam for an edge on
-// the hole's side and the torus's seam for one over its lowest 0.0035 mm,
-// and turns a face of the result the wrong way (4589017 mm3 more than the
-// body). The same hole turned 10 degrees about the axis cuts, removing
-// 9177423.875 mm3 as in OCCT alone.
+// side, on the side's seam. Before port patch 3382, OCCT's cut kept the
+// hole's seam and the rounding's seam over their lowest 0.0035 mm as two
+// edges, each face took the other's as its seam on one side, and a face of
+// the result was turned the wrong way (4589017 mm3 more than the body): the
+// cut was refused. It is now built and removes what the same hole turned
+// 10 degrees about the axis removes (9177423.875 mm3 by the plain
+// integration, as in OCCT alone).
 void test_hole_along_the_seam_under_a_rounding() {
   const TopoDS_Shape rounded = rounded_cylinder();
   const g::Shape body(rounded);
-  const g::Shape on_seam(hole_at(529.9999999, 0.0));
-  std::string refusal;
-  try {
-    g::boolean(g::BooleanOp::Cut, {&body}, on_seam);
-  } catch (const std::exception& error) {
-    refusal = error.what();
-  }
-  const std::string message = refusal.substr(0, refusal.find('\n'));
-  std::printf("  the hole on the seam: %s\n", message.c_str());
-  CHECK(has(message, "the boolean operation produced an invalid shape: the tool body runs along a curved face"));
-  CHECK(!has(message, "BRepCheck"));
-
-  const g::Shape turned(hole_at(529.9999999, 10.0));
-  g::BooleanResult cut;
-  try {
-    cut = g::boolean(g::BooleanOp::Cut, {&body}, turned);
-  } catch (const std::exception& error) {
-    std::printf("  the turned hole failed: %s\n", error.what());
-  }
-  CHECK(cut.pieces.size() == 1);
-  if (cut.pieces.size() != 1) {
+  const TopoDS_Shape on_seam = cut_by(body, hole_at(529.9999999, 0.0), "the hole on the seam");
+  const TopoDS_Shape turned = cut_by(body, hole_at(529.9999999, 10.0), "the turned hole");
+  CHECK(!on_seam.IsNull());
+  CHECK(!turned.IsNull());
+  if (on_seam.IsNull() || turned.IsNull()) {
     return;
   }
-  const double removed = d::volume_of(rounded) - d::volume_of(cut.pieces.front().shape->occt());
+  const double removed = d::volume_of(rounded) - d::volume_of(turned);
   std::printf("  the turned hole removes %.6f mm3\n", removed);
   CHECK(std::abs(removed - 9177423.875) < 1.0);
+  const double left_on_seam = accurate_volume_of(on_seam);
+  const double left_turned = accurate_volume_of(turned);
+  std::printf("  left: %.6f mm3 with the hole on the seam, %.6f with it turned\n", left_on_seam, left_turned);
+  CHECK(std::abs(left_on_seam - left_turned) < 0.01);
+  CHECK(!d::check_finding(on_seam).has_value());
+}
+
+// The plate 1 mm thick from a closed spline outline 2100 mm around (a
+// cubic over [0, 1] clamped at both ends, its end poles at (500, 0), its
+// closing point), as port patch 3382's test builds it.
+TopoDS_Shape spline_plate() {
+  const double xy[11][2] = {{500.0, 0.0},
+                            {497.577172865502, 24.4087420268553},
+                            {271.286413000382, 141.15679919328},
+                            {0.0, 52.8308773878928},
+                            {-271.286413000382, 141.15679919328},
+                            {-576.990314364786, -16.5621309732174},
+                            {-236.449211765853, -84.6216954980913},
+                            {0.0, -126.353902076828},
+                            {236.449211765853, -84.6216954980912},
+                            {503.10960886756, -31.3277161098041},
+                            {500.0, 0.0}};
+  const double knot_values[9] = {0.0,
+                                 0.068807839753969,
+                                 0.251649287198632,
+                                 0.434490734643296,
+                                 0.503298574397265,
+                                 0.591610887566439,
+                                 0.751649287198633,
+                                 0.911687686830826,
+                                 1.0};
+  NCollection_Array1<gp_Pnt> poles(1, 11);
+  for (int i = 0; i < 11; ++i) {
+    poles.SetValue(i + 1, gp_Pnt(xy[i][0], xy[i][1], 0.0));
+  }
+  NCollection_Array1<double> knots(1, 9);
+  NCollection_Array1<int> mults(1, 9);
+  for (int i = 0; i < 9; ++i) {
+    knots.SetValue(i + 1, knot_values[i]);
+    mults.SetValue(i + 1, i == 0 || i == 8 ? 4 : 1);
+  }
+  const occ::handle<Geom_BSplineCurve> outline = new Geom_BSplineCurve(poles, knots, mults, 3);
+  const TopoDS_Wire wire = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(outline).Edge()).Wire();
+  const TopoDS_Face face = BRepBuilderAPI_MakeFace(wire, true).Face();
+  return BRepPrimAPI_MakePrism(face, gp_Vec(0.0, 0.0, 1.0)).Shape();
+}
+
+// A notch 0.48 mm across and 0.5 deep from the plate's top, its centre on
+// the outline 0.24 mm from the closing point and moved off it so that the
+// closing point lies `outside` mm outside the notch.
+TopoDS_Shape notch_past_the_closing_point(double outside) {
+  // The centre that leaves the closing point 1.4e-6 mm inside the notch
+  // (the stress corpus's placement, port patch 3382's test).
+  const double cx = 499.97444847966585;
+  const double cy = 0.23863456950699194;
+  const double reach = std::hypot(cx - 500.0, cy);
+  const double off = (0.24 + outside) / reach;
+  return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(500.0 + (cx - 500.0) * off, cy * off, 0.5), gp_Dir(0.0, 0.0, 1.0)),
+                                  0.24, 0.5)
+      .Shape();
+}
+
+// mitcad#3620: the notch whose side crosses the plate's side 1e-6 mm past
+// the closing point, the seam of the plate's side face. Since port patch
+// 3382, OCCT's face/face step finds no section line there and the cut is
+// invalid (before the patch it was valid and took out the whole notch,
+// 0.0904779 mm3). MitCad's Cut is built only right (removing what the notch
+// 1e-5 mm off the closing point removes, 0.0450919 mm3) or refused in
+// words that say why.
+void test_notch_past_the_closing_point() {
+  const TopoDS_Shape plate = spline_plate();
+  const g::Shape body(plate);
+  // What a cut took out, measured in a box 2 mm across about the closing
+  // point (from below the plate to above it): the plate's whole volume,
+  // 1.6e5 mm3, is integrated less exactly than the notch's 0.045 mm3 (the
+  // difference of the whole plate and the cut one came out -2.3 mm3).
+  const TopoDS_Shape about_closing = BRepPrimAPI_MakeBox(gp_Pnt(499.0, -1.0, -1.0), gp_Pnt(501.0, 1.0, 2.0)).Shape();
+  const auto inside_box = [&](const TopoDS_Shape& shape) {
+    BRepAlgoAPI_Common common(shape, about_closing);
+    CHECK(common.IsDone());
+    return common.IsDone() ? accurate_volume_of(common.Shape()) : -1.0;
+  };
+  const double whole = inside_box(plate);
+  const TopoDS_Shape clear = cut_by(body, notch_past_the_closing_point(1e-5), "the notch 1e-5 mm off");
+  CHECK(!clear.IsNull());
+  if (clear.IsNull()) {
+    return;
+  }
+  const double removed_clear = whole - inside_box(clear);
+  std::printf("  the notch 1e-5 mm off the closing point removes %.7f mm3\n", removed_clear);
+  CHECK(std::abs(removed_clear - 0.0450919) < 1e-3);
+  const g::Shape tool(notch_past_the_closing_point(1e-6));
+  try {
+    const g::BooleanResult cut = g::boolean(g::BooleanOp::Cut, {&body}, tool);
+    CHECK(cut.pieces.size() == 1);
+    if (cut.pieces.size() != 1) {
+      return;
+    }
+    const TopoDS_Shape left = cut.pieces.front().shape->occt();
+    const double removed = whole - inside_box(left);
+    std::printf("  the notch 1e-6 mm past the closing point is cut, removing %.7f mm3\n", removed);
+    CHECK(std::abs(removed - removed_clear) < 1e-3);
+    CHECK(!d::check_finding(left).has_value());
+  } catch (const std::exception& error) {
+    const std::string text = error.what();
+    const std::string message = text.substr(0, text.find('\n'));
+    std::printf("  the notch 1e-6 mm past the closing point is refused: %s\n", message.c_str());
+    CHECK(has(message, "produced an invalid shape: the tool body runs along a curved face of the body right on "
+                       "its seam"));
+    CHECK(has(message, "can neither tell where the faces cross beside that line nor build the faces"));
+    CHECK(!has(message, "BRepCheck"));
+  }
 }
 
 } // namespace
@@ -386,6 +529,7 @@ MITCAD_BUNDLED_TEST(invalid_boolean_words) {
   test::guarded("test_edge_left_off_its_faces", test_edge_left_off_its_faces);
   test::guarded("test_tool_along_the_seam", test_tool_along_the_seam);
   test::guarded("test_hole_along_the_seam_under_a_rounding", test_hole_along_the_seam_under_a_rounding);
+  test::guarded("test_notch_past_the_closing_point", test_notch_past_the_closing_point);
   if (test::failures == 0) {
     std::puts("test_invalid_boolean_words: all checks passed");
   }

@@ -6,6 +6,7 @@
 // and the point of a chosen plane under the mouse anywhere in the view
 // (mitcad#1196). The rest of the session is in CommandSession.cpp.
 #include <exception>
+#include <optional>
 
 #include <QElapsedTimer>
 #include <QJsonArray>
@@ -44,6 +45,12 @@ void CommandSession::hovered(const SelectionItem& item) {
   }
   m_hovered = item;
   updateHoverChain();
+  // Another item under the pointer, or none: the provisional marker of the
+  // one before goes; the next move over this one asks for its own
+  // (hoverMoved, with where the pointer is on it).
+  if (m_hoverMarker && item != m_hoverMarkerItem) {
+    clearHoverMarker();
+  }
   // What the command shows for the hover (mitcad#375: BUILD's junctions
   // of the profile under the mouse): its markers again.
   if (m_def.hover && m_def.hover(item, m_state, m_host)) {
@@ -56,6 +63,7 @@ void CommandSession::hovered(const SelectionItem& item) {
 }
 
 void CommandSession::hoverMoved(const SelectionItem& item) {
+  updateHoverMarker(item);
   // A move while the model computes or the view turns is left out: the
   // next one comes soon enough.
   // Nor once OK waits for the model (resumePendingCommit): the item ends
@@ -66,6 +74,51 @@ void CommandSession::hoverMoved(const SelectionItem& item) {
   if (m_def.hoverPreview(item, m_state, m_host)) {
     pointerPreview();
   }
+}
+
+void CommandSession::updateHoverMarker(const SelectionItem& item) {
+  if (m_done || !m_def.hoverMarker) {
+    return;
+  }
+  const InputDef* input = activeInput();
+  // Only over an item a click would give the active input: none off the
+  // items, out of the view, on a refused one, after OK.
+  const bool over = input != nullptr && input->type == InputDef::Type::Selection && item.isValid() &&
+                    !m_commitRequested;
+  if (over && (m_host.modelBusy() || m_host.viewer().isNavigating())) {
+    return; // the next move asks again (the input and the command may query the model)
+  }
+  std::optional<PreviewMarker> marker;
+  if (over && acceptsNow(input, item) && referable(item).has_value()) {
+    try {
+      marker = m_def.hoverMarker(m_active, item, m_state, m_host);
+    } catch (const std::exception&) {
+      marker.reset(); // the model could not tell: no marker
+    }
+    if (marker) {
+      marker->input = m_active;
+      marker->provisional = true;
+    }
+  }
+  if (!marker && !m_hoverMarker) {
+    return;
+  }
+  if (marker && m_hoverMarker && marker->input == m_hoverMarker->input && marker->label == m_hoverMarker->label &&
+      marker->point.IsEqual(m_hoverMarker->point, 1e-9) && item == m_hoverMarkerItem) {
+    return; // the same end: nothing to draw again
+  }
+  m_hoverMarker = marker;
+  m_hoverMarkerItem = marker ? item : SelectionItem();
+  updateManipulators();
+}
+
+void CommandSession::clearHoverMarker() {
+  if (!m_hoverMarker) {
+    return;
+  }
+  m_hoverMarker.reset();
+  m_hoverMarkerItem = SelectionItem();
+  updateManipulators();
 }
 
 void CommandSession::pointerMoved(std::optional<QPointF> position) {

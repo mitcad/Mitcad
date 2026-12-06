@@ -132,6 +132,7 @@ constexpr FieldLabel kFieldLabels[] = {
     {"inside", QT_TRANSLATE_NOOP("WhereUsedField", "Inside")},
     {"interference", QT_TRANSLATE_NOOP("WhereUsedField", "Interference")},
     {"k", QT_TRANSLATE_NOOP("WhereUsedField", "K-Factor")},
+    {"keep", QT_TRANSLATE_NOOP("WhereUsedField", "Keep (%)")},
     {"kerf", QT_TRANSLATE_NOOP("WhereUsedField", "Kerf")},
     {"kerf_width", QT_TRANSLATE_NOOP("WhereUsedField", "Kerf Width")},
     {"knife_edge", QT_TRANSLATE_NOOP("WhereUsedField", "Knife Edge")},

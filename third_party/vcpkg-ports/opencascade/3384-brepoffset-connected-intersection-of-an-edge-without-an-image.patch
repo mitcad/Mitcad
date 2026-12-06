@@ -1,0 +1,72 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset, connected intersection in 2D: where the image of an edge of a face
+gives no edge of the face's offset to intersect at a vertex, the offset is
+not done (BRepOffset_CannotExtentEdge) instead of taking a null edge as
+one. GetEdgesOrientedInFace put a null edge in its sequence when none of
+the image's edges is the offset face's, or when they close on themselves
+on a face closed in neither direction (no edge to start the chain from),
+and ConnexIntByInt took it as an edge: a segmentation fault in
+BRep_Tool::IsClosed (patch 2140's seam test, the first use; OCCT's own
+RefEdgeInter next). A plate with a neck lofted from a 0.4 x 0.4 square to
+a circle of diameter 0.4, offset 0.24 inside with sharp joins (a stress
+corpus item's Shell, mitcad#3384): the neck is thinner than twice the
+offset, its B-spline sides' offsets turn over, and the image of the neck's
+top edge on a side's offset came as three tiny pieces running there and
+back. GetEdgesOrientedInFace now leaves the sequence empty in both cases,
+and ConnexIntByInt returns false when either image's sequence is empty.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3384.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index b8aa12d9..4decd4a2 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -151,8 +151,10 @@ static void GetEdgesOrientedInFace(const TopoDS_Shape&                 theShape,
+     }
+   }
+ 
+-  if (theSeqEdges.Length() == 1)
++  if (theSeqEdges.Length() <= 1)
+   {
++    // (mitcad#3384) No edge of theShape is the face's: the sequence stays
++    // empty, so the caller sees it (it went on with a null first edge).
+     return;
+   }
+ 
+@@ -235,6 +237,13 @@ static void GetEdgesOrientedInFace(const TopoDS_Shape&                 theShape,
+ 
+   int aNbEdges = theSeqEdges.Length();
+   theSeqEdges.Clear();
++  if (aFirstEdge.IsNull())
++  {
++    // (mitcad#3384) The edges close on themselves and the face is closed
++    // in neither direction: no edge to start the chain from. The sequence
++    // stays empty, so the caller sees it (it held a null edge).
++    return;
++  }
+   theSeqEdges.Append(aFirstEdge);
+   TopoDS_Edge anEdge = aFirstEdge;
+   for (;;)
+@@ -2647,6 +2656,19 @@ bool BRepOffset_Inter2d::ConnexIntByInt(
+       {
+         DoInter = false;
+       }
++      if (DoInter && (NE1seq.IsEmpty() || NE2seq.IsEmpty()))
++      {
++        // (mitcad#3384) The image of CurE or NextE gives no edge of this
++        // face's offset to intersect: none of its edges is on it, or they
++        // close on themselves on a face closed in neither direction (a
++        // part thinner than twice the offset, whose side faces' offsets
++        // turn over: their section with the cap's offset came as tiny
++        // pieces running there and back). The loop of this face's offset
++        // cannot be closed at Vref, so the offset is not done
++        // (BRepOffset_CannotExtentEdge). The null edge that stood in the
++        // sequence was taken as an edge and crashed the offset.
++        return false;
++      }
+       // (mitcad#2418) Where a face vanishing to a point at Vref (a rounding
+       // whose crease fades out there) is cut by this face's offset, the
+       // image of its degenerated edge there (BRepOffset_Inter3d::

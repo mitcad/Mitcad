@@ -476,6 +476,11 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   # The sync key's answers ("Sync <n>", Ui-Sync).
   $env:MITCAD_TEST_SYNC = '1'
   $script:UiSyncOn = $null
+  # The wheel over a panel's closed drop-down steps its choice (Ui-WheelLogged),
+  # as before mitcad#3593: a drop-down's list closes as soon as it opens in
+  # session 0. The Linux tests keep the wheel from choosing and check it
+  # (tools/ui-extrude-curved-profile-test.sh).
+  $env:MITCAD_TEST_WHEEL_CHOOSES = '1'
   # Settings in an INI file of the test's own, not the user's registry.
   $env:MITCAD_SETTINGS_DIR = $script:UiSettings
   # No update checks (mitcad#9): the tests make no network requests.
@@ -501,6 +506,9 @@ function Ui-StartApp([string]$Name, [string[]]$Arguments = @(), [switch]$Recover
   # looking at Top with the origin shown (mitcad#1683), as in the Linux
   # tests; a test of the new design's start sets it to 1 first.
   if (-not $env:MITCAD_NEW_DESIGN_VIEW) { $env:MITCAD_NEW_DESIGN_VIEW = '0' }
+  # New designs Hybrid without the preset question (mitcad#3547), as in the
+  # Linux tests; a test of the question sets it to 'ask' first.
+  if (-not $env:MITCAD_DESIGN_PRESET) { $env:MITCAD_DESIGN_PRESET = 'hybrid' }
   # The interface in English whatever the VM's language (mitcad#1460), as in
   # the Linux tests: the tests read English texts. A test of the language
   # passes --language, which comes first.

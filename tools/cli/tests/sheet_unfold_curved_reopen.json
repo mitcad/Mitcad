@@ -1,0 +1,21 @@
+[
+  {"comment":"SPDX-License-Identifier: MIT. The curved panel's Unfold, its cuts and its Refold (sheet_unfold_curved.json, mitcad#3393) reopened: the same folded sheet and Flat Pattern; rolled back, the face lies flat with its cuts; the pattern edited earlier still folds back."},
+  {"expect":{"feature":"F5","status":"ok"}},
+  {"expect":{"feature":"F7","status":"ok"}},
+  {"expect":{"feature":"F8","status":"ok"}},
+  {"expect":{"feature":"F9","status":"ok","bodies":2,"body":"F3.b0","volume":5604.601294004191,"tolerance":1e-5}},
+  {"expect":{"body":"F3.b0","min":[0,0,-50],"max":[50,40,0],"tolerance":1e-4}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid","opened":[],"charts":[{"embedding":{"type":"cylinder","neutral_radius":49}}]}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":2802.3006470020955,"regions":[{"loops":[{},{},{},{},{},{},{},{},{},{}]}]},"tolerance":1e-5}},
+  {"cmd":"set_marker","position":8},
+  {"expect":{"body":"F3.b0","volume":5604.601294004191}},
+  {"expect":{"query":{"query":"sheet_state","body":"F3.b0"},"result":{"status":"valid","charts":[{"embedding":{"type":"plane"}}],"opened_panels":[{"panel":{"feature":"F4","slot":0},"by":"F5"}]}}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":2802.3006470020955}}},
+  {"cmd":"undo"},
+  {"cmd":"edit_feature","uid":"F8","def":{"type":"hole","placement":{"type":"sketch_points","sketch":"F6","points":[[0,0]]},"diameter":6,"extent":{"type":"through_all"},"participants":["F3.b0"]}},
+  {"comment":"A 6 mm centre hole: the chart 980 pi - 72 pi - 9 pi = 899 pi mm2, the sheet 1798 pi mm3."},
+  {"expect":{"feature":"F9","status":"ok","body":"F3.b0","volume":5648.583591154448,"tolerance":1e-5}},
+  {"expect":{"query":{"query":"flat_pattern","body":"F3.b0"},"result":{"status":"valid","area":2824.291795577224}, "tolerance":1e-5}},
+  {"cmd":"undo"},
+  {"expect":{"feature":"F9","status":"ok","body":"F3.b0","volume":5604.601294004191,"tolerance":1e-5}}
+]

@@ -85,6 +85,10 @@ public:
   // The button under the message (mitcad#1634: Activate <component>);
   // logged "Panel <command> message action <text> at x,y" with the places.
   void setMessageAction(const QString& text, const QString& tooltip) override;
+  // The prompt under the title (CommandDef::pickPromptAbove, mitcad#3467):
+  // logged "Panel <command> prompt: <text>" and "Panel <command> prompt
+  // cleared", its place "Panel <command> prompt at x,y" with the inputs'.
+  bool setPickPrompt(const QString& prompt) override;
   // The busy mark beside OK and Cancel while a preview computes
   // (mitcad#1907): shown after BusyMark::kDelayMs, taking no room of its
   // own; logged "Panel <command> busy: <text>, panel WxH", then "Panel
@@ -330,6 +334,9 @@ private:
   // no text; the text as given.
   QPushButton* m_messageAction = nullptr;
   QString m_messageActionText;
+  // The prompt for an input still to be picked under the title
+  // (setPickPrompt, mitcad#3467); null unless the command asks for it.
+  QLabel* m_pickPrompt = nullptr;
   // A new error or warning not yet scrolled into view (revealMessage).
   bool m_revealMessage = false;
   // Where in the panel the message box was when it was last brought into

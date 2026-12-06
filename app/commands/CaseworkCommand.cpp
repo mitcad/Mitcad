@@ -89,6 +89,15 @@ bool isDrawer(const CommandState& state) { return isType(state, kDrawer); }
 
 bool boxOrDrawer(const CommandState& state) { return !isCabinet(state); }
 
+// A cabinet with drawers in its opening (mitcad#2604, step 3): no shelves
+// and no doors then.
+bool withDrawers(const CommandState& state) {
+  const double drawers = state.value(QStringLiteral("drawers"));
+  return isCabinet(state) && std::isfinite(drawers) && drawers > 0.5;
+}
+
+bool shelvesShown(const CommandState& state) { return isCabinet(state) && !withDrawers(state); }
+
 // The panels' thickness when Thickness is empty, as the model takes it.
 QString defaultThickness(const CommandState& state) {
   if (isBox(state)) {
@@ -146,24 +155,30 @@ CommandDef caseworkCommand(const CommandContext& context) {
           .withAuto([](const CommandState&, const CommandContext&) { return QString(); }),
       choiceInput(QStringLiteral("material"), QObject::tr("Material"), kMaterials, QStringLiteral("plywood_birch")),
       // A cabinet's.
+      valueInput(QStringLiteral("drawers"), QObject::tr("Drawers"), ValueKind::Unitless, QStringLiteral("0"))
+          .withStepMinimum(0)
+          .withTooltip(QObject::tr("Drawers stacked in the opening, instead of shelves and doors"))
+          .withVisible(isCabinet),
       valueInput(QStringLiteral("shelves"), QObject::tr("Shelves"), ValueKind::Unitless, QStringLiteral("2"))
           .withStepMinimum(0)
           .withTooltip(QObject::tr("Spaced evenly between the bottom and the top"))
-          .withVisible(isCabinet),
+          .withVisible(shelvesShown),
       choiceInput(QStringLiteral("shelf_joint"), QObject::tr("Shelf Joint"), kShelfJoints, QStringLiteral("dado"))
           .withTooltip(QObject::tr("Fixed shelves in dados, or loose ones on pins in rows of holes"))
-          .withVisible(isCabinet),
+          .withVisible(shelvesShown),
       choiceInput(QStringLiteral("back"), QObject::tr("Back"), kBacks, QStringLiteral("rabbet"))
           .withVisible(isCabinet),
       valueInput(QStringLiteral("back_thickness"), QObject::tr("Back Thickness"), ValueKind::Length,
                  QStringLiteral("6 mm"))
           .withStepMinimum(0.0, true)
           .withVisible([noBack](const CommandState& s) { return isCabinet(s) && !noBack(s); }),
-      choiceInput(QStringLiteral("doors"), QObject::tr("Doors"), kDoors, QStringLiteral("0")).withVisible(isCabinet),
+      choiceInput(QStringLiteral("doors"), QObject::tr("Doors"), kDoors, QStringLiteral("0")).withVisible(shelvesShown),
       valueInput(QStringLiteral("door_gap"), QObject::tr("Door Gap"), ValueKind::Length, QStringLiteral("2 mm"))
           .withStepMinimum(0.0)
-          .withTooltip(QObject::tr("Round each door"))
-          .withVisible([withDoors](const CommandState& s) { return isCabinet(s) && withDoors(s); }),
+          .withTooltip(QObject::tr("Round each door or drawer front"))
+          .withVisible([withDoors](const CommandState& s) {
+            return withDrawers(s) || (isCabinet(s) && withDoors(s));
+          }),
       // A box's and a drawer's.
       choiceInput(QStringLiteral("corner"), QObject::tr("Corner Joint"), kCorners, QStringLiteral("box_joint"))
           .withTooltip(QObject::tr("How the front and the back meet the sides"))
@@ -191,7 +206,7 @@ CommandDef caseworkCommand(const CommandContext& context) {
                  QStringLiteral("12.7 mm"))
           .withStepMinimum(0.0)
           .withTooltip(QObject::tr("The room for a drawer slide on each side"))
-          .withVisible(isDrawer),
+          .withVisible([](const CommandState& s) { return isDrawer(s) || withDrawers(s); }),
       checkInput(QStringLiteral("component"), QObject::tr("As a Component"), true)
           .withTooltip(QObject::tr("In a component of its own; off: in the active component")),
   };
@@ -216,19 +231,30 @@ CommandDef caseworkCommand(const CommandContext& context) {
       command.insert(QStringLiteral("material"), material);
     }
     if (type == kCabinet) {
-      const double shelves = state.value(QStringLiteral("shelves"));
-      if (!std::isfinite(shelves) || shelves < 0.0 || std::abs(shelves - std::round(shelves)) > 1e-9) {
-        return Built::failure(QObject::tr("Shelves must be a whole number, 0 or more."), QStringLiteral("shelves"));
+      const double drawers = state.value(QStringLiteral("drawers"));
+      if (!std::isfinite(drawers) || drawers < 0.0 || std::abs(drawers - std::round(drawers)) > 1e-9) {
+        return Built::failure(QObject::tr("Drawers must be a whole number, 0 or more."), QStringLiteral("drawers"));
       }
-      command.insert(QStringLiteral("shelves"), static_cast<qint64>(std::llround(std::min(shelves, 1e6))));
-      command.insert(QStringLiteral("shelf_joint"), state.choice(QStringLiteral("shelf_joint")));
       command.insert(QStringLiteral("back"), state.choice(QStringLiteral("back")));
       if (!noBack(state)) {
         command.insert(QStringLiteral("back_thickness"), valueOf(state, QStringLiteral("back_thickness")));
       }
-      command.insert(QStringLiteral("doors"), state.choice(QStringLiteral("doors")).toInt());
-      if (withDoors(state)) {
+      if (withDrawers(state)) {
+        // Drawers fill the opening: no shelves, no doors.
+        command.insert(QStringLiteral("drawers"), static_cast<qint64>(std::llround(std::min(drawers, 1e6))));
         command.insert(QStringLiteral("door_gap"), valueOf(state, QStringLiteral("door_gap")));
+        command.insert(QStringLiteral("slide_clearance"), valueOf(state, QStringLiteral("slide_clearance")));
+      } else {
+        const double shelves = state.value(QStringLiteral("shelves"));
+        if (!std::isfinite(shelves) || shelves < 0.0 || std::abs(shelves - std::round(shelves)) > 1e-9) {
+          return Built::failure(QObject::tr("Shelves must be a whole number, 0 or more."), QStringLiteral("shelves"));
+        }
+        command.insert(QStringLiteral("shelves"), static_cast<qint64>(std::llround(std::min(shelves, 1e6))));
+        command.insert(QStringLiteral("shelf_joint"), state.choice(QStringLiteral("shelf_joint")));
+        command.insert(QStringLiteral("doors"), state.choice(QStringLiteral("doors")).toInt());
+        if (withDoors(state)) {
+          command.insert(QStringLiteral("door_gap"), valueOf(state, QStringLiteral("door_gap")));
+        }
       }
     } else {
       command.insert(QStringLiteral("corner"), state.choice(QStringLiteral("corner")));

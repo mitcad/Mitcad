@@ -299,11 +299,21 @@ fn snap_new<K: Kernel>(
 /// What a placing click makes, for its preview (mitcad#1272): its `type`
 /// and `along`; a linear dimension's `ends` (where its extension lines
 /// start, on the sheet) and `direction` (what it measures along, a unit
-/// vector on the sheet).
+/// vector on the sheet); an ordinate's `ends` (its origin and the point it
+/// dimensions, on the sheet) and `direction` (the axis its Direction
+/// chooses, mitcad#3566: its preview runs as the placed one, wherever the
+/// pointer goes).
 fn made(value: &mut Value, placed: &ViewAnnotation, seen: &[Seen], frame: &Frame<'_>) {
     value["type"] = json!(placed.kind.key());
     if let Some(along) = placed.along {
         value["along"] = json!(along);
+    }
+    if placed.kind == AnnotationType::Ordinate && seen.len() >= 2 {
+        let (d, _) = annotate::ordinate_axes(placed);
+        let (origin, point) = (seen[0].point(), seen[1].point());
+        value["ends"] = json!([frame.map.at(origin), frame.map.at(point)]);
+        value["direction"] = json!(d);
+        return;
     }
     if placed.kind != AnnotationType::Linear || seen.len() < 2 {
         return;

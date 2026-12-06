@@ -291,6 +291,9 @@ public:
     // What its eye shows (mitcad#1700): its light bulb, off while Isolate
     // leaves the row out (`node.isolatedOut`).
     bool eyeOn = false;
+    // A row at one end of a geometry link between components (mitcad#3288):
+    // its marker's tooltip, the counterparts one per line; empty without one.
+    QString linkTip;
   };
   QVector<PresentationRow> presentationRows() const;
   void setPresentationExpanded(const QString& key, bool expanded);
@@ -314,7 +317,10 @@ public:
   // row already there, onto one of themselves). A lathe setup's block of
   // manual G-code (mitcad#2532), alone, within its own setup: on the
   // setup's row after it (the program's start), on an operation's or another
-  // block's row before it, or after it below the row's middle.
+  // block's row before it, or after it below the row's middle. Body,
+  // sketch and construction rows of one occurrence (mitcad#3413) onto a
+  // component's row or the root's: Into, their features moved there by
+  // Move to Component, the model's to decide (setMoveCheck).
   static bool dropFor(const QVector<BrowserNode>& sources, const BrowserNode& target, double where,
                       BrowserDrop* place);
   // The share of a sibling's row at its top and at its bottom where dragged
@@ -328,6 +334,18 @@ public:
   void setParentCheck(std::function<browser_order::ParentVerdicts(const QStringList&)> check) {
     m_parentCheck = std::move(check);
   }
+  // What the model says of each component, by its occurrence path, that
+  // the dragged body, sketch or construction rows (mitcad#3413) could move
+  // into: Move to Component's destinations for them; asked once per drag.
+  // Without it every such drop is refused.
+  void setMoveCheck(std::function<browser_order::ParentVerdicts(const QVector<BrowserNode>&)> check) {
+    m_moveCheck = std::move(check);
+  }
+  // Whether a row may be dragged onto a component's row to move its
+  // features there (mitcad#3413): a body's, a sketch's (not a 3D sketch's
+  // curve) or a construction feature's, not a joint origin or a selection
+  // set's link.
+  static bool movesToComponent(const BrowserNode& node);
 
   // Rebuilds the rows, keeping what was expanded, selected and scrolled to.
   void rebuild(const DocumentSnapshot& snapshot, bool originShown);
@@ -466,6 +484,27 @@ public:
   enum class Branch { None, Folded, Open };
   Branch branchOf(const BrowserNode& node) const;
   void setBranchOpen(const BrowserNode& node, bool open);
+  // Component activation action (mitcad#3417, Preferences > Assembly): the
+  // active component changed from `previous` to `target` (component uids),
+  // after the rebuild that shows it. Each side's row is the component's own
+  // row in the occurrence given (the clicked or picked one; a selection
+  // set's link stands for the component's own row there), else its first
+  // row in sight in the Browser's order, else its first row. A collapse
+  // folds the row and every row under it, an expansion opens them, as
+  // `action` says (activationCollapsesPrevious and the others); the root's
+  // own row stays open when it is folded. When Previous holds Target, the
+  // rows between them stay open and only Previous's other branches fold;
+  // when Target holds Previous and Target expands, Previous's branch is
+  // folded within it. The rows above Target are opened, so that its row is
+  // in sight, and the tree scrolls to it. Rows outside these branches and
+  // that path keep their states; the states set are remembered over
+  // rebuilds as a fold control's are. Logged "Browser activation action
+  // <id>: <previous path> to <target path>, <n> folded, <m> opened".
+  // Returns Target's occurrence path as resolved ("" for the root, also
+  // when Target has no row).
+  QString foldForActivation(ComponentActivationAction action, const QString& previous,
+                            const QString& previousOccurrence, const QString& target,
+                            const QString& targetOccurrence);
   // Cycle Bodies (mitcad#3251): the bodies' own rows in the Browser's order
   // (not a selection set's links), each placement once, as their items.
   QVector<SelectionItem> bodyRowItems() const;
@@ -679,6 +718,9 @@ signals:
   void itemsPicked(const mitcad::Selection& items);
   void eyeClicked(const mitcad::BrowserNode& node);
   void activateClicked(const mitcad::BrowserNode& node);
+  // The Root row's preset icon clicked (mitcad#3547): Design Policy for the
+  // root, its presets checked against what the root holds.
+  void rootPresetClicked();
   // The gear of a configurable component's row (mitcad#2778: a library
   // part's or a linked design's, shown while the pointer is over the row or
   // the row is selected, its place logged "Browser gear <path> at x,y")
@@ -805,10 +847,23 @@ private:
   bool markLevel(QTreeWidgetItem* row, const DocumentSnapshot::Feature& feature);
   BrowserNode nodeOf(const QTreeWidgetItem* item) const;
   QString keyOf(const BrowserNode& node) const;
+  // A component's own row for foldForActivation (mitcad#3417): the one of
+  // `occurrence`, else the first in sight, else the first; null when the
+  // component has no row.
+  QTreeWidgetItem* activationRowOf(const QString& component, const QString& occurrence) const;
   // The markers of setMakeMarkers on the rows there are (mitcad#1049).
   void applyMakeMarkers();
   QHash<QString, QString> m_makeMarkers; // by body uid
   QString m_loggedMakeMarkers;           // the markers' log line, as last logged
+  // "Browser Root preset: hybrid" (mitcad#3547), as last logged.
+  QString m_loggedRootPreset;
+  // The geometry link markers (mitcad#3288) of the rows just built: each
+  // end of every feature's `geometryLinks` marks its feature's rows at its
+  // occurrence, or where the arrangement has none, its body's rows, the
+  // bodies the feature made, else its occurrence's row; the tooltip lists
+  // the counterparts. Logged as one line when they change.
+  void applyGeometryLinks(const DocumentSnapshot& snapshot);
+  QString m_loggedGeometryLinks;
   // An analysis row as its entry of the `analyses` query and its note
   // (setAnalysisNotes) give it: icon, tooltip and name colour (mitcad#1230).
   void styleAnalysisRow(QTreeWidgetItem* item, const QJsonObject& analysis);
@@ -992,6 +1047,8 @@ private:
   QTimer* m_bindingsTimer = nullptr;
   // setParentCheck (mitcad#3194).
   std::function<browser_order::ParentVerdicts(const QStringList&)> m_parentCheck;
+  // setMoveCheck (mitcad#3413).
+  std::function<browser_order::ParentVerdicts(const QVector<BrowserNode>&)> m_moveCheck;
 };
 
 } // namespace mitcad

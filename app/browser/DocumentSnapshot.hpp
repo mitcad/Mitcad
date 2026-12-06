@@ -21,6 +21,17 @@ namespace mitcad {
 // structure, read once per change from the model's queries (timeline,
 // components, bodies, profiles, document).
 struct DocumentSnapshot {
+  // A feature's direct reference to another component's geometry
+  // (mitcad#3288: the timeline's `geometry_links`): the feature whose
+  // geometry it uses, the occurrence paths of that geometry (`source`) and
+  // of the using feature's component (`target`), "" for the root, and the
+  // body the geometry is on when the reference names it.
+  struct GeometryLink {
+    QString feature;
+    QString source;
+    QString target;
+    QString body;
+  };
   struct Feature {
     QString uid;
     QString name;
@@ -79,6 +90,9 @@ struct DocumentSnapshot {
     // `acknowledged`): still `warning` in status and level, but shown as
     // ok (not yellow, not in the badge's count) while it reads the same.
     bool acknowledged = false;
+    // Its direct references to other components' geometry (mitcad#3288):
+    // the Browser marks its rows and the used features' rows.
+    QVector<GeometryLink> geometryLinks;
 
     // Whether it has something to tell as information: an import note, or
     // infos of a feature that built (mitcad#1106: a fillet built 0.1 %
@@ -268,6 +282,10 @@ struct DocumentSnapshot {
   QVector<Group> groups;
   QVector<Component> components; // the root first
   QString activeComponent = QStringLiteral("C0");
+  // The preset the design is by its root's policy and structure
+  // (mitcad#3547: the `components` query's `design_preset`, the Browser
+  // Root's icon): hybrid, assembly, part, or "" for a custom layout.
+  QString designPreset;
   QVector<Occurrence> occurrences; // placed in the root
   QHash<QString, Body> bodies;
   QString lengthUnit = QStringLiteral("mm");

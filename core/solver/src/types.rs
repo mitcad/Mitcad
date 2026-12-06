@@ -178,6 +178,15 @@ pub enum Constraint {
         b: EntityId,
         axis: EntityId,
     },
+    /// Two arcs mirrored about a line with their centres left to other
+    /// constraints (mitcad#3491): the end of `a` and the start of `b`
+    /// mirrored, and the end of `b` in the mirrored direction of `a`'s
+    /// start, as [`Constraint::SymmetricEntities`] holds them.
+    SymmetricEnds {
+        a: EntityId,
+        b: EntityId,
+        axis: EntityId,
+    },
     /// Distance between two points.
     Distance {
         a: PointId,

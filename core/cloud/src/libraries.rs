@@ -537,7 +537,8 @@ fn submit_command(service: &Service, command: &Value, control: Option<&Control>)
             .map_err(|e| CloudError::io(&format!("cannot write {path}"), &e))?;
     }
     workcopy::copy_brep_store(&dir, &stage)?;
-    let queued = copy.save(&paths)?;
+    // Copies of the library's files, which keep their own.
+    let queued = copy.save_copies(&paths)?;
     let client = concat!("MitCad ", env!("CARGO_PKG_VERSION"));
     let uploaded = session::with_api(service, |api| copy.upload(api, control, client))?;
     if !copy.state.queue.is_empty() {

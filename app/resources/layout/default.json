@@ -627,7 +627,8 @@
             "make.cam_pocket",
             "make.cam_adaptive",
             "make.cam_rest",
-            "make.cam_drill"
+            "make.cam_drill",
+            "make.cam_router_edge"
           ]
         },
         {
@@ -1216,6 +1217,7 @@
       "menu": "TOOLS",
       "entries": [
         "tools.search",
+        "tools.recent",
         "tools.shortcuts",
         {
           "submenu": "LIBRARIES",

@@ -6,7 +6,8 @@
 # tools/ui-parameters-new-row-test.sh on Linux: the shared steps
 # tools/ui-scripts/parameters-new-row.mitcad-ui on the design that
 # mitcad-cli makes (tools/ui-scripts/parameters-new-row.json): parameters
-# typed one after the other in the empty row, a taken name refused, an
+# typed one after the other in the empty row, a taken name refused, a
+# missing expression typed at once in the row's Expression (mitcad#3458), an
 # unused parameter deleted by its row's button and a used one's button
 # disabled, the empty row last under a sort and hidden under the search, a
 # slider's value shown during the drag, and the bottom row's pictures on
@@ -38,6 +39,8 @@ if ($null -ne $exitCode -and "$exitCode" -ne '' -and $exitCode -ne 0) {
 }
 Ui-ExpectLog 'Created user parameter a3 = 13 mm (mm) in the new row' 'three parameters typed one after the other'
 Ui-ExpectLog 'New user parameter spare refused: ' 'a taken name is refused and kept'
+Ui-ExpectLog 'Created user parameter a5 = 5 mm (mm) in the new row' 'a missing expression typed at once after a click on the row'
+Ui-ExpectLog 'Created user parameter a6 = 6 mm (mm) in the new row' 'a missing expression typed at once after Add User Parameter'
 Ui-ExpectLog 'Deleted user parameter spare by its row button' 'an unused parameter deleted by its row''s button'
 Ui-ExpectLog 'Parameter slide slider held at ' 'the slider''s value shown before the release'
 Ui-ExpectLog 'TestDriver: done' 'the empty row, the delete buttons and the bottom row'

@@ -26,6 +26,7 @@ inline const char* const kModelMessagePluralTemplates[] = {
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n placed blocks do not match the shapes of their block (scaled, mirrored or changed after placing): each came in as a body where the file has it"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n sketch patterns are left out of the sketch"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "%n vertices were smoothed along sharp edges"),
+    QT_TRANSLATE_N_NOOP("ModelMessage", "A mirror's symmetries hold some points twice: %n constraints follow from the others"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "A pattern: %n constraints follow from the others"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "A pattern: %n dimensions follow from the others"),
     QT_TRANSLATE_N_NOOP("ModelMessage", "An offset: %n constraints follow from the others"),

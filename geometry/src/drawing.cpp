@@ -77,7 +77,9 @@
 #include <gp_Cone.hxx>
 #include <gp_Cylinder.hxx>
 #include <gp_Lin.hxx>
+#include <gp_Ax3.hxx>
 #include <gp_Pnt2d.hxx>
+#include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
 #include "mitcad/analysis/section.hpp"
@@ -2530,6 +2532,11 @@ void trace_parts(const std::vector<TopoDS_Shape>& parts, const std::vector<std::
   }
 }
 
+// The loops of a section's faces in view coordinates, each with `source`:
+// the shape's index among those projected (mitcad#3135).
+void add_cut_faces(const analysis::Section& cut, const ViewFrame& frame, double deflection, int source,
+                   DrawnView& view);
+
 // The loops of the faces where the plane cuts the shape (within the
 // bound when it has one, mitcad#2479), in view coordinates, each with
 // `source`: the shape's index among those projected (mitcad#3135).
@@ -2538,6 +2545,88 @@ void add_cuts(const TopoDS_Shape& shape, const DrawingSection& section,
               int source, DrawnView& view) {
   const analysis::Section cut = bound ? analysis::section_within(shape, analysis_plane(section), analysis_strip(*bound))
                                       : analysis::section(shape, analysis_plane(section));
+  add_cut_faces(cut, frame, deflection, source, view);
+}
+
+// The front of the shapes seen along the view (mitcad#3519): the greatest
+// distance of their points towards the eye from the plane through the
+// origin square to it, their tight box in the view's axes; 0 when they are
+// empty.
+double view_front(const std::vector<ShapePtr>& shapes, const gp_Ax2& axes) {
+  gp_Trsf into;
+  into.SetTransformation(gp_Ax3(axes));
+  const TopLoc_Location seen(into);
+  Bnd_Box box;
+  for (const ShapePtr& shape : shapes) {
+    if (!shape || shape->occt().IsNull()) {
+      continue;
+    }
+    const TopoDS_Shape moved = shape->occt().Moved(seen);
+    if (detail::has_mesh_faces(moved)) {
+      BRepBndLib::Add(moved, box, true);
+    } else {
+      BRepBndLib::AddOptimal(moved, box, false, false);
+    }
+  }
+  if (box.IsVoid()) {
+    return 0.0;
+  }
+  double xmin = 0.0;
+  double ymin = 0.0;
+  double zmin = 0.0;
+  double xmax = 0.0;
+  double ymax = 0.0;
+  double zmax = 0.0;
+  box.Get(xmin, ymin, zmin, xmax, ymax, zmax);
+  return zmax;
+}
+
+// A local section's plane, `depth` behind the front, facing the eye, and
+// its boundary as a region of that plane (the view's x its u, the view's y
+// its v; mitcad#3519).
+std::pair<analysis::Plane, analysis::Region> local_cut(const DrawingLocalCut& local, const gp_Ax2& axes,
+                                                       double front) {
+  const gp_Dir& eye = axes.Direction();
+  const double at = front - local.depth;
+  analysis::Plane plane;
+  plane.origin = {eye.X() * at, eye.Y() * at, eye.Z() * at};
+  plane.normal = {eye.X(), eye.Y(), eye.Z()};
+  analysis::Region region;
+  region.u_axis = {axes.XDirection().X(), axes.XDirection().Y(), axes.XDirection().Z()};
+  for (const Point2& p : local.boundary) {
+    region.corners.push_back({p[0], p[1]});
+  }
+  // Its own sides (mitcad#3589): the cut follows them exactly.
+  for (const DrawingBoundarySide& side : local.sides) {
+    const std::vector<double>& x = side.values;
+    analysis::RegionSide made;
+    if (side.kind == DrawingBoundarySide::Kind::Arc) {
+      if (x.size() != 5) {
+        throw std::invalid_argument("a local section's arc needs its centre, radius and angles");
+      }
+      made.kind = analysis::RegionSide::Kind::Arc;
+      made.center = {x[0], x[1]};
+      made.radius = x[2];
+      made.start = x[3];
+      made.sweep = x[4];
+    } else {
+      const std::size_t count = side.kind == DrawingBoundarySide::Kind::Line ? 4 : 8;
+      if (x.size() != count) {
+        throw std::invalid_argument("a local section's side has the wrong number of points");
+      }
+      made.kind = side.kind == DrawingBoundarySide::Kind::Line ? analysis::RegionSide::Kind::Line
+                                                               : analysis::RegionSide::Kind::Bezier;
+      for (std::size_t k = 0; k + 1 < count; k += 2) {
+        made.points.push_back({x[k], x[k + 1]});
+      }
+    }
+    region.sides.push_back(std::move(made));
+  }
+  return {plane, region};
+}
+
+void add_cut_faces(const analysis::Section& cut, const ViewFrame& frame, double deflection, int source,
+                   DrawnView& view) {
   if (cut.faces.IsNull()) {
     return;
   }
@@ -2794,6 +2883,23 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
     std::vector<TopoDS_Shape> parts;
     std::vector<std::size_t> indices; // of the parts among the shapes: the curves' sources
     bool meshes = false;
+    // The view's local sections (mitcad#3519): their planes measured from
+    // the front of all the shapes.
+    std::vector<std::pair<analysis::Plane, analysis::Region>> locals;
+    if (!spec.section && !spec.local_cuts.empty()) {
+      const double front = view_front(shapes, axes);
+      for (const DrawingLocalCut& local : spec.local_cuts) {
+        if (!(local.depth > 0.0)) {
+          throw std::invalid_argument("a local section's depth must be more than zero");
+        }
+        locals.push_back(local_cut(local, axes, front));
+      }
+      if (trace.on()) {
+        char at[64];
+        std::snprintf(at, sizeof at, " local=%zu front=%.4f", locals.size(), front);
+        trace.note(at);
+      }
+    }
     for (std::size_t i = 0; i < shapes.size(); ++i) {
       const ShapePtr& shape = shapes[i];
       if (!shape) {
@@ -2807,6 +2913,21 @@ DrawnView project_view(const std::vector<ShapePtr>& shapes, const DrawingViewSpe
         part = section_clip(part, *spec.section, spec.section_bound);
         add_cuts(shape->occt(), *spec.section, spec.section_bound, frame, spec.deflection, static_cast<int>(i),
                  view);
+      } else if (!locals.empty() && !uncut && !detail::has_mesh_faces(part)) {
+        // Each local section cuts what lies inside its boundary in front
+        // of its plane, and its plane's faces there are cut faces. Their
+        // boundaries do not overlap: each one's faces are those of the
+        // shape as it is.
+        // A shape a local section does not reach is kept as it is
+        // (analysis::clip_in_region), and has no faces of its plane.
+        for (const auto& [plane, region] : locals) {
+          const TopoDS_Shape clipped = analysis::clip_in_region(part, plane, region);
+          if (!clipped.IsSame(part)) {
+            add_cut_faces(analysis::section_in_region(shape->occt(), plane, region), frame, spec.deflection,
+                          static_cast<int>(i), view);
+          }
+          part = clipped;
+        }
       }
       bool empty = true;
       for (TopExp_Explorer it(part, TopAbs_EDGE); it.More(); it.Next()) {

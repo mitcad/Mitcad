@@ -103,6 +103,10 @@ export MITCAD_START_PAGE=0
 # (mitcad#1683). A test of the new design's start sets it to 1 after
 # sourcing this file.
 export MITCAD_NEW_DESIGN_VIEW=0
+# Quick New and the Projects panel's New Design make Hybrid designs without
+# the preset question (mitcad#3547), as the tests were written for. A test
+# of the question sets it to "ask" after sourcing this file.
+export MITCAD_DESIGN_PRESET=hybrid
 # The interface in English whatever the machine's language (mitcad#1460):
 # the tests read English texts. A test of the language passes --language,
 # which comes first.
@@ -147,7 +151,13 @@ ui_stop_app() {
   UI_RUNNER=""
 }
 
+# ui_cleanup: at the test's end (the EXIT trap below, or a test's own trap
+# or cleanup function that calls it): stops the apps and Xvfb, removes the
+# test's settings, data and cache folders, and the application's logs as
+# ui_drop_logs says: a passed test leaves nothing in /tmp. Its first line
+# reads the exit status (UI_EXIT_STATUS, which the trap function notes).
 ui_cleanup() {
+  local status=${UI_EXIT_STATUS:-$?}
   ui_stop_app
   # The other instances of a test that runs several (ui_instance).
   local instance runner
@@ -159,8 +169,37 @@ ui_cleanup() {
   done
   [ -n "$UI_XVFB_PID" ] && kill "$UI_XVFB_PID" 2> /dev/null
   rm -rf "$UI_CONFIG" "$UI_DATA" "$UI_CACHE"
+  ui_drop_logs "$status"
+}
+
+# trap: the shell's trap, which notes the test's exit status in
+# UI_EXIT_STATUS first when it sets an EXIT trap, for ui_cleanup
+# (mitcad#3612). A test's own EXIT trap often runs other commands before
+# ui_cleanup (`trap 'stop_server; ui_cleanup' EXIT`, a cleanup function that
+# stops a server after it), which change $?; the status noted before them
+# tells ui_cleanup whether the test passed. Every other use goes to the
+# builtin unchanged (`trap - EXIT`, `trap -p`, signals alone), and the
+# script's exit status stays what it was.
+UI_EXIT_STATUS=""
+trap() {
+  local handler signal
+  if [ "$#" -ge 2 ] && [[ $1 != -* ]] && [ -n "$1" ]; then
+    handler=$1
+    for signal in "${@:2}"; do
+      if [ "$signal" = EXIT ] || [ "$signal" = 0 ]; then
+        builtin trap "UI_EXIT_STATUS=\$?; $handler" "${@:2}"
+        return
+      fi
+    done
+  fi
+  builtin trap "$@"
 }
 trap ui_cleanup EXIT
+# A test stopped by a signal (check-all's time limit, Ctrl+C) exits with a
+# failure's status, so that ui_cleanup keeps its log. A test may set its
+# own traps of these signals instead (`trap 'ui_keep_log; exit 143' TERM`).
+trap 'exit 143' TERM HUP
+trap 'exit 130' INT
 
 # Several instances of Mitcad at once (tools/ui-locks-test.sh): the helpers
 # work on the current one, its process, log, window and mark (UI_RUNNER,
@@ -418,13 +457,67 @@ ui_fail() {
 # ui_keep_log [log [instance]]: with MITCAD_UI_LOG_DIR set (tools/check-all.sh
 # sets it), a failed test keeps the application's whole log there, as
 # ui-<name>.app.log (ui-<name>.<instance>.app.log): the one in /tmp is
-# not kept for long.
+# removed when the test ends (ui_drop_logs).
 ui_keep_log() {
   [ -n "${MITCAD_UI_LOG_DIR:-}" ] || return 0
   local name
-  name=$(basename "$0" .sh)
-  name=$MITCAD_UI_LOG_DIR/${name%-test}${2:+.$2}.app.log
+  name=$(ui_kept_log_name "${2:-}")
   cp -f "${1:-$UI_LOG}" "$name" 2> /dev/null && echo "the application's log: $name"
+}
+
+# ui_kept_log_name [instance]: where ui_keep_log keeps the application's log
+# (of the instance) in MITCAD_UI_LOG_DIR.
+ui_kept_log_name() {
+  local name
+  name=$(basename "$0" .sh)
+  echo "$MITCAD_UI_LOG_DIR/${name%-test}${1:+.$1}.app.log"
+}
+
+# ui_drop_logs status: the application's logs in /tmp (each instance's,
+# ui_instance) at the test's end, by its exit status (mitcad#3612). On the
+# test nodes /tmp is in memory, and thousands of logs left there by passed
+# tests held over a gigabyte of it. A passed test (status 0) removes them.
+# A failed one keeps them for a look: with MITCAD_UI_LOG_DIR (check-all
+# gives every UI test one) each is copied there as ui_keep_log does (again
+# after ui_fail's copy, which then gains the log's last lines) and removed
+# from /tmp; without that folder, or when the copy fails, it stays in /tmp
+# and its path is printed.
+ui_drop_logs() {
+  local instance name kept new i
+  local -a files=() instances=()
+  if [ -z "${UI_INSTANCES// /}" ]; then
+    files=("$UI_LOG")
+    instances=("")
+  else
+    for instance in $UI_INSTANCES; do
+      name="UI_INSTANCE_${instance}_LOG"
+      if [ "$instance" = "$UI_CURRENT" ]; then
+        files+=("$UI_LOG")
+      else
+        files+=("${!name:-}")
+      fi
+      instances+=("$instance")
+    done
+  fi
+  for i in "${!files[@]}"; do
+    [ -n "${files[$i]}" ] && [ -f "${files[$i]}" ] || continue
+    if [ "$1" != 0 ]; then
+      if [ -n "${MITCAD_UI_LOG_DIR:-}" ]; then
+        kept=$(ui_kept_log_name "${instances[$i]}")
+        # Named once: ui_fail's copy has named it already.
+        new=1
+        [ -f "$kept" ] && new=0
+        if cp -f "${files[$i]}" "$kept" 2> /dev/null; then
+          [ "$new" = 1 ] && echo "the application's log: $kept"
+          rm -f "${files[$i]}"
+          continue
+        fi
+      fi
+      echo "the application's log: ${files[$i]}"
+      continue
+    fi
+    rm -f "${files[$i]}"
+  done
 }
 
 # ui_wait_idle: waits (up to 60 s) until the app computes nothing: every job
@@ -723,7 +816,10 @@ ui_sketch3d_reveal() {
 # (ui_browser_reveal), and so is an input, a note action or a mark of a
 # long panel scrolled away, after a sync (ui_panel_reveal); the place of anything else that "<text> out of sight"
 # says has gone is not given: the test fails instead of clicking where it
-# was.
+# was. A place not logged at all yet is waited for up to 5 s: a widget logs
+# a new row or control when it lays it out, which can come after the
+# step's sync was answered (a feature just added reaches the timeline after
+# the commit's display update, mitcad#3556).
 ui_logged_at() {
   local last at px py
   case $1 in
@@ -733,7 +829,11 @@ ui_logged_at() {
     "3D sketch item "*|"3D sketch reference "*|"3D sketch edit control "*) ui_sketch3d_reveal "$1" ;;
   esac
   # (A single ellipsis and three dots match each other, mitcad#645.)
-  last=$(sed "s/…/.../g" "$UI_LOG" | grep -F -e "${1//…/...} at " -e "${1//…/...} out of sight" -e "${1//…/...} folded" | tail -1)
+  for _ in $(seq 1 25); do
+    last=$(sed "s/…/.../g" "$UI_LOG" | grep -F -e "${1//…/...} at " -e "${1//…/...} out of sight" -e "${1//…/...} folded" | tail -1)
+    [ -n "$last" ] && break
+    sleep 0.2
+  done
   [[ $last != *" out of sight" ]] || ui_fail "'$1' is out of sight (scrolled away, folded or gone)"
   [[ $last != *" folded" ]] || ui_fail "'$1' is folded into the tabs' » (ui_click_tab chooses it there)"
   at=$(sed -n 's/.* at \([0-9]*\),\([0-9]*\).*/\1 \2/p' <<< "$last")
@@ -742,7 +842,15 @@ ui_logged_at() {
   echo $((X + px * UI_SCALE)) $((Y + py * UI_SCALE))
 }
 
-ui_click_logged() { xdotool mousemove $(ui_logged_at "$1") click "${2:-1}"; }
+# ui_click_logged "text" [button]: a click at the last "<text> at x,y". When
+# no place is given, ui_logged_at's failure ends the test there (inside the
+# command substitution its ui_fail only ends that subshell, and its message
+# went to xdotool as words, which then clicked nowhere, mitcad#3556).
+ui_click_logged() {
+  local at
+  at=$(ui_logged_at "$1") || { echo "$at"; exit 1; }
+  xdotool mousemove $at click "${2:-1}"
+}
 
 # ui_workspace DESIGN|MAKE|RENDER|DRAWING: the workspace (mitcad#1990)
 # chosen through its selector, the toolbar panel's or the Docked tab row's
@@ -1132,8 +1240,13 @@ ui_menu_choose() {
   done
 }
 
-# ui_double_click_logged "text": a double-click at the last "<text> at x,y".
-ui_double_click_logged() { xdotool mousemove $(ui_logged_at "$1") click --repeat 2 --delay 80 1; }
+# ui_double_click_logged "text": a double-click at the last "<text> at x,y";
+# no place given ends the test as in ui_click_logged.
+ui_double_click_logged() {
+  local at
+  at=$(ui_logged_at "$1") || { echo "$at"; exit 1; }
+  xdotool mousemove $at click --repeat 2 --delay 80 1
+}
 
 # ui_double_click_expect "text" "logged line" description: a double-click at
 # the last "<text> at x,y" that the app answers with the line; when it does

@@ -35,6 +35,7 @@
 #include <QtLogging>
 
 #include "commands/AccessibilityAnalysis.hpp"
+#include "commands/CurvatureCombAnalysis.hpp"
 #include "commands/DraftAnalysis.hpp"
 #include "commands/MinRadiusAnalysis.hpp"
 #include "commands/MinimumDistance.hpp"
@@ -84,6 +85,11 @@ bool isThickness(const QJsonObject& analysis) {
   return analysis.value(QStringLiteral("type")).toString() == QStringLiteral("thickness");
 }
 
+// Curvature Comb (mitcad#3636).
+bool isCurvatureComb(const QJsonObject& analysis) {
+  return analysis.value(QStringLiteral("type")).toString() == QStringLiteral("curvature_comb");
+}
+
 // The kinds of analysis drawn over the bodies (mitcad#620, mitcad#2166,
 // mitcad#2518, mitcad#2639), Point Cloud Deviation's points (mitcad#2240),
 // Minimum Distance's line (mitcad#2519) and the surface quality analyses
@@ -92,7 +98,7 @@ bool drawnOverBodies(const QJsonObject& analysis) {
   const QString type = analysis.value(QStringLiteral("type")).toString();
   return type == QStringLiteral("print") || type == QStringLiteral("draft") || isDeviation(analysis) ||
          isMinRadius(analysis) || isDistance(analysis) || isSurface(analysis) || isAccessibility(analysis) ||
-         isThickness(analysis);
+         isThickness(analysis) || isCurvatureComb(analysis);
 }
 
 // The log's words of the kind: "Print analysis", "Draft analysis",
@@ -108,6 +114,7 @@ QString kindOf(const QJsonObject& analysis) {
          : isDistance(analysis)  ? QStringLiteral("Minimum distance")
          : isAccessibility(analysis) ? QStringLiteral("Accessibility analysis") // mitcad#2638
          : isThickness(analysis) ? QStringLiteral("Thickness analysis") // mitcad#2639
+         : isCurvatureComb(analysis) ? QStringLiteral("Curvature comb") // mitcad#3636
                                  : QStringLiteral("Print analysis");
 }
 
@@ -122,6 +129,7 @@ QString titleOf(const QJsonObject& analysis) {
          : isDistance(analysis)  ? QObject::tr("Minimum Distance")
          : isAccessibility(analysis) ? QObject::tr("Accessibility Analysis") // mitcad#2638
          : isThickness(analysis) ? QObject::tr("Thickness Analysis") // mitcad#2639
+         : isCurvatureComb(analysis) ? QObject::tr("Curvature Comb") // mitcad#3636
                                  : QObject::tr("Print Analysis");
 }
 
@@ -132,6 +140,17 @@ QString titleOf(const QJsonObject& analysis) {
 Inspection analyseShown(const QJsonObject& shown, const QString& name, const BodyNames& bodyName,
                         const PrintQuery& query, const QString& unit) {
   Inspection result;
+  // Curvature Comb (mitcad#3636): its combs, markers and portions under
+  // its limit.
+  if (isCurvatureComb(shown)) {
+    QJsonObject answer;
+    result.error = runCurvatureCombAnalysis(shown, query, answer);
+    if (result.error.isEmpty()) {
+      result.log = curvatureCombLog(curvatureCombDrawing(answer));
+      result.printOverlay = curvatureCombOverlayJson(answer, name);
+    }
+    return result;
+  }
   // Thickness Analysis (mitcad#2639): its colored faces and markers.
   if (isThickness(shown)) {
     QJsonObject answer;
@@ -269,6 +288,11 @@ void MainWindow::showPrintOverlay(const QJsonObject& computed) {
   // A Thickness Analysis' colored faces, thin walls and markers
   // (mitcad#2639).
   addThicknessOverlay(overlay, thicknessColors(dark), drawn);
+  // A Curvature Comb's teeth, envelopes, portions under its limit and
+  // markers (mitcad#3636): what an inspection points at, and Minimum
+  // Radius' under-limit color.
+  addCurvatureCombOverlay(
+      overlay, {viewColor(ColorRole::PreviewTarget, dark), viewColor(ColorRole::PrintThin, dark)}, drawn);
   m_viewer->setPrintOverlay(drawn);
   // A point cloud a shown deviation colours: its measured points are the
   // deviation's (mitcad#2240), the others drawn dimmed (mitcad#2265).
@@ -321,6 +345,35 @@ void MainWindow::followPrintAnalysis() {
       for (const QJsonValue& face : shown.value(QStringLiteral("faces")).toArray()) {
         if (face.toObject().value(QStringLiteral("body")).isString()) {
           uids.append(face.toObject().value(QStringLiteral("body")));
+        }
+      }
+    }
+    // A Curvature Comb's edges' bodies, and its sketches' solved curves
+    // (mitcad#3636): a curve edited or dragged computes it again.
+    if (isCurvatureComb(shown)) {
+      QStringList sketches;
+      for (const QJsonValue& value : shown.value(QStringLiteral("curves")).toArray()) {
+        const QJsonObject curve = value.toObject();
+        if (curve.value(QStringLiteral("body")).isString()) {
+          uids.append(curve.value(QStringLiteral("body")));
+        }
+        const QString sketch = curve.value(QStringLiteral("sketch")).toString();
+        if (!sketch.isEmpty() && !sketches.contains(sketch)) {
+          sketches << sketch;
+        }
+      }
+      // Not while a job computes the model: read again once it is idle.
+      for (const QString& sketch : modelBusy() ? QStringList() : sketches) {
+        // A 3D sketch's `sketch3d` answer, a 2D sketch's `sketch` one; a
+        // sketch that is gone adds nothing (the model's error says so).
+        const DocumentSnapshot::Feature* feature = m_snapshot.feature(sketch);
+        const bool spatial = feature != nullptr && feature->type == QStringLiteral("spatial_sketch");
+        try {
+          key += ' ' + compactJson(queryObject(
+                           {{QStringLiteral("query"), spatial ? QStringLiteral("sketch3d") : QStringLiteral("sketch")},
+                            {QStringLiteral("uid"), sketch}}));
+        } catch (const std::exception&) {
+          // gone: the model's error says so
         }
       }
     }
@@ -382,6 +435,7 @@ void MainWindow::computePrintAnalysis(quint64 generation) {
                         : isDistance(shown)  ? tr("Minimum distance %1").arg(name)
                         : isAccessibility(shown) ? tr("Accessibility analysis %1").arg(name) // mitcad#2638
                         : isThickness(shown) ? tr("Thickness analysis %1").arg(name) // mitcad#2639
+                        : isCurvatureComb(shown) ? tr("Curvature comb %1").arg(name) // mitcad#3636
                                              : tr("Print analysis of %1").arg(name);
 
   const QString unit = m_snapshot.lengthUnit; // mitcad#3391

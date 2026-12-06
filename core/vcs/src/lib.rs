@@ -42,6 +42,9 @@
 //!   the network (fetch, push, clone); local history works without it. A
 //!   sync puts the project's unpublished versions after the remote's newer
 //!   ones, file by file, with a choice for each file changed on both sides.
+//! - **Releases** ([`releases`], mitcad#3548): a saved version of a design
+//!   marked as a release, one file per release in `.mitcad/releases/`,
+//!   the design's current release the one marked last.
 //!
 //! The JSON commands for the application and `mitcad-cli` are in [`api`]
 //! (`core/model-api/src/commands.md`, "Version history" and "Remote
@@ -72,6 +75,8 @@ mod store;
 mod tree;
 // Local and Cloud projects (mitcad#89).
 pub mod projects;
+// Releases of designs (mitcad#3548).
+pub mod releases;
 
 pub use commit::CommitOutcome;
 pub use history::{Change, ChangeKind, FileStatus, Version};
@@ -528,6 +533,13 @@ impl ProjectRepo {
     /// version: `message`, or `Restore <path> from <id>`. An older version
     /// is read under the path the file had there (through the renames its
     /// history follows) and written to the file's path now.
+    ///
+    /// A design file in the folder that holds a chat conversation saved in
+    /// it (mitcad#3289: a single-file design copied over it, not recorded)
+    /// keeps that conversation in a single-file copy outside the project
+    /// before the restored version replaces it (mitcad#3620, as recording
+    /// does, mitcad#3472): a warning of the outcome names the copy. When no
+    /// copy can be written, nothing is restored and the error says why.
     pub fn restore(
         &self,
         file: &Path,
@@ -558,11 +570,55 @@ impl ProjectRepo {
             }
         }
         let target = self.root.join(&path);
+        let kept = if is_design_file(&path) {
+            Self::keep_conversation_before_restore(&target, &path)?
+        } else {
+            None
+        };
         mitcad_model::file::write_atomically(&target, &data)
             .map_err(|e| io_error("write", &target, e))?;
         let default = format!("Restore {path} from {}", commit.to_hex_with_len(7));
         let message = message.filter(|m| !m.trim().is_empty()).unwrap_or(&default);
-        self.commit(&[target], message, author)
+        let mut outcome = self.commit(&[target], message, author)?;
+        if let Some(copy) = kept {
+            outcome.warnings.insert(
+                0,
+                format!(
+                    "{path} had a chat conversation saved in it: the restored version leaves it \
+                     out, and it is kept in a copy of the design outside the project, {}",
+                    copy.display()
+                ),
+            );
+        }
+        Ok(outcome)
+    }
+
+    /// The chat conversation saved in the design file `target` (the
+    /// project path `path`) before a restored version replaces it
+    /// (mitcad#3620): kept in a single-file copy outside the project
+    /// (`conversation::keep_outside_project`, mitcad#3472). Where it went;
+    /// None when the file is missing or holds none. The error, when no copy
+    /// can be written, says why in words: then nothing is restored.
+    fn keep_conversation_before_restore(
+        target: &Path,
+        path: &str,
+    ) -> Result<Option<PathBuf>, VcsError> {
+        use mitcad_model::file::conversation;
+        let Ok(existing) = fs::read(target) else {
+            return Ok(None);
+        };
+        let Ok(text) = std::str::from_utf8(&existing) else {
+            return Ok(None);
+        };
+        if !conversation::has_conversation(text) {
+            return Ok(None);
+        }
+        conversation::keep_outside_project(target, text).map_err(|e| {
+            VcsError::File(format!(
+                "{path} holds a chat conversation saved in it that could not be kept in a copy \
+                 outside the project, so the version was not restored: {e}"
+            ))
+        })
     }
 }
 

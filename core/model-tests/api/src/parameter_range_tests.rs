@@ -55,10 +55,7 @@ fn region_at(doc: &Document<MockKernel>, at: [f64; 2]) -> ProfileRef {
         .iter()
         .find(|r| inside(&r.outline, at) && !r.holes.iter().any(|h| inside(h, at)))
         .unwrap_or_else(|| panic!("no region at {at:?}"));
-    ProfileRef {
-        sketch: F1,
-        region: region.profile.key.clone(),
-    }
+    ProfileRef::new(F1, region.profile.key.clone())
 }
 
 fn parameter(doc: &Document<MockKernel>, name: &str) -> Value {

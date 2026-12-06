@@ -110,4 +110,32 @@ struct PlaceCaptions {
 QStringList placeTexts(const CommandLayout& layout, const QString& id, const PlaceCaptions& captions);
 QString placeLine(const CommandLayout& layout, const QString& id, const PlaceCaptions& captions);
 
+// Recent Commands (R, mitcad#3492): the commands the user started last
+// outside sketch editing, the newest first, each once, at most
+// kRecentCommandList, kept in the local settings ("recentCommands", their
+// ids). Apart from the search's own recent list above ("commands/recent",
+// mitcad#1690), which also counts the starts in a sketch and only breaks
+// ties.
+constexpr int kRecentCommandList = 20;
+// Whether a start that MainWindow::trigger takes goes into the list: not
+// in sketch editing (`sketchEditing`, also over a sketch command's panel),
+// not Command Search and not Recent Commands themselves, which would head
+// their own list.
+bool recordsRecentStart(const QString& id, bool sketchEditing);
+QStringList recentCommandList();
+// Puts a command just started first in the settings' list.
+void rememberRecentListCommand(const QString& id);
+// Recent Commands' list. `used`: recentCommandList(); `recent`: the
+// search's own list for its order among equal matches. First the commands
+// of `used` that match `text`, in their order of use (each once, an id of
+// no candidate left out); with an empty text nothing else. With a text
+// typed, under them the search's other matches in its own ranking (list()),
+// so that the field always finds a command; when none of `used` matches,
+// the search's listing as it is, with its hint. The row selected at first
+// is the top row when it can run; when it waits for the mode only, its
+// mode hint is shown above it and nothing is selected (as the search does);
+// otherwise the first row that can run.
+Listing listRecent(const std::vector<Candidate>& candidates, const QString& text, const QStringList& used,
+                   const QStringList& recent = {});
+
 } // namespace mitcad::search

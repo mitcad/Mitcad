@@ -165,6 +165,58 @@ fn a_stopped_groove_along_a_path_turns_the_bit_at_its_end() {
 }
 
 #[test]
+fn a_custom_profile_drawn_in_a_sketch_follows_the_sketch() {
+    let mut doc = board();
+    // A stepped half profile drawn top down left of the Y axis (F2).
+    add(
+        &mut doc,
+        json!({"type": "sketch", "plane": "xy", "entities": [
+            {"id": "p1", "type": "point", "at": [-4, 15], "fixed": true},
+            {"id": "p2", "type": "point", "at": [-4, 12], "fixed": true},
+            {"id": "p3", "type": "point", "at": [-6, 10], "fixed": true},
+            {"id": "p4", "type": "point", "at": [-6, 5], "fixed": true},
+            {"id": "c5", "type": "line", "start": "p1", "end": "p2", "fixed": true},
+            {"id": "c6", "type": "line", "start": "p2", "end": "p3", "fixed": true},
+            {"id": "c7", "type": "line", "start": "p3", "end": "p4", "fixed": true}]}),
+    )
+    .unwrap();
+    let uid = add(
+        &mut doc,
+        router(
+            json!({"edges": ["E{F1:side0|F1:top}"], "profile": "custom", "bearing": 0,
+                      "profile_sketch": {"sketch": "F2", "curves": ["c5", "c6", "c7"]}}),
+        ),
+    )
+    .unwrap();
+    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
+    // One run along the edge, as for a named profile.
+    let specs = tool_specs(&doc, "F3");
+    assert_eq!(specs.len(), 1, "{specs:?}");
+    assert!(specs[0].starts_with("sweep F3 "), "{specs:?}");
+    // Its points belong to the sketch, not to the definition as well; and
+    // a named profile is not drawn.
+    let both = add(
+        &mut doc,
+        router(json!({"edges": ["E{F1:side2|F1:top}"], "profile": "custom",
+                      "points": [[6, 0], [6, 10]],
+                      "profile_sketch": {"sketch": "F2", "curves": ["c5"]}})),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(both.contains("not both"), "{both}");
+    let named = add(
+        &mut doc,
+        router(
+            json!({"edges": ["E{F1:side2|F1:top}"], "profile": "roundover", "radius": 6,
+                      "profile_sketch": {"sketch": "F2", "curves": ["c5"]}}),
+        ),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(named.contains("only a custom profile is drawn"), "{named}");
+}
+
+#[test]
 fn what_cannot_be_cut_is_refused_with_the_reason() {
     let mut doc = board();
     let refused = |doc: &mut Document<MockKernel>, more: Value| -> String {

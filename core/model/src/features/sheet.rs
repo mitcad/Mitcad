@@ -1107,7 +1107,9 @@ pub(crate) fn sheet_profile_regions<'a, K: Kernel>(
     split: SplitProfile,
 ) -> Result<SheetProfilesOf<'a>, String> {
     let sketch_uid = sketch_uid_of(profiles)?;
-    let sketch = ctx.sketch(sketch_uid)?;
+    // Another component's sketch through its link (mitcad#3553).
+    let link = super::extrude::sketch_link(profiles, sketch_uid);
+    let sketch = ctx.linked_sketch(sketch_uid, link)?;
     let name = ctx.feature_name(sketch_uid);
     let mut all = Vec::with_capacity(profiles.len());
     for profile in profiles {
@@ -1261,6 +1263,7 @@ impl<K: Kernel> Evaluate<K> for SheetFaceDef {
                         .cloned()
                         .collect(),
                     opened: Vec::new(),
+                    opened_panels: Vec::new(),
                     lineage: Vec::new(),
                     overlays: Vec::new(),
                     gaps: Vec::new(),

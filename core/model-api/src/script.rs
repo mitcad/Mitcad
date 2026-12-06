@@ -53,7 +53,14 @@
 //!   bounding box too, and `"scaled": [x, y, z]` beside `volume_kept`
 //!   expects the kept body scaled about the origin by those factors
 //!   (mitcad#2963): its volume times their product, its box's corners
-//!   times them, within the relative `"tolerance"`.
+//!   times them, within the relative `"tolerance"`; `"added": x` beside
+//!   `volume_kept` expects the kept volume (scaled) plus x (mitcad#3518);
+//! - with `"query"` and `"at": "<key path>"` (object keys and array
+//!   indices joined by dots, `"area"`, `"bounds.min.0"`), `"keep"` keeps
+//!   the number there under a name and `"value_kept": "<name>"` expects
+//!   the number kept under it plus `"added"` (default 0, relative
+//!   `"tolerance"`) (mitcad#3518: two rounds added to a reported sheet's
+//!   Flat Pattern, whatever its area).
 
 use std::collections::BTreeMap;
 
@@ -121,10 +128,17 @@ struct Expectation {
     scaled: Option<[f64; 3]>,
     // A command that is refused and changes nothing (mitcad#3345).
     command: Option<Value>,
+    // A number of a query's answer kept and compared with (mitcad#3518):
+    // its key path, the name it was kept under, and what is expected to
+    // have been added to it (also beside `volume_kept`).
+    at: Option<String>,
+    value_kept: Option<String>,
+    added: Option<f64>,
 }
 
 /// A body's volume and bounding box `"keep"` kept (mitcad#2568,
-/// mitcad#2963).
+/// mitcad#2963), or a number of a query's answer (mitcad#3518: in
+/// `volume`, without a box).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct KeptBody {
     volume: f64,
@@ -343,6 +357,11 @@ trait ScriptLocal<K: Kernel> {
     /// `keep` and `volume_kept` (mitcad#2568): a body's volume compared
     /// with the one kept under a name, then kept under a name.
     fn check_kept(&self, expect: &Expectation, kept: &mut Kept) -> Result<(), ApiError>;
+
+    /// `at` with `keep` and `value_kept` (mitcad#3518): the number at a key
+    /// path of a query's answer compared with the one kept under a name
+    /// plus `added`, then kept under a name.
+    fn check_kept_value(&self, expect: &Expectation, kept: &mut Kept) -> Result<(), ApiError>;
 }
 
 impl<K: Kernel> ScriptLocal<K> for Document<K> {
@@ -707,10 +726,16 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
     }
 
     fn check_kept(&self, expect: &Expectation, kept: &mut Kept) -> Result<(), ApiError> {
+        let fail = |message: String| Err(ApiError(format!("expected {message}")));
+        if expect.at.is_some() || expect.value_kept.is_some() {
+            return self.check_kept_value(expect, kept);
+        }
+        if expect.added.is_some() && expect.volume_kept.is_none() {
+            return fail("\"added\" beside \"volume_kept\" or \"value_kept\"".to_owned());
+        }
         if expect.keep.is_none() && expect.volume_kept.is_none() {
             return Ok(());
         }
-        let fail = |message: String| Err(ApiError(format!("expected {message}")));
         let Some(wanted) = &expect.body else {
             return fail("a body to keep or compare the volume of".to_owned());
         };
@@ -745,10 +770,15 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
         let tolerance = expect.tolerance.unwrap_or(1e-6);
         if let Some((name, before)) = before {
             let factors = expect.scaled.unwrap_or([1.0; 3]);
-            let expected = before.volume * factors.iter().product::<f64>();
+            let added = expect.added.unwrap_or(0.0);
+            let expected = before.volume * factors.iter().product::<f64>() + added;
             if !close(volume, expected, tolerance) {
+                let plus = expect
+                    .added
+                    .map_or_else(String::new, |a| format!(" plus {a}"));
                 return fail(format!(
-                    "{wanted} to have the volume kept as {name} times {}, {expected}, got {volume}",
+                    "{wanted} to have the volume kept as {name} times {}{plus}, {expected}, \
+                     got {volume}",
                     factors.iter().product::<f64>()
                 ));
             }
@@ -769,6 +799,54 @@ impl<K: Kernel> ScriptLocal<K> for Document<K> {
         }
         if let Some(name) = &expect.keep {
             kept.insert(name.clone(), KeptBody { volume, bbox });
+        }
+        Ok(())
+    }
+
+    fn check_kept_value(&self, expect: &Expectation, kept: &mut Kept) -> Result<(), ApiError> {
+        let fail = |message: String| Err(ApiError(format!("expected {message}")));
+        let (Some(query), Some(at)) = (&expect.query, &expect.at) else {
+            return fail("\"query\" and \"at\" to keep or compare a number of".to_owned());
+        };
+        if expect.volume_kept.is_some() || expect.scaled.is_some() {
+            return fail(
+                "\"value_kept\" beside \"at\", not \"volume_kept\" or \"scaled\"".to_owned(),
+            );
+        }
+        if expect.keep.is_none() && expect.value_kept.is_none() {
+            return fail("\"keep\" or \"value_kept\" beside \"at\"".to_owned());
+        }
+        let answer: Value =
+            serde_json::from_str(&self.query(&query.to_string())?).expect("queries answer JSON");
+        // A key path: object keys and array indices, joined by dots.
+        let value = at.split('.').try_fold(&answer, |value, key| match value {
+            Value::Array(items) => key.parse::<usize>().ok().and_then(|i| items.get(i)),
+            _ => value.get(key),
+        });
+        let Some(number) = value.and_then(Value::as_f64) else {
+            return fail(format!("a number at {at} in the answer to {query}"));
+        };
+        if let Some(name) = &expect.value_kept {
+            let Some(before) = kept.get(name) else {
+                return fail(format!("a value kept as {name} by an earlier step"));
+            };
+            let added = expect.added.unwrap_or(0.0);
+            let expected = before.volume + added;
+            if !close(number, expected, expect.tolerance.unwrap_or(1e-6)) {
+                return fail(format!(
+                    "{at} of {query} to be the value kept as {name} plus {added}, {expected}, \
+                     got {number}"
+                ));
+            }
+        }
+        if let Some(name) = &expect.keep {
+            kept.insert(
+                name.clone(),
+                KeptBody {
+                    volume: number,
+                    bbox: None,
+                },
+            );
         }
         Ok(())
     }

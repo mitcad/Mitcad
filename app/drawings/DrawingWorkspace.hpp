@@ -427,10 +427,18 @@ private:
   std::optional<QPointF> snapPoint(int view, const QPointF& at);
   // The preview of what a placing click makes, from its `drawing_snap`
   // answer (mitcad#1272: `type`, `along`, a linear dimension's `ends` and
-  // `direction`): "dimension <along>" lines or "leader <type>".
+  // `direction`): "dimension <along>" lines, "ordinate <along>" (an
+  // ordinate's origin, point and axis, mitcad#3566) or "leader <type>".
   void previewMade(const QJsonObject& answer);
   // Drops an annotation tool's picks so far; false when there were none.
   bool clearToolPicks();
+  // Whether the tool keeps its first pick after a placement (mitcad#3566):
+  // Ordinate's origin, for the next point of its series.
+  bool keepsOrigin() const;
+  // After a placement of such a tool: its picks dropped but the first, its
+  // marks and its view, the tool waiting for the next point; logged
+  // "Drawing origin kept: …". Esc, another tool or another sheet drops it.
+  void keepOrigin();
   // What an annotation tool asks before it is made: a note's text (#702's
   // dialog) when its Text option is empty, a frame's tolerance; false when
   // that was cancelled.
@@ -661,6 +669,7 @@ private:
   QJsonArray m_pickItems;
   QVector<QPointF> m_pickPoints; // where the model found them, sheet mm
   int m_pickView = 0;
+  qsizetype m_firstPickItems = 0; // the first pick's marks in m_pickItems (keepOrigin)
   // The pick list (openPickList, mitcad#3190): the list, its rows'
   // answers, the view, the press (sheet mm) and the sheet they are on,
   // and whether it was held while one pick of the Auto was placed.

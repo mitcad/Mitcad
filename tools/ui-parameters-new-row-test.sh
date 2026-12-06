@@ -14,6 +14,10 @@
 #   - a taken name refused, kept in the row with the reason; a name with a
 #     space refused, then corrected with Tab: the reason goes from the
 #     message line at once (mitcad#3049);
+#   - a name and Enter without an expression, from a click on the row and
+#     from Add User Parameter: the reason said, the row's Expression taking
+#     the keyboard at once, the expression typed and Enter making the one
+#     parameter (mitcad#3458);
 #   - an unused parameter deleted by its row's button, a used one's button
 #     disabled;
 #   - the empty row last under a sort, hidden under the search;
@@ -48,6 +52,8 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail 'the parameters new row driver
 ui_expect_log 'Created user parameter a3 = 13 mm (mm) in the new row' 'three parameters typed one after the other'
 ui_expect_log 'New user parameter spare refused: ' 'a taken name is refused and kept'
 ui_expect_log 'New parameter message cleared after the edit' 'a corrected name clears the refusal'
+ui_expect_log 'Created user parameter a5 = 5 mm (mm) in the new row' 'a missing expression typed at once after a click on the row'
+ui_expect_log 'Created user parameter a6 = 6 mm (mm) in the new row' 'a missing expression typed at once after Add User Parameter'
 ui_expect_log 'Deleted user parameter spare by its row button' "an unused parameter deleted by its row's button"
 ui_expect_log 'Parameter slide slider held at ' "the slider's value shown before the release"
 ui_expect_log 'TestDriver: done' 'the empty row, the delete buttons and the bottom row'

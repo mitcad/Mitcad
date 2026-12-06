@@ -41,8 +41,17 @@
 //!   name what is not a parameter; a formula with no finite value or no
 //!   length at some `t`; a range that is empty or reversed; the same point
 //!   at two `t` in a row (the curve stands still). A curve that crosses or
-//!   touches itself is made with a warning: a Sweep or Pipe along it
-//!   cannot make a valid solid there, while a construction curve may.
+//!   touches itself is made with a warning, its place painted on hover: a
+//!   construction curve or an Intersection Curve may cross itself, while a
+//!   Sweep or Pipe along it or a Loft through it (a rail or the center
+//!   line) refuses it in words before the geometry kernel runs
+//!   (mitcad#3513, `path::refuse_crossing` with [`spline_crossing`]),
+//!   also through a Move's moved copy or a sketch curve projected from it
+//!   (mitcad#3579, `path::equation_sources`). A Pipe also refuses a curve
+//!   that comes closer to itself than its section is wide
+//!   ([`spline_near_pass`]), over the part of the path it covers, and so
+//!   does a perpendicular Sweep than its profile is wide around the path
+//!   (mitcad#3590, [`spline_near_pass_in`]).
 
 use std::collections::BTreeSet;
 use std::marker::PhantomData;
@@ -337,8 +346,9 @@ pub struct Placement {
     /// Its points reached [`MAX_POINTS`] with the deviation still above
     /// the tolerance.
     pub capped: bool,
-    /// The curve crosses or touches itself.
-    pub crosses: bool,
+    /// Where the curve crosses or touches itself, in the frame; None when
+    /// it does not.
+    pub crossing: Option<Vec3>,
 }
 
 /// One placement of points at `t`s: the points (all of them, a closed
@@ -633,14 +643,14 @@ impl<'a> Formulas<'a> {
                 } else {
                     placed.points.clone()
                 };
-                let crosses = crosses(&placed.points, &placed.middles, closed, tolerance);
+                let crossing = crosses(&placed.points, &placed.middles, closed, tolerance);
                 return Ok(Placement {
                     points: fit,
                     closed,
                     spline: placed.spline,
                     deviation,
                     capped: deviation > tolerance,
-                    crosses,
+                    crossing,
                 });
             }
             let mut next = Vec::with_capacity(ts.len() + parts.iter().sum::<usize>());
@@ -828,7 +838,14 @@ fn open_spline_through(points: &[Vec3], start: Vec3, end: Vec3) -> Result<Curve3
 }
 
 /// The distance between the segments `a`-`b` and `c`-`d`.
+#[cfg(test)]
 fn segment_distance(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> f64 {
+    let (p, q) = segment_nearest(a, b, c, d);
+    distance(p, q)
+}
+
+/// The nearest points of the segments `a`-`b` and `c`-`d`, one on each.
+fn segment_nearest(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> (Vec3, Vec3) {
     let u = sub(b, a);
     let v = sub(d, c);
     let w = sub(a, c);
@@ -857,13 +874,15 @@ fn segment_distance(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> f64 {
             0.0
         };
     }
-    distance(add(a, scale(u, s)), add(c, scale(v, t)))
+    (add(a, scale(u, s)), add(c, scale(v, t)))
 }
 
-/// Whether the polyline through the points and the formulas' points
-/// midway between them (`points` a closed curve's with its first again
-/// last) comes within `tolerance` of itself away from where it runs.
-fn crosses(points: &[Vec3], middles: &[Vec3], closed: bool, tolerance: f64) -> bool {
+/// Where the polyline through the points and the formulas' points midway
+/// between them (`points` a closed curve's with its first again last)
+/// comes within `tolerance` of itself away from where it runs: midway
+/// between the nearest points of the first two pieces that do; None when
+/// none do.
+fn crosses(points: &[Vec3], middles: &[Vec3], closed: bool, tolerance: f64) -> Option<Vec3> {
     let mut line = Vec::with_capacity(points.len() + middles.len());
     for (i, p) in points.iter().enumerate() {
         line.push(*p);
@@ -908,12 +927,280 @@ fn crosses(points: &[Vec3], middles: &[Vec3], closed: bool, tolerance: f64) -> b
             if (0..3).any(|k| lo.1[k] < hi.0[k] || hi.1[k] < lo.0[k]) {
                 continue;
             }
-            if segment_distance(line[i], line[i + 1], line[j], line[j + 1]) <= tolerance {
-                return true;
+            let (p, q) = segment_nearest(line[i], line[i + 1], line[j], line[j + 1]);
+            if distance(p, q) <= tolerance {
+                return Some(scale(add(p, q), 0.5));
             }
         }
     }
-    false
+    None
+}
+
+/// Where a 3D Equation Curve's spline crosses or touches itself within
+/// `tolerance` (mitcad#3513), as the curve reaches a feature that uses it
+/// (in that feature's coordinates, moved as the feature reads it): the
+/// polyline through the spline's points at its distinct knots (the points
+/// the formulas placed, `Formulas::place_at`) and midway between them,
+/// checked as `crosses` checks the curve's own; None when it does not
+/// cross itself, or for a curve that is no spline.
+pub fn spline_crossing(curve: &Curve3, tolerance: f64) -> Option<Vec3> {
+    let line = spline_line(curve, 2)?;
+    let points: Vec<Vec3> = line.iter().step_by(2).copied().collect();
+    let middles: Vec<Vec3> = line.iter().skip(1).step_by(2).copied().collect();
+    let closed = distance(points[0], points[points.len() - 1]) <= tolerance;
+    crosses(&points, &middles, closed, tolerance)
+}
+
+/// The polyline through a spline's points at its distinct knots and
+/// `per_span - 1` more evenly between each two (by the parameter), in
+/// order; None for a curve that is no spline, or one without a span.
+pub(crate) fn spline_line(curve: &Curve3, per_span: usize) -> Option<Vec<Vec3>> {
+    let Curve3::BSpline {
+        degree,
+        poles,
+        weights,
+        knots,
+    } = curve
+    else {
+        return None;
+    };
+    let degree = *degree as usize;
+    if degree == 0
+        || per_span == 0
+        || poles.len() <= degree
+        || knots.len() < poles.len() + degree + 1
+    {
+        return None;
+    }
+    let mut at: Vec<f64> = Vec::new();
+    for k in &knots[degree..knots.len() - degree] {
+        if at.last().is_none_or(|last| k > last) {
+            at.push(*k);
+        }
+    }
+    if at.len() < 2 {
+        return None;
+    }
+    let on = |u: f64| bspline_point(degree, poles, weights, knots, u);
+    let mut line = Vec::with_capacity((at.len() - 1) * per_span + 1);
+    for w in at.windows(2) {
+        for k in 0..per_span {
+            line.push(on(w[0] + (w[1] - w[0]) * k as f64 / per_span as f64));
+        }
+    }
+    line.push(on(at[at.len() - 1]));
+    Some(line)
+}
+
+/// Where a 3D Equation Curve's spline comes closer to itself than
+/// `width` away from where it runs (mitcad#3579), without crossing: how
+/// close (`gap`) and the two nearest points (`near`), one on each part.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NearPass {
+    pub gap: f64,
+    pub near: [Vec3; 2],
+}
+
+/// The points [`spline_near_pass`] takes in each knot span.
+const NEAR_PASS_SAMPLES: usize = 4;
+
+/// Where a 3D Equation Curve's spline, as a feature reads it, comes closer
+/// to itself than `width` away from where it runs (mitcad#3579: a Pipe
+/// whose section is that wide would pass through itself there): the
+/// least such gap and its two points; None when it comes no closer, or
+/// for a curve that is no spline.
+///
+/// The polyline through the spline's points at its distinct knots and
+/// three more in each span; two pieces of it count when the curve between
+/// them (both ways round a closed curve) leaves the ball of `width` about
+/// the middle of their nearest points: the curve went away and came back.
+/// A bend, however tight, never leaves that ball, so it is no near pass
+/// (a bend tighter than the section is the Pipe's own check). Only
+/// certain passes count: closer than `width` less twice the curve's
+/// `tolerance` (the polyline's points lie on the spline, its pieces near
+/// it). A crossing is [`spline_crossing`]'s.
+pub fn spline_near_pass(curve: &Curve3, width: f64, tolerance: f64) -> Option<NearPass> {
+    if !(width - 2.0 * tolerance > 0.0 && width.is_finite()) {
+        return None;
+    }
+    let line = spline_line(curve, NEAR_PASS_SAMPLES)?;
+    let closed = distance(line[0], line[line.len() - 1]) <= tolerance;
+    line_near_pass(&line, closed, width, tolerance)
+}
+
+/// The finer polyline [`spline_near_pass_in`] measures lengths along:
+/// this many of its pieces in each piece of the near pass's polyline.
+const NEAR_PASS_FINE: usize = 8;
+
+/// [`spline_near_pass`] over the part of the spline a sweep or a pipe
+/// covers (mitcad#3590): from `from` to `to`, fractions of the curve's
+/// length from its start; on a closed curve `from` below 0 or `to` above
+/// 1 runs on across its start. Only passes inside the part count, the
+/// curve between them the part's own (the part is open unless it is the
+/// whole curve), and only certain ones: the part shortened by the curve's
+/// `tolerance` at each end, as its ends are measured along the spline's
+/// polyline, not where the geometry kernel cuts the path.
+pub fn spline_near_pass_in(
+    curve: &Curve3,
+    width: f64,
+    tolerance: f64,
+    from: f64,
+    to: f64,
+) -> Option<NearPass> {
+    if !(width - 2.0 * tolerance > 0.0 && width.is_finite() && from.is_finite() && to.is_finite()) {
+        return None;
+    }
+    if from <= 0.0 && to >= 1.0 {
+        return spline_near_pass(curve, width, tolerance);
+    }
+    let fine = spline_line(curve, NEAR_PASS_SAMPLES * NEAR_PASS_FINE)?;
+    // The near pass's polyline (every NEAR_PASS_FINE-th point of the fine
+    // one: the same parameters) and the length along the fine one to each
+    // of its points.
+    let line: Vec<Vec3> = fine.iter().step_by(NEAR_PASS_FINE).copied().collect();
+    let mut along = Vec::with_capacity(line.len());
+    let mut total = 0.0;
+    along.push(0.0);
+    for (k, w) in fine.windows(2).enumerate() {
+        total += distance(w[0], w[1]);
+        if (k + 1) % NEAR_PASS_FINE == 0 {
+            along.push(total);
+        }
+    }
+    if along.len() != line.len() || total <= 0.0 {
+        return None;
+    }
+    let closed = distance(line[0], line[line.len() - 1]) <= tolerance;
+    let (a, b) = (from * total + tolerance, to * total - tolerance);
+    if b <= a {
+        return None;
+    }
+    let spans = if closed && a < 0.0 {
+        vec![(a + total, total), (0.0, b)]
+    } else if closed && b > total {
+        vec![(a, total), (0.0, b - total)]
+    } else {
+        vec![(a.max(0.0), b.min(total))]
+    };
+    let mut part: Vec<Vec3> = Vec::new();
+    for (start, end) in spans {
+        let cut = line_part(&line, &along, start, end);
+        // Across a closed curve's start: its end and its start are one
+        // point.
+        let skip = usize::from(!part.is_empty());
+        part.extend(cut.into_iter().skip(skip));
+    }
+    line_near_pass(&part, false, width, tolerance)
+}
+
+/// The part of a polyline from `start` to `end` along it (`along`: the
+/// length to each of its points): the points between and the two ends on
+/// its pieces.
+fn line_part(line: &[Vec3], along: &[f64], start: f64, end: f64) -> Vec<Vec3> {
+    let at = |s: f64| -> Vec3 {
+        let i = along
+            .windows(2)
+            .position(|w| s <= w[1])
+            .unwrap_or(along.len().saturating_sub(2));
+        let (s0, s1) = (along[i], along[i + 1]);
+        let f = if s1 > s0 {
+            ((s - s0) / (s1 - s0)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        add(line[i], scale(sub(line[i + 1], line[i]), f))
+    };
+    if end <= start || line.len() < 2 {
+        return Vec::new();
+    }
+    let mut part = vec![at(start)];
+    part.extend(
+        line.iter()
+            .zip(along)
+            .filter(|(_, s)| **s > start && **s < end)
+            .map(|(p, _)| *p),
+    );
+    part.push(at(end));
+    part
+}
+
+/// [`spline_near_pass`] on the polyline `line` (closed when its ends meet).
+fn line_near_pass(line: &[Vec3], closed: bool, width: f64, tolerance: f64) -> Option<NearPass> {
+    let limit = width - 2.0 * tolerance;
+    if !(limit > 0.0 && width.is_finite()) || line.len() < 2 {
+        return None;
+    }
+    let n = line.len() - 1;
+    // The length along the polyline to each of its points.
+    let mut along = Vec::with_capacity(line.len());
+    let mut total = 0.0;
+    along.push(0.0);
+    for w in line.windows(2) {
+        total += distance(w[0], w[1]);
+        along.push(total);
+    }
+    let half = 0.5 * limit;
+    let boxes: Vec<(Vec3, Vec3)> = (0..n)
+        .map(|i| {
+            let (a, b) = (line[i], line[i + 1]);
+            (
+                std::array::from_fn(|k| a[k].min(b[k]) - half),
+                std::array::from_fn(|k| a[k].max(b[k]) + half),
+            )
+        })
+        .collect();
+    // Whether one of the points `ks` lies further than `width` from `m`.
+    let leaves = |ks: &mut dyn Iterator<Item = usize>, m: Vec3| {
+        for k in ks {
+            if distance(line[k], m) > width {
+                return true;
+            }
+        }
+        false
+    };
+    let mut best: Option<NearPass> = None;
+    for i in 0..n {
+        for j in i + 2..n {
+            // Every point of a part no longer than `width` between the two
+            // lies within `width` of their middle: it cannot leave.
+            let between = along[j] - along[i + 1];
+            let around = if closed {
+                total - along[j + 1] + along[i]
+            } else {
+                f64::INFINITY
+            };
+            if between <= width || around <= width {
+                continue;
+            }
+            let (lo, hi) = (boxes[i], boxes[j]);
+            if (0..3).any(|k| lo.1[k] < hi.0[k] || hi.1[k] < lo.0[k]) {
+                continue;
+            }
+            let (p, q) = segment_nearest(line[i], line[i + 1], line[j], line[j + 1]);
+            let gap = distance(p, q);
+            if gap >= limit || best.as_ref().is_some_and(|b| gap >= b.gap) {
+                continue;
+            }
+            let m = scale(add(p, q), 0.5);
+            if !leaves(&mut (i + 1..=j), m) {
+                continue;
+            }
+            if closed && !leaves(&mut (j + 1..=n).chain(0..=i), m) {
+                continue;
+            }
+            best = Some(NearPass { gap, near: [p, q] });
+        }
+    }
+    best
+}
+
+/// The tolerance of the 3D Equation Curve `feature` (mitcad#3513), when
+/// it is one: what [`spline_crossing`] checks its curve with.
+pub fn tolerance_of(feature: Option<&super::FeatureDef>) -> Option<f64> {
+    match feature {
+        Some(super::FeatureDef::EquationCurve(def)) => Some(def.tolerance),
+        _ => None,
+    }
 }
 
 /// The curve's points and spline in its frame placed by the parameters of
@@ -977,10 +1264,15 @@ impl<K: Kernel> Evaluate<K> for EquationCurveDef {
                 self.tolerance
             ));
         }
-        if placed.crosses {
-            ctx.warn(
-                "the curve crosses or touches itself: a sweep or pipe along it cannot make a \
-                 valid solid there",
+        // A warning only: a construction curve or an Intersection Curve may
+        // cross itself; a Sweep or Pipe along it and a Loft through it
+        // refuse it (mitcad#3513, `path::refuse_crossing`). The place is
+        // painted on hover.
+        if let Some(at) = placed.crossing {
+            ctx.warn_at(
+                "the curve crosses or touches itself: a sweep or pipe along it, or a loft \
+                 through it, would cross itself there and is refused",
+                vec![crate::notice::NoticePlace::point(in_frame(&frame, at))],
             );
         }
         ctx.inform(format!(
@@ -1045,7 +1337,7 @@ mod tests {
         .unwrap();
         assert!(!placed.closed);
         assert!(!placed.capped);
-        assert!(!placed.crosses);
+        assert!(placed.crossing.is_none());
         assert!(placed.deviation <= 0.8 * DEFAULT_TOLERANCE, "{placed:?}");
         // From (10, 0, 0) to (10, 0, 15), every sampled spline point on the
         // cylinder of radius 10 within the tolerance.
@@ -1144,13 +1436,142 @@ mod tests {
         let table = table();
         let circle = place(&def("10*cos(t)", "10*sin(t)", "0", "0", "2*PI"), &table).unwrap();
         assert!(circle.closed);
-        assert!(!circle.crosses);
+        assert!(circle.crossing.is_none());
         let eight = place(
             &def("10*sin(t)", "10*sin(t)*cos(t)", "0", "0", "2*PI"),
             &table,
         )
         .unwrap();
-        assert!(eight.crosses);
+        assert!(eight.crossing.is_some());
+    }
+
+    #[test]
+    fn the_spline_of_a_figure_eight_crosses_itself_where_its_formulas_do() {
+        // mitcad#3513: what a Pipe, Sweep or Loft checks on the curve it
+        // reads, at the place the curve warns about.
+        let table = table();
+        let eight = place(&def("10*sin(2*t)", "10*sin(t)", "0", "0", "2*PI"), &table).unwrap();
+        let warned = eight.crossing.expect("it crosses itself");
+        assert!(warned.iter().all(|c| c.abs() <= 0.05), "{warned:?}");
+        let at = spline_crossing(&eight.spline, DEFAULT_TOLERANCE).expect("its spline too");
+        assert!(at.iter().all(|c| c.abs() <= 0.05), "{at:?}");
+        let circle = place(&def("10*cos(t)", "10*sin(t)", "0", "0", "2*PI"), &table).unwrap();
+        assert_eq!(spline_crossing(&circle.spline, DEFAULT_TOLERANCE), None);
+        let helix = place(&def("10*cos(t)", "10*sin(t)", "t", "0", "6*PI"), &table).unwrap();
+        assert_eq!(spline_crossing(&helix.spline, DEFAULT_TOLERANCE), None);
+        // Not a spline: nothing to check.
+        let line = Curve3::Line {
+            start: [0.0; 3],
+            end: [1.0, 0.0, 0.0],
+        };
+        assert_eq!(spline_crossing(&line, DEFAULT_TOLERANCE), None);
+    }
+
+    #[test]
+    fn a_spline_that_passes_near_itself_is_found_and_a_tight_bend_is_not() {
+        // mitcad#3579: what a Pipe checks against its section's width.
+        let table = table();
+        // The figure-eight's passes over the origin 1 mm apart.
+        let eight = place(
+            &def("10*sin(2*t)", "10*sin(t)", "0.5*cos(t)", "0", "2*PI"),
+            &table,
+        )
+        .unwrap();
+        assert!(eight.crossing.is_none(), "{eight:?}");
+        let near = spline_near_pass(&eight.spline, 2.0, DEFAULT_TOLERANCE).expect("1 mm apart");
+        assert!((near.gap - 1.0).abs() <= 0.02, "{near:?}");
+        let mut zs: Vec<f64> = near.near.iter().map(|p| p[2]).collect();
+        zs.sort_by(f64::total_cmp);
+        assert!(
+            (zs[0] + 0.5).abs() <= 0.02 && (zs[1] - 0.5).abs() <= 0.02,
+            "{near:?}"
+        );
+        for p in near.near {
+            assert!(p[0].abs() <= 0.05 && p[1].abs() <= 0.05, "{near:?}");
+        }
+        assert_eq!(
+            spline_near_pass(&eight.spline, 0.9, DEFAULT_TOLERANCE),
+            None
+        );
+        // A helix's turns 3 mm apart: nearer than 4 mm, not than 2 mm.
+        let helix = place(
+            &def("10*cos(t)", "10*sin(t)", "3*t/(2*PI)", "0", "6*PI"),
+            &table,
+        )
+        .unwrap();
+        let turns = spline_near_pass(&helix.spline, 4.0, DEFAULT_TOLERANCE).expect("3 mm apart");
+        assert!((turns.gap - 3.0).abs() <= 0.02, "{turns:?}");
+        assert_eq!(
+            spline_near_pass(&helix.spline, 2.0, DEFAULT_TOLERANCE),
+            None
+        );
+        // A coil of radius 0.5 mm, its turns 0.6 mm apart: under a 2 mm
+        // section a bend tighter than the section (the Pipe's fold), never
+        // a near pass, as the curve between never leaves the section's
+        // reach.
+        let coil = place(
+            &def("0.5*cos(t)", "0.5*sin(t)", "0.6*t/(2*PI)", "0", "6*PI"),
+            &table,
+        )
+        .unwrap();
+        assert_eq!(spline_near_pass(&coil.spline, 2.0, DEFAULT_TOLERANCE), None);
+        // Not a spline: nothing to check.
+        let line = Curve3::Line {
+            start: [0.0; 3],
+            end: [1.0, 0.0, 0.0],
+        };
+        assert_eq!(spline_near_pass(&line, 2.0, DEFAULT_TOLERANCE), None);
+    }
+
+    #[test]
+    fn a_part_of_a_spline_counts_only_the_near_passes_inside_it() {
+        // mitcad#3590: what a Pipe or a Sweep along a part of its path
+        // checks. The figure-eight from its lowest point: it passes over
+        // the origin a quarter and three quarters along its length, 1 mm
+        // apart, and ends where it starts.
+        let table = table();
+        let eight = place(
+            &def("10*sin(2*t)", "10*sin(t)", "0.5*cos(t)", "-PI/2", "3*PI/2"),
+            &table,
+        )
+        .unwrap();
+        assert!(eight.crossing.is_none(), "{eight:?}");
+        let near_in = |from: f64, to: f64| {
+            spline_near_pass_in(&eight.spline, 2.0, DEFAULT_TOLERANCE, from, to)
+        };
+        let at_the_origin = |near: &NearPass| {
+            assert!((near.gap - 1.0).abs() <= 0.02, "{near:?}");
+            for p in near.near {
+                assert!(p[0].abs() <= 0.05 && p[1].abs() <= 0.05, "{near:?}");
+            }
+        };
+        // Both passes inside the part.
+        at_the_origin(&near_in(0.1, 0.9).expect("both passes"));
+        // One pass only: the other lies beyond the part.
+        assert_eq!(near_in(0.0, 0.5), None);
+        assert_eq!(near_in(0.5, 1.0), None);
+        assert_eq!(near_in(0.2, 0.7), None);
+        // Across its start: three fifths on to a third past the start
+        // takes both, a fifth either side of the start neither.
+        at_the_origin(&near_in(-0.4, 0.3).expect("across the start"));
+        at_the_origin(&near_in(0.6, 1.3).expect("across the end"));
+        assert_eq!(near_in(-0.2, 0.2), None);
+        // The whole curve, as the whole path checks it.
+        assert_eq!(
+            near_in(0.0, 1.0),
+            spline_near_pass(&eight.spline, 2.0, DEFAULT_TOLERANCE)
+        );
+        // An open curve's part beyond its ends is its end: the helix's
+        // turns 3 mm apart, its first turn alone has none.
+        let helix = place(
+            &def("10*cos(t)", "10*sin(t)", "3*t/(2*PI)", "0", "6*PI"),
+            &table,
+        )
+        .unwrap();
+        assert!(spline_near_pass_in(&helix.spline, 4.0, DEFAULT_TOLERANCE, 0.0, 0.3).is_none());
+        let turns = spline_near_pass_in(&helix.spline, 4.0, DEFAULT_TOLERANCE, 0.2, 1.5)
+            .expect("two turns and more");
+        assert!((turns.gap - 3.0).abs() <= 0.02, "{turns:?}");
     }
 
     #[test]

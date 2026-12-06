@@ -61,14 +61,22 @@ VersionWatermark::VersionWatermark(OcctViewer* viewer) : QWidget(viewer), m_view
   connect(m_viewer, &OcctViewer::overlayInsetsChanged, this, &VersionWatermark::requestPlace);
   connect(m_viewer, &OcctViewer::badgeWidthChanged, this, &VersionWatermark::requestPlace);
   // A frame was drawn: the background may have changed between light and
-  // dark (Preferences' view background).
-  connect(m_viewer, &OcctViewer::viewChanged, this, [this] {
+  // dark (Preferences' view background). A navigation changes no
+  // background: looked at where it ended, not at each of its frames
+  // (mitcad#3481).
+  const auto followBackground = [this] {
     const bool dark = darkBackground();
     if (dark != m_dark) {
       m_dark = dark;
       update();
     }
+  };
+  connect(m_viewer, &OcctViewer::viewChanged, this, [this, followBackground] {
+    if (!m_viewer->isNavigating()) {
+      followBackground();
+    }
   });
+  connect(m_viewer, &OcctViewer::navigationFinished, this, followBackground);
   connect(&VersionWatermarkNotifier::instance(), &VersionWatermarkNotifier::shownChanged, this,
           &VersionWatermark::requestPlace);
   requestPlace();

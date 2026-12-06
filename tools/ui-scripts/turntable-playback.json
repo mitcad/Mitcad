@@ -1,0 +1,26 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "View › Turntable while an assembly plays (mitcad#3568, GitHub mitcad/Mitcad#1208; tools/ui-turntable-playback-test.sh): Base:1 (O1, grounded) with a 120 x 40 x 10 box (F1.b0); Arm:1 (O2) with a 60 x 10 x 5 lever (F2.b0); Knob:1 (O3) with a free 10 x 10 x 20 block (F3.b0) standing apart at x 100. Joint1 (F4), a revolute, puts the lever's bottom on the base's top, turning about z through (30, 20, 10); the motion study Swing turns it by 90 degrees in 20 steps. All geometry is synthetic."},
+  {"cmd": "create_component", "name": "Base"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 120, "width": 40, "height": 10, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Arm", "transform": {"translation": [0, 15, 30]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 60, "width": 10, "height": 5, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "create_component", "name": "Knob", "transform": {"translation": [100, 15, 40]}},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 10, "width": 10, "height": 20, "operation": "new_body"}},
+  {"cmd": "activate_component", "component": "Root"},
+  {"cmd": "ground_occurrence", "occurrence": "Base:1"},
+  {"cmd": "add_joint", "kind": "revolute", "flip": true, "position": {"rz": 0},
+    "a": {"occurrence": "Arm:1", "geometry": {"body": "F2.b0", "face": "F2:bottom"}},
+    "b": {"occurrence": "Base:1", "geometry": {"body": "F1.b0", "face": "F1:top"},
+          "frame_override": {"origin": [30, 20, 10]}}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "add_motion_study", "name": "Swing", "steps": 20, "keys": [
+    {"joint": "Joint1", "motion": "rz", "points": [[0, 0], [20, "90 deg"]]}]},
+  {"expect": {"query": {"query": "components"},
+    "result": {"occurrences": [{"name": "Base:1"}, {"name": "Arm:1"}, {"name": "Knob:1"}]}}}
+]

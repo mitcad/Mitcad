@@ -76,3 +76,21 @@ mod move_across_components_tests;
 // A component row's Selectable: a whole occurrence left out of the view's
 // picks (mitcad#3292).
 mod selectability_tests;
+// The Timeline features that insert, move or join what is picked in the
+// 3D view: the placement_features query (mitcad#3536).
+mod placement_features_3536_tests;
+// Editing the Bill of Materials: row owners, their cells and a body's own
+// Part number (mitcad#3538).
+mod bom_edit_3538_tests;
+
+// Design presets at creation and after: a Component design's root start,
+// the presets read live and from closed files, and their conflicts
+// (mitcad#3547).
+mod design_preset_3547_tests;
+// Construction planes moved into a component placed differently, by the
+// Browser's menu, its drag and the Timeline (mitcad#3413).
+mod move_planes_3413_tests;
+
+// Save as Single Body: an assembly's or an occurrence's visible solids as
+// one body of a design of its own (mitcad#3421).
+mod single_body_3421_tests;

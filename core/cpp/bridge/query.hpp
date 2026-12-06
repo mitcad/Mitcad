@@ -3,6 +3,7 @@
 
 // C++ half of core/ffi/src/kernel/query.rs.
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -17,12 +18,15 @@ namespace mitcad::bridge {
 struct FaceInfo;
 struct EdgeInfo;
 struct MassProperties;
+struct VertexMean;
 struct BoundingBox;
 
 rust::Vec<FaceInfo> faces(const geometry::Shape& shape);
 rust::Vec<EdgeInfo> edges(const geometry::Shape& shape);
 MassProperties mass_properties(const geometry::Shape& shape);
 MassProperties fixed_point_properties(const geometry::Shape& shape);
+double signed_volume_about(const geometry::Shape& shape, std::array<double, 3> at);
+VertexMean vertex_mean(const geometry::Shape& shape);
 BoundingBox bounding_box(const geometry::Shape& shape);
 BoundingBox enclosing_box(const geometry::Shape& shape);
 std::size_t count_edges(const geometry::Shape& shape, rust::Str name);

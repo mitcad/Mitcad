@@ -63,3 +63,17 @@ mod click_drawn_tests;
 // section along the line, and new sections cut along their line by the
 // drawing's settings (mitcad#3466).
 mod section_letter_tests;
+// A local section of a view: an in-place cut within a boundary and a
+// depth (mitcad#3519).
+mod local_section_tests;
+// One automatic centreline per axis of a stepped shaft and its bore
+// (mitcad#3526).
+mod stepped_axis_tests;
+// A plain click takes hidden and tangent lines only where the view draws
+// them; a held press lists them (mitcad#3499).
+mod click_hidden_tests;
+// Ordinate series from one origin and along either axis (mitcad#3566).
+mod ordinate_series_tests;
+// A local section's boundary drawn as a thin line: freehand, spline,
+// straight or sketched (mitcad#3589).
+mod local_section_boundary_tests;

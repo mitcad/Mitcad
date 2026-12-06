@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "A spline outline's top loop chamfered over a square notch centred on its edge, the chamfer wider across the top than the notch's side walls are long (mitcad#3428, the stress corpus' square-notch chamfer group). The outline: a closed fitted spline through eight points, closing at its +X point, extruded; a box notch centred on the outline at +Y. A large one (1000 tall, notch 150 wide and 500 deep, side walls 75.97 long), chamfered 90 across the top and 45 down, and a 1 mm plate (notch 0.48 wide and 0.5 deep, walls 0.24 long), chamfered 0.4 across and 0.2 down. Each builds one body. The volume taken is the bevel's triangle swept round the rim: the rim's length less 2 pi times the triangle's centroid's distance from it, about 12.58e6 and 84.15 mm3, checked within what the notch's corners change (1e-3 and 5e-6 of the volume). The corpus' own width on the large outline (128 across, 64 down) is still refused: the corner of the rim's bevel and the -x side wall's bevel finds no crossing of their contacts on the top (mitcad#3428's lab trace, followed up in its own ticket); 90 builds in OCCT alone on the same body, 100 does not."},
+  {"comment": "A spline outline's top loop chamfered over a square notch centred on its edge, the chamfer wider across the top than the notch's side walls are long (mitcad#3428, the stress corpus' square-notch chamfer group). The outline: a closed fitted spline through eight points, closing at its +X point, extruded; a box notch centred on the outline at +Y. A large one (1000 tall, notch 150 wide and 500 deep, side walls 75.97 long), chamfered as the corpus does, 128 across the top and 64 down (refused until mitcad#3482: the rim's walk back from the notch's -x vertex ran round the closed outline onto the rim's own edge, and the corner with the -x side wall's bevel found no crossing of their contacts on the top), and a 1 mm plate (notch 0.48 wide and 0.5 deep, walls 0.24 long), chamfered 0.4 across and 0.2 down. Each builds one body. The volume taken is about the bevel's triangle swept round the rim: the rim's length less 2 pi times the triangle's centroid's distance from it, about 25.1e6 and 84.15 mm3; the large one is checked against what the same chamfer takes in OCCT alone on the same outline (25747104.2 mm3, Gauss-Kronrod), within 1e-4 of the volume, the plate within what the notch's corners change (5e-6)."},
   {"cmd": "add_feature", "uid": "F1", "def": {"type": "sketch", "plane": "xy", "entities": [
     {"type": "point", "at": [1200.0, 0.0], "fixed": true, "id": "p1"},
     {"type": "point", "at": [909.0, 606.0], "fixed": true, "id": "p2"},
@@ -20,10 +20,10 @@
   {"cmd": "add_feature", "uid": "F4", "def": {"type": "chamfer", "body": "F2.b0", "sets": [
     {"edges": ["E{F2:end(r{c9})|F2:side(c9)}#0", "E{F2:end(r{c9})|F3:side0}", "E{F2:end(r{c9})|F3:side3}",
                "E{F2:end(r{c9})|F3:side1}"],
-     "size": {"type": "two_distances", "distance1": 90.0, "distance2": 45.0}, "reference_face": "F2:end(r{c9})"}]}},
+     "size": {"type": "two_distances", "distance1": 128.0, "distance2": 64.0}, "reference_face": "F2:end(r{c9})"}]}},
   {"expect": {"feature": "F4", "status": "ok"}},
-  {"comment": "The notched body holds 3000630119.84 mm3; the chamfer takes about 12.58e6."},
-  {"expect": {"body": "F2.b0", "volume": 2988050000.0, "tolerance": 1e-3}},
+  {"comment": "The notched body holds 3000630119.84 mm3; the chamfer takes 25747104.2."},
+  {"expect": {"body": "F2.b0", "volume": 2974883015.6, "tolerance": 1e-4}},
   {"cmd": "add_feature", "uid": "F5", "def": {"type": "sketch", "plane": "xy", "entities": [
     {"type": "point", "at": [500.0, 0.0], "fixed": true, "id": "p1"},
     {"type": "point", "at": [379.0, 75.7], "fixed": true, "id": "p2"},

@@ -295,6 +295,16 @@ impl<K: Kernel> Document<K> {
             };
             let text = match std::fs::read_to_string(&resolved) {
                 Ok(text) => text,
+                // A design without bodies keeps its sketches and
+                // construction geometry (mitcad#3537).
+                Err(e) if link.references.is_some() => {
+                    messages.push(format!(
+                        "{name}: cannot read {} ({e}); it keeps the sketches and construction \
+                         geometry saved with the project",
+                        link.path
+                    ));
+                    continue;
+                }
                 Err(e) => {
                     messages.push(format!(
                         "{name}: cannot read {} ({e}); it keeps the bodies saved with the project",
@@ -325,6 +335,9 @@ impl<K: Kernel> Document<K> {
                         self.unchanged_link_rows(component, &link, &text, &resolved, messages),
                     );
                 }
+                // What a design without bodies no longer has, said again
+                // until it is repaired (mitcad#3537).
+                messages.extend(self.state.gone_reference_lines(component, &link));
                 continue;
             }
             // The board's layers that could not be built (mitcad#3161).
@@ -509,6 +522,44 @@ impl<K: Kernel> Document<K> {
             }
             return Ok(());
         }
+        // A design without bodies linked for its sketches and
+        // construction geometry (mitcad#3537): read with them.
+        if let Some(references) = link.references.clone() {
+            let origin = CopySource::Document(resolved.parent());
+            let read = source
+                .and_then(|source| self.reference_reread(&source, &link, &references, &origin));
+            match read {
+                Ok(mut read) => {
+                    if !once {
+                        messages.push(format!("{name} is updated from {}", link.path));
+                    }
+                    let mounts = std::mem::take(&mut read.read.mounts);
+                    let (update, lines) = self.state.plan_reference_update(
+                        component,
+                        &references,
+                        read.read,
+                        &link.path,
+                    );
+                    messages.extend(lines);
+                    updates.push((
+                        component,
+                        link,
+                        new_digest,
+                        read.bodies,
+                        mounts,
+                        read.looks,
+                        read.purchased,
+                        Some(update),
+                    ));
+                }
+                Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
+                Err(e) => messages.push(format!(
+                    "{name}: {e}; it keeps the sketches and construction geometry saved with \
+                     the project"
+                )),
+            }
+            return Ok(());
+        }
         // The lines about chosen parts gone from the design
         // (mitcad#2130).
         let mut gone = Vec::new();
@@ -562,7 +613,7 @@ impl<K: Kernel> Document<K> {
                 }
                 messages.append(&mut gone);
                 updates.push((
-                    component, link, new_digest, bodies, mounts, looks, purchased,
+                    component, link, new_digest, bodies, mounts, looks, purchased, None,
                 ));
             }
             // Cancelled (P7): the document stays as it was.
@@ -595,7 +646,7 @@ pub(super) fn apply_link_updates(
     state: &mut DocState,
     updates: Vec<LinkUpdate>,
 ) -> Result<(), ModelError> {
-    for (component, link, digest, mut bodies, mounts, looks, purchased) in updates {
+    for (component, link, digest, mut bodies, mounts, looks, purchased, references) in updates {
         super::mounts::update_linked_mounts(state, component, &mounts)?;
         let position = state.require(link.feature)?;
         let mut entry = (*state.features[position]).clone();
@@ -647,6 +698,11 @@ pub(super) fn apply_link_updates(
                         .collect(),
                 );
             }
+        }
+        // The sketches and construction geometry of a design without
+        // bodies, in place (mitcad#3537).
+        if let Some(update) = references {
+            state.apply_reference_update(component, update)?;
         }
     }
     Ok(())

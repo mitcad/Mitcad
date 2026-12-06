@@ -34,7 +34,7 @@ use serde_json::Value;
 
 use super::geom_ref::{GeomRef, Resolver, Want};
 use super::mapping::map_params;
-use super::path::{SketchCurves, chain};
+use super::path::{SketchCurves, chain_within};
 use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
 use crate::datum::{PathParameter, PathPoint, Vec3};
 use crate::ids::{BodyUid, FeatureUid};
@@ -43,7 +43,7 @@ use crate::parameters::ParamId;
 use crate::sweeps::PathCurve;
 use crate::topo::FaceName;
 use mitcad_model_base::curves::{
-    bspline_point, conic_point, curve_ends, helix_point, reversed_path, tolerance,
+    bspline_point, conic_point, curve_ends, helix_point, join_tolerance, reversed_path,
 };
 use mitcad_vec3::{add, cross, distance, dot, norm, scale, sub, unit};
 
@@ -333,8 +333,13 @@ impl<K: Kernel> Evaluate<K> for IntersectionCurveDef {
         };
         let (first_frame, first) = first_curves.curves(ctx)?;
         let (second_frame, second) = second_curves.curves(ctx)?;
-        let first = chain(first).map_err(|e| format!("the first curves: {e}"))?;
-        let second = chain(second).map_err(|e| format!("the second curves: {e}"))?;
+        // Joined by the size of the curves, wherever they lie (mitcad#3555),
+        // as a path feature's are (mitcad#3563, mitcad#3581).
+        let (near_first, near_second) = (join_tolerance(&first), join_tolerance(&second));
+        let first =
+            chain_within(first, near_first).map_err(|e| format!("the first curves: {e}"))?;
+        let second =
+            chain_within(second, near_second).map_err(|e| format!("the second curves: {e}"))?;
         let (n1, n2) = (first_frame.normal(), second_frame.normal());
         if norm(cross(n1, n2)) <= PARALLEL {
             return Err(format!(
@@ -367,7 +372,11 @@ impl<K: Kernel> Evaluate<K> for IntersectionCurveDef {
 /// along it, from the end nearer to `start` (a closed curve as it comes).
 /// Points (where the surfaces only touch) are left out. The error says why
 /// they are not one curve: there are none, they branch (where), or they
-/// come in stretches apart (each from where to where).
+/// come in stretches apart (each from where to where). Ends join within
+/// [`join_tolerance`], as a path feature's pieces do (mitcad#3581): by the
+/// size of the pieces wherever they lie (mitcad#3555), and within 10 m of
+/// the origin never less than 1e-6 of the largest coordinate (the share a
+/// path feature keeps for imported edges, mitcad#3563).
 pub(crate) fn joined_curve(pieces: Vec<PathCurve>, start: Vec3) -> Result<Vec<PathCurve>, String> {
     let pieces: Vec<PathCurve> = pieces
         .into_iter()
@@ -383,7 +392,7 @@ pub(crate) fn joined_curve(pieces: Vec<PathCurve>, start: Vec3) -> Result<Vec<Pa
     if pieces.len() == 1 {
         return Ok(oriented(pieces, start));
     }
-    let tolerance = tolerance(&pieces);
+    let tolerance = join_tolerance(&pieces);
     let mut nodes: Vec<Vec3> = Vec::new();
     let mut node_of = |p: Vec3| -> usize {
         if let Some(i) = nodes.iter().position(|q| distance(*q, p) <= tolerance) {
@@ -457,7 +466,7 @@ pub(crate) fn joined_curve(pieces: Vec<PathCurve>, start: Vec3) -> Result<Vec<Pa
             stretches.join("; ")
         ));
     }
-    Ok(oriented(chain(pieces)?, start))
+    Ok(oriented(chain_within(pieces, tolerance)?, start))
 }
 
 /// The curve run from its end nearer to `start`.
@@ -1083,7 +1092,7 @@ impl CurveChain {
             (Some(first), _) if curve_ends(&first.curve).is_none() => true,
             (Some(first), Some(last)) => {
                 match (curve_ends(&first.curve), curve_ends(&last.curve)) {
-                    (Some((a, _)), Some((_, b))) => distance(a, b) <= tolerance(curve),
+                    (Some((a, _)), Some((_, b))) => distance(a, b) <= join_tolerance(curve),
                     _ => false,
                 }
             }
@@ -1172,7 +1181,7 @@ pub(crate) fn curve_plane(
     let Some(&start) = points.first() else {
         return Err("the curve has no points".to_owned());
     };
-    let tolerance = tolerance(curve);
+    let tolerance = join_tolerance(curve);
     let farthest = |from: &dyn Fn(Vec3) -> f64| {
         points
             .iter()
@@ -1262,6 +1271,88 @@ mod tests {
             "starts at the end nearer to the start given"
         );
         assert_eq!(curve_ends(&curve[2].curve).unwrap().1, [0.0, 0.0, 0.0]);
+    }
+
+    #[test]
+    fn pieces_far_from_the_origin_join_by_their_size() {
+        // Three 10 mm pieces at the origin and 215 km from it (mitcad#3555):
+        // one curve of three, its ends 10 mm apart, so not closed. A share
+        // of the distance from the origin (215 mm there) joined all four
+        // ends into one and called it a branch.
+        for x0 in [0.0, -215_000_000.0] {
+            let pieces = vec![
+                line([x0 + 10.0, 5.0, 0.0], [x0 + 10.0, -5.0, 0.0]),
+                line([x0, -5.0, 0.0], [x0, 5.0, 0.0]),
+                line([x0, 5.0, 0.0], [x0 + 10.0, 5.0, 0.0]),
+            ];
+            let curve = joined_curve(pieces, [x0, -6.0, 0.0]).unwrap();
+            assert_eq!(curve.len(), 3, "at {x0}");
+            assert_eq!(
+                curve_ends(&curve[0].curve).unwrap().0,
+                [x0, -5.0, 0.0],
+                "at {x0}"
+            );
+            assert_eq!(
+                curve_ends(&curve[2].curve).unwrap().1,
+                [x0 + 10.0, -5.0, 0.0],
+                "at {x0}"
+            );
+            assert!(!CurveChain::new(&curve).unwrap().closed, "at {x0}");
+        }
+    }
+
+    #[test]
+    fn pieces_join_as_a_path_features_do() {
+        // mitcad#3581: `curves::join_tolerance`, as Sweep, Pipe and the other
+        // path features join (mitcad#3563). 200 km from the origin a square
+        // of four 10 mm pieces is one closed curve, and pieces 0.05 mm apart
+        // stay apart there (0.01 mm at most joins).
+        let x0 = -200_000_000.0;
+        let corners = [
+            [x0, 0.0, 0.0],
+            [x0 + 10.0, 0.0, 0.0],
+            [x0 + 10.0, 10.0, 0.0],
+            [x0, 10.0, 0.0],
+        ];
+        let mut square: Vec<PathCurve> = (0..4)
+            .map(|i| line(corners[i], corners[(i + 1) % 4]))
+            .collect();
+        square.swap(0, 2);
+        let curve = joined_curve(square, [x0, 0.0, 0.0]).unwrap();
+        assert_eq!(curve.len(), 4);
+        assert!(CurveChain::new(&curve).unwrap().closed);
+        let apart = vec![
+            line([x0, 0.0, 0.0], [x0 + 10.0, 0.0, 0.0]),
+            line([x0 + 10.05, 0.0, 0.0], [x0 + 20.0, 0.0, 0.0]),
+        ];
+        let error = joined_curve(apart, [x0, 0.0, 0.0]).unwrap_err();
+        assert!(error.contains("2 separate stretches"), "{error}");
+        // 5 m from the origin, 1 mm pieces whose ends miss by 2 µm (as
+        // imported edges may) still make one curve, and a square of them
+        // that misses its start by 2 µm is closed: within 10 m of the
+        // origin ends join within 1e-6 of the largest coordinate, as a path
+        // feature's do. By their size alone (about 1.5 nm) they came in
+        // three stretches.
+        let x0 = 5000.0;
+        let gap = 0.002;
+        let pieces = vec![
+            line([x0 + 1.0, gap, 0.0], [x0 + 1.0, 1.0, 0.0]),
+            line([x0, 0.0, 0.0], [x0 + 1.0, 0.0, 0.0]),
+            line([x0 + 1.0, 1.0 + gap, 0.0], [x0, 1.0 + gap, 0.0]),
+        ];
+        let curve = joined_curve(pieces, [x0, -1.0, 0.0]).unwrap();
+        assert_eq!(curve.len(), 3);
+        assert_eq!(curve_ends(&curve[0].curve).unwrap().0, [x0, 0.0, 0.0]);
+        assert!(!CurveChain::new(&curve).unwrap().closed);
+        let ring = vec![
+            line([x0, 0.0, 0.0], [x0 + 1.0, 0.0, 0.0]),
+            line([x0 + 1.0, 0.0, 0.0], [x0 + 1.0, 1.0, 0.0]),
+            line([x0 + 1.0, 1.0, 0.0], [x0, 1.0, 0.0]),
+            line([x0, 1.0, 0.0], [x0, gap, 0.0]),
+        ];
+        let curve = joined_curve(ring, [x0, 0.0, 0.0]).unwrap();
+        assert_eq!(curve.len(), 4);
+        assert!(CurveChain::new(&curve).unwrap().closed);
     }
 
     #[test]

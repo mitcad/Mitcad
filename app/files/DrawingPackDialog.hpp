@@ -9,7 +9,9 @@
 // chosen in its Version column) and shows its components and bodies, each
 // with what it offers in the columns STEP, 3MF, Drawing PDFs, Face DXFs
 // (the planar faces picked in the design's window) and Flat Pattern DXFs;
-// what it does not offer is a dash with the reason as its tooltip. Below,
+// what it does not offer is a dash with the reason as its tooltip. Under
+// each body, its planar faces (mitcad#3531), each with a Face DXFs box of
+// its own, so that a design open in no window gives face DXFs too. Below,
 // the files the pack writes, named before anything is written: a name
 // taken twice in the pack or already in the folder waits for a choice (Add
 // a number, Skip, Replace for a file in the folder), and Export waits with
@@ -95,7 +97,9 @@ public:
   const QVector<pack::Output>& outputs() const { return m_outputs; }
 
   // For the tests: a design's row checked (and read) or unchecked; a
-  // row's kind checked; a taken name's choice; Export and Retry Failed.
+  // row's kind checked (a row: "design", a component's or a body's uid,
+  // a planar face's pack::faceKey); a taken name's choice; Export and
+  // Retry Failed.
   void includeDesign(const QString& path, bool included);
   bool checkKind(const QString& path, const QString& row, pack::Kind kind, bool checked);
   void resolve(int output, const QString& resolution);

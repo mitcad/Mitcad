@@ -782,7 +782,7 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     ),
     (
         "curvature_comb",
-        "Gives the curvature combs of curves and edges: their teeth, for drawing them.",
+        "Gives the curvature combs of curves and edges: their teeth for drawing them, each curve's tightest bend and smallest radius, the portions under a radius limit, and the radius at a picked place.",
     ),
     (
         "cut_sheet_cutting",
@@ -969,6 +969,16 @@ pub const QUERY_PURPOSES: &[(&str, &str)] = &[
     (
         "assembly_projection_sources",
         "Gives, in an assembly, the current curves of the sources that a design's assembly projections were made from, in the design's coordinates, or why each cannot be given; update_assembly_projections takes them.",
+    ),
+    // What inserts, moves or joins the picks (mitcad#3536).
+    (
+        "placement_features",
+        "Lists, in timeline order, the features that insert, move or join the given occurrences and bodies: what made, links or patterns an occurrence, Move/Copy and Capture Position of it or of the body, and the joints and rigid groups that use it. Nothing changes.",
+    ),
+    // What Save as Single Body would take (mitcad#3421).
+    (
+        "save_as_single_body",
+        "Tells how many visible solid bodies saving the design or an occurrence as one body would take, the surface and mesh bodies it would leave out, and why nothing can be saved when that is so. Nothing changes.",
     ),
 ];
 

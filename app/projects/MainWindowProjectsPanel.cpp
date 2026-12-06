@@ -48,6 +48,7 @@
 #include "../files/CloudAddress.hpp"
 #include "../files/LiveController.hpp"
 #include "../files/LockController.hpp"
+#include "../files/NewDesignPreset.hpp"
 #include "../files/ProjectIndicator.hpp"
 #include "../files/ProjectSettings.hpp"
 #include "../files/Projects.hpp"
@@ -133,7 +134,8 @@ void MainWindow::registerProjectsPanelCommands() {
   design.keywords = {QStringLiteral("design"), QStringLiteral("part"),     QStringLiteral("project"),
                      QStringLiteral("folder"), QStringLiteral("new"),      QStringLiteral("untitled"),
                      QStringLiteral("document"), QStringLiteral("blank")};
-  design.run = [this] { newDesign(); };
+  // The preset asked unless one is remembered (mitcad#3547).
+  design.run = [this] { quickNewDesign(); };
   m_registry->add(design);
   design.id = QStringLiteral("file.new_with_preset");
   design.name = tr("New Design…");
@@ -160,6 +162,8 @@ void MainWindow::createProjectsPanel() {
   // A design dragged onto the 3D view (mitcad#2428, files/MainWindowFiles.cpp).
   host.viewTakesDesign = [this](const QPoint& global) { return viewTakesProjectDesign(global); };
   host.designDroppedOnView = [this](const QString& path, const QPoint& global) { dropProjectDesign(path, global); };
+  // The panel's New Design asks the preset as Quick New does (mitcad#3547).
+  host.chooseDesignPreset = [this] { return newDesignPresetChoice(false); };
   m_projectsPanel = new ProjectsPanel(std::move(host));
   ProjectsPanel* panel = m_projectsPanel;
   // Queued: the panel's menus, editors and drags end before a dialog shows.
@@ -546,23 +550,41 @@ QString MainWindow::projectsPanelFolder() const {
 // ---------------------------------------------------------------------------
 // New Design
 
+std::optional<QString> MainWindow::newDesignPresetChoice(bool always) {
+  if (!always) {
+    if (const std::optional<QString> remembered = rememberedDesignPreset()) {
+      qInfo().noquote() << QStringLiteral("New Design preset: %1 (remembered)").arg(*remembered);
+      return remembered;
+    }
+  }
+  const std::optional<NewDesignPresetAnswer> answer = askNewDesignPreset(this);
+  if (!answer) {
+    // Nothing made, the preference as it was.
+    qInfo().noquote() << QStringLiteral("New Design preset: canceled");
+    return std::nullopt;
+  }
+  if (answer->remember) {
+    // The default from now on; Preferences › General puts the question
+    // back (Ask every time).
+    GeneralSettings general = GeneralSettings::load();
+    general.newDesignPreset = answer->preset;
+    general.save();
+  }
+  qInfo().noquote() << QStringLiteral("New Design preset: %1 (%2)")
+                           .arg(answer->preset,
+                                answer->remember ? QStringLiteral("asked, remembered") : QStringLiteral("asked"));
+  return answer->preset;
+}
+
 void MainWindow::chooseNewDesignPreset() {
-  QMessageBox box(QMessageBox::Question, tr("New Design"), tr("Choose a design preset."),
-                  QMessageBox::Cancel, this);
-  box.setInformativeText(tr("Hybrid allows every modeling operation. Assembly starts with a components-only root. "
-                            "Component starts in a local modeling component with outgoing links disabled."));
-  QPushButton* hybrid = box.addButton(tr("&Hybrid"), QMessageBox::AcceptRole);
-  QPushButton* assembly = box.addButton(tr("&Assembly"), QMessageBox::AcceptRole);
-  QPushButton* component = box.addButton(tr("&Component"), QMessageBox::AcceptRole);
-  box.setDefaultButton(hybrid);
-  prepareModal(&box);
-  execDialog(&box);
-  if (box.clickedButton() == hybrid) {
-    newDesign(QStringLiteral("hybrid"));
-  } else if (box.clickedButton() == assembly) {
-    newDesign(QStringLiteral("assembly"));
-  } else if (box.clickedButton() == component) {
-    newDesign(QStringLiteral("part"));
+  if (const std::optional<QString> preset = newDesignPresetChoice(true)) {
+    newDesign(*preset);
+  }
+}
+
+void MainWindow::quickNewDesign() {
+  if (const std::optional<QString> preset = newDesignPresetChoice(false)) {
+    newDesign(*preset);
   }
 }
 

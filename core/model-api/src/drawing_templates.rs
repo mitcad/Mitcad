@@ -23,7 +23,10 @@
 //! `Summary/Author`), `date` (the sheet's,
 //! else today's), `scale`, `sheet` (`1/2`), `sheet_number`, `sheets`,
 //! `size`, `units`, `projection`, `revision` (the latest one's letter, `-`
-//! before the first); `param:Name` the value of the design's parameter
+//! before the first), `release` (the name of the version history's release
+//! whose content the design shown is, mitcad#3548: empty for any other
+//! state, so a design changed since a release never shows it; not in the
+//! built-in templates, a field opts in); `param:Name` the value of the design's parameter
 //! `Name` (mitcad#2483, as the sheet's notes show it:
 //! [`DrawingTemplatesOps::parameter_text`], an area or a volume with the
 //! design's decimals of physical quantities, mitcad#3370; the reference
@@ -655,6 +658,10 @@ impl<K: Kernel> DrawingTemplatesLocal<K> for Document<K> {
                 .revisions
                 .last()
                 .map_or_else(|| "-".to_owned(), |r| r.letter.clone()),
+            // The release of the version history the design shown is
+            // (mitcad#3548), apart from the drawing's own revision; empty
+            // for a design that is no release's content.
+            "release" => self.version_release().unwrap_or_default().to_owned(),
             "material" => property("Material").unwrap_or_else(|| self.shown_materials(c.drawing)),
             // A stored `Mass` as a stored `Material` (mitcad#722), else
             // worked out from the bodies shown; a number either way with

@@ -84,6 +84,7 @@
 #include "../framework/AppSettings.hpp"
 #include "../files/BoardModelFolders.hpp"
 #include "../files/IamMissingFiles.hpp"
+#include "../files/NewDesignPreset.hpp"
 #include "../files/NewDesignSave.hpp"
 #include "../framework/AppTheme.hpp"
 #include "../framework/BoostButton.hpp"
@@ -419,9 +420,11 @@ const PreferencePage kAllPreferencePages[] = {
     // Joints whose picks lie under another component than the active one
     // (mitcad#1856). The folders searched for an assembly's missing files
     // (mitcad#2658). Circuit boards' 3D model folders (mitcad#3110).
+    // Component activation action (mitcad#3417).
     {"assembly", QT_TRANSLATE_NOOP("View", "Assembly"),
      "assembly joint joints rigid_group constraint component active holds picks ask "
-     "missing files search folders iam import locate circuit board pcb 3d_model model variable"},
+     "missing files search folders iam import locate circuit board pcb 3d_model model variable "
+     "activation activate collapse expand fold unfold browser rows previous target"},
     // MitCad Cloud on or off, the account and the terms (mitcad#2322).
     {"mitcad_cloud", QT_TRANSLATE_NOOP("View", "MitCad Cloud"),
      "mitcad_cloud connect turn_on turn_off account sign_in sign_out service terms privacy feedback online "
@@ -567,6 +570,10 @@ QVector<QPair<QString, QString>> mouseRows(const NavigationSettings& settings) {
     }
     rows.append({wheel, QObject::tr("Zoom")});
     rows.append({QObject::tr("Middle click"), QObject::tr("Center the view there")});
+    // The CA preset's double-click on empty space (mitcad#3397).
+    if (navigationMiddleDoubleClickFitsOnEmpty(settings)) {
+      rows.append({QObject::tr("Middle double-click in empty space"), QObject::tr("Fit")});
+    }
     return rows;
   }
   case NavigationScheme::MiddlePanCtrlShiftZoom:
@@ -2045,6 +2052,20 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   newDesignSave->setToolTip(tr("Where Save puts a design that has no file yet; Save As and Save to Project ask "
                                "as before"));
   generalForm->addRow(tr("Save of a new design:"), newDesignSave);
+  // The preset of a new design (mitcad#3547): Ask every time (Quick New and
+  // the Projects panel's New Design ask), or the preset Remember my choice
+  // keeps. File › New Design… asks whatever it is.
+  auto* newDesignPreset = new QComboBox;
+  newDesignPreset->setObjectName(QStringLiteral("newDesignPreset"));
+  for (const QString& id : newDesignPresetIds()) {
+    newDesignPreset->addItem(newDesignPresetLabel(id), id);
+  }
+  newDesignPreset->setCurrentIndex(std::max(0, newDesignPreset->findData(general->newDesignPreset)));
+  newDesignPreset->setItemData(0, tr("Quick New and New Design in the Projects panel ask which preset"),
+                               Qt::ToolTipRole);
+  newDesignPreset->setToolTip(tr("The preset Quick New and the Projects panel's New Design use; File › New "
+                                 "Design… always asks"));
+  generalForm->addRow(tr("Default design &preset:"), newDesignPreset);
   // The operation a new Extrude starts with (mitcad#2164, GitHub
   // mitcad/Mitcad#496): chosen from the bodies its tool touches (mitcad#289,
   // the default) or New Body. Saved when the dialog is accepted, at once in
@@ -2191,15 +2212,16 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(dialog.get(), &QDialog::accepted, askActivate, applyAskActivate);
   }
   // Sort menus (mitcad#3260, GitHub mitcad/Mitcad#1001; framework/MenuSort):
-  // off by default, the toolbar's group menus and the view's context menu
-  // in their layout's order; on, from A to Z within each section. Saved
-  // when the dialog is accepted, at once in the Settings window; every
-  // window's toolbar makes its menus again.
+  // off by default, the toolbar's group menus and the view's, the
+  // browser's and the timeline's context menus (mitcad#3498) in their
+  // configured order; on, from A to Z within each section. Saved when the
+  // dialog is accepted, at once in the Settings window; every window's
+  // toolbar makes its menus again.
   auto* sortMenusBox = new QCheckBox(tr("Sort &menus alphabetically"));
   sortMenusBox->setObjectName(QStringLiteral("sortMenus"));
   sortMenusBox->setChecked(sortMenus());
-  sortMenusBox->setToolTip(tr("Lists the entries of toolbar menus and the view's context menu from A to Z within "
-                              "each section"));
+  sortMenusBox->setToolTip(tr("Lists toolbar menus and the view's, browser's and timeline's context menus "
+                              "A to Z by section"));
   control(generalForm, sortMenusBox);
   const auto applySortMenus = [sortMenusBox] {
     const bool on = sortMenusBox->isChecked();
@@ -2624,23 +2646,33 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
   } else {
     connect(dialog.get(), &QDialog::accepted, hidePlanes, applyHidePlanes);
   }
-  // Hide a sketch when a feature uses it (mitcad#2393), on by default: off,
-  // a shown sketch stays shown when a feature starts to use it.
-  auto* hideUsed = new QCheckBox(tr("&Hide a sketch when a feature uses it"));
+  // Hide a sketch when a feature uses it (mitcad#2393; a choice since
+  // mitcad#3414, GitHub mitcad/Mitcad#1145), All features by default: None
+  // keeps a shown sketch shown when a feature starts to use it,
+  // Non-construction features while only construction features (Helix
+  // Curve, Plane Along Path, ...) use it.
+  auto* hideUsed = new QComboBox;
   hideUsed->setObjectName(QStringLiteral("hideUsedSketches"));
-  hideUsed->setChecked(sketch::hideUsedSketches());
-  hideUsed->setToolTip(tr("A shown sketch hides when a feature such as Extrude first uses it"));
-  control(sketchForm, hideUsed);
+  hideUsed->addItem(tr("None"), sketch::usedSketchHidingId(sketch::UsedSketchHiding::None));
+  hideUsed->addItem(tr("All features"), sketch::usedSketchHidingId(sketch::UsedSketchHiding::All));
+  hideUsed->addItem(tr("Non-construction features"),
+                    sketch::usedSketchHidingId(sketch::UsedSketchHiding::NonConstruction));
+  hideUsed->setCurrentIndex(
+      std::max(0, hideUsed->findData(sketch::usedSketchHidingId(sketch::usedSketchHiding()))));
+  hideUsed->setToolTip(
+      tr("Which features hide a shown sketch when they first use it; Helix Curve and planes are construction"));
+  sketchForm->addRow(tr("&Hide a sketch when a feature uses it:"), hideUsed);
   const auto applyHideUsed = [hideUsed] {
-    const bool on = hideUsed->isChecked();
-    if (on == sketch::hideUsedSketches()) {
+    const sketch::UsedSketchHiding chosen = sketch::usedSketchHidingOf(hideUsed->currentData().toString());
+    if (chosen == sketch::usedSketchHiding()) {
       return;
     }
-    sketch::saveHideUsedSketches(on);
-    qDebug().noquote() << QStringLiteral("Preferences: hide a sketch when a feature uses it %1").arg(onOff(on));
+    sketch::saveUsedSketchHiding(chosen);
+    qDebug().noquote() << QStringLiteral("Preferences: hide a sketch when a feature uses it %1")
+                              .arg(sketch::usedSketchHidingId(chosen));
   };
   if (window != nullptr) {
-    connect(hideUsed, &QCheckBox::toggled, host, saving(applyHideUsed));
+    connect(hideUsed, &QComboBox::currentIndexChanged, host, saving(applyHideUsed));
   } else {
     connect(dialog.get(), &QDialog::accepted, hideUsed, applyHideUsed);
   }
@@ -2885,6 +2917,51 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(jointComponent, &QComboBox::currentIndexChanged, host, saving(applyJointComponent));
   } else {
     connect(dialog.get(), &QDialog::accepted, jointComponent, applyJointComponent);
+  }
+  // Component activation action (mitcad#3417, GitHub mitcad/Mitcad#1151):
+  // what the Browser folds and opens when another component is activated;
+  // Previous is the component that was active, Target the one activated.
+  // None, the default, changes no row. Here with the other choice about the
+  // active component: Display, beside Highlight the active component in the
+  // Browser, has no height left for a row (Preferences fits a 1366 x 768
+  // screen) nor width on that row. Saved when the dialog is accepted, at
+  // once in the Settings window; the next switch reads it.
+  auto* activationAction = new QComboBox;
+  activationAction->setObjectName(QStringLiteral("preferencesComponentActivationAction"));
+  activationAction->addItem(tr("None"), componentActivationActionId(ComponentActivationAction::None));
+  activationAction->addItem(tr("Collapse previous, collapse target"),
+                            componentActivationActionId(ComponentActivationAction::CollapsePreviousCollapseTarget));
+  activationAction->addItem(tr("Collapse previous, expand target"),
+                            componentActivationActionId(ComponentActivationAction::CollapsePreviousExpandTarget));
+  activationAction->addItem(tr("Collapse target"), componentActivationActionId(ComponentActivationAction::CollapseTarget));
+  activationAction->addItem(tr("Expand target"), componentActivationActionId(ComponentActivationAction::ExpandTarget));
+  activationAction->setItemData(0, tr("The Browser's rows stay as they are"), Qt::ToolTipRole);
+  activationAction->setItemData(1, tr("Folds the rows of the component left and of the one activated"),
+                                Qt::ToolTipRole);
+  activationAction->setItemData(2, tr("Folds the rows of the component left and opens those of the one activated"),
+                                Qt::ToolTipRole);
+  activationAction->setItemData(3, tr("Folds the rows of the component activated"), Qt::ToolTipRole);
+  activationAction->setItemData(4, tr("Opens the rows of the component activated"), Qt::ToolTipRole);
+  activationAction->setCurrentIndex(
+      std::max(0, activationAction->findData(componentActivationActionId(componentActivationAction()))));
+  activationAction->setToolTip(tr("What the Browser folds and opens when another component is activated"));
+  // Alt+V: no other label of this page takes it.
+  auto* activationActionLabel = new QLabel(tr("Component acti&vation action:"));
+  activationActionLabel->setBuddy(activationAction);
+  activationActionLabel->setWordWrap(true);
+  assemblyForm->addRow(activationActionLabel, activationAction);
+  const auto applyActivationAction = [activationAction] {
+    const ComponentActivationAction chosen =
+        componentActivationActionFromId(activationAction->currentData().toString());
+    if (setComponentActivationAction(chosen)) {
+      qDebug().noquote() << QStringLiteral("Preferences: component activation action %1")
+                                .arg(componentActivationActionId(chosen));
+    }
+  };
+  if (window != nullptr) {
+    connect(activationAction, &QComboBox::currentIndexChanged, host, saving(applyActivationAction));
+  } else {
+    connect(dialog.get(), &QDialog::accepted, activationAction, applyActivationAction);
   }
   // The folders the Missing Files dialog of an .iam import searched
   // (mitcad#2658), which the next imports search first: listed, the one
@@ -4747,7 +4824,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
 
   *commit = [this, general, top, bottom, navigation, camera, cubeProjection, background,
              autosave, minutes, toleranceMillimetres, newDesignUnits, temperatureUnit, openInCurrent, openDesignsIn,
-             quitOnLastClose, newDesignSave,
+             quitOnLastClose, newDesignSave, newDesignPreset,
              cacheBox, updatesBox, slicerBox, remoteBox, renderWorker,
              renderDevice, debugLog, debugLogApplied, texturesBox, agentsBox, chatBox, fontsBox, layoutChoice,
              layoutApplied, themeChoice, languageChoice] {
@@ -4849,6 +4926,10 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     chosen.newDesignSave = newDesignSave->currentData().toString();
     if (chosen.newDesignSave != general->newDesignSave) {
       qDebug().noquote() << QStringLiteral("Preferences: save of a new design %1").arg(chosen.newDesignSave);
+    }
+    chosen.newDesignPreset = newDesignPreset->currentData().toString();
+    if (chosen.newDesignPreset != general->newDesignPreset) {
+      qDebug().noquote() << QStringLiteral("Preferences: default design preset %1").arg(chosen.newDesignPreset);
     }
     chosen.save();
     // The next new design takes it (mitcad#1036), and an untitled design
@@ -5152,6 +5233,7 @@ void ViewController::showPreferences(const QString& page, const QString& query, 
     connect(openDesignsIn, &QComboBox::currentIndexChanged, host, changed);
     connect(quitOnLastClose, &QCheckBox::toggled, host, changed);
     connect(newDesignSave, &QComboBox::currentIndexChanged, host, changed);
+    connect(newDesignPreset, &QComboBox::currentIndexChanged, host, changed);
     connect(cacheBox, &CachePreferencesBox::changed, host, changed);
     connect(texturesBox, &TexturePreferencesBox::changed, host, changed);
     connect(agentsBox, &mcp::AgentPreferencesBox::changed, host, changed);
@@ -5650,6 +5732,7 @@ void ViewController::showShortcutOverview() {
   // The F preset's middle double-click fits (mitcad#3138): its own row says
   // so, the row of every other scheme is left out.
   const bool doubleClickFits = navigationMiddleDoubleClickFits(m_settings.navigation);
+  const bool doubleClickFitsOnEmpty = navigationMiddleDoubleClickFitsOnEmpty(m_settings.navigation);
   for (const auto& [keys, what] :
        QVector<QPair<QString, QString>>{{tr("Left click"), tr("Select; %1 or Shift adds or removes").arg(ctrlKey())},
                                         {tr("Left drag to the right"), tr("Select what lies inside")},
@@ -5663,6 +5746,13 @@ void ViewController::showShortcutOverview() {
                                         {tr("Orientation cube: click"), tr("Turn to a face, edge or corner")},
                                         {tr("Orientation cube: drag"), tr("Orbit")}}) {
     if (doubleClickFits && keys == tr("Middle double-click")) {
+      continue;
+    }
+    // CA's double-click shows the home view only on the model (mitcad#3397;
+    // its row in empty space comes with the scheme's rows).
+    if (doubleClickFitsOnEmpty && keys == tr("Middle double-click")) {
+      mouse.rows.append({tr("Middle double-click on the model"), tr("Home view"),
+                         QStringLiteral("mouse.%1").arg(mouse.rows.size()), QString()});
       continue;
     }
     mouse.rows.append({keys, what, QStringLiteral("mouse.%1").arg(mouse.rows.size()), QString()});

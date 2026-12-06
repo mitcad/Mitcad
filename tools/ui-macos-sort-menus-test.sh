@@ -5,12 +5,14 @@
 # check-all sources: app/view/ViewController.cpp tools/ui-scripts/sort-menus.mitcad-ui
 # check-all sources: tools/ui-scripts/sort-menus-language.mitcad-ui tools/ui-scripts/sort-menus-off.mitcad-ui
 # check-all sources: tools/ui-scripts/sort-menus-check.py tools/ui-scripts/panel-message-top.json tools/cli
+# check-all sources: app/browser/BrowserController.cpp app/browser/BrowserMaterialMenu.cpp
 # Sort menus alphabetically (mitcad#3260) on macOS, in the Qt frontend, the
 # same scripts as tools/ui-sort-menus-test.sh in the Floating layout: off by
 # default the configured order; turned on in Settings, the SOLID CREATE
-# menu and the face's context menu (Solid and its More) from A to Z within
-# each section, a moved entry and a split button running their own
-# commands; after a restart in Finnish still on and sorted by the
+# menu, the face's context menu (Solid and its More) and the browser's and
+# the timeline's context menus (mitcad#3498, the body's Material filled as
+# it opens) from A to Z within each section, a moved entry and a split
+# button running their own commands; after a restart in Finnish still on and sorted by the
 # translated labels; after another restart turned off, the configured order
 # again. The Settings window applies a change at once and has no OK: its
 # own Cmd+W (Ctrl+W in Qt's terms) closes it where the dialog's Return does.
@@ -60,6 +62,8 @@ check() {
 run_script sort-menus
 ui_expect_log '^Preferences: sort menus on$' 'the preference turned on in Settings'
 ui_expect_log '^Command Fillet started' 'Fillet from the sorted context menu'
+ui_expect_log '^Material tool for bodies ' "Material's More… from the sorted browser menu"
+ui_expect_log '^Marker at 1 of 2$' 'Roll Timeline Marker Here from the sorted timeline menu'
 ui_expect_log '^Sketch tool 2-Point Rectangle$' "the Rectangles split button's own command"
 check first "$UI_OUT/sort-menus.log"
 

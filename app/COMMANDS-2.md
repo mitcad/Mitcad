@@ -321,27 +321,26 @@ profiles when a sketch opens on|off` when the preference changes. Tests
 `tools/ui-scripts/sketch-profiles-on-open.mitcad-ui`).
 
 The preference **Hide a sketch when a feature uses it** (Preferences ›
-Sketch, `hideUsedSketches`, settings `sketch/hideUsedSketches`, on by
-default; mitcad#2393, GitHub mitcad/Mitcad#652;
-`sketch::hideUsedSketches`) decides whether a planar sketch hides when a
-feature first uses it (the model's rule of mitcad#7). The model reads it
-for the whole process: `sketch::applyHideUsedSketches` hands it to the
-bridge's `set_hide_used_sketches` at start (`main.cpp`), when the
-preference is saved (`saveHideUsedSketches`), on Restore Defaults and
-after a settings import, and every document's `command` then sets the
-document's own value (`Document::set_hide_used_sketches`) before it runs;
-a file's import keeps the default. Off, a command that gives a shown
+Sketch, `hideUsedSketches`, settings `sketch/hideUsedSketches`; mitcad#2393,
+GitHub mitcad/Mitcad#652; a combo box since mitcad#3414, see
+[Hide a sketch when a feature uses it: three choices](COMMANDS.md#hide-a-sketch-when-a-feature-uses-it-three-choices-mitcad3414))
+decides which features hide a planar sketch when they first use it (the
+model's rule of mitcad#7). The model reads it for the whole process:
+`sketch::applyUsedSketchHiding` hands it to the bridge's
+`set_used_sketch_hiding` at start (`main.cpp`), when the preference is
+saved (`saveUsedSketchHiding`), on Restore Defaults and after a settings
+import, and every document's `command` then sets the document's own
+value (`Document::set_used_sketch_hiding`) before it runs; a file's
+import keeps the default. With None, a command that gives a shown
 sketch its first consumer (Extrude, an edit that takes another sketch's
 profile) sets its light bulb on in its own undo step, so the sketch stays
 shown until the user hides it; a sketch hidden already stays hidden, and
 the eye, Show/Hide All Sketches and the edit's temporary show are
 unchanged. Logs: `Preferences: hide a sketch when a feature uses it
-on|off` when the preference changes. Test: `tools/ui-sketch-hide-used-test.sh`
-(`tools/ui-scripts/sketch-hide-used.mitcad-ui`: off, a rectangle sketched
-on XY and extruded stays shown; on again, a second sketch hides when
-extruded), which reads the light bulb with the driver's
-`expect-feature-shown`; the model's
-`core/model-tests/api/src/used_sketch_shown_2393_tests.rs`.
+none|all|non_construction` when the preference changes. Test:
+`tools/ui-sketch-hide-used-test.sh` (`tools/ui-scripts/sketch-hide-used.mitcad-ui`),
+which reads the light bulb with the driver's `expect-feature-shown`; the
+model's `core/model-tests/api/src/used_sketch_shown_2393_tests.rs`.
 
 The preference **Apply Fit on sketch edit** (Preferences › Sketch,
 `fitOnSketchEdit`, settings `sketch/fitOnEdit`, off by default;
@@ -1008,7 +1007,7 @@ double-click) selects
 
 - the smallest closed loop of the sketch's curves that the curve bounds,
   as a profile's boundary: the model's `sketch_loop` query
-  ([commands.md](../core/model-api/src/commands.md#the-closed-loop-of-a-sketch-curve))
+  ([commands.md](../core/model-api/src/commands-2.md#the-closed-loop-of-a-sketch-curve))
   arranges the curves of the picked one's kind as profiles are found, so
   the loop passes points where more than two curves meet and crossings,
   and of two loops on one curve the one with the smaller outline wins. On
@@ -3043,8 +3042,8 @@ with a hint in words, `withRefusedHint`), Continuity (`continuity`:
 Tangent, the default, or Curvature). Each curve is picked near the end
 to join: `blendPick` turns the pick's place (`SelectionItem::at`, put
 into the design by `SketchHost::sketchPlacement` and into the sketch by
-`toSketch`) into `at1` and `at2`, and `previewMarkersIn` marks the end
-nearest each pick (`End 1`, `End 2`). One curve picked in both joins its
+`toSketch`) into `at1` and `at2`, and `pickMarkers` marks the end
+nearest each pick (`End 1`, `End 2`) from that pick on (mitcad#3467). One curve picked in both joins its
 two ends across the gap. The preview is the model's command, live while
 the panel is open; OK makes it, one undo step `Blend Curve`, the steps
 bar's kind `blend_curve` (`SketchItemList`). A curve without its place
@@ -6530,7 +6529,19 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   `body_transfer` feature in the destination at the marker, one undo step
   `Move Body1 into Bracket`), the features that made the bodies staying
   where they are. Log line: `Transferred Body1 into Bracket
-  (BodyTransfer1)`. Test: `tools/ui-body-transfer-test.sh`, `app.unit`. These explicit moves send `destination`; Hybrid
+  (BodyTransfer1)`. Test: `tools/ui-body-transfer-test.sh`, `app.unit`.
+  **Activate destination after move** (mitcad#3415, `moveActivate`,
+  unchecked on each opening, below What will move): after a successful
+  move or body transfer, `activate_component` on the component the
+  command returned (`components[0].component` of `move_to_component`, the
+  component Create New made; `component` of `transfer_bodies`), its own
+  undo step as the Browser's Activate Component, so that new features go
+  into it. Left out when the `components` query gives that component as
+  `active` already. A refused activation shows the model's reason as any
+  refused command; the move stays and the dialog closes, so that it is
+  neither repeated nor undone. Unchecked, canceled and refused moves
+  activate nothing. Log line: `Activated Bracket after the move`. Test:
+  `app.unit` (`moveToComponentTests`). These explicit moves send `destination`; Hybrid
   Assembly keeps its automatic new-component behavior. Move the Features
   That Made It into the Component uses `move_history_into_component` for a
   `component_from_bodies` feature. Log lines: `Hybrid assembly question: Root
@@ -6655,7 +6666,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   `envelope`). Show as Envelope… asks for the detail size in a text dialog
   (`Show as Envelope`; empty: the component's, else automatic, the shown
   size proposed) and runs
-  [`set_link_envelope`](../core/model-api/src/commands.md#linked-components-shown-by-their-envelopes)
+  [`set_link_envelope`](../core/model-api/src/commands-2.md#linked-components-shown-by-their-envelopes)
   for the row's occurrence (one shown otherwise than its component then
   is in a component of its own, its row `Machine Envelope:2`), Show All
   as Envelope… with `all` for every occurrence of the component, Show in
@@ -6690,7 +6701,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   each item is marked (`TimelineWidget::setMarkedFeatures`): a face's own
   feature (`F3` of `F3:side(c1)`) where the timeline has it, else, and for
   an edge, a vertex or a whole body, the body's last feature (the
-  [`bodies`](../core/model-api/src/commands.md#the-last-feature-of-each-body)
+  [`bodies`](../core/model-api/src/commands-2.md#the-last-feature-of-each-body)
   query's `last_feature`, read with the snapshot), a sketch's item its
   sketch, a sketch or construction feature itself. The mark is
   secondary, not a selection: in the browser an outline of the accent
@@ -7462,7 +7473,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
   `keep`) with `Material <name>: <cmd>`, and
   refusals `Materials: <cmd> refused: <reason>`
   - **Material properties** (mitcad#1213, `print/MaterialProperties.*`,
-    [commands.md](../core/model-api/src/commands.md#material-properties)).
+    [commands.md](../core/model-api/src/commands-2.md#material-properties)).
     General's Density is in the design's density unit (g/cm³, lb/in³ in
     an inch design); under Appearances `MaterialPropertiesBox`:
     **Mechanical** (Young's modulus, Poisson's ratio, Yield strength,
@@ -7547,7 +7558,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
     (the `properties` query's `material_properties`).
   - **Variants** (mitcad#1054, `print/MaterialVariantsPage.*`; one
     filament is one material, its values per printer and nozzle its
-    variants, [commands.md](../core/model-api/src/commands.md#a-filaments-variants-per-printer-and-nozzle)):
+    variants, [commands.md](../core/model-api/src/commands-2.md#a-filaments-variants-per-printer-and-nozzle)):
     the last tab of a plastic, after its print settings
     (`SettingsForm::setEndPage`; not while searching). The variants'
     list, one row each: `Bench X, 0.4 mm nozzle` (`Bench Y, any nozzle`)
@@ -7577,7 +7588,7 @@ computing`. Tests: `tools/ui-parameters-edit-test.sh`, the unit test
     nozzle`.
   - **Appearances of a material** (mitcad#1055, mitcad#1083,
     `print/AppearancePicker.*`; a filament's color is its appearance,
-    [commands.md](../core/model-api/src/commands.md#a-filaments-colour-is-its-appearance)).
+    [commands.md](../core/model-api/src/commands-2.md#a-filaments-colour-is-its-appearance)).
     **Appearances** on General is one list (`materialAppearances`) of
     every appearance the material offers (the `materials` query's
     `appearances`, its default first): each row its swatch (a small lit
@@ -9526,7 +9537,9 @@ test `tools/ui-guide-toolbar-test.sh` (the step named by the old name).
   bends, the Face they leave when they leave several (for bends on different
   faces, the face held, one next to either bend; mitcad#125), Own Corner
   Relief (shape, size; a tear has none).
-- **Unfold** (`sheet.unfold`): the Fixed Face and faces of the bends to open.
+- **Unfold** (`sheet.unfold`): the Fixed Face and faces of the bends to open
+  (none: a curved Fixed Face laid flat, mitcad#3393; [its
+  section](COMMANDS.md#unfold-of-a-curved-sheet-face-mitcad3393)).
   Its refusals, as those of Refold, Bend, Fold and the other sheet features,
   name walls and features as the timeline does (`SheetFlange2 (wall 2)`,
   `Fillet3 rounds edges of the sheet's faces, which cannot be flattened`;
@@ -9878,7 +9891,7 @@ places one and closes it.
 | `build.wall` Wall | [Timber](#timber), TIMBER group (mitcad#479, mitcad#520): Part, Start, End, Length (Auto or Typed, on another wall) and Length, Direction, From and Offset (on another wall), Height, Spacing, Top Plates, Corner, Openings (a tile that opens the Openings window, mitcad#519), Fasteners with Fastener, Size and Count; the members previewed as boxes; Place (Enter) repeats | `build_preview` with `frame`, `build_frame` (`kind: wall`) |
 | `build.floor_roof` Floor / Roof | [Timber](#timber), TIMBER group (mitcad#479, mitcad#520): Part, Kind (two icon buttons: Floor or ceiling, Roof), then only that kind's inputs: a floor's Start, End, Length, Width, Direction, Spacing, Openings (the Openings window), Blocking; a roof's Walls, Roof, Pitch from Walls, Pitch, Overhang; Fasteners with Fastener, Size and Count; Place (Enter) repeats | `build_preview` with `frame`, `build_frame` (`kind: floor`, `roof`) |
 | `build.panel` Panel | Part, the tile that opens the component picker (panels; mitcad#427; on a timber member's face sheets, mitcad#478); Frame Face (an inner face of a frame puts it in the slots, an outer face on the surface with clamps, a timber member's face a sheet on it); Thickness when the panel's thickness is a parameter. Place repeats; Shift + click on a face places at once (mitcad#451) | `build_preview`, `build_panel`; `fits` false is shown with its reason, not refused |
-| `build.casework` Casework | after Panel (mitcad#2604, `commands/CaseworkCommand.cpp`), a model command: Type (Cabinet, Box, Drawer), Width, Depth, Height (outside), Thickness (Auto: the type's, 18, 10 or 12 mm), Joint Depth (Auto: a third of the thickness), Material (None, Birch Plywood, Birch, Oak, Pine, MDF); a cabinet's Shelves, Shelf Joint (Dado, Shelf Pins), Back (In a Rabbet, None), Back Thickness, Doors (None, One, Two), Door Gap; a box's or drawer's Corner Joint (Box Joint, Through Dovetail, Half-Blind Dovetail, Rabbet, Butt), Bottom (In a Groove, In a Rabbet), Bottom Thickness; a box's Lid (None, Lift-Off, Hinged, Sliding) and Lid Thickness (Auto); a drawer's Front Overlay and Slide Clearance; As a Component (on). Only the fields of the chosen type are sent; a refusal is said in the model's words and the panel stays open. Logged for UI tests: `Casework <type>, <width> x <depth> x <height>`; test `tools/ui-casework-test.sh` | `add_casework` (commands.md, *Casework*): the panels as Box features, their Wood Joints and grooves, the casework's parameters in a group of their own; one undo step |
+| `build.casework` Casework | after Panel (mitcad#2604, `commands/CaseworkCommand.cpp`), a model command: Type (Cabinet, Box, Drawer), Width, Depth, Height (outside), Thickness (Auto: the type's, 18, 10 or 12 mm), Joint Depth (Auto: a third of the thickness), Material (None, Birch Plywood, Birch, Oak, Pine, MDF); a cabinet's Shelves, Shelf Joint (Dado, Shelf Pins), Back (In a Rabbet, None), Back Thickness, Drawers (0: none; drawers in the opening, which hides Shelves, Shelf Joint and Doors and shows Slide Clearance, mitcad#2604 step 3), Doors (None, One, Two), Door Gap (round the doors or the drawer fronts); a box's or drawer's Corner Joint (Box Joint, Through Dovetail, Half-Blind Dovetail, Rabbet, Butt), Bottom (In a Groove, In a Rabbet), Bottom Thickness; a box's Lid (None, Lift-Off, Hinged, Sliding) and Lid Thickness (Auto); a drawer's Front Overlay and Slide Clearance; As a Component (on). Only the fields of the chosen type are sent; a refusal is said in the model's words and the panel stays open. Logged for UI tests: `Casework <type>, <width> x <depth> x <height>`; test `tools/ui-casework-test.sh` | `add_casework` (commands.md, *Casework*): the panels as Box features, their Wood Joints and grooves, the casework's parameters in a group of their own; one undo step |
 | `build.linear` Linear Component | as Profile (its component picker too) without the miter (rails are cut to length; a carriage on its rail gets the joint its `mate` says); for a part that slides on another (its `mate`: a carriage) Min and Max after Flip (mitcad#2088: its travel limits along the rail from its end A, length fields (units, expressions); empty, the default, shown as Flush with end A and Flush with end B, the latter following the rail's length) | `build_preview`, `build_place` (with `limits` when Min or Max is typed, an empty one null) |
 | `build.gear_drive` Gear Drive | after Linear Component ([Gear Drive](#gear-drive-mitcad2608), mitcad#2608): Place On (a plane or face at a point, a shaft or an axis), Type (Planetary, Gear Train, Rack and Pinion, Bevel Pair, Worm Drive, Crown Drive, icon buttons; the worm drive mitcad#2827, the crown drive mitcad#2932) with its teeth, Module, Face Width, Pressure Angle, Helical Teeth and Helix Angle, Backlash, Bores, Contact Set, Housing with Wall Thickness and Clearance (mitcad#2827); the note shows the ratios, a set the model refuses is said in its words; opened on a drive whose member is selected and changed in place | `gear_drive_values` (the note, refusals), `add_gear_drive` (previewed and taken back, then on OK), `gear_drive` and `edit_gear_drive` for a drive opened again |
 | `build.connector` Connector | Near (a click on a profile chooses the nearest junction), Junction (every junction, `L junction of Part1 and Part2`, `, connected`), Connector (the parts that fit, best first, each with the library's picture of it (`library_preview`, `withChoiceImages`), its supplier and part number; shown as a tile, `withChoiceTile`, mitcad#427, that opens the component picker with the fitting connectors first and, grayed with the reason, those that nearly fit; a new junction gives it new ones), With Nuts and Screws, With End Machining, Show All Junctions. The junctions of the profile under the mouse are marked in the view at their `at_frame` (`L`, `T (connected)`; `CommandDef::hover`, `previewMarkersIn`), the chosen one always (`> L`), every one with Show All Junctions; the panel lists the fitting connectors and, grayed, those that nearly fit with the reason; the two profiles are highlighted. The chosen connector is previewed where it goes (`build_preview` with `build_connect`'s fields; its shape `analysis_shape` `{"shape": "build_preview", "junction", "part", ...}`), its fasteners as markers, the machining it needs in the panel; choosing another in the list previews that one. **Connect** repeats and moves on to the nearest junction not connected; Shift + click near a junction connects it at once (mitcad#451; the view's hint says so while Near is empty) | `build_junctions`, `library_build_candidates` with the junction, `build_preview`, `build_connect` |
@@ -14730,7 +14743,7 @@ the 3D Print tab's first button, alone in its Slice group (the owner,
   **Filament changes** (mitcad#1643, `files/MainWindowFilamentChanges.cpp`,
   `print/FilamentChangeDialog.*`, `view/FilamentChangeOverlay.cpp`), under
   Purge volumes, with 3MF: the design's schedule of filament changes and
-  pauses ([commands.md](../core/model-api/src/commands.md#filament-changes-at-print-heights),
+  pauses ([commands.md](../core/model-api/src/commands-2.md#filament-changes-at-print-heights),
   the `filament_changes` query). Its first row, **Filament changes**,
   counts the events (`None`, `1 event`, `3 events`) with the buttons
   **Add change** and **Add pause** (`Panel Send to Slicer action
@@ -15508,7 +15521,7 @@ designs** (mitcad#1036; `GeneralSettings::newDesignUnits`, the setting
 Units, mm by default (metric defaults); a value not among them reads as
 mm. The unit is the new design's initial state, not a change: no undo
 step and no modified mark (`Document::new_design_in`, model
-[New designs in other units](../core/model-api/src/commands.md#new-designs-in-other-units)).
+[New designs in other units](../core/model-api/src/commands-2.md#new-designs-in-other-units)).
 It is read when a design is made:
 
 - the untitled design at the start (`DocumentSession`,
@@ -16180,8 +16193,8 @@ frontend's Projects card shares `projects/cardWidth` (mitcad#818,
 | Command | What |
 |---|---|
 | `view.projects` Projects | shows or hides the panel (View › Panels, checkable; the dock's close button too) |
-| `file.new_with_preset` New Design… | File menu: choose Hybrid, Assembly or Component, then open an untitled design or name it in the project's selected folder and record it through `new_design`. |
-| `file.new_design` Quick New (Ctrl+N) | Opens a new Hybrid design in the current project or an untitled design outside a project. On no menu (the layout's `unplaced`): the quick-access group, Ctrl+N and the command search run it. |
+| `file.new_with_preset` New Design… | File menu: always asks Hybrid, Assembly or Component (with Remember my choice, mitcad#3547), then opens an untitled design or names it in the project's selected folder and records it through `new_design`. |
+| `file.new_design` Quick New (Ctrl+N) | Opens a new design of the remembered preset, else asks the preset first (Hybrid selected; mitcad#3547, [Design presets' question and icons](COMMANDS.md#design-presets-question-and-icons-mitcad3547)), in the current project or as an untitled design outside a project; canceling the question makes nothing. On no menu (the layout's `unplaced`): the quick-access group, the Start page's New Design, the project indicator's New Design…, Ctrl+N and the command search run it. |
 
 In the panel (toolbar, context menu, keys): **Open** (double-click, Enter;
 unsaved changes asked as with Open), **New Design** and **New Folder**
@@ -16706,7 +16719,14 @@ the design in [docs/architecture.md](../docs/architecture.md)).
   identity succeeds); Preview builds a `report::Report` (sections
   description, contact, the recent actions for a bug, diagnostics) and
   shows `ReportPreviewDialog` over the form, which closes once Send is
-  done. The diagnostics end with Component from Web's browser when its
+  done. The diagnostics name the last paint check after the window showed
+  or left the Start page when one ended (`Paint check after the Start page
+  was left: painted, not presented: toolbar panel, title row`, the widgets
+  by name, `PaintWatch::lastCheck`, Linux and Windows, mitcad#3565), and
+  the recent actions note `start page shown`, `start page left for <tab>`
+  and a card's `start page open design` (no name), so that a report of a
+  Start page that seems to stay says whether the page was left and its
+  frame presented. The diagnostics end with Component from Web's browser when its
   window was used this run (WebGL, the GPU process, the pages' last
   errors; mitcad#1906, "Component from Web", WebGL when the GPU fails).
   The form is not modal (mitcad#2626): `ReportCenter::sendFeedback` shows
@@ -20320,7 +20340,10 @@ SVG at several sizes (`themeIcon`).
   Pair (on: the wheel of Mate Teeth and Wheel Width, `withAuto`: the
   model's `mate_face_width`; the worm keeps its plane and center as a
   bevel pair does), Mesh With placing a worm or a wheel beside its mate
-  alone at Mesh Angle (`mesh_with.angle`), no Profile Shift; the worm's
+  alone at Mesh Angle (`mesh_with.angle`), no Profile Shift; Throated
+  (`throated`, mitcad#2607: a worm wheel's, or a worm's making its wheel,
+  the wheel wrapping round its worm; a throated wheel's Starts are its
+  worm's, `mate_teeth`; the note adds its `throat` diameter); the worm's
   log line `Added gear (Worm), 1 starts, module 2`; Crown, mitcad#2607:
   the model's `crown` with Mate Teeth (its pinion's, `mate_teeth`) and Rim
   Thickness (`rim`), Make the Pair (on: the pinion at Pinion Width,
@@ -20351,7 +20374,13 @@ SVG at several sizes (`themeIcon`).
   the center distance (the eccentricity, with the pair or the mesh), the
   `ratio` (the lobes) and the `output holes`' diameter; no motion link
   after OK (the model refuses it); logged `Added gear (Hypocycloid Disc),
-  11 lobes, module 2`), Module, Teeth, Pressure Angle (20, 14.5
+  11 lobes, module 2`; Spiral Bevel, mitcad#2607: the model's `bevel`
+  with Spiral Angle (`spiral_angle`, 35 degrees) and Left-Handed, its
+  teeth on the spherical involute, Make the Pair's mate the other hand; a
+  new Bevel gets `tooth_form: spherical_involute`, a bevel gear saved
+  without a tooth form keeps it when edited (`bevel_form`); the note adds
+  the pair's `ratio`; logged `Added gear (Spiral Bevel), 20 teeth, module
+  2`), Module, Teeth, Pressure Angle (20, 14.5
   or 25 degrees; not for cycloidal teeth), Face Width, then Mesh With (below the gear's own sizes,
   mitcad#656; a gear: a face it made or its
   feature, `withConvert`; `onPick` reads the gear's kind; it only sets
@@ -20687,7 +20716,13 @@ SVG at several sizes (`themeIcon`).
   Gear Pair's Type (Spur or Helical, Spur, Helical, Cycloid: `tooth_form:
   cycloid`, spur or helical, without a pressure angle, mitcad#2607;
   Lantern: `tooth_form: lantern`, the fewer teeth a lantern gear and the
-  other its driver, mitcad#2607), Pressure Angle (hidden for Cycloid and Lantern) and
+  other its driver, mitcad#2607; Crown: `kind: crown`, the crown gear on
+  the First Axis and its spur pinion on a Second Axis crossing it at 90
+  degrees, Ratio `2 : 1`, Face Width the crown's teeth's length asked
+  with the candidates (a change asks again), the last column's heading
+  `Axis height 30 mm` (the pinion's axis above the crown's back), the
+  pinion made without its own placement but with the candidate's
+  `mesh_angle` and both widths the candidate's, mitcad#2607), Pressure Angle (hidden for Cycloid and Lantern) and
   Modules (All Standard, or From To with the two modules), folded unless
   one of them is changed; each of them asks the model again (`gear_pair`,
   `belt_drive`), logged `Gear Pair candidates: 12, center distance 60 mm`

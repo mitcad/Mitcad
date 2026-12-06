@@ -25,9 +25,17 @@
 //! plane meets the surface that reaches further past it
 //! ([`super::plane_trim::chart_cut`]). With Extend Corner each wall first
 //! runs on: its picked end swept towards the corner line, square to that
-//! line in the wall's plane, past the seam, then cut back. The seam never
-//! cuts into a bend (a seam of the wall to the rest of the sheet): that is
-//! refused in words. The seam is recorded as a corner gap of the sheet
+//! line in the wall's plane, past the seam, then cut back. Where the cut
+//! reaches the wall's bend (mitcad#3378) the bend is trimmed with it: the
+//! bend is developed into the wall's plane, as a Sheet Cut across bends
+//! does (`cut.rs`), and the cut's line runs on across it up to its far
+//! tangent line ([`across_bends`]), so the panel the bend leaves keeps its
+//! material; where such a trimmed bend meets a bend of the other wall at a
+//! corner of that panel, the rules' corner relief is cut there as a flange
+//! cuts it ([`super::relief::flange_corner_reliefs`]). A seam that would
+//! cut where a wall joins a flat face in its plane, through a bend that is
+//! not round, or remove a wall or its whole bend is refused in words. The
+//! seam is recorded as a corner gap of the sheet
 //! ([`crate::sheet::SheetGap`]), which a later flange on several edges
 //! mitres across (mitcad#2098).
 //!
@@ -36,7 +44,9 @@
 //! (Face Extents), between the two ends of a sketch line (Point to Point:
 //! an end on the outline runs out through it, an end inside the material
 //! ends square there), or from a point of a straight edge of the face
-//! square to that edge across the face (Single Point). Flat faces between
+//! square to that edge across the face (Single Point: a vertex, sketch
+//! point or construction point taken square onto the edge, a place along
+//! the edge picked on it, or the edge's middle, mitcad#3378). Flat faces between
 //! the same two surfaces that the face touches (no port joins them) are
 //! ripped with it, each in its own chart, so a rip along the line where
 //! they meet leaves the gap between them. A rip beside the wall a closing
@@ -44,7 +54,9 @@
 //! free there. A rip must not cut into a bend or a registered seam of a
 //! face, and must leave the sheet one piece.
 
+use super::cut::developed_cut;
 use super::plane_trim::{ChartCut, boundary_points, chart_cut, cut_region};
+use super::relief::{flange_corner_reliefs, own_relief};
 use super::*;
 use crate::features::sheet_seam::{SheetCornerSeamDef, SheetRipDef, SheetRipMode, SheetSeamType};
 use crate::notice::NoticePlace;
@@ -304,8 +316,11 @@ fn about(body: BodyUid, panels: &[PanelId], said: &str) -> String {
 }
 
 /// The ports (seams to bends or other panels) of `domain`: each side's ends
-/// in the domain's chart, and whether the other side is a bend.
-fn ports_of(state: &SheetState, domain: SheetDomainRef) -> Vec<([f64; 2], [f64; 2], bool)> {
+/// in the domain's chart, and the domain on the other side.
+fn ports_of(
+    state: &SheetState,
+    domain: SheetDomainRef,
+) -> Vec<([f64; 2], [f64; 2], SheetDomainRef)> {
     state
         .joins
         .iter()
@@ -318,13 +333,125 @@ fn ports_of(state: &SheetState, domain: SheetDomainRef) -> Vec<([f64; 2], [f64; 
                 return None;
             };
             let (p, q) = port_ends(state, side)?;
-            Some((
-                p,
-                q,
-                matches!(other.boundary.domain, SheetDomainRef::Bend(_)),
-            ))
+            Some((p, q, other.boundary.domain))
         })
         .collect()
+}
+
+/// The bends joined to a panel.
+fn bends_of(state: &SheetState, panel: PanelId) -> Vec<BendId> {
+    let mut out = Vec::new();
+    for (_, _, other) in ports_of(state, SheetDomainRef::Panel(panel)) {
+        if let SheetDomainRef::Bend(bend) = other
+            && !out.contains(&bend)
+        {
+            out.push(bend);
+        }
+    }
+    out
+}
+
+/// A round bend's cylinder.
+fn cylinder(state: &SheetState, bend: BendId) -> Option<&CylinderEmbedding> {
+    match &state
+        .charts
+        .iter()
+        .find(|p| p.domain == SheetDomainRef::Bend(bend))?
+        .embedding
+    {
+        SheetEmbedding::Cylinder(c) => Some(c),
+        _ => None,
+    }
+}
+
+/// The convex polygon `points` (counter-clockwise) clipped to the points
+/// `p` with `normal · p <= offset`; it stays counter-clockwise.
+pub(super) fn clipped(points: &[[f64; 2]], normal: [f64; 2], offset: f64) -> Vec<[f64; 2]> {
+    let side = |p: [f64; 2]| normal[0] * p[0] + normal[1] * p[1] - offset;
+    let mut out: Vec<[f64; 2]> = Vec::new();
+    let push = |p: [f64; 2], out: &mut Vec<[f64; 2]>| {
+        if out
+            .last()
+            .is_none_or(|q| (q[0] - p[0]).hypot(q[1] - p[1]) > 1e-9)
+        {
+            out.push(p);
+        }
+    };
+    for (i, &p) in points.iter().enumerate() {
+        let q = points[(i + 1) % points.len()];
+        let (sp, sq) = (side(p), side(q));
+        if sp <= 0.0 {
+            push(p, &mut out);
+        }
+        if (sp < 0.0 && sq > 0.0) || (sp > 0.0 && sq < 0.0) {
+            let t = sp / (sp - sq);
+            push(
+                [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t],
+                &mut out,
+            );
+        }
+    }
+    if out.len() > 1
+        && (out[0][0] - out[out.len() - 1][0]).hypot(out[0][1] - out[out.len() - 1][1]) <= 1e-9
+    {
+        out.pop();
+    }
+    out
+}
+
+/// The corners of the region a [`ChartCut`] takes away, as
+/// [`cut_region`] makes it (a quadrilateral far larger than the chart of
+/// bounds `min`, `max`, counter-clockwise, its third side on the cut's
+/// line).
+pub(super) fn cut_corners(cut: ChartCut, (min, max): ([f64; 2], [f64; 2])) -> Vec<[f64; 2]> {
+    let [a, b] = cut.normal;
+    let c = cut.offset;
+    let reach = 1.0 + 10.0 * (min[0].abs() + min[1].abs() + max[0].abs() + max[1].abs() + c.abs());
+    let q = [a * c, b * c];
+    let at = |s: f64, u: f64| [q[0] + s * a + u * b, q[1] + s * b - u * a];
+    vec![
+        at(-reach, -reach),
+        at(-reach, reach),
+        at(0.0, reach),
+        at(0.0, -reach),
+    ]
+}
+
+/// What a wall's seam cut takes away when it reaches the wall's bends
+/// (mitcad#3378): the region beyond the cut's line on the wall and across
+/// each bend, in the wall's chart with the bends developed into its plane,
+/// up to each bend's far tangent line (a bend's developed width, its
+/// neutral radius times its angle, past the seam between the wall and the
+/// bend), so the panel beyond keeps its material. `ports` are the wall's
+/// seams to the bends, their ends in the wall's chart. Err: why it cannot.
+pub(super) fn across_bends(
+    corners: Vec<[f64; 2]>,
+    regions: &[MaterialRegion],
+    ports: &[([f64; 2], [f64; 2], f64)],
+) -> Result<Vec<[f64; 2]>, &'static str> {
+    let mut points = corners;
+    for &(p, q, width) in ports {
+        let along = [q[0] - p[0], q[1] - p[1]];
+        let l = along[0].hypot(along[1]);
+        if l <= TOLERANCE {
+            continue;
+        }
+        // Away from the wall's material, beside the seam's middle.
+        let mut out = [along[1] / l, -along[0] / l];
+        let middle = [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0];
+        let beside =
+            |k: f64| on_material(regions, [middle[0] + out[0] * k, middle[1] + out[1] * k]);
+        if beside(1e-3) && !beside(-1e-3) {
+            out = [-out[0], -out[1]];
+        } else if !beside(-1e-3) {
+            return Err("the wall has no material beside the seam to its bend");
+        }
+        points = clipped(&points, out, out[0] * p[0] + out[1] * p[1] + width);
+        if points.len() < 3 {
+            return Err("the seam leaves nothing of the wall's end to cut");
+        }
+    }
+    Ok(points)
 }
 
 /// A flat panel as a [`Wall`], with its chart.
@@ -399,6 +526,8 @@ pub(crate) fn corner_seam<K: Kernel>(
     }
     let corner = corner([&walls[0].0, &walls[1].0]).map_err(refuse)?;
     let keep = halves(&corner, d.seam, gap).map_err(refuse)?;
+    // The walls whose bends the seam trimmed, with those bends.
+    let mut trimmed: Vec<(usize, Vec<BendId>)> = Vec::new();
     for i in 0..2 {
         let (wall, _) = &walls[i];
         let (a, b) = ends[i];
@@ -468,31 +597,124 @@ pub(crate) fn corner_seam<K: Kernel>(
             }
             continue;
         }
-        if ports_of(&state, domain)
-            .iter()
-            .any(|(p, q, _)| cut.depth(*p).max(cut.depth(*q)) > TOLERANCE)
-        {
-            return Err(about(
-                d.body,
-                &[panel],
-                "the seam would cut into the bend of a wall; the walls' bends must end short of \
-                 the seam (give the flanges offsets from the corner)",
-            ));
+        // The seams of the wall the cut reaches: to its bends, which the
+        // seam trims with it (mitcad#3378); a seam to a flat face beside
+        // the wall in its plane it cannot cut.
+        let mut bends = Vec::new();
+        let mut reached = Vec::new();
+        for (p, q, other) in ports_of(&state, domain) {
+            if cut.depth(p).max(cut.depth(q)) <= TOLERANCE {
+                continue;
+            }
+            let SheetDomainRef::Bend(bend) = other else {
+                return Err(about(
+                    d.body,
+                    &[panel],
+                    "the seam would cut across where a wall joins a flat face beside it in its \
+                     plane; a corner seam trims the walls and their bends only",
+                ));
+            };
+            let Some(c) = cylinder(&state, bend) else {
+                return Err(about(
+                    d.body,
+                    &[panel],
+                    "the seam would cut into a bend of a wall that is not a round bend; only \
+                     round bends can be trimmed with the seam",
+                ));
+            };
+            reached.push((p, q, c.neutral_radius * c.angle_extent));
+            if !bends.contains(&bend) {
+                bends.push(bend);
+            }
         }
-        let tool = cut_region(ctx.uid, 10 + 20 * i as u32, cut, bounds(patch)?)?;
-        trim(
+        if bends.is_empty() {
+            let tool = cut_region(ctx.uid, 10 + 20 * i as u32, cut, bounds(patch)?)?;
+            trim(
+                ctx,
+                &mut state,
+                &[domain],
+                SheetTrimOperation::Difference,
+                &[tool],
+                &[Isometry2::IDENTITY],
+            )?;
+            if chart(&state, panel)?.regions.is_empty() {
+                return Err(refuse(
+                    "the seam would remove a wall whole; make the gap smaller",
+                ));
+            }
+            continue;
+        }
+        // The wall's end and its bends cut in one, with the bends developed
+        // into the wall's plane, as a Sheet Cut across bends (`cut.rs`): the
+        // cut's line runs on across each bend to its far tangent line.
+        let corners = across_bends(cut_corners(cut, bounds(patch)?), &patch.regions, &reached)
+            .map_err(|why| {
+                about(
+                    d.body,
+                    &[panel],
+                    &format!("the seam cannot trim a wall's bend: {why}"),
+                )
+            })?;
+        let tool = polygon(ctx.uid, 10 + 20 * i as u32, &corners)?;
+        let outcome = developed_cut(
             ctx,
-            &mut state,
-            &[domain],
-            SheetTrimOperation::Difference,
+            &state,
+            thickness,
+            panel,
+            &bends,
             &[tool],
-            &[Isometry2::IDENTITY],
+            "the corner seam",
         )?;
-        if chart(&state, panel)?.regions.is_empty() {
+        if outcome.removed.contains(&domain) {
             return Err(refuse(
                 "the seam would remove a wall whole; make the gap smaller",
             ));
         }
+        if !outcome.removed.is_empty() {
+            return Err(about(
+                d.body,
+                &[panel],
+                "the seam would remove the whole bend that joins a wall to the rest of the \
+                 sheet; make the gap smaller",
+            ));
+        }
+        state = outcome.state;
+        trimmed.push((i, bends));
+    }
+    // The rules' corner relief where a trimmed bend meets a bend of the
+    // other wall (mitcad#3378), as a flange cuts it at its corners. Two
+    // Flanges' bends have it already: the later Flange cut it where its
+    // bend met the earlier one (`bends.rs`, `flange_edges.rs`), at the
+    // same place, which the trim does not move.
+    if !trimmed.is_empty() && rules.relieves_flange_corners() {
+        let by_flange = |bend: BendId| {
+            ctx.feature_entry(bend.feature)
+                .is_ok_and(|entry| matches!(entry.def, crate::features::FeatureDef::SheetFlange(_)))
+        };
+        let mut corners: Vec<[BendId; 2]> = Vec::new();
+        for (i, own) in &trimmed {
+            let theirs = bends_of(&state, panels[1 - i]);
+            for &a in own {
+                if own_relief(ctx, a) {
+                    continue;
+                }
+                for &b in &theirs {
+                    let parallel = match (cylinder(&state, a), cylinder(&state, b)) {
+                        (Some(p), Some(q)) => norm(cross(p.axis, q.axis)) < 1e-6,
+                        _ => true,
+                    };
+                    if a == b
+                        || parallel
+                        || (by_flange(a) && by_flange(b))
+                        || corners.iter().any(|c| c.contains(&a) && c.contains(&b))
+                    {
+                        continue;
+                    }
+                    corners.push([a, b]);
+                }
+            }
+        }
+        state = flange_corner_reliefs(ctx, state, &rules, &corners)?;
     }
     // The seam is a corner gap of the sheet (mitcad#2098), along the
     // corner's line as far as the picked ends reach.
@@ -632,13 +854,24 @@ fn rip_line<K: Kernel>(
             })?;
             let l = (b[0] - a[0]).hypot(b[1] - a[1]);
             let u = [(b[0] - a[0]) / l, (b[1] - a[1]) / l];
-            let s = l / 2.0 + d.offset.unwrap_or(0.0);
+            // The rip's point (mitcad#3378): a picked point taken square
+            // onto the edge, a place on the edge, or its middle.
+            let from = match (&d.point, d.at) {
+                (Some(point), _) => {
+                    let p = to_chart(frame, ctx.point(point)?);
+                    (p[0] - a[0]) * u[0] + (p[1] - a[1]) * u[1]
+                }
+                (None, Some(at)) => at * l,
+                (None, None) => l / 2.0,
+            };
+            let s = from + d.offset.unwrap_or(0.0);
             if !(s > gap / 2.0 && s < l - gap / 2.0) {
                 return Err(about(
                     d.body,
                     &[d.panel],
-                    "the rip's point lies off its edge: the offset from the edge's middle must \
-                     leave the rip on the edge",
+                    "the rip's point lies off its edge, or so near an end of it that the rip \
+                     would not fit: pick a point on the edge, away from its ends, or change the \
+                     offset",
                 ));
             }
             let p = [a[0] + u[0] * s, a[1] + u[1] * s];

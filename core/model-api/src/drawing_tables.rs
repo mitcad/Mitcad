@@ -810,6 +810,20 @@ impl<K: Kernel> DrawingTablesLocal<K> for Document<K> {
             RowKey::Body(body) => match column {
                 "quantity" => quantity.to_string(),
                 "name" => self.body_name(body),
+                // A body listed on its own has its own Part number and
+                // Supplier, as the bill of materials lists it (mitcad#3538).
+                "part_number" => self
+                    .owner_property_text(
+                        mitcad_model::properties::PropertyOwner::Body(body),
+                        "Part number",
+                    )
+                    .unwrap_or_default(),
+                "supplier" | "Supplier" => self
+                    .owner_property_text(
+                        mitcad_model::properties::PropertyOwner::Body(body),
+                        "Supplier",
+                    )
+                    .unwrap_or_default(),
                 // None for a body without a material (mitcad#1817), never steel.
                 "material" => self
                     .body_material_named(body, None)

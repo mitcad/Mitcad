@@ -164,7 +164,9 @@
 //! `bodies`, none for every body, always `"visible": false`, mitcad#2664;
 //! a body as its uid or as `{"body", "occurrence"}`, mitcad#2685;
 //! `thickness` with `bodies`, `minimum`, `maximum`, `rules`, `scale`,
-//! mitcad#2639).
+//! mitcad#2639; `curvature_comb` with `curves` (each `{"sketch",
+//! "curve"}` or `{"body", "edge"}`, with `occurrence`), `teeth`, `size`,
+//! `limit`, mitcad#3636).
 //!
 //! Motion studies and contact sets (mitcad#454), when there are any:
 //! `motion_studies` (`name`, `steps`, `keys`: `joint`, `motion`, `points`
@@ -529,6 +531,9 @@ pub use self::statistics::{DesignStatistics, SaveStamp, utc_text};
 pub use mitcad_model_base::design_preview::DesignPreview;
 // The conversation saved with a single-file design (mitcad#3289).
 pub mod conversation;
+// A project's part numbering and the part numbers its designs store
+// (mitcad#3538).
+pub mod part_numbering;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
@@ -928,6 +933,26 @@ impl<K: Kernel> Document<K> {
             }
         }
         let (json, project) = self.file_text(path, format, state)?;
+        // A project's file that holds a saved conversation (a single-file
+        // design in a folder made a project, not recorded yet) keeps it in
+        // a copy outside the project before it is written without it
+        // (mitcad#3472); the document holds one only when its file gave it.
+        let mut kept = None;
+        if project.is_some() && self.kept_conversation().is_some() {
+            let existing = std::fs::read(path)
+                .ok()
+                .and_then(|data| String::from_utf8(data).ok())
+                .filter(|text| conversation::has_conversation(text));
+            if let Some(existing) = existing {
+                kept = conversation::keep_outside_project(path, &existing).map_err(|e| {
+                    DesignError::Io(format!(
+                        "{} holds a chat conversation saved in it that could not be kept in a \
+                         copy outside the project, so the design was not saved: {e}",
+                        path.display()
+                    ))
+                })?;
+            }
+        }
         // The points of full imports go beside the design before the design
         // file that names them (mitcad#3363).
         place_point_data(path, state)?;
@@ -938,6 +963,9 @@ impl<K: Kernel> Document<K> {
             // (mitcad#3289): its file was written without it, and later
             // copies leave it out too.
             self.set_kept_conversation(None);
+            if kept.is_some() {
+                self.set_conversation_copy(kept);
+            }
         }
         if let Some(local) = project.and_then(|p| p.local_state_path(path)) {
             let display = &self.state().display;
@@ -1814,6 +1842,87 @@ pub fn empty_design_from_preset(
     preset: crate::policy::DesignPreset,
 ) -> String {
     v2::save(&DocState::new_design_from_preset(length, preset))
+}
+
+/// The preset a design file's design is ([`crate::policy::DesignPreset::of_layout`],
+/// mitcad#3547): what the design lists show for a closed design, read from
+/// the file's saved policies and structure only, without loading the design
+/// (no checks of its features, nothing computed). `Ok(None)` for a custom
+/// layout; an error when the text is not a design file. A version 1 file
+/// has the root alone with the general defaults: Hybrid.
+pub fn design_preset_of_text(json: &str) -> Result<Option<crate::policy::DesignPreset>, FileError> {
+    use crate::ids::ComponentUid;
+    use crate::policy::{DesignPreset, Policy};
+    use serde::Deserialize;
+
+    // Only the fields the preset needs; the others are skipped unread.
+    #[derive(Deserialize)]
+    struct Layout {
+        #[serde(default)]
+        format: Option<String>,
+        #[serde(default)]
+        root_policy: Policy,
+        #[serde(default)]
+        components: Vec<LayoutComponent>,
+        #[serde(default)]
+        occurrences: Vec<LayoutOccurrence>,
+        #[serde(default)]
+        features: Vec<LayoutFeature>,
+    }
+    #[derive(Deserialize)]
+    struct LayoutComponent {
+        uid: ComponentUid,
+        #[serde(default)]
+        policy: Policy,
+    }
+    #[derive(Deserialize)]
+    struct LayoutOccurrence {
+        component: ComponentUid,
+        parent: ComponentUid,
+    }
+    #[derive(Deserialize)]
+    struct LayoutFeature {
+        #[serde(default)]
+        component: Option<ComponentUid>,
+    }
+
+    let layout: Layout = serde_json::from_str(json).map_err(|e| {
+        if e.is_syntax() || e.is_eof() || e.is_io() {
+            FileError::Syntax(e.to_string())
+        } else {
+            FileError::Schema(e.to_string())
+        }
+    })?;
+    if layout.format.as_deref() != Some(FORMAT) {
+        return Err(FileError::NotADesign);
+    }
+    let components: Vec<(ComponentUid, Policy)> = layout
+        .components
+        .iter()
+        .map(|c| (c.uid, c.policy))
+        .collect();
+    let occurrences: Vec<(ComponentUid, ComponentUid)> = layout
+        .occurrences
+        .iter()
+        .map(|o| (o.component, o.parent))
+        .collect();
+    let root_features = layout
+        .features
+        .iter()
+        .any(|f| f.component.is_none_or(ComponentUid::is_root));
+    Ok(DesignPreset::of_layout(
+        &layout.root_policy,
+        &components,
+        &occurrences,
+        root_features,
+    ))
+}
+
+/// [`design_preset_of_text`] of the design file at `path`.
+pub fn design_preset_of_file(path: &Path) -> Result<Option<crate::policy::DesignPreset>, String> {
+    let json = std::fs::read_to_string(path)
+        .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    design_preset_of_text(&json).map_err(|e| e.to_string())
 }
 
 /// A length unit by its name, as `set_units` reads it (`mm`, `cm`, `m`,

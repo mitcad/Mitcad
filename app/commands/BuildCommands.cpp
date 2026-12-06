@@ -8815,7 +8815,8 @@ CommandDef placementCommand(DocumentHost& host, const CommandContext& context) {
 
 // --- OUTPUT
 
-CommandDef listCommand(const CommandContext& context, QWidget* window, std::function<QString()> design, bool cut) {
+CommandDef listCommand(const CommandContext& context, QWidget* window, std::function<QString()> design, bool cut,
+                       DocumentHost* host) {
   CommandDef def;
   def.id = cut ? QStringLiteral("build.cut_list") : QStringLiteral("build.parts_list");
   def.name = cut ? QObject::tr("Cut List") : QObject::tr("Bill of Materials");
@@ -8827,10 +8828,12 @@ CommandDef listCommand(const CommandContext& context, QWidget* window, std::func
                      : QStringList{QStringLiteral("parts list"), QStringLiteral("bom"), QStringLiteral("csv"),
                                    QStringLiteral("pdf"), QStringLiteral("build")};
   def.kind = CommandDef::Kind::Action;
-  def.run = [&context, window, design, cut] {
+  // The window's host: the Bill of Materials' cells set in place, its
+  // Project scope and part numbering (mitcad#3538).
+  def.run = [&context, window, design, cut, host] {
     build::BuildListsDialog dialog(context, design(),
                                    cut ? build::BuildListsDialog::Page::CutList : build::BuildListsDialog::Page::PartsList,
-                                   window);
+                                   window, host);
     prepareModal(&dialog);
     execDialog(&dialog);
   };
@@ -8889,8 +8892,8 @@ void registerBuildCommands(CommandRegistry& registry, const CommandContext& cont
   registry.add(frameCommand(shared, host, context));   // mitcad#479
   registry.add(placementCommand(host, context));       // mitcad#1885
   // OUTPUT
-  registry.add(listCommand(context, window, designName, true));
-  registry.add(listCommand(context, window, designName, false));
+  registry.add(listCommand(context, window, designName, true, &host));
+  registry.add(listCommand(context, window, designName, false, &host));
   // CONNECT: Wood Joint, a woodworking joint between two parts (mitcad#2604).
   registry.add(cmd::woodJointCommand(context));
   // CONNECT: Weld, and OUTPUT: the Welds list (mitcad#2644).

@@ -182,15 +182,31 @@ void TestDriver::runModelStep(const QString& name, const QStringList& a, int lin
     }
     m_vars.insert(a.at(0), QString::number(value.toDouble(), 'g', 17));
   } else if (name == QLatin1String("capture-model-text")) {
-    // As capture-model-number, for a text (mitcad#2321).
+    // As capture-model-number, for a text (mitcad#2321). A path part
+    // `key=value` takes an array's first object whose `key` is that text, as
+    // in expect-model-text (`features.name=Decimate1.uid`, mitcad#3528).
     auto* window = qobject_cast<MainWindow*>(mainWindow);
     const QJsonDocument query = QJsonDocument::fromJson(a.at(1).toUtf8());
     if (!window || !query.isObject()) { fail(line, QStringLiteral("capture-model-text requires a document and JSON query")); return; }
     QJsonValue value = window->query(query.object());
     for (const QString& part : a.at(2).split(QLatin1Char('.'))) {
+      const qsizetype equals = part.indexOf(QLatin1Char('='));
       bool isPathIndex = false;
       const int pathIndex = part.toInt(&isPathIndex);
-      value = isPathIndex && value.isArray() ? value.toArray().at(pathIndex) : value.toObject().value(part);
+      if (equals > 0 && value.isArray()) {
+        const QString key = part.left(equals);
+        const QString wanted = part.mid(equals + 1);
+        QJsonValue found;
+        for (const QJsonValue& entry : value.toArray()) {
+          if (entry.toObject().value(key).toString() == wanted) {
+            found = entry;
+            break;
+          }
+        }
+        value = found;
+      } else {
+        value = isPathIndex && value.isArray() ? value.toArray().at(pathIndex) : value.toObject().value(part);
+      }
     }
     if (!value.isString() || value.toString().isEmpty()) {
       fail(line, QStringLiteral("model query path '%1' is not a text").arg(a.at(2))); return;

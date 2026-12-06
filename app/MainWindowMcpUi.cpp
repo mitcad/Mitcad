@@ -1195,9 +1195,9 @@ QJsonObject MainWindow::mcpCamera(const QJsonObject& arguments) {
     if (frame != QStringLiteral("none")) {
       refuse(QStringLiteral("Give either box or frame, not both."));
     }
-    const QJsonObject given = arguments.value(QStringLiteral("box")).toObject();
-    box.Add(gp_Pnt(pointOf(QStringLiteral("box.min"), given.value(QStringLiteral("min")))));
-    box.Add(gp_Pnt(pointOf(QStringLiteral("box.max"), given.value(QStringLiteral("max")))));
+    const QJsonObject givenBox = arguments.value(QStringLiteral("box")).toObject();
+    box.Add(gp_Pnt(pointOf(QStringLiteral("box.min"), givenBox.value(QStringLiteral("min")))));
+    box.Add(gp_Pnt(pointOf(QStringLiteral("box.max"), givenBox.value(QStringLiteral("max")))));
     framed = QStringLiteral("box");
   } else if (frame == QStringLiteral("shown")) {
     box = m_viewer->bodiesBox();

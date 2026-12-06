@@ -158,6 +158,7 @@ fn bracket(r: f64) -> SheetState {
         bends: vec![bend],
         joins,
         opened: Vec::new(),
+        opened_panels: Vec::new(),
         lineage: Vec::new(),
         overlays: Vec::new(),
         gaps: Vec::new(),

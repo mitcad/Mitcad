@@ -4,8 +4,9 @@
 // and the last orbit's point (capture-view-orbit-center,
 // expect-view-orbit-center), a model point's place in the view
 // (capture-view-point, expect-view-point, capture-view-place) and input at
-// it (click-view-point, drag-view-point, tooltip-view-point,
-// drag-logged-to-view-point from a logged place, mitcad#2428); see
+// it (click-view-point, click-view-point-offset, drag-view-point, tooltip-view-point,
+// drag-logged-to-view-point from a logged place, mitcad#2428), the model
+// point at a place of the view (capture-view-place-point, mitcad#3487); see
 // TestDriver.hpp.
 #include "TestDriver.hpp"
 
@@ -24,6 +25,7 @@
 #include <QStringList>
 #include <QtLogging>
 
+#include <Graphic3d_Camera.hxx>
 #include <gp_Pnt.hxx>
 
 #include "../OcctViewer.hpp"
@@ -114,7 +116,10 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
                        name == QLatin1String("capture-view-place") || name == QLatin1String("click-view-point") ||
                        name == QLatin1String("drag-view-point") || name == QLatin1String("tooltip-view-point") ||
                        name == QLatin1String("drag-logged-to-view-point") ||
-                       name == QLatin1String("wheel-view-point");
+                       name == QLatin1String("wheel-view-point") ||
+                       name == QLatin1String("capture-view-place-point") ||
+                       name == QLatin1String("click-view-point-offset") ||
+                       name == QLatin1String("move-view-point");
   if (!matches) {
     return false;
   }
@@ -217,6 +222,31 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
     return true;
   }
 
+  if (name == QLatin1String("capture-view-place-point")) {
+    // capture-view-place-point <var> <x%> <y%> (mitcad#3487): the model
+    // point at that place of the view on the plane through the camera's
+    // target square to the view (the depth whose points a zoom about the
+    // cursor keeps in place), as x,y,z: a point under the cursor on a
+    // design whose origin is not in the view.
+    bool okX = false;
+    bool okY = false;
+    const double x = a.at(1).toDouble(&okX);
+    const double y = a.at(2).toDouble(&okY);
+    if (!okX || !okY || x < 0.0 || x > 100.0 || y < 0.0 || y > 100.0) {
+      fail(line, QStringLiteral("capture-view-place-point <var> <x%> <y%>"));
+      return true;
+    }
+    view->settleCamera();
+    const occ::handle<Graphic3d_Camera>& camera = view->viewCamera();
+    // Normalized device coordinates, -1 to 1 across the view (toWidgetF),
+    // at the depth of the camera's target.
+    const double depth = camera->Project(camera->Center()).Z();
+    const gp_Pnt point = camera->UnProject(gp_Pnt(x / 50.0 - 1.0, 1.0 - y / 50.0, depth));
+    m_vars.insert(a.at(0), pointText(point));
+    qDebug().noquote() << QStringLiteral("TestDriver: %1 %2 at %3").arg(name, a.at(0), pointText(point));
+    return true;
+  }
+
   if (name == QLatin1String("expect-view-point")) {
     // expect-view-point <x,y,z> <x,y> same|moved <pixels>: the model
     // point's place in the view at most (same) or more than (moved) that
@@ -306,6 +336,27 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
     return true;
   }
 
+  if (name == QLatin1String("move-view-point")) {
+    // move-view-point <x,y,z> (mitcad#3467): the pointer moved, no button
+    // held, to the model point's place in the view, so that the view's
+    // hover takes what is there (Blend Curve's provisional end marker).
+    const std::optional<gp_Pnt> point = pointArg(a.at(0));
+    if (!point) {
+      fail(line, QStringLiteral("move-view-point <x,y,z>"));
+      return true;
+    }
+    view->settleCamera();
+    const QPointF place = view->toWidgetF(*point);
+    if (!QRectF(view->rect()).contains(place)) {
+      fail(line, QStringLiteral("%1 is outside the view (at %2)").arg(a.at(0), placeText(place)));
+      return true;
+    }
+    const QPoint at = view->mapTo(topWindow(), place.toPoint());
+    qDebug().noquote() << QStringLiteral("TestDriver: %1 at %2").arg(name, placeText(place));
+    queue([this, at] { sendMouse(QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton, Qt::NoModifier); });
+    return true;
+  }
+
   if (name == QLatin1String("wheel-view-point")) {
     // wheel-view-point <x,y,z> <notches> (mitcad#2684): the wheel turned
     // at the model point's place in the view (positive: zoom in), so that
@@ -331,26 +382,31 @@ bool TestDriver::runOrbitCenterStep(const QString& name, const QStringList& a, i
   }
 
   // click-view-point <x,y,z> [button] [mods], drag-view-point <x,y,z> <dx>
-  // <dy> [button] [mods]: at the model point's place in the view.
+  // <dy> [button] [mods]: at the model point's place in the view;
+  // click-view-point-offset <x,y,z> <dx> <dy> [button] [mods]: dx, dy
+  // logical pixels from it (beside an outline, mitcad#3583).
   const bool drag = name == QLatin1String("drag-view-point");
+  const bool offset = name == QLatin1String("click-view-point-offset");
   const std::optional<gp_Pnt> point = pointArg(a.at(0));
   double dx = 0.0;
   double dy = 0.0;
   bool okDx = true;
   bool okDy = true;
-  if (drag && a.size() >= 3) {
+  if ((drag || offset) && a.size() >= 3) {
     dx = a.at(1).toDouble(&okDx);
     dy = a.at(2).toDouble(&okDy);
   }
   Qt::MouseButton button = Qt::LeftButton;
   Qt::KeyboardModifiers modifiers;
-  if (!point || (drag && (a.size() < 3 || !okDx || !okDy)) || !mouseArgs(a, drag ? 3 : 1, button, modifiers)) {
-    fail(line, drag ? QStringLiteral("drag-view-point <x,y,z> <dx> <dy> [button] [mods]")
-                    : QStringLiteral("click-view-point <x,y,z> [button] [mods]"));
+  if (!point || ((drag || offset) && (a.size() < 3 || !okDx || !okDy)) ||
+      !mouseArgs(a, (drag || offset) ? 3 : 1, button, modifiers)) {
+    fail(line, drag     ? QStringLiteral("drag-view-point <x,y,z> <dx> <dy> [button] [mods]")
+               : offset ? QStringLiteral("click-view-point-offset <x,y,z> <dx> <dy> [button] [mods]")
+                        : QStringLiteral("click-view-point <x,y,z> [button] [mods]"));
     return true;
   }
   view->settleCamera();
-  const QPointF place = view->toWidgetF(*point);
+  const QPointF place = view->toWidgetF(*point) + (offset ? QPointF(dx, dy) : QPointF());
   if (!QRectF(view->rect()).contains(place)) {
     fail(line, QStringLiteral("%1 is outside the view (at %2)").arg(a.at(0), placeText(place)));
     return true;
@@ -384,6 +440,12 @@ const TestDriver::StepSpec kStepSpecs[] = {
     {"drag-logged-to-view-point", 2, 2, TestDriver::kInputOfMain},
     // The wheel at a model point (mitcad#2684).
     {"wheel-view-point", 2, 2, TestDriver::kInputOfMain},
+    // The model point at a place of the view (mitcad#3487).
+    {"capture-view-place-point", 3, 3, TestDriver::kIdle},
+    // A click beside a model point's place (mitcad#3583).
+    {"click-view-point-offset", 3, 5, TestDriver::kInputOfMain},
+    // The pointer moved to a model point's place (mitcad#3467).
+    {"move-view-point", 1, 1, TestDriver::kInputOfMain},
 };
 
 } // namespace

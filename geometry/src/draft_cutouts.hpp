@@ -71,7 +71,13 @@ std::optional<ShapePtr> draft_past_cutouts(const Shape& body, const std::vector<
 // None when the body holds no such feature, they cannot be taken away, or
 // the regions do not account for the change of volume. Throws where the
 // draft of the plain body or a boolean fails (the caller then reports the
-// draft's own failure).
+// draft's own failure). Where a feature within reach was found but this way
+// fails (none or a throw), `why` (when given) says so in words, completing
+// "a feature standing at their edge ..." (mitcad#3385): it cannot be taken
+// away, the drafted faces cannot be tilted without it either, it cannot be
+// put back. The kernel gets a time to take the features away (20 s,
+// mitcad#3614): a removal that grows a rounding across a feature can run
+// for minutes; past it, it counts as one that cannot be taken away.
 // With MITCAD_DRAFT_TRACE set, writes the line to stderr: where the draft's
 // ways past features and roundings stop.
 void draft_trace(const std::string& line);
@@ -80,7 +86,8 @@ struct DraftRefused : std::runtime_error {
   using std::runtime_error::runtime_error;
 };
 std::optional<ShapePtr> draft_past_features(const Shape& body, const std::vector<int>& faces,
-                                            const std::vector<int>& drafted, double reach, const DraftOf& draft);
+                                            const std::vector<int>& drafted, double reach, const DraftOf& draft,
+                                            std::string* why = nullptr);
 
 // The draft of `faces` of `body` (made by `draft`) where the body holds a
 // closed hollow (a solid of more than one shell, as a shell with no face

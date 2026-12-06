@@ -27,6 +27,22 @@
 //! of many spans more exactly (mitcad#139). Objects with faces in FreeCAD
 //! that the import left out for want of faces are differences.
 //!
+//! A surface without solids is also compared by which way its faces face
+//! (mitcad#3448): area and centre do not depend on it, but FreeCAD's volume
+//! of a sheet is its faces' signed volume (a third of the integral of
+//! `(p - r) · n`) about the point `r` the kernel's volume integration takes,
+//! the mean of the shape's vertices as its edges use them, which changes
+//! sign when the faces are turned over. MitCad's is measured from the
+//! vector area and the signed volume about the place's centre
+//! ([`super::report::SheetMeasures`]) and moved to that point, the mean of
+//! the vertices of the shape FreeCAD stored for the object
+//! ([`super::report::PlacedReport::sheet_reference`]; a part's or a link
+//! array's compound has none and is not compared so); they agree within the
+//! place's tolerance of the faces' area times their reach from that point.
+//! Faces turned over are a difference whatever the integration; a replayed
+//! surface's other differences are excused as above where its stored
+//! shape's measures agree with it and differ from FreeCAD's.
+//!
 //! An imported sketch's profile curves are compared with its stored
 //! shape's edges: their number, total length and world centre (by length)
 //! within 1e-6 relative.
@@ -104,6 +120,44 @@ fn freecad_has(expected: &Value, m: &super::report::StoredMeasures, relative: f6
         })
 }
 
+/// The faces' orientation of a surface without solids: MitCad's signed
+/// volume of its faces against FreeCAD's (the shape's `volume`, about the
+/// mean of its vertices, `origin`), within `relative` of what the
+/// faces' size and distance from that point make it. Some(message) when
+/// they differ; `flipped` when they are opposite, the faces turned over.
+fn orientation(
+    sheet: &super::report::SheetMeasures,
+    origin: [f64; 3],
+    theirs: f64,
+    area: f64,
+    size: f64,
+    relative: f64,
+) -> Option<(String, bool)> {
+    let mine = sheet.volume_about(origin);
+    let reach = size
+        + (0..3)
+            .map(|k| (origin[k] - sheet.about[k]).powi(2))
+            .sum::<f64>()
+            .sqrt();
+    let scale = (area * reach / 3.0)
+        .max(mine.abs())
+        .max(theirs.abs())
+        .max(1.0);
+    let near = |a: f64, b: f64| (a - b).abs() <= relative * scale;
+    if near(mine, theirs) {
+        return None;
+    }
+    let flipped = near(mine, -theirs);
+    let message = if flipped {
+        format!(
+            "its faces face the other way from FreeCAD's (signed volume {mine} against FreeCAD's {theirs})"
+        )
+    } else {
+        format!("signed volume of its faces {mine} against FreeCAD's {theirs}")
+    };
+    Some((message, flipped))
+}
+
 /// Why FreeCAD's measures of a shape are no reference, if they are not.
 fn unreliable(expected: &Value) -> Option<String> {
     if expected["valid"] == false {
@@ -133,6 +187,7 @@ fn stored_apart(
     place: &super::report::PlacedReport,
     expected: &Value,
     relative: f64,
+    origin: Option<[f64; 3]>,
 ) -> Option<String> {
     let stored = place.stored?;
     let solids = expected["solids"].as_u64().unwrap_or(0) > 0;
@@ -140,15 +195,31 @@ fn stored_apart(
     let near = |a: [f64; 3], b: [f64; 3]| {
         (0..3).all(|k| (a[k] - b[k]).abs() <= ABSOLUTE + relative * size)
     };
+    // A surface's signed volume (mitcad#3448): the replay's against the
+    // stored shape's, and the stored shape's against FreeCAD's.
+    let sheet_agrees = match (place.sheet, place.stored_sheet, origin) {
+        (Some(mine), Some(theirs), Some(o)) => {
+            orientation(&mine, o, theirs.volume_about(o), place.area, size, relative).is_none()
+        }
+        _ => true,
+    };
+    let sheet_apart = match (place.stored_sheet, origin, number(&expected["volume"])) {
+        (Some(sheet), Some(o), Some(v)) if !solids => {
+            orientation(&sheet, o, v, stored.area, size, relative).is_some()
+        }
+        _ => false,
+    };
     let agrees = (!solids || close(place.volume, stored.volume, relative))
         && close(place.area, stored.area, relative)
-        && near(place.center, stored.center);
+        && near(place.center, stored.center)
+        && sheet_agrees;
     let theirs_volume = number(&expected["volume"]).map(f64::abs);
     let theirs_area = number(&expected["area"]);
     let theirs_center = point(&expected["world_center"]);
     let apart = solids && theirs_volume.is_some_and(|v| !close(v, stored.volume, relative))
         || theirs_area.is_some_and(|a| !close(a, stored.area, relative))
-        || theirs_center.is_some_and(|c| !near(c, stored.center));
+        || theirs_center.is_some_and(|c| !near(c, stored.center))
+        || sheet_apart;
     (agrees && apart).then(|| {
         format!(
             "FreeCAD's measures of its stored shape differ from MitCad's of the same shape (volume {} against {}, area {} against {}), which the import agrees with",
@@ -261,10 +332,37 @@ pub(crate) fn check(report: &FcstdReport, dump: &Value) -> ReferenceReport {
             }
             None => differences.push(format!("{what}: the reference has no world center")),
         }
+        // A surface without solids: which way its faces face (mitcad#3448).
+        // FreeCAD's volume of it is its faces' signed volume about the
+        // mean of its stored shape's vertices.
+        let origin = place.sheet_reference;
+        let mut flips = Vec::new();
+        let surface =
+            expected["solids"].as_u64() == Some(0) && expected["faces"].as_u64().unwrap_or(0) > 0;
+        if let (true, Some(sheet), Some(origin), Some(theirs)) =
+            (surface, place.sheet, origin, number(&expected["volume"]))
+        {
+            out.checked += 1;
+            let size = size_of(expected);
+            if let Some((message, flipped)) =
+                orientation(&sheet, origin, theirs, place.area, size, relative)
+            {
+                let message = format!("{what}: {message}");
+                if flipped {
+                    flips.push(message);
+                } else {
+                    differences.push(message);
+                }
+            }
+        }
         // A difference from measures FreeCAD itself does not get right is
-        // no difference of the import.
-        let why = unreliable(expected)
-            .or_else(|| stored_apart(place, expected, relative))
+        // no difference of the import; faces turned over are, whatever the
+        // integration (only an invalid shape or one FreeCAD cannot measure
+        // is no reference for them).
+        let no_reference = unreliable(expected);
+        let why = no_reference
+            .clone()
+            .or_else(|| stored_apart(place, expected, relative, origin))
             .or_else(|| fixed_apart(place, expected, relative));
         match why {
             Some(why) if !differences.is_empty() => {
@@ -272,6 +370,13 @@ pub(crate) fn check(report: &FcstdReport, dump: &Value) -> ReferenceReport {
                     .push(format!("{what}: {why}; {}", differences.join("; ")));
             }
             _ => out.differences.extend(differences),
+        }
+        match no_reference {
+            Some(why) if !flips.is_empty() => {
+                out.not_compared
+                    .push(format!("{what}: {why}; {}", flips.join("; ")));
+            }
+            _ => out.differences.extend(flips),
         }
     }
     // Sketches: the profile curves against the stored shape's edges.

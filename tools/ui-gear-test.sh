@@ -4,7 +4,7 @@
 # check-all sources: core/model/src/features/gear.rs core/model/src/features/gear_profile.rs geometry/src/gear.cpp
 # check-all sources: core/model/src/features/gear_profile/cycloid.rs core/model/src/features/gear_profile/worm.rs
 # check-all sources: core/model/src/features/gear_profile/crown.rs core/model/src/features/gear_profile/lantern.rs
-# check-all sources: core/model/src/features/gear_profile/hypocycloid.rs
+# check-all sources: core/model/src/features/gear_profile/hypocycloid.rs core/model/src/features/gear_profile/spherical.rs
 # check-all sources: app/commands/PlaceInputs.cpp core/model/src/features/seat.rs core/model-api/src/seats.rs tools/cli
 # check-all sources: core/model/src/print_fits.rs core/model-api/src/gears.rs app/commands/DriveCommands.cpp core/model-api/src/drives.rs
 # Gear (mitcad#472) through the real UI; the Windows counterpart is
@@ -72,6 +72,15 @@
 #      and its pin ring. Then a disc without its pair 100 mm along X, and a
 #      Lantern gear of 12 pins meshing with it (the mesh places it): the
 #      note shows the centre distance (0.7 mm) and the ratio; OK makes it.
+#  11. A spiral bevel pair (mitcad#2607), in an empty design: Spiral Bevel
+#      picked in the Type list (20 teeth and a mate of 20, module 2, 10
+#      wide, the spiral 35 degrees), Left-Handed on, placed on XY: the note
+#      shows its pitch angle (45 degrees) and the pair's ratio (1); OK makes
+#      the gear and its mate of the other hand.
+#  12. A worm and its throated wheel (mitcad#2607), in an empty design:
+#      Worm picked in the Type list, Make the Pair on, Throated on, placed
+#      on XY: the note shows the pair's ratio (20 teeth on one start); OK
+#      makes the worm and the wheel that wraps round it.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-gear-test.sh [screenshot.png]
@@ -433,6 +442,46 @@ grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
 ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Added gear (Lantern), 12 pins, module 2" "the lantern gear around the disc added" 30
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+
+echo "--- 11. A spiral bevel pair (mitcad#2607)"
+ui_stop_app
+ui_start_app
+ui_mark
+ui_step "Gear"                             ui_command "Gear"
+ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
+ui_step "Spiral Bevel"                     ui_click_logged "Panel Gear input kind=spiral_bevel"
+ui_expect_new "Gear: Type = Spiral Bevel" "Spiral Bevel taken"
+ui_mark
+ui_step "Left-Handed on"                   ui_click_logged "Panel Gear input left_handed"
+ui_expect_new "Gear: Left-Handed = on" "a left-hand spiral"
+ui_place_on_xy Gear
+ui_expect_new "pitch angle 45°, ratio 1" "the pair's pitch angle and ratio shown" 30
+grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Added gear (Spiral Bevel), 20 teeth, module 2" "the spiral bevel gear and its mate added" 30
+grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
+
+echo "--- 12. A worm and its throated wheel (mitcad#2607)"
+ui_stop_app
+ui_start_app
+ui_mark
+ui_step "Gear"                             ui_command "Gear"
+ui_expect_new "Command Gear started" "the panel opened, waiting for a pick" 30
+ui_mark
+ui_step "Worm"                             ui_click_logged "Panel Gear input kind=worm"
+ui_expect_new "Gear: Type = Worm" "Worm taken"
+ui_mark
+ui_step "Throated on"                      ui_click_logged "Panel Gear input throated"
+ui_expect_new "Gear: Throated = on" "the wheel the pair makes throated"
+ui_place_on_xy Gear
+ui_expect_new "ratio 20" "the worm and its throated wheel of 20 teeth shown with their ratio" 30
+grep "^Panel Gear note: " "$UI_LOG" | tail -1 | sed 's/^/     /'
+ui_mark
+ui_step "OK (Enter)"                       ui_key Return
+ui_expect_new "Added gear (Worm), 1 starts, module 2" "the worm and its throated wheel added" 30
 grep -q "Recompute failed" "$UI_LOG" && ui_fail "a recompute failed"
 
 ui_finish "UI gear test"

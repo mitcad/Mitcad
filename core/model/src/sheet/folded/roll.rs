@@ -855,6 +855,7 @@ pub(crate) fn contour_roll<K: Kernel>(
         bends: Vec::new(),
         joins: Vec::new(),
         opened: Vec::new(),
+        opened_panels: Vec::new(),
         lineage: Vec::new(),
         overlays: Vec::new(),
         gaps: Vec::new(),

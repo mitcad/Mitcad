@@ -26,7 +26,8 @@ QString kindKey(Kind kind);
 // The kind of a key; false for none.
 bool kindOfKey(const QString& key, Kind* kind);
 
-// A planar face picked in a design's window, for its outline as DXF.
+// A planar face picked in a design's window, for its outline as DXF (a
+// design's planar faces are offered by its survey too, offeredFaces).
 struct PickedFace {
   QString design; // the design's path in the project ('/')
   QString body;
@@ -62,13 +63,24 @@ QString extensionOf(const QJsonObject& item);
 // The export items of a survey row for a kind: the row's `step` or `3mf`
 // item, its `drawings` or `flat_patterns`; for Faces those of `faces` on
 // the row's bodies (a body row its own, a component row the bodies it
-// places, the design row all), each named after its body's `face_stem`.
-// `rows` is the survey's, for the bodies' stems.
+// places, the design row all), each named after its body's `face_stem`,
+// and a face row's (offeredFaces) its own item. `rows` is the survey's,
+// for the bodies' stems.
 QJsonArray itemsOf(const QJsonObject& row, Kind kind, const QJsonArray& rows, const QVector<PickedFace>& faces);
 
 // Why a row offers no item of a kind, in the model's words (its notes),
-// or empty when it does.
+// or empty when it does; for Faces a body's "the body has no planar face".
 QString noteOf(const QJsonObject& row, Kind kind);
+
+// The planar faces a body row of the survey offers (its `faces`, the
+// largest first; mitcad#3531), each as a row of its own: {"row": "face",
+// "item": <the face_dxf item: body, face, name, index, area, stem>}. They
+// let a pack carry faces of a design that is not open in a window.
+QJsonArray offeredFaces(const QJsonObject& row);
+
+// What makes a face item one face of its design: "<body>|<face>", with
+// "|<occurrence>" when it has one.
+QString faceKey(const QJsonObject& item);
 
 // The pack-wide date and time before the items' names: 20261205-1430.
 QString stamp(const QDateTime& when);

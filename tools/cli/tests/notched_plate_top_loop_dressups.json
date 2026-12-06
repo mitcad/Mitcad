@@ -1,6 +1,6 @@
 [
   {"comment": "SPDX-License-Identifier: MIT"},
-  {"comment": "The top loop of a notched spline plate rounded and chamfered (mitcad#3172, port patch 3172). A plate 1 mm thick of a closed fitted spline through (500, 0), (379, 75.7), (0, 90), (-379, 75.7), (-500, 0), (-329, -65.7), (0, -110), (329, -65.7), closing at (500, 0), extruded four times from one sketch. A notch 0.48 across and 0.5 deep (a Cylinder cut) centred on the outline at (0, -110), far from the closing point. The top face's loop (the outline's two edges, from the notch round through the closing point and back, and the notch's edge) rounded with 0.28: the rim's walk ended on the side's seam at the closing point with its guide parameter a whole run of the rim on (the guide runs on over the notch round the rim again), and the rounding failed ('the geometry kernel's computation of the rounding along an edge fails'). Now the rounding runs on over the notch (it is wider than the notch is deep), the notch's walls cutting it: the plate rounded first and notched after has the same volume. The same loop chamfered 0.4 across the top and 0.2 down the side failed the same way ('the distance may be too large'); now it builds, the notch's own edge chamfered too, which takes about 0.022 mm3 more than the plate chamfered first and notched after."},
+  {"comment": "The top loop of a notched spline plate rounded and chamfered (mitcad#3172, port patch 3172). A plate 1 mm thick of a closed fitted spline through (500, 0), (379, 75.7), (0, 90), (-379, 75.7), (-500, 0), (-329, -65.7), (0, -110), (329, -65.7), closing at (500, 0), extruded four times from one sketch. A notch 0.48 across and 0.5 deep (a Cylinder cut) centred on the outline at (0, -110), far from the closing point. The top face's loop (the outline's two edges, from the notch round through the closing point and back, and the notch's edge) rounded with 0.28: the rim's walk ended on the side's seam at the closing point with its guide parameter a whole run of the rim on (the guide runs on over the notch round the rim again), and the rounding failed ('the geometry kernel's computation of the rounding along an edge fails'). Now the rounding runs on over the notch (it is wider than the notch is deep), the notch's walls cutting it: the plate rounded first and notched after has the same volume. The same loop chamfered 0.4 across the top and 0.2 down the side failed the same way ('the distance may be too large'); now it builds, and since port patch 3426 it runs on over the notch as the rounding does: the plate chamfered first and notched after has the same volume (mitcad#3576; before, the notch's own edge was chamfered too, 0.022 mm3 more)."},
   {"cmd": "add_feature", "uid": "F1", "def": {"type": "sketch", "plane": "xy", "entities": [
     {"type": "point", "at": [500.0, 0.0], "fixed": true, "id": "p1"},
     {"type": "point", "at": [379.0, 75.7], "fixed": true, "id": "p2"},
@@ -47,7 +47,7 @@
     "height": 0.5, "operation": "cut", "participants": ["F5.b0"]}},
   {"expect": {"feature": "F11", "status": "ok"}},
   {"expect": {"body": "F5.b0", "keep": "chamfered_then_notched"}},
-  {"comment": "The plate notched first, then its top loop chamfered 0.4 across the top and 0.2 down: within 0.022 mm3 (the notch's own edge's chamfer, 1.4e-7 of the volume) of the plate chamfered first."},
+  {"comment": "The plate notched first, then its top loop chamfered 0.4 across the top and 0.2 down: the plate chamfered first (mitcad#3576). The notch's edge on the top lies wholly within what the rim's chamfer takes away, so the rim's chamfer runs on over the notch and the notch's own edge is not chamfered (port patch 3426's join over a narrow face for chamfers); before, the notch's own edge was chamfered too, 0.022 mm3 (1.4e-7 of the volume) more, which the tolerance (6e-8) no longer lets through."},
   {"cmd": "add_feature", "uid": "F12", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.5],
     "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, -110.0], "diameter": 0.48,
     "height": 0.5, "operation": "cut", "participants": ["F4.b0"]}},
@@ -56,6 +56,6 @@
     {"faces": ["F4:end(r{c9})"], "size": {"type": "two_distances", "distance1": 0.4, "distance2": 0.2},
      "reference_face": "F4:end(r{c9})"}]}},
   {"expect": {"feature": "F13", "status": "ok"}},
-  {"expect": {"body": "F4.b0", "volume_kept": "chamfered_then_notched", "tolerance": 3e-7}},
+  {"expect": {"body": "F4.b0", "volume_kept": "chamfered_then_notched", "tolerance": 6e-8}},
   {"expect": {"bodies": 4}}
 ]

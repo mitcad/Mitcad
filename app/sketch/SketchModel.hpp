@@ -126,6 +126,12 @@ struct DimensionData {
   // empty when none did) and the model's words for it (mitcad#665).
   QString limited;
   QString limitMessage;
+  // A distance dimension of an offset (mitcad#3468, the `offset_label` of
+  // the `sketch` query): the offset whose distance it shows ("k12"; empty
+  // for any other dimension) and its rank among that distance's dimensions,
+  // 0 the label (SketchModel::drawnDimensions).
+  QString offsetLabel;
+  int offsetRank = 0;
 
   bool isAxisDistance() const {
     return type == QStringLiteral("horizontal_distance") || type == QStringLiteral("vertical_distance");
@@ -406,6 +412,14 @@ public:
   bool convertible(const QString& id) const;
   const ConstraintData* constraint(const QString& id) const;
   const DimensionData* dimension(const QString& id) const;
+  // Which dimensions a view draws (mitcad#3468, GitHub mitcad/Mitcad#1179),
+  // by index into `dimensions`, of those it can draw (`drawable`, by the
+  // same index): every one but the distance dimensions of an offset, of
+  // which each offset distance draws one label, its drawable one of the
+  // lowest rank. Sketch mode's dimensions and the finished sketch's Show
+  // Dimensions both draw these. In SketchOffsetLabels.cpp: the app's unit
+  // tests take it.
+  std::vector<bool> drawnDimensions(const std::vector<bool>& drawable) const;
   // Where point `id` is; also the midpoint of a line or an arc by its
   // midpoint id (`c4:mid`, mitcad#3356).
   std::optional<V2> pointAt(const QString& id) const;

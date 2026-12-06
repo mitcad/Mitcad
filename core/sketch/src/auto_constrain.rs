@@ -1062,6 +1062,7 @@ impl SketchEdit<'_> {
                         b: Ref::Point(q),
                         axis: Ref::Curve(axis),
                         radii: true,
+                        centres: true,
                     },
                 )?;
             }

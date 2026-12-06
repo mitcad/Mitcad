@@ -168,6 +168,14 @@ if(BUILD_TESTING)
   # Hypocycloid discs (mitcad#2607): a disc and its pin ring of its own, a
   # disc and the lantern gear it rolls in, without interference.
   add_test(NAME cli.gears_hypocycloid COMMAND mitcad-cli run "${scripts}/gears_hypocycloid.json")
+  # Spiral bevel gears and bevel gears on the spherical involute
+  # (mitcad#2607): pairs that clear each other.
+  add_test(NAME cli.gears_spiral_bevel COMMAND mitcad-cli run "${scripts}/gears_spiral_bevel.json")
+  # A throated worm wheel made by its worm's pair, and a crown gear pair of
+  # Gear Pair (mitcad#2607): each pair clear of the other part, each in a
+  # process of its own.
+  add_test(NAME cli.gears_worm_throated COMMAND mitcad-cli run "${scripts}/gears_worm_throated.json")
+  add_test(NAME cli.gears_crown_pair COMMAND mitcad-cli run "${scripts}/gears_crown_pair.json")
   # Timing belt pulleys (mitcad#562).
   add_test(NAME cli.pulleys COMMAND mitcad-cli run "${scripts}/pulleys.json")
   # Printable bearings (mitcad#577): the bodies solids that do not touch and
@@ -561,6 +569,33 @@ if(BUILD_TESTING)
   set_tests_properties(cli.import_f3d_references_folder PROPERTIES FIXTURES_REQUIRED cli_f3d_references
     PASS_REGULAR_EXPRESSION
     "documents referred to: 2 linked from their files, 0 not.*\\(by its GUID\\).*Placed bodies: 3")
+  # The assembly with its documents side by side in one ordinary folder,
+  # without a reference folder or references.json (mitcad#3539): each
+  # document is the file of the assembly's folder that is it (its
+  # manifest's GUID), the bodies at the occurrences' placements, without
+  # a folder given; the app's import worker lists the same files before
+  # the import (its preflight) as the import takes.
+  add_test(NAME cli.f3d_references_beside_files
+    COMMAND test_exchange --write-f3d-references "${exchange}/references-beside" .)
+  set_tests_properties(cli.f3d_references_beside_files PROPERTIES FIXTURES_SETUP cli_f3d_references_beside)
+  add_test(NAME cli.import_f3d_references_beside
+    COMMAND mitcad-cli import-f3d "${exchange}/references-beside/Assembly v1.f3d")
+  set_tests_properties(cli.import_f3d_references_beside PROPERTIES FIXTURES_REQUIRED cli_f3d_references_beside
+    PASS_REGULAR_EXPRESSION
+    "3 of other documents \\(3 filled from their files\\).*documents referred to: 2 linked from their files, 0 not.*Part \\(version 2\\): linked, occurrences: 1, from [^\n]*Part v2\\.f3d \\(beside the design\\).*Holder \\(version 1\\): linked, occurrences: 2, from [^\n]*Holder v1\\.f3d \\(beside the design\\).*Placed bodies: 3.*center of mass \\[55\\.000, 5\\.000, 5\\.000\\].*center of mass \\[5\\.000, 55\\.000, 25\\.000\\].*center of mass \\[5\\.000, 105\\.000, 25\\.000\\]")
+  if(TARGET mitcad)
+    add_test(NAME app.import_f3d_references_beside_worker
+      COMMAND "${CMAKE_COMMAND}" "-DAPP=$<TARGET_FILE:mitcad>" "-DCLI=$<TARGET_FILE:mitcad-cli>"
+              "-DASSEMBLY=${exchange}/references-beside/Assembly v1.f3d"
+              "-DWORK=${exchange}/references-beside-worker"
+              -P "${CMAKE_CURRENT_SOURCE_DIR}/f3d-references-beside-worker-test.cmake")
+    set_tests_properties(app.import_f3d_references_beside_worker PROPERTIES
+      FIXTURES_REQUIRED cli_f3d_references_beside TIMEOUT 180)
+    if(WIN32)
+      set_tests_properties(app.import_f3d_references_beside_worker PROPERTIES
+        ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>")
+    endif()
+  endif()
   # The same assembly in an .f3z package with the documents it refers to
   # (mitcad#229), whose manifests list the GUIDs of the documents they refer
   # to as well as their own, and whose root sorts first: each reference
@@ -5224,9 +5259,10 @@ endif()
 # away says so, in words, and that Convert to Sheet Metal unfolds the part
 # (which it then does); a cut keeping the cutter's walls points to Sheet Cut,
 # material joined across a bend to Face, Flange or Extend. The reported .ipt
-# brackets with their history (sheet-ipt-brackets-reported-test.py): every
-# sheet-metal item a sheet feature and a valid Flat Pattern (skipped without
-# the reported archive).
+# brackets with their history (sheet-ipt-brackets-reported-test.py, the three
+# of GitHub #824 and cloud report #1153, mitcad#3520): every sheet-metal item
+# a sheet feature but the test's known ones, and a valid Flat Pattern where
+# none is left (skipped without the reported archives).
 if(BUILD_TESTING)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
@@ -5257,6 +5293,27 @@ endif()
 if(BUILD_TESTING)
   add_test(NAME cli.sheet_cut_square_walls_hole_revolve
     COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/sheet_cut_square_walls_hole_revolve.json")
+endif()
+
+# Router Edge milling (mitcad#2604, step 7): a roundover along a board's edge
+# and a stopped dovetail groove along a sketch line run with their own router
+# bits, the moves exact (the bearing's radius out from the edge, run on until
+# the bit is clear, at the Router Edge's depth; passes for the roundover, one
+# for the dovetail), the stock simulation's floor; another bit, a feature
+# that is no Router Edge, picks and a Bottom refused in words.
+if(BUILD_TESTING)
+  add_test(NAME cli.router_edge_cam COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/router_edge_cam.json")
+endif()
+
+# Panel joints between BUILD parts (mitcad#2604, step 2): a sheet standing on
+# a joist set into the sheet on the joists by a dado and by a tongue and
+# groove, with exact volumes (the panel grown by the depth, the other sheet's
+# cut), undone in one step; a rabbet away from the sheet's edge refused. On
+# the synthetic board and sheet of build_panels.mitcad.
+if(BUILD_TESTING)
+  add_test(NAME cli.build_panel_joint
+    COMMAND mitcad-cli run "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_panel_joint.json"
+            --open "${CMAKE_CURRENT_SOURCE_DIR}/tests/build_panels.mitcad")
 endif()
 
 # Every mitcad-cli test (mitcad-cli loads Qt's DLLs, mitcad-cli render): on

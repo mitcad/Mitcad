@@ -1,0 +1,1429 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: a chamfer whose contact on its face reaches the rim of a hole
+beside its edge runs on over the hole, and the hole's wall cuts the bevel
+(mitcad#3426).
+
+The case: a closed spline outline of 30 extruded 25, holes of 3.2 at
+x = -26.8 (y = -4.8, 0, 4.8), 10 deep, the top's outline chamfered 1.5
+across and 0.75 down (the stress corpus' chamfers across holes). Where the
+bevel's contact on the top reached a hole's rim, the walk turned to its
+form for a contact rolling on an edge (StartSol: an obstacle), which a
+chamfer does not have (ChFi3d_ChBuilder::PerformSurf, "PerformSurf Not
+Implemented"), and the chamfer failed.
+
+- PerformSetOfSurfOnElSpine: where a chamfer's contact on one face reaches
+  an edge of that face into a face beyond (a hole's or a cut-out's wall,
+  at any angle) while the other contact stays inside its face, the step is
+  WalkedBridgeOverGap's (0055's walked form): the bevel walked on over that
+  face's surface unbounded up to where the contact comes back, cut there by
+  the face beyond. WalkedBridgeOverGap takes chamfers (no tangency of the
+  face beyond, no ball to fit). Where no bridge is made (the contact does
+  not come back across an edge of that face, a square notch's wall), the
+  step goes on as before with the builder's state as it was: the failed
+  walk had left the builder not done, and a square notch's chamfer that
+  built before failed. Where the cut reaches along the bevel past
+  the sections where the contact leaves and comes back (a wall at an angle
+  bends back over the bevel), the bevel is walked again from a section of
+  the piece before, the parts before and after the cut on that walk's
+  surface with the cut piece (one face), and the piece before is cut back
+  there; the walk after such a part solves its first section
+  (CallPerformSurf). StartSol goes on into the face from the end of such a
+  piece as across a tangent edge, and the stripe's step is not taken for
+  its end there.
+- JoinOverNarrowFaces takes classic chamfers too (blendSize, sameBlend):
+  two ends of chamfers of one kind and size at the vertices where a hole
+  breaks the edge's loop (a notch) are joined over it, walked on the face's
+  surface unbounded with a guide along the spine, over the notch along the
+  line where the two faces' surfaces meet (the edge the hole took away), and
+  cut by the hole's wall, also where that wall is two faces of one surface
+  split at its seam line (the cut piece split where the cut crosses their
+  common edge). A meeting section past the cut moves halfway into what the
+  walk covered where the walk ends sooner. cutBetween takes the p-curves of
+  a cut joined from several lines as the joined 3d curve's projections on
+  the two surfaces: the 2d joins rescale each piece to its neighbour's
+  derivative, each its own way, so the three ranges differed and the cut
+  was refused (and across a periodic surface's seam the pieces' p-curves
+  lie a period apart).
+- PerformSetOfSurf: a chamfer's piece run on over a hole is not the symptom
+  that sends the chamfer to ChamferOverNarrowFace.
+
+Each result is the chamfer of the body without the holes less the holes
+(within the volume integration's error): the outline of 30 chamfered
+1.5/0.75, 3.2/1.6 (the contact through the holes' centres, the hole at
+y = -4.8 breaking the outline), 3.6/1.8, 2/2, with a square notch on the
+top's edge too, the outline at a fifteenth of the size (its breaking hole's
+cut two lines meeting at the wall's seam) and the stress corpus' outline of
+2, the outline of 1200 with holes of 130 chamfered 128/64, and a sphere's
+flat with holes and a round notch on its rim. Fillets are as before (they
+roll on the rim), but for cutBetween's cut of several lines, which was
+refused before.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 3426.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index e21f834a..445205de 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -11249,6 +11249,8 @@ void ChFi3d_Builder::Reset()
+   myTangentCornerStripes.Clear();
+   myTangentCornerEnds.Clear();
+   myTangentCornerFaces.Clear();
++  myChamferBridgePieces.Clear();
++  myChamferBridgeEndInside = false;
+   myRollEndEdgeSpines[0].Clear();
+   myRollEndEdgeSpines[1].Clear();
+   myLensConcave.Clear();
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index f3922a67..eb1da233 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1026,6 +1026,14 @@ protected:
+   NCollection_List<occ::handle<ChFiDS_Stripe>> myTangentCornerStripes;
+   NCollection_List<int>                        myTangentCornerEnds;
+   NCollection_List<TopoDS_Shape>               myTangentCornerFaces;
++  //! The pieces of chamfers run on over a hole or a cut-out of their face
++  //! and cut by the face beyond (WalkedBridgeOverGap): their contact comes
++  //! back into that face across an edge of the face beyond, and the walk
++  //! goes on there (StartSol, mitcad#3426).
++  NCollection_List<occ::handle<ChFiDS_SurfData>> myChamferBridgePieces;
++  //! The last such run ended at a section inside its faces: the next walk
++  //! solves its first section (CallPerformSurf).
++  bool myChamferBridgeEndInside = false;
+ 
+ private:
+   Standard_EXPORT bool FaceTangency(const TopoDS_Edge&   E0,
+@@ -1555,7 +1563,9 @@ private:
+ 
+   //! One pair of ends of JoinOverNarrowFaces: SA's end (aFirst) on faces N
+   //! (its side ons) and Fo, SB's end (bFirst, N on its side onsB), the
+-  //! narrow face C between them.
++  //! narrow face C between them. For a chamfer's notch whose wall is two
++  //! faces on one surface (a hole's wall split at its seam line), C is the
++  //! one at A's vertex and C2 the one at B's (mitcad#3426).
+   Standard_EXPORT bool JoinOverNarrowFace(const occ::handle<ChFiDS_Stripe>& SA,
+                                           const bool                        aFirst,
+                                           const int                         ons,
+@@ -1564,7 +1574,8 @@ private:
+                                           const int                         onsB,
+                                           const TopoDS_Face&                N,
+                                           const TopoDS_Face&                Fo,
+-                                          const TopoDS_Face&                C);
++                                          const TopoDS_Face&                C,
++                                          const TopoDS_Face&                C2 = TopoDS_Face());
+ 
+   //! JoinOverNarrowFace with the walk started at a section of SA's end
+   //! piece: its points csO on Fo and csN on N, their parameters tsO and tsN
+@@ -1583,7 +1594,8 @@ private:
+                                               const double                      tsN,
+                                               const ChFiDS_CommonPoint&         csO,
+                                               const ChFiDS_CommonPoint&         csN,
+-                                              const double                      W0);
++                                              const double                      W0,
++                                              const TopoDS_Face&                C2 = TopoDS_Face());
+ 
+   //! The blend of stripe St pierced by a face C of the solid: an edge of a
+   //! face Fo of the blend, between Fo and C, lies under the blend (as for
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+index 49a11f65..feb5e0d9 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_2.cxx
+@@ -842,6 +842,11 @@ void ChFi3d_Builder::CallPerformSurf(occ::handle<ChFiDS_Stripe>&
+     const double aW1     = Spine->LastParameter(Spine->NbEdges());
+     const bool   aBeyond = !Spine->IsPeriodic()
+                          && (forward ? std::min(First, Last) >= aW1 - tolesp : std::max(First, Last) <= aW0 + tolesp);
++    // (A walk on from a section inside the faces where a chamfer's piece
++    // run on over a hole ended, WalkedBridgeOverGap: its first section
++    // solved from that one, the piece's lines being approximations.)
++    const bool aSolveStart = Inside || myChamferBridgeEndInside;
++    myChamferBridgeEndInside = false;
+     try
+     {
+       OCC_CATCH_SIGNALS
+@@ -859,7 +864,7 @@ void ChFi3d_Builder::CallPerformSurf(occ::handle<ChFiDS_Stripe>&
+                            First,
+                            Last,
+                            Inside,
+-                           Inside,
++                           aSolveStart,
+                            forward,
+                            RecOnS1,
+                            RecOnS2,
+@@ -4006,6 +4011,22 @@ bool ChFi3d_Builder::StartSol(
+       aTangentNext = false;
+       aCreaseTurn  = true;
+     }
++    // The end of a chamfer's piece run on over a hole or a cut-out of its
++    // face and cut by the face beyond (WalkedBridgeOverGap): the contact
++    // comes back into its face across that edge, and the walk goes on
++    // there, as across an edge between tangent faces (mitcad#3426).
++    if (!aTangentNext && !aCommonPoint.IsVertex() && !Fv.IsNull() && !Fv.IsSame(F)
++        && !occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull())
++    {
++      for (NCollection_List<occ::handle<ChFiDS_SurfData>>::Iterator it(myChamferBridgePieces); it.More(); it.Next())
++      {
++        if (it.Value() == SD)
++        {
++          aTangentNext = true;
++          break;
++        }
++      }
++    }
+     if (aTangentNext)
+     {
+       if (Fv.IsNull())
+@@ -6636,7 +6657,94 @@ void ChFi3d_Builder::PerformSetOfSurfOnElSpine(const occ::handle<ChFiDS_ElSpine>
+     NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aBridge;
+     TopoDS_Face                  aBridgeFace;
+     double                       aBridgeEnd = 0.;
+-    if ((!Ok1 && HC1.IsNull()) || (!Ok2 && HC2.IsNull()))
++    // A chamfer whose contact on one face reached an edge of that face
++    // into a face beyond that does not continue it (a hole or a cut-out of
++    // the face beside the edge), the other contact inside its face: a
++    // chamfer does not roll on an edge, its bevel runs on over the gap on
++    // that face's surface and the face beyond cuts it, as over a hole of an
++    // analytic chamfer (WalkedBridgeOverGap, mitcad#3426). Where the
++    // contact does not come back into the face, the step goes on as before.
++    if (!Simul && !ref.IsNull() && Ok1 && Ok2 && obstacleon1 != obstacleon2 && HS3.IsNull() && HS4.IsNull()
++        && !occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull())
++    {
++      const int                         k  = obstacleon1 ? 1 : 2;
++      const occ::handle<ChFiDS_SurfData> anEndRef =
++        (forward && !raf.IsNull() && raf != ref) ? raf
++        : (forward && Guide.IsPeriodic() && !Stripe->SetOfSurfData().IsNull()
++           && !Stripe->SetOfSurfData()->IsEmpty())
++          ? Stripe->SetOfSurfData()->Sequence().First()
++          : occ::handle<ChFiDS_SurfData>();
++      // (A bridge that cannot be made fails nothing: the step goes on as
++      // before, with the builder's state as it was.)
++      const bool               aDoneBefore    = done;
++      const ChFiDS_ErrorStatus aStatusBefore  = Spine->ErrorStatus();
++      const bool               aWalkOnEdge0   = myWalkOnEdge;
++      const bool               aStartFailed0  = myStartSectionFailed;
++      try
++      {
++        OCC_CATCH_SIGNALS
++        if (!WalkedBridgeOverGap(Stripe,
++                                 HGuide,
++                                 ref,
++                                 anEndRef,
++                                 forward,
++                                 k,
++                                 k == 1 ? HS2 : HS1,
++                                 k == 1 ? pp2 : pp1,
++                                 First,
++                                 Last,
++                                 MaxStep,
++                                 locfleche,
++                                 aBridge,
++                                 aBridgeFace,
++                                 aBridgeEnd))
++        {
++          aBridge.Clear();
++        }
++      }
++      catch (Standard_Failure const& anException)
++      {
++        // (OCCT reports that this cannot be computed: the step goes on as before.)
++        if (!ChFi3d_IsComputationFailure(anException))
++        {
++          throw;
++        }
++        aBridge.Clear();
++      }
++      if (aBridge.IsEmpty())
++      {
++        done                 = aDoneBefore;
++        myWalkOnEdge         = aWalkOnEdge0;
++        myStartSectionFailed = aStartFailed0;
++        Spine->SetErrorStatus(aStatusBefore);
++      }
++      if (!aBridge.IsEmpty())
++      {
++        for (int i = 1; i <= aBridge.Length(); i++)
++        {
++          myChamferBridgePieces.Append(aBridge.Value(i));
++        }
++        {
++          const occ::handle<ChFiDS_SurfData>& aEndSD = forward ? aBridge.Last() : aBridge.First();
++          myChamferBridgeEndInside = !aEndSD->Vertex(!forward, 1).IsOnArc() && !aEndSD->Vertex(!forward, 2).IsOnArc();
++        }
++        (k == 1 ? HS1 : HS2)->Initialize(aBridgeFace);
++        (k == 1 ? HC1 : HC2).Nullify();
++        (k == 1 ? obstacleon1 : obstacleon2) = false;
++        (k == 1 ? decroch1 : decroch2)       = false;
++        // (Short of the spine's end the walk goes on from the bridge's end,
++        // as from a walk that stopped there, ComputeData.)
++        if (forward && intl < 5 && aBridgeEnd < Spine->LastParameter(Spine->NbEdges()) - tolesp)
++        {
++          intl = 0;
++        }
++        if (!forward && intf < 5 && aBridgeEnd > Spine->FirstParameter(1) + tolesp)
++        {
++          intf = 0;
++        }
++      }
++    }
++    if (aBridge.IsEmpty() && ((!Ok1 && HC1.IsNull()) || (!Ok2 && HC2.IsNull())))
+     {
+       const bool aLost1 = !Ok1 && HC1.IsNull(), aLost2 = !Ok2 && HC2.IsNull();
+       // (The side's face beyond is a face along the spine at its end
+@@ -14069,7 +14177,10 @@ static bool ChFi3d_KPartCutChainToEnd(
+ //            (ChFi3d_KPartCutPiece): its side on N becomes the blend's
+ //            intersection with B. On a closed spine the gap may run up to
+ //            the start of the stripe's first piece, whose start is then the
+-//            piece's end.
++//            piece's end. For a chamfer (whose bevel rolls on no edge) B
++//            need not continue N: any face beyond E (a hole's wall or a
++//            cut-out's side at an angle to N) cuts the bevel run on over the
++//            gap (mitcad#3426).
+ //=======================================================================
+ 
+ bool ChFi3d_Builder::WalkedBridgeOverGap(const occ::handle<ChFiDS_Stripe>&                   Stripe,
+@@ -14091,7 +14202,8 @@ bool ChFi3d_Builder::WalkedBridgeOverGap(const occ::handle<ChFiDS_Stripe>&
+   Pieces.Clear();
+   const occ::handle<ChFiDS_Spine>&   Spine = Stripe->Spine();
+   const occ::handle<ChFiDS_FilSpine> fsp   = occ::down_cast<ChFiDS_FilSpine>(Spine);
+-  if (Ref.IsNull() || fsp.IsNull() || !fsp->IsConstant() || HSo.IsNull() || HGuide.IsNull())
++  const bool aChamfer = !occ::down_cast<ChFiDS_ChamfSpine>(Spine).IsNull();
++  if (Ref.IsNull() || (!aChamfer && (fsp.IsNull() || !fsp->IsConstant())) || HSo.IsNull() || HGuide.IsNull())
+   {
+     return false;
+   }
+@@ -14133,7 +14245,7 @@ bool ChFi3d_Builder::WalkedBridgeOverGap(const occ::handle<ChFiDS_Stripe>&
+   }
+   B                   = otherFace(myEFMap, E, N);
+   if (B.IsNull() || B.IsSame(N) || HSo->Face().IsSame(B) || HSo->Face().IsSame(N)
+-      || !ChFi3d::IsTangentFaces(E, N, B))
++      || (!aChamfer && !ChFi3d::IsTangentFaces(E, N, B)))
+   {
+     return false;
+   }
+@@ -14152,12 +14264,13 @@ bool ChFi3d_Builder::WalkedBridgeOverGap(const occ::handle<ChFiDS_Stripe>&
+   const occ::handle<Geom2d_Curve> pcBE = getCurveOnSurface(edgeInFace(E, BF), BF);
+   const occ::handle<Geom2d_Curve> pcNE = getCurveOnSurface(edgeInFace(E, NFw), NFw);
+   if (pcBE.IsNull() || pcNE.IsNull()
+-      || !ballCannotTouch(N,
+-                          CPn.Point(),
+-                          Ref->Vertex(isFirst, opp).Point(),
+-                          BF,
+-                          pcBE->Value(CPn.ParameterOnArc()),
+-                          fsp->Radius()))
++      || (!aChamfer
++          && !ballCannotTouch(N,
++                              CPn.Point(),
++                              Ref->Vertex(isFirst, opp).Point(),
++                              BF,
++                              pcBE->Value(CPn.ParameterOnArc()),
++                              fsp->Radius())))
+   {
+     return false;
+   }
+@@ -14578,6 +14691,299 @@ bool ChFi3d_Builder::WalkedBridgeOverGap(const occ::handle<ChFiDS_Stripe>&
+         }
+       }
+     }
++    // A chamfer's cut by B may reach along the blend past the sections where
++    // the contact leaves N and comes back (a hole's wall at an angle to N
++    // bends back over the bevel): there the bevel is one face with the parts
++    // beside the cut, all of one walk from a section of Ref before the cut's
++    // reach on past it, and Ref is cut back to that section (mitcad#3426).
++    double WEnd = WE;
++    if (aChamfer && first && last && aCut.Length() == 1)
++    {
++      const double s      = Forward ? 1. : -1.;
++      const double wEntry = Wcur, wExit = WE;
++      // (The guide's parameter of the section through a point.)
++      const auto guideParam = [&](const gp_Pnt& P, double w) {
++        for (int it = 0; it < 60; it++)
++        {
++          gp_Pnt C;
++          gp_Vec D1, D2;
++          HGuide->D2(w, C, D1, D2);
++          const gp_Vec v(C, P);
++          const double df = v.Dot(D2) - D1.SquareMagnitude();
++          if (std::abs(df) <= gp::Resolution())
++          {
++            break;
++          }
++          const double dw = v.Dot(D1) / df;
++          w -= dw;
++          if (std::abs(dw) <= Precision::PConfusion())
++          {
++            break;
++          }
++        }
++        return w;
++      };
++      // (Where a line of the data structure meets the section at w.)
++      const auto lineAt = [&](const int theLine, const double lo, const double hi, const double w, double& t) {
++        const occ::handle<Geom_Curve>& L = DStr.Curve(theLine).Curve();
++        gp_Pnt                         P0;
++        gp_Vec                         T0;
++        HGuide->D1(w, P0, T0);
++        if (L.IsNull() || T0.Magnitude() <= gp::Resolution())
++        {
++          return false;
++        }
++        T0.Normalize();
++        t = std::min(std::max(w, lo), hi);
++        for (int it = 0; it < 60; it++)
++        {
++          gp_Pnt P;
++          gp_Vec V;
++          L->D1(t, P, V);
++          const double d = V.Dot(T0);
++          if (std::abs(d) <= gp::Resolution())
++          {
++            return false;
++          }
++          const double dt = gp_Vec(P0, P).Dot(T0) / d;
++          t               = std::min(hi, std::max(lo, t - dt));
++          if (std::abs(dt) <= Precision::PConfusion())
++          {
++            return t >= lo - Precision::PConfusion() && t <= hi + Precision::PConfusion();
++          }
++        }
++        return false;
++      };
++      // The cut's reach along the blend.
++      const ChFiDS_FaceInterference& GI = aCut.First()->Interference(ons);
++      const occ::handle<Geom_Curve>& GC = DStr.Curve(GI.LineIndex()).Curve();
++      double                         lo = RealLast(), hi = -RealLast(), wg = 0.5 * (wEntry + wExit);
++      for (int i = 0; i <= 64; i++)
++      {
++        wg = guideParam(GC->Value(GI.FirstParameter() + (GI.LastParameter() - GI.FirstParameter()) * i / 64.), wg);
++        lo = std::min(lo, wg);
++        hi = std::max(hi, wg);
++      }
++      const double aBefore = Forward ? wEntry - lo : hi - wEntry;
++      const double aAfter  = Forward ? hi - wExit : wExit - lo;
++      const double aEps    = 10. * tolesp;
++      if (aBefore > aEps || aAfter > aEps)
++      {
++        occ::handle<ChFiDS_SurfData> X2 = X;
++        const double Ws = aBefore > aEps ? wEntry - s * 2. * aBefore : wEntry;
++        double       tRef[3] = {0., 0., 0.};
++        if (aBefore > aEps)
++        {
++          // The walk again from Ref's section at Ws.
++          if (Forward ? Ws <= Ref->FirstSpineParam() + aEps : Ws >= Ref->LastSpineParam() - aEps)
++          {
++            return false;
++          }
++          math_Vector Sol2(1, 4);
++          for (int k = 1; k <= 2; k++)
++          {
++            const ChFiDS_FaceInterference& RI = Ref->Interference(k);
++            if (!lineAt(RI.LineIndex(), std::min(RI.FirstParameter(), RI.LastParameter()),
++                        std::max(RI.FirstParameter(), RI.LastParameter()), Ws, tRef[k]))
++            {
++              return false;
++            }
++            const gp_Pnt2d uv = RI.PCurveOnFace()->Value(tRef[k]);
++            Sol2(2 * k - 1)   = uv.X();
++            Sol2(2 * k)       = uv.Y();
++          }
++          NCollection_Sequence<occ::handle<ChFiDS_SurfData>> SeqSD2;
++          SeqSD2.Append(new ChFiDS_SurfData());
++          double First2 = Ws, Last2 = Target;
++          int    intf2 = 0, intl2 = 0;
++          bool   walked2 = false;
++          try
++          {
++            OCC_CATCH_SIGNALS
++            walked2 = PerformSurf(SeqSD2, HGuide, Spine, Choix, HS1, It1, HS2, It2, MaxStep, Fleche, tolesp, First2,
++                                  Last2, false, true, Forward, false, false, Sol2, intf2, intl2);
++          }
++          catch (Standard_Failure const& anException)
++          {
++            // (OCCT reports that this cannot be computed: this step fails, as reported below.)
++            if (!ChFi3d_IsComputationFailure(anException))
++            {
++              throw;
++            }
++            walked2 = false;
++          }
++          if (!walked2 || SeqSD2.Length() != 1)
++          {
++            return false;
++          }
++          X2 = SeqSD2.First();
++          X2->ChangeIndexOfS1(DStr.AddShape(ons == 1 ? N : Fo));
++          X2->ChangeIndexOfS2(DStr.AddShape(ons == 1 ? Fo : N));
++          if (std::abs((Forward ? X2->FirstSpineParam() : X2->LastSpineParam()) - Ws) > aEps
++              || (Forward ? X2->LastSpineParam() < wExit : X2->FirstSpineParam() > wExit))
++          {
++            return false;
++          }
++        }
++        const ChFiDS_FaceInterference& XonN = X2->Interference(ons);
++        const ChFiDS_FaceInterference& XonO = X2->Interference(opp);
++        const double aNlo = std::min(XonN.FirstParameter(), XonN.LastParameter());
++        const double aNhi = std::max(XonN.FirstParameter(), XonN.LastParameter());
++        const double aOlo = std::min(XonO.FirstParameter(), XonO.LastParameter());
++        const double aOhi = std::max(XonO.FirstParameter(), XonO.LastParameter());
++        // The sections of X2 where the contact leaves N and comes back, and
++        // its end We past the cut.
++        double tNi = 0., tOi = 0., tNe = 0., tOe = 0.;
++        if (!lineAt(XonN.LineIndex(), aNlo, aNhi, wEntry, tNi) || !lineAt(XonO.LineIndex(), aOlo, aOhi, wEntry, tOi)
++            || !lineAt(XonN.LineIndex(), aNlo, aNhi, wExit, tNe) || !lineAt(XonO.LineIndex(), aOlo, aOhi, wExit, tOe))
++        {
++          return false;
++        }
++        WEnd = aAfter > aEps ? wExit + s * 2. * aAfter : wExit;
++        double tNz = 0., tOz = 0.;
++        if (!lineAt(XonN.LineIndex(), aNlo, aNhi, WEnd, tNz) || !lineAt(XonO.LineIndex(), aOlo, aOhi, WEnd, tOz))
++        {
++          return false;
++        }
++        // The cut piece of X2, its ends where the contact leaves N and comes back.
++        occ::handle<ChFiDS_SurfData> G = aCut.First();
++        if (X2 != X)
++        {
++          ChFi3d_KPartCutEnd aJ = aJunction, aE = anEnd;
++          aJ.uvS = XonN.PCurveOnSurf()->Value(tNi);
++          aJ.tO  = tOi;
++          aE.uvS = XonN.PCurveOnSurf()->Value(tNe);
++          aE.tO  = tOe;
++          const ChFi3d_KPartCutEnd* GA = Forward ? &aJ : &aE;
++          const ChFi3d_KPartCutEnd* GB = Forward ? &aE : &aJ;
++          try
++          {
++            OCC_CATCH_SIGNALS
++            G = ChFi3d_KPartCutPiece(DStr, Spine, X2, ons, N, B, W1, W2, aNone, aNone, tolapp3d, GA, GB,
++                                     &aConsumedEdges, true);
++          }
++          catch (Standard_Failure const& anException)
++          {
++            // (OCCT reports that this cannot be computed: this step fails, as reported below.)
++            if (!ChFi3d_IsComputationFailure(anException))
++            {
++              throw;
++            }
++            G.Nullify();
++          }
++          if (G.IsNull())
++          {
++            return false;
++          }
++          for (const bool aFirst : {true, false})
++          {
++            for (int k = 1; k <= 2; k++)
++            {
++              ChFiDS_CommonPoint&            CP = G->ChangeVertex(aFirst, k);
++              const ChFiDS_FaceInterference& FI = G->Interference(k);
++              if (!CP.HasVector() && FI.LineIndex() > 0)
++              {
++                CP.SetVector(lineTangent(FI, FI.Parameter(aFirst)));
++              }
++            }
++          }
++        }
++        // (On X2's surface: one face with the parts beside it.)
++        G->ChangeSurf(X2->Surf());
++        // A part of X2 between two of its sections (lines' parameters tn, to
++        // at each end, its spine parameters wa < wb), its lines copied.
++        const auto part = [&](const double wa, const double wb, const double tna, const double toa,
++                              const double tnb, const double tob) {
++          occ::handle<ChFiDS_SurfData> Pp = new ChFiDS_SurfData();
++          Pp->Copy(X2);
++          for (int k = 1; k <= 2; k++)
++          {
++            ChFiDS_FaceInterference& FI = Pp->ChangeInterference(k);
++            const occ::handle<Geom_Curve>& L = DStr.Curve(FI.LineIndex()).Curve();
++            FI.SetLineIndex(DStr.AddCurve(
++              TopOpeBRepDS_Curve(occ::down_cast<Geom_Curve>(L->Copy()), DStr.Curve(FI.LineIndex()).Tolerance())));
++            FI.SetFirstParameter(k == ons ? tna : toa);
++            FI.SetLastParameter(k == ons ? tnb : tob);
++          }
++          Pp->FirstSpineParam(wa);
++          Pp->LastSpineParam(wb);
++          return Pp;
++        };
++        // (A common point of no arc on a part's line.)
++        const auto atLine = [&](const occ::handle<ChFiDS_SurfData>& Pp, const int k, const bool theFirst) {
++          const ChFiDS_FaceInterference& FI = Pp->Interference(k);
++          gp_Pnt                         P;
++          gp_Vec                         V;
++          const double                   t = FI.Parameter(theFirst);
++          DStr.Curve(FI.LineIndex()).Curve()->D1(t, P, V);
++          ChFiDS_CommonPoint CP;
++          CP.SetPoint(P);
++          CP.SetVector(V);
++          CP.SetParameter(t);
++          return CP;
++        };
++        // The cut piece's ends: at the entry and the exit, in the spine's order.
++        const bool                  gFirstAtEntry = Forward;
++        NCollection_Sequence<occ::handle<ChFiDS_SurfData>> aParts;
++        aParts.Append(G);
++        if (aBefore > aEps)
++        {
++          // From Ws to the entry (X2's start there).
++          const double t0n = Forward ? XonN.FirstParameter() : XonN.LastParameter();
++          const double t0o = Forward ? XonO.FirstParameter() : XonO.LastParameter();
++          occ::handle<ChFiDS_SurfData> P0 =
++            Forward ? part(Ws, wEntry, t0n, t0o, tNi, tOi) : part(wEntry, Ws, tNi, tOi, t0n, t0o);
++          P0->ChangeVertex(Forward, ons)  = X2->Vertex(Forward, ons);
++          P0->ChangeVertex(Forward, opp)  = X2->Vertex(Forward, opp);
++          P0->ChangeVertex(!Forward, ons) = G->Vertex(gFirstAtEntry, ons);
++          P0->ChangeVertex(!Forward, opp) = G->Vertex(gFirstAtEntry, opp);
++          if (Forward)
++          {
++            aParts.Prepend(P0);
++          }
++          else
++          {
++            aParts.Append(P0);
++          }
++          // Ref cut back to Ws.
++          for (int k = 1; k <= 2; k++)
++          {
++            ChFiDS_FaceInterference& RI = Ref->ChangeInterference(k);
++            RI.SetParameter(tRef[k], isFirst);
++            ChFiDS_CommonPoint& CP = Ref->ChangeVertex(isFirst, k);
++            CP                     = X2->Vertex(Forward, k);
++            CP.SetParameter(tRef[k]);
++          }
++          if (isFirst)
++          {
++            Ref->FirstSpineParam(Ws);
++          }
++          else
++          {
++            Ref->LastSpineParam(Ws);
++          }
++        }
++        if (aAfter > aEps)
++        {
++          // From the exit to WEnd.
++          occ::handle<ChFiDS_SurfData> P2 =
++            Forward ? part(wExit, WEnd, tNe, tOe, tNz, tOz) : part(WEnd, wExit, tNz, tOz, tNe, tOe);
++          P2->ChangeVertex(Forward, ons)  = G->Vertex(!gFirstAtEntry, ons);
++          P2->ChangeVertex(Forward, opp)  = G->Vertex(!gFirstAtEntry, opp);
++          P2->ChangeVertex(!Forward, ons) = atLine(P2, ons, !Forward);
++          P2->ChangeVertex(!Forward, opp) = atLine(P2, opp, !Forward);
++          if (Forward)
++          {
++            aParts.Append(P2);
++          }
++          else
++          {
++            aParts.Prepend(P2);
++          }
++        }
++        aCut = aParts;
++      }
++    }
+     if (Forward)
+     {
+       Pieces.Append(aCut);
+@@ -14588,7 +14994,7 @@ bool ChFi3d_Builder::WalkedBridgeOverGap(const occ::handle<ChFiDS_Stripe>&
+     }
+     if (last)
+     {
+-      W = WE;
++      W = WEnd;
+       return true;
+     }
+ 
+@@ -26207,6 +26613,18 @@ void ChFi3d_Builder::PerformSetOfSurf(occ::handle<ChFiDS_Stripe>& Stripe, const
+       {
+         continue;
+       }
++      // (Not a piece run on over a hole or a cut-out and cut by the face
++      // beyond, WalkedBridgeOverGap: its contact leaves its face there.)
++      bool aBridged = false;
++      for (NCollection_List<occ::handle<ChFiDS_SurfData>>::Iterator it(myChamferBridgePieces); it.More() && !aBridged;
++           it.Next())
++      {
++        aBridged = it.Value() == SD;
++      }
++      if (aBridged)
++      {
++        continue;
++      }
+       for (int s = 1; s <= 2 && !aSymptom; s++)
+       {
+         const ChFiDS_FaceInterference& Fs = SD->Interference(s);
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+index 3f2f8cd2..eb0ad3c0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+@@ -19,6 +19,7 @@
+ #include <BRepTools.hxx>
+ #include <BRepTopAdaptor_FClass2d.hxx>
+ #include <BRepTopAdaptor_TopolTool.hxx>
++#include <BRep_Builder.hxx>
+ #include <BRep_Tool.hxx>
+ #include <Bnd_Box.hxx>
+ #include <ChFi3d.hxx>
+@@ -28,6 +29,7 @@
+ #include <ChFiDS_ElSpine.hxx>
+ #include <ChFiDS_ErrorStatus.hxx>
+ #include <ChFiDS_FaceInterference.hxx>
++#include <ChFiDS_ChamfSpine.hxx>
+ #include <ChFiDS_FilSpine.hxx>
+ #include <ChFiDS_Spine.hxx>
+ #include <ChFiDS_Stripe.hxx>
+@@ -40,6 +42,7 @@
+ #include <Geom2d_BSplineCurve.hxx>
+ #include <Geom2d_Curve.hxx>
+ #include <Geom2d_TrimmedCurve.hxx>
++#include <GeomAPI_ExtremaCurveCurve.hxx>
+ #include <GeomAPI_Interpolate.hxx>
+ #include <GeomAPI_ProjectPointOnCurve.hxx>
+ #include <GeomAPI_ProjectPointOnSurf.hxx>
+@@ -72,6 +75,7 @@
+ #include <TopOpeBRepDS_Point.hxx>
+ #include <TopoDS.hxx>
+ #include <TopoDS_Edge.hxx>
++#include <TopoDS_Compound.hxx>
+ #include <TopoDS_Face.hxx>
+ #include <TopoDS_Vertex.hxx>
+ #include <gp.hxx>
+@@ -679,18 +683,46 @@ bool cutBetween(const occ::handle<Geom_Surface>& S,
+           c1->Reverse();
+           c2->Reverse();
+         }
+-        aDone = aC3.Add(c3, aTolP, true) && aC1.Add(c1, 1.e-6, true) && aC2.Add(c2, 1.e-6, true);
++        // (Of a chain of several lines only the 3d curve is joined; its
++        // p-curves are its projections, below, mitcad#3426.)
++        aDone = aC3.Add(c3, aTolP, true)
++                && (aChain.Length() > 1 || (aC1.Add(c1, 1.e-6, true) && aC2.Add(c2, 1.e-6, true)));
+       }
+-      if (!aDone || aC3.BSplineCurve().IsNull() || aC1.BSplineCurve().IsNull() || aC2.BSplineCurve().IsNull())
++      if (!aDone || aC3.BSplineCurve().IsNull()
++          || (aChain.Length() == 1 && (aC1.BSplineCurve().IsNull() || aC2.BSplineCurve().IsNull())))
+       {
+         continue;
+       }
+       // (The three on one parametrization: the 3d curve's pieces as their
+-      // lines'; the concatenation keeps them where the pieces' ranges add up.)
++      // lines'; the concatenation keeps them where the pieces' ranges add up.
++      // A chain's pieces are rescaled to their neighbours' derivatives, each
++      // concatenation its own way: its p-curves are the 3d curve's
++      // projections on the two surfaces, which keep its parameters, the one
++      // on a periodic surface going on past its seam, mitcad#3426.)
+       Cc         = aC3.BSplineCurve();
+-      Ps         = aC1.BSplineCurve();
+-      Pc         = aC2.BSplineCurve();
+       tolreached = std::max(anInter.TolReached3d(), tol3d);
++      if (aChain.Length() > 1)
++      {
++        double                          tolS = tol3d, tolC = tol3d;
++        const occ::handle<Geom2d_Curve> pS   = GeomProjLib::Curve2d(Cc, Cc->FirstParameter(), Cc->LastParameter(), S, tolS);
++        const occ::handle<Geom2d_Curve> pC   = GeomProjLib::Curve2d(Cc, Cc->FirstParameter(), Cc->LastParameter(), SC, tolC);
++        if (pS.IsNull() || pC.IsNull())
++        {
++          continue;
++        }
++        Ps         = Geom2dConvert::CurveToBSplineCurve(pS);
++        Pc         = Geom2dConvert::CurveToBSplineCurve(pC);
++        tolreached = std::max(tolreached, std::max(tolS, tolC));
++      }
++      else
++      {
++        Ps = aC1.BSplineCurve();
++        Pc = aC2.BSplineCurve();
++      }
++      if (Ps.IsNull() || Pc.IsNull())
++      {
++        continue;
++      }
+       if (Cc->Value(Cc->FirstParameter()).Distance(P1) > aTolP
+           || Cc->Value(Cc->LastParameter()).Distance(P2) > aTolP
+           || std::abs(Ps->FirstParameter() - Cc->FirstParameter()) > Precision::PConfusion()
+@@ -859,6 +891,184 @@ double signedArea(const occ::handle<Geom2d_Curve>& C)
+   return 0.5 * s;
+ }
+ 
++// The size of a stripe's blend for the joins over a narrow face: a
++// fillet's constant radius, a classic chamfer's larger width (mitcad#3426);
++// 0 for any other blend.
++double blendSize(const occ::handle<ChFiDS_Spine>& sp)
++{
++  const occ::handle<ChFiDS_FilSpine> fsp = occ::down_cast<ChFiDS_FilSpine>(sp);
++  if (!fsp.IsNull())
++  {
++    return fsp->IsConstant() ? fsp->Radius() : 0.;
++  }
++  const occ::handle<ChFiDS_ChamfSpine> csp = occ::down_cast<ChFiDS_ChamfSpine>(sp);
++  if (csp.IsNull() || csp->Mode() != ChFiDS_ClassicChamfer)
++  {
++    return 0.;
++  }
++  double d1 = 0., d2 = 0.;
++  switch (csp->IsChamfer())
++  {
++    case ChFiDS_Sym:
++      csp->GetDist(d1);
++      return d1;
++    case ChFiDS_TwoDist:
++      csp->Dists(d1, d2);
++      return std::max(d1, d2);
++    default:
++      csp->GetDistAngle(d1, d2);
++      return std::abs(std::cos(d2)) > Precision::Angular() ? std::max(d1, std::abs(d1 * std::tan(d2))) : 0.;
++  }
++}
++
++// Whether two stripes' blends are alike for a join: fillets of one constant
++// radius, or chamfers of one kind and the same distances (or angle).
++bool sameBlend(const occ::handle<ChFiDS_Spine>& a, const occ::handle<ChFiDS_Spine>& b, const double tol)
++{
++  if (blendSize(a) <= 0. || blendSize(b) <= 0.)
++  {
++    return false;
++  }
++  const occ::handle<ChFiDS_ChamfSpine> ca = occ::down_cast<ChFiDS_ChamfSpine>(a);
++  const occ::handle<ChFiDS_ChamfSpine> cb = occ::down_cast<ChFiDS_ChamfSpine>(b);
++  if (ca.IsNull() != cb.IsNull())
++  {
++    return false;
++  }
++  if (ca.IsNull())
++  {
++    return std::abs(blendSize(a) - blendSize(b)) <= tol;
++  }
++  if (ca->IsChamfer() != cb->IsChamfer())
++  {
++    return false;
++  }
++  double a1 = 0., a2 = 0., b1 = 0., b2 = 0.;
++  switch (ca->IsChamfer())
++  {
++    case ChFiDS_Sym:
++      ca->GetDist(a1);
++      cb->GetDist(b1);
++      break;
++    case ChFiDS_TwoDist:
++      ca->Dists(a1, a2);
++      cb->Dists(b1, b2);
++      break;
++    default:
++      ca->GetDistAngle(a1, a2);
++      cb->GetDistAngle(b1, b2);
++      break;
++  }
++  return std::abs(a1 - b1) <= tol && std::abs(a2 - b2) <= Precision::Angular() + tol;
++}
++
++// The points of the line where the surfaces of faces F1 and F2 meet between
++// points Pa and Pb (both on it, not included), nb of them in order from Pa:
++// the edge a notch took away between the vertices of two ends of a chamfer
++// (JoinOverNarrowFaceFrom, mitcad#3426). The arc between them that runs
++// along no edge of the spines Sa and Sb (within Tol), the shorter where both
++// do not.
++bool notchLinePoints(const TopoDS_Face&               F1,
++                     const TopoDS_Face&               F2,
++                     const gp_Pnt&                    Pa,
++                     const gp_Pnt&                    Pb,
++                     const occ::handle<ChFiDS_Spine>& Sa,
++                     const occ::handle<ChFiDS_Spine>& Sb,
++                     const double                     Tol,
++                     const int                        nb,
++                     NCollection_Sequence<gp_Pnt>&    Pts)
++{
++  const occ::handle<Geom_Surface> S1 = BRep_Tool::Surface(F1);
++  const occ::handle<Geom_Surface> S2 = BRep_Tool::Surface(F2);
++  if (S1.IsNull() || S2.IsNull())
++  {
++    return false;
++  }
++  GeomInt_IntSS anInter;
++  anInter.Perform(S1, S2, Precision::Confusion(), true, false, false);
++  if (!anInter.IsDone())
++  {
++    return false;
++  }
++  // (Whether a point lies on an edge of either spine.)
++  const auto onSpine = [&](const gp_Pnt& P) {
++    for (const occ::handle<ChFiDS_Spine>& sp : {Sa, Sb})
++    {
++      for (int ie = 1; ie <= sp->NbEdges(); ie++)
++      {
++        double                        f = 0., l = 0.;
++        const occ::handle<Geom_Curve> aC = BRep_Tool::Curve(sp->Edges(ie), f, l);
++        if (aC.IsNull())
++        {
++          continue;
++        }
++        GeomAPI_ProjectPointOnCurve aPr(P, aC, f, l);
++        if (aPr.NbPoints() > 0 && aPr.LowerDistance() <= Tol)
++        {
++          return true;
++        }
++      }
++    }
++    return false;
++  };
++  double                  bestLen = RealLast();
++  occ::handle<Geom_Curve> bestL;
++  double                  bestA = 0., bestB = 0.;
++  for (int i = 1; i <= anInter.NbLines(); i++)
++  {
++    const occ::handle<Geom_Curve> L = anInter.Line(i);
++    if (L.IsNull() || Precision::IsInfinite(L->FirstParameter()) || Precision::IsInfinite(L->LastParameter()))
++    {
++      continue;
++    }
++    GeomAPI_ProjectPointOnCurve aPa(Pa, L), aPb(Pb, L);
++    if (aPa.NbPoints() == 0 || aPb.NbPoints() == 0 || aPa.LowerDistance() > Tol || aPb.LowerDistance() > Tol)
++    {
++      continue;
++    }
++    const double ta = aPa.LowerDistanceParameter(), tb = aPb.LowerDistanceParameter();
++    // (The arc from ta to tb, and on a closed line the one round the other way.)
++    for (int k = 0; k < (L->IsPeriodic() ? 2 : 1); k++)
++    {
++      double t1 = ta, t2 = tb;
++      if (k == 1)
++      {
++        t2 = tb > ta ? tb - L->Period() : tb + L->Period();
++      }
++      if (std::abs(t2 - t1) <= Precision::PConfusion())
++      {
++        continue;
++      }
++      bool aAlong = false;
++      for (int j = 1; j <= 3 && !aAlong; j++)
++      {
++        aAlong = onSpine(L->Value(t1 + (t2 - t1) * j / 4.));
++      }
++      if (aAlong)
++      {
++        continue;
++      }
++      const double aLen = GCPnts_AbscissaPoint::Length(GeomAdaptor_Curve(L), std::min(t1, t2), std::max(t1, t2));
++      if (aLen < bestLen)
++      {
++        bestLen = aLen;
++        bestL   = L;
++        bestA   = t1;
++        bestB   = t2;
++      }
++    }
++  }
++  if (bestL.IsNull())
++  {
++    return false;
++  }
++  for (int j = 1; j <= nb; j++)
++  {
++    Pts.Append(bestL->Value(bestA + (bestB - bestA) * j / (nb + 1)));
++  }
++  return true;
++}
++
+ } // namespace
+ 
+ //=======================================================================
+@@ -889,11 +1099,11 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+     return false;
+   };
+   // A stripe end that can take part: a walked end of a stripe of constant
+-  // radius, between two faces, with a corner at its vertex.
++  // radius (or a classic chamfer's, blendSize), between two faces, with a
++  // corner at its vertex.
+   const auto usable = [&](const occ::handle<ChFiDS_Stripe>& S, const bool isFirst) {
+-    const occ::handle<ChFiDS_Spine>&   sp  = S->Spine();
+-    const occ::handle<ChFiDS_FilSpine> fsp = occ::down_cast<ChFiDS_FilSpine>(sp);
+-    if (fsp.IsNull() || !fsp->IsConstant() || sp->IsPeriodic() || S->SetOfSurfData().IsNull()
++    const occ::handle<ChFiDS_Spine>& sp = S->Spine();
++    if (blendSize(sp) <= 0. || sp->IsPeriodic() || S->SetOfSurfData().IsNull()
+         || S->SetOfSurfData()->IsEmpty() || myDroppedStripes.Contains(S)
+         || myRideStripes.Contains(S) || sp->Status(isFirst) > ChFiDS_BreakPoint || isJoined(S, isFirst))
+     {
+@@ -1017,7 +1227,7 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+       }
+       const occ::handle<ChFiDS_SurfData> FdA = trimEndData(SA, aFirst);
+       const TopoDS_Vertex                Va  = endVertex(SA, aFirst);
+-      const double                       R   = occ::down_cast<ChFiDS_FilSpine>(SA->Spine())->Radius();
++      const double                       R   = blendSize(SA->Spine());
+       bool                               joined = false;
+       for (NCollection_List<occ::handle<ChFiDS_Stripe>>::Iterator itB(myListStripe); itB.More() && !joined;
+            itB.Next())
+@@ -1030,7 +1240,7 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+           // narrow face breaks, its two ends at that face's vertices, each
+           // on a piece of its own, mitcad#2970.)
+           if ((SB == SA && (bFirst == aFirst || SA->SetOfSurfData()->Length() < 2)) || !usable(SB, bFirst)
+-              || std::abs(occ::down_cast<ChFiDS_FilSpine>(SB->Spine())->Radius() - R) > tolesp)
++              || !sameBlend(SA->Spine(), SB->Spine(), tolesp))
+           {
+             continue;
+           }
+@@ -1102,6 +1312,52 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+                 }
+               }
+             }
++            // (A chamfer's notch whose wall is two faces on one surface, each
++            // across the arc one end's contact on N ends on and holding that
++            // end's vertex, with an edge between them: a hole's wall split at
++            // its seam line where the hole breaks the loop, mitcad#3426.)
++            TopoDS_Face C2;
++            if (C.IsNull() && !occ::down_cast<ChFiDS_ChamfSpine>(SA->Spine()).IsNull())
++            {
++              const ChFiDS_CommonPoint& CPa = FdA->Vertex(aFirst, ons);
++              const ChFiDS_CommonPoint& CPb = FdB->Vertex(bFirst, onsB);
++              TopoDS_Face               Ca, Cb;
++              if (CPa.IsOnArc() && !CPa.IsVertex() && CPb.IsOnArc() && !CPb.IsVertex())
++              {
++                Ca = trimOtherFace(myEFMap, TopoDS::Edge(CPa.Arc()), N);
++                Cb = trimOtherFace(myEFMap, TopoDS::Edge(CPb.Arc()), N);
++              }
++              const auto holds = [](const TopoDS_Shape& theF, const TopoDS_Vertex& theV) {
++                for (TopExp_Explorer exV(theF, TopAbs_VERTEX); exV.More(); exV.Next())
++                {
++                  if (exV.Current().IsSame(theV))
++                  {
++                    return true;
++                  }
++                }
++                return false;
++              };
++              bool aShared = false;
++              if (!Ca.IsNull() && !Cb.IsNull() && !Ca.IsSame(Cb) && !Ca.IsSame(N) && !Cb.IsSame(N) && !Ca.IsSame(Fo)
++                  && !Cb.IsSame(Fo) && holds(Ca, Va) && holds(Cb, Vb)
++                  && !ChFi3d::IsTangentFaces(TopoDS::Edge(CPa.Arc()), N, Ca)
++                  && !ChFi3d::IsTangentFaces(TopoDS::Edge(CPb.Arc()), N, Cb))
++              {
++                TopLoc_Location aLa, aLb;
++                aShared = BRep_Tool::Surface(Ca, aLa) == BRep_Tool::Surface(Cb, aLb) && aLa.IsEqual(aLb);
++                bool aCommon = false;
++                for (TopExp_Explorer exE(Ca, TopAbs_EDGE); exE.More() && aShared && !aCommon; exE.Next())
++                {
++                  aCommon = hasEdge(Cb, exE.Current());
++                }
++                aShared = aShared && aCommon;
++              }
++              if (aShared)
++              {
++                C  = Ca;
++                C2 = Cb;
++              }
++            }
+             if (C.IsNull())
+             {
+               continue;
+@@ -1154,7 +1410,7 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+             try
+             {
+               OCC_CATCH_SIGNALS
+-              joined = JoinOverNarrowFace(SA, aFirst, ons, SB, bFirst, onsB, N, Fo, C);
++              joined = JoinOverNarrowFace(SA, aFirst, ons, SB, bFirst, onsB, N, Fo, C, C2);
+             }
+             catch (Standard_Failure const& anException)
+             {
+@@ -1222,12 +1478,14 @@ bool ChFi3d_Builder::JoinOverNarrowFace(const occ::handle<ChFiDS_Stripe>& SA,
+                                         const int                         onsB,
+                                         const TopoDS_Face&                N,
+                                         const TopoDS_Face&                Fo,
+-                                        const TopoDS_Face&                C)
++                                        const TopoDS_Face&                C,
++                                        const TopoDS_Face&                C2)
+ {
+   TopOpeBRepDS_DataStructure&        DStr = myDS->ChangeDS();
+   const int                          opp  = 3 - ons;
+   const occ::handle<ChFiDS_SurfData> FdA  = trimEndData(SA, aFirst);
+-  const double R = occ::down_cast<ChFiDS_FilSpine>(SA->Spine())->Radius();
++  const double                       R    = blendSize(SA->Spine());
++  const bool aChamfer = !occ::down_cast<ChFiDS_ChamfSpine>(SA->Spine()).IsNull();
+   // The walk runs away from A's neighbour piece toward A's end: from a
+   // section of FdA (its near end, shared with the rest of A, or one some
+   // radii before its end, where FdA is cut) to its end and on.
+@@ -1263,6 +1521,67 @@ bool ChFi3d_Builder::JoinOverNarrowFace(const occ::handle<ChFiDS_Stripe>& SA,
+       tsO = FAo.Parameter(nearFirst);
+       W0  = nearFirst ? FdA->FirstSpineParam() : FdA->LastSpineParam();
+     }
++    else if (aChamfer)
++    {
++      // (A walked chamfer's section through the spine's point some widths
++      // before its end vertex: its lines' parameters are the spine's.)
++      const occ::handle<ChFiDS_Spine>& spA = SA->Spine();
++      const double wA = aFirst ? spA->FirstParameter(1) : spA->LastParameter(spA->NbEdges());
++      const double W  = aFirst ? wA + aBack * R : wA - aBack * R;
++      const double wN = nearFirst ? FdA->FirstSpineParam() : FdA->LastSpineParam();
++      bool         ok = (W - wN) * (wA - wN) > 0. && std::abs(W - wN) > 10. * tolesp;
++      for (int s = 1; s <= 2 && ok; s++)
++      {
++        const ChFiDS_FaceInterference& FI = FdA->Interference(s);
++        ok = std::abs(FI.Parameter(nearFirst) - wN) <= 10. * tolesp
++             && W > std::min(FI.FirstParameter(), FI.LastParameter())
++             && W < std::max(FI.FirstParameter(), FI.LastParameter());
++      }
++      if (!ok)
++      {
++        continue;
++      }
++      // (Each line's point in the plane square to the spine at W.)
++      gp_Pnt P0;
++      gp_Vec T0;
++      spA->D1(W, P0, T0);
++      if (T0.Magnitude() <= gp::Resolution())
++      {
++        continue;
++      }
++      T0.Normalize();
++      const auto inPlane = [&](const ChFiDS_FaceInterference& FI, double& t) {
++        const occ::handle<Geom_Curve>& L = DStr.Curve(FI.LineIndex()).Curve();
++        const double lo = std::min(FI.FirstParameter(), FI.LastParameter());
++        const double hi = std::max(FI.FirstParameter(), FI.LastParameter());
++        t               = W;
++        for (int it = 0; it < 50; it++)
++        {
++          gp_Pnt       P;
++          gp_Vec       V;
++          L->D1(t, P, V);
++          const double d = V.Dot(T0);
++          if (std::abs(d) <= gp::Resolution())
++          {
++            return false;
++          }
++          const double dt = gp_Vec(P0, P).Dot(T0) / d;
++          t               = std::min(hi, std::max(lo, t - dt));
++          if (std::abs(dt) <= Precision::PConfusion())
++          {
++            return t > lo && t < hi;
++          }
++        }
++        return false;
++      };
++      if (!inPlane(FAo, tsO) || !inPlane(FAn, tsN))
++      {
++        continue;
++      }
++      W0  = W;
++      csO = linePoint(DStr, FAo, tsO);
++      csN = linePoint(DStr, FAn, tsN);
++    }
+     else
+     {
+       gp_Pnt Pc, PN, PO;
+@@ -1275,7 +1594,7 @@ bool ChFi3d_Builder::JoinOverNarrowFace(const occ::handle<ChFiDS_Stripe>& SA,
+       const double T1 = FAn.FirstParameter(), T2 = FAn.LastParameter();
+       W0              = FdA->FirstSpineParam() + (FdA->LastSpineParam() - FdA->FirstSpineParam()) * (tsN - T1) / (T2 - T1);
+     }
+-    if (JoinOverNarrowFaceFrom(SA, aFirst, ons, SB, bFirst, onsB, N, Fo, C, whole, tsO, tsN, csO, csN, W0))
++    if (JoinOverNarrowFaceFrom(SA, aFirst, ons, SB, bFirst, onsB, N, Fo, C, whole, tsO, tsN, csO, csN, W0, C2))
+     {
+       return true;
+     }
+@@ -1308,7 +1627,8 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+                                             const double                      tsN,
+                                             const ChFiDS_CommonPoint&         csO,
+                                             const ChFiDS_CommonPoint&         csN,
+-                                            const double                      W0)
++                                            const double                      W0,
++                                            const TopoDS_Face&                C2)
+ {
+   TopOpeBRepDS_DataStructure&        DStr = myDS->ChangeDS();
+   const int                          opp  = 3 - ons;
+@@ -1317,7 +1637,8 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+   const occ::handle<ChFiDS_Spine>    spB  = SB->Spine();
+   const occ::handle<ChFiDS_SurfData> FdA  = trimEndData(SA, aFirst);
+   const occ::handle<ChFiDS_SurfData> FdB  = trimEndData(SB, bFirst);
+-  const double                       R    = occ::down_cast<ChFiDS_FilSpine>(spA)->Radius();
++  const double                       R    = blendSize(spA);
++  const bool aChamfer = !occ::down_cast<ChFiDS_ChamfSpine>(spA).IsNull();
+   const bool                         Forward   = !aFirst;
+   const bool                         nearFirst = !aFirst;
+   const double                       aTolMeet  = std::max(std::max(100. * tolapp3d, 1.e-4), 1.e-3 * R);
+@@ -1381,8 +1702,37 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+     // From A's start to the far end of B's piece.
+     NCollection_Sequence<gp_Pnt> aPA, aPB;
+     const ChFiDS_FaceInterference& FBn0 = FdB->Interference(onsB);
+-    if (!sample(FdA, ons, tsN, FdA->Interference(ons).Parameter(aFirst), true, aPA)
+-        || !sample(FdB, onsB, FBn0.Parameter(bFirst), FBn0.Parameter(!bFirst), false, aPB))
++    if (aChamfer)
++    {
++      // A chamfer's sections are those of its edge: its guide is the spine
++      // from the start on to A's vertex, over the notch the line where N's
++      // and Fo's surfaces meet (the edge the notch took away) up to B's
++      // vertex, and B's spine from there along B's end piece (mitcad#3426).
++      const double wA    = aFirst ? spA->FirstParameter(1) : spA->LastParameter(spA->NbEdges());
++      const double wB    = bFirst ? spB->FirstParameter(1) : spB->LastParameter(spB->NbEdges());
++      const double wBfar = bFirst ? FdB->LastSpineParam() : FdB->FirstSpineParam();
++      if (std::abs(wA - W0) <= 10. * tolesp || std::abs(wBfar - wB) <= 10. * tolesp)
++      {
++        return false;
++      }
++      const int nbs = 48;
++      for (int i = 0; i <= nbs; i++)
++      {
++        aPA.Append(spA->Value(W0 + (wA - W0) * i / nbs));
++      }
++      NCollection_Sequence<gp_Pnt> aNotch;
++      if (!notchLinePoints(N, Fo, spA->Value(wA), spB->Value(wB), spA, spB, aTolMeet, 24, aNotch))
++      {
++        return false;
++      }
++      aPA.Append(aNotch);
++      for (int i = 0; i <= nbs; i++)
++      {
++        aPB.Append(spB->Value(wB + (wBfar - wB) * i / nbs));
++      }
++    }
++    else if (!sample(FdA, ons, tsN, FdA->Interference(ons).Parameter(aFirst), true, aPA)
++             || !sample(FdB, onsB, FBn0.Parameter(bFirst), FBn0.Parameter(!bFirst), false, aPB))
+     {
+       return false;
+     }
+@@ -1443,7 +1793,40 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+   {
+     return false;
+   }
+-  TopoDS_Face NF = BRepLib_MakeFace(SN, Precision::Confusion());
++  TopoDS_Face NF;
++  if (aChamfer)
++  {
++    // (A chamfer's: N's surface over N's own parameters widened by their
++    // span each way, a whole period where it closes; an infinite one, an
++    // extrusion's, gives the walk no start.)
++    double u1 = 0., u2 = 0., v1 = 0., v2 = 0., su1 = 0., su2 = 0., sv1 = 0., sv2 = 0.;
++    BRepTools::UVBounds(N, u1, u2, v1, v2);
++    SN->Bounds(su1, su2, sv1, sv2);
++    const double du = u2 - u1, dv = v2 - v1;
++    if (SN->IsUPeriodic())
++    {
++      u2 = u1 + SN->UPeriod();
++    }
++    else
++    {
++      u1 = std::max(su1, u1 - du);
++      u2 = std::min(su2, u2 + du);
++    }
++    if (SN->IsVPeriodic())
++    {
++      v2 = v1 + SN->VPeriod();
++    }
++    else
++    {
++      v1 = std::max(sv1, v1 - dv);
++      v2 = std::min(sv2, v2 + dv);
++    }
++    NF = BRepLib_MakeFace(SN, u1, u2, v1, v2, Precision::Confusion());
++  }
++  else
++  {
++    NF = BRepLib_MakeFace(SN, Precision::Confusion());
++  }
+   if (NF.IsNull())
+   {
+     return false;
+@@ -1484,7 +1867,7 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+   {
+     OCC_CATCH_SIGNALS
+     walked = PerformSurf(SeqSD, HG, spA, Choix, HS1, It1, HS2, It2, MaxStep, Fleche, tolesp, First, Last, false,
+-                         false, Forward, false, false, Soldep, intf, intl);
++                         aChamfer, Forward, false, false, Soldep, intf, intl);
+   }
+   catch (Standard_Failure const& anException)
+   {
+@@ -1562,7 +1945,8 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+   // (Or the contact stays on N all the way: C then pokes through the
+   // blend, which PierceBlends holes, and the blend runs on in one piece.)
+   const bool pierced = !out;
+-  if (!back && !pierced)
++  // (PierceBlends holes roundings only.)
++  if ((!back && !pierced) || (pierced && aChamfer))
+   {
+     return false;
+   }
+@@ -1711,10 +2095,22 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+     const auto crossing = [&](const double t, TopoDS_Edge& Ec, double& wc, gp_Pnt& Pc) {
+       const gp_Pnt P    = CN->Value(t);
+       double       best = RealLast();
+-      for (TopExp_Explorer ex(CF, TopAbs_EDGE); ex.More(); ex.Next())
++      // (On either face of a notch's wall of two faces, C2.)
++      TopoDS_Compound aWall;
++      BRep_Builder    aWB;
++      aWB.MakeCompound(aWall);
++      aWB.Add(aWall, CF);
++      if (!C2.IsNull())
++      {
++        TopoDS_Face CF2 = C2;
++        CF2.Orientation(TopAbs_FORWARD);
++        aWB.Add(aWall, CF2);
++      }
++      for (TopExp_Explorer ex(aWall, TopAbs_EDGE); ex.More(); ex.Next())
+       {
+         const TopoDS_Edge& E = TopoDS::Edge(ex.Current());
+-        if (BRep_Tool::Degenerated(E) || !trimOtherFace(myEFMap, E, C).IsSame(N))
++        if (BRep_Tool::Degenerated(E)
++            || !(trimOtherFace(myEFMap, E, C).IsSame(N) || (!C2.IsNull() && trimOtherFace(myEFMap, E, C2).IsSame(N))))
+         {
+           continue;
+         }
+@@ -1765,6 +2161,17 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+     reach(Ps, cutLo, cutHi);
+     // The meeting with B: a section beyond the cut, of both blends.
+     We = Forward ? std::max(cutHi, std::max(tOut, tIn)) + aMargin : std::min(cutLo, std::min(tOut, tIn)) - aMargin;
++    if (aChamfer && (Forward ? We > Xhi : We < Xlo))
++    {
++      // (A chamfer's walk past the cut may end sooner, its contact on Fo
++      // reaching an edge of Fo: the meeting halfway into what it walked.)
++      const double aCutEnd = Forward ? std::max(cutHi, std::max(tOut, tIn)) : std::min(cutLo, std::min(tOut, tIn));
++      const double aRoom   = Forward ? Xhi - aCutEnd : aCutEnd - Xlo;
++      if (aRoom > 20. * tolesp)
++      {
++        We = Forward ? aCutEnd + 0.5 * aRoom : aCutEnd - 0.5 * aRoom;
++      }
++    }
+     if ((Forward ? We > Xhi : We < Xlo) || (Forward ? cutLo < W0 + tolesp : cutHi > W0 - tolesp))
+     {
+       return false;
+@@ -1793,11 +2200,17 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+ 
+   // The ends of the stretch off N, on the edges of C.
+   const TopAbs_Orientation aTraOnC0 = TopAbs::Compose(N.Orientation(), C.Orientation());
++  // (The face of the wall that holds edge E: C, or C2 where the wall is two.)
++  const auto wallOf = [&](const TopoDS_Edge& E) { return !C2.IsNull() && !hasEdge(C, E) ? C2 : C; };
+   const auto               arcPoint = [&](const double t, const TopoDS_Edge& E, const double w, const gp_Pnt& P,
+                                 const bool atStart) {
+     // (atStart: the cut piece starts there, the contact leaving N.)
+-    const TopAbs_Orientation aTr =
+-      TopAbs::Compose(TopAbs::Compose(FiN.Transition(), aTraOnC0), trimEdgeInFace(E, CF).Orientation());
++    const TopoDS_Face Cw  = wallOf(E);
++    TopoDS_Face       CwF = Cw;
++    CwF.Orientation(TopAbs_FORWARD);
++    const TopAbs_Orientation aTr = TopAbs::Compose(
++      TopAbs::Compose(FiN.Transition(), TopAbs::Compose(N.Orientation(), Cw.Orientation())),
++      trimEdgeInFace(E, CwF).Orientation());
+     ChFiDS_CommonPoint CP;
+     gp_Pnt             Pl;
+     gp_Vec             V;
+@@ -1920,6 +2333,130 @@ bool ChFi3d_Builder::JoinOverNarrowFaceFrom(const occ::handle<ChFiDS_Stripe>& SA
+       }
+     }
+   }
++  // A wall of two faces (C2): the cut piece split at the section through the
++  // point where the cut crosses their common edge, each part's side on the
++  // face it lies on (the cut on their common surface, its p-curves on both).
++  if (!pierced && !C2.IsNull())
++  {
++    const TopoDS_Face Fa = wallOf(Ea), Fb = wallOf(Eb);
++    if (Fa.IsSame(Fb))
++    {
++      return false;
++    }
++    double      best = RealLast(), cm = 0., wEs = 0.;
++    TopoDS_Edge Es;
++    for (TopExp_Explorer exE(Fa, TopAbs_EDGE); exE.More(); exE.Next())
++    {
++      const TopoDS_Edge& E = TopoDS::Edge(exE.Current());
++      double             f = 0., l = 0.;
++      const occ::handle<Geom_Curve> aCE = BRep_Tool::Curve(E, f, l);
++      if (aCE.IsNull() || !hasEdge(Fb, E))
++      {
++        continue;
++      }
++      GeomAPI_ExtremaCurveCurve anExt(Cc, aCE, Cc->FirstParameter(), Cc->LastParameter(), f, l);
++      for (int i = 1; i <= anExt.NbExtrema(); i++)
++      {
++        double u = 0., v = 0.;
++        anExt.Parameters(i, u, v);
++        if (anExt.Distance(i) < best)
++        {
++          best = anExt.Distance(i);
++          cm   = u;
++          wEs  = v;
++          Es   = E;
++        }
++      }
++    }
++    const double aTolBack = std::max(100. * tolapp3d, 1.e-4);
++    if (Es.IsNull() || best > aTolBack)
++    {
++      return false;
++    }
++    // (The section between the two parts: through the crossing, or where
++    // the cut reaches past the cut piece's range there, the piece's middle;
++    // the parts are one face with the pieces beside them.)
++    double wm = wAt(along(Ps->Value(cm)));
++    if (wm <= a + 10. * tolesp || wm >= b - 10. * tolesp)
++    {
++      wm = 0.5 * (a + b);
++    }
++    if (b - a <= 20. * tolesp)
++    {
++      return false;
++    }
++    occ::handle<ChFiDS_SurfData> Q2a = piece(a, wm, true);
++    occ::handle<ChFiDS_SurfData> Q2b = piece(wm, b, true);
++    const gp_Pnt                 Pm  = Cc->Value(cm);
++    gp_Pnt                       Pl;
++    gp_Vec                       Vm;
++    Cc->D1(cm, Pl, Vm);
++    // (The part on face Fw of the cut from c1 to c2, its point on Es at the
++    // end atEnd.)
++    const auto side = [&](const occ::handle<ChFiDS_SurfData>& Q,
++                          const TopoDS_Face&                  Fw,
++                          const occ::handle<Geom_Curve>&      Cw,
++                          const double                        c1,
++                          const double                        c2,
++                          const bool                          atEnd) {
++      TopoDS_Face FwF = Fw;
++      FwF.Orientation(TopAbs_FORWARD);
++      const TopAbs_Orientation aTraW = TopAbs::Compose(FiN.Transition(), TopAbs::Compose(N.Orientation(), Fw.Orientation()));
++      // (The p-curve on the wall's surface moved by whole periods into Fw's
++      // own parameters.)
++      occ::handle<Geom2d_Curve> PcW = Pc;
++      {
++        const occ::handle<Geom_Surface> SW = BRep_Tool::Surface(Fw);
++        double                          u1 = 0., u2 = 0., v1 = 0., v2 = 0.;
++        BRepTools::UVBounds(Fw, u1, u2, v1, v2);
++        const gp_Pnt2d m  = Pc->Value(0.5 * (c1 + c2));
++        double         du = 0., dv = 0.;
++        if (SW->IsUPeriodic())
++        {
++          du = SW->UPeriod() * std::round((0.5 * (u1 + u2) - m.X()) / SW->UPeriod());
++        }
++        if (SW->IsVPeriodic())
++        {
++          dv = SW->VPeriod() * std::round((0.5 * (v1 + v2) - m.Y()) / SW->VPeriod());
++        }
++        if (du != 0. || dv != 0.)
++        {
++          PcW = occ::down_cast<Geom2d_Curve>(Pc->Copy());
++          PcW->Translate(gp_Vec2d(du, dv));
++        }
++      }
++      ChFiDS_FaceInterference& GI = Q->ChangeInterference(ons);
++      GI.SetInterference(DStr.AddCurve(TopOpeBRepDS_Curve(Cw, tolCut)), aTraW, PcW, Ps);
++      GI.SetFirstParameter(c1);
++      GI.SetLastParameter(c2);
++      if (ons == 1)
++      {
++        Q->ChangeIndexOfS1(DStr.AddShape(Fw));
++      }
++      else
++      {
++        Q->ChangeIndexOfS2(DStr.AddShape(Fw));
++      }
++      const TopAbs_Orientation aTr = TopAbs::Compose(aTraW, trimEdgeInFace(Es, FwF).Orientation());
++      ChFiDS_CommonPoint       CP;
++      CP.SetPoint(Pm);
++      CP.SetArc(tolapp3d, Es, wEs, atEnd ? aTr : TopAbs::Reverse(aTr));
++      CP.SetVector(Vm);
++      CP.SetParameter(cm);
++      Q->ChangeVertex(!atEnd, ons) = CP;
++    };
++    side(Q2a, Fa, Cc, Cc->FirstParameter(), cm, true);
++    side(Q2b, Fb, occ::down_cast<Geom_Curve>(Cc->Copy()), cm, Cc->LastParameter(), false);
++    Q2a->ChangeVertex(true, ons)  = aCPa;
++    Q2a->ChangeVertex(true, opp)  = aNew.Value(1)->Vertex(false, opp);
++    Q2a->ChangeVertex(false, opp) = linePoint(DStr, Q2a->Interference(opp), wm);
++    Q2b->ChangeVertex(true, opp)  = Q2a->Vertex(false, opp);
++    Q2b->ChangeVertex(false, ons) = aCPb;
++    Q2b->ChangeVertex(false, opp) = linePoint(DStr, Q2b->Interference(opp), b);
++    aNew.ChangeValue(3)->ChangeVertex(true, opp) = Q2b->Vertex(false, opp);
++    aNew.SetValue(2, Q2a);
++    aNew.InsertAfter(2, Q2b);
++  }
+   // Into A's stripe, for FdA or past FdA cut back to the start.
+   NCollection_Sequence<occ::handle<ChFiDS_SurfData>>& aSeqA = SA->ChangeSetOfSurfData()->ChangeSequence();
+   if (whole)

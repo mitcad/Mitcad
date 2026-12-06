@@ -73,6 +73,23 @@ int navigationPreferencesTests() {
     if (binding.input == NavigationInput::MiddleButton && binding.modifiers == Qt::NoModifier) middle = row;
   }
   CHECK(middle >= 0);
+  // Three fingers slid (mitcad#3398): the table's last row, unassigned, and
+  // hidden where the slide does not reach the view (mitcad#3624; the tests'
+  // offscreen platform among them).
+  {
+    int three = -1;
+    for (int row = 0; row < bindings.size(); ++row) {
+      if (bindings[row].input == NavigationInput::ThreeFingerScroll) three = row;
+    }
+    CHECK(three == bindings.size() - 1);
+    if (three >= 0) {
+      CHECK(table->item(three, 0) && table->item(three, 0)->text() == QStringLiteral("Three-finger scroll"));
+      CHECK(table->isRowHidden(three) == (currentThreeFingerScrollOffer() == ThreeFingerOffer::Hidden));
+      auto* editor = qobject_cast<QComboBox*>(table->cellWidget(three, 1));
+      CHECK(editor && editor->isEnabled() &&
+            editor->currentData().toInt() == int(NavigationAction::None));
+    }
+  }
   // A short binding table initially reveals a useful gesture, rather than
   // spending its whole viewport on disabled reserved left-button rows. The
   // page at its natural height: the table at about its minimum.

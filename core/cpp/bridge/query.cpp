@@ -62,6 +62,18 @@ MassProperties fixed_point_properties(const geometry::Shape& shape) {
   return result;
 }
 
+double signed_volume_about(const geometry::Shape& shape, std::array<double, 3> at) {
+  return geometry::signed_volume_about(shape, gp_Pnt(at[0], at[1], at[2]));
+}
+
+VertexMean vertex_mean(const geometry::Shape& shape) {
+  const geometry::VertexMean mean = geometry::vertex_mean(shape);
+  VertexMean result;
+  result.point = xyz(mean.point);
+  result.count = mean.count;
+  return result;
+}
+
 BoundingBox bounding_box(const geometry::Shape& shape) {
   const geometry::BoundingBox box = geometry::bounding_box(shape);
   BoundingBox result;

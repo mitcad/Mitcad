@@ -443,7 +443,12 @@ says that it rounds (bevels) corners through the thickness that the flat
 outline could not take and points to Corner Round (Corner Chamfer)
 (`EdgeChange::RoundsCorners`, `BevelsCorners`), instead of the surface-edge
 wording. CLI: `cli.sheet_relief_corner_fillet` (with its reopen pass),
-`cli.sheet_relief_corner_cases`.
+`cli.sheet_relief_corner_cases`, `cli.sheet_relief_corner_thick` (a 3 mm
+sheet and 3 mm rounds, mitcad#3509) and `cli.sheet_relief_corner_reported`
+(mitcad#3518: the reported design with the relief in a flange's wall, under
+`MITCAD_MITCAD_REPORTED`; the rounds add exactly their area to the Flat
+Pattern and an arc each to its DXF, also through Unfold, Refold and a
+reopen).
 
 Rectangular relief is a finite-width slot with a straight end; round relief is
 a slot with a semicircular end, with its entered depth measured to the furthest
@@ -518,6 +523,17 @@ material in the stored folded configuration. It must not restore an old B-rep
 snapshot: cuts made after Unfold must survive. Nested/partial unfold operations
 track which feature opened each bend; Refold cannot close a bend owned by an
 unrelated open operation or reopen an already closed bend.
+
+A curved panel without bends (a cylinder or cone converted to sheet metal) is
+laid flat by a `sheet_unfold` that names it as the stationary panel with no
+bends (mitcad#3393). Its chart is already its development, so only its
+embedding changes: to the plane of its Flat Pattern, the folded embedding kept
+in `opened_panels` with the Unfold. Cuts made on the flat trim the same chart
+in the same `(u, v)`, and the Refold of that Unfold gives the chart its folded
+embedding back, so they are wrapped onto the same circumferential and axial
+places. Material that is no longer the one panel (a flange, a bend, another
+panel), a bead or punch, or material past the cylinder's angle cannot be
+wrapped and is refused in words.
 
 `sheet_cut` is a thickness-normal material cut. It names the sheet, the sketch
 regions, a stationary panel and the bends opened to interpret that sketch.
@@ -948,7 +964,15 @@ Decisions made while closing the import gaps of mitcad#211:
   the face to its own, as a positioned Bend of two placed sheets would. A
   Face's `thickness_side` (default, flipped, symmetric) places its material
   about the sketch plane; a flipped panel keeps its front surface on the
-  sketch plane with a negative material parity.
+  sketch plane with a negative material parity. Since mitcad#3381 the face's
+  edge may cover part of the sheet's edge (the bend over that part only, the
+  rules' bend reliefs beside its ends in the panel, as a flange's offset
+  ends) or pass its ends (the bend over the whole edge, the face cut back
+  beside it by the relief's depth, as a flange's overhanging wall), and
+  each separate part of the face (its regions joined along whole sides) is
+  joined by a bend of its own (Face bend slot `k` for the `k`th part); a
+  part along no edge or along several is refused, as two bends of one part
+  would close a loop no flat pattern opens.
 - **The sheet-domain adapter** (`sheet/rederive.rs`). An ordinary feature on
   a valid sheet metal body (also an import's base feature) is followed by a
   re-derivation: per plane of planar charts, the result's faces on the front
@@ -1568,7 +1592,7 @@ the joint sets the wall's end from the thickness `t`:
   position (`cut::rebind`) before the branch moves.
 - **Tests.** CLI `sheet_mirror_body`, `sheet_mirror_body_join`,
   `sheet_mirror_reported` (see the
-  [API section](../core/model-api/src/commands.md#mirrors-and-patterns-of-sheet-metal-bodies-mitcad1450));
+  [API section](../core/model-api/src/commands-2.md#mirrors-and-patterns-of-sheet-metal-bodies-mitcad1450));
   `pick_tests.rs` for the copies' face names.
 
 ### Implementation notes (mitcad#1462)
@@ -1617,7 +1641,7 @@ the joint sets the wall's end from the thickness `t`:
   (`complete_changes`, the adapter).
 - **Tests.** CLI `sheet_copy_stable_slots`, `sheet_copy_overlay`,
   `sheet_copy_scaled`, `sheet_copy_patterns`, `sheet_copy_join_any` (see
-  the [API section](../core/model-api/src/commands.md#mirrors-and-patterns-of-sheet-metal-bodies-mitcad1450));
+  the [API section](../core/model-api/src/commands-2.md#mirrors-and-patterns-of-sheet-metal-bodies-mitcad1450));
   the slots and the overlay's `source` in `body_copy.rs`'s unit tests.
 
 ### Implementation notes (mitcad#1558)
@@ -1655,7 +1679,7 @@ the joint sets the wall's end from the thickness `t`:
   before the adapter's "material added" said nothing of it.
 - **Tests.** CLI `sheet_mirror_bend_join`, `sheet_mirror_bend_reported`
   (see the
-  [API section](../core/model-api/src/commands.md#mirrors-and-patterns-of-sheet-metal-bodies-mitcad1450));
+  [API section](../core/model-api/src/commands-2.md#mirrors-and-patterns-of-sheet-metal-bodies-mitcad1450));
   the bend charts' maps in `body_copy.rs`'s unit tests.
 
 ### A flange's profile sketch (mitcad#1648)
@@ -3528,9 +3552,22 @@ Pattern, Unfold and later features see the new outlines.
   past its bend's end there, its root free (as a flange on several edges'
   walls, mitcad#1872). Without it a wall that does not reach the seam is
   left with a warning.
-- **Bends.** No port of a wall (its bend, a seam to another panel) may
-  lie in the part cut away; that is refused in words. The corner relief
-  the walls' flanges cut by the rules stays as it is.
+- **Bends** (mitcad#3378). Where the part cut away reaches a wall's
+  bend, the bend is trimmed with the wall in one developed cut
+  (`cut::developed_cut`, the wall held, its reached bends opened into its
+  plane): the region beyond the wall's cut line, clipped at each bend's
+  far tangent line (`across_bends`: the seam between wall and bend moved
+  away from the wall by the bend's developed width, neutral radius times
+  angle), so the panel the bend leaves keeps all its material; the
+  kernel's seam-aware trim ends the bend's seam to that panel where the
+  bend now ends, the rest of the panel's edge free (a tool edge on a
+  tangent line removes one side only). Then, when the rules relieve
+  flange corners, the rules' corner relief is cut where a trimmed bend
+  meets a bend of the other wall (`relief::flange_corner_reliefs`),
+  except between two Flanges' bends: the later Flange cut it at the same
+  place already. A seam that would cut across a seam of the wall to
+  another panel in its plane, through a bend that is not round
+  (cylindrical), or remove a wall or its whole bend is refused in words.
 - **The gap** is recorded as a `SheetGap` (the corner's line along the
   picked ends' extent, the gap), replacing one between the same panels,
   so a later flange on several edges mitres across it (mitcad#2098).
@@ -3539,15 +3576,15 @@ Pattern, Unfold and later features see the new outlines.
   bounds (Face Extents); the line's two ends, an end whose outside
   neighbour (0.001 mm along the line) is off the material running out
   `gap + 1` past it (Point to Point); or from a point of a straight
-  boundary (its middle plus `offset`) square to it, into the material,
-  past the face's bounds (Single Point). Flat panels between the same two
+  boundary (its middle, a picked `point` projected onto the boundary's
+  line in the face's chart, or `at` times its length from its start,
+  mitcad#3378; plus `offset`) square to it, into the material, past the
+  face's bounds (Single Point). Flat panels between the same two
   surfaces that touch the face (a vertex of one within 0.000001 mm of a
   vertex of the other; no port joins them) are cut with it, each by the slot mapped into its own chart. A slot
   that runs into a port of a cut panel is refused, as is one that leaves
   a panel empty, removes nothing, or parts the sheet.
-- **Not supported:** a seam between walls whose bends reach into the
-  seam (the bends would have to end square to it, as a flange on several
-  edges does when it makes the walls); a rip through a bend, a curved
+- **Not supported:** a rip through a bend, a curved
   panel or a registered seam between panels (Sheet Cut cuts across
   bends); a zero-width rip (a Tear: the charts hold only material of
   positive area).
@@ -3558,13 +3595,37 @@ Pattern, Unfold and later features see the new outlines.
   the edge with open corners, t = 1, r = 1, K = 0.44, no flange corner
   relief: each seam type with Extend Corner at one corner, the facing
   ends' faces, the volumes `8000 + 270 pi + 9000` plus the extensions, the
-  Flat Pattern areas; without Extend Corner a warning) and `cli.sheet_rip`
+  Flat Pattern areas; without Extend Corner a warning; mitcad#3378: an
+  Overlap of gap 1.5 whose second wall's cut trims its bend by 0.5),
+  `cli.sheet_corner_seam_fold_relief` (mitcad#3577: the same corner made
+  by folding a blank's two flaps up, so neither bend is a Flange's; the
+  seam's trimmed bend meets the other fold's bend at the face's corner
+  and the rules' Rectangular relief of 2 is cut there from the tangent
+  lines' corner, `4 + 2.625 pi` of volume and `4 + 3.5 BA` of Flat
+  Pattern; nothing with the rules' flag off or a Tear),
+  `cli.sheet_corner_seam_bend_relief` and
+  `cli.sheet_corner_seam_contour_relief` (mitcad#3588: the same corner
+  and the same volumes and Flat Pattern areas with the bends made by
+  Bends, two wall faces moved onto the face's edges and joined with
+  tangent ports, and by Contour Flanges of one line up 32 from the edges
+  of 2 mm strips, set back onto the face's edges; a Contour Flange of one
+  line is built as a flange, so the later one cuts the relief at the
+  corner itself, `4 + 3 pi` and `4 + 4 BA`, and the seam's trim of that
+  bend falls inside it; in both, either bend's feature with a relief of
+  its own keeps the corner, as the flag off does) and
+  `cli.sheet_rip`
   (the closed 10 x 10 section of `cli.sheet_flange_corner`, its lid with
   an Open corner ripped free of the wall it ends on along y = 0.5, gap 1:
   100 mm3 less, its Flat Pattern 100 smaller; a 30 x 1 slot inside the
   lid; a rip across the lid's bend and a Single Point rip that would part
   the opened section refused; a converted plate ripped inside and from
-  its edge). Two lids made to meet end to end are not a closed section
+  its edge; mitcad#3378: on a frame (a face with a hole), a Single Point
+  rip from the hole's edge at a sketch point that follows the point when
+  it moves, one too near the edge's end refused, and one at a place along
+  the edge; a rip across a closed section's base is not possible, since
+  its lid only touches the wall it ends on and the two pieces would
+  touch with no seam), and the UI
+  test `ui-sheet-corner-seam-rip` (both panels). Two lids made to meet end to end are not a closed section
   MitCad builds: the second lid's end would touch the first over a face,
   which gives no sound solid (mitcad#1409), so that flange is not made.
 

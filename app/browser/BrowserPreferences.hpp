@@ -133,6 +133,47 @@ SketchButtonClick browserSketchButtonClick();
 // Restore Defaults saves Double.
 void setBrowserSketchButtonClick(SketchButtonClick click);
 
+// Component activation action (mitcad#3417, GitHub mitcad/Mitcad#1151,
+// Preferences > Assembly; settings "browser/componentActivationAction"):
+// what the Browser folds and opens when the active component changes
+// (BrowserPanel::foldForActivation). Previous is the component that was
+// active, Target the one activated. None, the default, changes no row;
+// a collapse folds the component's row and every row under it (the root's
+// own row stays open); an expansion opens the row and every row under it.
+// Read at each switch, so the next one follows a change at once; Restore
+// Defaults saves None.
+enum class ComponentActivationAction {
+  None,
+  CollapsePreviousCollapseTarget,
+  CollapsePreviousExpandTarget,
+  CollapseTarget,
+  ExpandTarget,
+};
+// The choice's settings value ("none", "collapse-previous-collapse-target",
+// "collapse-previous-expand-target", "collapse-target", "expand-target")
+// and back; an unknown value is None.
+QString componentActivationActionId(ComponentActivationAction action);
+ComponentActivationAction componentActivationActionFromId(const QString& id);
+// The saved choice, None without one.
+ComponentActivationAction componentActivationAction();
+// Saves the choice; false when it was already the saved one (written
+// anyway over no saved choice, so that Restore Defaults leaves a value).
+bool setComponentActivationAction(ComponentActivationAction action);
+// What a choice does to each side (inline: the panel's unit tests use them
+// without the settings).
+inline bool activationCollapsesPrevious(ComponentActivationAction action) {
+  return action == ComponentActivationAction::CollapsePreviousCollapseTarget ||
+         action == ComponentActivationAction::CollapsePreviousExpandTarget;
+}
+inline bool activationCollapsesTarget(ComponentActivationAction action) {
+  return action == ComponentActivationAction::CollapsePreviousCollapseTarget ||
+         action == ComponentActivationAction::CollapseTarget;
+}
+inline bool activationExpandsTarget(ComponentActivationAction action) {
+  return action == ComponentActivationAction::CollapsePreviousExpandTarget ||
+         action == ComponentActivationAction::ExpandTarget;
+}
+
 // Tells the windows' Browsers that the preference changed.
 class BrowserPreferencesNotifier : public QObject {
   Q_OBJECT

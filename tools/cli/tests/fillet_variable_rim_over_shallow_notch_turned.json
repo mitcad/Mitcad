@@ -1,0 +1,17 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "mitcad#3383 (port patch 3383): as fillet_variable_rim_over_shallow_notch.json with the notch's centre 1e-4 elsewhere, then the body turned 17 degrees about x and 31 degrees about z (the stress corpus' second item of a variable fillet before a cut). The rounding is sound, the holes cut, and the turns keep the volume."},
+  {"cmd": "add_feature", "uid": "F1", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 0.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [0.0, 0.0], "diameter": 1200.0, "height": 2400.0, "operation": "new_body"}},
+  {"cmd": "add_feature", "uid": "F2", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 1800.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [595.9212972884858, 69.84130180636777], "diameter": 140.0, "height": 600.0, "operation": "cut", "participants": ["F1.b0"]}},
+  {"cmd": "add_feature", "uid": "F3", "def": {"type": "fillet", "body": "F1.b0", "sets": [{"edges": ["E{F1:side0|F1:top}", "E{F1:top|F2:side0}"], "size": {"type": "variable", "start": 84.0, "end": 84.0, "mid": [{"position": 0.5, "radius": 168.0}]}}]}},
+  {"expect": {"feature": "F3", "status": "ok", "body": "F1.b0", "volume": 2695821913.0, "tolerance": 1e-5}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}]}}},
+  {"cmd": "add_feature", "uid": "F4", "def": {"type": "cylinder", "plane": {"origin": [0.0, 0.0, 1920.0], "normal": [0.0, 0.0, 1.0], "x_axis": [1.0, 0.0, 0.0]}, "center": [-480.0, -180.0], "diameter": 120.0, "height": 480.0, "operation": "cut", "participants": ["F1.b0"]}},
+  {"expect": {"feature": "F4", "status": "ok"}},
+  {"cmd": "add_feature", "uid": "F5", "def": {"type": "rectangular_pattern", "objects": {"type": "features", "features": ["F4"]}, "direction1": {"axis": "y", "quantity": 3, "distance": 180.0}, "distance_type": "spacing"}},
+  {"expect": {"feature": "F5", "status": "ok", "body": "F1.b0", "keep": "holed"}},
+  {"cmd": "add_feature", "uid": "F6", "def": {"type": "move", "bodies": ["F1.b0"], "transform": {"type": "rotate", "axis": {"origin": [0.0, 0.0, 0.0], "direction": [1.0, 0.0, 0.0]}, "angle": 0.29670597283903605}}},
+  {"cmd": "add_feature", "uid": "F7", "def": {"type": "move", "bodies": ["F1.b0"], "transform": {"type": "rotate", "axis": {"origin": [0.0, 0.0, 0.0], "direction": [0.0, 0.0, 1.0]}, "angle": 0.5410520681182421}}},
+  {"expect": {"feature": "F7", "status": "ok", "bodies": 1, "body": "F1.b0", "volume_kept": "holed", "tolerance": 1e-9}},
+  {"expect": {"query": {"query": "check_geometry", "bodies": ["F1.b0"], "intersections": false}, "result": {"bodies": [{"valid": true}]}}}
+]

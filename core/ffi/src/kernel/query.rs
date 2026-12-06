@@ -23,6 +23,12 @@ pub mod ffi {
         center: [f64; 3],
     }
 
+    struct VertexMean {
+        point: [f64; 3],
+        /// Vertices counted (0: no point).
+        count: usize,
+    }
+
     struct BoundingBox {
         empty: bool,
         min: [f64; 3],
@@ -42,6 +48,12 @@ pub mod ffi {
         fn mass_properties(shape: &Shape) -> Result<MassProperties>;
         /// The measures of OCCT's fixed Gauss points (mitcad#139).
         fn fixed_point_properties(shape: &Shape) -> Result<MassProperties>;
+        /// The volume integral of the faces, each by its orientation,
+        /// about a point (mitcad#3448).
+        fn signed_volume_about(shape: &Shape, at: [f64; 3]) -> Result<f64>;
+        /// The mean of the vertex points as the edges use them
+        /// (mitcad#3448).
+        fn vertex_mean(shape: &Shape) -> Result<VertexMean>;
         fn bounding_box(shape: &Shape) -> Result<BoundingBox>;
         /// A box that holds the shape, cheaper and looser than
         /// `bounding_box` on bodies of many curved faces.

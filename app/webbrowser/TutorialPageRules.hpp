@@ -23,6 +23,8 @@
 #include <deque>
 #include <map>
 
+#include <QPoint>
+#include <QSize>
 #include <QString>
 #include <QUrl>
 
@@ -82,12 +84,65 @@ bool scriptedClicksAllowed();
 QString newClickKey();
 // The script that finds the page's first link (or, with `buttons`, link or
 // button, mitcad#2610) whose text or address contains `text` and logs
-// where it is: "mitcad:linkat:<key>:<x>,<y>,<href or the button's text>",
-// or "mitcad:nolink:<text>".
+// where it is and the size the page is laid out for (its viewport, in CSS
+// pixels): "mitcad:linkat:<key>:<x>,<y>,<width>,<height>,<href or the
+// button's text>", or "mitcad:nolink:<text>".
 QString linkAtScript(const QString& text, const QString& key, bool buttons = false);
-// A "mitcad:linkat:" line of the key asked for: true with the point and
-// the address; any other key, or a malformed line, is false.
-bool parseLinkAt(const QString& message, const QString& key, int* x, int* y, QString* href);
+// A "mitcad:linkat:" line of the key asked for: true with the point, the
+// page's size and the address; any other key, or a malformed line, is
+// false.
+bool parseLinkAt(const QString& message, const QString& key, int* x, int* y, QSize* page, QString* href);
+
+// A clickLink under way (mitcad#3423). The page measures the link in its
+// own layout and MitCad clicks there as real input; a page not yet laid
+// out for the view's present size (the view's last resize still on its way
+// to the browser's renderer, as right after the tutorial pane's animated
+// move, more so on a busy computer) would get the click beside the link.
+// So the page says the size it is laid out for with the link's place, and
+// the click waits until that is the view's size: the page is asked again
+// every kLinkAgainMs, for at most kLinkWaitMs.
+inline constexpr int kLinkAgainMs = 100;
+inline constexpr qint64 kLinkWaitMs = 20000;
+// The page's size and the view's agree within this many pixels (the zoom's
+// rounding at a fractional display scale).
+inline constexpr int kLinkSizeSlack = 2;
+// Whether a page laid out for `page` (CSS pixels) fills a view of `view`
+// (its widget's size, which the page's zoom makes the same pixels).
+bool pageFillsView(const QSize& page, const QSize& view);
+// Milliseconds of a monotonic clock, for LinkClick.
+qint64 monotonicMs();
+
+class LinkClick {
+public:
+  enum class Step {
+    Ignored, // not this click's line, or no click under way
+    Click,   // click at `at`; `detail` is the link's address or the button's text
+    Wait,    // the page is not laid out for the view's size yet: ask again (`detail` says both sizes; once a click)
+    Again,   // still not: ask again
+    Late,    // not within kLinkWaitMs: no click (`detail` says both sizes)
+    NoLink,  // the page has no such link (`detail` is the text asked for)
+  };
+  // A new click of the link (or, with `buttons`, the link or button) whose
+  // text or address contains `text`, at `nowMs` (a monotonic clock): the
+  // script to run in the page. One click under way at a time; a new one
+  // replaces it.
+  QString start(const QString& text, bool buttons, qint64 nowMs);
+  // The script that asks the page again, with the same key; empty when no
+  // click is under way.
+  QString script() const;
+  // The key of the click under way; empty when none.
+  const QString& key() const { return m_key; }
+  // The page's console line `message` read at `nowMs` while the view is
+  // `view` big: what to do. The click ends with Click, Late and NoLink.
+  Step take(const QString& message, const QSize& view, qint64 nowMs, QPoint* at, QString* detail);
+
+private:
+  QString m_key;
+  QString m_text;
+  bool m_buttons = false;
+  qint64 m_startMs = 0;
+  bool m_waited = false;
+};
 
 // An address a tutorial page may send to the system's browser: http or
 // https with a host.

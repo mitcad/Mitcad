@@ -365,6 +365,11 @@ std::optional<DraftRounds> draft_rounds(const Shape& body, const std::vector<int
 ShapePtr round_again(const Shape& drafted, const DraftRounds& rounds) {
   BRepFilletAPI_MakeFillet fillet(drafted.occt());
   std::vector<std::pair<TopoDS_Shape, const DraftRounds::Round*>> added;
+  // Edges an earlier rounding of the same radius between the same faces
+  // took (mitcad#3459): a rim's rounding the body keeps in two faces (a
+  // notch cut through it, a seam) is made again along all its edges by the
+  // first; the second is made with it and its names go on the same faces.
+  std::vector<std::pair<TopoDS_Shape, const DraftRounds::Round*>> shared;
   for (const DraftRounds::Round& round : rounds.rounds) {
     bool found = false;
     // The edges between the faces named as its sides; where the draft left
@@ -384,8 +389,16 @@ ShapePtr round_again(const Shape& drafted, const DraftRounds& rounds) {
         const bool between = (share(a, round.sides[0], pieces) && share(b, round.sides[1], pieces)) ||
                              (share(a, round.sides[1], pieces) && share(b, round.sides[0], pieces));
         const TopoDS_Edge& edge = drafted.edge(i);
-        if (!between ||
-            std::any_of(added.begin(), added.end(), [&](const auto& e) { return e.first.IsSame(edge); })) {
+        if (!between) {
+          continue;
+        }
+        const auto taken =
+            std::find_if(added.begin(), added.end(), [&](const auto& e) { return e.first.IsSame(edge); });
+        if (taken != added.end()) {
+          if (std::abs(taken->second->radius - round.radius) <= kRadiusSpread * round.radius) {
+            shared.emplace_back(edge, &round);
+            found = true;
+          }
           continue;
         }
         fillet.Add(round.radius, edge);
@@ -422,11 +435,13 @@ ShapePtr round_again(const Shape& drafted, const DraftRounds& rounds) {
   }
   FaceNamer namer(fillet.Shape());
   namer.carry(fillet, drafted);
-  for (const auto& [edge, round] : added) {
-    for (const TopoDS_Shape& made : fillet.Generated(edge)) {
-      if (made.ShapeType() == TopAbs_FACE) {
-        for (const std::string& name : round->names) {
-          namer.add(made, name);
+  for (const auto* made_along : {&added, &shared}) {
+    for (const auto& [edge, round] : *made_along) {
+      for (const TopoDS_Shape& made : fillet.Generated(edge)) {
+        if (made.ShapeType() == TopAbs_FACE) {
+          for (const std::string& name : round->names) {
+            namer.add(made, name);
+          }
         }
       }
     }

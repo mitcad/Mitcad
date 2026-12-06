@@ -6,6 +6,7 @@
 #include "../framework/TestSync.hpp"
 #include "../framework/UiSizes.hpp"
 #include "../platform/MacDialogs.hpp"
+#include "../platform/PrecisionTouchpad.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -73,6 +74,8 @@ inline QString navigationInputText(const NavigationBinding& binding) {
   // The middle and the right button together (mitcad#3138).
   case NavigationInput::MiddleRightButtons: keys << QObject::tr("Middle + right drag"); break;
   case NavigationInput::MiddleRightTap: keys << QObject::tr("Middle drag after a right tap"); break;
+  // Three fingers slid on a trackpad (mitcad#3398).
+  case NavigationInput::ThreeFingerScroll: keys << QObject::tr("Three-finger scroll"); break;
   }
   return keys.join(QStringLiteral(" + "));
 }
@@ -117,12 +120,16 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
                             ? settings.customBindings : navigationBindings(settings.scheme);
   QStringList mouse, scroll;
   QString pointerMove;
+  // The three-finger slide (mitcad#3398) only where it reaches the view
+  // (on Windows from a precision touchpad, mitcad#3624).
+  const bool threeFingers = currentThreeFingerScrollOffer() == ThreeFingerOffer::Offered;
   // A primary mapping for each physical input fits the drawing at every
   // scale. The scrollable table below always lists every modifier binding.
   for (const auto input : {NavigationInput::LeftButton, NavigationInput::MiddleButton,
                            NavigationInput::RightButton, NavigationInput::MiddleRightButtons,
                            NavigationInput::MiddleRightTap, NavigationInput::TrackpadScroll,
-                           NavigationInput::PointerMove}) {
+                           NavigationInput::ThreeFingerScroll, NavigationInput::PointerMove}) {
+    if (input == NavigationInput::ThreeFingerScroll && !threeFingers) continue;
     const NavigationBinding* primary = nullptr;
     for (const auto& binding : bindings) {
       if (binding.input != input || binding.action == NavigationAction::None || !navigationBindingAllowed(binding)) continue;
@@ -134,7 +141,8 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
       if (input == NavigationInput::PointerMove) {
         pointerMove = text;
       } else {
-        (input == NavigationInput::TrackpadScroll ? scroll : mouse) << text;
+        (input == NavigationInput::TrackpadScroll || input == NavigationInput::ThreeFingerScroll ? scroll : mouse)
+            << text;
       }
     }
   }
@@ -146,6 +154,11 @@ inline void paintNavigationGuide(QPainter& p, const QSizeF& size, const Navigati
   // (a Custom table with the middle and right button's rows too, mitcad#3138).
   while (mouse.size() > 3) {
     mouse.removeLast();
+  }
+  // So do the trackpad's: a bound three-finger slide (mitcad#3398) takes
+  // the last one.
+  while (scroll.size() > 3) {
+    scroll.removeLast();
   }
   QFont smaller = p.font();
   smaller.setPointSizeF(std::max(8.0 * uiTextScale(), smaller.pointSizeF() - 1.0));
@@ -603,7 +616,9 @@ private:
     int firstEditable = -1;
     for (int row = 0; row < m_bindings.size(); ++row) {
       const auto& binding = m_bindings[row];
-      if (!navigationBindingAllowed(binding)) continue;
+      if (!navigationBindingAllowed(binding) || m_table->isRowHidden(row)) continue;
+      // A Three-finger scroll row the system keeps (mitcad#3624).
+      if (auto* editor = m_table->cellWidget(row, 1); editor && !editor->isEnabled()) continue;
       if (firstEditable < 0) firstEditable = row;
       if (binding.action != NavigationAction::None) {
         m_table->scrollToItem(m_table->item(row, 0), QAbstractItemView::PositionAtTop);
@@ -739,6 +754,8 @@ private:
                      ? m_settings.customBindings : navigationBindings(m_settings.scheme);
     m_table->setRowCount(0);
     m_table->setRowCount(m_bindings.size());
+    // The Three-finger scroll row's offer (mitcad#3398, mitcad#3624).
+    const ThreeFingerOffer threeFingers = currentThreeFingerScrollOffer();
     for (int row = 0; row < m_bindings.size(); ++row) {
       const auto binding = m_bindings.at(row);
       const bool allowed = navigationBindingAllowed(binding);
@@ -760,8 +777,21 @@ private:
                                : tr("Reserved for selection and component movement"));
       } else if (binding.input == NavigationInput::PointerMove) {
         action->setToolTip(tr("Moves the view while the keys are held and every pointer button is up"));
+      } else if (binding.input == NavigationInput::ThreeFingerScroll &&
+                 threeFingers == ThreeFingerOffer::SystemKeepsIt) {
+        // Windows' own three-finger swipes are on (mitcad#3624): the system
+        // acts on them and the view leaves them, so the row cannot be set.
+        action->setEnabled(false);
+        label->setText(label->text() + tr(" (used by Windows)"));
+        label->setForeground(palette().color(QPalette::Disabled, QPalette::Text));
+        action->setToolTip(tr("Windows keeps three-finger swipes on the touchpad for its own gestures"));
+      } else if (binding.input == NavigationInput::ThreeFingerScroll) {
+        // Shown only where the slide reaches the view (mitcad#3398).
+        action->setToolTip(tr("What three fingers slid on the trackpad do in the view"));
       }
       m_table->setCellWidget(row, 1, action);
+      m_table->setRowHidden(row, binding.input == NavigationInput::ThreeFingerScroll &&
+                                     threeFingers == ThreeFingerOffer::Hidden);
       connect(action, &QComboBox::currentIndexChanged, this, [this, row, action] {
         if (m_settings.scheme != NavigationScheme::Custom) m_settings.customBindings = m_bindings;
         chooseCustom();

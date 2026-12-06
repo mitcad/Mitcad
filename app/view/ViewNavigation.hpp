@@ -54,7 +54,8 @@ public:
   // Evaluates the state at `now`, with whether a camera animation runs;
   // says whether the navigation started or ended since the last update.
   Change update(std::int64_t now, bool animating) {
-    const bool active = m_buttons || m_scrollDrag || m_pointerMove || m_turning || animating || now < m_quietUntil;
+    m_moving = m_buttons || m_scrollDrag || m_pointerMove || animating || now < m_quietUntil;
+    const bool active = m_moving || m_turning;
     if (active == m_active) {
       return Change::None;
     }
@@ -63,6 +64,10 @@ public:
   }
   // As of the last update().
   bool active() const { return m_active; }
+  // Whether input or a camera animation moves the camera, as of the last
+  // update(): a navigation other than View › Turntable's turn alone
+  // (mitcad#3481: the view's hover picks wait while it does).
+  bool moving() const { return m_moving; }
   // How long the quiet time still lasts at `now` (0: over).
   int quietLeft(std::int64_t now) const {
     return now < m_quietUntil ? static_cast<int>(m_quietUntil - now) : 0;
@@ -74,6 +79,7 @@ private:
   bool m_pointerMove = false;
   bool m_turning = false;
   bool m_active = false;
+  bool m_moving = false;
   std::int64_t m_quietUntil = 0;
 };
 

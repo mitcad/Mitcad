@@ -115,6 +115,100 @@ fn decimate_needs_a_count_or_a_tolerance_and_takes_mesh_bodies_only() {
     assert!(doc.body_attributes(mesh).visible);
 }
 
+/// The feature's Decimate definition.
+fn decimate_def(doc: &Document<MockKernel>, uid: FeatureUid) -> crate::features::MeshDecimateDef {
+    let FeatureDef::MeshDecimate(decimate) = &doc.feature(uid).unwrap().def else {
+        panic!("not a decimate");
+    };
+    decimate.clone()
+}
+
+#[test]
+fn decimate_keeps_the_share_it_was_given() {
+    // Decimate Mesh's Keep (%) is the feature's own input (mitcad#3528):
+    // a share kept as given, its count worked out of the mesh.
+    let (mut doc, mesh) = block_and_mesh();
+    let uid = add(
+        &mut doc,
+        json!({"type": "mesh_decimate", "body": "F3.b0", "keep": "25", "sharp_angle": "30 deg"}),
+    );
+    let decimate = decimate_def(&doc, uid);
+    assert!(decimate.triangles.is_none());
+    let keep = doc.parameters().get(decimate.keep.unwrap()).unwrap();
+    assert_eq!(keep.comment(), "Decimate1 keep");
+    // A percentage: no unit.
+    assert!(keep.unit().is_unitless());
+    assert!(crate::parameters::slot_unit("keep").is_unitless());
+    assert!((keep.value() - 25.0).abs() < 1e-12, "{}", keep.value());
+    assert_eq!(
+        doc.infos(uid),
+        ["Decimated to 12 triangles (from 12); the surface moved up to 0 mm"]
+    );
+    // Changed to another share and back to a count: each edit holds.
+    doc.edit_feature(
+        uid,
+        &def(json!({"type": "mesh_decimate", "body": "F3.b0", "keep": "40"})),
+    )
+    .unwrap();
+    let decimate = decimate_def(&doc, uid);
+    let keep = doc.parameters().get(decimate.keep.unwrap()).unwrap();
+    assert!((keep.value() - 40.0).abs() < 1e-12, "{}", keep.value());
+    doc.edit_feature(
+        uid,
+        &def(json!({"type": "mesh_decimate", "body": "F3.b0", "triangles": 8})),
+    )
+    .unwrap();
+    let decimate = decimate_def(&doc, uid);
+    assert!(decimate.keep.is_none());
+    assert!(decimate.triangles.is_some());
+    assert!(matches!(doc.status(uid), Some(FeatureStatus::Ok)));
+    // Each edit is an undo step of its own: undone, the share is 25 again.
+    assert!(doc.undo().is_some());
+    assert!(doc.undo().is_some());
+    let decimate = decimate_def(&doc, uid);
+    assert!(decimate.triangles.is_none());
+    let keep = doc.parameters().get(decimate.keep.unwrap()).unwrap();
+    assert!((keep.value() - 25.0).abs() < 1e-12, "{}", keep.value());
+    assert_new_mesh_body(&mut doc, mesh, uid, "Decimate1");
+}
+
+#[test]
+fn decimate_share_counts_rounded_and_at_least_four() {
+    // 25 percent of 145566 is 36391.5: rounded; shares that round to the
+    // same count stay apart in the definition (the feature keeps its share).
+    assert_eq!(super::keep_target(145_566, 25.0), 36_392);
+    assert_eq!(super::keep_target(145_566, 25.0003), 36_392);
+    assert_eq!(super::keep_target(145_566, 50.0), 72_783);
+    assert_eq!(super::keep_target(145_566, 100.0), 145_566);
+    assert_eq!(super::keep_target(12, 10.0), 4);
+}
+
+#[test]
+fn decimate_refuses_a_share_out_of_range_or_beside_a_count() {
+    let (mut doc, _) = block_and_mesh();
+    for keep in ["0", "150"] {
+        let error = doc
+            .add_feature(
+                &def(json!({"type": "mesh_decimate", "body": "F3.b0", "keep": keep})),
+                None,
+            )
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("the share of the triangles to keep must be more than 0"),
+            "{error}"
+        );
+    }
+    let error = doc
+        .add_feature(
+            &def(json!({"type": "mesh_decimate", "body": "F3.b0", "triangles": 8, "keep": "50"})),
+            None,
+        )
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains("not both"), "{error}");
+}
+
 #[test]
 fn repair_says_what_it_fixed() {
     let (mut doc, mesh) = block_and_mesh();

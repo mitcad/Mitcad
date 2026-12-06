@@ -57,6 +57,7 @@ use crate::datum::{
 };
 use crate::ids::{BodyUid, EntityUid, FeatureUid};
 use crate::kernel::Kernel;
+use crate::links::OccurrenceLinkExt;
 use crate::notice::NoticePlace;
 use crate::profile::SegmentGeometry;
 use crate::recompute::Read;
@@ -1871,15 +1872,22 @@ impl PathChain {
         self.pieces.iter().map(PathCurve::length).sum()
     }
 
-    /// Whether the chain ends where it starts (mitcad#673): within 1e-6 of
-    /// the size of its end points, as [`sketch_chain`] joins its curves.
+    /// Whether the chain ends where it starts (mitcad#673): within
+    /// `curves::join_tolerance` of its pieces' ends, as [`sketch_chain`]
+    /// joins its curves (by their size wherever they lie, mitcad#3581; a
+    /// share of the largest coordinate took a U whose ends lie 10 mm apart
+    /// 200 km from the origin for a closed chain).
     pub(crate) fn closed(&self) -> bool {
         let (Some(first), Some(last)) = (self.pieces.first(), self.pieces.last()) else {
             return false;
         };
         let (a, b) = (first.point(0.0), last.point(last.length()));
-        let size = a.iter().chain(&b).fold(1.0f64, |m, v| m.max(v.abs()));
-        self.pieces.len() > 1 && norm(sub(a, b)) <= 1e-6 * size
+        let tolerance = mitcad_model_base::curves::join_tolerance_of(
+            self.pieces
+                .iter()
+                .flat_map(|p| [p.point(0.0), p.point(p.length())]),
+        );
+        self.pieces.len() > 1 && norm(sub(a, b)) <= tolerance
     }
 
     /// The arc length of the chain's point nearest to `p` (a vertex
@@ -2393,6 +2401,59 @@ impl<K: Kernel> EvalContext<'_, K> {
             )),
             _ => Ok(Some(transform)),
         }
+    }
+
+    /// The evaluated sketch `uid` in this feature's coordinates
+    /// (mitcad#3553, the profiles of a sketch of another component): as it
+    /// is without a link; with one, its frame moved from the sketch's
+    /// component by the placements at this point of the timeline, as
+    /// [`GeomCtx::sketch`] moves a sketch of the `datum_links`. The link is
+    /// also left in `datum_links` (unless the sketch has one there
+    /// already), so that the feature's other picks in the same sketch (a
+    /// revolve's axis on one of its lines) follow it. Fails, without
+    /// another occurrence in its place, when the link's occurrence is gone
+    /// or shows another component than the sketch's.
+    pub(crate) fn linked_sketch(
+        &mut self,
+        uid: FeatureUid,
+        link: Option<&crate::links::OccurrenceLink>,
+    ) -> Result<Arc<SketchOutput>, String> {
+        let output = EvalContext::sketch(self, uid)?;
+        let Some(link) = link else {
+            return Ok(output);
+        };
+        self.datum_links.entry(uid).or_insert_with(|| link.clone());
+        let assembly = self.env.assembly;
+        let Ok(component) = link.source_component(assembly) else {
+            return Err(
+                "the occurrence the profiles were picked at is no longer in the design".to_owned(),
+            );
+        };
+        if self
+            .env
+            .feature(uid)
+            .is_some_and(|f| f.component != component)
+        {
+            return Err(
+                "the occurrence the profiles were picked at no longer shows their sketch"
+                    .to_owned(),
+            );
+        }
+        // Closed planar profiles only: a curved face's sketch maps its
+        // regions onto the face by its development, which stays in its
+        // own component.
+        if output.developed.is_some() {
+            return Err(
+                "a sketch on a curved face gives its profiles to features of its own component only"
+                    .to_owned(),
+            );
+        }
+        let (_, transform) = self.linked(link)?;
+        let mut placed = SketchOutput::clone(&output);
+        placed.frame = transform.apply_frame(&output.frame);
+        placed.plane = transform.apply_frame(&output.plane);
+        placed.base = transform.apply_frame(&output.base);
+        Ok(Arc::new(placed))
     }
 }
 
@@ -3378,6 +3439,39 @@ mod tests {
         };
         assert!(!open.closed());
         assert_eq!(open.at(45.0).0, [-15.0, 10.0, 0.0]);
+    }
+
+    #[test]
+    fn chains_far_from_the_origin_close_by_their_size() {
+        // mitcad#3581: the square of `closed_chains_go_round_again` and the
+        // U of its first three sides, at the origin and 200 km from it. A
+        // share of the largest coordinate (200 mm there) took the U, whose
+        // ends lie 10 mm apart, for a closed chain that went round again.
+        let line = |a: Vec3, b: Vec3| PathCurve::line(a, b).unwrap();
+        let near = |p: Vec3, q: Vec3| norm(sub(p, q)) <= 1e-6;
+        for x0 in [0.0, -200_000_000.0] {
+            let corners = [
+                [x0, 0.0, 0.0],
+                [x0 + 10.0, 0.0, 0.0],
+                [x0 + 10.0, 10.0, 0.0],
+                [x0, 10.0, 0.0],
+            ];
+            let pieces: Vec<PathCurve> = (0..4)
+                .map(|i| line(corners[i], corners[(i + 1) % 4]))
+                .collect();
+            let square = PathChain {
+                pieces: pieces.clone(),
+                normal: [0.0, 0.0, 1.0],
+            };
+            assert!(square.closed(), "at {x0}");
+            assert!(near(square.at(45.0).0, [x0 + 5.0, 0.0, 0.0]), "at {x0}");
+            let open = PathChain {
+                pieces: pieces[..3].to_vec(),
+                normal: [0.0, 0.0, 1.0],
+            };
+            assert!(!open.closed(), "at {x0}");
+            assert!(near(open.at(45.0).0, [x0 - 15.0, 10.0, 0.0]), "at {x0}");
+        }
     }
 
     #[test]

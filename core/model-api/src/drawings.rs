@@ -43,17 +43,20 @@ use mitcad_model::notice;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, ModelError};
 use mitcad_model_build::prelude::*;
-use mitcad_model_drawing::annotate::{AnnotationColor, turned, turned_with_view};
+use mitcad_model_drawing::annotate::{AnnotationColor, SketchItem, turned, turned_with_view};
 use mitcad_model_drawing::clip::{self, Band, ViewMap};
 use mitcad_model_drawing::compose::{
     self, Bounds, Composed, DetailMark, HoleInput, PlacedView, SectionMark, SheetContent,
     SheetSetup, TitleInfo, ViewRole, view_bounds,
 };
 use mitcad_model_drawing::def::{
-    Annotations, BreakDirection, Drawing, DrawingDefaults, DrawingSheet, DrawingView, Side,
-    StandardView, Subject, ViewBreak, ViewDirection, ViewKind, ViewStyle, section_plane,
+    Annotations, BreakDirection, Drawing, DrawingDefaults, DrawingSheet, DrawingView, LocalSection,
+    Side, StandardView, Subject, ViewBreak, ViewDirection, ViewKind, ViewStyle, section_plane,
 };
 use mitcad_model_drawing::internal::Shading;
+use mitcad_model_drawing::local_boundary::{
+    BoundaryShape, SKETCH_JOIN, linked_loop, sketched_loop_linked,
+};
 use mitcad_model_drawing::shade::{self, Gradient};
 use mitcad_model_drawing::sheet::{Anchor, Group, Item, Pen, Sheet};
 use mitcad_model_drawing::template::SheetTemplate;
@@ -286,6 +289,45 @@ pub(super) struct BreakInput {
     gap: Option<f64>,
 }
 
+/// A local section drawn on a view (mitcad#3519): the corners of its closed
+/// boundary as sheet points (the last not repeated) and its depth, model
+/// millimetres from the front of what the view shows.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LocalSectionInput {
+    #[serde(default)]
+    boundary: Vec<P2>,
+    depth: f64,
+    /// How the boundary runs between its corners (mitcad#3589): straight
+    /// when not given, `freehand` or `spline`; `sketched` with `sketch_at`.
+    #[serde(default)]
+    shape: Option<BoundaryShape>,
+    /// A sheet point on a line or an arc drawn in the view (mitcad#3589):
+    /// the boundary the closed loop of the lines and arcs drawn there,
+    /// in place of corners.
+    #[serde(default)]
+    sketch_at: Option<P2>,
+    /// The lines and arcs drawn in the view that a sketched boundary runs
+    /// along, by their ids (mitcad#3614: as the `drawing` query lists a
+    /// linked one's `sketch`): the closed loop of those, from the first,
+    /// in place of corners or `sketch_at`.
+    #[serde(default)]
+    sketch: Option<Vec<u32>>,
+}
+
+/// How near a line or an arc drawn in a view `sketch_at` finds it, paper
+/// mm (mitcad#3589).
+const SKETCH_PICK: f64 = 3.0;
+
+/// A local section's new depth (mitcad#3519): which (`index` among the
+/// view's) and the depth, model mm.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct LocalSectionDepth {
+    index: usize,
+    depth: f64,
+}
+
 /// A section's letter dragged on its parent's cutting line (mitcad#3466):
 /// which (`end`: 0 the one at the line's start, 1 at its end) and by how
 /// much on the sheet (`by`, mm).
@@ -358,6 +400,19 @@ pub(super) struct EditViewCommand {
     breaks: Option<Vec<BreakInput>>,
     #[serde(default)]
     add_break: Option<BreakInput>,
+    /// Its local sections, all of them (mitcad#3519; an empty list
+    /// removes them).
+    #[serde(default)]
+    local_sections: Option<Vec<LocalSectionInput>>,
+    /// A local section cut in it (mitcad#3519).
+    #[serde(default)]
+    add_local_section: Option<LocalSectionInput>,
+    /// A local section's new depth, by its index among the view's.
+    #[serde(default)]
+    local_section_depth: Option<LocalSectionDepth>,
+    /// A local section taken out, by its index among the view's.
+    #[serde(default)]
+    remove_local_section: Option<usize>,
     #[serde(default)]
     aligned: Option<bool>,
     #[serde(default)]
@@ -860,6 +915,22 @@ pub(super) fn view_key(tag: &str, shown: &[(BodyUid, u128, Transform)], spec: &V
             fp.u64(*i as u64);
         }
     }
+    // Its local sections (mitcad#3519); nothing without them, whose key
+    // stays as it was.
+    if !spec.local.is_empty() {
+        fp.str("local").u64(spec.local.len() as u64);
+        for local in &spec.local {
+            fp.f64(local.depth).u64(local.boundary.len() as u64);
+            for p in &local.boundary {
+                fp.f64(p[0]).f64(p[1]);
+            }
+            // Its own sides (mitcad#3589); a straight one's key as before.
+            if !local.sides.is_empty() {
+                fp.str("sides")
+                    .str(&serde_json::to_string(&local.sides).unwrap_or_default());
+            }
+        }
+    }
     fp.u64(shown.len() as u64);
     for (body, version, t) in shown {
         fp.str(&body.to_string()).u128(*version);
@@ -939,6 +1010,109 @@ fn break_of(map: &ViewMap, input: &BreakInput) -> Result<ViewBreak, ApiError> {
         to: a.max(b),
         gap,
     })
+}
+
+/// A local section asked for by an index the view does not have.
+const NO_SUCH_LOCAL_SECTION: &str = "the view has no such local section";
+
+/// A local section drawn on the sheet as the view's (mitcad#3519): its
+/// corners in the view's coordinates, checked.
+/// Its shape (mitcad#3589): corners joined straight, in a freehand line or
+/// a spline; or the loop of the view's drawn lines and arcs (`sketch`, in
+/// the view's coordinates) through the one at `sketch_at`, linked to them
+/// (mitcad#3614: its `sketch`, so that their later edits move it), or the
+/// loop of the lines and arcs `input.sketch` names (an existing one given
+/// again).
+fn local_section_of(
+    map: &ViewMap,
+    sketch: &[SketchItem],
+    input: &LocalSectionInput,
+) -> Result<LocalSection, ApiError> {
+    let sketched = input.sketch_at.is_some() || input.sketch.is_some();
+    let shape = input.shape.unwrap_or(if sketched {
+        BoundaryShape::Sketched
+    } else {
+        BoundaryShape::Straight
+    });
+    if shape == BoundaryShape::Sketched && !input.boundary.is_empty() {
+        return Err(ApiError(
+            "a sketched boundary takes its lines and arcs, not corners".to_owned(),
+        ));
+    }
+    if shape != BoundaryShape::Sketched && sketched {
+        return Err(ApiError(
+            "a point on a drawn line or arc gives a sketched boundary only".to_owned(),
+        ));
+    }
+    let join = SKETCH_JOIN / map.scale.max(1e-9);
+    let local = match (shape, input.sketch_at, &input.sketch) {
+        (BoundaryShape::Sketched, Some(_), Some(_)) => {
+            return Err(ApiError(
+                "a sketched boundary is picked on a line or arc drawn in the view, or given by \
+                 its lines and arcs, not both"
+                    .to_owned(),
+            ));
+        }
+        (BoundaryShape::Sketched, Some(at), None) => {
+            let reach = SKETCH_PICK / map.scale.max(1e-9);
+            let found =
+                sketched_loop_linked(sketch, map.view_point(at), reach, join).map_err(ApiError)?;
+            LocalSection {
+                boundary: Vec::new(),
+                depth: input.depth,
+                shape,
+                sides: found.sides,
+                sketch: found.items,
+            }
+        }
+        (BoundaryShape::Sketched, None, Some(ids)) => {
+            let drawn = |id: &u32| {
+                sketch.iter().any(|k| {
+                    k.id() == *id && matches!(k, SketchItem::Line { .. } | SketchItem::Arc { .. })
+                })
+            };
+            if ids.is_empty() || !ids.iter().all(drawn) {
+                return Err(ApiError(
+                    "a sketched boundary runs along lines and arcs drawn in its view".to_owned(),
+                ));
+            }
+            if ids.iter().enumerate().any(|(i, id)| ids[..i].contains(id)) {
+                return Err(ApiError(
+                    "a sketched boundary runs along each drawn line or arc once".to_owned(),
+                ));
+            }
+            let found = linked_loop(sketch, ids, join)
+                .map_err(|fault| ApiError(fault.words().to_owned()))?;
+            if found.items.len() != ids.len() {
+                return Err(ApiError(
+                    "the lines and arcs given for a sketched boundary close it before the last \
+                     one: give only those of one closed loop"
+                        .to_owned(),
+                ));
+            }
+            LocalSection {
+                boundary: Vec::new(),
+                depth: input.depth,
+                shape,
+                sides: found.sides,
+                sketch: found.items,
+            }
+        }
+        (BoundaryShape::Sketched, None, None) => {
+            return Err(ApiError(
+                "a sketched boundary is picked on a line or arc drawn in the view".to_owned(),
+            ));
+        }
+        _ => LocalSection {
+            boundary: input.boundary.iter().map(|p| map.view_point(*p)).collect(),
+            depth: input.depth,
+            shape,
+            sides: Vec::new(),
+            sketch: Vec::new(),
+        },
+    };
+    local.check().map_err(ApiError)?;
+    Ok(local)
 }
 
 /// The parent a new view names.
@@ -1049,6 +1223,11 @@ fn follow_turns(before: &DrawingSheet, after: &mut DrawingSheet) -> Result<(), A
         }
         for item in &mut view.sketch {
             item.carried(&|p| turned(p, Some(angle)), angle.to_radians(), 1.0);
+        }
+        // Its local sections cut where they did (mitcad#3519).
+        // Their sketched sides too, an arc's angles turned (mitcad#3589).
+        for local in &mut view.local_sections {
+            local.carried(&|p| turned(p, Some(angle)), angle.to_radians());
         }
         // Its details keep showing what they showed.
         for detail in &mut after.views {
@@ -1234,6 +1413,29 @@ fn with_trails(
             visible: true,
             kind: ViewEdgeKind::Trail,
             curve: ViewCurve::Line(a, b),
+            source: None,
+        });
+    }
+    out
+}
+
+/// A projection with its local sections' boundaries (mitcad#3589): each a
+/// closed thin line along the boundary as the cut follows it (its corners,
+/// or the points along its freehand, spline or sketched sides), over the
+/// view.
+fn with_local_boundaries(projection: &ViewProjection, spec: &ViewSpec) -> ViewProjection {
+    use mitcad_model::drawing::{ViewCurve, ViewEdge, ViewEdgeKind};
+    let mut out = projection.clone();
+    for local in &spec.local {
+        let Some(&first) = local.boundary.first() else {
+            continue;
+        };
+        let mut points = local.boundary.clone();
+        points.push(first);
+        out.edges.push(ViewEdge {
+            visible: true,
+            kind: ViewEdgeKind::LocalBoundary,
+            curve: ViewCurve::Polyline(points),
             source: None,
         });
     }
@@ -1526,6 +1728,10 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     || c.radius.is_some()
                     || c.breaks.is_some()
                     || c.add_break.is_some()
+                    || c.local_sections.is_some()
+                    || c.add_local_section.is_some()
+                    || c.local_section_depth.is_some()
+                    || c.remove_local_section.is_some()
                     || c.aligned.is_some()
                     || c.center_marks.is_some()
                     || c.retrieved_dimensions.is_some()
@@ -2000,8 +2206,9 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                     },
                 };
                 // A section (and its details and broken views) leaves
-                // whole the bodies not sectioned (mitcad#3135).
-                if spec.section.is_some() {
+                // whole the bodies not sectioned (mitcad#3135), as a local
+                // section does (mitcad#3519).
+                if spec.section.is_some() || !spec.local.is_empty() {
                     spec.uncut = self.uncut_of(sheet, &shown);
                 }
                 let mut own: Vec<usize> = Vec::new();
@@ -2055,6 +2262,12 @@ impl<K: Kernel> DrawingsOps<K> for Document<K> {
                 // lines, before a detail's circle or a break cuts them.
                 if !trails.is_empty() {
                     projection = Arc::new(with_trails(&projection, &spec, &trails));
+                }
+                // Its local sections' boundaries (mitcad#3589): thin lines
+                // along them, before a detail's circle or a break cuts the
+                // lines.
+                if !spec.local.is_empty() {
+                    projection = Arc::new(with_local_boundaries(&projection, &spec));
                 }
                 // Cosmetic weld beads' outlines (mitcad#2745), hidden where
                 // the parts hide them, before a detail's circle or a break
@@ -3069,6 +3282,7 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             letter_offsets: [[0.0; 2]; 2],
             subject,
             breaks: Vec::new(),
+            local_sections: Vec::new(),
             aligned: true,
             center_marks: c.center_marks.unwrap_or(true),
             retrieved_dimensions: c.retrieved_dimensions.unwrap_or(false),
@@ -3535,6 +3749,50 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             if let Some(b) = &c.add_break {
                 view.breaks.push(break_of(&own_map, b)?);
             }
+            // Local sections (mitcad#3519): in a base or projected view.
+            let edits_local = c.local_sections.is_some()
+                || c.add_local_section.is_some()
+                || c.local_section_depth.is_some()
+                || c.remove_local_section.is_some();
+            if edits_local
+                && !matches!(
+                    view.kind,
+                    ViewKind::Base { .. } | ViewKind::Projected { .. }
+                )
+            {
+                return Err(ApiError(
+                    "a local section is cut in a base or projected view".to_owned(),
+                ));
+            }
+            if let Some(all) = &c.local_sections {
+                view.local_sections = all
+                    .iter()
+                    .map(|l| local_section_of(&own_map, &view.sketch, l))
+                    .collect::<Result<_, _>>()?;
+            }
+            if let Some(l) = &c.add_local_section {
+                let added = local_section_of(&own_map, &view.sketch, l)?;
+                if view.local_sections.iter().any(|o| o.overlaps(&added)) {
+                    return Err(ApiError(
+                        "the local section overlaps another of the view".to_owned(),
+                    ));
+                }
+                view.local_sections.push(added);
+            }
+            if let Some(d) = c.local_section_depth {
+                let local = view
+                    .local_sections
+                    .get_mut(d.index)
+                    .ok_or_else(|| ApiError(NO_SUCH_LOCAL_SECTION.to_owned()))?;
+                local.depth = d.depth;
+                local.check().map_err(ApiError)?;
+            }
+            if let Some(k) = c.remove_local_section {
+                if k >= view.local_sections.len() {
+                    return Err(ApiError(NO_SUCH_LOCAL_SECTION.to_owned()));
+                }
+                view.local_sections.remove(k);
+            }
             // Moving: by a drag, or to a place.
             if let Some(place) = c.place {
                 view.place = place;
@@ -3610,6 +3868,10 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
             && c.side.is_none()
             && c.breaks.is_none()
             && c.add_break.is_none()
+            && c.local_sections.is_none()
+            && c.add_local_section.is_none()
+            && c.local_section_depth.is_none()
+            && c.remove_local_section.is_none()
             && turn.is_none()
         {
             format!("Move view {id} of {}", old.name)
@@ -3765,6 +4027,9 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
         };
         let eye = spec.toward_eye;
         let mut faces: Vec<(f64, Vec<P2>, Gradient)> = Vec::new();
+        // The front of what the view shows, which local sections measure
+        // their depths from (mitcad#3519).
+        let mut front = f64::NEG_INFINITY;
         for (s, (base, own)) in shown.iter().zip(&colors) {
             // A Flat Pattern's developed solid (mitcad#2280).
             let shape = self.shown_shape(s)?;
@@ -3778,6 +4043,9 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                 .iter()
                 .map(|v| s.transform.apply_point(*v))
                 .collect();
+            if !spec.local.is_empty() {
+                front = points.iter().fold(front, |f, p| f.max(dot(*p, eye)));
+            }
             // A mirroring placement turns the triangles' winding over.
             let m = &s.transform.linear;
             let det = s.transform.determinant();
@@ -3851,6 +4119,21 @@ impl<K: Kernel> DrawingsLocal<K> for Document<K> {
                     shade::triangle(projected, corners, *color),
                 ));
             }
+        }
+        // What a local section takes away (mitcad#3519): inside its
+        // boundary, nearer the eye than its depth behind the front.
+        if !spec.local.is_empty() && front.is_finite() {
+            faces.retain(|(depth, projected, _)| {
+                let n = projected.len().max(1) as f64;
+                let middle = [
+                    projected.iter().map(|p| p[0]).sum::<f64>() / n,
+                    projected.iter().map(|p| p[1]).sum::<f64>() / n,
+                ];
+                !spec
+                    .local
+                    .iter()
+                    .any(|l| *depth > front - l.depth && l.contains(middle))
+            });
         }
         faces.sort_by(|a, b| a.0.total_cmp(&b.0));
         let shading: Shading = faces.into_iter().map(|(_, p, g)| (p, g)).collect();
@@ -3960,6 +4243,9 @@ fn view_json(sheet: &DrawingSheet, view: &DrawingView) -> Value {
         "letter_offsets": view.letter_offsets,
         "aligned": sheet.aligned_axis(view.id).map(|k| if k == 0 { "x" } else { "y" }),
         "breaks": view.breaks,
+        // Its local sections (mitcad#3519): each boundary in the view's
+        // coordinates and its depth.
+        "local_sections": view.local_sections,
         "center_marks": view.center_marks,
         "retrieved_dimensions": view.retrieved_dimensions,
         "model_annotations": view.model_annotations,

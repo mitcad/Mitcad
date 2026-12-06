@@ -1,0 +1,43 @@
+# SPDX-License-Identifier: MIT
+# A recent design's card first, then New Design, from the Start page at
+# launch (mitcad#3565, GitHub mitcad/Mitcad#1205), with the settings and
+# designs of start-page-open.mitcad-ui:
+#   1. At launch open-b's card is clicked at once: open-b shown in the same
+#      window, the page gone.
+#   2. Home, New Design: a new design in a new tab, shown.
+# Run by the runners of start-page-open.mitcad-ui after it.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Start page card open-b\.mitcad at ' 10
+capture-document-window A
+
+# 1. open-b's card at launch.
+mark
+click-logged '^Start page card open-b\.mitcad at '
+expect-log '^Start page chosen: open open-b\.mitcad$'
+wait-log '^Opened .*open-b\.mitcad$' 60
+wait-log '^Start page hidden$' 10
+wait-idle
+expect-document-window-active A
+expect-widget-property startPage visible false
+
+# 2. Home, New Design: a new tab.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page action (New Design|Neue Konstruktion) at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page action (New Design|Neue Konstruktion) at '
+expect-log '^Start page chosen: (New Design|Neue Konstruktion)$'
+wait-log '^Document window created: ' 30
+wait-log '^New design in mm$' 30
+wait-idle
+capture-document-window B
+expect-document-frame-tabs 2
+expect-document-window-active B
+# The new tab's window shows its design: it has no Start page shown.
+expect-no-log '^Start page shown$'
+expect-never 'TestDriver: FAIL'

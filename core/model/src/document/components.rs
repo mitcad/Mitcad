@@ -1653,9 +1653,21 @@ impl<K: Kernel> Document<K> {
         let mut chosen = None;
         // The whole design with its components, read only (mitcad#2209).
         let mut tree = None;
+        // A design without bodies linked whole: its sketches and
+        // construction geometry (mitcad#3537, `link_references.rs`).
+        let mut references = if options.link && options.parts.is_none() {
+            self.bodyless_read(&source, path, single.as_ref())?
+        } else {
+            None
+        };
         // Its mount frames (mitcad#525): a linked part's are joint origins
         // of its own where the design has them; a copy has the design's.
-        let (bodies, mounts) = if let (true, Some(input)) = (options.link, &options.parts) {
+        let (bodies, mounts) = if let Some(read) = &mut references {
+            (
+                Some((Vec::new(), Vec::new())),
+                std::mem::take(&mut read.mounts),
+            )
+        } else if let (true, Some(input)) = (options.link, &options.parts) {
             let parts = super::link_parts::resolve_parts(&source, input)?;
             let origin = CopySource::Document(resolved.parent());
             let read = self.chosen_parts(&source, path, &origin, &parts, None)?;
@@ -1744,12 +1756,17 @@ impl<K: Kernel> Document<K> {
                     let base = BaseDef {
                         source: Some(file_label(path)),
                         // With its components: the root may have no
-                        // bodies of its own (mitcad#2209).
-                        linked_tree: tree.is_some(),
+                        // bodies of its own (mitcad#2209); a design
+                        // without bodies has none (mitcad#3537).
+                        linked_tree: tree.is_some() || references.is_some(),
                         ..BaseDef::new(bodies)
                     };
                     let added = state.add_feature_in(&FeatureDef::Base(base), None, made)?;
                     state.give_new_link_looks(added.uid, &looks)?;
+                    let references = match references {
+                        Some(read) => Some(state.add_link_references(made, read)?),
+                        None => None,
+                    };
                     let frames = super::mounts::add_linked_mounts(state, made, &mounts)?;
                     let tree = match &tree {
                         Some(read) => Some(state.build_link_tree(made, read, &file_label(path))?),
@@ -1769,6 +1786,7 @@ impl<K: Kernel> Document<K> {
                         unlinked: Vec::new(),
                         tree,
                         board: None,
+                        references,
                     });
                     frames
                 }

@@ -3201,7 +3201,7 @@ MAIN_GROUPS = [
     ("Steel", ["steel-tubes"]),
     ("Motion", ["linear", "bearings", "motors"]),
     ("General fasteners", ["screws", "nuts", "washers"]),
-    ("Hardware", ["handles", "feet", "castors"]),
+    ("Hardware", ["handles", "feet", "castors", "cabinet-hardware"]),
     ("Workshop", ["workshop"]),
 ]
 

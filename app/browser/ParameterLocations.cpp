@@ -132,10 +132,10 @@ void sortByKindAndLabel(QVector<Item>& items, Qt::SortOrder order) {
 } // namespace
 
 QString ParameterGroupingChoice::text() const {
-  const QString grouping = this->grouping == ParameterGrouping::Location ? QStringLiteral("location")
-                           : this->grouping == ParameterGrouping::Name   ? QStringLiteral("name")
-                                                                         : QStringLiteral("none");
-  return QStringLiteral("%1 %2").arg(grouping,
+  const QString grouped = grouping == ParameterGrouping::Location ? QStringLiteral("location")
+                          : grouping == ParameterGrouping::Name   ? QStringLiteral("name")
+                                                                  : QStringLiteral("none");
+  return QStringLiteral("%1 %2").arg(grouped,
                                      scope == ParameterGroupScope::All ? QStringLiteral("all") : QStringLiteral("user"));
 }
 

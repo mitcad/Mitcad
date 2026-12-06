@@ -6,6 +6,7 @@
 //! Pattern shows the seam or the rip (`sheet/folded/seam.rs`,
 //! commands.md "Corner Seam and Rip").
 
+use super::geom_ref::{GeomRef, Want};
 use super::mapping::map_params;
 use super::sheet_folded::FoldLine;
 use super::{CheckContext, EvalContext, Evaluate, FeatureInfo, FeatureOutput, References};
@@ -75,8 +76,9 @@ pub enum SheetRipMode {
     /// From one end of a sketch line on the face to the other; an end on
     /// the face's outline runs out through it.
     PointToPoint,
-    /// From a point on a straight edge of the face (its middle, or an
-    /// offset from it), square to that edge, across the face.
+    /// From a point on a straight edge of the face (a picked point, or the
+    /// edge's middle; an offset along the edge from it), square to that
+    /// edge, across the face.
     SinglePoint,
 }
 
@@ -93,14 +95,26 @@ pub struct SheetRipDef<P = ParamId> {
     /// The straight edge of the face the rip starts from (Single Point).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edge: Option<BoundaryRef>,
-    /// Along that edge from its middle to the rip's middle (Single Point),
-    /// positive towards the end of the edge as the face's outline runs
-    /// round its material; none: the middle.
+    /// Along that edge from the rip's point (`point`, `at` or the edge's
+    /// middle) to the rip's middle (Single Point), positive towards the end
+    /// of the edge as the face's outline runs round its material; none: 0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub offset: Option<P>,
     /// The width of the rip; none: the sheet's thickness.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gap: Option<P>,
+    /// The point the rip starts from (Single Point, mitcad#3378): a vertex,
+    /// a sketch point or a construction point, taken square onto the edge,
+    /// so the rip follows it when the model changes; none: `at`, or the
+    /// edge's middle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub point: Option<GeomRef>,
+    /// A point picked on the edge itself (Single Point, mitcad#3378): how
+    /// far along the edge it lies, 0 at its start and 1 at its end as the
+    /// face's outline runs (the `along` of `sheet_reference`), so it keeps
+    /// its place on the edge when the edge changes length.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<f64>,
 }
 
 impl<P> SheetRipDef<P> {
@@ -115,6 +129,8 @@ impl<P> SheetRipDef<P> {
             edge: clone,
             offset: option,
             gap: option,
+            point: clone,
+            at: copy,
         }
     }
 }
@@ -190,6 +206,9 @@ impl FeatureInfo for SheetRipDef {
         if let Some(edge) = &self.edge {
             boundary_ref(&mut r, edge);
         }
+        if let Some(point) = &self.point {
+            point.add_to(&mut r);
+        }
         r
     }
     fn check(&self, c: &CheckContext<'_>) -> Result<(), String> {
@@ -198,10 +217,14 @@ impl FeatureInfo for SheetRipDef {
                 let Some(line) = &self.line else {
                     return Err("this rip runs along a sketch line on the face; pick one".into());
                 };
-                if self.edge.is_some() || self.offset.is_some() {
+                if self.edge.is_some()
+                    || self.offset.is_some()
+                    || self.point.is_some()
+                    || self.at.is_some()
+                {
                     return Err(
-                        "a rip along a sketch line takes no edge or offset; those are a single \
-                         point rip's"
+                        "a rip along a sketch line takes no edge or offset, and no point; those \
+                         are a single point rip's"
                             .into(),
                     );
                 }
@@ -223,6 +246,24 @@ impl FeatureInfo for SheetRipDef {
                          rips"
                             .into(),
                     );
+                }
+                if self.point.is_some() && self.at.is_some() {
+                    return Err(
+                        "a single point rip starts from one point: a picked point or a place \
+                         on its edge, not both"
+                            .into(),
+                    );
+                }
+                if let Some(at) = self.at
+                    && !(at.is_finite() && (0.0..=1.0).contains(&at))
+                {
+                    return Err(format!(
+                        "the place on the edge must be from 0 at its start to 1 at its end, got \
+                         {at}"
+                    ));
+                }
+                if let Some(point) = &self.point {
+                    point.check(c, Want::Point)?;
                 }
             }
         }

@@ -9,7 +9,8 @@
 #   2. CA in the view: a middle drag pans, middle + right orbits, a right
 #      tap with the middle held and then a drag up or down zooms, and none
 #      of them opens the context menu; a plain right click still does; a
-#      middle click centers the view there.
+#      middle click centers the view there; a middle double-click in empty
+#      space fits, on the block it shows the home view (mitcad#3397).
 #   3. FC: middle + right orbits, a drag after a right tap pans as any
 #      middle drag. BL: a middle drag orbits, Ctrl + middle zooms by the
 #      vertical motion. SW: a middle click on the block sets the orbit
@@ -49,6 +50,29 @@ wait-log '^View centered: middle click$'
 wait-idle
 expect-view-pan ${ca_target} changed
 expect-view-orientation ${ca_direction} unchanged
+# CA's middle double-click (mitcad#3397): begun in empty space it fits at
+# the orientation the view has, although its first click centers the view
+# there; begun on the block it shows the home view.
+command view.fit
+wait-idle
+capture-view-height ca_fit_height
+wheel 50 50 -6
+wait-idle
+expect-view-zoom ${ca_fit_height} out
+capture-view-height ca_out_height
+capture-view-orientation ca_out_direction
+mark
+dblclick 72 72 middle
+wait-log '^View fit: middle-button double-click in empty space$'
+wait-idle
+expect-no-log '^View home: middle-button double-click$'
+expect-view-zoom ${ca_out_height} in
+expect-view-orientation ${ca_out_direction} unchanged
+mark
+dblclick 50 50 middle
+wait-log '^View home: middle-button double-click$'
+wait-idle
+expect-no-log '^View fit: middle-button double-click'
 
 # 3. The other presets in this process' view.
 view-navigation fc

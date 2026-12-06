@@ -32,8 +32,13 @@ use std::str::FromStr;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::annotate_def::{PenPattern, PenWidth, SheetNote, SketchItem, ViewAnnotation};
+pub use super::local_boundary::BoundaryShape;
+use super::local_boundary::{self, BOUNDARY_JOIN};
 use super::template_def::{Revision, SheetTemplate};
-use super::{Orientation, P2, Projection, SheetSize, ViewSpec, cross, dot, section_axes, unit};
+use super::{
+    BoundarySide, LocalCut, Orientation, P2, Projection, SheetSize, ViewSpec, boundary_outline,
+    cross, dot, polygon_contains, section_axes, unit,
+};
 use crate::datum::Vec3;
 use crate::features::OccurrencePath;
 use crate::ids::{BodyUid, ComponentUid, OccurrenceUid};
@@ -365,6 +370,11 @@ pub struct DrawingView {
     pub subject: Option<Subject>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub breaks: Vec<ViewBreak>,
+    /// Its local sections (mitcad#3519): in-place cuts within a closed
+    /// boundary drawn on it, each to its depth; a base or projected view's
+    /// only. Its details show them; the views projected from it do not.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub local_sections: Vec<LocalSection>,
     /// A projected or section view stays in line with its parent when
     /// either moves.
     #[serde(default = "yes", skip_serializing_if = "is_true")]
@@ -986,6 +996,230 @@ pub struct ViewBreak {
     pub gap: f64,
 }
 
+/// A local section of a view (mitcad#3519): what lies inside `boundary`
+/// (a closed polygon in the view's coordinates, view millimetres, the last
+/// corner not repeated) and less than `depth` (model millimetres) behind
+/// the front of what the view shows goes, and the faces cut on the plane
+/// at that depth within the boundary are hatched. The rest of the view
+/// stays as it is.
+///
+/// How the boundary runs between its corners (mitcad#3589): straight,
+/// a thin freehand line or a spline through them (`shape`); a boundary of
+/// lines and arcs drawn in the view keeps them as its own `sides` (its
+/// corners then none). Old files, without `shape`, are straight.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LocalSection {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub boundary: Vec<P2>,
+    pub depth: f64,
+    #[serde(default, skip_serializing_if = "BoundaryShape::is_straight")]
+    pub shape: BoundaryShape,
+    /// A sketched boundary's lines and arcs in the view's coordinates,
+    /// joined end to end (mitcad#3589); empty for the other shapes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sides: Vec<BoundarySide>,
+    /// The ids of the lines and arcs drawn in the view that a sketched
+    /// boundary runs along, in its order (mitcad#3614): `sides` follow them
+    /// when they are edited ([`Drawing::relink_local_sections`]). Empty for
+    /// the other shapes and for a sketched boundary of a file saved before
+    /// (its `sides` a copy).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sketch: Vec<u32>,
+}
+
+/// The fewest corners of a local section's boundary.
+pub const LOCAL_SECTION_CORNERS: usize = 3;
+
+impl LocalSection {
+    /// The boundary closed: at least three corners, points (or a sketched
+    /// boundary's sides joined end to end, each of a size), its sides not
+    /// crossing, enclosing an area; and a depth more than zero.
+    pub fn check(&self) -> Result<(), String> {
+        if self.shape == BoundaryShape::Sketched {
+            if self.sides.is_empty() {
+                return Err("a sketched boundary needs the lines and arcs it runs along".to_owned());
+            }
+            if !self.sides.iter().all(BoundarySide::is_valid) {
+                return Err("a local section's sides are lines and arcs of a size".to_owned());
+            }
+            let n = self.sides.len();
+            let joined = (0..n).all(|i| {
+                let (end, next) = (self.sides[i].end(), self.sides[(i + 1) % n].start());
+                (end[0] - next[0]).hypot(end[1] - next[1]) <= BOUNDARY_JOIN
+            });
+            if !joined {
+                return Err("the lines and arcs drawn there do not close a boundary".to_owned());
+            }
+        } else {
+            if self.boundary.len() < LOCAL_SECTION_CORNERS {
+                return Err("a local section's boundary needs at least three corners".to_owned());
+            }
+            if !self.boundary.iter().flatten().all(|v| v.is_finite()) {
+                return Err("a local section's corners are points".to_owned());
+            }
+            if !self.sides.is_empty() {
+                return Err("only a sketched boundary has sides of its own".to_owned());
+            }
+            if !self.sketch.is_empty() {
+                return Err(
+                    "only a sketched boundary runs along lines drawn in the view".to_owned(),
+                );
+            }
+        }
+        if !(self.depth.is_finite() && self.depth > 0.0) {
+            return Err("a local section's depth is more than zero".to_owned());
+        }
+        let outline = self.outline();
+        let n = outline.len();
+        let side = |i: usize| (outline[i], outline[(i + 1) % n]);
+        for i in 0..n {
+            for j in i + 1..n {
+                // Neighbouring sides share a corner.
+                if j == i + 1 || (i == 0 && j == n - 1) {
+                    continue;
+                }
+                let (a, b) = side(i);
+                let (c, d) = side(j);
+                if segments_cross(a, b, c, d) {
+                    return Err("a local section's boundary crosses itself".to_owned());
+                }
+            }
+        }
+        if polygon_area(&outline).abs() < 1e-9 {
+            return Err("a local section's boundary encloses no area".to_owned());
+        }
+        Ok(())
+    }
+
+    /// A linked sketched boundary's sides made again of the view's drawn
+    /// lines and arcs (`items`) it runs along (mitcad#3614), their ends
+    /// joining within `join` view mm. While they do not close it (all of
+    /// them, one loop: a corner is moved by editing one line after the
+    /// other) it keeps the sides it had; refused in words when one of them
+    /// is gone. Nothing for the other boundaries.
+    pub fn relink(&mut self, items: &[SketchItem], join: f64) -> Result<(), String> {
+        if self.shape != BoundaryShape::Sketched || self.sketch.is_empty() {
+            return Ok(());
+        }
+        match local_boundary::linked_loop(items, &self.sketch, join) {
+            Ok(found) if found.items.len() == self.sketch.len() => {
+                self.sides = found.sides;
+                self.sketch = found.items;
+                Ok(())
+            }
+            Err(local_boundary::LoopFault::Gone) => {
+                Err(local_boundary::LINKED_LINE_GONE.to_owned())
+            }
+            // Open, branching or closed before the last: as it was.
+            _ => Ok(()),
+        }
+    }
+
+    /// Its boundary's sides as the kernel cuts along them (mitcad#3589).
+    pub fn boundary_sides(&self) -> Vec<BoundarySide> {
+        match self.shape {
+            BoundaryShape::Straight => local_boundary::straight_sides(&self.boundary),
+            BoundaryShape::Freehand => local_boundary::freehand_sides(&self.boundary),
+            BoundaryShape::Spline => local_boundary::spline_sides(&self.boundary),
+            BoundaryShape::Sketched => self.sides.clone(),
+        }
+    }
+
+    /// Its boundary as a closed polygon: a straight one's corners, else
+    /// the points along its sides.
+    pub fn outline(&self) -> Vec<P2> {
+        match self.shape {
+            BoundaryShape::Straight => self.boundary.clone(),
+            _ => boundary_outline(&self.boundary_sides()),
+        }
+    }
+
+    /// Whether its boundary and another's overlap: a side of one crosses
+    /// a side of the other, or one lies inside the other.
+    pub fn overlaps(&self, other: &Self) -> bool {
+        let sides = |p: &[P2]| -> Vec<(P2, P2)> {
+            (0..p.len()).map(|i| (p[i], p[(i + 1) % p.len()])).collect()
+        };
+        let (mine, theirs) = (self.outline(), other.outline());
+        let (Some(&my_first), Some(&their_first)) = (mine.first(), theirs.first()) else {
+            return false;
+        };
+        let their_sides = sides(&theirs);
+        sides(&mine).iter().any(|(a, b)| {
+            their_sides
+                .iter()
+                .any(|(c, d)| segments_cross(*a, *b, *c, *d))
+        }) || polygon_contains(&mine, their_first)
+            || polygon_contains(&theirs, my_first)
+    }
+
+    /// Carried with its view (mitcad#3589): its corners and sides by `f`
+    /// (a turn by `turn` radians and a move).
+    pub fn carried(&mut self, f: &dyn Fn(P2) -> P2, turn: f64) {
+        for p in &mut self.boundary {
+            *p = f(*p);
+        }
+        for side in &mut self.sides {
+            side.carried(f, turn);
+        }
+    }
+
+    /// As the kernel takes it: a straight boundary by its corners, the
+    /// others by their sides and the points along them.
+    pub fn cut(&self) -> LocalCut {
+        let sides = match self.shape {
+            BoundaryShape::Straight => Vec::new(),
+            _ => self.boundary_sides(),
+        };
+        LocalCut {
+            boundary: self.outline(),
+            depth: self.depth,
+            sides,
+        }
+    }
+}
+
+/// A closed polygon's signed area (counter-clockwise positive).
+fn polygon_area(p: &[P2]) -> f64 {
+    let n = p.len();
+    (0..n)
+        .map(|i| {
+            let (a, b) = (p[i], p[(i + 1) % n]);
+            a[0] * b[1] - b[0] * a[1]
+        })
+        .sum::<f64>()
+        / 2.0
+}
+
+/// Whether the segments `a`-`b` and `c`-`d` meet (touching included).
+fn segments_cross(a: P2, b: P2, c: P2, d: P2) -> bool {
+    const EPS: f64 = 1e-12;
+    let orient =
+        |p: P2, q: P2, r: P2| (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+    let on = |p: P2, q: P2, r: P2| {
+        r[0] >= p[0].min(q[0]) - EPS
+            && r[0] <= p[0].max(q[0]) + EPS
+            && r[1] >= p[1].min(q[1]) - EPS
+            && r[1] <= p[1].max(q[1]) + EPS
+    };
+    let (o1, o2, o3, o4) = (
+        orient(a, b, c),
+        orient(a, b, d),
+        orient(c, d, a),
+        orient(c, d, b),
+    );
+    if ((o1 > EPS && o2 < -EPS) || (o1 < -EPS && o2 > EPS))
+        && ((o3 > EPS && o4 < -EPS) || (o3 < -EPS && o4 > EPS))
+    {
+        return true;
+    }
+    (o1.abs() <= EPS && on(a, b, c))
+        || (o2.abs() <= EPS && on(a, b, d))
+        || (o3.abs() <= EPS && on(c, d, a))
+        || (o4.abs() <= EPS && on(c, d, b))
+}
+
 /// The paper left between the two sides of a break, mm.
 pub const BREAK_GAP: f64 = 6.0;
 
@@ -1219,6 +1453,57 @@ impl Drawing {
             }
         }
         changed
+    }
+
+    /// Its linked sketched local sections made again of the lines and
+    /// arcs drawn in their views (mitcad#3614), where one of those lines
+    /// and arcs differs from `old`'s (the drawing before the change; all of
+    /// them without one): so that an edit of the drawn lines moves the
+    /// local section, while a change of anything else (a view's scale,
+    /// whose paper tolerance of the drawn ends would differ) leaves it as
+    /// it is ([`LocalSection::relink`]: while they do not close it, it
+    /// stays as it was). Refused in words when a line or arc it runs along
+    /// is gone.
+    pub fn relink_local_sections(&mut self, old: Option<&Drawing>) -> Result<(), String> {
+        let old_items = |view: u32, ids: &[u32]| -> Option<Vec<SketchItem>> {
+            let found = old?
+                .sheets
+                .iter()
+                .flat_map(|s| &s.views)
+                .find(|v| v.id == view)?;
+            Some(
+                found
+                    .sketch
+                    .iter()
+                    .filter(|k| ids.contains(&k.id()))
+                    .cloned()
+                    .collect(),
+            )
+        };
+        for sheet in &mut self.sheets {
+            let scales: Vec<f64> = sheet.views.iter().map(|v| sheet.scale(v.id)).collect();
+            for (view, scale) in sheet.views.iter_mut().zip(scales) {
+                let join = local_boundary::SKETCH_JOIN / scale.max(1e-9);
+                for local in &mut view.local_sections {
+                    if local.sketch.is_empty() {
+                        continue;
+                    }
+                    let now: Vec<SketchItem> = view
+                        .sketch
+                        .iter()
+                        .filter(|k| local.sketch.contains(&k.id()))
+                        .cloned()
+                        .collect();
+                    if old_items(view.id, &local.sketch).is_some_and(|before| before == now)
+                        && now.len() == local.sketch.len()
+                    {
+                        continue;
+                    }
+                    local.relink(&view.sketch, join)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Why the drawing cannot be kept, if it cannot (not its geometry).
@@ -1559,6 +1844,13 @@ impl DrawingSheet {
             }
             _ => None,
         };
+        // The local sections of the view it shows (mitcad#3519): its own,
+        // or those of the view a detail enlarges.
+        let local = if section.is_none() {
+            seen.local_sections.iter().map(LocalSection::cut).collect()
+        } else {
+            Vec::new()
+        };
         let no_hidden = no_hidden_lines(toward_eye, seen);
         Ok(ViewSpec {
             toward_eye,
@@ -1574,6 +1866,7 @@ impl DrawingSheet {
             // The bodies it leaves whole are chosen where the bodies it
             // shows are known (mitcad#3135).
             uncut: Vec::new(),
+            local,
         })
     }
 
@@ -1764,6 +2057,24 @@ impl DrawingSheet {
                     ))
                     .with_detail(format!("{at}: {} has two line styles", line.target_text()))
                     .text());
+                }
+            }
+            // Local sections (mitcad#3519): in a base or projected view,
+            // each closed and apart from the others.
+            if !view.local_sections.is_empty()
+                && !matches!(
+                    view.kind,
+                    ViewKind::Base { .. } | ViewKind::Projected { .. }
+                )
+            {
+                return Err(format!(
+                    "{at}: a local section is cut in a base or projected view"
+                ));
+            }
+            for (k, local) in view.local_sections.iter().enumerate() {
+                local.check().map_err(|e| format!("{at}: {e}"))?;
+                if view.local_sections[..k].iter().any(|l| l.overlaps(local)) {
+                    return Err(format!("{at}: its local sections overlap"));
                 }
             }
             let mut along: Vec<&ViewBreak> = view.breaks.iter().collect();

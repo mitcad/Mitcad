@@ -621,9 +621,9 @@ named_enum! {
             #[serde(default)]
             construction: bool,
             /// Link to Assembly (mitcad#3496): while the design is edited
-            /// in place, an edge or face of the assembly around it stays
-            /// linked to the assembly's file instead of being fixed where
-            /// it is; implies `linked`.
+            /// in place, an edge, face or vertex (mitcad#3557) of the
+            /// assembly around it stays linked to the assembly's file
+            /// instead of being fixed where it is; implies `linked`.
             #[serde(default)]
             assembly_link: bool,
         },
@@ -2586,6 +2586,7 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
                 value
             })
             .collect();
+        let offset_labels = mitcad_model::sketch::offset_labels::offset_labels(def);
         let dimensions: Vec<Value> = def
             .dimensions
             .iter()
@@ -2623,6 +2624,16 @@ impl<K: Kernel> SketchApi<K> for Document<K> {
                         value["limited"] = json!(limited.as_str());
                         value["limit_message"] = json!(super::limits::message(param));
                     }
+                }
+                // A distance dimension of an offset (mitcad#3468): the
+                // offset whose distance it shows and its rank there; a view
+                // draws one label per offset distance, the first of its
+                // ranks it can draw.
+                if let Some(label) = offset_labels.get(&d.id) {
+                    value["offset_label"] = json!({
+                        "offset": label.offset.to_string(),
+                        "rank": label.rank,
+                    });
                 }
                 value
             })

@@ -41,7 +41,25 @@ QString degrees(double radians);
 // --- References and selections
 
 QJsonArray refsOf(const Selection& items);
+// Items for a definition's profile references; a region of another
+// component's sketch at the occurrence its `link` saw it at (mitcad#3553).
 Selection profilesOf(const QJsonArray& refs);
+// Profile references for a definition (mitcad#3553): refsOf(), and for a
+// region of a sketch of another component than the feature's, the `link`
+// of the occurrence it was picked at (`source`; the sketch component's
+// first occurrence when the pick's does not place it) to where the
+// feature's component is seen (`target`: an edited feature's kept by
+// loadProfiles(); for an edited feature with its own component's profiles,
+// that sketch component's first occurrence; else, a new feature, the
+// active component's first occurrence).
+QJsonArray profileRefsOf(const Selection& items, const CommandState& state, const CommandContext& context);
+// Fills a profiles input from a definition's references (profilesOf()) and
+// keeps their links' target, or the sketch of unlinked ones, for
+// profileRefsOf().
+void loadProfiles(CommandState& state, const QString& key, const QJsonArray& refs);
+// The part of loadProfiles() that keeps the links' target, for an input
+// that holds other items beside the profiles.
+void keepProfileLinks(CommandState& state, const QJsonArray& refs);
 QJsonArray bodyUids(const Selection& items);
 Selection bodiesOf(const QJsonArray& uids);
 // Names of the items of one kind (faces, edges, sketch curves).
@@ -471,5 +489,13 @@ SelectionItem axisItem(const QJsonValue& axis, const CommandContext& context);
 // Whether the panel can show a definition's axis (isShowable's, or one
 // single free edge).
 bool isShowableAxis(const QJsonValue& axis, const CommandContext& context);
+
+// --- Two-sided extents (mitcad#765, mitcad#3614)
+
+// Whether a stored extent side's distance is negative: a number, or a
+// parameter by its value (mm) in the `parameters` query. Extrude and
+// Surface Extrude keep a two-sided extent saved without `signed` that has
+// one unsigned on edit.
+bool negativeDistance(const QJsonObject& side, const CommandContext& context);
 
 } // namespace mitcad::cmd

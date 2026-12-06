@@ -52,6 +52,15 @@ public:
     // The last decimal the value box shows, in the value's unit: an
     // arrow's step from its scale is not finer (mitcad#1431). 0: no floor.
     double finest = 0.0;
+    // A pick's marker (CommandDef::pickMarkers and hoverMarker,
+    // mitcad#3467): drawn in this colour, its selection input's, as a
+    // filled dot in a white ring over the dark halo, its label beside it
+    // with a swatch of the colour; provisional (what a click would take):
+    // a hollow, dashed ring of it. Invalid: a preview's marker. Logged as
+    // "Pick marker <command> <label>[ provisional] world x,y,z at x,y
+    // color #rrggbb on a light|dark view".
+    QColor tint = QColor();
+    bool provisional = false;
   };
 
   ManipulatorOverlay(OcctViewer& viewer, const QString& command);

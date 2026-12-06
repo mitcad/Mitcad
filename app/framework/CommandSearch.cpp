@@ -8,6 +8,7 @@
 #include <QFont>
 #include <QHeaderView>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QLineEdit>
 #include <QMenu>
 #include <QPalette>
@@ -75,7 +76,13 @@ CommandSearch::CommandSearch(CommandRegistry& registry, QWidget* parent)
   m_list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
   m_list->header()->setSectionResizeMode(1, QHeaderView::ResizeToContents);
   m_list->header()->setSectionResizeMode(2, QHeaderView::ResizeToContents);
+  // Recent Commands with nothing recorded yet (mitcad#3492): plain text.
+  m_note = new QLabel(tr("No recent commands yet. Type to search all commands."));
+  m_note->setObjectName(QStringLiteral("commandSearchNote"));
+  m_note->setWordWrap(true);
+  m_note->hide();
   layout->addWidget(m_edit);
+  layout->addWidget(m_note);
   layout->addWidget(m_list);
   resize(520, 300);
   mac::styleCommandSearch(this, m_edit, m_list, layout);
@@ -106,6 +113,17 @@ void CommandSearch::openRowMenu(const QPoint& at) {
 }
 
 void CommandSearch::popup(const QPoint& globalCenter) {
+  open(globalCenter, false);
+}
+
+void CommandSearch::popupRecent(const QPoint& globalCenter) {
+  open(globalCenter, true);
+}
+
+void CommandSearch::open(const QPoint& globalCenter, bool recent) {
+  m_recent = recent;
+  setAccessibleName(recent ? tr("Recent Commands") : tr("Command Search"));
+  m_edit->setAccessibleName(accessibleName());
   m_edit->clear();
   fill(QString());
   move(globalCenter - QPoint(width() / 2, height() / 3));
@@ -117,7 +135,11 @@ void CommandSearch::popup(const QPoint& globalCenter) {
   // and closes every popup.
   show();
   m_edit->setFocus();
-  qDebug() << "Command search opened";
+  if (recent) {
+    qDebug() << "Recent commands opened";
+  } else {
+    qDebug() << "Command search opened";
+  }
 }
 
 void CommandSearch::paintEvent(QPaintEvent* event) {
@@ -140,6 +162,8 @@ void CommandSearch::hideEvent(QHideEvent* event) {
 
 void CommandSearch::fill(const QString& rawText) {
   const QString text = search::normalizedText(rawText);
+  // Recent Commands' list, the newest first (mitcad#3492).
+  const QStringList used = m_recent ? search::recentCommandList() : QStringList();
   std::vector<const CommandDef*> defs;
   std::vector<search::Candidate> candidates;
   for (const auto& def : m_registry.commands()) {
@@ -162,16 +186,20 @@ void CommandSearch::fill(const QString& rawText) {
     candidate.ofOpenMode = m_registry.shortcutContext() == SketchShortcutContext &&
                            def->mode == CommandDef::Mode::Sketch;
     // Asked only for the matches of a text typed (an empty search ranks
-    // every command alike, so no hint): it may look at the model.
-    if (!candidate.enabled && !text.isEmpty() && m_modeHint) {
+    // every command alike, so no hint) and for Recent Commands' own (its
+    // top row may wait for the mode): it may look at the model.
+    if (!candidate.enabled && (!text.isEmpty() || used.contains(def->id)) && m_modeHint) {
       candidate.modeHint = m_modeHint(*def);
     }
     defs.push_back(def.get());
     candidates.push_back(std::move(candidate));
   }
   // Among equal matches the commands run last first (mitcad#1690).
-  const search::Listing listing = search::list(candidates, text, search::recentCommands());
+  const search::Listing listing = m_recent ? search::listRecent(candidates, text, used, search::recentCommands())
+                                           : search::list(candidates, text, search::recentCommands());
   m_list->clear();
+  // Nothing recorded yet: said in plain text; typing searches all commands.
+  m_note->setVisible(m_recent && text.isEmpty() && listing.rows.empty());
   if (!listing.hint.isEmpty()) {
     // A row of its own above the commands that wait for the mode
     // (mitcad#1681): nothing to run, so Enter starts no weaker match; no id.

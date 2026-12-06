@@ -25,3 +25,12 @@ mod blend_curve_edges_3118_tests;
 // 3D Equation Curve: a feature curve of formulas x(t), y(t), z(t)
 // (mitcad#3222).
 mod equation_curve_3222_tests;
+// A 3D Equation Curve that crosses itself refused as a Pipe or Sweep
+// path or a Loft rail (mitcad#3513).
+mod equation_curve_crossing_3513_tests;
+// The same through a Move's copy or a projected sketch curve, and a Pipe
+// wider than the curve comes to itself (mitcad#3579).
+mod equation_curve_paths_3579_tests;
+// The near pass along a part of a Pipe's path, and a Sweep whose profile
+// is wider around the path than the curve comes to itself (mitcad#3590).
+mod equation_curve_parts_3590_tests;

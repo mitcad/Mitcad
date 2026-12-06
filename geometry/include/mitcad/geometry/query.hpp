@@ -4,6 +4,7 @@
 // Measurements and descriptions of shapes.
 
 #include <array>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <vector>
@@ -31,6 +32,24 @@ double volume(const Shape& shape);
 // face span by span (mitcad#140); these are for comparing with such
 // programs' measures of the same shape.
 MassProperties fixed_point_properties(const Shape& shape);
+
+// The volume integral of all the shape's faces, each by its orientation,
+// about `at` (a third of the integral of (p - at) . n), integrated as
+// mass_properties integrates: a closed shell's volume about any point; for
+// an open sheet it changes sign with the faces' orientation (mitcad#3448:
+// the FreeCAD import compares it with FreeCAD's volume of a sheet).
+double signed_volume_about(const Shape& shape, const gp_Pnt& at);
+
+// The mean of the shape's vertex points, each counted as often as the
+// shape's edges use it (TopExp_Explorer's order and repeats): the point
+// BRepGProp::VolumeProperties takes the faces' volume about, so for an open
+// sheet the volume other OCCT-based programs report is the faces' signed
+// volume about it (mitcad#3448). `count` 0: the shape has no vertices.
+struct VertexMean {
+  gp_Pnt point;
+  std::size_t count = 0;
+};
+VertexMean vertex_mean(const Shape& shape);
 
 // The area of faces that are not a body of their own (a section's caps),
 // each face once, integrated as mass_properties integrates a body's faces

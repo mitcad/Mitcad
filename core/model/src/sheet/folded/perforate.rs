@@ -199,7 +199,9 @@ fn outline_in_development<K: Kernel>(
         .first()
         .ok_or("select closed sketch profiles for the perforation outline")?
         .sketch;
-    let sketch = ctx.sketch(sketch_uid)?;
+    // Another component's sketch through its link (mitcad#3553).
+    let link = crate::features::extrude::sketch_link(&outline.profiles, sketch_uid);
+    let sketch = ctx.linked_sketch(sketch_uid, link)?;
     let mut regions = Vec::new();
     for profile in &outline.profiles {
         let found = found_profiles(ctx, &sketch, sketch_uid, &profile.region)

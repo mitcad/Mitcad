@@ -101,8 +101,29 @@ struct LocalCounts {
   std::size_t tool_groups_by_point = 0;
   // Those of them made by local_boolean_named (boolean()'s, mitcad#3167).
   std::size_t named = 0;
+  // The tools' faces left out of the intersection because they can meet no
+  // near face of the body (leave_out_clear_faces, mitcad#3167).
+  std::size_t tool_faces_left_out = 0;
+  // Why the others went in: a near face not on a cylinder within the
+  // face's box; at a near face on a cylinder, the face's points on both
+  // sides of it, the bounds not showing the side its points lie on, or a
+  // surface whose points are not bounded.
+  std::size_t kept_near_other = 0;
+  std::size_t kept_crossing = 0;
+  std::size_t kept_unproven = 0;
+  std::size_t kept_unbounded = 0;
 };
 LocalCounts local_counts();
+
+// Whether the local boolean leaves out of its intersection the tools'
+// faces that can meet none of the body's near faces (mitcad#3167): their
+// boxes apart from every near face's, or, at a near face on a cylinder,
+// the face wholly inside or wholly outside the cylinder by its surface's
+// poles (a modelled thread's groove roots and tops at the rod's side). The
+// result is the same either way; on by default. Tests turn it off to
+// compare; set_leave_out_clear_faces gives the value it replaced.
+bool leave_out_clear_faces();
+bool set_leave_out_clear_faces(bool on);
 
 // Whether the faces are valid (OCCT's checker on these faces only) and the
 // shell around them closed and consistently oriented: every edge of the

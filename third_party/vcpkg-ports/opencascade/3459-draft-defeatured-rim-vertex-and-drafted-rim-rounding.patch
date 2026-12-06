@@ -1,0 +1,422 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Draft of a free-form side (patch 2971): its sections by planes square to
+the pull direction are exact, a vertex between two pieces of one edge stays
+on the edge, and the drafted side of a closed outline is periodic
+(mitcad#3459); a stripe under another's ball runs along its contact (mitcad#3614).
+
+1. Draft_Modification::Perform made the new curve of an edge between the
+drafted side (DraftedExtrusion: a B-spline surface linear in v between two
+rails, each in a plane square to the pull direction) and a plane square to
+the pull direction (the top, the bottom, a notch's floor) with
+GeomInt_IntSS, and NewCurve2d projected it back onto the side within the
+old edge's tolerance. Where Defeaturing had rebuilt the rim (a rounding or
+pads taken away, the rim's tolerance 3.6e-4), the projected p-curve left
+the curve by 1.69 mm on a prism 1000 high, and the rim's tolerance was
+grown to 1.70 to cover it. Such a section is the side's own iso-v line at
+the plane's height (the height is linear in v): it is now that line, run
+the way the old edge ran, with the exact p-curve v = constant
+(DraftedExtrusionSection).
+
+2. Choose (Draft_Modification_1.cxx) looks at a vertex for an edge that
+crosses the one it starts from, to cut that edge's new curve with the
+crossing edge's other face. It took another piece of the same edge (two
+edges between the same two faces, as Defeaturing leaves where a hole beside
+the rim was taken away) for a crossing edge: its derivative is compared
+unscaled, and the new curve was cut with a face it lies in. Extrema then
+gave a point by the side's seam, and the vertex went 2300 mm from its
+place. Such a piece is no crossing edge now; the vertex only joins the
+pieces, and Perform aligns it with them (the nearest point of the new
+curve). The level rule of patch 3115 for such vertices (the point where
+the new curve crosses the plane through the vertex square to the pull
+direction) is kept for a curve whose nearest point does not keep the
+vertex's height already: a curve at the vertex's height lies in that plane,
+which meets it anywhere.
+
+3. DraftedExtrusion took a periodic basis curve as not periodic, so the
+drafted side was closed but not periodic. BRepFilletAPI_MakeFillet stopped
+at its seam: rounding the drafted rim of a spline prism 25 high, a square
+notch through its rim, across the side's seam failed, though the same
+rounding before the draft (on the periodic extrusion) is made in 50 ms.
+The side of a periodic basis curve, or of a closed one that runs on
+smoothly over its closing point (a sketch's closed spline, stored clamped:
+ends within Precision::Confusion(), tangents within 1e-6 rad), is now made
+periodic in u (SetUPeriodic: the rails close exactly, offsets of a closed
+curve with their ends interpolated), its closing knot removed again as far
+as the surface stays within Precision::Confusion().
+
+The cases (OCCT lab, 3459-drafted-free-form-rims): the spline prism 1000
+high with its pads and rounding taken away drafts with tolerance 1e-7
+(1.70 before), its rim's vertex at the drafted seam's top; the spline plate
+whose boss at the closing point was taken away drafts with tolerance 1e-7
+(0.49 before) and the boss joins again valid; the prism with three holes
+and two cylinders taken away drafts valid (5.2 before the Choose change,
+with the periodic side), the regions joined and cut again valid, one
+solid; the notched prism's rim and notch edges rounded with 1.6 after the
+draft: valid (failed before); a plate 1 high, its rim rounded with 0.2 and
+notched, without the rounding and the notch, drafted and rounded again
+whole: valid.
+
+4. JoinOverNarrowFaces (ChFi3d_Builder_Trim.cxx) drops a
+stripe whose edges lie under another stripe's ball (edgesUnderBlend: each
+of their points within that blend's band on their face). On the periodic
+spline prism drafted 3 degrees, its square notch 3.8 wide ending on the top
+in walls 0.55 and 0.66 long, shorter than the radius 1.6, the rim's blend
+ends at the walls at a slant, and all points of the shorter wall's top edge
+lay within its end sections, at about one point of its contact on the top
+(spread 0.009 for an edge 0.6 long; before the draft the rim's vertex fell
+just at the contact's end and the check let the edge go). Its blend was
+dropped, its corners made as single ends, and the result was invalid from
+radius 0.6 on. An edge counts as under another blend's ball now only where
+it runs along that blend's contact: its points' nearest points on the
+contact spread at least half as far as the points (theAlong, for this
+caller only).
+
+The cases: 3614-drafted-notch-shorter-than-radius (the notch drafted 3
+degrees and rounded with 0.6, 1.0, 1.6, and drafted 0.3 degrees, 0.59 deep
+at the top, rounded with 1.6: valid; invalid or refused before) and the
+3459 case's notched-prism-periodic rounded with 1.6 (valid; refused
+before); the shared set otherwise as before and OCCT's blend and chamfer
+groups as before (670 the same, 37 failing and 47 skipped both ways).
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+index b0b2447c..11a59494 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_Trim.cxx
+@@ -302,13 +302,21 @@ bool pointUnderBlend(const TopOpeBRepDS_DataStructure& DStr,
+ // other than C (within 4 R), inside that piece's range (or at a junction
+ // of two pieces), on the side of that contact toward the other one (the
+ // side the blend covers). The pieces they lie along, in Pieces.
++// With theAlong, each edge must also run along that contact: its points'
++// nearest points on the contact spread at least half as far as the points
++// themselves (mitcad#3614). An edge across the blend's band, as a square
++// notch's wall's edge on Fo shorter than the radius where the blend ends at
++// the notch at a slant (on a drafted side), meets the contact at about one
++// point, its whole length within the end's sections; it does not lie under
++// the ball rolling on, and its own blend stays.
+ bool edgesUnderBlend(const TopOpeBRepDS_DataStructure&     DStr,
+                      const occ::handle<ChFiDS_Stripe>&     SA,
+                      const TopoDS_Shape&                   Fo,
+                      const TopoDS_Shape&                   C,
+                      const NCollection_List<TopoDS_Shape>& Edges,
+                      const double                          R,
+-                     NCollection_Map<int>&                 Pieces)
++                     NCollection_Map<int>&                 Pieces,
++                     const bool                            theAlong = false)
+ {
+   if (SA->SetOfSurfData().IsNull() || R <= 0. || Edges.IsEmpty())
+   {
+@@ -357,9 +365,12 @@ bool edgesUnderBlend(const TopOpeBRepDS_DataStructure&     DStr,
+     {
+       return false;
+     }
++    // (The edge's points and their nearest points on the contact, theAlong.)
++    gp_Pnt aSamples[9], aOnContact[9];
+     for (int i = 0; i <= 8; i++)
+     {
+       const gp_Pnt Q     = aCE->Value(f + (l - f) * i / 8.);
++      aSamples[i]        = Q;
+       bool         found = false;
+       for (int j = 1; j <= nbD && !found; j++)
+       {
+@@ -442,6 +453,7 @@ bool edgesUnderBlend(const TopOpeBRepDS_DataStructure&     DStr,
+           if (found)
+           {
+             Pieces.Add(j);
++            aOnContact[i] = P;
+             if (aTouchD.IsNull())
+             {
+               aTouchD = D;
+@@ -456,6 +468,22 @@ bool edgesUnderBlend(const TopOpeBRepDS_DataStructure&     DStr,
+         return false;
+       }
+     }
++    if (theAlong)
++    {
++      double aSpread = 0., aSpreadOn = 0.;
++      for (int i = 0; i <= 8; i++)
++      {
++        for (int k = i + 1; k <= 8; k++)
++        {
++          aSpread   = std::max(aSpread, aSamples[i].Distance(aSamples[k]));
++          aSpreadOn = std::max(aSpreadOn, aOnContact[i].Distance(aOnContact[k]));
++        }
++      }
++      if (aSpreadOn < 0.5 * aSpread)
++      {
++        return false;
++      }
++    }
+   }
+   // (Not where the ball touches C: C then goes on from the blend's other
+   // face, as a wall beyond a rib it is cut by, and the edges are C's own.)
+@@ -1195,7 +1223,7 @@ bool ChFi3d_Builder::JoinOverNarrowFaces()
+         try
+         {
+           OCC_CATCH_SIGNALS
+-          under = edgesUnderBlend(DStr, SA, Fo, C, aEdges, RU, aPieces);
++          under = edgesUnderBlend(DStr, SA, Fo, C, aEdges, RU, aPieces, true);
+         }
+         catch (Standard_Failure const& anException)
+         {
+diff --git a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+index 494046ff..10b1977c 100644
+--- a/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
++++ b/src/ModelingAlgorithms/TKOffset/Draft/Draft_Modification_1.cxx
+@@ -194,10 +194,24 @@ static occ::handle<Geom_Surface> DraftedExtrusion(const TopoDS_Face&
+     return aNull;
+   }
+   aSection = occ::down_cast<Geom_BSplineCurve>(aSection->Copy());
+-  if (aSection->IsPeriodic())
++  bool isPeriodic = aSection->IsPeriodic();
++  if (isPeriodic)
+   {
+     aSection->SetNotPeriodic();
+   }
++  else
++  {
++    // mitcad#3459: a closed curve that runs on smoothly over its closing
++    // point (a sketch's closed spline, stored clamped) goes all round as a
++    // periodic one does.
++    gp_Pnt aP1, aP2;
++    gp_Vec aD1, aD2;
++    aSection->D1(aSection->FirstParameter(), aP1, aD1);
++    aSection->D1(aSection->LastParameter(), aP2, aD2);
++    isPeriodic = aP1.Distance(aP2) <= Precision::Confusion()
++                 && aD1.Magnitude() > gp::Resolution() && aD2.Magnitude() > gp::Resolution()
++                 && aD1.Angle(aD2) <= 1.e-6;
++  }
+   // The section: the poles projected along the direction (an affine map).
+   const gp_Vec aD(theDirection);
+   for (int i = 1; i <= aSection->NbPoles(); ++i)
+@@ -270,13 +284,108 @@ static occ::handle<Geom_Surface> DraftedExtrusion(const TopoDS_Face&
+   NCollection_Array1<int> aVMults(1, 2);
+   aVMults.SetValue(1, 2);
+   aVMults.SetValue(2, 2);
+-  return new Geom_BSplineSurface(aPoles,
+-                                 aRails[0]->Knots(),
+-                                 aVKnots,
+-                                 aRails[0]->Multiplicities(),
+-                                 aVMults,
+-                                 aRails[0]->Degree(),
+-                                 1);
++  occ::handle<Geom_BSplineSurface> aSurface = new Geom_BSplineSurface(aPoles,
++                                                                     aRails[0]->Knots(),
++                                                                     aVKnots,
++                                                                     aRails[0]->Multiplicities(),
++                                                                     aVMults,
++                                                                     aRails[0]->Degree(),
++                                                                     1);
++  // mitcad#3459: the side of a periodic basis curve goes all round; it is
++  // made periodic in u, as the extrusion was, so that a rounding along its
++  // rim or a section across it runs on over its seam (on a closed surface
++  // that is not periodic, the rounding stopped at the seam and failed). The
++  // rails close exactly (offsets of a closed curve, their ends
++  // interpolated); the closing knot, left C0 by SetUPeriodic, is removed
++  // again as far as the surface stays within Precision::Confusion().
++  if (isPeriodic)
++  {
++    bool isClosed = true;
++    for (int k = 0; k < 2; ++k)
++    {
++      isClosed = isClosed
++                 && aRails[k]->Pole(1).Distance(aRails[k]->Pole(aRails[k]->NbPoles()))
++                      <= Precision::Confusion();
++    }
++    if (isClosed)
++    {
++      try
++      {
++        aSurface->SetUPeriodic();
++        const int anIndex = aSurface->FirstUKnotIndex();
++        for (int aMult = aSurface->UMultiplicity(anIndex) - 1;
++             aMult >= std::max(aSurface->UDegree() - 2, 1);
++             --aMult)
++        {
++          if (!aSurface->RemoveUKnot(anIndex, aMult, Precision::Confusion()))
++          {
++            break;
++          }
++        }
++      }
++      catch (const Standard_Failure&)
++      {
++        return aNull;
++      }
++    }
++  }
++  return aSurface;
++}
++
++// mitcad#3459: where the face theF, a side extruded along the pull
++// direction, was drafted by DraftedExtrusion into theNew (a B-spline surface
++// linear in v between two rails, each lying in a plane square to the pull
++// direction) and thePlane is square to the pull direction, their
++// intersection is exactly the iso-v line of theNew at the plane's height.
++// Gives that v; false where the surfaces are not such a pair.
++static bool DraftedExtrusionSection(const TopoDS_Face&               theF,
++                                    const occ::handle<Geom_Surface>& theNew,
++                                    const occ::handle<Geom_Surface>& thePlane,
++                                    double&                          theV)
++{
++  TopLoc_Location           aLoc;
++  occ::handle<Geom_Surface> anOld = BRep_Tool::Surface(theF, aLoc);
++  if (anOld.IsNull())
++  {
++    return false;
++  }
++  if (anOld->DynamicType() == STANDARD_TYPE(Geom_RectangularTrimmedSurface))
++  {
++    anOld = occ::down_cast<Geom_RectangularTrimmedSurface>(anOld)->BasisSurface();
++  }
++  const occ::handle<Geom_BSplineSurface> aSide  = occ::down_cast<Geom_BSplineSurface>(theNew);
++  const occ::handle<Geom_Plane>          aPlane = occ::down_cast<Geom_Plane>(thePlane);
++  if (occ::down_cast<Geom_SurfaceOfLinearExtrusion>(anOld).IsNull() || aSide.IsNull()
++      || aPlane.IsNull() || aSide->VDegree() != 1 || aSide->NbVPoles() != 2
++      || aSide->NbVKnots() != 2 || aSide->IsURational() || aSide->IsVRational()
++      || aSide->IsVPeriodic())
++  {
++    return false;
++  }
++  const gp_Pnt anOrigin = aPlane->Location();
++  const gp_Vec aNormal(aPlane->Position().Direction());
++  double       aHeight[2];
++  for (int j = 1; j <= 2; ++j)
++  {
++    aHeight[j - 1] = gp_Vec(anOrigin, aSide->Pole(1, j)).Dot(aNormal);
++    for (int i = 2; i <= aSide->NbUPoles(); ++i)
++    {
++      if (std::abs(gp_Vec(anOrigin, aSide->Pole(i, j)).Dot(aNormal) - aHeight[j - 1])
++          > Precision::Confusion())
++      {
++        return false;
++      }
++    }
++  }
++  if (std::abs(aHeight[1] - aHeight[0]) <= Precision::Confusion())
++  {
++    return false;
++  }
++  // The height is linear in v between the two rails; the plane is where it
++  // is zero.
++  const double aV1 = aSide->VKnot(1), aV2 = aSide->VKnot(2);
++  theV             = (aV1 * aHeight[1] - aV2 * aHeight[0]) / (aHeight[1] - aHeight[0]);
++  return theV > aV1 && theV < aV2;
+ }
+ 
+ //=================================================================================================
+@@ -1113,9 +1222,74 @@ void Draft_Modification::Perform()
+             }
+           }
+ 
++          // mitcad#3459: the section of a drafted free-form side by a plane
++          // square to the pull direction (its rim, its foot, a notch's floor)
++          // is the side's own iso-v line, with an exact p-curve. The curve
++          // GeomInt_IntSS gives instead was projected back onto the side
++          // within the old edge's tolerance; past a rim Defeaturing had
++          // rebuilt (tolerance 3.6e-4) that p-curve left the edge by 1.69 mm
++          // on a prism 1000 high, and the draft grew the rim's tolerance to
++          // cover it.
++          int                              aSectionSide = 0;
++          occ::handle<Geom_Curve>          aSectionC;
++          occ::handle<Geom2d_Line>         aSectionPC;
++          if (!KPart)
++          {
++            double aSectionV = 0.;
++            if (DraftedExtrusionSection(FirstFace, S1, S2, aSectionV))
++            {
++              aSectionSide = 1;
++            }
++            else if (DraftedExtrusionSection(SecondFace, S2, S1, aSectionV))
++            {
++              aSectionSide = 2;
++            }
++            if (aSectionSide != 0)
++            {
++              const occ::handle<Geom_BSplineSurface> aSide =
++                occ::down_cast<Geom_BSplineSurface>(aSectionSide == 1 ? S1 : S2);
++              aSectionC          = aSide->VIso(aSectionV);
++              const double aU1   = aSectionC->FirstParameter();
++              const double aU2   = aSectionC->LastParameter();
++              // The way the edge runs.
++              GeomAPI_ProjectPointOnCurve aProj(pfv, aSectionC);
++              if (aProj.NbPoints() == 0)
++              {
++                aSectionSide = 0;
++              }
++              else
++              {
++                gp_Pnt aP;
++                gp_Vec aD1;
++                aSectionC->D1(aProj.LowerDistanceParameter(), aP, aD1);
++                if (d1fv.Dot(aD1) < 0.)
++                {
++                  aSectionC->Reverse();
++                  aSectionPC = new Geom2d_Line(gp_Pnt2d(aU1 + aU2, aSectionV), gp_Dir2d(-1., 0.));
++                }
++                else
++                {
++                  aSectionPC = new Geom2d_Line(gp_Pnt2d(0., aSectionV), gp::DX2d());
++                }
++              }
++            }
++          }
++
+           int           imin;
+           GeomInt_IntSS i2s;
+-          if (KPart)
++          if (aSectionSide != 0)
++          {
++            newC = aSectionC;
++            if (aSectionSide == 1)
++            {
++              Einf.ChangeFirstPC() = aSectionPC;
++            }
++            else
++            {
++              Einf.ChangeSecondPC() = aSectionPC;
++            }
++          }
++          else if (KPart)
+           {
+             // direct calculation of NewC
+             double aLocalReal =
+@@ -1658,7 +1832,15 @@ void Draft_Modification::Perform()
+           // drafted 3 degrees, 26 mm past the rim's own vertex, and the
+           // short piece between them ran backwards.
+           bool isLevel = false;
+-          if (myPullState == 1)
++          // mitcad#3459: only where the nearest point does not keep the
++          // height already. A curve at the vertex's height (a drafted rim,
++          // the section of the side by the top) lies in that plane, which
++          // meets it anywhere: a rim's vertex between two pieces, left where
++          // a hole beside the rim was taken away, went to such a point near
++          // the side's seam, 2300 mm from its place.
++          if (myPullState == 1
++              && std::abs(gp_Vec(vtori, pvt).Dot(gp_Vec(myPull)))
++                   > std::max(BRep_Tool::Tolerance(TVV), Precision::Confusion()))
+           {
+             occ::handle<Geom_Plane> aLevel = new Geom_Plane(vtori, myPull);
+             GeomAPI_IntCS           anInter(Einf1.Geometry(), aLevel);
+@@ -2368,7 +2550,19 @@ static bool Choose(
+     {
+       // const Draft_EdgeInfo& Einfo = theEMap(Edg);
+       Draft_EdgeInfo& Einfo = theEMap.ChangeFromKey(Edg);
+-      if (!Einfo.SecondFace().IsNull()
++      // mitcad#3459: another piece of the same edge (between the same two
++      // faces) gives no curve to cut: its curve lies in both faces. Its
++      // derivative, compared unscaled, could pass for another direction,
++      // and the new curve was then cut with a face it lies in: a drafted
++      // rim's vertex between two pieces (left where a hole beside the rim
++      // was taken away) went to an extremum by the side's seam, 2300 mm
++      // away. Such a vertex only joins the pieces (Perform aligns them).
++      const bool isPiece = !Einfo.SecondFace().IsNull() && !Einf.SecondFace().IsNull()
++                           && ((Einfo.FirstFace().IsSame(Einf.FirstFace())
++                                && Einfo.SecondFace().IsSame(Einf.SecondFace()))
++                               || (Einfo.FirstFace().IsSame(Einf.SecondFace())
++                                   && Einfo.SecondFace().IsSame(Einf.FirstFace())));
++      if (!isPiece && !Einfo.SecondFace().IsNull()
+           && BRep_Tool::Continuity(Edg, Einfo.FirstFace(), Einfo.SecondFace()) <= GeomAbs_C0)
+       {
+         C = BRep_Tool::Curve(Edg, Loc, f, l);

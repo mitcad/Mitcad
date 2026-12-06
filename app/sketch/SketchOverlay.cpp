@@ -1338,8 +1338,10 @@ std::vector<SketchOverlay::DimensionLayout> SketchOverlay::dimensions() const {
   const double across = metrics.horizontalAdvance(QStringLiteral("888.8°")) / 2.0 + 6.0;
   const double up = metrics.height() / 2.0 + 3.0;
   const QRectF reach = QRectF(rect()).adjusted(across, up, -across, -up);
-  for (const DimensionData& source : model.dimensions) {
-    DimensionData d = source;
+  std::vector<std::pair<std::size_t, DimensionLayout>> laid;
+  std::vector<bool> drawable(model.dimensions.size(), false);
+  for (std::size_t i = 0; i < model.dimensions.size(); ++i) {
+    DimensionData d = model.dimensions[i];
     if (override && override->first == d.id) {
       d.text = override->second;
     }
@@ -1349,8 +1351,17 @@ std::vector<SketchOverlay::DimensionLayout> SketchOverlay::dimensions() const {
     if (!layout.shape.valid) {
       continue;
     }
+    drawable[i] = true;
     layout.textRect = textRect(layout.shape.textAt, layout.shape.text);
-    result.push_back(layout);
+    laid.emplace_back(i, layout);
+  }
+  // One label per offset distance (mitcad#3468): an offset's other
+  // distance dimensions stay in the sketch, undrawn and not picked.
+  const std::vector<bool> drawn = model.drawnDimensions(drawable);
+  for (auto& [index, layout] : laid) {
+    if (drawn[index]) {
+      result.push_back(std::move(layout));
+    }
   }
   return result;
 }

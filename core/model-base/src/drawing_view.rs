@@ -38,6 +38,192 @@ pub struct CutBound {
     pub to: f64,
 }
 
+/// A local section of a view (mitcad#3519): an in-place cut within a
+/// closed boundary drawn on the view. What lies inside the boundary (seen
+/// along the view) and less than `depth` behind the front of the shapes
+/// projected (their nearest point to the eye) goes; the cut faces on the
+/// plane `depth` behind the front, within the boundary, are the view's
+/// cut faces. Outside the boundary the view stays as it is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocalCut {
+    /// The boundary's corners in the view's coordinates (a closed
+    /// polygon, the last corner not repeated; at least three, its sides
+    /// not crossing). With `sides`, the points along them
+    /// ([`boundary_outline`]), for what needs a polygon: whether a point
+    /// lies inside, the boundary line drawn, a mock's face.
+    pub boundary: Vec<P2>,
+    /// Model millimetres from the front, more than zero.
+    pub depth: f64,
+    /// The boundary's own sides when they are not straight from corner to
+    /// corner (mitcad#3589: a freehand line, a spline, lines and arcs
+    /// drawn in the view), in the view's coordinates, each starting where
+    /// the one before it ends; the kernel cuts along them exactly. Empty:
+    /// the straight sides of `boundary`.
+    pub sides: Vec<BoundarySide>,
+}
+
+impl LocalCut {
+    /// Whether a point of the view lies inside the boundary (even-odd).
+    pub fn contains(&self, p: P2) -> bool {
+        polygon_contains(&self.boundary, p)
+    }
+}
+
+/// One side of a local section's boundary (mitcad#3589), in the view's
+/// coordinates. A boundary's sides follow each other, each starting where
+/// the one before it ends and the last ending where the first starts.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum BoundarySide {
+    Line {
+        from: P2,
+        to: P2,
+    },
+    /// About `center` from the angle `start` (radians) through `sweep`
+    /// radians: counter-clockwise when positive, clockwise when negative,
+    /// at most a whole turn.
+    Arc {
+        center: P2,
+        radius: f64,
+        start: f64,
+        sweep: f64,
+    },
+    /// A cubic Bézier curve from its first point to its last, the middle
+    /// two its control points.
+    Bezier([P2; 4]),
+}
+
+/// How many points a Bézier side is drawn and tested by
+/// ([`boundary_outline`]).
+const BEZIER_POINTS: usize = 24;
+
+/// The largest angle an arc side's outline turns between two of its
+/// points, radians (5°).
+const ARC_STEP: f64 = std::f64::consts::PI / 36.0;
+
+impl BoundarySide {
+    /// The point at `t` (0 its start, 1 its end).
+    pub fn at(&self, t: f64) -> P2 {
+        match *self {
+            Self::Line { from, to } => [
+                from[0] + t * (to[0] - from[0]),
+                from[1] + t * (to[1] - from[1]),
+            ],
+            Self::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            } => {
+                let a = start + t * sweep;
+                [center[0] + radius * a.cos(), center[1] + radius * a.sin()]
+            }
+            Self::Bezier(p) => {
+                let s = 1.0 - t;
+                let w = [s * s * s, 3.0 * s * s * t, 3.0 * s * t * t, t * t * t];
+                std::array::from_fn(|k| (0..4).map(|i| w[i] * p[i][k]).sum())
+            }
+        }
+    }
+
+    pub fn start(&self) -> P2 {
+        match *self {
+            Self::Line { from, .. } => from,
+            Self::Bezier(p) => p[0],
+            Self::Arc { .. } => self.at(0.0),
+        }
+    }
+
+    pub fn end(&self) -> P2 {
+        match *self {
+            Self::Line { to, .. } => to,
+            Self::Bezier(p) => p[3],
+            Self::Arc { .. } => self.at(1.0),
+        }
+    }
+
+    /// Its numbers all finite, an arc's radius more than zero and its
+    /// sweep not zero and at most a whole turn.
+    pub fn is_valid(&self) -> bool {
+        match *self {
+            Self::Line { from, to } => from.iter().chain(&to).all(|v| v.is_finite()),
+            Self::Arc {
+                center,
+                radius,
+                start,
+                sweep,
+            } => {
+                center.iter().all(|v| v.is_finite())
+                    && radius.is_finite()
+                    && radius > 0.0
+                    && start.is_finite()
+                    && sweep.is_finite()
+                    && sweep != 0.0
+                    && sweep.abs() <= std::f64::consts::TAU + 1e-9
+            }
+            Self::Bezier(p) => p.iter().flatten().all(|v| v.is_finite()),
+        }
+    }
+
+    /// How many pieces its outline has.
+    fn pieces(&self) -> usize {
+        match *self {
+            Self::Line { .. } => 1,
+            Self::Arc { sweep, .. } => ((sweep.abs() / ARC_STEP).ceil() as usize).clamp(4, 144),
+            Self::Bezier(_) => BEZIER_POINTS,
+        }
+    }
+
+    /// Carried with its view (mitcad#3589): its points by `f` (a turn by
+    /// `turn` radians and a move), an arc's angles turned with them.
+    pub fn carried(&mut self, f: &dyn Fn(P2) -> P2, turn: f64) {
+        match self {
+            Self::Line { from, to } => {
+                *from = f(*from);
+                *to = f(*to);
+            }
+            Self::Arc { center, start, .. } => {
+                *center = f(*center);
+                *start += turn;
+            }
+            Self::Bezier(p) => {
+                for q in p {
+                    *q = f(*q);
+                }
+            }
+        }
+    }
+}
+
+/// The points along a boundary's sides (mitcad#3589): each side's start
+/// and the points between, its end left out (it is the next one's start),
+/// a closed polygon.
+pub fn boundary_outline(sides: &[BoundarySide]) -> Vec<P2> {
+    let mut out = Vec::new();
+    for side in sides {
+        let n = side.pieces();
+        out.extend((0..n).map(|i| side.at(i as f64 / n as f64)));
+    }
+    out
+}
+
+/// Whether a point lies inside a closed polygon (even-odd rule).
+pub fn polygon_contains(polygon: &[P2], p: P2) -> bool {
+    let mut inside = false;
+    let n = polygon.len();
+    for i in 0..n {
+        let a = polygon[i];
+        let b = polygon[(i + 1) % n];
+        if (a[1] > p[1]) != (b[1] > p[1]) {
+            let x = a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]);
+            if p[0] < x {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
 /// Input of [`crate::Kernel::project_view`]: an orthographic view from far
 /// away along `-toward_eye` (unit vectors at right angles). The view's 2D
 /// coordinates are those of the plane through the model origin at right
@@ -75,8 +261,12 @@ pub struct ViewSpec {
     /// that the plane leaves whole (mitcad#3135, ISO 128-44: a ball, a pin
     /// or a screw cut along its axis is drawn in its outline). They are
     /// not cut and give no cut faces; their edges hide and are hidden as
-    /// any other shape's. Empty: every shape is cut.
+    /// any other shape's. Empty: every shape is cut. A view's local
+    /// sections leave them whole too (mitcad#3519).
     pub uncut: Vec<usize>,
+    /// The view's local sections (mitcad#3519), in the order they cut; a
+    /// view without `section` only. Their boundaries do not overlap.
+    pub local: Vec<LocalCut>,
 }
 
 /// How far a line the quick path draws may lie from the edge it stands for
@@ -159,6 +349,11 @@ pub enum ViewEdgeKind {
     /// the kernel: the drawing adds it on the developed blank, thin, up
     /// bends in one pattern and down bends in another.
     Bend { up: bool },
+    /// A local section's boundary (mitcad#3589): continuous narrow, along
+    /// the boundary as the cut follows it (a freehand line, a spline, the
+    /// lines and arcs drawn). Never from the kernel: the drawing adds it
+    /// over the view.
+    LocalBoundary,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -269,6 +464,7 @@ mod tests {
             deflection: 0.01,
             scale,
             uncut: Vec::new(),
+            local: Vec::new(),
         }
         .quick_chord_angle()
     }

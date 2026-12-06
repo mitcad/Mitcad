@@ -11,8 +11,10 @@
 #   1. tools/ui-scripts/navigation-presets.mitcad-ui on the demo block:
 #      Preferences › Navigation lists the presets with their tooltips, each
 #      applies its scheme, the scheme before comes back, CA is saved; CA's
-#      middle + right orbit, its right tap zoom and its middle click center
-#      in the view, a plain right click still opens the menu; FC's, BL's,
+#      middle + right orbit, its right tap zoom, its middle click center and
+#      its middle double-click (a fit in empty space, the home view on the
+#      block, mitcad#3397) in the view, a plain right click still opens the
+#      menu; FC's, BL's,
 #      SW's and F's own gestures.
 #   2. tools/ui-scripts/navigation-presets-restored.mitcad-ui after the
 #      restart: CA still chosen, and its gestures in the view and in a
@@ -54,6 +56,7 @@ ui_expect_log 'Middle and right navigation: a middle drag panned, middle + right
 ui_expect_log 'Middle and right navigation: a middle drag panned, middle + right orbited, a drag after a right tap panned, no context menu' \
   "FC: middle + right orbits, a drag after a right tap pans"
 ui_expect_log 'View centered: middle click' "CA: a middle click centers the view"
+ui_expect_log 'View fit: middle-button double-click in empty space' "CA: a middle double-click in empty space fits"
 ui_expect_log 'View fit: middle-button double-click' "F: a middle double-click fits"
 ui_expect_log 'TestDriver: done' "presets: the script ran to its end"
 ui_stop_app

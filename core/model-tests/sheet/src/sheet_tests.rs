@@ -1048,3 +1048,40 @@ fn sheet_face_join_options_refuse_what_they_cannot_do_in_words() {
     doc.undo();
     assert_eq!(state(&doc, body)["status"], "valid");
 }
+
+#[test]
+fn sheet_face_bend_edges_refuse_a_part_of_the_face_away_from_the_sheet() {
+    // mitcad#3381: Bend Edges join each separate part of a face at an edge
+    // of the sheet, one bend per part; a part that meets no edge is
+    // refused in words, before anything is cut.
+    let (mut doc, rules_id, body, _) = fixture();
+    let upright = doc.add_sketch(SketchPlane::Xz).unwrap().uid;
+    // A tab on the sheet's edge y = 0 (x = 10..20, z = 0..20), and a part
+    // of the face well above the sheet (z = 55..60).
+    let tab = doc
+        .add_rectangle(upright, [10.0, -20.0], &num(10.0), &num(20.0))
+        .unwrap()
+        .region;
+    let apart = doc
+        .add_rectangle(upright, [30.0, -60.0], &num(5.0), &num(5.0))
+        .unwrap()
+        .region;
+    let face = doc
+        .add_feature(
+            &def(
+                json!({"type":"sheet_face","rules":rules_id,"body":body,"bend_edges":true,
+                "profiles":[{"sketch":upright,"region":tab},{"sketch":upright,"region":apart}]}),
+            ),
+            None,
+        )
+        .unwrap()
+        .uid;
+    let message = failure(&doc, face);
+    assert!(
+        message.contains("a part of the face meets no edge of the sheet"),
+        "{message}"
+    );
+    assert!(!message.contains(&body.to_string()), "{message}");
+    doc.undo();
+    assert_eq!(state(&doc, body)["status"], "valid");
+}

@@ -136,6 +136,49 @@ pub struct ExternalLink {
     /// with, kept when the file is read again. None: a design file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board: Option<BoardLink>,
+    /// A design without bodies linked for its sketches and construction
+    /// geometry (mitcad#3537, `document/link_references.rs`): which
+    /// features of the linked component stand for which of the design's.
+    /// None: a design linked for its bodies.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub references: Option<LinkReferences>,
+}
+
+/// The sketches and construction planes, axes and points of a linked
+/// design without bodies (mitcad#3537): each of the design's, by the
+/// occurrences it is seen through and its uid there, with the feature of
+/// the linked component that holds its geometry, fixed, in the linked
+/// component's coordinates. Reading the file again updates those features
+/// in place, so that what picks them keeps its picks.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkReferences {
+    /// Read in the coordinates of the design's one component
+    /// (mitcad#2429), not its root's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub top: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<LinkedReference>,
+}
+
+/// One sketch, construction plane, axis or point of a linked design without
+/// bodies (mitcad#3537).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LinkedReference {
+    /// The design's occurrences from its root to the component the feature
+    /// is in; empty for the root's (or the one component's) own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub occurrences: Vec<OccurrenceUid>,
+    /// The feature in the design.
+    pub source: FeatureUid,
+    /// The feature of the linked component that stands for it.
+    pub feature: FeatureUid,
+    /// The design no longer has it, or no longer has curves or points of
+    /// it, that features of this design use: it keeps its last geometry
+    /// until they are given other geometry or the design has it again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gone: bool,
 }
 
 /// How a linked printed circuit board is read (mitcad#2648): which holes

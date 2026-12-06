@@ -150,7 +150,14 @@ void MainWindow::createStartPage() {
     const QList<QKeySequence> keys = m_registry->effectiveShortcuts(id);
     return keys.isEmpty() ? QString() : keys.constFirst().toString(QKeySequence::NativeText);
   };
-  host.open = [this](const QString& path) { openPath(path); };
+  host.open = [this](const QString& path) {
+    // A card's design in a report's recent actions, without its name
+    // (mitcad#3565; New Design is its command's line).
+    if (m_reports != nullptr) {
+      m_reports->noteAction(QStringLiteral("start page open design"));
+    }
+    openPath(path);
+  };
   host.canOpen = [](const QString& path) { return fileKind(path) != FileKind::None; };
   host.drop = [this](const QStringList& paths) { openDropped(paths); };
   host.defaultUnits = [] { return GeneralSettings::load().newDesignUnits; };
@@ -322,7 +329,10 @@ void MainWindow::createStartPage() {
 }
 
 void MainWindow::watchOverlayPaints() {
-#ifdef Q_OS_LINUX
+// Linux (mitcad#2031) and Windows (mitcad#3565: a Start page that seemed
+// to stay after New Design on Intel graphics, whose report could not say
+// whether the window left it or only did not present the frame after it).
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
   if (m_nativeUi || m_paintWatch != nullptr) {
     return;
   }
@@ -364,6 +374,11 @@ void MainWindow::updateStartPage(const QString& tab) {
       clearSelection();
     }
     m_startPage->showPage();
+    // In a report's recent actions (mitcad#3565): whether the page was
+    // left after a choice on it.
+    if (m_reports != nullptr) {
+      m_reports->noteAction(QStringLiteral("start page shown"));
+    }
     // The page takes the whole view: no card over it (Floating), no dock
     // beside it (Docked); they come back as they were.
     if (m_floating != nullptr) {
@@ -387,6 +402,9 @@ void MainWindow::updateStartPage(const QString& tab) {
     // from one that only stopped showing.
     qInfo().noquote() << QStringLiteral("Start page left for %1").arg(tab);
     m_startPage->hidePage();
+    if (m_reports != nullptr) {
+      m_reports->noteAction(QStringLiteral("start page left for %1").arg(tab));
+    }
     // Off the page the window shows a design again (mitcad#2142): the one
     // New or Open installed, or the untitled one that waited under the page.
     if (m_noDesign) {

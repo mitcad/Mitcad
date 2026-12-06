@@ -194,7 +194,7 @@ private:
   // Pictures dropped or pasted on the message field: whether `data` holds
   // any (PNG or JPEG files, or a picture without text), and with `test`
   // false they are attached.
-  bool takePictures(const QMimeData* data, bool test);
+  bool takePictures(const QMimeData* mime, bool test);
   void attachImageFiles(); // Attach Image…
   void addPictureFile(const QString& path);
   // Attaches `bytes` as the picture `name` when it passes the limits with

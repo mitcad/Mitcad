@@ -23,7 +23,8 @@
 //!   a side allows that side.
 //! - References: every other link to another owner's geometry (linked
 //!   projections, extrude objects, combine and split tools, sweep bodies,
-//!   construction planes on faces) needs the consumer owner's
+//!   construction planes on faces, sketch profiles of another owner's
+//!   sketch, mitcad#3553) needs the consumer owner's
 //!   `reference_others` and the source owner's `references_from_others`.
 //!   An unlinked projection keeps no link and is not a reference. Joints
 //!   and assembly constraints connect occurrences and are not governed by
@@ -61,6 +62,81 @@ impl DesignPreset {
             "part" => Some(Self::Component),
             _ => None,
         }
+    }
+
+    /// Its id, as [`DesignPreset::from_id`] reads it (`part` for
+    /// Component).
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Hybrid => "hybrid",
+            Self::Assembly => "assembly",
+            Self::Component => "part",
+        }
+    }
+
+    /// The preset a design is, read from its root's policy and its
+    /// structure (mitcad#3547: the design lists' and the Browser Root's
+    /// icons), or None for a custom layout:
+    ///
+    /// - the root an Assembly: Assembly;
+    /// - the root a Component with no occurrence placed in it: Component
+    ///   (the Component preset's start since mitcad#3547);
+    /// - the root Hybrid with one component definition, a Component placed
+    ///   once directly in the root, and no feature of the root's own:
+    ///   Component (the layout new Component designs had before);
+    /// - else the root Hybrid: Hybrid.
+    ///
+    /// `components` are the definitions with their policies, `occurrences`
+    /// each occurrence's component and parent, `root_features` whether the
+    /// root owns a sketch or feature.
+    pub fn of_layout(
+        root: &Policy,
+        components: &[(ComponentUid, Policy)],
+        occurrences: &[(ComponentUid, ComponentUid)],
+        root_features: bool,
+    ) -> Option<Self> {
+        match root.preset_name()? {
+            "assembly" => Some(Self::Assembly),
+            "part" => occurrences
+                .iter()
+                .all(|(_, parent)| !parent.is_root())
+                .then_some(Self::Component),
+            _ => {
+                let legacy = !root_features
+                    && matches!((components, occurrences),
+                        ([(uid, policy)], [(component, parent)])
+                            if component == uid && parent.is_root() && *policy == Policy::PART);
+                Some(if legacy {
+                    Self::Component
+                } else {
+                    Self::Hybrid
+                })
+            }
+        }
+    }
+
+    /// [`DesignPreset::of_layout`] of a design's assembly and timeline.
+    pub fn of_design<'a>(
+        assembly: &Assembly,
+        features: impl IntoIterator<Item = &'a FeatureEntry>,
+    ) -> Option<Self> {
+        let components: Vec<(ComponentUid, Policy)> = assembly
+            .components
+            .iter()
+            .map(|c| (c.uid, c.policy))
+            .collect();
+        let occurrences: Vec<(ComponentUid, ComponentUid)> = assembly
+            .occurrences
+            .iter()
+            .map(|o| (o.component, o.parent))
+            .collect();
+        let root_features = features.into_iter().any(|f| f.component.is_root());
+        Self::of_layout(
+            &assembly.root_policy,
+            &components,
+            &occurrences,
+            root_features,
+        )
     }
 }
 
@@ -305,6 +381,12 @@ pub(crate) fn links_other_components(def: &FeatureDef) -> bool {
     !links(def).is_empty()
 }
 
+/// Every link of a feature to other components' geometry, attachments and
+/// references alike (mitcad#3288: the Browser's geometry link markers).
+pub(crate) fn feature_links(def: &FeatureDef) -> Vec<&OccurrenceLink> {
+    links(def).into_iter().map(|(_, link)| link).collect()
+}
+
 /// The links of a feature to other components' geometry.
 fn links(def: &FeatureDef) -> Vec<(LinkKind, &OccurrenceLink)> {
     let references: Vec<&OccurrenceLink> = match def {
@@ -352,6 +434,8 @@ fn links(def: &FeatureDef) -> Vec<(LinkKind, &OccurrenceLink)> {
     };
     let mut out: Vec<(LinkKind, &OccurrenceLink)> = references
         .into_iter()
+        // Sketch profiles of other components (mitcad#3553).
+        .chain(def.profile_links().into_iter().map(|(_, link)| link))
         .map(|link| (LinkKind::Reference, link))
         .collect();
     if let FeatureDef::Sketch(s) = def

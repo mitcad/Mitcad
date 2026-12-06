@@ -193,6 +193,7 @@ pub(crate) fn overlay_refusal<K: Kernel>(
                     .feature(feature)
                     .map_or(super::EdgeChange::Other, |f| super::EdgeChange::of(&f.def))
             },
+            noted: &|_| None,
         },
     )
 }
@@ -464,6 +465,9 @@ pub(crate) fn partition(
     piece
         .opened
         .retain(|o| domains.contains(&SheetDomainRef::Bend(o.bend)));
+    piece
+        .opened_panels
+        .retain(|o| domains.contains(&SheetDomainRef::Panel(o.panel)));
     piece
         .lineage
         .retain(|l| domains.contains(&l.boundary.domain));

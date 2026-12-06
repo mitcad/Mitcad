@@ -1174,7 +1174,26 @@ MitCad's native sheet features.
   between the two bends' ends. Its gap, thickness and bend radius are all
   1.5 mm, so which of them each dimension follows is not known; variant
   files are needed (the private reference-data ticket). The import refuses
-  a flange on several edges with settings of its own, with that note.
+  a flange on several edges with settings of its own and that shape, with
+  that note. Settings of its own with relief shape 102 (or 103) and a gap of
+  its own (mitcad#3520: a tray of 2.5 mm sheet, a flange on the four edges
+  of its face, gap 0.2 mm, and a lip flange on the walls' top edges): each
+  wall ends square where its inner surface is half the gap off the corner's
+  bisecting plane (the walls' inner corners the gap apart), and each bend
+  ends on the straight line, in the flat, from the inner corner of the two
+  bends' tangent lines to the wall's end (in the file a B-spline surface
+  normal to the sheet whose position along the edge is linear in the bend
+  angle). The import makes such a flange one `sheet_flange` on all its
+  edges with `corner_shape` `diagonal` and the gap *(verified: the tray's
+  first flange gives its history state)*. The lip flange on the walls' top
+  edges (mitcad#3560): the lips lie in one plane and are cut on the
+  bisecting plane half the gap off it, and each lip bend ends, at each
+  angle, where its whole cross-section is half the gap off that plane (in
+  the file's history state each pole of the bend's end surface lies, along
+  the edge, at the matching pole of the bend's surface facing the corner
+  less `gap / sqrt 2` across), short of the straight developed line
+  *(not yet verified against the history state in a run;
+  `cli.sheet_ipt_brackets_reported` checks it)*.
   Needed (mitcad#288; the reference application of that ticket cannot open
   `.ipt` files, so they must be `.ipt` parts saved by the authoring
   application): a flange on two or three meeting edges with corner
@@ -1205,6 +1224,16 @@ MitCad's native sheet features.
   import makes them `sheet_corner_round` or `sheet_corner_chamfer` of
   those corners; on a body that is no longer a valid sheet they fall back,
   the note naming the item that took the sheet meaning away.
+  A set's names are read together (mitcad#3520): where several names
+  each fit the same edges, as many as there are such names (the two
+  corners of a round notch cut into a panel's end, whose two pieces of the
+  end keep one name), they name those edges. A round where the panel's
+  straight side meets the notch's arc is the model's round between a
+  straight side and an arc; a corner whose edge lies between two panels'
+  walls (the far corner of a channel's second flange, its side named after
+  the base's side in the same plane) is found by where the edge runs
+  *(verified: the reported channel's corner chamfer and notch rounds give
+  their states)*.
 - **Bends** (`BendFeature`, mitcad#242): a feature record of the layout
   of a flange's bend part: slots 0 the list of its two edges (items), 1
   the bend radius, 2 the thickness, 3 the bend record, 4 the relief, 7 the

@@ -729,6 +729,20 @@ impl Naming<'_> {
     /// one whose ends are the vertices its name names (by the faces that
     /// meet there).
     pub fn resolve_edge(&self, entry: u32, state: &BrepState) -> Result<usize, String> {
+        match self.edge_candidates(entry, state)?.as_slice() {
+            [e] => Ok(*e),
+            [] => Err("its faces share no edge in the history state".to_owned()),
+            more => Err(format!(
+                "its faces share {} edges in the history state",
+                more.len()
+            )),
+        }
+    }
+
+    /// The edges of a state an edge's name may name ([`Naming::resolve_edge`]
+    /// before it asks for exactly one): the one edge with its own tag, else
+    /// the edges its two faces share whose ends are the vertices it names.
+    fn edge_candidates(&self, entry: u32, state: &BrepState) -> Result<Vec<usize>, String> {
         let Some(Name::Edge { ends, faces, own }) = self.name(entry) else {
             return Err(match self.name(entry) {
                 Some(Name::Other(c)) => format!(
@@ -749,7 +763,7 @@ impl Naming<'_> {
                 .map(|(k, _)| *k)
                 .collect();
             if let [e] = tagged.as_slice() {
-                return Ok(*e);
+                return Ok(vec![*e]);
             }
         }
         let [a, b] = faces.as_slice() else {
@@ -797,14 +811,7 @@ impl Naming<'_> {
                 });
             }
         }
-        match shared.as_slice() {
-            [e] => Ok(*e),
-            [] => Err("its faces share no edge in the history state".to_owned()),
-            more => Err(format!(
-                "its faces share {} edges in the history state",
-                more.len()
-            )),
-        }
+        Ok(shared)
     }
 }
 
@@ -1216,6 +1223,19 @@ impl<'a> Resolver<'a> {
         self.edges_of(&items, feature)
     }
 
+    /// The edges of one corner round's or chamfer's edge set under `root`,
+    /// found in the history state before `feature` (see
+    /// [`Naming::edge_set`]).
+    pub fn edge_set_under(
+        &self,
+        root: usize,
+        feature: usize,
+    ) -> Vec<Result<serde_json::Value, String>> {
+        let items = self.naming.items_under(root);
+        let brep = self.brep();
+        self.naming.edge_set(&items, brep, self.before(feature))
+    }
+
     /// The edges the items name, found in the history state before
     /// `feature`.
     pub fn edges_of(
@@ -1252,14 +1272,83 @@ impl Naming<'_> {
                     .as_ref()
                     .ok_or("the history state before the feature was not read")?;
                 let e = self.resolve_edge(entry, state)?;
-                let edge = &state.edges[&e];
-                if !edge.straight {
-                    return Err("its edge is not straight".to_owned());
-                }
-                Ok(edge_reference(edge))
+                straight_reference(state, e)
             })
             .collect()
     }
+
+    /// The edges of one edge set of a corner round or chamfer (one size for
+    /// all of them, their order of no meaning), as [`Naming::edges`] gives
+    /// them, but where several names of the set each fit the same edges,
+    /// as many edges as there are such names, those names name those edges
+    /// together, in the edges' order (mitcad#3520: the two corners of a
+    /// notch cut into a panel's end, whose two pieces of that end keep one
+    /// name, so that each corner's name fits both corners). An edge another
+    /// name of the set names alone is never shared out so.
+    pub fn edge_set(
+        &self,
+        items: &[usize],
+        brep: Option<&Brep>,
+        before: Option<i64>,
+    ) -> Vec<Result<serde_json::Value, String>> {
+        let state = brep.zip(before).and_then(|(b, s)| b.state(s));
+        let Some(state) = state.as_ref() else {
+            return self.edges(items, brep, before);
+        };
+        let candidates: Vec<Result<Vec<usize>, String>> = items
+            .iter()
+            .map(|&item| {
+                let entry = self
+                    .item_entry(item)
+                    .ok_or_else(|| format!("item {item}: its name was not read"))?;
+                let mut found = self.edge_candidates(entry, state)?;
+                found.sort_unstable();
+                Ok(found)
+            })
+            .collect();
+        let alone: Vec<usize> = candidates
+            .iter()
+            .filter_map(|c| match c.as_ref().map(Vec::as_slice) {
+                Ok([e]) => Some(*e),
+                _ => None,
+            })
+            .collect();
+        candidates
+            .iter()
+            .enumerate()
+            .map(|(k, found)| {
+                let found = found.as_ref().map_err(Clone::clone)?;
+                match found.as_slice() {
+                    [e] => return straight_reference(state, *e),
+                    [] => return Err("its faces share no edge in the history state".to_owned()),
+                    _ => {}
+                }
+                let same: Vec<usize> = (0..candidates.len())
+                    .filter(|&j| candidates[j].as_ref().ok() == Some(found))
+                    .collect();
+                if same.len() != found.len() || found.iter().any(|e| alone.contains(e)) {
+                    return Err(format!(
+                        "its faces share {} edges in the history state",
+                        found.len()
+                    ));
+                }
+                let rank = same.iter().position(|&j| j == k).unwrap_or(0);
+                straight_reference(state, found[rank])
+            })
+            .collect()
+    }
+}
+
+/// The dump's reference of the straight edge `e` of a state, or why not.
+fn straight_reference(state: &BrepState, e: usize) -> Result<serde_json::Value, String> {
+    let edge = state
+        .edges
+        .get(&e)
+        .ok_or("its edge is not in the history state")?;
+    if !edge.straight {
+        return Err("its edge is not straight".to_owned());
+    }
+    Ok(edge_reference(edge))
 }
 
 #[cfg(test)]

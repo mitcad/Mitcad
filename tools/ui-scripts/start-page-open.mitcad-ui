@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: MIT
+# New Design and a recent design's card on the Start page show their design
+# (mitcad#3565, GitHub mitcad/Mitcad#1205: on Windows the page stayed and
+# took no more clicks), with a new user's settings (a new design in a tab
+# of its own, millimetres) and the two recent designs of
+# start-page-open-fixture.mitcad-ui, in any interface language (the English
+# or the German labels):
+#   1. At launch New Design is clicked at once: a new design, the page
+#      gone and the design shown.
+#   2. Home, then open-a's card: open-a shown in the same window (its
+#      empty untitled design is replaced), the page gone.
+#   3. Home, New Design again: a new design in a new tab, shown.
+#   4. Home there, open-b's card: open-b shown, the page gone.
+# Run by tools/ui-start-page-open-test.sh (Linux),
+# tools/ui-windows-start-page-open-test.ps1 (Windows) and
+# tools/ui-macos-start-page-open-test.sh, with MITCAD_START_PAGE=1.
+expect-ever '^Start page at launch: shown$' 30
+expect-ever '^Start page shown$' 30
+expect-ever '^Start page recent designs \(all\): open-b\.mitcad \(no preview\) \| open-a\.mitcad \(no preview\)$' 10
+expect-ever '^Start page action (New Design|Neue Konstruktion) at ' 10
+capture-document-window A
+
+# 1. New Design at launch.
+mark
+click-logged '^Start page action (New Design|Neue Konstruktion) at '
+expect-log '^Start page chosen: (New Design|Neue Konstruktion)$'
+wait-log '^New design in mm$' 30
+wait-log '^Start page hidden$' 10
+wait-idle
+expect-document-window-active A
+expect-widget-property startPage visible false
+
+# 2. Home, open-a's card.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page card open-a\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card open-a\.mitcad at '
+expect-log '^Start page chosen: open open-a\.mitcad$'
+wait-log '^Opened .*open-a\.mitcad$' 60
+wait-log '^Start page hidden$' 10
+wait-idle
+expect-document-window-active A
+expect-widget-property startPage visible false
+
+# 3. Home, New Design: a new tab.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page action (New Design|Neue Konstruktion) at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page action (New Design|Neue Konstruktion) at '
+expect-log '^Start page chosen: (New Design|Neue Konstruktion)$'
+wait-log '^Document window created: ' 30
+wait-log '^New design in mm$' 30
+wait-idle
+capture-document-window B
+expect-document-frame-tabs 2
+expect-document-window-active B
+# The new tab's window shows its design: it has no Start page shown.
+expect-no-log '^Start page shown$'
+
+# 4. Home in the new tab, open-b's card.
+sleep 300
+mark
+click-logged '^Ribbon tab START at '
+wait-log '^Start page shown$' 10
+wait-log '^Start page card open-b\.mitcad at ' 10
+wait-idle
+sleep 300
+mark
+click-logged '^Start page card open-b\.mitcad at '
+expect-log '^Start page chosen: open open-b\.mitcad$'
+wait-log '^Opened .*open-b\.mitcad$' 60
+wait-log '^Start page hidden$' 10
+wait-idle
+expect-document-window-active B
+expect-widget-property startPage visible false
+expect-never 'TestDriver: FAIL'

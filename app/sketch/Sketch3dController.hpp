@@ -61,6 +61,7 @@
 #include <gp_Vec.hxx>
 #include <gp_Trsf.hxx>
 
+#include "../commands/CurvatureComb.hpp"
 #include "../framework/Selection.hpp"
 #include "Sketch3dDraw.hpp"
 #include "Sketch3dEdit.hpp"
@@ -473,6 +474,26 @@ public:
   bool cutSelection();
   bool paste();
 
+  // --- Curvature comb (Sketch3dComb.cpp, mitcad#3636)
+
+  // As the 2D sketch's (SketchController::showCurvatureComb): the combs of
+  // the selected curves of this sketch, else of its splines and ellipses,
+  // drawn over the sketch in its own frame with their inflection points,
+  // read again as the sketch changes and at each step of a drag from the
+  // drag's live geometry (at the scale the drag started with). A UI
+  // preference (QSettings sketch3d/curvatureComb, off by default), not in
+  // the design; drawn with the Density and Scale Inspect › Curvature Comb
+  // and the palettes share. Logged "3D sketch curvature comb[ (dragging)]:
+  // c3 c5: <curvatureCombLog>" when it changes.
+  bool showCurvatureComb() const { return m_showComb; }
+  void setShowCurvatureComb(bool on);
+  // The combs read again (the selection or the palette's Density or Scale
+  // changed), at their own scale, and drawn.
+  void refreshCurvatureComb();
+  // The combs as last read, in the sketch's local coordinates; empty while
+  // the option is off.
+  const CurvatureCombDrawing& curvatureComb() const { return m_comb; }
+
 signals:
   // The sketch was read again, or the hover or the selection changed: the
   // palette follows.
@@ -733,6 +754,15 @@ private:
   bool m_sourceSnapped = false;
   QString m_editNotice;
   QString m_loggedDrag;
+  // Curvature comb (mitcad#3636): the option, the combs, the scale a drag
+  // keeps and the line last logged; the model's answer to a query
+  // (Sketch3dEditing.cpp), so that Sketch3dComb.cpp needs no view.
+  void updateCurvatureComb();
+  QJsonObject queryModel(const QJsonObject& query) const;
+  bool m_showComb = false;
+  CurvatureCombDrawing m_comb;
+  double m_combScale = 0.0;
+  QString m_combLogged;
 };
 
 } // namespace sketch

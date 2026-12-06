@@ -137,7 +137,7 @@ void MainWindow::registerVersionCommands() {
   versions.shortcut = QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_H);
   versions.keywords = {QStringLiteral("versions"), QStringLiteral("history"), QStringLiteral("compare"),
                        QStringLiteral("restore"), QStringLiteral("older"), QStringLiteral("git"),
-                       QStringLiteral("log")};
+                       QStringLiteral("log"),      QStringLiteral("release"), QStringLiteral("production")};
   m_registry->add(versions);
   // Remote repositories (P12 remote): Sync, Check for Newer Versions, Open
   // in Browser.
@@ -384,6 +384,93 @@ void MainWindow::rememberVersionBase(const Project& project, const QString& path
   } catch (const std::exception&) {
     m_versionBase.reset();
   }
+  // The file as opened or saved: the release it is, for its drawings
+  // (mitcad#3548).
+  applyVersionRelease(project, path);
+}
+
+void MainWindow::applyVersionRelease(const Project& project, const QString& path) {
+  QString release;
+  // A design with unsaved changes is no release's content.
+  if (!isModified()) {
+    try {
+      const QJsonObject answer = vcs(project, withPath("release_of", path));
+      release = answer.value(QStringLiteral("release")).toObject().value(QStringLiteral("name")).toString();
+    } catch (const std::exception& e) {
+      qWarning().noquote() << QStringLiteral("Version release not read: %1").arg(errorText(e));
+    }
+  }
+  try {
+    const QJsonObject answer =
+        command({{QStringLiteral("cmd"), QStringLiteral("set_version_release")},
+                 {QStringLiteral("release"), release.isEmpty() ? QJsonValue() : QJsonValue(release)}});
+    if (!answer.value(QStringLiteral("changed")).toBool()) {
+      return;
+    }
+    const QString kept = answer.value(QStringLiteral("release")).toString();
+    qInfo().noquote() << QStringLiteral("Version release of %1: %2")
+                             .arg(QFileInfo(path).fileName(), kept.isEmpty() ? QStringLiteral("none") : kept);
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Version release not given to the design: %1").arg(errorText(e));
+    return;
+  }
+  // A drawing shown draws its {release} field again.
+  followDrawing();
+}
+
+VersionReleaseResult MainWindow::markVersionRelease(const QString& file, const FileVersion& version,
+                                                    const QString& name) {
+  const QString fileName = QFileInfo(file).fileName();
+  QString why;
+  const std::optional<rust::Box<Project>> project = versionedProject(file, &why);
+  if (!project) {
+    return {false, tr("%1 has no version history: %2").arg(fileName, why)};
+  }
+  // A sync moves the project's branch: the release waits for it.
+  m_remote->waitForBranch();
+  const std::optional<QString> author = versionAuthor(**project);
+  if (!author) {
+    qInfo().noquote() << QStringLiteral("Mark as Release cancelled: no author");
+    return {false, QString()};
+  }
+  QJsonObject answer;
+  try {
+    answer = vcs(**project, {{QStringLiteral("cmd"), QStringLiteral("mark_release")},
+                             {QStringLiteral("path"), file},
+                             {QStringLiteral("rev"), version.id},
+                             {QStringLiteral("name"), name},
+                             {QStringLiteral("author"), *author}});
+  } catch (const std::exception& e) {
+    const QString failure = tr("Could not mark %1 of %2 as a release: %3").arg(version.label(), fileName, errorText(e));
+    qWarning().noquote() << failure;
+    return {false, failure};
+  }
+  for (const QJsonValue& warning : answer.value(QStringLiteral("warnings")).toArray()) {
+    qWarning().noquote() << QStringLiteral("Version warning: %1").arg(warning.toString());
+  }
+  const QJsonObject release = answer.value(QStringLiteral("release")).toObject();
+  const QString releaseName = release.value(QStringLiteral("name")).toString();
+  const QString commit = answer.value(QStringLiteral("commit")).toString();
+  const bool created = answer.value(QStringLiteral("created")).toBool();
+  qInfo().noquote() << QStringLiteral("Release %1: %2 of %3 %4%5")
+                           .arg(created ? QStringLiteral("marked") : QStringLiteral("made current"), releaseName,
+                                fileName, version.labelWithId(),
+                                commit.isEmpty() ? QString() : QStringLiteral(", recorded as %1").arg(shortId(commit)));
+  const QString status = created ? tr("Marked %1 of %2 as release %3, the current release.")
+                                       .arg(version.label(), fileName, releaseName)
+                                 : tr("Release %1 (%2 of %3) is the current release again.")
+                                       .arg(releaseName, version.label(), fileName);
+  if (!commit.isEmpty()) {
+    // Sent to the project's remote, if it has one, as Save's version.
+    m_remote->versionRecorded(file);
+  }
+  // The open design, when it is the file and has that content, is that
+  // release now.
+  if (sameFile(m_filePath, file)) {
+    applyVersionRelease(**project, file);
+  }
+  showHint(status);
+  return {true, status};
 }
 
 QString MainWindow::followRename(const Project& project, const QString& path) {
@@ -570,6 +657,10 @@ void MainWindow::showVersionHistory() {
   host.saveCopy = [this, file](QWidget* parent, const FileVersion& version) {
     saveVersionCopy(parent, file, version);
   };
+  // mitcad#3548.
+  host.markRelease = [this, file](const FileVersion& version, const QString& name) {
+    return markVersionRelease(file, version, name);
+  };
   VersionHistoryDialog::Choice choice = VersionHistoryDialog::Choice::None;
   FileVersion chosen;
   int count = 0;
@@ -669,6 +760,7 @@ void MainWindow::openVersion(const QString& file, const FileVersion& version) {
     }
   }
   QStringList warnings;
+  QString release;
   const DocumentMaker read = [&](ModelJob& job) {
     job.setStage(tr("Reading %1").arg(name));
     // From the version's commit, its B-rep data from the same tree; links
@@ -680,6 +772,21 @@ void MainWindow::openVersion(const QString& file, const FileVersion& version) {
     }
     // As recorded: nothing to save until it changes.
     markDocumentSaved(*document);
+    // The release that has its content (mitcad#3548), for its drawings'
+    // {release} field; none for a version no release has.
+    try {
+      const QJsonObject of = vcs(*project, {{QStringLiteral("cmd"), QStringLiteral("release_of")},
+                                            {QStringLiteral("path"), QString::fromUtf8(path)},
+                                            {QStringLiteral("rev"), QString::fromUtf8(id)}});
+      release = of.value(QStringLiteral("release")).toObject().value(QStringLiteral("name")).toString();
+      if (!release.isEmpty()) {
+        document->command(rustStr(compactJson(
+            {{QStringLiteral("cmd"), QStringLiteral("set_version_release")}, {QStringLiteral("release"), release}})));
+      }
+    } catch (const std::exception& e) {
+      warnings << QStringLiteral("its release could not be read: %1").arg(errorText(e));
+      release.clear();
+    }
     return document;
   };
   QString error;
@@ -704,8 +811,14 @@ void MainWindow::openVersion(const QString& file, const FileVersion& version) {
   }
   qInfo().noquote() << QStringLiteral("Opened version %1 of %2 as %3")
                            .arg(version.labelWithId(), QFileInfo(file).fileName(), name);
-  showHint(tr("Opened %1 of %2 as a new design; Save As keeps it as a file of its own.")
-               .arg(version.label(), QFileInfo(file).fileName()));
+  if (release.isEmpty()) {
+    showHint(tr("Opened %1 of %2 as a new design; Save As keeps it as a file of its own.")
+                 .arg(version.label(), QFileInfo(file).fileName()));
+  } else {
+    qInfo().noquote() << QStringLiteral("Opened version %1 is release %2").arg(version.label(), release);
+    showHint(tr("Opened %1 of %2, release %3, as a new design; Save As keeps it as a file of its own.")
+                 .arg(version.label(), QFileInfo(file).fileName(), release));
+  }
   // A version saved elsewhere gets its preview here.
   saveVersionThumbnail(version.blob);
 }

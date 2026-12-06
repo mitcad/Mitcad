@@ -4,7 +4,8 @@
 //! leave it as it was, as Convert Mesh's Faceted solid does. Adding one
 //! hides the mesh body in the same undo step (`document/mesh_convert.rs`).
 //!
-//! - `mesh_decimate`: fewer triangles, to a count or within a tolerance,
+//! - `mesh_decimate`: fewer triangles, to a count (or a share of the mesh's
+//!   triangles) or within a tolerance,
 //!   keeping the outline and the sharp edges; a new mesh body.
 //! - `mesh_repair`: welded, made manifold, oriented, holes filled up to a
 //!   size; a new mesh body, and what was fixed said in words.
@@ -249,9 +250,10 @@ pub(super) fn check_angle(what: &str, value: f64, max_degrees: f64) -> Result<()
 /// definition gives none (30 degrees, in radians).
 pub const DEFAULT_SHARP_ANGLE: f64 = std::f64::consts::PI / 6.0;
 
-/// A mesh body decimated to `triangles` or within `tolerance` (mm),
-/// whichever comes first; edges sharper than `sharp_angle` (radians, 30
-/// degrees when left out) and the outline kept.
+/// A mesh body decimated to `triangles`, or to the share `keep` (percent of
+/// the mesh's triangles, mitcad#3528), or within `tolerance` (mm), whichever
+/// comes first; edges sharper than `sharp_angle` (radians, 30 degrees when
+/// left out) and the outline kept.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 #[serde(bound(deserialize = "P: Deserialize<'de>"))]
@@ -263,6 +265,11 @@ pub struct MeshDecimateDef<P = ParamId> {
     pub tolerance: Option<P>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sharp_angle: Option<P>,
+    /// The share of the triangles to keep, in percent (more than 0, at most
+    /// 100); the count is worked out of the mesh as the feature finds it
+    /// (`keep_target`). Instead of `triangles`, not with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<P>,
 }
 
 impl<P> MeshDecimateDef<P> {
@@ -275,8 +282,28 @@ impl<P> MeshDecimateDef<P> {
             triangles: option,
             tolerance: option,
             sharp_angle: option,
+            keep: option,
         }
     }
+}
+
+/// The triangle count a share `keep` (percent) of a mesh of `total`
+/// triangles stands for: rounded, at least 4 (Decimate Mesh's Keep (%),
+/// mitcad#3528).
+fn keep_target(total: usize, keep: f64) -> usize {
+    // A share is more than 0 and at most 100 percent: no overflow.
+    let target = (total as f64 * keep / 100.0).round() as usize;
+    target.max(4)
+}
+
+fn check_keep(value: f64) -> Result<(), String> {
+    check_range(
+        "the share of the triangles to keep",
+        value,
+        0.0,
+        100.0,
+        " %",
+    )
 }
 
 fn check_triangles(value: f64) -> Result<(), String> {
@@ -297,8 +324,14 @@ impl FeatureInfo for MeshDecimateDef {
     }
 
     fn check(&self, ctx: &CheckContext<'_>) -> Result<(), String> {
-        if self.triangles.is_none() && self.tolerance.is_none() {
+        if self.triangles.is_none() && self.keep.is_none() && self.tolerance.is_none() {
             return Err("Decimate needs a triangle count, a tolerance or both".to_owned());
+        }
+        if self.triangles.is_some() && self.keep.is_some() {
+            return Err(
+                "Decimate takes a triangle count or a share of the triangles to keep, not both"
+                    .to_owned(),
+            );
         }
         ctx.body(self.body)
     }
@@ -306,6 +339,9 @@ impl FeatureInfo for MeshDecimateDef {
     fn check_values(&self, value: &dyn Fn(ParamId) -> f64) -> Result<(), String> {
         if let Some(id) = self.triangles {
             check_triangles(value(id))?;
+        }
+        if let Some(id) = self.keep {
+            check_keep(value(id))?;
         }
         if let Some(id) = self.tolerance {
             check_range("the tolerance", value(id), 0.0, 100.0, " mm")?;
@@ -325,6 +361,7 @@ impl<K: Kernel> Evaluate<K> for MeshDecimateDef {
     fn evaluate(&self, ctx: &mut EvalContext<'_, K>) -> Result<FeatureOutput<K::Shape>, String> {
         let triangles = self.triangles.map(|id| ctx.param(id)).transpose()?;
         let tolerance = self.tolerance.map(|id| ctx.param(id)).transpose()?;
+        let keep = self.keep.map(|id| ctx.param(id)).transpose()?;
         let sharp_angle = match self.sharp_angle {
             Some(id) => ctx.param(id)?,
             None => DEFAULT_SHARP_ANGLE,
@@ -332,15 +369,25 @@ impl<K: Kernel> Evaluate<K> for MeshDecimateDef {
         if let Some(t) = triangles {
             check_triangles(t)?;
         }
+        if let Some(k) = keep {
+            check_keep(k)?;
+        }
         if let Some(t) = tolerance {
             check_range("the tolerance", t, 0.0, 100.0, " mm")?;
         }
         check_angle("the sharp edge angle", sharp_angle, 180.0)?;
         let mesh = mesh_of(ctx, self.body, MeshTool::Decimate)?;
+        // A share counts the triangles of the mesh as the feature finds it
+        // (the joined mesh, as the mesh_stats query counts them).
+        let target = match (triangles, keep) {
+            (Some(t), _) => Some(t as usize),
+            (None, Some(k)) => Some(keep_target(mesh.triangles.len(), k)),
+            (None, None) => None,
+        };
         let out = decimate(
             &mesh,
             &DecimateOptions {
-                triangles: triangles.map(|t| t as usize),
+                triangles: target,
                 tolerance,
                 sharp_angle,
             },

@@ -480,6 +480,7 @@ impl<K: Kernel> Document<K> {
                 unlinked: Vec::new(),
                 tree: Some(tree),
                 board: None,
+                references: None,
             });
             let joint = match &plan {
                 Some(plan) => Some(super::mounts::attach_mount(
@@ -665,6 +666,7 @@ impl<K: Kernel> Document<K> {
                 unlinked: Vec::new(),
                 tree: Some(tree),
                 board: None,
+                references: None,
             });
             component.library = Some(reference);
             let joint = match &plan {

@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: MIT
+# A body inside another body's box, both of one occurrence (the root),
+# picked as a body in the view (mitcad#3583, the native case of
+# mitcad#3507), on pick-body-in-box.json: Body1 (F2.b0), a 10 mm cube from
+# the origin, and Body2 (F4.b0), a cylinder of 25 mm diameter and 20 mm
+# height about the Z axis. Only the cube's corner at (10, 10) pokes out of
+# the cylinder: every middle of the cube's faces lies inside the cylinder,
+# and in the isometric view only a strip of the cube's +X face and a corner
+# of its top face show, right of the cylinder's outline.
+#   1. Move/Copy, Move Object Bodies: the pick places list a place for the
+#      cube, which only the points spread over its faces find; a click
+#      there takes the cube, not the cylinder.
+#   2. Move/Copy again: a click on the cube's top face where it shows, 2
+#      pixels right of the cylinder's outline (within the cylinder's pick
+#      width, with the outline nearer the eye than the face under the
+#      cursor), takes the cube.
+# Run by tools/ui-pick-body-in-box-test.sh, Floating and Docked.
+expect-ever 'View area'
+wait-idle
+expect-model-bodies 2 10817.477
+command view.iso
+wait-idle
+command view.fit
+wait-idle
+
+# 1. The cube's pick place, found by the points spread over its faces.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+expect-choice-text move_type '^Bodies$'
+wait-log '^Pick body F2[.]b0/ at ' 20
+wait-idle
+mark
+click-pick 'body F2[.]b0/ at '
+wait-log '^Move/Copy Objects: 1 body \[body F2[.]b0\]$' 20
+wait-idle
+mark
+click-logged '^Panel Move/Copy Cancel at '
+wait-log '^Command Move/Copy cancelled' 20
+wait-idle
+
+# 2. Beside the cylinder's outline on the cube's top face. In the
+# isometric view the outline's right side is the cylinder's line at 45
+# degrees, (8.8388, 8.8388, z). At z = 10.75 it lies on the screen row of
+# the top face's points 1.5 mm further along Y than along X: left of the
+# outline the cylinder hides them, right of it they show, outside the
+# cylinder (about (8.2, 9.7, 10) 2 pixels right), and the outline there
+# is about 1.3 mm nearer the eye than the face.
+mark
+command solid.move
+wait-log '^Command Move/Copy started'
+wait-idle
+expect-choice-text move_type '^Bodies$'
+mark
+click-view-point-offset 8.83883,8.83883,10.75 2 0
+wait-log '^Move/Copy Objects: 1 body \[body F2[.]b0\]$' 20
+wait-idle
+expect-no-log '^Move/Copy Objects: .*F4[.]b0'
+mark
+click-logged '^Panel Move/Copy Cancel at '
+wait-log '^Command Move/Copy cancelled' 20
+wait-idle
+expect-model-bodies 2 10817.477

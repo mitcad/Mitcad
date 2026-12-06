@@ -61,9 +61,14 @@ QJsonArray itemsOf(const QJsonObject& row, Kind kind, const QJsonArray& rows, co
   case Kind::Faces:
     break;
   }
-  // The faces on the row's bodies: a body's own, those of the bodies a
-  // component places, every one of the design's.
   const QString which = text(row, "row");
+  // A planar face the survey offers (mitcad#3531): its own item.
+  if (which == QLatin1String("face")) {
+    const QJsonValue item = row.value(QStringLiteral("item"));
+    return item.isObject() ? QJsonArray{item} : QJsonArray();
+  }
+  // The faces picked on the row's bodies: a body's own, those of the
+  // bodies a component places, every one of the design's.
   QSet<QString> bodies;
   if (which == QLatin1String("body")) {
     bodies.insert(text(row, "body"));
@@ -115,7 +120,25 @@ QString noteOf(const QJsonObject& row, Kind kind) {
   case Kind::Faces:
     break;
   }
-  return QString();
+  // A body without a planar face to offer.
+  return row.value(QStringLiteral("faces")).toArray().isEmpty() ? notes.value(QStringLiteral("faces")).toString()
+                                                                 : QString();
+}
+
+QJsonArray offeredFaces(const QJsonObject& row) {
+  QJsonArray rows;
+  for (const QJsonValue& item : row.value(QStringLiteral("faces")).toArray()) {
+    if (item.isObject()) {
+      rows.append(QJsonObject{{QStringLiteral("row"), QStringLiteral("face")}, {QStringLiteral("item"), item}});
+    }
+  }
+  return rows;
+}
+
+QString faceKey(const QJsonObject& item) {
+  const QString key = QStringLiteral("%1|%2").arg(text(item, "body"), text(item, "face"));
+  const QString occurrence = text(item, "occurrence");
+  return occurrence.isEmpty() ? key : QStringLiteral("%1|%2").arg(key, occurrence);
 }
 
 QString stamp(const QDateTime& when) { return when.toString(QStringLiteral("yyyyMMdd-HHmm")); }

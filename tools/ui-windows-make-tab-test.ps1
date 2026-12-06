@@ -250,7 +250,7 @@ foreach ($group in 'SETUP', '2D MILLING', '3D MILLING', 'TURNING', 'TOOLPATH', '
   Ui-ExpectNew "Ribbon MAKE_CNC/$group at" "its $group group"
 }
 Group-Menu 'MAKE_CNC/SETUP' 'New Setup | Machines and Tools...'
-Group-Menu 'MAKE_CNC/2D MILLING' 'Facing | Contour | Pocket | Adaptive Clearing | Rest Machining | Drill'
+Group-Menu 'MAKE_CNC/2D MILLING' 'Facing | Contour | Pocket | Adaptive Clearing | Rest Machining | Drill | Router Edge Milling'
 Group-Menu 'MAKE_CNC/3D MILLING' '3D Roughing | Raster Finishing | Waterline Finishing'
 Group-Menu 'MAKE_CNC/TURNING' 'Turn Facing | Turn Roughing | Turn Finishing | Grooving | Parting Off | Threading | Points Profile'
 Group-Menu 'MAKE_CNC/TOOLPATH' 'Generate | Simulate | Post Process...'

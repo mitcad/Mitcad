@@ -299,7 +299,12 @@ impl ProjectRepo {
     /// the file loses it too, so that the folder matches the version (a
     /// design copied into the project; the file it was copied from keeps
     /// its own); where that copy cannot be written, the version still
-    /// leaves it out and git compares the file by content. A conversation
+    /// leaves it out and git compares the file by content. Before the
+    /// project's file is written without it, the conversation is kept in a
+    /// single-file copy of the design outside the project (mitcad#3472, a
+    /// folder of designs made a project: `conversation::keep_outside_project`),
+    /// which a warning names; when no copy can be written, the project's
+    /// file keeps it (the version still leaves it out). A conversation
     /// that cannot be taken out (the text is no JSON object) stays, with a
     /// warning: such a version is not sent ([`ProjectRepo::push`]).
     fn without_conversation(
@@ -326,11 +331,35 @@ impl ProjectRepo {
         let clean = clean.into_bytes();
         let in_folder = !prepared.from_memory.iter().any(|p| p == path);
         if in_folder {
+            // Kept first in a copy outside the project (mitcad#3472: a
+            // folder of single-file designs made a project, or a design
+            // recorded in place), so that writing the project's file
+            // without it loses nothing; without a copy the file stays.
+            let kept = match conversation::keep_outside_project(full, text) {
+                Ok(kept) => kept,
+                Err(e) => {
+                    prepared.from_memory.push(path.to_owned());
+                    prepared.warnings.push(format!(
+                        "{path} has a chat conversation saved in it: the version leaves it out, \
+                         and the project's file keeps it, since it could not be kept in a copy \
+                         outside the project ({e})"
+                    ));
+                    return clean;
+                }
+            };
             match mitcad_model::file::write_atomically(full, &clean) {
-                Ok(()) => prepared.warnings.push(format!(
-                    "{path} had a chat conversation saved in it: the version and the project's \
-                     file leave it out"
-                )),
+                Ok(()) => prepared.warnings.push(match kept {
+                    Some(copy) => format!(
+                        "{path} had a chat conversation saved in it: the version and the \
+                         project's file leave it out, and it is kept in a copy of the design \
+                         outside the project, {}",
+                        copy.display()
+                    ),
+                    None => format!(
+                        "{path} had a chat conversation saved in it: the version and the \
+                         project's file leave it out"
+                    ),
+                }),
                 Err(e) => {
                     prepared.from_memory.push(path.to_owned());
                     prepared.warnings.push(format!(

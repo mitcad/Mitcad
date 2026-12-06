@@ -22,12 +22,22 @@ namespace mitcad {
 // Counts follow the settings as edited (the model's `policy` query with
 // the proposed policy); nothing changes until OK, which the caller turns
 // into one `set_policy` command. Changing a policy changes no content.
+// With `presetChecks` (mitcad#3547: opened from the Browser Root's preset
+// icon) a preset that what the owner holds now would break (the `policy`
+// query's `presets` conflicts: a Component root that holds components, an
+// Assembly root with sketches of its own) is unavailable, its button
+// disabled and the reason in words below the buttons; the settings stay
+// editable under the owner's usual rules.
 class PolicyDialog : public QDialog {
   Q_OBJECT
 
 public:
   using Query = std::function<QJsonObject(const QJsonObject&)>;
-  PolicyDialog(Query query, const QString& component, QWidget* parent = nullptr);
+  PolicyDialog(Query query, const QString& component, QWidget* parent = nullptr, bool presetChecks = false);
+
+  // Why a preset does not fit the owner's present contents (mitcad#3547),
+  // from one entry of the `policy` query's `presets`: "" when it fits.
+  static QString conflictText(const QJsonObject& preset);
 
   // The settings as edited: the `policy` object of set_policy.
   QJsonObject policy() const;
@@ -54,6 +64,8 @@ private:
   QVector<Row> m_rows;
   QLabel* m_preset = nullptr;
   QLabel* m_message = nullptr;
+  // The presets that do not fit, in words (presetChecks; hidden when all fit).
+  QLabel* m_conflicts = nullptr;
   bool m_building = false;
   QString m_logged;
 };

@@ -16,6 +16,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QStringList>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
@@ -85,19 +86,48 @@ int moveToComponentTests() {
                               {QStringLiteral("features"), QJsonArray{QStringLiteral("F2")}}};
   QList<QJsonObject> commands;
   QList<QJsonObject> queries;
+  // A Browser drop's destination (mitcad#3413); empty: none.
+  QJsonObject dropped;
   bool runSucceeds = true;
   bool queryThrows = false;
+  // The active component as the model keeps it (mitcad#3415): the
+  // `components` query answers it, `activate_component` changes it.
+  QString activeComponent = QStringLiteral("C0");
+  bool activateSucceeds = true;
   const mitcad::HybridModel model{
       [&](const QJsonObject& query) {
         queries.append(query);
         if (queryThrows) { throw std::runtime_error("The source occurrence is ambiguous."); }
         if (query.value(QStringLiteral("query")) == QStringLiteral("transfer_bodies")) { return transferPlan; }
+        if (query.value(QStringLiteral("query")) == QStringLiteral("components")) {
+          return QJsonObject{{QStringLiteral("active"), activeComponent}};
+        }
         return plan;
       },
       [&](const QJsonObject& command, QJsonObject* result) {
         commands.append(command);
         if (result != nullptr) { *result = {}; }
-        return runSucceeds;
+        const QString name = command.value(QStringLiteral("cmd")).toString();
+        if (name == QStringLiteral("activate_component")) {
+          if (activateSucceeds) { activeComponent = command.value(QStringLiteral("component")).toString(); }
+          return activateSucceeds;
+        }
+        if (!runSucceeds || result == nullptr) { return runSucceeds; }
+        const QJsonObject destination = command.value(QStringLiteral("destination")).toObject();
+        if (name == QStringLiteral("move_to_component")) {
+          // Create New answers the component it made, never its parent.
+          const bool created = destination.value(QStringLiteral("kind")) == QStringLiteral("new");
+          *result = {{QStringLiteral("components"), QJsonArray{QJsonObject{
+                          {QStringLiteral("component"),
+                           created ? QJsonValue(QStringLiteral("C9")) : destination.value(QStringLiteral("component"))},
+                          {QStringLiteral("name"), created ? QStringLiteral("Moved part") : QStringLiteral("Part")},
+                          {QStringLiteral("created"), created}}}}};
+        } else if (name == QStringLiteral("transfer_bodies")) {
+          *result = {{QStringLiteral("uid"), QStringLiteral("F7")}, {QStringLiteral("name"), QStringLiteral("BodyTransfer1")},
+                     {QStringLiteral("component"), destination.value(QStringLiteral("component"))},
+                     {QStringLiteral("component_name"), QStringLiteral("Part")}};
+        }
+        return true;
       }};
   const auto exercise = [&](const std::function<void(QDialog*, QTreeWidget*, QPushButton*)>& action) {
     commands.clear();
@@ -121,7 +151,7 @@ int moveToComponentTests() {
       check(commands.isEmpty(), "opening and planning do not mutate the model");
       action(dialog, tree, buttons->button(QDialogButtonBox::Ok));
     });
-    const bool moved = mitcad::moveToComponent(nullptr, model, selection);
+    const bool moved = mitcad::moveToComponent(nullptr, model, selection, dropped);
     watchdog.stop();
     return moved;
   };
@@ -255,11 +285,134 @@ int moveToComponentTests() {
   // A body's row: the bodies alone by a body transfer (mitcad#465).
   queryThrows = false;
   runSucceeds = true;
+  // A drop onto a component's row in the Browser (mitcad#3413): the dialog
+  // starts on that destination, for the user to confirm what goes along.
+  dropped = {{QStringLiteral("component"), QStringLiteral("C2")}, {QStringLiteral("occurrence"), QStringLiteral("O1/O2")}};
+  check(exercise([&](QDialog* dialog, QTreeWidget* tree, QPushButton* move) {
+    check(tree->currentItem() == target(tree, QStringLiteral("O1/O2")), "the dropped-on component is the destination");
+    check(dialog->findChild<QRadioButton*>(QStringLiteral("moveExisting"))->isChecked() && move->isEnabled(),
+          "a dropped-on existing component can take the move at once");
+    const QString details = dialog->findChild<QPlainTextEdit*>(QStringLiteral("moveDetails"))->toPlainText();
+    check(details.contains(QStringLiteral("Sketch1")) && details.contains(QStringLiteral("Body1")),
+          "what goes with the dropped rows is listed before the move");
+    move->click();
+  }), "a dropped-on destination moves when confirmed");
+  check(commands.size() == 1 && commands.first().value(QStringLiteral("destination")).toObject().value(
+                                    QStringLiteral("occurrence")) == QStringLiteral("O1/O2"),
+        "the drop's destination is the command's");
+  dropped = {};
   check(!exercise([&](QDialog* dialog, QTreeWidget*, QPushButton*) {
     check(dialog->findChild<QCheckBox*>(QStringLiteral("moveBodiesOnly"))->isHidden(),
           "a feature selection offers no body transfer");
     dialog->reject();
   }), "feature selection cancelled");
+
+  // Activate destination after move (mitcad#3415).
+  const auto activateBox = [](QDialog* dialog) { return dialog->findChild<QCheckBox*>(QStringLiteral("moveActivate")); };
+  const auto activations = [&] {
+    QStringList out;
+    for (const QJsonObject& command : commands) {
+      if (command.value(QStringLiteral("cmd")) == QStringLiteral("activate_component")) {
+        out << command.value(QStringLiteral("component")).toString();
+      }
+    }
+    return out;
+  };
+  check(exercise([&](QDialog* dialog, QTreeWidget* tree, QPushButton* move) {
+    QCheckBox* activate = activateBox(dialog);
+    check(activate != nullptr && !activate->isHidden() && !activate->isChecked(),
+          "Activate destination after move is offered, unchecked");
+    tree->setCurrentItem(target(tree, QStringLiteral("O1/O2")));
+    move->click();
+  }), "unchecked move succeeds");
+  check(commands.size() == 1 && activations().isEmpty() && activeComponent == QStringLiteral("C0"),
+        "an unchecked move activates nothing");
+
+  check(exercise([&](QDialog* dialog, QTreeWidget* tree, QPushButton* move) {
+    tree->setCurrentItem(target(tree, QStringLiteral("O1/O2")));
+    activateBox(dialog)->click();
+    check(commands.isEmpty(), "checking it changes nothing yet");
+    move->click();
+  }), "checked move into a nested component succeeds");
+  check(commands.size() == 2 && commands.first().value(QStringLiteral("cmd")) == QStringLiteral("move_to_component") &&
+            activations() == QStringList{QStringLiteral("C2")} && activeComponent == QStringLiteral("C2"),
+        "the nested destination the move returned is activated after the move, not the other row of its name");
+
+  check(!exercise([&](QDialog* dialog, QTreeWidget*, QPushButton*) {
+    check(!activateBox(dialog)->isChecked(), "each opening starts unchecked");
+    dialog->reject();
+  }), "reopened dialog cancelled");
+
+  {
+    // The root as a destination: a design whose root may receive the move.
+    const QJsonArray destinations = plan.value(QStringLiteral("destinations")).toArray();
+    QJsonArray withRoot;
+    for (const QJsonValue& value : destinations) {
+      withRoot.append(value.toObject().value(QStringLiteral("occurrence")).toString().isEmpty()
+                          ? row(QStringLiteral("C0"), QStringLiteral("Root"), QString(), QString(), QStringLiteral("Root"))
+                          : value.toObject());
+    }
+    plan.insert(QStringLiteral("destinations"), withRoot);
+    check(exercise([&](QDialog* dialog, QTreeWidget* tree, QPushButton* move) {
+      tree->setCurrentItem(target(tree, QString()));
+      activateBox(dialog)->click();
+      check(move->isEnabled(), "an eligible root enables Move");
+      move->click();
+    }), "checked move into the root succeeds");
+    check(activations() == QStringList{QStringLiteral("C0")} && activeComponent == QStringLiteral("C0"),
+          "the root is activated after the move");
+    plan.insert(QStringLiteral("destinations"), destinations);
+  }
+
+  check(exercise([&](QDialog* dialog, QTreeWidget* tree, QPushButton* move) {
+    dialog->findChild<QRadioButton*>(QStringLiteral("moveCreateNew"))->click();
+    tree->setCurrentItem(target(tree, QStringLiteral("O1")));
+    activateBox(dialog)->click();
+    move->click();
+  }), "checked Create New succeeds");
+  check(commands.size() == 2 && activations() == QStringList{QStringLiteral("C9")} &&
+            activeComponent == QStringLiteral("C9"),
+        "Create New activates the component it made, not its parent");
+
+  check(exercise([&](QDialog* dialog, QTreeWidget* tree, QPushButton* move) {
+    tree->setCurrentItem(target(tree, QStringLiteral("O3")));
+    activateBox(dialog)->click();
+    activeComponent = QStringLiteral("C3");
+    move->click();
+  }), "checked move into the active component succeeds");
+  check(commands.size() == 1 && activations().isEmpty(), "an already active destination needs no activation");
+
+  activeComponent = QStringLiteral("C0");
+  runSucceeds = false;
+  check(!exercise([&](QDialog* dialog, QTreeWidget* tree, QPushButton* move) {
+    tree->setCurrentItem(target(tree, QStringLiteral("O3")));
+    activateBox(dialog)->click();
+    move->click();
+    check(dialog->isVisible(), "a refused move keeps the dialog open");
+    dialog->reject();
+  }), "checked refused move can be cancelled");
+  check(commands.size() == 1 && activations().isEmpty() && activeComponent == QStringLiteral("C0"),
+        "a refused move activates nothing");
+  runSucceeds = true;
+
+  check(!exercise([&](QDialog* dialog, QTreeWidget* tree, QPushButton*) {
+    tree->setCurrentItem(target(tree, QStringLiteral("O3")));
+    activateBox(dialog)->click();
+    dialog->reject();
+  }), "checked move cancelled");
+  check(commands.isEmpty() && activeComponent == QStringLiteral("C0"), "a cancelled move activates nothing");
+
+  activateSucceeds = false;
+  check(exercise([&](QDialog* dialog, QTreeWidget* tree, QPushButton* move) {
+    tree->setCurrentItem(target(tree, QStringLiteral("O3")));
+    activateBox(dialog)->click();
+    move->click();
+  }), "a refused activation keeps the successful move and closes the dialog");
+  check(commands.size() == 2 && commands.first().value(QStringLiteral("cmd")) == QStringLiteral("move_to_component") &&
+            activations() == QStringList{QStringLiteral("C3")} && activeComponent == QStringLiteral("C0"),
+        "a refused activation neither repeats nor undoes the move");
+  activateSucceeds = true;
+
   selection = {{QStringLiteral("component"), QStringLiteral("C0")},
                {QStringLiteral("source_occurrence"), QString()},
                {QStringLiteral("bodies"), QJsonArray{QStringLiteral("F2.b0")}}};
@@ -294,6 +447,22 @@ int moveToComponentTests() {
               destination.value(QStringLiteral("occurrence")) == QStringLiteral("O1/O2"),
           "the transfer names the bodies, their occurrence and the chosen destination");
   }
+  check(activeComponent == QStringLiteral("C0"), "an unchecked body transfer activates nothing");
+
+  // The body transfer activates its existing destination by the same option (mitcad#3415).
+  check(exercise([&](QDialog* dialog, QTreeWidget* tree, QPushButton* move) {
+    dialog->findChild<QCheckBox*>(QStringLiteral("moveBodiesOnly"))->click();
+    tree->setCurrentItem(target(tree, QStringLiteral("O1/O2")));
+    auto* activate = dialog->findChild<QCheckBox*>(QStringLiteral("moveActivate"));
+    check(!activate->isHidden() && !activate->isChecked(), "the body transfer offers the activation, unchecked");
+    activate->click();
+    move->click();
+  }), "checked body transfer succeeds");
+  check(commands.size() == 2 && commands.first().value(QStringLiteral("cmd")) == QStringLiteral("transfer_bodies") &&
+            commands.last().value(QStringLiteral("cmd")) == QStringLiteral("activate_component") &&
+            commands.last().value(QStringLiteral("component")) == QStringLiteral("C2") &&
+            activeComponent == QStringLiteral("C2"),
+        "the body transfer's destination is activated after the transfer");
   return failures;
 }
 MITCAD_UNIT_TEST(moveToComponentTests);

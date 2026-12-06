@@ -2,6 +2,7 @@
 #include "framework/WindowPlace.hpp"
 
 #include "framework/InterfaceSize.hpp"
+#include "platform/WindowsFrame.hpp"
 
 #include <algorithm>
 #include <cstdlib>
@@ -106,6 +107,136 @@ private:
 QString rectText(const QRect& rect) {
   return QStringLiteral("%1,%2 %3x%4").arg(rect.x()).arg(rect.y()).arg(rect.width()).arg(rect.height());
 }
+
+// Windows (mitcad#3503): keeps the normal place a restored window was made
+// at under the maximized state it is first shown in. The system takes the
+// window's frame before the show as its normal place (rcNormalPosition);
+// should that place change while the window is zoomed (a frame set on a
+// maximized window may become its normal place), the place read at the
+// show is given back, so that leaving maximized brings back the kept place
+// (mitcad#1710). When Qt makes the window normal and the system leaves it
+// at its maximized frame (Windows' session 0 restores a window first shown
+// maximized so; Qt then took that frame as the normal place), the window is
+// brought to the kept normal place. Ends when the window has left
+// maximized or moves to another screen (the system moves the normal place
+// with it there), and at once where the system's placement is not known
+// (other platforms: the win:: stubs).
+class NormalPlaceUnderMaximized final : public QObject {
+public:
+  explicit NormalPlaceUnderMaximized(QWidget* window) : QObject(window) { window->installEventFilter(this); }
+
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override {
+    if (watched != parent()) {
+      return QObject::eventFilter(watched, event);
+    }
+    auto* window = static_cast<QWidget*>(watched);
+    switch (event->type()) {
+    case QEvent::Show:
+      // Sent before the native window is shown: its frame is still the
+      // normal one.
+      if (!m_known) {
+        m_known = win::normalPlacement(window, m_normal);
+        m_screen = window->screen();
+        if (!m_known) {
+          end(window);
+          break;
+        }
+        const QPointer<QWidget> guard(window);
+        QTimer::singleShot(0, this, [this, guard] {
+          if (guard != nullptr) {
+            keep(guard);
+          }
+        });
+      }
+      break;
+    case QEvent::Move:
+    case QEvent::Resize:
+      if (m_known) {
+        keep(window);
+      }
+      break;
+    case QEvent::WindowStateChange:
+      if (m_known && !m_leaving && !window->isMaximized()) {
+        // After the system's own restore has run.
+        m_leaving = true;
+        const QPointer<QWidget> guard(window);
+        QTimer::singleShot(0, this, [this, guard] {
+          if (guard != nullptr) {
+            leave(guard);
+          }
+        });
+      }
+      break;
+    default:
+      break;
+    }
+    return QObject::eventFilter(watched, event);
+  }
+
+private:
+  void keep(QWidget* window) {
+    if (m_ended || !window->isVisible() || !window->isMaximized() || window->isFullScreen() ||
+        !win::windowZoomed(window)) {
+      return;
+    }
+    if (window->screen() != m_screen) {
+      end(window);
+      return;
+    }
+    QRect client;
+    QRect monitor;
+    QRect work;
+    win::nativeWindowRects(window, m_zoomedFrame, client, monitor, work);
+    QRect now;
+    if (!win::normalPlacement(window, now) || now == m_normal) {
+      return;
+    }
+    if (win::setNormalPlacement(window, m_normal)) {
+      qInfo().noquote() << QStringLiteral("Window place: the kept normal place given back under the maximized state "
+                                          "(the system had %1,%2 %3x%4)")
+                               .arg(now.x()).arg(now.y()).arg(now.width()).arg(now.height());
+    }
+  }
+
+  // The window left maximized: where the system left it at its maximized
+  // frame, the kept normal place.
+  void leave(QWidget* window) {
+    QRect frame;
+    QRect client;
+    QRect monitor;
+    QRect work;
+    if (!m_ended && m_zoomedFrame.isValid() && !window->isMinimized() && !window->isFullScreen() &&
+        win::nativeWindowRects(window, frame, client, monitor, work)) {
+      if (frame == m_zoomedFrame && win::restoreNormalPlacement(window, m_normal)) {
+        qInfo().noquote() << QStringLiteral("Window place: made normal at the kept normal place %1 (the system had "
+                                            "left it at its maximized frame %2)")
+                                 .arg(rectText(m_normal), rectText(frame));
+      } else {
+        qDebug().noquote() << QStringLiteral("Window place: made normal, the system's window %1 (maximized %2)")
+                                  .arg(rectText(frame), rectText(m_zoomedFrame));
+      }
+    }
+    end(window);
+  }
+
+  void end(QWidget* window) {
+    if (m_ended) {
+      return;
+    }
+    m_ended = true;
+    window->removeEventFilter(this);
+    deleteLater();
+  }
+
+  QRect m_normal;
+  // The system's frame of the window while it was zoomed.
+  QRect m_zoomedFrame;
+  const QScreen* m_screen = nullptr;
+  bool m_known = false;
+  bool m_leaving = false;
+  bool m_ended = false;
+};
 
 } // namespace
 
@@ -279,7 +410,7 @@ void saveWindowPlace(const QWidget* window) {
   qInfo().noquote() << QStringLiteral("Window place saved: %1").arg(windowPlaceDescription(place));
 }
 
-RestoredStates restoredStates(const WindowPlace& place, bool fullScreenBeforeShow) {
+RestoredStates restoredStates(const WindowPlace& place, bool beforeShow) {
   Qt::WindowStates state;
   if (place.maximized) {
     state |= Qt::WindowMaximized;
@@ -288,7 +419,7 @@ RestoredStates restoredStates(const WindowPlace& place, bool fullScreenBeforeSho
     state |= Qt::WindowFullScreen;
   }
   RestoredStates result;
-  if (place.fullScreen && fullScreenBeforeShow) {
+  if (beforeShow) {
     result.beforeShow = state;
   } else {
     result.afterShow = state;
@@ -296,7 +427,7 @@ RestoredStates restoredStates(const WindowPlace& place, bool fullScreenBeforeSho
   return result;
 }
 
-bool fullScreenBeforeShow() {
+bool statesBeforeShow() {
 #ifdef Q_OS_WIN
   return true;
 #else
@@ -324,10 +455,13 @@ void restoreWindowPlace(QWidget* window) {
   window->setGeometry(restored.geometry);
   const Qt::WindowStates others =
       window->windowState() & ~(Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized);
-  // Maximized only once the window has shown at its normal place; full
-  // screen on Windows before the show, at that place (restoredStates).
-  const RestoredStates states = restoredStates(saved, fullScreenBeforeShow());
+  // On Windows maximized and full screen before the show, at that place;
+  // elsewhere once the window has shown there (restoredStates).
+  const RestoredStates states = restoredStates(saved, statesBeforeShow());
   window->setWindowState(others | states.beforeShow);
+  if (states.beforeShow == Qt::WindowStates(Qt::WindowMaximized)) {
+    new NormalPlaceUnderMaximized(window);
+  }
   if (states.afterShow != Qt::WindowStates()) {
     new StateAfterShow(window, states.afterShow);
   }

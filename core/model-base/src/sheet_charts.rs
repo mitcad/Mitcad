@@ -752,6 +752,18 @@ pub struct OpenedBend {
     pub stationary: Option<PanelId>,
 }
 
+/// A curved panel laid flat by a sheet Unfold of its own, with no bends
+/// (mitcad#3393): its chart keeps its material coordinates and lies in the
+/// plane of the Flat Pattern; `folded` is the embedding the Refold of `by`
+/// gives it back, so material cut while it lay flat is wrapped onto the
+/// same circumferential and axial places.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OpenedPanel {
+    pub panel: PanelId,
+    pub by: FeatureUid,
+    pub folded: SheetEmbedding,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CurveLineage {
     pub boundary: BoundaryPieceRef,

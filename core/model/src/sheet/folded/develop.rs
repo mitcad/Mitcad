@@ -972,6 +972,145 @@ pub(crate) fn check_overlaps<K: Kernel>(kernel: &K, state: &SheetState) -> Resul
     Ok(())
 }
 
+/// A curved panel laid flat by an Unfold with no bends (mitcad#3393): its
+/// chart, which is already its development, lies in the plane of the
+/// sheet's Flat Pattern (touching the face's front where its outline
+/// starts, [`super::curved::developed`]) and keeps its material coordinates;
+/// the embedding it had is kept for the Refold of `by`. Only a cylindrical
+/// or conical face that is the sheet's one face, with no bends, is laid flat
+/// this way; other faces are refused saying why.
+pub(crate) fn laid_flat(
+    state: &SheetState,
+    panel: PanelId,
+    by: FeatureUid,
+    thickness: f64,
+) -> Result<SheetState, String> {
+    let domain = SheetDomainRef::Panel(panel);
+    if state.opened_panels.iter().any(|o| o.panel == panel) {
+        return Err("the fixed face is already laid flat by an earlier Unfold".into());
+    }
+    let patch = state
+        .charts
+        .iter()
+        .find(|p| p.domain == domain)
+        .ok_or_else(|| {
+            format!(
+                "stationary {} is not a material domain of this sheet",
+                domain_label(domain)
+            )
+        })?;
+    match &patch.embedding {
+        SheetEmbedding::Cylinder(_) | SheetEmbedding::Cone(_) => {}
+        SheetEmbedding::Plane { .. } => {
+            return Err(
+                "the fixed face is flat: select the bends to open; Unfold with no bends lays a \
+                 curved face flat"
+                    .into(),
+            );
+        }
+        SheetEmbedding::ObliqueCone(_) => {
+            return Err(
+                "Unfold lays a cylindrical or conical face flat; the face of an eccentric cone is \
+                 laid flat only by the Flat Pattern"
+                    .into(),
+            );
+        }
+        SheetEmbedding::Lofted(_) => {
+            return Err(
+                "Unfold lays a cylindrical or conical face flat; a lofted transition is laid flat \
+                 only by the Flat Pattern"
+                    .into(),
+            );
+        }
+        SheetEmbedding::Rolled(_) => {
+            return Err(
+                "Unfold lays a cylindrical or conical face flat; a rolled profile is laid flat \
+                 only by the Flat Pattern"
+                    .into(),
+            );
+        }
+    }
+    if state.approximation.is_some() {
+        return Err(
+            "the sheet is laid flat approximately, by triangles: Unfold lays flat only a face \
+             that develops exactly"
+                .into(),
+        );
+    }
+    if state.charts.len() != 1 || !state.bends.is_empty() {
+        return Err(
+            "Unfold lays a curved face flat only when it is the sheet's one face, with no bends \
+             or flanges"
+                .into(),
+        );
+    }
+    let folded = patch.embedding.clone();
+    let mut flat = super::curved::developed(state, panel, thickness)
+        .ok_or("the fixed face is flat: select the bends to open")??;
+    flat.opened_panels.push(OpenedPanel { panel, by, folded });
+    Ok(flat)
+}
+
+/// The curved panel `unfold` laid flat given its curved embedding back
+/// (mitcad#3393). Its chart keeps its material coordinates, so what was cut
+/// while it lay flat (profiles, holes, a perforation) is wrapped onto the
+/// face at the same places round and along it. Material that is no longer
+/// the one face (a flange, a bend, another face), a bead or punch pressed
+/// into it, or material reaching past the face's development, cannot be
+/// wrapped and is refused saying so.
+pub(crate) fn folded_back(state: &SheetState, unfold: FeatureUid) -> Result<SheetState, String> {
+    let opened = state
+        .opened_panels
+        .iter()
+        .find(|o| o.by == unfold)
+        .cloned()
+        .ok_or("the Unfold has no face of this sheet laid flat to fold back")?;
+    let domain = SheetDomainRef::Panel(opened.panel);
+    let [patch] = state.charts.as_slice() else {
+        return Err(
+            "the face laid flat is no longer the sheet's one face (a flange, a bend or another \
+             face was added to it): Refold folds a curved face back only on its own"
+                .into(),
+        );
+    };
+    if patch.domain != domain || !state.bends.is_empty() {
+        return Err(
+            "the face laid flat is no longer the sheet's one face (a flange, a bend or another \
+             face was added to it): Refold folds a curved face back only on its own"
+                .into(),
+        );
+    }
+    let pressed = state.overlays.iter().any(|o| match &o.kind {
+        SheetOverlayKind::Bead(b) => b.panel == opened.panel,
+        SheetOverlayKind::Punch(p) => p.panel == opened.panel,
+        _ => false,
+    });
+    if pressed {
+        return Err(
+            "a bead or punch was pressed into the face while it lay flat: Refold cannot form it \
+             on the curved face"
+                .into(),
+        );
+    }
+    // A cylinder's chart lies within its angle (the kernel builds no
+    // material past it).
+    if let SheetEmbedding::Cylinder(c) = &opened.folded {
+        let (min, max) = bounds(patch)?;
+        let extent = c.neutral_radius * c.angle_extent;
+        if min[0] < -CLOSURE || max[0] > extent + CLOSURE {
+            return Err(
+                "material added while the face lay flat reaches past the curved face's \
+                 development: Refold wraps only material within it"
+                    .into(),
+            );
+        }
+    }
+    let mut out = state.clone();
+    out.charts[0].embedding = opened.folded;
+    out.opened_panels.retain(|o| o.by != unfold);
+    Ok(out)
+}
+
 fn targets_of(bends: &[BendId], open: bool) -> BTreeMap<BendId, bool> {
     bends.iter().map(|b| (*b, open)).collect()
 }
@@ -982,8 +1121,10 @@ pub(crate) fn unfold<K: Kernel>(
 ) -> Result<FeatureOutput<K::Shape>, String> {
     let (mut state, rules) = read(ctx, d.body)?;
     super::overlay_refusal(ctx, &state, "sheet Unfold")?;
+    // No bends: a curved panel laid flat (mitcad#3393).
     if d.bends.is_empty() {
-        return Err("sheet Unfold needs an explicit nonempty set of bends".into());
+        state = laid_flat(&state, d.stationary, ctx.uid, rules.thickness)?;
+        return publish(ctx, state, &rules, None);
     }
     for bend in &d.bends {
         let label = domain_label(SheetDomainRef::Bend(*bend));
@@ -1021,6 +1162,18 @@ pub(crate) fn refold<K: Kernel>(
 ) -> Result<FeatureOutput<K::Shape>, String> {
     let (mut state, rules) = read(ctx, d.body)?;
     super::overlay_refusal(ctx, &state, "sheet Refold")?;
+    // A curved panel the Unfold laid flat (mitcad#3393).
+    if state.opened_panels.iter().any(|o| o.by == d.unfold) {
+        if !d.bends.is_empty() {
+            return Err(
+                "the Unfold laid a curved face flat and opened no bends: leave the bends empty to \
+                 fold the face back"
+                    .into(),
+            );
+        }
+        state = folded_back(&state, d.unfold)?;
+        return publish(ctx, state, &rules, None);
+    }
     let owned: Vec<OpenedBend> = state
         .opened
         .iter()
@@ -1044,6 +1197,16 @@ pub(crate) fn refold<K: Kernel>(
         }
         d.bends.clone()
     };
+    let laid_a_face = ctx.env.feature(d.unfold).is_some_and(
+        |f| matches!(&f.def, crate::features::FeatureDef::SheetUnfold(u) if u.bends.is_empty()),
+    );
+    if bends.is_empty() && laid_a_face {
+        return Err(
+            "the curved face the Unfold laid flat is not flat any more: there is nothing to fold \
+             back"
+                .into(),
+        );
+    }
     if bends.is_empty() {
         return Err(format!(
             "sheet Unfold {} has no open bends of this sheet to refold",

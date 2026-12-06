@@ -128,6 +128,22 @@ pub fn edge_faces(name: &str) -> Option<(String, String)> {
     None
 }
 
+/// Whether an edge name `E{A|B}` lies between the walls of two different
+/// panels (mitcad#3520): its names give no corner of one panel, so where
+/// it runs has to.
+pub fn between_panel_walls(name: &str) -> bool {
+    let Some((a, b)) = edge_faces(name) else {
+        return false;
+    };
+    matches!(
+        (parse_face(&a), parse_face(&b)),
+        (
+            Some(PickedFace::Wall(SheetDomainRef::Panel(p), _)),
+            Some(PickedFace::Wall(SheetDomainRef::Panel(q), _)),
+        ) if p != q
+    )
+}
+
 fn chart(state: &SheetState, domain: SheetDomainRef) -> Result<&SheetPatch, String> {
     state
         .charts
@@ -234,6 +250,17 @@ fn boundary(
             (a, b)
         };
         answer["axial"] = json!({"start": front.point(first), "end": front.point(last)});
+        // A point picked on the wall (mitcad#3378, a Rip's Single Point):
+        // the boundary's ends on the front surface in its own direction,
+        // and how far along it the point lies, 0 at its start, 1 at its end.
+        answer["line"] = json!({"start": front.point(a), "end": front.point(b)});
+        let d = [b[0] - a[0], b[1] - a[1]];
+        let length = d[0] * d[0] + d[1] * d[1];
+        if length > 0.0
+            && let Some(uv) = chart_uv(patch, at, thickness)
+        {
+            answer["along"] = json!(((uv[0] - a[0]) * d[0] + (uv[1] - a[1]) * d[1]) / length);
+        }
     }
     Ok(answer)
 }

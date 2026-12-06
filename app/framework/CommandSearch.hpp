@@ -7,6 +7,7 @@
 #include <QFrame>
 #include <QString>
 
+class QLabel;
 class QLineEdit;
 class QTreeWidget;
 
@@ -34,6 +35,14 @@ public:
 
   // Opens centred on `globalCenter` with an empty search.
   void popup(const QPoint& globalCenter);
+  // Recent Commands (R, mitcad#3492): the same dialog, opened with the
+  // commands the user started last, the newest first
+  // (search::recentCommandList); a text typed lists the recent commands
+  // that match first, in their order of use, and the search's other
+  // matches under them (search::listRecent). With none recorded a line of
+  // plain text says so and the field searches as Command Search does.
+  // Logged "Recent commands opened".
+  void popupRecent(const QPoint& globalCenter);
 
   // For a command that cannot run only because of the mode it waits for
   // (a sketch tool outside a sketch), the row that says how to get there;
@@ -59,6 +68,7 @@ protected:
   void hideEvent(QHideEvent* event) override;
 
 private:
+  void open(const QPoint& globalCenter, bool recent);
   void fill(const QString& text);
   void choose();
   void openRowMenu(const QPoint& at);
@@ -68,7 +78,10 @@ private:
   std::function<QString(const QString&)> m_menuCaption;
   QLineEdit* m_edit = nullptr;
   QTreeWidget* m_list = nullptr;
+  // Recent Commands' line for an empty list (mitcad#3492).
+  QLabel* m_note = nullptr;
   bool m_quickAccessEntries = false;
+  bool m_recent = false; // opened as Recent Commands
 };
 
 } // namespace mitcad

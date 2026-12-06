@@ -22,7 +22,8 @@
 //! that curve's start). `reversed` runs it the other way: a 3D sketch
 //! turned back into 2D keeps its paths' direction with it where the chain
 //! of their curves would run the other way (mitcad#1550). A path may not
-//! branch. A 3D sketch's path is ordered by the sketch's joints and runs
+//! branch. Ends join within `curves::join_tolerance`, by the pieces' size
+//! wherever they lie (mitcad#3563). A 3D sketch's path is ordered by the sketch's joints and runs
 //! along its first curve's own direction, or against it
 //! (`spatial_path.rs`).
 
@@ -44,10 +45,10 @@ use crate::profile::SketchFrame;
 use crate::sketch::geometry::Curve2;
 use crate::sweeps::PathCurve;
 use crate::topo::{EdgeName, TopoName};
-use mitcad_model_base::curves::tolerance;
 pub(crate) use mitcad_model_base::curves::{
     bspline_point, conic_point, curve_ends, helix_point, is_closed, reversed, reversed_path,
 };
+use mitcad_model_base::curves::{join_tolerance, join_tolerance_of};
 
 const TAU: f64 = std::f64::consts::TAU;
 
@@ -402,24 +403,22 @@ impl SketchCurves {
             ids.extend(joined(&ids, solved, &candidates));
         }
         // A curve the same as an earlier one (an edge projected twice,
-        // mitcad#741) is one piece: two would branch at its ends.
-        let mut size: f64 = 1.0;
-        for id in &ids {
-            if let Some((a, b)) = solved.curves[id].ends() {
-                size = size
-                    .max(a[0].abs())
-                    .max(a[1].abs())
-                    .max(b[0].abs())
-                    .max(b[1].abs());
-            }
-        }
+        // mitcad#741) is one piece: two would branch at its ends. The same
+        // within the join tolerance, by the curves' size wherever they lie
+        // (mitcad#3563: a share of the coordinates, 215 mm 215 km from the
+        // origin, made 10 mm lines there one).
+        let tolerance = join_tolerance_of(
+            ids.iter()
+                .filter_map(|id| solved.curves[id].ends())
+                .flat_map(|(a, b)| [[a[0], a[1], 0.0], [b[0], b[1], 0.0]]),
+        );
         let mut distinct: Vec<EntityUid> = Vec::new();
         for id in ids {
             if !distinct.iter().any(|k| {
                 mitcad_sketch::internal::same_curve(
                     &solved.curves[k],
                     &solved.curves[&id],
-                    1e-6 * size,
+                    tolerance,
                 )
             }) {
                 distinct.push(id);
@@ -476,22 +475,18 @@ fn joined(
     candidates: &[(EntityUid, &Curve2)],
 ) -> Vec<EntityUid> {
     let mut ends: Vec<[f64; 2]> = Vec::new();
-    let mut size: f64 = 1.0;
     for id in seeds {
         if let Some((a, b)) = solved.curves.get(id).and_then(Curve2::ends) {
             ends.extend([a, b]);
         }
     }
-    for (_, curve) in candidates {
-        if let Some((a, b)) = curve.ends() {
-            size = size
-                .max(a[0].abs())
-                .max(a[1].abs())
-                .max(b[0].abs())
-                .max(b[1].abs());
-        }
-    }
-    let tolerance = 1e-6 * size;
+    // By the curves' size wherever the sketch has them (mitcad#3563).
+    let tolerance = join_tolerance_of(
+        candidates
+            .iter()
+            .filter_map(|(_, curve)| curve.ends())
+            .flat_map(|(a, b)| [[a[0], a[1], 0.0], [b[0], b[1], 0.0]]),
+    );
     let near = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) <= tolerance;
     let mut added = Vec::new();
     let mut taken = vec![false; candidates.len()];
@@ -1007,8 +1002,19 @@ pub(crate) fn curve3(frame: &SketchFrame, curve: &Curve2) -> Curve3 {
 }
 
 /// Orders the curves into one chain along the path (see the module
-/// documentation for its direction).
+/// documentation for its direction), its ends joined within
+/// [`join_tolerance`] (by the pieces' size wherever they lie, mitcad#3563).
 pub(crate) fn chain(pieces: Vec<PathCurve>) -> Result<Vec<PathCurve>, String> {
+    let tolerance = join_tolerance(&pieces);
+    chain_within(pieces, tolerance)
+}
+
+/// [`chain`], its ends joined within `tolerance` (an Intersection Curve's
+/// [`mitcad_model_base::curves::size_tolerance`], mitcad#3555).
+pub(crate) fn chain_within(
+    pieces: Vec<PathCurve>,
+    tolerance: f64,
+) -> Result<Vec<PathCurve>, String> {
     if pieces.is_empty() {
         return Err("the path has no curves".to_owned());
     }
@@ -1023,7 +1029,6 @@ pub(crate) fn chain(pieces: Vec<PathCurve>) -> Result<Vec<PathCurve>, String> {
             pieces[i].name
         ));
     }
-    let tolerance = tolerance(&pieces);
     let mut nodes: Vec<[f64; 3]> = Vec::new();
     let mut node_of = |p: [f64; 3]| -> usize {
         if let Some(i) = nodes.iter().position(|q| distance(*q, p) <= tolerance) {
@@ -1141,10 +1146,23 @@ pub(crate) fn wall_chains(
     pieces: Vec<PathCurve>,
     frame: &SketchFrame,
 ) -> Result<Vec<Vec<PathCurve>>, String> {
+    sheet_chains(pieces, frame, false)
+}
+
+/// [`wall_chains`], or with `as_drawn` each chain running the way the first
+/// listed of its curves was drawn, whichever way it bends (a surface
+/// extrusion's `curves_as_drawn`, mitcad#3448: its faces then face as the
+/// curves run).
+pub(crate) fn sheet_chains(
+    pieces: Vec<PathCurve>,
+    frame: &SketchFrame,
+    as_drawn: bool,
+) -> Result<Vec<Vec<PathCurve>>, String> {
     if pieces.is_empty() {
         return Err("no curves selected".to_owned());
     }
-    let tolerance = tolerance(&pieces);
+    // By the pieces' size wherever they lie (mitcad#3563).
+    let tolerance = join_tolerance(&pieces);
     let mut nodes: Vec<[f64; 3]> = Vec::new();
     let mut node_of = |p: [f64; 3]| -> usize {
         if let Some(i) = nodes.iter().position(|q| distance(*q, p) <= tolerance) {
@@ -1211,9 +1229,38 @@ pub(crate) fn wall_chains(
         .map(|run| {
             let first = pieces[run[0]].clone();
             let path = chain(run.iter().map(|i| pieces[*i].clone()).collect())?;
-            Ok(counter_clockwise(path, &first, frame))
+            if as_drawn {
+                let length = path_length(&path);
+                Ok(if against_drawing(&path, &first, length) {
+                    reversed_path(path)
+                } else {
+                    path
+                })
+            } else {
+                Ok(counter_clockwise(path, &first, frame))
+            }
         })
         .collect()
+}
+
+/// The length of a chain's sample polyline.
+fn path_length(path: &[PathCurve]) -> f64 {
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    for piece in path {
+        points.extend(samples(&piece.curve));
+    }
+    points.windows(2).map(|w| distance(w[0], w[1])).sum()
+}
+
+/// Whether the chain runs `first`, its first listed curve, the other way
+/// from how it was drawn.
+fn against_drawing(path: &[PathCurve], first: &PathCurve, length: f64) -> bool {
+    let drawn = curve_ends(&first.curve);
+    let run = path
+        .iter()
+        .find(|p| p.name == first.name)
+        .and_then(|p| curve_ends(&p.curve));
+    matches!((drawn, run), (Some((a, _)), Some((b, _))) if distance(a, b) > 1e-9 * length.max(1.0))
 }
 
 /// The chain run counter-clockwise or bending to the left (see
@@ -1240,12 +1287,7 @@ fn counter_clockwise(
         area < 0.0
     } else {
         // Straight: as the first listed curve was drawn.
-        let drawn = curve_ends(&first.curve);
-        let run = path
-            .iter()
-            .find(|p| p.name == first.name)
-            .and_then(|p| curve_ends(&p.curve));
-        matches!((drawn, run), (Some((a, _)), Some((b, _))) if distance(a, b) > 1e-9 * length.max(1.0))
+        against_drawing(&path, first, length)
     };
     if backwards { reversed_path(path) } else { path }
 }
@@ -1343,6 +1385,464 @@ pub(crate) fn plane_at_start(
     })
 }
 
+/// What a path is to the feature that refuses it when it crosses itself
+/// ([`refuse_crossing`], mitcad#3513).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CrossingUse {
+    /// A Sweep's path.
+    SweepPath,
+    /// A Pipe's path.
+    PipePath,
+    /// A Loft's rail.
+    LoftRail,
+    /// A Loft's center line.
+    LoftCenterLine,
+}
+
+/// The 3D Equation Curve a piece of a path is made from (mitcad#3513,
+/// mitcad#3579): the curve feature and its tolerance, what the piece is
+/// checked with ([`refuse_crossing`], a Pipe's near pass).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct EquationSource {
+    pub feature: FeatureUid,
+    pub tolerance: f64,
+}
+
+/// The 3D Equation Curve each piece of `feature`'s curve is made from, in
+/// the order of its pieces (mitcad#3579): the curve's own piece; a Move's
+/// moved pieces those of the curves it moves, in their order (a Move of a
+/// Move too); None for a piece of any other curve. None for the whole
+/// when the feature has no curve at this point of the timeline, or its
+/// pieces do not add up.
+fn curve_sources<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    feature: FeatureUid,
+) -> Option<Vec<Option<EquationSource>>> {
+    let count = ctx
+        .env
+        .result_of(feature)?
+        .output
+        .as_ref()?
+        .curve
+        .as_ref()?
+        .len();
+    let def = &ctx.env.feature(feature)?.def;
+    let found = match def {
+        FeatureDef::Move(moved) if !moved.curves.is_empty() => {
+            let mut found = Vec::with_capacity(count);
+            for source in &moved.curves {
+                found.extend(curve_sources(ctx, *source)?);
+            }
+            found
+        }
+        _ => {
+            let source = super::equation_curve::tolerance_of(Some(def))
+                .map(|tolerance| EquationSource { feature, tolerance });
+            vec![source; count]
+        }
+    };
+    (found.len() == count).then_some(found)
+}
+
+/// The 3D Equation Curve a curve of a sketch is projected from
+/// (mitcad#3579): a linked projection of the curve (or of a Move of it)
+/// among `projections` that made the curve named `name` (`c3`), its k-th
+/// curve from the source's k-th piece; None for any other curve, and for
+/// a section's points.
+fn projected_source<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    projections: &[crate::sketch::Projection],
+    name: &str,
+) -> Option<EquationSource> {
+    projections.iter().find_map(|projection| {
+        let feature = projection.source.curve()?;
+        if projection.section {
+            return None;
+        }
+        let curves: Vec<EntityUid> = projection
+            .entities
+            .iter()
+            .filter_map(|entity| match entity {
+                crate::sketch::Ref::Curve(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        let k = curves.iter().position(|id| id.curve_name() == name)?;
+        let sources = curve_sources(ctx, feature)?;
+        if sources.len() == curves.len() {
+            return sources[k];
+        }
+        // The source's pieces joined into fewer curves: one source for all
+        // of them, or none.
+        let first = (*sources.first()?)?;
+        sources
+            .iter()
+            .all(|source| *source == Some(first))
+            .then_some(first)
+    })
+}
+
+/// The 3D Equation Curve each of a path's `pieces` (as the feature
+/// resolved them) is made from (mitcad#3513, mitcad#3579): the curve
+/// itself or a Move's moved copy of it (`{"feature": "F5"}`), or a curve
+/// of a planar or 3D sketch projected from either of them (a linked
+/// projection, kept by a 3D sketch converted from a planar one); None
+/// for every other piece.
+pub(crate) fn equation_sources<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    path: &CurvePath,
+    pieces: &[PathCurve],
+) -> Vec<Option<EquationSource>> {
+    let none = || vec![None; pieces.len()];
+    match path {
+        CurvePath::Path(PathRef::FeatureCurve(feature)) => curve_sources(ctx, *feature)
+            .filter(|sources| sources.len() == pieces.len())
+            .unwrap_or_else(none),
+        CurvePath::Sketch(SketchCurves { sketch, .. })
+        | CurvePath::Spatial(SpatialPath { sketch, .. })
+        | CurvePath::Path(
+            PathRef::SketchCurve { sketch, .. }
+            | PathRef::SketchCurves { sketch, .. }
+            | PathRef::Spatial(SpatialPath { sketch, .. }),
+        ) => {
+            let projections = match ctx.env.feature(*sketch).map(|entry| &entry.def) {
+                Some(FeatureDef::Sketch(def)) => &def.projections,
+                Some(FeatureDef::SpatialSketch(def)) => &def.planar.projections,
+                _ => return none(),
+            };
+            if !projections.iter().any(|p| p.source.curve().is_some()) {
+                return none();
+            }
+            pieces
+                .iter()
+                .map(|piece| projected_source(ctx, projections, &piece.name))
+                .collect()
+        }
+        _ => none(),
+    }
+}
+
+/// A path along a 3D Equation Curve that crosses or touches itself
+/// (mitcad#3513): refused in words before the geometry kernel runs, as
+/// the solid swept along it, or the loft through it, would cross itself
+/// there; the place is painted on hover. `pieces` are the path as the
+/// feature resolved it (in its coordinates, moved as it reads the curve).
+/// The curve itself, a Move's moved copy of it and a sketch curve
+/// projected from either (mitcad#3579, [`equation_sources`]) are checked
+/// as the feature reads them, each with the curve's tolerance. Any other
+/// path, and a curve that does not cross itself, passes; the curve itself
+/// only warns (a construction curve or an Intersection Curve may cross
+/// itself).
+pub(crate) fn refuse_crossing<K: Kernel>(
+    ctx: &EvalContext<'_, K>,
+    path: &CurvePath,
+    pieces: &[PathCurve],
+    what: CrossingUse,
+) -> Result<(), String> {
+    use super::equation_curve::spline_crossing;
+    let sources = equation_sources(ctx, path, pieces);
+    let Some((at, source, piece)) = pieces.iter().zip(&sources).find_map(|(piece, source)| {
+        let source = (*source)?;
+        spline_crossing(&piece.curve, source.tolerance).map(|at| (at, source, piece))
+    }) else {
+        return Ok(());
+    };
+    let feature = source.feature;
+    let message = match what {
+        CrossingUse::SweepPath => {
+            "the path crosses or touches itself, so the sweep along it would cross itself \
+             there; change the curve's formulas or range so that it does not"
+        }
+        CrossingUse::PipePath => {
+            "the path crosses or touches itself, so the pipe along it would cross itself \
+             there; change the curve's formulas or range so that it does not"
+        }
+        CrossingUse::LoftRail => {
+            "a rail crosses or touches itself, so the loft through it would cross itself \
+             there; change the curve's formulas or range so that it does not"
+        }
+        CrossingUse::LoftCenterLine => {
+            "the center line crosses or touches itself, so the loft along it would cross \
+             itself there; change the curve's formulas or range so that it does not"
+        }
+    };
+    let detail = format!(
+        "{message} ({} ({feature}), path piece {}, at ({:.4}, {:.4}, {:.4}))",
+        ctx.feature_name(feature),
+        piece.name,
+        at[0],
+        at[1],
+        at[2]
+    );
+    Err(crate::notice::said_at(
+        message,
+        detail,
+        [crate::notice::NoticePlace::point(at)],
+    ))
+}
+
+// The near pass over the part of a path a sweep or a pipe covers
+// (mitcad#3590).
+
+/// Points close along a curve from its start to its end (mitcad#3590):
+/// what a part of a path is measured along. A spline's points by its knot
+/// spans, as [`super::equation_curve::spline_near_pass_in`] measures it.
+pub(crate) fn dense_line(curve: &Curve3) -> Vec<[f64; 3]> {
+    const N: usize = 1024;
+    let along = |f: &dyn Fn(f64) -> [f64; 3], t0: f64, t1: f64| -> Vec<[f64; 3]> {
+        (0..=N)
+            .map(|k| f(t0 + (t1 - t0) * k as f64 / N as f64))
+            .collect()
+    };
+    match curve {
+        Curve3::Point(p) => vec![*p],
+        Curve3::Line { start, end } => vec![*start, *end],
+        Curve3::BSpline { .. } => {
+            super::equation_curve::spline_line(curve, 32).unwrap_or_else(|| samples(curve))
+        }
+        Curve3::Conic {
+            center,
+            normal,
+            x_axis,
+            major,
+            minor,
+            start,
+            end,
+            ..
+        } => along(
+            &|t| conic_point(*center, *normal, *x_axis, (*major, *minor), t),
+            *start,
+            *end,
+        ),
+        Curve3::Helix {
+            center,
+            axis,
+            x_axis,
+            radius,
+            pitch,
+            start,
+            end,
+        } => along(
+            &|t| helix_point(*center, *axis, *x_axis, (*radius, *pitch), t),
+            *start,
+            *end,
+        ),
+    }
+}
+
+/// The length of each piece of a path along its [`dense_line`]
+/// (mitcad#3590).
+pub(crate) fn piece_lengths(path: &[PathCurve]) -> Vec<f64> {
+    path.iter()
+        .map(|piece| {
+            dense_line(&piece.curve)
+                .windows(2)
+                .map(|w| distance(w[0], w[1]))
+                .sum()
+        })
+        .collect()
+}
+
+/// The part of a path a sweep or a pipe covers (mitcad#3590), as the
+/// geometry kernel takes it: lengths along the path from its start; on a
+/// closed path `from` below zero runs on across its start. `around`: once
+/// round the whole closed path.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SweptPart {
+    pub from: f64,
+    pub to: f64,
+    pub around: bool,
+}
+
+/// The part of a path of `length` swept from `at` (a length along it)
+/// `extent1` of the rest of it on and `extent2` back (on a closed path
+/// fractions of the whole length), as the geometry kernel's sweeps and
+/// pipes take them (mitcad#3590). A pipe's section is at the path's
+/// start (`at` zero).
+pub(crate) fn swept_part(
+    length: f64,
+    closed: bool,
+    at: f64,
+    extent1: f64,
+    extent2: f64,
+) -> SweptPart {
+    if !(length > 0.0 && length.is_finite()) {
+        return SweptPart {
+            from: 0.0,
+            to: 0.0,
+            around: true,
+        };
+    }
+    if !closed {
+        return SweptPart {
+            from: at - extent2 * at,
+            to: at + extent1 * (length - at),
+            around: false,
+        };
+    }
+    let tolerance = 1e-9 * length.max(1.0);
+    let mut part = SweptPart {
+        from: at - extent2 * length,
+        to: at + extent1 * length,
+        around: extent1 + extent2 >= 1.0 - 1e-9,
+    };
+    if part.around && (at <= tolerance || at >= length - tolerance) {
+        part.from = 0.0;
+        part.to = length;
+    }
+    while part.to > length + tolerance {
+        part.from -= length;
+        part.to -= length;
+    }
+    part
+}
+
+/// Where a path crosses a plane (mitcad#3590, [`plane_crossings`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PlaneCrossing {
+    /// The length along the path from its start.
+    pub at: f64,
+    pub point: [f64; 3],
+    /// The path's direction there (a unit vector).
+    pub direction: [f64; 3],
+}
+
+/// Where `path` crosses the plane through `origin` square to the unit
+/// `normal` (mitcad#3590), in order along the path, measured along its
+/// pieces' [`dense_line`]s: where it passes from one side to the other,
+/// and where it touches the plane.
+pub(crate) fn plane_crossings(
+    path: &[PathCurve],
+    origin: [f64; 3],
+    normal: [f64; 3],
+) -> Vec<PlaneCrossing> {
+    let mut line: Vec<[f64; 3]> = Vec::new();
+    for piece in path {
+        let points = dense_line(&piece.curve);
+        let skip = usize::from(!line.is_empty());
+        line.extend(points.into_iter().skip(skip));
+    }
+    let mut along = Vec::with_capacity(line.len());
+    let mut total = 0.0;
+    along.push(0.0);
+    for w in line.windows(2) {
+        total += distance(w[0], w[1]);
+        along.push(total);
+    }
+    let tolerance = 1e-9 * f64::max(1.0, total);
+    let side = |p: [f64; 3]| mitcad_vec3::dot(mitcad_vec3::sub(p, origin), normal);
+    let sides: Vec<f64> = line
+        .iter()
+        .map(|p| {
+            let d = side(*p);
+            if d.abs() <= tolerance { 0.0 } else { d }
+        })
+        .collect();
+    let mut found: Vec<PlaneCrossing> = Vec::new();
+    for k in 0..line.len().saturating_sub(1) {
+        let (a, b) = (line[k], line[k + 1]);
+        let piece = mitcad_vec3::sub(b, a);
+        let size = mitcad_vec3::norm(piece);
+        if size <= 0.0 {
+            continue;
+        }
+        let direction = mitcad_vec3::scale(piece, 1.0 / size);
+        let (da, db) = (sides[k], sides[k + 1]);
+        // A point on the plane counts once, from the first piece through
+        // it (the next one finds it again where it already is).
+        let f = if da == 0.0 {
+            0.0
+        } else if db == 0.0 {
+            1.0
+        } else if (da < 0.0) != (db < 0.0) {
+            da / (da - db)
+        } else {
+            continue;
+        };
+        let at = along[k] + f * (along[k + 1] - along[k]);
+        if found.last().is_some_and(|c| at - c.at <= tolerance) {
+            continue;
+        }
+        found.push(PlaneCrossing {
+            at,
+            point: mitcad_vec3::add(a, mitcad_vec3::scale(piece, f)),
+            direction,
+        });
+    }
+    found
+}
+
+/// Where the part of a path a sweep or a pipe covers comes closer to
+/// itself than `width` (mitcad#3579, mitcad#3590): each piece made from a
+/// 3D Equation Curve (`sources`, [`equation_sources`], in the order of
+/// `path`) checked over what of it `part` covers (the whole path when
+/// None or once round it) with the curve's tolerance; the first such pass
+/// with its curve. A piece's two parts apart in the covered part (a
+/// closed path covered across its start, the piece cut by the start) are
+/// each checked by itself.
+pub(crate) fn near_pass(
+    path: &[PathCurve],
+    sources: &[Option<EquationSource>],
+    width: f64,
+    part: Option<SweptPart>,
+) -> Option<(super::equation_curve::NearPass, EquationSource)> {
+    use super::equation_curve::{spline_near_pass, spline_near_pass_in};
+    let Some(part) = part.filter(|part| !part.around) else {
+        return path.iter().zip(sources).find_map(|(piece, source)| {
+            let source = (*source)?;
+            spline_near_pass(&piece.curve, width, source.tolerance).map(|near| (near, source))
+        });
+    };
+    let lengths = piece_lengths(path);
+    let total: f64 = lengths.iter().sum();
+    if !(total > 0.0 && total.is_finite()) {
+        return None;
+    }
+    let closed = is_closed(path);
+    // One closed piece: its part may run on across its start.
+    let single = closed && path.len() == 1;
+    let shifts: &[f64] = if closed { &[-1.0, 0.0, 1.0] } else { &[0.0] };
+    let mut start = 0.0;
+    for ((piece, source), length) in path.iter().zip(sources).zip(&lengths) {
+        let first = start;
+        start += length;
+        let Some(source) = *source else {
+            continue;
+        };
+        if !(*length > 0.0 && length.is_finite()) {
+            continue;
+        }
+        let found = if single {
+            spline_near_pass_in(
+                &piece.curve,
+                width,
+                source.tolerance,
+                part.from / total,
+                part.to / total,
+            )
+        } else {
+            shifts.iter().find_map(|shift| {
+                let a = (part.from + shift * total).max(first);
+                let b = (part.to + shift * total).min(first + length);
+                if b <= a {
+                    return None;
+                }
+                spline_near_pass_in(
+                    &piece.curve,
+                    width,
+                    source.tolerance,
+                    (a - first) / length,
+                    (b - first) / length,
+                )
+            })
+        };
+        if let Some(near) = found {
+            return Some((near, source));
+        }
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1419,6 +1919,51 @@ mod tests {
         assert!(is_closed(&chain(vec![circle.clone()]).unwrap()));
         let error = chain(vec![a, circle]).unwrap_err();
         assert!(error.contains("c5 is a closed curve"), "{error}");
+    }
+
+    /// A U of three 10 mm lines from (x0, 0, 0), listed out of order, and
+    /// the square it closes into (mitcad#3563).
+    fn u_lines(x0: f64) -> Vec<PathCurve> {
+        vec![
+            line("c6", [x0 + 10.0, 0.0, 0.0], [x0 + 10.0, 10.0, 0.0]),
+            line("c5", [x0, 0.0, 0.0], [x0 + 10.0, 0.0, 0.0]),
+            line("c7", [x0 + 10.0, 10.0, 0.0], [x0, 10.0, 0.0]),
+        ]
+    }
+
+    #[test]
+    fn pieces_far_from_the_origin_chain_by_their_size() {
+        // (mitcad#3563) At the origin and 215 km from it: one open chain
+        // from the free end, closed with the fourth line, a wall of one
+        // chain. A share of the largest coordinate (215 mm there) made the
+        // ends of each 10 mm line one point: "closes on itself".
+        for x0 in [0.0, -215_000_000.0] {
+            let path = chain(u_lines(x0)).unwrap();
+            let order: Vec<&str> = path.iter().map(|p| p.name.as_str()).collect();
+            assert_eq!(order, ["c5", "c6", "c7"], "at {x0}");
+            assert_eq!(curve_ends(&path[0].curve).unwrap().0, [x0, 0.0, 0.0]);
+            assert!(!is_closed(&path), "at {x0}");
+            let mut square = u_lines(x0);
+            square.push(line("c8", [x0, 10.0, 0.0], [x0, 0.0, 0.0]));
+            assert!(is_closed(&chain(square.clone()).unwrap()), "at {x0}");
+            let walls = wall_chains(square, &SketchFrame::XY).unwrap();
+            assert_eq!(walls.len(), 1, "at {x0}");
+            assert_eq!(walls[0].len(), 4, "at {x0}");
+            assert_eq!(wall_chains(u_lines(x0), &SketchFrame::XY).unwrap().len(), 1);
+        }
+    }
+
+    #[test]
+    fn a_gap_far_from_the_origin_stays_a_gap() {
+        // (mitcad#3563) 215 km away the last line starts 0.05 mm past the
+        // end of the one before: apart, as it would be at the origin (the
+        // share of the coordinates joined ends 215 mm apart there).
+        for x0 in [0.0, -215_000_000.0] {
+            let mut lines = u_lines(x0);
+            lines[2] = line("c7", [x0 + 10.0, 10.05, 0.0], [x0, 10.0, 0.0]);
+            let error = chain(lines).unwrap_err();
+            assert!(error.contains("not connected"), "at {x0}: {error}");
+        }
     }
 
     #[test]
@@ -1530,5 +2075,62 @@ mod tests {
             };
             assert!(bad.check().is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn sheet_chains_run_as_drawn_when_asked() {
+        // mitcad#3448: a chain bending to the right, drawn from (0, 0).
+        // Thin walls (and a surface extrusion by default) run it so that it
+        // bends to the left; as drawn it keeps its direction.
+        let c1 = line("c1", [0.0; 3], [10.0, 0.0, 0.0]);
+        let c2 = line("c2", [10.0, 0.0, 0.0], [10.0, -10.0, 0.0]);
+        let left = wall_chains(vec![c1.clone(), c2.clone()], &SketchFrame::XY).unwrap();
+        assert_eq!(
+            names(&left[0]),
+            [
+                "c2:[10.0, -10.0, 0.0]->[10.0, 0.0, 0.0]",
+                "c1:[10.0, 0.0, 0.0]->[0.0, 0.0, 0.0]"
+            ]
+        );
+        let drawn = sheet_chains(vec![c1, c2], &SketchFrame::XY, true).unwrap();
+        assert_eq!(
+            names(&drawn[0]),
+            [
+                "c1:[0.0, 0.0, 0.0]->[10.0, 0.0, 0.0]",
+                "c2:[10.0, 0.0, 0.0]->[10.0, -10.0, 0.0]"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_swept_part_and_the_plane_crossings_are_the_kernels() {
+        // mitcad#3590: as the geometry kernel's sweeps and pipes take them.
+        let part = |closed, at, one, two| swept_part(100.0, closed, at, one, two);
+        // Open: fractions of the parts on either side of the profile.
+        let open = part(false, 40.0, 0.5, 0.25);
+        assert_eq!((open.from, open.to, open.around), (30.0, 70.0, false));
+        // Closed: of the whole length, back across the start.
+        let closed = part(true, 10.0, 0.5, 0.3);
+        assert!((closed.from + 20.0).abs() < 1e-9 && (closed.to - 60.0).abs() < 1e-9);
+        assert!(!closed.around);
+        // On past the end: moved back by the length.
+        let past = part(true, 80.0, 0.4, 0.0);
+        assert!((past.from + 20.0).abs() < 1e-9 && (past.to - 20.0).abs() < 1e-9);
+        assert!(part(true, 30.0, 0.7, 0.3).around);
+        // A path of two lines crosses the plane x = 15 once, 15 along it
+        // and square to it; the plane x = 20, which it meets at the joint
+        // and then runs in, once at the joint.
+        let path = [
+            line("c1", [0.0; 3], [20.0, 0.0, 0.0]),
+            line("c2", [20.0, 0.0, 0.0], [20.0, 10.0, 0.0]),
+        ];
+        let found = plane_crossings(&path, [15.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!((found[0].at - 15.0).abs() < 1e-9, "{found:?}");
+        assert_eq!(found[0].direction, [1.0, 0.0, 0.0]);
+        let at_joint = plane_crossings(&path, [20.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
+        assert_eq!(at_joint.len(), 1, "{at_joint:?}");
+        assert!((at_joint[0].at - 20.0).abs() < 1e-9, "{at_joint:?}");
+        assert_eq!(piece_lengths(&path), [20.0, 10.0]);
     }
 }

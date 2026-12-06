@@ -7,12 +7,14 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFileInfo>
+#include <QFont>
 #include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QHash>
 #include <QHeaderView>
 #include <QJsonArray>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -23,6 +25,7 @@
 #include <QVBoxLayout>
 #include <QtLogging>
 
+#include "../framework/Dialogs.hpp"
 #include "../framework/Json.hpp"
 #include "../framework/ModelMessages.hpp"
 #include "../framework/PanelTree.hpp"
@@ -52,7 +55,7 @@ QString shownChanges(const QString& english) { return shownVersionChanges(englis
 // (mitcad#3148).
 QString shownComparison(const QString& english) { return shownVersionComparison(english, shownModelText); }
 
-enum Column { kVersion, kSaved, kAuthor, kDescription, kChanges, kColumns };
+enum Column { kVersion, kRelease, kSaved, kAuthor, kDescription, kChanges, kColumns };
 
 // A comparison's text in one line of the log.
 QString oneLine(const QString& text) {
@@ -102,6 +105,37 @@ std::vector<FileVersion> fileVersions(const QJsonObject& history) {
   return out;
 }
 
+std::vector<FileRelease> fileReleases(const QJsonObject& releases) {
+  std::vector<FileRelease> out;
+  for (const QJsonValue& value : releases.value(QStringLiteral("releases")).toArray()) {
+    const QJsonObject entry = value.toObject();
+    FileRelease release;
+    release.id = entry.value(QStringLiteral("id")).toString();
+    release.name = entry.value(QStringLiteral("name")).toString();
+    release.version = entry.value(QStringLiteral("version")).toString();
+    release.number = entry.value(QStringLiteral("number")).toInt();
+    release.markedBy = entry.value(QStringLiteral("marked_by")).toString();
+    release.marked = QDateTime::fromSecsSinceEpoch(entry.value(QStringLiteral("marked")).toInteger()).toLocalTime();
+    release.current = entry.value(QStringLiteral("current")).toBool();
+    out.push_back(release);
+  }
+  return out;
+}
+
+QString nextReleaseName(const std::vector<FileRelease>& releases) {
+  qint64 highest = 0;
+  for (const FileRelease& release : releases) {
+    if (release.name.startsWith(QLatin1Char('R'))) {
+      bool number = false;
+      const qint64 n = release.name.mid(1).toLongLong(&number);
+      if (number && n > highest) {
+        highest = n;
+      }
+    }
+  }
+  return QStringLiteral("R%1").arg(highest + 1);
+}
+
 QString versionThumbnailPath(const QString& blob) {
   QString folder = qEnvironmentVariable("MITCAD_THUMBNAIL_DIR"); // tests
   if (folder.isEmpty()) {
@@ -125,11 +159,18 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
   m_heading = new QLabel(tr("Reading the versions of %1…").arg(m_name));
   m_heading->setWordWrap(true);
   layout->addWidget(m_heading);
+  // The design's current release (mitcad#3548), once its releases are read.
+  m_currentRelease = new QLabel;
+  m_currentRelease->setObjectName(QStringLiteral("versionHistoryCurrentRelease"));
+  m_currentRelease->setWordWrap(true);
+  m_currentRelease->setVisible(false);
+  layout->addWidget(m_currentRelease);
 
   m_list = new QTreeWidget;
   panel::setCompactIndentation(m_list, panel::Indent::Flat);
   m_list->setColumnCount(kColumns);
-  m_list->setHeaderLabels({tr("Version"), tr("Saved"), tr("Author"), tr("Description"), tr("Changes")});
+  m_list->setHeaderLabels(
+      {tr("Version"), tr("Release"), tr("Saved"), tr("Author"), tr("Description"), tr("Changes")});
   m_list->setRootIsDecorated(false);
   m_list->setUniformRowHeights(true);
   m_list->setAllColumnsShowFocus(true);
@@ -176,13 +217,18 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
   m_restore->setToolTip(tr("Makes this version the latest by recording it as a new version"));
   m_copy = new QPushButton(tr("Save &Copy As…"));
   m_copy->setToolTip(tr("Saves this version as a file of its own"));
+  // mitcad#3548.
+  m_markRelease = new QPushButton(tr("&Mark as Release…"));
+  m_markRelease->setObjectName(QStringLiteral("versionHistoryMarkRelease"));
+  m_markRelease->setToolTip(tr("Marks this version as the design's current release; the file stays as it is"));
   auto* close = new QPushButton(tr("Close"));
-  for (QPushButton* button : {m_geometry, m_open, m_restore, m_copy, close}) {
+  for (QPushButton* button : {m_geometry, m_open, m_restore, m_copy, m_markRelease, close}) {
     button->setAutoDefault(false); // Enter in the list opens nothing
   }
   buttons->addButton(m_open, QDialogButtonBox::ActionRole);
   buttons->addButton(m_restore, QDialogButtonBox::ActionRole);
   buttons->addButton(m_copy, QDialogButtonBox::ActionRole);
+  buttons->addButton(m_markRelease, QDialogButtonBox::ActionRole);
   buttons->addButton(close, QDialogButtonBox::RejectRole);
   layout->addWidget(buttons);
   mac::styleDialogButtons(buttons, close);
@@ -209,6 +255,7 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
       m_host.saveCopy(this, *version);
     }
   });
+  connect(m_markRelease, &QPushButton::clicked, this, &VersionHistoryDialog::markRelease);
   connect(close, &QPushButton::clicked, this, &QDialog::reject);
   selected(); // nothing yet: the buttons off
   resize(980, 760);
@@ -230,6 +277,19 @@ VersionHistoryDialog::VersionHistoryDialog(QWidget* parent, const QString& file,
       };
       const QJsonObject list = history(false);
       QMetaObject::invokeMethod(this, [this, list] { showVersions(list); }, Qt::QueuedConnection);
+      if (QThread::currentThread()->isInterruptionRequested()) {
+        return;
+      }
+      // Its releases (mitcad#3548): a failure leaves them unknown, the
+      // versions as they are.
+      try {
+        const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("releases")},
+                                  {QStringLiteral("path"), QString::fromUtf8(path)}};
+        const QJsonObject releases = parseObject(project->command(rustStr(compactJson(command))));
+        QMetaObject::invokeMethod(this, [this, releases] { showReleases(releases); }, Qt::QueuedConnection);
+      } catch (const std::exception& e) {
+        qWarning().noquote() << QStringLiteral("Version History releases not read: %1").arg(errorText(e));
+      }
       if (QThread::currentThread()->isInterruptionRequested()) {
         return;
       }
@@ -367,6 +427,16 @@ void VersionHistoryDialog::selected() {
   m_copy->setEnabled(there);
   // The latest version is the file's content already.
   m_restore->setEnabled(there && version->number != versionCount());
+  // Mark as Release (mitcad#3548): once the releases are read; not for
+  // the current release itself.
+  const FileRelease* release = version != nullptr ? releaseOf(*version) : nullptr;
+  m_markRelease->setEnabled(there && m_releasesRead && m_host.markRelease &&
+                            (release == nullptr || !release->current));
+  m_markRelease->setToolTip(release != nullptr && release->current
+                                ? tr("This version is the design's current release")
+                            : release != nullptr
+                                ? tr("Makes this version's release the design's current release again")
+                                : tr("Marks this version as the design's current release; the file stays as it is"));
   const FileVersion* older = there ? before(*version) : nullptr;
   m_geometry->setEnabled(there && (m_withOpen->isChecked() || (older != nullptr && !older->deleted())));
   if (version == nullptr) {
@@ -386,6 +456,13 @@ void VersionHistoryDialog::selected() {
   }
   if (version->deleted()) {
     details += tr("This version deleted the file.") + QLatin1Char('\n');
+  }
+  if (release != nullptr) {
+    const QString when = release->marked.toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+    details += (release->current ? tr("Release %1, the current release, marked %2 by %3")
+                                 : tr("Release %1, marked %2 by %3"))
+                   .arg(release->name, when, release->markedBy) +
+               QLatin1Char('\n');
   }
   details += QLatin1Char('\n') + version->message;
   m_details->setPlainText(details);
@@ -492,6 +569,125 @@ void VersionHistoryDialog::compareGeometry() {
   showComparison(heading, *text);
   qInfo().noquote() << QStringLiteral("Version History geometry %1 with %2: %3")
                            .arg(version->label(), with, oneLine(*text));
+}
+
+const FileRelease* VersionHistoryDialog::releaseOf(const FileVersion& version) const {
+  // The last that marks it: the one that became current last.
+  const FileRelease* found = nullptr;
+  for (const FileRelease& release : m_releases) {
+    if (release.version == version.id) {
+      found = &release;
+    }
+  }
+  return found;
+}
+
+void VersionHistoryDialog::showReleases(const QJsonObject& releases) {
+  m_releases = fileReleases(releases);
+  m_releasesRead = true;
+  const FileRelease* current = nullptr;
+  for (std::size_t row = 0; row < m_versions.size(); ++row) {
+    QTreeWidgetItem* item = m_list->topLevelItem(static_cast<int>(row));
+    if (item == nullptr) {
+      continue;
+    }
+    const FileRelease* release = releaseOf(m_versions[row]);
+    QFont font = item->font(kRelease);
+    font.setBold(release != nullptr && release->current);
+    item->setFont(kRelease, font);
+    if (release == nullptr) {
+      item->setText(kRelease, QString());
+      item->setToolTip(kRelease, QString());
+      continue;
+    }
+    item->setText(kRelease, release->current ? tr("%1 (current)").arg(release->name) : release->name);
+    item->setToolTip(kRelease, release->current ? tr("The design's current release") : tr("An earlier release"));
+    if (release->current) {
+      current = release;
+    }
+  }
+  m_list->resizeColumnToContents(kRelease);
+  if (current != nullptr) {
+    m_currentRelease->setText(tr("Current release: %1, version v%2. Open shows it as a new design.")
+                                  .arg(current->name, QString::number(current->number)));
+  } else if (!m_releases.empty()) {
+    m_currentRelease->setText(tr("The current release is not among these versions."));
+  } else {
+    m_currentRelease->setText(tr("No release yet: Mark as Release marks the selected version as one."));
+  }
+  m_currentRelease->setVisible(!m_versions.empty());
+  QStringList logged;
+  for (const FileRelease& release : m_releases) {
+    logged << QStringLiteral("%1 v%2 %3%4")
+                  .arg(release.name, QString::number(release.number), release.version.left(7),
+                       release.current ? QStringLiteral(" (current)") : QString());
+  }
+  qInfo().noquote() << QStringLiteral("Version History releases of %1: %2")
+                           .arg(m_name, logged.isEmpty() ? QStringLiteral("none") : logged.join(QStringLiteral(" | ")));
+  selected();
+}
+
+void VersionHistoryDialog::readReleases() {
+  try {
+    const rust::Box<Project> project = open_project(rustStr(m_file.toUtf8()));
+    const QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("releases")}, {QStringLiteral("path"), m_file}};
+    showReleases(parseObject(project->command(rustStr(compactJson(command)))));
+  } catch (const std::exception& e) {
+    qWarning().noquote() << QStringLiteral("Version History releases not read: %1").arg(errorText(e));
+  }
+}
+
+void VersionHistoryDialog::markRelease() {
+  const FileVersion* version = current();
+  if (version == nullptr || version->deleted() || !m_host.markRelease) {
+    return;
+  }
+  const FileVersion chosen = *version;
+  const FileRelease* release = releaseOf(chosen);
+  if (release != nullptr && release->current) {
+    return;
+  }
+  QString name;
+  if (release != nullptr) {
+    // Its own release made current again, under its own name.
+    qInfo().noquote() << QStringLiteral("Version History make current %1 (%2)").arg(release->name, chosen.labelWithId());
+    if (sheetQuestion(this, tr("Mark as Release"),
+                      tr("Make release %1 (%2) the current release of %3 again?")
+                          .arg(release->name, chosen.label(), m_name)) != QMessageBox::Yes) {
+      qInfo().noquote() << QStringLiteral("Version History mark release cancelled");
+      return;
+    }
+    name = release->name;
+  } else {
+    qInfo().noquote() << QStringLiteral("Version History mark release dialog: %1, %2 offered")
+                             .arg(chosen.labelWithId(), nextReleaseName(m_releases));
+    bool accepted = false;
+    name = dialogText(this, tr("Mark as Release"),
+                      tr("The name of the release of %1 of %2; drawings with the {release} field show it:")
+                          .arg(chosen.label(), m_name),
+                      nextReleaseName(m_releases), &accepted)
+               .trimmed();
+    if (!accepted) {
+      qInfo().noquote() << QStringLiteral("Version History mark release cancelled");
+      return;
+    }
+  }
+  const VersionReleaseResult result = m_host.markRelease(chosen, name);
+  if (!result.marked) {
+    if (!result.message.isEmpty()) {
+      sheetWarning(this, tr("Mark as Release"), result.message);
+    }
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Version History marked: %1").arg(result.message);
+  readReleases();
+  // The version marked stays selected.
+  for (std::size_t row = 0; row < m_versions.size(); ++row) {
+    if (m_versions[row].id == chosen.id) {
+      m_list->setCurrentItem(m_list->topLevelItem(static_cast<int>(row)));
+      break;
+    }
+  }
 }
 
 void VersionHistoryDialog::finish(Choice choice) {

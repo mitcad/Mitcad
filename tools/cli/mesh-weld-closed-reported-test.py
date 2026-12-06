@@ -29,15 +29,21 @@ then show:
 - the mesh body `F1.b0` kept, hidden, still a mesh;
 - one undo taking the whole insertion out.
 
-The two files of the report's weld failure must convert at
-the panel's defaults (0.01 mm, 0.5 degrees). Every file is run at 0.01 and
+All five files must convert at the panel's defaults (0.01 mm, 0.5
+degrees): the two of the report's weld failure, and since mitcad#3476 the
+three that the weld kept closed but the geometry kernel then found
+invalid (`faceted.rs`: straight edges that crossed their faces, slivers
+left in by a sliver step stuck on one pair, faces' planes that left
+corners several times the tolerance off them). Every file is run at 0.01 and
 0.1 mm; where one is refused, at 0.001 mm too (a weld failure and a failure
 to build the faces apart). A refusal must be the conversion's (never the
 import's), say why in words (no ids, numbered faces or points), and never
 come from the weld: each file is closed and manifold as read, so the weld
 must keep it so. One line per run says what happened and at which stage
 (weld, orientation, faces, boundary build, validity, volume), also written
-to `results.tsv` in the work folder.
+to `results.tsv` in the work folder; a refusal's agents' detail follows
+it (for an invalid solid the geometry kernel's findings by face and those
+faces' measures, mitcad#3476).
 
 The weld's own refusals stay: the first of them with one triangle left out is
 refused as open, and one with a small closed tent of four extra triangles on
@@ -62,10 +68,11 @@ import time
 import zipfile
 
 ARCHIVE = "6f4ebae2"  # the reporter's archive
-# The five STL files by content id; the first two must convert at the
-# defaults (the report's weld failure).
-REQUIRED = ["ad6da925", "f515a0ff"]
-OTHERS = ["6628dc84", "795cc1ac", "c8c52f7d"]
+# The five STL files by content id, all of which must convert at the
+# defaults: the first two the report's weld failure, the other three once
+# refused at the validity stage at 0.01 and 0.1 mm (mitcad#3476).
+REQUIRED = ["ad6da925", "f515a0ff", "6628dc84", "795cc1ac", "c8c52f7d"]
+OTHERS = []
 FOLDER = "github-1119"
 SKIP = "mesh weld closed reported: skipped"
 TIMEOUT = 1800  # seconds per run
@@ -216,6 +223,17 @@ def refusal(output):
     return None
 
 
+def agents_detail(output):
+    """What the refusal tells agents beyond the person's message (the
+    geometry kernel's note, or for an invalid solid the checker's findings
+    by face and those faces' measures, mitcad#3476), or an empty text."""
+    for line in output.splitlines():
+        m = re.search(r"steps\[1\]: (.*)$", line)
+        if m and DETAIL in m.group(1):
+            return m.group(1).split(DETAIL, 1)[1].rstrip(")")
+    return ""
+
+
 def insert_steps(path, weld, shape):
     """Insert Mesh with Convert to solid, then what a conversion must show."""
     volume_tolerance = (2.0 * weld * shape["area"]) / shape["volume"] + 1e-5
@@ -281,6 +299,10 @@ def convert(cli, work, file_id, weld, shape, results, problems):
         return False
     stage = stage_of(text)
     results.append((file_id, f"{weld:g}", "refused", stage, f"{text} ({seconds:.0f} s)"))
+    detail = agents_detail(output)
+    if detail:
+        # For the log: where the boundary goes wrong (mitcad#3476).
+        print(f"mesh weld closed reported: {file_id} at {weld:g} mm: agents' detail: {detail[:4000]}")
     leaks = [m.group(0) for p in LEAKS for m in [p.search(text)] if m]
     if leaks:
         problems.append(f"{file_id} at {weld:g} mm: the refusal names {leaks}: {text}")

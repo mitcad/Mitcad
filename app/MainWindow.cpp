@@ -822,7 +822,10 @@ MainWindow::MainWindow(bool demo, QWidget* parent, bool nativeUi)
     // A release can end navigation on its fallback timer before a paint.
     // The viewer also guards pending input until FlushViewEvents; retry
     // after viewChanged, queued behind the actual picked signal.
+    // Not during a navigation (mitcad#3481): the places move with every
+    // frame of it, and its end retries (navigationFinished below).
     const auto retryPickPlaces = [this] {
+      if (m_viewer->isNavigating()) return;
       if (m_pickPlacesDeferred) logPickPlaces(m_pickPlacesFilter, true);
       if (m_sketchPicksDeferred && m_mode == Mode::PickPlane) logSketchPicks();
     };
@@ -1724,6 +1727,22 @@ void MainWindow::registerCommands() {
   // Parameters), the rest shown disabled.
   search.duringCommands = true;
   m_registry->add(search);
+  // Recent Commands (mitcad#3492): the command search's dialog with the
+  // commands started last, the newest first. R in the 3D view and over a
+  // command's panel, never in a sketch, where R is 2-Point Rectangle; a
+  // text field that has the keyboard types the letter (QLineEdit takes
+  // the ShortcutOverride of a printable key).
+  CommandDef recent = action("tools.recent", tr("Recent Commands"), "recent-commands", CommandDef::Mode::Any,
+                             [this] { openRecentCommands(); });
+  recent.shortcut = QKeySequence(Qt::Key_R);
+  recent.shortcutContexts = ModelShortcutContext | CommandShortcutContext;
+  recent.tooltip = tr("List the commands you used last, the most recent first");
+  recent.keywords = {QStringLiteral("recent"), QStringLiteral("history"), QStringLiteral("last used")};
+  recent.duringCommands = true;
+  // Not while a sketch is edited, also over a sketch command's panel.
+  recent.enabled = [this] { return !sketchEditing(); };
+  recent.disabledReason = [] { return tr("finish the sketch first"); };
+  m_registry->add(recent);
   // The timeline's search (mitcad#179); Ctrl+F (Cmd+F) where the timeline
   // or the browser has the keys, so no shortcut of its own.
   CommandDef timelineSearch = action("view.search_timeline", tr("Search Timeline"), "search", CommandDef::Mode::Any,
@@ -3698,8 +3717,14 @@ void MainWindow::trigger(const QString& id) {
   // Run from anywhere (a key, the toolbar, a menu, the search): among equal
   // matches the command search lists it first (mitcad#1690). Not the
   // search itself, which would then head its own empty list.
-  if (def->id != QLatin1String("tools.search")) {
+  if (def->id != QLatin1String("tools.search") && def->id != QLatin1String("tools.recent")) {
     search::rememberRecentCommand(def->id);
+  }
+  // Recent Commands' list (mitcad#3492): the starts outside sketch editing,
+  // from the ribbon, a menu, a key, the search, the list itself or Repeat;
+  // the app's own starts (an edit's double-click, Paste) do not come here.
+  if (search::recordsRecentStart(def->id, sketchEditing())) {
+    search::rememberRecentListCommand(def->id);
   }
   // Delete in a 3D sketch removes its own selection (mitcad#1524).
   if (id == QStringLiteral("sketch.delete") && m_mode == Mode::Sketch && m_sketch3d != nullptr &&
@@ -4135,6 +4160,8 @@ void MainWindow::editAnalysis(const QString& name) {
                           : type == QStringLiteral("interference") ? QStringLiteral("inspect.interference")
                           // mitcad#2639
                           : type == QStringLiteral("thickness") ? QStringLiteral("inspect.thickness_analysis")
+                          // mitcad#3636
+                          : type == QStringLiteral("curvature_comb") ? QStringLiteral("inspect.curvature_comb")
                                                             : QString();
   const CommandDef* def = command.isEmpty() ? nullptr : m_registry->find(command);
   if (analysis.isEmpty() || def == nullptr) {
@@ -4491,6 +4518,11 @@ void MainWindow::openCommandSearch() {
   m_search->popup(m_viewer->mapToGlobal(m_viewer->rect().center()));
 }
 
+void MainWindow::openRecentCommands() {
+  // The command search's dialog, centred as it is (mitcad#3492).
+  m_search->popupRecent(m_viewer->mapToGlobal(m_viewer->rect().center()));
+}
+
 void MainWindow::editShortcuts(const QString& id) {
   ShortcutDialog dialog(*m_registry, this);
   if (!id.isEmpty()) {
@@ -4764,6 +4796,11 @@ bool MainWindow::sketchShown() const {
   // A sketch command's panel puts the window in Mode::Command; the sketch
   // stays on screen (paused), and so do its display options.
   return m_sketch->isActive() && (m_mode == Mode::Sketch || (m_mode == Mode::Command && m_commandInSketch));
+}
+
+bool MainWindow::sketchEditing() const {
+  return m_mode == Mode::Sketch || (m_mode == Mode::Command && m_commandInSketch) || sketchShown() ||
+         (m_sketch3d != nullptr && m_sketch3d->isActive());
 }
 
 QJsonValue MainWindow::cutPlane() const {
@@ -5985,9 +6022,9 @@ std::vector<BodyDisplay> MainWindow::displayBodies(SectionTargets* unclipped) co
     display.component = utf8(m_snapshot.bodies.value(source).component);
     display.componentColor = componentColorIndex(m_snapshot.components, m_snapshot.bodies.value(source).component);
     display.shape = shape;
-    if (const auto look = looks.constFind(source); look != looks.cend()) {
-      display.color = look->displayColor;
-      display.appearance = look.value();
+    if (const auto bodyLook = looks.constFind(source); bodyLook != looks.cend()) {
+      display.color = bodyLook->displayColor;
+      display.appearance = bodyLook.value();
     }
     if (!isIdentity(rows)) {
       display.placement = TopLoc_Location(trsfOf(rows));
@@ -8027,6 +8064,10 @@ void MainWindow::setSelection(const Selection& items) {
   const qint64 viewMs = selectionClock.restart();
   m_sketch->refreshView();
   if (m_sketch3d != nullptr && m_sketch3d->isActive()) {
+    // The selection chooses the combed curves (mitcad#3636).
+    if (m_sketch3d->showCurvatureComb()) {
+      m_sketch3d->refreshCurvatureComb();
+    }
     m_palette3d->refresh(); // the selection described (mitcad#1524)
   }
   const qint64 sketchMs = selectionClock.restart();
@@ -9051,6 +9092,10 @@ void MainWindow::showContextMenu(const QPoint& globalPosition, const SelectionIt
   }
   add(m_registry->action(QStringLiteral("view.fit")));
   add(m_registry->action(QStringLiteral("tools.search")));
+  // Beside it, Recent Commands (mitcad#3492), while it can open.
+  if (QAction* recent = m_registry->action(QStringLiteral("tools.recent")); recent != nullptr && recent->isEnabled()) {
+    add(recent);
+  }
   // Until the menu shows (mitcad#981): the selection it made, the menu.
   const qint64 menuMs = menuClock.elapsed();
   qDebug().noquote() << QStringLiteral("Context menu timing: select %1 ms, menu %2 ms, total %3 ms")
@@ -9830,7 +9875,16 @@ void MainWindow::undo() {
   // What Undo changes is logged like a command's change (MITCAD_LOG_VOLUMES).
   const QJsonObject before = bodyVolumes(*this);
   QJsonObject result;
+  // An undone step that changes the active component folds and opens the
+  // Browser's rows as an activation does (mitcad#3417): only in this
+  // step's refresh.
+  if (m_controller != nullptr) {
+    m_controller->expectActivation(QString(), QString());
+  }
   if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("undo")}}, &result)) {
+    if (m_controller != nullptr) {
+      m_controller->dropActivation();
+    }
     return;
   }
   qDebug().noquote() << "Undo:" << result.value(QStringLiteral("label")).toString();
@@ -9848,6 +9902,9 @@ void MainWindow::undo() {
   // An undone conversion to a 3D sketch: the 2D editor again (mitcad#1544).
   followSketchKind();
   refreshScene();
+  if (m_controller != nullptr) {
+    m_controller->dropActivation(); // shown, or no switch (mitcad#3417)
+  }
   // Edit in Place's step undone (mitcad#2321): the linked file keeps the
   // edits it was saved with, offered with Update.
   if (result.value(QStringLiteral("label")).toString().startsWith(QStringLiteral("Edit in Place "))) {
@@ -9862,7 +9919,15 @@ void MainWindow::redo() {
   endAnnotationPick();
   const QJsonObject before = bodyVolumes(*this);
   QJsonObject result;
+  // As Undo (mitcad#3417): a redone switch of the active component folds
+  // and opens the Browser's rows.
+  if (m_controller != nullptr) {
+    m_controller->expectActivation(QString(), QString());
+  }
   if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("redo")}}, &result)) {
+    if (m_controller != nullptr) {
+      m_controller->dropActivation();
+    }
     return;
   }
   qDebug().noquote() << "Redo:" << result.value(QStringLiteral("label")).toString();
@@ -9870,6 +9935,9 @@ void MainWindow::redo() {
   // A redone conversion to a 3D sketch: the 3D editor again (mitcad#1544).
   followSketchKind();
   refreshScene();
+  if (m_controller != nullptr) {
+    m_controller->dropActivation();
+  }
 }
 
 // Undo and Redo from Edit Parameters (mitcad#3177): its own window, which
@@ -10159,6 +10227,9 @@ bool MainWindow::save() {
     // On this computer or to a project (mitcad#2183).
     return saveNewDesign();
   }
+  // The project's next part numbers for the parts new since the file was
+  // saved, while the project numbers its parts (mitcad#3538).
+  assignNewPartNumbers();
   return writeFile(m_filePath);
 }
 
@@ -10393,6 +10464,21 @@ bool MainWindow::writeFile(const QString& path, const QString& description, Vers
   }
   if (m_openedAsLinkedSource && !writingSharedSource) {
     m_openedAsLinkedSource = false;
+  }
+  // The project's file held a saved conversation (a design of a folder
+  // made a project, mitcad#3472): the save kept it in a copy outside the
+  // project before writing the file without it, and says where.
+  const rust::String keptCopy = m_document->take_conversation_copy();
+  if (!keptCopy.empty()) {
+    const QString kept = QString::fromUtf8(keptCopy.data(), static_cast<qsizetype>(keptCopy.size()));
+    qInfo().noquote() << QStringLiteral("Save: the conversation saved in %1 kept as %2")
+                             .arg(QDir::toNativeSeparators(absolute), QDir::toNativeSeparators(kept));
+    const QString notice = tr("The chat conversation saved in the design file is kept in a copy of the design "
+                              "outside the project, %1; the project's file and its versions leave it out.")
+                               .arg(QDir::toNativeSeparators(kept));
+    status.status = status.status.isEmpty()
+                        ? tr("Saved %1. %2").arg(QDir::toNativeSeparators(absolute), notice)
+                        : status.status + QLatin1Char(' ') + notice;
   }
   afterSaved(path, QByteArrayView(json->data(), static_cast<qsizetype>(json->size())), preview, status.status,
              status.problem);

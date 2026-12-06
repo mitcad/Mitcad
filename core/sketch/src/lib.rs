@@ -299,10 +299,29 @@ mod symmetry_center_3394_tests;
 mod text_overlap;
 #[cfg(test)]
 mod text_overlap_3465_tests;
+// Mirror holds each point's symmetry once; Auto Fix rewrites what it wrote
+// before (mitcad#3491, GitHub mitcad/Mitcad#1180).
+pub mod mirror_holds;
+#[cfg(test)]
+mod mirror_holds_3491_tests;
 // Projected curves far from the sketch's origin stay distinct and new
 // edges there come in (mitcad#3422, GitHub mitcad/Mitcad#1155).
 #[cfg(test)]
 mod project_far_3422_tests;
+// A text in a frame that aligns by its outlines wraps by them too: the
+// `.f3d` file's frame fitted to its letters keeps them on one line
+// (mitcad#3554).
+#[cfg(test)]
+mod text_wrap_ink_3554_tests;
+// Geometry hanging on an offset's corner moves with it in the seed
+// (mitcad#3554).
+#[cfg(test)]
+mod offset_carry_3554_tests;
+// One sketch dimension label per independent exact-offset distance
+// (mitcad#3468, GitHub mitcad/Mitcad#1179).
+pub mod offset_labels;
+#[cfg(test)]
+mod offset_labels_3468_tests;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -1056,6 +1075,13 @@ pub enum ConstraintKind {
     /// centre the middle of the two points (of each pair of the curves'
     /// defining points: a line's ends as they are nearest, an arc's start
     /// with the other's start).
+    ///
+    /// `centres` (two arcs about a line; default true): false leaves the
+    /// arcs' centres to other constraints (mitcad#3491): the end of `a` and
+    /// the start of `b` mirrored, and the end of `b` in the mirrored
+    /// direction of `a`'s start, as the whole Symmetry holds them. Mirror
+    /// writes it for a copied arc whose centre the copy of another arc
+    /// holds already (an offset's arc shares its source's centre).
     Symmetric {
         #[serde(with = "entity_ref_serde")]
         a: Ref,
@@ -1065,6 +1091,8 @@ pub enum ConstraintKind {
         axis: Ref,
         #[serde(default = "yes", skip_serializing_if = "is_true")]
         radii: bool,
+        #[serde(default = "yes", skip_serializing_if = "is_true")]
+        centres: bool,
     },
     /// Equal spacing (mitcad#221): the successive intervals between the
     /// anchors, in their stored order, are equal, measured as `mode` says.
@@ -2282,12 +2310,17 @@ pub struct SketchText {
     /// `height` is the height of the capital letters (the font's
     /// em is that height over the font's capital height) and a text in a
     /// frame aligns vertically by them: its top is the capitals' top, its
-    /// bottom the last baseline. The `.f3d` import sets it.
+    /// bottom the last baseline. Lines align by their outlines; several
+    /// lines in a frame (without `pen_align`) align with each other by
+    /// their advances and the block by the outlines of the lines that fit
+    /// the frame (mitcad#3554). The `.f3d` import sets it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub cap_height: bool,
     /// A text in a frame breaks its lines at spaces to fit the frame's
-    /// width (a word wider than the frame stays whole). The `.f3d` import
-    /// sets it.
+    /// width (a word wider than the frame stays whole); with `cap_height`
+    /// and without `pen_align` a line is measured by its outlines, which
+    /// may overrun the frame by a twentieth of the em (mitcad#3554). The
+    /// `.f3d` import sets it.
     #[serde(default, skip_serializing_if = "is_false")]
     pub wrap: bool,
     /// The distance from one line's baseline to the next, mm; 0 for the

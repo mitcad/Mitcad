@@ -1,0 +1,110 @@
+# SPDX-License-Identifier: MIT
+# Body, sketch and construction rows moved into another component from the
+# Browser (mitcad#3413, GitHub mitcad/Mitcad#1141 and #1143), on the design
+# of browser-move-to-component.json: Plane1 and Sketch1 with its block in
+# the root, Child:1 turned and moved, Holder placed twice.
+#   1. Plane1's row menu has Move to Component…, which lists the plane;
+#      Esc changes nothing.
+#   2. Plane1 dragged onto rows that refuse it: Holder:1 (placed twice) and
+#      the root's (its own component), each with the model's reason in the
+#      note and the name in DropRefused before the release; nothing changes.
+#   3. Plane1 dragged onto Child:1: its name in DropAllowed, one undo step;
+#      Undo puts it back.
+#   4. Sketch1 dragged onto Child:1: its extrusion and body go with it, so
+#      the Move to Component dialog asks, on Child:1; Move is one undo
+#      step, undone.
+#   5. The dark theme: the same refusal and drop in its colors.
+# Run by tools/ui-browser-move-to-component-test.sh in both layouts.
+wait-idle
+expect-ever '^Browser Root/Construction/Plane1 at '
+expect-ever '^Browser Root/Sketches/Sketch1 at '
+expect-ever '^Browser Root/Child:1 at '
+expect-ever '^Browser Root/Holder:1 at '
+capture-undo-depth start
+
+# 1. The row menu's Move to Component…, cancelled.
+mark
+context-menu-logged '^Browser Root/Construction/Plane1 at ' 'Move to Component…'
+focus-dialog '^Move to Component$'
+wait-log '^Move to Component will move: .*Plane1'
+screenshot-dialog '${MITCAD_TEST_WORK}/browser-move-to-component-menu.png'
+key Escape
+expect-dialog-gone '^Move to Component$'
+focus-main
+expect-undo-depth ${start} 0
+
+# 2. Refused before the release, with the reason; nothing moves.
+mark
+drag-logged '^Browser Root/Construction/Plane1 at ' '^Browser Root/Holder:1 at '
+wait-log '^Browser drop aim into Root/Holder:1: refused$'
+wait-log '^Browser drop name Root/Holder:1: DropRefused #'
+wait-log '^Browser drop note: Holder must have exactly one occurrence in the design'
+wait-log '^Browser drop refused: Plane1 into Root/Holder:1$'
+wait-idle
+expect-no-log '^Moved '
+expect-undo-depth ${start} 0
+mark
+drag-logged '^Browser Root/Construction/Plane1 at ' '^Browser Root at '
+wait-log '^Browser drop aim into Root: refused$'
+wait-log '^Browser drop note: .*already owns these features'
+wait-log '^Browser drop refused: Plane1 into Root$'
+wait-idle
+expect-no-log '^Moved '
+expect-undo-depth ${start} 0
+
+# 3. Into Child:1, then Undo.
+mark
+drag-logged '^Browser Root/Construction/Plane1 at ' '^Browser Root/Child:1 at '
+wait-log '^Browser drop aim into Root/Child:1: allowed$'
+wait-log '^Browser drop name Root/Child:1: DropAllowed #'
+wait-log '^Browser drop: Plane1 into Root/Child:1$'
+wait-log '^Moved Plane1 to Root/Child:1$'
+expect-no-log '^Browser drop into Root/Child:1 asks'
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Undo: Move Features of .* into Child$'
+wait-log '^Browser Root/Construction/Plane1 at '
+expect-undo-depth ${start} 0
+
+# 4. A sketch whose extrusion and body go with it: the dialog asks.
+mark
+drag-logged '^Browser Root/Sketches/Sketch1 at ' '^Browser Root/Child:1 at '
+wait-log '^Browser drop aim into Root/Child:1: allowed$'
+wait-log '^Browser drop: Sketch1 into Root/Child:1$'
+wait-log '^Browser drop into Root/Child:1 asks: more goes with Sketch1$'
+focus-dialog '^Move to Component$'
+wait-log '^Move to Component destination: .*Child.*, ok$'
+expect-log '^Move to Component will move: .*Sketch1, Extrude1, .*Body1'
+button '^Move$'
+expect-dialog-gone '^Move to Component$'
+focus-main
+wait-log '^Moved Sketch1 to Root/Child:1$'
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Undo: Move Features of .* into Child$'
+wait-log '^Browser Root/Sketches/Sketch1 at '
+expect-undo-depth ${start} 0
+
+# 5. The dark theme.
+color-scheme dark
+wait-idle
+mark
+drag-logged '^Browser Root/Construction/Plane1 at ' '^Browser Root/Holder:1 at '
+wait-log '^Browser drop name Root/Holder:1: DropRefused #'
+wait-log '^Browser drop note: Holder must have exactly one occurrence in the design'
+wait-log '^Browser drop refused: Plane1 into Root/Holder:1$'
+wait-idle
+expect-undo-depth ${start} 0
+mark
+drag-logged '^Browser Root/Construction/Plane1 at ' '^Browser Root/Child:1 at '
+wait-log '^Browser drop name Root/Child:1: DropAllowed #'
+wait-log '^Moved Plane1 to Root/Child:1$'
+expect-undo-depth ${start} 1
+mark
+command edit.undo
+wait-log '^Undo: Move Features of .* into Child$'
+expect-undo-depth ${start} 0
+color-scheme light
+expect-never 'Recompute failed|TestDriver: FAIL'

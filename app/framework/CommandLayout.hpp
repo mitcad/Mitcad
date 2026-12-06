@@ -193,10 +193,19 @@ public:
   // "hidden"|"menu"}.
   enum class SubmenuButton { Default, Hidden, Menu };
   QMap<QString, SubmenuButton> submenuButtons;
+  // The order of a toolbar group's buttons as the user set it with Move
+  // Button Left and Move Button Right (mitcad#3396, GitHub #1005), by the
+  // group's place ("SKETCH/CREATE"): the row's buttons by their keys
+  // (submenuButtonKey), its own buttons and its pins alike. The group's menu keeps
+  // the layout's order. A group not listed shows its own buttons in the
+  // menu's order and its pins after them (the default); a button the list
+  // does not name (shown, moved or pinned there later) goes after the
+  // listed ones (orderedButtons). Saved as "buttonOrder", {"place": [keys]}.
+  QMap<QString, QStringList> buttonOrders;
 
   bool isEmpty() const {
     return changes.empty() && pins.isEmpty() && hiddenTabs.isEmpty() && hiddenGroups.isEmpty() &&
-           submenuButtons.isEmpty();
+           submenuButtons.isEmpty() && buttonOrders.isEmpty();
   }
   // An empty layer and `error` in words for a malformed document.
   static LayoutUserLayer fromJson(const QJsonObject& json, QString* error);
@@ -220,16 +229,50 @@ public:
   SubmenuButton submenuButton(const QString& place) const {
     return submenuButtons.value(place, SubmenuButton::Default);
   }
+  // A group's button order (buttonOrders, mitcad#3396); an empty list
+  // drops it (the default's order again).
+  void setButtonOrder(const QString& group, const QStringList& keys);
+  QStringList buttonOrder(const QString& group) const { return buttonOrders.value(group); }
+  // A button's key in a group's order: a command's button (its own or a
+  // pin) is the command's id, a submenu's split or menu button
+  // "submenu:" and the submenu's key ("submenu:Lines", whichever of its
+  // commands the split button shows).
+  static QString submenuButtonKey(const QString& submenu) { return QStringLiteral("submenu:") + submenu; }
+  // `row` (a group's button keys in the default's order: its own buttons
+  // in the menu's order, then its pins) in the order `saved` gives: the
+  // buttons `saved` lists first, in its order, then the others in `row`'s
+  // order. An empty `saved` gives `row`.
+  static QStringList orderedButtons(const QStringList& row, const QStringList& saved);
+  // `order` (a group's button keys as shown) with `key` taken past its
+  // neighbour among `shown` (the buttons in sight, in order; a folded pin
+  // is not): `step` -1 to just before the neighbour on its left, +1 to
+  // just after the one on its right. Empty when there is no neighbour that
+  // way: the first button has no Move Button Left, the last no Move Button
+  // Right.
+  static QStringList movedButton(const QStringList& order, const QStringList& shown, const QString& key, int step);
+  // A button moved or copied into a group (Move to Group…, Also Show in
+  // Group…) goes to the group's end: `key` taken out of the group's order
+  // and, when the group has one, put last. `row`, the group's buttons as
+  // shown, is recorded as the order first when the group has none but
+  // `pinsAfter` (pins, which follow the group's own buttons by default),
+  // so that the new button goes after them.
+  void placeButtonLast(const QString& group, const QString& key, const QStringList& row, bool pinsAfter);
+  // A group's pins dragged into a new order (`pins`, the group's pins in
+  // their new order): where the group's button order lists pins, the
+  // places they hold take the pins in that order.
+  void reorderPins(const QString& group, const QStringList& pinned);
   // Reset Toolbar of one tab (mitcad#1975): every change of a place on the
   // tab ("SOLID/CREATE", its submenus, group order and visibility, the
-  // submenus' button choices) and the tab's pins dropped. Other tabs and
+  // submenus' button choices, the groups' button orders) and the tab's
+  // pins dropped. Other tabs and
   // menus keep their settings.
   void resetTab(const QString& tab);
   // Reset This Group of one toolbar group (mitcad#3291, GitHub #1006):
   // every change of the group's place and its submenus ("SKETCH/CREATE",
   // "SKETCH/CREATE/Lines": commands hidden, added and ordered, buttons
-  // switched) and its submenus' button choices dropped, so that the group
-  // has the default's entries and buttons again. The group keeps its place
+  // switched), its submenus' button choices and its button order dropped,
+  // so that the group has the default's entries and buttons, in the
+  // default's order, again. The group keeps its place
   // among the tab's groups and its visibility, and every other place keeps
   // its changes, also the other end of a move or copy between groups: a
   // command moved out of the group is back in it and stays in the group it

@@ -1293,7 +1293,10 @@ std::optional<InsertLinkChoice> askLinked(QWidget* parent, const QString& file, 
   auto* whole = new QRadioButton(QObject::tr("&Whole design"), &dialog);
   auto* parts = new QRadioButton(QObject::tr("Choose &parts…"), &dialog);
   auto* copy = new QRadioButton(QObject::tr("&Copy"), &dialog);
-  whole->setToolTip(QObject::tr("Every visible body of the design, as it places them"));
+  // A design without bodies brings its sketches and construction
+  // geometry (mitcad#3537).
+  whole->setToolTip(
+      QObject::tr("The visible bodies of the design, or the sketches and construction geometry of one without bodies"));
   parts->setToolTip(QObject::tr("Only the occurrences and bodies you tick"));
   copy->setToolTip(QObject::tr("The design and its history become a component of this design"));
   auto* how = new QButtonGroup(&dialog);

@@ -1551,7 +1551,10 @@ Its categories are those of both kinds of component, in seven main groups
 - **General fasteners**: the ISO and inch screws, nuts and washers (`screws`,
   `nuts`, `washers`)
 - **Hardware**: handles and knobs, feet and base plates, castors and
-  wheels
+  wheels, and cabinet hinges and drawer slides (`cabinet-hardware`:
+  a 35 mm concealed cup hinge in full overlay, half overlay and inset, a
+  butt hinge 25 to 75 mm and a ball-bearing drawer slide 250 to 550 mm,
+  generic parts modelled from their dimensions, mitcad#2604)
 - **Workshop**: the Gridfinity designs (`gridfinity`, `Workshop/Gridfinity`)
 
 `make-profile-library.py` names each category under its main group
@@ -1943,6 +1946,21 @@ It prints `preview <id>: rendered|kept|drawn (<finish>)` for every
 fastener. It ends with the library check. `--commit` records and tags
 the result; a version the clone has already tagged is refused before
 the build starts. To publish a version is the maintainers' step.
+
+**An application release does not publish the library.** The library is
+versioned on its own. When a feature of the application needs components
+of a new library version, publish that version too. Otherwise a **Fetch**
+gets the previous version, and the new components are not available
+(mitcad#3567: the 0.81.0 notes named the US dimensional lumber of
+2.13.0, but only 2.12.0 had been published). The sequence is:
+
+1. Fetch the clone's tags, then run `make-parts-library.py` with
+   `--commit` (the default `--version`, the next one).
+2. Push the new commit and its tag to the components repository.
+3. Mirror the components repository to the address that the
+   application fetches from.
+4. Check that the address has the new tag. Then do a **Fetch** in the
+   application, from an earlier version's cache and from a new source.
 
 ### The Build components
 

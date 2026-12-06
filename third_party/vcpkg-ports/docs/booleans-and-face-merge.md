@@ -1,4 +1,4 @@
-# Booleans and the face merge: 0110, 0220, 0360, 0590, 0680, 1040, 1285, 1695, 2170, 2284, 2384, 2623, 2934, 2979
+# Booleans and the face merge: 0110, 0220, 0360, 0590, 0680, 1040, 1285, 1695, 2170, 2284, 2384, 2623, 2934, 2979, 3382
 
 OCCT's face merge after booleans (`ShapeUpgrade_UnifySameDomain`) and the
 boolean's wire splitter, and the volume integration that measures a
@@ -75,6 +75,13 @@ boolean's result (2284). The face merge's speed-ups are 0006 in
   classified inside the face: a notch cut and a boss joined at a spline
   plate's closing point left no body or the hollow's walls alone, a pad
   and a tangent boss joined there stayed apart (mitcad#2979, mitcad#2980).
+- **3382** builds cuts whose tool runs along a face's seam within
+  tolerance: pieces of two edges bounded by a vertex the face/face step
+  made are one edge where they coincide, and an edge/face crossing beside
+  a seam is inside the face unless it lies within tolerance of the face's
+  boundary in 3D: a hole leaving a 1e-7 mm wall on a rounded cylinder's
+  seam and a notch across a spline plate's closing point were invalid
+  (mitcad#3382, after mitcad#3157).
 
 ## 0110: a chain that cannot be concatenated
 
@@ -852,6 +859,71 @@ mitcad#2980 at the spline's closing point (2979-closing-point,
 closing point and the boss joined there now give one solid where they gave
 none, and the hollow plate's notch is valid.
 
+## 3382: a tool along a face's seam within tolerance
+
+The patch 3382 comes from mitcad#3382 (after mitcad#3157, from the stress
+corpus's items S0033, S6974, S8291, S9079 and S9891): cuts whose tool body
+runs along a curved face of the body right on its seam, within 1e-7 to
+1e-6 mm, came out invalid and were refused in words since mitcad#3157;
+each was right with the seam turned away.
+
+### 3382-bop-seam-edge-along-a-tools-face-within-tolerance
+
+The hole along a rounded cylinder's seam. A cylinder 1200 mm across and
+2400 tall about Z, its top edge rounded with 60 mm, and a hole 140 mm
+across and 600 deep from z = 1800 at x = 529.9999999: a wall of 1e-7 mm
+to the side, on the side's seam (y = 0, x > 0), where the hole's own seam
+lies too. The side's seam and the hole's seam are one edge from the
+edge/edge step. Above them, the face/face step ends both halves of the
+hole's section with the rounding at one vertex 0.0035 mm up the
+rounding's seam, where the rounding's seam and the hole's seam lie within
+1e-7 of each other, and puts that vertex on both seams. The two pieces
+below it, with the same two vertices, stayed two edges (the forced
+edge/edge check of pave blocks with the same vertices, `ForceInterfEE`,
+runs before the face/face step), each taken as lying on the other's face;
+the hole's face and the rounding's face each used the other's piece as its
+seam on one side, the solid builder turned the hole's face the wrong way,
+and the cut was invalid, 4589017 mm3 larger than the body. The patch runs
+the same check after the face/face step on the pave blocks bounded by a
+vertex it made: the two pieces are one common block, and as the step has
+made their split edges already, the block takes its first piece's edge
+(and the block's tolerance) and the faces' information is made of the
+blocks' real pave blocks, none of them In or Sc where it is On. The cut is
+valid and removes 9177423.81 mm3, as with the hole turned 10 degrees. Only
+pave blocks of different arguments are checked there (bundle-dev-434): a
+corpus design's dent hole read with both of its stored points is one tool
+of two coincident drills; with their edges merged its cut came out whole,
+the import took that definition, and the circular pattern of the hole
+(each copy's drill twice) could not be cut, where without the merge the
+import takes the hole's other definition and builds the pattern.
+
+The notch across a spline plate's closing point. A plate 1 mm thick from a
+closed cubic outline 2100 mm around over [0, 1], closing at (500, 0), and
+a notch 0.48 mm across and 0.5 deep centred on the outline 0.24 mm from
+the closing point, which lies 1.4e-6 mm inside it (the stress corpus's
+"0.000001 mm clear of the seam", placed by arc length). The notch's lower
+circle crosses the plate's side face 1.4e-6 mm from its seam. The
+edge/face step (`BOPAlgo_PaveFiller::PerformEF`) keeps a crossing only
+inside the face, and the face's classifier, working in the outline's
+parameter (1.29e-9 from its end here), put it ON the boundary: the
+crossing was dropped, the circle was not split where the section along the
+seam ends, and the notch's face could not be built (its wires crossing).
+The patch keeps a crossing the classifier puts ON the boundary when it
+lies farther than tolerance from every edge of the face in 3D and on the
+face's side of the nearest one (for a seam, of either of its uses; within
+the tolerance of a pole's vertex it stays ON). The
+cut is valid and removes 0.0450919 mm3, as the notch moved 1e-7 or 1e-5
+mm off the closing point does. With the closing point 1e-6 mm outside the
+notch instead (its side clear of the seam), the face/face step finds no
+section line beside the seam at all; that cut, valid but wrong before
+(the whole notch's volume taken out), is invalid with the patch; MitCad's
+Cut refuses it in words, the tool body running along the face's seam
+where the kernel can tell neither where the faces cross beside it nor
+build the faces on both sides (mitcad#3620, a port patch for the section
+line still to come). Of the lab's shared set only the two seam cases
+change, and OCCT's boolean, blend and chamfer groups give the same results
+with and without the patch.
+
 ## Reports and tests
 
 - 0220: mitcad#284 and the coaxial cylinders' join in
@@ -989,3 +1061,14 @@ none, and the hollow plate's notch is valid.
   turned. In the OCCT lab, the cases 3037-notch-on-torus-seam,
   3037-hole-tangent-at-torus-seam, 3037-boss-crossing-near-closing-vertex
   and 3037-boss-crossing-near-closing-vertex-rebuilt.
+- 3382: mitcad#3382 and
+  `geometry/tests/port/p3382-tool-along-a-seam-within-tolerance.cpp`
+  (ctest `geometry.port.3382`): the hole along the rounded cylinder's seam
+  and the notch across the rebuilt spline plate's closing point with OCCT
+  alone, each a valid cut removing what the turned hole or the notch moved
+  off the closing point removes. MitCad's Cut of the hole in
+  `geometry/tests/test_invalid_boolean_words.cpp` (ctest
+  `geometry.invalid_boolean_words`, built since this patch where it was
+  refused). In the OCCT lab, the cases
+  3382-hole-and-notch-along-a-seam-within-tolerance and
+  3157-hole-along-cylinder-seam-under-rounding.

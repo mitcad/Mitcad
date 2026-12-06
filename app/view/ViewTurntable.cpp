@@ -6,7 +6,8 @@
 // check (the View menu's and the navigation bar's button, where it is
 // pinned by default) follows the view, which also stops by itself on the
 // user's navigation, a camera command, a camera moved otherwise, other
-// bodies and a hidden view. Only the camera moves: the design's revision
+// bodies (not a playback's poses, mitcad#3568) and a hidden view. Only the
+// camera moves: the design's revision
 // is logged as the turn starts and after it stops, for the UI tests.
 #include <exception>
 

@@ -368,13 +368,15 @@ public:
     }
   }
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
+    const bool tutorial = m_router != nullptr;
     if (m_router) {
       m_router->OnBeforeClose(browser);
+      m_router = nullptr;
     }
     if (m_view != nullptr) {
       m_view->browserClosing();
     }
-    browserClosed(browser);
+    browserClosed(browser, tutorial);
   }
 
   // CefDownloadHandler
@@ -679,7 +681,7 @@ void CefView::createBrowser() {
   // A tutorial's page: the renderer makes the bridge in the frames of its
   // folder only (mitcad#2012).
   CefRefPtr<CefDictionaryValue> extra;
-  CefRefPtr<CefRequestContext> context = cef::requestContext();
+  CefRefPtr<CefRequestContext> context;
   CefBrowserSettings settings;
   if (m_router) {
     m_client->setRouter(m_router);
@@ -694,6 +696,8 @@ void CefView::createBrowser() {
     // No WebGL: a tutorial page needs none, and its software rasteriser
     // (allowed for the supplier sites, CefEngine.cpp) is no surface for it.
     settings.webgl = STATE_DISABLED;
+  } else {
+    context = cef::requestContext();
   }
   CefWindowInfo info;
   info.SetAsWindowless(kNullWindowHandle);

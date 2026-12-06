@@ -28,6 +28,8 @@ pub mod cut_sheet_def;
 pub mod parameter_text;
 // Section hatching chosen per body or occurrence (mitcad#3135).
 pub mod hatch_def;
+// A local section's freehand, spline and sketched boundaries (mitcad#3589).
+pub mod local_boundary;
 
 use serde::{Deserialize, Serialize};
 
@@ -36,9 +38,11 @@ use crate::datum::Vec3;
 // What the kernel works out: the projected views and round holes, below
 // the model (mitcad#777).
 pub use mitcad_model_base::drawing_view::{
-    CutBound, CutFace, CutPlane, P2, RoundHole, ViewCurve, ViewEdge, ViewEdgeKind, ViewProjection,
-    ViewSpec, ViewSpline,
+    CutBound, CutFace, CutPlane, LocalCut, P2, RoundHole, ViewCurve, ViewEdge, ViewEdgeKind,
+    ViewProjection, ViewSpec, ViewSpline, polygon_contains,
 };
+// A local section's boundary sides (mitcad#3589).
+pub use mitcad_model_base::drawing_view::{BoundarySide, boundary_outline};
 
 // --- The command's options --------------------------------------------------
 

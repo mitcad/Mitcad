@@ -170,6 +170,9 @@ impl FeatureInfo for SheetCutDef {
         for profile in &self.profiles {
             c.profile_sketch(profile.sketch)?;
         }
+        // Each seen at one place, another component's through the
+        // occurrence it was picked at (mitcad#3553).
+        super::extrude::one_place_per_sketch(&self.profiles)?;
         for (i, bend) in self.open_bends.iter().enumerate() {
             if self.open_bends[..i].contains(bend) {
                 return Err(format!(

@@ -231,7 +231,8 @@ pub mod ffi {
         /// reference folder (`mitcad_f3d::testreferences`, mitcad#196) into
         /// `dir`: `Assembly v1.f3d` and `Assembly v1.refs/` with
         /// `Holder v1.f3d`, `Part v2.f3d` and `references.json`; or the
-        /// two files in `<folder>/` without `references.json`.
+        /// two files in `<folder>/` without `references.json` (`.`: in
+        /// `dir` beside the assembly, mitcad#3539).
         fn f3d_write_test_references(dir: &str, folder: &str) -> Result<()>;
         /// Writes the test assembly as `.f3z` packages into `dir`
         /// (`mitcad_f3d::testreferences::package_file`, mitcad#229):

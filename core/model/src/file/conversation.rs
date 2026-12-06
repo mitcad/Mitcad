@@ -18,12 +18,18 @@
 //! never does: its saves write the project's form, and the version
 //! history and MitCad Cloud take a design file's text without it
 //! ([`without_conversation`]) or refuse to send one that still has it
-//! ([`has_conversation`]). The entries are the chat logic's
+//! ([`has_conversation`]). Before a project's file that holds one is
+//! written without it (a folder of single-file designs made a project, a
+//! design recorded or saved in place), the conversation is kept in a
+//! single-file copy outside the project ([`keep_outside_project`],
+//! mitcad#3472). The entries are the chat logic's
 //! (`core/mcp/src/chat/history.rs`); here only the envelope is checked.
 //!
 //! The text helpers work on the file's text without reading the design:
 //! they find the top-level member by a scan of the JSON object, so the rest
 //! of the file stays byte for byte as it was written.
+
+use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
@@ -246,6 +252,112 @@ pub fn conversation_of(text: &str) -> Option<Value> {
     // A repeated member: the last one, as JSON readers take it.
     let member = members.iter().rev().find(|member| member.key == FIELD)?;
     serde_json::from_str(&text[member.value_start..member.end]).ok()
+}
+
+/// The name of the copy that keeps a design's conversation outside its
+/// project (mitcad#3472), the `n`th one tried: `<name> with
+/// conversation.mitcad`, then `<name> with conversation 2.mitcad` and on.
+fn kept_name(stem: &str, n: usize) -> String {
+    // A file name, in pieces so that no model message is made of it.
+    let number = if n <= 1 {
+        String::new()
+    } else {
+        format!(" {n}")
+    };
+    [stem, " with", " conversation", &number, ".mitcad"].concat()
+}
+
+/// The folder a copy outside the project of `root` goes to: the folder
+/// that holds the project, or the one that holds the project around that
+/// one, so that the copy is in no project. None at the top of the file
+/// system.
+fn outside(root: &Path) -> Option<PathBuf> {
+    let mut root = root.to_path_buf();
+    loop {
+        let folder = root.parent()?.to_path_buf();
+        match super::Project::find(&folder.join(FIELD)) {
+            Some(around) => root = around.root().to_path_buf(),
+            None => return Some(folder),
+        }
+    }
+}
+
+/// Keeps the conversation saved in the design file at `path`, whose text
+/// is `text`, in a single-file copy of the design outside the project the
+/// file is in (mitcad#3472), before the project's file is written without
+/// it: a folder of single-file designs made a project, or a design file
+/// that holds one recorded or saved in a project. The copy is what Save
+/// Conversation to Model writes for a design in a project: the design as a
+/// single file, its B-rep data read from the project's store and its
+/// relative links rebased, with the conversation. It goes into the folder
+/// that holds the project, as `<name> with conversation.mitcad` (numbered
+/// when that name is taken by another file). Returns where it went; None
+/// when the text holds no conversation or the file is in no project (its
+/// file keeps the conversation then). A copy of the same design with the
+/// same conversation there already is where it went (nothing written).
+/// The error, when no copy could be written, says why in words: then the
+/// project's file is not to be written without the conversation.
+pub fn keep_outside_project(path: &Path, text: &str) -> Result<Option<PathBuf>, String> {
+    let Some(snapshot) = conversation_of(text) else {
+        return Ok(None);
+    };
+    let Some(project) = super::Project::find(path) else {
+        return Ok(None);
+    };
+    let folder = outside(project.root())
+        .ok_or_else(|| "there is no folder outside the project to keep it in".to_owned())?;
+    let super::Loaded {
+        mut state,
+        mut warnings,
+        statistics,
+        preview,
+        unknown_fields,
+        unreadable_cam,
+        ..
+    } = super::load_parts(text).map_err(|e| e.to_string())?;
+    super::refuse_not_read(&unknown_fields, unreadable_cam.as_deref())
+        .map_err(|e| e.to_string())?;
+    if super::has_references(&state) {
+        warnings.clear();
+        super::resolve(&mut state, &project.store(), &mut warnings);
+        if super::has_references(&state) {
+            return Err(format!(
+                "the B-rep data it refers to cannot be read{}",
+                if warnings.is_empty() {
+                    String::new()
+                } else {
+                    format!(": {}", warnings.join("; "))
+                }
+            ));
+        }
+    }
+    let absolute = std::path::absolute(path).map_err(|e| e.to_string())?;
+    if let Some(from) = absolute.parent() {
+        crate::document::DocState::link_rebaser(from, &folder)(&mut state);
+    }
+    let json = super::v2::save_with_conversation(
+        &state,
+        &statistics.unwrap_or_default(),
+        preview.as_ref(),
+        Some(&snapshot),
+    );
+    let stem = absolute
+        .file_stem()
+        .map_or_else(|| "Design".to_owned(), |s| s.to_string_lossy().into_owned());
+    for n in 1.. {
+        let candidate = folder.join(kept_name(&stem, n));
+        match std::fs::read(&candidate) {
+            Ok(existing) if existing == json.as_bytes() => return Ok(Some(candidate)),
+            Ok(_) => continue,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) if candidate.exists() => continue,
+            Err(e) => return Err(format!("{}: {e}", candidate.display())),
+        }
+        super::write_atomically(&candidate, json.as_bytes())
+            .map_err(|e| format!("cannot write {}: {e}", candidate.display()))?;
+        return Ok(Some(candidate));
+    }
+    unreachable!("an unused name is found")
 }
 
 #[cfg(test)]

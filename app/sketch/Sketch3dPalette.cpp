@@ -21,6 +21,7 @@
 #include <QLineEdit>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QStringList>
 #include <QStyle>
@@ -36,6 +37,7 @@
 #include "../framework/GlassCard.hpp"
 #include "../framework/TestSync.hpp"
 #include "../framework/Theme.hpp"
+#include "CurvatureCombFields.hpp"
 #include "Sketch3dController.hpp"
 #include "Sketch3dEdit.hpp"
 #include "Sketch3dModel.hpp"
@@ -103,6 +105,20 @@ Sketch3dPalette::Sketch3dPalette(Sketch3dController& controller, CommandRegistry
   });
   layout->addWidget(m_kind);
   m_status = label(QStringLiteral("sketch3dStatus"));
+  // The curvature comb (mitcad#3636), as the 2D Sketch Palette's: the box,
+  // and its Density and Scale under it while it is checked; above the
+  // tool's and the editing's details.
+  m_comb = new QCheckBox(tr("Curvature Comb"));
+  m_comb->setObjectName(QStringLiteral("sketch3dCurvatureComb"));
+  m_comb->setToolTip(tr("Comb the selected curves, else the splines, with their inflection points"));
+  m_comb->setFocusPolicy(Qt::NoFocus);
+  m_comb->setChecked(m_c.showCurvatureComb());
+  layout->addWidget(m_comb);
+  m_combFields = new CurvatureCombFields(QStringLiteral("sketch3d"));
+  m_combFields->setVisible(m_c.showCurvatureComb());
+  layout->addWidget(m_combFields);
+  connect(m_comb, &QCheckBox::clicked, this, [this](bool on) { m_c.setShowCurvatureComb(on); });
+  connect(m_combFields, &CurvatureCombFields::changed, this, [this] { m_c.refreshCurvatureComb(); });
   // A drawing tool's options right under the status, where they are seen
   // first (mitcad#1525); the details give way to them meanwhile.
   buildTool();
@@ -453,6 +469,15 @@ void Sketch3dPalette::refresh() {
   }
   m_title->setText(tr("<b>3D Sketch</b> %1").arg(model.name.toHtmlEscaped()));
   refreshKind();
+  // The comb's box, and its Density and Scale as kept now (mitcad#3636).
+  {
+    const QSignalBlocker block(m_comb);
+    m_comb->setChecked(m_c.showCurvatureComb());
+  }
+  if (m_c.showCurvatureComb() && !m_combFields->isVisible()) {
+    m_combFields->reload();
+  }
+  m_combFields->setVisible(m_c.showCurvatureComb());
   m_status->setText(statusText());
   m_details->setText(detailLines(model).join(QLatin1Char('\n')));
   const QStringList selected = m_c.selectionTexts();

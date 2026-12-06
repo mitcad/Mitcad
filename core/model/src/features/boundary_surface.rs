@@ -26,7 +26,7 @@
 
 use std::marker::PhantomData;
 
-use mitcad_model_base::curves::tolerance;
+use mitcad_model_base::curves::{join_tolerance, join_tolerance_of};
 use serde::{Deserialize, Serialize};
 
 use super::curve_loop::{self, CurvePortion, Piece};
@@ -443,7 +443,8 @@ fn read_guide<K: Kernel>(
 /// the order of each run's first listed curve; a closed curve is a run by
 /// itself.
 fn runs(pieces: Vec<PathCurve>) -> Vec<Vec<PathCurve>> {
-    let tolerance = tolerance(&pieces);
+    // By the pieces' size wherever they lie (mitcad#3563).
+    let tolerance = join_tolerance(&pieces);
     let ends: Vec<Option<([f64; 3], [f64; 3])>> =
         pieces.iter().map(|p| path::curve_ends(&p.curve)).collect();
     let near = |p: [f64; 3], q: [f64; 3]| distance(p, q) <= tolerance;
@@ -527,11 +528,8 @@ fn loop_order<S>(read: Vec<Read<S>>, sketches: &[String]) -> Result<Vec<Read<S>>
     if chains.is_empty() || edges.len() > 1 {
         return Ok(read);
     }
-    let size = ends
-        .iter()
-        .flat_map(|(a, b)| a.iter().chain(b))
-        .fold(1.0_f64, |m, v| m.max(v.abs()));
-    let tolerance = 1e-6 * size;
+    // By the chains' size wherever they lie (mitcad#3563).
+    let tolerance = join_tolerance_of(ends.iter().flat_map(|(a, b)| [*a, *b]));
     let near = |p: [f64; 3], q: [f64; 3]| distance(p, q) <= tolerance;
     let mut nodes: Vec<[f64; 3]> = Vec::new();
     let mut node_of = |p: [f64; 3]| -> usize {

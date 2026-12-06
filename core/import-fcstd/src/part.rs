@@ -1046,9 +1046,12 @@ impl<K: Kernel> Importer<'_, '_, K> {
                 let (sketch, ids) = spatial_curves(&spatial, &sources)?;
                 let at = format!("${}", defs.len());
                 defs.push((sketch, " (curves)"));
+                // The curves as FreeCAD's edges run (mitcad#3448): FreeCAD's
+                // prism faces face as its edges run, whichever way they bend.
                 defs.push((
                     json!({"type": "extrude", "surface": true,
                            "curves": {"sketch": at, "curves": ids},
+                           "curves_as_drawn": true,
                            "extent": extent, "direction": d,
                            "flip": reversed ^ against ^ turn, "operation": "new_body"}),
                     WALL_SUFFIXES

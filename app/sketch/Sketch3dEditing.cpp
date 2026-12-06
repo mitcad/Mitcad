@@ -739,6 +739,8 @@ void Sketch3dController::applyDragPreview() {
     toolLog(QStringLiteral("3D sketch drag preview: %1").arg(state));
   }
   setEditNotice(dragText());
+  // The comb follows the drag's live geometry (mitcad#3636).
+  updateCurvatureComb();
   updateOverlay();
 }
 
@@ -820,6 +822,8 @@ void Sketch3dController::commitDrag() {
   m_drag = Drag();
   m_loggedDrag.clear();
   setEditNotice(QString());
+  // The comb of the curves as the model has them (mitcad#3636).
+  refreshCurvatureComb();
   updateOverlay();
   if (!drag.target || drag.refused) {
     toolLog(QStringLiteral("3D sketch drag: nothing taken, nothing changed"));
@@ -861,6 +865,7 @@ bool Sketch3dController::cancelDrag() {
     toolLog(QStringLiteral("3D sketch drag: cancelled, nothing changed"));
   }
   setEditNotice(QString());
+  refreshCurvatureComb(); // mitcad#3636
   updateOverlay();
   emit changed();
   return active;
@@ -960,5 +965,7 @@ bool Sketch3dController::editMouse(QEvent* event) {
   }
   return false;
 }
+
+QJsonObject Sketch3dController::queryModel(const QJsonObject& query) const { return m_host.queryObject(query); }
 
 } // namespace mitcad::sketch

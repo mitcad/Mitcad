@@ -6,7 +6,9 @@
 // Replace with a link to the new file; Save… asks for the file as Save As
 // does (the project picker in a project with versions, else the file
 // dialog in the design's folder), with the component's name proposed, and
-// the model's `save_component_as_design` writes it.
+// the model's `save_component_as_design` writes it. Save as Single Body
+// (mitcad#3421) writes the solids of the root or an occurrence as one body
+// of a design of its own, with the same guard against this design's files.
 #include "../MainWindow.hpp"
 
 #include <optional>
@@ -350,6 +352,115 @@ void MainWindow::saveComponentAsDesign(const QString& component, const QString& 
   }
   if (picked) {
     showDesignInPanel(absolute);
+  }
+  if (problem) {
+    showWarning(status);
+  } else {
+    showHint(status);
+  }
+}
+
+// Save as Single Body (mitcad#3421): the solids the root or an occurrence
+// shows, placed as they are now, written as one body of a design file of
+// its own (the model's `save_as_single_body`). The file dialog proposes
+// the name; nothing in this design changes and the file does not follow it.
+void MainWindow::saveAsSingleBody(const QString& occurrence, const QString& name) {
+  const QString title = tr("Save as Single Body");
+  if (m_session && (m_nativeUi || modelBusy())) {
+    showHint(tr("Finish the current command before saving."));
+    return;
+  }
+  QJsonObject plan;
+  try {
+    plan = queryObject(
+        {{QStringLiteral("query"), QStringLiteral("save_as_single_body")}, {QStringLiteral("occurrence"), occurrence}});
+  } catch (const std::exception& e) {
+    plan.insert(QStringLiteral("blocked"), errorText(e));
+  }
+  // The root goes by the design's file name where it has one.
+  const QString shown = occurrence.isEmpty() && !m_filePath.isEmpty()
+                            ? QFileInfo(m_filePath).completeBaseName()
+                            : plan.value(QStringLiteral("name")).toString(name);
+  const QString blocked = plan.value(QStringLiteral("blocked")).toString();
+  if (!blocked.isEmpty()) {
+    qDebug().noquote() << QStringLiteral("Save as Single Body blocked: %1").arg(blocked);
+    sheetWarning(this, title, tr("Nothing was saved: %1").arg(blocked));
+    return;
+  }
+  const int solids = plan.value(QStringLiteral("solids")).toInt();
+  const int leftOut =
+      plan.value(QStringLiteral("surfaces")).toInt() + plan.value(QStringLiteral("meshes")).toInt();
+  qDebug().noquote() << QStringLiteral("Save as Single Body of %1: %2 solid(s), %3 left out")
+                            .arg(occurrence.isEmpty() ? QStringLiteral("the root") : occurrence)
+                            .arg(solids)
+                            .arg(leftOut);
+
+  const QString folder =
+      m_filePath.isEmpty() ? dialogFolder(DialogGroup::Open) : QFileInfo(m_filePath).absolutePath();
+  QString path = dialogSaveFileName(this, tr("Save Single Body Design"),
+                                    QDir(folder).filePath(tr("%1 Single Body").arg(shown) + QStringLiteral(".mitcad")),
+                                    tr("MitCad designs (*.mitcad)"));
+  if (path.isEmpty()) {
+    qDebug().noquote() << "Save as Single Body cancelled";
+    return;
+  }
+  if (QFileInfo(path).suffix().isEmpty()) {
+    path += QStringLiteral(".mitcad");
+  }
+  rememberDialogFolder(DialogGroup::Open, path);
+  const QString absolute = QFileInfo(path).absoluteFilePath();
+  // Not over the design's own file or a file it links, however the path is
+  // spelled (as Save Component as Design, mitcad#1148).
+  const QString base = documentFolder();
+  const QStringList linked = linkedFiles(queryObject({{QStringLiteral("query"), QStringLiteral("components")}}), base);
+  const SaveComponentClash clash = saveComponentClash(absolute, m_filePath, linked);
+  if (clash != SaveComponentClash::None) {
+    const bool own = clash == SaveComponentClash::Design;
+    qDebug().noquote() << QStringLiteral("Save as Single Body refused: %1 is %2")
+                              .arg(absolute, own ? QStringLiteral("this design's own file")
+                                                 : QStringLiteral("a linked component's file"));
+    sheetWarning(this, title,
+                 own ? tr("Could not save over this design's own file: choose another file.")
+                     : tr("Could not save over a file that a component of this design is linked from: "
+                          "choose another file."));
+    return;
+  }
+  // In a project with version history the new file is recorded as a
+  // version, after a sync moving the project's branch, as Save does.
+  const std::optional<rust::Box<Project>> project = versionedProject(absolute);
+  if (project) {
+    m_remote->waitForBranch();
+  }
+  // The design does not change: no refresh of the scene.
+  QJsonObject result;
+  if (!runCommand({{QStringLiteral("cmd"), QStringLiteral("save_as_single_body")},
+                   {QStringLiteral("occurrence"), occurrence},
+                   {QStringLiteral("path"), absolute},
+                   {QStringLiteral("name"), shown}},
+                  &result)) {
+    sheetCritical(this, title,
+                  tr("Could not save %1 as a single body:\n%2").arg(QDir::toNativeSeparators(absolute), m_lastError));
+    return;
+  }
+  qInfo().noquote() << QStringLiteral("Saved %1 as a single body: %2, %3 solid(s)")
+                           .arg(shown, absolute)
+                           .arg(result.value(QStringLiteral("solids")).toInt());
+  QString status = tr("Saved %1 as one body in %2.").arg(shown, QDir::toNativeSeparators(absolute));
+  bool problem = false;
+  if (leftOut > 0) {
+    status += QLatin1Char(' ') +
+              tr("%n surface or mesh body(s) left out: only solid bodies go into the single body.", nullptr, leftOut);
+    problem = true;
+  }
+  if (project) {
+    if (const std::optional<QString> author = versionAuthor(**project)) {
+      const VersionRecord record = recordVersion(**project, absolute, QStringList{absolute},
+                                                 QStringLiteral("Save %1 as a single body").arg(shown), *author);
+      if (record.problem) {
+        status = record.status;
+        problem = true;
+      }
+    }
   }
   if (problem) {
     showWarning(status);

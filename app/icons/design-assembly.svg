@@ -1,0 +1,16 @@
+<!-- SPDX-License-Identifier: MIT -->
+<!-- MitCad icon: 24 x 24, dark outline, blue solids, orange actions. -->
+<!-- An Assembly design (mitcad#3547): the design's page holding three small blocks, components only. Component has one block (design-component), Hybrid a block and a small one (design-hybrid). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#2b3a4a" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round">
+  <path d="M5 2 H14 L19 7 V21 H5 Z" fill="#eef4fc"/>
+  <path d="M14 2 V7 H19"/>
+  <path d="M9.6 10 L12 8.8 L14.4 10 L12 11.2 Z" fill="#c9ddf6"/>
+  <path d="M9.6 10 V12.4 L12 13.6 V11.2" fill="#9cc0ec"/>
+  <path d="M12 13.6 L14.4 12.4 V10 L12 11.2" fill="#7aa6dc"/>
+  <path d="M6.8 14.8 L9.2 13.6 L11.6 14.8 L9.2 16 Z" fill="#c9ddf6"/>
+  <path d="M6.8 14.8 V17.2 L9.2 18.4 V16" fill="#9cc0ec"/>
+  <path d="M9.2 18.4 L11.6 17.2 V14.8 L9.2 16" fill="#7aa6dc"/>
+  <path d="M12.4 14.8 L14.8 13.6 L17.2 14.8 L14.8 16 Z" fill="#c9ddf6"/>
+  <path d="M12.4 14.8 V17.2 L14.8 18.4 V16" fill="#9cc0ec"/>
+  <path d="M14.8 18.4 L17.2 17.2 V14.8 L14.8 16" fill="#7aa6dc"/>
+</svg>

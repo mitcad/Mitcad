@@ -656,7 +656,7 @@ pub struct ReferenceReport {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
     /// How the file was found (`reference folder`, `chosen`, `by its
-    /// GUID`, `package`).
+    /// GUID`, `package`, `beside the design`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub found: Option<String>,
     /// `linked` (its components filled from the file), `missing` (no

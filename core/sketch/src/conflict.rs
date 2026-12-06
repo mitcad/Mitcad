@@ -1339,6 +1339,7 @@ mod tests {
                     b: Ref::Point(EntityUid(2)),
                     axis: Ref::Curve(EntityUid(6)),
                     radii: true,
+                    centres: true,
                 },
             ),
             Constraint::new(
@@ -1353,6 +1354,7 @@ mod tests {
                     b: Ref::Point(EntityUid(5)),
                     axis: Ref::Point(EntityUid(1)),
                     radii: true,
+                    centres: true,
                 },
             ),
         ];

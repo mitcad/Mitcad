@@ -857,6 +857,20 @@ QString printOverlayLog(const PrintOverlay& overlay) {
                   .arg(overlay.environment.width())
                   .arg(overlay.environment.height());
   }
+  // A Curvature Comb's markers (mitcad#3636), the labelled ones named.
+  if (!overlay.markers.empty()) {
+    QStringList labelled;
+    for (const PrintOverlay::Marker& m : overlay.markers) {
+      if (!m.label.isEmpty()) {
+        labelled << QStringLiteral("%1 at (%2, %3, %4)")
+                        .arg(m.label, plain(m.point[0]), plain(m.point[1]), plain(m.point[2]));
+      }
+    }
+    marker += QStringLiteral(", %1 marker(s)").arg(static_cast<qulonglong>(overlay.markers.size()));
+    if (!labelled.isEmpty()) {
+      marker += QStringLiteral(": %1").arg(labelled.join(QStringLiteral(", ")));
+    }
+  }
   QStringList legend;
   for (const auto& [color, words] : overlay.legend) {
     legend << QStringLiteral("%1 %2").arg(color.name(), words);

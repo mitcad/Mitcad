@@ -24,7 +24,7 @@
   {"expect": {"body": "F4.b0", "volume": 125520, "tolerance": 1e-9, "max": [12, 220, 60]}},
   {"expect": {"body": "F5.b0", "volume": 114331.15, "tolerance": 1e-9, "has_face": "F6:side(c12[c11,c13])"}},
 
-  {"comment": "A sliding dovetail into a post 40 x 40 x 100 from x = 0 (Box5 F7, Box6 F8, WoodJoint3 F9): the tongue 8 thick at the end face, 10 in, 10.5 at its tip, the whole 60: (8 + 10.5) / 2 10 60 = 5550; the groove 8.2 to 10.725 wide and 10.1 deep, 60.1 of it in the post: (8.2 + 10.725) / 2 10.1 60.1 = 5743.832125."},
+  {"comment": "A sliding dovetail into a post 40 x 40 x 100 from x = 0 (Box5 F7, Box6 F8, WoodJoint3 F9): the tongue 8 thick at the end face, 10 in, 10.5 at its tip, the whole 60: (8 + 10.5) / 2 10 60 = 5550; the groove 8.2 to 10.725 wide and 10.1 deep, 60.1 of it in the post: (8.2 + 10.725) / 2 10.1 60.1 = 5743.832125. The groove is routed as Router Edge routes a path (mitcad#2604, step 6): a dovetail bit 10.725 across its tip, its sides at 1:8, along the middle of the groove, each end stopped with the bit's round; at z = -0.1, below the post, the round cuts nothing more; at z = 60.1, inside it, half the bit's frustum (radii 5.3625 and 4.1, 10.1 high): pi 10.1 (5.3625^2 + 5.3625 x 4.1 + 4.1^2) / 6 = 357.241929819219. 160000 - 5743.832125 - 357.241929819219 = 153898.925945180781."},
   {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
     "corner": [-100, 400], "length": 100, "width": 20, "height": 60, "operation": "new_body"}},
   {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},
@@ -33,7 +33,7 @@
     "face": "F7:side1", "other": "F8.b0", "depth": 10, "thickness": 8}},
   {"expect": {"feature": "WoodJoint3", "status": "ok"}},
   {"expect": {"body": "F7.b0", "volume": 125550, "tolerance": 1e-9}},
-  {"expect": {"body": "F8.b0", "volume": 154256.167875, "tolerance": 1e-9, "has_face": "F9:side(c11[c14,c12])"}},
+  {"expect": {"body": "F8.b0", "volume": 153898.925945180781, "tolerance": 1e-6}},
 
   {"comment": "A half lap at a corner (Box7 F10; a board Box8 F11 40 along x, 100 along y from the rail's outer face at y = 600, 60 high, 240000; WoodJoint4 F12): the rail's half at y 600 to 610 goes the whole 60 through the board's 40, 24000; the board loses it, wider by the clearance along z only, the 60 it has there."},
   {"cmd": "add_feature", "def": {"type": "box", "plane": {"type": "origin", "plane": "xy"},

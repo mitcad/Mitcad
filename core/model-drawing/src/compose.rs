@@ -27,8 +27,8 @@ use super::shade::Gradient;
 use super::sheet::{Anchor, Group, Item, Pen, Sheet, text_width};
 use super::{
     CutPlane, DrawingOptions, Orientation, P2, Projection, RoundHole, ScaleChoice, SheetSize,
-    Standard, Units, ViewCurve, ViewEdgeKind, ViewName, ViewProjection, ViewSpec, ViewSpline,
-    scale_text,
+    Standard, Units, ViewCurve, ViewEdge, ViewEdgeKind, ViewName, ViewProjection, ViewSpec,
+    ViewSpline, scale_text,
 };
 use mitcad_model::datum::Vec3;
 use mitcad_model::internal::drawing::DIMENSION_TEXT;
@@ -1532,6 +1532,9 @@ pub fn edge_pen(visible: bool, kind: ViewEdgeKind) -> Pen {
         (_, ViewEdgeKind::Bend { up: true }) => Pen::Chain,
         (_, ViewEdgeKind::Bend { up: false }) => Pen::Phantom,
         (_, ViewEdgeKind::Trail) => Pen::Phantom,
+        // A local section's boundary (mitcad#3589): continuous narrow,
+        // never hidden.
+        (_, ViewEdgeKind::LocalBoundary) => Pen::Thin,
         (false, _) => Pen::Hidden,
         (true, ViewEdgeKind::Smooth | ViewEdgeKind::ThreadRoot) => Pen::Thin,
         (true, _) => Pen::Thick,
@@ -1616,8 +1619,17 @@ pub fn render(
                 super::hatching::draw(&mut g, &loops, pattern);
             }
         }
-        // Details smaller than the pen as sharp corners (mitcad#1112).
-        for edge in &super::convention::simplified(&view.projection.edges, place.scale) {
+        // Details smaller than the pen as sharp corners (mitcad#1112); a
+        // local section's boundary drawn as it runs (mitcad#3589).
+        let (boundaries, model): (Vec<ViewEdge>, Vec<ViewEdge>) = view
+            .projection
+            .edges
+            .iter()
+            .cloned()
+            .partition(|e| e.kind == ViewEdgeKind::LocalBoundary);
+        let mut drawn = super::convention::simplified(&model, place.scale);
+        drawn.extend(boundaries);
+        for edge in &drawn {
             // The view's own pens of edges and bodies (mitcad#1546).
             let pen = view.pens.pen(edge);
             g.items.push(match &edge.curve {
@@ -2366,6 +2378,7 @@ pub fn section_spec(plane: &CutPlane, hidden: bool, smooth: bool, exact: bool) -
         deflection: 0.01,
         scale: None,
         uncut: Vec::new(),
+        local: Vec::new(),
     }
 }
 

@@ -74,8 +74,13 @@ ui_expect_log 'TestDriver: done' "the steps"
 
 [ -f "$shop/gear.mitcad" ] || ui_fail "gear.mitcad is not in the project"
 [ -f "$loose/gear.mitcad" ] || ui_fail "the file the design came from is gone"
-git -C "$shop" log --format=%s | grep -qE '^Save .*gear\.mitcad' ||
-  ui_fail "no version of gear.mitcad: $(git -C "$shop" log --format=%s)"
+# The log is read whole before it is matched: piped straight into grep -q,
+# grep stops at the first matching line (the newest commit), git dies of
+# SIGPIPE writing the older ones and pipefail turns that into a failure
+# whenever git writes after grep has quit (mitcad#3630).
+history=$(git -C "$shop" log --format=%s) || ui_fail "the project's history cannot be read"
+grep -qE '^Save .*gear\.mitcad' <<< "$history" ||
+  ui_fail "no version of gear.mitcad: $history"
 echo "ok   Save As put the design in the project as a version"
 
 ui_finish "UI Open and Save As places test"

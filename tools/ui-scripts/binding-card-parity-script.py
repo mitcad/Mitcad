@@ -26,11 +26,12 @@ def capture(state):
 
 
 def body_card():
-    add("focus-main", "mark")
+    add("focus-main")
     if native:
-        add("native-select native.model.body:F2.b0@", "native-pointer-click native.model.fx.body:F2.b0@")
+        add("mark", "native-select native.model.body:F2.b0@", "native-pointer-click native.model.fx.body:F2.b0@")
     else:
-        add("click-logged '^Browser fx badge Root/Bodies/Body1 at '")
+        # Finish restoring main-window focus before opening its next popup.
+        add("wait-idle", "mark", "click-logged '^Browser fx badge Root/Bodies/Body1 at '")
     add(expected("Bindings card shown for Body1 (pinned)"),
         expected("Bindings card Body1 follows; now: Color = Black, Holes = No"),
         expected("Bindings card line Appearance: Color: Black → Paint - Black ●, Red → Paint - Red"),

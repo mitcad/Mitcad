@@ -90,10 +90,7 @@ fn every_region(doc: &Document<MockKernel>) -> Vec<ProfileRef> {
         .expect("Sketch1 evaluated")
         .region_info
         .iter()
-        .map(|r| ProfileRef {
-            sketch: F1,
-            region: r.profile.key.clone(),
-        })
+        .map(|r| ProfileRef::new(F1, r.profile.key.clone()))
         .collect()
 }
 

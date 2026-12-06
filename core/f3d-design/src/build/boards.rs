@@ -11,8 +11,10 @@
 //! timeline, so that the import replays the board as the extrusion it is;
 //! its outline sketch, whose feature no timeline item lists either, comes
 //! as a sketch item of its own before it, as a loose sketch does
-//! (mitcad#2493). The packages the board places are other objects of the
-//! record (their positions on the board), not bodies of the board.
+//! (mitcad#2493). Unlike such a sketch it has a sketch feature, whose plane
+//! input places it (`Builder::loose_feature`, mitcad#3162). The packages
+//! the board places are other objects of the record (their positions on
+//! the board), not bodies of the board.
 
 use std::collections::HashMap;
 

@@ -12,9 +12,13 @@
 //! sketch gets its first consumer or loses its last one: the command that
 //! does it forgets the setting, in the same undo step, so the sketch hides
 //! or shows again (mitcad#7). With the user's preference *Hide a sketch
-//! when a feature uses it* off ([`Document::set_hide_used_sketches`],
+//! when a feature uses it* set to None ([`Document::set_used_sketch_hiding`],
 //! mitcad#2393) a shown planar sketch that gets its first consumer keeps
-//! its light bulb on: the command sets it, in the same undo step.
+//! its light bulb on: the command sets it, in the same undo step. Set to
+//! Non-construction features (mitcad#3414) it is kept on only while
+//! construction features (the Browser's Construction folder,
+//! `construction_consumer`) are all that use it; the first other
+//! consumer forgets it, so the sketch hides.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
@@ -32,6 +36,73 @@ fn has_visibility(def: &FeatureDef) -> bool {
     crate::joints::placed_geometry(def)
         || def.makes_curve()
         || matches!(def, FeatureDef::SpatialSketch(_))
+}
+
+/// The user's preference *Hide a sketch when a feature uses it*
+/// (mitcad#2393, mitcad#3414): which features hide a shown planar sketch
+/// when they start to use it. Runtime context of a document
+/// ([`Document::set_used_sketch_hiding`]): never saved or undone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum UsedSketchHiding {
+    /// None: a shown sketch stays shown when a feature starts to use it
+    /// (its light bulb is set on).
+    None,
+    /// All features: a sketch hides when its first consumer comes, as
+    /// since mitcad#7 (the default).
+    #[default]
+    All,
+    /// Non-construction features: a shown sketch stays shown while only
+    /// construction features use it (`construction_consumer`) and hides
+    /// when the first other feature uses it.
+    NonConstruction,
+}
+
+impl UsedSketchHiding {
+    /// Every value, in the order the preference lists them.
+    pub const ALL: [UsedSketchHiding; 3] = [Self::None, Self::All, Self::NonConstruction];
+
+    /// Its id: `none`, `all` or `non_construction`.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::All => "all",
+            Self::NonConstruction => "non_construction",
+        }
+    }
+
+    /// The value of an id ([`UsedSketchHiding::id`]); None for others.
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.id() == id)
+    }
+
+    /// Whether a feature that starts to use a sketch hides it.
+    fn hides_for(self, def: &FeatureDef) -> bool {
+        match self {
+            Self::None => false,
+            Self::All => true,
+            Self::NonConstruction => !construction_consumer(def),
+        }
+    }
+}
+
+/// Whether a feature is construction geometry as the Browser files it in
+/// its Construction folder (`isConstruction` of the application's
+/// document snapshot): construction planes, axes and points, coordinate
+/// systems, and the curve features: Intersection Curve, Helix Curve,
+/// Isoparametric Curve, Blend Curve, Reference Edges and 3D Equation Curve.
+fn construction_consumer(def: &FeatureDef) -> bool {
+    let kind = def.type_name();
+    kind.starts_with("construction_")
+        || matches!(
+            kind,
+            "coordinate_system"
+                | "intersection_curve"
+                | "helix_curve"
+                | "isoparametric_curve"
+                | "blend_curve"
+                | "reference_edges"
+                | "equation_curve"
+        )
 }
 
 /// Whether a feature keeps a display size (mitcad#1748): construction
@@ -54,6 +125,18 @@ impl DocState {
     /// Sketches and 3D sketches do not count (mitcad#2045): projecting or
     /// intersecting another sketch's curves and points does not use it.
     pub fn used_sketches(&self) -> BTreeSet<FeatureUid> {
+        self.sketch_uses(UsedSketchHiding::None).0
+    }
+
+    /// [`DocState::used_sketches`], and of them the sketches that a
+    /// feature which hides them uses (`hiding`, mitcad#3414): all of them
+    /// for [`UsedSketchHiding::All`], none for [`UsedSketchHiding::None`],
+    /// those a non-construction feature uses for
+    /// [`UsedSketchHiding::NonConstruction`].
+    fn sketch_uses(
+        &self,
+        hiding: UsedSketchHiding,
+    ) -> (BTreeSet<FeatureUid>, BTreeSet<FeatureUid>) {
         let sketches: BTreeSet<FeatureUid> = self
             .features
             .iter()
@@ -61,8 +144,9 @@ impl DocState {
             .map(|f| f.uid)
             .collect();
         let mut used = BTreeSet::new();
+        let mut hidden = BTreeSet::new();
         if sketches.is_empty() {
-            return used;
+            return (used, hidden);
         }
         for entry in &self.features {
             if matches!(
@@ -72,9 +156,17 @@ impl DocState {
                 continue;
             }
             let references = entry.def.info().references().features;
-            used.extend(references.intersection(&sketches).copied());
+            let uses = references.intersection(&sketches).copied();
+            if hiding.hides_for(&entry.def) {
+                for uid in uses {
+                    used.insert(uid);
+                    hidden.insert(uid);
+                }
+            } else {
+                used.extend(uses);
+            }
         }
-        used
+        (used, hidden)
     }
 
     /// The sketches each feature refers to, planar ones and 3D sketches
@@ -140,40 +232,48 @@ impl DocState {
     /// After a command, the state that follows `before`: forgets the light
     /// bulbs of the sketches that got their first consumer or lost their
     /// last one, so the default hides or shows them in the command's own
-    /// undo step. With `hide` false (the user's preference, mitcad#2393) a
-    /// planar sketch that was shown before and got its first consumer
-    /// keeps its light bulb on instead: it is set, as the default now
-    /// hides it. A sketch the command made keeps the light bulb the command
-    /// gave it, if any (a copy its source's, mitcad#2449: the copy of a
-    /// used sketch its source shows was hidden again here), else follows
-    /// the default.
-    pub(crate) fn follow_sketch_use(&mut self, before: &DocState, hide: bool) {
+    /// undo step. The user's preference (`hiding`, mitcad#2393,
+    /// mitcad#3414) keeps some shown: a planar sketch that was shown before
+    /// and got its first consumer keeps its light bulb on (it is set, as
+    /// the default now hides it) when no feature that hides it uses it
+    /// ([`UsedSketchHiding::hides_for`]): any with None, only construction
+    /// features with Non-construction features. With the latter, a sketch
+    /// that a feature which hides it starts to use (an Extrude of a sketch
+    /// a Helix Curve uses) has its light bulb forgotten too, so it hides.
+    /// A sketch the command made keeps the light bulb the command gave it,
+    /// if any (a copy its source's, mitcad#2449: the copy of a used sketch
+    /// its source shows was hidden again here), else follows the default.
+    pub(crate) fn follow_sketch_use(&mut self, before: &DocState, hiding: UsedSketchHiding) {
         let same = self.features.len() == before.features.len()
             && self
                 .features
                 .iter()
                 .zip(&before.features)
                 .all(|(a, b)| Arc::ptr_eq(a, b));
-        if same || (hide && self.feature_visibility.is_empty()) {
+        if same || (hiding == UsedSketchHiding::All && self.feature_visibility.is_empty()) {
             return;
         }
-        let was = before.used_sketches();
-        let now = self.used_sketches();
-        // The sketches that stay shown: planar, there before, shown then.
-        let kept: Vec<FeatureUid> = if hide {
-            Vec::new()
-        } else {
-            now.difference(&was)
-                .copied()
-                .filter(|uid| {
-                    before.entry(*uid).is_some_and(|entry| {
-                        matches!(entry.def, FeatureDef::Sketch(_))
-                            && before.feature_shown(entry, &was) == Some(true)
-                    })
+        let (was, was_hidden) = before.sketch_uses(hiding);
+        let (now, now_hidden) = self.sketch_uses(hiding);
+        // The sketches that stay shown: planar, there before, shown then,
+        // and used by no feature that hides them.
+        let kept: Vec<FeatureUid> = now
+            .difference(&was)
+            .copied()
+            .filter(|uid| !now_hidden.contains(uid))
+            .filter(|uid| {
+                before.entry(*uid).is_some_and(|entry| {
+                    matches!(entry.def, FeatureDef::Sketch(_))
+                        && before.feature_shown(entry, &was) == Some(true)
                 })
-                .collect()
-        };
-        for uid in was.symmetric_difference(&now) {
+            })
+            .collect();
+        // First consumer, last consumer lost, or first consumer that hides
+        // (with All the same as the first consumer, with None never).
+        for uid in was
+            .symmetric_difference(&now)
+            .chain(now_hidden.difference(&was_hidden))
+        {
             // (Only the sketches that were there before the command.)
             if before.entry(*uid).is_some() {
                 self.feature_visibility.remove(uid);
@@ -228,21 +328,25 @@ impl<K: Kernel> Document<K> {
         self.state.feature_visibility.get(&uid).copied()
     }
 
-    /// Whether a shown planar sketch hides when a feature first uses it
-    /// (mitcad#2393): true by default, as since mitcad#7.
-    pub fn hide_used_sketches(&self) -> bool {
-        self.hide_used_sketches
+    /// Which features hide a shown planar sketch when they start to use it
+    /// (mitcad#2393, mitcad#3414): all of them by default, as since
+    /// mitcad#7.
+    pub fn used_sketch_hiding(&self) -> UsedSketchHiding {
+        self.used_sketch_hiding
     }
 
     /// The user's preference *Hide a sketch when a feature uses it*
-    /// (mitcad#2393; the application sets it before each command). Off: a
-    /// command that gives a shown planar sketch its first consumer sets
-    /// its light bulb on, in its own undo step, so the sketch stays shown
-    /// until it is hidden by hand. It changes what commands do from then
-    /// on only: no light bulb changes now, nothing is recomputed, and it
-    /// is neither saved nor undone.
-    pub fn set_hide_used_sketches(&mut self, hide: bool) {
-        self.hide_used_sketches = hide;
+    /// (mitcad#2393, mitcad#3414; the application sets it before each
+    /// command). None: a command that gives a shown planar sketch its first
+    /// consumer sets its light bulb on, in its own undo step, so the sketch
+    /// stays shown until it is hidden by hand. Non-construction features:
+    /// the same while construction features are its only consumers; the
+    /// command that gives it its first other consumer forgets the light
+    /// bulb, so it hides. It changes what commands do from then on only: no
+    /// light bulb changes now, nothing is recomputed, and it is neither
+    /// saved nor undone.
+    pub fn set_used_sketch_hiding(&mut self, hiding: UsedSketchHiding) {
+        self.used_sketch_hiding = hiding;
     }
 
     /// Whether a sketch or construction feature is shown: its light bulb

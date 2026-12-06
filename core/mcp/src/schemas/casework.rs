@@ -38,7 +38,8 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "back": choice(&["rabbet", "none"], "cabinet: a back between the sides in rabbets (default) or none"),
                 "back_thickness": value_input("cabinet: the back's thickness (default 6 mm)"),
                 "doors": count("cabinet: 0 (default), 1 or 2 doors over the front"),
-                "door_gap": value_input("cabinet with doors: the gap round each door (default 2 mm)"),
+                "door_gap": value_input("cabinet with doors or drawers: the gap round each door or drawer front (default 2 mm)"),
+                "drawers": count("cabinet: drawers stacked in the opening instead of shelves and doors (default 0, at most 20): each a drawer box between the sides less slide_clearance on each side, with a face over the front"),
                 "corner": choice(&["box_joint", "dovetail_through", "dovetail_half_blind", "rabbet", "butt"], "box or drawer: how the front and the back meet the sides (default box_joint)"),
                 "bottom": choice(&["groove", "rabbet"], "box or drawer: the bottom in a groove round the inside (default) or in a rabbet round the bottom edge"),
                 "bottom_thickness": value_input("box or drawer: the bottom's thickness (default 6 mm)"),
@@ -48,7 +49,7 @@ pub(super) fn spec(name: &str) -> Option<Value> {
                 "lid_offset": value_input("box with a sliding lid: its groove's distance below the top edge (default half the thickness)"),
                 "front_thickness": value_input("drawer: the front's thickness (default the panels' thickness)"),
                 "front_overlay": value_input("drawer: how far the front reaches past the box on each side, at the top and the bottom (default 10 mm)"),
-                "slide_clearance": value_input("drawer: the room for a slide on each side (default 12.7 mm); the slides' outer faces are construction planes")
+                "slide_clearance": value_input("drawer, or cabinet with drawers: the room for a slide on each side (default 12.7 mm); a drawer's slides' outer faces are construction planes")
             },
             "required": ["type", "width", "depth", "height"],
             "examples": [

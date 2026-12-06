@@ -396,6 +396,9 @@ pub struct Output<S> {
     /// and the board, also when its cut failed. Not kept in the result
     /// store.
     pub kerf_cuts: Option<Arc<crate::features::KerfCutsOutput>>,
+    /// A Router Edge's bit and centre lines, which the Router Edge milling
+    /// operation runs (mitcad#2604, step 7). Not kept in the result store.
+    pub router: Option<Arc<crate::features::RouterRun>>,
 }
 
 pub struct FeatureResult<S> {
@@ -2680,6 +2683,7 @@ fn evaluate<K: Kernel>(
                 made_from
             },
             kerf_cuts,
+            router: produced.router.map(Arc::new),
         },
         Err(message) => Output {
             sheet_rules: None,
@@ -2733,6 +2737,7 @@ fn evaluate<K: Kernel>(
             path_run,
             made_from: BTreeMap::new(),
             kerf_cuts,
+            router: None,
         },
     };
     Arc::new(output)

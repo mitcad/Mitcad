@@ -66,3 +66,6 @@ mod view_sketch_follow_tests;
 // A center mark's and a centerline's ends and pattern set by hand, and the
 // drawing's settings for them (mitcad#3466).
 mod center_reach_tests;
+// A title block's {release} field: the release of the version history the
+// saved design is (mitcad#3548).
+mod release_field_3548_tests;

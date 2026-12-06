@@ -33,7 +33,8 @@ QString MainWindow::contactText(const QJsonObject& contact) {
   return tr("%1 in %2").arg(bodies.join(tr(" and ")), contact.value(QStringLiteral("set")).toString());
 }
 
-void MainWindow::showPreviewPlacements(const QJsonObject& report, const std::vector<BodyDisplay>& shown) {
+void MainWindow::showPreviewPlacements(const QJsonObject& report, const std::vector<BodyDisplay>& shown,
+                                       OcctViewer::BodiesUpdate update) {
   QHash<QString, QJsonArray> placed;
   for (const QJsonValue& value : report.value(QStringLiteral("placements")).toArray()) {
     placed.insert(value.toObject().value(QStringLiteral("path")).toString(),
@@ -46,7 +47,7 @@ void MainWindow::showPreviewPlacements(const QJsonObject& report, const std::vec
       body.placement = isIdentity(moved.value()) ? TopLoc_Location() : TopLoc_Location(trsfOf(moved.value()));
     }
   }
-  m_viewer->setBodies(bodies);
+  m_viewer->setBodies(bodies, update);
 }
 
 void MainWindow::openMotionStudy(const QString& name) {
@@ -71,14 +72,16 @@ void MainWindow::openMotionStudy(const QString& name) {
   host.run = [this](const QJsonObject& command, QJsonObject* result) { return runModelCommand(command, result); };
   host.preview = [this](const QJsonObject& request) {
     const QJsonObject report = modelPreview(compactJson(request), tr("Motion Study"));
-    showPreviewPlacements(report, m_motionBodies);
+    // A frame of the playback: View › Turntable turns on (mitcad#3568).
+    showPreviewPlacements(report, m_motionBodies, OcctViewer::BodiesUpdate::PlaybackPose);
     return report;
   };
   host.endPreview = [this] {
     if (!modelBusy()) {
       clearModelPreview();
       if (m_mode == Mode::Idle) {
-        m_viewer->setBodies(modelBodies()); // the design as it is
+        // The design as it is: the pose it had, back after the playback.
+        m_viewer->setBodies(modelBodies(), OcctViewer::BodiesUpdate::PlaybackPose);
       }
     }
   };

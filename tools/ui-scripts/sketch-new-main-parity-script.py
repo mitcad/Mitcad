@@ -206,7 +206,7 @@ else:
         raise SystemExit('unknown scenario: ' + scenario)
     add('command view.fit')
     if scenario == 'rounded':
-        add(r"expect-sketch-dimension-clear '^30\.00$'")
+        add(r"expect-sketch-dimension-clear '^30\.0000$'")
     add("capture-view-image '${MITCAD_TEST_WORK}/sketch-result-scene.png'")
     finish_caption()
     add("screenshot-screen '${MITCAD_TEST_WORK}/sketch-result.png'",

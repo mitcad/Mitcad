@@ -468,6 +468,20 @@
             <numerusform>%1 in %n regions</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n portion(s)</source>
+        <translation>
+            <numerusform>%n portion</numerusform>
+            <numerusform>%n portions</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Under the limit: %n portion(s)</source>
+        <translation>
+            <numerusform>Under the limit: %n portion</numerusform>
+            <numerusform>Under the limit: %n portions</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>RenderReadyCheck</name>
@@ -1474,6 +1488,13 @@ What is not sent within %n seconds is sent the next time the project opens.</num
             <numerusform>Exported %n files of the drawing pack to %1.</numerusform>
         </translation>
     </message>
+    <message numerus="yes">
+        <source>%n surface or mesh body(s) left out: only solid bodies go into the single body.</source>
+        <translation>
+            <numerusform>%n surface or mesh body left out: only solid bodies go into the single body.</numerusform>
+            <numerusform>%n surface or mesh bodies left out: only solid bodies go into the single body.</numerusform>
+        </translation>
+    </message>
 </context>
 <context>
     <name>mitcad::MaterialsPanel</name>
@@ -1506,6 +1527,58 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>Delete the group %1? Its %n parameter moves up a level, to %2; no parameter is deleted.</numerusform>
             <numerusform>Delete the group %1? Its %n parameters move up a level, to %2; no parameter is deleted.</numerusform>
+        </translation>
+    </message>
+</context>
+<context>
+    <name>mitcad::PolicyDialog</name>
+    <message numerus="yes">
+        <source>%n component(s) placed directly in it</source>
+        <translation>
+            <numerusform>%n component placed directly in it</numerusform>
+            <numerusform>%n components placed directly in it</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sketch(es) of its own</source>
+        <translation>
+            <numerusform>%n sketch of its own</numerusform>
+            <numerusform>%n sketches of its own</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n modeling feature(s) of its own</source>
+        <translation>
+            <numerusform>%n modeling feature of its own</numerusform>
+            <numerusform>%n modeling features of its own</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sketch(es) attached to other components</source>
+        <translation>
+            <numerusform>%n sketch attached to other components</numerusform>
+            <numerusform>%n sketches attached to other components</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n sketch(es) of other components attached to it</source>
+        <translation>
+            <numerusform>%n sketch of other components attached to it</numerusform>
+            <numerusform>%n sketches of other components attached to it</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n link(s) to other components&apos; geometry</source>
+        <translation>
+            <numerusform>%n link to other components&apos; geometry</numerusform>
+            <numerusform>%n links to other components&apos; geometry</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n link(s) from other components to its geometry</source>
+        <translation>
+            <numerusform>%n link from other components to its geometry</numerusform>
+            <numerusform>%n links from other components to its geometry</numerusform>
         </translation>
     </message>
 </context>
@@ -1898,6 +1971,20 @@ What is not sent within %n seconds is sent the next time the project opens.</num
         <translation>
             <numerusform>%n weld: %1 mm long, %2 kg of filler</numerusform>
             <numerusform>%n welds: %1 mm long, %2 kg of filler</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>This row combines %n part(s): turn off Group identical parts to set them one by one</source>
+        <translation>
+            <numerusform>This row combines %n part: turn off Group identical parts to set them one by one</numerusform>
+            <numerusform>This row combines %n parts: turn off Group identical parts to set them one by one</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n part number(s) assigned.</source>
+        <translation>
+            <numerusform>%n part number assigned.</numerusform>
+            <numerusform>%n part numbers assigned.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

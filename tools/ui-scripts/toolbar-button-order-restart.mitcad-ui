@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# After toolbar-button-order.mitcad-ui, the application started again on
+# the same settings (mitcad#3396): Sketch › Create's buttons in the order
+# set (Arcs right after Lines, the two pins before Dimension), its menu in
+# the default's order with Chamfer added last; Reset This Group from Create's caption gives the
+# default's order back, and Preferences › Restore Default Layout leaves
+# the settings as the next run expects them.
+expect-ever 'View area' 30
+wait-idle
+command sketch.create
+expect-log 'Datum xy at '
+click-logged '^Datum xy at '
+expect-log 'Sketch started on xy'
+command view.fit
+wait-idle
+expect-ever '^Ribbon group SKETCH/CREATE button order: submenu:Lines, submenu:Arcs, sketch\.point, submenu:Rectangles, submenu:Circles, sketch\.circle_2pt, sketch\.chamfer, sketch\.dimension$' 30
+expect-ever '^Ribbon split SKETCH/CREATE/Arcs at ' 30
+expect-ever '^Ribbon pinned SKETCH/CREATE/sketch\.chamfer at ' 30
+wait-idle
+# The order's moves still offered: Arcs between Lines and Point.
+mark
+context-menu-logged '^Ribbon split SKETCH/CREATE/Arcs at ' cancel
+wait-log '^Toolbar menu SKETCH/CREATE/Arcs sketch\.arc: Pin to Toolbar.*Move Button Left [|] Move Button Right'
+wait-idle
+mark
+click-logged '^Ribbon SKETCH/CREATE at '
+expect-popup-entries '^Lines \| Point \| Rectangles \| Circles \| Arcs \| Other Geometry \| Text \| Blocks \| Patterns \| Project / Include \| Sketch Dimension \| Sketch Chamfer$'
+key Escape
+wait-idle
+
+# Reset This Group: the default's order, the pins gone.
+mark
+context-menu-logged '^Ribbon SKETCH/CREATE at ' 'Reset This Group'
+wait-log '^Ribbon groups made again from the layout$'
+wait-log '^Ribbon group SKETCH/CREATE buttons: sketch\.line, sketch\.point, sketch\.rectangle, sketch\.circle, sketch\.arc, sketch\.dimension$'
+expect-no-log '^Ribbon group SKETCH/CREATE button order: '
+wait-idle
+sleep 300
+
+# Restore Default Layout (Modify's Chamfer back).
+mark
+command tools.preferences.display
+focus-dialog '^(Preferences|Settings)$'
+focus-widget restoreDefaultLayout
+key space
+wait-log '^Preferences: layout restored to the default$'
+key Escape
+focus-main
+wait-log '^Ribbon groups made again from the layout$'
+wait-idle
+sleep 300

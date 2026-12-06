@@ -1,0 +1,12 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "The design of tools/ui-material-linked-test.sh (mitcad#3485) linked with options, saved as slider.mitcad: a block 40 mm long, Width wide and 10 mm high (F1.b0) made of Test nylon; Test water is a material of the design that no body uses."},
+  {"cmd": "add_parameter", "name": "Width", "expression": "20 mm", "min": "10 mm", "max": "60 mm", "step": "10 mm"},
+  {"cmd": "add_feature", "def": {"type": "box", "plane": "xy", "corner": [0, 0],
+    "length": 40, "width": "Width", "height": 10, "operation": "new_body"}},
+  {"cmd": "create_material", "id": "test_nylon", "name": "Test nylon", "density": 1.14},
+  {"cmd": "create_material", "id": "test_water", "name": "Test water", "density": 1.0},
+  {"cmd": "set_body_material", "uid": "F1.b0", "material": "test_nylon"},
+  {"expect": {"query": {"query": "material_targets", "component": "C0"}, "result": {
+    "bodies": [{"uid": "F1.b0", "material": "test_nylon"}]}}}
+]

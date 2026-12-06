@@ -47,7 +47,7 @@ void pumpSoon();
 void addView(CefView* view);
 void removeView(CefView* view);
 void browserCreated(CefRefPtr<CefBrowser> browser);
-void browserClosed(CefRefPtr<CefBrowser> browser);
+void browserClosed(CefRefPtr<CefBrowser> browser, bool tutorial);
 
 // What Help › Send Feedback's diagnostics carry of the browser (mitcad#1906,
 // webbrowser/BrowserDiagnostics.hpp): a message of a page's console (kept

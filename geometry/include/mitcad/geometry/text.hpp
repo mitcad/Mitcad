@@ -59,6 +59,12 @@ struct FontFile {
 };
 FontFile font_file(const std::string& family, bool bold, bool italic);
 
+// A family is found by the name the system's font list shows (mitcad#3514):
+// besides OCCT's own name of it, a family whose faces carry a style other
+// than regular, bold or italic in their only style name ("osifont" in
+// "Medium", which OCCT names "osifont Medium") is found by its name without
+// that style; text_outlines and font_file then name the family OCCT's way.
+
 // Installed fonts the system's font list of OCCT leaves out (mitcad#3488):
 // the fonts installed for the current user only (on Windows the user's
 // registry list, on macOS ~/Library/Fonts) are added by themselves before

@@ -321,10 +321,11 @@ fn design_presets_initialize_the_target_and_survive_reopening() {
             ComponentUid::ROOT,
             Policy::ASSEMBLY,
         ),
+        // mitcad#3547: the root alone, active, with the Component policy.
         (
             DesignPreset::Component,
-            Policy::GENERAL,
-            ComponentUid(1),
+            Policy::PART,
+            ComponentUid::ROOT,
             Policy::PART,
         ),
     ] {

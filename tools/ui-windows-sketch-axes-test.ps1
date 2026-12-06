@@ -256,7 +256,10 @@ Ui-ExpectNew 'Selected: 1 sketch curve, 1 sketch point [sketch point p1 of F3; s
 Ui-Mark
 Ui-Step 'sketch dimension (D)'           { Ui-Key 'd' }
 Ui-ExpectNew 'Sketch tool Sketch Dimension' 'Sketch Dimension takes the selection'
-Ui-Step 'place the value'                { Ui-SketchClick -12 2 }
+# The value well clear of p1 (-6, 5): the press takes a value's text over
+# the geometry under it, and at this view's scale (about 3.6 px a mm) a
+# value at (-12, 2) reached p1's place (0.83.0-rc2 on Windows).
+Ui-Step 'place the value'                { Ui-SketchClick -20 2 }
 Ui-ExpectNew 'Sketch value editor at' 'the value editor opened'
 Ui-ExpectNew ' with 8.00' "p1's distance from the x axis offered"
 Ui-Step 'type 5, Enter'                  { Ui-Key 'ctrl+a'; Ui-Type '5'; Start-Sleep -Milliseconds 200; Ui-Key 'Return' }

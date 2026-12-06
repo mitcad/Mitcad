@@ -1,0 +1,176 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offset of a face beside the seam of a closed side (mitcad#3442).
+
+The case: a plate 1 mm thick of a closed spline outline about 2100 mm
+long (a clamped cubic B-spline closing at (500, 0), the prism's side one
+face with its seam there), a hole 0.48 across and 0.5 deep from the top
+whose wall crosses the outline 0.0001 or 0.001 mm beside the seam, the
+top offset 0.4 (Skin, sharp joins). It gave a wrong solid of two faces or
+no shape; now one valid solid of five faces, the hole kept.
+
+1. BRepOffset_Inter2d's EdgeInter crosses two edges in the face's
+   parameters within the face's parametric resolution of 1e-7 in space
+   where that is finer than 1e-7 (1e-12 at the least). Along the side's
+   outline 1e-7 was 0.0002 mm: the hole's wall line 0.0001 mm from the
+   seam was taken to cross the floor's new section at its end too, and
+   that vertex was fused with the true crossing.
+2. BRepOffset_Tool::Inter3D gives the edges whose 3D curves it builds on
+   the enlarged faces their measured deviation as tolerance
+   (BuildCurves3dAtDeviation) instead of BRepLib::BuildCurves3d's 1e-5,
+   with which the floor's crossing beside the seam got no vertex on the
+   floor's new section.
+3. (Port patch 3443, before this one in the chain, trims the image of the
+   top's short edge from the hole across the side section's origin to the
+   seam over the edges it is the image of; without it that edge was
+   trimmed as the rest of the outline.)
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index b8aa12d9..ca928697 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -436,6 +436,14 @@ static void EdgeInter(
+   double f[3], l[3];
+   double TolDub = 1.e-7;
+   int    i;
++  // (mitcad#3442) The tolerance of the edges' crossing in the face's
++  // parameters: no more than TolDub in space, on a face whose parameters
++  // stretch (a spline plate's side, about 2100 mm per unit along its
++  // outline, where 1e-7 was 0.0002 mm). A hole's wall line 0.0001 mm beside
++  // the side's seam was taken to cross the section at the seam's end too,
++  // that vertex fused with the true crossing and the side had no loop.
++  const double aTolUV =
++    std::max(std::min(TolDub, std::min(BAsurf.UResolution(TolDub), BAsurf.VResolution(TolDub))), 1.e-12);
+ 
+   BRep_Tool::Range(E1, f[1], l[1]);
+   BRep_Tool::Range(E2, f[2], l[2]);
+@@ -512,7 +520,7 @@ static void EdgeInter(
+         }
+         Geom2dAdaptor_Curve GAC1(pcurve1, aF1, aL1);
+         Geom2dAdaptor_Curve GAC2(pcurve2, aF2, aL2);
+-        Geom2dInt_GInter    Inter2d(GAC1, GAC2, TolDub, TolDub);
++        Geom2dInt_GInter    Inter2d(GAC1, GAC2, aTolUV, aTolUV);
+         for (i = 1; i <= Inter2d.NbPoints(); i++)
+         {
+           gp_Pnt P3d;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index dc928034..5fa1e294 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -33,6 +33,8 @@
+ #include <BRepLib_MakeEdge.hxx>
+ #include <BRepLib_MakeFace.hxx>
+ #include <BRepLib_MakeVertex.hxx>
++#include <BRepLib_ValidateEdge.hxx>
++#include <Adaptor3d_CurveOnSurface.hxx>
+ #include <BRepOffset_Analyse.hxx>
+ #include <BRepOffset_Interval.hxx>
+ #include <NCollection_List.hxx>
+@@ -177,6 +179,8 @@ static void PerformPlanes(const TopoDS_Face&              theFace1,
+ 
+ static void UpdateVertexTolerances(const TopoDS_Face& theFace);
+ 
++static void BuildCurves3dAtDeviation(const TopoDS_Face& theFace);
++
+ inline bool IsInf(const double theVal);
+ 
+ //=================================================================================================
+@@ -3292,9 +3296,10 @@ void BRepOffset_Tool::Inter3D(const TopoDS_Face&              F1,
+     }
+   }
+ 
+-  // create 3D curves on faces
+-  BRepLib::BuildCurves3d(F1);
+-  BRepLib::BuildCurves3d(F2);
++  // create 3D curves on faces (mitcad#3442: each edge at its curves'
++  // deviation)
++  BuildCurves3dAtDeviation(F1);
++  BuildCurves3dAtDeviation(F2);
+   UpdateVertexTolerances(F1);
+   UpdateVertexTolerances(F2);
+ 
+@@ -7225,6 +7230,83 @@ bool IsInf(const double theVal)
+   return (theVal > TheInfini * 0.9);
+ }
+ 
++//=======================================================================
++// function : BuildCurves3dAtDeviation
++// purpose  : (mitcad#3442) The 3D curves of the face's edges that have
++//            none, as BRepLib::BuildCurves3d builds them, each edge's
++//            tolerance then its curves' measured deviation from each other
++//            (at least its own tolerance before and the confusion
++//            distance) instead of the 1e-5 BuildCurves3d gives any edge it
++//            builds a curve for. The enlarged offsets' edges are mostly
++//            exact iso-lines. With 1e-5 on the edges of a spline side's
++//            enlarged face, a hole's floor crossing the side 0.0001 mm
++//            beside the side's seam got no vertex on the floor's new
++//            section with the side, and the side had no loop.
++//=======================================================================
++static void BuildCurves3dAtDeviation(const TopoDS_Face& theFace)
++{
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aDone;
++  for (TopExp_Explorer anExp(theFace, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
++    if (!aDone.Add(anE) || BRep_Tool::Degenerated(anE))
++    {
++      continue;
++    }
++    TopLoc_Location aLoc;
++    double          aF = 0., aL = 0.;
++    if (!BRep_Tool::Curve(anE, aLoc, aF, aL).IsNull())
++    {
++      continue;
++    }
++    const double aTolBefore = BRep_Tool::Tolerance(anE);
++    if (!BRepLib::BuildCurve3d(anE, 1.0e-5))
++    {
++      continue;
++    }
++    const occ::handle<Geom_Curve> aC3d = BRep_Tool::Curve(anE, aF, aL);
++    if (aC3d.IsNull())
++    {
++      continue;
++    }
++    const occ::handle<Adaptor3d_Curve> aRef = new GeomAdaptor_Curve(aC3d, aF, aL);
++    double                             aDev = 0.;
++    bool                               bMeasured = true;
++    for (const TopAbs_Orientation anOr : {TopAbs_FORWARD, TopAbs_REVERSED})
++    {
++      double                          aPF = 0., aPL = 0.;
++      const occ::handle<Geom2d_Curve> aPC =
++        BRep_Tool::CurveOnSurface(TopoDS::Edge(anE.Oriented(anOr)), theFace, aPF, aPL);
++      if (aPC.IsNull())
++      {
++        continue;
++      }
++      const occ::handle<Adaptor3d_CurveOnSurface> aCOS = new Adaptor3d_CurveOnSurface(
++        new Geom2dAdaptor_Curve(aPC, aPF, aPL),
++        new GeomAdaptor_Surface(BRep_Tool::Surface(theFace)));
++      BRepLib_ValidateEdge aCheck(aRef, aCOS, BRep_Tool::SameParameter(anE));
++      aCheck.SetExactMethod(true);
++      aCheck.Process();
++      if (!aCheck.IsDone())
++      {
++        bMeasured = false;
++        break;
++      }
++      aDev = std::max(aDev, aCheck.GetMaxDistance());
++    }
++    if (!bMeasured)
++    {
++      continue;
++    }
++    const double aTol = std::max(aTolBefore, std::max(aDev, Precision::Confusion()));
++    if (aTol < BRep_Tool::Tolerance(anE))
++    {
++      occ::down_cast<BRep_TEdge>(anE.TShape())->Tolerance(aTol);
++      anE.TShape()->Modified(true);
++    }
++  }
++}
++
+ static void UpdateVertexTolerances(const TopoDS_Face& theFace)
+ {
+   BRep_Builder BB;

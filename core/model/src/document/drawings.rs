@@ -382,6 +382,9 @@ impl<K: Kernel> Document<K> {
         changed.uid = uid;
         changed.component = old.component;
         changed.name = changed.name.trim().to_owned();
+        // Sketched local sections follow their edited drawn lines
+        // (mitcad#3614).
+        changed.relink_local_sections(Some(old)).map_err(invalid)?;
         if changed == *old {
             return Ok(());
         }
@@ -413,6 +416,7 @@ impl<K: Kernel> Document<K> {
         changed.uid = uid;
         changed.component = old.component;
         changed.name = changed.name.trim().to_owned();
+        changed.relink_local_sections(Some(old)).map_err(invalid)?;
         changed.reletter(renamed, false);
         self.check_drawing_name(&changed, Some(uid))?;
         changed.check().map_err(invalid)?;

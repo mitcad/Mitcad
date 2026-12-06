@@ -356,6 +356,10 @@ bool SketchModel::load(const QJsonObject& sketch) {
     d.comment = k.value(QStringLiteral("comment")).toString();
     d.limited = k.value(QStringLiteral("limited")).toString();
     d.limitMessage = k.value(QStringLiteral("limit_message")).toString();
+    // One label per offset distance (mitcad#3468).
+    const QJsonObject offsetLabel = k.value(QStringLiteral("offset_label")).toObject();
+    d.offsetLabel = offsetLabel.value(QStringLiteral("offset")).toString();
+    d.offsetRank = offsetLabel.value(QStringLiteral("rank")).toInt();
     d.measured = number(k, "measured");
     d.signedOffset = flag(k, "signed");
     if (k.value(QStringLiteral("text")).isArray()) {
@@ -679,9 +683,9 @@ QString SketchModel::midpointCurve(const QString& id) const {
   if (!id.endsWith(suffix)) {
     return {};
   }
-  const QString name = id.left(id.size() - suffix.size());
-  const CurveData* c = curve(name);
-  return c != nullptr && (c->isLine() || c->isArc()) ? name : QString();
+  const QString base = id.left(id.size() - suffix.size());
+  const CurveData* c = curve(base);
+  return c != nullptr && (c->isLine() || c->isArc()) ? base : QString();
 }
 
 QStringList SketchModel::curvesAt(const QString& point, bool centers) const {

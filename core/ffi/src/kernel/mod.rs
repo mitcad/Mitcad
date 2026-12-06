@@ -1612,6 +1612,15 @@ impl Kernel for OcctKernel {
         })
     }
 
+    fn signed_volume_about(&self, shape: &Self::Shape, at: [f64; 3]) -> Result<f64, KernelError> {
+        query::ffi::signed_volume_about(occt(shape)?, at).map_err(failed)
+    }
+
+    fn vertex_mean(&self, shape: &Self::Shape) -> Result<Option<[f64; 3]>, KernelError> {
+        let mean = query::ffi::vertex_mean(occt(shape)?).map_err(failed)?;
+        Ok((mean.count > 0).then_some(mean.point))
+    }
+
     // Sweeps along guide surfaces (mitcad#157; sweeps.rs).
 
     fn surface_sweep(

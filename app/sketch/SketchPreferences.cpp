@@ -5,6 +5,7 @@
 #include <QString>
 
 #include <algorithm>
+#include <string>
 
 #include "mitcad_bridge/lib.h"
 
@@ -90,21 +91,17 @@ void saveProjectFaceOnCreate(bool on) { QSettings().setValue(QLatin1String(kProj
 
 void resetProjectFaceOnCreate() { QSettings().remove(QLatin1String(kProjectFaceSetting)); }
 
-// Hide a sketch when a feature uses it (mitcad#2393).
-namespace {
-
-const char* const kHideUsedSketchesSetting = "sketch/hideUsedSketches";
-
-} // namespace
-
-bool hideUsedSketches() { return QSettings().value(QLatin1String(kHideUsedSketchesSetting), true).toBool(); }
-
-void saveHideUsedSketches(bool on) {
-  QSettings().setValue(QLatin1String(kHideUsedSketchesSetting), on);
-  applyHideUsedSketches();
+// Hide a sketch when a feature uses it (mitcad#2393, mitcad#3414; the
+// setting itself in UsedSketchHiding.cpp).
+void saveUsedSketchHiding(UsedSketchHiding choice) {
+  storeUsedSketchHiding(choice);
+  applyUsedSketchHiding();
 }
 
-void applyHideUsedSketches() { ::mitcad::set_hide_used_sketches(hideUsedSketches()); }
+void applyUsedSketchHiding() {
+  const std::string id = usedSketchHidingId(usedSketchHiding()).toStdString();
+  ::mitcad::set_used_sketch_hiding(id);
+}
 
 // Apply Fit on sketch edit and its zoom (mitcad#3214).
 namespace {

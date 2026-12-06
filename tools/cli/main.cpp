@@ -76,7 +76,7 @@ const char* const kUsage = R"(usage:
       says why and the design is used as it was loaded.
   mitcad-cli run <script.json> [--open <file.mitcad>] [--save <out.mitcad>] [--json]
                  [--properties [--density G_PER_CM3]] [--timings]
-                 [--preview <command.json> <answer.json>]
+                 [--preview <command.json> <answer.json>] [--query <query.json> <answer.json>]
       Runs a script of JSON commands and expectations on a new document, or
       on an opened one, then prints the same report. A script is a JSON
       array of commands ({"cmd": ...}), expectations ({"expect": {...}}) and
@@ -90,6 +90,9 @@ const char* const kUsage = R"(usage:
       nothing committed, and writes its answer (status, bodies, a
       pattern's elements and element_points, ...) to <answer.json>; the
       preview is cleared before --save and the report.
+      --query asks the query in <query.json> (as the model's queries take
+      it, such as {"query": "profiles", "sketch": "F1"}) of the document
+      after the script and writes its answer to <answer.json>.
       --timings prints how long each step of the script took first,
       "Timing steps[i] <command>: <ms> ms", and adds the last recompute's
       times to the report.
@@ -747,6 +750,10 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
   // answer written to a file.
   std::string preview_command;
   std::string preview_answer;
+  // run --query (mitcad#3511): a query's answer after the script, written
+  // to a file (a sketch's regions, which a script's results do not print).
+  std::string query_request;
+  std::string query_answer;
   bool json = false;
   bool properties = false;
   bool timings = false;
@@ -778,6 +785,9 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
     } else if (args[i] == "--preview" && i + 2 < args.size() && mode == "run") {
       preview_command = args[++i];
       preview_answer = args[++i];
+    } else if (args[i] == "--query" && i + 2 < args.size() && mode == "run") {
+      query_request = args[++i];
+      query_answer = args[++i];
     } else if (input.empty() && !args[i].empty() && args[i][0] != '-') {
       input = args[i];
     } else {
@@ -832,6 +842,21 @@ int info_or_run(const std::string& mode, const std::vector<std::string>& args) {
       out.close();
       if (!out) {
         return fail("cannot write " + preview_answer);
+      }
+    }
+    if (!query_request.empty()) {
+      // A query of the document after the script (and after the preview,
+      // which is cleared by then): its answer goes to the file.
+      std::string request;
+      if (!read_file(query_request, request)) {
+        return fail("cannot read " + query_request);
+      }
+      const std::string answer(document->query(request));
+      std::ofstream out(query_answer, std::ios::binary);
+      out << answer << "\n";
+      out.close();
+      if (!out) {
+        return fail("cannot write " + query_answer);
       }
     }
   }

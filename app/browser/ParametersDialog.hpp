@@ -55,6 +55,7 @@ class ParametersDialog : public QDialog {
 
 public:
   ParametersDialog(DocumentHost& host, QWidget* parent = nullptr);
+  ~ParametersDialog() override;
 
   // Shows the parameters as the model has them now.
   void refresh();
@@ -243,7 +244,10 @@ private:
   // The message line under the table, which takes no room while empty.
   void setMessage(const QString& text);
   NewRow m_new;
-  bool m_editNewRow = false; // the new empty row's Name is edited at the next refresh
+  // The new empty row's cell edited at the next refresh: Name after a
+  // parameter was made, Expression after Enter on a name without one
+  // (mitcad#3458); -1 for none.
+  int m_editNewRow = -1;
   int m_loggedNewHidden = -1;
   QString m_loggedNewRow;
   QString m_loggedInUse;

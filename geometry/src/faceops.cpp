@@ -3,8 +3,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <cstdio>
 #include <array>
+#include <string>
 #include <exception>
 #include <limits>
 #include <map>
@@ -1846,6 +1848,46 @@ std::string unmet_corner_error(const Shape& body, const std::set<int>& removed, 
                       places);
 }
 
+// With MITCAD_SHELL_TRACE (mitcad#3628): the time a step of the shell took,
+// "shell trace: step <what>: <seconds> s" (also when it fails: "failed
+// after"), so that a shell over a body of thousands of faces (a modelled
+// thread's) shows which step takes its time.
+class TracedStep {
+public:
+  explicit TracedStep(std::string what) : m_what(std::move(what)), m_start(std::chrono::steady_clock::now()) {}
+  TracedStep(const TracedStep&) = delete;
+  TracedStep& operator=(const TracedStep&) = delete;
+  void done() { m_done = true; }
+  ~TracedStep() {
+    try {
+      const std::chrono::duration<double> took = std::chrono::steady_clock::now() - m_start;
+      char seconds[32];
+      std::snprintf(seconds, sizeof seconds, "%.3f s", took.count());
+      detail::shell_trace("step " + m_what + (m_done ? ": " : ": failed after ") + seconds);
+    } catch (...) {
+      // A trace line never ends the shell.
+    }
+  }
+
+private:
+  std::string m_what;
+  std::chrono::steady_clock::time_point m_start;
+  bool m_done = false;
+};
+
+// Runs `step` (which returns a value), timed as `what` when the shell is
+// traced.
+template <class Step>
+auto traced(const std::string& what, Step&& step) {
+  if (!detail::shell_tracing()) {
+    return step();
+  }
+  TracedStep timer(what);
+  auto result = step();
+  timer.done();
+  return result;
+}
+
 } // namespace
 
 ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& spec) {
@@ -1923,7 +1965,13 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
       return detail::run("shell", [&] { return own_thickness_shell(feature, body, spec, removed, join, own); });
     });
   }
-  return chained([&] {
+  detail::shell_trace("a body of " + std::to_string(body.face_count()) + " faces, " +
+                      std::to_string(as_set(faces).size()) + " of them removed");
+  std::optional<TracedStep> whole;
+  if (detail::shell_tracing()) {
+    whole.emplace("the whole shell");
+  }
+  ShapePtr shelled = chained([&] {
     return detail::run("shell", [&] {
       // Where the kernel's offset fails, the inside of the wall is the body
       // less a cavity: parts no thicker than the wall stay solid.
@@ -1940,11 +1988,20 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
                   detail::crash_if_asked("shell and cavity offsets");
                   return primary();
                 });
-                check_result(wall, "the shell");
-                detail::note_missing_walls(feature, body, removed, spec.inside, *wall);
+                traced("the result's check", [&] {
+                  check_result(wall, "the shell");
+                  return true;
+                });
+                traced("the walls' notes", [&] {
+                  detail::note_missing_walls(feature, body, removed, spec.inside, *wall);
+                  return true;
+                });
                 return wall;
               },
-              [&] { return cavity_shell(feature, body, removed, spec.inside, join, outer); },
+              [&] {
+                return traced("the cavity",
+                              [&] { return cavity_shell(feature, body, removed, spec.inside, join, outer); });
+              },
               [&](const std::string& raised) { return shell_refusal(body, removed, raised); });
         } catch (const Cancelled&) {
           throw;
@@ -1981,25 +2038,39 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
       };
       ShapePtr result;
       if (faces.empty()) {
-        const ShapePtr outer = spec.outside > 0.0
-                                   ? offset_body(feature, body, spec.outside, join, false)
-                                   : std::make_shared<Shape>(body);
+        const ShapePtr outer =
+            spec.outside > 0.0
+                ? traced("the outward offset", [&] { return offset_body(feature, body, spec.outside, join, false); })
+                : std::make_shared<Shape>(body);
         if (spec.inside > 0.0) {
           return inside_wall(spec.outside > 0.0 ? outer.get() : nullptr, [&] {
-            const ShapePtr inner = offset_body(feature, body, -spec.inside, join, true);
+            const ShapePtr inner =
+                traced("the inward offset", [&] { return offset_body(feature, body, -spec.inside, join, true); });
             // An inside of the wall whose faces cross each other (the walls of
             // holes nearer to each other than twice the wall) passes the shape
             // check but makes no shell: the cavity takes it apart (mitcad#2968).
-            if (detail::offset_crosses_itself(inner->occt())) {
+            if (traced("the inward offset's check that its faces do not cross",
+                       [&] { return detail::offset_crosses_itself(inner->occt()); })) {
               throw std::runtime_error("shell failed; the inside of the wall would cross itself where faces are "
                                        "nearer to each other than twice the wall");
             }
-            return hollow(*outer, *inner);
+            // An inside of the wall that runs through the body's own faces
+            // (the geometry kernel left out the wall of a hole that comes
+            // nearer than the wall to a face it does not meet) is no shell
+            // either: the cavity builds it (mitcad#2968).
+            if (traced("the inward offset's check that it meets no face of the body",
+                       [&] { return detail::offset_meets_body(body.occt(), inner->occt()); })) {
+              throw std::runtime_error("shell failed; the inside of the wall would run through the body's faces "
+                                       "where a face comes nearer than the wall to another face it does not meet");
+            }
+            return traced("the hollow body", [&] { return hollow(*outer, *inner); });
           });
         }
         result = hollow(*outer, *renamed_as_inner(feature, body));
       } else if (spec.outside == 0.0) {
-        return inside_wall(nullptr, [&] { return thick_solid(feature, body, removed, -spec.inside, join); });
+        return inside_wall(nullptr, [&] {
+          return traced("the thick solid", [&] { return thick_solid(feature, body, removed, -spec.inside, join); });
+        });
       } else if (spec.inside == 0.0) {
         result = thick_solid(feature, body, removed, spec.outside, join);
       } else {
@@ -2012,9 +2083,19 @@ ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& s
       return result;
     });
   });
+  if (whole) {
+    whole->done();
+  }
+  return shelled;
 }
 
 namespace {
+
+// The kernel's draft failing without saying why.
+constexpr const char* kNeighboursCannotFollow = "draft failed; the neighbouring faces cannot follow the drafted faces";
+// Its words go on with why the way past a feature in the drafted faces'
+// way fails too (draft_past_features's `why`; words, no name).
+constexpr const char* kFeatureInTheWay = ", and a feature standing at their edge ";
 
 // Drafts the faces of the body in the pull direction, each about its own
 // neutral plane (`neutrals`, one per face: the fixed plane, or the plane
@@ -2054,7 +2135,7 @@ ShapePtr draft_faces(const Shape& body, const std::vector<int>& faces, const std
   }
   step("draft failed", [&] { detail::build(maker); });
   if (!maker.IsDone()) {
-    throw std::runtime_error("draft failed; the neighbouring faces cannot follow the drafted faces");
+    throw std::runtime_error(kNeighboursCannotFollow);
   }
   // A drafted cylinder or cone whose apex lies within the face (mitcad#2982):
   // the kernel takes the drafted radius's size where it comes out negative,
@@ -2328,12 +2409,24 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
           throw;
         } catch (const detail::DraftRefused&) {
           throw;
-        } catch (const std::runtime_error&) {
+        } catch (const std::runtime_error& error) {
           // The drafted faces may run into cut-outs of their neighbours,
           // which the kernel's draft cannot break out through them
           // (mitcad#2971), or into features standing on or cut into the
           // body near them (mitcad#3080).
           const std::exception_ptr failure = std::current_exception();
+          // The kernel's draft fails without saying why: where a feature
+          // stands at the drafted faces' edge and taking it away does not
+          // help either, the refusal says what stopped that way
+          // (mitcad#3385); a failure in words of its own stays as it is.
+          const bool unexplained = std::string(error.what()) == kNeighboursCannotFollow;
+          std::string why;
+          const auto refuse = [&]() {
+            if (unexplained && !why.empty()) {
+              throw std::runtime_error(std::string(kNeighboursCannotFollow) + kFeatureInTheWay + why);
+            }
+            std::rethrow_exception(failure);
+          };
           // The faces the draft moves: through a rounded rim's roundings the
           // tangent closure would reach the top, which stays (a feature's
           // foot on it is no foot on a drafted face; mitcad#3115).
@@ -2351,8 +2444,8 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
           }
           if (!through) {
             try {
-              through =
-                  detail::draft_past_features(from, own, tilted, draft_reach(from, neutral, spec.angle), draft_of);
+              through = detail::draft_past_features(from, own, tilted, draft_reach(from, neutral, spec.angle),
+                                                    draft_of, &why);
               if (through) {
                 check_result(*through, "the draft");
               }
@@ -2365,11 +2458,11 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
               // narrows to a point): so it refuses the body.
               throw;
             } catch (const std::exception&) {
-              std::rethrow_exception(failure);
+              refuse();
             }
           }
           if (!through) {
-            std::rethrow_exception(failure);
+            refuse();
           }
           return *through;
         }
@@ -2382,9 +2475,56 @@ ShapePtr draft(const std::string& feature, const Shape& body, const DraftSpec& s
         if (!rounds) {
           return plain(from, own);
         }
-        ShapePtr made = detail::round_again(*drafted(*rounds->sharp, rounds->faces, plain), *rounds);
-        check_result(made, "the draft");
-        return made;
+        // The drafted body rounded again, checked.
+        const auto rounded_again = [&](const ShapePtr& drafted_body) {
+          ShapePtr made = detail::round_again(*drafted_body, *rounds);
+          check_result(made, "the draft");
+          return made;
+        };
+        const ShapePtr drafted_sharp = drafted(*rounds->sharp, rounds->faces, plain);
+        try {
+          return rounded_again(drafted_sharp);
+        } catch (const Cancelled&) {
+          throw;
+        } catch (const detail::DraftRefused&) {
+          throw;
+        } catch (const std::runtime_error&) {
+          // A feature made after the roundings (a notch cut through a
+          // rounded rim) can stand in the way of a rounding made again on
+          // the drafted faces: the drafted rim moves, and the rounding would
+          // reach past the feature's walls. The roundings came away with the
+          // feature in place; the feature is then taken away from the sharp
+          // body too, the plain body drafted and rounded again whole, and
+          // the feature put back, in the order the body was made
+          // (mitcad#3459). Taking such a feature away from the rounded body
+          // instead (draft_past_features on `from`, below) makes the kernel
+          // grow the rounding's surface across the feature, which took
+          // minutes on a long free-form rim and then failed.
+          const std::exception_ptr failure = std::current_exception();
+          std::optional<ShapePtr> through;
+          try {
+            const Shape& sharp = *rounds->sharp;
+            through = detail::draft_past_features(
+                sharp, rounds->faces, rounds->faces, draft_reach(sharp, neutral, spec.angle),
+                [&](const Shape& body_plain, const std::vector<int>& faces_plain) {
+                  return rounded_again(plain(body_plain, faces_plain));
+                });
+            if (through) {
+              check_result(*through, "the draft");
+            }
+          } catch (const Cancelled&) {
+            throw;
+          } catch (const detail::DraftRefused&) {
+            throw;
+          } catch (const std::exception& error) {
+            detail::draft_trace(std::string("the features away from the sharp body: ") + error.what());
+            through.reset();
+          }
+          if (!through) {
+            std::rethrow_exception(failure);
+          }
+          return *through;
+        }
       };
       // Where a feature stands at or cuts into a rounded rim (a pad at the
       // rim over the rounding, a notch through it), the roundings cannot be

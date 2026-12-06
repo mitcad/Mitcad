@@ -109,6 +109,8 @@ impl FeatureInfo for SheetPerforateDef {
                 return Err("the perforation outline's profiles must lie in one sketch".into());
             }
             c.profile_sketch(first.sketch)?;
+            // Picked at one place (mitcad#3553).
+            super::extrude::one_place_per_sketch(&outline.profiles)?;
         }
         for f in self.references().features {
             c.feature(f)?;

@@ -125,10 +125,42 @@ QJsonObject projectedView(const QString& drawing, int sheet, const ToolPicks& pi
 
 QJsonObject sectionView(const QString& drawing, int sheet, const ToolPicks& picks,
                         const QHash<QString, QString>& options) {
+  const DrawingToolDef& tool = *drawingTool(QStringLiteral("drawing.section_view"));
+  // A local section (mitcad#3519): the boundary's corners cut in the view
+  // they were drawn on, to the depth the panel gives (a depth that is no
+  // number goes as 0, which the model refuses in words).
+  if (yes(optionValue(tool, options, QStringLiteral("local")))) {
+    bool ok = false;
+    const double depth = optionValue(tool, options, QStringLiteral("local_depth")).trimmed().toDouble(&ok);
+    QJsonObject local{{QStringLiteral("depth"), ok ? depth : 0.0}};
+    // Its boundary (mitcad#3589): the loop of the lines and arcs drawn
+    // in the view through the one clicked, or the corners clicked joined
+    // in a freehand line, a spline or straight.
+    const QString shape = optionValue(tool, options, QStringLiteral("local_boundary"));
+    if (shape == QStringLiteral("sketched")) {
+      if (picks.view <= 0 || picks.points.isEmpty()) {
+        return {};
+      }
+      local.insert(QStringLiteral("sketch_at"), point(picks.points.last()));
+    } else {
+      if (picks.view <= 0 || picks.points.size() < 3) {
+        return {};
+      }
+      QJsonArray boundary;
+      for (const QPointF& p : picks.points) {
+        boundary.append(point(p));
+      }
+      local.insert(QStringLiteral("boundary"), boundary);
+      local.insert(QStringLiteral("shape"), shape.isEmpty() ? QStringLiteral("freehand") : shape);
+    }
+    return QJsonObject{{QStringLiteral("cmd"), QStringLiteral("edit_drawing_view")},
+                       {QStringLiteral("drawing"), drawing},
+                       {QStringLiteral("view"), picks.view},
+                       {QStringLiteral("add_local_section"), local}};
+  }
   if (picks.view <= 0 || picks.points.size() < 2) {
     return {};
   }
-  const DrawingToolDef& tool = *drawingTool(QStringLiteral("drawing.section_view"));
   QJsonObject command = view(drawing, sheet, QStringLiteral("section"));
   command.insert(QStringLiteral("parent"), picks.view);
   command.insert(QStringLiteral("line"), QJsonArray{point(picks.points[0]), point(picks.points[1])});
@@ -709,7 +741,9 @@ void addAnnotationTools(QVector<DrawingToolDef>& tools) {
                 Text::tr("Dimensions a point from an origin along the view"), SheetPick::Picks,
                 Text::tr("Click the origin, then the point to dimension"),
                 {choice(QStringLiteral("along"), Text::tr("Direction"), axes, QStringLiteral("horizontal"))}, &ordinate,
-                true, Text::tr("Click where the value goes (Shift: no snap)"), &twoPicks, &ordinateType, true});
+                // Its axis is Direction's, never the pointer's (mitcad#3566).
+                true, Text::tr("Click where the value goes; Direction sets its axis (Shift: no snap)"), &twoPicks,
+                &ordinateType, true});
   tools.append({QStringLiteral("drawing.baseline"), Text::tr("Baseline"), QStringLiteral("drawing-baseline"),
                 Text::tr("Dimensions several points from the first, or each from the last"), SheetPick::Picks,
                 Text::tr("Click the points to dimension, then a free place for the dimension lines"),
@@ -887,7 +921,21 @@ QVector<DrawingToolDef> makeTools() {
                  check(QStringLiteral("bounded"), Text::tr("Only Along the Line"), false),
                  // A half section (mitcad#3466): Only Along the Line from
                  // an outside edge to the symmetry axis.
-                 check(QStringLiteral("half"), Text::tr("Half Section"), false)},
+                 check(QStringLiteral("half"), Text::tr("Half Section"), false),
+                 // A local section (mitcad#3519): an in-place cut of the
+                 // view within a boundary of clicks, to its depth.
+                 check(QStringLiteral("local"), Text::tr("Local Section"), false),
+                 ToolOption{QStringLiteral("local_depth"), Text::tr("Local Section Depth (mm)"),
+                            ToolOption::Kind::Text, {}, QStringLiteral("10")},
+                 // How its boundary runs (mitcad#3589): a thin freehand
+                 // line through the clicks by convention, a spline,
+                 // straight, or along lines and arcs drawn in the view.
+                 choice(QStringLiteral("local_boundary"), Text::tr("Local Section Boundary"),
+                        {{QStringLiteral("freehand"), Text::tr("Freehand")},
+                         {QStringLiteral("spline"), Text::tr("Spline")},
+                         {QStringLiteral("straight"), Text::tr("Straight")},
+                         {QStringLiteral("sketched"), Text::tr("Sketched")}},
+                        QStringLiteral("freehand"))},
                 &sectionView, true, Text::tr("Click where the section view goes"), nullptr, nullptr, false});
   tools.append({QStringLiteral("drawing.detail_view"), Text::tr("Detail View"), QStringLiteral("drawing-detail-view"),
                 Text::tr("Enlarges a circle of a view"), SheetPick::Circle,
@@ -1724,12 +1772,12 @@ QJsonObject drawingDefaultsEdit(const QString& drawing, const QString& field, co
       return command;
     }
     bool number = false;
-    const double value = text.toDouble(&number);
+    const double amount = text.toDouble(&number);
     const bool gap = field == QStringLiteral("letter_gap");
-    if (!number || !std::isfinite(value) || value > 100.0 || value < (gap ? 0.0 : -100.0)) {
+    if (!number || !std::isfinite(amount) || amount > 100.0 || amount < (gap ? 0.0 : -100.0)) {
       return {};
     }
-    command.insert(field, value);
+    command.insert(field, amount);
     return command;
   }
   if (field == QStringLiteral("sections_along_line") || field == QStringLiteral("drag_box")) {

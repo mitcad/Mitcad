@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: MIT
+# Extrude's Flip Start Offset (mitcad#3416, GitHub mitcad/Mitcad#1148) on
+# extrude-start-offset-flip.json (a 20 x 20 x 20 block F2.b0, 8000 mm3, cut
+# by Extrude2, F4: a 4 x 4 mm square with Start: Offset -10 mm, Extent All,
+# through the whole block, 7680 mm3; an unused square in Sketch3; the
+# parameter start_depth = 5 mm):
+#   1. Extrude2 edited: Offset -10 mm; the button beside it, named Flip
+#      Start Offset, gives 10 mm (logged, previewed), again -10 mm, once
+#      more 10 mm; Flip (the extent's) stays off. OK: the cut starts at
+#      z = 10 and goes on the same way: only the upper half, 7840 mm3.
+#   2. Edited again: the formula 2 * start_depth typed, flipped to
+#      -(2 * start_depth) (-10 mm), OK: 7680 mm3; reopened, the formula is
+#      there, flipped back to 2 * start_depth, OK: 7840 mm3.
+#   3. A new Extrude: Start: Offset at 0 mm, the button leaves zero; -3 mm
+#      typed and flipped to 3 mm; Type: Thin Extrude, flipped to -3 mm;
+#      Start: Object, flipped to 3 mm. Esc.
+# Run by tools/ui-extrude-start-offset-flip-test.sh (Linux, both layouts).
+expect-ever 'View area'
+wait-idle 30
+window-resize 1400 990
+command view.fit
+wait-idle 30
+
+# 1. The reported cut: -10 mm, flipped there and back, saved at 10 mm.
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log '^Editing F4 with Extrude' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-input-text start_offset '^-10( mm)?$'
+expect-choice-text start '^Offset$'
+expect-choice-text extent '^All$'
+mark
+button '^Flip Start Offset$'
+wait-log '^Extrude: Flip Start Offset$' 20
+wait-log '^Extrude Offset[^:]*: 10( mm)? = 10 mm' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-input-text start_offset '^10( mm)?$'
+mark
+button '^Flip Start Offset$'
+wait-log '^Extrude Offset[^:]*: -10( mm)? = -10 mm' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-input-text start_offset '^-10( mm)?$'
+mark
+button '^Flip Start Offset$'
+wait-log '^Extrude Offset[^:]*: 10( mm)? = 10 mm' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-input-text start_offset '^10( mm)?$'
+expect-no-log '^Extrude: Flip = on|^Extrude: Flip Start Offset = |^Preview Extrude: failed|^Panel Extrude error'
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F4' 30
+wait-idle 30
+expect-model-bodies 1 7840
+
+# 2. A formula keeps its parameter, saved, reopened and flipped back.
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log '^Editing F4 with Extrude' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-input-text start_offset '^10( mm)?$'
+mark
+type-in '^Panel Extrude input start_offset at ' '2 * start_depth'
+wait-log '^Extrude Offset[^:]*: 2 [*] start_depth = 10 mm' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+mark
+button '^Flip Start Offset$'
+wait-log '^Extrude Offset[^:]*: -[(]2 [*] start_depth[)] = -10 mm' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-input-text start_offset '^-[(]2 [*] start_depth[)]$'
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F4' 30
+wait-idle 30
+expect-model-bodies 1 7680
+mark
+dblclick-logged '^Timeline Extrude2 at '
+wait-log '^Editing F4 with Extrude' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-input-text start_offset '^-[(]2 ?[*] ?start_depth[)]$'
+mark
+button '^Flip Start Offset$'
+wait-log '^Extrude Offset[^:]*: 2 ?[*] ?start_depth = 10 mm' 20
+wait-log '^Preview Extrude: ok' 30
+wait-idle 30
+expect-input-text start_offset '^2 ?[*] ?start_depth$'
+focus-main
+mark
+button '^OK$'
+wait-log '^Edited F4' 30
+wait-idle 30
+expect-model-bodies 1 7840
+
+# 3. A new Extrude and Thin Extrude, with an offset and an object start.
+focus-widget modelView
+mark
+key e
+wait-log '^Command Extrude started'
+wait-log '^Extrude Profiles: 1 profile '
+wait-idle 30
+mark
+qt-choice input_start 'Offset'
+wait-log '^Extrude: Start = Offset' 20
+wait-idle 30
+expect-input-text start_offset '^0 mm$'
+# Zero has no other side.
+mark
+button '^Flip Start Offset$'
+wait-log '^Extrude: Flip Start Offset$' 20
+wait-idle 30
+expect-input-text start_offset '^0 mm$'
+mark
+type-in '^Panel Extrude input start_offset at ' '-3 mm'
+wait-log '^Extrude Offset[^:]*: -3 mm = -3 mm' 20
+wait-idle 30
+mark
+button '^Flip Start Offset$'
+wait-log '^Extrude Offset[^:]*: 3 mm = 3 mm' 20
+wait-idle 30
+expect-input-text start_offset '^3 mm$'
+mark
+qt-choice input_type 'Thin Extrude'
+wait-log '^Extrude: Type = Thin Extrude' 20
+wait-idle 30
+mark
+button '^Flip Start Offset$'
+wait-log '^Extrude Offset[^:]*: -3 mm = -3 mm' 20
+wait-idle 30
+expect-input-text start_offset '^-3 mm$'
+mark
+qt-choice input_start 'Object'
+wait-log '^Extrude: Start = Object' 20
+wait-idle 30
+expect-input-text start_offset '^-3 mm$'
+mark
+button '^Flip Start Offset$'
+wait-log '^Extrude Offset[^:]*: 3 mm = 3 mm' 20
+wait-idle 30
+expect-input-text start_offset '^3 mm$'
+expect-no-log '^Extrude: Flip = on|^Panel Extrude error'
+focus-main
+mark
+key Escape
+wait-log '^Command Extrude cancelled' 20
+wait-idle 30
+expect-model-bodies 1 7840
+expect-never 'Preview Extrude: failed|Recompute failed|TestDriver: FAIL'

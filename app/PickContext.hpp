@@ -2,6 +2,7 @@
 #pragma once
 
 #include <functional>
+#include <string>
 
 #include <AIS_InteractiveContext.hxx>
 #include <SelectMgr_EntityOwner.hxx>
@@ -27,8 +28,12 @@ constexpr int kVertexSensitivity = 12; // vertices and points: 16 in all, 8 pixe
 // whatever their depth, nearest the cursor first; the same for the
 // vertices of a nearest edge. An edge only counts when it lies on the
 // face's surface where the face was hit, so the edges a curved face hides
-// behind itself (a cylinder's far seam) do not. The highlight under the
-// cursor and a click take the same first item.
+// behind itself (a cylinder's far seam) do not. Before that, a surface
+// actually under the cursor comes before another body's surface found only
+// within its pick width beside the cursor (a cylinder's outline beside the
+// part of a cube's face that shows, mitcad#3583): the surfaces are tried
+// again a pixel around the cursor and the nearest there is first. The
+// highlight under the cursor and a click take the same first item.
 occ::handle<AIS_InteractiveContext> makePickContext(const occ::handle<V3d_Viewer>& viewer);
 
 // Selection overlays share a pick source with their original body in the
@@ -47,6 +52,12 @@ void setPickSources(const occ::handle<AIS_InteractiveContext>& context, PickSour
 // own items still win where they lie in front.
 using PickCoverResolver = PickSourceResolver;
 void setPickCovers(const occ::handle<AIS_InteractiveContext>& context, PickCoverResolver resolve);
+
+// With MITCAD_LOG_PICK_RAY=1 in the environment (a diagnosis, mitcad#3583),
+// each click's or hover's surfaces that the narrow test above compares are
+// logged ("Pick ray: ..."), named by this function.
+using PickNamer = std::function<std::string(const occ::handle<SelectMgr_EntityOwner>&)>;
+void setPickNamer(const occ::handle<AIS_InteractiveContext>& context, PickNamer name);
 
 // The active component first (mitcad#420): with a preference set on a
 // context makePickContext made, a click's and the hover's items under the

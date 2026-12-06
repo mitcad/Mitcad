@@ -78,6 +78,18 @@ fn sizes_that_do_not_hold_the_panels_are_refused_and_leave_nothing() {
                    "height": 150, "lid": "sliding"}),
             "a drawer does not use the field lid",
         ),
+        // Four drawers in 100 mm: each box (100 - 36) / 4 - 10 = 6 high,
+        // too low for its bottom in a groove (mitcad#2604, step 3).
+        (
+            json!({"cmd": "add_casework", "type": "cabinet", "width": 600, "depth": 300,
+                   "height": 100, "drawers": 4}),
+            "the drawer is too low for its bottom",
+        ),
+        (
+            json!({"cmd": "add_casework", "type": "cabinet", "width": 600, "depth": 300,
+                   "height": 600, "drawers": 2, "door_gap": -1}),
+            "the gap round the drawer fronts must not be negative",
+        ),
     ] {
         let error = refused(value.clone());
         assert!(
